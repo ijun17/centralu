@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { WHAM } from './chatgpt-limits.js'
 import { COPILOT_USER } from './copilot-limits.js'
-import { redactAnswer } from './redact-answer.js'
+import { redactAnswer } from './usage-contract.js'
 import { COPILOT_USER_RECORDED } from './recordings/provider-limits.test-helpers.js'
 
 const TOKEN = 'gho_secret0123456789'
