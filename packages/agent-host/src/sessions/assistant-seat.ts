@@ -115,6 +115,9 @@ export type OwnView = boolean | 'folder'
  * files, or a project directory — not because a blocking rule was written for it, but because that
  * is the entire extent of what it can see.
  */
+/** What the read rule judges of a session: a live row, or an archived or handed-off one as it was */
+type SeatRow = Pick<SessionInfo, 'id' | 'kind' | 'projectId'>
+
 export function centraluToolsFor(
   host: AssistantSeatHost,
   assistantId: string,
@@ -155,12 +158,12 @@ export function centraluToolsFor(
    * The Assistant's child's own folder (#2577), read when the call runs: the sessions of no project that work in it or under it.
    * No folder is no view, as no project is above; a sibling child has a folder of its own, the Assistant its home
    */
-  const inOwnFolder = (s: SessionInfo): boolean => {
+  const inOwnFolder = (s: SeatRow): boolean => {
     const folder = assistantId ? host.store.sessions.sessionCwd(assistantId) : null
     const cwd = s.projectId ? null : host.store.sessions.sessionCwd(s.id)
     return folder !== null && cwd !== null && isInside(folder, cwd)
   }
-  const inScope = (s: SessionInfo) =>
+  const inScope = (s: SeatRow) =>
     // Coordinator session (#80, #81): the allow list is its entire view
     scopeIds !== undefined ? scopeIds.includes(s.id)
     : ownProject ? (ownProjectId() !== null && s.projectId === ownProjectId())
@@ -180,7 +183,7 @@ export function centraluToolsFor(
   /** This reader's view reaches past its own project: only from a trusted one */
   const wide = () => !!ownProject && host.projectTrusted(ownProjectId())
   /** An Assistant's row is never read, even one with a project (a project assistant restored from before #1941) */
-  const readable = (s: SessionInfo) => !isAssistantKind(s.kind) && (inScope(s) || wide())
+  const readable = (s: SeatRow) => !isAssistantKind(s.kind) && (inScope(s) || wide())
   /**
    * An archived session of its own project that it or one of its handoff lineage started (#2474), by the host's own `asked_by` record,
    * never by anything the caller says: a successor reads what its predecessor's moved reports point at. The archive is read no further
@@ -230,9 +233,12 @@ export function centraluToolsFor(
   const knowsArchived = (id: string): boolean => {
     if (central || mayRead(id)) return true
     const archived = host.store.trash.trashedSession(id)
-    const was = archived ? { ...archived.session, projectId: archived.record.projectId } : ({ id, kind: 'worker', projectId: host.store.handoffs.projectOf(id) } as SessionInfo)
+    const was: SeatRow = archived ? { ...archived.session, projectId: archived.record.projectId } : { id, kind: 'worker', projectId: host.store.handoffs.projectOf(id) }
     if (readable(was)) return true
-    return liveHeirOf(host.store, id, (h) => !!host.meta.get(h) && readable(host.meta.get(h)!)) !== null
+    return liveHeirOf(host.store, id, (h) => {
+      const heir = host.meta.get(h)
+      return !!heir && readable(heir)
+    }) !== null
   }
   const readError = (id: string) =>
     ownFolder ? scopeText(id) : (ownProject && wide() ? `Not a session you can read: ${id}` : scopeText(id)) + staleSessionHint(host, id, readable, knowsArchived, 'read')
