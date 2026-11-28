@@ -77,11 +77,14 @@ export const emptyQueue = () => ({ version: 1, seq: 0, acksFrom: 0, pause: null,
 /** A batch's states that are still running; one at a time is driven (batch.mjs has the batch rules). */
 export const BATCH_ACTIVE = new Set(['building', 'ci', 'landing'])
 
+/** An item or batch without its repository is left out: numberKey refuses one, and a poll would throw on it */
+const namesRepo = (repo) => typeof repo === 'string' && repo !== ''
+
 /** A queue read from the file, with every field present (an older or hand-edited file still reads). */
 export function normalize(q) {
   const base = emptyQueue()
   if (!q || typeof q !== 'object') return base
-  const batches = Array.isArray(q.batches) ? q.batches.filter((b) => b && Number.isInteger(b.id) && typeof b.repo === 'string' && Array.isArray(b.members)).map((b) => ({ steps: [], cancelled: [], reruns: {}, landed: 0, ...b })) : []
+  const batches = Array.isArray(q.batches) ? q.batches.filter((b) => b && Number.isInteger(b.id) && namesRepo(b.repo) && Array.isArray(b.members)).map((b) => ({ steps: [], cancelled: [], reruns: {}, landed: 0, ...b })) : []
   const running = new Set(batches.filter((b) => BATCH_ACTIVE.has(b.state)).map((b) => b.id))
   return {
     ...base,
@@ -93,7 +96,7 @@ export function normalize(q) {
     batches,
     items: Array.isArray(q.items)
       ? q.items
-          .filter((i) => i && Number.isInteger(i.pr) && typeof i.repo === 'string')
+          .filter((i) => i && Number.isInteger(i.pr) && namesRepo(i.repo))
           .map((i) => {
             const it = {
               ...i,

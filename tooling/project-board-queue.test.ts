@@ -7,7 +7,7 @@ import { removeFakeDir } from '../packages/agent-host/src/fake-exe.test-helpers.
 import { fakeBrokerHost } from '../packages/agent-host/src/apps/external/test-helpers.js'
 import { SLOW } from './test-timing.js'
 // @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
-import { decideBefore, decideCi, emptyQueue, enqueue, supersededSuites, twinPassedSuites, screenLanded, shardsComplete, unexpandedSkip, handoffReason, authorRoute, resetFor, lowerFailureCounts, noticeKey, dequeue, normalize, onlySupersededFailures, queueOrder, watchState, longSubject } from '../.centralu/apps/project-board/queue.mjs'
+import { decideBefore, decideCi, emptyQueue, enqueue, supersededSuites, twinPassedSuites, screenLanded, shardsComplete, unexpandedSkip, handoffReason, authorRoute, resetFor, lowerFailureCounts, noticeKey, dequeue, normalize, onlySupersededFailures, queueOrder, watchState, longSubject, findItem } from '../.centralu/apps/project-board/queue.mjs'
 // @ts-expect-error -- a plain .mjs module of the board app, without types
 import { commandEnv, conflictPlan, sweep } from '../.centralu/apps/project-board/queue-conflict.mjs'
 // @ts-expect-error — plain .mjs of a Centralu app
@@ -538,6 +538,11 @@ describe('what the merge queue decides for one poll', () => {
     expect(latestRuns([push, pull], pr).map((r: { id: number }) => r.id)).toEqual([2])
     expect(latestRuns([push], pr).map((r: { id: number }) => r.id)).toEqual([1])
     expect(normalize({ items: [{ repo: R, pr: 1, state: 'ci' }] }).items[0]).toMatchObject({ lowers: [], reruns: {}, queueCancelled: [] })
+    // A hand-edited entry with an empty repository is left out, so finding an item never meets it
+    const emptied = normalize({ items: [{ repo: '', pr: 1, state: 'ci' }, { repo: R, pr: 2, state: 'ci' }], batches: [{ id: 1, repo: '', members: [], state: 'ci' }] })
+    expect(emptied.items.map((i: { pr: number }) => i.pr)).toEqual([2])
+    expect(emptied.batches).toEqual([])
+    expect(findItem(emptied, R, 2)).toMatchObject({ pr: 2 })
     // A hand-edited list of the runs the queue cancelled (#1527) reads as one, and a poll on it does not throw
     const edited = normalize({ items: [{ repo: R, pr: 77, state: 'ci', head: SHA, queueCancelled: 'run 900' }, { repo: R, pr: 78, state: 'ci', queueCancelled: [null, { run: 900, attempt: 2 }] }] }).items
     expect(edited.map((i: { queueCancelled: unknown }) => i.queueCancelled)).toEqual([[], [{ run: 900, attempt: 2 }]])
