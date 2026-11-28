@@ -8,6 +8,7 @@ import { Store } from '../dev-services/store.js'
 import { realOs } from '../os/real.js'
 import { JOURNAL, moveAssistantFolders, type FolderMoveDeps, type MoveStep } from './folder-move.js'
 import { claudeKey, claudeRecords } from '../adapters/claude/folder-records.js'
+import { moveFile } from '../adapters/folder-records.js'
 import { cursorRecords } from '../adapters/cursor-agent/folder-records.js'
 import { openCodeRecords, openCodeRunning } from '../adapters/opencode/folder-records.js'
 import type { Os } from '../os/port.js'
@@ -35,6 +36,7 @@ const read = (path: string) => (os.files.existsSync(path) ? os.files.readFileSyn
 
 const oldHome = () => join(data, 'orchestrator')
 const oldChild = () => join(data, 'orchestrator-agents', '0b9c9f39-6a0e-4c1a-9d8e-3c2f1a7b6d5e')
+const lookalike = () => join(data, 'orchestrator-other')
 const newHome = () => join(data, 'assistant')
 const newChild = () => join(data, 'assistant-agents', '0b9c9f39-6a0e-4c1a-9d8e-3c2f1a7b6d5e')
 const claudeDir = (cwd: string) => join(root, 'claude', 'projects', claudeKey(cwd))
@@ -50,14 +52,18 @@ function seed(): void {
   store.sessions.setSessionCwd('assistant', oldHome())
   store.sessions.upsertSession(session('child', 'opencode'))
   store.sessions.setSessionCwd('child', oldChild())
-  store.sessions.setTouchedPaths('child', [join(oldChild(), 'notes.md'), join(root, 'elsewhere.md')])
+  store.sessions.setTouchedPaths('child', [join(oldChild(), 'notes.md'), join(root, 'elsewhere.md'), join(lookalike(), 'x.md')])
   store.sessions.upsertSession(session('other', 'claude'))
   store.sessions.setSessionCwd('other', join(root, 'project'))
+  // A folder whose name starts as the old one's does: not the Assistant's, and never moved
+  store.sessions.upsertSession(session('lookalike', 'cursor-agent'))
+  store.sessions.setSessionCwd('lookalike', lookalike())
   write(join(claudeDir(oldHome()), 'assistant-ext.jsonl'), '{"n":1}\n{"n":2}\n')
   write(join(claudeDir(oldHome()), 'memory', 'MEMORY.md'), 'remember')
   write(join(claudeDir(join(root, 'project')), 'other-ext.jsonl'), 'not moved')
   write(cursorMeta('c1'), JSON.stringify({ schemaVersion: 1, cwd: oldChild(), title: 'kept' }))
   write(cursorMeta('c2'), JSON.stringify({ schemaVersion: 1, cwd: join(root, 'project') }))
+  write(cursorMeta('c3'), JSON.stringify({ schemaVersion: 1, cwd: lookalike() }))
   const db = os.sqlite.open(ocDb())
   db.exec(`CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT NOT NULL)`)
   const put = db.prepare(`INSERT INTO session VALUES (?, ?)`)
@@ -71,7 +77,7 @@ function deps(at?: (s: MoveStep) => void, withOs: Os = os): FolderMoveDeps {
   return {
     os: withOs,
     dataDir: data,
-    store: { foldersUnder: (r) => store.sessions.foldersUnder(r, sep), moveFolders: (p) => store.sessions.moveFolders(p, sep) },
+    store: { allFolders: () => store.sessions.allFolders(), moveFolders: (moved) => store.sessions.moveFolders(moved) },
     tools: [claudeRecords(withOs, join(root, 'claude')), cursorRecords(withOs, join(root, 'home')), openCodeRecords(withOs, ocDb(), async () => running)],
     log: () => {},
     ...(at ? { at } : {}),
@@ -90,13 +96,13 @@ const ocRows = () => {
 /** Everything the move touches, to compare a moved data folder with one the move has not touched */
 const state = () => ({
   dataFolders: os.files.readdirSync(data).sort(),
-  cwds: ['assistant', 'child', 'other'].map((id) => store.sessions.sessionCwd(id)),
+  cwds: ['assistant', 'child', 'other', 'lookalike'].map((id) => store.sessions.sessionCwd(id)),
   touched: store.sessions.getTouchedPaths('child'),
   claudeOld: read(join(claudeDir(oldHome()), 'assistant-ext.jsonl')),
   claudeNew: read(join(claudeDir(newHome()), 'assistant-ext.jsonl')),
   memoryNew: read(join(claudeDir(newHome()), 'memory', 'MEMORY.md')),
   claudeOther: read(join(claudeDir(join(root, 'project')), 'other-ext.jsonl')),
-  cursor: [read(cursorMeta('c1')), read(cursorMeta('c2'))],
+  cursor: [read(cursorMeta('c1')), read(cursorMeta('c2')), read(cursorMeta('c3'))],
   opencode: ocRows(),
   childFile: read(join(newChild(), 'notes.md')) ?? read(join(oldChild(), 'notes.md')),
 })
@@ -104,13 +110,13 @@ const state = () => ({
 /** The state a finished move leaves */
 const moved = () => ({
   dataFolders: ['assistant', 'assistant-agents'],
-  cwds: [newHome(), newChild(), join(root, 'project')],
-  touched: [join(newChild(), 'notes.md'), join(root, 'elsewhere.md')],
+  cwds: [newHome(), newChild(), join(root, 'project'), lookalike()],
+  touched: [join(newChild(), 'notes.md'), join(root, 'elsewhere.md'), join(lookalike(), 'x.md')],
   claudeOld: null,
   claudeNew: '{"n":1}\n{"n":2}\n',
   memoryNew: 'remember',
   claudeOther: 'not moved',
-  cursor: [`${JSON.stringify({ schemaVersion: 1, cwd: newChild(), title: 'kept' })}\n`, JSON.stringify({ schemaVersion: 1, cwd: join(root, 'project') })],
+  cursor: [`${JSON.stringify({ schemaVersion: 1, cwd: newChild(), title: 'kept' })}\n`, JSON.stringify({ schemaVersion: 1, cwd: join(root, 'project') }), JSON.stringify({ schemaVersion: 1, cwd: lookalike() })],
   opencode: [
     { id: 'o1', directory: slash(newChild()) },
     { id: 'o2', directory: slash(join(root, 'project')) },
@@ -159,7 +165,7 @@ describe('the folder move (#2532)', () => {
     expect(os.files.existsSync(join(data, JOURNAL))).toBe(false)
   })
 
-  const steps: MoveStep[] = ['journal', 'folders', 'tool:Claude Code', 'tool:Cursor', 'tool:OpenCode', 'store', 'done']
+  const steps: MoveStep[] = ['journal', 'folders', 'store', 'tool:Claude Code', 'tool:Cursor', 'tool:OpenCode', 'done']
   it.each(steps)('a crash before %s is finished by the next start', async (crashAt) => {
     await expect(moveAssistantFolders(deps((s) => {
       if (s === crashAt) throw new Error('crash')
@@ -264,28 +270,101 @@ describe('the folder move (#2532)', () => {
     expect(out).toMatchObject({ kind: 'blocked', reasons: [`OpenCode: its db (${ocDb()}) has no session folders where this Centralu looks for them`] })
     expect(os.files.existsSync(oldHome())).toBe(true)
   })
+
+  it('moves nothing when it cannot tell whether OpenCode runs', async () => {
+    const before = state()
+    const out = await moveAssistantFolders({ ...deps(), tools: [openCodeRecords(os, ocDb(), () => Promise.reject(new Error('tasklist timed out')))] })
+    expect(out).toMatchObject({ kind: 'blocked', reasons: ['OpenCode: could not tell whether OpenCode runs (tasklist timed out)'] })
+    expect(state()).toEqual(before)
+  })
+
+  it('renames into an empty folder of the new name', async () => {
+    os.files.mkdirSync(newHome())
+    expect((await moveAssistantFolders(deps())).kind).toBe('moved')
+    expect(state()).toEqual(moved())
+  })
+
+  it('a tool that starts running after the folders moved waits alone, with sessions in folders that are there', async () => {
+    await expect(moveAssistantFolders(deps((s) => {
+      if (s === 'tool:Claude Code') throw new Error('crash')
+    }))).rejects.toThrow('crash')
+    running = true
+    const out = await moveAssistantFolders(deps())
+    expect(out).toMatchObject({ kind: 'blocked', reasons: ['OpenCode: close OpenCode to finish the folder move'] })
+    if (out.kind !== 'blocked') return
+    expect(out.notices.map((n) => n.body)).toEqual([
+      'Centralu moved the Assistant’s folders to their new names, but not yet every tool’s records of them: OpenCode: close OpenCode to finish the folder move. It finishes at its next start.',
+    ])
+    expect(state()).toEqual({ ...moved(), dataFolders: ['assistant', 'assistant-agents', JOURNAL], opencode: before().opencode })
+    expect(os.files.existsSync(join(data, JOURNAL))).toBe(true)
+    running = false
+    expect((await moveAssistantFolders(deps())).kind).toBe('moved')
+    expect(state()).toEqual(moved())
+  })
+
+  it('a tool whose step fails leaves the folders and the store moved together, and the next start finishes', async () => {
+    const failing = { ...deps(), tools: [...deps().tools.slice(0, 2), { ...deps().tools[2]!, run: () => Promise.reject(new Error('disk full')) }] }
+    await expect(moveAssistantFolders(failing)).rejects.toThrow('disk full')
+    expect(state()).toEqual({ ...moved(), dataFolders: ['assistant', 'assistant-agents', JOURNAL], opencode: before().opencode })
+    expect((await moveAssistantFolders(deps())).kind).toBe('moved')
+    expect(state()).toEqual(moved())
+  })
 })
 
-describe('whether an OpenCode of the person’s runs', () => {
+/** The OpenCode rows as seeded, before any move */
+const before = () => ({
+  opencode: [
+    { id: 'o1', directory: slash(oldChild()) },
+    { id: 'o2', directory: slash(join(root, 'project')) },
+    { id: 'o3', directory: slash(`${oldHome()}-lookalike`) },
+  ],
+})
+
+describe('one file to its new place, compared a block at a time', () => {
+  const BLOCK = 1 << 16
+  const bytes = (n: number, last = 0) => {
+    const b = new Uint8Array(n).fill(7)
+    if (n > 0) b[n - 1] = last
+    return b
+  }
+  const put = (name: string, b: Uint8Array) => {
+    const p = join(root, name)
+    os.files.writeFileSync(p, b)
+    return p
+  }
+
+  it.each([
+    ['the same bytes at exactly one block', BLOCK, 7, BLOCK, 7, 'same', BLOCK],
+    ['the old one byte past one block: the longer kept', BLOCK + 1, 7, BLOCK, 7, 'longer kept', BLOCK + 1],
+    ['the new one byte past one block: the longer, already there, kept', BLOCK, 7, BLOCK + 1, 7, 'longer kept', BLOCK + 1],
+    ['a difference in the second block: both kept', BLOCK + 5, 9, BLOCK + 5, 3, 'diverged', BLOCK + 5],
+  ] as const)('%s', (_name, fromLen, fromLast, toLen, toLast, result, kept) => {
+    const from = put('from.bin', bytes(fromLen, fromLast))
+    const to = put('to.bin', bytes(toLen, toLast))
+    expect(moveFile(os, from, to)).toBe(result)
+    expect(os.files.readFileSync(to).length).toBe(kept)
+    expect(os.files.existsSync(from)).toBe(result === 'diverged')
+  })
+})
+
+describe('whether an OpenCode runs', () => {
   const listing = (stdout: string, windows: boolean): Os => ({
     ...os,
     paths: { ...os.paths, path: windows ? os.paths.path.win32 : os.paths.path.posix },
     processes: { ...os.processes, run: async () => ({ code: 0, signal: null, stdout: Buffer.from(stdout), stderr: Buffer.from('') }) },
   })
-
   const lines = (...l: string[]) => l.map((x) => `${x}\r\n`).join('')
 
-  it('reads tasklist on Windows, where no owner mark can be read: any OpenCode counts', async () => {
+  it('reads tasklist on Windows', async () => {
     const node = '"node.exe","10","Console","1","1 K"'
-    expect(await openCodeRunning(listing(lines(node, '"opencode.exe","11","Console","1","1 K"'), true), 'mine', async () => new Map())).toBe(true)
-    expect(await openCodeRunning(listing(lines(node), true), 'mine', async () => new Map())).toBe(false)
+    expect(await openCodeRunning(listing(lines(node, '"opencode.exe","11","Console","1","1 K"'), true))).toBe(true)
+    expect(await openCodeRunning(listing(lines(node), true))).toBe(false)
   })
 
-  it('reads ps elsewhere, and leaves out one this data folder’s host started', async () => {
-    const out = lines('  10 /usr/bin/node', '  11 /opt/homebrew/bin/opencode', '  12 /Applications/OpenCode.app/Contents/MacOS/opencode-cli')
-    const ours = new Map([[11, 'mine'], [12, 'mine']])
-    expect(await openCodeRunning(listing(out, false), 'mine', async () => ours)).toBe(false)
-    expect(await openCodeRunning(listing(out, false), 'mine', async () => new Map([[11, 'mine']]))).toBe(true)
-    expect(await openCodeRunning(listing(lines('  10 /usr/bin/opencoder'), false), 'mine', async () => new Map())).toBe(false)
+  it('reads ps elsewhere, by the program’s name alone', async () => {
+    expect(await openCodeRunning(listing(lines('/usr/bin/node', '/Applications/OpenCode.app/Contents/MacOS/opencode-cli'), false))).toBe(true)
+    expect(await openCodeRunning(listing(lines('/opt/homebrew/bin/opencode'), false))).toBe(true)
+    expect(await openCodeRunning(listing(lines('/usr/bin/opencoder', '/usr/bin/node'), false))).toBe(false)
   })
 })
+

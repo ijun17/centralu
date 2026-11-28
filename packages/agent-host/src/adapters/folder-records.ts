@@ -16,7 +16,7 @@ export type ToolMoveInput = { readonly prefixes: readonly FolderPair[]; readonly
 /** What the person is told in the Inbox; `key` keeps it from being told twice */
 export type MoveNotice = { body: string; key: string }
 
-/** What an agent tool keeps of a conversation by its folder, and how it moves (`folder-move-tools.ts`) */
+/** What an agent tool keeps of a conversation by its folder, and how it moves (`folder-records.ts` of each adapter) */
 export interface ToolRecords {
   readonly name: string
   /** The plan's lines for this tool, and why its records cannot move now (null when they can) */
@@ -26,7 +26,7 @@ export interface ToolRecords {
 }
 
 /** Where a file goes while it is copied, beside its final name: a crash leaves it to be written over */
-export const MOVING = '.centralu-moving'
+const MOVING = '.centralu-moving'
 
 /** The files under `root`, relative to it; none when it is not there */
 export function filesUnder(os: Os, root: string): string[] {
@@ -42,7 +42,7 @@ export function removeEmptyFolders(os: Os, root: string): void {
   if (!(os.files.statSync(root, { throwIfNoEntry: false })?.isDirectory() ?? false)) return
   for (const name of os.files.readdirSync(root)) {
     const p = os.paths.path.join(root, name)
-    if (os.files.statSync(p).isDirectory()) removeEmptyFolders(os, p)
+    if (os.files.lstatSync(p).isDirectory()) removeEmptyFolders(os, p)
   }
   if (os.files.readdirSync(root).length === 0) os.files.rmdirSync(root)
 }

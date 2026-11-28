@@ -3,8 +3,6 @@ import { AcpAdapter } from '../acp/adapter.js'
 import { ACP_CAPABILITIES, type AcpProfile } from '../acp/profile.js'
 import type { ToolRecords } from '../folder-records.js'
 import { realOs } from '../../os/real.js'
-import { environmentValues } from '../../os/process-env.js'
-import { OWNER_MARK } from '../../dev-services/strays.js'
 import { openCodeDb, openCodeRecords, openCodeRunning } from './folder-records.js'
 import type { DetectResult } from '../contract.js'
 import { readOpenCodeConfigs } from './config-files.js'
@@ -86,7 +84,6 @@ export class OpenCodeAdapter extends AcpAdapter {
 
   folderRecords(): ToolRecords {
     const os = realOs()
-    const mark = os.env.get(OWNER_MARK)
-    return openCodeRecords(os, openCodeDb(os), () => openCodeRunning(os, mark, (pids) => environmentValues(OWNER_MARK, pids)))
+    return openCodeRecords(os, openCodeDb(os), () => openCodeRunning(os))
   }
 }

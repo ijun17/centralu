@@ -1,3 +1,4 @@
+import { errorMessage } from '@cc/protocol'
 import type { Os } from '../../os/port.js'
 import type { FolderPair, ToolRecords } from '../folder-records.js'
 
@@ -36,7 +37,9 @@ export function openCodeRecords(os: Os, db: string, running: () => Promise<boole
       if (n === 'no column') return { lines: [], blocked: `its db (${db}) has no session folders where this Centralu looks for them` }
       if (n === 0) return { lines: [], blocked: null }
       const lines = [`${n} conversation(s) in ${db}`]
-      return { lines, blocked: (await running()) ? 'close OpenCode to finish the folder move' : null }
+      const runs = await running().catch((e: unknown) => `could not tell whether OpenCode runs (${errorMessage(e)})`)
+      if (typeof runs === 'string') return { lines, blocked: runs }
+      return { lines, blocked: runs ? 'close OpenCode to finish the folder move' : null }
     },
     run: async ({ prefixes }) => {
       if (count(prefixes) === 0) return
@@ -57,26 +60,18 @@ export function openCodeRecords(os: Os, db: string, running: () => Promise<boole
 }
 
 /**
- * Whether an OpenCode runs that this host did not start: `tasklist` on Windows, `ps` elsewhere. One carrying this data
- * folder's owner mark (`dev-services/strays.ts`) is this host's leftover; on Windows no mark can be read, so every one counts
+ * Whether any OpenCode runs: `tasklist` on Windows, `ps` elsewhere. One the host before this one left running counts too, as
+ * it could hold one of these sessions open and write its row back
  */
-export async function openCodeRunning(os: Os, ownMark: string | undefined, marksOf: (pids: number[]) => Promise<Map<number, string>>): Promise<boolean> {
+export async function openCodeRunning(os: Os): Promise<boolean> {
   const windows = os.paths.path.sep === '\\'
   const res = windows
     ? await os.processes.run('tasklist', ['/FO', 'CSV', '/NH'], { timeoutMs: 15_000 })
-    : await os.processes.run('ps', ['-A', '-o', 'pid=,comm='], { timeoutMs: 15_000 })
+    : await os.processes.run('ps', ['-A', '-o', 'comm='], { timeoutMs: 15_000 })
   if (res.code !== 0) throw new Error(`${windows ? 'tasklist' : 'ps'} could not list the processes (exit ${res.code})`)
-  const pids: number[] = []
-  for (const line of res.stdout.toString('utf8').split(/\r?\n/)) {
-    const m = windows ? /^"(?<name>[^"]+)","(?<pid>\d+)"/.exec(line) : /^\s*(?<pid>\d+)\s+(?<name>.+)$/.exec(line)
-    const name = m?.groups?.name
-    const pid = Number(m?.groups?.pid)
-    if (name === undefined || !Number.isInteger(pid)) continue
-    if (/^opencode(-[a-z]+)?(\.exe)?$/i.test(os.paths.path.basename(name.trim()))) pids.push(pid)
-  }
-  if (pids.length === 0) return false
-  if (windows || ownMark === undefined) return true
-  const marks = await marksOf(pids)
-  return pids.some((pid) => marks.get(pid) !== ownMark)
+  return res.stdout
+    .toString('utf8')
+    .split(/\r?\n/)
+    .map((line) => (windows ? /^"(?<name>[^"]+)"/.exec(line)?.groups?.name : line.trim()))
+    .some((name) => name !== undefined && /^opencode(-[a-z]+)?(\.exe)?$/i.test(os.paths.path.basename(name)))
 }
-

@@ -1,5 +1,5 @@
 import type { Os } from '../../os/port.js'
-import { filesUnder, MOVING, moveFile, removeEmptyFolders, type FolderPair, type MoveNotice, type ToolRecords } from '../folder-records.js'
+import { filesUnder, moveFile, removeEmptyFolders, type FolderPair, type MoveNotice, type ToolRecords } from '../folder-records.js'
 
 /** Claude Code's folder name for a working folder: every character that is not a letter or digit made '-' (2.1.296) */
 export const claudeKey = (cwd: string): string => cwd.replace(/[^a-zA-Z0-9]/g, '-')
@@ -29,10 +29,6 @@ export function claudeRecords(os: Os, configDir: string): ToolRecords {
       for (const f of folders) {
         const dirs = keyDirs(f)
         for (const rel of filesUnder(os, dirs.from)) {
-          if (rel.endsWith(MOVING)) {
-            os.files.unlinkSync(join(dirs.from, rel))
-            continue
-          }
           const moved = moveFile(os, join(dirs.from, rel), join(dirs.to, rel))
           if (moved === 'diverged') notice(divergedNotice(join(dirs.from, rel), join(dirs.to, rel)))
         }

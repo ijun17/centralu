@@ -220,27 +220,20 @@ export class SessionRecords {
     this.db.prepare(`UPDATE sessions SET cwd = ? WHERE id = ?`).run(cwd, sessionId)
   }
 
-  /** Every session's folder at or inside `root`, any session (the trash's too): what the folder move moves (#2532) */
-  foldersUnder(root: string, sep: string): string[] {
-    return this.db
-      .prepare<[string, string, string], { cwd: string }>(`SELECT DISTINCT cwd FROM sessions WHERE cwd = ? OR substr(cwd, 1, length(?) + 1) = ?`)
-      .all(root, root, root + sep)
-      .map((r) => r.cwd)
+  /** Every session's folder, any session (the trash's too): what the folder move looks through (#2532) */
+  allFolders(): string[] {
+    return this.db.prepare<[], { cwd: string }>(`SELECT DISTINCT cwd FROM sessions WHERE cwd IS NOT NULL`).all().map((r) => r.cwd)
   }
 
-  /** Each `from` folder to its `to`, in every session's folder and in the paths each touched, in one transaction (#2532) */
-  moveFolders(prefixes: readonly { from: string; to: string }[], sep: string): void {
-    const moved = (p: string): string => {
-      for (const { from, to } of prefixes) if (p === from || p.startsWith(from + sep)) return to + p.slice(from.length)
-      return p
-    }
+  /** Each session folder and touched path that `moved` gives a new place, moved there, in one transaction (#2532) */
+  moveFolders(moved: (path: string) => string | null): void {
     this.db.transaction(() => {
-      for (const { from, to } of prefixes) {
-        this.db.prepare(`UPDATE sessions SET cwd = ? || substr(cwd, length(?) + 1) WHERE cwd = ? OR substr(cwd, 1, length(?) + 1) = ?`).run(to, from, from, from, from + sep)
-      }
-      for (const { id, p } of this.db.prepare<[], { id: string; p: string }>(`SELECT id, touched_paths AS p FROM sessions WHERE touched_paths != '[]'`).all()) {
+      const rows = this.db.prepare<[], { id: string; cwd: string | null; p: string }>(`SELECT id, cwd, touched_paths AS p FROM sessions`).all()
+      for (const { id, cwd, p } of rows) {
+        const to = cwd === null ? null : moved(cwd)
+        if (to !== null) this.setSessionCwd(id, to)
         const paths = readJsonList(p, z.string())
-        const next = paths.map(moved)
+        const next = paths.map((x) => moved(x) ?? x)
         if (next.some((x, i) => x !== paths[i])) this.setTouchedPaths(id, next)
       }
     })()

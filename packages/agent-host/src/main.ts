@@ -55,7 +55,7 @@ import { DevTabs } from './transport/dev-tabs.js'
 import { credentialsReport, readCredentialFile, UsedCredentials, usedEvent, type FullCredential, type KeyCredential } from './lifecycle/serve-credentials.js'
 import { UsedCredentialsFile, usedCredentialsPath } from './lifecycle/used-credentials-file.js'
 import { realOs } from './os/real.js'
-import { assistantFolderMove, moveAssistantFolders, type MoveOutcome } from './lifecycle/folder-move.js'
+import { assistantFolderMove, moveAssistantFolders, stoppedNotice, type MoveOutcome } from './lifecycle/folder-move.js'
 import { createStopGate } from './lifecycle/stop-gate.js'
 import { stopGitChildren } from './dev-services/git-exec.js'
 import { stopsSettled, warmProcessTable } from './os/kill-tree.js'
@@ -347,7 +347,7 @@ const folderMove = await moveAssistantFolders(assistantFolderMove(store, adapter
   // A failure the move did not foresee must not keep the host from starting: its journal stays, and the next start goes on with it
   (e: unknown): MoveOutcome => {
     console.error(`[folder-move] stopped: ${errorMessage(e)}`)
-    return { kind: 'blocked', reasons: [errorMessage(e)], notices: [] }
+    return { kind: 'blocked', reasons: [errorMessage(e)], notices: [stoppedNotice(errorMessage(e))] }
   },
 )
 if (folderMove.kind === 'planned') {
