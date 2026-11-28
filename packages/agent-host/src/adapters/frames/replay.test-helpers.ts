@@ -142,8 +142,7 @@ const jsonRpcCodec: FrameCodec = {
  * change with the build); a test asserts what it needs of them.
  * `ignoreConfig`: paths (each a list of keys) into a thread's `config` not compared either (the bridge, the trust list, the
  * recording host's compaction limit); the rest of the config is.
- * `since`: parameters of a request the adapter sends now that a recording made before them lacks, by method; compared
- * where the recording has them (`cwd` on `thread/resume`, #2532: measured on 0.172.0, the 0.160.0 recordings predate it).
+ * `since`: by method, parameters a recording made before them lacks (`cwd` on `thread/resume`, #2532), compared where it has them.
  * `skills`: a host's session asks for `skills/list` when it likes, so it is a probe: from the recording, else with this (`recordedSkillsList`).
  * `host`: a recording of the driver alone, played to a host's session; the driver names no message where a host names each, so the
  * host's name is accepted, and the app-server's echo (an item with `clientId: null`) carries it. A recording made through a host is as is.

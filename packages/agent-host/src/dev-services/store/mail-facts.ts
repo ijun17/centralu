@@ -26,7 +26,6 @@ export const MailFacts = z.looseObject({
   covers: z.array(z.string()).optional(),
   clarifies: z.string().optional(),
   hostCap: z.boolean().optional(),
-  /** On Centralu's notice to the person that the Assistant's folder move waits (#2532): taken back once the move finishes */
   folderMove: z.boolean().optional(),
   /** On Centralu's warning to the person (#2014): the pair of sessions whose mail started more turns in the hour than it warns at, and how many */
   pairTurns: z.object({ sessions: z.array(z.string()), turns: z.number() }).optional(),

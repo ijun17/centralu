@@ -221,13 +221,13 @@ export class SessionRecords {
 
   /** Every session's folder, any session (the trash's too): what the folder move looks through (#2532) */
   allFolders(): string[] {
-    return this.db.prepare<[], { cwd: string }>(`SELECT DISTINCT cwd FROM sessions /* includes the archive: a trashed session restored later keeps its folder */ WHERE cwd IS NOT NULL`).all().map((r) => r.cwd)
+    return this.db.prepare<[], { cwd: string }>(`SELECT DISTINCT cwd FROM sessions /* includes the archive: a session restored from it keeps its folder */ WHERE cwd IS NOT NULL`).all().map((r) => r.cwd)
   }
 
   /** Each session folder and touched path that `moved` gives a new place, moved there, in one transaction (#2532) */
   moveFolders(moved: (path: string) => string | null): void {
     this.db.transaction(() => {
-      const rows = this.db.prepare<[], { id: string; cwd: string | null; p: string }>(`SELECT id, cwd, touched_paths AS p FROM sessions /* includes the archive: a trashed session restored later keeps its folder */`).all()
+      const rows = this.db.prepare<[], { id: string; cwd: string | null; p: string }>(`SELECT id, cwd, touched_paths AS p FROM sessions /* includes the archive: a session restored from it keeps its folder */`).all()
       for (const { id, cwd, p } of rows) {
         const to = cwd === null ? null : moved(cwd)
         if (to !== null) this.setSessionCwd(id, to)
