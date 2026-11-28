@@ -142,6 +142,12 @@ export class SessionTools {
    * untrusted; null when it cannot: its profile has the tool and its seat's read rule lets it (`CentraluTools.readsAs`). What a stop notice may quote
    * of a stopped session to it and what a read report shows of a last response (security-boundaries/inter-agent-content.md): nothing it could not read anyway
    */
+  /** Whether a refusal may name what an archived or handed-off id was to this session's seat (`CentraluTools.knowsArchived`) */
+  knowsArchived(sessionId: string, id: string): boolean {
+    const m = this.host.meta.get(sessionId)
+    return !!m && (this.toolChoice(m).tools()?.knowsArchived?.(id) ?? false)
+  }
+
   readsSession(readerId: string, targetId: string): { untrusted: boolean } | null {
     const m = this.host.meta.get(readerId)
     if (!m) return null
@@ -165,6 +171,7 @@ export class SessionTools {
     return this.withinView(sessionId, {
       updateCentralu: async (action, signal) => this.host.updateCentraluAsked(sessionId, action, signal),
       readsAs: (id) => view.readsAs?.(id) ?? null,
+      knowsArchived: (id) => view.knowsArchived?.(id) ?? false,
       listSessions: async (opts) => view.listSessions(opts),
       readSession: async (...a) => view.readSession(...a),
       recall: async (...a) => view.recall(...a),
@@ -199,6 +206,7 @@ export class SessionTools {
     const { mail, compactSelf } = this.appAndMailTools(sessionId)
     return this.withinView(sessionId, {
       readsAs: (id) => view.readsAs?.(id) ?? null,
+      knowsArchived: (id) => view.knowsArchived?.(id) ?? false,
       listSessions: async (opts) => view.listSessions(opts),
       readSession: async (...a) => view.readSession(...a),
       recall: async (...a) => view.recall(...a),

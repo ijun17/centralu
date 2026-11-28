@@ -32,7 +32,8 @@ sessions, a trusted reader's every session but an Assistant's, the helper's fold
 (`assistant`, `parent`), a `session: x` text or a linked machine's `<computer>.<id>` that names a session out of that
 view answers exactly as one that names nothing: no id, no state, no list of the sessions that share the name. A
 refusal's stale-id hint (`staleSessionHint`) names the session behind an archived id, or its heir by a handoff, only to a seat
-that reads that id. The Assistant resolves among every session and is told of the whole archive. Mail's `to` and `find` are not
+whose read rule reads that id, its old row as it was (its project, its kind) or its live heir: one rule, `knowsArchived`
+beside `readsAs`, for `read_session` and `agent_session` alike. The Assistant resolves among every session and is told of the whole archive. Mail's `to` and `find` are not
 narrowed this way: every session may write to every session here ([mailbox-and-requests.md](mailbox-and-requests.md)), so a seat
 with mail can still find a session its reads refuse. For a reader the narrowing keeps the read tools' answers consistent, not
 secret; the coordinator (no mail) and the helper (`find` refused, `to` its parent and the person) learn nothing outside their view.

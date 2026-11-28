@@ -20,6 +20,7 @@ import type { TrustAnswer, TrustRequest } from './trust-flow.js'
 import type { AppUpkeepAnswer, AppUpkeepRequest } from './app-upkeep-flow.js'
 import type { HousekeepingAnswer, HousekeepingRequest } from './housekeeping-flow.js'
 import { staleSessionHint } from './stale-session-id.js'
+import { liveHeirOf } from './handoff-heirs.js'
 import { dedupeNearbyHits, takeInTurns, windowAround, windowAroundLines } from './snippet.js'
 import { LINE_WINDOW_CHARS, asPredecessor, budgetOf, fitLines, lineText, sessionLines, toolLinesOf, type SessionLine } from './session-lines.js'
 import { contextAt, labelOf, lastActiveOf, previewOf, timeOf } from './transcript-view.js'
@@ -222,11 +223,20 @@ export function centraluToolsFor(
   }
   // A stale id (deleted, replaced) says what it was and which live session now carries its name (stale-session-id.ts)
   // The helper's refusal carries no such hint (#2577): the hint would name an archived or replaced session it cannot read
-  // The archive it is told of: all of it from the centre, else only what its read rule reads (#2594)
-  const readsArchived = (id: string) => central || mayRead(id)
+  /**
+   * The one rule for which archived or handed-off id a refusal may name to this seat (`CentraluTools.knowsArchived`, #2594): all of them from the
+   * centre; else one its read rule reads, judged on the old row as it was (its project, its kind) or on the live heir that took over from it
+   */
+  const knowsArchived = (id: string): boolean => {
+    if (central || mayRead(id)) return true
+    const archived = host.store.trash.trashedSession(id)
+    const was = archived ? { ...archived.session, projectId: archived.record.projectId } : ({ id, kind: 'worker', projectId: host.store.handoffs.projectOf(id) } as SessionInfo)
+    if (readable(was)) return true
+    return liveHeirOf(host.store, id, (h) => !!host.meta.get(h) && readable(host.meta.get(h)!)) !== null
+  }
   const readError = (id: string) =>
-    ownFolder ? scopeText(id) : (ownProject && wide() ? `Not a session you can read: ${id}` : scopeText(id)) + staleSessionHint(host, id, readable, readsArchived, 'read')
-  const scopeError = (id: string, doing: 'send' | 'act' = 'act') => scopeText(id) + staleSessionHint(host, id, inScope, readsArchived, doing)
+    ownFolder ? scopeText(id) : (ownProject && wide() ? `Not a session you can read: ${id}` : scopeText(id)) + staleSessionHint(host, id, readable, knowsArchived, 'read')
+  const scopeError = (id: string, doing: 'send' | 'act' = 'act') => scopeText(id) + staleSessionHint(host, id, inScope, knowsArchived, doing)
   const scopeText = (id: string) =>
     scopeIds !== undefined ? `Not a member of this coordinating session: ${id}`
     : ownProject ? `Not a session in this project: ${id}`
@@ -253,6 +263,7 @@ export function centraluToolsFor(
 
   const tools: CentraluTools = {
     readsAs,
+    knowsArchived,
     updateCentralu: async (action, signal) => host.updateCentraluAsked(assistantId, action, signal),
     listSessions: async (opts) => {
       const byId = projects()

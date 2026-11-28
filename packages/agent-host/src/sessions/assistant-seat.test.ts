@@ -785,8 +785,10 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
     const reader = centraluToolsFor(host, 'a', undefined, true)
     // The lineage opens the archive to its own members only: one of them is read, the neighbour in the archive is not
     expect(await reader.readSession('old1')).toMatchObject({ ok: true })
-    // Refused as an id nobody had: the session an archived id names is said only to a seat that reads it (#2594)
-    expect(await reader.readSession('stranger')).toEqual({ ok: false, error: 'Not a session you can read: stranger' })
+    // Refused with the archive's help (its row is one this trusted reader read while it lived, #2594); nothing of its conversation comes back
+    const refused = await reader.readSession('stranger')
+    expect(refused.ok).toBe(false)
+    expect(refused.error).toMatch(/^Not a session you can read: stranger That id was the session/)
     expect(await reader.readSession('nowhere')).toEqual({ ok: false, error: 'Not a session you can read: nowhere' })
     // Another session’s lineage is its own: `old1`'s chain does not make `a`'s reader of `stranger`
     expect(await centraluToolsFor(host, 'b', undefined, true).readSession('old0')).toMatchObject({ ok: false })

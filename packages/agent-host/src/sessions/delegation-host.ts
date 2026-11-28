@@ -72,8 +72,8 @@ export type DelegationHost = {
   tellFromCentralu: (sessionId: string, text: string, dedupeKey: string, relayed: boolean) => Promise<boolean>
   /** The seat a session's tools are, which decides the form an answer names a call in (`namedCall`, tool-seats.ts) */
   toolProfileOf: (sessionId: string) => ToolProfile | null
-  /** Whether a session's seat reads another (`SessionTools.readsSession`): what a refusal may say of an archived one to it */
-  readsSession: (readerId: string, targetId: string) => { untrusted: boolean } | null
+  /** Whether a refusal may name what an archived or handed-off id was to a session's seat (`SessionTools.knowsArchived`) */
+  knowsArchived: (sessionId: string, id: string) => boolean
   /** Whether a session is the Assistant's child (`SessionTools.assistantChild`): `cwd` for one not stored yet */
   assistantChild: (m: Pick<SessionInfo, 'id' | 'projectId' | 'askedBy'>, cwd?: string) => boolean
   deliver: (sessionId: string, text: string, attachments: Attachment[] | undefined, from: { sessionId: string; name: string } | undefined, relayed: boolean, fromApp?: undefined, fromAppVia?: 'inline', sendInput?: (handle: SessionHandle, text: string, inputId?: string) => void, stillAllowed?: () => string | null, relayedText?: string) => Promise<void>

@@ -396,16 +396,13 @@ describe("a child's turn and the call waiting on it", () => {
     }
   })
 
-  // #2594: the session an archived id names is said only to a seat that reads it, and to the Assistant, which is told of the whole archive
-  it('names an archived session only to a seat that reads it, or to the Assistant', async () => {
+  // #2594: the session an archived id names is said only to a seat whose one archive rule (`knowsArchived`) allows it
+  it("names an archived session only where the caller's seat may know of it", async () => {
     const trash = { trashedSession: (id: string) => (id === 'gone' ? { session: session('gone', { name: 'Old work' }), record: { projectId: 'p1' }, deletedAt: 1 } : null) }
     const archive = Object.assign(Object.create(store) as Store, { trash })
-    const said = async (profile: 'reader' | 'assistant', reads: boolean) =>
-      flowWith({ store: archive, toolProfileOf: () => profile, readsSession: () => (reads ? { untrusted: false } : null) }).agentSession('caller', { sessionId: 'gone', action: 'status' })
-    expect(await said('reader', false)).toEqual({ ok: false, error: 'gone is not a session this session started. agent_session works only on sessions start_agent started from here.' })
-    for (const [profile, reads] of [['reader', true], ['assistant', false]] as const) {
-      expect(await said(profile, reads), profile).toEqual({ ok: false, error: expect.stringContaining('That id was the session "Old work", deleted since') })
-    }
+    const said = async (knows: boolean) => flowWith({ store: archive, knowsArchived: () => knows }).agentSession('caller', { sessionId: 'gone', action: 'status' })
+    expect(await said(false)).toEqual({ ok: false, error: 'gone is not a session this session started. agent_session works only on sessions start_agent started from here.' })
+    expect(await said(true)).toEqual({ ok: false, error: expect.stringContaining('That id was the session "Old work", deleted since') })
   })
 
   // #1948: another session's child on a linked machine was asked about and refused as work, not sent as mail

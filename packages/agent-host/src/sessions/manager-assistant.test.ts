@@ -647,15 +647,18 @@ describe("an ordinary session's reader set (#320)", () => {
     expect(recalled.text).toMatch(/- \[[^\]]+\] other-project/)
   })
 
-  // #2594: a name resolves only within what it reads; one out of view, and an archived session it does not read, answer as one nobody has
+  // #2594: a name resolves only within what it reads; one out of view answers as one nobody has, while its own project's archive keeps its hint
   it('resolves a name only within what it reads, from an untrusted project and from a trusted one', async () => {
-    const { shop, a1, orc } = await setup()
+    const { shop, other, a1, orc } = await setup()
     mailOn()
     const gone = await session(shop, 'gone work')
-    await rpc('agents.deleteSession', { sessionId: gone.id })
+    const goneThere = await session(other, 'gone there')
+    for (const s of [gone, goneThere]) await rpc('agents.deleteSession', { sessionId: s.id })
     const read = async (sessionId: string) => (await mgr.runCentraluTool(a1.id, 'read_session', { sessionId })).text
     expect(await read('sibling')).toContain('pgdump')
-    for (const t of ['other-project', gone.id, 'no such session']) expect(await read(t), t).toBe(`Could not read it — Not a session in this project: ${t}`)
+    for (const t of ['other-project', goneThere.id, 'no such session']) expect(await read(t), t).toBe(`Could not read it — Not a session in this project: ${t}`)
+    // A sibling of its own project it did not start, deleted: it read that one while it lived, so the archive's help still comes
+    expect(await read(gone.id)).toContain('That id was the session "gone work", deleted since')
     store.projects.setProjectTrusted(shop.id, true)
     expect(await read('other-project')).toContain('zanzibar')
     for (const t of [orc.name, 'assistant', 'no such session']) expect(await read(t), t).toBe(`Could not read it — Not a session you can read: ${t}`)
