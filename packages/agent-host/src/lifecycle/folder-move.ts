@@ -1,9 +1,10 @@
 import { errorMessage } from '@cc/protocol'
 import { z } from 'zod'
 import type { Os } from '../os/port.js'
-import type { FolderPair, MoveNotice, ToolMoveInput, ToolRecords } from '../adapters/folder-records.js'
+import { writeChecked, type FolderPair, type MoveNotice, type ToolMoveInput, type ToolRecords } from '../adapters/folder-records.js'
 import type { AgentAdapter } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
+import type { MailboxRecords } from '../dev-services/store/mailbox.js'
 import { dataRoot } from '../data-dir.js'
 import { realOs } from '../os/real.js'
 
@@ -49,13 +50,24 @@ export type MoveOutcome =
   | { kind: 'moved'; lines: string[]; notices: MoveNotice[] }
   | { kind: 'blocked'; reasons: string[]; notices: MoveNotice[] }
 
-/** The notice of a move that could not run, or not to its end; one per set of reasons */
-function blockedNotice(reasons: readonly string[], started: boolean): MoveNotice {
-  const what = started
-    ? 'Centralu moved the Assistant’s folders to their new names, but not yet every tool’s records of them'
-    : 'Centralu has not moved the Assistant’s folders to their new names yet'
-  const tail = started ? 'It finishes at its next start.' : 'Nothing was moved; Centralu tries again at its next start.'
-  return { body: `${what}: ${reasons.join('; ')}. ${tail}`, key: `folder-move:blocked:${reasons.join('|')}` }
+/** The notice of a move that could not run; one per set of reasons, taken back once a move finishes */
+function blockedNotice(reasons: readonly string[]): MoveNotice {
+  return {
+    body: `Centralu has not moved the Assistant’s folders to their new names yet: ${reasons.join('; ')}. Nothing was moved; Centralu tries again at its next start.`,
+    key: `folder-move:blocked:${reasons.join('|')}`,
+    untilMoved: true,
+  }
+}
+
+/** The notice of the tools whose conversations wait after the folders moved, taken back once they moved too */
+function waitingNotice(waiting: ReadonlyMap<string, string>): MoveNotice {
+  const names = [...waiting.keys()].map((n) => `${n}’s`).join(' and ')
+  const why = [...waiting.values()].join('; ')
+  return {
+    body: `Centralu moved the Assistant’s folders to their new names; only ${names} conversations in them wait: ${why}. Centralu moves them at its next start.`,
+    key: `folder-move:waits:${[...waiting].flat().join('|')}`,
+    untilMoved: true,
+  }
 }
 
 /** The notice of a move a failure stopped; the journal, when it got that far, lets the next start go on */
@@ -63,6 +75,7 @@ export function stoppedNotice(reason: string): MoveNotice {
   return {
     body: `Centralu could not finish moving the Assistant’s folders to their new names: ${reason}. It tries again at its next start.`,
     key: `folder-move:stopped:${reason}`,
+    untilMoved: true,
   }
 }
 
@@ -78,7 +91,10 @@ export async function moveAssistantFolders(deps: FolderMoveDeps, opts: { dryRun?
   const journal = join(dataDir, JOURNAL)
   const prefixes = RENAMED_FOLDERS.map(([from, to]) => ({ from: join(dataDir, from), to: join(dataDir, to) }))
   const moved = (path: string): string | null => {
-    for (const p of prefixes) if (os.paths.inside(p.from, path)) return p.to + path.slice(p.from.length)
+    for (const p of prefixes) {
+      const to = os.paths.retarget(path, p)
+      if (to !== null) return to
+    }
     return null
   }
   const journalled = readJournal(os, journal)
@@ -101,29 +117,31 @@ export async function moveAssistantFolders(deps: FolderMoveDeps, opts: { dryRun?
     else blocked.push(`both ${p.from} and ${p.to} hold files`)
   }
   if (folders.length > 0) lines.push(`store: ${folders.length} session folder(s) to their new names`)
-  const waiting = new Set<string>()
+  // A tool whose records wait on their own: one that says so, and any once a move started
+  const waiting = new Map<string, string>()
   for (const tool of tools) {
     const plan = await tool.plan(input)
     lines.push(...plan.lines.map((l) => `${tool.name}: ${l}`))
     if (plan.blocked === null) continue
-    blocked.push(`${tool.name}: ${plan.blocked}`)
-    waiting.add(tool.name)
+    if (plan.waitsAlone || started) waiting.set(tool.name, plan.blocked)
+    else blocked.push(`${tool.name}: ${plan.blocked}`)
   }
-  if (opts.dryRun) return { kind: 'planned', lines, blocked }
-  // Before anything moved, any reason stops it all; once a move started, a tool that cannot go on waits on its own
-  if (blocked.length > 0 && (!started || blocked.length > waiting.size)) {
-    for (const r of blocked) log(`[folder-move] not moved: ${r}`)
-    return { kind: 'blocked', reasons: blocked, notices: [blockedNotice(blocked, started)] }
+  const waits = [...waiting].map(([name, why]) => `${name}: ${why}`)
+  if (opts.dryRun) return { kind: 'planned', lines, blocked: [...blocked, ...waits] }
+  if (blocked.length > 0) {
+    const reasons = [...blocked, ...waits]
+    for (const r of reasons) log(`[folder-move] not moved: ${r}`)
+    return { kind: 'blocked', reasons, notices: [blockedNotice(reasons)] }
   }
 
   at('journal')
-  if (!started) writeJournal(os, journal, folders)
+  if (!started) writeChecked(os, journal, `${JSON.stringify({ v: 1, folders })}\n`)
   at('folders')
   const renamed = renameFolders(os, pending)
   if (renamed !== null) {
     log(`[folder-move] not moved: ${renamed}`)
     if (!started) os.files.unlinkSync(journal)
-    return { kind: 'blocked', reasons: [renamed], notices: [blockedNotice([renamed], false)] }
+    return { kind: 'blocked', reasons: [renamed], notices: [blockedNotice([renamed])] }
   }
   at('store')
   store.moveFolders(moved)
@@ -135,8 +153,8 @@ export async function moveAssistantFolders(deps: FolderMoveDeps, opts: { dryRun?
   }
   for (const l of lines) log(`[folder-move] ${l}`)
   if (waiting.size > 0) {
-    for (const r of blocked) log(`[folder-move] waits: ${r}`)
-    return { kind: 'blocked', reasons: blocked, notices: [...notices, blockedNotice(blocked, true)] }
+    for (const r of waits) log(`[folder-move] waits: ${r}`)
+    return { kind: 'blocked', reasons: waits, notices: [...notices, waitingNotice(waiting)] }
   }
   at('done')
   os.files.unlinkSync(journal)
@@ -155,17 +173,6 @@ function readJournal(os: Os, path: string): FolderPair[] | null {
   const read = Journal.safeParse(JSON.parse(os.files.readFileSync(path, 'utf8')))
   if (!read.success) throw new Error(`${path} is not a folder-move journal this Centralu reads`)
   return read.data.folders
-}
-
-/** Records the session folders before anything moves, so a start after a crash moves the same ones */
-function writeJournal(os: Os, path: string, folders: readonly FolderPair[]): void {
-  const fd = os.files.openSync(path, 'w')
-  try {
-    os.files.writeSync(fd, `${JSON.stringify({ v: 1, folders })}\n`)
-    os.files.fsyncSync(fd)
-  } finally {
-    os.files.closeSync(fd)
-  }
 }
 
 /**
@@ -196,4 +203,14 @@ export function assistantFolderMove(store: Store, adapters: Iterable<AgentAdapte
     tools: [...adapters].flatMap((a) => (a.folderRecords ? [a.folderRecords()] : [])),
     log: (line) => console.error(line),
   }
+}
+
+/** Takes back the notices of a wait no delivery has begun to give, once the move finished; `changed` tells the Inbox */
+export function withdrawFolderMoveNotices(records: MailboxRecords, changed: () => void): void {
+  const rows = records.transaction(() => {
+    const gone = records.undeliveredNotices('$.folderMove', null)
+    if (gone.length) records.deleteRows(gone.map(({ row }) => ({ messageId: row.messageId, recipient: row.recipient })))
+    return gone.length
+  })
+  if (rows > 0) changed()
 }

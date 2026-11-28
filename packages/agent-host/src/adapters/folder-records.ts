@@ -13,14 +13,17 @@ export type FolderPair = { from: string; to: string }
 /** What one tool's records need: the renamed data folders, and every session folder inside them */
 export type ToolMoveInput = { readonly prefixes: readonly FolderPair[]; readonly folders: readonly FolderPair[] }
 
-/** What the person is told in the Inbox; `key` keeps it from being told twice */
-export type MoveNotice = { body: string; key: string }
+/** What the person is told in the Inbox; `key` keeps it from being told twice; `untilMoved`: taken back once the move finishes */
+export type MoveNotice = { body: string; key: string; untilMoved?: true }
 
 /** What an agent tool keeps of a conversation by its folder, and how it moves (`folder-records.ts` of each adapter) */
 export interface ToolRecords {
   readonly name: string
-  /** The plan's lines for this tool, and why its records cannot move now (null when they can) */
-  readonly plan: (input: ToolMoveInput) => Promise<{ lines: string[]; blocked: string | null }>
+  /**
+   * The plan's lines for this tool, and why its records cannot move now (null when they can). `waitsAlone`: the rest moves
+   * without them, and they move at a later start; otherwise nothing moves
+   */
+  readonly plan: (input: ToolMoveInput) => Promise<{ lines: string[]; blocked: string | null; waitsAlone?: boolean }>
   /** Moves them; run again after a crash at any point, it finds what is done */
   readonly run: (input: ToolMoveInput, notice: (n: MoveNotice) => void) => Promise<void>
 }
@@ -114,12 +117,6 @@ function readFull(os: Os, fd: number, buf: Uint8Array, pos: number): number {
   }
   return n
 }
-
-/** The part of `path` under `root`, or null when it is not there; on Windows without regard to case */
-export function under(os: Os, root: string, path: string): string | null {
-  return os.paths.inside(root, path) ? path.slice(root.length) : null
-}
-
 
 const JSON_OBJECT = z.record(z.string(), z.unknown())
 

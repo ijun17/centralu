@@ -808,6 +808,7 @@ task is never reminded: its report settles it.
 | `answerHeld` | notice | `{ question, answer }`: the answer to the receiver's question is held for the person (S14) |
 | `refused` | notice | `{ tool, target, firstLine, projectId }`: a delegation refused for the sender's untrusted project (§7.4); the record S16 is built from |
 | `trusted` | notice | `{ project, refused: string[] }`: the project is trusted now, and these refused calls may be given again (S16) |
+| `folderMove` | notice | the Assistant's folder move could not run or waits on a tool (#2532, `lifecycle/folder-move.ts`); taken back once the move finishes; for the person only |
 | `hostCap` | notice | the host's mail-started turns in the hour passed 120 (D32; an earlier build's notice of its cap); for the person only |
 | `compactCycles` | notice | `{ session, count }`: the session went through more than 6 compact_self cycles with a next step in the hour (D32, S20); for the person only |
 | `guardRefused` | notice | `{ sender, reason }`: a send `repeat`, `rate_limited` or `ask_rate` refused (§7.5, S21); for the person only |

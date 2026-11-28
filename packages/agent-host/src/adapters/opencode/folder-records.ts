@@ -34,12 +34,13 @@ export function openCodeRecords(os: Os, db: string, running: () => Promise<boole
     name: 'OpenCode',
     plan: async ({ prefixes }) => {
       const n = count(prefixes)
-      if (n === 'no column') return { lines: [], blocked: `its db (${db}) has no session folders where this Centralu looks for them` }
+      // No Centralu build starts OpenCode in these folders, so its records wait alone rather than hold the rest
+      if (n === 'no column') return { lines: [], blocked: `its db (${db}) has no session folders where this Centralu looks for them`, waitsAlone: true }
       if (n === 0) return { lines: [], blocked: null }
       const lines = [`${n} conversation(s) in ${db}`]
       const runs = await running().catch((e: unknown) => `could not tell whether OpenCode runs (${errorMessage(e)})`)
-      if (typeof runs === 'string') return { lines, blocked: runs }
-      return { lines, blocked: runs ? 'close OpenCode to finish the folder move' : null }
+      if (typeof runs === 'string') return { lines, blocked: runs, waitsAlone: true }
+      return { lines, blocked: runs ? 'close OpenCode to finish the folder move' : null, waitsAlone: true }
     },
     run: async ({ prefixes }) => {
       if (count(prefixes) === 0) return

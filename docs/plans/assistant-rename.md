@@ -78,24 +78,30 @@ either (`folderForms`).
 
 **How it runs.** The move runs once, at the host's start under the data folder's lock, after the store opens and
 before any session is restored:
-1. **Plan.** Every tool says what it would move, and whether it can. Before anything moves, any tool that cannot blocks
+1. **Plan.** Every tool says what it would move, and whether it can. Before anything moves, a tool that cannot blocks
    the whole move: the host logs why, the Inbox gets a notice, and the next start tries again. The blockers are:
-   - any OpenCode running, the person's or one an earlier host left, which could hold a session and write its row
-     back (the notice says to close OpenCode). A process list that cannot be read blocks too;
-   - an OpenCode db without the folder column;
    - a folder name too long for Claude Code's key, which it then shortens with a hash of its own;
    - a new folder that already holds files.
-2. **Journal.** `<data>/folder-move.json` records every session folder, old and new, and is flushed. A start that finds
-   it runs the steps again with those folders.
+
+   OpenCode's rows wait alone instead, and the rest moves: no Centralu build starts OpenCode in these folders, so its
+   rows are only the person's own, and a running OpenCode should not hold everything else. They wait while any
+   OpenCode runs, the person's or one an earlier host left, which could hold a session and write its row back (the
+   notice says to close OpenCode); while the process list cannot be read; and while its db has no folder column.
+2. **Journal.** `<data>/folder-move.json` records every session folder, old and new; it is written beside, flushed, read
+   back and then given its name, so a crash never leaves it cut short. A start that finds it runs the steps again
+   with those folders.
 3. **The data folders and the store, together.** The folders are renamed; a rename that fails (on Windows, a process
-   still working in the folder) puts back what was renamed and blocks the move. Then `sessions.cwd` and
-   `sessions.touched_paths` move in one transaction. From here on, every session's folder is there.
+   still working in the folder) puts back what was renamed and blocks the move. Then `sessions.cwd`,
+   `sessions.touched_paths` and the command cache's folders move in one transaction. From here on, every session's
+   folder is there.
 4. **Each tool's records.** A file is copied under a name of its own, flushed, checked byte for byte, given its name,
-   and only then is the old one deleted. With a copy already at the new place: the same bytes leave the new one; when
+   and only then is the old one deleted. A path in another form of the old folder (`\\?\`, a doubled separator, a `.`)
+   moves to the same place under the new one. With a copy already at the new place: the same bytes leave the new one; when
    one is the other with more after it (a run appended to it), the longer is kept; any other difference keeps both, and
-   the Inbox says where. A row or `meta.json` is rewritten whole and read back. A tool that cannot go on now (OpenCode
-   started meanwhile) waits alone, with a notice, and the journal stays for the next start.
-5. The journal is deleted.
+   the Inbox says where. A row or `meta.json` is rewritten whole and read back. A tool that waits, or that cannot go on
+   now (OpenCode started meanwhile), waits alone, with a notice that only its conversations wait, and the journal stays
+   for the next start.
+5. The journal is deleted, and the notices of what waited are taken back from the Inbox.
 
 Every step finds what is already done, so a crash at any point is finished by the next start. A failure the move did
 not foresee is logged, put in the Inbox, and does not keep the host from starting. `CC_FOLDER_MOVE=dry-run` logs the

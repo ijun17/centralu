@@ -55,7 +55,7 @@ import { DevTabs } from './transport/dev-tabs.js'
 import { credentialsReport, readCredentialFile, UsedCredentials, usedEvent, type FullCredential, type KeyCredential } from './lifecycle/serve-credentials.js'
 import { UsedCredentialsFile, usedCredentialsPath } from './lifecycle/used-credentials-file.js'
 import { realOs } from './os/real.js'
-import { assistantFolderMove, moveAssistantFolders, stoppedNotice, type MoveOutcome } from './lifecycle/folder-move.js'
+import { assistantFolderMove, moveAssistantFolders, stoppedNotice, withdrawFolderMoveNotices, type MoveOutcome } from './lifecycle/folder-move.js'
 import { createStopGate } from './lifecycle/stop-gate.js'
 import { stopGitChildren } from './dev-services/git-exec.js'
 import { stopsSettled, warmProcessTable } from './os/kill-tree.js'
@@ -1040,9 +1040,10 @@ setTimeout(() => {
 setTimeout(() => {
   // What an older build left (§6.3, §9.5): its pending thread mail moves, its report marks and tasks come in step, then delivery starts
   hostMailbox.afterReady()
-  // What the folder move could not do, or kept both copies of, reaches the person once
+  // What the folder move could not do, or kept both copies of, reaches the person once; its waits are taken back once it finishes
+  if (folderMove.kind === 'moved') withdrawFolderMoveNotices(store.mailbox, () => hostMailbox.service.announce())
   if (folderMove.kind === 'moved' || folderMove.kind === 'blocked') {
-    for (const n of folderMove.notices) hostMailbox.service.notice(PERSON, { body: n.body, facts: {}, dedupeKey: n.key })
+    for (const n of folderMove.notices) hostMailbox.service.notice(PERSON, { body: n.body, facts: n.untilMoved ? { folderMove: true } : {}, dedupeKey: n.key })
   }
 }, 0)
 /*

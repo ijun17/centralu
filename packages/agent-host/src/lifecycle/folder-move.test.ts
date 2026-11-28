@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { realOs } from '../os/real.js'
-import { JOURNAL, moveAssistantFolders, type FolderMoveDeps, type MoveStep } from './folder-move.js'
+import { JOURNAL, moveAssistantFolders, withdrawFolderMoveNotices, type FolderMoveDeps, type MoveStep } from './folder-move.js'
+import { PERSON } from '../mail/address.js'
+import { world } from '../mail/messages.test-helpers.js'
 import { claudeKey, claudeRecords } from '../adapters/claude/folder-records.js'
 import { moveFile } from '../adapters/folder-records.js'
 import { cursorRecords } from '../adapters/cursor-agent/folder-records.js'
@@ -102,6 +104,7 @@ const state = () => ({
   claudeNew: read(join(claudeDir(newHome()), 'assistant-ext.jsonl')),
   memoryNew: read(join(claudeDir(newHome()), 'memory', 'MEMORY.md')),
   claudeOther: read(join(claudeDir(join(root, 'project')), 'other-ext.jsonl')),
+  claudeOldDir: os.files.existsSync(claudeDir(oldHome())),
   cursor: [read(cursorMeta('c1')), read(cursorMeta('c2')), read(cursorMeta('c3'))],
   opencode: ocRows(),
   childFile: read(join(newChild(), 'notes.md')) ?? read(join(oldChild(), 'notes.md')),
@@ -116,6 +119,7 @@ const moved = () => ({
   claudeNew: '{"n":1}\n{"n":2}\n',
   memoryNew: 'remember',
   claudeOther: 'not moved',
+  claudeOldDir: false,
   cursor: [`${JSON.stringify({ schemaVersion: 1, cwd: newChild(), title: 'kept' })}\n`, JSON.stringify({ schemaVersion: 1, cwd: join(root, 'project') }), JSON.stringify({ schemaVersion: 1, cwd: lookalike() })],
   opencode: [
     { id: 'o1', directory: slash(newChild()) },
@@ -220,26 +224,26 @@ describe('the folder move (#2532)', () => {
     expect(out.notices.map((n) => n.body)).toEqual([
       `Moving the Assistant’s folder, Centralu found two copies of a Claude Code record that differ, so it kept both: ${join(claudeDir(oldHome()), 'assistant-ext.jsonl')} and ${join(claudeDir(newHome()), 'assistant-ext.jsonl')}.`,
     ])
-    expect(state()).toEqual({ ...moved(), claudeOld: '{"n":1}\n{"n":2}\n', claudeNew: '{"n":1}\n{"other":true}\n' })
+    expect(state()).toEqual({ ...moved(), claudeOld: '{"n":1}\n{"n":2}\n', claudeNew: '{"n":1}\n{"other":true}\n', claudeOldDir: true })
   })
 
-  it('moves nothing while an OpenCode of the person’s runs, says so, and moves at a start after it closed', async () => {
+  it('while an OpenCode of the person’s runs, moves the rest; OpenCode’s rows move at a start after it closed', async () => {
     running = true
-    const before = state()
     const out = await moveAssistantFolders(deps())
     expect(out).toEqual({
       kind: 'blocked',
       reasons: ['OpenCode: close OpenCode to finish the folder move'],
       notices: [{
-        body: 'Centralu has not moved the Assistant’s folders to their new names yet: OpenCode: close OpenCode to finish the folder move. Nothing was moved; Centralu tries again at its next start.',
-        key: 'folder-move:blocked:OpenCode: close OpenCode to finish the folder move',
+        body: 'Centralu moved the Assistant’s folders to their new names; only OpenCode’s conversations in them wait: close OpenCode to finish the folder move. Centralu moves them at its next start.',
+        key: 'folder-move:waits:OpenCode|close OpenCode to finish the folder move',
+        untilMoved: true,
       }],
     })
-    expect(state()).toEqual(before)
-    expect(os.files.existsSync(join(data, JOURNAL))).toBe(false)
+    expect(state()).toEqual({ ...moved(), dataFolders: ['assistant', 'assistant-agents', JOURNAL], opencode: before().opencode })
     running = false
     expect((await moveAssistantFolders(deps())).kind).toBe('moved')
     expect(state()).toEqual(moved())
+    expect(os.files.existsSync(join(data, JOURNAL))).toBe(false)
   })
 
   it('moves nothing when a new folder already holds files', async () => {
@@ -262,20 +266,21 @@ describe('the folder move (#2532)', () => {
     expect(os.files.existsSync(join(data, JOURNAL))).toBe(false)
   })
 
-  it('moves nothing when OpenCode’s db has no folder column where it is looked for', async () => {
+  it('OpenCode’s rows wait alone when its db has no folder column where it is looked for', async () => {
     const db = os.sqlite.open(ocDb())
     db.exec(`DROP TABLE session; CREATE TABLE session (id TEXT PRIMARY KEY, path TEXT)`)
     db.close()
     const out = await moveAssistantFolders(deps())
     expect(out).toMatchObject({ kind: 'blocked', reasons: [`OpenCode: its db (${ocDb()}) has no session folders where this Centralu looks for them`] })
-    expect(os.files.existsSync(oldHome())).toBe(true)
+    expect(os.files.existsSync(newHome())).toBe(true)
+    expect(os.files.existsSync(join(data, JOURNAL))).toBe(true)
   })
 
-  it('moves nothing when it cannot tell whether OpenCode runs', async () => {
-    const before = state()
+  it('OpenCode’s rows wait alone when it cannot tell whether OpenCode runs', async () => {
     const out = await moveAssistantFolders({ ...deps(), tools: [openCodeRecords(os, ocDb(), () => Promise.reject(new Error('tasklist timed out')))] })
     expect(out).toMatchObject({ kind: 'blocked', reasons: ['OpenCode: could not tell whether OpenCode runs (tasklist timed out)'] })
-    expect(state()).toEqual(before)
+    expect(ocRows()).toEqual(before().opencode)
+    expect(os.files.existsSync(newHome())).toBe(true)
   })
 
   it('renames into an empty folder of the new name', async () => {
@@ -293,7 +298,7 @@ describe('the folder move (#2532)', () => {
     expect(out).toMatchObject({ kind: 'blocked', reasons: ['OpenCode: close OpenCode to finish the folder move'] })
     if (out.kind !== 'blocked') return
     expect(out.notices.map((n) => n.body)).toEqual([
-      'Centralu moved the Assistant’s folders to their new names, but not yet every tool’s records of them: OpenCode: close OpenCode to finish the folder move. It finishes at its next start.',
+      'Centralu moved the Assistant’s folders to their new names; only OpenCode’s conversations in them wait: close OpenCode to finish the folder move. Centralu moves them at its next start.',
     ])
     expect(state()).toEqual({ ...moved(), dataFolders: ['assistant', 'assistant-agents', JOURNAL], opencode: before().opencode })
     expect(os.files.existsSync(join(data, JOURNAL))).toBe(true)
@@ -308,6 +313,104 @@ describe('the folder move (#2532)', () => {
     expect(state()).toEqual({ ...moved(), dataFolders: ['assistant', 'assistant-agents', JOURNAL], opencode: before().opencode })
     expect((await moveAssistantFolders(deps())).kind).toBe('moved')
     expect(state()).toEqual(moved())
+  })
+
+  /** Forms of a path under the old folder that name the same place: a doubled separator, a `.`, and on Windows `\\?\` */
+  const forms = () => [
+    ['doubled', `${data}${sep}${sep}orchestrator${sep}doubled`, join(newHome(), 'doubled')],
+    ['dot', `${data}${sep}.${sep}orchestrator${sep}dot`, join(newHome(), 'dot')],
+    ...(sep === '\\' ? [['verbatim', `\\\\?\\${oldHome()}\\verbatim`, join(newHome(), 'verbatim')]] : []),
+  ]
+
+  it('moves a folder named in another form of the old one to the same place under the new one', async () => {
+    for (const [id, from] of forms()) {
+      store.sessions.upsertSession(session(id!, 'claude'))
+      store.sessions.setSessionCwd(id!, from!)
+      write(cursorMeta(`form-${id}`), JSON.stringify({ cwd: from }))
+    }
+    expect((await moveAssistantFolders(deps())).kind).toBe('moved')
+    for (const [id, , to] of forms()) {
+      expect(store.sessions.sessionCwd(id!), id).toBe(to)
+      expect(read(cursorMeta(`form-${id}`)), id).toBe(`${JSON.stringify({ cwd: to })}\n`)
+    }
+  })
+
+  it('moves the command cache of a folder under the old one', async () => {
+    store.settings.saveCommands('claude', oldHome(), ['/one'])
+    store.settings.saveCommands('claude', join(root, 'project'), ['/two'])
+    expect((await moveAssistantFolders(deps())).kind).toBe('moved')
+    expect([store.settings.loadCommands('claude', newHome()), store.settings.loadCommands('claude', oldHome())]).toEqual([['/one'], null])
+    expect(store.settings.loadCommands('claude', join(root, 'project'))).toEqual(['/two'])
+  })
+
+  it('a copy that does not match its source stops the move before it takes the name, and the source stays', async () => {
+    const corrupting: Os = { ...os, files: { ...os.files, copyFileSync: (from: string, to: string) => {
+      os.files.copyFileSync(from, to)
+      if (from.endsWith('assistant-ext.jsonl')) os.files.writeFileSync(to, '{"n":1}\n{"n":3}\n')
+    } } }
+    await expect(moveAssistantFolders(deps(undefined, corrupting))).rejects.toThrow('does not match')
+    expect(read(join(claudeDir(oldHome()), 'assistant-ext.jsonl'))).toBe('{"n":1}\n{"n":2}\n')
+    expect(read(join(claudeDir(newHome()), 'assistant-ext.jsonl'))).toBe(null)
+  })
+
+  it('a Cursor record that does not read back as written stops the move, and the record stays as it was', async () => {
+    const corrupting: Os = { ...os, files: { ...os.files, readFileSync: ((file: string, o?: unknown) => {
+      const text = os.files.readFileSync(file, o as 'utf8')
+      return file.endsWith('meta.json.centralu-moving') ? `${text} ` : text
+    }) as Os['files']['readFileSync'] } }
+    const original = read(cursorMeta('c1'))
+    await expect(moveAssistantFolders(deps(undefined, corrupting))).rejects.toThrow('does not read back as written')
+    expect(read(cursorMeta('c1'))).toBe(original)
+  })
+
+  it('an OpenCode update that leaves a row at the old folder stops the move', async () => {
+    const db = os.sqlite.open(ocDb())
+    db.exec(`CREATE TRIGGER keep AFTER UPDATE ON session BEGIN UPDATE session SET directory = OLD.directory WHERE id = NEW.id; END`)
+    db.close()
+    await expect(moveAssistantFolders(deps())).rejects.toThrow('still names the old folders')
+  })
+
+  it('moves nothing when a folder’s Claude Code name would be too long to find', async () => {
+    const long = join(oldHome(), 'x'.repeat(220))
+    store.sessions.upsertSession(session('long', 'claude'))
+    store.sessions.setSessionCwd('long', long)
+    const before = state()
+    const out = await moveAssistantFolders(deps())
+    expect(out).toMatchObject({ kind: 'blocked', reasons: [`Claude Code: the folder ${long} has a name too long to find its conversations by`] })
+    expect(state()).toEqual(before)
+  })
+
+  it('leaves a folder a link in the old key folder leads to', async () => {
+    const outside = join(root, 'outside')
+    os.files.mkdirSync(join(outside, 'empty'), { recursive: true })
+    os.files.symlinkSync(outside, join(claudeDir(oldHome()), 'link'), sep === '\\' ? 'junction' : 'dir')
+    expect((await moveAssistantFolders(deps())).kind).toBe('moved')
+    expect(os.files.existsSync(join(outside, 'empty'))).toBe(true)
+  })
+
+  it('a journal cut short by a crash is not left in place: the start after it moves', async () => {
+    const cut: Os = { ...os, files: { ...os.files, renameSync: (a: string, b: string) => {
+      if (a.endsWith(`${JOURNAL}.centralu-moving`)) throw new Error('crash')
+      os.files.renameSync(a, b)
+    } } }
+    await expect(moveAssistantFolders(deps(undefined, cut))).rejects.toThrow('crash')
+    expect(os.files.existsSync(join(data, JOURNAL))).toBe(false)
+    expect((await moveAssistantFolders(deps())).kind).toBe('moved')
+    expect(state()).toEqual(moved())
+  })
+})
+
+describe('the notices of a wait, once the move finished', () => {
+  it('are taken back; any other notice stays', () => {
+    const w = world()
+    w.mail.notice(PERSON, { body: 'waits', facts: { folderMove: true }, dedupeKey: 'folder-move:waits:x' })
+    w.mail.notice(PERSON, { body: 'both kept', facts: {}, dedupeKey: 'folder-move:diverged:x' })
+    let told = 0
+    withdrawFolderMoveNotices(w.records, () => told++)
+    expect(w.records.pendingFor(PERSON, w.clock.t + 60_000).map((p) => p.message.body)).toEqual(['both kept'])
+    expect(told).toBe(1)
+    withdrawFolderMoveNotices(w.records, () => told++)
+    expect(told).toBe(1)
   })
 })
 
@@ -359,6 +462,11 @@ describe('whether an OpenCode runs', () => {
     const node = '"node.exe","10","Console","1","1 K"'
     expect(await openCodeRunning(listing(lines(node, '"opencode.exe","11","Console","1","1 K"'), true))).toBe(true)
     expect(await openCodeRunning(listing(lines(node), true))).toBe(false)
+  })
+
+  it('fails when the process list cannot be read', async () => {
+    const failing: Os = { ...os, processes: { ...os.processes, run: async () => ({ code: 1, signal: null, stdout: Buffer.from(''), stderr: Buffer.from('denied') }) } }
+    await expect(openCodeRunning(failing)).rejects.toThrow('could not list the processes (exit 1)')
   })
 
   it('reads ps elsewhere, by the program’s name alone', async () => {

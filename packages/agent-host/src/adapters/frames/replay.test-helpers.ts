@@ -142,11 +142,16 @@ const jsonRpcCodec: FrameCodec = {
  * change with the build); a test asserts what it needs of them.
  * `ignoreConfig`: paths (each a list of keys) into a thread's `config` not compared either (the bridge, the trust list, the
  * recording host's compaction limit); the rest of the config is.
+ * `since`: parameters of a request the adapter sends now that a recording made before them lacks, by method; compared
+ * where the recording has them (`cwd` on `thread/resume`, #2532: measured on 0.172.0, the 0.160.0 recordings predate it).
  * `skills`: a host's session asks for `skills/list` when it likes, so it is a probe: from the recording, else with this (`recordedSkillsList`).
  * `host`: a recording of the driver alone, played to a host's session; the driver names no message where a host names each, so the
  * host's name is accepted, and the app-server's echo (an item with `clientId: null`) carries it. A recording made through a host is as is.
  */
-export const codexCodec = (cwd: string, opts: { ignoreParams?: readonly string[]; ignoreConfig?: readonly (readonly string[])[]; skills?: Record<string, unknown>; host?: boolean } = {}): FrameCodec => {
+export const codexCodec = (
+  cwd: string,
+  opts: { ignoreParams?: readonly string[]; ignoreConfig?: readonly (readonly string[])[]; since?: Record<string, readonly string[]>; skills?: Record<string, unknown>; host?: boolean } = {},
+): FrameCodec => {
   /** The id a run makes up for an input (`clientUserMessageId`), which the app-server says back on the input's item */
   const ownId = (params: unknown): string | undefined => {
     const id = (params as { clientUserMessageId?: unknown } | undefined)?.clientUserMessageId
@@ -180,7 +185,9 @@ export const codexCodec = (cwd: string, opts: { ignoreParams?: readonly string[]
       const problem = jsonRpcCodec.match(sent, recorded, ids)
       if (problem || typeof recorded.method !== 'string') return problem
       // A request is also the same by what it asks for (the launch policy, the text, the model), not by its method alone
-      const params = differs(`${recorded.method}’s params`, withoutOwnId(sent.params ?? null, recorded.method), withoutOwnId(recorded.params ?? null, recorded.method))
+      const lacks = (opts.since?.[recorded.method] ?? []).filter((k) => !(k in record(recorded.params)))
+      const sentParams = lacks.reduce<unknown>((p, k) => without(p, [k]), sent.params ?? null)
+      const params = differs(`${recorded.method}’s params`, withoutOwnId(sentParams, recorded.method), withoutOwnId(recorded.params ?? null, recorded.method))
       if (params) return params
       const mine = ownId(sent.params)
       const theirs = ownId(recorded.params)

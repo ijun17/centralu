@@ -1,5 +1,5 @@
 import type { Os } from '../../os/port.js'
-import { readJsonObject, under, writeChecked, type FolderPair, type ToolRecords } from '../folder-records.js'
+import { readJsonObject, writeChecked, type FolderPair, type ToolRecords } from '../folder-records.js'
 
 /** Cursor: the folder in each conversation's `meta.json` (`~/.cursor/acp-sessions/<id>/`), which its listing filters by */
 export function cursorRecords(os: Os, home: string): ToolRecords {
@@ -14,8 +14,8 @@ export function cursorRecords(os: Os, home: string): ToolRecords {
       const cwd = meta?.cwd
       if (meta === null || typeof cwd !== 'string') continue
       for (const p of prefixes) {
-        const rest = under(os, p.from, cwd)
-        if (rest !== null) out.push({ file, meta, cwd: p.to + rest })
+        const to = os.paths.retarget(cwd, p)
+        if (to !== null) out.push({ file, meta, cwd: to })
       }
     }
     return out
