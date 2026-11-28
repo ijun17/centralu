@@ -747,31 +747,23 @@ describe('model and effort selection in ACP session', () => {
   })
 
   it('a pick the agent refuses puts the record back on the model the session runs, and the next message does not wait', async () => {
-    const refuseSet: PeerScript = (method, params, peer) => (method === 'session/set_config_option' ? { error: { code: -32602, message: 'Invalid params: model not found' } } : scriptWithModels(method, params, peer))
+    const refuseSet: PeerScript = (method, params, peer) =>
+      method === 'session/set_config_option' && params.value === 'not-offered' ? { error: { code: -32602, message: 'Invalid params: model not found' } } : scriptWithModels(method, params, peer)
     const w = world(refuseSet, {}, modelProfile)
     const s = await w.start()
     const peer = w.peers[0]!
+    // A pick it takes says nothing of its own; the refused one after it names that pick, the model the session runs
+    s.updateSettings!({ model: 'claude-opus-5-5' })
     s.updateSettings!({ model: 'not-offered' })
-    expect(await w.event((e) => e.type === 'settings_changed')).toMatchObject({ model: 'gemini-4-argon', effort: 'medium', by: 'tool' })
+    expect(await w.event((e) => e.type === 'settings_changed')).toMatchObject({ model: 'claude-opus-5-5', effort: 'medium', by: 'tool' })
     // The failed pick's place in the queue is given up right after it says so
     await new Promise((r) => setImmediate(r))
+    expect(w.events.filter((e) => e.type === 'settings_changed')).toHaveLength(1)
     // Written in the send's own tick, so the Stop right after it finds the prompt out and cancels it
     s.send('go')
     s.interrupt()
     await peer.next((m) => m.method === 'session/cancel')
     expect(peer.methods().filter((m) => m === 'session/prompt' || m === 'session/cancel')).toEqual(['session/prompt', 'session/cancel'])
-    await s.dispose()
-  })
-
-  it('a pick the agent takes changes nothing on screen of its own', async () => {
-    const w = world(scriptWithModels, {}, modelProfile)
-    const s = await w.start()
-    const peer = w.peers[0]!
-    s.updateSettings!({ model: 'claude-opus-5-5' })
-    await peer.next((m) => m.method === 'session/set_config_option')
-    s.send('go')
-    await peer.next(isPrompt)
-    expect(w.events.filter((e) => e.type === 'settings_changed')).toEqual([])
     await s.dispose()
   })
 
