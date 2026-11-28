@@ -131,7 +131,7 @@ profile (`APP_TOOLS`): one tool with an action, `list` (the session's apps, or o
 with each app. Its ceiling is `APP_BUDGET_CHARS` (500; the definition is 462), and each profile's resident ceiling
 (`RESIDENT_BUDGET_CHARS`) rises by it: the characters it adds are the ones that used to arrive with the first app.
 Claude defers it behind tool search; the instruction line naming it is the one where a seat learns about apps (the
-reader's first-tools line: `app for apps (find_apps: other projects')`). The list no longer changes with the apps a
+reader's first-tools line: `app for apps`; another project's apps are find_apps', whose description says so). The list no longer changes with the apps a
 session has, on any CLI ([tool-cost.md](../tool-cost.md) §16).
 
 **Measuring it again** (#513). `pnpm measure:tools` measures every profile on both CLIs the same way,

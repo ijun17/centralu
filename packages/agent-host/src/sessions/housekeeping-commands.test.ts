@@ -10,7 +10,7 @@ import { createRpcHandler } from '../rpc.js'
 import { SessionManager } from './manager.js'
 import { expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
-import { assistantInstructions } from './centralu-tools.js'
+import { assistantInstructions, COMMANDS_INSTRUCTION } from './centralu-tools.js'
 
 /**
  * The Assistant's housekeeping and read commands (#1219, fourth slice): renaming a session, clearing its ended
@@ -198,8 +198,7 @@ describe('project_git_status and search_project_files', () => {
 describe('who may run them', () => {
   it('every command of the fourth slice is found through centralu_commands by the words the instructions give', async () => {
     const orc = await mgr.assistant()
-    const line = assistantInstructions().split(String.fromCharCode(10)).find((l) => l.startsWith('More commands'))
-    const query = /centralu_commands "([^"]+)"/.exec(line ?? '')?.[1] ?? ''
+    const query = /centralu_commands "([^"]+)"/.exec(COMMANDS_INSTRUCTION)?.[1] ?? ''
     expect(query).not.toBe('')
     const found = (await mgr.runCentraluTool(orc.id, 'centralu_commands', { query })).text
     const added = [
