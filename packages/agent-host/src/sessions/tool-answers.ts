@@ -84,12 +84,6 @@ function progressText(p: TurnProgress | undefined): string {
 }
 
 /**
- * What an answer that promises a report says next (#2595): Codex, told it would be told, slept in its shell and polled instead of ending its
- * turn. Said where the promise is made, so it rides in no request
- */
-export const WAIT_FOR_IT = 'end your turn now; do not sleep or poll for it'
-
-/**
  * A send that went as mail to a session that could not take it now (docs/plans/mailbox.md §10.6.2): it joins the session's turn when its tool
  * takes it, else waits for the turn's end, and that turn's end is reported by mail, unless it is a note (#2258). `tool`: the call that sent it,
  * which names the fork a caller may want instead
@@ -98,7 +92,9 @@ export function mailedText(m: { sessionName: string; sessionId: string; messageI
   // A fork turned into mail (#686): said first, so the caller does not wait for a fork that never came
   const instead = m.lowMemory ? `Not forked: memory is low (${m.lowMemory}), so it was sent as mail instead, which starts no new process. ` : ''
   const fork = tool === 'ask_project' ? '' : ' ifBusy "fork" starts a copy of it on work that cannot wait.'
-  return `${instead}"${m.sessionName}" [${m.sessionId}] is busy, so this went to it as mail ${m.messageId}: it reaches the session in its current turn, or as soon as it can take it${m.note ? '' : `; you are told by mail when that turn ends: ${WAIT_FOR_IT}`}.${fork}`
+  // A sender with no wait call of its own is told how to wait (#2595); one that has agent_session's is told there
+  const wait = m.note || tool !== 'send_to_session' ? '' : ` ${noPolling('end-turn')}`
+  return `${instead}"${m.sessionName}" [${m.sessionId}] is busy, so this went to it as mail ${m.messageId}: it reaches the session in its current turn, or as soon as it can take it${m.note ? '' : '; you are told by mail when that turn ends'}.${fork}${wait}`
 }
 
 export const ANSWER_FORM = 'Answer a question with its option label, or your own words; one line per question; several choices of one question separated by ";". The person may answer first; the first answer counts.'
@@ -137,11 +133,16 @@ export function askProjectText(r: AskProjectResult): ToolOutput {
 }
 
 /**
- * Said wherever the caller will be told of the end (#747). A parent seen on 2026-10-15 called `status` more than ten
- * times in a row while its child worked, though the end is announced on its own. Here rather than in agent_session's
- * description: an answer costs nothing until it is shown, and the description rides in every request.
+ * Said wherever the caller will be told of the end, which is announced on its own: a parent polls `status` while its child works (#747), and
+ * Codex, told a send is reported, sleeps in its shell and polls (#2595). `wait`: a caller with agent_session's blocking call, named next;
+ * `end-turn`: one without, whose turn the report starts. In the answer rather than a description: it costs nothing until it is shown.
  */
-const NO_POLLING = 'Do not check on it with status meanwhile. With nothing else to do, wait is the one call that blocks until the end:'
+export function noPolling(by: 'wait' | 'end-turn'): string {
+  return by === 'wait'
+    ? 'Do not check on it with status meanwhile. With nothing else to do, wait is the one call that blocks until the end:'
+    : 'Do not sleep or poll for it meanwhile: with nothing else to do, end your turn, and the report starts your next one.'
+}
+const NO_POLLING = noPolling('wait')
 
 /**
  * Said wherever an answer names `send` (#747). The same parent gave two children it had started for read-only research

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { mailedText, READER_LIST_CAP, WAIT_FOR_IT } from './tool-answers.js'
+import { mailedText, noPolling, READER_LIST_CAP } from './tool-answers.js'
 import { z } from 'zod'
 import type { UpdateStatus } from '@cc/protocol'
 import type { CentraluTools } from '../adapters/contract.js'
@@ -795,19 +795,22 @@ describe('arguments (#850)', () => {
     expect(tools.sendToSession).toHaveBeenCalledWith('s', 'go', false, 'fork')
   })
 
-  // #2595: told it would hear, Codex slept in its shell and polled; the answer that promises the report says to end the turn
-  it('tells the caller to end its turn where an answer promises a report, and nowhere else', async () => {
+  // #2595: a sender with no wait call is told, where the report is promised, to end its turn rather than sleep and poll
+  it('tells a sender with no wait call to end its turn where an answer promises a report, and nowhere else', async () => {
+    const endTurn = noPolling('end-turn')
     const tools = {
       sendToSession: vi.fn(async () => ({ ok: true })),
       createSession: vi.fn(async () => ({ ok: true, sessionId: 'n', name: 'New' })),
     } as unknown as CentraluTools
     const run = async (name: string, args: Record<string, unknown>) => (await runCentraluTool(tools, name, args, { sessionId: 'o', profile: 'assistant' })).text
-    expect(await run('send_to_session', { sessionId: 's', text: 'go', reportBack: true })).toBe(`Sent: s — you are told when it is done: ${WAIT_FOR_IT}`)
+    expect(await run('send_to_session', { sessionId: 's', text: 'go', reportBack: true })).toBe(`Sent: s — you are told when its turn ends. ${endTurn}`)
     expect(await run('send_to_session', { sessionId: 's', text: 'go' })).toBe('Sent: s')
-    expect(await run('create_session', { firstMessage: 'go' })).toContain(`you are told when its turn ends: ${WAIT_FOR_IT}`)
-    expect(await run('create_session', { firstMessage: 'go', reportBack: false })).not.toContain(WAIT_FOR_IT)
-    expect(mailedText({ sessionName: 'W', sessionId: 'w', messageId: 'm1' }, 'send_to_session')).toContain(WAIT_FOR_IT)
-    expect(mailedText({ sessionName: 'W', sessionId: 'w', messageId: 'm1', note: true }, 'send_to_session')).not.toContain(WAIT_FOR_IT)
+    expect(await run('create_session', { firstMessage: 'go' })).toContain(`you are told when its turn ends. ${endTurn}`)
+    expect(await run('create_session', { firstMessage: 'go', reportBack: false })).not.toContain(endTurn)
+    const mailed = (tool: 'mail' | 'ask_project' | 'send_to_session', note?: true) => mailedText({ sessionName: 'W', sessionId: 'w', messageId: 'm1', ...(note ? { note } : {}) }, tool)
+    expect(mailed('send_to_session')).toMatch(new RegExp(`${endTurn.replace(/[.:,]/g, '\\$&')}$`))
+    // A note promises nothing; a caller with agent_session's wait, or ask_project's, is told how to wait there
+    for (const text of [mailed('send_to_session', true), mailed('mail'), mailed('ask_project')]) expect(text).not.toContain(endTurn)
   })
 })
 

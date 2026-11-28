@@ -12,7 +12,7 @@ import type { TrashRequest } from './trash-flow.js'
 import type { TrustRequest } from './trust-flow.js'
 import type { AppUpkeepRequest } from './app-upkeep-flow.js'
 import type { HousekeepingRequest } from './housekeeping-flow.js'
-import { ANSWER_FORM, agentListText, appListLine, appsText, appToolsText, issuesText, toolOutputOf, agentRunText, askProjectText, cardsText, listSessionsText, mailedText, trustedJsonText, WAIT_FOR_IT } from './tool-answers.js'
+import { ANSWER_FORM, agentListText, appListLine, appsText, appToolsText, issuesText, toolOutputOf, agentRunText, askProjectText, cardsText, listSessionsText, mailedText, noPolling, trustedJsonText } from './tool-answers.js'
 import { AGENT_TOOLS, APP_ACCESS_TOOLS, COMPACT_TOOLS, MAIL_TOOLS, CENTRALU_TOOLS, TOOL_ARGS, type CommandToolName } from './tool-definitions.js'
 import { FILL, callForm, commandsFor, guideSeats, namedCall, notAToolText, profileAllows, type CommandName } from './tool-seats.js'
 import { UNTRUSTED_LINES } from '../mail/frame.js'
@@ -589,7 +589,7 @@ const HANDLERS: ToolHandlers = {
     // Reported unless asked not to (#1233)
     const reportBack = args.reportBack !== false
     const r = await tools.createSession({ project: args.project, tool: args.tool, name: args.name, preset: args.preset, firstMessage: args.firstMessage, reportBack })
-    const sent = args.firstMessage === undefined ? '' : r.held ? ` — the first instruction is not sent yet. ${r.held}` : ' — sent the first instruction' + (reportBack ? `; you are told when its turn ends: ${WAIT_FOR_IT}` : '')
+    const sent = args.firstMessage === undefined ? '' : r.held ? ` — the first instruction is not sent yet. ${r.held}` : ' — sent the first instruction' + (reportBack ? `; you are told when its turn ends. ${noPolling('end-turn')}` : '')
     return {
       text: r.ok ? `Created: ${r.name} [${r.sessionId}]${sent}` : `Could not create it — ${r.error}`,
       isError: !r.ok,
@@ -605,7 +605,7 @@ const HANDLERS: ToolHandlers = {
     if (r.ok && r.busy) {
       const b = r.busy
       if (b.state === 'mailed') return { text: mailedText(b, 'send_to_session') }
-      return { text: `Forked [${b.forkedFrom}] into "${b.sessionName}" [${b.sessionId}], which took your instruction; you are told when its turn ends: ${WAIT_FOR_IT}.` }
+      return { text: `Forked [${b.forkedFrom}] into "${b.sessionName}" [${b.sessionId}], which took your instruction; you are told when its turn ends. ${noPolling('end-turn')}` }
     }
     /*
      * Report the failure as-is. If it silently pretended to succeed, the Assistant would
@@ -614,7 +614,7 @@ const HANDLERS: ToolHandlers = {
      */
     return {
       text: r.ok
-        ? `Sent: ${sessionId}${reportBack ? ` — you are told when it is done: ${WAIT_FOR_IT}` : ''}`
+        ? `Sent: ${sessionId}${reportBack ? ` — you are told when its turn ends. ${noPolling('end-turn')}` : ''}`
         : `Could not send it — ${r.error}`,
       isError: !r.ok,
     }
