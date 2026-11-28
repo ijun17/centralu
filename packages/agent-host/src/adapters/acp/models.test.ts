@@ -229,6 +229,24 @@ describe('offeredModels', () => {
     expect(await ids(k.at())).toEqual(['opencode/beam-free', 'opencode/big-pickle'])
   })
 
+  it('writes the file only when the list or the version changed, also after a restart', async () => {
+    const k = kept()
+    const writes = vi.spyOn(files.promises, 'writeFile')
+    try {
+      const offered = k.at()
+      await offered.onConfigOptions(OPENCODE_OPTIONS)
+      await offered.onConfigOptions(OPENCODE_OPTIONS)
+      await k.at().onConfigOptions(OPENCODE_OPTIONS)
+      expect(writes).toHaveBeenCalledTimes(1)
+      k.cli.version = '1.20.0'
+      await offered.onConfigOptions(OPENCODE_OPTIONS)
+      await offered.onConfigOptions(SAMPLE_1_4_OPTIONS)
+      expect(writes).toHaveBeenCalledTimes(3)
+    } finally {
+      writes.mockRestore()
+    }
+  })
+
   it('drops the list once the CLI is another version, kept in memory or on disk', async () => {
     const k = kept()
     const offered = k.at()

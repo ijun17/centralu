@@ -2,6 +2,7 @@ import { errorMessage, ModelOption } from '@cc/protocol'
 import { z } from 'zod'
 import { asObj, tryParseJson } from '../../json-value.js'
 import { realOs } from '../../os/real.js'
+import { writeFileWholeAsync } from '../../os/write-file-whole.js'
 import type { ConfigOption } from './wire.js'
 
 /** The config option that picks a session's model (`session/set_config_option`), by its id or category */
@@ -61,6 +62,8 @@ export function offeredModels(
   version: () => Promise<string | null>,
 ): { onConfigOptions(options: readonly ConfigOption[]): Promise<void>; list(): Promise<ModelOption[]> } {
   let latest: { models: ModelOption[]; version: Promise<string | null> } | null = null
+  /** The file's text as last read or written: every session's open offers the list again, mostly unchanged */
+  let onDisk: string | null | undefined
   return {
     /** Resolves once the list is kept on disk (or could not be) */
     async onConfigOptions(options) {
@@ -71,9 +74,14 @@ export function offeredModels(
       await offered.version
         .then(async (v) => {
           if (!v) return
+          const text = `${JSON.stringify({ version: v, models })}\n`
           const { files, paths } = realOs()
+          onDisk ??= await files.promises.readFile(file, 'utf8').catch(() => null)
+          if (text === onDisk) return
           await files.promises.mkdir(paths.path.dirname(file), { recursive: true })
-          await files.promises.writeFile(file, `${JSON.stringify({ version: v, models })}\n`)
+          // Whole, so a host reading it while another writes never sees half a list
+          await writeFileWholeAsync(files, file, text)
+          onDisk = text
         })
         .catch((err: unknown) => console.error(`[models] could not keep the model list in ${file}: ${errorMessage(err)}`))
     },

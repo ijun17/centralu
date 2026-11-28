@@ -7,6 +7,17 @@ import type { OsFiles } from './port.js'
  * sees the old file or the new one. The temp file never stays. A rename Windows refuses for a moment (a scanner holds a file) is
  * tried again by the `Os` (os/held.ts). With `create` the file is linked into place only while there is none; false: another file won.
  */
+/** `writeFileWhole` for a write that must not block the host: a rename Windows refuses for a moment waits without holding the thread */
+export async function writeFileWholeAsync(files: OsFiles, path: string, text: string): Promise<void> {
+  const tmp = `${path}.${process.pid}-${randomBytes(4).toString('hex')}.tmp`
+  try {
+    await files.promises.writeFile(tmp, text, { flag: 'wx' })
+    await files.promises.rename(tmp, path)
+  } finally {
+    await files.promises.rm(tmp, { force: true }).catch(() => {})
+  }
+}
+
 export function writeFileWhole(files: OsFiles, path: string, text: string, opts: { mode?: number; create?: boolean } = {}): boolean {
   const tmp = `${path}.${process.pid}-${randomBytes(4).toString('hex')}.tmp`
   try {

@@ -260,11 +260,8 @@ class AcpWire implements ToolWire {
   private currentEffort: string | null = null
   private effortConfigId = 'thought_level'
   private settingsQueue = Promise.resolve()
-  /**
-   * Changes asked of `settingsQueue` and not yet answered. A prompt waits only while there are some, so with none it is
-   * written in the send's own tick, the order the scripted agent of `session.test.ts` was written against: it holds a
-   * request's answer a tick after reading it, so an await before every prompt would have its cases release holds not set yet
-   */
+  // Picks asked of `settingsQueue` and not yet answered: with none, a message's prompt goes out in the send's own tick,
+  // so an ordinary message waits on nothing and a Stop right after it reaches the agent as a cancel
   private settingsPending = 0
 
   constructor(
@@ -380,7 +377,8 @@ class AcpWire implements ToolWire {
             }
           } else refused = true
         }
-        if (refused) this.putBackSettings()
+        // A later pick still queued decides what the session runs: putting this one back would undo it on screen
+        if (refused && this.settingsPending === 1) this.putBackSettings()
       })
       .catch(() => {})
       .finally(() => this.settingsPending--)
@@ -389,19 +387,12 @@ class AcpWire implements ToolWire {
   /**
    * A pick the agent refused or never answered (a project's own providers can make the menu offer what this session lacks):
    * the record goes back to what the session runs, as an opened session's does, so the screen never names a model the turns
-   * do not run on
+   * do not run on. The host takes only the fields that differ from its record (`recordToolSettings`): the one that failed,
+   * as the one that was taken already reads what the session runs. No verbosity is an ACP setting, and no speed is sent
    */
   private putBackSettings(): void {
     if (this.currentModel === null && this.currentEffort === null) return
-    this.emit({
-      type: 'settings_changed',
-      sessionId: this.sessionId,
-      model: this.currentModel,
-      effort: this.currentEffort,
-      verbosity: this.opts.verbosity ?? null,
-      serviceTier: this.opts.serviceTier ?? null,
-      by: 'tool',
-    })
+    this.emit({ type: 'settings_changed', sessionId: this.sessionId, model: this.currentModel, effort: this.currentEffort, verbosity: null, by: 'tool' })
   }
 
   async open(io: CoreIo, resume: { externalId: string } | null): Promise<{ externalId: string | null }> {
