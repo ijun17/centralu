@@ -2,7 +2,7 @@ import { spawn as spawnChild } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { closeSync, createReadStream, createWriteStream, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, watch, type FSWatcher } from 'node:fs'
 import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -457,22 +457,27 @@ export async function removeLeftovers(home: AgyHome): Promise<void> {
  * the middle of its own: the keeper's next host starts while the last one drains, and a second host on the same data
  * folder with another `--db` takes its own lock, not this folder (#1680: a second host's start removed a
  * live sign-in). So a folder goes only when the process its name records has ended, or that pid now belongs to a process
- * that started at another time; a folder whose owner cannot be told is kept
+ * that started at another time; a folder whose owner cannot be told is kept. This host's own are not judged: each judging
+ * of a live owner runs `ps`
  */
-async function removeStale(root: string, prefix: string): Promise<void> {
+export async function removeStale(root: string, prefix: string, gone: (rest: string) => boolean = (rest) => ownerGone(rest)): Promise<void> {
   const names = await readdir(root).catch((): string[] => [])
-  const stale = names.filter((n) => n.startsWith(prefix) && ownerGone(n.slice(prefix.length)))
+  const own = `${prefix}${ownerTag()}-`
+  const stale = names.filter((n) => n.startsWith(prefix) && !n.startsWith(own) && gone(n.slice(prefix.length)))
   await Promise.all(stale.map((n) => realOs().files.promises.rm(join(root, n), { recursive: true, force: true }).catch(() => {})))
 }
 
 let ownStart: string | undefined
 
+/** When a process began, as `ps` says it in UTC: hosts of one user in other time zones read the same start alike */
+const startedAt = (pid: number) => processStartTime(pid, { TZ: 'UTC' })
+
 /**
  * This process, as a folder's name records its owner: `<pid>-<start>`, the start a short hash of when the process began
  * (`ps`), or `0` where that cannot be read (Windows). The pid alone could be another process's later
  */
-export function ownerTag(pid: number = process.pid, startOf: (pid: number) => string | null = processStartTime): string {
-  if (pid === process.pid && startOf === processStartTime) {
+export function ownerTag(pid: number = process.pid, startOf: (pid: number) => string | null = startedAt): string {
+  if (pid === process.pid && startOf === startedAt) {
     ownStart ??= startKey(startOf(pid))
     return `${pid}-${ownStart}`
   }
@@ -493,7 +498,7 @@ export function ownerGone(rest: string, deps: { alive?: (pid: number) => boolean
   if (!Number.isSafeInteger(pid) || pid <= 0) return false
   if (!(deps.alive ?? processAlive)(pid)) return true
   if (key === '0') return false
-  const now = (deps.startOf ?? processStartTime)(pid)
+  const now = (deps.startOf ?? startedAt)(pid)
   return now !== null && startKey(now) !== key
 }
 
@@ -541,13 +546,9 @@ export type BrowserFolder = {
    */
   watch(found: (text: string) => void): void
   /**
-   * TMP, TEMP and TMPDIR of the agent's process, which it writes itself into at start and leaves when killed, which it is
-   * as it ignores stdin's end mid-turn:
-   * - Windows (1.4.3 unpacks 337 MB a process): a session's own (`sessionTemp`), or `tmp/` in this folder for any other process
-   * - macOS and Linux (a 137 KB certificate file a process, #2467): a folder of this process alone in `/tmp` (`posixTemp`),
-   *   gone with it, so a command's files there do not outlast the process. Not under the data folder: a longer TMPDIR
-   *   would put a socket made there past macOS's 104-character limit. Empty when it cannot be made: the system's then
-   * Empty with no `browser`
+   * TMP, TEMP and TMPDIR, as the agent leaves what it puts there when killed. Windows: a session's own (`sessionTemp`), else
+   * `tmp/` here; macOS and Linux: this folder's own (`posixTemp`), per handle (a session's restarts within one handle share
+   * it), gone with it (#2467). Empty with no `browser`, or on macOS and Linux when none could be made (the system's then)
    */
   temp: string
   /** Ends the watch and removes the folder, and from a session's TEMP what the agent unpacked */
@@ -560,7 +561,7 @@ export type HelperPlaces = {
   node?: string
   /** The folder a helper's folder goes in when the data folder's path cannot be given to `BROWSER` (`spareFolder`) */
   spare?: string
-  /** Where a macOS or Linux process's TEMP goes (`POSIX_TEMP_ROOT`) */
+  /** Where a macOS or Linux process's TEMP goes (`posixTempRoot`) */
   tmp?: string
 }
 
@@ -691,7 +692,7 @@ export async function browserFolder(home: AgyHome, platform: Platform = HOST_PLA
       return noHelper(`Antigravity unpacks itself into ${winTemp}, and Centralu could not make that folder${codeNote(err)}. Check that Centralu can write to its data folder.`, 'temp_unusable')
     }
   }
-  const ownTemp = platform === 'win32' ? '' : await posixTemp(places.tmp ?? POSIX_TEMP_ROOT)
+  const ownTemp = platform === 'win32' ? '' : await posixTemp(places.tmp ?? posixTempRoot())
   const temp = winTemp || ownTemp
   // The session's latest process from here, so the only one to remove unpacks from its TEMP: the host may start the next
   // before an earlier handle's stop is over, and that end would otherwise take a live process's files
@@ -755,9 +756,18 @@ export async function browserFolder(home: AgyHome, platform: Platform = HOST_PLA
 
 const HELD_AGAIN_MS = 5_000
 
-/** Short enough that a socket the agent makes in its TMPDIR stays within macOS's 104 characters */
-const POSIX_TEMP_ROOT = '/tmp'
 const POSIX_TEMP_PREFIX = 'cc-agy-'
+
+/**
+ * The longest system temporary folder a process's own goes in: under it, the folder's name (about 30 characters) and a
+ * socket Python makes there (`pymp-…/listener-…`, about 31) stay within macOS's 104. macOS's own (about 49) is longer
+ */
+const POSIX_TEMP_ROOT_MAX = 42
+
+/** Where a macOS or Linux process's own TEMP goes: the system's temporary folder, or `/tmp` when that one is too long */
+export function posixTempRoot(system: string = tmpdir()): string {
+  return system.length <= POSIX_TEMP_ROOT_MAX ? system : '/tmp'
+}
 
 /**
  * A macOS or Linux process's own TEMP in `root`: private (0700), named for this host as the helper's folder is, so a later

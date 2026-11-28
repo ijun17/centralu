@@ -12,7 +12,7 @@
  * them by hand. It never starts a host, and its data folder (`CC_DATA_DIR`, where Windows keeps the Claude program's
  * link) is a temporary one; so are OpenCode's XDG folders. A scenario that gives an ACP agent Centralu's tools (`centralu-*`) runs
  * the real stdio bridge against a host of fixed answers (`scripts/frames-bridge-host.mts`). Antigravity runs the installed `agy acp`
- * (`frames-record-agy.mts`). `--raw`: keep the unscrubbed frames in that folder (they hold paths and ids: not to commit).
+ * (`frames-record-agy.mts`), which Centralu does not run: its recordings go to a `frames-agy-cli-*` temporary folder, printed. `--raw`: keep the unscrubbed frames in that folder (they hold paths and ids: not to commit).
  */
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -69,6 +69,7 @@ async function main(): Promise<number> {
   if (tool === 'opencode') for (const [name, folder] of [['XDG_CONFIG_HOME', 'config'], ['XDG_DATA_HOME', 'data'], ['XDG_STATE_HOME', 'state'], ['XDG_CACHE_HOME', 'cache']] as const) process.env[name] = join(data, 'opencode', folder)
   let claudeConfig: { finish(): void; mcpConfig(): string } | null = null
   let failed = 0
+  let cliOut: string | undefined
   // An interrupted run still puts a refreshed sign-in back and takes its temporary folder away
   const stop = () => {
     codexHome?.finish()
@@ -109,7 +110,9 @@ async function main(): Promise<number> {
           .filter((n) => n.startsWith(`${sessionId}.`))
           .sort((a, b) => Number(a.split('.').at(-2)) - Number(b.split('.').at(-2)))
         const frames = files.flatMap((file) => readFileSync(join(raw, file), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)))
-        const dir = join(ADAPTERS, ADAPTER_FOLDER[tool] ?? 'acp', 'recordings', `${RECORDINGS_PREFIX[tool] ?? tool}-${version.replace(/^(agent|codex-cli) /, '').split(/[-\s]/)[0]}`)
+        const folder = `${tool === 'claude' ? 'claude-code' : tool}-${version.replace(/^(agent|codex-cli) /, '').split(/[-\s]/)[0]}`
+        // Antigravity's run is the CLI's `agy acp`, which Centralu does not run: its frames go outside the repository
+        const dir = tool === 'antigravity' ? join((cliOut ??= mkdtempSync(join(tmpdir(), 'frames-agy-cli-'))), folder) : join(ADAPTERS, ADAPTER_FOLDER[tool] ?? 'acp', 'recordings', folder)
         mkdirSync(dir, { recursive: true })
         const header = { header: { tool, version, model: scenario.model ?? modelOf(tool), scenario: scenario.name, preset: run.preset ?? 'normal', protocolVersion: 1, os: process.platform, recorded: new Date().toISOString().slice(0, 10) } }
         writeFileSync(join(dir, `${scenario.name}.jsonl`), [header, ...bridgeAsPlaceholders(scrub(frames, cwd))].map((l) => JSON.stringify(l)).join('\n') + '\n')
@@ -157,9 +160,6 @@ function claudeFlags(spec: AgentSpawnSpec, settings: Scenario['settings'], confi
   if (settings === 'tasks') return { ...spec, args: [...spec.args, '--tools', 'TaskCreate,TaskUpdate,TaskList'] }
   return spec
 }
-
-/** The prefix of a tool's recordings' folders where it is not the tool's name (Antigravity's runs are of the CLI's `agy acp`) */
-const RECORDINGS_PREFIX: Record<string, string> = { claude: 'claude-code', antigravity: 'agy-cli' }
 
 /** The folder each non-ACP tool's adapter, and so its recordings, live in */
 const ADAPTER_FOLDER: Record<string, string> = { claude: 'claude', codex: 'codex', antigravity: 'antigravity' }

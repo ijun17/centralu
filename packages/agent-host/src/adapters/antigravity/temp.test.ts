@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { FakeAcpPeer, type PeerScript } from '../acp/fake-peer.test-helpers.js'
 import type { AgentSpawnSpec } from '../contract.js'
-import { agyHome, browserFolder, ownerTag, posixTemp, sessionTemp } from './agent-files.js'
+import { agyHome, browserFolder, ownerTag, posixTemp, posixTempRoot, removeStale, sessionTemp } from './agent-files.js'
 import { AntigravityAdapter, antigravityProfile } from './index.js'
 import { AGY_RELEASE } from './release.js'
 import { runSignIn } from './sign-in.js'
-import { driven, endHosts, fakeInstall, fakeSignIn, folder, HOST_TEST_ARCHIVE, HOST_TEST_PLATFORM, inFolder, leftovers, otherHost, pathIn, sessionOpts, tempData, TEST_ARCHIVE, write } from './agent-files.test-helpers.js'
+import { driven, endHosts, fakeInstall, fakeSignIn, folder, HOST_TEST_ARCHIVE, HOST_TEST_PLATFORM, inFolder, leftovers, modeOf, otherHost, pathIn, sessionOpts, tempData, TEST_ARCHIVE, write } from './agent-files.test-helpers.js'
 
 /**
  * The agent's TEMP, a folder of Centralu's because the agent leaves what it writes there when killed. On Windows 1.4.3
@@ -136,7 +136,9 @@ describe("the agent's TEMP", () => {
       const made = await posixTemp(tmp)
       expect(made.startsWith(pathIn(tmp, `cc-agy-${ownerTag()}-`))).toBe(true)
       expect(inFolder(made)).toEqual([])
-      expect(inFolder(tmp).sort()).toEqual([made.split(/[\\/]/).at(-1),`cc-agy-${live.tag}-abc123`, 'cc-agy-not-a-host'].sort())
+      // Windows keeps no POSIX mode bits
+      if (HOST_TEST_PLATFORM !== 'win32') expect(modeOf(made)).toBe(0o700)
+      expect(inFolder(tmp).sort()).toEqual([made.split(/[\\/]/).at(-1), `cc-agy-${live.tag}-abc123`, 'cc-agy-not-a-host'].sort())
     })
 
     it('is none when it cannot be made', async () => {
@@ -144,6 +146,24 @@ describe("the agent's TEMP", () => {
       const tmp = pathIn(t.dir, 'not-a-folder')
       write(tmp, 'a file where the folder would go')
       expect(await posixTemp(tmp)).toBe('')
+    })
+
+    it("judges no folder of this host's own: each judging of a live owner runs `ps`", async () => {
+      const t = temp()
+      const tmp = pathIn(t.dir, 'system-tmp')
+      const mine = `cc-agy-${ownerTag()}-abc123`
+      const other = otherHost()
+      for (const name of [mine, `cc-agy-${other.tag}-abc123`]) folder(pathIn(tmp, name))
+      const judged: string[] = []
+      await removeStale(tmp, 'cc-agy-', (rest) => (judged.push(rest), false))
+      expect(judged).toEqual([`${other.tag}-abc123`])
+      expect(inFolder(tmp).sort()).toEqual([mine, `cc-agy-${other.tag}-abc123`].sort())
+    })
+
+    it("goes in the system's temporary folder, or in /tmp when that one leaves a socket too little room (macOS's own)", () => {
+      expect(posixTempRoot('/tmp')).toBe('/tmp')
+      expect(posixTempRoot('/tmp/cr-AbCdEf/ct-GhIjKl')).toBe('/tmp/cr-AbCdEf/ct-GhIjKl')
+      expect(posixTempRoot('/var/folders/zz/zyxvpxvq6csfxvn_n0000000000000/T')).toBe('/tmp')
     })
   })
 

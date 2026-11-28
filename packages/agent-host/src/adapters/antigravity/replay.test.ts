@@ -19,7 +19,7 @@ import { agyRecording, driven, fakeInstall, HOST_TEST_ARCHIVE, HOST_TEST_PLATFOR
  */
 
 const recording = agyRecording
-const recording152 = (name: string) => agyRecording(name, 'antigravity-1.5.2')
+const recording152 = (name: string) => agyRecording(name, '1.5.2')
 
 const data: { done(): void }[] = []
 afterEach(() => {
@@ -248,6 +248,26 @@ describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', (
     expect(w.profile.capabilities.autoTitle).toBe(false)
   })
 
+  it('permissions: the agent stays in its default mode, with no client reads offered and no tool filter sent', async () => {
+    const w = world(recording152('permissions'))
+    const handle = await open(w)
+    await turn(w, handle, 'Do these three steps', 'allow')
+    await handle.dispose()
+    const frames = w.sent[0]!
+    const methods = frames.flatMap((f) => (typeof f.method === 'string' ? [f.method] : []))
+    expect(methods).not.toContain('session/set_mode')
+    expect(methods).not.toContain('session/set_config_option')
+    const init = frames.find((f) => f.method === 'initialize') as { params: { clientCapabilities: { fs: unknown; terminal: unknown } } }
+    expect(init.params.clientCapabilities).toMatchObject({ fs: { readTextFile: false, writeTextFile: false }, terminal: false })
+    // The agent runs as shipped (owner decision on #59, 2026-10-28): no `_meta` on session/new, so no built-in tool is switched off
+    const created = frames.find((f) => f.method === 'session/new') as { params: Record<string, unknown> }
+    expect(created.params._meta).toBeUndefined()
+    // Every answer is Allow once, though 1.5.2 offers `allow_always` (which the agent would keep as its own rule)
+    const answers = frames.filter((f) => f.method === undefined).map((f) => JSON.stringify(f.result))
+    expect(answers).toHaveLength(2)
+    expect(answers.every((a) => a.includes('"optionId":"allow"'))).toBe(true)
+  })
+
   it('deny: a denied command ends not ok, and the turn goes on to its end', async () => {
     const w = world(recording152('deny'))
     const handle = await open(w)
@@ -266,6 +286,7 @@ describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', (
     const w = world(recording152('load'))
     const first = await open(w)
     await turn(w, first, 'Run echo hello-from-shell', 'allow')
+    expect(first.externalId).toBe('ses-1')
     await first.dispose()
     const before = w.events.length
     const handle = await open(w, 'normal', first.externalId ?? undefined)
@@ -277,6 +298,7 @@ describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', (
     expect(w.state.spawned).toBe(2)
     expect(of(w.events.slice(before), 'tool_call')).toHaveLength(0)
     expect(of(w.events.slice(before), 'message_delta').map((e) => e.text).join('')).toContain('echo hello-from-shell')
+    expect(of(w.events, 'turn_complete')).toHaveLength(2)
   })
 
   it("centralu-mail: Centralu's own calls (`_meta.mcp.server`) are answered without a card, and end with their result", async () => {
@@ -313,6 +335,7 @@ describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', (
     const w = world(recording152('signed-out'))
     const err = await open(w).catch((e: unknown) => e as Error & { code?: string })
     expect(err).toMatchObject({ code: 'not_logged_in' })
+    expect((err as Error).message).toMatch(/Sign in with Google/)
     expect(w.profile.agySetup.current().state).toBe('signed_out')
     expect(w.state.problems).toEqual([])
   })

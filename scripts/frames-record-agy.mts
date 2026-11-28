@@ -19,7 +19,7 @@ const MODEL_PROXY = fileURLToPath(new URL('./frames-record-agy-model.mjs', impor
  * refresh token; if the copy changed, `finish` puts it back into the person's file unless that file changed meanwhile, as Codex's is.
  * The adapter is the real one with the real profile, but for what it starts: `agy acp` in place of the registry's server, and the
  * version it reports. `agy acp` is another program than the registry's `antigravity-acp` Centralu installs, whatever their versions
- * (docs/plans/antigravity-acp.md §10.1), so its recordings go to `agy-cli-<version>/`, apart from that server's.
+ * (docs/plans/antigravity-acp.md §10.1), so its recordings go to a temporary folder outside the repository (`frames-record.mts`).
  */
 export function temporaryAgy(parent: string, scenario: string, signedOut: boolean): { adapter(spawn: (spec: AgentSpawnSpec) => AgentProcess): AgentAdapter; finish(): void } {
   const dir = join(parent, `agy-${scenario}`)

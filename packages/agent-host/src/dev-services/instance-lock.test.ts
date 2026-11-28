@@ -337,4 +337,22 @@ describe('reading another process (LK3)', () => {
       else process.env.LC_ALL = saved.LC_ALL
     }
   })
+
+  // `lstart` is local time: Antigravity's folder owners are read in UTC (`adapters/antigravity/agent-files.ts`)
+  it.skipIf(process.platform === 'win32')('ps runs in the zone it is given, whatever the host was started with', () => {
+    const d = mkdtempSync(join(tmpdir(), 'cc-ps-'))
+    dirs.push(d)
+    writeFileSync(join(d, 'ps'), '#!/bin/sh\necho "zone=$TZ"\n', { mode: 0o755 })
+    const saved = { PATH: process.env.PATH, TZ: process.env.TZ }
+    try {
+      process.env.PATH = `${d}:${saved.PATH}`
+      process.env.TZ = 'Asia/Seoul'
+      expect(processStartTime(process.pid, { TZ: 'UTC' })).toBe('zone=UTC')
+      expect(processStartTime(process.pid)).toBe('zone=Asia/Seoul')
+    } finally {
+      process.env.PATH = saved.PATH
+      if (saved.TZ === undefined) delete process.env.TZ
+      else process.env.TZ = saved.TZ
+    }
+  })
 })

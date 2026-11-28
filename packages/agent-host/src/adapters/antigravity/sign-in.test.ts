@@ -190,4 +190,20 @@ describe("Antigravity's sign-in", () => {
     expect(leftovers(h, '.sign-in-')).toEqual([])
     expect(exists(h.geminiHome)).toBe(false)
   })
+
+  it('leaves no folder of its own when the process cannot be spawned at all', async () => {
+    const h = home()
+    const failure = await runSignIn(h, TEST_ARCHIVE, new AbortController().signal, {
+      platform: HOST_TEST_PLATFORM,
+      openUrl: () => {},
+      spawn: () => {
+        throw new Error('spawn failed')
+      },
+    }).then(
+      () => null,
+      (e: unknown) => e,
+    )
+    expect((failure as InstallFailure).reason).toBe('failed')
+    expect(leftovers(h, '.sign-in-')).toEqual([])
+  })
 })

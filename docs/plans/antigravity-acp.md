@@ -231,20 +231,24 @@ agent (review of #1685, follow-up 8).
     TEMP past 118 characters (measured: 122 starts, 123 fails with "Failed to create parent directory structure"; 4
     kept for a longer `_MEI` id) is refused at start with that reason. A session's is 78 characters plus the Windows
     user name on a default profile (98 for a 20-character name).
-  - On macOS and Linux every process (a session's, the sign-in, the surface and usage readings) has a TEMP of its own,
-    `/tmp/cc-agy-<host pid>-<start>-<random>` (`posixTemp`), removed with the process's helper folder
-    ([#2467](https://github.com/ijun17/centralu/issues/2467)). The agent writes one 137 KB `cacerts` file there at
+  - On macOS and Linux every handle (a session's, the sign-in, the surface and usage readings) has a TEMP of its own,
+    `<temp>/cc-agy-<host pid>-<start>-<random>` (`posixTemp`), removed with the handle's helper folder
+    ([#2467](https://github.com/ijun17/centralu/issues/2467)). It is per handle: a session's restarts within one handle
+    (the same spec and environment, `core/ledger.ts`) share it. `<temp>` is the system's temporary folder when its path
+    is at most 42 characters, else `/tmp` (macOS's own is about 49; `posixTempRoot`). The agent writes one 137 KB `cacerts` file there at
     start and removes it only when it exits by itself; a stop closes stdin and waits 2 s before the kill, and measured on
     macOS (1.4.3, signed in, one run each) an idle process exits about 25 ms after stdin closes, while one within a turn
     is still alive 10 s after, also after a `session/cancel` the turn answered, so its kill left the file in the system's
     TEMP. Not under the data folder: a TMPDIR there would put a socket made in it (Python's `multiprocessing`,
-    `pymp-…/listener-…`, about 31 characters more) past macOS's 104-character limit; `/tmp/cc-agy-…` is at most about
-    36. `/tmp` is shared, so the name is `mkdtemp`'s (0700), never one chosen ahead, and it is per process, not per
-    session: what a command keeps in TMPDIR goes when the process ends, where on Windows it outlasts a sleep. So a session
-    that sleeps loses its TMPDIR files on macOS and Linux. The folders
-    of a host that ended without removing them go at the next process's start, by the owner in their name, as the
-    `.sign-in-` folders do. A folder that cannot be made leaves the process the system's TEMP. Not run on a real Mac or
-    Linux machine: the tests run there in CI, with the place moved into the test's own folder.
+    `pymp-…/listener-…`, about 31 characters more) past macOS's 104-character limit; the folder's own name is about
+    30. `/tmp` is shared, so the name is `mkdtemp`'s (0700), never one chosen ahead, and it is per handle, not per
+    session: what a command keeps in TMPDIR goes when the handle ends, where on Windows it outlasts a sleep. So a session
+    that sleeps loses its TMPDIR files on macOS and Linux. The folders of a host that ended without removing them go at
+    the next start, by the owner in their name, as the `.sign-in-` folders do; this host's own are not judged (each
+    judging of a live owner runs `ps`), and the owner's start is read in UTC, so hosts of one user in other time zones
+    read it alike. A folder that cannot be made leaves the process the system's TEMP. Not run on a real Mac or Linux
+    machine: the tests run there in CI, where each test file's temporary folder is short and so is the place every test
+    uses, and a few tests name a place of their own.
 - **The host opens it outside its work.** On Windows the terminal broker (`dev-services/broker-pty.ts`), which the host
   starts before it joins the job, starts it (`{op:'open', url}`, `rundll32 url.dll,FileProtocolHandler`, detached, so
   in no job of the broker's either); with no broker there is no job, or the host opens it itself. On macOS and Linux
@@ -545,13 +549,16 @@ refreshed it, as Codex's is. The model is set to `gemini-3.8-flash-low` (the age
 **`agy acp` is not the program Centralu runs, whatever the version** (checked 2026-11-29 on Windows x64). The registry's
 `antigravity-acp` 1.5.2, the default release since #2551, is `agy_acp_server.exe` (a bundled Python server, its `_version.py`
 saying 1.5.2) beside `localharness_external.exe`; `agy acp` is the Go CLI `agy.exe`, which speaks ACP itself. The table below
-is the CLI's, and its recordings are not committed: Centralu does not run that program. The registry's 1.5.2
-(`recordings/antigravity-1.5.2/`, recorded through the same adapter on Windows x64 by a one-off local run of the recorder
-against the installed server) sends what 1.4.3 sent: a card for the edit, `usage_update` after every step,
-`_meta.mcp.server` on Centralu's calls (answered without a card, with their result), the modes `default`, `auto_edit`,
-`yolo`, `allow_always` offered, no `session_info_update`. So the adapter needed no change for it. That run signed the server
-in by building its token file from the CLI's sign-in; one program's credential is not moved into another, so the recorder
-keeps no way to run the registry's server, and a new recording of it needs that server's own sign-in. `antigravity-1.4.3/`
+is the CLI's. Its recordings are not committed, as Centralu does not run that program: the recorder writes them to a
+temporary folder outside the repository and prints its path.
+
+One program's credential is never moved into another, so the recorder has no way to run the registry's server, and a
+new recording of it needs that server's own sign-in. The one exception is the run that made `recordings/antigravity-1.5.2/`
+(2026-11-29, Windows x64, a local change to the recorder that is not kept): it signed the server in with a token file built
+from the CLI's sign-in. Those frames show the registry's 1.5.2 sending what 1.4.3 sent: a card for the edit,
+`usage_update` after every step, `_meta.mcp.server` on Centralu's calls (answered without a card, with their result), the
+modes `default`, `auto_edit`, `yolo`, `allow_always` offered, no `session_info_update`. So the adapter needed no change
+for it. `antigravity-1.4.3/`
 stays whole: an install the update has not replaced runs it, and `sign-in`, `mcp` and `usage` could not be recorded again (a
 person in a browser; two servers of the spike's own, which the adapter does not attach; a read of the person's quota). What the
 CLI changed in the frames (#2048 has the ones that matter):

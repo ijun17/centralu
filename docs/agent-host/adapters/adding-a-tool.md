@@ -44,8 +44,8 @@
    Antigravity's committed ones, `antigravity-<version>/`, are of the registry's server Centralu installs. The recorder has no
    way to run that server: it needs the server's own sign-in, which the recorder does not make. `scripts/frames-record.mts
    antigravity` runs the CLI's own `agy acp` instead (a data folder, `--gemini-dir` and home of its own, with a copy of the
-   CLI's sign-in token alone), another program whatever its version, and writes to `agy-cli-<version>/`, which is not committed
-   ([plans/antigravity-acp.md](../../plans/antigravity-acp.md) §10.1).
+   CLI's sign-in token alone), another program whatever its version, and writes its frames to a temporary folder outside the
+   repository, whose path it prints ([plans/antigravity-acp.md](../../plans/antigravity-acp.md) §10.1).
    A recording run fails when the tool leaves a folder in its working folder that the scenario did not seed (#2320): scenarios
    ask for files only, so such a folder is the tool writing its own files into the person's project.
    A scenario

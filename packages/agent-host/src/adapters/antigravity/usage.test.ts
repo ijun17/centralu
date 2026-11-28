@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { replaySpawner } from '../frames/replay.test-helpers.js'
 import { FakeAcpPeer, type PeerScript } from '../acp/fake-peer.test-helpers.js'
 import type { AgentSpawnSpec } from '../contract.js'
-import { agyRecording, exists, fakeInstall, fakeSignIn, folder, HOST_TEST_ARCHIVE, HOST_TEST_PLATFORM, leftovers, pathIn, runBrowser, tempData, write } from './agent-files.test-helpers.js'
+import { agyRecording, exists, fakeInstall, fakeSignIn, folder, HOST_TEST_ARCHIVE, HOST_TEST_PLATFORM, inFolder, leftovers, pathIn, runBrowser, tempData, write } from './agent-files.test-helpers.js'
 import { AntigravityAdapter, antigravityProfile } from './index.js'
 import { AGY_RELEASE } from './release.js'
 import { agyUsageSnapshot, readAgyQuota, readAgyUsage, type AgyQuota } from './usage.js'
@@ -315,6 +315,18 @@ describe('readAgyUsage with recorded and scripted peers', () => {
     expect(temps[0]).not.toBe(process.env.TEMP)
     expect(exists(temps[0]!)).toBe(false)
     expect(leftovers(t.home, '.sign-in-')).toEqual([])
+  })
+
+  it('leaves no folder of its own when the agent cannot be started', async () => {
+    const t = temp()
+    const tmp = pathIn(t.dir, 'system-tmp')
+    folder(tmp)
+    const spawn = (): never => {
+      throw new Error('spawn failed')
+    }
+    await expect(readAgyUsage(t.home, HOST_TEST_ARCHIVE, () => new Error('signed out'), { spawn, platform: HOST_TEST_PLATFORM, helperPlaces: { tmp } })).rejects.toThrow('spawn failed')
+    expect(leftovers(t.home, '.sign-in-')).toEqual([])
+    expect(inFolder(tmp)).toEqual([])
   })
 
   it('rejects when read times out', async () => {
