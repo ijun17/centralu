@@ -282,6 +282,31 @@ describe('the reader set', () => {
     expect(text).not.toMatch(/send_to_session|create_session|orchestrat/)
   })
 
+  // #2577: the Assistant's child reads its own folder and mails its parent; it updates, delegates, starts and attaches nothing
+  it("gives the Assistant's child the reader's read tools, mail and compact_self, told only of the tools it has", async () => {
+    expect(centraluToolSchemas('helper').map((t) => t.name)).toEqual(['read_session', 'recall', 'app_guide', 'mail', 'compact_self'])
+    for (const name of ['update_centralu', 'app', 'send_to_session']) expect(profileAllows('helper', name), name).toBe(false)
+    for (const name of ['ask_project', 'start_agent', 'agent_session', 'find_apps', 'attach_app', 'detach_app']) {
+      expect(profileAllows('helper', name), name).toBe(false)
+      // The runner every seat shares refuses it too, by its seat
+      const r = await runCentraluTool(toolsWith({}), name, {}, { sessionId: 's', profile: 'helper' })
+      expect(r, name).toMatchObject({ isError: true, text: expect.stringContaining('Not a tool of this session') })
+    }
+    const text = instructionsFor('helper', undefined, true, 'Agent')!
+    expect(text).toBe(readerInstructions('Agent', false, (t) => t === 'recall' || t === 'read_session'))
+    expect(text).toContain('recall for earlier conversations; read_session for other sessions.')
+    expect(text).not.toMatch(/update_centralu|ask_project|start_agent|find_apps|\bapp\b|Agent tool/)
+    for (const name of text.match(/\b[a-z]+_[a-z_]+\b/g) ?? []) expect(profileAllows('helper', name), name).toBe(true)
+  })
+
+  it("lists with read_session and no id for the helper as for the reader, the reader set's form (#2577)", async () => {
+    const listSessions = vi.fn(async () => [])
+    for (const profile of ['reader', 'helper'] as const) {
+      const r = await runCentraluTool(toolsWith({ listSessions }), 'read_session', {}, { sessionId: 's', profile })
+      expect(r.text, profile).toBe('There are no other sessions.')
+    }
+  })
+
   /*
    * #957 follow-up (owner decision 2026-10-17): repository work goes through an attached app's own guide first. The line
    * names no app and depends on nothing a session has: these instructions are the prompt's cached prefix (#512).
@@ -373,7 +398,8 @@ describe('the reader set', () => {
   it(`keeps the app tool within ${APP_BUDGET_CHARS} characters, in every profile, deferred on Claude where its set is loaded tool by tool (#2231)`, () => {
     expect(sentChars(APP_TOOLS)).toBeLessThanOrEqual(APP_BUDGET_CHARS)
     expect(APP_TOOLS.every((t) => t.deferred)).toBe(true)
-    for (const profile of TOOL_PROFILES) expect(centraluToolSchemas(profile).some((t) => t.name === 'app'), profile).toBe(true)
+    // Every profile decision 4 gives apps; the helper is given none and attaches none (#2577)
+    for (const profile of TOOL_PROFILES) expect(centraluToolSchemas(profile).some((t) => t.name === 'app'), profile).toBe(profile !== 'helper')
   })
 
   it(`keeps the mail tool within ${MAIL_BUDGET_CHARS} characters, deferred on Claude and loaded on Codex, an ordinary session’s alone`, () => {

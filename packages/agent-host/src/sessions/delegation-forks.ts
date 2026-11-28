@@ -1,4 +1,4 @@
-import type { SessionInfo } from '@cc/protocol'
+import { isAssistantKind, type SessionInfo } from '@cc/protocol'
 import type { BusyAnswer } from '../adapters/contract.js'
 import { agentDepthRefusal, recordAgentDepth } from './agent-depth.js'
 import { taskLine } from './ask-project.js'
@@ -154,7 +154,7 @@ export class DelegationForks {
       if (late) return this.flow.starts.abandonChild(child, late, worktree ? undefined : `Fork of ${target.name}`.slice(0, 48))
       if (!worktree) this.host.rename(child.id, `Fork of ${target.name}`.slice(0, 48))
       const key = `${callerId}>${child.id}`
-      const frame = agentFrame(labelOf(this.host.store.messages, caller), text, [], '', canMailParent(child, callerId))
+      const frame = agentFrame(labelOf(this.host.store.messages, caller), text, [], '', canMailParent({ ...child, cwd: () => this.host.cwdFor(child) }, callerId, (id) => isAssistantKind(this.host.meta.get(id)?.kind)))
       const { d, delivered } = this.flow.delegate({ key, callerId, sessionId: child.id, target: { id: project.id, name: project.name, path: child.worktree?.path ?? this.host.cwdFor(child) }, agent: true, via, task: text, frame })
       // The delegation counts the fork now
       place.release()

@@ -495,7 +495,7 @@ export class AgentStartFlow {
      * The mailbox writes the task down as a thread the caller owns (docs/plans/mailbox.md §8.1, §10.6.3): the caller's own words, not the frame. Before
      * they go in, which can outlast the call's bound: a host that goes meanwhile leaves the task to the next one, whose start answers it
      */
-    const frame = agentFrame(labelOf(this.host.store.messages, caller), choice.task, setupProblems, instructions, canMailParent(child, callerId))
+    const frame = agentFrame(labelOf(this.host.store.messages, caller), choice.task, setupProblems, instructions, canMailParent({ ...child, cwd: () => cwd }, callerId, (id) => isAssistantKind(this.host.meta.get(id)?.kind)))
     const { d, delivered } = this.flow.delegate({ key, callerId, sessionId: child.id, target: { id: project.id, name: project.name, path: child.worktree?.path ?? cwd }, agent: true, via: 'start_agent', task: choice.task, frame })
     // The delegation counts the child now
     release()

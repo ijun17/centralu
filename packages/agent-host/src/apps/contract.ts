@@ -8,9 +8,10 @@ import { RESERVED_NAME_PREFIX, appIdProblemText, newAppIdProblem, serverNameProb
 /**
  * The set of tools a session receives (#69). The Assistant gets all of them, a coordination session gets the three within its
  * scope, an app's building session (M4 C-3) gets exactly one, `check`, to check its own app. Every other session gets the light
- * `reader` set (#320): it reads its own project's sessions, and directs only the agents it started itself (#561).
+ * `reader` set (#320): it reads its own project's sessions, and directs only the agents it started itself (#561). A child the
+ * Assistant started outside any project gets `helper` (#2577): the reader's read tools over its own folder, and mail to its parent.
  */
-export type ToolProfile = 'assistant' | 'scoped' | 'builder' | 'reader'
+export type ToolProfile = 'assistant' | 'scoped' | 'builder' | 'reader' | 'helper'
 
 /** Whoever called a tool — sessionId=null means a person (the UI) */
 export type ToolCaller = { sessionId: string | null; profile: ToolProfile | 'human' }

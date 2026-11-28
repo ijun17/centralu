@@ -206,22 +206,32 @@ export function profileAllows(profile: ToolProfile, name: string, tier: RareTier
  * The seats that hold a capability (#2162), the one answer for the tool lists (`baseAllows`), who mail is for
  * (`MailSessions.canReadMail`) and who may attach apps (`SessionAppWiring`). The mailbox is an ordinary session's and
  * the Assistant's, which owns the threads send_to_session opens and runs it as a command; a coordinator, a builder and
- * an app's agent are not parties of it (#1347). The app-access tools are a reader's, and the Assistant's for the root
- * apps it attaches when it needs one (#1205).
+ * an app's agent are not parties of it (#1347); the Assistant's child is, to write to its parent (#2577). The app-access
+ * tools are a reader's, and the Assistant's for the root apps it attaches when it needs one (#1205). The reader set's
+ * read tools (read_session lists with no id) are a reader's and a helper's.
  */
-const SEATS_WITH: Record<'mail' | 'apps', readonly ToolProfile[]> = { mail: ['reader', 'assistant'], apps: ['reader', 'assistant'] }
+const SEATS_WITH: Record<'mail' | 'apps' | 'readerSet', readonly ToolProfile[]> = {
+  mail: ['reader', 'assistant', 'helper'],
+  apps: ['reader', 'assistant'],
+  readerSet: ['reader', 'helper'],
+}
 
-/** Whether this seat holds the capability (`SEATS_WITH`); no seat holds none */
-export function seatHas(profile: ToolProfile | null, capability: keyof typeof SEATS_WITH): boolean {
-  return profile !== null && SEATS_WITH[capability].includes(profile)
+/** Whether this seat holds the capability (`SEATS_WITH`); no seat, and the person, hold none */
+export function seatHas(profile: ToolProfile | 'human' | null, capability: keyof typeof SEATS_WITH): boolean {
+  return profile !== null && profile !== 'human' && SEATS_WITH[capability].includes(profile)
 }
 
 /** The profile rule itself, whatever the tier: who may use which of Centralu's commands */
 function baseAllows(profile: ToolProfile, name: string): boolean {
-  // A session's own apps (#2231): every profile has apps under decision 4, and reaches them through this one tool
-  if (APP_TOOLS.some((t) => t.name === name)) return true
+  /*
+   * A session's own apps (#2231): every profile that decision 4 gives apps reaches them through this one tool. The helper is
+   * given none (`givesApp`: no project, not the Assistant) and attaches none, so the tool would only ever list nothing
+   */
+  if (APP_TOOLS.some((t) => t.name === name)) return profile !== 'helper'
   if (MAIL_TOOLS.some((t) => t.name === name)) return seatHas(profile, 'mail')
   if (APP_ACCESS_TOOLS.some((t) => t.name === name)) return seatHas(profile, 'apps')
+  // The Assistant's child (#2577): the reader's read tools and compact_self; nothing that updates, delegates or starts
+  if (profile === 'helper') return name !== 'update_centralu' && (READER_TOOLS.some((t) => t.name === name) || COMPACT_TOOLS.some((t) => t.name === name))
   if (profile === 'reader') {
     return (
       name === 'update_centralu' ||
@@ -252,6 +262,7 @@ export function toolDefsFor(
   tier: RareTier = rareTier,
 ): readonly { name: string; description: string; schema: z.ZodObject<z.ZodRawShape>; deferred?: boolean }[] {
   if (profile === 'reader') return [...READER_TOOLS, ...DELEGATE_TOOLS, ...AGENT_TOOLS, ...APP_ACCESS_TOOLS, ...APP_TOOLS, ...MAIL_TOOLS, ...COMPACT_TOOLS]
+  if (profile === 'helper') return [...READER_TOOLS, ...MAIL_TOOLS, ...COMPACT_TOOLS].filter((t) => baseAllows(profile, t.name))
   return [
     ...[...CENTRALU_TOOLS, ...AGENT_TOOLS, ...APP_ACCESS_TOOLS, ...APP_TOOLS, ...MAIL_TOOLS, ...COMPACT_TOOLS].filter((t) => profileAllows(profile, t.name, tier)),
     ...(commandsFor(profile, tier).length ? COMMAND_TOOLS : []),
@@ -269,6 +280,8 @@ export function instructionsFor(profile: ToolProfile, tier: RareTier = rareTier,
     case 'builder': return BUILDER_INSTRUCTIONS
     // With an app attached at the start, the line on repository work (#957, #992)
     case 'reader': return readerInstructions(subagentTool, appsAttached)
+    // The reader's lines for the tools it has; it attaches no app, so never the line on repository work
+    case 'helper': return readerInstructions(subagentTool, false, (tool) => baseAllows(profile, tool))
     default: {
       const text = assistantInstructions(subagentTool)
       return commandsFor(profile, tier).length ? `${text}\n${COMMANDS_INSTRUCTION}` : text

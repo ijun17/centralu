@@ -5,7 +5,13 @@ whose tool called, the person for the window's `mail.*` calls, Centralu for its 
 mail is messages without threads, and who may write to whom, which project is trusted and what is held is one module, `mail/reach.ts`:
 every session may write to every session here, the person and the Assistant; a send is refused only for a receiver whose seat has no `mail`
 tool (`no_mailbox`: a coordinator, a builder, an app's agent), one that is gone, `centralu`, one on another computer (`elsewhere`), and by a
-guard. **The one hold** (mailbox.md §7.4, D12): a `message`
+guard. **The Assistant's child writes only up** (#2577, its `helper` seat, decided by `isAssistantChild`): it sends to `parent` (the Assistant
+that started it), `assistant` (the same session) and `person`, and replies only to a message from one of them. A session named by id or name,
+`find`, a watch of a session (a time watch is its own) and any address on another computer are refused (`not_allowed`) before a name is looked
+up, with a line that names whom it may write to, so a refusal says nothing of the sessions that have that name. Its inbox, `read`, `handled`
+and `close` work as for any session, and any session may write to it, as to every session with the tool (`MailTool.upOnly` in `mail/tool.ts`).
+The narrowing is the tool's, not `mail/reach.ts`'s: the tool is the one path the child sends by, and the check runs before `find` and the
+send across computers, which reach does not see. **The one hold** (mailbox.md §7.4, D12): a `message`
 from a session whose project is untrusted now (read live: no project is trusted, an unknown project is not) to a party outside that project
 (another project's session, the Assistant) is held `policy` until the person trusts the project; mail into an untrusted project, within one
 project and to the person is not held, and an `auto` receiver no longer holds anything. Held mail is let go in the order sent; a held answer
@@ -31,7 +37,7 @@ refused, and what comes back is not marked). `find_apps` and `attach_app` offer 
 row held for the person is listed in the Inbox until the person trusts the project, resumes the chain, or releases it. What another party wrote reaches a model only inside the wake frame (`mail/frame.ts`) or the `mail` tool's `read`, both
 quoting every line (U+2028, U+2029 and U+0085 included) behind `> `, escaping the frame's tags, and naming the sender by Centralu's
 word for how it stands to the reader. The `mail.*` methods are the window's: they are not in the Assistant's window-call list, and
-the `mail` tool is the ordinary session's and the Assistant's alone ([tool-matrix.md](tool-matrix.md)), which runs it as a command behind `centralu_run` and is told of mail in that form, because it owns the threads `send_to_session` opens (slice 3); a coordinator, a builder and an app's agent are not parties of the mailbox. The delivery stamps its input as Centralu's channel, and sends it
+the `mail` tool is the ordinary session's, the Assistant's child's (narrowed as above) and the Assistant's alone ([tool-matrix.md](tool-matrix.md)), the last of which runs it as a command behind `centralu_run` and is told of mail in that form, because it owns the threads `send_to_session` opens (slice 3); a coordinator, a builder and an app's agent are not parties of the mailbox. The delivery stamps its input as Centralu's channel, and sends it
 as the CLI's own input, never as a message of the person's.
 
 **The person looks in (#1577, owner 2026-11-14; [plans/mailbox.md](../plans/mailbox.md) §5.5).** Through the window alone, the person reads any chain on

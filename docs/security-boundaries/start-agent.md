@@ -56,8 +56,14 @@ boundaries (#603), with a log line instead of a card or refusal (Claude's own cr
   in the `commands` tier), for light work outside any project. Its child has no project and works in a folder of its
   own under `<data>/orchestrator-agents`, never the Assistant's, so nothing it writes lands where the Assistant
   reads (Codex loads `.agents/skills` from a session's folder whatever the trust) and no two children share one; the
-  folder goes when the child is deleted for good. It runs under the Assistant's preset with no Centralu tools and
-  only the person's own settings (no project to trust). The consent is a card under `safe` and `normal` (no
+  folder goes when the child is deleted for good. It runs under the Assistant's preset with only the person's own
+  settings (no project to trust), and with the `helper` seat (#2577, [agent-host/tool-profiles.md](../agent-host/tool-profiles.md)): it reads
+  and searches only the sessions of no project in its own folder, never the Assistant, a sibling child, a project's session or a linked
+  machine, and a name it gives is looked for among those alone, so a session out of view is answered as no session; it mails only its
+  parent (the Assistant, also `assistant`) and the person ([mailbox-and-requests.md](mailbox-and-requests.md)); it has no
+  `update_centralu`, `ask_project`, `start_agent`, `agent_session` or app tools, and the bridge refuses them by name. The one rule for all
+  three is `isAssistantChild` (no project, `askedBy` an Assistant, a child's folder). On the ACP tools nothing changes: Cursor, OpenCode
+  and Antigravity stay refused for it (no project, so no trusted project's settings). The consent is a card under `safe` and `normal` (no
   project's trust stands in for it), with "always for this project" kept as always for the Assistant while the host
   serves it, since there is no project to remember it for; `auto` opens it. `agent_session` acts only on a child whose
   `askedBy` is the Assistant, in every preset. The depth binds as for any caller: the Assistant is at 0.

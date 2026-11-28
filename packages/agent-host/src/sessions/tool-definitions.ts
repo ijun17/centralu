@@ -957,30 +957,33 @@ const notYour = (subagentTool: string | undefined, before: string, after: string
  * `subagentTool` is what the session's CLI calls its own subagent tool, which its adapter declares
  * (`AdapterCapabilities.subagentTool`): Claude's `Agent`, Codex's `spawn_agent` (#1587). A model reads the name it
  * knows, so the line must not name another CLI's tool. A CLI with none is given no tool to be chosen over.
+ *
+ * `has`: whether the seat has the tool a line is for; a seat with fewer tools (the helper, #2577) is told only its own lines.
  */
-export function readerFirst(subagentTool?: string): readonly string[] {
-  return [
-    'recall for earlier conversations',
-    'read_session for other sessions',
-    "app for apps (find_apps: other projects')",
-    'update_centralu to update Centralu',
-    'ask_project to have another project do work',
+export function readerFirst(subagentTool?: string, has: (tool: string) => boolean = () => true): readonly string[] {
+  const lines: readonly (readonly [tool: string, line: string])[] = [
+    ['recall', 'recall for earlier conversations'],
+    ['read_session', 'read_session for other sessions'],
+    ['app', "app for apps (find_apps: other projects')"],
+    ['update_centralu', 'update_centralu to update Centralu'],
+    ['ask_project', 'ask_project to have another project do work'],
     /*
      * #561's tool. Owner decision (2026-10-12, option B): the CLI's own subagents stay the way to hand off short helper
      * work inside the turn; start_agent is for work that runs in another CLI or a worktree, runs long, or that the person
      * will follow. Naming the CLI's own subagent tool is what moved the choice (docs/tool-cost.md §11).
      */
-    `start_agent${notYour(subagentTool, ', ', ',')} for long work, another CLI or a worktree, or work the person will follow`,
+    ['start_agent', `start_agent${notYour(subagentTool, ', ', ',')} for long work, another CLI or a worktree, or work the person will follow`],
   ]
+  return lines.filter(([tool]) => has(tool)).map(([, line]) => line)
 }
 
 /**
  * The reader set's instructions (#564): the product rule (product-spec.md §1.2), worded as needs rather than as a
  * role. "Unless the person says otherwise" is the rule's own limit: a direct instruction wins. With REPO_WORK_FIRST
- * for an ordinary session that starts with an app attached (#957, #992).
+ * for an ordinary session that starts with an app attached (#957, #992). `has`: as for `readerFirst`.
  */
-export function readerInstructions(subagentTool?: string, appsAttached = false): string {
-  const first = appsAttached ? [...readerFirst(subagentTool), REPO_WORK_FIRST] : readerFirst(subagentTool)
+export function readerInstructions(subagentTool?: string, appsAttached = false, has?: (tool: string) => boolean): string {
+  const first = appsAttached ? [...readerFirst(subagentTool, has), REPO_WORK_FIRST] : readerFirst(subagentTool, has)
   return `You are running inside Centralu. Unless the person says otherwise, use its tools before other ways of doing the same: ${first.join('; ')}.`
 }
 
@@ -993,17 +996,24 @@ export function readerInstructions(subagentTool?: string, appsAttached = false):
 export const READER_BUDGET_CHARS = 1960
 
 /**
+ * The ceiling for the helper's read tools (#2577): READER_TOOLS without update_centralu, with the instructions it is told as Codex gets them
+ * (under the heading), counted like READER_BUDGET_CHARS, at their measured size. docs/tool-cost.md §17
+ */
+export const HELPER_READ_BUDGET_CHARS = 1461
+
+/**
  * The ceiling for what each profile carries in every request (#513), in characters of its resident definitions plus the
  * instructions the model is sent (`residentCost` in tool-cost.ts), in the default rare-commands tier. Codex and Antigravity
  * carry the same plus the 46-character heading their one text puts over them (`TOOLS_HEADING`, agent-text.ts). Like
- * READER_BUDGET_CHARS, raising one is a decision about that seat's every request. The reader is the sum of its sets'
- * ceilings. How each moved, with the measures: docs/tool-cost.md §17.
+ * READER_BUDGET_CHARS, raising one is a decision about that seat's every request. The reader and the helper are each the
+ * sum of their sets' ceilings. How each moved, with the measures: docs/tool-cost.md §17.
  */
 export const RESIDENT_BUDGET_CHARS: Record<ToolProfile, number> = {
   assistant: 9_970 + COMPACT_BUDGET_CHARS + APP_BUDGET_CHARS,
   scoped: 2_600 + APP_BUDGET_CHARS,
   builder: 1_500 + APP_BUDGET_CHARS,
   reader: READER_BUDGET_CHARS + DELEGATE_BUDGET_CHARS + AGENT_BUDGET_CHARS + APP_ACCESS_BUDGET_CHARS + MAIL_BUDGET_CHARS + COMPACT_BUDGET_CHARS + APP_BUDGET_CHARS,
+  helper: HELPER_READ_BUDGET_CHARS + MAIL_BUDGET_CHARS + COMPACT_BUDGET_CHARS,
 }
 
 /** The building session's tool instructions; the app's place and rules are its role (`builderRole`), which does not repeat these */

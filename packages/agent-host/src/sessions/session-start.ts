@@ -308,7 +308,7 @@ export class SessionStarts {
       // it
       // The same rule runs again on every wake (toolProfileOf). The builder slot was just written (setBuilder), so the
       // flag says what the row's slot already says
-      const { profile, tools } = this.host.tools.toolChoice(info, !!params.builderOf)
+      const { profile, tools } = this.host.tools.toolChoice(info, !!params.builderOf, cwd)
       /*
        * The apps the original attached itself go with a handoff (#1638), copied before the process starts and counts its tools: a Codex thread
        * fixes them when it starts (the app server's reload takes no servers of ours, so a later one would not reach it), and Claude reads them

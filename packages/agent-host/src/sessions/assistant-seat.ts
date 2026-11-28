@@ -1,5 +1,6 @@
 import { blockedOnQuestion, defaultPresetFor, isInTurn, type Attachment, type MachineInfo, type NormalizedEvent, type PermissionPreset, type SessionInfo, type SettingsApplied, type ToolName, type UpdateStatus, type UsageHistory, type UsageHistoryBy, isAssistantKind } from '@cc/protocol'
 import { awayPhrase } from '../adapters/contract.js'
+import { isInside } from '../dev-services/path-guard.js'
 import { awayRefusal, tryAgainAfter } from '../links/machine-reach.js'
 import { awayFor, matchProjects } from './ask-project.js'
 import type { AgentListRow, AgentSessionOpts, BusyAnswer, ChildRunResult, HandoffResult, LinkedProject, LinkedSessions, OrchestratedSession, CentraluTools, RecallHit, RoutedCard, StartAgentOpts } from '../adapters/contract.js'
@@ -102,6 +103,9 @@ export type AssistantSeatHost = Pick<DelegationForks, 'forkFor'> &
 /** The rows one read from an offset loads (#1186): a response's messages, merged into the one line it reads */
 const OFFSET_READ_ROWS = 200
 
+/** A reader's own view: `true` its own project (#320), `folder` the Assistant's child's own folder (#2577) */
+export type OwnView = boolean | 'folder'
+
 /**
  * The tools given to an Assistant (FR-11).
  *
@@ -114,17 +118,19 @@ export function centraluToolsFor(
   host: AssistantSeatHost,
   assistantId: string,
   scopeIds?: string[],
-  ownProject?: boolean,
+  own?: OwnView,
   /** A hub's view of this host (`hostReader`, #82 phase 4): what its window shows, with no calling session */
   hubView?: boolean,
 ): CentraluTools {
+  const ownProject = own === true
+  const ownFolder = own === 'folder'
   const projects = () => new Map(host.store.projects.listProjects().map((p) => [p.id, p.name]))
   /*
    * The Assistant alone acts on the linked machines (#82 phase 4); an ordinary session of a trusted project
    * reads them too (#984, `readLinks`), and a lead's view stays inside its members. Asked when the call runs, as the
    * links are wired after a session may already have started.
    */
-  const central = scopeIds === undefined && !ownProject && !hubView
+  const central = scopeIds === undefined && !own && !hubView
   const linked = () => (central ? host.linkedReader() : null)
   /** The links, when this id names a linked machine's session and this seat reaches the machines */
   const remoteOf = (id: string) => {
@@ -144,10 +150,20 @@ export function centraluToolsFor(
    * A hub's view has no caller, so no lineage.
    */
   const ownLineage = (): string[] => (assistantId && host.meta.has(assistantId) ? host.store.handoffs.lineage(assistantId) : [])
+  /*
+   * The Assistant's child's own folder (#2577), read when the call runs: the sessions of no project that work in it or under it.
+   * No folder is no view, as no project is above; a sibling child has a folder of its own, the Assistant its home
+   */
+  const inOwnFolder = (s: SessionInfo): boolean => {
+    const folder = assistantId ? host.store.sessions.sessionCwd(assistantId) : null
+    const cwd = s.projectId ? null : host.store.sessions.sessionCwd(s.id)
+    return folder !== null && cwd !== null && isInside(folder, cwd)
+  }
   const inScope = (s: SessionInfo) =>
     // Coordinator session (#80, #81): the allow list is its entire view
     scopeIds !== undefined ? scopeIds.includes(s.id)
     : ownProject ? (ownProjectId() !== null && s.projectId === ownProjectId())
+    : ownFolder ? inOwnFolder(s)
     // What a hub reads of this host: every session but its Assistant (remote-hub.md §3.4, #1941); it acts on none through this view
     : hubView ? !isAssistantKind(s.kind)
     : true
@@ -205,12 +221,14 @@ export function centraluToolsFor(
     return { untrusted: !!project && untrustedMark()(project) }
   }
   // A stale id (deleted, replaced) says what it was and which live session now carries its name (stale-session-id.ts)
+  // The helper's refusal names nothing it cannot read (#2577): an archived or replaced session's hint would
   const readError = (id: string) =>
-    (ownProject && wide() ? `Not a session you can read: ${id}` : scopeText(id)) + staleSessionHint(host, id, readable, central, 'read')
+    ownFolder ? scopeText(id) : (ownProject && wide() ? `Not a session you can read: ${id}` : scopeText(id)) + staleSessionHint(host, id, readable, central, 'read')
   const scopeError = (id: string, doing: 'send' | 'act' = 'act') => scopeText(id) + staleSessionHint(host, id, inScope, central, doing)
   const scopeText = (id: string) =>
     scopeIds !== undefined ? `Not a member of this coordinating session: ${id}`
     : ownProject ? `Not a session in this project: ${id}`
+    : ownFolder ? `Not a session in this folder: ${id}`
     : hubView ? `Not a session this machine shares: ${id}`
     : `Not a session this app manages: ${id}`
 
