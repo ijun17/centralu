@@ -142,14 +142,20 @@ const jsonRpcCodec: FrameCodec = {
  * change with the build); a test asserts what it needs of them.
  * `ignoreConfig`: paths (each a list of keys) into a thread's `config` not compared either (the bridge, the trust list, the
  * recording host's compaction limit); the rest of the config is.
- * `since`: by method, parameters a recording made before them lacks (`cwd` on `thread/resume`, #2532), compared where it has them.
  * `skills`: a host's session asks for `skills/list` when it likes, so it is a probe: from the recording, else with this (`recordedSkillsList`).
  * `host`: a recording of the driver alone, played to a host's session; the driver names no message where a host names each, so the
  * host's name is accepted, and the app-server's echo (an item with `clientId: null`) carries it. A recording made through a host is as is.
  */
 export const codexCodec = (
   cwd: string,
-  opts: { ignoreParams?: readonly string[]; ignoreConfig?: readonly (readonly string[])[]; since?: Record<string, readonly string[]>; skills?: Record<string, unknown>; host?: boolean } = {},
+  opts: {
+    ignoreParams?: readonly string[]
+    ignoreConfig?: readonly (readonly string[])[]
+    /** By method, parameters a recording made before them lacks (`cwd` on `thread/resume`, #2532), compared where it has them */
+    since?: Record<string, readonly string[]>
+    skills?: Record<string, unknown>
+    host?: boolean
+  } = {},
 ): FrameCodec => {
   /** The id a run makes up for an input (`clientUserMessageId`), which the app-server says back on the input's item */
   const ownId = (params: unknown): string | undefined => {
