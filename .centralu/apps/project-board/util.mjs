@@ -67,9 +67,12 @@ export async function mapLimit(list, n, fn) {
   return out
 }
 
+/** Whether `repo` is a repository's name at all: a string, not empty */
+export const namesRepo = (repo) => typeof repo === 'string' && repo !== ''
+
 /** An issue's or pull request's key across repositories, `owner/name#n`: the repository in lower case, which GitHub takes in either */
 export function numberKey(repo, number) {
-  if (typeof repo !== 'string' || !repo) throw new TypeError(`no repository for #${number}`)
+  if (!namesRepo(repo)) throw new TypeError(`no repository for #${number}`)
   return `${repo.toLowerCase()}#${Number(number)}`
 }
 

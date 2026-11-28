@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative } from 'node:path'
@@ -79,6 +79,8 @@ export const leftovers = (home: AgyHome, prefix: string) => (existsSync(home.roo
 export const inFolder = (path: string) => (existsSync(path) ? readdirSync(path) : [])
 
 export const exists = (path: string) => existsSync(path)
+/** A path's permission bits */
+export const modeOf = (path: string) => statSync(path).mode & 0o777
 export const inVersion = (home: AgyHome, name: string) => join(home.versionDir, name)
 export const inRoot = (home: AgyHome, name: string) => join(home.root, name)
 
@@ -112,7 +114,7 @@ export async function endHosts(): Promise<void> {
   for (const end of hosts.splice(0)) await end()
 }
 
-/** One of the committed recordings (`recordings/antigravity-<version>/<name>.jsonl`; 1.4.3, the release Centralu pins, unless a version is asked) */
+/** One of the committed recordings (`recordings/antigravity-<version>/<name>.jsonl`), of the registry's server Centralu installs */
 export function agyRecording(name: string, version = '1.4.3'): Recording {
   return loadRecording(fileURLToPath(new URL(`./recordings/antigravity-${version}/${name}.jsonl`, import.meta.url)))
 }

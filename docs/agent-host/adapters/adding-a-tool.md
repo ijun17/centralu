@@ -41,9 +41,12 @@
    with the recorded `<cwd>` read as the replay's folder), and `normalize.test.ts` and `compact.test.ts` take their
    notifications from them (`codex/recorded.test-helpers.ts`). The tests that mock the whole client stay hand-written: they set
    up races (a response before its notification, a late `turn/start` answer) that no recording can be made to repeat.
-   Antigravity's are made by `scripts/frames-record.mts antigravity` against the installed `agy acp` (a data folder, `--gemini-dir`
-   and home of its own, with a copy of the sign-in token alone), and a version the adapter does not yet pin is kept beside the pinned
-   one ([plans/antigravity-acp.md](../../plans/antigravity-acp.md) §10.1).
+   Antigravity's committed ones, `antigravity-<version>/`, are of the registry's server Centralu installs. The recorder has no
+   way to run that server: it needs the server's own sign-in, which the recorder does not make. The 1.5.2 ones were made by
+   a one-off local change to the recorder that is not kept, so they cannot be made again without that sign-in. `scripts/frames-record.mts
+   antigravity` runs the CLI's own `agy acp` instead (a data folder, `--gemini-dir` and home of its own, with a copy of the
+   CLI's sign-in token alone), another program whatever its version, and writes its frames to a temporary folder outside the
+   repository, whose path it prints ([plans/antigravity-acp.md](../../plans/antigravity-acp.md) §10.1).
    A recording run fails when the tool leaves a folder in its working folder that the scenario did not seed (#2320): scenarios
    ask for files only, so such a folder is the tool writing its own files into the person's project.
    A scenario
