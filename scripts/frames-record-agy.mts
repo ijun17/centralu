@@ -17,8 +17,9 @@ const MODEL_PROXY = fileURLToPath(new URL('./frames-record-agy-model.mjs', impor
  * and the process's home are all inside the run's temporary folder, so no setting, skill, conversation or log of the person's is read or
  * written. It holds a copy of the sign-in token alone (none for a signed-out scenario). The agent refreshes the access token from the
  * refresh token; if the copy changed, `finish` puts it back into the person's file unless that file changed meanwhile, as Codex's is.
- * The adapter is the real one with the real profile, but for what it starts: `agy acp` in place of the pinned archive's server
- * (Centralu pins a registry release; the installed CLI is the next one), and the version it reports.
+ * The adapter is the real one with the real profile, but for what it starts: `agy acp` in place of the registry's server, and the
+ * version it reports. `agy acp` is another program than the registry's `antigravity-acp` Centralu installs, whatever their versions
+ * (docs/plans/antigravity-acp.md §10.1), so its recordings go to a temporary folder outside the repository (`frames-record.mts`).
  */
 export function temporaryAgy(parent: string, scenario: string, signedOut: boolean): { adapter(spawn: (spec: AgentSpawnSpec) => AgentProcess): AgentAdapter; finish(): void } {
   const dir = join(parent, `agy-${scenario}`)
