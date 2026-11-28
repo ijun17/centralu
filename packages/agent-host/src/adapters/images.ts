@@ -143,19 +143,24 @@ export async function imageEventFromDisk(
   path: string,
   maxBytes: number = IMAGE_MAX_BYTES,
 ): Promise<NormalizedEvent> {
-  const fail = (note: string): ImageEvent => ({ ...undrawnImageEvent(sessionId, note), path })
+  const read = await readImageFile(path, maxBytes)
+  return 'note' in read ? { ...undrawnImageEvent(sessionId, read.note), path } : { type: 'message_image', sessionId, ...read, path }
+}
+
+/** A picture file on disk as base64 with the mime its bytes say, or why it is not one: over `maxBytes`, not a whole picture, or not read */
+export async function readImageFile(path: string, maxBytes: number = IMAGE_MAX_BYTES): Promise<{ mime: string; data: string } | { note: string }> {
   const file = path.split(/[\\/]/).pop() ?? path
   const ext = file.includes('.') ? file.slice(file.lastIndexOf('.') + 1).toLowerCase() : ''
   try {
     const s = await stat(path)
-    if (s.size > maxBytes) return fail(tooLarge(s.size))
+    if (s.size > maxBytes) return { note: tooLarge(s.size) }
     const buf = await readFile(path)
     const seen = judgeImage(buf)
-    if (!seen) return fail(!ext ? 'the file is not a picture' : IMAGE_EXTENSIONS.has(ext) ? `the file is not a valid .${ext} image` : `the .${ext} format cannot be shown`)
-    if ('note' in seen) return fail(seen.note)
-    return { type: 'message_image', sessionId, mime: seen.mime, data: buf.toString('base64'), path }
+    if (!seen) return { note: !ext ? 'the file is not a picture' : IMAGE_EXTENSIONS.has(ext) ? `the file is not a valid .${ext} image` : `the .${ext} format cannot be shown` }
+    if ('note' in seen) return { note: seen.note }
+    return { mime: seen.mime, data: buf.toString('base64') }
   } catch (err) {
     // The file may already have been deleted — even so, what happened is left visible on screen
-    return fail(readFailure(err))
+    return { note: readFailure(err) }
   }
 }

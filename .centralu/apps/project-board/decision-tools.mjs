@@ -1,7 +1,7 @@
 // Decisions, three tools (#1143, P17): save_answer (the screen saves or deletes the owner's answer),
 // list_owner_answers (the answers, the "Needs decision" items, what each asks) and mark_answer_recorded.
 import { centralu, z } from './runtime/centralu-app-runtime.mjs'
-import { answerFor, answerKey, commentIdOf, deleteAnswer, markRecorded, saveAnswer, unrecorded } from './answers.mjs'
+import { answerFor, commentIdOf, deleteAnswer, markRecorded, saveAnswer, unrecorded } from './answers.mjs'
 import { board, byPriority, detailInput, fieldsOf, itemInput, itemOf, itemsAnswer, matches, refOf, refreshInput } from './board.mjs'
 import { config } from './config.mjs'
 import { GitHubError, readComment, resolveOption } from './github.mjs'
@@ -10,7 +10,7 @@ import { decisionSummary } from './markdown.mjs'
 import { answer, linesAnswer, reason } from './reply.mjs'
 import { englishProblems } from './rules.mjs'
 import { renderOpts, summaryView, thread } from './threads.mjs'
-import { mapLimit, plural } from './util.mjs'
+import { mapLimit, numberKey, plural } from './util.mjs'
 import { now as clock } from './clock.mjs'
 
 // --- The owner's answers: on this machine, never on GitHub as written --------------------------------
@@ -89,7 +89,7 @@ async function markOwnerAnswer({ item, url }) {
   const id = commentIdOf(url, want.repo, want.number)
   if (id.problem) throw new GitHubError('input', `Not marked: ${id.problem}`)
   const list = await ownerAnswers()
-  if (!unrecorded(list).some((a) => answerKey(a.repository, a.number) === answerKey(want.repo, want.number))) throw new GitHubError('input', `Not marked: ${ref} has no answer waiting to be recorded.`)
+  if (!unrecorded(list).some((a) => numberKey(a.repository, a.number) === numberKey(want.repo, want.number))) throw new GitHubError('input', `Not marked: ${ref} has no answer waiting to be recorded.`)
   // The comment is read back: it exists, it is on this item, and it records the decision in English
   const c = await readComment(want.repo, id.id)
   const problems = []
@@ -110,8 +110,8 @@ async function needsDecision({ area, detail }) {
   const decision = resolveOption(b.fields.status, config.decisionStatus).name
   const wantArea = area === undefined ? null : resolveOption(b.fields.area, area).name
   const items = b.items.filter((i) => i.status === decision && (!wantArea || i.area === wantArea)).sort(byPriority)
-  const waiting = new Set(unrecorded(await ownerAnswers()).map((a) => answerKey(a.repository, a.number)))
-  const answered = (i) => i.number != null && waiting.has(answerKey(i.repository, i.number))
+  const waiting = new Set(unrecorded(await ownerAnswers()).map((a) => numberKey(a.repository, a.number)))
+  const answered = (i) => i.number != null && waiting.has(numberKey(i.repository, i.number))
   const n = items.filter(answered).length
   const summary = `${b.project.title}: ${plural(items.length, 'item')} with Status ${decision}${wantArea ? ` in Area ${wantArea}` : ''}${n ? `, ${n} ${NOT_RECORDED} (list_owner_answers)` : ''}.`
   return itemsAnswer(b, summary, items, detail, [], (i) => (answered(i) ? ` · ${NOT_RECORDED}` : ''))

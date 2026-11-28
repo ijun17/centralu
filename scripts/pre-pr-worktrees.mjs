@@ -63,7 +63,9 @@ const FOLDER_LINK = process.platform === 'win32' ? 'junction' : 'dir'
  * folder) points at what it is in the checkout; plain files (pnpm's state) are not given. A folder of the
  * checkout that the worktree has no place for is left out, as is a workspace package the worktree lacks.
  * Running it again over what is there (after the links were taken away) fills in what is missing.
- * Answers how many folders were mirrored. removeWorktree takes every link away before the worktree goes.
+ * Answers how many folders were mirrored. removeWorktree takes every link away before the worktree goes. The merge queue
+ * has its own (project-board's queue-conflict.mjs), not shared: that app imports nothing outside its folder, and its
+ * regenerating needs pnpm's state files copied, where this one gives none and resolves every path to its real spelling.
  */
 export function mirrorModules(root, worktree, folders = nodeModulesDirs(root)) {
   // Every path below is the file system's own spelling of it, whatever way the caller named the folders (canonical)
