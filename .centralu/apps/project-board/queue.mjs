@@ -17,7 +17,7 @@
 import { canMerge, NO_PERMISSION, quickTierReason, ranTier, squashMessage } from './ci.mjs'
 import { CAUSE_TEXT, onFlakyList, RERUN_STUCK_MS } from './run-failure.mjs'
 import { isAcked } from './notice-acks.mjs'
-import { numberKey, sameRepo, short } from './util.mjs'
+import { namesRepo, numberKey, sameRepo, short } from './util.mjs'
 
 /** What an item can be in: waiting, ci, attention (active: the driver polls them), merged, closed (done). */
 export const ACTIVE = new Set(['waiting', 'ci', 'attention'])
@@ -77,10 +77,7 @@ export const emptyQueue = () => ({ version: 1, seq: 0, acksFrom: 0, pause: null,
 /** A batch's states that are still running; one at a time is driven (batch.mjs has the batch rules). */
 export const BATCH_ACTIVE = new Set(['building', 'ci', 'landing'])
 
-/** An item or batch without its repository is left out: numberKey refuses one, and a poll would throw on it */
-const namesRepo = (repo) => typeof repo === 'string' && repo !== ''
-
-/** A queue read from the file, with every field present (an older or hand-edited file still reads). */
+/** A queue read from the file, with every field present (an older or hand-edited file still reads). An item or batch that names no repository is left out: numberKey refuses one, and every poll would throw on it. */
 export function normalize(q) {
   const base = emptyQueue()
   if (!q || typeof q !== 'object') return base
