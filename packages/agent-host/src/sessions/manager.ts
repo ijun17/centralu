@@ -1122,6 +1122,7 @@ export class SessionManager {
       tellFromCentralu: (...a) => self.reports.tellFromCentralu(...a),
       toolProfileOf: (...a) => self.tools.toolProfileOf(...a),
       assistantChild: (...a) => self.tools.assistantChild(...a),
+      readsSession: (...a) => self.tools.readsSession(...a),
       toolLabel: (...a) => self.toolRegistry.toolLabel(...a),
       get tools() {
         return self.tools

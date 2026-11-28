@@ -39,7 +39,7 @@ type View = { here: string | null; hubs: readonly { id: string; label: string; y
 /** A seat's read rule (`CentraluTools.readsAs`), as the ids it lets the seat read */
 type Reads = (id: string) => boolean
 
-const FORMS ='Name a session by its id (<id> here, <computer>.<id> on another computer), its name, or "assistant", "parent" or "person".'
+const FORMS = 'Name a session by its id (<id> here, <computer>.<id> on another computer), its name, or "assistant", "parent" or "person".'
 
 const NO_ROLE: Record<RoleWord, string> = {
   assistant: 'There is no Assistant yet.',

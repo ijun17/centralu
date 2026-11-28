@@ -26,7 +26,6 @@ import type { ProjectFiles } from '../dev-services/project-files.js'
 import type { LinkedReports } from './linked-reports.js'
 import type { LinkedTasks } from '../mail/delegation.js'
 import type { SelfCompaction } from './self-compaction.js'
-import type { SessionTools } from './session-tools.js'
 
 /** The tool a send to another session came through, the task's origin when it goes as mail */
 export type SendOrigin = 'agent_session' | 'ask_project' | 'send_to_session'
@@ -74,7 +73,7 @@ export type DelegationHost = {
   /** The seat a session's tools are, which decides the form an answer names a call in (`namedCall`, tool-seats.ts) */
   toolProfileOf: (sessionId: string) => ToolProfile | null
   /** Whether a session's seat reads another (`SessionTools.readsSession`): what a refusal may say of an archived one to it */
-  readonly tools: Pick<SessionTools, 'readsSession'>
+  readsSession: (readerId: string, targetId: string) => { untrusted: boolean } | null
   /** Whether a session is the Assistant's child (`SessionTools.assistantChild`): `cwd` for one not stored yet */
   assistantChild: (m: Pick<SessionInfo, 'id' | 'projectId' | 'askedBy'>, cwd?: string) => boolean
   deliver: (sessionId: string, text: string, attachments: Attachment[] | undefined, from: { sessionId: string; name: string } | undefined, relayed: boolean, fromApp?: undefined, fromAppVia?: 'inline', sendInput?: (handle: SessionHandle, text: string, inputId?: string) => void, stillAllowed?: () => string | null, relayedText?: string) => Promise<void>

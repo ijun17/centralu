@@ -24,6 +24,12 @@ describe('staleSessionHint', () => {
     expect(staleSessionHint(hostWith('p1', sessions), 'old', all, (id) => id !== 'old')).toBe('')
     expect(staleSessionHint(hostWith('p3', sessions), 'old', all, all)).toContain('deleted')
   })
+  it('names the live heir of a handed-off id only to a seat that reads that id', () => {
+    const host = hostWith('p1', sessions)
+    const handedOff = { ...host, store: { ...host.store, trash: { trashedSession: () => null }, handoffs: { handoffHeirs: (id: string) => (id === 'before' ? [{ sessionId: 'new', trashed: false }] : []) } } as unknown as Store }
+    expect(staleSessionHint(handedOff, 'before', all, all)).toContain('The live session that took over from it: "Fix login" (id new).')
+    expect(staleSessionHint(handedOff, 'before', all, (id) => id !== 'before')).toBe('')
+  })
   it('closes a non-send, non-read call with a retry of the same call', () => {
     expect(staleSessionHint(hostWith('p1', sessions), 'old', all, all)).toContain('retry the same call with the id of the live session you meant.')
   })

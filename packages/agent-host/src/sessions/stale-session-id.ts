@@ -28,8 +28,9 @@ export function staleSessionHint(
   // A live session that is out of this caller's view is not a stale id: say nothing that would tell it more
   if (host.meta.has(id)) return ''
   const live = [...host.meta.values()].filter((s) => !isAssistantKind(s.kind) && visible(s))
-  const found = host.store.trash.trashedSession(id)
-  const trashed = found && readsArchived(id) ? found : null
+  // An id out of the caller's view is answered as one nobody had: neither its archived row nor the heir that took over from it
+  if (!readsArchived(id)) return ''
+  const trashed = host.store.trash.trashedSession(id)
   const heirId = liveHeirOf(host.store, id, (h) => {
     const s = host.meta.get(h)
     return !!s && !isAssistantKind(s.kind) && visible(s)
