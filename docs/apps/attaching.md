@@ -118,7 +118,7 @@ as before: Claude passes the card id (`claudecode/toolUseId`) on the Centralu ca
 item's app, tool and arguments (`SessionApps.noteCall`).
 
 **Instructions.** One line, where a session learns how to reach apps: the reader's first-tools line says
-`app for apps (find_apps: other projects')`, and #957's line on repository work names an app's help tool through the app
+`app for apps` (find_apps' and ask_project's descriptions point to another project's), and #957's line on repository work names an app's help tool through the app
 tool. The Assistant's apps line and a builder's first line name the app tool; a coordinator has the tool's description.
 
 **Older window and host** (protocol.md §4, additions only). No shape a window reads changes. A record of an `app` call

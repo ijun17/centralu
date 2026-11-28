@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CentraluTools } from '../contract.js'
-import { readerInstructions, SCOPED_INSTRUCTIONS } from '../../sessions/centralu-tools.js'
+import { COMMANDS_INSTRUCTION, readerInstructions, SCOPED_INSTRUCTIONS } from '../../sessions/centralu-tools.js'
 import { ClaudeAdapter } from './index.js'
 import { CLAUDE_SUBAGENT_TOOL, type centraluMcp } from './centralu-mcp.js'
 import { ClaudeServers } from './session-servers.js'
@@ -78,6 +78,6 @@ describe('the Claude in-process server', () => {
     expect(Object.keys(commands.tools)).toEqual(expect.arrayContaining(['centralu_commands', 'centralu_help', 'centralu_run']))
     expect(Object.keys(commands.tools)).not.toContain('create_app')
     expect(Object.entries(commands.tools).every(([name, t]) => name === 'app' || t === 'loaded')).toBe(true)
-    expect(commands.instructions).toContain('centralu_commands lists them')
+    expect(commands.instructions).toContain(COMMANDS_INSTRUCTION)
   })
 })

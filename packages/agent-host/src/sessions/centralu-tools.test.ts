@@ -275,7 +275,9 @@ describe('the reader set', () => {
     const text = instructionsFor('reader', undefined, false, 'Agent')!
     expect(text).toBe(readerInstructions('Agent'))
     expect(text).toContain('Unless the person says otherwise')
-    for (const name of ['recall', 'read_session', 'ask_project', 'find_apps']) expect(text, name).toContain(name)
+    // Another project's apps are find_apps' own description's, and ask_project's points there (#522), not a second copy here
+    for (const name of ['recall', 'read_session', 'ask_project', 'app for apps']) expect(text, name).toContain(name)
+    expect(text).not.toContain('find_apps')
     for (const line of readerFirst('Agent')) expect(text).toContain(line)
     // Every tool it names is one the seat has
     for (const name of text.match(/\b[a-z]+_[a-z_]+\b/g) ?? []) expect(profileAllows('reader', name), name).toBe(true)
