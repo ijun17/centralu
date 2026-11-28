@@ -156,7 +156,7 @@ same reader (`adapters/token-limits/`): a fixed address, redirects refused, 5 s,
   `~/.local/share/opencode/auth.json`, on every OS including Windows (its binary uses xdg-basedir; `os.ts` `xdgDataFile`, held
   by `pnpm drift:opencode-usage`). The Windows path is read from the binary, not checked against a real sign-in. Each entry is
   checked alone and only two are taken, each an OAuth entry (`opencode/sign-ins.ts`): `openai` (`access`, `expires`,
-  `accountId`) and `github-copilot` (`access`). The refresh token, an API key entry and every other entry are never read out.
+  `accountId`) and `github-copilot` (`access`, `expires`, `enterpriseUrl`). The refresh token, an API key entry and every other entry are never read out.
 - **Copilot's token is a long-lived GitHub token.** Measured on opencode 1.19.4: `access` and `refresh` hold the same
   40-character `gho_` GitHub OAuth token and `expires` is 0. It proves the person to GitHub, not only to Copilot, so it is sent
   only to `https://api.github.com/copilot_internal/user` (`Authorization: token …`, a `User-Agent`), with `redirect: 'error'`.
@@ -169,5 +169,8 @@ same reader (`adapters/token-limits/`): a fixed address, redirects refused, 5 s,
 - **What never happens with them.** As Cursor's: not kept past the request, not logged (host.log has the kind and a status or a
   fixed word), not in a reason, not recorded in a test (the recordings are redacted answers, not tokens), never refreshed, and
   nothing is written to OpenCode's file. No tool moves one program's credential into another.
+- **GitHub Enterprise.** A `github-copilot` entry with `enterpriseUrl` set is a GitHub Enterprise sign-in: its token is for that
+  server, so it is never read out nor sent anywhere, and the row says "GitHub Enterprise Copilot limits are not shown". A GHE
+  token never goes to `api.github.com`.
 - **Residual.** The read runs as the person, who can already read the file. A file that cannot be read, or holds no supported
-  entry, is the look of a tool with no limits, as before the read existed.
+  entry, is the look of a tool with no limits.

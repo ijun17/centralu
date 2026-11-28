@@ -7,7 +7,7 @@ import { useStore } from '../../store/store.js'
 import { useMachineName, useToolMeta } from '../../store/selectors.js'
 import { CacheSection } from './CacheSection.jsx'
 import { formatCount, formatReadAt } from '../../app/format.js'
-import { barWindow, onlyProviderLimits, resetText } from './weekly.js'
+import { barWindow, resetText, snapshotBarWindow } from './weekly.js'
 import { HistorySection } from './HistorySection.jsx'
 import { SAME_ACCOUNT_LABEL } from './sameAccount.js'
 import { useLoad } from '../../app/useLoad.js'
@@ -83,11 +83,8 @@ export function UsagePanel({ tool, machine = null }: { tool: ToolName; /** A lin
   // The stored history, independent of the limits too; an older host or a failed read says so in a line
   const history = <HistorySection tool={tool} machine={machine} preferredWindow={preferredWindow} canOpen={(id) => id in useStore.getState().sessions} onOpen={openSession} />
 
-  /*
-   * A tool with no limits (#1623): docs/design-system.md §10. A failed read (no `notReported`) shows its reason. A tool
-   * whose only limits are its providers' is one too: the providers' section of this panel is #2462's, not built yet
-   */
-  if (state.notReported || onlyProviderLimits(state.usage)) {
+  // A tool with no limits (#1623): docs/design-system.md §10. A failed read (no `notReported`) shows its reason
+  if (state.notReported) {
     return (
       <>
         <NotReported label={meta.label} usage={state.usage} machine={machine} />
@@ -175,14 +172,21 @@ function totalText(value: number | null, unit: 'count' | 'tokens' | 'usd'): stri
 
 function NotReported({ label, usage, machine }: { label: string; usage: UsageSnapshot | null; machine: string | null }) {
   const totals = usage?.totals
+  const providerWindow = usage ? snapshotBarWindow(usage) !== null : false
   // The totals are what that machine counted: the words say where, as the dropdown's header does
   const machineName = useMachineName(machine)
   return (
     <div className="px-4 py-6" data-testid="usage-not-reported">
       {/* Each part fades in as it arrives; the totals are keyed by the read, so a settle fades them in whole */}
-      <p className="cc-row-in text-center text-sm leading-body text-ink-muted" data-testid="usage-not-reported-text">
-        {NOT_REPORTED_COPY.title(label)}
-      </p>
+      {/*
+        Beside a provider's window on the top bar, "no limits" would contradict it; the providers' own section here is
+        carried by #2462
+      */}
+      {!providerWindow && (
+        <p className="cc-row-in text-center text-sm leading-body text-ink-muted" data-testid="usage-not-reported-text">
+          {NOT_REPORTED_COPY.title(label)}
+        </p>
+      )}
       {usage?.plan && (
         <p className="cc-row-in mt-4 text-center text-xs text-ink" data-testid="usage-plan">
           {NOT_REPORTED_COPY.plan(usage.plan)}

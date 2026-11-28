@@ -1,16 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { askFixed } from './ask.js'
 import { failureOf } from './failure.test-helpers.js'
+import { answering } from './fetch.test-helpers.js'
 
 const TOKEN = 'header.payload-that-is-secret.signature'
 const URL_ = 'https://limits.example/usage'
-
-function answering(status: number, body: string, calls: { url: string; init: RequestInit }[] = []): typeof fetch {
-  return async (input, init) => {
-    calls.push({ url: input instanceof Request ? input.url : input.toString(), init: init ?? {} })
-    return new Response(body, { status })
-  }
-}
 
 const ask = (fetchFn: typeof fetch) => askFixed('usage', URL_, { method: 'GET', headers: { Authorization: `Bearer ${TOKEN}` } }, fetchFn)
 

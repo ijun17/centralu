@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { UsageSnapshot } from '@cc/protocol'
-import { NO_LIMITS, type LimitsAnswer } from '../contract.js'
+import { NO_LIMITS, ownLimits, type LimitsAnswer } from '../contract.js'
 import { cursorPlanUsage, PERIOD, PLAN, planUsageAnswer, type PlanUsageDeps } from './plan-usage.js'
 import { PERIOD_FREE_RECORDED, PERIOD_PAID_HAND_MADE, PLAN_FREE_RECORDED, PLAN_PAID_HAND_MADE } from './recordings/dashboard.test-helpers.js'
 import { LimitsFailure } from '../token-limits/failure.js'
@@ -16,8 +16,9 @@ const TOKEN = jwt({ sub: 'person', exp: NOW / 1000 + 3600 })
 
 /** The answer of a plan that has a limit */
 function limited(answer: LimitsAnswer): UsageSnapshot {
-  if (answer === NO_LIMITS) throw new Error('the plan has no limit')
-  return answer
+  const own = ownLimits(answer)
+  if (!own) throw new Error('the plan has no limit')
+  return own
 }
 const planUsageSnapshot = (period: unknown, plan: unknown) => limited(planUsageAnswer(period, plan))
 

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { replaySpawner } from '../frames/replay.test-helpers.js'
 import { FakeAcpPeer, type PeerScript } from '../acp/fake-peer.test-helpers.js'
-import type { AgentSpawnSpec } from '../contract.js'
+import { ownLimits, type AgentSpawnSpec } from '../contract.js'
 import { agyRecording, fakeInstall, fakeSignIn, HOST_TEST_ARCHIVE, HOST_TEST_PLATFORM, pathIn, tempData, write } from './agent-files.test-helpers.js'
 import { AntigravityAdapter, antigravityProfile } from './index.js'
 import { agyUsageSnapshot, readAgyQuota, readAgyUsage, type AgyQuota } from './usage.js'
@@ -160,10 +160,7 @@ describe('readAgyUsage with recorded and scripted peers', () => {
 
     const [first, second] = await Promise.all([adapter.listUsage!(), adapter.listUsage!()])
     expect(first).toEqual(second)
-    expect(first).not.toBe('no-limits')
-    if (first !== 'no-limits') {
-      expect(first.windows.length).toBeGreaterThan(0)
-    }
+    expect(ownLimits(first)?.windows.length).toBeGreaterThan(0)
     expect(spawns).toBe(1)
   })
 

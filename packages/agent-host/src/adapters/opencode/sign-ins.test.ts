@@ -24,8 +24,17 @@ describe("reading OpenCode's sign-ins file (#2462)", () => {
   it('reads the ChatGPT and Copilot entries, only the fields it needs, never the refresh token', async () => {
     write({ openai: OPENAI, 'github-copilot': COPILOT })
     const read = await readOpenCodeSignIns(file, readText)
-    expect(read).toEqual({ openai: { access: 'acc-openai', expires: 1_790_000_000_000, accountId: 'acct-1' }, githubCopilot: { access: 'gho_same' } })
+    expect(read).toEqual({ openai: { access: 'acc-openai', expires: 1_790_000_000_000, accountId: 'acct-1' }, githubCopilot: { access: 'gho_same', expires: 0 } })
     expect(JSON.stringify(read)).not.toContain('ref-secret')
+  })
+
+  it('keeps no token of a GitHub Enterprise Copilot sign-in, which is for its own server; an empty URL is not one', async () => {
+    write({ 'github-copilot': { ...COPILOT, access: 'ghe-secret', enterpriseUrl: 'https://github.example.com' } })
+    const read = await readOpenCodeSignIns(file, readText)
+    expect(read).toEqual({ githubCopilot: { enterprise: true } })
+    expect(JSON.stringify(read)).not.toContain('secret')
+    write({ 'github-copilot': { ...COPILOT, enterpriseUrl: '' } })
+    expect(await readOpenCodeSignIns(file, readText)).toEqual({ githubCopilot: { access: 'gho_same', expires: 0 } })
   })
 
   it('reads a ChatGPT entry without an account id', async () => {
@@ -43,7 +52,7 @@ describe("reading OpenCode's sign-ins file (#2462)", () => {
 
   it('checks each entry alone: one of another shape leaves the other', async () => {
     write({ openai: { ...OPENAI, access: '' }, 'github-copilot': COPILOT })
-    expect(await readOpenCodeSignIns(file, readText)).toEqual({ githubCopilot: { access: 'gho_same' } })
+    expect(await readOpenCodeSignIns(file, readText)).toEqual({ githubCopilot: { access: 'gho_same', expires: 0 } })
     write({ openai: OPENAI, 'github-copilot': { ...COPILOT, type: 'wellknown' } })
     expect(Object.keys(await readOpenCodeSignIns(file, readText))).toEqual(['openai'])
     write({ openai: { ...OPENAI, expires: 'soon' }, 'github-copilot': 'gho_text' })

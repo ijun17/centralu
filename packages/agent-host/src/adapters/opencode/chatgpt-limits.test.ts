@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { failureOf } from '../token-limits/failure.test-helpers.js'
+import { answering } from '../token-limits/fetch.test-helpers.js'
 import { chatGptLimits, readChatGptLimits, WHAM_URL } from './chatgpt-limits.js'
 import { WHAM_EXPIRED_RECORDED } from './recordings/provider-limits.test-helpers.js'
 
@@ -24,12 +25,6 @@ const WHAM_HAND_MADE = {
   rate_limit_reached_type: null,
 }
 
-function answering(status: number, body: string, calls: { url: string; init: RequestInit }[] = []): typeof fetch {
-  return async (input, init) => {
-    calls.push({ url: input instanceof Request ? input.url : input.toString(), init: init ?? {} })
-    return new Response(body, { status })
-  }
-}
 
 describe("ChatGPT's limits read with OpenCode's sign-in (#2462)", () => {
   it('names the windows as Codex does, each with its reset, the plan by its type', () => {

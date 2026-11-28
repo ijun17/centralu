@@ -112,6 +112,12 @@ export class HousekeepingFlow {
         if (u.usage.plan) out.push(`  Plan: ${plainQuoted(u.usage.plan, 80)}`)
         for (const w of u.usage.windows) out.push(`  ${plainQuoted(w.label, 80)}${w.scope ? ` (${plainQuoted(w.scope, 80)})` : ''}: ${Math.round(w.percent)}% used${w.resetsAt ? `, resets ${plainQuoted(w.resetsAt, 40)}` : ''}`)
       }
+      // The providers a tool signs in to (#2462), each with every window as the tool's own are listed, or why none
+      for (const p of u.usage?.providers ?? []) {
+        const windows = p.windows.map((w) => `${plainQuoted(w.label, 80)} ${Math.round(w.percent)}% used${w.resetsAt ? `, resets ${plainQuoted(w.resetsAt, 40)}` : ''}`)
+        const said = p.reason ? plainQuoted(p.reason, 200) : windows.length ? windows.join('; ') : 'no limit'
+        out.push(`  ${plainQuoted(p.label, 80)}: ${said}`)
+      }
     }
     return { ok: true, text: ['The agent CLIs on this computer:', ...out].join('\n') }
   }

@@ -51,25 +51,33 @@ condition as Cursor's: nothing a provider changes may break the panel or a sessi
   (`github-copilot`, `copilot-limits.ts`: `GET api.github.com/copilot_internal/user`, `premium_interactions` as Premium
   requests at 100 − `percent_remaining`, reset `quota_reset_date_utc`, as `quota_reset_at` is 0 in the recording). A bucket
   `unlimited: true` (the recording's chat and completions, entitlement 0, 100% remaining) is listed as unlimited, never 0%.
-- *The answer.* A snapshot with no windows of its own and `providers`: one row per signed-in provider with its label, plan,
-  windows, unlimited buckets, and its own `reason` when its read failed, so one failing never hides another. No file, no
-  supported entry (an API key is not one), or a file that cannot be read: `NO_LIMITS`, today's look, and never a throw. A
-  failure's kind and detail go to host.log only, one line per provider and kind; the reason is per kind and per provider.
-- *Totals stay.* `usageFor` joins what the tool's own command says (`localUsage`, `opencode stats`) to a snapshot with
-  `providers` and no `totals` of its own, on every ask, kept answer or not, so OpenCode's local totals stay beneath the rows.
+  A limited bucket that does not say what remains is left out. A Copilot entry with `enterpriseUrl` is a GitHub Enterprise
+  sign-in, whose token is for its own server: it is never read nor sent, and its row says its limits are not shown.
+- *The answer.* `listUsage` answers "no limits of its own" with the providers (`ProvidersOnly`, `adapters/contract.ts`):
+  one row per signed-in provider with its label, plan, windows, unlimited buckets, and its own `reason` when its read failed,
+  so one failing never hides another. `usageFor` says it as any tool with no limits (`supported: false, notReported: true`,
+  the plan and totals of `localUsage`, `opencode stats`), with `providers` on that `usage`: a window or a hub that does not
+  know the field sees exactly the tool with no limits. No file, no supported entry (an API key is not one), or a file that
+  cannot be read: `NO_LIMITS`, never a throw. A failure's kind and detail go to host.log only, one line per provider and
+  kind; the reason is per kind and per provider. The providers' readings are not stored for the usage history.
 - *Expired.* OpenCode renews ChatGPT's token only when it uses it (measured), and the service answers an old one 401
   `invalid_jwt` without saying it expired, so a token past `expires` asks nothing and says it expired; a 401 is signed out.
+  Copilot's `expires` is 0 (measured); one above 0 that has passed is expired the same way.
 - *On screen.* The top bar draws the tool's own bar window, else the most constraining provider's: the highest percent among
-  each provider's bar window, named with the provider (owner, Q1; design-system.md §10). The panel shows OpenCode as a tool
-  with no limits of its own, with its totals; the providers' section of the panel waits on the owner (#2462).
+  each provider's bar window, named with the provider (owner, Q1; design-system.md §10). With no provider window (a token
+  past `expires`, every bucket unlimited), the ring is the calm one of a tool with no limits and a provider's reason is a
+  faint tooltip line. The panel shows OpenCode as a tool with no limits, with its totals, and leaves out its "does not
+  report usage limits" line when a provider has a window; the providers' section of the panel is carried by #2462.
+  `agent_status` (MCP) says "Limits: not available" and then a line per provider: every window, "no limit", or its reason.
 - *Not measured.* No ChatGPT answer to a live token was recorded (the one recorded token had expired), so its test input is
   made by hand with the fields as Codex's own client reads them (openai/codex's backend models, the commit named in the
   test), as is the `chatgpt-account-id` header and a window length of 0 read as unknown. `pnpm drift:opencode-usage --read`
-  prints a redacted live answer for a reviewer to record one (vendor-drift-checks.md). Whether an OpenCode ChatGPT sign-in shares the Codex windows is a
-  deep-review case. The Windows path of `auth.json` is read from the binary, not checked against a real sign-in.
+  prints a redacted live answer for a reviewer to record one (vendor-drift-checks.md). Whether an OpenCode ChatGPT sign-in
+  shares the Codex windows is a deep-review case. The Windows path of `auth.json` is read from the binary, not checked against a real sign-in.
 - *Drift.* `pnpm drift:opencode-usage` goes red when the installed binary no longer carries the sign-ins file's place, the
   OAuth entry's fields or the provider ids (`opencode/usage-contract.ts`, patterns over its minified code). The providers'
   addresses are not in OpenCode's binary, so no drift check watches them: a changed answer is a reason, not a wrong number.
+  Nor is the token's shape: a sign-in plugin installed apart from the binary may write it (vendor-drift-checks.md).
 
 **What a tool with no limits still says (#1623).** "Reports no limits" has one definition: the adapter has no `listUsage()`, or
 it answers `NO_LIMITS` for the plan (`usageFor` derives `notReported` from that and nowhere else). OpenCode has no usage API of its own, but its adapter has an optional

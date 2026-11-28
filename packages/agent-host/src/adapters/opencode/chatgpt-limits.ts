@@ -3,6 +3,7 @@ import type { UsageWindow } from '@cc/protocol'
 import { windowLengthLabel } from '../codex/usage.js'
 import { askFixed } from '../token-limits/ask.js'
 import { LimitsFailure, type LimitsReasons } from '../token-limits/failure.js'
+import type { ProviderLimits } from './provider.js'
 import type { OpenCodeSignIns } from './sign-ins.js'
 
 /** ChatGPT's answer about a plan's limit windows; the token is sent to this address and nowhere else */
@@ -31,8 +32,6 @@ export const CHATGPT_REASONS: LimitsReasons = {
   unreachable: "ChatGPT's usage could not be reached",
   unreadable: "ChatGPT's usage answer could not be read",
 }
-
-export type ProviderLimits = { plan: string | null; windows: UsageWindow[]; unlimited: { id: string; label: string }[] }
 
 /** ChatGPT's windows as Codex names them (`5h`, `1w`): one plan reads alike from either tool */
 export function chatGptLimits(answer: unknown): ProviderLimits {

@@ -3,7 +3,8 @@
  * depends on (`adapters/opencode/usage-contract.ts`, #2462). No sign-in, no request. `--read` also reads each provider once.
  */
 import { readFileSync } from 'node:fs'
-import { readChatGptLimits, WHAM, type ProviderLimits } from '../packages/agent-host/src/adapters/opencode/chatgpt-limits.js'
+import { readChatGptLimits, WHAM } from '../packages/agent-host/src/adapters/opencode/chatgpt-limits.js'
+import type { ProviderLimits } from '../packages/agent-host/src/adapters/opencode/provider.js'
 import { COPILOT_USER, readCopilotLimits } from '../packages/agent-host/src/adapters/opencode/copilot-limits.js'
 import { findOpenCode } from '../packages/agent-host/src/adapters/opencode/install.js'
 import { redactAnswer } from '../packages/agent-host/src/adapters/opencode/redact-answer.js'
@@ -36,13 +37,15 @@ if (process.argv.includes('--read')) await readOnce()
 async function readOnce(): Promise<void> {
   const signIns = await readOpenCodeSignIns(xdgDataFile(OPENCODE_AUTH_FILE), (path) => realOs().files.promises.readFile(path, 'utf8'))
   const { openai, githubCopilot } = signIns
+  const copilot = githubCopilot && !('enterprise' in githubCopilot) ? githubCopilot : null
   const providers = [
     { name: 'ChatGPT (openai)', schema: WHAM, read: openai && ((f: typeof fetch) => readChatGptLimits(Date.now(), openai, f)) },
-    { name: 'GitHub Copilot (github-copilot)', schema: COPILOT_USER, read: githubCopilot && ((f: typeof fetch) => readCopilotLimits(Date.now(), githubCopilot, f)) },
+    { name: 'GitHub Copilot (github-copilot)', schema: COPILOT_USER, read: copilot && ((f: typeof fetch) => readCopilotLimits(Date.now(), copilot, f)) },
   ]
   for (const p of providers) {
     if (!p.read) {
-      console.log(`\n${p.name}: no sign-in in OpenCode's file, not read`)
+      const enterprise = p.schema === COPILOT_USER && githubCopilot && 'enterprise' in githubCopilot
+      console.log(`\n${p.name}: ${enterprise ? 'a GitHub Enterprise sign-in, never sent to github.com' : "no sign-in in OpenCode's file"}, not read`)
       continue
     }
     const seen: { status?: number; body?: string } = {}

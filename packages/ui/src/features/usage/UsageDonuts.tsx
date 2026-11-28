@@ -78,7 +78,8 @@ function connectedIds(machines: Record<string, MachineInfo>): string[] {
  * Usage in the top bar: one donut per tool, per machine (#82, docs/plans/remote-hub.md §6; looks in
  * docs/design-system.md §6, §10). Always on screen, its detail drops below it; the weekly window, as the 5-hour one
  * recovers fast, else the tool's longest (`barWindow`), as a plan with no weekly window would otherwise always look
- * unknown; a tool with no window of its own draws its most constraining provider's (`snapshotBarWindow`). This computer's donuts come first, unnamed; a disconnected machine is not asked until its link is back.
+ * unknown; with none of its own, its most constraining provider's (`snapshotBarWindow`). This computer's donuts come
+ * first, unnamed; a disconnected machine is not asked until its link is back.
  */
 export function UsageDonuts() {
   const platform = usePlatform()
@@ -423,7 +424,7 @@ function Donut({
   const w = pick?.window ?? null
   // A provider's window is named with the provider, so a Copilot ring is not read as the tool's own (#2462)
   const whose = pick?.provider ? `${pick.provider.label} · ` : ''
-  const providerFailures = signedOut ? [] : providerReasons(snap?.usage)
+  const providerFailures = providerReasons(snap?.usage, signedOut)
   const known = w !== null
   // A window that is not the weekly one is named with its reset, so a monthly ring is not read as a week (`barWindow`)
   const otherThanWeekly = w !== null && !isWeekly(w)
@@ -467,7 +468,8 @@ function Donut({
               {SAME_ACCOUNT_LABEL}
             </span>
           )}
-          {!signedOut && (unsupported || snap?.reason) && (
+          {/* Under a provider's window, the tool's "no limits of its own" would read as a contradiction */}
+          {!signedOut && (unsupported || (snap?.reason && !pick?.provider)) && (
             <span className={`readout ${unsupported ? 'mt-1' : ''} block text-ink-faint`} data-testid={`usage-donut-reason-${id}`}>
               {unsupported ? NOT_REPORTED_COPY.title(meta.label) : snap.reason}
             </span>

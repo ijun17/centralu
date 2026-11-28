@@ -44,13 +44,9 @@ export function snapshotBarWindow(usage: Pick<UsageSnapshot, 'windows' | 'provid
   }, null)
 }
 
-/** No limit of the tool's own, only those of the providers it is signed in to (#2462) */
-export function onlyProviderLimits(usage: Pick<UsageSnapshot, 'windows' | 'providers'> | null): boolean {
-  return usage !== null && usage.windows.length === 0 && usage.providers !== undefined
-}
-
-/** The providers whose limits could not be read, each with why */
-export function providerReasons(usage: Pick<UsageSnapshot, 'providers'> | null | undefined): { id: string; reason: string }[] {
+/** The providers whose limits could not be read, each with why; none for a tool that is signed out, which says only that */
+export function providerReasons(usage: Pick<UsageSnapshot, 'providers'> | null | undefined, signedOut = false): { id: string; reason: string }[] {
+  if (signedOut) return []
   return (usage?.providers ?? []).flatMap((p) => (p.reason ? [{ id: p.id, reason: p.reason }] : []))
 }
 

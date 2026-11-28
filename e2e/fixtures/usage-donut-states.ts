@@ -154,7 +154,8 @@ export function usageDonutStatesTests(): void {
       const provider = (id: string, label: string, windows: unknown[], reason?: string) => ({ id, label, plan: null, windows, unlimited: [], ...(reason ? { reason } : {}) })
       const chatGpt = provider('openai', 'ChatGPT', [window('primary', '5h', 90), window('secondary', '1w', 20)])
       const totals = { scope: 'all time', rows: [{ id: 'sessions', label: 'Sessions', value: 3, unit: 'count' }] }
-      const withProviders = (providers: unknown[]) => ({ supported: true, usage: { plan: null, windows: [], daily: [], totals, providers } })
+      // No limits of its own, as the host says it, with its providers' on the answer
+      const withProviders = (providers: unknown[]) => ({ ...UNSUPPORTED, usage: { plan: null, windows: [], daily: [], totals, providers } })
       await answer(page, { claude: WEEKLY(40), codex: withProviders([chatGpt, provider('github-copilot', 'GitHub Copilot', [window('premium', 'Premium requests', 73)])]) })
 
       // ChatGPT's bar window is its weekly one (20%), so Copilot's 73% is the most constraining
@@ -163,9 +164,11 @@ export function usageDonutStatesTests(): void {
       await expect(donut(page, 'codex')).toHaveAttribute('aria-label', 'Codex GitHub Copilot · Premium requests usage 73%')
       await donut(page, 'codex').hover()
       await expect(page.getByTestId('usage-donut-tip-codex')).toContainText(/GitHub Copilot · Premium requests — 73% used, resets in 8d \d+h/)
-      // The panel keeps what the tool counted itself
+      // "No limits of its own" would contradict the ring, in the tooltip and in the panel, which keeps the tool's totals
+      await expect(page.getByTestId('usage-donut-reason-codex')).toHaveCount(0)
       await donut(page, 'codex').click()
       await expect(page.getByTestId('usage-totals')).toBeVisible()
+      await expect(page.getByTestId('usage-not-reported-text')).toHaveCount(0)
       await page.keyboard.press('Escape')
       await expect(page.getByTestId('usage-drop')).toHaveCount(0)
 
@@ -175,6 +178,13 @@ export function usageDonutStatesTests(): void {
       await donut(page, 'codex').hover()
       await expect(page.getByTestId('usage-donut-tip-codex')).toContainText('ChatGPT · 1w — 20% used')
       await expect(page.getByTestId('usage-donut-provider-reason-codex-github-copilot')).toHaveText(reason)
+
+      // No provider window at all: the calm ring of a tool with no limits, the provider's reason under its words
+      await answer(page, { claude: WEEKLY(40), codex: withProviders([provider('openai', 'ChatGPT', [], 'Sign in again')]) })
+      await expectState(page, 'codex', 'unsupported')
+      await donut(page, 'codex').hover()
+      await expect(page.getByTestId('usage-donut-reason-codex')).toHaveText('Codex does not report usage limits.')
+      await expect(page.getByTestId('usage-donut-provider-reason-codex-openai')).toHaveText('Sign in again')
     })
 
     test('a call that fails is not an answer: each donut keeps what it last knew (RV1624)', async ({ page }) => {

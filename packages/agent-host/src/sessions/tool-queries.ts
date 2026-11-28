@@ -10,7 +10,7 @@ import {
   type UsageSnapshot,
   type ToolName,
 } from '@cc/protocol'
-import { NO_LIMITS, type AgentAdapter, type LimitsAnswer, type LocalUsage, type SessionHandle } from '../adapters/contract.js'
+import { NO_LIMITS, ownLimits, type AgentAdapter, type LimitsAnswer, type LocalUsage, type SessionHandle } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { withTimeout } from '../timing.js'
 import { isFromTheFuture } from '../usage-clock.js'
@@ -122,9 +122,10 @@ export class ToolQueries {
     const label = adapter?.descriptor.label ?? tool
     /*
      * The one definition of "this tool reports no limits" (#1616, #1623): its adapter has no `listUsage`, or that answers
-     * `NO_LIMITS` (#2459). `notReported` is derived here and nowhere else. What a tool says about its own usage (its plan,
-     * the totals it counted) is `localUsage`, read from the tool's own command by a reader that keeps its answer
-     * (`adapters/usage-read.ts`), so it is not cached here: all such a tool says, or what stands in when `listUsage` fails.
+     * `NO_LIMITS` (#2459) or no limits of its own beside its providers' (#2462). `notReported` is derived here and nowhere
+     * else. What a tool says about its own usage (its plan, the totals it counted) is `localUsage`, read from the tool's own
+     * command by a reader that keeps its answer (`adapters/usage-read.ts`), so it is not cached here: all such a tool says,
+     * or what stands in when `listUsage` fails.
      */
     // No adapter at all is not "reports no limits": nothing is known about the tool, so it stays unknown (#1616 wording)
     if (!adapter) return { supported: false, reason: `${tool} does not support usage queries`, usage: null, cache }
@@ -146,22 +147,23 @@ export class ToolQueries {
     if (opts.limits === false) return { supported: true, usage: null, cache }
 
     /*
-     * Limits read of the providers a tool reaches are not the tool's own (#2462): what the tool counted itself stays beneath
-     * them, read now as for a tool with no limits, so a kept answer never holds old totals
+     * No limit of its own is said as one with none, whatever its providers have (#2462): their rows ride on that answer, which
+     * a window that does not know them reads as before
      */
-    const read = async (usage: UsageSnapshot) => {
-      const local = usage.providers && !usage.totals ? await this.localAnswer(tool, adapter, opts.settle) : null
-      if (!local || local === 'logged-out' || !local.usage.totals) return { supported: true, usage, cache }
-      return { supported: true, usage: { ...usage, totals: local.usage.totals }, cache, ...(local.provisional ? { provisional: true as const } : {}) }
+    const answered = async (answer: LimitsAnswer) => {
+      const own = ownLimits(answer)
+      if (own) return { supported: true, usage: own, cache }
+      const said = await reportsNone()
+      if (answer === NO_LIMITS || said === notLoggedIn) return said
+      return { ...said, usage: { ...(said.usage ?? { plan: null, windows: [], daily: [] }), providers: answer.providers } }
     }
     const hit = this.usageCache.get(tool)
-    if (hit && withinAMinute(hit.at)) return hit.answer === NO_LIMITS ? reportsNone() : read(hit.answer)
+    if (hit && withinAMinute(hit.at)) return answered(hit.answer)
 
     try {
-      const answer = await this.readLimits(tool, adapter.listUsage.bind(adapter))
-      return answer === NO_LIMITS ? reportsNone() : await read(answer)
+      return await answered(await this.readLimits(tool, adapter.listUsage.bind(adapter)))
     } catch (err) {
-      const kept = hit && hit.answer !== NO_LIMITS ? hit.answer : null
+      const kept = hit ? ownLimits(hit.answer) : null
       const failed = { supported: false, reason: errorMessage(err), usage: kept, cache }
       // A failed read keeps the plan on screen (#2459)
       return kept ? failed : withLocal(failed)
@@ -181,7 +183,8 @@ export class ToolQueries {
       .then((answer) => {
         this.usageCache.set(tool, { answer, at: Date.now() })
         // A fresh reading is kept for the history (§6.2), whoever asked: the gauge, a turn end or the ten-minute sample
-        if (answer !== NO_LIMITS) void this.host.usageRecorder.snapshot(tool, answer)
+        const own = ownLimits(answer)
+        if (own) void this.host.usageRecorder.snapshot(tool, own)
         return answer
       })
       .finally(() => this.limitReads.delete(tool))

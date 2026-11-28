@@ -7,8 +7,6 @@
 /** `GET https://api.github.com/copilot_internal/user`, `Authorization: token <github-copilot access>`, status 200 */
 export const COPILOT_USER_RECORDED = JSON.stringify({
   copilot_plan: 'individual',
-  access_type_sku: 'free_educational_quota',
-  can_upgrade_plan: true,
   token_based_billing: true,
   quota_reset_date: '2026-12-01',
   quota_reset_date_utc: '2026-12-01T00:00:00.000Z',

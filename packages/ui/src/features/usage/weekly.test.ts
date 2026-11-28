@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { UsageHistoryReadings, UsageProvider, UsageWindow } from '@cc/protocol'
-import { barWindow, usageTone, barSeries, weeklyWindow, snapshotBarWindow, providerReasons, onlyProviderLimits } from './weekly.js'
+import { barWindow, usageTone, barSeries, weeklyWindow, snapshotBarWindow, providerReasons } from './weekly.js'
 
 const w = (over: Partial<UsageWindow>): UsageWindow => ({
   id: 'x', label: 'x', percent: 0, resetsAt: null, scope: null, ...over,
@@ -175,16 +175,11 @@ describe("snapshotBarWindow: the tool's own window, else its most constraining p
 describe("a snapshot's providers (#2462)", () => {
   const p = (id: string, reason?: string): UsageProvider => ({ id, label: id, plan: null, windows: [], unlimited: [], ...(reason ? { reason } : {}) })
 
-  it('lists the providers that could not be read, with why', () => {
-    expect(providerReasons({ providers: [p('a'), p('b', 'Sign in again')] })).toEqual([{ id: 'b', reason: 'Sign in again' }])
+  it('lists the providers that could not be read, with why, unless the tool is signed out', () => {
+    const usage = { providers: [p('a'), p('b', 'Sign in again')] }
+    expect(providerReasons(usage)).toEqual([{ id: 'b', reason: 'Sign in again' }])
+    expect(providerReasons(usage, true)).toEqual([])
     expect(providerReasons({})).toEqual([])
     expect(providerReasons(null)).toEqual([])
-  })
-
-  it("says a snapshot's only limits are its providers' when it has none of its own", () => {
-    expect(onlyProviderLimits({ windows: [], providers: [p('a')] })).toBe(true)
-    expect(onlyProviderLimits({ windows: [w({ id: 'own' })], providers: [p('a')] })).toBe(false)
-    expect(onlyProviderLimits({ windows: [] })).toBe(false)
-    expect(onlyProviderLimits(null)).toBe(false)
   })
 })

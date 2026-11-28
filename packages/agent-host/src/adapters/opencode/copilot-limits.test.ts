@@ -1,16 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { failureOf } from '../token-limits/failure.test-helpers.js'
+import { answering, type FetchCall } from '../token-limits/fetch.test-helpers.js'
 import { COPILOT_URL, copilotLimits, readCopilotLimits } from './copilot-limits.js'
 import { COPILOT_USER_RECORDED } from './recordings/provider-limits.test-helpers.js'
 
 const RESET = '2026-12-01T00:00:00.000Z'
+/** As measured: a long-lived token, `expires` 0 */
+const SIGN_IN = { access: 'gho_secret', expires: 0 }
 
-function answering(status: number, body: string, calls: { url: string; init: RequestInit }[] = []): typeof fetch {
-  return async (input, init) => {
-    calls.push({ url: input instanceof Request ? input.url : input.toString(), init: init ?? {} })
-    return new Response(body, { status })
-  }
-}
 
 const recorded = (): { quota_snapshots: Record<string, Record<string, unknown>> } & Record<string, unknown> => JSON.parse(COPILOT_USER_RECORDED)
 
@@ -43,6 +40,12 @@ describe("GitHub Copilot's limits read with OpenCode's sign-in (#2462)", () => {
     expect(copilotLimits({})).toEqual({ plan: null, windows: [], unlimited: [] })
   })
 
+  it('leaves out a limited bucket that does not say how much remains, rather than drawing it as 0%', () => {
+    const a = recorded()
+    a.quota_snapshots.premium_interactions = { unlimited: false, entitlement: 200 }
+    expect(copilotLimits(a)).toMatchObject({ windows: [], unlimited: [{ id: 'chat' }, { id: 'completions' }] })
+  })
+
   it('does not know the reset when the date is absent or not a date', () => {
     for (const date of [undefined, 'soon']) {
       const a = { ...recorded(), quota_reset_date_utc: date }
@@ -56,9 +59,20 @@ describe("GitHub Copilot's limits read with OpenCode's sign-in (#2462)", () => {
     }
   })
 
+  it('asks nothing with a token that says it expires and has, and says it expired; 0, as measured, or not yet past, is sent', async () => {
+    const NOW = Date.UTC(2026, 10, 22)
+    const calls: FetchCall[] = []
+    for (const expires of [NOW, NOW - 1]) {
+      expect(await failureOf(readCopilotLimits(NOW, { access: 'gho', expires }, answering(200, '{}', calls)))).toMatchObject({ kind: 'expired' })
+    }
+    expect(calls).toEqual([])
+    for (const expires of [0, NOW + 1]) await readCopilotLimits(NOW, { access: 'gho', expires }, answering(200, '{}', calls))
+    expect(calls).toHaveLength(2)
+  })
+
   it('sends the GitHub token to the fixed address only, as GitHub asks it, refusing redirects', async () => {
-    const calls: { url: string; init: RequestInit }[] = []
-    await expect(readCopilotLimits(0, { access: 'gho_secret' }, answering(200, COPILOT_USER_RECORDED, calls))).resolves.toMatchObject({ plan: 'individual' })
+    const calls: FetchCall[] = []
+    await expect(readCopilotLimits(0, SIGN_IN, answering(200, COPILOT_USER_RECORDED, calls))).resolves.toMatchObject({ plan: 'individual' })
     expect(calls).toHaveLength(1)
     expect(calls[0]?.url).toBe(COPILOT_URL)
     expect(new URL(calls[0]?.url ?? '').origin).toBe('https://api.github.com')
@@ -67,9 +81,9 @@ describe("GitHub Copilot's limits read with OpenCode's sign-in (#2462)", () => {
   })
 
   it('reads a 401 as signed out and a 403 as refused, never quoting the token', async () => {
-    const out = await failureOf(readCopilotLimits(0, { access: 'gho_secret' }, answering(401, '{"message":"Bad credentials"}')))
+    const out = await failureOf(readCopilotLimits(0, SIGN_IN, answering(401, '{"message":"Bad credentials"}')))
     expect(out).toMatchObject({ kind: 'signed-out', detail: 'copilot_internal/user: HTTP 401' })
-    const refused = await failureOf(readCopilotLimits(0, { access: 'gho_secret' }, answering(403, 'gho_secret')))
+    const refused = await failureOf(readCopilotLimits(0, SIGN_IN, answering(403, 'gho_secret')))
     expect(refused.kind).toBe('refused')
     expect(`${out.detail} ${refused.detail} ${refused.message}`).not.toContain('secret')
   })

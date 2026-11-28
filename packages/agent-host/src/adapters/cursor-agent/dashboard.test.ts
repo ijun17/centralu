@@ -1,15 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { askDashboard, DASHBOARD_URL } from './dashboard.js'
 import { PERIOD_FREE_RECORDED } from './recordings/dashboard.test-helpers.js'
+import { answering } from '../token-limits/fetch.test-helpers.js'
 
 const TOKEN = 'header.payload-that-is-secret.signature'
-
-function answering(status: number, body: string, calls: { url: string; init: RequestInit }[] = []): typeof fetch {
-  return async (input, init) => {
-    calls.push({ url: input instanceof Request ? input.url : input.toString(), init: init ?? {} })
-    return new Response(body, { status })
-  }
-}
 
 describe("asking Cursor's dashboard with the person's token (#2459)", () => {
   it('posts an empty Connect JSON request to the fixed address, the token as bearer, refusing redirects', async () => {

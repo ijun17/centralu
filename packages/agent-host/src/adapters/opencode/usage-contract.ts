@@ -20,7 +20,7 @@ export const OPENCODE_USAGE_CONTRACT = {
   /** The provider ids the entries are keyed by */
   entries: [/openai:\w+\.make\("openai"\)/, /githubCopilot:\w+\.make\("github-copilot"\)/],
   /** The OAuth entry's fields, in its class's order: the ones `sign-ins.ts` reads are all here */
-  oauth: [/\("OAuth"\)\(\{type:\w+\("oauth"\),refresh:\w+,access:\w+,expires:\w+,accountId:\w+\(\w+\)/],
+  oauth: [/\("OAuth"\)\(\{type:\w+\("oauth"\),refresh:\w+,access:\w+,expires:\w+,accountId:\w+\(\w+\),enterpriseUrl:\w+\(\w+\)/],
 } as const
 
 /** The contract's patterns the binary's text does not match, by their source */

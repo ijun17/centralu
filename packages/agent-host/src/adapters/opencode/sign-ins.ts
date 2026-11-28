@@ -4,14 +4,23 @@ import { LimitsFailure } from '../token-limits/failure.js'
 import { AUTH_ENTRIES } from './usage-contract.js'
 
 /** The fields read of an OAuth entry (1.19.4's `OAuth` class); the refresh token is never read */
-export const OAUTH = z.object({ type: z.literal('oauth'), access: z.string().min(1), expires: z.number().finite(), accountId: z.string().min(1).optional() })
+export const OAUTH = z.object({
+  type: z.literal('oauth'),
+  access: z.string().min(1),
+  expires: z.number().finite(),
+  accountId: z.string().min(1).optional(),
+  enterpriseUrl: z.string().optional(),
+})
+
+/** A long-lived GitHub OAuth token (measured: `refresh` the same, `expires` 0); `expires` in ms, 0 for none */
+export type CopilotSignIn = { access: string; expires: number }
 
 /** The sign-ins whose limits can be read. An entry of another type (an API key) or shape is not one of them */
 export type OpenCodeSignIns = {
   /** ChatGPT through OpenCode's own sign-in; `expires` in ms */
   openai?: { access: string; expires: number; accountId?: string }
-  /** A long-lived GitHub OAuth token (measured: `refresh` the same, `expires` 0), so no expiry is read */
-  githubCopilot?: { access: string }
+  /** A GitHub Enterprise sign-in keeps no token here: it is for its own server, never for github.com */
+  githubCopilot?: CopilotSignIn | { enterprise: true }
 }
 
 /**
@@ -41,6 +50,6 @@ export async function readOpenCodeSignIns(file: string, readText: (path: string)
   const copilot = oauth(AUTH_ENTRIES.githubCopilot)
   return {
     ...(openai ? { openai: { access: openai.access, expires: openai.expires, ...(openai.accountId ? { accountId: openai.accountId } : {}) } } : {}),
-    ...(copilot ? { githubCopilot: { access: copilot.access } } : {}),
+    ...(copilot ? { githubCopilot: copilot.enterpriseUrl ? { enterprise: true as const } : { access: copilot.access, expires: copilot.expires } } : {}),
   }
 }
