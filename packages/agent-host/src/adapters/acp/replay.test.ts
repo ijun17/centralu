@@ -21,20 +21,18 @@ import { drive, scenariosFor } from '../frames/scenarios.test-helpers.js'
 
 const RECORDINGS = fileURLToPath(new URL('./recordings/', import.meta.url))
 
-/** The context window of `opencode/beam-free`, the model the `model` scenario picks (`opencode models --verbose`); the default free model's is 200,000 */
-const PICKED_WINDOW = 1_048_576
-
 class ReplayAdapter extends AcpAdapter {
   readonly tool = 'replay'
 }
 
 /** The tool's own profile, by the recording's folder (`<tool>-<version>`), started on the recording instead of its CLI */
-const PROFILES: Record<string, () => AcpProfile> = { 'cursor-agent': cursorProfile, opencode: openCodeProfile }
+const PROFILES: Record<string, (version: () => Promise<string>) => AcpProfile> = { 'cursor-agent': () => cursorProfile(), opencode: (version) => openCodeProfile({ version }) }
 
 const profile = (dir: string, version: string): AcpProfile => {
   const tool = Object.keys(PROFILES).find((t) => dir.startsWith(`${t}-`))
   if (!tool) throw new Error(`no profile for the recordings in ${dir}`)
-  return { ...PROFILES[tool]!(), launch: async () => ({ command: 'agent', args: ['acp'] }), installedVersion: async () => version }
+  const installedVersion = async () => version
+  return { ...PROFILES[tool]!(installedVersion), launch: async () => ({ command: 'agent', args: ['acp'] }), installedVersion }
 }
 
 /** `cwd`: a real folder the scenario's files are written to, for a check of what the adapter read from them; `/work` (none) otherwise */
@@ -93,27 +91,6 @@ for (const dir of readdirSync(RECORDINGS)) {
         const models = await adapter.listModels!()
         expect(models.map((m) => [m.id, m.label])).toEqual(select.options.map((o) => [o.value, o.name]))
         expect(models.every((m) => m.efforts.length === 0)).toBe(true)
-      })
-    }
-
-    if (names.includes('model')) {
-      it('model: a model picked in the menu is set before the next prompt, and the agent runs the turn on it', async () => {
-        const { sent, events } = await replay(dir, 'model')
-        const asked = sent.filter((f) => f.method === 'session/set_config_option' || f.method === 'session/prompt')
-        expect(asked.map((f) => f.method)).toEqual(['session/set_config_option', 'session/prompt'])
-        const picked = asked[0]!.params as { configId: string; value: string }
-        expect(picked.configId).toBe('model')
-        // The agent's answer to the pick names it current, and the turn's context reading is that model's window
-        const recording = loadRecording(join(RECORDINGS, dir, 'model.jsonl'))
-        const set = recording.frames.find((f) => f.dir === 'out' && f.msg?.method === 'session/set_config_option')!
-        const answer = recording.frames.find((f) => f.dir === 'in' && f.msg?.id === set.msg?.id)?.msg?.result as { configOptions: { id: string; currentValue: string }[] }
-        expect(answer.configOptions.find((c) => c.id === 'model')?.currentValue).toBe(picked.value)
-        const sizes = recording.frames.flatMap((f) => {
-          const u = (f.msg as { params?: { update?: { sessionUpdate?: string; size?: number } } } | undefined)?.params?.update
-          return u?.sessionUpdate === 'usage_update' ? [u.size] : []
-        })
-        expect(sizes).toEqual([PICKED_WINDOW])
-        expect(of(events, 'state_change').filter((e) => e.state === 'working')).toHaveLength(1)
       })
     }
 

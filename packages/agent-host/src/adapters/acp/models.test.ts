@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { realOs } from '../../os/real.js'
 import { offeredModels, toModelOptions } from './models.js'
 import type { ConfigOption } from './wire.js'
 
@@ -190,22 +191,70 @@ describe('toModelOptions', () => {
 })
 
 describe('offeredModels', () => {
-  it('has no list before a session offered one, and says a running session is needed', () => {
-    expect(() => offeredModels().list()).toThrow('A running session is required to list models')
+  const { files, paths, env } = realOs()
+  const { dirname, join } = paths.path
+  const NONE = 'A running session is required to list models'
+  let n = 0
+  /** A file of its own in the test file's temporary folder, and a CLI whose version the test sets */
+  const kept = (version: string | null = '1.19.4') => {
+    const cli = { version }
+    const file = join(env.temp, `offered-${n++}`, 'opencode.json')
+    return { cli, file, at: () => offeredModels(file, async () => cli.version) }
+  }
+  const ids = async (o: ReturnType<typeof offeredModels>) => (await o.list()).map((m) => m.id)
+
+  it('has no list before a session offered one and none is kept, and says a running session is needed', async () => {
+    await expect(kept().at().list()).rejects.toThrow(NONE)
   })
 
-  it('lists what the last session offered', () => {
-    const offered = offeredModels()
-    offered.onConfigOptions(OPENCODE_OPTIONS)
-    expect(offered.list().map((m) => m.id)).toEqual(['opencode/beam-free', 'opencode/big-pickle'])
-    offered.onConfigOptions(SAMPLE_1_4_OPTIONS)
-    expect(offered.list().map((m) => m.id)).toEqual(['gemini-3.8-flash'])
+  it('lists what the last session offered', async () => {
+    const offered = kept().at()
+    await offered.onConfigOptions(OPENCODE_OPTIONS)
+    expect(await ids(offered)).toEqual(['opencode/beam-free', 'opencode/big-pickle'])
+    await offered.onConfigOptions(SAMPLE_1_4_OPTIONS)
+    expect(await ids(offered)).toEqual(['gemini-3.8-flash'])
   })
 
-  it('keeps the list it has when an update offers no model (a mode change alone)', () => {
-    const offered = offeredModels()
-    offered.onConfigOptions(OPENCODE_OPTIONS)
-    offered.onConfigOptions(OPENCODE_OPTIONS.filter((o) => o.id !== 'model'))
-    expect(offered.list().map((m) => m.id)).toEqual(['opencode/beam-free', 'opencode/big-pickle'])
+  it('keeps the list it has when an update offers no model (a mode change alone)', async () => {
+    const offered = kept().at()
+    await offered.onConfigOptions(OPENCODE_OPTIONS)
+    await offered.onConfigOptions(OPENCODE_OPTIONS.filter((o) => o.id !== 'model'))
+    expect(await ids(offered)).toEqual(['opencode/beam-free', 'opencode/big-pickle'])
+  })
+
+  it('has the list after a restart, from the file, for the same CLI version', async () => {
+    const k = kept()
+    await k.at().onConfigOptions(OPENCODE_OPTIONS)
+    expect(JSON.parse(files.readFileSync(k.file, 'utf8'))).toMatchObject({ version: '1.19.4' })
+    expect(await ids(k.at())).toEqual(['opencode/beam-free', 'opencode/big-pickle'])
+  })
+
+  it('drops the list once the CLI is another version, kept in memory or on disk', async () => {
+    const k = kept()
+    const offered = k.at()
+    await offered.onConfigOptions(OPENCODE_OPTIONS)
+    k.cli.version = '1.20.0'
+    await expect(offered.list()).rejects.toThrow(NONE)
+    await expect(k.at().list()).rejects.toThrow(NONE)
+  })
+
+  it('keeps nothing for a CLI whose version cannot be read', async () => {
+    const k = kept(null)
+    await k.at().onConfigOptions(OPENCODE_OPTIONS)
+    expect(files.existsSync(k.file)).toBe(false)
+    await expect(k.at().list()).rejects.toThrow(NONE)
+  })
+
+  it('reads a file that is not a model list as none, and says which file', async () => {
+    const k = kept()
+    files.mkdirSync(dirname(k.file), { recursive: true })
+    files.writeFileSync(k.file, 'not json')
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await expect(k.at().list()).rejects.toThrow(NONE)
+      expect(said).toHaveBeenCalledWith(expect.stringContaining(k.file))
+    } finally {
+      said.mockRestore()
+    }
   })
 })

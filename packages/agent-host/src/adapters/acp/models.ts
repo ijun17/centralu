@@ -1,5 +1,7 @@
-import type { ModelOption } from '@cc/protocol'
-import { asObj } from '../../json-value.js'
+import { errorMessage, ModelOption } from '@cc/protocol'
+import { z } from 'zod'
+import { asObj, tryParseJson } from '../../json-value.js'
+import { realOs } from '../../os/real.js'
 import type { ConfigOption } from './wire.js'
 
 /** The config option that picks a session's model (`session/set_config_option`), by its id or category */
@@ -43,22 +45,53 @@ export function toModelOptions(configOptions: readonly ConfigOption[]): ModelOpt
   return result
 }
 
+/** The list as kept on disk, with the CLI version that offered it: an updated CLI's sessions may offer others */
+const SavedModels = z.object({ version: z.string(), models: z.array(ModelOption).min(1) })
+
 /**
  * The models a tool's sessions last offered, for a tool whose own model command lists models its sessions refuse
- * (OpenCode 1.19.4: `opencode models` named three that `set_config_option` answered "model not found"). Feed it
- * `AcpToolShape.onConfigOptions`; until a session has opened there is no list
+ * (OpenCode 1.19.4: `opencode models` named three that `set_config_option` answered "model not found"). Fed by
+ * `AcpToolShape.onConfigOptions`, kept in `file` so the menu has it before a session opens after a restart, and only
+ * for the CLI `version()` says is installed. One list for every project, though a project's own provider settings can
+ * add models (a list per project would need the project in `agents.models`): a pick its session refuses is put back on
+ * screen (`AcpWire.putBackSettings`)
  */
-export function offeredModels(): { onConfigOptions(options: readonly ConfigOption[]): void; list(): ModelOption[] } {
-  let latest: ModelOption[] = []
+export function offeredModels(
+  file: string,
+  version: () => Promise<string | null>,
+): { onConfigOptions(options: readonly ConfigOption[]): Promise<void>; list(): Promise<ModelOption[]> } {
+  let latest: { models: ModelOption[]; version: Promise<string | null> } | null = null
   return {
-    onConfigOptions(options) {
+    /** Resolves once the list is kept on disk (or could not be) */
+    async onConfigOptions(options) {
       const models = toModelOptions(options)
-      if (models.length > 0) latest = models
+      if (models.length === 0) return
+      const offered = { models, version: version() }
+      latest = offered
+      await offered.version
+        .then(async (v) => {
+          if (!v) return
+          const { files, paths } = realOs()
+          await files.promises.mkdir(paths.path.dirname(file), { recursive: true })
+          await files.promises.writeFile(file, `${JSON.stringify({ version: v, models })}\n`)
+        })
+        .catch((err: unknown) => console.error(`[models] could not keep the model list in ${file}: ${errorMessage(err)}`))
     },
-    list() {
+    async list() {
+      const now = await version()
+      if (now && latest && (await latest.version) === now) return latest.models
+      const saved = now ? await readSaved(file) : null
+      if (saved?.version === now) return saved.models
       // The words Claude's list uses, which also comes from a running session only
-      if (latest.length === 0) throw new Error('A running session is required to list models')
-      return latest
+      throw new Error('A running session is required to list models')
     },
   }
+}
+
+async function readSaved(file: string): Promise<z.infer<typeof SavedModels> | null> {
+  const text = await realOs().files.promises.readFile(file, 'utf8').catch(() => null)
+  if (text === null) return null
+  const read = SavedModels.safeParse(tryParseJson(text))
+  if (!read.success) console.error(`[models] ${file} is not a model list; it is written again when a session opens`)
+  return read.success ? read.data : null
 }

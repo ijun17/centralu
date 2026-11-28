@@ -691,6 +691,90 @@ describe('model and effort selection in ACP session', () => {
     await s.dispose()
   })
 
+  it('a Stop while the pick is unanswered ends the turn at once, and its prompt is never sent', async () => {
+    const holdSet: PeerScript = (method, params, peer) => (method === 'session/set_config_option' ? { hold: true } : scriptWithModels(method, params, peer))
+    const w = world(holdSet, {}, modelProfile)
+    const s = await w.start()
+    const peer = w.peers[0]!
+    s.updateSettings!({ model: 'claude-opus-5-5' })
+    s.send('go')
+    await peer.next((m) => m.method === 'session/set_config_option')
+    s.interrupt()
+    expect(await w.event((e) => e.type === 'state_change' && e.state === 'waiting_input')).toMatchObject({ reason: 'interrupted' })
+    peer.release('session/set_config_option', { result: {} })
+    s.send('next')
+    await peer.next(isPrompt)
+    expect(peer.received.filter(isPrompt).map((m) => JSON.stringify(m.params))).toEqual([expect.stringContaining('next')])
+    expect(peer.methods()).not.toContain('session/cancel')
+    await s.dispose()
+  })
+
+  it('a new message ends a turn whose prompt waits on a pick at once, under interruptForInput', async () => {
+    const holdSet: PeerScript = (method, params, peer) => (method === 'session/set_config_option' ? { hold: true } : scriptWithModels(method, params, peer))
+    const w = world(holdSet, {}, { ...modelProfile, shape: { ...modelProfile.shape, interruptForInput: true } })
+    const s = await w.start()
+    const peer = w.peers[0]!
+    s.updateSettings!({ model: 'claude-opus-5-5' })
+    s.send('first')
+    await peer.next((m) => m.method === 'session/set_config_option')
+    s.send('second', { origin: { kind: 'human' } })
+    expect(await w.event((e) => e.type === 'state_change' && e.state === 'waiting_input')).toMatchObject({ reason: 'interrupted' })
+    peer.release('session/set_config_option', { result: {} })
+    await peer.next(isPrompt)
+    expect(peer.received.filter(isPrompt).map((m) => JSON.stringify(m.params))).toEqual([expect.stringContaining('second')])
+    await s.dispose()
+  })
+
+  it('a pick made while the prompt waits on an earlier one is waited for too', async () => {
+    const holdSet: PeerScript = (method, params, peer) => (method === 'session/set_config_option' ? { hold: true } : scriptWithModels(method, params, peer))
+    const w = world(holdSet, {}, modelProfile)
+    const s = await w.start()
+    const peer = w.peers[0]!
+    s.updateSettings!({ model: 'claude-opus-5-5' })
+    s.send('go')
+    await peer.next((m) => m.method === 'session/set_config_option')
+    s.updateSettings!({ model: 'gemini-3.8-flash' })
+    // The scripted agent holds the answer a tick after it reads the request
+    await new Promise((r) => setImmediate(r))
+    peer.release('session/set_config_option', { result: {} })
+    await peer.next((m) => m.method === 'session/set_config_option' && JSON.stringify(m.params).includes('gemini-3.8-flash'))
+    await new Promise((r) => setImmediate(r))
+    expect(peer.methods()).not.toContain('session/prompt')
+    peer.release('session/set_config_option', { result: {} })
+    await peer.next(isPrompt)
+    expect(peer.methods().filter((m) => m === 'session/set_config_option' || m === 'session/prompt')).toEqual(['session/set_config_option', 'session/set_config_option', 'session/prompt'])
+    await s.dispose()
+  })
+
+  it('a pick the agent refuses puts the record back on the model the session runs, and the next message does not wait', async () => {
+    const refuseSet: PeerScript = (method, params, peer) => (method === 'session/set_config_option' ? { error: { code: -32602, message: 'Invalid params: model not found' } } : scriptWithModels(method, params, peer))
+    const w = world(refuseSet, {}, modelProfile)
+    const s = await w.start()
+    const peer = w.peers[0]!
+    s.updateSettings!({ model: 'not-offered' })
+    expect(await w.event((e) => e.type === 'settings_changed')).toMatchObject({ model: 'gemini-4-argon', effort: 'medium', by: 'tool' })
+    // The failed pick's place in the queue is given up right after it says so
+    await new Promise((r) => setImmediate(r))
+    // Written in the send's own tick, so the Stop right after it finds the prompt out and cancels it
+    s.send('go')
+    s.interrupt()
+    await peer.next((m) => m.method === 'session/cancel')
+    expect(peer.methods().filter((m) => m === 'session/prompt' || m === 'session/cancel')).toEqual(['session/prompt', 'session/cancel'])
+    await s.dispose()
+  })
+
+  it('a pick the agent takes changes nothing on screen of its own', async () => {
+    const w = world(scriptWithModels, {}, modelProfile)
+    const s = await w.start()
+    const peer = w.peers[0]!
+    s.updateSettings!({ model: 'claude-opus-5-5' })
+    await peer.next((m) => m.method === 'session/set_config_option')
+    s.send('go')
+    await peer.next(isPrompt)
+    expect(w.events.filter((e) => e.type === 'settings_changed')).toEqual([])
+    await s.dispose()
+  })
+
   it('preserves existing model when config_option_update only updates effort', async () => {
     const w = world(scriptWithModels, { model: 'gemini-3.8-flash', effort: 'low' }, modelProfile)
     const s = await w.start()

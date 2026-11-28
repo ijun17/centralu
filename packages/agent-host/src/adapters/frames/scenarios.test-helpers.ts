@@ -351,7 +351,7 @@ export const SCENARIOS: readonly Scenario[] = [
     name: 'model',
     tools: ['opencode'],
     async run(d) {
-      d.session().updateSettings?.({ model: 'opencode/beam-free' })
+      d.session().updateSettings!({ model: 'opencode/beam-free' })
       await turn(d, 'Reply with exactly: hello')
     },
   },
