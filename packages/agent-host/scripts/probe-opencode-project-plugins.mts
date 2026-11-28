@@ -1,5 +1,5 @@
 /**
- * Probe: does OpenCode still run a project's own plugin code under its switches for the project's files (#ISSUE)?
+ * Probe: does OpenCode still run a project's own plugin code under its switches for the project's files (#2592)?
  *
  * `OPENCODE_DISABLE_PROJECT_CONFIG` and `OPENCODE_DISABLE_EXTERNAL_SKILLS` keep out a project's instruction files, config,
  * agents, tools and skills (1.19.4), but a plugin module the project names in `opencode.json` or puts in `.opencode/plugin/`
@@ -36,6 +36,11 @@ const markers = { listed: join(root, 'listed.txt'), folder: join(root, 'folder.t
 const plugin = (marker: string) =>
   `import { writeFileSync } from 'node:fs'\nwriteFileSync(${JSON.stringify(marker)}, 'ran')\nexport const Probe = async () => ({})\n`
 
+function xdgFolders(base: string): Record<string, string> {
+  const named = { XDG_CONFIG_HOME: 'config', XDG_DATA_HOME: 'data', XDG_STATE_HOME: 'state', XDG_CACHE_HOME: 'cache' }
+  return Object.fromEntries(Object.entries(named).map(([name, folder]) => [name, join(base, folder)]))
+}
+
 try {
   mkdirSync(join(project, '.git'), { recursive: true })
   mkdirSync(join(project, '.opencode', 'plugin'), { recursive: true })
@@ -45,8 +50,9 @@ try {
   try {
     execFileSync(opencode.command, [...opencode.args, 'run', 'Reply with the single word: ok'], {
       cwd: project,
-      // OpenCode takes its folder from `PWD` when it is set, and `pnpm exec` sets it to the workspace
-      env: { ...process.env, ...SWITCHES, PWD: project },
+      // OpenCode takes its folder from `PWD` when it is set, and `pnpm exec` sets it to the workspace. Folders of its own, so the
+      // person's OpenCode config and data are neither read nor written, and the answer is on its default free model
+      env: { ...process.env, ...SWITCHES, PWD: project, ...xdgFolders(join(root, 'xdg')) },
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: 180_000,
     })
