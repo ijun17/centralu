@@ -259,7 +259,7 @@ try {
   throw err
 }
 if (!lock.ok) {
-  refuse(lockConflictMessage(lock.holder ?? lock.heldByPid, lock.lockPath))
+  refuse(lockConflictMessage(lock.holder ?? lock.heldByPid, lock.lockPath, launch.refusedServe))
   process.exit(1)
 }
 /*
