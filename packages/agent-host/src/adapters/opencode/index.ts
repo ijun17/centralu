@@ -9,7 +9,14 @@ import { openCodeRefusal } from './refusal.js'
 import { OPENCODE_SURFACE } from './surface.js'
 import { readOpenCodeCall } from './tool-call.js'
 import { openCodeUsageReader } from './usage.js'
+import { readChatGptLimits } from './chatgpt-limits.js'
+import { readCopilotLimits } from './copilot-limits.js'
+import { openCodeProviderLimits } from './provider-limits.js'
+import { readOpenCodeSignIns } from './sign-ins.js'
 import { execText } from '../../os/exec.js'
+import { realOs } from '../../os/real.js'
+import { xdgDataFile } from '../../os.js'
+import { OPENCODE_AUTH_FILE } from './usage-contract.js'
 
 
 /**
@@ -45,6 +52,14 @@ export function openCodeProfile(): AcpProfile {
     const r = await execText(l.command, [...l.args, 'stats'], { timeoutMs: timeout, maxBuffer: 1024 * 1024 })
     return r.stdout
   })
+  const authFile = xdgDataFile(OPENCODE_AUTH_FILE)
+  const listUsage = openCodeProviderLimits({
+    signIns: () => readOpenCodeSignIns(authFile, (path) => realOs().files.promises.readFile(path, 'utf8')),
+    chatGpt: (now, signIn) => readChatGptLimits(now, signIn),
+    copilot: (now, signIn) => readCopilotLimits(now, signIn),
+    now: Date.now,
+    log: (line) => console.error(line),
+  })
   const version = async (): Promise<string | null> => {
     if (known && Date.now() - known.at < VERSION_FOR_MS) return known.version
     const l = findOpenCode()
@@ -58,6 +73,7 @@ export function openCodeProfile(): AcpProfile {
     surface: OPENCODE_SURFACE,
     infersCompaction: true,
     shape: { refusalOf: openCodeRefusal, readCall: readOpenCodeCall },
+    listUsage,
     localUsage,
     async launch(opts) {
       const l = findOpenCode()

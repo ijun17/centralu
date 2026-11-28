@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { UsageHistoryReadings, UsageWindow } from '@cc/protocol'
-import { barWindow, usageTone, barSeries, weeklyWindow } from './weekly.js'
+import type { UsageHistoryReadings, UsageProvider, UsageWindow } from '@cc/protocol'
+import { barWindow, usageTone, barSeries, weeklyWindow, snapshotBarWindow, providerReasons, onlyProviderLimits } from './weekly.js'
 
 const w = (over: Partial<UsageWindow>): UsageWindow => ({
   id: 'x', label: 'x', percent: 0, resetsAt: null, scope: null, ...over,
@@ -141,5 +141,50 @@ describe('barWindow: the window the top-bar donut draws (#2459)', () => {
 
   it('is null with no window: the donut stays unknown', () => {
     expect(barWindow([])).toBeNull()
+  })
+})
+
+describe("snapshotBarWindow: the tool's own window, else its most constraining provider's (#2462)", () => {
+  const p = (id: string, windows: UsageWindow[], reason?: string): UsageProvider => ({ id, label: id, plan: null, windows, unlimited: [], ...(reason ? { reason } : {}) })
+
+  it("is the tool's own bar window when it has one, whatever its providers say", () => {
+    const own = w({ id: 'weekly_all', label: 'Weekly', percent: 10 })
+    expect(snapshotBarWindow({ windows: [own], providers: [p('copilot', [w({ id: 'premium', percent: 99 })])] })).toEqual({ window: own, provider: null })
+  })
+
+  it("is the highest percent among each provider's bar window, named with that provider", () => {
+    const chatGpt = p('openai', [w({ id: 'primary', label: '5h', percent: 95 }), w({ id: 'secondary', label: '1w', percent: 20 })])
+    const copilot = p('github-copilot', [w({ id: 'premium', label: 'Premium requests', percent: 73 })])
+    // ChatGPT's bar window is its weekly one, not its fuller five-hour one
+    expect(snapshotBarWindow({ windows: [], providers: [chatGpt, copilot] })).toMatchObject({ window: { id: 'premium' }, provider: { id: 'github-copilot' } })
+    expect(snapshotBarWindow({ windows: [], providers: [copilot, p('openai', [w({ id: 'secondary', label: '1w', percent: 80 })])] })?.provider?.id).toBe('openai')
+  })
+
+  it('is the first listed among equals, and skips a provider with no window', () => {
+    const a = p('a', [w({ id: 'x', percent: 50 })])
+    const b = p('b', [w({ id: 'y', percent: 50 })])
+    expect(snapshotBarWindow({ windows: [], providers: [p('none', [], 'failed'), a, b] })?.provider?.id).toBe('a')
+  })
+
+  it('is null with no window anywhere, or no providers', () => {
+    expect(snapshotBarWindow({ windows: [], providers: [p('a', [], 'failed')] })).toBeNull()
+    expect(snapshotBarWindow({ windows: [] })).toBeNull()
+  })
+})
+
+describe("a snapshot's providers (#2462)", () => {
+  const p = (id: string, reason?: string): UsageProvider => ({ id, label: id, plan: null, windows: [], unlimited: [], ...(reason ? { reason } : {}) })
+
+  it('lists the providers that could not be read, with why', () => {
+    expect(providerReasons({ providers: [p('a'), p('b', 'Sign in again')] })).toEqual([{ id: 'b', reason: 'Sign in again' }])
+    expect(providerReasons({})).toEqual([])
+    expect(providerReasons(null)).toEqual([])
+  })
+
+  it("says a snapshot's only limits are its providers' when it has none of its own", () => {
+    expect(onlyProviderLimits({ windows: [], providers: [p('a')] })).toBe(true)
+    expect(onlyProviderLimits({ windows: [w({ id: 'own' })], providers: [p('a')] })).toBe(false)
+    expect(onlyProviderLimits({ windows: [] })).toBe(false)
+    expect(onlyProviderLimits(null)).toBe(false)
   })
 })

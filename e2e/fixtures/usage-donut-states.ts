@@ -147,6 +147,36 @@ export function usageDonutStatesTests(): void {
       await expect(page.getByTestId('usage-plan')).toHaveCount(0)
     })
 
+    test("a tool with no window of its own draws its most constraining provider's, named with it; one that failed says why (#2462)", async ({ page }) => {
+      await setup(page, { projects: ['/tmp/alpha'] })
+      const later = new Date(Date.now() + 9 * 86_400_000).toISOString()
+      const window = (id: string, label: string, percent: number) => ({ id, label, percent, resetsAt: later, scope: null })
+      const provider = (id: string, label: string, windows: unknown[], reason?: string) => ({ id, label, plan: null, windows, unlimited: [], ...(reason ? { reason } : {}) })
+      const chatGpt = provider('openai', 'ChatGPT', [window('primary', '5h', 90), window('secondary', '1w', 20)])
+      const totals = { scope: 'all time', rows: [{ id: 'sessions', label: 'Sessions', value: 3, unit: 'count' }] }
+      const withProviders = (providers: unknown[]) => ({ supported: true, usage: { plan: null, windows: [], daily: [], totals, providers } })
+      await answer(page, { claude: WEEKLY(40), codex: withProviders([chatGpt, provider('github-copilot', 'GitHub Copilot', [window('premium', 'Premium requests', 73)])]) })
+
+      // ChatGPT's bar window is its weekly one (20%), so Copilot's 73% is the most constraining
+      await expectState(page, 'codex', 'known')
+      await expect(donut(page, 'codex')).toHaveAttribute('data-percent', '73')
+      await expect(donut(page, 'codex')).toHaveAttribute('aria-label', 'Codex GitHub Copilot · Premium requests usage 73%')
+      await donut(page, 'codex').hover()
+      await expect(page.getByTestId('usage-donut-tip-codex')).toContainText(/GitHub Copilot · Premium requests — 73% used, resets in 8d \d+h/)
+      // The panel keeps what the tool counted itself
+      await donut(page, 'codex').click()
+      await expect(page.getByTestId('usage-totals')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('usage-drop')).toHaveCount(0)
+
+      const reason = 'GitHub Copilot did not share its usage'
+      await answer(page, { claude: WEEKLY(40), codex: withProviders([chatGpt, provider('github-copilot', 'GitHub Copilot', [], reason)]) })
+      await expect(donut(page, 'codex')).toHaveAttribute('data-percent', '20')
+      await donut(page, 'codex').hover()
+      await expect(page.getByTestId('usage-donut-tip-codex')).toContainText('ChatGPT · 1w — 20% used')
+      await expect(page.getByTestId('usage-donut-provider-reason-codex-github-copilot')).toHaveText(reason)
+    })
+
     test('a call that fails is not an answer: each donut keeps what it last knew (RV1624)', async ({ page }) => {
       await setup(page, { projects: ['/tmp/alpha'] })
       await answer(page, { claude: WEEKLY(40), codex: UNSUPPORTED })

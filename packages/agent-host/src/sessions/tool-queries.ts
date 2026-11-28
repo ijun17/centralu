@@ -145,12 +145,21 @@ export class ToolQueries {
     // The hub shows its own limits for this machine (same account, #726): only the figures counted here are wanted
     if (opts.limits === false) return { supported: true, usage: null, cache }
 
+    /*
+     * Limits read of the providers a tool reaches are not the tool's own (#2462): what the tool counted itself stays beneath
+     * them, read now as for a tool with no limits, so a kept answer never holds old totals
+     */
+    const read = async (usage: UsageSnapshot) => {
+      const local = usage.providers && !usage.totals ? await this.localAnswer(tool, adapter, opts.settle) : null
+      if (!local || local === 'logged-out' || !local.usage.totals) return { supported: true, usage, cache }
+      return { supported: true, usage: { ...usage, totals: local.usage.totals }, cache, ...(local.provisional ? { provisional: true as const } : {}) }
+    }
     const hit = this.usageCache.get(tool)
-    if (hit && withinAMinute(hit.at)) return hit.answer === NO_LIMITS ? reportsNone() : { supported: true, usage: hit.answer, cache }
+    if (hit && withinAMinute(hit.at)) return hit.answer === NO_LIMITS ? reportsNone() : read(hit.answer)
 
     try {
       const answer = await this.readLimits(tool, adapter.listUsage.bind(adapter))
-      return answer === NO_LIMITS ? reportsNone() : { supported: true, usage: answer, cache }
+      return answer === NO_LIMITS ? reportsNone() : await read(answer)
     } catch (err) {
       const kept = hit && hit.answer !== NO_LIMITS ? hit.answer : null
       const failed = { supported: false, reason: errorMessage(err), usage: kept, cache }
@@ -161,7 +170,7 @@ export class ToolQueries {
 
   /**
    * The limits read in flight per tool, shared by whoever asks meanwhile. A failure is not kept: the next ask reads again,
-   * unless the tool's `listUsage` keeps it (Cursor's, `plan-usage.ts`)
+   * unless the tool's `listUsage` keeps it (Cursor's and OpenCode's, `adapters/token-limits/failure.ts`)
    */
   private readonly limitReads = new Map<ToolName, Promise<LimitsAnswer>>()
 

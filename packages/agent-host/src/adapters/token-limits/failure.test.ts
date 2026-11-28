@@ -29,9 +29,10 @@ describe('a limits read whose failures carry the reader’s reasons (#2459, #246
     expect(c.lines.join('\n')).not.toContain('secret')
   })
 
-  it('hands the read the time it is asked', async () => {
+  it('hands the read the time it is asked and what it is asked with', async () => {
     const { deps } = clock()
     await expect(readWithReasons('tool', REASONS, deps, async (now) => now)()).resolves.toBe(NOW)
+    await expect(readWithReasons('tool', REASONS, deps, async (now, token: string) => `${now} ${token}`)('tok')).resolves.toBe(`${NOW} tok`)
   })
 
   it('writes one host.log line per kind', async () => {

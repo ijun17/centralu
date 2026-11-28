@@ -7,7 +7,7 @@ import { useStore } from '../../store/store.js'
 import { useMachineName, useToolMeta } from '../../store/selectors.js'
 import { CacheSection } from './CacheSection.jsx'
 import { formatCount, formatReadAt } from '../../app/format.js'
-import { barWindow, resetText } from './weekly.js'
+import { barWindow, onlyProviderLimits, resetText } from './weekly.js'
 import { HistorySection } from './HistorySection.jsx'
 import { SAME_ACCOUNT_LABEL } from './sameAccount.js'
 import { useLoad } from '../../app/useLoad.js'
@@ -83,8 +83,11 @@ export function UsagePanel({ tool, machine = null }: { tool: ToolName; /** A lin
   // The stored history, independent of the limits too; an older host or a failed read says so in a line
   const history = <HistorySection tool={tool} machine={machine} preferredWindow={preferredWindow} canOpen={(id) => id in useStore.getState().sessions} onOpen={openSession} />
 
-  // A tool with no limits (#1623): docs/design-system.md §10. A failed read (no `notReported`) shows its reason
-  if (state.notReported) {
+  /*
+   * A tool with no limits (#1623): docs/design-system.md §10. A failed read (no `notReported`) shows its reason. A tool
+   * whose only limits are its providers' is one too: the providers' section of this panel is #2462's, not built yet
+   */
+  if (state.notReported || onlyProviderLimits(state.usage)) {
     return (
       <>
         <NotReported label={meta.label} usage={state.usage} machine={machine} />

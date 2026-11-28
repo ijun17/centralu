@@ -180,6 +180,11 @@ jobs:
       - if: ${{ !cancelled() }}
         run: pnpm drift:cursor-usage
 
+      # A break too: OpenCode's provider limits read its sign-ins file by these names (adapters/opencode/usage-contract.ts),
+      # read in the binary the step above installed
+      - if: ${{ !cancelled() }}
+        run: pnpm drift:opencode-usage
+
       # Also a break, not news: the ACP SDK's published schema must still carry every method and update kind the ACP adapter uses
       # (adapters/acp/schema-contract.ts). Installs the SDK at @latest into a temp folder
       - if: ${{ !cancelled() }}

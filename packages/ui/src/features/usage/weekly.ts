@@ -1,4 +1,4 @@
-import type { UsageHistoryReadings, UsageWindow } from '@cc/protocol/client'
+import type { UsageHistoryReadings, UsageProvider, UsageSnapshot, UsageWindow } from '@cc/protocol/client'
 import { formatDuration } from '../../app/format.js'
 
 /**
@@ -26,6 +26,32 @@ export function barWindow(windows: readonly UsageWindow[]): UsageWindow | null {
   if (weekly) return weekly
   const resets = (w: UsageWindow) => (w.resetsAt ? Date.parse(w.resetsAt) : NaN)
   return windows.reduce<UsageWindow | null>((a, b) => (!a || resets(b) > resets(a) || (Number.isNaN(resets(a)) && !Number.isNaN(resets(b))) ? b : a), null)
+}
+
+/** The window the top bar draws for a tool, and the provider whose it is when it is not the tool's own */
+export type BarPick = { window: UsageWindow; provider: UsageProvider | null }
+
+/**
+ * The tool's own bar window when it has windows; otherwise the most constraining of its providers' (#2462, owner's Q1): the
+ * highest percent among each provider's bar window, the first listed among equals. One rule for every tool
+ */
+export function snapshotBarWindow(usage: Pick<UsageSnapshot, 'windows' | 'providers'>): BarPick | null {
+  const own = barWindow(usage.windows)
+  if (own) return { window: own, provider: null }
+  return (usage.providers ?? []).reduce<BarPick | null>((most, provider) => {
+    const w = barWindow(provider.windows)
+    return w && (!most || w.percent > most.window.percent) ? { window: w, provider } : most
+  }, null)
+}
+
+/** No limit of the tool's own, only those of the providers it is signed in to (#2462) */
+export function onlyProviderLimits(usage: Pick<UsageSnapshot, 'windows' | 'providers'> | null): boolean {
+  return usage !== null && usage.windows.length === 0 && usage.providers !== undefined
+}
+
+/** The providers whose limits could not be read, each with why */
+export function providerReasons(usage: Pick<UsageSnapshot, 'providers'> | null | undefined): { id: string; reason: string }[] {
+  return (usage?.providers ?? []).flatMap((p) => (p.reason ? [{ id: p.id, reason: p.reason }] : []))
 }
 
 export function isWeekly(w: UsageWindow): boolean {

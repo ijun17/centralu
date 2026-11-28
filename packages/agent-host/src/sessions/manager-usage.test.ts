@@ -154,6 +154,57 @@ describe('agents.usage: limits and prompt cache figures', () => {
     }
   })
 
+  it("keeps the tool's own totals beneath its providers' limits, read on each ask, kept answer or not (#2462)", async () => {
+    const totals = { scope: 'all time', rows: [{ id: 'input', label: 'Input', value: 5, unit: 'tokens' }] }
+    const asks: unknown[] = []
+    let local: unknown = { plan: null, totals }
+    let reads = 0
+    const providers = [{ id: 'github-copilot', label: 'GitHub Copilot', plan: null, windows: [], unlimited: [] }]
+    Object.assign(adapter, {
+      listUsage: async () => (reads++, { plan: null, windows: [], daily: [], providers }),
+      localUsage: async (ask?: unknown) => (asks.push(ask), local),
+    })
+    const r = await rpc('agents.usage', { tool: 'claude' })
+    expect(r).toMatchObject({ supported: true, usage: { providers, totals } })
+    expect(r).not.toHaveProperty('provisional')
+    // The kept answer is joined to what the reader says now
+    local = { plan: null, totals: { ...totals, asOf: 7 }, provisional: true }
+    expect(await rpc('agents.usage', { tool: 'claude', settle: true })).toMatchObject({ supported: true, provisional: true, usage: { providers, totals: { asOf: 7 } } })
+    expect(reads).toBe(1)
+    expect(asks).toHaveLength(2)
+    expect(asks[1]).toMatchObject({ settle: true })
+    // A command with nothing to say leaves the limits as read
+    for (const nothing of [{ plan: null }, { plan: null, loggedOut: true }]) {
+      local = nothing
+      const bare = await rpc('agents.usage', { tool: 'claude' })
+      expect(bare).toMatchObject({ supported: true, usage: { providers } })
+      expect((bare as { usage: object }).usage).not.toHaveProperty('totals')
+    }
+  })
+
+  it("asks the tool's own command only for a snapshot with providers and no totals of its own (#2462)", async () => {
+    let asks = 0
+    const counted = { scope: 'all time', rows: [] }
+    let answer: object = { plan: 'max', windows: [], daily: [] }
+    Object.assign(adapter, { listUsage: async () => answer, localUsage: async () => (asks++, { plan: null, totals: counted }) })
+    let now = Date.now()
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    try {
+      expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ supported: true, usage: { plan: 'max' } })
+      const own = { scope: 'mine', rows: [] }
+      answer = { plan: null, windows: [], daily: [], providers: [], totals: own }
+      now += 61_000
+      expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ supported: true, usage: { totals: own } })
+      expect(asks).toBe(0)
+      answer = { plan: null, windows: [], daily: [], providers: [] }
+      now += 61_000
+      expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ supported: true, usage: { totals: counted } })
+      expect(asks).toBe(1)
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+
   it('passes a provisional answer through, and asks the adapter to settle when the screen does (#1623)', async () => {
     const asks: unknown[] = []
     Object.assign(adapter, {

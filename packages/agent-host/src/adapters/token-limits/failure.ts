@@ -29,16 +29,21 @@ export type ReadDeps = { log(line: string): void; now(): number }
  * happens in this process. A failure stands for a minute, as the host keeps an answer: each read reaches a sign-in store and
  * the network, so one that keeps failing is not made on every ask
  */
-export function readWithReasons<T>(name: string, reasons: LimitsReasons, deps: ReadDeps, read: (now: number) => Promise<T>): () => Promise<T> {
+export function readWithReasons<T, A extends unknown[] = []>(
+  name: string,
+  reasons: LimitsReasons,
+  deps: ReadDeps,
+  read: (now: number, ...args: A) => Promise<T>,
+): (...args: A) => Promise<T> {
   const logged = new Set<LimitsFailureKind>()
   let failed: { failure: LimitsFailure; at: number } | null = null
-  return async () => {
+  return async (...args) => {
     const now = deps.now()
     // A clock set back makes it stale
     if (failed && failed.at <= now && now - failed.at < FAILURE_STANDS_MS) throw failed.failure
     failed = null
     try {
-      return await read(now)
+      return await read(now, ...args)
     } catch (e) {
       const caught = e instanceof LimitsFailure ? e : new LimitsFailure('unreadable', e instanceof Error ? e.name : 'failed')
       if (!logged.has(caught.kind)) {

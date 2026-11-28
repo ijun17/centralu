@@ -1,6 +1,7 @@
 /**
  * Real answers to OpenCode's own sign-ins (#2462), recorded on a Mac with opencode 1.19.4 on 2026-11-22, redacted: ids,
- * logins, orgs, tracking ids and endpoints removed; flags not read left out. Not yet read by a test
+ * logins, orgs, tracking ids and endpoints removed; flags not read left out. Replayed by `copilot-limits.test.ts` and
+ * `chatgpt-limits.test.ts`
  */
 
 /** `GET https://api.github.com/copilot_internal/user`, `Authorization: token <github-copilot access>`, status 200 */
