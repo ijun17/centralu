@@ -13,6 +13,9 @@
 // (`/actions/runs/{id}/jobs`) and the job's annotations (`/check-runs/{id}/annotations`, where GitHub
 // writes "exceeded the maximum execution time" and "lost communication with the server") tell them apart.
 
+/** How long a rerun the queue asked for may take to start, for a pull request's run or main's, before it is called stuck */
+export const RERUN_STUCK_MS = Number(process.env.PROJECT_BOARD_QUEUE_RERUN_STUCK_MS) || 10 * 60_000
+
 const OK = new Set(['success', 'neutral', 'skipped'])
 
 /**

@@ -6,6 +6,7 @@ import { APP_DIR, CACHE_MS, config } from './config.mjs'
 import { isFolder } from './git.mjs'
 import { checkRepo, GitHubError, parseItemRef, readBoard, sameRepo } from './github.mjs'
 import { linesAnswer } from './reply.mjs'
+import { numberKey } from './util.mjs'
 
 // --- The short cache -------------------------------------------------------------------------------
 // One board in memory, for at most CACHE_MS. A write forgets it, and a read that started before a
@@ -88,7 +89,7 @@ export function pick(b, inputs) {
   const seen = new Set()
   for (const input of inputs) {
     const want = itemOf(input)
-    const key = `${want.repo.toLowerCase()}#${want.number}`
+    const key = numberKey(want.repo, want.number)
     if (seen.has(key)) continue
     seen.add(key)
     const item = b.items.find(matches(want))

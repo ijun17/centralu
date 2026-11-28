@@ -181,7 +181,9 @@ async function sameLock(root, tmp, mainTip) {
  * node_modules of the root and of each workspace package are mirrored as real folders of links.
  * A link to a package of the workspace points at that package in the worktree (the merged source,
  * not the checkout's own); any other link, to the store or a folder, at what it is in the checkout.
- * Plain files (pnpm's state) are copied. Answers how many folders were mirrored.
+ * Plain files (pnpm's state) are copied. Answers how many folders were mirrored. scripts/pre-pr-worktrees.mjs has its own,
+ * not shared: this app imports nothing outside its folder, and that one is synchronous, gives no plain files and keeps
+ * what a run before it left, for pre-pr's tsc and revert runs, where the queue's regenerating needs pnpm's state.
  */
 async function mirrorModules(root, tmp) {
   const rootReal = await realpath(root)

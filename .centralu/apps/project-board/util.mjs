@@ -67,6 +67,9 @@ export async function mapLimit(list, n, fn) {
   return out
 }
 
+/** An issue's or pull request's key across repositories, `owner/name#n`: the repository in lower case, which GitHub takes in either */
+export const numberKey = (repo, number) => `${String(repo).toLowerCase()}#${Number(number)}`
+
 /** A commit's first 7 characters, or `?` when there is none. */
 export const short = (sha) => (sha ? String(sha).slice(0, 7) : '?')
 /** A duration in words: seconds under two minutes, else minutes. */

@@ -15,9 +15,9 @@
 // branch). An item whose quick tier passed waits for a batch; one that cannot be batched, or whose
 // batch of one ended without landing it, needs its session.
 import { canMerge, NO_PERMISSION, quickTierReason, ranTier, squashMessage } from './ci.mjs'
-import { CAUSE_TEXT, onFlakyList } from './run-failure.mjs'
+import { CAUSE_TEXT, onFlakyList, RERUN_STUCK_MS } from './run-failure.mjs'
 import { isAcked } from './notice-acks.mjs'
-import { short } from './util.mjs'
+import { numberKey, short } from './util.mjs'
 
 /** What an item can be in: waiting, ci, attention (active: the driver polls them), merged, closed (done). */
 export const ACTIVE = new Set(['waiting', 'ci', 'attention'])
@@ -57,8 +57,6 @@ export const POLL_MS = { waiting: 15_000, ci: 90_000, acted: 60_000, attention: 
 const NO_CI_MS = 15 * 60_000
 /** How long the full tier the queue started on a branch it cannot batch may take to report before it says so (#1509 item 4) */
 export const FULL_START_MS = 15 * 60_000
-/** A rerun asked for that GitHub has not started after this long. */
-const RERUN_STUCK_MS = 10 * 60_000
 /** A required check not reported while nothing else runs (a renamed job, a path-filtered workflow). */
 const MISSING_MS = 20 * 60_000
 /** Green, but GitHub has not said CLEAN for this long (UNSTABLE, HAS_HOOKS, UNKNOWN). */
@@ -119,9 +117,8 @@ export function normalize(q) {
  */
 export const queueOrder = (a, b) => (a.front ? 0 : 1) - (b.front ? 0 : 1) || String(a.front ?? a.queuedAt).localeCompare(String(b.front ?? b.queuedAt))
 
-const keyOf = (repo, pr) => `${String(repo).toLowerCase()}#${pr}`
-export const itemKey = (item) => keyOf(item.repo, item.pr)
-export const findItem = (q, repo, pr) => q.items.find((i) => itemKey(i) === keyOf(repo, pr) && ACTIVE.has(i.state)) ?? null
+export const itemKey = (item) => numberKey(item.repo, item.pr)
+export const findItem = (q, repo, pr) => q.items.find((i) => itemKey(i) === numberKey(repo, pr) && ACTIVE.has(i.state)) ?? null
 const refIn = (defaultRepo) => (repo, n) => (String(repo).toLowerCase() === String(defaultRepo).toLowerCase() ? `#${n}` : `${repo}#${n}`)
 
 /**
