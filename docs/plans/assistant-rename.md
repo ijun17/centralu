@@ -54,24 +54,49 @@ deliberate "Orchestrator" is renamed too.
 Step 4 needs release N to be the previous release on every machine a person can go back to. A hub that updates a
 linked machine to N+1 keeps N as its rollback, and N reads the new values.
 
-The contract step also moves the role's folder. Claude Code keys its saved conversations by the working folder
-(`~/.claude/projects/<folder with every character that is not a letter or digit made '-'>/<id>.jsonl`), so renaming
-`<data>/orchestrator` could lose the Assistant's past conversation.
+### The folder move
 
-**Measured on 2026-11-10 with Claude Code 2.1.296 on Windows**, in a scratch config folder (`CLAUDE_CONFIG_DIR`), with a
-conversation file saved under the folder of `<scratch>/data/orchestrator` and the CLI run from `<scratch>/data/assistant`:
-- `claude -p --resume <id>` from the new folder **finds the conversation** saved under the old folder's key: it went on
-  to the API call (stopped there by an invalid key), as it does from the old folder. A made-up id from the new folder
-  answers `No conversation found with session ID: <id>` at once, so the lookup by id is not limited to the folder's key.
-- The new folder gets its own key folder (`…-data-assistant/memory`), empty: Claude Code's per-folder memory and the
-  folder-scoped `--continue` do not follow the move, and the conversation file stays under the old key.
-- Not measured: whether a resumed turn appends to the old file or writes a new one under the new key, other platforms,
-  and Codex (its rollouts are found by thread id under `~/.codex/sessions`, not by folder; to be checked the same way).
+The contract step also gives the role's folders their new names: `<data>/orchestrator` becomes `<data>/assistant`, and
+`<data>/orchestrator-agents` becomes `<data>/assistant-agents` (#2532, `lifecycle/folder-move.ts`). The owner decided on
+2026-11-29 to measure every agent tool and move everything in one go, each tool's own records included.
 
-So the contract step can move the folder without losing the conversation for `--resume` by id (which the host uses,
-`externalId`), on this CLI version. It should still move the key folder (`projects/<old key>` to `projects/<new key>`)
-when the new one does not exist, so the memory and `--continue` follow, and it must measure the CLI version it ships
-with again, since an older CLI looked only under the folder's own key.
+**What each tool keeps by folder.** Measured on Windows on 2026-11-10 and 2026-11-29, with a conversation made in one
+folder, the folder renamed, and the tool run from the new name. Codex was measured on macOS too.
+
+| Tool | Where it keeps the folder | From the new folder | What the move does |
+|---|---|---|---|
+| Claude Code 2.1.296, agent SDK 0.3.263 | the key folder `projects/<folder with every character that is not a letter or digit made '-'>` | the CLI resumes by id. The SDK's reads by folder find nothing until the file is under the new key. A run creates the new key folder, and with a copy under both keys each run appends to its own | moves every file of the old key folder into the new one |
+| OpenCode 1.19.4 | `session.directory` in its db (`$XDG_DATA_HOME/opencode/opencode.db`, else `~/.local/share/opencode/`) | a load by id replays it, but a turn runs in the stored folder: with it gone every prompt fails, and if it still existed the turn would run there | rewrites those rows, while no OpenCode of the person's runs |
+| Cursor agent 2026.10.22 | `cwd` in `~/.cursor/acp-sessions/<id>/meta.json` | a load works and the turn runs in the new folder. Its list filters by the stored folder, which the host reads when a load fails (`goneOr`) | rewrites `cwd` |
+| Codex 0.172.0 | `threads.cwd` in its state db, and the rollout's first line | a resume without `cwd` keeps the old folder, and the turn's commands failed (macOS, signed in). With `cwd` the command ran in the new one, and Codex recorded it | nothing: `thread/resume` sends the session's folder (`resumeThreadParams`) |
+| Antigravity 1.5.2 | inside its own conversation db | the turn runs in the folder the load names. Its list ignores the folder | nothing |
+
+Codex stores the folder as `thread/start` was given it, but the canonical path after a resume (macOS `/var/…` became
+`/private/var/…`), and `thread/list` filters by the string it stored. Its list keeps a thread under the folder it started
+in, even after a resume names another. So the host asks `thread/list` under both forms of a project's folder and matches
+either (`folderForms`).
+
+**How it runs.** The move runs once, at the host's start under the data folder's lock, after the store opens and
+before any session is restored:
+1. **Plan.** Every tool says what it would move, and whether it can. Nothing changes until all can. A tool that cannot
+   blocks the whole move: the host logs why, the Inbox gets a notice, and the next start tries again. The blockers are:
+   - an OpenCode of the person's running, which could hold a session and write its row back (the notice says to close
+     OpenCode);
+   - an OpenCode db without the folder column;
+   - a folder name too long for Claude Code's key, which it then shortens with a hash of its own;
+   - a new folder that already holds files.
+2. **Journal.** `<data>/folder-move.json` is written and flushed. A start that finds it runs the steps again.
+3. **The data folders** are renamed. A rename that fails (on Windows, a process still working in the folder) puts back
+   what was renamed and blocks the move.
+4. **Each tool's records** are moved. A file is copied under a name of its own, flushed, checked byte for byte, given
+   its name, and only then is the old one deleted. With a copy already at the new place: the same bytes leave the new
+   one; when one is the other with more after it (a run appended to it), the longer is kept; any other difference keeps
+   both, and the Inbox says where. A row or `meta.json` is rewritten whole and read back.
+5. **The store.** `sessions.cwd` and `sessions.touched_paths` move in one transaction.
+6. The journal is deleted.
+
+Every step finds what is already done, so a crash at any point is finished by the next start. `CC_FOLDER_MOVE=dry-run`
+logs the plan and changes nothing.
 
 ### 3.1 What step 3 reads, and which calls stay old (superseded by §3.3 for the release after beta.55)
 

@@ -4,10 +4,8 @@
  * failed; with `cwd` they ran in the new one. Codex stores the folder as `thread/start` was given it but as the canonical
  * path after a resume (macOS `/var/…` became `/private/var/…`), and `thread/list` filters by the stored string.
  */
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { realOs } from '../../os/real.js'
 
 const listed = vi.hoisted(() => ({ asked: [] as string[], rows: new Map<string, unknown[]>() }))
 
@@ -24,23 +22,26 @@ vi.mock('./short-lived.js', () => ({
 const { resumeThreadParams } = await import('./thread-open.js')
 const { listCodexThreads, threadListToSummaries } = await import('./history.js')
 
+const os = realOs()
+const { join } = os.paths.path
+
 let root: string
 let real: string
 let linked: string
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'codex-folder-'))
+  root = os.files.mkdtempSync(join(os.env.temp, 'codex-folder-'))
   real = join(root, 'real')
-  mkdirSync(real)
+  os.files.mkdirSync(real)
   linked = join(root, 'linked')
   // A junction needs no rights on Windows, and is what a link to a folder is there
-  symlinkSync(real, linked, process.platform === 'win32' ? 'junction' : 'dir')
-  real = realpathSync.native(real)
+  os.files.symlinkSync(real, linked, os.paths.path.sep === '\\' ? 'junction' : 'dir')
+  real = os.files.realpathNativeSync(real)
   listed.asked.length = 0
   listed.rows.clear()
 })
 
-afterEach(() => rmSync(root, { recursive: true, force: true }))
+afterEach(() => os.files.rmSync(root, { recursive: true, force: true }))
 
 const row = (id: string, cwd: string, updatedAt: number) => ({ id, cwd, preview: id, updatedAt })
 
