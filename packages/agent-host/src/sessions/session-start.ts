@@ -391,9 +391,10 @@ export class SessionStarts {
     if (params.agentDepth) this.host.store.settings.setAppSetting(agentDepthKey(id), String(params.agentDepth))
     if (params.fromHub) this.host.store.settings.setAppSetting(startedFromHubKey(id), 'true')
     if (params.fromHub && params.startedByHub) recordStartingHub(this.host.store.settings, id, params.startedByHub)
+    // The folder first: the records below ask for the profile, which the Assistant's child has by its folder (#2577)
+    this.host.store.sessions.setSessionCwd(id, cwd)
     this.host.launches.rememberToolPrefix(id)
     this.host.launches.rememberLaunchSettings(info, cwd)
-    this.host.store.sessions.setSessionCwd(id, cwd)
     /*
      * Lets the UI learn about this session **through an event too** (#69).
      *

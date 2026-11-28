@@ -282,7 +282,8 @@ export class MailTool {
 
   /**
    * A caller that writes only up (`upOnly`, #2577): a send to a role, a reply to a message from its parent, the Assistant or the person, and a
-   * time watch. A session named by id or name, `find`, a watch of a session and anything for another computer are refused, saying whom it may write to
+   * time watch. A session named by id or name, `find`, a watch of a session and a session on another computer are refused, saying whom it may write
+   * to; "person" reaches the person wherever an ordinary session's would (a linked hub's Inbox included)
    */
   private upOnly(me: NonNullable<ReturnType<MailToolHost['caller']>>, a: MailToolArgs): void {
     if (!me.upOnly) return

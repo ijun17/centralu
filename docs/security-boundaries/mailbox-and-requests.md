@@ -7,9 +7,10 @@ every session may write to every session here, the person and the Assistant; a s
 tool (`no_mailbox`: a coordinator, a builder, an app's agent), one that is gone, `centralu`, one on another computer (`elsewhere`), and by a
 guard. **The Assistant's child writes only up** (#2577, its `helper` seat, decided by `isAssistantChild`): it sends to `parent` (the Assistant
 that started it), `assistant` (the same session) and `person`, and replies only to a message from one of them. A session named by id or name,
-`find`, a watch of a session (a time watch is its own) and any address on another computer are refused (`not_allowed`) before a name is looked
+`find`, a watch of a session (a time watch is its own) and a session on another computer are refused (`not_allowed`) before a name is looked
 up, with a line that names whom it may write to, so a refusal says nothing of the sessions that have that name. Its inbox, `read`, `handled`
-and `close` work as for any session, and any session may write to it, as to every session with the tool (`MailTool.upOnly` in `mail/tool.ts`).
+and `close` work as for any session. `person` reaches the person wherever an ordinary session's would, a linked hub's Inbox included: the
+person is who it may always tell. Any session may write to it, as to every session with the tool (`MailTool.upOnly` in `mail/tool.ts`).
 The narrowing is the tool's, not `mail/reach.ts`'s: the tool is the one path the child sends by, and the check runs before `find` and the
 send across computers, which reach does not see. **The one hold** (mailbox.md §7.4, D12): a `message`
 from a session whose project is untrusted now (read live: no project is trusted, an unknown project is not) to a party outside that project

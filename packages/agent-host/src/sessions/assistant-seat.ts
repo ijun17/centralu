@@ -221,7 +221,7 @@ export function centraluToolsFor(
     return { untrusted: !!project && untrustedMark()(project) }
   }
   // A stale id (deleted, replaced) says what it was and which live session now carries its name (stale-session-id.ts)
-  // The helper's refusal names nothing it cannot read (#2577): an archived or replaced session's hint would
+  // The helper's refusal carries no such hint (#2577): the hint would name an archived or replaced session it cannot read
   const readError = (id: string) =>
     ownFolder ? scopeText(id) : (ownProject && wide() ? `Not a session you can read: ${id}` : scopeText(id)) + staleSessionHint(host, id, readable, central, 'read')
   const scopeError = (id: string, doing: 'send' | 'act' = 'act') => scopeText(id) + staleSessionHint(host, id, inScope, central, doing)
