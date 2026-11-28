@@ -8,7 +8,7 @@ import type { ReceiverState } from './delivery.js'
 
 /** What the rest rule reads of a session: the host's facts and the mailbox's record of its last turn */
 export type RestFacts = {
-  /** The delivery's one question about it (`MailSessions.receiver`): gone, busy (a turn, a card, a usage limit, a host that is leaving) or ready */
+  /** The delivery's one question about it (`MailSessions.receiver`): gone, busy (a turn, a card, a usage limit, a signed-out tool, a host that is leaving) or ready */
   receiver: ReceiverState
   /** Its state is `error`, or its last turn carries an interruption */
   error: boolean

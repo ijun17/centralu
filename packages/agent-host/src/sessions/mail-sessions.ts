@@ -46,6 +46,8 @@ export type MailHooks = {
   compactCycles?(sessionId: string, count: number): void
   /** Mail that wakes the session waits for it (due or not yet): its turn is coming, and a note of the host's (`compact_self`'s `then`) follows it */
   waiting?(sessionId: string): boolean
+  /** Any mail waits for the session, quiet or not, due or not yet: what a tool's sign-in holds (#2445) */
+  undelivered?(sessionId: string): boolean
   sessionChanged(sessionId: string): void
   /** Centralu's own word to a session (`ChildReports.tellFromCentralu`), as a notice in its mail; a `dedupeKey` used already writes nothing */
   notice?(sessionId: string, body: string, dedupeKey: string): void
@@ -311,7 +313,7 @@ export class MailSessionsView {
     return { kind: 'ready', live, quiet, auto: m.permissionPreset === 'auto' }
   }
 
-  /** The session can be given a turn of its own now: at rest with no card or limit standing, in a host that is not leaving (asleep, it is woken) */
+  /** The session can be given a turn of its own now: at rest with no card, limit or signed-out tool standing, in a host that is not leaving (asleep, it is woken) */
   takesTurn(id: string): boolean {
     return this.takesAsPlanned(id, false)
   }

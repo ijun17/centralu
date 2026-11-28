@@ -395,6 +395,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       service.notice(addressOf(id), { body, facts: {}, dedupeKey })
     },
     waiting: (id) => service.wakingFor(addressOf(id)),
+    undelivered: (id) => records.pendingFor(addressOf(id), Number.MAX_SAFE_INTEGER).length > 0,
     // The person's warning, written as the mailbox writes its own (delivery.ts `warnIfRunning`): one a clock hour for the session, and nothing waits for it
     compactCycles: (id, count) => service.notice(PERSON, { body: WARNING_TEXT.compactCycles(service.labelOf(addressOf(id)), count), facts: { compactCycles: { session: addressOf(id), count } }, dedupeKey: hourlyKey(`compactcycles:${addressOf(id)}`, now()) }),
     sessionEvent: (e, ended) => {

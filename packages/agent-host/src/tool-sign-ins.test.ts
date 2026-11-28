@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { setupOfDetection, type NormalizedEvent } from '@cc/protocol'
-import { ToolSignIns } from './tool-sign-ins.js'
+import { setupOfDetection, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
+import { signInRecheckFor, ToolSignIns } from './tool-sign-ins.js'
 
 const signedOut = (sessionId: string): NormalizedEvent => ({ type: 'error', sessionId, error: { code: 'not_logged_in', message: 'Claude Code is not signed in.', retryable: false } })
 
@@ -100,5 +100,48 @@ describe('mail held for a tool a turn found signed out', () => {
     w.s.holds('claude')
     await vi.advanceTimersByTimeAsync(5000)
     expect(w.detects).toEqual([])
+  })
+})
+
+describe("the host's re-check over its sessions and mailbox (#2445)", () => {
+  it('asks the tool’s detect, sees mail waiting for any session of the tool, and pokes each of them once signed in', async () => {
+    const poked: string[] = []
+    const waiting = new Set(['s2'])
+    const sessions = [{ id: 's1', tool: 'claude' }, { id: 's2', tool: 'claude' }, { id: 'c1', tool: 'codex' }] as SessionInfo[]
+    const r = signInRecheckFor({
+      sessions: () => sessions,
+      adapters: new Map([['claude', { detect: async () => ({ tool: 'claude' as const, installed: true, loggedIn: true, detail: '' }) }]]),
+      mail: () => ({ undelivered: (id) => waiting.has(id), sessionChanged: (id) => void poked.push(id) }),
+    })
+    expect([r.held('claude'), r.held('codex')]).toEqual([true, false])
+    expect(await r.detect('claude')).toEqual(setupOfDetection(true, true))
+    await expect(r.detect('codex')).rejects.toThrow('no adapter for codex')
+    r.released('claude')
+    expect(poked).toEqual(['s1', 's2'])
+  })
+
+  it('keeps mail held on a detect that cannot tell, and goes on after a re-check that throws', async () => {
+    vi.useFakeTimers()
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let calls = 0
+    const released: string[] = []
+    const s = new ToolSignIns(() => {}, () => 'claude', {
+      detect: async () => {
+        if (++calls === 1) throw new Error('timed out')
+        return calls === 2 ? setupOfDetection(false, false) : setupOfDetection(true, true)
+      },
+      held: () => true,
+      released: (tool) => void released.push(tool),
+      everyMs: 1000,
+    })
+    s.observe(signedOut('s1'))
+    s.holds('claude')
+    await vi.advanceTimersByTimeAsync(1000)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect([calls, released]).toEqual([2, []])
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(released).toEqual(['claude'])
+    expect(said).toHaveBeenCalledTimes(1)
+    said.mockRestore()
   })
 })

@@ -1,5 +1,7 @@
 import { errorMessage, setupOfDetection, type NormalizedEvent, type ToolName, type ToolSetup, type ToolSetupState } from '@cc/protocol'
-import type { DetectResult } from './adapters/contract.js'
+import type { SessionInfo } from '@cc/protocol'
+import type { AgentAdapter, DetectResult } from './adapters/contract.js'
+import type { MailHooks } from './sessions/mail-sessions.js'
 
 /** A detect's answer in the one shape every tool line reads (#59): the tool's own setup, else the one its sign-in implies */
 export const setupOf = (d: Pick<DetectResult, 'installed' | 'loggedIn' | 'setup'>): ToolSetup => d.setup ?? setupOfDetection(d.installed, d.loggedIn)
@@ -11,11 +13,31 @@ export const SIGN_IN_RECHECK_MS = 5 * 60_000
 export type SignInRecheck = {
   /** The tool's detect, as `agents.detect` runs it */
   detect(tool: ToolName): Promise<ToolSetup>
-  /** Whether mail waits for a session of the tool */
+  /** Whether any mail waits for a session of the tool */
   held(tool: ToolName): boolean
   /** The tool is signed in again: the mail held for its sessions goes */
   released(tool: ToolName): void
   everyMs?: number
+}
+
+/** The re-check over this host's sessions, adapters and mailbox, read when it runs: the mailbox is wired after the manager */
+export function signInRecheckFor(d: {
+  sessions: () => SessionInfo[]
+  adapters: ReadonlyMap<ToolName, Pick<AgentAdapter, 'detect'>>
+  mail: () => Pick<MailHooks, 'undelivered' | 'sessionChanged'> | null
+}): SignInRecheck {
+  const of = (tool: ToolName) => d.sessions().filter((s) => s.tool === tool)
+  return {
+    detect: async (tool) => {
+      const a = d.adapters.get(tool)
+      if (!a) throw new Error(`no adapter for ${tool}`)
+      return setupOf(await a.detect())
+    },
+    held: (tool) => of(tool).some((s) => d.mail()?.undelivered?.(s.id) === true),
+    released: (tool) => {
+      for (const s of of(tool)) d.mail()?.sessionChanged(s.id)
+    },
+  }
 }
 
 /**
@@ -54,7 +76,8 @@ export class ToolSignIns {
     if (setup.signIn === 'terminal') this.terminal.add(tool)
     else this.terminal.delete(tool)
     if (this.told.has(tool)) this.tell(tool, setup)
-    if (setup.state !== 'signed_out' && this.signedOut.delete(tool)) this.recheck?.released(tool)
+    // Only a sign-in found: a detect that timed out or could not tell (`not_installed`, `unknown`) would release mail into a turn that ends signed out
+    if (setup.state === 'ready' && this.signedOut.delete(tool)) this.recheck?.released(tool)
   }
 
   /** Whether mail to a session of `tool` waits for its sign-in; holding some starts the host's re-check */
@@ -77,8 +100,8 @@ export class ToolSignIns {
     const r = this.recheck
     if (!r) return
     for (const tool of [...this.signedOut]) {
-      if (!r.held(tool)) continue
       try {
+        if (!r.held(tool)) continue
         this.detected(tool, await r.detect(tool))
       } catch (e) {
         console.error(`[sign-in] ${tool}: the re-check failed; it runs again later (${errorMessage(e)})`)
