@@ -391,20 +391,17 @@ describe('a caller that writes only up', () => {
   }
   const only = 'Refused (not_allowed): this session writes only to "parent"'
 
-  it('sends to "parent", "assistant" and "person"', async () => {
-    const w = helperWorld()
-    for (const to of ['parent', 'assistant', 'person']) expect((await w.tool.call('k', { action: 'send', to, text: `found it, for ${to}`, kind: 'note' })).text, to).toMatch(/^Sent /)
-    expect(w.store.mailbox.feedOf(K, { limit: 5 }).flatMap((m) => w.store.mailbox.recipients(m.id).map((r) => r.recipient)).sort()).toEqual([ORC, ORC, PERSON].sort())
-  })
-
-  it('is refused a session by id or name, find, a watch of a session and a computer, with whom it may write to; nothing is written', async () => {
+  it('sends to "parent", "assistant" and "person", and is refused a session by id or name, find, a watch of a session and a computer, with whom it may write to', async () => {
     const w = helperWorld()
     w.across.usePeers({ selfName: () => 'here', machineDirectory: () => ({ entries: [], away: [] }) })
     for (const to of ['b', 'beta', 'm1.x', 'hub-0000000b.s1']) expect((await w.tool.call('k', { action: 'send', to, text: 'hi' })).text, to).toContain(only)
     expect((await w.tool.call('k', { action: 'find', to: 'beta' })).text).toContain(only)
     expect((await w.tool.call('k', { action: 'watch', to: 'beta' })).text).toContain(only)
     expect(w.run('k', { action: 'send', to: 'b', text: 'hi' }).text).toContain(only)
+    // Nothing refused was written; the three it may write to were
     expect(w.store.mailbox.feedOf(K, { limit: 5 })).toEqual([])
+    for (const to of ['parent', 'assistant', 'person']) expect((await w.tool.call('k', { action: 'send', to, text: `found it, for ${to}`, kind: 'note' })).text, to).toMatch(/^Sent /)
+    expect(w.store.mailbox.feedOf(K, { limit: 5 }).flatMap((m) => w.store.mailbox.recipients(m.id).map((r) => r.recipient)).sort()).toEqual([ORC, ORC, PERSON].sort())
     // A session that does not write only up is not narrowed
     expect((await w.tool.call('a', { action: 'send', to: 'b', text: 'hi' })).text).toMatch(/^Sent /)
   })
