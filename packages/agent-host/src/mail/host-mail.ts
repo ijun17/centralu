@@ -406,7 +406,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       if ((e.type === 'question_request' || e.type === 'approval_request') && e.sessionId) watches.changed(addressOf(e.sessionId), 'asked', e.requestId)
     },
     tool: (id, args, signal) => tool.call(id, args, signal),
-    session: (id, text, reads) => (reads ? refs.sessionIdWithin(id, text, reads) : refs.sessionId({ id, askedBy: sessions.sessionInfo(id)?.askedBy ?? null }, text)),
+    session: (id, text, reads) => refs.sessionId({ id, askedBy: sessions.sessionInfo(id)?.askedBy ?? null }, text, reads),
     // Work a session gave another is a task, beside the old path that delivered it (§9.1)
     delegated: delegationRecorder(service, mailTurns),
     sendTask: taskSender(service),

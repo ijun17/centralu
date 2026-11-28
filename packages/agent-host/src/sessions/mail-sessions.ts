@@ -56,7 +56,7 @@ export type MailHooks = {
   tool?(sessionId: string, args: MailToolArgs, signal?: AbortSignal): Promise<{ text: string; isError?: boolean }>
   /**
    * The id read_session and agent_session take for the session a caller's argument names, as mail reads it (`SessionRefs.sessionId`); with `reads`,
-   * looked for only among the sessions the caller's seat reads (`SessionRefs.sessionIdWithin`)
+   * looked for only among the sessions the caller's seat reads
    */
   session?(sessionId: string, text: string, reads?: (id: string) => boolean): { ok: true; id: string } | { ok: false; error: string }
   /** A session gave another one work by a tool the host delivers it by (§8.1): the mailbox writes it down. Returns the task, and how to withdraw it when it could not go in */
