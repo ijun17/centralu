@@ -541,10 +541,13 @@ export type BrowserFolder = {
    */
   watch(found: (text: string) => void): void
   /**
-   * On Windows, TMP, TEMP and TMPDIR of the agent's process, which 1.4.3 unpacks itself into (337 MB a process, left when
-   * it is killed, which it is as it ignores stdin's end): a session's own (`sessionTemp`), or `tmp/` in this folder for
-   * any other process. Empty elsewhere, where the system's stays (macOS: 137 KB a process, measured, and a longer TMPDIR
-   * would put a socket made there past its 104-character limit), and with no `browser`
+   * TMP, TEMP and TMPDIR of the agent's process, which it writes itself into at start and leaves when killed, which it is
+   * as it ignores stdin's end mid-turn:
+   * - Windows (1.4.3 unpacks 337 MB a process): a session's own (`sessionTemp`), or `tmp/` in this folder for any other process
+   * - macOS and Linux (a 137 KB certificate file a process, #2467): a folder of this process alone in `/tmp` (`posixTemp`),
+   *   gone with it, so a command's files there do not outlast the process. Not under the data folder: a longer TMPDIR
+   *   would put a socket made there past macOS's 104-character limit. Empty when it cannot be made: the system's then
+   * Empty with no `browser`
    */
   temp: string
   /** Ends the watch and removes the folder, and from a session's TEMP what the agent unpacked */
@@ -557,6 +560,8 @@ export type HelperPlaces = {
   node?: string
   /** The folder a helper's folder goes in when the data folder's path cannot be given to `BROWSER` (`spareFolder`) */
   spare?: string
+  /** Where a macOS or Linux process's TEMP goes (`POSIX_TEMP_ROOT`) */
+  tmp?: string
 }
 
 /**
@@ -655,10 +660,10 @@ export async function browserFolder(home: AgyHome, platform: Platform = HOST_PLA
       return noHelper(`${data}, and ${spare}, the folder Centralu tries instead, could not be written to${codeNote(err)}. ${move}`)
     }
   }
-  const temp = platform !== 'win32' ? '' : session ? sessionTemp(home, session) : join(dir, 'tmp')
-  if (temp.length > WINDOWS_TEMP_MAX) {
+  const winTemp = platform !== 'win32' ? '' : session ? sessionTemp(home, session) : join(dir, 'tmp')
+  if (winTemp.length > WINDOWS_TEMP_MAX) {
     await removeDir(dir)
-    return noHelper(`Antigravity unpacks itself into ${temp}, and on Windows that path can have at most ${WINDOWS_TEMP_MAX} characters (it has ${temp.length}). Move Centralu's data folder to a shorter path.`, 'temp_unusable')
+    return noHelper(`Antigravity unpacks itself into ${winTemp}, and on Windows that path can have at most ${WINDOWS_TEMP_MAX} characters (it has ${winTemp.length}). Move Centralu's data folder to a shorter path.`, 'temp_unusable')
   }
   await chmod(dir, 0o700).catch(() => {})
   let browser: string
@@ -678,21 +683,23 @@ export async function browserFolder(home: AgyHome, platform: Platform = HOST_PLA
     await realOs().files.promises.rm(dir, { recursive: true, force: true }).catch(() => {})
     return noHelper(`the helper's folder ${dir} has a path Antigravity cannot be given (it holds ${unusableIn(dir, sep)}).`)
   }
-  if (temp) {
+  if (winTemp) {
     try {
-      await mkdir(temp, { recursive: true })
+      await mkdir(winTemp, { recursive: true })
     } catch (err) {
       await removeDir(dir)
-      return noHelper(`Antigravity unpacks itself into ${temp}, and Centralu could not make that folder${codeNote(err)}. Check that Centralu can write to its data folder.`, 'temp_unusable')
+      return noHelper(`Antigravity unpacks itself into ${winTemp}, and Centralu could not make that folder${codeNote(err)}. Check that Centralu can write to its data folder.`, 'temp_unusable')
     }
   }
+  const ownTemp = platform === 'win32' ? '' : await posixTemp(places.tmp ?? POSIX_TEMP_ROOT)
+  const temp = winTemp || ownTemp
   // The session's latest process from here, so the only one to remove unpacks from its TEMP: the host may start the next
   // before an earlier handle's stop is over, and that end would otherwise take a live process's files
   const mine = Symbol('latest')
   const latest = () => session !== undefined && latestOf.get(session) === mine
-  if (session && temp) {
+  if (session && winTemp) {
     latestOf.set(session, mine)
-    await removeUnpacked(temp, await unpacked(temp))
+    await removeUnpacked(winTemp, await unpacked(winTemp))
   }
   let watcher: FSWatcher | null = null
   const taken = new Set<string>()
@@ -732,8 +739,8 @@ export async function browserFolder(home: AgyHome, platform: Platform = HOST_PLA
     async remove() {
       watcher?.close()
       // Still the latest once listed: no later process of the session had started, so every name is an ended one's
-      const left = latest() ? await unpacked(temp).then((names) => (latest() ? names : [])) : []
-      const rm = async () => (await Promise.all([removeDir(dir), removeUnpacked(temp, latest() ? left : [])])).every(Boolean)
+      const left = latest() ? await unpacked(winTemp).then((names) => (latest() ? names : [])) : []
+      const rm = async () => (await Promise.all([removeDir(dir), removeUnpacked(winTemp, latest() ? left : []), ...(ownTemp ? [removeDir(ownTemp)] : [])])).every(Boolean)
       const done = () => {
         if (session !== undefined && latest()) latestOf.delete(session)
       }
@@ -747,6 +754,20 @@ export async function browserFolder(home: AgyHome, platform: Platform = HOST_PLA
 }
 
 const HELD_AGAIN_MS = 5_000
+
+/** Short enough that a socket the agent makes in its TMPDIR stays within macOS's 104 characters */
+const POSIX_TEMP_ROOT = '/tmp'
+const POSIX_TEMP_PREFIX = 'cc-agy-'
+
+/**
+ * A macOS or Linux process's own TEMP in `root`: private (0700), named for this host as the helper's folder is, so a later
+ * host removes those of a host that ended without removing them. `root` is shared with other users, which is why the name
+ * is never chosen ahead. Empty when it cannot be made: the agent then writes into the system's, as with no folder of its own
+ */
+export async function posixTemp(root: string): Promise<string> {
+  await removeStale(root, POSIX_TEMP_PREFIX)
+  return mkdtemp(join(root, `${POSIX_TEMP_PREFIX}${ownerTag()}-`)).catch(() => '')
+}
 
 /** Each session's latest process, by the folder `browserFolder` made for it */
 const latestOf = new Map<string, symbol>()
