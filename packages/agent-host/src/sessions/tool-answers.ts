@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 import { frameField } from '@cc/protocol'
 import type { AgentListRow, AppToolResult, AppToolSpec, ChildRunResult, AskProjectResult, CentraluTools, RoutedCard, SessionAppEntry, TurnProgress } from '../adapters/contract.js'
-import type { ToolCaller, ToolOutput } from '../apps/contract.js'
+import type { ToolOutput } from '../apps/contract.js'
 import { interruptionWords } from './interruptions.js'
 
 /**
@@ -31,13 +31,14 @@ export function plainQuoted(value: string, max = 60): string {
  */
 export const READER_LIST_CAP = 40
 
-export async function listSessionsText(tools: CentraluTools, caller: ToolCaller, project?: string): Promise<ToolOutput> {
+/** `readerSet`: the caller's seat lists with the reader set's read_session (`seatHas`), not the directing seats' list_sessions */
+export async function listSessionsText(tools: CentraluTools, readerSet: boolean, project?: string): Promise<ToolOutput> {
   const all = await tools.listSessions(project ? { project } : undefined)
   if (all.length === 0) {
     if (project) return { text: `No session in a project called ${frameField(project)}. Leave project out to list every one.` }
-    return { text: caller.profile === 'reader' ? 'There are no other sessions.' : 'There are no sessions under management.' }
+    return { text: readerSet ? 'There are no other sessions.' : 'There are no sessions under management.' }
   }
-  const list = caller.profile === 'reader' ? all.slice(0, READER_LIST_CAP) : all
+  const list = readerSet ? all.slice(0, READER_LIST_CAP) : all
   const more = all.length - list.length
   return {
     text: list

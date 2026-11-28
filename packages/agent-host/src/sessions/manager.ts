@@ -1,7 +1,7 @@
 import { ModelWindows, autoCompactPlan } from './auto-compact.js'
 import { repairWorktreeRecoveryRemovals } from '../dev-services/worktree-recovery.js'
 import { windowAround } from './snippet.js'
-import { centraluToolsFor, type AssistantSeatHost } from './assistant-seat.js'
+import { centraluToolsFor, type AssistantSeatHost, type OwnView } from './assistant-seat.js'
 import { MailNotAtRest } from '../mail/delivery.js'
 import { RoutedCards, type RoutedCardsHost } from './routed-cards.js'
 import { HandoffChildren, type HandoffChildrenHost } from './handoff-children.js'
@@ -815,7 +815,7 @@ export class SessionManager {
       },
       agentSession: (...a) => self.agentSession(...a),
       mailTool: async (id, args, signal) => (await self.mail.hooks?.tool?.(id, args, signal)) ?? { text: 'The mailbox is not available.', isError: true },
-      sessionRef: (id, text) => self.mail.hooks?.session?.(id, text) ?? { ok: true, id: text },
+      sessionRef: (id, text, reads) => self.mail.hooks?.session?.(id, text, reads) ?? { ok: true, id: text },
       refusesDelegation: (callerId, target, call) => self.mail.hooks?.refusesDelegation?.(callerId, target, call) ?? null,
       roleMoved: (toId) => self.mail.hooks?.roleMoved?.(toId),
       compactEvent: (e, ended) => {
@@ -1121,6 +1121,7 @@ export class SessionManager {
       tellSession: (...a) => self.reports.tellSession(...a),
       tellFromCentralu: (...a) => self.reports.tellFromCentralu(...a),
       toolProfileOf: (...a) => self.tools.toolProfileOf(...a),
+      assistantChild: (...a) => self.tools.assistantChild(...a),
       toolLabel: (...a) => self.toolRegistry.toolLabel(...a),
       get tools() {
         return self.tools
@@ -1235,8 +1236,8 @@ export class SessionManager {
   }
 
   /** The tools given to an Assistant (FR-11), built over this manager (`assistant-seat.ts`) */
-  private centraluToolsFor(assistantId: string, scopeIds?: string[], ownProject?: boolean, hubView?: boolean): CentraluTools {
-    return centraluToolsFor(this.seat(), assistantId, scopeIds, ownProject, hubView)
+  private centraluToolsFor(assistantId: string, scopeIds?: string[], own?: OwnView, hubView?: boolean): CentraluTools {
+    return centraluToolsFor(this.seat(), assistantId, scopeIds, own, hubView)
   }
 
   /** The caller's own preset, read at the boundary, never its project's or parent's; one still starting has its created one (#2159) */

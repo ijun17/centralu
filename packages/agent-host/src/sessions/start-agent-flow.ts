@@ -1,4 +1,4 @@
-import { isAssistantKind } from '@cc/protocol'
+import { isAssistantKind, launchRefusal } from '@cc/protocol'
 import { randomUUID } from 'node:crypto'
 import type { Delegation } from './child-ownership.js'
 import type { AgentStartRequest } from './agent-start-record.js'
@@ -219,6 +219,14 @@ export class AgentStartFlow {
     if (!tool) return done({ ok: false, error: 'No agent adapter is available. Install and configure an agent CLI before starting an agent.' })
     const adapter = this.host.adapters.get(tool)
     if (!adapter) return done({ ok: false, error: `No agent named "${tool}" here. Installed tools: ${[...this.host.adapters.keys()].join(', ') || 'none'}.` })
+    // The Assistant's child launches with no project's trust (#2577): a tool that cannot keep its folder's files out is refused before any card
+    if (fromAssistant) {
+      const asked = { permissionPreset: caller.permissionPreset, projectTrusted: false }
+      if (launchRefusal(adapter.capabilities, adapter.descriptor.label, asked)) {
+        const can = [...this.host.adapters.values()].filter((a) => !launchRefusal(a.capabilities, a.descriptor.label, asked)).map((a) => a.descriptor.name)
+        return done({ ok: false, error: `${adapter.descriptor.label} cannot run a session outside any project${can.length ? `; start it with tool ${can.map((n) => `"${n}"`).join(' or ')}` : ''}.` })
+      }
+    }
     const full = this.agentCeilingError(callerId, project.id)
     if (full) return done({ ok: false, error: full })
     // The model named, else the person's for the difficulty named (#729), else the project's remembered one (#107)
@@ -495,7 +503,7 @@ export class AgentStartFlow {
      * The mailbox writes the task down as a thread the caller owns (docs/plans/mailbox.md §8.1, §10.6.3): the caller's own words, not the frame. Before
      * they go in, which can outlast the call's bound: a host that goes meanwhile leaves the task to the next one, whose start answers it
      */
-    const frame = agentFrame(labelOf(this.host.store.messages, caller), choice.task, setupProblems, instructions, canMailParent(child, callerId))
+    const frame = agentFrame(labelOf(this.host.store.messages, caller), choice.task, setupProblems, instructions, canMailParent(child, callerId, this.host.assistantChild(child, cwd)))
     const { d, delivered } = this.flow.delegate({ key, callerId, sessionId: child.id, target: { id: project.id, name: project.name, path: child.worktree?.path ?? cwd }, agent: true, via: 'start_agent', task: choice.task, frame })
     // The delegation counts the child now
     release()

@@ -14,7 +14,7 @@ import type { AppUpkeepRequest } from './app-upkeep-flow.js'
 import type { HousekeepingRequest } from './housekeeping-flow.js'
 import { ANSWER_FORM, agentListText, appListLine, appsText, appToolsText, issuesText, toolOutputOf, agentRunText, askProjectText, cardsText, listSessionsText, mailedText, noPolling, trustedJsonText } from './tool-answers.js'
 import { AGENT_TOOLS, APP_ACCESS_TOOLS, COMPACT_TOOLS, MAIL_TOOLS, CENTRALU_TOOLS, TOOL_ARGS, type CommandToolName } from './tool-definitions.js'
-import { FILL, callForm, commandsFor, guideSeats, namedCall, notAToolText, profileAllows, type CommandName } from './tool-seats.js'
+import { FILL, callForm, commandsFor, guideSeats, namedCall, notAToolText, profileAllows, seatHas, type CommandName } from './tool-seats.js'
 import { UNTRUSTED_LINES } from '../mail/frame.js'
 
 /*
@@ -151,7 +151,7 @@ const HANDLERS: ToolHandlers = {
     return { text: s.error ?? 'Centralu is up to date.' }
   },
 
-  list_sessions: (_args, { tools, caller }) => listSessionsText(tools, caller),
+  list_sessions: (_args, { tools, caller }) => listSessionsText(tools, seatHas(caller.profile, 'readerSet')),
   async usage_history(args, { tools }) {
     if (!tools.usageHistory) return { text: 'This session cannot read the usage history.', isError: true }
     const days = Math.min(90, Math.max(1, Math.round(args.days !== undefined && Number.isFinite(args.days) ? args.days : 7)))
@@ -247,7 +247,8 @@ const HANDLERS: ToolHandlers = {
 
   async read_session(args, { tools, caller }) {
     // The reader set has no list_sessions — listing is read_session without an id (#320, see READER_TOOLS)
-    if (caller.profile === 'reader' && !args.sessionId) return listSessionsText(tools, caller, trimmed(args.project))
+    const readerSet = seatHas(caller.profile, 'readerSet')
+    if (readerSet && !args.sessionId) return listSessionsText(tools, readerSet, trimmed(args.project))
     const named = sessionNamed(tools, args.sessionId)
     if (!named.ok) return { text: `Could not read it — ${named.error}`, isError: true }
     const sessionId = named.id
@@ -271,8 +272,8 @@ const HANDLERS: ToolHandlers = {
     const head =
       r.state === 'working'
         ? '⏳ This session is still answering. Below is the conversation so far, and the final answer may be missing.\n' +
-          // A reader (#320) has no send_to_session — pointing it at reportBack would name a tool it cannot call
-          (caller.profile === 'reader' ? '\n' : '   If you want to know once it is done, use send_to_session\'s reportBack.\n\n')
+          // A reader (#320) or a helper has no send_to_session — pointing it at reportBack would name a tool it cannot call
+          (readerSet ? '\n' : '   If you want to know once it is done, use send_to_session\'s reportBack.\n\n')
         : ''
     // The cards of a session this seat has work open in (#676), after the conversation: the way to answer depends on the seat
     const answer = caller.profile === 'reader'
