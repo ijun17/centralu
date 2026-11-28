@@ -5,10 +5,7 @@ import { SessionId, ToolName } from '../../entities.js'
 export const assistantParams = {
   /** Creates the Assistant if missing: made ahead, an unused session would hold a tool process */
   'assistant.get': z.object({}),
-  /**
-   * Never creates it: onboarding shows the Assistant screen first, and the process starts through `assistant.get`
-   * only when the person asks their first question.
-   */
+  /** Never creates it: onboarding shows the Assistant first, and `assistant.get` starts it at the first question */
   'assistant.peek': z.object({}),
   /** The tool it will run on, before it exists; after that, the session settings' Agent switch decides */
   'assistant.configure': z.object({ tool: ToolName }),
