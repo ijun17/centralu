@@ -19,14 +19,12 @@ import { cancelStray, dispatchOn, strayRuns } from './dispatch.mjs'
 import { short } from './util.mjs'
 import { pathMatches } from './versions.mjs'
 import { commitWithout, prOfSubject } from './main-revert.mjs'
-import { CAUSE_TEXT, classifyRun, isFetchStep, jobFailure, looksLikeNetworkError } from './run-failure.mjs'
+import { CAUSE_TEXT, classifyRun, isFetchStep, jobFailure, looksLikeNetworkError, RERUN_STUCK_MS } from './run-failure.mjs'
 import { now as clock } from './clock.mjs'
 
 export const GUARD_MS = Number(process.env.PROJECT_BOARD_QUEUE_GUARD_MS) || 2 * 60_000
 /** A bisect probe whose run has not finished after this long ends the hunt (no runner, a stuck run): an issue says so */
 export const PROBE_MAX_MS = Number(process.env.PROJECT_BOARD_QUEUE_PROBE_MS) || 2 * 3600_000
-/** A rerun of main's run that GitHub has not started after this long is given up on: the failure is reported, not waited for */
-const RERUN_STUCK_MS = Number(process.env.PROJECT_BOARD_QUEUE_RERUN_STUCK_MS) || 10 * 60_000
 const WORKFLOW = 'build.yml'
 const REF_SPACE = 'refs/centralu-guard'
 

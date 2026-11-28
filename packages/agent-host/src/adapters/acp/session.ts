@@ -1,8 +1,9 @@
 import { isAbsolute, join } from 'node:path'
-import { notSignedIn, type ApprovalDecision, type ApprovalDetail, type NormalizedEvent, type PermissionPreset, type QuestionAnswer } from '@cc/protocol'
+import { notSignedIn, type AdapterCapabilities, type ApprovalDecision, type ApprovalDetail, type NormalizedEvent, type PermissionPreset, type QuestionAnswer } from '@cc/protocol'
 import { CENTRALU_MCP_NAME } from '../../apps/contract.js'
 import { rpcError } from '../../rpc-error.js'
 import { asObj } from '../../json-value.js'
+import { agentTextOf } from '../../sessions/agent-text.js'
 import { alwaysAllowKey } from '../always-allow.js'
 import { bridgePath } from '../bridge-path.js'
 import type { AgentSpawnSpec, CreateSessionOpts, EventSink, SessionHandle } from '../contract.js'
@@ -15,6 +16,7 @@ import { CardIds, PendingCards } from '../session-kit.js'
 import { UnmappedTypes } from '../unmapped.js'
 import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NOT_FOUND_CODES, NO_TIMEOUT_MS, RpcError, type RpcId } from './connection.js'
 import { KNOWN_UPDATES } from './known-updates.js'
+import { promptContent, type PromptBlock } from './prompt-content.js'
 import type { AcpToolShape, SignInWanted } from './profile.js'
 import { addTokens, NO_TOKENS } from '../token-usage.js'
 import { AcpNormalizer, pathsOf, requestInput, tokenUsage } from './normalize.js'
@@ -65,6 +67,31 @@ export type AcpSessionDeps = {
   shape?: AcpToolShape
   /** The agent asking for a browser sign-in in this session's process (`AcpProfile.launch`), removed with the session */
   signInWanted?: SignInWanted
+  /** How the tool is told Centralu's tool instructions (`AcpProfile.capabilities`) */
+  capabilities: Pick<AdapterCapabilities, 'instructionChannel' | 'subagentTool'>
+}
+
+/**
+ * Centralu's own tools, and the attached apps through its `app` tool (#2231), by the same stdio bridge Codex starts (§6).
+ * The bridge answers `initialize` with the tool instructions only for a tool that shows a server's (`server`)
+ */
+export function acpMcpServers(opts: CreateSessionOpts, capabilities: AcpSessionDeps['capabilities']): unknown[] {
+  const bridge = opts.centraluBridge
+  if (!opts.centraluTools || !bridge) return []
+  const instructions = capabilities.instructionChannel === 'server' ? agentTextOf(opts, capabilities.subagentTool).tools : undefined
+  return [
+    {
+      name: CENTRALU_MCP_NAME,
+      command: process.execPath,
+      args: [bridgePath()],
+      env: [
+        { name: 'CC_HOST_URL', value: bridge.url },
+        { name: 'CC_BRIDGE_TOKEN', value: bridge.token },
+        { name: 'CC_SESSION_ID', value: opts.sessionId },
+        ...(instructions ? [{ name: 'CC_BRIDGE_INSTRUCTIONS', value: instructions }] : []),
+      ],
+    },
+  ]
 }
 
 /** `edit`: the asked call is an edit whose run may come as a new call (`AcpToolShape.editRunsAsNewCall`), with its files */
@@ -207,6 +234,8 @@ class AcpWire implements ToolWire {
   /** While `session/load` is answered, every update is the replay of the conversation, not this turn (§4.3) */
   private replaying = false
   private canClose = false
+  /** The agent takes image content in a prompt (`initialize`'s `promptCapabilities.image`); without it every attachment goes by path */
+  private imagesInPrompt = false
   /** Commands running now, by call id, and the clock that notes the tree while any runs */
   private readonly commandsRunning = new Set<string>()
   private treeClock: ReturnType<typeof setInterval> | null = null
@@ -380,6 +409,7 @@ class AcpWire implements ToolWire {
       const version = init.agentInfo?.version ?? (await this.deps.version())
       if (version) this.emit({ type: 'agent_version', sessionId: this.sessionId, version })
       this.canClose = init.agentCapabilities?.sessionCapabilities?.close !== undefined
+      this.imagesInPrompt = init.agentCapabilities?.promptCapabilities?.image === true
       const meta = this.deps.shape?.sessionMeta?.(this.opts)
       const base = { cwd: this.opts.cwd, mcpServers: this.mcpServers(), ...(meta ? { _meta: meta } : {}) }
       if (resume) {
@@ -473,22 +503,8 @@ class AcpWire implements ToolWire {
     return err instanceof Error ? err : new Error(String(err))
   }
 
-  /** Centralu's own tools, and the attached apps through its `app` tool (#2231), by the same stdio bridge Codex starts (§6) */
   private mcpServers(): unknown[] {
-    const bridge = this.opts.centraluBridge
-    if (!this.opts.centraluTools || !bridge) return []
-    return [
-      {
-        name: CENTRALU_MCP_NAME,
-        command: process.execPath,
-        args: [bridgePath()],
-        env: [
-          { name: 'CC_HOST_URL', value: bridge.url },
-          { name: 'CC_BRIDGE_TOKEN', value: bridge.token },
-          { name: 'CC_SESSION_ID', value: this.opts.sessionId },
-        ],
-      },
-    ]
+    return acpMcpServers(this.opts, this.deps.capabilities)
   }
 
   startTurn(input: TurnInput, core: RunningTurn): void {
@@ -518,11 +534,16 @@ class AcpWire implements ToolWire {
   }
 
   private async prompt(turn: Turn): Promise<void> {
+    const { text, attachments } = turn.input
+    let prompt: PromptBlock[] = [{ type: 'text', text }]
+    if (attachments) {
+      prompt = await promptContent(text, attachments, { cwd: this.opts.cwd, images: this.imagesInPrompt })
+      // A Stop pressed while the files were read found no prompt to cancel: the turn ends here, and the prompt is never sent
+      if (turn.core.stopAsked) return turn.core.end({ how: 'interrupted' })
+    }
     let result: PromptResult
     try {
-      result = PromptResult.parse(
-        await this.conn.request('session/prompt', { sessionId: this.conversation, prompt: [{ type: 'text', text: turn.input.text }] }, NO_TIMEOUT_MS),
-      )
+      result = PromptResult.parse(await this.conn.request('session/prompt', { sessionId: this.conversation, prompt }, NO_TIMEOUT_MS))
     } catch (err) {
       if (turn.refusal) {
         turn.core.end(this.refusedEnding(turn.refusal))

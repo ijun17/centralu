@@ -37,7 +37,7 @@
 import { ranTier } from './ci.mjs'
 import { onFlakyList } from './run-failure.mjs'
 import { ACTIVE, BATCH_ACTIVE, findItem, pushEvent, queueOrder, screenLanded, shardsComplete, unexpandedSkip } from './queue.mjs'
-import { short } from './util.mjs'
+import { sameRepo, short } from './util.mjs'
 
 const BRANCH_PREFIX = 'queue/batch-'
 export const STATUS_CONTEXT = 'merge-queue'
@@ -138,7 +138,7 @@ export function batchCandidates(q, { max, tiers = false }) {
   // The oldest first, after those fixed after a conflict (queueOrder)
   ok.sort(queueOrder)
   const repo = ok[0]?.repo
-  const same = ok.filter((i) => String(i.repo).toLowerCase() === String(repo).toLowerCase())
+  const same = ok.filter((i) => sameRepo(i.repo, repo))
   if (!tiers) return same.slice(0, max)
   if (same[0] && same[0].batchless === same[0].head) return [same[0]]
   return same.filter((i) => i.batchless !== i.head).slice(0, max)
@@ -155,7 +155,7 @@ const GATHER_MS = 60_000
  */
 export function gathering(q, { repo, now, size, max }) {
   if (size >= max) return false
-  const same = (i) => String(i.repo).toLowerCase() === String(repo).toLowerCase()
+  const same = (i) => sameRepo(i.repo, repo)
   return q.items.some((i) => ACTIVE.has(i.state) && i.state !== 'attention' && !i.batch && same(i) && i.ci?.head !== i.head && now - Date.parse(i.queuedAt ?? 0) < GATHER_MS)
 }
 

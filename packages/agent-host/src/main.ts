@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import { mkdirSync, readFileSync, writeSync } from 'node:fs'
-import { APP_VERSION, autoCompactOf, errorMessage, PROTOCOL_VERSION, RESERVED_APP_IDS, type HostHandover, type HostLogon, type NormalizedEvent } from '@cc/protocol'
+import { APP_VERSION, autoCompactOf, errorMessage, PROTOCOL_VERSION, RESERVED_APP_IDS, type HostHandover, type HostLogon, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import { hostBuild, startActivityReport } from './keeper-link.js'
 import { activityCounts, inTurn, updateAtRest as updateAtRestOf, type ActivitySnapshot } from './idle.js'
 import { chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, privateDataFolderFor } from './data-dir.js'
@@ -44,7 +44,7 @@ import { hubUpdatesMachines, realUpdateService } from './updates.js'
 import { copyFollowsHost, installsByDefault, updateSwitches } from './update-switches.js'
 import { copySwapMayPrompt, familyOf, installedCopyPath } from './os.js'
 import { AgentVersionService } from './agent-versions.js'
-import { ToolSignIns } from './tool-sign-ins.js'
+import { signInRecheckFor, ToolSignIns } from './tool-sign-ins.js'
 import { parseSleepSetting, SessionSleeper, sleepOverrideFrom, storedSleepSetting } from './sessions/sleep.js'
 import { acquireInstanceLock, lockConflictMessage } from './dev-services/instance-lock.js'
 import { markOwnChildren } from './dev-services/strays.js'
@@ -377,8 +377,15 @@ const events = new Gate<NormalizedEvent>()
 const versionsRef: { current?: AgentVersionService } = {}
 // Putting idle sessions to sleep (#568) hears every session event too: a session that said anything is not quiet
 const sleeperRef: { current?: SessionSleeper } = {}
-// A turn that found its tool signed out tells every window's tool line at once (tool-sign-ins.ts); the manager it asks is made below
-const signIns = new ToolSignIns((e) => events.push(e), (sessionId) => mgr.sessionInfo(sessionId)?.tool)
+/*
+ * A turn that found its tool signed out tells every window's tool line at once, and holds the mail to that tool's sessions until a detect
+ * finds it signed in, the host's own every few minutes while some waits (tool-sign-ins.ts, #2445); the manager it asks is made below
+ */
+const signIns: ToolSignIns = new ToolSignIns(
+  (e) => events.push(e),
+  (sessionId): ToolName | undefined => mgr.sessionInfo(sessionId)?.tool,
+  signInRecheckFor({ sessions: (): SessionInfo[] => mgr.listSessions(), adapters, mail: () => mgr.mail.hooks }),
+)
 /*
  * The manager is told the host's own address as a function: the bridge of an adapter that cannot
  * attach a tool in-process connects back through it, and the port is only known after listen().
@@ -398,6 +405,7 @@ const mgr = new SessionManager(
     ...(updateResume ? { updateResume } : {}),
     // The last host recorded that the system was ending (#1397)
     ...(systemEnd ? { systemEnd } : {}),
+    signIns,
   },
 )
 // A new project's default home is this machine's ~/Centralu (#515); wired here, never in tests

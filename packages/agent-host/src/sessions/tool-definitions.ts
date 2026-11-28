@@ -45,7 +45,7 @@ export const CENTRALU_TOOLS = [
   {
     name: 'recall',
     description:
-      'Searches across the entire past conversation (crossing projects). Use it to recall something like "the way that was done over there last time." ' +
+      'Searches across the entire past conversation (crossing projects). ' +
       'It finds what people and agents said and the agents\' reasoning, not tool calls or their output (#221): ' +
       'to see the commands a session ran, use read_session with tools.',
     schema: z.object({
@@ -56,7 +56,7 @@ export const CENTRALU_TOOLS = [
   {
     name: 'read_session',
     description:
-      "Reads a session's recent conversation. Use it to check on something already finished — for waiting on the result of work you just assigned, send_to_session's reportBack is the right tool.",
+      "Reads a session's recent conversation.",
     schema: z.object({
       sessionId: z.string().describe('The session id from list_sessions, or its name.'),
       limit: z.number().optional().describe('How many lines to read (40 by default, most recent first).'),
@@ -75,7 +75,8 @@ export const CENTRALU_TOOLS = [
   },
   {
     name: 'send_to_session',
-    description: 'Sends a message to a session to assign work. sessionId must be one that list_sessions gave.',
+    // A send to a busy session waits as mail, reported only with reportBack (#2258, docs/plans/mailbox.md §10.6.2)
+    description: 'Sends a message to a session to assign work; a busy session gets it once free, unless ifBusy forks it.',
     schema: z.object({
       sessionId: z.string().describe('The session id from list_sessions.'),
       text: z.string().describe('The instruction to send to that session.'),
@@ -127,7 +128,7 @@ export const CENTRALU_TOOLS = [
     name: 'create_project',
     description:
       "Makes a new project: an empty folder, or a clone of git, in ~/Centralu or in parent. The person approves it on a card first; " +
-      'the call waits for the answer. Never reuses an existing folder: the add_project command adds one.',
+      'the call waits for the answer.',
     schema: z.object({
       name: z.string().optional().describe("Folder and project name; with git, the repository's if omitted."),
       parent: z.string().optional().describe('Full path of the folder to make it in.'),
@@ -492,7 +493,7 @@ export const CENTRALU_TOOLS = [
   {
     name: 'create_session',
     description:
-      'Creates one worker session (#13). Use it when no session suits the work; it appears at once in the list the person sees.',
+      'Creates one worker session (#13); it appears at once in the list the person sees.',
     schema: z.object({
       project: z
         .string()
@@ -577,7 +578,7 @@ export const CENTRALU_TOOLS = [
   {
     name: 'check',
     description:
-      'Checks the app you are building (M4 C-3) — call it after making a change. It restarts the app from the current files, actually calls the tool list, ' +
+      'Checks the app you are building (M4 C-3). It restarts the app from the current files, actually calls the tool list, ' +
       "reads the screen (ui://) a tool points to, and looks at the manifest, tool names (\"__\" is forbidden), visibility, readOnlyHint, and the home tool's screen. " +
       "It returns any problems and the app's stderr as text. It does not cut off a call in progress (it waits for it to finish).",
     schema: z.object({}),
@@ -962,7 +963,7 @@ export function readerFirst(subagentTool?: string): readonly string[] {
   return [
     'recall for earlier conversations',
     'read_session for other sessions',
-    "app for apps (find_apps: other projects')",
+    'app for apps',
     'update_centralu to update Centralu',
     'ask_project to have another project do work',
     /*
@@ -1000,15 +1001,15 @@ export const READER_BUDGET_CHARS = 1960
  * ceilings. How each moved, with the measures: docs/tool-cost.md §17.
  */
 export const RESIDENT_BUDGET_CHARS: Record<ToolProfile, number> = {
-  assistant: 9_970 + COMPACT_BUDGET_CHARS + APP_BUDGET_CHARS,
-  scoped: 2_600 + APP_BUDGET_CHARS,
-  builder: 1_500 + APP_BUDGET_CHARS,
+  assistant: 9_000 + COMPACT_BUDGET_CHARS + APP_BUDGET_CHARS,
+  scoped: 2_330 + APP_BUDGET_CHARS,
+  builder: 1_430 + APP_BUDGET_CHARS,
   reader: READER_BUDGET_CHARS + DELEGATE_BUDGET_CHARS + AGENT_BUDGET_CHARS + APP_ACCESS_BUDGET_CHARS + MAIL_BUDGET_CHARS + COMPACT_BUDGET_CHARS + APP_BUDGET_CHARS,
 }
 
 /** The building session's tool instructions; the app's place and rules are its role (`builderRole`), which does not repeat these */
 export const BUILDER_INSTRUCTIONS = [
-  "You are the session that builds one Centralu app. This server's check inspects your app; the app tool calls its tools.",
+  'You are the session that builds one Centralu app; the app tool calls its tools.',
   'After changing an app file, call check to confirm the result — do not leave testing to the person.',
   'If there is a problem, fix it and call check again. Once it passes, tell the person in one line what you changed.',
   /*
@@ -1024,18 +1025,12 @@ export const BUILDER_INSTRUCTIONS = [
 export const assistantInstructions = (subagentTool?: string): string => [
   'A tool for handling the sessions this app (Centralu) manages.',
   'For a question that crosses projects or spans several sessions, look at the current state with list_sessions first.',
-  'Use send_to_session to assign work — the target session\'s approval settings apply as they are,',
-  'so a risky action will make that session ask the person for approval.',
-  'If the person is waiting for the result, turn on reportBack — it notifies you here when that session finishes.',
-  // #1233: work handed out is heard of when it ends; a send to a busy session waits as mail, reported only with reportBack (#2258, docs/plans/mailbox.md §10.6.2)
-  "create_session's firstMessage reports back the same way unless reportBack is false; a send to a busy session waits until it is free.",
-  'If a report is not enough, read that session\'s conversation directly with read_session.',
+  "A session you send work to keeps its approval settings, so a risky action makes it ask the person for approval.",
+  'Wait on sent work with reportBack, not read_session; read a session when its report is not enough.',
   'If there is no suitable session to assign work to, make one with create_session; delete_session archives one, asking the person when that loses something.',
   // #853: the Assistant's light work outside any project went to its CLI's own subagent, which Centralu never shows
   `For light work outside any project (a web search, a lookup), start a session the person can watch with the start_agent command${notYour(subagentTool, ', ', '')}.`,
   'Make a new project with create_project; add an existing folder, here or on a linked machine, with the add_project command (list_machines names the machines).',
-  // #1219: the machine and trust commands (#1219's third slice: projects' trust, approval rules, app grants, agent limits) are found by these words
-  'More commands: centralu_commands "machine trust rule grant limits app session agent project preferences archive".',
   'When the person says "make me a tool/screen that does…", make the app with create_app — a screen the person clicks and the tools an agent calls are one app.',
   // #1205: one server per trusted project that is an app grew every request; the Assistant attaches the one it needs
   'Apps: the app tool lists and calls yours; projects that are apps attach on demand (the find_apps command).',
@@ -1045,9 +1040,7 @@ export const assistantInstructions = (subagentTool?: string): string => [
   // #1739, #2411: how to judge a request rides in its header, where it is read, not here in every call (docs/plans/cited-requests.md)
   "A session's mailed request is its own words. Read it with the mail command, judge it as its header says, and answer in its thread.",
   'If you do not know the answer to a question about the app, do not guess; point to a GitHub issue: https://github.com/ijun17/centralu/issues',
-  'Putting the seq recall gave into read_session\'s around jumps straight to the spot you found — it does not read the whole session.',
-  'When something like "last time" or "back then, over there" comes up, look for the past conversation with recall —',
-  'the conversation you had with the person is the memory that crosses projects, and that memory is reached only by search.',
+  'When "last time" or "back then, over there" comes up, search with recall: past conversations are the memory that crosses projects.',
 ].join('\n')
 
 /** The shape the bridge (a separate process) can put into tools/list */
@@ -1067,8 +1060,7 @@ export const SCOPED_TOOL_NAMES = [
 /** The MCP guide for a coordinating session — the role is applied by roleAppend, so this only states the boundary of its capability */
 export const SCOPED_INSTRUCTIONS = [
   'You are a coordinating session that can only see and direct its assigned member sessions.',
-  'What list_sessions shows is the whole of your view — you cannot even ask whether a session outside it exists.',
-  'Use send_to_session to assign work to a member, and reportBack or read_session to check the result.',
+  'Wait on sent work with reportBack, not read_session; read a member when its report is not enough.',
   'You cannot create or delete a session — report to the person if that is needed.',
 ].join('\n')
 
@@ -1139,6 +1131,9 @@ export const TOOL_ARGS = {
   centralu_run: COMMAND_TOOLS[2].schema.extend({ args: z.union([z.record(z.string(), z.unknown()), z.string()]).optional() }),
 }
 
-/** The fixed line the `commands` tier adds to the seat's instructions (#512): the tools alone were not a promise the model would look */
+/**
+ * The fixed line the `commands` tier adds to the seat's instructions (#512): the tools alone were not a promise the model
+ * would look. What each of the three does is its own description's. The machine and trust commands (#1219) are found by these words
+ */
 export const COMMANDS_INSTRUCTION =
-  'Some commands, among them those named above, are not in your tool list: centralu_commands lists them, centralu_help gives one\'s arguments, centralu_run runs it.'
+  'More commands, those named above among them, are not in your tool list: centralu_commands "machine trust rule grant limits app session agent project preferences archive".'

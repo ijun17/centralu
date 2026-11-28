@@ -10,6 +10,7 @@ import { presetEnv } from './config.js'
 import { findOpenCode } from './install.js'
 import { openCodeRefusal } from './refusal.js'
 import { OPENCODE_SURFACE } from './surface.js'
+import { readOpenCodeCall } from './tool-call.js'
 import { openCodeUsageReader } from './usage.js'
 import { execText } from '../../os/exec.js'
 
@@ -17,13 +18,15 @@ import { execText } from '../../os/exec.js'
 /**
  * What OpenCode through ACP can keep (docs/plans/acp-adapter.md §7), measured on 1.19.4. Its `usage_update` is the
  * context in tokens and the model's window, so the share is exact. Every preset, through its inline config
- * (`config.ts`), which reads the person's own (`config-files.ts`). Nothing keeps it from reading `AGENTS.md` and the project's `opencode.json` (which can add plugins and
- * servers), so trusted projects only; ACP has no field for Centralu's role text, so it cannot be the Assistant, a
+ * (`config.ts`), which reads the person's own (`config-files.ts`). Nothing keeps it from running a project's own plugin
+ * code (its switches for the project's files still import plugins, #2592), so trusted projects only; ACP has no field for Centralu's role text, so it cannot be the Assistant, a
  * coordinator or an app's builder (a way to give it is #2479). A second prompt during a turn is folded into it (measured), so input waits for
  * the turn's end instead (`midTurnInput: false`, the core's queue).
  */
 const CAPABILITIES: AdapterCapabilities = {
   ...ACP_CAPABILITIES,
+  // It shows the model an MCP server's `initialize` instructions (scripts/probe-acp-mcp-instructions.mts, measured on 1.19.4)
+  instructionChannel: 'server',
 }
 
 const DESCRIPTOR: ToolDescriptor = {
@@ -57,7 +60,7 @@ export function openCodeProfile(): AcpProfile {
     capabilities: CAPABILITIES,
     surface: OPENCODE_SURFACE,
     infersCompaction: true,
-    shape: { refusalOf: openCodeRefusal },
+    shape: { refusalOf: openCodeRefusal, readCall: readOpenCodeCall },
     localUsage,
     async launch(opts) {
       const l = findOpenCode()

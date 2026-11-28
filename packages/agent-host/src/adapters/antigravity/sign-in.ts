@@ -124,32 +124,33 @@ export async function runSignIn(home: AgyHome, archive: AgyArchive, signal: Abor
     opened = true
     openUrl(url)
   }
-  const launch = agyLaunch(home, archive, folder)
-  const spec: AgentSpawnSpec = { ...launch, cwd: home.root, env: { ...process.env, ...launch.env } }
-  const proc = startToolProcess(spec, deps.spawn ? { spawn: deps.spawn } : {})
-  const lines = lineSplitter((line) => {
-    const m = URL_LINE.exec(line)
-    if (m?.[1]) offer(m[1])
-  })
-  proc.stderr?.on('data', (chunk: Buffer | string) => lines.push(chunk))
-  folder.watch(offer)
-  const conn = new AcpConnection(
-    proc,
-    {
-      onNotification: () => {},
-      onRequest: async (_id, method) => {
-        throw new RpcError(METHOD_NOT_FOUND, `Method not found: ${method}`)
-      },
-      onExit: () => {},
-    },
-    'Antigravity sign-in',
-    agyStderrLine,
-  )
+  let conn: AcpConnection | undefined
   // A cancel ends the process and its listener: ACP cannot cancel `authenticate` (spike §4)
-  const abort = () => void conn.dispose(500)
+  const abort = () => void conn?.dispose(500)
   signal.addEventListener('abort', abort, { once: true })
   try {
     if (signal.aborted) throw new InstallFailure('cancelled', 'The sign-in was cancelled')
+    const launch = agyLaunch(home, archive, folder)
+    const spec: AgentSpawnSpec = { ...launch, cwd: home.root, env: { ...process.env, ...launch.env } }
+    const proc = startToolProcess(spec, deps.spawn ? { spawn: deps.spawn } : {})
+    const lines = lineSplitter((line) => {
+      const m = URL_LINE.exec(line)
+      if (m?.[1]) offer(m[1])
+    })
+    proc.stderr?.on('data', (chunk: Buffer | string) => lines.push(chunk))
+    folder.watch(offer)
+    conn = new AcpConnection(
+      proc,
+      {
+        onNotification: () => {},
+        onRequest: async (_id, method) => {
+          throw new RpcError(METHOD_NOT_FOUND, `Method not found: ${method}`)
+        },
+        onExit: () => {},
+      },
+      'Antigravity sign-in',
+      agyStderrLine,
+    )
     await conn.request('initialize', { protocolVersion: 1, clientInfo: { name: 'centralu', version: '1' }, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false } }, 60_000)
     const answer = AuthResult.parse(await conn.request('authenticate', { methodId: 'oauth-personal' }, deps.timeoutMs ?? SIGN_IN_TIMEOUT_MS))
     const tier = answer?._meta?.antigravity?.tier
@@ -158,7 +159,7 @@ export async function runSignIn(home: AgyHome, archive: AgyArchive, signal: Abor
     throw signInFailure(err, signal)
   } finally {
     signal.removeEventListener('abort', abort)
-    await conn.dispose(1000).catch(() => {})
+    await conn?.dispose(1000).catch(() => {})
     await folder.remove()
   }
 }

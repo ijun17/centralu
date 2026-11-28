@@ -7,13 +7,15 @@ import { removeFakeDir } from '../packages/agent-host/src/fake-exe.test-helpers.
 import { fakeBrokerHost } from '../packages/agent-host/src/apps/external/test-helpers.js'
 import { SLOW } from './test-timing.js'
 // @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
-import { decideBefore, decideCi, emptyQueue, enqueue, supersededSuites, twinPassedSuites, screenLanded, shardsComplete, unexpandedSkip, handoffReason, authorRoute, resetFor, lowerFailureCounts, noticeKey, dequeue, normalize, onlySupersededFailures, queueOrder, watchState, longSubject } from '../.centralu/apps/project-board/queue.mjs'
+import { decideBefore, decideCi, emptyQueue, enqueue, supersededSuites, twinPassedSuites, screenLanded, shardsComplete, unexpandedSkip, handoffReason, authorRoute, resetFor, lowerFailureCounts, noticeKey, dequeue, normalize, onlySupersededFailures, queueOrder, watchState, longSubject, findItem } from '../.centralu/apps/project-board/queue.mjs'
 // @ts-expect-error -- a plain .mjs module of the board app, without types
 import { commandEnv, conflictPlan, sweep } from '../.centralu/apps/project-board/queue-conflict.mjs'
 // @ts-expect-error — plain .mjs of a Centralu app
 import { evaluateChecks } from '../.centralu/apps/project-board/ci.mjs'
 // @ts-expect-error — plain .mjs of a Centralu app
-import { writeJsonAtomic } from '../.centralu/apps/project-board/util.mjs'
+import { numberKey, writeJsonAtomic } from '../.centralu/apps/project-board/util.mjs'
+// @ts-expect-error — plain .mjs of a Centralu app
+import { answerFor, saveAnswer } from '../.centralu/apps/project-board/answers.mjs'
 // @ts-expect-error — plain .mjs of a Centralu app
 import { latestRuns, LEASE_MS, queueBusy, takeLease, releaseLease } from '../.centralu/apps/project-board/queue-driver.mjs'
 // @ts-expect-error — plain .mjs of a Centralu app
@@ -63,6 +65,18 @@ const openPr = (extra: Record<string, unknown> = {}) => ({
 const fresh = (extra: Record<string, unknown> = {}) => ({ repo: R, pr: 77, lowers: [], owner: 'me', state: 'ci', head: SHA, reruns: {}, noCiSince: null, ...extra })
 const run = (conclusion: string | null, attempt = 1, id = 900) => ({ id, attempt, status: conclusion === null ? 'in_progress' : 'completed', conclusion })
 const maintainer = { maintain: true }
+
+describe("an issue's or pull request's key across repositories", () => {
+  it('is one for either case of the repository and any spelling of the number', () => {
+    expect(numberKey('Owner/Repo', '05')).toBe(numberKey('owner/repo', 5))
+    const { list } = saveAnswer([], { repository: 'Owner/Repo', number: 5, title: 't', text: 'yes', now: NOW })
+    expect(answerFor(list, 'owner/repo', '5')).toMatchObject({ text: 'yes' })
+  })
+
+  it('refuses a missing repository rather than keying it "undefined#n"', () => {
+    for (const repo of [undefined, null, '', 5]) expect(() => numberKey(repo, 5), String(repo)).toThrow('no repository for #5')
+  })
+})
 
 describe('what the merge queue decides for one poll', () => {
   it('merges only a green, CLEAN, open pull request for a maintainer, and never a draft', () => {
@@ -124,6 +138,28 @@ describe('what the merge queue decides for one poll', () => {
     expect(twice.reason.text).toContain('"windows tests" (job 12) failed twice')
     // Pushed again: the reruns belong to the old head, so the new head gets its own
     expect(decideCi({ item: after, pr: openPr({ headRefOid: SHA2 }), checks: failing, runs: [run('failure', 1, 901)], failures: timedOut(1, 901), defaultBranch: 'main', now: NOW, ref })).toMatchObject({ action: { type: 'rerun', runId: 901 } })
+  })
+
+  // One reader of the variable for the queue and the main guard: the queue's wait follows it too
+  it('waits PROJECT_BOARD_QUEUE_RERUN_STUCK_MS for a rerun to start, then needs attention', async () => {
+    vi.stubEnv('PROJECT_BOARD_QUEUE_RERUN_STUCK_MS', '1000')
+    vi.resetModules()
+    try {
+      // @ts-expect-error — plain .mjs of a Centralu app
+      const { decideCi: decideWith } = await import('../.centralu/apps/project-board/queue.mjs')
+      const failing = checksOf([check('verify', 'success'), check('windows tests', 'failure', { jobId: '12' })])
+      const failures = { 900: { real: false, cause: 'timeout', job: { name: 'windows tests', id: '12' }, attempt: 1 } }
+      const decide = (item: Record<string, unknown>, now: number) => decideWith({ item, pr: openPr(), checks: failing, runs: [run('failure')], failures, defaultBranch: 'main', now, ref })
+      const asked = decide(fresh(), NOW)
+      expect(asked).toMatchObject({ action: { type: 'rerun' } })
+      // GitHub took the request and the run is still at its first attempt
+      const after = fresh({ reruns: asked.patch.reruns })
+      expect(decide(after, NOW + 900)).toEqual({ state: 'ci' })
+      expect(decide(after, NOW + 1100)).toMatchObject({ state: 'attention', reason: { kind: 'rerun-stuck' } })
+    } finally {
+      vi.unstubAllEnvs()
+      vi.resetModules()
+    }
   })
 
   // 2026-11-05: GitHub began to write a limit as "20m0s", not "20 minutes". Runs 42041432265 and 42053421100 lost jobs to their limit
@@ -507,6 +543,14 @@ describe('what the merge queue decides for one poll', () => {
     expect(edited.map((i: { queueCancelled: unknown }) => i.queueCancelled)).toEqual([[], [{ run: 900, attempt: 2 }]])
     const cancelled = checksOf([check('verify', 'cancelled'), check('windows tests', 'success')])
     expect(decideCi({ item: edited[0], pr: openPr(), checks: cancelled, runs: [run('cancelled')], defaultBranch: 'main', now: NOW, ref })).toMatchObject({ action: { type: 'rerun', kind: 'cancelled' } })
+  })
+
+  it('leaves out an item or batch that names no repository, and an item of that batch is its own again', () => {
+    const emptied = normalize({ items: [{ repo: '', pr: 1, state: 'ci' }, { repo: R, pr: 2, state: 'ci', batch: 1 }], batches: [{ id: 1, repo: '', members: [], state: 'ci' }] })
+    expect(emptied.items.map((i: { pr: number }) => i.pr)).toEqual([2])
+    expect(emptied.batches).toEqual([])
+    expect(findItem(emptied, R, 2)).toMatchObject({ pr: 2 })
+    expect(emptied.items[0].batch).toBeUndefined()
   })
 
   /*

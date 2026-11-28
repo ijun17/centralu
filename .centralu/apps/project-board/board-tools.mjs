@@ -4,7 +4,7 @@ import { board, byPriority, columns, detailInput, FIELDS, forget, itemOf, itemRe
 import { addContent, findContent, GitHubError, resolveOption, setOption } from './github.mjs'
 import { answering, serially } from './handlers.mjs'
 import { asError, failure, linesAnswer, reason } from './reply.mjs'
-import { sleep } from './util.mjs'
+import { numberKey, sleep } from './util.mjs'
 
 // --- Writing: one item or a batch -------------------------------------------------------------------
 const fieldInputs = {
@@ -264,7 +264,7 @@ async function addItem(args) {
   let stopped = null
   // First every add, in order.
   for (const [i, e] of entries.entries()) {
-    const key = `${e.want.repo.toLowerCase()}#${e.want.number}`
+    const key = numberKey(e.want.repo, e.want.number)
     const row = { options: e.options, fieldNames: fieldNamesOf(b), head: `${e.ref} already in the project` }
     let holder = holders.get(key)
     if (!holder) {

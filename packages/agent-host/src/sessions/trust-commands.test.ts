@@ -13,7 +13,7 @@ import { readAppFlag } from './app-access.js'
 import { SessionManager } from './manager.js'
 import { commandRig, expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
-import { commandsFor, assistantInstructions } from './centralu-tools.js'
+import { commandsFor, COMMANDS_INSTRUCTION } from './centralu-tools.js'
 
 /**
  * The Assistant's trust commands (#1219, third slice). Each makes the window's own call through the real RPC handler
@@ -693,7 +693,7 @@ describe('set_agent_limits', () => {
 describe('who may run them', () => {
   it('are found through centralu_commands with the words the instructions give', async () => {
     const orc = await mgr.assistant()
-    const query = /centralu_commands "([^"]+)"/.exec(assistantInstructions().split('\n').find((l) => l.startsWith('More commands'))!)![1]
+    const query = /centralu_commands "([^"]+)"/.exec(COMMANDS_INSTRUCTION)![1]
     const found = (await mgr.runCentraluTool(orc.id, 'centralu_commands', { query })).text
     for (const name of COMMANDS) expect(found, name).toContain(`- ${name}:`)
     // The machine commands are found by the same words

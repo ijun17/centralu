@@ -4,6 +4,7 @@ import { freshCache } from './cache.mjs'
 import { CACHE_MS } from './config.mjs'
 import { readThread } from './github.mjs'
 import { renderInline, renderMarkdown } from './markdown.mjs'
+import { numberKey } from './util.mjs'
 
 // --- The reader: an item's thread, read in the view -------------------------------------------------
 // The view shows an issue or pull request (body, comments, labels, board fields) without the browser,
@@ -14,9 +15,8 @@ import { renderInline, renderMarkdown } from './markdown.mjs'
 const THREADS_MAX = 40
 // A thread that is not there (null) is not kept: it is asked again next time
 const threads = freshCache({ ttlMs: CACHE_MS, max: THREADS_MAX, keep: (t) => Boolean(t) })
-const threadKey = (repo, number) => `${String(repo).toLowerCase()}#${number}`
-export const thread = (repo, number, { fresh = false } = {}) => threads.get(threadKey(repo, number), () => readThread(repo, number), { fresh })
-export const forgetThread = (repo, number) => threads.forget(threadKey(repo, number))
+export const thread = (repo, number, { fresh = false } = {}) => threads.get(numberKey(repo, number), () => readThread(repo, number), { fresh })
+export const forgetThread = (repo, number) => threads.forget(numberKey(repo, number))
 
 // Rendered once per body: the same thread read again from the cache is not rendered again
 const rendered = new WeakMap()

@@ -6,15 +6,16 @@
 // the issue in English with `comment`, then marks the answer recorded with that comment's address.
 // Until then the owner can edit or delete it.
 
+import { numberKey } from './util.mjs'
+
 /** At most this many answers are kept; the oldest recorded ones go first. */
 export const ANSWERS_MAX = 300
 
-export const answerKey = (repository, number) => `${String(repository).toLowerCase()}#${Number(number)}`
-const keyOf = (a) => answerKey(a.repository, a.number)
+const keyOf = (a) => numberKey(a.repository, a.number)
 
 /** The answer waiting to be recorded for an item, else its latest recorded one, else null. */
 export function answerFor(list, repository, number) {
-  const key = answerKey(repository, number)
+  const key = numberKey(repository, number)
   const mine = list.filter((a) => keyOf(a) === key)
   return mine.find((a) => !a.recordedAt) ?? mine.at(-1) ?? null
 }
@@ -36,7 +37,7 @@ const trimTo = (list) => {
 export function saveAnswer(list, { repository, number, title, text, now }) {
   const body = String(text ?? '').trim()
   if (!body) throw new Error('The answer is empty; write it first.')
-  const key = answerKey(repository, number)
+  const key = numberKey(repository, number)
   const open = list.find((a) => keyOf(a) === key && !a.recordedAt)
   if (open) {
     const answer = { ...open, text: body, title: title ?? open.title, updatedAt: now }
@@ -48,7 +49,7 @@ export function saveAnswer(list, { repository, number, title, text, now }) {
 
 /** Deletes the item's answer that is not recorded yet. A recorded one is history and stays. */
 export function deleteAnswer(list, repository, number) {
-  const key = answerKey(repository, number)
+  const key = numberKey(repository, number)
   const open = list.find((a) => keyOf(a) === key && !a.recordedAt)
   if (!open) throw new Error(list.some((a) => keyOf(a) === key) ? 'Its answer is recorded on GitHub already; it is not deleted here.' : 'There is no saved answer for it.')
   return { list: list.filter((a) => a !== open), answer: open }
@@ -65,7 +66,7 @@ export function commentIdOf(url, repository, number) {
 
 /** Marks the item's waiting answer recorded by the comment at `url`. */
 export function markRecorded(list, repository, number, url, now) {
-  const key = answerKey(repository, number)
+  const key = numberKey(repository, number)
   const open = list.find((a) => keyOf(a) === key && !a.recordedAt)
   if (!open) throw new Error('There is no answer waiting to be recorded for it.')
   const answer = { ...open, recordedAt: now, recordedUrl: url }

@@ -1586,7 +1586,7 @@ this order (the first that fails is `why`):
 | 2 | not in a turn (`isInTurn`) | `turn` | `SessionInfo.state` |
 | 3 | no mail that wakes it waits to be delivered (built so in #2477: the input queue `inputsHeld` read went with #1948 step 2; mail now joins a running turn or waits for its end) | `mail_waiting` | `MessageService.wakingFor` |
 | 4 | no card (`pendingApproval`, `pendingQuestions`) | `card` | `SessionInfo` |
-| 5 | not `limited` | `limited` | `SessionInfo.state` |
+| 5 | not `limited`, and its tool not signed out (#2445: a turn found it `not_logged_in` and no detect has found it signed in since) | `limited`, `signed_out` | `SessionInfo.state`, `ToolSignIns.holds` |
 | 6 | its last turn did not end in `error`, and carries no `interruption` | `error`, `interrupted` | `SessionInfo.state`, `SessionInfo.interruption` |
 | 7 | its last turn was not cut by a stop: the person's Stop, an error, a limit, the network, a quit (built so in #2477: the stop hook writes the cause, `StopWhy`, to `mail_turns.ended_how` of the turn it cut) | `stopped`, `error`, `interrupted` | `MailboxRecords.lastTurnEnded(id).endedHow` |
 | 8 | the person is quiet: its last turn was not the person's, or ended at least 10 minutes ago. A turn the person's mail started (an Inbox reply) is the person's too | `person` | `MailboxRecords.lastTurnEnded(id)` (`startedBy`, `endedAt`) |
@@ -2338,7 +2338,7 @@ are subject to §10.4's caps. Columns A and N are "no" on every row; they are ke
 |---|---|---|---|---|---|---|
 | 1 | in a turn (`working`), any tool, a Codex long `exec` included | no; checked again at its end | no | no | no | no: the turn's end reports |
 | 2 | a card stands (approval or question) | no | no | no | no | no |
-| 3 | `limited` | no; checked again when the limit lifts | no | no | no | no |
+| 3 | `limited`, or its tool signed out (#2445) | no; checked again when the limit lifts, or when a detect (the host's own every 5 minutes while mail waits, or a window's) finds the tool signed in | no | no | no | no |
 | 4 | last turn ended in `error` | no; rows release 10 minutes after, or when its next turn also ends in error, and the sender is told (`error`) | no; the same | no | no | the report says failed; the task row is not released |
 | 5 | stopped by the person (Stop) | no; rows release 10 minutes after the Stop with no new turn, or when its next turn is stopped too (`stopped`); a new turn first (the person redirects it) releases nothing | no; the same | no | no | the report says stopped |
 | 6 | last turn cut by a quit, the network, or an interruption | no, until its next turn ends | no | no | no | no |

@@ -1,4 +1,4 @@
-import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
+import type { NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { BusyAnswer, IfBusy } from '../adapters/contract.js'
 import { cardOrTurn, errorMessage } from '@cc/protocol'
 import type { MailSessions, ReceiverState } from '../mail/delivery.js'
@@ -46,6 +46,8 @@ export type MailHooks = {
   compactCycles?(sessionId: string, count: number): void
   /** Mail that wakes the session waits for it (due or not yet): its turn is coming, and a note of the host's (`compact_self`'s `then`) follows it */
   waiting?(sessionId: string): boolean
+  /** Any mail waits for the session, quiet or not, due or not yet: what a tool's sign-in holds (#2445) */
+  undelivered?(sessionId: string): boolean
   sessionChanged(sessionId: string): void
   /** Centralu's own word to a session (`ChildReports.tellFromCentralu`), as a notice in its mail; a `dedupeKey` used already writes nothing */
   notice?(sessionId: string, body: string, dedupeKey: string): void
@@ -121,6 +123,8 @@ export type MailSessionsHost = Pick<DelegationHost, 'adapters' | 'agentRuns' | '
   linkedChild(sessionId: string): { name: string } | undefined
   /** Whether the session's tool takes a message into the turn it is running, rather than holding it for the next (`midTurnInput`) */
   joinsRunningTurn(sessionId: string): boolean
+  /** Whether mail to a session of the tool waits for its sign-in (`ToolSignIns.holds`, #2445) */
+  signedOut(tool: ToolName): boolean
   /** A compact Centralu sent and that is not over, during which no mail joins a turn */
   readonly selfCompaction: Pick<SelfCompaction, 'compacts'>
 }
@@ -305,10 +309,11 @@ export class MailSessionsView {
     if (busy === 'turn' && live && this.host.joinsRunningTurn(id) && !this.host.selfCompaction.compacts(id)) return { kind: 'ready', live, quiet, auto: m.permissionPreset === 'auto', joins: true }
     if (busy !== null) return { kind: 'busy', why: busy === 'turn' ? 'turn' : 'card' }
     if (m.state === 'limited') return { kind: 'busy', why: 'limited' }
+    if (this.host.signedOut(m.tool)) return { kind: 'busy', why: 'signed_out' }
     return { kind: 'ready', live, quiet, auto: m.permissionPreset === 'auto' }
   }
 
-  /** The session can be given a turn of its own now: at rest with no card or limit standing, in a host that is not leaving (asleep, it is woken) */
+  /** The session can be given a turn of its own now: at rest with no card, limit or signed-out tool standing, in a host that is not leaving (asleep, it is woken) */
   takesTurn(id: string): boolean {
     return this.takesAsPlanned(id, false)
   }
