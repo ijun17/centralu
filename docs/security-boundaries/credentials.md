@@ -161,7 +161,8 @@ same reader (`adapters/token-limits/`): a fixed address, redirects refused, 5 s,
   40-character `gho_` GitHub OAuth token and `expires` is 0. It proves the person to GitHub, not only to Copilot, so it is sent
   only to `https://api.github.com/copilot_internal/user` (`Authorization: token …`, a `User-Agent`), with `redirect: 'error'`.
 - **ChatGPT's token** is sent only to `https://chatgpt.com/backend-api/wham/usage` as a bearer header, with the account id
-  header when the entry has one. A token past its `expires` asks nothing: OpenCode renews it only when it uses it (measured),
+  in `chatgpt-account-id` (as Codex's own client sends it) when the entry has one. The reviewer's
+  `pnpm drift:opencode-usage --read` sends both the same way and prints the answer redacted, never a token or an id. A token past its `expires` asks nothing: OpenCode renews it only when it uses it (measured),
   and the service answers such a token 401 `invalid_jwt`.
 - **When.** As Cursor's: per usage read asked for, at most once a minute (`usageFor` keeps an answer; each provider's reader
   keeps its failure a minute). The file is read for each request.

@@ -8,9 +8,15 @@ import type { OpenCodeSignIns } from './sign-ins.js'
 /** ChatGPT's answer about a plan's limit windows; the token is sent to this address and nowhere else */
 export const WHAM_URL = 'https://chatgpt.com/backend-api/wham/usage'
 
+/** Codex's own client sends the account under this name (openai/codex `codex-rs/http-client/src/openai_headers.rs`) */
+export const ACCOUNT_HEADER = 'chatgpt-account-id'
+
 const WINDOW = z.object({ used_percent: z.number().finite(), limit_window_seconds: z.number().finite().optional(), reset_at: z.number().finite().optional() })
 
-/** The fields read of the answer; each window may be absent (a plan with one window, or none) */
+/**
+ * The fields read of the answer, as Codex's own client reads them (openai/codex `codex-rs/codex-backend-openapi-models/src/models/
+ * rate_limit_status_payload.rs` and its window snapshot); each window may be absent. `additional_rate_limits` is not read
+ */
 export const WHAM = z.object({
   plan_type: z.string().optional(),
   rate_limit: z.object({ primary_window: WINDOW.nullish(), secondary_window: WINDOW.nullish() }).nullish(),
@@ -35,10 +41,12 @@ export function chatGptLimits(answer: unknown): ProviderLimits {
   const window = (id: string, w: z.infer<typeof WINDOW> | null | undefined): UsageWindow[] => {
     if (!w) return []
     const at = w.reset_at === undefined ? NaN : w.reset_at * 1000
+    // As Codex's client: a length of 0 or less is not known, and seconds round up to minutes
+    const seconds = w.limit_window_seconds ?? 0
     return [
       {
         id,
-        label: windowLengthLabel(w.limit_window_seconds === undefined ? null : w.limit_window_seconds / 60),
+        label: windowLengthLabel(seconds > 0 ? Math.ceil(seconds / 60) : null),
         percent: Math.max(0, Math.min(100, w.used_percent)),
         resetsAt: Number.isFinite(new Date(at).getTime()) ? new Date(at).toISOString() : null,
         scope: null,
@@ -57,6 +65,6 @@ export function chatGptLimits(answer: unknown): ProviderLimits {
 export async function readChatGptLimits(now: number, signIn: NonNullable<OpenCodeSignIns['openai']>, fetchFn: typeof fetch = fetch): Promise<ProviderLimits> {
   if (signIn.expires <= now) throw new LimitsFailure('expired', 'token past its expires')
   const headers: Record<string, string> = { Authorization: `Bearer ${signIn.access}`, Accept: 'application/json' }
-  if (signIn.accountId) headers['ChatGPT-Account-Id'] = signIn.accountId
+  if (signIn.accountId) headers[ACCOUNT_HEADER] = signIn.accountId
   return chatGptLimits(await askFixed('wham', WHAM_URL, { method: 'GET', headers }, fetchFn))
 }

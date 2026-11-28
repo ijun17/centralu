@@ -7,8 +7,8 @@ const NOW = Date.UTC(2026, 10, 22, 12)
 const SIGN_IN = { access: 'acc-secret', expires: NOW + 3_600_000, accountId: 'acct-1' }
 
 /**
- * Made by hand, in the field names ChatGPT's answer uses (no answer to a live sign-in was recorded: the one recorded token
- * had expired): a five-hour and a weekly window, reset times in seconds
+ * Made by hand, not recorded (the one recorded token had expired): fields as Codex's own client reads them, openai/codex at
+ * 065e18b04021008e2e7d504db8dc50275f589f73, `codex-rs/codex-backend-openapi-models/src/models/rate_limit_*.rs`
  */
 const WHAM_HAND_MADE = {
   plan_type: 'plus',
@@ -16,9 +16,12 @@ const WHAM_HAND_MADE = {
     allowed: true,
     limit_reached: false,
     primary_window: { used_percent: 12, limit_window_seconds: 18_000, reset_after_seconds: 3_600, reset_at: 1_795_000_000 },
-    secondary_window: { used_percent: 40.5, limit_window_seconds: 604_800, reset_after_seconds: 86_400, reset_at: 1_795_500_000 },
+    secondary_window: { used_percent: 40, limit_window_seconds: 604_800, reset_after_seconds: 86_400, reset_at: 1_795_500_000 },
   },
-  credits: { has_credits: false },
+  credits: { has_credits: false, unlimited: false, balance: null },
+  spend_control: null,
+  additional_rate_limits: null,
+  rate_limit_reached_type: null,
 }
 
 function answering(status: number, body: string, calls: { url: string; init: RequestInit }[] = []): typeof fetch {
@@ -34,7 +37,7 @@ describe("ChatGPT's limits read with OpenCode's sign-in (#2462)", () => {
       plan: 'plus',
       windows: [
         { id: 'primary', label: '5h', percent: 12, resetsAt: new Date(1_795_000_000_000).toISOString(), scope: null },
-        { id: 'secondary', label: '1w', percent: 40.5, resetsAt: new Date(1_795_500_000_000).toISOString(), scope: null },
+        { id: 'secondary', label: '1w', percent: 40, resetsAt: new Date(1_795_500_000_000).toISOString(), scope: null },
       ],
       unlimited: [],
     })
@@ -48,6 +51,11 @@ describe("ChatGPT's limits read with OpenCode's sign-in (#2462)", () => {
     })
     expect(chatGptLimits({ plan_type: ' ', rate_limit: null })).toEqual({ plan: null, windows: [], unlimited: [] })
     expect(chatGptLimits({})).toEqual({ plan: null, windows: [], unlimited: [] })
+  })
+
+  it('reads a length of 0 or less as not known and rounds seconds up to minutes, as Codex does', () => {
+    const label = (seconds: number) => chatGptLimits({ rate_limit: { primary_window: { used_percent: 1, limit_window_seconds: seconds } } }).windows[0]?.label
+    expect([label(0), label(-60), label(17_999), label(18_000), label(604_800)]).toEqual(['Limit', 'Limit', '5h', '5h', '1w'])
   })
 
   it('keeps a percent within 0 and 100, and a reset out of range is not known', () => {
@@ -70,7 +78,7 @@ describe("ChatGPT's limits read with OpenCode's sign-in (#2462)", () => {
     expect(calls).toHaveLength(1)
     expect(calls[0]?.url).toBe(WHAM_URL)
     expect(calls[0]?.init).toMatchObject({ method: 'GET', redirect: 'error' })
-    expect(calls[0]?.init.headers).toEqual({ Authorization: 'Bearer acc-secret', Accept: 'application/json', 'ChatGPT-Account-Id': 'acct-1' })
+    expect(calls[0]?.init.headers).toEqual({ Authorization: 'Bearer acc-secret', Accept: 'application/json', 'chatgpt-account-id': 'acct-1' })
     const { accountId: _, ...noAccount } = SIGN_IN
     const bare: { url: string; init: RequestInit }[] = []
     await readChatGptLimits(NOW, noAccount, answering(200, '{}', bare))

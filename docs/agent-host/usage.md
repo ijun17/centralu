@@ -63,7 +63,9 @@ condition as Cursor's: nothing a provider changes may break the panel or a sessi
   each provider's bar window, named with the provider (owner, Q1; design-system.md §10). The panel shows OpenCode as a tool
   with no limits of its own, with its totals; the providers' section of the panel waits on the owner (#2462).
 - *Not measured.* No ChatGPT answer to a live token was recorded (the one recorded token had expired), so its test input is
-  made by hand in the answer's field names, and says so. Whether an OpenCode ChatGPT sign-in shares the Codex windows is a
+  made by hand with the fields as Codex's own client reads them (openai/codex's backend models, the commit named in the
+  test), as is the `chatgpt-account-id` header and a window length of 0 read as unknown. `pnpm drift:opencode-usage --read`
+  prints a redacted live answer for a reviewer to record one (vendor-drift-checks.md). Whether an OpenCode ChatGPT sign-in shares the Codex windows is a
   deep-review case. The Windows path of `auth.json` is read from the binary, not checked against a real sign-in.
 - *Drift.* `pnpm drift:opencode-usage` goes red when the installed binary no longer carries the sign-ins file's place, the
   OAuth entry's fields or the provider ids (`opencode/usage-contract.ts`, patterns over its minified code). The providers'
