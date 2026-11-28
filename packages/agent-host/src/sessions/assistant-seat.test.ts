@@ -919,3 +919,62 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
     expect(hits.map((h) => [h.sessionId, h.predecessor ?? false])).toEqual([['c', false], ['old1', true]])
   })
 })
+
+/*
+ * #2577: the Assistant's child reads only its own folder: the sessions of no project working in it or under it. Never a sibling child,
+ * the Assistant, a project's session (even one working in that folder) or another computer's, and a refusal names nothing it cannot read
+ */
+describe("the Assistant's child reads its own folder (#2577)", () => {
+  const folder = join(tmpdir(), 'orchestrator-agents', '0f8fad5b-d9cb-469f-a165-70867728950e')
+  const stored = (id: string, cwd: string | null, extra: Partial<SessionInfo> = {}) => {
+    const s = session(id, { projectId: null, ...extra })
+    meta.set(id, s)
+    store.sessions.upsertSession({
+      ...s, tool: 'claude', externalId: null, autoNamed: false, lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
+      verbosity: null, serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null,
+      appId: null, ...sessionLiveDefaults(),
+    })
+    if (cwd) store.sessions.setSessionCwd(id, cwd)
+    store.messages.appendMessages([{ sessionId: id, seq: 1, ts: 1_700_000_000_000, role: 'user', kind: 'text', payload: { text: `the zebracorn of ${id}` } }])
+  }
+
+  beforeEach(() => {
+    store.projects.addProject({ id: 'p1', path: join(tmpdir(), 'p1'), name: 'shop', trusted: true })
+    stored('kid', folder, { askedBy: 'orch' })
+    stored('kid-sub', join(folder, 'sub'))
+    stored('sib', join(tmpdir(), 'orchestrator-agents', '1f8fad5b-d9cb-469f-a165-70867728950e'), { askedBy: 'orch' })
+    stored('a', folder, { projectId: 'p1' })
+    stored('orch', join(tmpdir(), 'orchestrator'), { kind: 'orchestrator' })
+  })
+
+  it('lists, reads and recalls only the sessions in its folder', async () => {
+    const helper = centraluToolsFor(host, 'kid', undefined, 'folder')
+    expect((await helper.listSessions()).map((s) => s.sessionId)).toEqual(['kid-sub'])
+    expect(await helper.readSession('kid-sub')).toMatchObject({ ok: true })
+    expect((await helper.recall('zebracorn')).hits.map((h) => h.sessionId)).toEqual(['kid-sub'])
+    for (const id of ['sib', 'orch', 'a']) {
+      expect(helper.readsAs?.(id), id).toBeNull()
+      expect(await helper.readSession(id), id).toEqual({ ok: false, error: `Not a session in this folder: ${id}` })
+    }
+  })
+
+  it('answers a session in the archive, or a replaced one, as it answers a word that names nothing', async () => {
+    stored('old', join(tmpdir(), 'elsewhere'))
+    await store.trash.trashSession('old', { projectId: null, projectName: null, projectPath: null, removeExternal: false, removeWorktree: false })
+    meta.delete('old')
+    const helper = centraluToolsFor(host, 'kid', undefined, 'folder')
+    expect(await helper.readSession('old')).toEqual({ ok: false, error: 'Not a session in this folder: old' })
+    expect(await helper.readSession('nothing-here')).toEqual({ ok: false, error: 'Not a session in this folder: nothing-here' })
+  })
+
+  it('reads no linked machine, and nothing at all with no folder of its own', async () => {
+    linked = { machineOf: (id: string) => (id.startsWith('m1.') ? 'Far' : null), readerFacts: () => ({ trusted: true }), read: vi.fn() } as unknown as LinkedSessions
+    const helper = centraluToolsFor(host, 'kid', undefined, 'folder')
+    expect(helper.readsAs?.('m1.x')).toBeNull()
+    expect(await helper.readSession('m1.x')).toEqual({ ok: false, error: 'Not a session in this folder: m1.x' })
+    // No folder is no view: two sessions with none are not each other's
+    stored('lost', null)
+    stored('lost2', null)
+    expect((await centraluToolsFor(host, 'lost', undefined, 'folder').listSessions()).map((s) => s.sessionId)).toEqual([])
+  })
+})

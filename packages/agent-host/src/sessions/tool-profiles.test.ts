@@ -9,7 +9,7 @@ import { codeIntelligenceOff, isAppAgent, isOrdinary, toolBundleFor, toolProfile
 
 /** An ordinary session in a project; each case overrides what makes it different */
 const facts = (over: Partial<ToolProfileFacts> = {}): ToolProfileFacts => ({
-  kind: 'worker', projectId: 'p1', appId: null, builder: false, ...over,
+  kind: 'worker', projectId: 'p1', appId: null, builder: false, assistantChild: false, ...over,
 })
 
 describe('toolProfileFor — which bundle a session gets (#69, #320)', () => {
@@ -38,6 +38,14 @@ describe('toolProfileFor — which bundle a session gets (#69, #320)', () => {
     expect(toolProfileFor(facts({ projectId: null }))).toBeNull()
   })
 
+  it("the Assistant's child gets the helper's seat (#2577), and only it", () => {
+    expect(toolProfileFor(facts({ projectId: null, assistantChild: true }))).toBe('helper')
+    // A project's session, the Assistant and a builder keep their own whatever the fact says
+    expect(toolProfileFor(facts({ assistantChild: true }))).toBe('reader')
+    expect(toolProfileFor(facts({ kind: 'orchestrator', projectId: null, assistantChild: true }))).toBe('assistant')
+    expect(toolProfileFor(facts({ projectId: null, appId: 'app-notes', builder: true, assistantChild: true }))).toBe('builder')
+  })
+
   it("an app's agent (M4 D-1) gets nothing: its answer goes back to the app, so it may not read the project's conversations", () => {
     expect(toolProfileFor(facts({ appId: 'app-notes' }))).toBeNull()
   })
@@ -52,7 +60,7 @@ describe('toolProfileFor — which bundle a session gets (#69, #320)', () => {
    */
   it('reads nothing about the tool, the preset or a setting: Claude and Codex under safe, normal or auto share one answer', () => {
     const keys = Object.keys(facts()).sort()
-    expect(keys).toEqual(['appId', 'builder', 'kind', 'projectId'])
+    expect(keys).toEqual(['appId', 'assistantChild', 'builder', 'kind', 'projectId'])
     // A caller still handing the old switch in, off, changes nothing: the rule does not read it
     const withOldSwitch = { ...facts(), sessionTools: false } as ToolProfileFacts
     expect(toolProfileFor(withOldSwitch)).toBe('reader')
@@ -89,6 +97,7 @@ describe('toolBundleFor — the object behind each profile', () => {
     assistant: () => (calls.push('assistant'), 'full' as const),
     scoped: (ids: string[]) => (calls.push(`scoped:${ids.join(',')}`), 'members' as const),
     reader: () => (calls.push('reader'), 'own-project' as const),
+    helper: () => (calls.push('helper'), 'own-folder' as const),
   }
 
   it.each<[ToolProfile, string, string]>([
@@ -96,6 +105,7 @@ describe('toolBundleFor — the object behind each profile', () => {
     ['builder', 'full', 'assistant'],
     ['scoped', 'members', 'scoped:s1,s2'],
     ['reader', 'own-project', 'reader'],
+    ['helper', 'own-folder', 'helper'],
   ])('%s takes %s', (profile, bundle, source) => {
     calls.length = 0
     expect(toolBundleFor(profile, ['s1', 's2'], sources)).toBe(bundle)

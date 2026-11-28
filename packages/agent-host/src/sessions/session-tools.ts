@@ -1,4 +1,6 @@
-import type { SessionInfo } from '@cc/protocol'
+import { isAssistantKind, type SessionInfo } from '@cc/protocol'
+import { isAssistantChild } from './assistant-home.js'
+import type { OwnView } from './assistant-seat.js'
 import type { MailToolArgs } from '../mail/tool.js'
 import type { CentraluTools } from '../adapters/contract.js'
 import type { ToolProfile } from '../apps/contract.js'
@@ -7,7 +9,7 @@ import type { DelegationFlow, DelegationHost } from './delegation-flow.js'
 import type { AgentStartFlow } from './start-agent-flow.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
 import { toolBundleFor, toolProfileFor, type ToolProfileFacts } from './tool-profiles.js'
-import { profileAllows } from './tool-seats.js'
+import { profileAllows, seatHas } from './tool-seats.js'
 import type { UpdatesAsked } from './updates-asked.js'
 import type { SelfCompaction } from './self-compaction.js'
 
@@ -15,9 +17,9 @@ import type { SelfCompaction } from './self-compaction.js'
  * What a session's tool choice reaches of the session manager (#428), typed as the manager declares each member. The
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionToolsHost = Pick<DelegationHost, 'builderRefOf' | 'meta'> & {
+export type SessionToolsHost = Pick<DelegationHost, 'builderRefOf' | 'meta' | 'store'> & {
   /** The tools given to an Assistant (FR-11), built over the manager (assistant-seat.ts) */
-  centraluToolsFor: (assistantId: string, scopeIds?: string[], ownProject?: boolean, hubView?: boolean) => CentraluTools
+  centraluToolsFor: (assistantId: string, scopeIds?: string[], own?: OwnView, hubView?: boolean) => CentraluTools
   updateCentraluAsked: UpdatesAsked['updateCentraluAsked']
   askProject: AskProjectFlow['askProject']
   startAgent: AgentStartFlow['startAgent']
@@ -26,8 +28,8 @@ export type SessionToolsHost = Pick<DelegationHost, 'builderRefOf' | 'meta'> & {
   readonly apps: Pick<SessionAppWiring, 'requireAppAccess' | 'appsHub'>
   /** The `mail` tool of a session (#1347): the mailbox answers, or says it is not there */
   mailTool: (sessionId: string, args: MailToolArgs, signal?: AbortSignal) => Promise<{ text: string; isError?: boolean }>
-  /** The session a tool's argument names (`MailHooks.session`); without a mailbox, the argument as it is */
-  sessionRef: (sessionId: string, text: string) => { ok: true; id: string } | { ok: false; error: string }
+  /** The session a tool's argument names (`MailHooks.session`), among those `reads` allows when given; without a mailbox, the argument as it is */
+  sessionRef: (sessionId: string, text: string, reads?: (id: string) => boolean) => { ok: true; id: string } | { ok: false; error: string }
   /** The `compact_self` tool of a session (#1451) */
   readonly selfCompaction: Pick<SelfCompaction, 'request'>
 }
@@ -45,10 +47,22 @@ export class SessionTools {
    * at it (looked up unless the caller just wrote it).
    */
   private profileFacts(
-    m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>,
+    m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId' | 'askedBy'>,
     builder: boolean = this.host.builderRefOf(m) !== null,
+    cwd?: string,
   ): ToolProfileFacts {
-    return { kind: m.kind, projectId: m.projectId, appId: m.appId ?? null, builder }
+    return { kind: m.kind, projectId: m.projectId, appId: m.appId ?? null, builder, assistantChild: this.assistantChild(m, cwd) }
+  }
+
+  /**
+   * `isAssistantChild` over this host's rows: the Assistant is told by its row's kind, the folder by the stored one, or by `cwd` from a
+   * caller that is making the session and has not stored it yet
+   */
+  assistantChild(m: Pick<SessionInfo, 'id' | 'projectId' | 'askedBy'>, cwd?: string): boolean {
+    return isAssistantChild(
+      { projectId: m.projectId, askedBy: m.askedBy ?? null, cwd: () => cwd ?? this.host.store.sessions.sessionCwd(m.id) },
+      (id) => isAssistantKind(this.host.meta.get(id)?.kind),
+    )
   }
 
   /**
@@ -65,13 +79,14 @@ export class SessionTools {
    * The one place a session's tools are chosen (#428): its profile by `toolProfileFor`, and the bundle that goes with
    * it, for creation, every wake, every bridge call and `toolProfileOf`. `builder` is passed by a caller that has just
    * read or written the app's builder slot, and looked up otherwise. The bundle is built only when `tools` is called,
-   * where the adapter's options are put together.
+   * where the adapter's options are put together. `cwd`: the folder of a session being made, not stored yet.
    */
   toolChoice(
-    m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId' | 'scopeSessionIds'>,
+    m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId' | 'scopeSessionIds' | 'askedBy'>,
     builder?: boolean,
+    cwd?: string,
   ): { profile: ToolProfile | null; tools: () => CentraluTools | undefined } {
-    const profile = toolProfileFor(this.profileFacts(m, builder))
+    const profile = toolProfileFor(this.profileFacts(m, builder, cwd))
     return { profile, tools: () => this.toolBundleOf(m.id, profile, m) }
   }
 
@@ -84,6 +99,7 @@ export class SessionTools {
       assistant: () => this.centraluToolsFor(sessionId),
       scoped: (ids) => this.host.centraluToolsFor(sessionId, ids),
       reader: () => this.readerToolsFor(sessionId),
+      helper: () => this.helperToolsFor(sessionId),
     })
     if (!bundle) return undefined
     // The live handle's attachment, read at each call: a session with no live agent makes no call
@@ -103,12 +119,12 @@ export class SessionTools {
   }
 
   /**
-   * A profile that directs other sessions — every profile but the reader. The reader set (#320)
-   * cannot send, so for provenance (#90) its session is still an ordinary worker.
+   * A profile that directs other sessions — every profile but the reader set's. The reader (#320) and the helper (#2577)
+   * cannot send, so for provenance (#90) each session is still an ordinary worker.
    */
   directs(sessionId: string): boolean {
     const p = this.toolProfileOf(sessionId)
-    return p !== null && p !== 'reader'
+    return p !== null && !seatHas(p, 'readerSet')
   }
 
   /**
@@ -159,6 +175,44 @@ export class SessionTools {
       checkApp: async () => ({ ok: false, text: error }),
       createApp: refuse,
       ...this.appAndMailTools(sessionId),
+    }
+  }
+
+  /**
+   * The Assistant's child's set (#2577): the reader's read tools over its own folder (`OwnView`), mail and compact_self. As the reader's,
+   * the object refuses everything else itself, not only `profileAllows`: a seat that only reads holds nothing that acts
+   */
+  private helperToolsFor(sessionId: string): CentraluTools {
+    const view = this.host.centraluToolsFor(sessionId, undefined, 'folder')
+    const error = "This session can only read the sessions in its own folder, and write to the Assistant that started it and to the person"
+    const refuse = async () => ({ ok: false as const, error })
+    const { mail, compactSelf } = this.appAndMailTools(sessionId)
+    const reads = (id: string) => (view.readsAs?.(id) ?? null) !== null
+    return {
+      // A name is looked for only among what it reads: one out of view answers as no session at all (#2594's rule, this seat first)
+      session: (text) => this.host.sessionRef(sessionId, text, reads),
+      readsAs: (id) => view.readsAs?.(id) ?? null,
+      listSessions: async (opts) => view.listSessions(opts),
+      readSession: async (...a) => view.readSession(...a),
+      recall: async (...a) => view.recall(...a),
+      askProject: refuse,
+      startAgent: refuse,
+      agentSession: refuse,
+      listAgents: refuse,
+      answerQuestion: refuse,
+      sendToSession: refuse,
+      createSession: refuse,
+      updateSessionSettings: refuse,
+      proposeMcpServer: refuse,
+      proposeSkill: refuse,
+      createProject: refuse,
+      checkApp: async () => ({ ok: false, text: error }),
+      createApp: refuse,
+      findApps: refuse,
+      attachApp: refuse,
+      detachApp: refuse,
+      mail,
+      compactSelf,
     }
   }
 
