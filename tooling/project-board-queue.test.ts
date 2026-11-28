@@ -74,7 +74,7 @@ describe("an issue's or pull request's key across repositories", () => {
   })
 
   it('refuses a missing repository rather than keying it "undefined#n"', () => {
-    for (const repo of [undefined, null, '', 5]) expect(() => numberKey(repo, 5), String(repo)).toThrow(TypeError)
+    for (const repo of [undefined, null, '', 5]) expect(() => numberKey(repo, 5), String(repo)).toThrow('no repository for #5')
   })
 })
 
