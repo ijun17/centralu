@@ -6,9 +6,9 @@ vi.mock('../../os/exec.js', () => ({ execText: async () => ({ stdout: '1.19.4\n'
 const { openCodeProfile } = await import('./index.js')
 
 describe("OpenCode's line in the tool list (#2572)", () => {
-  it('is ready with no sign-in, and says free models work and what a login adds', async () => {
+  it('is ready with no sign-in, and says free models need no sign-in and what a login adds', async () => {
     const r = await openCodeProfile().detect()
     expect(r).toMatchObject({ installed: true, loggedIn: true, setup: { state: 'ready', signIn: 'none' } })
-    expect(r.detail).toBe('opencode 1.19.4 · free models work; opencode auth login adds providers')
+    expect(r.detail).toBe('opencode 1.19.4 · free models need no sign-in; opencode auth login adds providers')
   })
 })

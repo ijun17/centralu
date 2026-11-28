@@ -71,10 +71,10 @@ export function openCodeProfile(): AcpProfile {
     async detect(): Promise<DetectResult> {
       if (!findOpenCode()) return { tool: DESCRIPTOR.name, installed: false, loggedIn: false, detail: 'OpenCode not found (npm i -g opencode-ai)', setup: { state: 'not_installed', install: 'terminal', signIn: 'none' } }
       const v = await version()
-      // Its own free models need no account (measured with no auth.json, 1.19.4 and 2.4.2: their limit is a usage limit, not
-      // a sign-in), and a provider's key is the person's OpenCode settings: no session is kept from starting for want of a
-      // login, so the line says what a login adds instead (#2572)
-      return { tool: DESCRIPTOR.name, installed: true, loggedIn: true, detail: `${v ? `opencode ${v}` : 'opencode'} · free models work; opencode auth login adds providers`, setup: { state: 'ready', install: 'terminal', signIn: 'none' } }
+      // Its own free models need no account (measured with no auth.json, 1.19.4 and 2.4.2), and a provider's key is the
+      // person's OpenCode settings: no session is kept from starting for want of a login, so the line says what a login
+      // adds instead (#2572). Not that free models work: their usage limit can refuse every turn while this is shown
+      return { tool: DESCRIPTOR.name, installed: true, loggedIn: true, detail: `${v ? `opencode ${v}` : 'opencode'} · free models need no sign-in; opencode auth login adds providers`, setup: { state: 'ready', install: 'terminal', signIn: 'none' } }
     },
   }
 }
