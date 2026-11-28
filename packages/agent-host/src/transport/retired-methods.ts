@@ -15,8 +15,14 @@ const RENAMED_METHODS: ReadonlyMap<string, string> = new Map([
   ['agents.deleteOrchestratorSkill', 'agents.deleteAssistantSkill'],
 ])
 
-/** The answer to a retired name, or null for any other method */
-export function retiredMethodAnswer(method: string): string | null {
+/**
+ * The answer to a retired name, or null for any other method. A Codex bridge (`bridge`) is on this computer, which is
+ * already updated: its session started under the older build, and a restart gives it this build's bridge
+ */
+export function retiredMethodAnswer(method: string, bridge = false): string | null {
   const now = RENAMED_METHODS.get(method)
-  return now === undefined ? null : `${method} is now ${now}: update Centralu on the computer that sent this`
+  if (now === undefined) return null
+  return bridge
+    ? `${method} is now ${now}: this Codex session started under an older Centralu; restart the session to use its Centralu tools`
+    : `${method} is now ${now}: update Centralu on the computer that sent this`
 }

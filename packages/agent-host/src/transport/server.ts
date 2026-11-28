@@ -776,7 +776,7 @@ export class HostServer {
 
       const { method, params, id } = frame.data
       // Before the credential's own refusals, so a bridge or a limited caller of an older build hears what to do too
-      const retired = retiredMethodAnswer(method)
+      const retired = retiredMethodAnswer(method, bridgeOf !== null)
       if (retired !== null) return this.sendError(ws, id, { code: 'internal', message: retired, retryable: false })
       if (bridgeOf !== null) {
         const refusal = bridgeRefusal(bridgeOf, method, params)

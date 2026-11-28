@@ -177,8 +177,8 @@ runs its own host: the window's `bundle-info.json` says `minPeerVersion`, and `s
 serve's connection line with it. It tells its own host that serve's version (`CC_REFUSED_SERVE`): if the serve still
 holds the data folder, the lock refusal says to update it or stop it, never that the window uses it. A caller of a
 removed method, whatever its credential, is answered "`<old>` is now `<new>`: update Centralu on the computer that sent
-this" (`transport/retired-methods.ts`), not the unknown-method error or "cannot call". That includes the bridge of a
-Codex session started by beta.56 or older, which survives the swap to this build. A protocol version 2 was not taken:
+this" (`transport/retired-methods.ts`), not the unknown-method error or "cannot call". The bridge of a Codex session
+started by beta.56 or older survives the swap to this build, and is told to restart the session instead. A protocol version 2 was not taken:
 it would refuse beta.57 to beta.84 too, which work with this build. A hub of beta.45 to beta.56 that links to this
 build is not refused (the hello carries no version): it reads `'assistant'` from beta.54 on, and below that fails to parse
 the Assistant's session.
