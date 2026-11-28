@@ -74,7 +74,8 @@ export class ToolSignIns {
   /** Each signed-out tool mail still waits for is detected; one still signed out is asked again later, one nothing waits for is not */
   private async recheckNow(): Promise<void> {
     this.timer = null
-    const r = this.recheck!
+    const r = this.recheck
+    if (!r) return
     for (const tool of [...this.signedOut]) {
       if (!r.held(tool)) continue
       try {
