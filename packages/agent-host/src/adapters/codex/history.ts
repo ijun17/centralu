@@ -42,7 +42,7 @@ export async function listCodexThreads(
   command: string,
 ): Promise<ExternalSessionSummary[]> {
   return withCodexClient({ cwd, command }, async (client) => {
-    // Codex filters by the folder as it stored it, which may be either form (`folderForms`)
+    // Codex filters by the folder as it stored it: as given, or its real path after a resume (docs/plans/assistant-rename.md "The folder move")
     const rows: unknown[] = []
     for (const form of folderForms(cwd)) {
       let res: { data?: unknown }

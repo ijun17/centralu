@@ -54,7 +54,6 @@ export function repoFilesConfig(opts: Pick<CreateSessionOpts, 'cwd' | 'projectTr
   }
 }
 
-/** A folder as given and as its real path: Codex stores either (docs/plans/assistant-rename.md "The folder move") */
 export function folderForms(path: string): string[] {
   let real: string
   try {
