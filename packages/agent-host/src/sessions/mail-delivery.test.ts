@@ -5,7 +5,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
-import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
+import { setupOfDetection, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
+import { ToolSignIns } from '../tool-sign-ins.js'
 import type { InputObserver } from '../adapters/contract.js'
 import { PERSON } from '../mail/address.js'
 import type { HostMail } from '../mail/host-mail.js'
@@ -274,5 +275,28 @@ describe('what a session is to the delivery', () => {
     await due(worker.id)
     expect(w.mgr.mail.mailSessions().receiver(worker.id)).toEqual({ kind: 'gone' })
     expect(read.row(sent.id, addressOf(worker.id))).toMatchObject({ deliveredAt: null, settled: null })
+  })
+})
+
+/** A tool a turn found signed out holds the mail to its sessions until it is signed in again (#2445), rather than failing turn after turn */
+describe('mail to a session whose tool is signed out', () => {
+  it('waits, starting no turn, and goes once a detect finds the tool signed in', async () => {
+    const signIns = new ToolSignIns(() => {}, (id) => w.mgr.sessionInfo(id)?.tool)
+    m.delivery.stop()
+    w = managerWorld({ signIns })
+    m = wireHostMail(w.mgr, w.store, { now: () => clock.t })
+    m.delivery.start()
+    const worker = await create()
+    handleOf(worker.id).finishTurn()
+    signIns.observe({ type: 'error', sessionId: worker.id, error: { code: 'not_logged_in', message: 'Not signed in.', retryable: false } })
+    expect(w.mgr.mail.mailSessions().receiver(worker.id)).toEqual({ kind: 'busy', why: 'signed_out' })
+    const before = handleOf(worker.id).sent.length
+    personTask(worker.id, 'land it')
+    await due(worker.id)
+    expect(handleOf(worker.id).sent).toHaveLength(before)
+    // Signed in from a terminal, as the next detect finds: the mail goes
+    signIns.detected('claude', setupOfDetection(true, true))
+    await due(worker.id)
+    expect(handleOf(worker.id).sent.some((t) => t.includes('> land it'))).toBe(true)
   })
 })

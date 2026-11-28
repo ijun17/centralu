@@ -1,4 +1,4 @@
-import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
+import type { NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { BusyAnswer, IfBusy } from '../adapters/contract.js'
 import { cardOrTurn, errorMessage } from '@cc/protocol'
 import type { MailSessions, ReceiverState } from '../mail/delivery.js'
@@ -121,6 +121,8 @@ export type MailSessionsHost = Pick<DelegationHost, 'adapters' | 'agentRuns' | '
   linkedChild(sessionId: string): { name: string } | undefined
   /** Whether the session's tool takes a message into the turn it is running, rather than holding it for the next (`midTurnInput`) */
   joinsRunningTurn(sessionId: string): boolean
+  /** Whether mail to a session of the tool waits for its sign-in (`ToolSignIns.holds`, #2445) */
+  signedOut(tool: ToolName): boolean
   /** A compact Centralu sent and that is not over, during which no mail joins a turn */
   readonly selfCompaction: Pick<SelfCompaction, 'compacts'>
 }
@@ -305,6 +307,7 @@ export class MailSessionsView {
     if (busy === 'turn' && live && this.host.joinsRunningTurn(id) && !this.host.selfCompaction.compacts(id)) return { kind: 'ready', live, quiet, auto: m.permissionPreset === 'auto', joins: true }
     if (busy !== null) return { kind: 'busy', why: busy === 'turn' ? 'turn' : 'card' }
     if (m.state === 'limited') return { kind: 'busy', why: 'limited' }
+    if (this.host.signedOut(m.tool)) return { kind: 'busy', why: 'signed_out' }
     return { kind: 'ready', live, quiet, auto: m.permissionPreset === 'auto' }
   }
 

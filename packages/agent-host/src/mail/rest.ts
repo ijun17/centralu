@@ -23,7 +23,7 @@ export type RestFacts = {
   lastTurn: { startedBy: string; endedAt: number; endedHow: ReleaseWhy | null } | null
 }
 
-export type RestWhy = 'gone' | 'turn' | 'card' | 'limited' | 'error' | 'interrupted' | 'stopped' | 'mail_waiting' | 'person' | 'own_work' | 'own_work_unknown'
+export type RestWhy = 'gone' | 'turn' | 'card' | 'limited' | 'signed_out' | 'error' | 'interrupted' | 'stopped' | 'mail_waiting' | 'person' | 'own_work' | 'own_work_unknown'
 
 /** Whether the session is at rest for a reminder, or the first condition that fails, in §10.1's order */
 export function restForReminder(f: RestFacts, now: number, personQuietMs: number): { atRest: true } | { atRest: false; why: RestWhy } {

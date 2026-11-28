@@ -3,7 +3,7 @@ import type { CallContext } from './transport/server.js'
 import { relative } from 'node:path'
 import type { z } from 'zod'
 import { ThemeFiles } from './themes.js'
-import { RpcMethods, handoffPrompt, hubAutoOf, noSuchAppText, setupOfDetection, type LinkedAppNoticeParams, type RpcMethodName, sameApp } from '@cc/protocol'
+import { RpcMethods, handoffPrompt, hubAutoOf, noSuchAppText, type LinkedAppNoticeParams, type RpcMethodName, sameApp } from '@cc/protocol'
 import type { SessionManager } from './sessions/manager.js'
 import { searchFiles } from './dev-services/file-search.js'
 import type { TerminalHandle, TerminalService } from './dev-services/terminal.js'
@@ -26,7 +26,7 @@ import type { UpdateApplyBroker } from './update-apply.js'
 import type { HostRequests } from './host-requests.js'
 import type { DevTabs } from './transport/dev-tabs.js'
 import type { AgentVersionService } from './agent-versions.js'
-import type { ToolSignIns } from './tool-sign-ins.js'
+import { setupOf, type ToolSignIns } from './tool-sign-ins.js'
 import type { SessionSleeper } from './sessions/sleep.js'
 import type { StopGate } from './lifecycle/stop-gate.js'
 import { resultText, type ExternalApps } from './apps/external/runtime.js'
@@ -453,9 +453,10 @@ export function createRpcHandler(
     'agents.detect': async () =>
       Promise.all(
         [...adapters.values()].map(async (a) => {
-          const { installed, loggedIn, detail, setup } = await a.detect()
+          const d = await a.detect()
+          const { installed, loggedIn, detail } = d
           // Every tool in one shape (#59): the header's donut reads `setup.state` for each, whoever installs and signs it in
-          const shape = setup ?? setupOfDetection(installed, loggedIn)
+          const shape = setupOf(d)
           signIns?.detected(a.tool, shape)
           return { ...a.descriptor, installed, loggedIn, detail, setup: shape }
         }),

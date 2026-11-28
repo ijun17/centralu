@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setupOfDetection, type NormalizedEvent } from '@cc/protocol'
 import { ToolSignIns } from './tool-sign-ins.js'
 
@@ -43,5 +43,62 @@ describe('a tool a turn found signed out', () => {
     s.detected('claude', { state: 'ready', install: 'terminal', signIn: 'none' })
     s.observe(signedOut('s1'))
     expect(told).toEqual([])
+  })
+})
+
+/** Mail to a signed-out tool's sessions waits for its sign-in, and the host itself looks while some waits (#2445) */
+describe('mail held for a tool a turn found signed out', () => {
+  function world(opts: { held?: boolean } = {}) {
+    const detects: string[] = []
+    const released: string[] = []
+    let next = setupOfDetection(true, false)
+    const tools: Record<string, 'claude' | 'codex'> = { s1: 'claude', c1: 'codex' }
+    const s = new ToolSignIns(() => {}, (id) => tools[id], {
+      detect: async (tool) => (detects.push(tool), next),
+      held: () => opts.held ?? true,
+      released: (tool) => void released.push(tool),
+      everyMs: 1000,
+    })
+    return { s, detects, released, signIn: () => (next = setupOfDetection(true, true)) }
+  }
+  afterEach(() => vi.useRealTimers())
+
+  it('holds only a tool a turn found signed out, until a window’s detect finds it signed in, which releases it once', () => {
+    const w = world()
+    expect(w.s.holds('claude')).toBe(false)
+    w.s.observe(signedOut('s1'))
+    expect([w.s.holds('claude'), w.s.holds('codex')]).toEqual([true, false])
+    w.s.detected('claude', setupOfDetection(true, false))
+    expect(w.s.holds('claude')).toBe(true)
+    w.s.detected('claude', setupOfDetection(true, true))
+    w.s.detected('claude', setupOfDetection(true, true))
+    expect(w.s.holds('claude')).toBe(false)
+    expect(w.released).toEqual(['claude'])
+  })
+
+  it('detects the tool every few minutes while mail waits, with no window, and releases it once signed in', async () => {
+    vi.useFakeTimers()
+    const w = world()
+    w.s.observe(signedOut('s1'))
+    expect(w.s.holds('claude')).toBe(true)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(w.detects).toEqual(['claude'])
+    expect(w.released).toEqual([])
+    w.signIn()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(w.detects).toEqual(['claude', 'claude'])
+    expect(w.released).toEqual(['claude'])
+    // Signed in: nothing is asked any more
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(w.detects).toHaveLength(2)
+  })
+
+  it('asks nothing while no mail waits for the tool', async () => {
+    vi.useFakeTimers()
+    const w = world({ held: false })
+    w.s.observe(signedOut('s1'))
+    w.s.holds('claude')
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(w.detects).toEqual([])
   })
 })

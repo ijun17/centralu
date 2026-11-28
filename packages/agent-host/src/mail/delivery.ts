@@ -23,8 +23,11 @@ import type { Watches } from './watches.js'
 export type ReceiverState =
   /** Not here: in the trash or deleted. Its mail waits, and goes with it if it is purged (§4.1) */
   | { kind: 'gone' }
-  /** In a turn its tool takes no input into (mail waits for its end), waiting on a card (mail never answers a card), or at its usage limit */
-  | { kind: 'busy'; why: 'turn' | 'card' | 'limited' }
+  /**
+   * In a turn its tool takes no input into (mail waits for its end), waiting on a card (mail never answers a card), at its usage limit, or on
+   * a tool a turn found signed out (#2445: `ToolSignIns.holds`, until the tool is signed in again)
+   */
+  | { kind: 'busy'; why: 'turn' | 'card' | 'limited' | 'signed_out' }
   /**
    * At rest: idle or in error (woken the same way). `live` is whether its process runs; asleep, it is
    * resumed. `quiet`: it can take mail without a turn, which is a live process of a tool that takes quiet input (Claude). `auto`: it
