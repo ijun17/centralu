@@ -1,5 +1,6 @@
 import type { AdapterCapabilities, ToolDescriptor } from '@cc/protocol'
 import { AcpAdapter } from '../acp/adapter.js'
+import { offeredModels } from '../acp/models.js'
 import { ACP_CAPABILITIES, type AcpProfile } from '../acp/profile.js'
 import type { DetectResult } from '../contract.js'
 import { readOpenCodeConfigs } from './config-files.js'
@@ -52,12 +53,15 @@ export function openCodeProfile(): AcpProfile {
     known = { at: Date.now(), version: v }
     return v
   }
+  const offered = offeredModels()
   return {
     descriptor: DESCRIPTOR,
     capabilities: CAPABILITIES,
     surface: OPENCODE_SURFACE,
     infersCompaction: true,
-    shape: { refusalOf: openCodeRefusal, readCall: readOpenCodeCall },
+    // A pick is the session's alone: a second process's `session/new` opened on the default again (measured, 1.19.4)
+    shape: { refusalOf: openCodeRefusal, readCall: readOpenCodeCall, supportsModelOption: true, onConfigOptions: (options) => offered.onConfigOptions(options) },
+    listModels: async () => offered.list(),
     localUsage,
     async launch(opts) {
       const l = findOpenCode()
@@ -67,9 +71,10 @@ export function openCodeProfile(): AcpProfile {
     async detect(): Promise<DetectResult> {
       if (!findOpenCode()) return { tool: DESCRIPTOR.name, installed: false, loggedIn: false, detail: 'OpenCode not found (npm i -g opencode-ai)', setup: { state: 'not_installed', install: 'terminal', signIn: 'none' } }
       const v = await version()
-      // Its own free models need no account (measured), and a provider's key is the person's OpenCode settings: there is
-      // no state in which a session cannot start for want of a login
-      return { tool: DESCRIPTOR.name, installed: true, loggedIn: true, detail: v ? `opencode ${v}` : 'opencode', setup: { state: 'ready', install: 'terminal', signIn: 'none' } }
+      // Its own free models need no account (measured with no auth.json, 1.19.4 and 2.4.2: their limit is a usage limit, not
+      // a sign-in), and a provider's key is the person's OpenCode settings: no session is kept from starting for want of a
+      // login, so the line says what a login adds instead (#2572)
+      return { tool: DESCRIPTOR.name, installed: true, loggedIn: true, detail: `${v ? `opencode ${v}` : 'opencode'} · free models work; opencode auth login adds providers`, setup: { state: 'ready', install: 'terminal', signIn: 'none' } }
     },
   }
 }

@@ -394,7 +394,7 @@ and fourth tool are one line each. `ToolName` is already an open string (#74), a
 | `env(opts)` | none yet | `OPENCODE_CONFIG_CONTENT` for the permission preset (measured: makes `edit`/`bash` ask) |
 | `clientMeta` | sub-agent support, when PR 2 maps it | none |
 | `extensions` | `cursor/ask_question` → question cards, `subagent_*` updates, `cursor/update_todos` → plan | none |
-| `models()` | `cursor/list_available_models` | `opencode models` |
+| `models()` | `cursor/list_available_models` | the `model` config option its sessions offer ([§9](#9-what-acp-does-not-carry)) |
 | `compactCommand` | absent until measured | `/compact` (measured) |
 | `quirks` | — | folds mid-turn prompts; zero `usage_update` on cancel |
 
@@ -716,7 +716,7 @@ drops. `deleteExternalConversation`: OpenCode's `session/delete` / CLI; Cursor h
 | | Cursor | OpenCode |
 |---|---|---|
 | Account usage and limits (`listUsage`) | nothing in ACP or found in the bundle; left out | per-message `cost` in `usage_update` (free tier 0); no limits |
-| The model list (`listModels`) | `cursor/list_available_models` (its own method) on a short-lived process; model ids carry parameters such as `[fast=true]`; the `model` config option on a session | `opencode models` (CLI); the `model` config option lists all providers' models |
+| The model list (`listModels`) | `cursor/list_available_models` (its own method) on a short-lived process; model ids carry parameters such as `[fast=true]`; the `model` config option on a session | the `model` config option of its sessions, which lists all providers' models: `listModels` is the list the last session offered (`acp/models.ts` `offeredModels`), and none until one has opened. Not `opencode models`: on 1.19.4 it named three free models that `session/set_config_option` answered "model not found" for (measured 2026-11-28). A pick goes through `session/set_config_option` and stays the session's own: a new `session/new`, in the same process or another, opens on the default again (measured on 1.19.4 and 2.4.2) |
 | Effort | Cursor's model parameters (config options of category `model_config`), to measure logged in | the model's `variant`, later |
 | Model window | `size` of `usage_update` if it ever comes; none now | `usage_update.size` (200,000 for big-pickle) |
 | Cost per turn | — | `usage_update.cost`; not shown in PR 1 (no field for it) |

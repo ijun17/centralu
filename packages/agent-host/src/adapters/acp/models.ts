@@ -1,0 +1,64 @@
+import type { ModelOption } from '@cc/protocol'
+import { asObj } from '../../json-value.js'
+import type { ConfigOption } from './wire.js'
+
+/** The config option that picks a session's model (`session/set_config_option`), by its id or category */
+export const modelOptionOf = (options: readonly ConfigOption[]): ConfigOption | undefined => options.find((c) => c.id === 'model' || c.category === 'model')
+
+/** The one that picks its effort: Antigravity 1.4 named it `thinking_level`, 1.5 `thought_level` */
+export const effortOptionOf = (options: readonly ConfigOption[]): ConfigOption | undefined =>
+  options.find((c) => c.category === 'thought_level' || c.id === 'thought_level' || c.id === 'thinking_level')
+
+/** A select's values, its groups flattened */
+function selectValues(options: ConfigOption['options']): { value: string; name?: string }[] {
+  if (!Array.isArray(options)) return []
+  const out: { value: string; name?: string }[] = []
+  const add = (raw: unknown) => {
+    const opt = asObj(raw)
+    if (typeof opt.value === 'string') out.push({ value: opt.value, ...(typeof opt.name === 'string' ? { name: opt.name } : {}) })
+  }
+  for (const raw of options) {
+    const group = asObj(raw)
+    if (Array.isArray(group.options)) group.options.forEach(add)
+    else add(raw)
+  }
+  return out
+}
+
+/** The models a session's config options offer, each with the session's efforts (ACP has no efforts per model) */
+export function toModelOptions(configOptions: readonly ConfigOption[]): ModelOption[] {
+  const modelOpt = modelOptionOf(configOptions)
+  if (!modelOpt) return []
+  const thoughtOpt = effortOptionOf(configOptions)
+  const efforts = [...new Set(selectValues(thoughtOpt?.options).map((o) => o.value))]
+  const current = thoughtOpt?.currentValue
+  const defaultEffort = typeof current === 'string' && efforts.includes(current) ? current : efforts.includes('medium') ? 'medium' : (efforts[0] ?? null)
+  const seen = new Set<string>()
+  const result: ModelOption[] = []
+  for (const item of selectValues(modelOpt.options)) {
+    if (seen.has(item.value)) continue
+    seen.add(item.value)
+    result.push({ id: item.value, label: item.name || item.value, efforts: [...efforts], defaultEffort, tiers: [] })
+  }
+  return result
+}
+
+/**
+ * The models a tool's sessions last offered, for a tool whose own model command lists models its sessions refuse
+ * (OpenCode 1.19.4: `opencode models` named three that `set_config_option` answered "model not found"). Feed it
+ * `AcpToolShape.onConfigOptions`; until a session has opened there is no list
+ */
+export function offeredModels(): { onConfigOptions(options: readonly ConfigOption[]): void; list(): ModelOption[] } {
+  let latest: ModelOption[] = []
+  return {
+    onConfigOptions(options) {
+      const models = toModelOptions(options)
+      if (models.length > 0) latest = models
+    },
+    list() {
+      // The words Claude's list uses, which also comes from a running session only
+      if (latest.length === 0) throw new Error('A running session is required to list models')
+      return latest
+    },
+  }
+}

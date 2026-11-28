@@ -674,6 +674,23 @@ describe('model and effort selection in ACP session', () => {
     await s.dispose()
   })
 
+  it('a message sent right after a model is picked waits for the pick, so its turn runs on that model', async () => {
+    const holdSet: PeerScript = (method, params, peer) => (method === 'session/set_config_option' ? { hold: true } : scriptWithModels(method, params, peer))
+    const w = world(holdSet, {}, modelProfile)
+    const s = await w.start()
+    const peer = w.peers[0]!
+    s.updateSettings?.({ model: 'claude-opus-5-5' })
+    s.send('go')
+    await peer.next((m) => m.method === 'session/set_config_option')
+    // Long enough for a prompt that does not wait to have been written
+    await new Promise((r) => setImmediate(r))
+    expect(peer.methods()).not.toContain('session/prompt')
+    peer.release('session/set_config_option', { result: {} })
+    await peer.next(isPrompt)
+    expect(peer.methods().filter((m) => m === 'session/set_config_option' || m === 'session/prompt')).toEqual(['session/set_config_option', 'session/prompt'])
+    await s.dispose()
+  })
+
   it('preserves existing model when config_option_update only updates effort', async () => {
     const w = world(scriptWithModels, { model: 'gemini-3.8-flash', effort: 'low' }, modelProfile)
     const s = await w.start()

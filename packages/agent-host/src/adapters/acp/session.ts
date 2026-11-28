@@ -16,6 +16,7 @@ import { CardIds, PendingCards } from '../session-kit.js'
 import { UnmappedTypes } from '../unmapped.js'
 import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NOT_FOUND_CODES, NO_TIMEOUT_MS, RpcError, type RpcId } from './connection.js'
 import { KNOWN_UPDATES } from './known-updates.js'
+import { effortOptionOf, modelOptionOf } from './models.js'
 import { promptContent, type PromptBlock } from './prompt-content.js'
 import type { AcpToolShape, SignInWanted } from './profile.js'
 import { addTokens, NO_TOKENS } from '../token-usage.js'
@@ -257,6 +258,8 @@ class AcpWire implements ToolWire {
   private currentEffort: string | null = null
   private effortConfigId = 'thought_level'
   private settingsQueue = Promise.resolve()
+  /** Changes asked of `settingsQueue` and not yet answered: a prompt waits only for these, and goes at once otherwise */
+  private settingsPending = 0
 
   constructor(
     private readonly opts: CreateSessionOpts,
@@ -303,15 +306,15 @@ class AcpWire implements ToolWire {
   }
 
   private updateEffortId(options: readonly ConfigOption[]): void {
-    const thought = options.find((c) => c.category === 'thought_level' || c.id === 'thought_level' || c.id === 'thinking_level')
+    const thought = effortOptionOf(options)
     if (thought?.id) this.effortConfigId = thought.id
   }
 
   private handleConfigOptions(options: readonly ConfigOption[]): void {
     this.updateEffortId(options)
     if (this.deps.shape?.supportsModelOption) {
-      const currentModel = options.find((c) => c.id === 'model' || c.category === 'model')?.currentValue
-      const currentEffort = options.find((c) => c.category === 'thought_level' || c.id === 'thought_level' || c.id === 'thinking_level')?.currentValue
+      const currentModel = modelOptionOf(options)?.currentValue
+      const currentEffort = effortOptionOf(options)?.currentValue
       if (typeof currentModel === 'string') this.currentModel = currentModel
       if (typeof currentEffort === 'string') this.currentEffort = currentEffort
       if (this.currentModel !== null || this.currentEffort !== null) {
@@ -347,6 +350,7 @@ class AcpWire implements ToolWire {
 
   updateSettings(settings: { model?: string | null; effort?: string | null }): void {
     if (!this.deps.shape?.supportsModelOption) return
+    this.settingsPending++
     this.settingsQueue = this.settingsQueue
       .then(async () => {
         if (settings.model) {
@@ -371,6 +375,7 @@ class AcpWire implements ToolWire {
         }
       })
       .catch(() => {})
+      .finally(() => this.settingsPending--)
   }
 
   async open(io: CoreIo, resume: { externalId: string } | null): Promise<{ externalId: string | null }> {
@@ -535,12 +540,11 @@ class AcpWire implements ToolWire {
 
   private async prompt(turn: Turn): Promise<void> {
     const { text, attachments } = turn.input
-    let prompt: PromptBlock[] = [{ type: 'text', text }]
-    if (attachments) {
-      prompt = await promptContent(text, attachments, { cwd: this.opts.cwd, images: this.imagesInPrompt })
-      // A Stop pressed while the files were read found no prompt to cancel: the turn ends here, and the prompt is never sent
-      if (turn.core.stopAsked) return turn.core.end({ how: 'interrupted' })
-    }
+    // A model picked just before this message is the turn's: the prompt would otherwise overtake its `set_config_option`
+    if (this.settingsPending > 0) await this.settingsQueue
+    const prompt: PromptBlock[] = attachments ? await promptContent(text, attachments, { cwd: this.opts.cwd, images: this.imagesInPrompt }) : [{ type: 'text', text }]
+    // A Stop pressed while those were awaited found no prompt to cancel: the turn ends here, and the prompt is never sent
+    if (turn.core.stopAsked) return turn.core.end({ how: 'interrupted' })
     let result: PromptResult
     try {
       result = PromptResult.parse(await this.conn.request('session/prompt', { sessionId: this.conversation, prompt }, NO_TIMEOUT_MS))

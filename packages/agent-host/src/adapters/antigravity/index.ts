@@ -15,7 +15,8 @@ import { agyCentraluTool, agyStderrLine, isAgyQuestion, readAgyCall } from './sh
 import { agentSignInUrl, googleAuthorizeUrl } from './sign-in.js'
 import { AGY_SURFACE } from './surface.js'
 import { agyUsageSnapshot, readAgyUsage, type UsageReadDeps } from './usage.js'
-import { listAgyModels, saveAgyModels, toModelOptions } from './models.js'
+import { toModelOptions } from '../acp/models.js'
+import { listAgyModels, saveAgyModels } from './models.js'
 
 /** What Antigravity calls its own subagent tool: named in Centralu's tool instructions before `start_agent` */
 const AGY_SUBAGENT_TOOL = 'invoke_subagent'
