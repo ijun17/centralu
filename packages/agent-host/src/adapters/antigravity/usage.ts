@@ -41,57 +41,60 @@ export async function readAgyUsage(home: AgyHome, archive: AgyArchive, signedOut
   const timeoutMs = deps.timeoutMs ?? READ_TIMEOUT_MS
   const folder = await browserFolder(home, deps.platform, deps.helperPlaces)
   if (folder.browser === '') throw new Error(`Antigravity cannot say its usage: ${folder.why}`)
-  const place = await usagePlace(home)
-  const launch = agyLaunch(home, archive, folder)
-  const proc = startToolProcess({ ...launch, cwd: place.cwd, env: { ...process.env, ...launch.env } }, deps.spawn ? { spawn: deps.spawn } : {})
   let text = ''
   /** What the agent did that "/usage" never does (a request, a tool): the answer is not taken */
   const stray = { what: null as string | null }
   let wantsSignIn = false
   let timedOut = false
   let hasUsageCommand: boolean | null = null
-  const conn = new AcpConnection(
-    proc,
-    {
-      onNotification: (method, params) => {
-        const u = method === 'session/update' ? readUpdate(params) : null
-        if (!u || !('update' in u)) return
-        if (u.update.sessionUpdate === 'agent_message_chunk' && u.update.content.type === 'text') text += u.update.content.text ?? ''
-        if (u.update.sessionUpdate === 'tool_call') stray.what ??= 'a tool call'
-        if (u.update.sessionUpdate === 'available_commands_update') {
-          hasUsageCommand = u.update.availableCommands.some((c) => c.name === 'usage')
-        }
-      },
-      onRequest: async (_id, method) => {
-        stray.what ??= method
-        throw new RpcError(METHOD_NOT_FOUND, `Method not found: ${method}`)
-      },
-      onExit: () => {},
-    },
-    'Antigravity usage',
-    agyStderrLine,
-  )
-  folder.watch((address) => {
-    if (!agentSignInUrl(address)) return
-    wantsSignIn = true
-    void conn.dispose(500)
-  })
-  const timer = setTimeout(() => {
-    timedOut = true
-    void conn.dispose(500)
-  }, timeoutMs)
+  let conn: AcpConnection | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    await conn.request('initialize', { protocolVersion: 1, clientInfo: { name: 'centralu', version: '1' }, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false } }, timeoutMs)
+    const place = await usagePlace(home)
+    const launch = agyLaunch(home, archive, folder)
+    const proc = startToolProcess({ ...launch, cwd: place.cwd, env: { ...process.env, ...launch.env } }, deps.spawn ? { spawn: deps.spawn } : {})
+    const open = new AcpConnection(
+      proc,
+      {
+        onNotification: (method, params) => {
+          const u = method === 'session/update' ? readUpdate(params) : null
+          if (!u || !('update' in u)) return
+          if (u.update.sessionUpdate === 'agent_message_chunk' && u.update.content.type === 'text') text += u.update.content.text ?? ''
+          if (u.update.sessionUpdate === 'tool_call') stray.what ??= 'a tool call'
+          if (u.update.sessionUpdate === 'available_commands_update') {
+            hasUsageCommand = u.update.availableCommands.some((c) => c.name === 'usage')
+          }
+        },
+        onRequest: async (_id, method) => {
+          stray.what ??= method
+          throw new RpcError(METHOD_NOT_FOUND, `Method not found: ${method}`)
+        },
+        onExit: () => {},
+      },
+      'Antigravity usage',
+      agyStderrLine,
+    )
+    conn = open
+    folder.watch((address) => {
+      if (!agentSignInUrl(address)) return
+      wantsSignIn = true
+      void open.dispose(500)
+    })
+    timer = setTimeout(() => {
+      timedOut = true
+      void open.dispose(500)
+    }, timeoutMs)
+    await open.request('initialize', { protocolVersion: 1, clientInfo: { name: 'centralu', version: '1' }, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false } }, timeoutMs)
     const base = { cwd: place.cwd, mcpServers: [] }
-    let sessionId = place.kept && (await conn.request('session/resume', { ...base, sessionId: place.kept }, timeoutMs).then(() => place.kept, () => null))
+    let sessionId = place.kept && (await open.request('session/resume', { ...base, sessionId: place.kept }, timeoutMs).then(() => place.kept, () => null))
     if (!sessionId) {
-      sessionId = OpenedSession.parse(await conn.request('session/new', base, timeoutMs)).sessionId ?? null
+      sessionId = OpenedSession.parse(await open.request('session/new', base, timeoutMs)).sessionId ?? null
       if (!sessionId) throw new Error('Antigravity opened a conversation without an id')
       await place.keep(sessionId)
     }
     if (hasUsageCommand === false) throw new Error('Antigravity does not support "/usage" in this version')
     text = ''
-    const done = PromptResult.parse(await conn.request('session/prompt', { sessionId, prompt: [{ type: 'text', text: '/usage' }] }, timeoutMs))
+    const done = PromptResult.parse(await open.request('session/prompt', { sessionId, prompt: [{ type: 'text', text: '/usage' }] }, timeoutMs))
     if (stray.what) throw new Error(`Antigravity answered "/usage" with ${stray.what}, not its usage`)
     const reason: string = typeof done.stopReason === 'string' ? done.stopReason : ''
     if (reason !== 'end_turn') throw new Error(`Antigravity's "/usage" ended "${reason}", not with its usage`)
@@ -104,7 +107,7 @@ export async function readAgyUsage(home: AgyHome, archive: AgyArchive, signedOut
     throw err
   } finally {
     clearTimeout(timer)
-    await conn.dispose(5000).catch(() => {})
+    await conn?.dispose(5000).catch(() => {})
     await folder.remove()
   }
 }
