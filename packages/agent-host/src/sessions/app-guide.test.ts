@@ -5,6 +5,7 @@ import { APP_GUIDE_TOPICS } from './app-guide.js'
 import {
   APP_ACCESS_TOOLS,
   COMMAND_TOOLS,
+  COMMANDS_INSTRUCTION,
   assistantInstructions,
   CENTRALU_TOOLS,
   COMPACT_TOOLS,
@@ -74,7 +75,7 @@ describe('the app guide speaks only of tools that exist in the registry', () => 
   })
 
   it('the same holds for the instructions given to the model', () => {
-    const text = [assistantInstructions(), SCOPED_INSTRUCTIONS].join('\n')
+    const text = [assistantInstructions(), COMMANDS_INSTRUCTION, SCOPED_INSTRUCTIONS].join('\n')
     expect(toolLikeWords(text).filter((w) => !KNOWN.has(w))).toEqual([])
   })
 
