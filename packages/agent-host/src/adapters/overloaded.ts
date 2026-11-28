@@ -9,7 +9,19 @@
  */
 export const SERVER_OVERLOADED = 'server_overloaded'
 
-/** Whether Codex's own classification of a failed turn (`TurnError.codexErrorInfo`: a bare string or an object keyed by the kind) is "the servers are at capacity" */
-export function isServerOverloaded(errorInfo: unknown): boolean {
-  return errorInfo === 'serverOverloaded' || (errorInfo !== null && typeof errorInfo === 'object' && 'serverOverloaded' in errorInfo)
+/**
+ * A turn Codex ended after its own retries were all answered HTTP 429 (#2543): a rate limit on requests, which clears in a minute or two, not
+ * the account's usage limit (`usageLimitExceeded`, its own words and reset). Recorded on 0.172.0 against a model API answering 429
+ * (`codex-0.172.0/rate-limited.jsonl`): "exceeded retry limit, last status: 429 Too Many Requests", `codexErrorInfo:
+ * { responseTooManyFailedAttempts: { httpStatusCode: 429 } }`, the sentence of the turns that stayed dead (2026-11-23)
+ */
+export const RATE_LIMITED = 'rate_limited'
+
+/** Codex's failed turns the host retries after a wait (`TurnContinue.hold`), by Codex's own kind (`TurnError.codexErrorInfo`: a bare string or an object keyed by the kind) */
+export function retryLaterReason(errorInfo: unknown): typeof SERVER_OVERLOADED | typeof RATE_LIMITED | null {
+  if (errorInfo === 'serverOverloaded') return SERVER_OVERLOADED
+  if (errorInfo === null || typeof errorInfo !== 'object') return null
+  if ('serverOverloaded' in errorInfo) return SERVER_OVERLOADED
+  const failed = (errorInfo as { responseTooManyFailedAttempts?: { httpStatusCode?: unknown } }).responseTooManyFailedAttempts
+  return failed?.httpStatusCode === 429 ? RATE_LIMITED : null
 }

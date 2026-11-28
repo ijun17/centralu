@@ -9,7 +9,7 @@
  * `adapters/<acp | claude>/recordings/<tool>-<version>/<scenario>.jsonl`, which the tool's replay test plays back. A tool
  * update shows as a diff in those files. It spends model calls: OpenCode's run is free (its free models, no login);
  * Cursor's and Claude's spend the person's plan (Claude on its smallest model, with no settings file read), so run
- * them by hand. It never starts a host, and its data folder (`CC_DATA_DIR`, where Windows keeps the Claude program's
+ * them by hand. A scenario with `provider` (Codex's `rate-limited`) talks to a local API instead and uses no sign-in. It never starts a host, and its data folder (`CC_DATA_DIR`, where Windows keeps the Claude program's
  * link) is a temporary one; so are OpenCode's XDG folders. A scenario that gives an ACP agent Centralu's tools (`centralu-*`) runs
  * the real stdio bridge against a host of fixed answers (`scripts/frames-bridge-host.mts`). Antigravity runs the installed `agy acp`
  * (`frames-record-agy.mts`), which Centralu does not run: its recordings go to a `frames-agy-cli-*` temporary folder, printed. `--raw`: keep the unscrubbed frames in that folder (they hold paths and ids: not to commit).
@@ -28,7 +28,7 @@ import { spawnLocalAgent } from '../packages/agent-host/src/adapters/local-proce
 import { openCodeProfile } from '../packages/agent-host/src/adapters/opencode/index.js'
 import { startBridgeHost, type BridgeHost } from './frames-bridge-host.mts'
 import { AGY_MODEL, temporaryAgy } from './frames-record-agy.mts'
-import { removeDir, temporaryClaudeConfig, temporaryCodexHome } from './frames-record-kit.mts'
+import { rateLimitedApi, removeDir, temporaryClaudeConfig, temporaryCodexHome } from './frames-record-kit.mts'
 import { scrub } from './frames-scrub.mts'
 
 const ADAPTERS = fileURLToPath(new URL('../packages/agent-host/src/adapters/', import.meta.url))
@@ -63,7 +63,9 @@ async function main(): Promise<number> {
   const chosen: { name: string; drive: Scenario }[] = scenariosFor(tool).filter(wanted).map((drive) => ({ name: drive.name, drive }))
   const data = mkdtempSync(join(tmpdir(), 'frames-data-'))
   process.env.CC_DATA_DIR = data
-  let codexHome: { finish(): void } | null = null
+  let codexHome: ReturnType<typeof temporaryCodexHome> | null = null
+  // A scenario on a model API of the run's own needs no sign-in; a run of those alone copies none
+  const api = chosen.some((s) => s.drive.provider === 'rate-limited') ? await rateLimitedApi() : null
   let agy: ReturnType<typeof temporaryAgy> | null = null
   // OpenCode keeps its settings, sessions and cache by the XDG folders: a run gets folders of its own (a config OpenCode also reads from the home folder, `~/.opencode`, is not moved)
   if (tool === 'opencode') for (const [name, folder] of [['XDG_CONFIG_HOME', 'config'], ['XDG_DATA_HOME', 'data'], ['XDG_STATE_HOME', 'state'], ['XDG_CACHE_HOME', 'cache']] as const) process.env[name] = join(data, 'opencode', folder)
@@ -82,10 +84,10 @@ async function main(): Promise<number> {
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
   try {
-    codexHome = tool === 'codex' ? temporaryCodexHome(data) : null
+    codexHome = tool === 'codex' ? temporaryCodexHome(data, chosen.some((s) => !s.drive.provider)) : null
     claudeConfig = tool === 'claude' ? temporaryClaudeConfig(data) : null
     for (const scenario of chosen) {
-      codexHome?.settings(scenario.drive.settings === 'mcp' ? 'mcp' : undefined)
+      codexHome?.settings(scenario.drive.settings === 'mcp' ? 'mcp' : undefined, scenario.drive.provider ? api?.url : undefined)
       // Resolved, so the folder reads the same wherever a tool prints it (macOS: `/var` is `/private/var`)
       const cwd = realpathSync(mkdtempSync(join(tmpdir(), `frames-record-${scenario.name}-`)))
       const raw = keepRaw ? join(keepRaw, scenario.name) : mkdtempSync(join(tmpdir(), 'frames-raw-'))
@@ -146,6 +148,8 @@ async function main(): Promise<number> {
   } finally {
     codexHome?.finish()
     claudeConfig?.finish()
+    if (api) console.log(`[record] the rate-limited API answered ${api.requests()} request(s) with 429`)
+    await api?.close()
     await removeDir(data)
   }
   return failed ? 1 : 0

@@ -9,6 +9,9 @@ import { tempRoot } from '../temp-dir.test-helpers.js'
 import { SessionManager } from './manager.js'
 import { isCentraluNote, RETRY_NOTE } from '../adapters/input-receipts.js'
 import { DELAYS_MS } from './turn-continue.js'
+import { loadRecording, recordedFolders } from '../adapters/frames/replay.test-helpers.js'
+import { CODEX_RECORDINGS } from '../adapters/codex/recorded.test-helpers.js'
+import { turnError } from '../adapters/codex/model-rejected.js'
 
 /**
  * A turn the provider ends because its servers are at capacity is retried by the host (#1693): the session stays in its
@@ -293,5 +296,44 @@ describe('a turn the provider ended for want of capacity (#1693)', () => {
     expect(isCentraluNote(RETRY_NOTE)).toBe(true)
     expect(RETRY_NOTE).toContain('Check what already happened before repeating a step.')
     expect(isCentraluNote('The model provider’s servers were at capacity, please wait')).toBe(false)
+  })
+})
+
+/**
+ * The error the Codex adapter makes of the turn that ended once every request was answered 429, as recorded (#2543,
+ * `codex-0.172.0/rate-limited.jsonl`; codex/replay.test.ts replays it through the adapter to this same error)
+ */
+const rateLimited = (() => {
+  const recording = loadRecording(recordedFolders(CODEX_RECORDINGS).find((f) => f.dir === 'codex-0.172.0')!.file('rate-limited'))
+  const ended = recording.frames.find((f) => f.msg?.method === 'turn/completed')!.msg!.params as { turn: { error: { message: string; codexErrorInfo: unknown } } }
+  const error = turnError(ended.turn.error.message, ended.turn.error.codexErrorInfo)
+  return (sessionId: string): NormalizedEvent => ({ type: 'error', sessionId, error })
+})()
+
+describe('a Codex turn that ended on HTTP 429 after Codex’s own retries (#2543)', () => {
+  it('stays in its turn, says the provider limits its requests, and is continued after the wait', async () => {
+    const { a, id } = await working()
+    a.adapter.last.emit(rateLimited(id))
+    expect(errors(id)).toHaveLength(0)
+    expect(a.session(id).state).toBe('working')
+    expect(retryLines(id).map((l) => l.text)).toEqual([
+      'The provider is limiting how often requests are sent, which is not your usage limit. Centralu retries this turn in 30 seconds (retry 1 of 4). Stop cancels it.',
+    ])
+    await vi.advanceTimersByTimeAsync(DELAYS_MS[0])
+    expect(a.adapter.last.sent).toEqual([RETRY_NOTE])
+  })
+
+  it('a fourth failure ends the turn with Codex’s error, saying how often it was retried', async () => {
+    const { a, id } = await working()
+    for (let i = 0; i < DELAYS_MS.length; i++) {
+      a.adapter.last.emit(rateLimited(id))
+      await vi.advanceTimersByTimeAsync(DELAYS_MS[i]!)
+    }
+    expect(a.adapter.last.sent).toHaveLength(DELAYS_MS.length)
+    a.adapter.last.emit(rateLimited(id))
+    expect(errors(id).map((e) => e.error.message)).toEqual([
+      'exceeded retry limit, last status: 429 Too Many Requests\nCentralu retried this turn 4 times and the provider kept limiting its requests. This is not a usage limit: try again later.',
+    ])
+    expect(a.session(id).state).toBe('error')
   })
 })

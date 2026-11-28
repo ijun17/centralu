@@ -3,6 +3,8 @@
  * uses, and removing a folder a tool's process may still hold.
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -25,6 +27,34 @@ process.stdin.on('data', (c) => {
 process.stdin.on('end', () => process.exit(0))
 `
 
+
+/** Codex's settings for a model API of the run's own (`Scenario.provider`); its retries kept few, so the run ends in seconds */
+const RATE_LIMITED_PROVIDER = (url: string) => `model_provider = "recording"
+[model_providers.recording]
+name = "recording"
+base_url = "${url}"
+env_key = "CC_RECORD_PROVIDER_KEY"
+wire_api = "responses"
+request_max_retries = 2
+stream_max_retries = 0
+`
+
+/**
+ * A model API that answers every request with HTTP 429, as a provider's rate limit does (`Scenario.provider: 'rate-limited'`, #2543).
+ * It listens on this computer only; `close` stops it
+ */
+export async function rateLimitedApi(): Promise<{ url: string; requests(): number; close(): Promise<void> }> {
+  let n = 0
+  const server = createServer((req, res) => {
+    n++
+    req.resume()
+    res.writeHead(429, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({ error: { message: 'Rate limit reached for requests. Please try again in 1s.', type: 'requests', code: 'rate_limit_exceeded' } }))
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address() as AddressInfo
+  return { url: `http://127.0.0.1:${port}/v1`, requests: () => n, close: () => new Promise((resolve) => server.close(() => resolve())) }
+}
 
 /**
  * A Claude Code configuration folder of its own for the run (`CLAUDE_CONFIG_DIR`), so no setting, plugin, hook or conversation of
@@ -80,20 +110,24 @@ export function temporaryClaudeConfig(parent: string): { finish(): void; mcpConf
  * that file changed meanwhile (another Codex refreshed it: its token is the newer one and stays). The put-back is a rename, so
  * the file is never half written.
  */
-export function temporaryCodexHome(parent: string): { finish(): void; settings(which: 'mcp' | undefined): void } {
+export function temporaryCodexHome(parent: string, signIn = true): { finish(): void; settings(which: 'mcp' | undefined, provider?: string): void } {
   const real = join(process.env.CODEX_HOME?.trim() || join(homedir(), '.codex'), 'auth.json')
   const home = join(parent, 'codex-home')
   mkdirSync(home, { recursive: true })
   const copy = join(home, 'auth.json')
-  if (!existsSync(real)) throw new Error('codex is not signed in: run `codex login` first')
-  copyFileSync(real, copy)
-  const before = readFileSync(copy, 'utf8')
+  if (signIn && !existsSync(real)) throw new Error('codex is not signed in: run `codex login` first')
+  if (signIn) copyFileSync(real, copy)
+  const before = signIn ? readFileSync(copy, 'utf8') : ''
   process.env.CODEX_HOME = home
-  let done = false
+  let done = !signIn
   return {
-    // The settings file a scenario asks for (`Scenario.settings`), or none
-    settings(which) {
+    // The settings file a scenario asks for (`Scenario.settings`), or none; `provider`: the address of a model API to use in place of OpenAI's, with a key of no account
+    settings(which, provider) {
       const config = join(home, 'config.toml')
+      if (provider) {
+        process.env.CC_RECORD_PROVIDER_KEY = 'not-a-key'
+        return writeFileSync(config, RATE_LIMITED_PROVIDER(provider))
+      }
       if (which !== 'mcp') return rmSync(config, { force: true })
       const server = join(home, 'probe-mcp.mjs')
       writeFileSync(server, PROBE_MCP)

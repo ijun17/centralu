@@ -47,6 +47,11 @@ export type Scenario = {
   /** The tool is to refuse to open a session (it is signed out): the run opens none and the scenario is the refusal */
   signedOut?: boolean
   /**
+   * The model's API the run talks to instead of the provider's: `rate-limited`, a local server answering every request with HTTP 429
+   * (`scripts/frames-record.mts`; Codex: a model provider of its settings, with no sign-in)
+   */
+  provider?: 'rate-limited'
+  /**
    * The tool's own settings for the run (Codex: its settings folder holds them; Claude Code: flags of the recording's own, as its
    * settings files are off): `mcp` sets it up with a small MCP server, `probe`, whose one tool `ping` answers `pong`; `tasks`
    * (Claude Code) offers the task-list tools, which this CLI leaves out of a non-interactive run; `dont-ask` (Claude Code) runs
@@ -130,6 +135,16 @@ export const SCENARIOS: readonly Scenario[] = [
     name: 'failed',
     tools: CLI_TOOLS,
     model: 'no-such-model-xyz',
+    async run(d) {
+      d.session().send('Reply with exactly: hello')
+      await d.waitFor('the failure', (e) => e.type === 'error')
+    },
+  },
+  {
+    // Every request of the turn is answered 429: Codex retries it itself, then ends the turn (#2543)
+    name: 'rate-limited',
+    tools: ['codex'],
+    provider: 'rate-limited',
     async run(d) {
       d.session().send('Reply with exactly: hello')
       await d.waitFor('the failure', (e) => e.type === 'error')
