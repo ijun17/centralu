@@ -7,8 +7,10 @@ import { sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { realOs } from '../os/real.js'
 import { JOURNAL, moveAssistantFolders, type FolderMoveDeps, type MoveStep } from './folder-move.js'
-import { claudeKey, claudeRecords, cursorRecords, openCodeRecords, openCodeRunning } from './folder-move-tools.js'
-import type { Os, RunResult } from '../os/port.js'
+import { claudeKey, claudeRecords } from '../adapters/claude/folder-records.js'
+import { cursorRecords } from '../adapters/cursor-agent/folder-records.js'
+import { openCodeRecords, openCodeRunning } from '../adapters/opencode/folder-records.js'
+import type { Os } from '../os/port.js'
 
 const os = realOs()
 const { join } = os.paths.path
@@ -268,7 +270,7 @@ describe('whether an OpenCode of the person’s runs', () => {
   const listing = (stdout: string, windows: boolean): Os => ({
     ...os,
     paths: { ...os.paths, path: windows ? os.paths.path.win32 : os.paths.path.posix },
-    processes: { ...os.processes, run: async () => ({ code: 0, signal: null, stdout: Buffer.from(stdout), stderr: Buffer.from('') }) as RunResult },
+    processes: { ...os.processes, run: async () => ({ code: 0, signal: null, stdout: Buffer.from(stdout), stderr: Buffer.from('') }) },
   })
 
   const lines = (...l: string[]) => l.map((x) => `${x}\r\n`).join('')

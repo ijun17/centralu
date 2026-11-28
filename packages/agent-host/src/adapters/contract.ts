@@ -17,6 +17,7 @@ import type { CentraluTools } from './contract/centralu-tools.js'
 import type { ProcessSource } from './contract/process.js'
 import type { SessionApps } from './contract/session-apps.js'
 import type { AdapterSurface } from './contract/surface.js'
+import type { ToolRecords } from './folder-records.js'
 
 /**
  * The adapter contract (docs/agent-host/adapters/contract.md).
@@ -515,6 +516,12 @@ export interface AgentAdapter {
    * May throw when facing an older tool version: the manager degrades with a reason.
    */
   listExternalSessions?(cwd: string, limit: number): Promise<ExternalSessionSummary[]>
+
+  /**
+   * What the tool keeps of a conversation by its working folder, for the folder move of the Assistant's rename (#2532,
+   * `folder-records.ts`). Unimplemented: the tool keeps nothing that has to move
+   */
+  folderRecords?(): ToolRecords
 
   /**
    * **Truly** deletes the original conversation on the tool's own side (a dogfooding request —

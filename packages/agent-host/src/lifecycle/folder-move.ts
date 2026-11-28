@@ -1,4 +1,9 @@
 import type { Os } from '../os/port.js'
+import type { FolderPair, MoveNotice, ToolMoveInput, ToolRecords } from '../adapters/folder-records.js'
+import type { AgentAdapter } from '../adapters/contract.js'
+import type { Store } from '../dev-services/store.js'
+import { dataRoot } from '../data-dir.js'
+import { realOs } from '../os/real.js'
 import { errorMessage } from '@cc/protocol'
 
 /**
@@ -18,30 +23,12 @@ export const RENAMED_FOLDERS = [
 
 export const JOURNAL = 'folder-move.json'
 
-/** One folder, old and new: a renamed data folder, or one session's folder inside it */
-export type FolderPair = { from: string; to: string }
-
-/** What one tool's records need: the renamed data folders, and every session folder inside them */
-export type ToolMoveInput = { readonly prefixes: readonly FolderPair[]; readonly folders: readonly FolderPair[] }
-
-/** What the person is told in the Inbox; `key` keeps it from being told twice */
-export type MoveNotice = { body: string; key: string }
-
-/** What an agent tool keeps of a conversation by its folder, and how it moves (`folder-move-tools.ts`) */
-export interface ToolRecords {
-  readonly name: string
-  /** The plan's lines for this tool, and why its records cannot move now (null when they can) */
-  plan(input: ToolMoveInput): Promise<{ lines: string[]; blocked: string | null }>
-  /** Moves them; run again after a crash at any point, it finds what is done */
-  run(input: ToolMoveInput, notice: (n: MoveNotice) => void): Promise<void>
-}
-
 /** The store's part: the sessions' folders */
 export interface SessionFolders {
   /** Every session folder (any session, the trash's too) at or inside `root` */
-  foldersUnder(root: string): string[]
+  readonly foldersUnder: (root: string) => string[]
   /** Moves every session folder, and the paths each session touched, from each `from` to its `to`, in one transaction */
-  moveFolders(prefixes: readonly FolderPair[]): void
+  readonly moveFolders: (prefixes: readonly FolderPair[]) => void
 }
 
 export type FolderMoveDeps = {
@@ -157,4 +144,16 @@ function renameFolders(os: Os, pending: readonly FolderPair[]): string | null {
     }
   }
   return null
+}
+
+/** The move as the host runs it: this data folder, the stores of the tools whose adapters keep records by folder, the host's log */
+export function assistantFolderMove(store: Store, adapters: Iterable<AgentAdapter>, os: Os = realOs()): FolderMoveDeps {
+  const sep = os.paths.path.sep
+  return {
+    os,
+    dataDir: dataRoot(),
+    store: { foldersUnder: (root) => store.sessions.foldersUnder(root, sep), moveFolders: (p) => store.sessions.moveFolders(p, sep) },
+    tools: [...adapters].flatMap((a) => (a.folderRecords ? [a.folderRecords()] : [])),
+    log: (line) => console.error(line),
+  }
 }

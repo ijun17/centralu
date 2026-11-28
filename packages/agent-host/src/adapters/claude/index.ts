@@ -25,6 +25,9 @@ import { CLAUDE_SUBAGENT_TOOL } from './centralu-mcp.js'
 import { STOP_CONFIRM_MS } from '../core/ledger.js'
 import { execText } from '../../os/exec.js'
 import { realOs } from '../../os/real.js'
+import type { ToolRecords } from '../folder-records.js'
+import { claudeRecords } from './folder-records.js'
+import { claudeConfigDir } from './lsp-plugins.js'
 import { CLAUDE_DESCRIPTOR } from './descriptor.js'
 
 export { personsDefaultMode }
@@ -287,6 +290,10 @@ export class ClaudeAdapter implements AgentAdapter {
    */
   installedVersion(): Promise<string | null> {
     return installedCliVersion('claude', '@anthropic-ai/claude-code')
+  }
+
+  folderRecords(): ToolRecords {
+    return claudeRecords(realOs(), claudeConfigDir())
   }
 
   listExternalSessions(cwd: string, limit: number) {
