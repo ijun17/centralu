@@ -141,11 +141,21 @@ describe("the agent's TEMP", () => {
       expect(inFolder(tmp).sort()).toEqual([made.split(/[\\/]/).at(-1), `cc-agy-${live.tag}-abc123`, 'cc-agy-not-a-host'].sort())
     })
 
-    it('is none when it cannot be made', async () => {
+    it('is none when it cannot be made, or its place cannot be read, host.log saying which', async () => {
       const t = temp()
       const tmp = pathIn(t.dir, 'not-a-folder')
       write(tmp, 'a file where the folder would go')
-      expect(await posixTemp(tmp)).toBe('')
+      const gone = pathIn(t.dir, 'no-such-folder')
+      const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        expect(await posixTemp(tmp)).toBe('')
+        expect(await posixTemp(gone)).toBe('')
+        const lines = said.mock.calls.flat().join('\n')
+        expect(lines).toContain(`${tmp}, where its own would go, could not hold one`)
+        expect(lines).toContain(`${gone}, where its own would go, cannot be read`)
+      } finally {
+        said.mockRestore()
+      }
     })
 
     it("is made only where no other user can put theirs in its place: the person's own folder or a sticky one, never a link", async () => {
