@@ -8,7 +8,7 @@ import type { ReceiverState } from './delivery.js'
 
 /** What the rest rule reads of a session: the host's facts and the mailbox's record of its last turn */
 export type RestFacts = {
-  /** The delivery's one question about it (`MailSessions.receiver`): gone, busy (a turn, a card, a usage limit, a host that is leaving) or ready */
+  /** The delivery's one question about it (`MailSessions.receiver`): gone, busy (a turn, a card, a usage limit, a signed-out tool, a host that is leaving) or ready */
   receiver: ReceiverState
   /** Its state is `error`, or its last turn carries an interruption */
   error: boolean
@@ -23,7 +23,7 @@ export type RestFacts = {
   lastTurn: { startedBy: string; endedAt: number; endedHow: ReleaseWhy | null } | null
 }
 
-export type RestWhy = 'gone' | 'turn' | 'card' | 'limited' | 'error' | 'interrupted' | 'stopped' | 'mail_waiting' | 'person' | 'own_work' | 'own_work_unknown'
+export type RestWhy = 'gone' | 'turn' | 'card' | 'limited' | 'signed_out' | 'error' | 'interrupted' | 'stopped' | 'mail_waiting' | 'person' | 'own_work' | 'own_work_unknown'
 
 /** Whether the session is at rest for a reminder, or the first condition that fails, in §10.1's order */
 export function restForReminder(f: RestFacts, now: number, personQuietMs: number): { atRest: true } | { atRest: false; why: RestWhy } {
