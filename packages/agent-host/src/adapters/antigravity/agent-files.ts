@@ -780,13 +780,19 @@ const rootFact = async (path: string): Promise<RootFact> => {
  * host removes those of a host that ended without removing them. `root` is shared with other users, which is why the name
  * is never chosen ahead. Empty when it cannot be made, or when `root` is a link or another user's folder that is not sticky
  * (a `$TMPDIR` anyone may change, where another user could put their own folder in place of this one): the agent then
- * writes into the system's, as with no folder of its own
+ * writes into the system's, as with no folder of its own, and host.log says why, as the session still starts
  */
 export async function posixTemp(root: string, look: (path: string) => Promise<RootFact> = rootFact, uid: number | undefined = process.getuid?.()): Promise<string> {
   const fact = await look(root).catch(() => null)
-  if (!fact || fact.link || (uid !== undefined && fact.uid !== uid && (fact.mode & 0o1000) === 0)) return ''
+  const unsafe = !fact ? 'cannot be read' : fact.link ? 'is a link' : uid !== undefined && fact.uid !== uid && (fact.mode & 0o1000) === 0 ? "is another user's folder that anyone may change" : null
+  if (unsafe) return systemTemp(root, unsafe)
   await removeStale(root, POSIX_TEMP_PREFIX)
-  return mkdtemp(join(root, `${POSIX_TEMP_PREFIX}${ownerTag()}-`)).catch(() => '')
+  return mkdtemp(join(root, `${POSIX_TEMP_PREFIX}${ownerTag()}-`)).catch((err: unknown) => systemTemp(root, `could not hold one${codeNote(err)}`))
+}
+
+function systemTemp(root: string, why: string): '' {
+  console.error(`[Antigravity] a process keeps the system's TEMP: ${root}, where its own would go, ${why}`)
+  return ''
 }
 
 /** Each session's latest process, by the folder `browserFolder` made for it */

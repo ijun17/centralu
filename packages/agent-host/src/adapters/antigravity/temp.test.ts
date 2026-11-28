@@ -1,11 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FakeAcpPeer, type PeerScript } from '../acp/fake-peer.test-helpers.js'
 import type { AgentSpawnSpec } from '../contract.js'
 import { agyHome, browserFolder, ownerTag, posixTemp, posixTempRoot, removeStale, sessionTemp } from './agent-files.js'
 import { AntigravityAdapter, antigravityProfile } from './index.js'
 import { AGY_RELEASE } from './release.js'
 import { runSignIn } from './sign-in.js'
-import { driven, endHosts, fakeInstall, fakeSignIn, folder, HOST_TEST_ARCHIVE, HOST_TEST_PLATFORM, inFolder, leftovers, modeOf, otherHost, pathIn, sessionOpts, tempData, TEST_ARCHIVE, write } from './agent-files.test-helpers.js'
+import { driven, endHosts, fakeInstall, fakeSignIn, folder, HOST_TEST_ARCHIVE, HOST_TEST_PLATFORM, inFolder, leftovers, linkTo, modeOf, otherHost, pathIn, sessionOpts, tempData, TEST_ARCHIVE, write } from './agent-files.test-helpers.js'
 
 /**
  * The agent's TEMP, a folder of Centralu's because the agent leaves what it writes there when killed. On Windows 1.4.3
@@ -232,6 +232,25 @@ describe("the agent's TEMP", () => {
       const handle = await adapter.createSession(sessionOpts('agy-p3'), driven().emit)
       expect([specs[0]!.env?.TMPDIR, specs[0]!.env?.TEMP]).toEqual([process.env.TMPDIR, process.env.TEMP])
       await handle.dispose()
+    })
+
+    it("refuses a place another could swap (a link), and the session still starts on the system's TEMP, host.log saying why", async () => {
+      const t = temp()
+      const real = pathIn(t.dir, 'real-tmp')
+      folder(real)
+      const tmp = pathIn(t.dir, 'linked-tmp')
+      linkTo(real, tmp)
+      const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const { adapter, specs } = posixSession(t, tmp)
+        const handle = await adapter.createSession(sessionOpts('agy-p4'), driven().emit)
+        expect(specs[0]!.env?.TMPDIR).toBe(process.env.TMPDIR)
+        expect(said.mock.calls.flat().join('\n')).toContain(`keeps the system's TEMP: ${tmp}, where its own would go, is a link`)
+        expect(inFolder(real)).toEqual([])
+        await handle.dispose()
+      } finally {
+        said.mockRestore()
+      }
     })
   })
 
