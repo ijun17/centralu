@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { READER_LIST_CAP } from './tool-answers.js'
+import { mailedText, READER_LIST_CAP, WAIT_FOR_IT } from './tool-answers.js'
 import { z } from 'zod'
 import type { UpdateStatus } from '@cc/protocol'
 import type { CentraluTools } from '../adapters/contract.js'
@@ -793,6 +793,21 @@ describe('arguments (#850)', () => {
     // A right one runs, and an argument the tool does not take is dropped, as Claude's MCP drops it
     expect((await run('send_to_session', { sessionId: 's', text: 'go', ifBusy: 'fork', extra: 1 })).isError).toBeFalsy()
     expect(tools.sendToSession).toHaveBeenCalledWith('s', 'go', false, 'fork')
+  })
+
+  // #2595: told it would hear, Codex slept in its shell and polled; the answer that promises the report says to end the turn
+  it('tells the caller to end its turn where an answer promises a report, and nowhere else', async () => {
+    const tools = {
+      sendToSession: vi.fn(async () => ({ ok: true })),
+      createSession: vi.fn(async () => ({ ok: true, sessionId: 'n', name: 'New' })),
+    } as unknown as CentraluTools
+    const run = async (name: string, args: Record<string, unknown>) => (await runCentraluTool(tools, name, args, { sessionId: 'o', profile: 'assistant' })).text
+    expect(await run('send_to_session', { sessionId: 's', text: 'go', reportBack: true })).toBe(`Sent: s — you are told when it is done: ${WAIT_FOR_IT}`)
+    expect(await run('send_to_session', { sessionId: 's', text: 'go' })).toBe('Sent: s')
+    expect(await run('create_session', { firstMessage: 'go' })).toContain(`you are told when its turn ends: ${WAIT_FOR_IT}`)
+    expect(await run('create_session', { firstMessage: 'go', reportBack: false })).not.toContain(WAIT_FOR_IT)
+    expect(mailedText({ sessionName: 'W', sessionId: 'w', messageId: 'm1' }, 'send_to_session')).toContain(WAIT_FOR_IT)
+    expect(mailedText({ sessionName: 'W', sessionId: 'w', messageId: 'm1', note: true }, 'send_to_session')).not.toContain(WAIT_FOR_IT)
   })
 })
 

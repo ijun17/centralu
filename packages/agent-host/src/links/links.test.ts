@@ -2337,7 +2337,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
   it('sends to a machine’s session as the hub’s assistant, a task there whose end comes back as a report (#1948 step 6)', async () => {
     const { tool, hub, given, answered } = await rig()
     expect(await tool('send_to_session', { sessionId: 'm1.w1', text: 'run the backup', reportBack: true })).toMatchObject({
-      text: 'Sent: m1.w1 (I will let you know once it is done)',
+      text: 'Sent: m1.w1 — you are told when it is done: end your turn now; do not sleep or poll for it',
     })
     // A task there from this Assistant, for the person (`forPerson`), given by that machine's delivery
     const [task] = given('w1')
@@ -2367,7 +2367,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
   it('creates a session in a machine’s project with its first instruction, and asks for the id when two machines share the name (step 2)', async () => {
     const { tool, remote, hub, answered } = await rig()
     const made = await tool('create_session', { project: 'm1.p-remote', name: 'Backups', firstMessage: 'hello there' })
-    expect(made.text).toMatch(/^Created: Backups \[m1\.[0-9a-f-]+\] — sent the first instruction; you are told when its turn ends$/)
+    expect(made.text).toMatch(/^Created: Backups \[m1\.[0-9a-f-]+\] — sent the first instruction; you are told when its turn ends: end your turn now; do not sleep or poll for it$/)
     const s = remote.mgr.listSessions().find((x) => x.name === 'Backups')!
     expect(s).toMatchObject({ projectId: 'p-remote', permissionPreset: 'normal' })
     await eventually(() => answered(s.id, 'hello there'))
