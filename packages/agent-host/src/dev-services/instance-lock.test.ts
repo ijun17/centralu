@@ -147,6 +147,16 @@ describe('who holds the folder, said in the refusal (#1223)', () => {
     expect(bare).toContain('a hub linked to this computer loses this computer')
   })
 
+  it('a serve the window found too old is to be updated, never said to be the host this window uses (#2532)', () => {
+    const msg = lockConflictMessage({ pid: 4072, started: null, by: 'serve', from: { hub: 'Mac-mini' } }, 'l', '0.1.0-beta.56')
+    expect(msg).toContain('already using this data')
+    expect(msg).toContain('That `centralu serve` is Centralu 0.1.0-beta.56, older than this window works with. Update Centralu there')
+    expect(msg).toContain('or run `centralu serve --stop` here: the link from Mac-mini loses this computer until it reconnects.')
+    expect(msg).not.toContain('uses that host')
+    // Only a serve: another holder keeps its own advice
+    expect(lockConflictMessage({ pid: 1, started: null, by: 'app' }, 'l', '0.1.0-beta.56')).toContain('Close the running window first')
+  })
+
   it('names the window’s and the keeper’s hosts, and keeps the old words for a holder that says nothing', () => {
     expect(lockConflictMessage({ pid: 1, started: null, by: 'app' }, 'l')).toContain('the host of the Centralu window on this computer (pid 1)')
     expect(lockConflictMessage({ pid: 1, started: null, by: 'keeper' }, 'l')).toContain('Quit Centralu completely first')
