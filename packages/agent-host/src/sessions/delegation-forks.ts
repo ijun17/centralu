@@ -154,7 +154,7 @@ export class DelegationForks {
       if (late) return this.flow.starts.abandonChild(child, late, worktree ? undefined : `Fork of ${target.name}`.slice(0, 48))
       if (!worktree) this.host.rename(child.id, `Fork of ${target.name}`.slice(0, 48))
       const key = `${callerId}>${child.id}`
-      const frame = agentFrame(labelOf(this.host.store.messages, caller), text, [], '', canMailParent(child, callerId))
+      const frame = agentFrame(labelOf(this.host.store.messages, caller), text, [], '', canMailParent(child, callerId, this.host.assistantChild(child, this.host.cwdFor(child))))
       const { d, delivered } = this.flow.delegate({ key, callerId, sessionId: child.id, target: { id: project.id, name: project.name, path: child.worktree?.path ?? this.host.cwdFor(child) }, agent: true, via, task: text, frame })
       // The delegation counts the fork now
       place.release()
