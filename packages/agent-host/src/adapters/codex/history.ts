@@ -4,6 +4,7 @@ import { countsAsLine, HISTORY_SESSION, historyEvents, lastLines } from '../hist
 import { cleanTitle, stripInjectedBlocks } from '../history-text.js'
 import { isCentraluNote } from '../input-receipts.js'
 import { normalizeNotification } from './normalize.js'
+import { folderForms } from './launch-config.js'
 import { withCodexClient } from './short-lived.js'
 
 /**
@@ -39,18 +40,25 @@ export async function listCodexThreads(
   command: string,
 ): Promise<ExternalSessionSummary[]> {
   return withCodexClient({ cwd, command }, async (client) => {
-    let res: { data?: unknown }
-    try {
-      res = await client.request<{ data?: unknown }>('thread/list', {
-        cwd,
-        limit,
-        sortKey: 'updated_at',
-        sortDirection: 'desc',
-      })
-    } catch (err) {
-      throw isUnknownMethod(err) ? new Error(UNSUPPORTED) : err
+    // Codex filters by the folder as it stored it, which may be either form (`folderForms`)
+    const rows: unknown[] = []
+    for (const form of folderForms(cwd)) {
+      let res: { data?: unknown }
+      try {
+        res = await client.request<{ data?: unknown }>('thread/list', {
+          cwd: form,
+          limit,
+          sortKey: 'updated_at',
+          sortDirection: 'desc',
+        })
+      } catch (err) {
+        throw isUnknownMethod(err) ? new Error(UNSUPPORTED) : err
+      }
+      if (Array.isArray(res?.data)) rows.push(...res.data)
     }
-    return threadListToSummaries(res?.data, cwd)
+    return threadListToSummaries(rows, cwd)
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, limit)
   })
 }
 
@@ -139,12 +147,16 @@ async function readWholeThread(
 export function threadListToSummaries(data: unknown, cwd: string): ExternalSessionSummary[] {
   const rows = Array.isArray(data) ? data : []
   const out: ExternalSessionSummary[] = []
+  const forms = new Set(folderForms(cwd))
+  const seen = new Set<string>()
   for (const r of rows) {
     const row = (r ?? {}) as Record<string, unknown>
     const id = trimmed(row.id)
-    if (!id) continue
-    // The server filters by cwd, but an older version might ignore it, so this filters once more
-    if (trimmed(row.cwd) && trimmed(row.cwd) !== cwd) continue
+    if (!id || seen.has(id)) continue
+    // The server filters by cwd, but an older version might ignore it, so this filters once more, in either form
+    const at = trimmed(row.cwd)
+    if (at && !folderForms(at).some((f) => forms.has(f))) continue
+    seen.add(id)
     out.push({
       externalId: id,
       /*
