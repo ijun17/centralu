@@ -209,7 +209,7 @@ agent (review of #1685, follow-up 8).
   the address whole, that exits 0. Before this, `BROWSER` was unset on Windows and the agent's launcher started the
   browser as its own child, inside the host's job object (`lifecycle/work-job.ts`), so a Stop, the sign-in's end or the
   host's exit ended the person's browser with every tab (review of #1685, B2, measured).
-- **Its TEMP on Windows** (`TMP`, `TEMP`, `TMPDIR`) is a folder of Centralu's (#2456). The agent is a PyInstaller
+- **Its TEMP** (`TMP`, `TEMP`, `TMPDIR`) is a folder of Centralu's (#2456, #2467). The agent is a PyInstaller
   one-file build: every process unpacks itself into TEMP (1.4.3: a 337 MB `_MEI<id>` folder), and only a process that
   exits by itself removes it. 1.4.3 did not exit on stdin's end within 120 s (signed out, measured), so every stop ended
   in the tree kill, which left the folder in the person's TEMP (46 of them, about 15 GB, on one machine).
@@ -231,12 +231,19 @@ agent (review of #1685, follow-up 8).
     TEMP past 118 characters (measured: 122 starts, 123 fails with "Failed to create parent directory structure"; 4
     kept for a longer `_MEI` id) is refused at start with that reason. A session's is 78 characters plus the Windows
     user name on a default profile (98 for a 20-character name).
-  - On macOS and Linux the system's TEMP stays. The leak there is one 137 KB `cacerts` file for each killed process
-    (one that exits by itself removes it), and a TMPDIR under the data folder would put a socket made there (Python's
-    `multiprocessing`) past macOS's 104-character limit. A stop closes stdin and waits 2 s before the kill. Measured on
-    macOS (1.4.3, signed in, one run each): an idle process exits about 25 ms after stdin closes and leaves no file;
-    one within a turn is still alive 10 s after, also after a `session/cancel` the turn answered, so its kill leaves
-    the file ([#2467](https://github.com/ijun17/centralu/issues/2467)).
+  - On macOS and Linux every process (a session's, the sign-in, the surface and usage readings) has a TEMP of its own,
+    `/tmp/cc-agy-<host pid>-<start>-<random>` (`posixTemp`), removed with the process's helper folder
+    ([#2467](https://github.com/ijun17/centralu/issues/2467)). The agent writes one 137 KB `cacerts` file there at
+    start and removes it only when it exits by itself; a stop closes stdin and waits 2 s before the kill, and measured on
+    macOS (1.4.3, signed in, one run each) an idle process exits about 25 ms after stdin closes, while one within a turn
+    is still alive 10 s after, also after a `session/cancel` the turn answered, so its kill left the file in the system's
+    TEMP. Not under the data folder: a TMPDIR there would put a socket made in it (Python's `multiprocessing`,
+    `pymp-…/listener-…`, about 31 characters more) past macOS's 104-character limit; `/tmp/cc-agy-…` is at most about
+    36. `/tmp` is shared, so the name is `mkdtemp`'s (0700), never one chosen ahead, and it is per process, not per
+    session: what a command keeps in TMPDIR goes when the process ends, where on Windows it outlasts a sleep. The folders
+    of a host that ended without removing them go at the next process's start, by the owner in their name, as the
+    `.sign-in-` folders do. A folder that cannot be made leaves the process the system's TEMP. Not run on a real Mac or
+    Linux machine: the tests run there in CI, with the place moved into the test's own folder.
 - **The host opens it outside its work.** On Windows the terminal broker (`dev-services/broker-pty.ts`), which the host
   starts before it joins the job, starts it (`{op:'open', url}`, `rundll32 url.dll,FileProtocolHandler`, detached, so
   in no job of the broker's either); with no broker there is no job, or the host opens it itself. On macOS and Linux
@@ -532,13 +539,21 @@ one by one on Windows):
 The installed `agy` has `agy acp` (1.5.0 when this was begun; the CLI updated itself to 1.5.2 during the work, and the scenarios were recorded again on it). Between the two, the comparison of every frame's shape found only the version, a `config_option_update` in 1.5.2 and the order of a shell call's announcement; what follows holds for both. `scripts/frames-record.mts antigravity` drives the real adapter and profile through the
 scenarios of `frames/scenarios.test-helpers.ts` against it (`permissions`, `deny`, `load`, `signed-out`, `centralu-mail`,
 `centralu-agents`), in a data folder, `--gemini-dir` and home of its own; the sign-in token is a copy that is put back if the agent
-refreshed it, as Codex's is. The model is set to `gemini-3.8-flash-low` (the agent starts on a dearer one, and the adapter sets none) by a proxy around `agy acp` that asks `session/set_model` once the session is open and swallows the answer (`scripts/frames-record-agy-model.mjs`); the recording's header names it. It is not the pinned archive: Centralu runs 1.4.3, so `recordings/antigravity-1.5.2/` is what a bump
-meets, and `replay.test.ts` has a second block for it. `antigravity-1.4.3/` stays whole, because the tests of the pinned agent
-(the edit's two ids, `Cwd`, `allow_always`, the MCP cards) read it, and `sign-in` and `mcp` could not be recorded again (a
-person in a browser; two servers of the spike's own, which the adapter does not attach). What changed in the frames (#2048 has
-the ones that matter):
+refreshed it, as Codex's is. The model is set to `gemini-3.8-flash-low` (the agent starts on a dearer one, and the adapter sets none) by a proxy around `agy acp` that asks `session/set_model` once the session is open and swallows the answer (`scripts/frames-record-agy-model.mjs`); the recording's header names it.
 
-| | 1.4.3 | 1.5 |
+**`agy acp` is not the program Centralu runs, whatever the version** (checked 2026-11-29 on Windows x64). The registry's
+`antigravity-acp` 1.5.2, the default release since #2551, is `agy_acp_server.exe` (a bundled Python server, its `_version.py`
+saying 1.5.2) beside `localharness_external.exe`; `agy acp` is the Go CLI `agy.exe`, which speaks ACP itself. The table below
+is the CLI's. The registry's 1.5.2, recorded through the same adapter with `--agy-data` (the server a Centralu data folder
+installed and signed in; `recordings/antigravity-1.5.2/`), sends what 1.4.3 sent: a card for the edit, `usage_update` after
+every step, `_meta.mcp.server` on Centralu's calls (answered without a card, with their result), the modes `default`,
+`auto_edit`, `yolo`, `allow_always` offered, no `session_info_update`. So the adapter needed no change for it; the CLI's
+recordings are kept as `recordings/agy-cli-1.5.2/` for what moving to the CLI (§1, #2320) would meet. `antigravity-1.4.3/`
+stays whole: an install the update has not replaced runs it, and `sign-in`, `mcp` and `usage` could not be recorded again (a
+person in a browser; two servers of the spike's own, which the adapter does not attach; a read of the person's quota). What the
+CLI changed in the frames (#2048 has the ones that matter):
+
+| | 1.4.3 | `agy acp` 1.5 |
 |---|---|---|
 | Edit in the folder, read outside it | asked (edit), refused (outside read) | no request, both done |
 | `usage_update` (`used`, `size`) | after every step | none; only the prompt's final `usage` |

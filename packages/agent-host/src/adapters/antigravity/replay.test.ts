@@ -14,13 +14,15 @@ import { agyRecording, driven, fakeInstall, HOST_TEST_ARCHIVE, HOST_TEST_PLATFOR
  * by the spike's own client, so what the adapter sends is matched by method and by its answers to the agent's requests
  * (`jsonRpcCodec`), not by every parameter. Each test waits for events, never for time.
  *
- * A second set, of 1.5.2 (the installed `agy acp`, the next release after the pinned one), was recorded through this adapter by
- * `scripts/frames-record.mts antigravity`; its tests say what the adapter makes of the frames 1.5 sends, which is not yet the
- * release Centralu runs (#2048). The 1.4.3 ones stay: they are the pinned agent's.
+ * 1.5.2, the registry's release Centralu installs, was recorded through this adapter by `scripts/frames-record.mts antigravity
+ * --agy-data`. The CLI's own `agy acp` 1.5.2 is another program under the same version (plan §10.1), recorded the same way without
+ * `--agy-data`: its tests say what the adapter would make of it, which Centralu does not run (#2048). The 1.4.3 ones stay: an
+ * install the update has not replaced runs it.
  */
 
 const recording = agyRecording
-const recording15 = (name: string) => agyRecording(name, '1.5.2')
+const recording152 = (name: string) => agyRecording(name, 'antigravity-1.5.2')
+const recordingCli = (name: string) => agyRecording(name, 'agy-cli-1.5.2')
 
 const data: { done(): void }[] = []
 afterEach(() => {
@@ -225,9 +227,103 @@ describe('Antigravity 1.4.3, replayed', () => {
   })
 })
 
-describe("Antigravity's agent as `agy acp` 1.5.2 runs it, replayed", () => {
+describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', () => {
+  it('permissions: a command and an edit asked and allowed, the edit one card that ends as the edit did; the context exact; no title', async () => {
+    const w = world(recording152('permissions'))
+    const handle = await open(w)
+    await turn(w, handle, 'Do these three steps', 'allow')
+    await handle.dispose()
+    expect(w.state.problems).toEqual([])
+    expect(w.state.left()).toBe(0)
+    expect(callOrder(w.events)).toEqual([])
+    expect(of(w.events, 'approval_request').map((c) => c.detail.kind)).toEqual(['command', 'file_edit'])
+    const results = new Map(of(w.events, 'tool_result').map((r) => [r.callId, r]))
+    const edits = of(w.events, 'tool_call').filter((c) => c.summary.tool === 'Edit')
+    expect(edits).toHaveLength(1)
+    expect(results.get(edits[0]!.callId)).toMatchObject({ ok: true })
+    const shell = of(w.events, 'tool_call').find((c) => c.summary.tool === 'Bash')!
+    expect(JSON.stringify(results.get(shell.callId))).toContain('hello-from-shell')
+    expect(of(w.events, 'context_update').at(-1)).toMatchObject({ window: 1_048_576, exactness: 'exact' })
+    expect(of(w.events, 'usage_update').at(-1)?.tokens.inputTokens).toBeGreaterThan(0)
+    expect(of(w.events, 'agent_version').map((e) => e.version)).toEqual(['1.5.2'])
+    // The agent names no conversation, as its capabilities say
+    expect(of(w.events, 'session_title')).toEqual([])
+    expect(w.profile.capabilities.autoTitle).toBe(false)
+  })
+
+  it('deny: a denied command ends not ok, and the turn goes on to its end', async () => {
+    const w = world(recording152('deny'))
+    const handle = await open(w)
+    await turn(w, handle, 'Read the file', 'allow')
+    await turn(w, handle, 'Run echo answer-deny', 'deny')
+    await handle.dispose()
+    expect(w.state.problems).toEqual([])
+    expect(w.state.left()).toBe(0)
+    const denied = of(w.events, 'tool_call').find((c) => c.summary.tool === 'Bash')!
+    expect(of(w.events, 'tool_result').find((r) => r.callId === denied.callId)).toMatchObject({ ok: false })
+    expect(of(w.events, 'approval_resolved').map((r) => r.decision)).toEqual(['deny'])
+    expect(of(w.events, 'turn_complete')).toHaveLength(2)
+  })
+
+  it('load: a conversation opened again in a new process with session/load; its replay is not shown again', async () => {
+    const w = world(recording152('load'))
+    const first = await open(w)
+    await turn(w, first, 'Run echo hello-from-shell', 'allow')
+    await first.dispose()
+    const before = w.events.length
+    const handle = await open(w, 'normal', first.externalId ?? undefined)
+    expect(handle.externalId).toBe('ses-1')
+    await turn(w, handle, 'What exact shell command did you run earlier?', 'allow')
+    await handle.dispose()
+    expect(w.state.problems).toEqual([])
+    expect(w.state.left()).toBe(0)
+    expect(w.state.spawned).toBe(2)
+    expect(of(w.events.slice(before), 'tool_call')).toHaveLength(0)
+    expect(of(w.events.slice(before), 'message_delta').map((e) => e.text).join('')).toContain('echo hello-from-shell')
+  })
+
+  it("centralu-mail: Centralu's own calls (`_meta.mcp.server`) are answered without a card, and end with their result", async () => {
+    const w = world(recording152('centralu-mail'))
+    const handle = await open(w, 'normal', undefined, { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' }, toolProfile: 'reader' })
+    await turn(w, handle, 'Use the mail tool', 'deny')
+    await handle.dispose()
+    expect(w.state.problems).toEqual([])
+    expect(w.state.left()).toBe(0)
+    expect(of(w.events, 'approval_request')).toEqual([])
+    const mail = of(w.events, 'tool_call')
+    expect(mail.map((c) => (c.input as { action?: string }).action)).toEqual(['inbox', 'send'])
+    const results = mail.map((call) => of(w.events, 'tool_result').find((r) => r.callId === call.callId))
+    expect(results.map((r) => [r?.ok, r?.output])).toEqual([[true, 'Read inbox via centralu mail'], [true, 'Send message to Docs worker']])
+    // The agent's own requests for them were allowed by Centralu, once each
+    const answers = w.sent[0]!.filter((f) => f.method === undefined).map((f) => JSON.stringify(f.result))
+    expect(answers.filter((a) => a.includes('"optionId":"allow"'))).toHaveLength(2)
+  })
+
+  it('centralu-agents: recall, read_session and start_agent, each answered without a card and ended ok', async () => {
+    const w = world(recording152('centralu-agents'))
+    const handle = await open(w, 'normal', undefined, { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' }, toolProfile: 'reader' })
+    await turn(w, handle, 'Use the recall tool, then read_session, then start_agent', 'deny')
+    await handle.dispose()
+    expect(w.state.problems).toEqual([])
+    expect(w.state.left()).toBe(0)
+    expect(callOrder(w.events)).toEqual([])
+    expect(of(w.events, 'approval_request')).toEqual([])
+    expect(of(w.events, 'tool_result').map((r) => r.ok)).toEqual([true, true, true])
+    expect(of(w.events, 'turn_complete')).toHaveLength(1)
+  })
+
+  it('signed out: session/new refused (-32000) is a sign-in in Centralu, and the line turns signed out', async () => {
+    const w = world(recording152('signed-out'))
+    const err = await open(w).catch((e: unknown) => e as Error & { code?: string })
+    expect(err).toMatchObject({ code: 'not_logged_in' })
+    expect(w.profile.agySetup.current().state).toBe('signed_out')
+    expect(w.state.problems).toEqual([])
+  })
+})
+
+describe("the CLI's own `agy acp` 1.5.2, which Centralu does not run, replayed", () => {
   it('permissions: a command asked and allowed; an edit and a read outside the folder are made without a card (1.5.2 asks for neither); the shell result is the command’s output', async () => {
-    const w = world(recording15('permissions'))
+    const w = world(recordingCli('permissions'))
     const handle = await open(w)
     await turn(w, handle, 'Do these three steps', 'allow')
     await handle.dispose()
@@ -256,7 +352,7 @@ describe("Antigravity's agent as `agy acp` 1.5.2 runs it, replayed", () => {
   })
 
   it('permissions: the agent stays in its default mode, with no client reads offered and no tool filter sent', async () => {
-    const w = world(recording15('permissions'))
+    const w = world(recordingCli('permissions'))
     const handle = await open(w)
     await turn(w, handle, 'Do these three steps', 'allow')
     await handle.dispose()
@@ -275,7 +371,7 @@ describe("Antigravity's agent as `agy acp` 1.5.2 runs it, replayed", () => {
   })
 
   it('deny: a denied command ends not ok, and the turn goes on to its end', async () => {
-    const w = world(recording15('deny'))
+    const w = world(recordingCli('deny'))
     const handle = await open(w)
     await turn(w, handle, 'Read the file', 'allow')
     await turn(w, handle, 'Run echo answer-deny', 'deny')
@@ -289,7 +385,7 @@ describe("Antigravity's agent as `agy acp` 1.5.2 runs it, replayed", () => {
   })
 
   it('load: a conversation opened again in a new process with session/load; its replay is not shown again', async () => {
-    const w = world(recording15('load'))
+    const w = world(recordingCli('load'))
     const first = await open(w)
     await turn(w, first, 'Run echo hello-from-shell', 'allow')
     expect(first.externalId).toBe('ses-1')
@@ -309,7 +405,7 @@ describe("Antigravity's agent as `agy acp` 1.5.2 runs it, replayed", () => {
   })
 
   it("centralu-mail: Centralu's bridge named as the agent names it (`mcp_centralu_mail`) is a tool row, not a Centralu call, and its result is not in the frames (#2048)", async () => {
-    const w = world(recording15('centralu-mail'))
+    const w = world(recordingCli('centralu-mail'))
     const handle = await open(w, 'normal', undefined, { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' }, toolProfile: 'reader' })
     await turn(w, handle, 'Use the mail tool', 'allow')
     await handle.dispose()
@@ -324,7 +420,7 @@ describe("Antigravity's agent as `agy acp` 1.5.2 runs it, replayed", () => {
   })
 
   it("centralu-agents: recall, read_session and start_agent are three tool rows named as the agent names them, each ended ok and asked about nothing (#2048)", async () => {
-    const w = world(recording15('centralu-agents'))
+    const w = world(recordingCli('centralu-agents'))
     const handle = await open(w, 'normal', undefined, { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' }, toolProfile: 'reader' })
     await turn(w, handle, 'Use the recall tool, then read_session, then start_agent', 'allow')
     await handle.dispose()
@@ -339,7 +435,7 @@ describe("Antigravity's agent as `agy acp` 1.5.2 runs it, replayed", () => {
   })
 
   it('signed out: session/new refused (-32000) with no detail is the same sign-in in Centralu', async () => {
-    const w = world(recording15('signed-out'))
+    const w = world(recordingCli('signed-out'))
     const err = await open(w).catch((e: unknown) => e as Error & { code?: string })
     expect(err).toMatchObject({ code: 'not_logged_in' })
     expect((err as Error).message).toMatch(/Sign in with Google/)

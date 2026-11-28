@@ -21,7 +21,8 @@ import { listAgyModels, saveAgyModels, toModelOptions } from './models.js'
 const AGY_SUBAGENT_TOOL = 'invoke_subagent'
 
 /**
- * What Google's Antigravity agent through ACP can keep (docs/plans/antigravity-adapter.md §6), measured on 1.4.3:
+ * What Google's Antigravity agent through ACP can keep (docs/plans/antigravity-adapter.md §6), measured on the registry's
+ * server 1.4.3 and 1.5.2 (`recordings/antigravity-<version>/`; the CLI's own `agy acp` is another program, plan §10.1):
  * - **Presets: all four.** The agent stays in its `default` mode, where it asks for every command, edit, web fetch, MCP
  *   call and subagent; Centralu's preset answers each request as it answers any tool's, with no request refused for what
  *   it names (owner decision on #59, 2026-10-28: the agent runs as shipped). Its own viewer and search read files without
@@ -35,9 +36,10 @@ const CAPABILITIES: AdapterCapabilities = {
   // What the agent does or lacks beyond these fields (`attachments` and `keepsRepoFilesOut` stay at the ACP defaults):
   // - Files of its own in the project: on Linux (measured, 1.4.3 and 1.5.0) and macOS (seen), it writes its `run_workflow`
   //   skill as `skills/system/run-workflow/SKILL.md` into the session's project at `session/new`; Windows 1.4.3 writes none
-  //   (#2320, docs/plans/antigravity-acp.md §1 has the cause)
+  //   (#2320, docs/plans/antigravity-acp.md §1 has the cause; 1.5.2's server still leaves that folder unset, read in its source)
   // - Not offered yet: untrusted projects (it reads the project's own instruction files, as the other ACP tools), images in the prompt
   ...ACP_CAPABILITIES,
+  // It names no conversation: no `session_info_update` from 1.4.3 or 1.5.2 (the CLI's `agy acp` sends one, #2574)
   autoTitle: false,
   instructionChannel: 'developer',
   subagentTool: AGY_SUBAGENT_TOOL,
