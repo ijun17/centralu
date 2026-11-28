@@ -9,7 +9,7 @@ import { addLabels, closeIssue, closePr, createIssue, createPr, FATAL, GitHubErr
 import { config } from './config.mjs'
 import { fetchRefs, git, GitError, remoteFor, topLevel } from './git.mjs'
 import { dequeue, enqueue, pushEvent } from './queue.mjs'
-import { short } from './util.mjs'
+import { numberKey, short } from './util.mjs'
 import { now as clock } from './clock.mjs'
 
 const REF_SPACE = 'refs/centralu-guard'
@@ -27,7 +27,7 @@ export function landedItem(q, sha, subject) {
   if (byCommit) return byCommit
   const pr = prOfSubject(subject)
   if (pr === null) return null
-  return [...q.items].reverse().find((i) => i.state === 'merged' && i.pr === pr && String(i.repo).toLowerCase() === String(config.repository).toLowerCase()) ?? null
+  return [...q.items].reverse().find((i) => i.state === 'merged' && numberKey(i.repo, i.pr) === numberKey(config.repository, pr)) ?? null
 }
 
 /**

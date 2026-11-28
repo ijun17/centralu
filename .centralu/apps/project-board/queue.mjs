@@ -17,7 +17,7 @@
 import { canMerge, NO_PERMISSION, quickTierReason, ranTier, squashMessage } from './ci.mjs'
 import { CAUSE_TEXT, onFlakyList, RERUN_STUCK_MS } from './run-failure.mjs'
 import { isAcked } from './notice-acks.mjs'
-import { numberKey, short } from './util.mjs'
+import { numberKey, sameRepo, short } from './util.mjs'
 
 /** What an item can be in: waiting, ci, attention (active: the driver polls them), merged, closed (done). */
 export const ACTIVE = new Set(['waiting', 'ci', 'attention'])
@@ -119,7 +119,7 @@ export const queueOrder = (a, b) => (a.front ? 0 : 1) - (b.front ? 0 : 1) || Str
 
 export const itemKey = (item) => numberKey(item.repo, item.pr)
 export const findItem = (q, repo, pr) => q.items.find((i) => itemKey(i) === numberKey(repo, pr) && ACTIVE.has(i.state)) ?? null
-const refIn = (defaultRepo) => (repo, n) => (String(repo).toLowerCase() === String(defaultRepo).toLowerCase() ? `#${n}` : `${repo}#${n}`)
+const refIn = (defaultRepo) => (repo, n) => (sameRepo(repo, defaultRepo) ? `#${n}` : `${repo}#${n}`)
 
 /**
  * Adds an event; `notify` ones are what the queuing session hears about. Keeps the last MAX_EVENTS.
@@ -150,7 +150,7 @@ export function pushEvent(q, item, { kind, text, notify = false, at, data = null
  */
 export function enqueue(q, { repo, pr, lowers = [], owner = null, author = null, notice = null, deleteBranch = true, title = null, at }, ref = refIn(repo)) {
   const mine = findItem(q, repo, pr)
-  for (const other of q.items.filter((i) => ACTIVE.has(i.state) && i !== mine && String(i.repo).toLowerCase() === String(repo).toLowerCase())) {
+  for (const other of q.items.filter((i) => ACTIVE.has(i.state) && i !== mine && sameRepo(i.repo, repo))) {
     if (other.lowers.includes(pr)) return { error: `${ref(repo, pr)} is already queued under ${ref(other.repo, other.pr)}.` }
     const both = lowers.filter((l) => l === other.pr || other.lowers.includes(l))
     if (both.length) return { error: `${both.map((n) => ref(repo, n)).join(', ')} ${both.length === 1 ? 'is' : 'are'} already queued with ${ref(other.repo, other.pr)}.` }

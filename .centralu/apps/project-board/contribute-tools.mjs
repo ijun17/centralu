@@ -4,7 +4,7 @@ import { commentIdOf } from './answers.mjs'
 import { checkoutDir, itemInput, itemOf, itemRef, pathInput, REF_HELP, refOf, repoInput, repoOf } from './board.mjs'
 import { config } from './config.mjs'
 import { GitError } from './git.mjs'
-import { addLabels, createIssue, createPr, editComment, FATAL, GitHubError, markDraft, openPrsOnBase, postComment, prsWithHead, QUEUE_PR_FIELDS, readComment, readPr, readRepo, readRepoFile, sameRepo, setPrBase, viewerLogin } from './github.mjs'
+import { addLabels, createIssue, createPr, editComment, FATAL, GitHubError, markDraft, openPrsOnBase, postComment, prsWithHead, QUEUE_PR_FIELDS, readComment, readPr, readRepo, readRepoFile, setPrBase, viewerLogin } from './github.mjs'
 import { progress } from './ci-tools.mjs'
 import { answering, serially } from './handlers.mjs'
 import { renderMarkdown } from './markdown.mjs'
@@ -19,7 +19,7 @@ import { ACTIVE, longSubject, longSubjectText } from './queue.mjs'
 import { readQueue } from './queue-driver.mjs'
 import { freshCache } from './cache.mjs'
 import { labelTier, tierLabels } from './queue-integrate.mjs'
-import { short } from './util.mjs'
+import { numberKey, sameRepo, short } from './util.mjs'
 
 // --- The contribution procedure: public text, pull requests, commits, stacks (#386 step 2) ----------
 // The rules come from the repository (the pull request template, the commit conventions) and the
@@ -271,7 +271,7 @@ export async function openPr({ title, head, base, draft, repo, sections, dryRun,
 /** Whether this machine's merge queue holds the pull request: as itself, a stack's top, or one of the lowers under a top (#2098); a queue file that does not read holds nothing. */
 function inQueue(repo, number) {
   try {
-    return readQueue(centralu.dataDir).items.some((i) => ACTIVE.has(i.state) && String(i.repo).toLowerCase() === String(repo).toLowerCase() && (i.pr === number || (i.lowers ?? []).includes(number)))
+    return readQueue(centralu.dataDir).items.some((i) => ACTIVE.has(i.state) && sameRepo(i.repo, repo) && (numberKey(i.repo, i.pr) === numberKey(repo, number) || (i.lowers ?? []).map(Number).includes(Number(number))))
   } catch {
     return false
   }

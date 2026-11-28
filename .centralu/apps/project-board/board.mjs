@@ -4,9 +4,9 @@ import { z } from './runtime/centralu-app-runtime.mjs'
 import { freshCache } from './cache.mjs'
 import { APP_DIR, CACHE_MS, config } from './config.mjs'
 import { isFolder } from './git.mjs'
-import { checkRepo, GitHubError, parseItemRef, readBoard, sameRepo } from './github.mjs'
+import { checkRepo, GitHubError, parseItemRef, readBoard } from './github.mjs'
 import { linesAnswer } from './reply.mjs'
-import { numberKey } from './util.mjs'
+import { numberKey, sameRepo } from './util.mjs'
 
 // --- The short cache -------------------------------------------------------------------------------
 // One board in memory, for at most CACHE_MS. A write forgets it, and a read that started before a

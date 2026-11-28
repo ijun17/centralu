@@ -41,7 +41,6 @@ import {
   runJobs,
   runJobSteps,
   jobNotes,
-  sameRepo,
   setPrBase,
   workflowRuns,
 } from './github.mjs'
@@ -81,7 +80,7 @@ import { activeBatch } from './batch.mjs'
 import { dispatchOn } from './dispatch.mjs'
 import { readBack } from './read-back.mjs'
 import { batchTick, batchWork, formDue } from './queue-batch.mjs'
-import { alive, listSome, plural, short, span, writeJsonAtomic } from './util.mjs'
+import { alive, listSome, plural, sameRepo, short, span, writeJsonAtomic } from './util.mjs'
 import { GUARD_MS, guardTick } from './main-guard.mjs'
 import { actOnRed, retractRed } from './main-revert.mjs'
 
@@ -943,7 +942,7 @@ export async function tick(dir, { holder, now = clock(), ref = queueRef }) {
     })
   // What this queue landed (#1221): a pull request stacked on one of them still carries its commits
   const landed = q.items
-    .filter((i) => i.state === 'merged' && i.head && i.pr !== item.pr && String(i.repo).toLowerCase() === String(item.repo).toLowerCase())
+    .filter((i) => i.state === 'merged' && i.head && i.pr !== item.pr && sameRepo(i.repo, item.repo))
     .sort((a, b) => String(b.mergedAt ?? '').localeCompare(String(a.mergedAt ?? '')))
     .map((i) => ({ pr: i.pr, head: i.head }))
   let r
