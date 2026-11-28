@@ -15,13 +15,11 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { now as clock } from './clock.mjs'
-import { writeJsonAtomic } from './util.mjs'
+import { numberKey, writeJsonAtomic } from './util.mjs'
 
 const OPENED_FILE = 'opened-prs.json'
 /** How many are kept: the newest; a pull request is queued within hours of being opened */
 const OPENED_MAX = 300
-
-const keyOf = (repo, number) => `${String(repo).toLowerCase()}#${Number(number)}`
 
 /** The records by `repo#number`; a missing or unreadable file is no records (a nicety, never a reason to stop). */
 export function readOpened(dir) {
@@ -37,21 +35,21 @@ export function readOpened(dir) {
 export function noteOpened(dir, { repo, number, notice = null, draft = false, at = new Date(clock()).toISOString() }) {
   if (!notice) return
   const all = readOpened(dir)
-  delete all[keyOf(repo, number)]
-  all[keyOf(repo, number)] = { notice, draft: draft === true, at }
+  delete all[numberKey(repo, number)]
+  all[numberKey(repo, number)] = { notice, draft: draft === true, at }
   writeAll(dir, all)
 }
 
 /** Records that the pull request was seen ready for review, so a draft it becomes later is a hold. No record, nothing to do. */
 export function noteReadied(dir, repo, number) {
   const all = readOpened(dir)
-  const record = all[keyOf(repo, number)]
+  const record = all[numberKey(repo, number)]
   if (!record || record.readied === true) return
-  all[keyOf(repo, number)] = { ...record, readied: true }
+  all[numberKey(repo, number)] = { ...record, readied: true }
   writeAll(dir, all)
 }
 
 const writeAll = (dir, all) => writeJsonAtomic(join(dir, OPENED_FILE), Object.fromEntries(Object.entries(all).slice(-OPENED_MAX)))
 
 /** The record of a pull request, or null. */
-export const openedBy = (opened, repo, number) => opened?.[keyOf(repo, number)] ?? null
+export const openedBy = (opened, repo, number) => opened?.[numberKey(repo, number)] ?? null
