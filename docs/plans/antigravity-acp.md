@@ -240,7 +240,8 @@ agent (review of #1685, follow-up 8).
     TEMP. Not under the data folder: a TMPDIR there would put a socket made in it (Python's `multiprocessing`,
     `pymp-…/listener-…`, about 31 characters more) past macOS's 104-character limit; `/tmp/cc-agy-…` is at most about
     36. `/tmp` is shared, so the name is `mkdtemp`'s (0700), never one chosen ahead, and it is per process, not per
-    session: what a command keeps in TMPDIR goes when the process ends, where on Windows it outlasts a sleep. The folders
+    session: what a command keeps in TMPDIR goes when the process ends, where on Windows it outlasts a sleep. So a session
+    that sleeps loses its TMPDIR files on macOS and Linux. The folders
     of a host that ended without removing them go at the next process's start, by the owner in their name, as the
     `.sign-in-` folders do. A folder that cannot be made leaves the process the system's TEMP. Not run on a real Mac or
     Linux machine: the tests run there in CI, with the place moved into the test's own folder.
@@ -544,11 +545,13 @@ refreshed it, as Codex's is. The model is set to `gemini-3.8-flash-low` (the age
 **`agy acp` is not the program Centralu runs, whatever the version** (checked 2026-11-29 on Windows x64). The registry's
 `antigravity-acp` 1.5.2, the default release since #2551, is `agy_acp_server.exe` (a bundled Python server, its `_version.py`
 saying 1.5.2) beside `localharness_external.exe`; `agy acp` is the Go CLI `agy.exe`, which speaks ACP itself. The table below
-is the CLI's. The registry's 1.5.2, recorded through the same adapter with `--agy-data` (the server a Centralu data folder
-installed and signed in; `recordings/antigravity-1.5.2/`), sends what 1.4.3 sent: a card for the edit, `usage_update` after
-every step, `_meta.mcp.server` on Centralu's calls (answered without a card, with their result), the modes `default`,
-`auto_edit`, `yolo`, `allow_always` offered, no `session_info_update`. So the adapter needed no change for it; the CLI's
-recordings are kept as `recordings/agy-cli-1.5.2/` for what moving to the CLI (§1, #2320) would meet. `antigravity-1.4.3/`
+is the CLI's, and its recordings are not committed: Centralu does not run that program. The registry's 1.5.2
+(`recordings/antigravity-1.5.2/`, recorded through the same adapter on Windows x64 by a one-off local run of the recorder
+against the installed server) sends what 1.4.3 sent: a card for the edit, `usage_update` after every step,
+`_meta.mcp.server` on Centralu's calls (answered without a card, with their result), the modes `default`, `auto_edit`,
+`yolo`, `allow_always` offered, no `session_info_update`. So the adapter needed no change for it. That run signed the server
+in by building its token file from the CLI's sign-in; one program's credential is not moved into another, so the recorder
+keeps no way to run the registry's server, and a new recording of it needs that server's own sign-in. `antigravity-1.4.3/`
 stays whole: an install the update has not replaced runs it, and `sign-in`, `mcp` and `usage` could not be recorded again (a
 person in a browser; two servers of the spike's own, which the adapter does not attach; a read of the person's quota). What the
 CLI changed in the frames (#2048 has the ones that matter):

@@ -112,10 +112,7 @@ export async function endHosts(): Promise<void> {
   for (const end of hosts.splice(0)) await end()
 }
 
-/**
- * One of the committed recordings (`recordings/<folder>/<name>.jsonl`): `antigravity-<version>` the registry's server Centralu
- * installs, `agy-cli-<version>` the CLI's own `agy acp`
- */
+/** One of the committed recordings (`recordings/<folder>/<name>.jsonl`), of the registry's server Centralu installs */
 export function agyRecording(name: string, folder = 'antigravity-1.4.3'): Recording {
   return loadRecording(fileURLToPath(new URL(`./recordings/${folder}/${name}.jsonl`, import.meta.url)))
 }
