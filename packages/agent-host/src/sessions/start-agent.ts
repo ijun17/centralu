@@ -46,13 +46,11 @@ export function aboveCallerError(name: string, child: PermissionPreset, caller: 
  */
 const PARENT_MAIL = `No progress reports needed. ${askBeforeFinish('parent')} ("assistant" is someone else). `
 
-/** The same for the Assistant's child (#2577), whose parent is the Assistant: the two addresses are one session */
 const ASSISTANT_PARENT_MAIL = `No progress reports needed. ${askBeforeFinish('parent')} ("assistant" is the same session). `
 
 /**
- * Whether `child` can mail the session `senderId` as its `parent` (#1984), and who that parent is: it was started by that session (`askedBy`) and has
- * the mail tool, which a project's session has and, outside a project, only the Assistant's child (`isAssistantChild`, #2577): `assistant` then, as its
- * parent is the Assistant. A fork of the Assistant's has no `askedBy`; a child on a linked machine is not asked at all.
+ * Whether `child` can mail `senderId` as its `parent` (#1984): started by it (`askedBy`) and with the mail tool, a project's session's or, outside a
+ * project, the Assistant's child's (`isAssistantChild`, #2577), whose parent is the Assistant. A fork of the Assistant's has no `askedBy`.
  */
 export function canMailParent(
   child: { askedBy?: string | null; projectId?: string | null; cwd: () => string | null },

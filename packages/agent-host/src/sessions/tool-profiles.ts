@@ -23,7 +23,6 @@ export type ToolProfileFacts = {
    * the bridge asks about.
    */
   builder: boolean
-  /** A child the Assistant started outside any project (`isAssistantChild`, assistant-home.ts) */
   assistantChild: boolean
 }
 
