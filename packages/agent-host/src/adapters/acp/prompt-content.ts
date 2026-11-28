@@ -1,7 +1,7 @@
 import type { Attachment } from '@cc/protocol'
 import { realOs } from '../../os/real.js'
 import { withAttachmentPaths } from '../contract.js'
-import { imageEventFromDisk } from '../images.js'
+import { readImageFile } from '../images.js'
 
 /** A message as `session/prompt` takes it, its attachments included (docs/plans/acp-adapter.md §5.8): ACP's content blocks */
 export type PromptBlock = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
@@ -9,14 +9,14 @@ export type PromptBlock = { type: 'text'; text: string } | { type: 'image'; data
 const looksLikeImage = (a: Attachment): boolean => a.kind === 'image' || a.mime?.startsWith('image/') === true
 
 /**
- * The picture an attachment is, as an image block, read as an image coming out is (`imageEventFromDisk`: its size ceiling, and
+ * The picture an attachment is, as an image block, read as an image coming out is (`readImageFile`: its size ceiling, and
  * bytes that are a whole picture), or null when it is not handed over as one. The mime comes from the bytes: an agent that is
  * handed a type its bytes are not fails the turn
  */
 async function imageBlock(a: Attachment, cwd: string): Promise<PromptBlock | null> {
   const { path } = realOs().paths
-  const read = await imageEventFromDisk('', path.isAbsolute(a.path) ? a.path : path.join(cwd, a.path))
-  return read.type === 'message_image' && read.data ? { type: 'image', data: read.data, mimeType: read.mime } : null
+  const read = await readImageFile(path.isAbsolute(a.path) ? a.path : path.join(cwd, a.path))
+  return 'note' in read ? null : { type: 'image', data: read.data, mimeType: read.mime }
 }
 
 /**
