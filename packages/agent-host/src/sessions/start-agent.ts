@@ -1,6 +1,5 @@
 import { APP_SLUG, frameField, oneLineText, type AgentDifficulty, type AgentModels, type PermissionPreset, type ToolDefaults } from '@cc/protocol'
 import { ANSWER_GROUNDS, askBeforeFinish } from './ask-project.js'
-import { isAssistantChild } from './assistant-home.js'
 import { worktreeSetupFrame } from './worktree-sessions.js'
 
 /**
@@ -48,18 +47,11 @@ const PARENT_MAIL = `No progress reports needed. ${askBeforeFinish('parent')} ("
 
 const ASSISTANT_PARENT_MAIL = `No progress reports needed. ${askBeforeFinish('parent')} ("assistant" is the same session). `
 
-/**
- * Whether `child` can mail `senderId` as its `parent` (#1984): started by it (`askedBy`) and with the mail tool, a project's session's or, outside a
- * project, the Assistant's child's (`isAssistantChild`, #2577), whose parent is the Assistant. A fork of the Assistant's has no `askedBy`.
- */
-export function canMailParent(
-  child: { askedBy?: string | null; projectId?: string | null; cwd: () => string | null },
-  senderId: string,
-  isAssistant: (id: string) => boolean,
-): false | 'parent' | 'assistant' {
+/** Whether `child` can mail `senderId` as its `parent` (#1984): started by it, with the mail tool (a project's session, or the Assistant's child, #2577) */
+export function canMailParent(child: { askedBy?: string | null; projectId?: string | null }, senderId: string, assistantChild: boolean): false | 'parent' | 'assistant' {
   if (child.askedBy !== senderId) return false
   if (child.projectId) return 'parent'
-  return isAssistantChild(child, isAssistant) ? 'assistant' : false
+  return assistantChild ? 'assistant' : false
 }
 
 /**

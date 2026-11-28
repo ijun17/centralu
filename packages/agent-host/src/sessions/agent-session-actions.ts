@@ -266,7 +266,7 @@ export class AgentSessionActions {
     if (full) return { ok: false, error: full }
     const project = this.host.store.projects.listProjects().find((p) => p.id === child.projectId)
     const cwd = this.host.store.sessions.sessionCwd(child.id) ?? child.worktree?.path ?? project?.path ?? ''
-    const frame = agentFrame(labelOf(this.host.store.messages, caller), text, [], '', canMailParent({ ...child, cwd: () => cwd }, callerId, (id) => isAssistantKind(this.host.meta.get(id)?.kind)))
+    const frame = agentFrame(labelOf(this.host.store.messages, caller), text, [], '', canMailParent(child, callerId, this.host.assistantChild(child, cwd)))
     const { d, delivered } = this.flow.delegate({ key, callerId, sessionId: child.id, target: { id: child.projectId ?? '', name: project?.name ?? '', path: cwd }, agent: true, via: 'agent_session', task: text, frame })
     const failed = await delivered
     return failed ? { ok: false, error: `Could not send it: ${failed}` } : this.flow.agentWorking(d)

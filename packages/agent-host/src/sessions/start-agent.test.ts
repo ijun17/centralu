@@ -96,17 +96,13 @@ describe('the frame a child gets (#729)', () => {
   })
 
   it('can mail its parent only when that session started it and it is in a project, or is the Assistant\'s child (#2577)', () => {
-    const none = () => null
-    const noAssistant = () => false
-    expect(canMailParent({ askedBy: 'p', projectId: 'proj', cwd: none }, 'p', noAssistant)).toBe('parent')
-    expect(canMailParent({ askedBy: null, projectId: 'proj', cwd: none }, 'p', noAssistant)).toBe(false)
-    expect(canMailParent({ askedBy: 'other', projectId: 'proj', cwd: none }, 'p', noAssistant)).toBe(false)
-    // Outside a project: only a child of the Assistant in a child's folder has the mail tool
-    const childFolder = () => join(assistantAgentsRoot(), '0f8fad5b-d9cb-469f-a165-70867728950e')
-    const isA = (id: string) => id === 'a'
-    expect(canMailParent({ askedBy: 'a', projectId: null, cwd: childFolder }, 'a', isA)).toBe('assistant')
-    expect(canMailParent({ askedBy: 'p', projectId: null, cwd: childFolder }, 'p', isA)).toBe(false)
-    expect(canMailParent({ askedBy: 'a', projectId: null, cwd: () => assistantHome() }, 'a', isA)).toBe(false)
+    expect(canMailParent({ askedBy: 'p', projectId: 'proj' }, 'p', false)).toBe('parent')
+    expect(canMailParent({ askedBy: null, projectId: 'proj' }, 'p', false)).toBe(false)
+    expect(canMailParent({ askedBy: 'other', projectId: 'proj' }, 'p', false)).toBe(false)
+    // Outside a project: only the Assistant's child (`isAssistantChild`, below) has the mail tool, and only to the session that started it
+    expect(canMailParent({ askedBy: 'a', projectId: null }, 'a', true)).toBe('assistant')
+    expect(canMailParent({ askedBy: 'a', projectId: null }, 'a', false)).toBe(false)
+    expect(canMailParent({ askedBy: 'a', projectId: null }, 'p', true)).toBe(false)
   })
 
   it("knows the Assistant's child: no project, started by an Assistant, in a child's folder (#2577)", () => {
@@ -1407,6 +1403,23 @@ describe('starting another agent in the same project', () => {
       for (const p of [cursorProfile(), openCodeProfile(), antigravityProfile()]) expect(launchRefusal(p.capabilities, p.descriptor.name, asked), p.descriptor.name).toMatch(/runs only in trusted projects/)
       // Its task names "parent", which is the Assistant
       expect(handleOf(c.id)!.sent[0]).toContain('("assistant" is the same session)')
+    })
+
+    // #2577 review: a tool that cannot keep a folder's files out is refused before the person is asked, naming the tools that can
+    it('refuses a tool that runs only with a trusted project before any card, and names the tools that can run it', async () => {
+      const acp = new CrossAdapter('acp-like')
+      Object.assign(acp.capabilities, { keepsRepoFilesOut: false })
+      w.adapters.set(acp.tool, acp)
+      const { orch, tools } = await centraluTools()
+      expect(await tools.startAgent({ task: 'Look up the release notes', tool: acp.tool, wait: false })).toEqual({
+        ok: false, error: `${acp.descriptor.label} cannot run a session outside any project; start it with tool "claude" or "codex".`,
+      })
+      expect(agentCard(orch.id)).toBeUndefined()
+      expect(childrenOf(orch.id)).toEqual([])
+      // A project's session in a trusted project starts it as before
+      const s = await session()
+      allowProject()
+      expect(await w.mgr.startAgent(s, { task: 'check', tool: acp.tool, wait: false })).toMatchObject({ ok: true })
     })
 
     // #2577: what the child's seat reads, whom it mails, and what it lacks, over the real manager and its mail

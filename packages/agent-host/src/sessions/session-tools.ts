@@ -58,7 +58,7 @@ export class SessionTools {
    * `isAssistantChild` over this host's rows: the Assistant is told by its row's kind, the folder by the stored one, or by `cwd` from a
    * caller that is making the session and has not stored it yet
    */
-  private assistantChild(m: Pick<SessionInfo, 'id' | 'projectId' | 'askedBy'>, cwd?: string): boolean {
+  assistantChild(m: Pick<SessionInfo, 'id' | 'projectId' | 'askedBy'>, cwd?: string): boolean {
     return isAssistantChild(
       { projectId: m.projectId, askedBy: m.askedBy ?? null, cwd: () => cwd ?? this.host.store.sessions.sessionCwd(m.id) },
       (id) => isAssistantKind(this.host.meta.get(id)?.kind),
