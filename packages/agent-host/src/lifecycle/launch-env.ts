@@ -32,6 +32,11 @@ export type LaunchEnv = {
    */
   serveFrom: ServeFrom | null
   /**
+   * The version of the data folder's `centralu serve` the window found older than it works with and did not use
+   * (`CC_REFUSED_SERVE`, `ServeChoice::TooOld`): a lock refusal by that serve then says to update it. Null when none
+   */
+  refusedServe: string | null
+  /**
    * The token handed over in the environment, by an older keeper or `serve` (and by scripts that start a host themselves);
    * under a keeper, the keeper's, the same for every host it runs
    */
@@ -63,12 +68,16 @@ export const LAUNCH_VARIABLES = [
   'CC_SERVE',
   'CC_SERVE_FROM',
   'CC_STARTED_BY',
+  'CC_REFUSED_SERVE',
   'CC_HOST_TOKEN',
   'CC_HOST_TOKEN_ON_STDIN',
   'CC_SERVE_STATE',
   'CC_HOST_URL',
   'CC_HOST_CREDENTIAL',
 ] as const
+
+/** A release version as the window passed it: nothing that could break a sentence */
+const VERSION_RE = /^\d+\.\d+\.\d+[0-9A-Za-z.+-]{0,40}$/
 
 /** A hub's name or an address as the launcher passed it: short, and only characters that cannot break a sentence */
 const NAME_RE = /^[A-Za-z0-9._:-]{1,64}$/
@@ -92,6 +101,7 @@ export function takeLaunchEnv(env: Record<string, string | undefined> = process.
     startedByServe: env.CC_SERVE === '1',
     startedBy: env.CC_KEEPER === '1' ? 'keeper' : env.CC_SERVE === '1' ? 'serve' : env.CC_STARTED_BY === 'app' ? 'app' : null,
     serveFrom: env.CC_SERVE === '1' ? parseServeFrom(env.CC_SERVE_FROM) : null,
+    refusedServe: env.CC_REFUSED_SERVE !== undefined && VERSION_RE.test(env.CC_REFUSED_SERVE) ? env.CC_REFUSED_SERVE : null,
     token: env.CC_HOST_TOKEN,
     tokenOnStdin: env.CC_HOST_TOKEN_ON_STDIN === '1',
     serveState: env.CC_SERVE === '1' ? env.CC_SERVE_STATE || undefined : undefined,

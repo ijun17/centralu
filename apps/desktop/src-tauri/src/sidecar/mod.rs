@@ -156,6 +156,9 @@ struct Start {
     fallback: Arc<ServeFallback>,
     #[cfg_attr(not(unix), allow(dead_code))]
     resources: Option<PathBuf>,
+    /// The version of the data folder's serve this window found too old (`ServeChoice::TooOld`), told to the bundled
+    /// host so its lock refusal says to update that serve (#2532)
+    refused_serve: Option<String>,
 }
 
 fn start_plan(app: &AppHandle) -> Start {
@@ -163,6 +166,7 @@ fn start_plan(app: &AppHandle) -> Start {
     let found = resources.as_ref().map(|d| d.join("resources/host")).filter(|p| p.join("main.mjs").exists());
     let serve = centralu_keeper_core::os::serve_launcher();
     let mut facts = Facts::window(Env::current(), found.is_some(), serve.is_some());
+    let mut refused_serve = None;
     /*
      * Only a serve that says it takes --window and speaks this window's protocol is used (#1223): the hub
      * installed it, of whatever version. Asked only where the plan would choose it, so no other window pays for it.
@@ -177,6 +181,9 @@ fn start_plan(app: &AppHandle) -> Start {
         };
         eprintln!("[window] {}", choice.text());
         facts.serve_usable = choice == ServeChoice::Use;
+        if let ServeChoice::TooOld { serve, .. } = choice {
+            refused_serve = Some(serve);
+        }
     }
     let plan = start_plan::plan(&facts);
     Start {
@@ -186,6 +193,7 @@ fn start_plan(app: &AppHandle) -> Start {
         plan,
         facts,
         resources,
+        refused_serve,
     }
 }
 

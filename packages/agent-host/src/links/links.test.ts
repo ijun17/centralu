@@ -374,6 +374,9 @@ describe('a hub linked to another host (#82)', () => {
     // An agent there applying its own update (#665) must not relaunch this window
     remote.server.broadcast({ type: 'update_apply_request', requestId: 'r1' })
     remote.server.broadcast({ type: 'update_apply_go', requestId: 'r1', ticket: 't1' })
+    // The machine's own Assistant's proposals, under either name (a machine of beta.57 to beta.84 sends the old one)
+    remote.server.broadcast({ type: 'orchestrator_proposals_changed' })
+    remote.server.broadcast({ type: 'assistant_proposals_changed' })
     remote.server.broadcast({ type: 'external_apps_changed' })
     // A project the remote made (#515) reaches the hub's windows, which re-read the merged list
     remote.server.broadcast({ type: 'projects_changed' })
@@ -381,6 +384,7 @@ describe('a hub linked to another host (#82)', () => {
     await eventually(() => u.events().some((e) => e.type === 'projects_changed'))
     expect(u.events().some((e) => e.type === 'themes_changed')).toBe(false)
     expect(u.events().some((e) => e.type === 'update_apply_request' || e.type === 'update_apply_go')).toBe(false)
+    expect(u.events().some((e) => e.type === 'orchestrator_proposals_changed' || e.type === 'assistant_proposals_changed')).toBe(false)
   })
 
   it('shows a project setting another client wrote on the linked machine (#719)', async () => {

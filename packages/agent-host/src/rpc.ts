@@ -43,6 +43,7 @@ import type { MailAcross } from './mail/across.js'
 import type { LinkedAppCalls } from './links/linked-app-calls.js'
 import type { InlineViews } from './inline-views.js'
 import type { CredentialsReport } from './lifecycle/serve-credentials.js'
+import { retiredMethodAnswer } from './transport/retired-methods.js'
 import type {
   HostActivity,
   HostHandover,
@@ -182,22 +183,6 @@ export type MachinesPort = {
   /** Every connected machine on an older release starts following this hub's version (#1508), as automatic updates went on */
   followHub?(): void
 }
-
-/**
- * The Assistant's methods under the role's old name, retired by #2532 (docs/plans/assistant-rename.md §3.4), by their new
- * name. A window calls them before beta.81 and the Codex bridge before beta.57, but each comes with its own host; what
- * else sends one is of an older build, and is told to update, as a hub refuses to link to such a machine
- * (`MIN_SUPPORTED_VERSION`).
- */
-const RENAMED_METHODS: ReadonlyMap<string, string> = new Map([
-  ['orchestrator.get', 'assistant.get'],
-  ['orchestrator.peek', 'assistant.peek'],
-  ['orchestrator.configure', 'assistant.configure'],
-  ['orchestrator.tools', 'assistant.tools'],
-  ['orchestrator.tool', 'assistant.tool'],
-  ['agents.orchestratorSkills', 'agents.assistantSkills'],
-  ['agents.deleteOrchestratorSkill', 'agents.deleteAssistantSkill'],
-])
 
 /** RPC routing. Parameters are validated exactly once, at the boundary (docs/protocol.md §4) */
 export function createRpcHandler(
@@ -1087,7 +1072,8 @@ export function createRpcHandler(
      * transport says so for everything but a swap's cut): asking again gets the same answer.
      */
     if (!h) {
-      if (RENAMED_METHODS.has(method)) throw rpcError(`${method} is now ${RENAMED_METHODS.get(method)}: update Centralu on the computer that sent this`)
+      const retired = retiredMethodAnswer(method)
+      if (retired !== null) throw rpcError(retired)
       throw rpcError(`Unknown method: ${method}. This Centralu host does not have it; the window may be from another build.`)
     }
     /*

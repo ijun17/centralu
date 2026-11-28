@@ -20,6 +20,7 @@ import {
 import { EventLog } from './event-log.js'
 import { createHttpHandler, sameSecret, type HttpGate } from './http.js'
 import { bridgeRefusal, bridgeSessionOf } from './bridge-token.js'
+import { retiredMethodAnswer } from './retired-methods.js'
 import { isLimitedToken } from './limited-token.js'
 import { conditionalRight, limitedRefusal, type RightsHost } from './method-rights.js'
 import { sessionOfToken } from './session-token.js'
@@ -774,6 +775,9 @@ export class HostServer {
       }
 
       const { method, params, id } = frame.data
+      // Before the credential's own refusals, so a bridge or a limited caller of an older build hears what to do too
+      const retired = retiredMethodAnswer(method)
+      if (retired !== null) return this.sendError(ws, id, { code: 'internal', message: retired, retryable: false })
       if (bridgeOf !== null) {
         const refusal = bridgeRefusal(bridgeOf, method, params)
         if (refusal !== null) return this.sendError(ws, id, { code: 'internal', message: refusal, retryable: false })

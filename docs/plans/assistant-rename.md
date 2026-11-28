@@ -174,8 +174,11 @@ a person can go back to (recorded on #2532).
 **Who is told to update.** `MIN_SUPPORTED_VERSION` is 0.1.0-beta.57: a hub holds a link to a machine below it at
 "versions differ" and offers the update (`compareVersions`). The window on Windows uses no `centralu serve` below it and
 runs its own host: the window's `bundle-info.json` says `minPeerVersion`, and `serve_window.rs` `choose` compares the
-serve's connection line with it. A caller of a removed method is answered "`<old>` is now `<new>`: update Centralu on the
-computer that sent this" (`RENAMED_METHODS`, `rpc.ts`), not the unknown-method error. A protocol version 2 was not taken:
+serve's connection line with it. It tells its own host that serve's version (`CC_REFUSED_SERVE`): if the serve still
+holds the data folder, the lock refusal says to update it or stop it, never that the window uses it. A caller of a
+removed method, whatever its credential, is answered "`<old>` is now `<new>`: update Centralu on the computer that sent
+this" (`transport/retired-methods.ts`), not the unknown-method error or "cannot call". That includes the bridge of a
+Codex session started by beta.56 or older, which survives the swap to this build. A protocol version 2 was not taken:
 it would refuse beta.57 to beta.84 too, which work with this build. A hub of beta.45 to beta.56 that links to this
 build is not refused (the hello carries no version): it reads `'assistant'` from beta.54 on, and below that fails to parse
 the Assistant's session.
