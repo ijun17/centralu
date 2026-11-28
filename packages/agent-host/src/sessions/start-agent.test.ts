@@ -1405,7 +1405,7 @@ describe('starting another agent in the same project', () => {
       expect(handleOf(c.id)!.sent[0]).toContain('("assistant" is the same session)')
     })
 
-    // #2577 review: a tool that cannot keep a folder's files out is refused before the person is asked, naming the tools that can
+    // A tool that cannot keep a folder's files out is refused before the person is asked, naming the tools that can (#2577)
     it('refuses a tool that runs only with a trusted project before any card, and names the tools that can run it', async () => {
       const acp = new CrossAdapter('acp-like')
       Object.assign(acp.capabilities, { keepsRepoFilesOut: false })
