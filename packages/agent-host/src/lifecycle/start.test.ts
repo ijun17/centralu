@@ -119,6 +119,7 @@ describe("the launcher's variables (ST16)", () => {
       startedByServe: true,
       startedBy: 'keeper',
       serveFrom: null,
+      refusedServe: null,
       token: 'secret',
       tokenOnStdin: true,
       serveState: undefined,
@@ -148,6 +149,11 @@ describe("the launcher's variables (ST16)", () => {
     // A name that could break the sentence, a value of another shape, or text that is not JSON is left out
     expect(take({ CC_SERVE: '1', CC_SERVE_FROM: JSON.stringify({ hub: 'a b\nc', ssh: 7 }) }).serveFrom).toBeNull()
     expect(take({ CC_SERVE: '1', CC_SERVE_FROM: '{' }).serveFrom).toBeNull()
+    // The serve the window found too old (#2532): a version only, taken out like the rest
+    const refused = { CC_STARTED_BY: 'app', CC_REFUSED_SERVE: '0.1.0-beta.56' }
+    expect(takeLaunchEnv(refused).refusedServe).toBe('0.1.0-beta.56')
+    expect(refused).toEqual({})
+    expect(takeLaunchEnv({ CC_REFUSED_SERVE: '0.1.0 run `x`' }).refusedServe).toBeNull()
     // Only serve says where it came from
     expect(take({ CC_SERVE_FROM: JSON.stringify({ hub: 'Mac' }) }).serveFrom).toBeNull()
   })

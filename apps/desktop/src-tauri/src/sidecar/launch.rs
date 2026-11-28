@@ -9,6 +9,7 @@ use centralu_keeper_core::serve_window::Pick;
 /// through its launcher (`Host::Serve`, #1223).
 pub(super) fn direct_launcher(start: &Start) -> Launcher {
     let (host, dev, bundled, serve, fallback) = (start.plan.host, start.plan.dev, start.bundled.clone(), start.serve.clone(), start.fallback.clone());
+    let refused_serve = start.refused_serve.clone();
     /*
      * A Linux window is the host's parent (#1895 step 4 PR 7). A keeper an earlier build started there under
      * `CC_USE_KEEPER=1` may still hold the data folder with its host: stopped once, before the first host
@@ -50,6 +51,10 @@ pub(super) fn direct_launcher(start: &Start) -> Launcher {
         // Who started it, for host.lock: a second host on the folder names this window's (#1223)
         if host == Some(Host::Bundle) {
             launch.env.push(started_by_app());
+            // A serve this window found too old may hold the folder: the host's refusal then says to update it (#2532)
+            if let Some(version) = &refused_serve {
+                launch.env.push(("CC_REFUSED_SERVE".into(), version.clone()));
+            }
         }
         // A host launched from dev uses a **different data folder** than the release app.
         // If two hosts held the same folder, the session lists would get out of sync.
@@ -100,6 +105,7 @@ mod tests {
             serve: Some(dir.join("centralu.cmd")),
             fallback: Arc::new(ServeFallback::default()),
             resources: None,
+            refused_serve: None,
         };
         let launcher = direct_launcher(&start);
         let first = launcher().expect("a launch");
@@ -108,5 +114,28 @@ mod tests {
         let second = launcher().expect("a launch");
         assert!(second.args.iter().any(|a| a.ends_with("main.mjs")), "{second:?}");
         assert!(second.env.contains(&("CC_STARTED_BY".to_string(), "app".to_string())));
+    }
+
+    /// #2532: behind a serve too old for this window, the bundled host is told its version, for its lock refusal
+    #[test]
+    fn the_bundled_host_is_told_the_serve_the_window_found_too_old() {
+        use centralu_keeper_core::start_plan::{Build, Env, Facts, Os, Shell};
+        let facts = Facts { os: Os::Windows, build: Build::Release, env: Env::default(), bundled_host: true, keeper_answering: false, shell: Shell::Untried, serve_usable: false };
+        let plan = start_plan::plan(&facts);
+        assert_eq!(plan.host, Some(Host::Bundle));
+        let dir = std::env::temp_dir().join(format!("cc-launch-refused-{}", std::process::id()));
+        let start = |refused_serve: Option<String>| Start {
+            plan: plan.clone(),
+            facts: facts.clone(),
+            bundled: Some(dir.clone()),
+            serve: None,
+            fallback: Arc::new(ServeFallback::default()),
+            resources: None,
+            refused_serve,
+        };
+        let told = direct_launcher(&start(Some("0.1.0-beta.56".into())))().expect("a launch");
+        assert!(told.env.contains(&("CC_REFUSED_SERVE".to_string(), "0.1.0-beta.56".to_string())), "{told:?}");
+        let not = direct_launcher(&start(None))().expect("a launch");
+        assert!(!not.env.iter().any(|(k, _)| k == "CC_REFUSED_SERVE"), "{not:?}");
     }
 }

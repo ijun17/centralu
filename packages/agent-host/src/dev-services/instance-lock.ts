@@ -194,13 +194,13 @@ function giveUp(db: Database.Database): void {
  * holder is often the host a hub's link started, and "close the running window" sent the person looking for a window
  * that was not there. "already using this data" is matched by the window's supervisor (`is_final_refusal`): kept.
  */
-export function lockConflictMessage(holder: Holder | number | null, lockPath: string): string {
+export function lockConflictMessage(holder: Holder | number | null, lockPath: string, refusedServe: string | null = null): string {
   const h: Holder | null = typeof holder === 'number' ? { pid: holder, started: null } : holder
   const since = typeof h?.at === 'number' ? `, since ${new Date(h.at).toISOString().replace(/\.\d{3}Z$/, 'Z')}` : ''
   return [
     `[agent-host] Another Centralu is already using this data: ${holderName(h)} (pid ${h?.pid ?? 'unknown'}${since}).`,
     '  Two hosts on the same folder will desync session lists.',
-    `  ${holderAdvice(h)}`,
+    `  ${holderAdvice(h, refusedServe)}`,
     `  Lock file: ${lockPath}`,
   ].join('\n')
 }
@@ -217,10 +217,16 @@ function holderName(h: Holder | null): string {
   return 'another host'
 }
 
-/** What frees it, and what that costs */
-function holderAdvice(h: Holder | null): string {
+/**
+ * What frees it, and what that costs. `refusedServe`: the serve's version, when the window found it older than it works
+ * with (`LaunchEnv.refusedServe`); the window then runs its own host, so updating the serve comes first
+ */
+function holderAdvice(h: Holder | null, refusedServe: string | null): string {
   if (h?.by === 'serve') {
     const link = h.from?.hub ? `the link from ${h.from.hub}` : 'a hub linked to this computer'
+    if (refusedServe !== null) {
+      return `That \`centralu serve\` is Centralu ${refusedServe}, older than this window works with. Update Centralu there (Update on the hub it is linked to, or \`npm i -g centralu\`), or run \`centralu serve --stop\` here: ${link} loses this computer until it reconnects.`
+    }
     return `A Centralu window of this version or later uses that host instead of starting its own. To free the folder, run \`centralu serve --stop\` here: ${link} loses this computer until it reconnects.`
   }
   if (h?.by === 'keeper') return 'Quit Centralu completely first, or use pnpm app:dev while developing (it uses a separate data folder).'
