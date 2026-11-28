@@ -17,17 +17,19 @@ export function staleSessionHint(
   id: string,
   /** The sessions this caller may name: the ones its tools would accept */
   visible: (s: SessionInfo) => boolean,
-  /** The caller sees every project (the Assistant, which lists the archive anyway); else only those of the sessions it can name */
-  seesAll = false,
+  /**
+   * The archived ids the caller may be told of: every one for the Assistant, which lists the archive anyway; else those its seat's read rule
+   * reads (#2594), so an archived session out of its view is refused as a missing one, its name never said
+   */
+  readsArchived: (id: string) => boolean,
   /** What the caller was doing, for the closing sentence */
   doing: 'send' | 'read' | 'act' = 'act',
 ): string {
   // A live session that is out of this caller's view is not a stale id: say nothing that would tell it more
   if (host.meta.has(id)) return ''
   const live = [...host.meta.values()].filter((s) => !isAssistantKind(s.kind) && visible(s))
-  // An archived session of a project the caller cannot see is refused as a missing one: its name is not for it
   const found = host.store.trash.trashedSession(id)
-  const trashed = found && (seesAll || live.some((s) => s.projectId === found.record.projectId)) ? found : null
+  const trashed = found && readsArchived(id) ? found : null
   const heirId = liveHeirOf(host.store, id, (h) => {
     const s = host.meta.get(h)
     return !!s && !isAssistantKind(s.kind) && visible(s)

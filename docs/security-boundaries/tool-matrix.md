@@ -25,6 +25,16 @@ credential for its own session's bridge calls, not with the host's token (owner 
 | `helper` | A child the Assistant started with `start_agent`, outside any project (#2577, `isAssistantChild`) | The sessions of no project in its own folder (never the Assistant, a sibling child or a project's session); a name resolves only among those; mails only its parent, `assistant` (the same session) and the person ([start-agent.md](start-agent.md)) |
 | none | Any other session with no project, and an agent an app started (`run_agent`) | No Centralu server at all |
 
+**A name resolves only within the seat's view (#2594).** A tool that takes a session by name or id (`read_session`,
+`agent_session`) looks it up through one function, `SessionRefs.sessionId`, given the seat's own read rule
+(`CentraluTools.readsAs`) for every seat but the Assistant's: a coordinator's members, an untrusted project's own
+sessions, a trusted reader's every session but an Assistant's, the helper's folder. A name, an id, a role word
+(`assistant`, `parent`), a `session: x` text or a linked machine's `<computer>.<id>` that names a session out of that
+view answers exactly as one that names nothing: no id, no state, no list of the sessions that share the name. A
+refusal's stale-id hint (`staleSessionHint`) names the session behind an archived id only to a seat that reads it. The Assistant
+resolves among every session and is told of the whole archive. Mail's `to` is not narrowed this way: every session may
+write to every session here ([mailbox-and-requests.md](mailbox-and-requests.md)), and the helper's narrowing is the mail tool's own.
+
 The worktree manager's profile (`manager`: list, read and send to its worktree sessions, propose one, delete a merged
 one) was folded into ordinary sessions (#561 part 3): a session starts worktree agents itself with `start_agent`, works
 with them through `agent_session`, and removes an idle child with `agent_session` `delete`. The parent decides in every preset; local work is

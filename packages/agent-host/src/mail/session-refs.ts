@@ -36,7 +36,10 @@ export type SessionRefsDeps = {
  */
 type View = { here: string | null; hubs: readonly { id: string; label: string; you: string | null }[]; bare(machine: string): boolean; of(address: string): string }
 
-const FORMS = 'Name a session by its id (<id> here, <computer>.<id> on another computer), its name, or "assistant", "parent" or "person".'
+/** A seat's read rule (`CentraluTools.readsAs`), as the ids it lets the seat read */
+type Reads = (id: string) => boolean
+
+const FORMS ='Name a session by its id (<id> here, <computer>.<id> on another computer), its name, or "assistant", "parent" or "person".'
 
 const NO_ROLE: Record<RoleWord, string> = {
   assistant: 'There is no Assistant yet.',
@@ -60,44 +63,50 @@ export class SessionRefs {
 
   /**
    * What `text` names for `callerId`. A session here by its id or name comes before any other reading, so a name with a dot
-   * or a colon still finds its session. A word that names nothing here is left for mail to look up by name on other computers
+   * or a colon still finds its session. A word that names nothing here is left for mail to look up by name on other computers.
+   * `reads`: the sessions a seat's view holds (`sessionId`); none out of it is found, by name or by id
    */
-  ref(callerId: string, text: string): SessionRef {
+  ref(callerId: string, text: string, reads?: Reads): SessionRef {
     const t = text.trim()
     const role = ROLE_WORDS.find((r) => r === t.toLowerCase())
     if (role) return { role }
-    const word = this.word(callerId, t)
+    const word = this.word(callerId, t, reads)
     // A linked machine's session whose name is shaped like an address is found by that name too, as one here is
-    if (word.here.length > 0 || (/^(session|app):/i.test(t) && this.d.computers().mirrored(t).length > 0)) return word
+    if (word.here.length > 0 || (/^(session|app):/i.test(t) && this.mirrored(t, reads).length > 0)) return word
     const p = parseAddress(t)
     if (p?.kind === 'session') throw refuse('bad_address', `${JSON.stringify(oneLineText(t, 80))} is a mail address, which tools do not take. For that session, write ${JSON.stringify(this.shown(t))}. ${FORMS}`)
     if (p) return { address: t }
     if (/^(session|app):/i.test(t)) {
       const rest = t.slice(Math.max(t.indexOf(':'), t.lastIndexOf('/')) + 1).trim()
-      const meant = this.word(callerId, rest).here.length === 1 ? ` For that session, write ${JSON.stringify(rest)}.` : ''
+      const meant = this.word(callerId, rest, reads).here.length === 1 ? ` For that session, write ${JSON.stringify(rest)}.` : ''
       throw refuse('bad_address', `${JSON.stringify(oneLineText(t, 80))} is not a session's address.${meant} ${FORMS}`)
     }
-    return this.qualified(callerId, t) ?? word
+    return this.qualified(callerId, t, reads) ?? word
   }
 
   /**
    * The id read_session and agent_session take for `text`: a role's session, a session here, or one of a machine this hub links
    * (`<machine>.<id>`). A word that names no session goes on as it is (an archived session's id, a start request's handle), for
-   * the tool to judge
+   * the tool to judge. `reads`: the one read rule of a seat whose view is narrower than the host's (#2594); every lookup is made among
+   * those sessions alone, so one out of view answers as a word that names nothing, with no id, state, computer or list of its own
    */
-  sessionId(caller: { id: string; askedBy: string | null }, text: string): { ok: true; id: string } | { ok: false; error: string } {
+  sessionId(caller: { id: string; askedBy: string | null }, text: string, reads?: Reads): { ok: true; id: string } | { ok: false; error: string } {
+    const t = text.trim()
+    if (reads?.(t)) return { ok: true, id: t }
     try {
-      const ref = this.ref(caller.id, text)
+      const ref = this.ref(caller.id, t, reads)
       if ('role' in ref) {
         const id = ref.role === 'assistant' ? this.d.assistantId() : ref.role === 'parent' ? caller.askedBy : null
-        return id ? { ok: true, id } : { ok: false, error: NO_ROLE[ref.role] }
+        // A role's session out of view is a word that names nothing, as its name is
+        return id ? { ok: true, id: !reads || reads(id) ? id : t } : { ok: false, error: NO_ROLE[ref.role] }
       }
+      // An address names this host's session by the id written, or one out of this tool's reach whatever the seat reads
       if ('address' in ref) return this.idOf(ref.address)
       // An id here is the one session; a name is looked for on this hub's machines too, as mail looks for it on every computer
       const exact = ref.here.length === 1 && ref.here[0]?.id === ref.word
       const found: { id?: string; address?: string; line: string }[] = [
         ...ref.here.map((s) => ({ id: s.id, line: `${s.id} (${s.state})` })),
-        ...(exact ? [] : this.d.computers().mirrored(ref.word)).map((e) => ({ address: e.address, line: `${this.shown(e.address)} (${e.machine ?? 'another computer'}, ${e.state})` })),
+        ...(exact ? [] : this.mirrored(ref.word, reads)).map((e) => ({ address: e.address, line: `${this.shown(e.address)} (${e.machine ?? 'another computer'}, ${e.state})` })),
       ]
       const [only] = found
       if (!only) return { ok: true, id: ref.word }
@@ -108,19 +117,12 @@ export class SessionRefs {
     }
   }
 
-  /**
-   * `sessionId` for a seat that reads only the sessions `reads` allows (#2577): an id or a name is looked for among those alone, before any
-   * other reading, so a session out of view answers as a word that names nothing, with no id, state or computer of its own. Anything else
-   * goes on as the word itself, for the seat to refuse as it refuses an unknown one. Only the helper's seat asks this; #2594 moves every seat to it
-   */
-  sessionIdWithin(callerId: string, text: string, reads: (id: string) => boolean): { ok: true; id: string } | { ok: false; error: string } {
-    const t = text.trim()
-    if (reads(t)) return { ok: true, id: t }
-    const named = this.d.sessions().filter((s) => s.id !== callerId && reads(s.id) && s.name.trim().toLowerCase() === t.toLowerCase())
-    const [only] = named
-    if (only && named.length === 1) return { ok: true, id: only.id }
-    if (only) return { ok: false, error: `${named.length} sessions are named ${JSON.stringify(t)}: ${named.slice(0, 8).map((s) => `${s.id} (${s.state})`).join(', ')}. Give the id of one.` }
-    return { ok: true, id: t }
+  /** This hub's machines' sessions named `name`, those whose id `reads` allows when given */
+  private mirrored(name: string, reads?: Reads): FoundEntry[] {
+    return this.d.computers().mirrored(name).filter((e) => {
+      const r = reads ? this.idOf(e.address) : null
+      return !r || (r.ok && reads?.(r.id) === true)
+    })
   }
 
   /** An address as these tools' id: this host's session, or a machine's as this hub names it; a hub's session is out of their reach */
@@ -177,8 +179,8 @@ export class SessionRefs {
   }
 
   /** The sessions here a word names: the one with that id, else those of that name but the caller (an heir has the name of the session it replaced) */
-  private word(callerId: string, w: string): { word: string; here: HereSession[] } {
-    const here = this.d.sessions()
+  private word(callerId: string, w: string, reads?: Reads): { word: string; here: HereSession[] } {
+    const here = this.d.sessions().filter((s) => !reads || reads(s.id))
     const exact = here.find((s) => s.id === w)
     return { word: w, here: exact ? [exact] : here.filter((s) => s.id !== callerId && s.name.trim().toLowerCase() === w.toLowerCase()) }
   }
@@ -188,7 +190,7 @@ export class SessionRefs {
    * this machine by its label (or its id, which older builds printed), another machine of the one hub there is, as that hub names
    * it, or else a machine of this host's, linked or not: mail across says which. null for a text of another shape
    */
-  private qualified(callerId: string, t: string): SessionRef | null {
+  private qualified(callerId: string, t: string, reads?: Reads): SessionRef | null {
     const dot = t.indexOf('.')
     const computer = t.slice(0, dot)
     const id = t.slice(dot + 1)
@@ -196,7 +198,7 @@ export class SessionRefs {
     if (dot <= 0 || !MACHINE_ID_RE.test(computer) || !isSessionId(id)) return null
     if (c.machine(computer)) return { address: sessionAddress(this.d.hostId, t) }
     const hubs = c.hubs()
-    if (hubs.some((h) => h.you === computer)) return this.word(callerId, id)
+    if (hubs.some((h) => h.you === computer)) return this.word(callerId, id, reads)
     const named = hubs.filter((h) => h.label === computer || h.id === computer)
     if (named.length > 1) throw refuse('ambiguous', `${named.length} computers that link this one go by ${computer}: ${named.map((h) => JSON.stringify(h.name)).join(' and ')}. Write to the session by its name.`)
     const [hub] = named
