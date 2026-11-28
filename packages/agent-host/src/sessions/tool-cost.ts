@@ -17,7 +17,7 @@ import { CENTRALU_MCP_NAME, toolDefsFor } from './centralu-tools.js'
 export type ToolServingCapabilities = Pick<AdapterCapabilities, 'toolDeferral' | 'instructionChannel' | 'subagentTool'>
 
 /** Every profile, in the order tables list them */
-export const TOOL_PROFILES = ['assistant', 'scoped', 'builder', 'reader'] as const satisfies readonly ToolProfile[]
+export const TOOL_PROFILES = ['assistant', 'scoped', 'builder', 'reader', 'helper'] as const satisfies readonly ToolProfile[]
 
 export type ServedDefinition = {
   /** The name the model sees: `mcp__<server>__<tool>` on both CLIs */

@@ -40,6 +40,8 @@ export type HostMailSessions = {
   assistantId(): string | null
   /** Whether the session reaches `mail` as a command behind `centralu_run` (the Assistant) */
   mailCommand(id: string): boolean
+  /** Whether the session writes only to its parent, the Assistant and the person (`MailToolHost.caller`'s `upOnly`); none does when absent */
+  writesUpOnly?(id: string): boolean
   /** Whether the session's turn goes on from the host before (kept, or continued after an update): its mail turn row is read back */
   keptInTurn(id: string): boolean
   mailSessions(): MailSessions
@@ -82,6 +84,7 @@ export function mailSessionsOf(
     canReadMail: (id) => seats.mailTool(id),
     assistantId: () => mgr.assistantId(),
     mailCommand: (id) => seats.mailCommand(id),
+    writesUpOnly: (id) => seats.writesUpOnly(id),
     keptInTurn: (id) => mgr.tenure.keptInTurn(id),
     mailSessions: () => mgr.mail.mailSessions(),
     projectTrusted: (projectId) => mgr.projectRegistry.projectTrusted(projectId),
@@ -336,7 +339,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     },
     caller: (id) => {
       const s = sessions.sessionInfo(id)
-      return s && { address: addressOf(id), askedBy: s.askedBy ?? null, ...(s.startedFromHub ? { fromHub: true } : {}) }
+      return s && { address: addressOf(id), askedBy: s.askedBy ?? null, ...(s.startedFromHub ? { fromHub: true } : {}), ...(sessions.writesUpOnly?.(id) ? { upOnly: true as const } : {}) }
     },
     assistantId: () => sessions.assistantId(),
     refs,
@@ -403,7 +406,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       if ((e.type === 'question_request' || e.type === 'approval_request') && e.sessionId) watches.changed(addressOf(e.sessionId), 'asked', e.requestId)
     },
     tool: (id, args, signal) => tool.call(id, args, signal),
-    session: (id, text) => refs.sessionId({ id, askedBy: sessions.sessionInfo(id)?.askedBy ?? null }, text),
+    session: (id, text, reads) => (reads ? refs.sessionIdWithin(id, text, reads) : refs.sessionId({ id, askedBy: sessions.sessionInfo(id)?.askedBy ?? null }, text)),
     // Work a session gave another is a task, beside the old path that delivered it (§9.1)
     delegated: delegationRecorder(service, mailTurns),
     sendTask: taskSender(service),

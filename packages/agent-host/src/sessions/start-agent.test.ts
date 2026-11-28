@@ -2,7 +2,10 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PermissionPreset } from '@cc/protocol'
+import { launchRefusal, type PermissionPreset } from '@cc/protocol'
+import { cursorProfile } from '../adapters/cursor-agent/index.js'
+import { openCodeProfile } from '../adapters/opencode/index.js'
+import { antigravityProfile } from '../adapters/antigravity/index.js'
 import { AGENT_TOOLS, runCentraluTool } from './centralu-tools.js'
 import { ANSWER_GROUNDS, ASK_WAIT_MS } from './ask-project.js'
 import { CrossAdapter, crossWorld, type CrossWorld, sendNote, sendWork } from './cross-project.test-helpers.js'
@@ -13,7 +16,7 @@ import { createRpcHandler } from '../rpc.js'
 import { START_AGENT_CALL_MS, START_AGENT_MODEL_CHECK_MS, START_AGENT_SETUP_MS } from './start-agent-terms.js'
 import type { ModelOption } from '@cc/protocol'
 import { SLOW } from '../../../../tooling/test-timing.js'
-import { assistantAgentsRoot, assistantHome, isAssistantAgentFolder } from './assistant-home.js'
+import { assistantAgentsRoot, assistantHome, isAssistantAgentFolder, isAssistantChild } from './assistant-home.js'
 import { addressOf as addr, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { AgentRunWait } from './app-agents.js'
 
@@ -66,7 +69,7 @@ describe('the frame a child gets (#729)', () => {
       "In your answer, say what each claim rests on (a file, a command's output, a message) and mark what you did not check as unchecked. " +
         'Name each part of the task you did not do, with the issue that carries it or why it was dropped.',
     )
-    for (const frame of [agentFrame('parent', 'run the tests'), agentFrame('parent', 'run the tests', [], '', true), remoteAgentFrame('parent', 'run the tests')]) {
+    for (const frame of [agentFrame('parent', 'run the tests'), agentFrame('parent', 'run the tests', [], '', 'parent'), remoteAgentFrame('parent', 'run the tests')]) {
       expect(frame.split('\n')[0]).toContain(`as the answer: keep it short`)
       expect(frame.split('\n')[0]).toContain(ANSWER_GROUNDS)
     }
@@ -74,7 +77,7 @@ describe('the frame a child gets (#729)', () => {
 
   // #1984: a child told to share checkpoints with "the parent" mailed the Assistant; nothing it saw named the address
   it('names the address that reaches the parent in the task, when the child can mail it', () => {
-    expect(agentFrame('parent', 'run the tests', [], '', true).split('\n')[0]).toContain('call mail with `to: "parent"`')
+    expect(agentFrame('parent', 'run the tests', [], '', 'parent').split('\n')[0]).toContain('call mail with `to: "parent"`')
     // A child on a linked machine, or one that cannot mail its parent, is not told to
     expect(agentFrame('parent', 'run the tests')).not.toContain('call mail')
     // A child started from a linked computer gets its task as mail from a machine that takes the hub's mail (#1948 step 6): it can mail its parent
@@ -83,7 +86,7 @@ describe('the frame a child gets (#729)', () => {
 
   // #2133: a child that has a parent mailed "assistant" (once "orchestrator") meaning it, and mailed progress its answer carries anyway
   it('tells a child that can mail its parent, before it sends, that progress needs no mail and "assistant" is someone else', () => {
-    for (const frame of [agentFrame('Lead', 'run the tests', [], '', true), remoteAgentFrame('Lead', 'run the tests')]) {
+    for (const frame of [agentFrame('Lead', 'run the tests', [], '', 'parent'), remoteAgentFrame('Lead', 'run the tests')]) {
       const head = frame.split('\n')[0]!
       expect(head).toContain('"Lead", gives you this task')
       expect(head).toContain('Your final message goes back to it as the answer')
@@ -92,11 +95,34 @@ describe('the frame a child gets (#729)', () => {
     expect(agentFrame('Lead', 'run the tests')).not.toContain('progress reports')
   })
 
-  it('can mail its parent only when that session started it and it is in a project (a fork of the Assistant has no parent, an Assistant child no mail tool)', () => {
-    expect(canMailParent({ askedBy: 'p', projectId: 'proj' }, 'p')).toBe(true)
-    expect(canMailParent({ askedBy: null, projectId: 'proj' }, 'p')).toBe(false)
-    expect(canMailParent({ askedBy: 'other', projectId: 'proj' }, 'p')).toBe(false)
-    expect(canMailParent({ askedBy: 'p', projectId: null }, 'p')).toBe(false)
+  it('can mail its parent only when that session started it and it is in a project, or is the Assistant\'s child (#2577)', () => {
+    expect(canMailParent({ askedBy: 'p', projectId: 'proj' }, 'p', false)).toBe('parent')
+    expect(canMailParent({ askedBy: null, projectId: 'proj' }, 'p', false)).toBe(false)
+    expect(canMailParent({ askedBy: 'other', projectId: 'proj' }, 'p', false)).toBe(false)
+    // Outside a project: only the Assistant's child (`isAssistantChild`, below) has the mail tool, and only to the session that started it
+    expect(canMailParent({ askedBy: 'a', projectId: null }, 'a', true)).toBe('assistant')
+    expect(canMailParent({ askedBy: 'a', projectId: null }, 'a', false)).toBe(false)
+    expect(canMailParent({ askedBy: 'a', projectId: null }, 'p', true)).toBe(false)
+  })
+
+  it("knows the Assistant's child: no project, started by an Assistant, in a child's folder (#2577)", () => {
+    const folder = join(assistantAgentsRoot(), '0f8fad5b-d9cb-469f-a165-70867728950e')
+    const isA = (id: string) => id === 'a'
+    const child = { projectId: null, askedBy: 'a', cwd: () => folder }
+    expect(isAssistantChild(child, isA)).toBe(true)
+    // A project's worker; a session outside a project in another folder; one in a child's folder another session started; the Assistant itself
+    expect(isAssistantChild({ ...child, projectId: 'p1' }, isA)).toBe(false)
+    expect(isAssistantChild({ ...child, cwd: () => assistantHome() }, isA)).toBe(false)
+    expect(isAssistantChild({ ...child, cwd: () => null }, isA)).toBe(false)
+    expect(isAssistantChild({ ...child, askedBy: 'p' }, isA)).toBe(false)
+    expect(isAssistantChild({ ...child, askedBy: null }, isA)).toBe(false)
+  })
+
+  it("tells the Assistant's child that \"parent\" and \"assistant\" are one session (#2577)", () => {
+    const head = agentFrame('Assistant', 'look it up', [], '', 'assistant').split('\n')[0]!
+    expect(head).toContain('call mail with `to: "parent"`')
+    expect(head).toContain('("assistant" is the same session)')
+    expect(head).not.toContain('someone else')
   })
 
   it("keeps the parent's name on the frame's line: a name cannot add a line to it (#428)", () => {
@@ -1364,9 +1390,64 @@ describe('starting another agent in the same project', () => {
       const c = childrenOf(orch.id)[0]!
       expect(c).toMatchObject({ projectId: null, kind: 'worker', askedBy: orch.id, permissionPreset: orch.permissionPreset })
       expect(handleOf(c.id)!.sent[0]).toContain('Look up the release notes')
-      // No Centralu tools, and only the person's own settings: no project's trust to read the folder's by (#994)
-      expect(handleOf(c.id)!.opts.centraluTools).toBeUndefined()
+      // The helper's seat (#2577), and only the person's own settings: no project's trust to read the folder's by (#994)
+      expect(handleOf(c.id)!.opts.toolProfile).toBe('helper')
+      expect(w.mgr.tools.toolProfileOf(c.id)).toBe('helper')
+      // Recorded with that seat at its start, so the next host swap finds nothing changed and restarts nothing
+      expect(w.store.settings.appSetting(w.mgr.launches.toolPrefixKey(c.id))).toBe(w.mgr.launches.toolPrefixHash(c.id))
+      // For provenance it is an ordinary worker, as a reader is: it directs no one (#90)
+      expect(w.mgr.tools.directs(c.id)).toBe(false)
       expect(handleOf(c.id)!.opts.projectTrusted).toBeFalsy()
+      // So no ACP tool runs it, OpenCode included: each would read the folder's own files (keepsRepoFilesOut false)
+      const asked = { permissionPreset: c.permissionPreset, projectTrusted: !!handleOf(c.id)!.opts.projectTrusted }
+      for (const p of [cursorProfile(), openCodeProfile(), antigravityProfile()]) expect(launchRefusal(p.capabilities, p.descriptor.name, asked), p.descriptor.name).toMatch(/runs only in trusted projects/)
+      // Its task names "parent", which is the Assistant
+      expect(handleOf(c.id)!.sent[0]).toContain('("assistant" is the same session)')
+    })
+
+    // A tool that cannot keep a folder's files out is refused before the person is asked, naming the tools that can (#2577)
+    it('refuses a tool that runs only with a trusted project before any card, and names the tools that can run it', async () => {
+      const acp = new CrossAdapter('acp-like')
+      Object.assign(acp.capabilities, { keepsRepoFilesOut: false })
+      w.adapters.set(acp.tool, acp)
+      const { orch, tools } = await centraluTools()
+      expect(await tools.startAgent({ task: 'Look up the release notes', tool: acp.tool, wait: false })).toEqual({
+        ok: false, error: `${acp.descriptor.label} cannot run a session outside any project; start it with tool "claude" or "codex".`,
+      })
+      expect(agentCard(orch.id)).toBeUndefined()
+      expect(childrenOf(orch.id)).toEqual([])
+      // A project's session in a trusted project starts it as before
+      const s = await session()
+      allowProject()
+      expect(await w.mgr.startAgent(s, { task: 'check', tool: acp.tool, wait: false })).toMatchObject({ ok: true })
+    })
+
+    // #2577: what the child's seat reads, whom it mails, and what it lacks, over the real manager and its mail
+    it('reads only its own folder, answers a name out of view as no session, and mails only its parent and the person', async () => {
+      mailOn()
+      const { orch, tools } = await centraluTools()
+      await w.mgr.updateSettings(orch.id, { permissionPreset: 'auto' }, 'person')
+      await tools.startAgent({ task: 'first lookup', wait: false })
+      await tools.startAgent({ task: 'second lookup', wait: false })
+      const [kid, sib] = childrenOf(orch.id)
+      w.mgr.rename(sib!.id, 'sibling lookup')
+      const other = await session()
+      const helper = handleOf(kid!.id)!.opts.centraluTools!
+      const caller = { sessionId: kid!.id, profile: 'helper' as const }
+      const read = async (sessionId: string) => (await runCentraluTool(helper, 'read_session', { sessionId }, caller)).text
+      // Out of view by id or by name, and a name nothing has, all answer alike: no id, state or archive hint
+      for (const id of [sib!.id, 'sibling lookup', orch.id, other, 'no such session']) expect(await read(id), id).toBe(`Could not read it — Not a session in this folder: ${id}`)
+      const mail = async (args: Record<string, unknown>) => (await runCentraluTool(helper, 'mail', args, caller)).text
+      expect(await mail({ action: 'send', to: 'parent', text: 'which release?', kind: 'question' })).toMatch(/^Sent /)
+      expect(await mail({ action: 'send', to: 'person', text: 'found the notes', kind: 'note' })).toMatch(/^Sent /)
+      for (const to of [sib!.id, 'sibling lookup', other]) expect(await mail({ action: 'send', to, text: 'hi' }), to).toContain('writes only to "parent"')
+      // Not its tools, by name over the bridge, and the object refuses them too
+      for (const name of ['ask_project', 'start_agent', 'agent_session', 'find_apps', 'update_centralu', 'app']) {
+        await expect(w.mgr.assistantSlot.runCentraluTool(kid!.id, name, { action: 'check' }), name).rejects.toThrow(`Not a tool of this session: ${name}`)
+      }
+      expect(helper.updateCentralu).toBeUndefined()
+      expect(await helper.startAgent({ task: 'x' })).toMatchObject({ ok: false })
+      expect(await helper.askProject({ project: 'x', task: 'x' })).toMatchObject({ ok: false })
     })
 
     /*

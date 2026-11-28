@@ -23,6 +23,7 @@ export type ToolProfileFacts = {
    * the bridge asks about.
    */
   builder: boolean
+  assistantChild: boolean
 }
 
 /**
@@ -52,14 +53,15 @@ export function isOrdinary(f: { kind: unknown; builder?: boolean } & Pick<ToolPr
 
 /**
  * The profile this session gets, or null for no tools. The Assistant and a coordinator (#80) are
- * told apart by their kind; among workers the builder is checked before the reader, and an app's
- * agent and a session outside a project get nothing.
+ * told apart by their kind; among workers the builder is checked before the reader, the Assistant's child
+ * gets the helper's seat, and an app's agent and any other session outside a project get nothing.
  */
 export function toolProfileFor(f: ToolProfileFacts): ToolProfile | null {
   if (isAssistantKind(f.kind)) return 'assistant'
   if (f.kind === 'coordinator') return 'scoped'
   if (f.builder) return 'builder'
-  return isOrdinary(f) ? 'reader' : null
+  if (isOrdinary(f)) return 'reader'
+  return f.assistantChild ? 'helper' : null
 }
 
 /**
@@ -109,12 +111,13 @@ export const codeIntelligenceKey = (sessionId: string) => `code_intelligence:${s
 /**
  * Where each bundle comes from. The Assistant and the builder share one object (the builder's
  * profile blocks everything but `check` through `profileAllows`); a coordinator's object sees only
- * its members; the reader's object refuses directing calls.
+ * its members; the reader's object refuses directing calls, and the helper's everything but reading its folder and mail.
  */
 export type ToolBundleSources<T> = {
   assistant: () => T
   scoped: (scopeSessionIds: string[]) => T
   reader: () => T
+  helper: () => T
 }
 
 /** The tool bundle that goes with a profile; undefined when the session has no profile. */
@@ -137,6 +140,8 @@ export function toolBundleFor<T>(
       return sources.scoped(scopeSessionIds ?? [])
     case 'reader':
       return sources.reader()
+    case 'helper':
+      return sources.helper()
     default:
       return undefined
   }
