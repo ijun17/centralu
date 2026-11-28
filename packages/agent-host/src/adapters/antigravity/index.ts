@@ -37,7 +37,7 @@ const CAPABILITIES: AdapterCapabilities = {
   // - Files of its own in the project: on Linux (measured, 1.4.3 and 1.5.0) and macOS (seen), it writes its `run_workflow`
   //   skill as `skills/system/run-workflow/SKILL.md` into the session's project at `session/new`; Windows 1.4.3 writes none
   //   (#2320, docs/plans/antigravity-acp.md §1 has the cause; 1.5.2's server sets no folder for those skills either, read in its source)
-  // - Not offered yet: untrusted projects (it reads the project's own instruction files, as the other ACP tools), images in the prompt
+  // - Not offered: untrusted projects (it reads the project's own instruction files, and no flag or variable of its own is known to stop it)
   ...ACP_CAPABILITIES,
   // It names no conversation: no `session_info_update` from 1.4.3 or 1.5.2 (the CLI's `agy acp` sends one, #2574)
   autoTitle: false,

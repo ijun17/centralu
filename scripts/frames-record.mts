@@ -67,6 +67,7 @@ async function main(): Promise<number> {
   let agy: ReturnType<typeof temporaryAgy> | null = null
   // OpenCode keeps its settings, sessions and cache by the XDG folders: a run gets folders of its own (a config OpenCode also reads from the home folder, `~/.opencode`, is not moved)
   if (tool === 'opencode') for (const [name, folder] of [['XDG_CONFIG_HOME', 'config'], ['XDG_DATA_HOME', 'data'], ['XDG_STATE_HOME', 'state'], ['XDG_CACHE_HOME', 'cache']] as const) process.env[name] = join(data, 'opencode', folder)
+  const openCodeConfig = process.env.OPENCODE_CONFIG_CONTENT
   let claudeConfig: { finish(): void; mcpConfig(): string } | null = null
   let failed = 0
   let cliOut: string | undefined
@@ -100,6 +101,13 @@ async function main(): Promise<number> {
       const seeded: string[] = []
       try {
         const run: { preset?: string } = runAs(tool, scenario.drive)
+        // Only OpenCode's run is set up so (its inline config); another tool's entry would name a model the run did not use
+        const toolModel = tool === 'opencode' ? scenario.drive.modelFor?.[tool] : undefined
+        if (tool === 'opencode') {
+          const config = toolModel ? JSON.stringify({ model: toolModel }) : openCodeConfig
+          if (config === undefined) delete process.env.OPENCODE_CONFIG_CONTENT
+          else process.env.OPENCODE_CONFIG_CONTENT = config
+        }
         // An ACP agent reaches Centralu's tools through the stdio bridge, which asks a host: this run's is a fixed-answer one
         const given = ACP_TOOLS.includes(tool) ? scenario.drive.session?.() : undefined
         if (given?.centraluTools) bridge = await startBridgeHost(given.centraluTools, given.toolProfile ?? 'reader')
@@ -114,7 +122,7 @@ async function main(): Promise<number> {
         // Antigravity's run is the CLI's `agy acp`, which Centralu does not run: its frames go outside the repository
         const dir = tool === 'antigravity' ? join((cliOut ??= mkdtempSync(join(tmpdir(), 'frames-agy-cli-'))), folder) : join(ADAPTERS, ADAPTER_FOLDER[tool] ?? 'acp', 'recordings', folder)
         mkdirSync(dir, { recursive: true })
-        const header = { header: { tool, version, model: scenario.model ?? modelOf(tool), scenario: scenario.name, preset: run.preset ?? 'normal', protocolVersion: 1, os: process.platform, recorded: new Date().toISOString().slice(0, 10) } }
+        const header = { header: { tool, version, model: toolModel ?? scenario.model ?? modelOf(tool), scenario: scenario.name, preset: run.preset ?? 'normal', protocolVersion: 1, os: process.platform, recorded: new Date().toISOString().slice(0, 10) } }
         writeFileSync(join(dir, `${scenario.name}.jsonl`), [header, ...bridgeAsPlaceholders(scrub(frames, cwd))].map((l) => JSON.stringify(l)).join('\n') + '\n')
         console.log(`[record] ${tool} ${scenario.name}: ${frames.length} frames, ${events.length} events -> ${dir}`)
         const left = foldersLeft(cwd, seeded)
