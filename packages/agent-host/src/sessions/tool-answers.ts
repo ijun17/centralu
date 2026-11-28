@@ -84,6 +84,12 @@ function progressText(p: TurnProgress | undefined): string {
 }
 
 /**
+ * What an answer that promises a report says next (#2595): Codex, told it would be told, slept in its shell and polled instead of ending its
+ * turn. Said where the promise is made, so it rides in no request
+ */
+export const WAIT_FOR_IT = 'end your turn now; do not sleep or poll for it'
+
+/**
  * A send that went as mail to a session that could not take it now (docs/plans/mailbox.md §10.6.2): it joins the session's turn when its tool
  * takes it, else waits for the turn's end, and that turn's end is reported by mail, unless it is a note (#2258). `tool`: the call that sent it,
  * which names the fork a caller may want instead
@@ -92,7 +98,7 @@ export function mailedText(m: { sessionName: string; sessionId: string; messageI
   // A fork turned into mail (#686): said first, so the caller does not wait for a fork that never came
   const instead = m.lowMemory ? `Not forked: memory is low (${m.lowMemory}), so it was sent as mail instead, which starts no new process. ` : ''
   const fork = tool === 'ask_project' ? '' : ' ifBusy "fork" starts a copy of it on work that cannot wait.'
-  return `${instead}"${m.sessionName}" [${m.sessionId}] is busy, so this went to it as mail ${m.messageId}: it reaches the session in its current turn, or as soon as it can take it${m.note ? '' : '; you are told by mail when that turn ends'}.${fork}`
+  return `${instead}"${m.sessionName}" [${m.sessionId}] is busy, so this went to it as mail ${m.messageId}: it reaches the session in its current turn, or as soon as it can take it${m.note ? '' : `; you are told by mail when that turn ends: ${WAIT_FOR_IT}`}.${fork}`
 }
 
 export const ANSWER_FORM = 'Answer a question with its option label, or your own words; one line per question; several choices of one question separated by ";". The person may answer first; the first answer counts.'
