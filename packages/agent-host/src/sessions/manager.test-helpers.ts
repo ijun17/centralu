@@ -201,7 +201,7 @@ export class CwdFiledAdapter extends FakeAdapter {
 }
 
 /** A fresh store, the fake claude and codex adapters, a manager over them and its RPC handler; one per test */
-export function managerWorld() {
+export function managerWorld(opts: ConstructorParameters<typeof SessionManager>[4] = {}) {
   const store = new Store()
   const adapter = new FakeAdapter()
   const events: NormalizedEvent[] = []
@@ -209,7 +209,7 @@ export function managerWorld() {
   const codexAdapter = new FakeAdapter()
   ;(codexAdapter as { tool: ToolName }).tool = 'codex'
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter], ['codex', codexAdapter]])
-  const mgr = new SessionManager(store, adapters, (e) => events.push(e))
+  const mgr = new SessionManager(store, adapters, (e) => events.push(e), undefined, opts)
   const rpc = createRpcHandler(mgr, adapters)
   return { store, adapter, codexAdapter, mgr, events, rpc }
 }
