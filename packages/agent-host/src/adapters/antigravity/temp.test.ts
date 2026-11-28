@@ -1,22 +1,24 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FakeAcpPeer, type PeerScript } from '../acp/fake-peer.test-helpers.js'
 import type { AgentSpawnSpec } from '../contract.js'
-import { agyHome, browserFolder, sessionTemp } from './agent-files.js'
+import { agyHome, browserFolder, ownerTag, posixTemp, posixTempRoot, removeStale, sessionTemp } from './agent-files.js'
 import { AntigravityAdapter, antigravityProfile } from './index.js'
 import { AGY_RELEASE } from './release.js'
 import { runSignIn } from './sign-in.js'
-import { driven, fakeInstall, fakeSignIn, folder, HOST_TEST_ARCHIVE, HOST_TEST_PLATFORM, inFolder, leftovers, pathIn, sessionOpts, tempData, TEST_ARCHIVE, write } from './agent-files.test-helpers.js'
+import { driven, endHosts, fakeInstall, fakeSignIn, folder, HOST_TEST_ARCHIVE, HOST_TEST_PLATFORM, inFolder, leftovers, linkTo, modeOf, otherHost, pathIn, sessionOpts, tempData, TEST_ARCHIVE, write } from './agent-files.test-helpers.js'
 
 /**
- * The agent's TEMP on Windows: 1.4.3 unpacks itself there on every start (337 MB) and leaves it when killed, so it is a
- * folder of Centralu's: a session's own across its processes, any other process's gone with it. The agent is a scripted
- * peer that unpacks a stand-in where its TEMP says, as the real one does
+ * The agent's TEMP, a folder of Centralu's because the agent leaves what it writes there when killed. On Windows 1.4.3
+ * unpacks itself there on every start (337 MB): a session's own across its processes, any other process's gone with it. On
+ * macOS and Linux a 137 KB certificate file: each process's own folder. The agent is a scripted peer that writes a
+ * stand-in where its TEMP says, as the real one does
  */
 
 const WINDOWS = AGY_RELEASE.archives['windows-x86_64']
 
 const data: { done(): void }[] = []
-afterEach(() => {
+afterEach(async () => {
+  await endHosts()
   for (const d of data.splice(0)) d.done()
 })
 
@@ -122,17 +124,144 @@ describe("the agent's TEMP", () => {
     expect(leftovers(t.home, '.sign-in-')).toEqual([])
   })
 
-  it.skipIf(process.platform === 'win32')("on macOS and Linux is the system's: a longer TMPDIR would put sockets made there past their limit", async () => {
-    const t = temp()
-    fakeInstall(t.home, HOST_TEST_ARCHIVE)
-    fakeSignIn(t.home)
-    const specs: AgentSpawnSpec[] = []
-    const profile = antigravityProfile({ dataDir: t.dir, platform: HOST_TEST_PLATFORM, arch: 'x64' })
-    const adapter = new AntigravityAdapter(profile, (spec) => (specs.push(spec), new FakeAcpPeer(script)))
-    const handle = await adapter.createSession(sessionOpts('agy-t2'), driven().emit)
-    expect(specs[0]!.env?.TMPDIR).toBe(process.env.TMPDIR)
-    expect(leftovers(t.home, '.sign-in-').flatMap((n) => inFolder(pathIn(t.home.root, n)))).not.toContain('tmp')
-    await handle.dispose()
+  describe('a POSIX process’s own folder (#2467)', () => {
+    it('is made in its place, private and named for this host, after the folders of hosts that ended are removed; a live host’s are kept', async () => {
+      const t = temp()
+      const tmp = pathIn(t.dir, 'system-tmp')
+      const ended = otherHost()
+      const live = otherHost()
+      for (const host of [ended, live]) folder(pathIn(tmp, `cc-agy-${host.tag}-abc123`))
+      folder(pathIn(tmp, 'cc-agy-not-a-host'))
+      await ended.end()
+      const made = await posixTemp(tmp)
+      expect(made.startsWith(pathIn(tmp, `cc-agy-${ownerTag()}-`))).toBe(true)
+      expect(inFolder(made)).toEqual([])
+      // Windows keeps no POSIX mode bits
+      if (HOST_TEST_PLATFORM !== 'win32') expect(modeOf(made)).toBe(0o700)
+      expect(inFolder(tmp).sort()).toEqual([made.split(/[\\/]/).at(-1), `cc-agy-${live.tag}-abc123`, 'cc-agy-not-a-host'].sort())
+    })
+
+    it('is none when it cannot be made, or its place cannot be read, host.log saying which', async () => {
+      const t = temp()
+      const tmp = pathIn(t.dir, 'not-a-folder')
+      write(tmp, 'a file where the folder would go')
+      const gone = pathIn(t.dir, 'no-such-folder')
+      const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        expect(await posixTemp(tmp)).toBe('')
+        expect(await posixTemp(gone)).toBe('')
+        const lines = said.mock.calls.flat().join('\n')
+        expect(lines).toContain(`${tmp}, where its own would go, could not hold one`)
+        expect(lines).toContain(`${gone}, where its own would go, cannot be read`)
+      } finally {
+        said.mockRestore()
+      }
+    })
+
+    it("is made only where no other user can put theirs in its place: the person's own folder or a sticky one, never a link", async () => {
+      const t = temp()
+      const tmp = pathIn(t.dir, 'system-tmp')
+      folder(tmp)
+      const as = (fact: { link?: boolean; uid: number; mode: number }) => posixTemp(tmp, async () => ({ link: false, ...fact }), 501)
+      expect(await as({ uid: 502, mode: 0o40777 })).toBe('')
+      expect(await as({ uid: 501, mode: 0o40777, link: true })).toBe('')
+      expect(inFolder(tmp)).toEqual([])
+      expect(await as({ uid: 502, mode: 0o41777 })).not.toBe('')
+      expect(await as({ uid: 501, mode: 0o40700 })).not.toBe('')
+      expect(inFolder(tmp)).toHaveLength(2)
+    })
+
+    it("judges no folder of this host's own: each judging of a live owner runs `ps`", async () => {
+      const t = temp()
+      const tmp = pathIn(t.dir, 'system-tmp')
+      const mine = `cc-agy-${ownerTag()}-abc123`
+      const other = otherHost()
+      for (const name of [mine, `cc-agy-${other.tag}-abc123`]) folder(pathIn(tmp, name))
+      const judged: string[] = []
+      await removeStale(tmp, 'cc-agy-', (rest) => (judged.push(rest), false))
+      expect(judged).toEqual([`${other.tag}-abc123`])
+      expect(inFolder(tmp).sort()).toEqual([mine, `cc-agy-${other.tag}-abc123`].sort())
+    })
+
+    it("goes in the system's temporary folder, or in /tmp when that one leaves a socket too little room (macOS's own)", () => {
+      expect(posixTempRoot('/tmp')).toBe('/tmp')
+      expect(posixTempRoot('/tmp/cr-AbCdEf/ct-GhIjKl')).toBe('/tmp/cr-AbCdEf/ct-GhIjKl')
+      expect(posixTempRoot('/var/folders/zz/zyxvpxvq6csfxvn_n0000000000000/T')).toBe('/tmp')
+    })
+  })
+
+  // A POSIX helper cannot be written under a path with a drive's `:`: these run on macOS and Linux only
+  describe.skipIf(HOST_TEST_PLATFORM === 'win32')('on macOS and Linux (#2467)', () => {
+    /** A session's process, its TEMP in `tmp`: the agent writes its certificate file there at start, as 1.4.3 does */
+    function posixSession(t: ReturnType<typeof temp>, tmp: string) {
+      fakeInstall(t.home, HOST_TEST_ARCHIVE)
+      fakeSignIn(t.home)
+      const specs: AgentSpawnSpec[] = []
+      const peers: FakeAcpPeer[] = []
+      const profile = antigravityProfile({ dataDir: t.dir, platform: HOST_TEST_PLATFORM, arch: 'x64', helperPlaces: { tmp } })
+      const adapter = new AntigravityAdapter(profile, (spec) => {
+        specs.push(spec)
+        const own = String(spec.env?.TMPDIR)
+        if (own.startsWith(tmp)) write(pathIn(own, 'cacerts__py_binary_resource_agy_acp_server__1.txt'), 'stand-in')
+        const p = new FakeAcpPeer(script)
+        peers.push(p)
+        return p
+      })
+      return { adapter, specs, peers }
+    }
+
+    it("is a folder of the process's own outside the data folder, gone with the process though the agent was killed mid-turn", async () => {
+      const t = temp()
+      const tmp = pathIn(t.dir, 'system-tmp')
+      folder(tmp)
+      const { adapter, specs, peers } = posixSession(t, tmp)
+      const w = driven()
+      const first = await adapter.createSession(sessionOpts('agy-p1'), w.emit)
+      const env = specs[0]!.env ?? {}
+      expect(String(env.TMPDIR)).toMatch(/[\\/]cc-agy-\d+-[0-9a-f]{8}-[^\\/]+$/)
+      expect(String(env.TMPDIR).startsWith(tmp)).toBe(true)
+      expect([env.TMP, env.TEMP]).toEqual([env.TMPDIR, env.TMPDIR])
+      expect(inFolder(String(env.TMPDIR))).toEqual(['cacerts__py_binary_resource_agy_acp_server__1.txt'])
+      peers[0]!.exit(null, 'SIGKILL')
+      await w.event((e) => e.type === 'session_live' && !e.live)
+      await first.dispose()
+      expect(inFolder(tmp)).toEqual([])
+      // The session's next process gets a folder of its own again
+      const next = await adapter.createSession(sessionOpts('agy-p1', 'normal', { resumeExternalId: 'ses-t' }), w.emit)
+      expect(inFolder(tmp)).toHaveLength(1)
+      expect(specs[1]!.env?.TMPDIR).not.toBe(env.TMPDIR)
+      await next.dispose()
+      expect(inFolder(tmp)).toEqual([])
+    })
+
+    it("leaves the system's TEMP to a process when its own cannot be made, and the session still starts", async () => {
+      const t = temp()
+      const tmp = pathIn(t.dir, 'not-a-folder')
+      write(tmp, 'a file where the folder would go')
+      const { adapter, specs } = posixSession(t, tmp)
+      const handle = await adapter.createSession(sessionOpts('agy-p3'), driven().emit)
+      expect([specs[0]!.env?.TMPDIR, specs[0]!.env?.TEMP]).toEqual([process.env.TMPDIR, process.env.TEMP])
+      await handle.dispose()
+    })
+
+    it("refuses a place another could swap (a link), and the session still starts on the system's TEMP, host.log saying why", async () => {
+      const t = temp()
+      const real = pathIn(t.dir, 'real-tmp')
+      folder(real)
+      const tmp = pathIn(t.dir, 'linked-tmp')
+      linkTo(real, tmp)
+      const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const { adapter, specs } = posixSession(t, tmp)
+        const handle = await adapter.createSession(sessionOpts('agy-p4'), driven().emit)
+        expect(specs[0]!.env?.TMPDIR).toBe(process.env.TMPDIR)
+        expect(said.mock.calls.flat().join('\n')).toContain(`keeps the system's TEMP: ${tmp}, where its own would go, is a link`)
+        expect(inFolder(real)).toEqual([])
+        await handle.dispose()
+      } finally {
+        said.mockRestore()
+      }
+    })
   })
 
   it("on Windows is refused past 118 characters with the session's id (1.4.3 unpacks into at most 122), saying so and leaving no folder", async () => {
