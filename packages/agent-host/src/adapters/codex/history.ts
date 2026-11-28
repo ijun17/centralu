@@ -34,6 +34,8 @@ const ms = (sec: unknown): number | undefined => {
   return n === undefined ? undefined : Math.round(n * 1000)
 }
 
+const isList = (v: unknown): v is unknown[] => Array.isArray(v)
+
 export async function listCodexThreads(
   cwd: string,
   limit: number,
@@ -54,7 +56,7 @@ export async function listCodexThreads(
       } catch (err) {
         throw isUnknownMethod(err) ? new Error(UNSUPPORTED) : err
       }
-      if (Array.isArray(res?.data)) rows.push(...res.data)
+      if (isList(res?.data)) rows.push(...res.data)
     }
     return threadListToSummaries(rows, cwd)
       .sort((a, b) => b.updatedAt - a.updatedAt)

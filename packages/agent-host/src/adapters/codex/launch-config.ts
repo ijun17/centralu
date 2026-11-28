@@ -54,10 +54,7 @@ export function repoFilesConfig(opts: Pick<CreateSessionOpts, 'cwd' | 'projectTr
   }
 }
 
-/**
- * A folder as given and as Codex may store it: it keeps what `thread/start` was sent, but a resume stores the canonical
- * path (measured, codex-cli 0.172.0: macOS `/var/…` became `/private/var/…`). One entry when both are the same
- */
+/** A folder as given and as its real path: Codex stores either (docs/plans/assistant-rename.md "The folder move") */
 export function folderForms(path: string): string[] {
   let real: string
   try {

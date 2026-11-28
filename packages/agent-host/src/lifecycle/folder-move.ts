@@ -62,7 +62,7 @@ function blockedNotice(reasons: readonly string[], started: boolean): MoveNotice
  */
 export async function moveAssistantFolders(deps: FolderMoveDeps, opts: { dryRun?: boolean } = {}): Promise<MoveOutcome> {
   const { os, dataDir, store, tools, log } = deps
-  const { join } = os.paths.path
+  const join = (...parts: string[]) => os.paths.path.join(...parts)
   const at = deps.at ?? (() => {})
   const journal = join(dataDir, JOURNAL)
   const started = os.files.existsSync(journal)

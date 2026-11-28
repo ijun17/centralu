@@ -3,7 +3,7 @@ import type { FolderPair, ToolRecords } from '../folder-records.js'
 
 /** Where OpenCode keeps its db: `$XDG_DATA_HOME/opencode`, else `~/.local/share/opencode`, Windows too (1.19.4) */
 export function openCodeDb(os: Os): string {
-  const { join } = os.paths.path
+  const join = (...parts: string[]) => os.paths.path.join(...parts)
   return join(os.env.get('XDG_DATA_HOME') || join(os.env.home, '.local', 'share'), 'opencode', 'opencode.db')
 }
 

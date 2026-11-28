@@ -68,7 +68,7 @@ export function moveFile(os: Os, from: string, to: string): 'moved' | 'same' | '
 
 /** Copies under a name of its own, flushes it, checks it byte for byte, then gives it its name */
 function copyChecked(os: Os, from: string, to: string): void {
-  const { dirname } = os.paths.path
+  const dirname = (p: string) => os.paths.path.dirname(p)
   os.files.mkdirSync(dirname(to), { recursive: true })
   const tmp = to + MOVING
   os.files.copyFileSync(from, tmp)

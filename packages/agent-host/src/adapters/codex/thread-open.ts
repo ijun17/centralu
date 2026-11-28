@@ -59,12 +59,7 @@ export function codexCompactAt(opts: Pick<CreateSessionOpts, 'autoCompactTokens'
 export function resumeThreadParams(opts: CreateSessionOpts, servers: Record<string, unknown>, workspaceConfig: Record<string, unknown>): Record<string, unknown> {
   return {
     threadId: opts.resumeExternalId,
-    /*
-     * The session's folder, not the one the thread was started in (#2532). Without it a resumed thread runs in its stored
-     * folder: after the folder moved, in a folder that is gone. Measured (codex-cli 0.172.0, Windows, signed out): with it,
-     * Codex records the new folder itself (`thread/read` answers it); `thread/list` still files the thread under its
-     * first folder, which Centralu lists only for a project's own path.
-     */
+    // The session's folder: without it the thread runs in its stored one, which a move leaves gone (#2532, measured 0.172.0)
     cwd: opts.cwd,
     ...permissionOptionsFor(opts.permissionPreset),
     /*
