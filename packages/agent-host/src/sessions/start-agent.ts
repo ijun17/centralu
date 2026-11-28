@@ -45,12 +45,13 @@ export function aboveCallerError(name: string, child: PermissionPreset, caller: 
  */
 const PARENT_MAIL = `No progress reports needed. ${askBeforeFinish('parent')} ("assistant" is someone else). `
 
-/**
- * Whether `child` can mail the session `senderId` as its `parent` (#1984): it was started by that session (`askedBy`) and has the mail tool, which a
- * session outside a project (the Assistant's) does not. A fork of the Assistant's has no `askedBy`; a child on a linked machine is not asked at all.
- */
-export function canMailParent(child: { askedBy?: string | null; projectId?: string | null }, senderId: string): boolean {
-  return child.askedBy === senderId && !!child.projectId
+const ASSISTANT_PARENT_MAIL = `No progress reports needed. ${askBeforeFinish('parent')} ("assistant" is the same session). `
+
+/** Whether `child` can mail `senderId` as its `parent` (#1984): started by it, with the mail tool (a project's session, or the Assistant's child, #2577) */
+export function canMailParent(child: { askedBy?: string | null; projectId?: string | null }, senderId: string, assistantChild: boolean): false | 'parent' | 'assistant' {
+  if (child.askedBy !== senderId) return false
+  if (child.projectId) return 'parent'
+  return assistantChild ? 'assistant' : false
 }
 
 /**
@@ -59,12 +60,12 @@ export function canMailParent(child: { askedBy?: string | null; projectId?: stri
  * background work rather than ending the turn on "waiting for it" (#729). It directs nothing else (product-spec.md
  * §1.2): the task is the parent's words, and the child works under its own approvals.
  */
-export function agentFrame(parentName: string, task: string, setupProblems: readonly string[] = [], instructions = '', mailParent = false): string {
+export function agentFrame(parentName: string, task: string, setupProblems: readonly string[] = [], instructions = '', mailParent: false | 'parent' | 'assistant' = false): string {
   return [
     `[Another session in this project, "${frameField(parentName)}", gives you this task through Centralu's start_agent. ` +
       'Your final message goes back to it as the answer: keep it short, and name the files it should read by their absolute paths. ' +
       `${ANSWER_GROUNDS} ` +
-      (mailParent ? PARENT_MAIL : '') +
+      (mailParent === 'parent' ? PARENT_MAIL : mailParent === 'assistant' ? ASSISTANT_PARENT_MAIL : '') +
       // #729: children that backgrounded their verify and ended the turn "waiting for it" left the parent unanswered (#721)
       'Wait for your own background work that ends (a test run, a build) inside your turn before you answer.]',
     // #841 item 3: the agent does not read the session's notices, and met a missing `.env` as a failing command

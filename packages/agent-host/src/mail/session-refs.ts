@@ -108,6 +108,21 @@ export class SessionRefs {
     }
   }
 
+  /**
+   * `sessionId` for a seat that reads only the sessions `reads` allows (#2577): an id or a name is looked for among those alone, before any
+   * other reading, so a session out of view answers as a word that names nothing, with no id, state or computer of its own. Anything else
+   * goes on as the word itself, for the seat to refuse as it refuses an unknown one. Only the helper's seat asks this; #2594 moves every seat to it
+   */
+  sessionIdWithin(callerId: string, text: string, reads: (id: string) => boolean): { ok: true; id: string } | { ok: false; error: string } {
+    const t = text.trim()
+    if (reads(t)) return { ok: true, id: t }
+    const named = this.d.sessions().filter((s) => s.id !== callerId && reads(s.id) && s.name.trim().toLowerCase() === t.toLowerCase())
+    const [only] = named
+    if (only && named.length === 1) return { ok: true, id: only.id }
+    if (only) return { ok: false, error: `${named.length} sessions are named ${JSON.stringify(t)}: ${named.slice(0, 8).map((s) => `${s.id} (${s.state})`).join(', ')}. Give the id of one.` }
+    return { ok: true, id: t }
+  }
+
   /** An address as these tools' id: this host's session, or a machine's as this hub names it; a hub's session is out of their reach */
   private idOf(address: string): { ok: true; id: string } | { ok: false; error: string } {
     const p = parseAddress(address)

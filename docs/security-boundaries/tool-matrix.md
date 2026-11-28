@@ -22,7 +22,8 @@ credential for its own session's bridge calls, not with the host's token (owner 
 | `scoped` | A coordinating session | Its member sessions |
 | `builder` | An app's builder session | Its own app (`check`) |
 | `reader` | Every other session in a project (always: "Let sessions look at other sessions" is no longer a setting, owner decision 2026-10-20, and a stored "off" is not read) | From a trusted project, reads every session on this computer and the linked machines but an Assistant's (#984, #1941); from an untrusted one, its own project only; acts only on the agents it started (`start_agent`: the project's trust under `normal`, a consent card under `safe`, #673) and another project only through a consent card |
-| none | A session with no project, and an agent an app started (`run_agent`) | No Centralu server at all |
+| `helper` | A child the Assistant started with `start_agent`, outside any project (#2577, `isAssistantChild`) | The sessions of no project in its own folder (never the Assistant, a sibling child or a project's session); a name resolves only among those; mails only its parent, `assistant` (the same session) and the person ([start-agent.md](start-agent.md)) |
+| none | Any other session with no project, and an agent an app started (`run_agent`) | No Centralu server at all |
 
 The worktree manager's profile (`manager`: list, read and send to its worktree sessions, propose one, delete a merged
 one) was folded into ordinary sessions (#561 part 3): a session starts worktree agents itself with `start_agent`, works
@@ -35,77 +36,77 @@ table says the same. "yes" means the session sees the tool and its calls run; "�
 is not listed for it and a call by name is refused (`Not a tool of this session`).
 
 <!-- tool-matrix:start -->
-| Tool | assistant | scoped | builder | reader | none |
-|---|---|---|---|---|---|
-| `update_centralu` | yes | — | — | yes | — |
-| `list_sessions` | yes | yes | — | — | — |
-| `read_session` | yes | yes | — | yes | — |
-| `send_to_session` | yes | yes | — | — | — |
-| `answer_question` | yes | — | — | — | — |
-| `recall` | yes | — | — | yes | — |
-| `app_guide` | yes | — | — | yes | — |
-| `update_session_settings` | yes | — | — | — | — |
-| `create_project` | yes | — | — | — | — |
-| `add_project` | yes | — | — | — | — |
-| `list_machines` | yes | — | — | — | — |
-| `add_machine` | yes | — | — | — | — |
-| `install_machine` | yes | — | — | — | — |
-| `remove_machine` | yes | — | — | — | — |
-| `reconnect_machine` | yes | — | — | — | — |
-| `set_machine_auto_reconnect` | yes | — | — | — | — |
-| `set_machine_autostart` | yes | — | — | — | — |
-| `disconnect_machine` | yes | — | — | — | — |
-| `rollback_machine` | yes | — | — | — | — |
-| `uninstall_machine` | yes | — | — | — | — |
-| `machine_activity` | yes | — | — | — | — |
-| `list_ssh_hosts` | yes | — | — | — | — |
-| `get_preferences` | yes | — | — | — | — |
-| `set_preferences` | yes | — | — | — | — |
-| `apply_agent_versions` | yes | — | — | — | — |
-| `list_archive` | yes | — | — | — | — |
-| `restore_archived` | yes | — | — | — | — |
-| `archive_subagent_steps` | yes | — | — | — | — |
-| `delete_session` | yes | — | — | — | — |
-| `rename_session` | yes | — | — | — | — |
-| `clear_background_tasks` | yes | — | — | — | — |
-| `agent_status` | yes | — | — | — | — |
-| `agent_models` | yes | — | — | — | — |
-| `project_git_status` | yes | — | — | — | — |
-| `search_project_files` | yes | — | — | — | — |
-| `delete_archived` | yes | — | — | — | — |
-| `delete_all_archived` | yes | — | — | — | — |
-| `list_projects` | yes | — | — | — | — |
-| `set_project_trust` | yes | — | — | — | — |
-| `list_approval_rules` | yes | — | — | — | — |
-| `remove_approval_rule` | yes | — | — | — | — |
-| `list_app_grants` | yes | — | — | — | — |
-| `forget_app_answer` | yes | — | — | — | — |
-| `revoke_project_consent` | yes | — | — | — | — |
-| `share_app` | yes | — | — | — | — |
-| `list_app_versions` | yes | — | — | — | — |
-| `restore_app_version` | yes | — | — | — | — |
-| `restart_app` | yes | — | — | — | — |
-| `check_app` | yes | — | — | — | — |
-| `list_app_runs` | yes | — | — | — | — |
-| `list_app_errors` | yes | — | — | — | — |
-| `app_usage` | yes | — | — | — | — |
-| `remove_app` | yes | — | — | — | — |
-| `set_agent_limits` | yes | — | — | — | — |
-| `create_session` | yes | — | — | — | — |
-| `handoff_session` | yes | — | — | — | — |
-| `usage_history` | yes | — | — | — | — |
-| `propose_skill` | yes | — | — | — | — |
-| `propose_mcp_server` | yes | — | — | — | — |
-| `check` | — | — | yes | — | — |
-| `create_app` | yes | — | — | — | — |
-| `ask_project` | — | — | — | yes | — |
-| `start_agent` | yes | — | — | yes | — |
-| `agent_session` | yes | — | — | yes | — |
-| `find_apps` | yes | — | — | yes | — |
-| `attach_app` | yes | — | — | yes | — |
-| `detach_app` | yes | — | — | yes | — |
-| `mail` | yes | — | — | yes | — |
-| `compact_self` | yes | — | — | yes | — |
+| Tool | assistant | scoped | builder | reader | helper | none |
+|---|---|---|---|---|---|---|
+| `update_centralu` | yes | — | — | yes | — | — |
+| `list_sessions` | yes | yes | — | — | — | — |
+| `read_session` | yes | yes | — | yes | yes | — |
+| `send_to_session` | yes | yes | — | — | — | — |
+| `answer_question` | yes | — | — | — | — | — |
+| `recall` | yes | — | — | yes | yes | — |
+| `app_guide` | yes | — | — | yes | yes | — |
+| `update_session_settings` | yes | — | — | — | — | — |
+| `create_project` | yes | — | — | — | — | — |
+| `add_project` | yes | — | — | — | — | — |
+| `list_machines` | yes | — | — | — | — | — |
+| `add_machine` | yes | — | — | — | — | — |
+| `install_machine` | yes | — | — | — | — | — |
+| `remove_machine` | yes | — | — | — | — | — |
+| `reconnect_machine` | yes | — | — | — | — | — |
+| `set_machine_auto_reconnect` | yes | — | — | — | — | — |
+| `set_machine_autostart` | yes | — | — | — | — | — |
+| `disconnect_machine` | yes | — | — | — | — | — |
+| `rollback_machine` | yes | — | — | — | — | — |
+| `uninstall_machine` | yes | — | — | — | — | — |
+| `machine_activity` | yes | — | — | — | — | — |
+| `list_ssh_hosts` | yes | — | — | — | — | — |
+| `get_preferences` | yes | — | — | — | — | — |
+| `set_preferences` | yes | — | — | — | — | — |
+| `apply_agent_versions` | yes | — | — | — | — | — |
+| `list_archive` | yes | — | — | — | — | — |
+| `restore_archived` | yes | — | — | — | — | — |
+| `archive_subagent_steps` | yes | — | — | — | — | — |
+| `delete_session` | yes | — | — | — | — | — |
+| `rename_session` | yes | — | — | — | — | — |
+| `clear_background_tasks` | yes | — | — | — | — | — |
+| `agent_status` | yes | — | — | — | — | — |
+| `agent_models` | yes | — | — | — | — | — |
+| `project_git_status` | yes | — | — | — | — | — |
+| `search_project_files` | yes | — | — | — | — | — |
+| `delete_archived` | yes | — | — | — | — | — |
+| `delete_all_archived` | yes | — | — | — | — | — |
+| `list_projects` | yes | — | — | — | — | — |
+| `set_project_trust` | yes | — | — | — | — | — |
+| `list_approval_rules` | yes | — | — | — | — | — |
+| `remove_approval_rule` | yes | — | — | — | — | — |
+| `list_app_grants` | yes | — | — | — | — | — |
+| `forget_app_answer` | yes | — | — | — | — | — |
+| `revoke_project_consent` | yes | — | — | — | — | — |
+| `share_app` | yes | — | — | — | — | — |
+| `list_app_versions` | yes | — | — | — | — | — |
+| `restore_app_version` | yes | — | — | — | — | — |
+| `restart_app` | yes | — | — | — | — | — |
+| `check_app` | yes | — | — | — | — | — |
+| `list_app_runs` | yes | — | — | — | — | — |
+| `list_app_errors` | yes | — | — | — | — | — |
+| `app_usage` | yes | — | — | — | — | — |
+| `remove_app` | yes | — | — | — | — | — |
+| `set_agent_limits` | yes | — | — | — | — | — |
+| `create_session` | yes | — | — | — | — | — |
+| `handoff_session` | yes | — | — | — | — | — |
+| `usage_history` | yes | — | — | — | — | — |
+| `propose_skill` | yes | — | — | — | — | — |
+| `propose_mcp_server` | yes | — | — | — | — | — |
+| `check` | — | — | yes | — | — | — |
+| `create_app` | yes | — | — | — | — | — |
+| `ask_project` | — | — | — | yes | — | — |
+| `start_agent` | yes | — | — | yes | — | — |
+| `agent_session` | yes | — | — | yes | — | — |
+| `find_apps` | yes | — | — | yes | — | — |
+| `attach_app` | yes | — | — | yes | — | — |
+| `detach_app` | yes | — | — | yes | — | — |
+| `mail` | yes | — | — | yes | yes | — |
+| `compact_self` | yes | — | — | yes | yes | — |
 <!-- tool-matrix:end -->
 
 `usage_history` ([agent-host/usage.md](../agent-host/usage.md#usage-over-time-1452)) is the Assistant's alone, a rare command, and read-only: it returns token counts, cache hit

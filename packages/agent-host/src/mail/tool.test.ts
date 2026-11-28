@@ -381,3 +381,41 @@ describe('a session named the way no tool takes', () => {
     expect(w.store.mailbox.feedOf(A, { limit: 5 })).toEqual([])
   })
 })
+
+// #2577: the Assistant's child writes only up: to its parent (the Assistant, also "assistant") and the person
+describe('a caller that writes only up', () => {
+  const K = at('k')
+  const helperWorld = () => {
+    const w = hostWorld({ extra: { k: { name: 'kid', projectId: null, askedBy: 'orc' } }, upOnly: ['k'] })
+    return { ...w, run: (id: string, args: Parameters<typeof w.tool.run>[1]) => w.tool.run(id, args) }
+  }
+  const only = 'Refused (not_allowed): this session writes only to "parent"'
+
+  it('sends to "parent", "assistant" and "person", and is refused a session by id or name, find, a watch of a session and a computer, with whom it may write to', async () => {
+    const w = helperWorld()
+    w.across.usePeers({ selfName: () => 'here', machineDirectory: () => ({ entries: [], away: [] }) })
+    for (const to of ['b', 'beta', 'm1.x', 'hub-0000000b.s1']) expect((await w.tool.call('k', { action: 'send', to, text: 'hi' })).text, to).toContain(only)
+    expect((await w.tool.call('k', { action: 'find', to: 'beta' })).text).toContain(only)
+    expect((await w.tool.call('k', { action: 'watch', to: 'beta' })).text).toContain(only)
+    expect(w.run('k', { action: 'send', to: 'b', text: 'hi' }).text).toContain(only)
+    // Nothing refused was written; the three it may write to were
+    expect(w.store.mailbox.feedOf(K, { limit: 5 })).toEqual([])
+    for (const to of ['parent', 'assistant', 'person']) expect((await w.tool.call('k', { action: 'send', to, text: `found it, for ${to}`, kind: 'note' })).text, to).toMatch(/^Sent /)
+    expect(w.store.mailbox.feedOf(K, { limit: 5 }).flatMap((m) => w.store.mailbox.recipients(m.id).map((r) => r.recipient)).sort()).toEqual([ORC, ORC, PERSON].sort())
+    // A session that does not write only up is not narrowed
+    expect((await w.tool.call('a', { action: 'send', to: 'b', text: 'hi' })).text).toMatch(/^Sent /)
+  })
+
+  it('replies to its parent and the person, never to another session that wrote to it; reads and marks its inbox as any session', async () => {
+    const w = helperWorld()
+    const fromB = w.run('b', { action: 'send', to: 'k', text: 'what did you find?' })
+    const fromParent = w.run('orc', { action: 'send', to: 'k', text: 'and the docs?' })
+    const idOf = (text: string) => /Sent (\S+) /.exec(text)![1]!
+    expect((await w.tool.call('k', { action: 'reply', thread: idOf(fromB.text), text: 'x' })).text).toContain(only)
+    expect((await w.tool.call('k', { action: 'reply', thread: idOf(fromParent.text), text: 'yes' })).text).toMatch(/^Sent /)
+    expect(w.run('k', { action: 'inbox' }).isError).toBeUndefined()
+    expect(w.run('k', { action: 'handled', thread: idOf(fromB.text) }).isError).toBeUndefined()
+    // A time watch is its own
+    expect((await w.tool.call('k', { action: 'watch', to: 'in 30m', text: 'check again' })).isError).toBeUndefined()
+  })
+})

@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { ToolProfile } from '../apps/contract.js'
 import { AGENT_TOOLS, APP_ACCESS_TOOLS, COMPACT_TOOLS, DELEGATE_TOOLS, MAIL_TOOLS, CENTRALU_TOOLS, READER_TOOLS, profileAllows, toolDefsFor } from './centralu-tools.js'
+import { TOOL_PROFILES } from './tool-cost.js'
 
 /**
  * The profile × tool matrix in docs/security-boundaries/tool-matrix.md (#382) is the code's, not a copy that drifts: every
@@ -23,7 +24,7 @@ function matrix(): { profiles: string[]; rows: Map<string, string[]> } {
   return { profiles: header!.slice(1), rows }
 }
 
-const PROFILES: ToolProfile[] = ['assistant', 'scoped', 'builder', 'reader']
+const PROFILES: readonly ToolProfile[] = TOOL_PROFILES
 const ALL_TOOLS = [...new Set([...CENTRALU_TOOLS, ...READER_TOOLS, ...DELEGATE_TOOLS, ...AGENT_TOOLS, ...APP_ACCESS_TOOLS, ...MAIL_TOOLS, ...COMPACT_TOOLS].map((t) => t.name))]
 
 describe('the tool matrix in docs/security-boundaries/tool-matrix.md (#382)', () => {
