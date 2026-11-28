@@ -31,10 +31,7 @@ export type LaunchEnv = {
    * client's address in an ssh session. Null when neither
    */
   serveFrom: ServeFrom | null
-  /**
-   * The version of the data folder's `centralu serve` the window found older than it works with and did not use
-   * (`CC_REFUSED_SERVE`, `ServeChoice::TooOld`): a lock refusal by that serve then says to update it. Null when none
-   */
+  /** `CC_REFUSED_SERVE`: the serve version the window found too old (`ServeChoice::TooOld`), for the lock refusal */
   refusedServe: string | null
   /**
    * The token handed over in the environment, by an older keeper or `serve` (and by scripts that start a host themselves);
@@ -76,7 +73,6 @@ export const LAUNCH_VARIABLES = [
   'CC_HOST_CREDENTIAL',
 ] as const
 
-/** A release version as the window passed it: nothing that could break a sentence */
 const VERSION_RE = /^\d+\.\d+\.\d+[0-9A-Za-z.+-]{0,40}$/
 
 /** A hub's name or an address as the launcher passed it: short, and only characters that cannot break a sentence */
