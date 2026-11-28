@@ -75,6 +75,8 @@ export type DelegationHost = {
   toolProfileOf: (sessionId: string) => ToolProfile | null
   /** Whether a session's seat reads another (`SessionTools.readsSession`): what a refusal may say of an archived one to it */
   readonly tools: Pick<SessionTools, 'readsSession'>
+  /** Whether a session is the Assistant's child (`SessionTools.assistantChild`): `cwd` for one not stored yet */
+  assistantChild: (m: Pick<SessionInfo, 'id' | 'projectId' | 'askedBy'>, cwd?: string) => boolean
   deliver: (sessionId: string, text: string, attachments: Attachment[] | undefined, from: { sessionId: string; name: string } | undefined, relayed: boolean, fromApp?: undefined, fromAppVia?: 'inline', sendInput?: (handle: SessionHandle, text: string, inputId?: string) => void, stillAllowed?: () => string | null, relayedText?: string) => Promise<void>
   readonly disposing: boolean
   readonly emit: (e: NormalizedEvent) => void

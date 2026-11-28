@@ -63,7 +63,8 @@ boundaries (#603), with a log line instead of a card or refusal (Claude's own cr
   parent (the Assistant, also `assistant`) and the person ([mailbox-and-requests.md](mailbox-and-requests.md)); it has no
   `update_centralu`, `ask_project`, `start_agent`, `agent_session` or app tools, and the bridge refuses them by name. The one rule for all
   three is `isAssistantChild` (no project, `askedBy` an Assistant, a child's folder). On the ACP tools nothing changes: Cursor, OpenCode
-  and Antigravity stay refused for it (no project, so no trusted project's settings). The consent is a card under `safe` and `normal` (no
+  and Antigravity stay refused for it (no project, so no trusted project's settings), before any card: the answer names the tools that
+  can run it (`launchRefusal`, read in `StartAgentFlow`). The consent is a card under `safe` and `normal` (no
   project's trust stands in for it), with "always for this project" kept as always for the Assistant while the host
   serves it, since there is no project to remember it for; `auto` opens it. `agent_session` acts only on a child whose
   `askedBy` is the Assistant, in every preset. The depth binds as for any caller: the Assistant is at 0.

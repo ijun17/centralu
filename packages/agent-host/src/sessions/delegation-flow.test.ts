@@ -357,6 +357,7 @@ describe("a child's turn and the call waiting on it", () => {
     const flow = flowWith({
       takesSendNow: () => true,
       uiPreferences: () => ({}) as never,
+      assistantChild: () => false,
       deliver: async () => {
         // A wait of the caller's joins the new turn while the child wakes
         joined = agentRuns.get('child')
