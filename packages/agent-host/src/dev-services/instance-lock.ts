@@ -61,13 +61,12 @@ export type Holder = { pid: number; started: string | null; at?: number } & Hold
  *
  * The shape of `ps -o lstart=` follows the locale (in a Korean locale, "2026년 9월 27일 …"). If
  * the host that wrote the lock and the host reading it have different locales, the same process
- * would be misread as someone else's and its lock stolen, so this is pinned to C. `env` adds to the environment `ps` runs in
- * (`TZ`: the time is local, so readers in other zones read it apart).
+ * would be misread as someone else's and its lock stolen, so this is pinned to C.
  */
-export function processStartTime(pid: number, env: Record<string, string> = {}): string | null {
+export function processStartTime(pid: number): string | null {
   if (!hasPs()) return null
   try {
-    const r = realOs().processes.runSync('ps', ['-o', 'lstart=', '-p', String(pid)], { timeoutMs: 2000, env: { ...process.env, LC_ALL: 'C', ...env } })
+    const r = realOs().processes.runSync('ps', ['-o', 'lstart=', '-p', String(pid)], { timeoutMs: 2000, env: { ...process.env, LC_ALL: 'C' } })
     return (r.code === 0 ? r.stdout.trim() : '') || null
   } catch {
     return null

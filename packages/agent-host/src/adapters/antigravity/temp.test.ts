@@ -148,6 +148,19 @@ describe("the agent's TEMP", () => {
       expect(await posixTemp(tmp)).toBe('')
     })
 
+    it("is made only where no other user can put theirs in its place: the person's own folder or a sticky one, never a link", async () => {
+      const t = temp()
+      const tmp = pathIn(t.dir, 'system-tmp')
+      folder(tmp)
+      const as = (fact: { link?: boolean; uid: number; mode: number }) => posixTemp(tmp, async () => ({ link: false, ...fact }), 501)
+      expect(await as({ uid: 502, mode: 0o40777 })).toBe('')
+      expect(await as({ uid: 501, mode: 0o40777, link: true })).toBe('')
+      expect(inFolder(tmp)).toEqual([])
+      expect(await as({ uid: 502, mode: 0o41777 })).not.toBe('')
+      expect(await as({ uid: 501, mode: 0o40700 })).not.toBe('')
+      expect(inFolder(tmp)).toHaveLength(2)
+    })
+
     it("judges no folder of this host's own: each judging of a live owner runs `ps`", async () => {
       const t = temp()
       const tmp = pathIn(t.dir, 'system-tmp')

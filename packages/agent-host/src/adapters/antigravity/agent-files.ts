@@ -469,15 +469,12 @@ export async function removeStale(root: string, prefix: string, gone: (rest: str
 
 let ownStart: string | undefined
 
-/** When a process began, as `ps` says it in UTC: hosts of one user in other time zones read the same start alike */
-const startedAt = (pid: number) => processStartTime(pid, { TZ: 'UTC' })
-
 /**
  * This process, as a folder's name records its owner: `<pid>-<start>`, the start a short hash of when the process began
  * (`ps`), or `0` where that cannot be read (Windows). The pid alone could be another process's later
  */
-export function ownerTag(pid: number = process.pid, startOf: (pid: number) => string | null = startedAt): string {
-  if (pid === process.pid && startOf === startedAt) {
+export function ownerTag(pid: number = process.pid, startOf: (pid: number) => string | null = processStartTime): string {
+  if (pid === process.pid && startOf === processStartTime) {
     ownStart ??= startKey(startOf(pid))
     return `${pid}-${ownStart}`
   }
@@ -498,7 +495,8 @@ export function ownerGone(rest: string, deps: { alive?: (pid: number) => boolean
   if (!Number.isSafeInteger(pid) || pid <= 0) return false
   if (!(deps.alive ?? processAlive)(pid)) return true
   if (key === '0') return false
-  const now = (deps.startOf ?? startedAt)(pid)
+  // `ps` says the start in local time: hosts of one user running in different time zones may judge each other's folders stale
+  const now = (deps.startOf ?? processStartTime)(pid)
   return now !== null && startKey(now) !== key
 }
 
@@ -769,12 +767,24 @@ export function posixTempRoot(system: string = tmpdir()): string {
   return system.length <= POSIX_TEMP_ROOT_MAX ? system : '/tmp'
 }
 
+/** What `posixTemp` judges of the folder it makes its own in, as `lstat` sees it */
+export type RootFact = { link: boolean; uid: number; mode: number }
+
+const rootFact = async (path: string): Promise<RootFact> => {
+  const s = await lstat(path)
+  return { link: s.isSymbolicLink(), uid: s.uid, mode: s.mode }
+}
+
 /**
  * A macOS or Linux process's own TEMP in `root`: private (0700), named for this host as the helper's folder is, so a later
  * host removes those of a host that ended without removing them. `root` is shared with other users, which is why the name
- * is never chosen ahead. Empty when it cannot be made: the agent then writes into the system's, as with no folder of its own
+ * is never chosen ahead. Empty when it cannot be made, or when `root` is a link or another user's folder that is not sticky
+ * (a `$TMPDIR` anyone may change, where another user could put their own folder in place of this one): the agent then
+ * writes into the system's, as with no folder of its own
  */
-export async function posixTemp(root: string): Promise<string> {
+export async function posixTemp(root: string, look: (path: string) => Promise<RootFact> = rootFact, uid: number | undefined = process.getuid?.()): Promise<string> {
+  const fact = await look(root).catch(() => null)
+  if (!fact || fact.link || (uid !== undefined && fact.uid !== uid && (fact.mode & 0o1000) === 0)) return ''
   await removeStale(root, POSIX_TEMP_PREFIX)
   return mkdtemp(join(root, `${POSIX_TEMP_PREFIX}${ownerTag()}-`)).catch(() => '')
 }

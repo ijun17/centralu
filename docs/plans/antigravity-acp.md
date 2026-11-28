@@ -245,8 +245,9 @@ agent (review of #1685, follow-up 8).
     session: what a command keeps in TMPDIR goes when the handle ends, where on Windows it outlasts a sleep. So a session
     that sleeps loses its TMPDIR files on macOS and Linux. The folders of a host that ended without removing them go at
     the next start, by the owner in their name, as the `.sign-in-` folders do; this host's own are not judged (each
-    judging of a live owner runs `ps`), and the owner's start is read in UTC, so hosts of one user in other time zones
-    read it alike. A folder that cannot be made leaves the process the system's TEMP. Not run on a real Mac or Linux
+    judging of a live owner runs `ps`). `ps` says the start in local time, so hosts of one user running in different
+    time zones may judge each other's folders stale. A `$TMPDIR` that is a link, or another user's folder without the
+    sticky bit, is not used: another user could put their own folder in place of the process's. A folder that cannot be made leaves the process the system's TEMP. Not run on a real Mac or Linux
     machine: the tests run there in CI, where each test file's temporary folder is short and so is the place every test
     uses, and a few tests name a place of their own.
 - **The host opens it outside its work.** On Windows the terminal broker (`dev-services/broker-pty.ts`), which the host
@@ -546,7 +547,7 @@ scenarios of `frames/scenarios.test-helpers.ts` against it (`permissions`, `deny
 `centralu-agents`), in a data folder, `--gemini-dir` and home of its own; the sign-in token is a copy that is put back if the agent
 refreshed it, as Codex's is. The model is set to `gemini-3.8-flash-low` (the agent starts on a dearer one, and the adapter sets none) by a proxy around `agy acp` that asks `session/set_model` once the session is open and swallows the answer (`scripts/frames-record-agy-model.mjs`); the recording's header names it.
 
-**`agy acp` is not the program Centralu runs, whatever the version** (checked 2026-11-29 on Windows x64). The registry's
+**`agy acp` is not the program Centralu runs, whatever the version** (checked 2026-11-28 UTC on Windows x64). The registry's
 `antigravity-acp` 1.5.2, the default release since #2551, is `agy_acp_server.exe` (a bundled Python server, its `_version.py`
 saying 1.5.2) beside `localharness_external.exe`; `agy acp` is the Go CLI `agy.exe`, which speaks ACP itself. The table below
 is the CLI's. Its recordings are not committed, as Centralu does not run that program: the recorder writes them to a
@@ -554,7 +555,7 @@ temporary folder outside the repository and prints its path.
 
 One program's credential is never moved into another, so the recorder has no way to run the registry's server, and a
 new recording of it needs that server's own sign-in. The one exception is the run that made `recordings/antigravity-1.5.2/`
-(2026-11-29, Windows x64, a local change to the recorder that is not kept): it signed the server in with a token file built
+(2026-11-28 by the recordings' UTC headers, Windows x64, a local change to the recorder that is not kept): it signed the server in with a token file built
 from the CLI's sign-in. Those frames show the registry's 1.5.2 sending what 1.4.3 sent: a card for the edit,
 `usage_update` after every step, `_meta.mcp.server` on Centralu's calls (answered without a card, with their result), the
 modes `default`, `auto_edit`, `yolo`, `allow_always` offered, no `session_info_update`. So the adapter needed no change
