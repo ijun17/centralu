@@ -82,7 +82,7 @@ const answeredTurn = async (d: Driver, text: string, decide: 'allow' | 'deny'): 
 }
 
 /** A 2x2 red PNG: an image for a tool to read */
-export const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg==', 'base64')
+const PNG =Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg==', 'base64')
 
 export const SCENARIOS: readonly Scenario[] = [
   {
@@ -338,7 +338,7 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     // An image attached to the message, which an ACP agent is handed as an image block in the prompt (acp-adapter.md §5.8)
     name: 'attachment',
-    tools: [...ACP_TOOLS, 'antigravity'],
+    tools: ACP_TOOLS,
     // OpenCode's default free model answers "I cannot see images" (measured, 1.19.4); this free one sees
     modelFor: { opencode: 'opencode/nemotron-3.5-super-vl-free' },
     async run(d) {

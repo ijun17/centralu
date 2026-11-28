@@ -647,14 +647,16 @@ sleep and swaps safe meanwhile.
 A message's attachments go with its input through the core's queue, and the wire builds the `session/prompt` from them
 (`acp/prompt-content.ts`, owner's coordinator: native ACP image blocks). The prompt is the text block, then one
 `{type: 'image', data, mimeType}` block per attachment that is an image (kind `image` or an `image/*` mime), when the
-agent's `initialize` advertised `promptCapabilities.image` (Cursor, OpenCode and Antigravity all do, recorded), the file
+agent's `initialize` advertised `promptCapabilities.image` (Cursor, OpenCode and Antigravity's server all do, recorded), the file
 reads (a relative path from the session's folder), it is within the ceiling an image coming out has (`IMAGE_MAX_BYTES`)
 and its bytes are a whole picture of a known format, which also gives the `mimeType`. Every other attachment, a plain file
 included, is named in the text as an `@<path>` line, the same words Claude and Codex are given (`withAttachmentPaths`),
 so nothing an agent cannot take fails the turn. The files are read before the prompt is written, in the turn's own
-start, so the queue's order stands; a Stop pressed during that read ends the turn and the prompt is never sent. Each tool
-has a recording (`attachment` scenario) in which the agent names the colour of the attached picture: Cursor 2026.10.22,
-OpenCode 1.19.4 (on a free model that takes images; its default free one answers that it cannot see them) and `agy acp` 1.5.2.
+start, so the queue's order stands; a Stop pressed during that read ends the turn and the prompt is never sent. Cursor
+and OpenCode have a recording (`attachment` scenario) in which the agent names the colour of the attached picture: Cursor
+2026.10.22 and OpenCode 1.19.4 (on a free model that takes images; its default free one answers that it cannot see them).
+Antigravity's has none yet: it needs a signed-in Centralu install of the registry's server, and the CLI's `agy acp` is
+another program.
 
 ## 6. Centralu's tools through mcpServers
 
