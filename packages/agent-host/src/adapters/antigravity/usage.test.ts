@@ -282,7 +282,7 @@ describe('readAgyUsage with recorded and scripted peers', () => {
   it('an address that is not the agent’s sign-in leaves the line signed in, and the read goes on', async () => {
     const { adapter } = asking('https://docs.google.com/document/d/abc/edit')
     const usage = await adapter.listUsage!()
-    expect(usage).not.toBe('no-limits')
+    expect(ownLimits(usage)).not.toBeNull()
     expect(adapter.setup.current().state).toBe('ready')
   })
 

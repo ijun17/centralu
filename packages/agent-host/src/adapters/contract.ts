@@ -2,7 +2,6 @@ import type {
   AdapterCapabilities,
   Attachment,
   ModelOption,
-  UsageProvider,
   UsageSnapshot,
   ApprovalDecision,
   ApprovalScope,
@@ -456,21 +455,20 @@ export type LocalUsage = {
 }
 
 /**
- * A `listUsage` answer for a plan its tool sets no limit on (#2459: Cursor's Free plan): the host says it as it says a tool
- * that reports no limits, with what `localUsage` says, never as a percent nor as a failed read
+ * A `listUsage` answer. `noLimitsOfItsOwn` says the tool sets no limit, which no window could say: an empty read is not that.
+ * Host-only: the protocol's `UsageSnapshot` leaves it off what the host answers (`rpc.ts` checks every result against it)
  */
-export const NO_LIMITS = 'no-limits'
+export type LimitsAnswer = UsageSnapshot & { noLimitsOfItsOwn?: true }
 
 /**
- * No limit of the tool's own, but the providers it signs in to have theirs (#2462: OpenCode). Said as `NO_LIMITS` is, with
- * the providers on the answer, so a window that does not know them sees what it saw before
+ * No limit of the tool's own: a plan that sets none (#2459: Cursor's Free plan), or a tool whose providers have theirs, on its
+ * `providers` (#2462: OpenCode). Said as a tool that reports no limits is, never as a percent nor as a failed read
  */
-export type ProvidersOnly = { noLimitsOfItsOwn: true; providers: UsageProvider[] }
-export type LimitsAnswer = UsageSnapshot | typeof NO_LIMITS | ProvidersOnly
+export const NO_LIMITS: LimitsAnswer = { plan: null, windows: [], daily: [], noLimitsOfItsOwn: true }
 
 /** The tool's own limits in an answer, or null when it has none */
 export function ownLimits(answer: LimitsAnswer): UsageSnapshot | null {
-  return answer === NO_LIMITS || 'noLimitsOfItsOwn' in answer ? null : answer
+  return answer.noLimitsOfItsOwn ? null : answer
 }
 
 export interface AgentAdapter {

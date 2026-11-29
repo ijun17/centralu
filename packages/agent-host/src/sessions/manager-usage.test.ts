@@ -161,7 +161,7 @@ describe('agents.usage: limits and prompt cache figures', () => {
     let reads = 0
     const providers = [{ id: 'github-copilot', label: 'GitHub Copilot', plan: null, windows: [] }]
     Object.assign(adapter, {
-      listUsage: async () => (reads++, { noLimitsOfItsOwn: true, providers }),
+      listUsage: async () => (reads++, { ...NO_LIMITS, providers }),
       localUsage: async (ask?: unknown) => (asks.push(ask), local),
     })
     const r = await rpc('agents.usage', { tool: 'claude' })
@@ -180,10 +180,16 @@ describe('agents.usage: limits and prompt cache figures', () => {
     expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ supported: false, reason: 'Claude Code is not logged in on this computer', usage: null })
   })
 
+  it('says no limits with no providers and no command of its own as a tool with no listUsage: no snapshot at all (#2459)', async () => {
+    Object.assign(adapter, { listUsage: async () => NO_LIMITS, localUsage: undefined })
+    expect(await rpc('agents.usage', { tool: 'claude' })).toEqual(expect.objectContaining({ supported: false, notReported: true, usage: null }))
+  })
+
   it('carries the providers on an empty snapshot for a tool with no command of its own (#2462)', async () => {
     const providers = [{ id: 'openai', label: 'ChatGPT', plan: null, windows: [{ id: 'secondary', label: '1w', percent: 4, resetsAt: null, scope: null }] }]
-    Object.assign(adapter, { listUsage: async () => ({ noLimitsOfItsOwn: true, providers }), localUsage: undefined })
+    Object.assign(adapter, { listUsage: async () => ({ ...NO_LIMITS, providers }), localUsage: undefined })
     const r = await rpc('agents.usage', { tool: 'claude' })
+    // The snapshot exactly: the host-only `noLimitsOfItsOwn` is not on what the host answers
     expect(r).toEqual(expect.objectContaining({ supported: false, notReported: true, usage: { plan: null, windows: [], daily: [], providers } }))
   })
 

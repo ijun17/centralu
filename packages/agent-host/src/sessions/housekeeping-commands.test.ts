@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ProjectInfo, SessionInfo, ToolName } from '@cc/protocol'
-import type { AgentAdapter } from '../adapters/contract.js'
+import { NO_LIMITS, type AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { SessionManager } from './manager.js'
@@ -161,7 +161,7 @@ describe('agent_status and agent_models', () => {
     const window = (label: string, percent: number) => ({ id: label, label, percent, resetsAt: null, scope: null })
     Object.assign(claude, {
       listUsage: async () => ({
-        noLimitsOfItsOwn: true,
+        ...NO_LIMITS,
         providers: [
           { id: 'openai', label: 'ChatGPT', plan: 'plus', windows: [window('5h', 12.4), window('1w', 40)] },
           { id: 'other', label: 'Other', plan: null, windows: [], reason: 'Other did not share its usage' },
