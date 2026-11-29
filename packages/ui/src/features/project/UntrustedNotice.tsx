@@ -22,8 +22,8 @@ function putAwayNow(id: string): void {
 
 /**
  * What is off in an untrusted project, said where the person works in it (#1512, #2643). One line at any panel width,
- * the rest in the hover text. The button opens the same card as
- * every "Trust this project…": trusting runs the repository's code, so the person decides, one press from the limit.
+ * the rest in the hover text. The button opens the same card as every "Trust this project…": trusting runs the
+ * repository's code, so the person decides, one press from the limit.
  */
 export function UntrustedNotice({ projectId, className = '' }: { projectId: string | null; className?: string }) {
   const project = useStore((s) => (projectId ? s.projects[projectId] : undefined))

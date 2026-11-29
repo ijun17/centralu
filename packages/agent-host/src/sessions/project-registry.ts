@@ -14,7 +14,7 @@ import type { MergeChecks } from './merge-checks.js'
  * What the project registry reaches of the session manager (#1143), typed as the manager declares each member. The
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type ProjectRegistryHost = Pick<DelegationHost, 'store' | 'emit' | 'firstTool' | 'autoBoundaryOpen'> & {
+export type ProjectRegistryHost = Pick<DelegationHost, 'store' | 'emit' | 'firstTool'> & {
   /** Root under which worktrees are created, one of "our own folders" (`folderRoots`) */
   readonly worktreeRoot: string
   /** Merge detection (#69, merge-checks.ts), started without waiting for it */

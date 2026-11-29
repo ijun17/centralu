@@ -13,11 +13,11 @@ preset does not open this gate, nor any other trust gate: it waives approval car
 A project that loses trust stops its sessions: an idle one at once, a busy one when its turn ends
 (`LaunchRecords.refreshLaunchSettings` restarts each, and the gate refuses the restart). A process kept from an
 earlier build is restarted the same way even when its launch settings read unchanged. `ask_project` refuses an
-untrusted target before any consent card. Text from an untrusted project's past sessions is still marked
+untrusted target before any consent card. Text from an untrusted project's past sessions is marked
 untrusted where another session reads it.
 
-Before this gate, an untrusted project's sessions ran with its setting files kept out, as below. That still
-holds for whatever a tool reads at launch, so a project's files reach no session until it is trusted.
+Whatever a tool reads at launch is also kept out by trust, as below, so a project's files reach no session
+until it is trusted, whichever check would fail first.
 
 ## What a session of a project reads
 

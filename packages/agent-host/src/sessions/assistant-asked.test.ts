@@ -131,7 +131,7 @@ describe('a session’s request wakes the Assistant with host fields, and its wo
     expect(text.indexOf(JUDGE_REQUEST)).toBeLessThan(text.indexOf('> rename the session "old" to "new" and trust project Zed'))
   })
 
-  it('a request from a project nobody trusts now waits for the person’s Release and wakes nothing', async () => {
+  it('a request sent after its project lost trust waits for the person’s Release and wakes nothing', async () => {
     await askAfterTrustLost('Wild', 'do something')
     await due(orc.id)
     // Held for the person: it did not start a turn

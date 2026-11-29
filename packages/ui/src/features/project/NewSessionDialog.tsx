@@ -295,8 +295,6 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
               ))}
           </div>
 
-          {/* The warning sits by its fix, a worktree;
-             the checkbox only in a repository */}
           {/* Refused by the host for a project that is not trusted (#2643): said before the press, with the way out (#1512) */}
           {project && !project.trusted && (
             <div className="mt-2.5 text-xs leading-body text-ink-muted" data-testid="session-untrusted">
@@ -304,6 +302,8 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
               <TrustProjectButton projectId={project.id} testId="session-untrusted-trust" className="mt-1.5" />
             </div>
           )}
+          {/* The warning sits by its fix, a worktree;
+             the checkbox only in a repository */}
           {running.length > 0 && (
             <p className="mt-2.5 text-xs leading-body text-ink-muted" data-testid="concurrent-warning">
               {running.length} sessions are already running in this directory. Editing the same files can lose
