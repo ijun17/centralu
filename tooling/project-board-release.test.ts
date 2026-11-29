@@ -1187,7 +1187,7 @@ describe('a push run that ran no job: the full run its note names stands for it 
   const BATCH = 'b'.repeat(40)
   const NOTE = 'Ran no job: run 5 on queue/batch-5 passed the full tier on this exact tree.'
   /** Every push run since the tag skipped; the tip's notes run 5 on BATCH, at `run.head_commit`, its full tier `fullTier` */
-  const skippedOnMain = (s: Repo, { fullTier = 'success', run = {} as Record<string, unknown>, note = NOTE } = {}) =>
+  const skippedOnMain = (s: Repo, { fullTier = 'success', run = {}, note = NOTE }: { fullTier?: string; run?: Record<string, unknown>; note?: string } = {}) =>
     patchState((st) => {
       st.requiredContexts = ['build', 'full tier']
       st.fullTierBySha = { [g(s.work, 'rev-parse', `${s.tip}^`)]: 'skipped', [s.tip]: 'skipped', [BATCH]: fullTier }
