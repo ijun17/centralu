@@ -930,14 +930,16 @@ const runOf = (w) => ({
   attempt: w.run_attempt ?? 1,
   // The run's name (`run-name`): release.yml names a rehearsal after the version it builds (#1501)
   title: w.display_title ?? null,
+  // The commit's tree: a push to main whose tree a batch passed in the full tier runs no job (#2625)
+  tree: w.head_commit?.tree_id ?? null,
 })
 
-/** The workflow's latest runs, newest first, for one event, commit and branch when given. */
-export async function workflowRuns(repo, workflow, { event, headSha, branch } = {}) {
+/** The workflow's latest runs, newest first, for one event, commit, branch and status (`success`: concluded so) when given; `perPage` of them (30). */
+export async function workflowRuns(repo, workflow, { event, headSha, branch, status, perPage = 30 } = {}) {
   checkRepo(repo)
   if (!WORKFLOW.test(String(workflow))) throw new GitHubError('input', `"${workflow}" is not a workflow file name.`)
   if (branch !== undefined && !REF.test(String(branch))) return []
-  const q = new URLSearchParams({ per_page: '30', ...(event ? { event } : {}), ...(headSha ? { head_sha: headSha } : {}), ...(branch ? { branch } : {}) })
+  const q = new URLSearchParams({ per_page: String(perPage), ...(event ? { event } : {}), ...(headSha ? { head_sha: headSha } : {}), ...(branch ? { branch } : {}), ...(status ? { status } : {}) })
   const r = await restJson(`repos/${repo}/actions/workflows/${workflow}/runs?${q}`, { missing: [404] })
   return (r?.workflow_runs ?? []).map(runOf)
 }

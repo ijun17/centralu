@@ -20,18 +20,35 @@ const RELEASE = releaseConfig(config.release)
  * commit, whose run reports the jobs its workflow had). `settled`: every build run on it completed,
  * so a check still missing will never report. `tier`: whether the full tier of CI ran, when the
  * required set names its check (a skipped job counts as passed, so a quick run is green on it).
+ *
+ * A push run that is green without the full tier ran no job because a manual run (a merge queue batch) had passed the full
+ * tier on the commit's exact tree (#2625, .github/scripts/ci-changes.mjs): that run, read by the same rules, stands for it,
+ * and `via` names it. A red or unfinished push run is never replaced.
  */
 async function ciForRelease(repo, sha, { own = false } = {}) {
   const { defaultBranch } = await readRepo(repo)
   const req = await readRequired(repo, defaultBranch, CI.workflows, workflowCheckNames, undefined, own ? { at: sha } : {})
-  const { reported, runs } = await readWorkflowChecks(repo, sha, { workflows: CI.workflows, event: 'push', branch: defaultBranch })
-  const checks = evaluateChecks({ required: req.names, reported, alsoReported: req.unresolved.length > 0 })
-  const cancelledRuns = runs.filter((r) => r.status === 'completed' && r.conclusion === 'cancelled')
-  const settled = runs.length > 0 && runs.every((r) => r.status === 'completed')
-  const missing = checks.rows.filter((r) => r.state === 'missing').map((r) => r.name)
-  const running = checks.rows.some((r) => r.state === 'pending')
-  const tier = CI.fullTier && req.names.includes(CI.fullTier) ? ranTier(checks, CI.fullTier) : 'full'
-  return { cancelledRuns, tier, verdict: cancelledRuns.length ? 'failing' : checks.verdict, settled, missing, running, summary: cancelledRuns.length ? `Build run ${cancelledRuns.map((r) => r.id).join(', ')} cancelled` : ciLines(defaultBranch, sha, req, checks).summary }
+  const ofRun = async (at, filter) => {
+    const { reported, runs } = await readWorkflowChecks(repo, at, { workflows: CI.workflows, ...filter })
+    const checks = evaluateChecks({ required: req.names, reported, alsoReported: req.unresolved.length > 0 })
+    const cancelledRuns = runs.filter((r) => r.status === 'completed' && r.conclusion === 'cancelled')
+    const settled = runs.length > 0 && runs.every((r) => r.status === 'completed')
+    const missing = checks.rows.filter((r) => r.state === 'missing').map((r) => r.name)
+    const running = checks.rows.some((r) => r.state === 'pending')
+    const tier = CI.fullTier && req.names.includes(CI.fullTier) ? ranTier(checks, CI.fullTier) : 'full'
+    const summary = cancelledRuns.length ? `Build run ${cancelledRuns.map((r) => r.id).join(', ')} cancelled` : ciLines(defaultBranch, at, req, checks).summary
+    return { cancelledRuns, tier, verdict: cancelledRuns.length ? 'failing' : checks.verdict, settled, missing, running, summary, tree: runs.find((r) => r.head_commit?.tree_id)?.head_commit.tree_id ?? null }
+  }
+  const push = await ofRun(sha, { event: 'push', branch: defaultBranch })
+  if (push.verdict !== 'green' || push.tier !== 'quick' || !push.tree) return push
+  for (const file of CI.workflows.map((w) => w.split('/').pop())) {
+    const same = (await workflowRuns(repo, file, { event: 'workflow_dispatch', status: 'success', perPage: 100 })).filter((r) => r.tree === push.tree)
+    for (const run of same) {
+      const r = await ofRun(run.headSha, { event: 'workflow_dispatch', branch: run.headBranch })
+      if (r.verdict === 'green' && r.tier === 'full') return { ...r, via: { id: run.id, branch: run.headBranch, sha: run.headSha, url: run.url } }
+    }
+  }
+  return push
 }
 
 // PROJECT_BOARD_NPM_REGISTRY: for the tests only, which answer from a local server

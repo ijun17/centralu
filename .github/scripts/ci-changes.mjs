@@ -13,6 +13,10 @@
 //           (CONTRIBUTING.md): the top's run, and the merge queue's batch, are what prove the
 //           stack, and a lower's own run only queued behind them. Marked ready for review (a lower
 //           that became a top), it runs the quick tier again.
+//           Also a push to main whose exact tree a full run has already passed (#2625, `passedOnTree`): a manual run of
+//           this workflow (a merge queue batch, a bisect probe) that succeeded with its `full tier` job passed. The same
+//           tree is the same files, so that run is this commit's full tier. Anything less runs the full tier: a batch
+//           that ran the quick tier, a tree one file apart, a run not finished, an answer GitHub did not give.
 //
 // What lands on what (#1259, the owner's decision of 2026-10-19): the merge queue lands a pull request
 // after the fast tier, its own quick run and its batch's quick run on what lands
@@ -52,6 +56,8 @@
 // One fact comes from the event, and only after everything else is decided: whether a pull request is
 // a draft (`pull_request.draft` in $GITHUB_EVENT_PATH). Whether a commit is on main is a fact of the
 // history, and a manual run is the one with the `everything` input set. When main or the merge-base is not in the checkout, everything runs.
+// The runs a push to main asks GitHub for are found by the commit's tree, also a fact of the history; the workflow
+// names the repository (`PASSED_RUNS_REPO`), and without it nothing is asked.
 //
 // Local check: node .github/scripts/ci-changes.mjs   (prints the answer; GITHUB_OUTPUT unset)
 
@@ -144,9 +150,10 @@ export const screenChanged = (files) => screenFiles(files)?.length !== 0
  * The tier of a run (see the header), with why. `onMain`: HEAD is already on main. `dispatch`: a
  * manual run (the workflow_dispatch input `everything` is set, true or false). `files`: what HEAD adds
  * to main, or null when that is not known. `draft`: the run is a draft pull request's, which is
- * asked last.
+ * asked last. `passed`: on a push to main, the full run that passed the same tree (`passedOnTree`), or null.
  */
-export function tierOf({ files, onMain = false, dispatch = false, dispatchTier = 'full', draft = false }) {
+export function tierOf({ files, onMain = false, dispatch = false, dispatchTier = 'full', draft = false, passed = null }) {
+  if (onMain && !dispatch && passed) return { tier: 'none', why: `run ${passed.id} on ${passed.branch} passed the full tier on this exact tree (${passed.url})` }
   if (onMain) return { tier: 'full', why: 'the commit is on main' }
   // A manual run that asks for the quick tier (#1259): the merge queue's batch
   if (dispatch && dispatchTier === 'quick' && files !== null) {
@@ -210,6 +217,39 @@ export function changedFiles(cwd = process.cwd(), main = 'origin/main') {
   return { files: out.split('\0').filter(Boolean), why: `against its merge-base with ${main}, ${base.slice(0, 12)}` }
 }
 
+/** The check a full run passes and a quick one skips (build.yml's `full-tier` job; the board's project.json `ci.fullTier`) */
+export const FULL_TIER_CHECK = 'full tier'
+const WORKFLOW_PATH = '.github/workflows/build.yml'
+
+/**
+ * The runs of this workflow that can stand for a push to main's full tier (#2625), from GitHub's list of runs: a manual run
+ * in this repository that concluded success, on a commit whose tree is `tree`. Whether its full tier ran is in its jobs.
+ */
+export const sameTreeRuns = (runs, { repo, tree }) =>
+  runs.filter((r) => r.event === 'workflow_dispatch' && r.status === 'completed' && r.conclusion === 'success' && r.path === WORKFLOW_PATH && r.head_repository?.full_name === repo && r.head_commit?.tree_id === tree)
+
+/** Whether a run's jobs (its latest attempt) show the full tier passed */
+export const fullTierPassed = (jobs) => jobs.some((j) => j.name === FULL_TIER_CHECK && j.conclusion === 'success')
+
+const ghApi = (path) => JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000 }))
+
+/**
+ * The newest full run that passed `tree` (see `sameTreeRuns`): `{ run: { id, branch, url } }`, `{ run: null }` when there is
+ * none, and `{ run: null, error }` when GitHub did not answer; without a run the full tier runs. `api(path)` answers GitHub's
+ * REST JSON.
+ */
+export function passedOnTree({ repo, tree, api = ghApi }) {
+  try {
+    const runs = api(`repos/${repo}/actions/workflows/${WORKFLOW_PATH.split('/').pop()}/runs?event=workflow_dispatch&status=success&per_page=100`).workflow_runs ?? []
+    for (const r of sameTreeRuns(runs, { repo, tree })) {
+      if (fullTierPassed(api(`repos/${repo}/actions/runs/${r.id}/jobs?filter=latest&per_page=100`).jobs ?? [])) return { run: { id: r.id, branch: r.head_branch, url: r.html_url } }
+    }
+    return { run: null }
+  } catch (e) {
+    return { run: null, error: e instanceof Error ? e.message.split('\n')[0] : String(e) }
+  }
+}
+
 /** `--screen`: the merge queue's question (see `screenFiles`). Reads a JSON list of file names on stdin, answers `{ screen, file, count }`. */
 function screenMain() {
   const files = JSON.parse(readFileSync(0, 'utf8'))
@@ -225,7 +265,15 @@ function main() {
   const changed = changedFiles()
   // The tier a manual run asks for (input `tier`, empty elsewhere): `quick` for the merge queue's batches (#1259)
   const dispatchTier = process.env.DISPATCH_TIER === 'quick' ? 'quick' : 'full'
-  const { tier, why } = tierOf({ files: changed.files, onMain: changed.onMain === true, dispatch, dispatchTier, draft: !dispatch && draftOf(process.env.GITHUB_EVENT_PATH) })
+  // A push to main: a full run that already passed its exact tree is its full tier (#2625)
+  const repo = process.env.PASSED_RUNS_REPO
+  let passed = null
+  if (changed.onMain && !dispatch && repo) {
+    const found = passedOnTree({ repo, tree: git(process.cwd(), ['rev-parse', 'HEAD^{tree}']).trim() })
+    if (found.error) console.log(`Runs on the same tree could not be read, so the full tier runs: ${found.error}`)
+    passed = found.run
+  }
+  const { tier, why } = tierOf({ files: changed.files, onMain: changed.onMain === true, dispatch, dispatchTier, draft: !dispatch && draftOf(process.env.GITHUB_EVENT_PATH), passed })
   // A manual run builds everything unless it asks otherwise (`everything` unticked)
   const files = process.env.EVERYTHING === 'true' ? null : changed.files
   const failFast = failFastOf({ files: changed.files, onMain: changed.onMain === true, dispatch })
