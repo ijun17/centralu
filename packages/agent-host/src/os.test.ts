@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { commandInterpreter, cursorSignInStore, openCodeMatchesAnyCase, powershell, systemSettingsFolder, systemTool } from './os.js'
+import { commandInterpreter, cursorSignInStore, openCodeMatchesAnyCase, xdgDataFile, powershell, systemSettingsFolder, systemTool } from './os.js'
 
 /**
  * Windows looks a relative program path up in the working directory first, and the host works in a project's folder:
@@ -49,6 +49,22 @@ describe('cursorSignInStore (#2459)', () => {
   it("is the file in XDG's config folder elsewhere, with no Keychain", () => {
     expect(cursorSignInStore('cursor', { XDG_CONFIG_HOME: '/x' }, '/home/p', 'linux')).toEqual({ keychain: null, file: '/x/cursor/auth.json' })
     expect(cursorSignInStore('cursor', {}, '/home/p', 'linux').file).toBe('/home/p/.config/cursor/auth.json')
+  })
+})
+
+describe('xdgDataFile (#2462)', () => {
+  const FILE = ['app', 'auth.json']
+
+  it("is in XDG's data folder when it is set, on every OS", () => {
+    expect(xdgDataFile(FILE, { XDG_DATA_HOME: '/x' }, '/home/p', 'linux')).toBe('/x/app/auth.json')
+    expect(xdgDataFile(FILE, { XDG_DATA_HOME: '/x' }, '/Users/p', 'darwin')).toBe('/x/app/auth.json')
+    expect(xdgDataFile(FILE, { XDG_DATA_HOME: 'D:\\data', APPDATA: 'D:\\Roaming' }, 'C:\\Users\\p', 'win32')).toBe('D:\\data\\app\\auth.json')
+  })
+
+  it('is under ~/.local/share otherwise, on Windows too', () => {
+    expect(xdgDataFile(FILE, {}, '/home/p', 'linux')).toBe('/home/p/.local/share/app/auth.json')
+    expect(xdgDataFile(FILE, {}, '/Users/p', 'darwin')).toBe('/Users/p/.local/share/app/auth.json')
+    expect(xdgDataFile(FILE, { APPDATA: 'D:\\Roaming', XDG_DATA_HOME: '' }, 'C:\\Users\\p', 'win32')).toBe('C:\\Users\\p\\.local\\share\\app\\auth.json')
   })
 })
 

@@ -35,6 +35,9 @@ const profile = (dir: string, version: string): AcpProfile => {
   return { ...PROFILES[tool]!(installedVersion), launch: async () => ({ command: 'agent', args: ['acp'] }), installedVersion }
 }
 
+/** The scenarios whose lookups name the folder back (`session/list`'s `cwd`) */
+const LISTS_FOLDERS = new Set(['history'])
+
 /** `cwd`: a real folder the scenario's files are written to, for a check of what the adapter read from them; `/work` (none) otherwise */
 async function replay(dir: string, name: string, cwd?: string): Promise<{ events: NormalizedEvent[]; problems: string[]; left: number; sent: Record<string, unknown>[]; adapter: AcpAdapter }> {
   const recording = loadRecording(join(RECORDINGS, dir, `${name}.jsonl`))
@@ -62,7 +65,9 @@ async function replay(dir: string, name: string, cwd?: string): Promise<{ events
   const seed = (files: Record<string, string | Buffer>) => {
     for (const [file, content] of Object.entries(files)) if (cwd) writeFileSync(join(cwd, file), content)
   }
-  const events = await drive(adapter, scenario, cwd ?? '/work', `replay-${name}`, 0, () => peers.at(-1)?.kill('SIGKILL'), { tool, session: { centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' } }, replay: state, seed })
+  // A list's folders are compared with the session's (`conversations.ts`): a scenario that lists runs in the recording's own folder
+  const folder = cwd ?? (LISTS_FOLDERS.has(name) ? '<cwd>' : '/work')
+  const events = await drive(adapter, scenario, folder, `replay-${name}`, 0, () => peers.at(-1)?.kill('SIGKILL'), { tool, session: { centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' } }, replay: state, seed })
   return { events, problems: state.problems, left: state.left(), sent, adapter }
 }
 
@@ -179,6 +184,27 @@ for (const dir of readdirSync(RECORDINGS)) {
         const before = events.slice(reopened).findIndex((e) => e.type === 'state_change' && e.state === 'working')
         expect(of(events.slice(reopened, reopened + before), 'message_delta')).toEqual([])
         expect(of(events, 'turn_complete')).toHaveLength(2)
+      })
+    }
+
+    if (names.includes('history')) {
+      it('history: the list and the read are each a process of their own after the session ended, the list asked for its folder alone', async () => {
+        const { sent } = await replay(dir, 'history')
+        const methods = sent.flatMap((m) => (typeof m.method === 'string' ? [m.method] : []))
+        const lookups = methods.slice(methods.lastIndexOf('initialize') - 2)
+        expect(lookups).toEqual(['initialize', 'session/list', 'initialize', 'session/load'])
+        expect(sent.find((m) => m.method === 'session/list')?.params).toEqual({ cwd: '<cwd>' })
+        expect(sent.filter((m) => m.method === 'session/load').map((m) => m.params)).toEqual([{ cwd: '<cwd>', mcpServers: [], sessionId: 'ses-1' }])
+      })
+    }
+
+    if (names.includes('fork')) {
+      it('fork: the copy is a new conversation by session/fork, read back in a process of its own with the original’s words', async () => {
+        const { sent } = await replay(dir, 'fork')
+        const fork = sent.find((m) => m.method === 'session/fork')
+        expect(fork?.params).toEqual({ sessionId: 'ses-1', cwd: '/work', mcpServers: [] })
+        const load = sent.find((m) => m.method === 'session/load')?.params as { sessionId?: string } | undefined
+        expect(load?.sessionId).not.toBe('ses-1')
       })
     }
 

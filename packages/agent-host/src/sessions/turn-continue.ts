@@ -1,7 +1,7 @@
 import { durationText } from '../timing.js'
 import { errorMessage, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import { LIMIT_NOTE, NETWORK_NOTE, RETRY_NOTE } from '../adapters/input-receipts.js'
-import { SERVER_OVERLOADED } from '../adapters/overloaded.js'
+import { RATE_LIMITED, RETRY_LATER_REASONS, SERVER_OVERLOADED, type RetryLaterReason } from '../adapters/overloaded.js'
 import { inTurn } from '../idle.js'
 import { updateNote, type Stopped } from '../lifecycle/update-stopped.js'
 import type { WaitEnd } from '../mail/stop-notices.js'
@@ -11,8 +11,8 @@ import { UPDATE_CONTINUE_LINE, UPDATE_TASKS_LINE } from './interruptions.js'
  * The one owner of "continue a stopped turn once its cause clears" (#1693, #1415, #2238, #1618; docs/agent-host/lifecycle/auto-continue.md holds
  * each cause, when it clears, its tries and what cancels a wait). Each cause is a row of `CAUSES`; only when it clears differs, never how the
  * turn goes on: through Centralu's own channel (a note, never a message of the person's). Overloaded (#1693, owner 2026-10-28: as built): Codex
- * ends the turn with `serverOverloaded` (`adapters/overloaded.ts`) after its own attempts; Claude Code retries a 529 itself, ten times, so no retry
- * is stacked on its "API Error: 529". The error is held (`hold`): the session stays `working`, so nobody who gave it the turn is told it failed.
+ * ends the turn with `serverOverloaded`, or on 429 (#2543; `adapters/overloaded.ts`) after its own attempts; Claude Code retries those itself, so no retry
+ * is stacked on its "API Error: 529" or 429. The error is held (`hold`): the session stays `working`, so nobody who gave it the turn is told it failed.
  * The delays grow since the turns that ended this way had run 14 to 44 minutes: a tight loop would only repeat the same refusal. The count starts
  * over once the work is done (it finishes, or the person takes over), not on output in between; spent tries end the turn with the error, saying
  * how often it was retried. A leaving host ends a held turn with its error (`stopAll`): no later host would hear it. Update (#1618, #1902, #1913):
@@ -133,6 +133,19 @@ export type RetryPhase = 'waiting' | 'sending' | 'handed'
 
 /** A held retry and the error it stands in for, to say if the turn ends without it */
 type Held = { timer: ReturnType<typeof setTimeout> | null; message: string; phase: RetryPhase }
+
+/** The provider's refusals a held turn is retried for (`hold`), and the words of its notice and of its spent tries */
+type RetryWords = { now: string; stayed: string; then: string }
+const RETRY_WORDS: Record<RetryLaterReason, RetryWords> = {
+  [SERVER_OVERLOADED]: { now: "The model's servers are at capacity", stayed: 'the servers stayed at capacity', then: 'try again later or pick another model' },
+  [RATE_LIMITED]: { now: 'The provider is limiting how often requests are sent', stayed: 'the provider kept limiting its requests', then: 'try again later' },
+}
+const isRetryLater = (reason: unknown): reason is RetryLaterReason => RETRY_LATER_REASONS.some((r) => r === reason)
+/** The words of an error the host holds and retries (its `data.reason`), or null for any other */
+const retryWords = (data: unknown): RetryWords | null => {
+  const reason = typeof data === 'object' && data !== null ? (data as { reason?: unknown }).reason : undefined
+  return isRetryLater(reason) ? RETRY_WORDS[reason] : null
+}
 /** A stop's wait: its cause, its tool (the account it waits with), and for a limit when */
 /** `reset`: the limit's reset the wait was timed from (`Interruption.resetAt`), so a later report of another reset retimes it */
 type StopWait = { cause: StopCause; tool: ToolName; at?: number; reset?: number; tries: number; phase: 'waiting' | 'due' | 'sending' }
@@ -162,8 +175,8 @@ export class TurnContinue {
    */
   hold(e: Extract<NormalizedEvent, { type: 'error' }>): NormalizedEvent {
     const id = e.sessionId
-    const data = e.error.data
-    if (!id || typeof data !== 'object' || data === null || (data as { reason?: unknown }).reason !== SERVER_OVERLOADED) return e
+    const words = retryWords(e.error.data)
+    if (!id || !words) return e
     const m = this.host.meta.get(id)
     // One still to be sent already stands for this turn's end. Once the note is sent, an error is the retried turn's own: retried in its turn, the count kept
     if (!m || !inTurn(m.state) || this.host.leaving() || this.host.compactTurn(id) || this.held.get(id)?.phase === 'waiting') return e
@@ -171,7 +184,7 @@ export class TurnContinue {
     if (tries >= DELAYS_MS.length) {
       this.heldTries.delete(id)
       this.held.delete(id)
-      return { ...e, error: { ...e.error, message: `${e.error.message}\n${spentWords(tries)}` } }
+      return { ...e, error: { ...e.error, message: `${e.error.message}\n${spentWords(tries, words)}` } }
     }
     const wait = DELAYS_MS[tries] ?? 0
     this.heldTries.set(id, tries + 1)
@@ -185,7 +198,7 @@ export class TurnContinue {
       level: 'warning',
       from: 'Centralu',
       label: 'retry',
-      text: `The model's servers are at capacity, which is not your usage limit. Centralu retries this turn in ${durationText(wait)} (retry ${tries + 1} of ${DELAYS_MS.length}). Stop cancels it.`,
+      text: `${words.now}, which is not your usage limit. Centralu retries this turn in ${durationText(wait)} (retry ${tries + 1} of ${DELAYS_MS.length}). Stop cancels it.`,
     }
   }
 
@@ -618,6 +631,6 @@ function failure(sessionId: string, message: string): NormalizedEvent {
   return { type: 'error', sessionId, error: { code: 'internal', message, retryable: true } }
 }
 
-function spentWords(tries: number): string {
-  return `Centralu retried this turn ${tries} ${tries === 1 ? 'time' : 'times'} and the servers stayed at capacity. This is not a usage limit: try again later or pick another model.`
+function spentWords(tries: number, words: RetryWords): string {
+  return `Centralu retried this turn ${tries} ${tries === 1 ? 'time' : 'times'} and ${words.stayed}. This is not a usage limit: ${words.then}.`
 }

@@ -39,6 +39,7 @@ import {
   ToolDescriptor,
   ToolName,
   ToolStatus,
+  UsageSnapshot,
   withoutToolRecord,
 } from './index.js'
 import { currentSession } from './test-helpers.js'
@@ -1287,5 +1288,24 @@ describe("the Assistant's values under both names (#2133)", () => {
     expect(isAssistantChange({ kind: 'other', about: 'orchestrator_change', raw: 'q' })).toBe(true)
     expect(isAssistantChange({ kind: 'other', about: 'assistant_change', raw: 'q' })).toBe(true)
     expect(isAssistantChange({ kind: 'other', about: 'machine_change', raw: 'q' })).toBe(false)
+  })
+})
+
+describe("a usage answer's providers (#2462)", () => {
+  const answer = (usage: unknown) => ({ supported: true, usage, cache: { writes: false, countingSince: '2026-11-22T00:00:00.000Z', windows: [] } })
+
+  it("fills a provider's absent fields with their defaults, and keeps its reason; an older host's answer has none", () => {
+    expect(parseRpcResult('agents.usage', answer({ plan: null, windows: [], daily: [] })).usage?.providers).toBeUndefined()
+    const read = parseRpcResult('agents.usage', answer({ providers: [{ id: 'openai', label: 'ChatGPT', reason: 'Sign in again' }, { id: 'github-copilot', label: 'GitHub Copilot' }] }))
+    expect(read.usage?.providers).toEqual([
+      { id: 'openai', label: 'ChatGPT', plan: null, windows: [], reason: 'Sign in again' },
+      { id: 'github-copilot', label: 'GitHub Copilot', plan: null, windows: [] },
+    ])
+  })
+
+  it('is dropped by an older build, which keeps the rest of the snapshot', () => {
+    const before = UsageSnapshot.omit({ providers: true })
+    const read = before.parse({ plan: 'Pro', windows: [], daily: [], providers: [{ id: 'openai', label: 'ChatGPT' }] })
+    expect(read).toEqual({ plan: 'Pro', windows: [], daily: [] })
   })
 })

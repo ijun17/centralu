@@ -87,6 +87,15 @@ export function cursorSignInStore(domain: string, env: Readonly<Record<string, s
   return { keychain: null, file: posix.join(env.XDG_CONFIG_HOME || posix.join(home, '.config'), domain, 'auth.json') }
 }
 
+/**
+ * A file in the data folder of a program built on xdg-basedir, as it finds it on every OS: `XDG_DATA_HOME`, else
+ * `~/.local/share`, joined by the OS's own separator, so on Windows too and not under `%APPDATA%` (OpenCode 1.19.4's binary)
+ */
+export function xdgDataFile(segments: readonly string[], env: Readonly<Record<string, string | undefined>> = process.env, home: string = homedir(), platform: Platform = HOST_PLATFORM): string {
+  const path = pathRules(familyOf(platform))
+  return path.join(env.XDG_DATA_HOME || path.join(home, '.local', 'share'), ...segments)
+}
+
 /** OpenCode matches a permission's name and pattern in any case on Windows only (1.19.4's `Wildcard.match`: flags `si` there, `s` elsewhere; #1565) */
 export function openCodeMatchesAnyCase(platform: Platform = HOST_PLATFORM): boolean {
   return platform === 'win32'

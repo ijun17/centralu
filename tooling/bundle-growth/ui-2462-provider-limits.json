@@ -1,0 +1,4 @@
+{
+  "bytes": 800,
+  "reason": "The top bar's donut draws a tool's most constraining provider window when it has none of its own (#2462, owner's Q1): the pick over the providers' bar windows, the provider's name in the tooltip and aria label, and a line per provider whose read failed. Measured 1,973,575 B, 655 B over the ceiling of 1,972,920 B (Windows production build). Plain code with no dependency; lazy loading would not lower the total, which counts every chunk."
+}

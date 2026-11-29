@@ -2,6 +2,7 @@ import type {
   AdapterCapabilities,
   Attachment,
   ModelOption,
+  UsageProvider,
   UsageSnapshot,
   ApprovalDecision,
   ApprovalScope,
@@ -256,6 +257,12 @@ export type ExternalSessionSummary = {
 }
 
 /**
+ * A tool's list of a folder's conversations. `complete`: the adapter knows it holds every one the tool keeps there, so one
+ * missing is gone (true), or that it may not (false); absent, the host judges by its length against the limit asked
+ */
+export type ExternalSessionList = ExternalSessionSummary[] & { readonly complete?: boolean }
+
+/**
  * One line of conversation for restoration: what the person said, what the model said, and the recorded events the
  * tool's record holds between them, read by the adapter's live normalizer (#843): its tool calls and their results,
  * and the points where it compacted its context (#303). Each event is stored as the row the same event leaves live,
@@ -453,7 +460,18 @@ export type LocalUsage = {
  * that reports no limits, with what `localUsage` says, never as a percent nor as a failed read
  */
 export const NO_LIMITS = 'no-limits'
-export type LimitsAnswer = UsageSnapshot | typeof NO_LIMITS
+
+/**
+ * No limit of the tool's own, but the providers it signs in to have theirs (#2462: OpenCode). Said as `NO_LIMITS` is, with
+ * the providers on the answer, so a window that does not know them sees what it saw before
+ */
+export type ProvidersOnly = { noLimitsOfItsOwn: true; providers: UsageProvider[] }
+export type LimitsAnswer = UsageSnapshot | typeof NO_LIMITS | ProvidersOnly
+
+/** The tool's own limits in an answer, or null when it has none */
+export function ownLimits(answer: LimitsAnswer): UsageSnapshot | null {
+  return answer === NO_LIMITS || 'noLimitsOfItsOwn' in answer ? null : answer
+}
 
 /** Why a tool's usage was not read: `label` is the tool's name as the person knows it */
 export const notLoggedInHere = (label: string): string => `${label} is not logged in on this computer`
@@ -536,7 +554,14 @@ export interface AgentAdapter {
    * Treated as unsupported when unimplemented — support is stated by capabilities.listExternal.
    * May throw when facing an older tool version: the manager degrades with a reason.
    */
-  listExternalSessions?(cwd: string, limit: number): Promise<ExternalSessionSummary[]>
+  listExternalSessions?(cwd: string, limit: number): Promise<ExternalSessionList>
+
+  /**
+   * Each list or read of the tool's conversations starts a process of the tool (an ACP tool's lookup: a whole agent start,
+   * docs/plans/acp-adapter.md §8). The host then checks and catches up on a wake only a conversation imported from the
+   * tool's list, and reads none whose last change is Centralu's own turn. Absent: every conversation is (Claude, Codex)
+   */
+  readonly readCostsAProcess?: true
 
   /**
    * What the tool keeps of a conversation by its working folder, for the folder move of the Assistant's rename (#2532,

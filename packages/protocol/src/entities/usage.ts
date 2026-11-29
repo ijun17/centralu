@@ -189,6 +189,18 @@ export const UsageWindow = z.object({
 })
 export type UsageWindow = z.infer<typeof UsageWindow>
 
+/** A provider a tool reaches with a sign-in of its own, its limits read apart from the tool's (#2462) */
+export const UsageProvider = z.object({
+  id: z.string(),
+  label: z.string(),
+  plan: z.string().nullable().default(null),
+  /** Its limited windows only: a bucket with no limit is not one (owner's answer on #2462) */
+  windows: z.array(UsageWindow).default([]),
+  /** Why its limits could not be read; absent when they were */
+  reason: z.string().optional(),
+})
+export type UsageProvider = z.infer<typeof UsageProvider>
+
 export const UsageSnapshot = z.object({
   plan: z.string().nullable().default(null),
   windows: z.array(UsageWindow).default([]),
@@ -215,5 +227,7 @@ export const UsageSnapshot = z.object({
       ),
     })
     .optional(),
+  /** The providers the tool is signed in to, each with its own limits, beside the tool's own. Absent: none, or an older host */
+  providers: z.array(UsageProvider).optional(),
 })
 export type UsageSnapshot = z.infer<typeof UsageSnapshot>

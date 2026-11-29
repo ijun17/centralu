@@ -84,6 +84,30 @@ export function usageNotReportedTests(): void {
       await expect(page.getByTestId('usage-donut-tip-codex')).not.toContainText('unknown')
     })
 
+    test("shows each provider's limits in an open section of its own above the totals, or why they could not be read (#2462)", async ({ page }) => {
+      const later = new Date(Date.now() + 3 * 86_400_000).toISOString()
+      const window = (id: string, label: string, percent: number) => ({ id, label, percent, resetsAt: later, scope: null })
+      const providers = [
+        { id: 'openai', label: 'ChatGPT', plan: 'plus', windows: [window('primary', '5h', 12), window('secondary', '1w', 40)] },
+        { id: 'github-copilot', label: 'GitHub Copilot', plan: null, windows: [], reason: 'GitHub Copilot did not share its usage' },
+      ]
+      await open(page, answer({ ...TOTALS, providers }))
+      const chatGpt = page.getByTestId('usage-provider-openai')
+      await expect(chatGpt).toContainText('ChatGPT')
+      await expect(chatGpt).toContainText('plus plan')
+      await expect(chatGpt.getByTestId('usage-window-primary')).toContainText('12%')
+      await expect(chatGpt.getByTestId('usage-window-secondary')).toContainText('40%')
+      await chatGpt.getByTestId('usage-window-secondary').hover()
+      await expect(page.getByTestId('usage-tip-secondary')).toContainText(/resets in (2|3)d/)
+      await expect(page.getByTestId('usage-provider-reason-github-copilot')).toHaveText('GitHub Copilot did not share its usage')
+      await expect(page.getByTestId('usage-provider-github-copilot').locator('[data-testid^="usage-window-"]')).toHaveCount(0)
+      // In the host's order, both above the totals; "no limits" would contradict ChatGPT's donuts
+      const y = async (id: string) => (await page.getByTestId(id).boundingBox())!.y
+      expect(await y('usage-provider-openai')).toBeLessThan(await y('usage-provider-github-copilot'))
+      expect(await y('usage-provider-github-copilot')).toBeLessThan(await y('usage-totals'))
+      await expect(page.getByTestId('usage-not-reported-text')).toHaveCount(0)
+    })
+
     test('a count the tool printed in a form the host could not read is a dash, not a number', async ({ page }) => {
       await open(page, answer(UNREAD))
       await expect(page.getByTestId('usage-total-sessions')).toHaveText('Sessions—')

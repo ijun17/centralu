@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { KNOWN_UPDATES } from './known-updates.js'
-import { ACP_METHODS, ACP_UPDATE_KINDS, missingFromSchema } from './schema-contract.js'
+import { ACP_FIELDS, ACP_METHODS, ACP_UPDATE_KINDS, missingFields, missingFromSchema } from './schema-contract.js'
 
 const SOURCES = import.meta.glob<string>('./*.ts', { query: '?raw', import: 'default', eager: true })
 const sources = Object.entries(SOURCES)
@@ -28,6 +28,14 @@ describe('the ACP names checked against the SDK schema (#2480)', () => {
   it('lists every method the adapter code names, so a new one cannot skip the check', () => {
     const named = new Set(sources.flatMap(({ text }) => [...text.matchAll(/'(session\/[a-z_]+|initialize)'/g)].map((m) => m[1]!)))
     expect([...named].filter((name) => !(ACP_METHODS as readonly string[]).includes(name))).toEqual([])
+  })
+
+  it('names every field a lookup reads that a frame of the schema lacks, and nothing when each frame has them all', () => {
+    const defs = Object.fromEntries(Object.entries(ACP_FIELDS).map(([frame, fields]) => [frame, { properties: Object.fromEntries(fields.map((f) => [f, { type: 'string' }])) }]))
+    expect(missingFields({ $defs: defs })).toEqual([])
+    const withoutCwd = { ...defs, SessionInfo: { properties: { sessionId: {}, title: {}, updatedAt: {} } } }
+    expect(missingFields({ $defs: withoutCwd })).toEqual(['SessionInfo.cwd'])
+    expect(missingFields({})).toHaveLength(Object.values(ACP_FIELDS).flat().length)
   })
 
   it('lists every update kind the wire reads in the known updates', () => {

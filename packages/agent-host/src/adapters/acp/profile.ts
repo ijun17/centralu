@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import type { AdapterCapabilities, ModelOption, ToolDescriptor } from '@cc/protocol'
 import type { AgentSpawnSpec, CreateSessionOpts, DetectResult, LimitsAnswer, LocalUsage } from '../contract.js'
 import type { AdapterSurface } from '../contract/surface.js'
@@ -57,6 +58,27 @@ export type AcpProfile = {
   listModels?(): Promise<ModelOption[]>
   /** The parts of a tool's ACP that differ from the common shape the core reads (`AcpToolShape`) */
   readonly shape?: AcpToolShape
+  /** Forks through `session/fork` (#2575); absent, a fork is a new conversation with the handoff */
+  readonly forks?: boolean
+}
+
+/**
+ * A lookup's id (`lookup.ts`), in place of a session's: what the launch makes for it (Antigravity's TEMP) is the lookup's alone.
+ * No longer than a session's id, as Antigravity's Windows TEMP path has a ceiling (`WINDOWS_TEMP_MAX`)
+ */
+const LOOKUP_ID_PREFIX = 'lookup-'
+export const isLookupId = (id: string): boolean => id.startsWith(LOOKUP_ID_PREFIX)
+export const newLookupId = (): string => `${LOOKUP_ID_PREFIX}${randomBytes(6).toString('hex')}`
+
+/** The tool's own field names read into the core's (`AcpToolShape.readCall`) */
+export function readToolCall<T extends ToolCallFields>(shape: Pick<AcpToolShape, 'readCall'> | undefined, call: T): T {
+  if (!shape?.readCall) return call
+  return { ...call, ...shape.readCall(call), toolCallId: call.toolCallId }
+}
+
+/** A launch started in `cwd`, a session's or a lookup's. `PWD` names it too: OpenCode reads its folder from `PWD` first (its 1.19.4 bundle) */
+export function launchedIn(launch: Pick<AgentSpawnSpec, 'command' | 'args'> & { env?: Record<string, string> }, cwd: string): AgentSpawnSpec {
+  return { command: launch.command, args: launch.args, cwd, env: { ...process.env, ...launch.env, PWD: cwd } }
 }
 
 /**

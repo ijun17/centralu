@@ -3,7 +3,7 @@ import type { CursorSignInStore } from '../../os.js'
 import { errnoCode } from '../../os/errors.js'
 import { execText, isExecFailure } from '../../os/exec.js'
 import { realOs } from '../../os/real.js'
-import { CursorUsageFailure } from './usage-failure.js'
+import { LimitsFailure } from '../token-limits/failure.js'
 
 export type TokenIo = {
   /** A program's stdout; throws when it exits other than 0 */
@@ -53,16 +53,16 @@ async function fileToken(file: string, keychainDetail: string, io: TokenIo): Pro
   try {
     text = await io.readText(file)
   } catch (e) {
-    throw new CursorUsageFailure('no-token', `${keychainDetail}auth file ${errnoCode(e) ?? 'unreadable'}`)
+    throw new LimitsFailure('no-token', `${keychainDetail}auth file ${errnoCode(e) ?? 'unreadable'}`)
   }
   let json: unknown
   try {
     json = JSON.parse(text)
   } catch {
-    throw new CursorUsageFailure('no-token', `${keychainDetail}auth file is not JSON`)
+    throw new LimitsFailure('no-token', `${keychainDetail}auth file is not JSON`)
   }
   const auth = AUTH_FILE.safeParse(json)
-  if (!auth.success) throw new CursorUsageFailure('no-token', `${keychainDetail}auth file has no accessToken`)
+  if (!auth.success) throw new LimitsFailure('no-token', `${keychainDetail}auth file has no accessToken`)
   return auth.data.accessToken
 }
 

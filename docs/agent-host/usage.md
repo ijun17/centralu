@@ -1,11 +1,11 @@
 # Usage and limits (FR-9)
 
-**We ask the tool, we do not read its files** (one exception: Cursor, below). `agents.usage` → `ToolQueries.usageFor(tool)`
+**We ask the tool, we do not read its files** (two exceptions: Cursor and OpenCode's providers, below). `agents.usage` → `ToolQueries.usageFor(tool)`
 → the adapter's optional `listUsage()`, which calls the tool's own API (the Claude SDK for one,
 `app-server` for the other). An adapter that cannot answer throws, and the manager degrades
 with the reason attached rather than showing a confident wrong number. `usageFor` keeps an answer (limits, or no limits for
 the plan) for a minute and shares one read among asks that come together; a failure is not kept, so the next ask reads again,
-unless the adapter's `listUsage` keeps it (Cursor's, below).
+unless the adapter's `listUsage` keeps it (Cursor's and OpenCode's, below).
 
 **A tool that cannot report limits (#1616).** A tool whose adapter has no `listUsage()` at all is answered
 `supported: false, notReported: true` with a plain reason ("<tool> does not report usage limits"). The mark is positive on
@@ -29,18 +29,60 @@ happens with the token: [security-boundaries/credentials.md](../security-boundar
   a tool that reports no limits (below), with its plan, never 0% nor a failure (owner, #2459). A paid plan's answer is not measured
   yet (its test input is made by hand, and says so).
 - *Every failure is a reason.* Token not found or unreadable, expired (its JWT `exp`) or answered 401, another 4xx, a 5xx or
-  timeout, an answer of another shape: each is one kind with one reason (`usage-failure.ts`) and one host.log line the first time
+  timeout, an answer of another shape: each is one kind with one reason (`usage-failure.ts`; the kinds, the request and the
+  log line are the shared reader's, `adapters/token-limits/`, which OpenCode's providers use too) and one host.log line the first time
   in a process, with the status or exit code and never the token or the answer. A failed read keeps the last good answer when
   there is one, else the plan `agent about` says (`localUsage`, below), so the plan stays on screen; the reason shows under
   kept numbers too, as they may no longer hold. The Keychain read is bounded at 3 s (one that runs out is not asked again in
   the process: credentials.md) and each call at 5 s, under `usageFor`'s 15 s. `usageFor` keeps an answer, limits or none, for a minute; Cursor's reader keeps a failure for a minute itself
-  (`plan-usage.ts`), so a Free plan or a read that keeps failing is not asked on every poll.
+  (`token-limits/failure.ts`), so a Free plan or a read that keeps failing is not asked on every poll. A 429 is unreachable,
+  not refused: a rate limit passes. An expired token is its own kind, with the same reason as a 401.
 - *Drift.* `pnpm drift:cursor-usage` (the weekly drift run) goes red when the installed CLI's bundle no longer carries the
   token's naming and paths, the two methods, or the answers' descriptors (`usage-contract.ts`), searching every file of the
   version, since names move between chunks. A test holds the fields the parser reads to those descriptors.
 
+**OpenCode's providers' limits, read with its own sign-ins (#2462, stage 1).** OpenCode sets no limit of its own; the providers
+it signs in to do. The owner decided to read OpenCode's sign-ins file and ask each provider what a plan has used, on the same
+condition as Cursor's: nothing a provider changes may break the panel or a session. What is read and where it goes:
+[security-boundaries/credentials.md](../security-boundaries/credentials.md#opencodes-sign-ins-read-for-its-providers-limits).
+- *The read.* `listUsage()` (`adapters/opencode/provider-limits.ts`) reads `auth.json` for each request (`sign-ins.ts`), then
+  asks each supported provider at once: ChatGPT (`openai`, `chatgpt-limits.ts`: `GET chatgpt.com/backend-api/wham/usage`, the
+  primary and secondary windows each optional, named by length as Codex's are, `plan_type` the plan) and GitHub Copilot
+  (`github-copilot`, `copilot-limits.ts`: `GET api.github.com/copilot_internal/user`, `premium_interactions` as Premium
+  requests at 100 − `percent_remaining`, reset `quota_reset_date_utc`, as `quota_reset_at` is 0 in the recording). A bucket
+  `unlimited: true` (the recording's chat and completions, entitlement 0, 100% remaining) is left out, never 0% (owner's
+  answer on #2462: a bucket with no limit says nothing about what is left).
+  A limited bucket that does not say what remains is left out. A Copilot entry with `enterpriseUrl` is a GitHub Enterprise
+  sign-in, whose token is for its own server: it is never read nor sent, and its row says its limits are not shown.
+- *The answer.* `listUsage` answers "no limits of its own" with the providers (`ProvidersOnly`, `adapters/contract.ts`):
+  one row per signed-in provider with its label, plan, limited windows, and its own `reason` when its read failed, so one
+  failing never hides another. A provider with no limited window and no reason (every bucket unlimited) has no row. `usageFor` says it as any tool with no limits (`supported: false, notReported: true`,
+  the plan and totals of `localUsage`, `opencode stats`), with `providers` on that `usage`: a window or a hub that does not
+  know the field sees exactly the tool with no limits. No file, no supported entry (an API key is not one), or a file that
+  cannot be read: `NO_LIMITS`, never a throw. A failure's kind and detail go to host.log only, one line per provider and
+  kind; the reason is per kind and per provider. The providers' readings are not stored for the usage history.
+- *Expired.* OpenCode renews ChatGPT's token only when it uses it (measured), and the service answers an old one 401
+  `invalid_jwt` without saying it expired, so a token past `expires` asks nothing and says it expired; a 401 is signed out.
+  Copilot's `expires` is 0 (measured); one above 0 that has passed is expired the same way.
+- *On screen.* The top bar draws the tool's own bar window, else the most constraining provider's: the highest percent among
+  each provider's bar window, named with the provider (owner, Q1; design-system.md §10). With no provider window (a token
+  past `expires`, or no provider row), the ring is the calm one of a tool with no limits and a provider's reason is a
+  faint tooltip line. The panel shows OpenCode as a tool with no limits, with its totals, and leaves out its "does not
+  report usage limits" line when a provider has a window. Above the totals, an open section per provider in the host's order
+  (owner's answer on #2462): its label and plan, then a donut per window as a tool's own are drawn, or its reason.
+  `agent_status` (MCP) says "Limits: not available" and then a line per provider: every window, or its reason.
+- *Not measured.* No ChatGPT answer to a live token was recorded (the one recorded token had expired), so its test input is
+  made by hand with the fields as Codex's own client reads them (openai/codex's backend models, the commit named in the
+  test), as is the `chatgpt-account-id` header and a window length of 0 read as unknown. `pnpm drift:opencode-usage --read`
+  prints a redacted live answer for a reviewer to record one (vendor-drift-checks.md). Whether an OpenCode ChatGPT sign-in
+  shares the Codex windows is a deep-review case. The Windows path of `auth.json` is read from the binary, not checked against a real sign-in.
+- *Drift.* `pnpm drift:opencode-usage` goes red when the installed binary no longer carries the sign-ins file's place, the
+  OAuth entry's fields or the provider ids (`opencode/usage-contract.ts`, patterns over its minified code). The providers'
+  addresses are not in OpenCode's binary, so no drift check watches them: a changed answer is a reason, not a wrong number.
+  Nor is the token's shape: a sign-in plugin installed apart from the binary may write it (vendor-drift-checks.md).
+
 **What a tool with no limits still says (#1623).** "Reports no limits" has one definition: the adapter has no `listUsage()`, or
-it answers `NO_LIMITS` for the plan (`usageFor` derives `notReported` from that and nowhere else). OpenCode has no usage API, but its adapter has an optional
+it answers `NO_LIMITS` for the plan (`usageFor` derives `notReported` from that and nowhere else). OpenCode has no usage API of its own, but its adapter has an optional
 `localUsage()`, read from the tool's own command and never its credential or state files, as Cursor's has for its plan:
 Cursor's plan from `agent about --format json` (`subscriptionTier`; the account's email in that output is never read out), what
 stands when its limits cannot be read; OpenCode's local totals

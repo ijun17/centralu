@@ -1,4 +1,4 @@
-import { SessionId, errorMessage, type SessionInfo, isAssistantKind } from '@cc/protocol'
+import { SessionId, errorMessage, type SessionInfo, type UsageWindow, isAssistantKind } from '@cc/protocol'
 import type { HousekeepingRequest } from '../adapters/contract.js'
 import { findProject, readProjects, shown, whereText } from './app-lookup.js'
 import { plainQuoted, plural } from './tool-answers.js'
@@ -16,6 +16,9 @@ const NAME_MAX = 120
 
 /** A path the project holds, quoted and escaped but not cut: the end of a path is what tells two files apart */
 const shownPath = (path: string): string => plainQuoted(path, 4096)
+
+const windowText = (w: UsageWindow): string =>
+  `${plainQuoted(w.label, 80)}${w.scope ? ` (${plainQuoted(w.scope, 80)})` : ''}: ${Math.round(w.percent)}% used${w.resetsAt ? `, resets ${plainQuoted(w.resetsAt, 40)}` : ''}`
 
 
 /**
@@ -110,8 +113,10 @@ export class HousekeepingFlow {
       if (!u.supported) out.push(`  Limits: not available${u.reason ? ` (${plainQuoted(u.reason, 200)})` : ''}`)
       else if (u.usage) {
         if (u.usage.plan) out.push(`  Plan: ${plainQuoted(u.usage.plan, 80)}`)
-        for (const w of u.usage.windows) out.push(`  ${plainQuoted(w.label, 80)}${w.scope ? ` (${plainQuoted(w.scope, 80)})` : ''}: ${Math.round(w.percent)}% used${w.resetsAt ? `, resets ${plainQuoted(w.resetsAt, 40)}` : ''}`)
+        for (const w of u.usage.windows) out.push(`  ${windowText(w)}`)
       }
+      // The providers a tool signs in to (#2462), each with its windows, or why none
+      for (const p of u.usage?.providers ?? []) out.push(`  ${plainQuoted(p.label, 80)}: ${p.reason ? plainQuoted(p.reason, 200) : p.windows.map(windowText).join('; ')}`)
     }
     return { ok: true, text: ['The agent CLIs on this computer:', ...out].join('\n') }
   }

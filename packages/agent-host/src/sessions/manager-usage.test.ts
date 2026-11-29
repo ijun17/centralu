@@ -154,6 +154,39 @@ describe('agents.usage: limits and prompt cache figures', () => {
     }
   })
 
+  it('says a tool with no limits of its own as one with none, its totals read on each ask, its providers on the answer (#2462)', async () => {
+    const totals = { scope: 'all time', rows: [{ id: 'input', label: 'Input', value: 5, unit: 'tokens' }] }
+    const asks: unknown[] = []
+    let local: unknown = { plan: null, totals }
+    let reads = 0
+    const providers = [{ id: 'github-copilot', label: 'GitHub Copilot', plan: null, windows: [] }]
+    Object.assign(adapter, {
+      listUsage: async () => (reads++, { noLimitsOfItsOwn: true, providers }),
+      localUsage: async (ask?: unknown) => (asks.push(ask), local),
+    })
+    const r = await rpc('agents.usage', { tool: 'claude' })
+    expect(r).toMatchObject({ supported: false, notReported: true, reason: 'Claude Code does not report usage limits', usage: { plan: null, providers, totals } })
+    expect(r).not.toHaveProperty('provisional')
+    // The kept answer goes with what the reader says now
+    local = { plan: null, totals: { ...totals, asOf: 7 }, provisional: true }
+    expect(await rpc('agents.usage', { tool: 'claude', settle: true })).toMatchObject({ notReported: true, provisional: true, usage: { providers, totals: { asOf: 7 } } })
+    expect(reads).toBe(1)
+    expect(asks[1]).toMatchObject({ settle: true })
+    // A command with nothing to say still carries the providers
+    local = { plan: null }
+    expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ notReported: true, usage: { plan: null, windows: [], providers } })
+    // A command that says nobody is logged in is said as any tool's is
+    local = { plan: null, loggedOut: true }
+    expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ supported: false, reason: 'Claude Code is not logged in on this computer', usage: null })
+  })
+
+  it('carries the providers on an empty snapshot for a tool with no command of its own (#2462)', async () => {
+    const providers = [{ id: 'openai', label: 'ChatGPT', plan: null, windows: [{ id: 'secondary', label: '1w', percent: 4, resetsAt: null, scope: null }] }]
+    Object.assign(adapter, { listUsage: async () => ({ noLimitsOfItsOwn: true, providers }), localUsage: undefined })
+    const r = await rpc('agents.usage', { tool: 'claude' })
+    expect(r).toEqual(expect.objectContaining({ supported: false, notReported: true, usage: { plan: null, windows: [], daily: [], providers } }))
+  })
+
   it('passes a provisional answer through, and asks the adapter to settle when the screen does (#1623)', async () => {
     const asks: unknown[] = []
     Object.assign(adapter, {

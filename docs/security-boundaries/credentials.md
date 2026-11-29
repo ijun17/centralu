@@ -124,7 +124,7 @@ session's credential (slice 6). The direct host on Windows gives its token only 
 
 ## Cursor's sign-in, read for its usage
 
-The one credential of another program the host reads (owner decision on #2459, 2026-11-22; why: [agent-host/usage.md](../agent-host/usage.md)).
+A credential of another program the host reads, as OpenCode's below (owner decision on #2459, 2026-11-22; why: [agent-host/usage.md](../agent-host/usage.md)).
 It is cursor-agent's own access token, and it proves the person to Cursor, so everything here is about where it may go.
 
 - **What is read.** The access token only, never the refresh token or an API key: on macOS the login Keychain's generic
@@ -134,7 +134,7 @@ It is cursor-agent's own access token, and it proves the person to Cursor, so ev
   (`os.ts` `cursorSignInStore`, from the CLI's bundle; held by `pnpm drift:cursor-usage`).
 - **When.** For each usage read something asks for: the top bar's donut every five minutes while the window is shown, whether
   or not a Cursor session runs, the panel when opened, a turn's end and the ten-minute sample. At most once a minute: `usageFor`
-  keeps an answer that long and shares one read in flight, and Cursor's reader keeps a failure that long. Nothing is read while nobody asks.
+  keeps an answer that long and shares one read in flight, and Cursor's reader keeps a failure that long (`token-limits/failure.ts`). Nothing is read while nobody asks.
 - **Where it goes.** Only as a bearer header to `https://api2.cursor.sh/aiserver.v1.DashboardService/` (`GetCurrentPeriodUsage`,
   `GetPlanInfo`), the address fixed in code, with redirects refused so it cannot be carried elsewhere.
 - **What never happens with it.** It is not kept past the request (no cache, no store, no file), not logged, not put in an error
@@ -145,3 +145,32 @@ It is cursor-agent's own access token, and it proves the person to Cursor, so ev
   of the same user could not take. A Keychain that does prompt (another macOS release, another item ACL) would ask in
   Centralu's name once: the host stops waiting after 3 s, answers the reason, and asks only the file for the rest of the process
   (`sign-in-token.ts`), as a read that runs out of time is what a prompt waiting looks like. Measured not to prompt today.
+
+## OpenCode's sign-ins, read for its providers' limits
+
+The second credential of another program the host reads (owner decision on #2462: OpenCode sets no limit of its own, the
+providers it signs in to do; why: [agent-host/usage.md](../agent-host/usage.md)). The same rules as Cursor's above, through the
+same reader (`adapters/token-limits/`): a fixed address, redirects refused, 5 s, one failure kind per status class.
+
+- **What is read.** OpenCode's `auth.json` in its data folder: `$XDG_DATA_HOME/opencode/auth.json`, else
+  `~/.local/share/opencode/auth.json`, on every OS including Windows (its binary uses xdg-basedir; `os.ts` `xdgDataFile`, held
+  by `pnpm drift:opencode-usage`). The Windows path is read from the binary, not checked against a real sign-in. Each entry is
+  checked alone and only two are taken, each an OAuth entry (`opencode/sign-ins.ts`): `openai` (`access`, `expires`,
+  `accountId`) and `github-copilot` (`access`, `expires`, `enterpriseUrl`). The refresh token, an API key entry and every other entry are never read out.
+- **Copilot's token is a long-lived GitHub token.** Measured on opencode 1.19.4: `access` and `refresh` hold the same
+  40-character `gho_` GitHub OAuth token and `expires` is 0. It proves the person to GitHub, not only to Copilot, so it is sent
+  only to `https://api.github.com/copilot_internal/user` (`Authorization: token …`, a `User-Agent`), with `redirect: 'error'`.
+- **ChatGPT's token** is sent only to `https://chatgpt.com/backend-api/wham/usage` as a bearer header, with the account id
+  in `chatgpt-account-id` (as Codex's own client sends it) when the entry has one. The reviewer's
+  `pnpm drift:opencode-usage --read` sends both the same way and prints the answer redacted, never a token or an id. A token past its `expires` asks nothing: OpenCode renews it only when it uses it (measured),
+  and the service answers such a token 401 `invalid_jwt`.
+- **When.** As Cursor's: per usage read asked for, at most once a minute (`usageFor` keeps an answer; each provider's reader
+  keeps its failure a minute). The file is read for each request.
+- **What never happens with them.** As Cursor's: not kept past the request, not logged (host.log has the kind and a status or a
+  fixed word), not in a reason, not recorded in a test (the recordings are redacted answers, not tokens), never refreshed, and
+  nothing is written to OpenCode's file. No tool moves one program's credential into another.
+- **GitHub Enterprise.** A `github-copilot` entry with `enterpriseUrl` set is a GitHub Enterprise sign-in: its token is for that
+  server, so it is never read out nor sent anywhere, and the row says "GitHub Enterprise Copilot limits are not shown". A GHE
+  token never goes to `api.github.com`.
+- **Residual.** The read runs as the person, who can already read the file. A file that cannot be read, or holds no supported
+  entry, is the look of a tool with no limits.
