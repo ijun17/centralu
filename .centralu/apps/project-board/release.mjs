@@ -131,7 +131,10 @@ const CANDIDATE_LOOK = 20
  * A commit's own push run of CI says it may be released: every required check reported and passed, and the full tier ran.
  * Where the push run ran no job because a batch had passed the full tier on the same tree, that run (`via`, #2625).
  */
-const releasable = (r) => r.verdict === 'green' && (r.tier === undefined || r.tier === 'full')
+const releasable = (r) => notReleasable(r) === null
+/** Why a commit's CI does not let it be released (see `releasable`), or null when it does */
+const notReleasable = (r) =>
+  r.verdict !== 'green' ? r.summary : r.tier === undefined || r.tier === 'full' ? null : "its run did not run the full tier (the full tier's check did not pass), and no full run on the same tree stands for it"
 
 /**
  * The tag scheme's next release (#1501): the version, and the commit it is cut from. The version is `version`, or the
@@ -180,7 +183,7 @@ async function nextRelease(s, cfg, ci, { version, commit } = {}) {
       at = -1
     } else {
       evidence = await ci(sha, { own: true })
-      if (!releasable(evidence)) problems.push(`CI on ${s.main} at ${short(sha)} is not fully green: ${evidence.verdict !== 'green' ? evidence.summary : "its run did not run the full tier (the full tier's check did not pass)"}.`)
+      if (!releasable(evidence)) problems.push(`CI on ${s.main} at ${short(sha)} is not fully green: ${notReleasable(evidence)}.`)
     }
   } else {
     let first = null
@@ -247,22 +250,20 @@ async function checkoutProblems(s) {
 async function approvalCi(s, tagSha, ci) {
   // The required set of the tagged commit's own workflows: main's may name jobs it never had (#1035)
   const r = await ci(tagSha, { own: true })
-  // Green without the full tier: the push run ran no job and no full run on the same tree stands for it (#2625)
-  const partial = r.verdict === 'green' && !releasable(r)
-  const lines = [r.via ? ciLine(`the tagged commit's push run at ${short(tagSha)}`, r) : `The tagged commit's own CI at ${short(tagSha)}: ${partial ? 'green without the full tier' : r.verdict}.`]
+  const why = notReleasable(r)
+  const lines = [r.via ? ciLine(`the tagged commit's push run at ${short(tagSha)}`, r) : `The tagged commit's own CI at ${short(tagSha)}: ${r.verdict}.`]
   const cancelled = (r.cancelledRuns ?? []).map((run) => `The build for ${tagSha} was cancelled${tagSha !== s.tip ? ' by a newer push' : ''}; re-run it: gh run rerun ${run.id} --repo ${s.repo}`)
   // Every build run on the commit completed and a required check is still missing: it never will report
   const stuck = !cancelled.length && r.verdict === 'pending' && r.settled && !r.running && r.missing?.length > 0
+  // Green without the full tier is a push run that ran no job with no full run on the same tree for it (#2625): not enough either
   const problems = cancelled.length
     ? cancelled
-    : releasable(r)
-      ? []
-      : partial
-        ? [`The tagged commit's own CI at ${short(tagSha)} did not run the full tier, and no full run on the same tree passed, so it cannot authorize npm-publish. Run the full tier on it: gh workflow run build.yml --ref <a branch at ${short(tagSha)}>.`]
-        : [
-          `The tagged commit's own CI at ${short(tagSha)} must be green before npm-publish approval: ${r.summary}. PR evidence cannot authorize publication.`,
+    : why
+      ? [
+          `The tagged commit's own CI at ${short(tagSha)} must be green before npm-publish approval: ${why}. PR evidence cannot authorize publication.`,
           ...(stuck ? [`Its build runs have all completed without reporting ${list(r.missing)}, so waiting will not bring them; look at the run, or re-run it.`] : []),
         ]
+      : []
   return { problems, later: !cancelled.length && !stuck && (r.verdict === 'pending' || r.verdict === 'none'), lines: [...lines, ...cancelled] }
 }
 

@@ -15,8 +15,9 @@
 //           that became a top), it runs the quick tier again.
 //           Also a push to main whose exact tree a full run has already passed (#2625, `passedOnTree`): a manual run of
 //           this workflow (a merge queue batch, a bisect probe) that succeeded with its `full tier` job passed. The same
-//           tree is the same files, so that run is this commit's full tier. Anything less runs the full tier: a batch
-//           that ran the quick tier, a tree one file apart, a run not finished, an answer GitHub did not give.
+//           tree is the same files, so that run is this commit's full tier, provided main's previous commit passed its
+//           own run (`passedOnTree` says why). Anything less runs the full tier: a batch that ran the quick tier, a tree one
+//           file apart, a run not finished, a parent red or still running, an answer GitHub did not give.
 //
 // What lands on what (#1259, the owner's decision of 2026-10-19): the merge queue lands a pull request
 // after the fast tier, its own quick run and its batch's quick run on what lands
@@ -220,34 +221,61 @@ export function changedFiles(cwd = process.cwd(), main = 'origin/main') {
 /** The check a full run passes and a quick one skips (build.yml's `full-tier` job; the board's project.json `ci.fullTier`) */
 export const FULL_TIER_CHECK = 'full tier'
 const WORKFLOW_PATH = '.github/workflows/build.yml'
+const WORKFLOW_FILE = WORKFLOW_PATH.split('/').pop()
 
 /**
- * The runs of this workflow that can stand for a push to main's full tier (#2625), from GitHub's list of runs: a manual run
- * in this repository that concluded success, on a commit whose tree is `tree`. Whether its full tier ran is in its jobs.
+ * Whether a run, as GitHub's REST API gives it, can stand for a push to main's full tier on `tree` (#2625): a manual run of
+ * this workflow in this repository that concluded success on a commit with that tree. Whether its full tier ran is in its
+ * jobs (`fullTierPassed`). The board's release asks the same of the run named in `sameTreeNote` (release-tools.mjs
+ * `standsForTree`; tooling/ci-same-tree.test.ts holds the two together).
  */
-export const sameTreeRuns = (runs, { repo, tree }) =>
-  runs.filter((r) => r.event === 'workflow_dispatch' && r.status === 'completed' && r.conclusion === 'success' && r.path === WORKFLOW_PATH && r.head_repository?.full_name === repo && r.head_commit?.tree_id === tree)
+export const standsForTree = (r, { repo, tree }) =>
+  r.event === 'workflow_dispatch' && r.status === 'completed' && r.conclusion === 'success' && r.path === WORKFLOW_PATH && r.head_repository?.full_name === repo && r.head_commit?.tree_id === tree
 
 /** Whether a run's jobs (its latest attempt) show the full tier passed */
 export const fullTierPassed = (jobs) => jobs.some((j) => j.name === FULL_TIER_CHECK && j.conclusion === 'success')
 
+/**
+ * The annotation a skipped push run leaves on its `changes` check: the record of which run stands for it, which the board's
+ * release reads (release-tools.mjs `SAME_TREE_NOTE`) rather than search for one itself.
+ */
+export const sameTreeNote = (run) => `Ran no job: run ${run.id} on ${run.branch} passed the full tier on this exact tree.`
+
 const ghApi = (path) => JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000 }))
 
 /**
- * The newest full run that passed `tree` (see `sameTreeRuns`): `{ run: { id, branch, url } }`, `{ run: null }` when there is
- * none, and `{ run: null, error }` when GitHub did not answer; without a run the full tier runs. `api(path)` answers GitHub's
- * REST JSON.
+ * The newest full run that passed `tree` (see `standsForTree`), on a push to main whose first parent `parent` has a
+ * successful push run of its own: `{ run: { id, branch, url } }`, or `{ run: null, why }`, and then the full tier runs.
+ *
+ * The parent's own run must have passed because a manual run judges its files against where it left main, and leaves out the
+ * jobs they cannot affect (`everything: false`, as the merge queue's batches that run the full tier are started): a job red on
+ * main and left out there would come back green here, and the main guard would stop looking for what broke it. A parent whose
+ * run is green was itself checked in full, or skipped by this same rule, so each skip stands on a green main.
+ * `api(path)` answers GitHub's REST JSON; a call that fails is a `why`.
  */
-export function passedOnTree({ repo, tree, api = ghApi }) {
+export function passedOnTree({ repo, tree, parent, api = ghApi }) {
   try {
-    const runs = api(`repos/${repo}/actions/workflows/${WORKFLOW_PATH.split('/').pop()}/runs?event=workflow_dispatch&status=success&per_page=100`).workflow_runs ?? []
-    for (const r of sameTreeRuns(runs, { repo, tree })) {
+    const own = (api(`repos/${repo}/actions/workflows/${WORKFLOW_FILE}/runs?event=push&branch=main&head_sha=${parent}&per_page=10`).workflow_runs ?? [])[0]
+    if (own?.status !== 'completed' || own.conclusion !== 'success')
+      return { run: null, why: `main's previous commit ${parent.slice(0, 12)} has no successful run of its own${own ? ` (${own.conclusion ?? own.status})` : ''}, and a skip never stands on a main that is not green` }
+    const runs = api(`repos/${repo}/actions/workflows/${WORKFLOW_FILE}/runs?event=workflow_dispatch&status=success&per_page=100`).workflow_runs ?? []
+    for (const r of runs.filter((x) => standsForTree(x, { repo, tree }))) {
       if (fullTierPassed(api(`repos/${repo}/actions/runs/${r.id}/jobs?filter=latest&per_page=100`).jobs ?? [])) return { run: { id: r.id, branch: r.head_branch, url: r.html_url } }
     }
-    return { run: null }
+    return { run: null, why: 'no manual run passed the full tier on this tree' }
   } catch (e) {
-    return { run: null, error: e instanceof Error ? e.message.split('\n')[0] : String(e) }
+    return { run: null, why: `GitHub's runs could not be read: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}` }
   }
+}
+
+/** On a push to main (`onMain`, not a manual run) with `repo` named: the run that stands for it, said in the log, or null */
+function passedRun({ onMain, dispatch, repo, cwd = process.cwd() }) {
+  if (!onMain || dispatch || !repo) return null
+  const at = (rev) => git(cwd, ['rev-parse', rev]).trim()
+  const found = passedOnTree({ repo, tree: at('HEAD^{tree}'), parent: at('HEAD^') })
+  if (found.run) console.log(`::notice title=Same tree::${sameTreeNote(found.run)}`)
+  else console.log(`The full tier runs on this commit of main: ${found.why}.`)
+  return found.run
 }
 
 /** `--screen`: the merge queue's question (see `screenFiles`). Reads a JSON list of file names on stdin, answers `{ screen, file, count }`. */
@@ -266,13 +294,7 @@ function main() {
   // The tier a manual run asks for (input `tier`, empty elsewhere): `quick` for the merge queue's batches (#1259)
   const dispatchTier = process.env.DISPATCH_TIER === 'quick' ? 'quick' : 'full'
   // A push to main: a full run that already passed its exact tree is its full tier (#2625)
-  const repo = process.env.PASSED_RUNS_REPO
-  let passed = null
-  if (changed.onMain && !dispatch && repo) {
-    const found = passedOnTree({ repo, tree: git(process.cwd(), ['rev-parse', 'HEAD^{tree}']).trim() })
-    if (found.error) console.log(`Runs on the same tree could not be read, so the full tier runs: ${found.error}`)
-    passed = found.run
-  }
+  const passed = passedRun({ onMain: changed.onMain === true, dispatch, repo: process.env.PASSED_RUNS_REPO })
   const { tier, why } = tierOf({ files: changed.files, onMain: changed.onMain === true, dispatch, dispatchTier, draft: !dispatch && draftOf(process.env.GITHUB_EVENT_PATH), passed })
   // A manual run builds everything unless it asks otherwise (`everything` unticked)
   const files = process.env.EVERYTHING === 'true' ? null : changed.files

@@ -462,7 +462,7 @@ export async function readRequired(repo, base, workflows, workflowCheckNames, he
 }
 
 /** CI runs carry workflow identity; job names alone can collide with release jobs. */
-export async function readWorkflowChecks(repo, sha, { workflows, event, branch, pr } = {}) {
+export async function readWorkflowChecks(repo, sha, { workflows, event, branch, pr, runId } = {}) {
   checkRepo(repo)
   const runs = new Map()
   let associated = null
@@ -472,7 +472,7 @@ export async function readWorkflowChecks(repo, sha, { workflows, event, branch, 
     const q = new URLSearchParams({ head_sha: sha, per_page: '100', ...(event ? { event } : {}), ...(branch ? { branch } : {}) })
     const pages = parseJson(await runGh(['api', '--paginate', '--slurp', `repos/${repo}/actions/workflows/${file}/runs?${q}`]))
     for (const page of pages ?? []) for (const run of page.workflow_runs ?? []) {
-      if (run.head_sha !== sha || (event && run.event !== event) || (branch && run.head_branch !== branch)) continue
+      if (run.head_sha !== sha || (event && run.event !== event) || (branch && run.head_branch !== branch) || (runId !== undefined && run.id !== runId)) continue
       if (pr) {
         if (run.head_branch !== pr.headRefName || run.head_repository?.full_name !== repo) continue
         let prs = run.pull_requests ?? []
@@ -930,18 +930,22 @@ const runOf = (w) => ({
   attempt: w.run_attempt ?? 1,
   // The run's name (`run-name`): release.yml names a rehearsal after the version it builds (#1501)
   title: w.display_title ?? null,
-  // The commit's tree: a push to main whose tree a batch passed in the full tier runs no job (#2625)
-  tree: w.head_commit?.tree_id ?? null,
 })
 
-/** The workflow's latest runs, newest first, for one event, commit, branch and status (`success`: concluded so) when given; `perPage` of them (30). */
-export async function workflowRuns(repo, workflow, { event, headSha, branch, status, perPage = 30 } = {}) {
+/** The workflow's latest runs, newest first, for one event, commit and branch when given. */
+export async function workflowRuns(repo, workflow, { event, headSha, branch } = {}) {
   checkRepo(repo)
   if (!WORKFLOW.test(String(workflow))) throw new GitHubError('input', `"${workflow}" is not a workflow file name.`)
   if (branch !== undefined && !REF.test(String(branch))) return []
-  const q = new URLSearchParams({ per_page: String(perPage), ...(event ? { event } : {}), ...(headSha ? { head_sha: headSha } : {}), ...(branch ? { branch } : {}), ...(status ? { status } : {}) })
+  const q = new URLSearchParams({ per_page: '30', ...(event ? { event } : {}), ...(headSha ? { head_sha: headSha } : {}), ...(branch ? { branch } : {}) })
   const r = await restJson(`repos/${repo}/actions/workflows/${workflow}/runs?${q}`, { missing: [404] })
   return (r?.workflow_runs ?? []).map(runOf)
+}
+
+/** One workflow run as GitHub's REST API answers it, or null when there is none */
+export async function workflowRun(repo, runId) {
+  checkRepo(repo)
+  return await restJson(`repos/${repo}/actions/runs/${Number(runId)}`, { missing: [404] })
 }
 
 /** A run's jobs: name, status (`waiting` while an environment holds it) and conclusion. */
