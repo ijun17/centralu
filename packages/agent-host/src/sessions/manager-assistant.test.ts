@@ -679,8 +679,12 @@ describe("an ordinary session's reader set (#320)", () => {
     expect(await mail({ action: 'find', to: 'other-project' })).not.toContain(b.id)
     expect(await mail({ action: 'send', to: 'other-project' })).toContain('no session on this computer has the id or name "other-project"')
     expect(await mail({ action: 'send', to: 'sibling' })).toMatch(/^Sent /)
-    expect(await mail({ action: 'send', to: b.id })).toMatch(/^Sent /)
+    // An id it knows is written to, and the answer tells it nothing more than that id; a watch reads the session, refused by the read rule
+    expect(await mail({ action: 'send', to: b.id })).toMatch(new RegExp(`^Sent \\S+ to ${b.id}\\. `))
+    expect(await mail({ action: 'watch', to: b.id })).toBe(`Refused (not_allowed): ${b.id} is not a session you can read with read_session, so you cannot watch it.`)
     store.projects.setProjectTrusted(shop.id, true)
+    expect(await mail({ action: 'send', to: b.id })).toMatch(new RegExp(`^Sent \\S+ to other-project \\(${b.id}\\)\\. `))
+    expect(await mail({ action: 'watch', to: b.id })).toMatch(/^Watching /)
     expect(await mail({ action: 'find', to: 'other-project' })).toContain(b.id)
     expect(await mail({ action: 'send', to: 'sibling' })).toContain(`2 sessions are named "sibling": `)
     expect(await mail({ action: 'find', to: 'sibling' })).toContain(twin.id)

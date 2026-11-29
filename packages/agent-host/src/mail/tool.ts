@@ -319,7 +319,7 @@ export class MailTool {
       case 'send': {
         const to = this.party(sessionId, me, this.need(a.to, 'to'))
         const sent = this.service.send(me.address, { to: [to.address], text: this.need(a.text, 'text'), ...(a.kind === 'note' ? { note: true } : {}), ...(a.urgent ? { urgent: true } : {}), ...(to.via ? { via: [to.via] } : {}), ...(a.cite ? { cite: true } : {}), ...(a.choices ? { choices: a.choices } : {}), ...(a.subject ? { subject: a.subject } : {}), ...(asks(a) ? { question: true } : {}) })
-        return this.sent(sent)
+        return this.sent(sent, to.unseen)
       }
       case 'reply': {
         const id = this.target(me.address, this.need(a.thread, 'thread'))
@@ -381,7 +381,7 @@ export class MailTool {
    * could send the words to the wrong one. A name is looked for within `me.reads` (#2601), so one out of view names nothing and lists no one;
    * an id the caller knows is written to wherever it is
    */
-  private party(sessionId: string, me: MailCaller, to: string): { address: string; via?: string } {
+  private party(sessionId: string, me: MailCaller, to: string): { address: string; via?: string; unseen?: true } {
     const ref = this.host.refs.ref(sessionId, to, me.reads, true)
     if ('role' in ref) {
       // Started from a hub, on a host whose mail does not cross: `acrossTarget` reaches the parent there, and the person, where it does (#1987)
@@ -404,7 +404,8 @@ export class MailTool {
     const { word, here: named } = ref
     if (word === sessionId) throw refuse('bad_value', 'a message is for someone else')
     const [only] = named
-    if (only && named.length === 1) return { address: this.service.sessionAddress(only.id) }
+    // Only an exact id reaches one out of view: the write goes, and nothing about it comes back but that id
+    if (only && named.length === 1) return { address: this.service.sessionAddress(only.id), ...(me.reads && !me.reads(only.id) ? { unseen: true as const } : {}) }
     if (only) {
       const shown = named.slice(0, 8).map((s) => `${s.id} (${s.project === null ? 'no project' : `project ${oneLineText(this.reach.projectLabel(s.project), 40)}`}, ${s.state})`)
       throw refuse('ambiguous', `${named.length} sessions are named ${JSON.stringify(word)}: ${shown.join(', ')}${named.length > shown.length ? ', and more' : ''}. Send to one of them by its id.`)
@@ -416,11 +417,12 @@ export class MailTool {
   }
 
   /** `send`'s and `reply`'s answer (S4's lines, in this tool's calls) */
-  private sent(r: SendResult): string {
+  private sent(r: SendResult, unseen?: true): string {
     const m = r.message
     const [first] = this.records.recipients(m.id)
     const to = first?.recipient ?? ''
-    const name = this.reach.labelOf(to)
+    // A session the caller does not read is named by the id it wrote, never by its name (#2601)
+    const name = unseen ? this.reach.shownId(to) : this.reach.labelOf(to)
     const answered = r.answered === null ? undefined : this.records.message(r.answered)
     const lines = [`Sent ${m.id} to ${nameWithId(name, this.reach.shownId(to))}.`]
     if (r.notCited) lines.push(`Centralu could not check the citation: ${r.notCited}, so the Assistant reads this request as your own words. Cite only a message of the person's, from the last ${CITE_MS / 60_000} minutes, that asked for this.`)

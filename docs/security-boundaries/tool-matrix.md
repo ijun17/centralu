@@ -36,8 +36,10 @@ whose read rule reads that id, its old row as it was (its project, its kind) or 
 beside `readsAs`, for `read_session` and `agent_session` alike. The Assistant resolves among every session and is told of the whole archive. Mail follows the same rule for a reader of an
 untrusted project, or of none (#2601, `SessionTools.mailLooksWithin`): its `find` lists and counts only what it reads, and a name in its
 `to` is looked for there alone, on this computer and on others, so text planted in a clone nobody trusted cannot list every session
-through mail. An exact id it already knows, bare or as a hub prints it (`<machine>.<id>`), is still written to, and the answer names
-that session: every session may write to every session here ([mailbox-and-requests.md](mailbox-and-requests.md)). Every other seat's mail looks everywhere. A trusted reader reads every session
+through mail. An exact id it already knows, bare or as a hub prints it (`<machine>.<id>`), is still written to, as every session may
+write to every session here ([mailbox-and-requests.md](mailbox-and-requests.md)). The answer confirms delivery to that id and
+gives nothing more, not even the session's name: only delivery was decided open. A watch of it is refused, as for every seat, by the
+read rule. Every other seat's mail looks everywhere. A trusted reader reads every session
 but an Assistant's anyway, so the narrowing would only keep its answers consistent, not secret. A builder is not narrowed, as the
 decision covers the reader alone. The coordinator (no mail) and the helper (`find` refused, `to` its parent and the person) learn
 nothing outside their view.
