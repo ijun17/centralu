@@ -1,15 +1,15 @@
 import { errorMessage, type UsageProvider } from '@cc/protocol'
 import { NO_LIMITS, type LimitsAnswer } from '../contract.js'
-import { LimitsFailure, readWithReasons, type LimitsFailureKind, type ReadDeps } from '../token-limits/failure.js'
+import { failureNoter, readWithReasons, type ReadDeps } from '../token-limits/failure.js'
 import { CHATGPT_REASONS } from './chatgpt-limits.js'
 import { COPILOT_ENTERPRISE_REASON, COPILOT_REASONS } from './copilot-limits.js'
 import type { ProviderLimits } from './provider.js'
-import type { CopilotSignIn, OpenCodeSignIns } from './sign-ins.js'
+import type { ChatGptSignIn, CopilotSignIn, OpenCodeSignIns } from './sign-ins.js'
 import { AUTH_ENTRIES } from './usage-contract.js'
 
 export type ProviderLimitsDeps = ReadDeps & {
   signIns(): Promise<OpenCodeSignIns>
-  chatGpt(now: number, signIn: NonNullable<OpenCodeSignIns['openai']>): Promise<ProviderLimits>
+  chatGpt(now: number, signIn: ChatGptSignIn): Promise<ProviderLimits>
   copilot(now: number, signIn: CopilotSignIn): Promise<ProviderLimits>
 }
 
@@ -21,9 +21,9 @@ const NOTHING: ProviderLimits = { plan: null, windows: [] }
  * sign-in, or a file that cannot be read, is `NO_LIMITS`. Never throws; a failure's kind and detail go to host.log only
  */
 export function openCodeProviderLimits(deps: ProviderLimitsDeps): () => Promise<LimitsAnswer> {
-  const chatGpt = readWithReasons('opencode chatgpt', CHATGPT_REASONS, deps, (now, signIn: NonNullable<OpenCodeSignIns['openai']>) => deps.chatGpt(now, signIn))
+  const chatGpt = readWithReasons('opencode chatgpt', CHATGPT_REASONS, deps, (now, signIn: ChatGptSignIn) => deps.chatGpt(now, signIn))
   const copilot = readWithReasons('opencode github-copilot', COPILOT_REASONS, deps, (now, signIn: CopilotSignIn) => deps.copilot(now, signIn))
-  const logged = new Set<LimitsFailureKind>()
+  const noted = failureNoter('opencode', 'sign-ins', deps.log)
   const row = async (id: string, label: string, read: Promise<ProviderLimits>): Promise<UsageProvider> => {
     try {
       return { id, label, ...(await read) }
@@ -36,11 +36,7 @@ export function openCodeProviderLimits(deps: ProviderLimitsDeps): () => Promise<
     try {
       signIns = await deps.signIns()
     } catch (e) {
-      const failure = e instanceof LimitsFailure ? e : new LimitsFailure('unreadable', e instanceof Error ? e.name : 'failed')
-      if (!logged.has(failure.kind)) {
-        logged.add(failure.kind)
-        deps.log(`[usage] opencode: sign-ins not read (${failure.kind}: ${failure.detail})`)
-      }
+      noted(e)
       return NO_LIMITS
     }
     const rows: Promise<UsageProvider>[] = []

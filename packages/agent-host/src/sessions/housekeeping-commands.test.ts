@@ -170,7 +170,7 @@ describe('agent_status and agent_models', () => {
     })
     const text = (await run(orc.id, 'agent_status')).text
     expect(text).toContain('  Limits: not available ("Claude Code does not report usage limits")')
-    expect(text).toContain('  "ChatGPT": "5h" 12% used; "1w" 40% used')
+    expect(text).toContain('  "ChatGPT": "5h": 12% used; "1w": 40% used')
     expect(text).not.toContain('no limit')
     expect(text).toContain('  "Other": "Other did not share its usage"')
   })

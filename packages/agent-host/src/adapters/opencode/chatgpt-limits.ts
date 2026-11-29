@@ -4,7 +4,7 @@ import { windowLengthLabel } from '../codex/usage.js'
 import { askFixed } from '../token-limits/ask.js'
 import { LimitsFailure, type LimitsReasons } from '../token-limits/failure.js'
 import type { ProviderLimits } from './provider.js'
-import type { OpenCodeSignIns } from './sign-ins.js'
+import type { ChatGptSignIn } from './sign-ins.js'
 
 /** ChatGPT's answer about a plan's limit windows; the token is sent to this address and nowhere else */
 export const WHAM_URL = 'https://chatgpt.com/backend-api/wham/usage'
@@ -60,7 +60,7 @@ export function chatGptLimits(answer: unknown): ProviderLimits {
 }
 
 /** One read with OpenCode's ChatGPT token; one past its `expires` asks nothing, as the service would only refuse it */
-export async function readChatGptLimits(now: number, signIn: NonNullable<OpenCodeSignIns['openai']>, fetchFn: typeof fetch = fetch): Promise<ProviderLimits> {
+export async function readChatGptLimits(now: number, signIn: ChatGptSignIn, fetchFn: typeof fetch = fetch): Promise<ProviderLimits> {
   if (signIn.expires <= now) throw new LimitsFailure('expired', 'token past its expires')
   const headers: Record<string, string> = { Authorization: `Bearer ${signIn.access}`, Accept: 'application/json' }
   if (signIn.accountId) headers[ACCOUNT_HEADER] = signIn.accountId

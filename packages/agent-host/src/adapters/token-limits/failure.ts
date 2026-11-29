@@ -24,9 +24,21 @@ const FAILURE_STANDS_MS = 60_000
 
 export type ReadDeps = { log(line: string): void; now(): number }
 
+/** Turns what a read threw into its failure, writing host.log one line for each kind the first time it happens */
+export function failureNoter(name: string, what: string, log: ReadDeps['log']): (e: unknown) => LimitsFailure {
+  const logged = new Set<LimitsFailureKind>()
+  return (e) => {
+    const failure = e instanceof LimitsFailure ? e : new LimitsFailure('unreadable', e instanceof Error ? e.name : 'failed')
+    if (!logged.has(failure.kind)) {
+      logged.add(failure.kind)
+      log(`[usage] ${name}: ${what} not read (${failure.kind}: ${failure.detail})`)
+    }
+    return failure
+  }
+}
+
 /**
- * `read` with each failure as its kind carrying the reader's reason; host.log gets one line for each kind the first time it
- * happens in this process. A failure stands for a minute, as the host keeps an answer: each read reaches a sign-in store and
+ * `read` with each failure as its kind carrying the reader's reason, noted by `failureNoter`. A failure stands for a minute, as the host keeps an answer: each read reaches a sign-in store and
  * the network, so one that keeps failing is not made on every ask
  */
 export function readWithReasons<T, A extends unknown[] = []>(
@@ -35,7 +47,7 @@ export function readWithReasons<T, A extends unknown[] = []>(
   deps: ReadDeps,
   read: (now: number, ...args: A) => Promise<T>,
 ): (...args: A) => Promise<T> {
-  const logged = new Set<LimitsFailureKind>()
+  const noted = failureNoter(name, 'limits', deps.log)
   let failed: { failure: LimitsFailure; at: number } | null = null
   return async (...args) => {
     const now = deps.now()
@@ -45,11 +57,7 @@ export function readWithReasons<T, A extends unknown[] = []>(
     try {
       return await read(now, ...args)
     } catch (e) {
-      const caught = e instanceof LimitsFailure ? e : new LimitsFailure('unreadable', e instanceof Error ? e.name : 'failed')
-      if (!logged.has(caught.kind)) {
-        logged.add(caught.kind)
-        deps.log(`[usage] ${name}: limits not read (${caught.kind}: ${caught.detail})`)
-      }
+      const caught = noted(e)
       const failure = new LimitsFailure(caught.kind, caught.detail, reasons[caught.kind])
       failed = { failure, at: now }
       throw failure

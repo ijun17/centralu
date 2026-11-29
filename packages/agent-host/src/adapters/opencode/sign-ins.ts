@@ -15,10 +15,12 @@ export const OAUTH = z.object({
 /** A long-lived GitHub OAuth token (measured: `refresh` the same, `expires` 0); `expires` in ms, 0 for none */
 export type CopilotSignIn = { access: string; expires: number }
 
+/** ChatGPT through OpenCode's own sign-in; `expires` in ms */
+export type ChatGptSignIn = { access: string; expires: number; accountId?: string }
+
 /** The sign-ins whose limits can be read. An entry of another type (an API key) or shape is not one of them */
 export type OpenCodeSignIns = {
-  /** ChatGPT through OpenCode's own sign-in; `expires` in ms */
-  openai?: { access: string; expires: number; accountId?: string }
+  openai?: ChatGptSignIn
   /** A GitHub Enterprise sign-in keeps no token here: it is for its own server, never for github.com */
   githubCopilot?: CopilotSignIn | { enterprise: true }
 }
