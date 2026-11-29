@@ -2,12 +2,16 @@ import { errorMessage, setupOfDetection, type NormalizedEvent, type ToolName, ty
 import type { SessionInfo } from '@cc/protocol'
 import type { AgentAdapter, DetectResult } from './adapters/contract.js'
 import type { MailHooks } from './sessions/mail-sessions.js'
+import { withTimeout } from './timing.js'
 
 /** A detect's answer in the one shape every tool line reads (#59): the tool's own setup, else the one its sign-in implies */
 export const setupOf = (d: Pick<DetectResult, 'installed' | 'loggedIn' | 'setup'>): ToolSetup => d.setup ?? setupOfDetection(d.installed, d.loggedIn)
 
 /** How often the host itself asks a signed-out tool whether it is signed in again, while mail waits for it (#2445) */
 export const SIGN_IN_RECHECK_MS = 5 * 60_000
+
+/** How long a start waits for a tool's detect before its mail goes as it did before the check */
+export const START_CHECK_MS = 30_000
 
 /** The host's own re-check of a signed-out tool (#2445): no window need be open for held mail to go once the person signs in */
 export type SignInRecheck = {
@@ -54,6 +58,8 @@ export class ToolSignIns {
   /** The state each tool was last told in */
   private readonly told = new Map<ToolName, ToolSetupState>()
   private readonly signedOut = new Set<ToolName>()
+  /** Tools whose sessions had mail waiting when this host started, until their first detect answers (`checkAtStart`) */
+  private readonly unchecked = new Set<ToolName>()
   private timer: ReturnType<typeof setTimeout> | null = null
 
   constructor(
@@ -80,8 +86,32 @@ export class ToolSignIns {
     if (setup.state === 'ready' && this.signedOut.delete(tool)) this.recheck?.released(tool)
   }
 
+  /**
+   * At the host's start, before delivery: what a host before this one held is not known here (the set is in memory), so each tool
+   * whose sessions have mail waiting holds it until a detect answers. Signed out, it stays held and the re-check takes over; any other
+   * answer, a failed detect or none within `START_CHECK_MS`, lets it go as before (#2614)
+   */
+  checkAtStart(tools: Iterable<ToolName>): Promise<void> {
+    const r = this.recheck
+    if (!r) return Promise.resolve()
+    const waiting = [...tools].filter((t) => r.held(t))
+    for (const t of waiting) this.unchecked.add(t)
+    return Promise.all(waiting.map(async (tool) => {
+      const setup = await withTimeout(r.detect(tool), START_CHECK_MS, `${tool}'s detect`).catch((e: unknown) => {
+        console.error(`[sign-in] ${tool}: the start's check failed; its mail goes (${errorMessage(e)})`)
+        return null
+      })
+      this.unchecked.delete(tool)
+      if (setup?.state === 'signed_out') this.signedOut.add(tool)
+      if (setup) this.detected(tool, setup)
+      if (this.signedOut.has(tool)) this.recheckLater()
+      else r.released(tool)
+    })).then(() => {})
+  }
+
   /** Whether mail to a session of `tool` waits for its sign-in; holding some starts the host's re-check */
   holds(tool: ToolName): boolean {
+    if (this.unchecked.has(tool)) return true
     if (!this.signedOut.has(tool)) return false
     this.recheckLater()
     return true
