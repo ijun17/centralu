@@ -46,6 +46,9 @@ export abstract class AcpAdapter implements AgentAdapter {
     if (profile.forks) this.forkConversation = (externalId, cwd) => this.lookup(cwd, (l) => forkConversation(l, profile.descriptor.label, externalId, cwd))
   }
 
+  /** Every list and read below is a lookup, a process of the tool's own */
+  readonly readCostsAProcess = true
+
   /** A copy of a conversation, through the tool's `session/fork` (the profile's `forks`), when it has one */
   readonly forkConversation?: (externalId: string, cwd: string) => Promise<string>
 

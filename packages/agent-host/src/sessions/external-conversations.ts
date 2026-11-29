@@ -1,4 +1,4 @@
-import { oneLineText, recordedRowKind } from '@cc/protocol'
+import { launchRefusal, oneLineText, recordedRowKind } from '@cc/protocol'
 import { remember } from './folder-cache.js'
 import type {
   ExternalSession,
@@ -61,6 +61,13 @@ function eventKey(row: StoredMessage): string | null {
   return null
 }
 
+/**
+ * How much later than Centralu's last row a tool may stamp its conversation for the same turn. The tool stamps it as it saves
+ * the turn, about when it answers the prompt, and OpenCode retitles a new conversation with a model call of its own after
+ * that; not measured to the second, so a margin of seconds: a change outside Centralu within it waits for the next one
+ */
+const OWN_TURN_SLACK_MS = 10_000
+
 /** Length of the conversation list received from the tool before waking — receiving this many may
  * mean the list was truncated (externalGone) */
 const EXTERNAL_LIST_LIMIT = 200
@@ -80,6 +87,7 @@ export type ExternalConversationsHost = {
   readonly handles: Map<string, SessionHandle>
   readonly meta: Map<string, SessionInfo>
   readonly store: Store
+  projectTrusted: (projectId: string | null) => boolean
 }
 
 /**
@@ -114,6 +122,8 @@ export class ExternalConversations {
     if (!adapter?.listExternalSessions) {
       return { supported: false, reason: `${tool} does not support listing past sessions`, sessions: [] }
     }
+    const refused = this.lookupRefusal(adapter, projectId)
+    if (refused) return { supported: false, reason: refused, sessions: [] }
 
     try {
       const rows = await adapter.listExternalSessions(project.path, limit)
@@ -152,6 +162,30 @@ export class ExternalConversations {
   }
 
   /**
+   * Whether a check or catch-up of this session's conversation is worth asking the tool. Where each costs a process of the
+   * tool (`readCostsAProcess`), only a conversation imported from its list is: one born in Centralu was written through
+   * Centralu, and a wake that started two agent processes before the first message would pay for nothing new
+   */
+  private worthReading(m: SessionInfo, adapter: AgentAdapter): boolean {
+    return !adapter.readCostsAProcess || m.importedFrom !== null
+  }
+
+  /** When Centralu last wrote a row of this session (a message's row is written when the message ends), or never */
+  private ownLastWrite(sessionId: string): number {
+    return this.host.store.messages.loadMessages(sessionId, 1)[0]?.ts ?? Number.NEGATIVE_INFINITY
+  }
+
+  /**
+   * Why `adapter`'s tool would not run a session in this project (`launchRefusal`), or null. A list or a gone check starts
+   * the tool too (an ACP tool's is a process of its own), so none starts where a session would be refused. A lookup runs no
+   * turn and asks for no preset: the one the tool keeps first stands in for it
+   */
+  private lookupRefusal(adapter: AgentAdapter, projectId: string | null): string | null {
+    const caps = adapter.capabilities
+    return launchRefusal(caps, adapter.descriptor.label, { permissionPreset: caps.presets?.[0] ?? 'normal', projectTrusted: this.host.projectTrusted(projectId) })
+  }
+
+  /**
    * Is there a **living session already holding** this tool conversation? The tool refuses two writers on one conversation
    * (codex: "thread … already has an active writer"), also with different session ids that point at the same original, so we
    * block it on our side first and say **who is holding it**: the tool's own raw error explains nothing to the person.
@@ -174,7 +208,7 @@ export class ExternalConversations {
    */
   async syncImportedHistory(info: SessionInfo, adapter: AgentAdapter): Promise<number> {
     const externalId = info.externalId ?? info.importedFrom
-    if (!adapter.readExternalHistory || !externalId) return 0
+    if (!adapter.readExternalHistory || !externalId || !this.worthReading(info, adapter)) return 0
     /*
      * **The session decides where to read from** (M4 P-6): Claude keeps history under the cwd the session actually ran in.
      * Measured with SDK 0.3.263: asking with the project path found a worktree session by searching `git worktree list` (2
@@ -199,7 +233,7 @@ export class ExternalConversations {
     /* The externalGone check right before this already filled the cache under the same key
        (`cwdFor`) — using a different key here would cost an extra list lookup that this was meant to
        save. If it is not in the list, the time is unknown, so it reads as before. */
-    const changedAt = (await this.externalIndexOf(info.tool, cwd))?.ids.get(externalId) ?? null
+    const changedAt = (await this.externalIndexOf(info.tool, cwd, info.projectId))?.ids.get(externalId) ?? null
     const key = externalSyncedKey(info.id)
     if (changedAt !== null && changedAt <= Number(this.host.store.settings.appSetting(key) ?? '-1')) return 0
     /* Records the point that was read, even when there was nothing to attach — "read it" and "there
@@ -207,6 +241,11 @@ export class ExternalConversations {
        every single time instead of only when something changes. */
     const mark = () => {
       if (changedAt !== null) this.host.store.settings.setAppSetting(key, String(changedAt))
+    }
+    // A read that starts a process is not paid for a change that is Centralu's own last turn (`readCostsAProcess`)
+    if (adapter.readCostsAProcess && changedAt !== null && changedAt <= this.ownLastWrite(info.id) + OWN_TURN_SLACK_MS) {
+      mark()
+      return 0
     }
 
     let history: HistoryMessage[]
@@ -374,8 +413,9 @@ export class ExternalConversations {
    */
   async externalGone(m: SessionInfo, cwd: string): Promise<boolean> {
     const id = m.externalId ?? m.importedFrom
-    if (!id) return false
-    const index = await this.externalIndexOf(m.tool, cwd)
+    const adapter = this.host.adapters.get(m.tool)
+    if (!id || !adapter || !this.worthReading(m, adapter)) return false
+    const index = await this.externalIndexOf(m.tool, cwd, m.projectId)
     if (!index) return false // If it could not be checked, it never blocks
     const { ids, complete } = index
     // If the resumed-from original is still alive, that counts too (resume may have issued a new id)
@@ -398,13 +438,14 @@ export class ExternalConversations {
   private async externalIndexOf(
     tool: ToolName,
     cwd: string,
+    projectId: string | null,
   ): Promise<{
     ids: Map<string, number>
     /** The list was not truncated — if it is not here, it really does not exist */
     complete: boolean
   } | null> {
     const adapter = this.host.adapters.get(tool)
-    if (!adapter?.listExternalSessions) return null
+    if (!adapter?.listExternalSessions || this.lookupRefusal(adapter, projectId)) return null
 
     const key = `${tool}:${cwd}`
     const cached = this.externalIndex.get(key)

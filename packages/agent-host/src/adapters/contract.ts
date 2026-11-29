@@ -533,6 +533,13 @@ export interface AgentAdapter {
   listExternalSessions?(cwd: string, limit: number): Promise<ExternalSessionSummary[]>
 
   /**
+   * Each list or read of the tool's conversations starts a process of the tool (an ACP tool's lookup: a whole agent start,
+   * docs/plans/acp-adapter.md §8). The host then checks and catches up on a wake only a conversation imported from the
+   * tool's list, and reads none whose last change is Centralu's own turn. Absent: every conversation is (Claude, Codex)
+   */
+  readonly readCostsAProcess?: true
+
+  /**
    * **Truly** deletes the original conversation on the tool's own side (a dogfooding request —
    * "actually delete it").
    *
