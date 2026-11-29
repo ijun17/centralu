@@ -36,15 +36,29 @@ would also change worktree consumers. No migration or backfill is needed; deleti
 either existing creator/parent link, including records reloaded after a host swap. Stored session and archive
 shapes stay unchanged, so the previous host can continue reading them during a swap.
 
-**A usable worktree** (#582). Provisioning reuses installed JS dependencies automatically, even without a
-configured setup command. With an unchanged root lockfile (`pnpm-lock.yaml`, `package-lock.json`,
+**A usable worktree** (#582, #2610). Provisioning installs JS dependencies automatically, even without a
+configured setup command: the package manager `package.json` names (`packageManager`), else the one whose lockfile is
+there, runs its frozen install (`pnpm install --frozen-lockfile`, `npm ci`, `yarn install --frozen-lockfile` or
+`--immutable`, `bun install --frozen-lockfile`) in the worktree, scripts included. pnpm checks that `node_modules` is an
+install of its own made in that folder, so a copy of the project's tree failed it and the worktree's tests could not start.
+Copied files, dependencies and the setup command share one 150-second deadline, within which the install and the
+setup command get at most 90 seconds each and what is left; a step with none left is skipped and said. So provisioning
+stays inside start_agent's 200-second bound, past which the caller cannot be told whether its child exists. The copy
+after a failed install is not cut short (30 to 40 seconds for this repository on Windows, measured), so the install
+ends 45 seconds before the deadline to leave it room.
+Only a trusted project installs, by the same trust that decides what its sessions read: a package manager runs
+code the repository names even with `--ignore-scripts` (see [start-agent.md](../../security-boundaries/start-agent.md)).
+A failed install's own `node_modules` folders are removed before the copy below, and the session is told what failed.
+
+**The copy** stands in for the install in an untrusted project, without a lockfile, or when the install fails or runs
+out of time. With an unchanged root lockfile (`pnpm-lock.yaml`, `package-lock.json`,
 `npm-shrinkwrap.json`, `yarn.lock`, `bun.lock` or `bun.lockb`), missing `node_modules` folders are cloned from the
 project checkout, including workspace packages whose `package.json` is unchanged. Existing folders and links
 are left alone. The existing APFS clone / ordinary-copy fallback gives the child independent files: a symlink
 to the project's dependencies would let it change the original checkout. Internal dependency links stay;
 links escaping the new worktree are removed after all package copies finish, except a link into the project, which is made
-again leading to the same place in the worktree (on Linux and Windows by the copy, after macOS's APFS clone by `dropEscapingLinks`, #1708). No install or lifecycle script
-runs automatically. If dependencies are absent in the project, differ from the child's lockfile/manifests,
+again leading to the same place in the worktree (on Linux and Windows by the copy, after macOS's APFS clone by `dropEscapingLinks`, #1708). The copy runs no install or
+lifecycle script. If dependencies are absent in the project, differ from the child's lockfile/manifests,
 or cannot be copied, the configured setup command or the child must install them; creation still continues.
 What provisioning could not do (a copy skipped or refused, a link dropped, dependencies or the setup command
 failing) is a warning notice at the top of the new session, and a `start_agent` child also gets it in its task,

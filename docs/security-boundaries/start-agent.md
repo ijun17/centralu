@@ -143,8 +143,17 @@ Centralu SDK sandbox override, just like
 ordinary Claude sessions; the person's own loaded sandbox settings may still restrict them. This comparison
 was checked against adapter/SDK configuration, not a live Claude model turn.
 
-JS dependencies are copied into new worktrees before the agent starts when the root lockfiles and package
-manifests match the project checkout. APFS clones fall back to ordinary copies, never a shared top-level
+JS dependencies are installed into a new worktree before the agent starts, by the project's own package manager
+keeping to its lockfile, install scripts included (#2610). That reaches the package registry and runs dependencies'
+code and the branch's own install hooks in the host, outside the child's permission preset, which an install by the
+agent would have gone through. So only a trusted project installs: its sessions already run what its repository
+names without asking (its project settings and their hooks). It is still more than those: the install runs for every
+tool, also one whose project settings run nothing, and before the session exists; and the branch is whatever ref the
+caller names, so in a trusted project another person's branch runs its install code in the host. An untrusted project
+gets the copy below. `--ignore-scripts` would not have been enough: a package manager also loads
+code the repository names (pnpm's `.pnpmfile.cjs` and config dependencies, yarn's `yarnPath` and plugins, the manager
+version `packageManager` asks corepack for). When the project is not trusted, has no lockfile or the install fails,
+dependencies are copied when the root lockfiles and package manifests match the project checkout. APFS clones fall back to ordinary copies, never a shared top-level
 `node_modules` symlink. Workspace package folders are included, existing targets are not overwritten, source
 and destination paths use the project path guards, and dependency links outside the worktree are removed.
 On Windows the copy is a walk that never follows a link (#849): a junction (pnpm without Developer Mode, npm and
@@ -154,6 +163,6 @@ junctions pointing at each other ended the host. What is a link is taken from th
 a junction to a volume path (`\??\Volume{…}\…`), which needs no privilege to make, is one `lstat` follows and calls a
 folder, because libuv cannot read its target. Such a link is left out, and a folder walked twice, a tree deeper than
 256 folders or one of more than 2,000,000 entries stops the copy.
-This avoids automatic registry access and install scripts in the host. It does not validate dependency code:
+The copy reaches no registry and runs no install script. Neither path validates dependency code:
 running tests still executes the project's installed dependencies. Missing or incompatible source dependencies
 need the project's explicit setup command or an install by the child under its preset.
