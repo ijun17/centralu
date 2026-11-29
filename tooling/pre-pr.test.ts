@@ -461,9 +461,12 @@ describe('pre-pr on a stack of two pull requests', () => {
     clock.now = 0
     const crashed = prePr({ cwd: repo, head: 'top', main: 'main', fetch: false, limitMs: 300_000, now: () => clock.now, runners: limited(false) })
     expect(crashed.findings.map((f: { message: string }) => f.message)).toEqual([expect.stringMatching(/not run: vitest gave no report \(it did not start, or crashed\)/)])
+    // What vitest printed last says why (#2611): a load error, an unhandled one, a reporter that threw
+    const printed = prePr({ cwd: repo, head: 'top', main: 'main', fetch: false, runners: named(() => ({ report: null, timedOut: false, out: 'RUN v3\n\u001b[31mError: Cannot find module ./gone.js\u001b[39m\n' })) })
+    expect(printed.findings[0].message).toMatch(/gave no report \(it did not start, or crashed\); its last lines:\nRUN v3\nError: Cannot find module \.\/gone\.js/)
     // The base's names: none, so no test is judged
     const second = prePr({ cwd: repo, head: 'top', main: 'main', fetch: false, runners: { ...fake.runners, vitest: (dir: string, files: string[], o?: { namesOnly?: boolean }) => (o?.namesOnly ? { report: null, timedOut: false } : fake.runners.vitest(dir, files, o)) } })
-    expect(second.findings.map((f: { check: string; message: string }) => [f.check, /not run: vitest gave no report .*so no test was judged/.test(f.message)])).toEqual([['revert', true]])
+    expect(second.findings.map((f: { check: string; message: string }) => [f.check, /not run: no test was judged, since vitest gave no report/.test(f.message)])).toEqual([['revert', true]])
   })
 
   it('reverts the e2e/ files a changed vitest test reaches through imports, as the code it checks, and keeps the e2e fixtures it does not', () => {

@@ -152,6 +152,7 @@ export const NOT_GUARDS: Readonly<Record<string, readonly string[]>> = {
     'tooling/pre-pr-reports.test.ts',
     'tooling/pre-pr-store-steps.test.ts',
     'tooling/pre-pr-worktrees.test.ts',
+    'tooling/worktree-script.test.ts',
     'tooling/pre-pr.test.ts',
     'tooling/project-board-app.test.ts',
     'tooling/project-board-ci.test.ts',

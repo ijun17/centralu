@@ -32,7 +32,7 @@ export const gitIn = (env: NodeJS.ProcessEnv, cwd: string, args: string[]) => ex
 export const git = (cwd: string, ...args: string[]) => gitIn(GIT_ENV, cwd, args)
 
 export type Report = { testResults: { name: string; status?: string; message?: string; assertionResults: { ancestorTitles: string[]; title: string; status: string }[] }[] }
-export type Pass = { report: Report | null; timedOut: boolean }
+export type Pass = { report: Report | null; timedOut: boolean; out?: string }
 
 /** A vitest JSON report recorded from a real run (tooling/fixtures/pre-pr), with `root` where the recording's checkout was */
 export const recordedReport = (name: string, root: string) =>
