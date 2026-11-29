@@ -42,7 +42,9 @@ jobs:
   # 2026-10-17; tiers 2026-10-18, the owner's decision). About 25 jobs run per push and the free plan
   # runs about 20 at once, so every job a run does not need delays the next one.
   #
-  # A draft pull request (a stack's lower, #1066) runs `changes` alone, and every other job skips.
+  # A draft pull request (a stack's lower, #1066) runs `changes` alone, and every other job skips. So does a push to main
+  # whose exact tree a manual run (a merge queue batch) passed in the full tier (#2625): that run stands for it, and the
+  # board's main guard and release read it (docs/releasing.md "Main's run on a tree a batch passed").
   #
   # The quick tier, on a pull request: `changes`, `verify`, the Windows unit tests and the macOS tests. The full tier,
   # every job: a push to main, a manual run (the merge queue's batches; a person on a branch). The merge queue lands
@@ -63,6 +65,10 @@ jobs:
   changes:
     name: changes
     runs-on: ubuntu-24.04
+    # actions: read, for the runs a push to main looks through for one that passed its tree (#2625)
+    permissions:
+      contents: read
+      actions: read
     outputs:
       quick: ${{ steps.classify.outputs.quick }}
       full: ${{ steps.classify.outputs.full }}
@@ -84,6 +90,9 @@ jobs:
           # Empty on a push or a pull request; set (true by default) on a manual run, which is the full tier
           EVERYTHING: ${{ inputs.everything }}
           DISPATCH_TIER: ${{ inputs.tier }}
+          # A push to main asks for the runs of this workflow that passed its tree (#2625); read only
+          PASSED_RUNS_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
         run: node .github/scripts/ci-changes.mjs
 
   # Passes on a full run only, and is skipped on a quick one: how the merge queue and the release tell a

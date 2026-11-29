@@ -34,6 +34,11 @@ const REF_SPACE = 'refs/centralu-guard'
  * going (the queue holds landing while too many are, `QUEUE.guard.maxMainRuns`). Runs on main are never
  * cancelled by a newer push (build.yml's concurrency, #1259), so every commit's run is seen; one cancelled by
  * hand says nothing, nor does one still running.
+ *
+ * A push whose exact tree a batch passed in the full tier runs `changes` alone and succeeds (#2625,
+ * .github/scripts/ci-changes.mjs): green, since the batch's run tested those very files. It finishes in seconds, so it
+ * barely counts against `maxMainRuns`. Only the last landing of a batch can have its tree; the landings before it run
+ * in full, as before.
  */
 export function mainVerdict(runs) {
   const done = runs.filter((r) => r.status === 'completed' && r.conclusion !== 'cancelled' && r.conclusion !== 'skipped')
