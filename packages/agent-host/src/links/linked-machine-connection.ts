@@ -797,18 +797,18 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
   }
 
   /**
-   * Tells the machine this hub's "when agents compact" setting (#1376), as a change of its own preferences: the machine
-   * starts and wakes its sessions from them. Said at every connect and when the hub's setting changes, so the machine
-   * applies what the person set here. A machine from before it drops the field and applies nothing, which its sessions'
-   * menu says (`agents.autoCompact` answers "Unknown method" there). Best effort: the next connect tells it again
+   * Tells the machine the settings this hub governs (`HUB_SETTINGS`), as a change of its own preferences: the machine starts,
+   * wakes and judges its sessions from them. Said at every connect and when one changes here, so the machine applies what the
+   * person set here. A machine from before a field drops it and applies nothing of it, which its sessions' menu says for when
+   * agents compact (`agents.autoCompact` answers "Unknown method" there). Best effort: the next connect tells it again
    */
-  async offerAutoCompact(client: RemoteClient | null = this.client): Promise<void> {
-    const setting = this.deps.autoCompact?.()
-    if (!setting || !client?.connected) return
+  async offerHubSettings(client: RemoteClient | null = this.client): Promise<void> {
+    const offer = this.deps.hubSettings?.()
+    if (!offer || !client?.connected) return
     try {
-      await client.call('prefs.set', { patch: { autoCompact: setting } })
+      await client.call('prefs.set', offer)
     } catch (err) {
-      this.deps.log?.(`[links] ${this.name}: could not tell it when agents compact (${errorMessage(err)}); it is told again at the next connect`)
+      this.deps.log?.(`[links] ${this.name}: could not tell it this hub's agent settings (${errorMessage(err)}); it is told again at the next connect`)
     }
   }
 
@@ -1519,8 +1519,8 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
     this.setStatus('connected', null)
     // Who this hub is, and whether the machine's sessions may ask it (#550); said at every connect, its answer awaited by a call that needs it
     void this.offerAsks(client)
-    // And when agents compact (#1376)
-    void this.offerAutoCompact(client)
+    // And the agent settings this hub governs: when agents compact, depth and ceiling (#1376, #2621)
+    void this.offerHubSettings(client)
     // Who else holds full access there, kept current while the link is up (#1405)
     this.watchCredentials(client)
     /*

@@ -33,6 +33,7 @@ import { resultText, type ExternalApps } from './apps/external/runtime.js'
 import { openHomeView } from './app-home-view.js'
 import { askBuilder, sendErrorToBuilder, type BuilderRequestDeps } from './builder-requests.js'
 import type { ScriptTextCall } from './links/routes.js'
+import { setPreferences } from './links/hub-settings.js'
 import { centraluToolSchemas } from './sessions/centralu-tools.js'
 import type { AgentAdapter, ToolSetupControl } from './adapters/contract.js'
 import type { ViewHost } from './views/view-host.js'
@@ -172,8 +173,10 @@ export type MachinesPort = {
   /** The ssh config's hosts, and what one target runs (#514) */
   sshHosts(): Promise<SshHostList>
   probe(sshTarget: string): Promise<MachineProbe>
-  /** Tells every connected machine this hub's auto-compact setting (#1376); best effort, a machine from before it keeps applying nothing */
-  offerAutoCompact?(): Promise<void>
+  /** Tells every connected machine the agent settings this hub governs (`HUB_SETTINGS`); best effort, a machine from before one keeps its own */
+  offerHubSettings?(): Promise<void>
+  /** Whether this host links any machine, started or not */
+  linksMachines?(): boolean
   autostart(id: string, on?: boolean): Promise<MachineAutostartResult>
   activity(id: string): Promise<HostActivity | null>
   /** That machine's "Allow auto from a linked computer", read or set over the link (#1273) */
@@ -835,11 +838,11 @@ export function createRpcHandler(
     },
     'commands.resize': async ({ projectId, command, cols, rows }) => ack(requireCommands().resize(mgr.cwdOfProject(projectId), command, cols, rows)),
     'prefs.get': async () => mgr.prefs.uiPreferences(),
-    'prefs.set': async (p) => {
-      const patch = p.patch
-      const saved = mgr.prefs.setUiPreferences(patch)
-      // The hub's setting governs the machines it links (#1376): they are told at once, and at every connect
-      if (patch.autoCompact) void machines?.offerAutoCompact?.()
+    'prefs.set': async (p, ctx) => {
+      // The hub's agent settings govern the machines it links (#1376, #2621): they are told at once, and at every connect
+      const fromHub = ctx !== undefined && hubs?.on?.(ctx.client) !== undefined
+      const { saved, handOn } = setPreferences(mgr.prefs, p.patch, { stamp: p.stamp, fromHub, linksMachines: machines?.linksMachines?.() ?? false })
+      if (handOn) void machines?.offerHubSettings?.()
       return saved
     },
     'themes.list': async () => requireThemes().list(),
@@ -1014,7 +1017,7 @@ export function createRpcHandler(
     'host.hubAuto': async () => ({ allowed: hubAutoOf(mgr.prefs.uiPreferences()) }),
     // Who else holds full access here (#1405): the hub's machine row reads it between links
     // The hub's Settings → Machines sets it for a machine with no window of its own (#1273)
-    'host.setHubAuto': async (p) => ({ allowed: hubAutoOf(mgr.prefs.setUiPreferences({ hubAuto: p.allowed })) }),
+    'host.setHubAuto': async (p) => ({ allowed: hubAutoOf(mgr.prefs.setUiPreferences({ hubAuto: p.allowed }).saved) }),
     'host.send': async ({ sessionId, text, from, ask }) => ack(await mgr.linkedHost.sendFromHub(sessionId, text, from.name, ask)),
     'updates.setAutoApply': async (p) => {
       const enabled = p.enabled

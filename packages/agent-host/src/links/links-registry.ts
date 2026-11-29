@@ -41,6 +41,11 @@ export class Links {
     return this.all().map((m) => m.info())
   }
 
+  /** Whether this host links any machine: the registry's, so it holds from boot, before `start` */
+  linksMachines(): boolean {
+    return this.deps.registry.list().length > 0
+  }
+
   /** Whether a qualified id names a session the hub has heard of on a linked machine (grid panels, #82) */
   /** The linked machine a qualified project id is on, when the hub's mirror knows that project (grid panels of its apps) */
   projectMachine(id: string): string | null {
@@ -222,9 +227,9 @@ export class Links {
     return this.need(id).hubAuto(allowed)
   }
 
-  /** Tells every connected machine this hub's auto-compact setting (#1376) */
-  async offerAutoCompact(): Promise<void> {
-    await Promise.all([...this.machines.values()].map((m) => m.offerAutoCompact()))
+  /** Tells every connected machine the agent settings this hub governs (`HUB_SETTINGS`) */
+  async offerHubSettings(): Promise<void> {
+    await Promise.all([...this.machines.values()].map((m) => m.offerHubSettings()))
   }
 
   /** The reverse direction's switch for one machine (#550) */

@@ -19,6 +19,22 @@ did not get `auto` (the switch went off meanwhile) is deleted before it is given
 branch asked for (the machine's own rules apply: a worktree needs a project trusted there; `lsp` is not passed, and
 the answer says so), and kept one level below the caller in the agent depth on that machine (`agentDepth`); a machine
 whose build would drop it is refused, with a line to update it.
+**The limits are the hub's** (#2621). A machine judges its sessions' starts by its own preferences, and a headless one
+(`serve`) has no window to change them, so the hub tells every machine its agent depth and ceiling with when agents
+compact (`HUB_SETTINGS`, `links/hub-settings.ts`), as a change of the machine's preferences at every connect and when one
+changes on the hub (`offerHubSettings`). **The newest change wins** (`HubSettingsStamp`, `setPreferences`): an offer
+carries the time and host id of the change it holds, and a host takes it only if it is strictly newer than the one it
+holds, then hands it on with that stamp. An equal stamp is the offer already taken and goes no further, so two hosts that
+link each other settle on one value instead of handing settings back and forth: the later of the changes made while they
+are linked, and for values set before they linked (unstamped, offered at time 0) the one the host ids pick. A host that
+links no machines (in its registry, from boot) takes every hub offer, newer or not, with the offer's stamp or none: it
+hands nothing on, so it cannot loop, a new hub (a replaced computer, a reset data folder) whose settings were never
+changed is not refused for an earlier hub's stamp, and one linked to two hubs takes whichever offers last. A host that
+does link machines still refuses such a new hub's unchanged settings until that hub changes one (#2632). A change made on a host that links machines is stamped at
+that time, after any it holds. One made on a host that links none drops its stamp: the hub's value, its default included,
+comes back at the next connect. A hub that never changed them offers them stamped at time 0, older than any change. A hub
+from before stamps sends none: a host that links machines takes its offer only when it holds no stamp, and does not hand
+it on.
 Only network remotes match (`gitRemoteKey`), and a refusal names repositories, never the addresses as written. Its
 task goes in `remoteAgentFrame`, with **the machine's** instructions for agents
 started in its copy of the project after it (#1161 item 2), not the hub's: each machine keeps its own, so a Windows

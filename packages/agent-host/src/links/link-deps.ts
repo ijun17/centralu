@@ -1,4 +1,5 @@
-import type { AutoCompact, MachineSide, NormalizedEvent } from '@cc/protocol'
+import type { HubSettingsStamp, MachineSide, NormalizedEvent } from '@cc/protocol'
+import type { HubSettings } from './hub-settings.js'
 import type { RemoteRuntime } from './install.js'
 import type { RegistryOptions } from './registry.js'
 import type { RemoteClientOptions } from './remote-client.js'
@@ -114,11 +115,8 @@ export type LinkDeps = {
   onOfferAnswered?: (machineId: string, lacks: readonly string[]) => void
   /** The open tasks this hub gave the machine's sessions, which its offer asks it about (`HubOffer.open`, #2289); `lacks` above are those it never got */
   openTasks?: (machineId: string) => readonly string[]
-  /**
-   * This hub's "when agents compact" setting (#1376), told to every machine at connect and on change: a machine starts and
-   * wakes its own sessions from its own preferences, and the setting lives here
-   */
-  autoCompact?: () => AutoCompact
+  /** The settings this hub governs on its machines (`HUB_SETTINGS`) with their stamp (`hubOffer`), told to every machine at connect and on change */
+  hubSettings?: () => { patch: HubSettings; stamp: HubSettingsStamp }
   reverse?: ReverseCalls
   /**
    * Whether this hub's "Automatic updates" are on (`updates.autoApply`) and it may start work now (it is not handing over to another build): then a machine on an older
