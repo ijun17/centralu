@@ -2,7 +2,7 @@ import type { ProjectConsent, ProjectConsentKind } from '@cc/protocol'
 import type { DelegationHost } from './delegation-flow.js'
 import type { SessionTrashHost } from './session-trash.js'
 import { questionWithdrawn } from './tool-answers.js'
-import { projectLabel } from './project-label.js'
+import { listedProject } from './listed-project.js'
 
 /**
  * What the cross-project consents reach of the session manager (#428), typed as the manager declares each member. The
@@ -114,7 +114,7 @@ export class ProjectConsents {
   /** Every remembered cross-project consent, with the projects' names as they are now (#371, Settings) */
   projectConsents(): ProjectConsent[] {
     const name = this.host.store.projects.nameById()
-    return this.host.store.permissions.listProjectConsents().map((c) => ({ ...c, fromName: projectLabel(c.fromProjectId, name), toName: projectLabel(c.toProjectId, name) }))
+    return this.host.store.permissions.listProjectConsents().map((c) => ({ ...c, fromName: listedProject(c.fromProjectId, name), toName: listedProject(c.toProjectId, name) }))
   }
 
   /**

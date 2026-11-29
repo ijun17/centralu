@@ -5,7 +5,7 @@ import { awayRefusal, tryAgainAfter } from '../links/machine-reach.js'
 import { awayFor, matchProjects } from './ask-project.js'
 import type { AgentListRow, AgentSessionOpts, BusyAnswer, ChildRunResult, HandoffResult, LinkedProject, LinkedSessions, OrchestratedSession, CentraluTools, RecallHit, RoutedCard, StartAgentOpts } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
-import { projectLabel } from './project-label.js'
+import { listedProject } from './listed-project.js'
 import { heldLine } from '../mail/across-core.js'
 import { lowestPreset, presetWithin } from './start-agent.js'
 import type { ChildOwnership } from './child-ownership.js'
@@ -211,7 +211,7 @@ export function centraluToolsFor(
   /** Said on every row a trusted reader sees of a project nobody trusted (#984): its text may be planted */
   const NOT_TRUSTED = ' (not trusted)'
   const markedProject = (projectId: string | null, names: Map<string, string>, untrusted: (id: string) => boolean) =>
-    projectLabel(projectId, (id) => names.get(id)) + (projectId && names.has(projectId) && untrusted(projectId) ? NOT_TRUSTED : '')
+    listedProject(projectId, (id) => names.get(id)) + (projectId && names.has(projectId) && untrusted(projectId) ? NOT_TRUSTED : '')
   /** Which projects a row is marked untrusted for: only in a trusted reader's wide view, where its own is trusted */
   const untrustedMark = () => (wide() ? (id: string) => !host.projectTrusted(id) : () => false)
   /**

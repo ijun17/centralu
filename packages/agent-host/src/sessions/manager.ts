@@ -94,7 +94,7 @@ import { SessionTrash, type SessionTrashHost } from './session-trash.js'
 import { MachineAsks } from './machine-asks.js'
 import type { HubsReader } from './ask-project-flow.js'
 import type { ToolSignIns } from '../tool-sign-ins.js'
-import { projectLabel } from './project-label.js'
+import { listedProject } from './listed-project.js'
 
 
 /** What the modules moved out of the manager reach of it (`SessionManager.parts`): every module's host type at once */
@@ -621,7 +621,7 @@ export class SessionManager {
     return this.store.machines.listMachineAskConsents().map((c) => ({
       ...c,
       machineName: machineName(c.machineId) ?? c.machineId,
-      projectName: projectLabel(c.projectId, projectName),
+      projectName: listedProject(c.projectId, projectName),
     }))
   }
 
