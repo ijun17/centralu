@@ -646,6 +646,22 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    // A fork of a conversation whose turn still runs, as `ifBusy: "fork"` copies a busy session (#2575): the copy holds the turn's prompt
+    name: 'fork-busy',
+    tools: ['opencode'],
+    async run(d) {
+      const asked = 'Count from 1 to 60, one number per line, and nothing else.'
+      d.session().send(asked)
+      await d.waitFor('the first output', (e) => e.type === 'message_delta' || e.type === 'reasoning_delta')
+      const id = d.session().externalId
+      if (!id) throw new Error('fork-busy: the session has no conversation id')
+      const copy = await d.adapter.forkConversation!(id, d.cwd)
+      if (copy === id) throw new Error('fork-busy: the copy has the original’s id')
+      await d.waitFor('the end of the turn', ended)
+      await readBack(d, copy, asked)
+    },
+  },
+  {
     // Writes, then a delete: what a tool asks about each, and how it names the call it asks about (#1562)
     name: 'files',
     tools: ANY_TOOL,
