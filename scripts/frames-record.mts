@@ -2,7 +2,7 @@
 /**
  * Records the scenarios against an installed CLI (docs/plans/acp-adapter.md §10.5, #1498):
  *
- *   pnpm exec tsx scripts/frames-record.mts <cursor-agent | opencode | claude | codex | antigravity> [scenario ...] [--raw <folder>]
+ *   pnpm exec tsx scripts/frames-record.mts <cursor-agent | opencode | claude | codex | antigravity> [scenario ...] [--raw <folder>] [--agy-data <folder>]
  *
  * Each scenario (`adapters/frames/scenarios.test-helpers.ts`) drives the real adapter, as the host would, in a new
  * temporary folder; the adapter's own recorder writes the frames, and they are scrubbed into
@@ -14,7 +14,9 @@
  * link) is a temporary one; so are OpenCode's XDG folders. A lookup a scenario makes outside its session (a list of past
  * conversations, a history read, a fork) is a process of its own, recorded in order among the session's (`CC_RECORD_LOOKUPS_AS`). A scenario that gives an ACP agent Centralu's tools (`centralu-*`) runs
  * the real stdio bridge against a host of fixed answers (`scripts/frames-bridge-host.mts`). Antigravity runs the installed `agy acp`
- * (`frames-record-agy.mts`), which Centralu does not run: its recordings go to a `frames-agy-cli-*` temporary folder, printed. `--raw`: keep the unscrubbed frames in that folder (they hold paths and ids: not to commit).
+ * (`frames-record-agy.mts`), which Centralu does not run: its recordings go to a `frames-agy-cli-*` temporary folder, printed;
+ * with `--agy-data <folder>`, Centralu's own install in a scratch data folder the person signed in to (`signedInAgy`, #2612),
+ * whose recordings go beside the adapter's. `--raw`: keep the unscrubbed frames in that folder (they hold paths and ids: not to commit).
  */
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -30,7 +32,7 @@ import { spawnLocalAgent } from '../packages/agent-host/src/adapters/local-proce
 import { openCodeProfile } from '../packages/agent-host/src/adapters/opencode/index.js'
 import { SEATS } from '../packages/agent-host/src/sessions/tool-profiles.js'
 import { startBridgeHost, type BridgeHost } from './frames-bridge-host.mts'
-import { AGY_MODEL, temporaryAgy } from './frames-record-agy.mts'
+import { AGY_MODEL, signedInAgy, temporaryAgy } from './frames-record-agy.mts'
 import { rateLimitedApi, removeDir, temporaryClaudeConfig, temporaryCodexHome } from './frames-record-kit.mts'
 import { scrub } from './frames-scrub.mts'
 
@@ -55,15 +57,40 @@ const CURSOR_MODEL = 'auto'
 
 async function main(): Promise<number> {
   const args = process.argv.slice(2)
-  const rawAt = args.indexOf('--raw')
-  const keepRaw = rawAt >= 0 ? args.splice(rawAt, 2)[1] : undefined
+  /** A flag's folder: null when absent, '' when its value is missing (another flag, or none) */
+  const takeFlag = (name: string): string | null => {
+    const at = args.indexOf(name)
+    if (at < 0) return null
+    const value = args.splice(at, 2)[1]
+    return value && !value.startsWith('--') ? value : ''
+  }
+  const keepRaw = takeFlag('--raw')
+  const agyData = takeFlag('--agy-data')
   const [tool, ...names] = args
-  if (!tool || !TOOLS.includes(tool)) {
-    console.error('usage: frames-record.mts <cursor-agent | opencode | claude | codex | antigravity> [scenario ...] [--raw <folder>]')
+  if (!tool || !TOOLS.includes(tool) || keepRaw === '' || agyData === '' || (agyData !== null && tool !== 'antigravity')) {
+    console.error('usage: frames-record.mts <cursor-agent | opencode | claude | codex | antigravity> [scenario ...] [--raw <folder>] [--agy-data <folder>]')
     return 2
   }
+  let signedIn: ReturnType<typeof signedInAgy> | null = null
+  try {
+    signedIn = agyData === null ? null : signedInAgy(agyData)
+  } catch (e) {
+    console.error(`[record] ${(e as Error).message}`)
+    return 2
+  }
+  // Antigravity's other run: the agy CLI's `agy acp` on a copy of its sign-in (`temporaryAgy`)
+  const agyCli = tool === 'antigravity' && !signedIn
   const wanted = (s: { name: string }) => names.length === 0 || names.includes(s.name)
   const chosen: { name: string; drive: Scenario }[] = scenariosFor(tool).filter(wanted).map((drive) => ({ name: drive.name, drive }))
+  const unknown = names.filter((n) => !chosen.some((s) => s.name === n))
+  if (unknown.length > 0) {
+    console.error(`[record] no scenario for ${tool} named ${unknown.join(', ')}`)
+    return 2
+  }
+  if (signedIn && chosen.some((s) => s.drive.signedOut)) {
+    console.error('[record] a signed-out scenario cannot run on the signed-in install of --agy-data: name the others')
+    return 2
+  }
   const data = mkdtempSync(join(tmpdir(), 'frames-data-'))
   process.env.CC_DATA_DIR = data
   let codexHome: ReturnType<typeof temporaryCodexHome> | null = null
@@ -103,8 +130,8 @@ async function main(): Promise<number> {
       process.env.CC_RECORD_FRAMES = raw
       let last: AgentProcess | null = null
       const spawn = (spec: AgentSpawnSpec) => (last = spawnLocalAgent(tool === 'claude' ? claudeFlags(spec, scenario.drive.settings, claudeConfig) : spec))
-      agy = tool === 'antigravity' ? temporaryAgy(data, scenario.name, scenario.drive.signedOut === true) : null
-      const adapter = agy ? agy.adapter(spawn) : adapterFor(tool, spawn)
+      agy = agyCli ? temporaryAgy(data, scenario.name, scenario.drive.signedOut === true) : null
+      const adapter = signedIn?.(spawn) ?? agy?.adapter(spawn) ?? adapterFor(tool, spawn)
       const version = (await adapter.installedVersion?.()) ?? 'unknown'
       const asked = api?.requests() ?? 0
       const sessionId = `record-${scenario.name}`
@@ -125,7 +152,8 @@ async function main(): Promise<number> {
         // An ACP agent reaches Centralu's tools through the stdio bridge, which asks a host: this run's is a fixed-answer one
         const given = ACP_TOOLS.includes(tool) ? scenario.drive.session?.() : undefined
         if (given?.centraluTools) bridge = await startBridgeHost(given.centraluTools, given.seat ?? SEATS.worker)
-        const session = { ...sessionFor(tool, spawn).session, ...(bridge ? { centraluBridge: { url: bridge.url, token: bridge.token } } : {}) }
+        // The `agy acp` run sets its model through a proxy (`frames-record-agy.mts`); Centralu's own install takes the session's
+        const session = { ...sessionFor(tool, spawn).session, ...(signedIn ? { model: AGY_MODEL } : {}), ...(bridge ? { centraluBridge: { url: bridge.url, token: bridge.token } } : {}) }
         const events = await drive(adapter, run as Scenario, cwd, sessionId, 300_000, () => last?.kill('SIGKILL'), { seed: (files: Record<string, string | Buffer>) => (seeded.push(...Object.keys(files)), outside.push(...seedFiles(cwd, files))), tool, session })
         // One file per process, in the order they started (`recorder.ts`)
         const files = readdirSync(raw)
@@ -134,7 +162,7 @@ async function main(): Promise<number> {
         const frames = files.flatMap((file) => readFileSync(join(raw, file), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)))
         const folder = `${tool === 'claude' ? 'claude-code' : tool}-${version.replace(/^(agent|codex-cli) /, '').split(/[-\s]/)[0]}`
         // Antigravity's run is the CLI's `agy acp`, which Centralu does not run: its frames go outside the repository
-        const dir = tool === 'antigravity' ? join((cliOut ??= mkdtempSync(join(tmpdir(), 'frames-agy-cli-'))), folder) : join(ADAPTERS, ADAPTER_FOLDER[tool] ?? 'acp', 'recordings', folder)
+        const dir = agyCli ? join((cliOut ??= mkdtempSync(join(tmpdir(), 'frames-agy-cli-'))), folder) : join(ADAPTERS, ADAPTER_FOLDER[tool] ?? 'acp', 'recordings', folder)
         mkdirSync(dir, { recursive: true })
         const header = { header: { tool, version, model: toolModel ?? scenario.model ?? modelOf(tool), scenario: scenario.name, preset: run.preset ?? 'normal', protocolVersion: 1, os: process.platform, recorded: new Date().toISOString().slice(0, 10) } }
         writeFileSync(join(dir, `${scenario.name}.jsonl`), [header, ...bridgeAsPlaceholders(scrub(frames, cwd))].map((l) => JSON.stringify(l)).join('\n') + '\n')
