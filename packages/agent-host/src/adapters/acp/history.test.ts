@@ -60,6 +60,7 @@ describe('a conversation read back from its load replay', () => {
     const call = lines[1]
     // Its command is in a string of JSON of its own: read as the session reads it, the card names the command
     expect(call?.role === 'system' && call.event.type === 'tool_call' ? call.event.summary : null).toMatchObject({ tool: 'Bash', title: 'echo hello-from-shell' })
+    expect(call?.role === 'system' && call.event.type === 'tool_call' ? call.event.input : null).toMatchObject({ command: 'echo hello-from-shell' })
   })
 
   it("Antigravity 1.4.3's: four calls, each ended once, and the commands of the replay are not part of it", () => {
