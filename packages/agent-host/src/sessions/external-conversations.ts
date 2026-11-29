@@ -61,11 +61,7 @@ function eventKey(row: StoredMessage): string | null {
   return null
 }
 
-/**
- * How much later than Centralu's last row a tool may stamp its conversation for the same turn. The tool stamps it as it saves
- * the turn, about when it answers the prompt, and OpenCode retitles a new conversation with a model call of its own after
- * that; not measured to the second, so a margin of seconds: a change outside Centralu within it waits for the next one
- */
+/** How much later than Centralu's last row a tool may stamp the same turn (picked, not measured: acp-adapter.md §8) */
 const OWN_TURN_SLACK_MS = 10_000
 
 /** Length of the conversation list received from the tool before waking — receiving this many may
@@ -161,11 +157,7 @@ export class ExternalConversations {
     }
   }
 
-  /**
-   * Whether a check or catch-up of this session's conversation is worth asking the tool. Where each costs a process of the
-   * tool (`readCostsAProcess`), only a conversation imported from its list is: one born in Centralu was written through
-   * Centralu, and a wake that started two agent processes before the first message would pay for nothing new
-   */
+  /** Where each read costs a process of the tool, only a conversation imported from its list is checked (acp-adapter.md §8) */
   private worthReading(m: SessionInfo, adapter: AgentAdapter): boolean {
     return !adapter.readCostsAProcess || m.importedFrom !== null
   }
@@ -175,11 +167,7 @@ export class ExternalConversations {
     return this.host.store.messages.loadMessages(sessionId, 1)[0]?.ts ?? Number.NEGATIVE_INFINITY
   }
 
-  /**
-   * Why `adapter`'s tool would not run a session in this project (`launchRefusal`), or null. A list or a gone check starts
-   * the tool too (an ACP tool's is a process of its own), so none starts where a session would be refused. A lookup runs no
-   * turn and asks for no preset: the one the tool keeps first stands in for it
-   */
+  /** Why a session of the tool would be refused here: no lookup starts it either. It runs no turn, so any preset it keeps stands */
   private lookupRefusal(adapter: AgentAdapter, projectId: string | null): string | null {
     const caps = adapter.capabilities
     return launchRefusal(caps, adapter.descriptor.label, { permissionPreset: caps.presets?.[0] ?? 'normal', projectTrusted: this.host.projectTrusted(projectId) })
@@ -242,7 +230,6 @@ export class ExternalConversations {
     const mark = () => {
       if (changedAt !== null) this.host.store.settings.setAppSetting(key, String(changedAt))
     }
-    // A read that starts a process is not paid for a change that is Centralu's own last turn (`readCostsAProcess`)
     if (adapter.readCostsAProcess && changedAt !== null && changedAt <= this.ownLastWrite(info.id) + OWN_TURN_SLACK_MS) {
       mark()
       return 0
