@@ -72,7 +72,7 @@ import { GUARDS_LIMIT_MS, GUARDS_PER_PR_MS, guardWarnings, listOpenPrs, otherPrs
 import { depErrorsOf, failureLabel, failuresOf, filesRunMs, isGuardTest, noReport, orphansOf, passingNewTests, tail, vitestTests } from './pre-pr-reports.mjs'
 import { testKey } from './pre-pr-stop-reporter.mjs'
 import { STEP_DIR, otherPrsAddingSteps, stepFindings, stepsAddedByDiff, stepsAt } from './pre-pr-store-steps.mjs'
-import { ENV, INSTALLED_LOCK, canonical, git, mirrorModules, nameStatus, removeRun, removeWorktree, runDir, sweepGuardRefs, sweepStale, unlinkLinks } from './pre-pr-worktrees.mjs'
+import { ENV, INSTALLED_LOCK, canonical, git, mirrorModules, nameStatus, pnpm, removeRun, removeWorktree, runDir, sweepGuardRefs, sweepStale, unlinkLinks } from './pre-pr-worktrees.mjs'
 import { tierOfChange, unjudged } from './tier.mjs'
 
 // --- What a path is ------------------------------------------------------------------------------
@@ -133,22 +133,6 @@ export function nodeBin(worktree, bin, args, env = {}, timeout = 0) {
 }
 
 const sameText = (a, b) => existsSync(a) && existsSync(b) && readFileSync(a, 'utf8').replace(/\r\n/g, '\n') === readFileSync(b, 'utf8').replace(/\r\n/g, '\n')
-
-/**
- * The pnpm to install with: the one running `pnpm pre-pr` (npm_execpath), else `pnpm` on PATH. A
- * machine can have more than one, and the first on PATH need not be the version the repository pins.
- */
-function pnpm(args, dir) {
-  const self = process.env.npm_execpath
-  const opts = { cwd: dir, env: ENV, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 }
-  try {
-    if (self && /pnpm/i.test(self)) return /\.[cm]?js$/.test(self) ? runTool(process.execPath, [self, ...args], opts) : runTool(self, args, opts)
-    // pnpm is a .cmd on Windows, which only a shell starts; the arguments are fixed words
-    return runTool('pnpm', args, { ...opts, shell: process.platform === 'win32' })
-  } catch (e) {
-    throw new Error(`pnpm ${args.join(' ')} failed in ${dir}:\n${tail(`${e.stdout ?? ''}${e.stderr ?? ''}`)}`)
-  }
-}
 
 /** The real tools. Each takes a worktree (`gh`: the checkout, to run in); tests replace them. */
 export const realRunners = {

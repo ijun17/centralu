@@ -4,6 +4,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSy
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { runTool } from './interrupts.mjs'
+import { tail } from './pre-pr-reports.mjs'
 
 export const ENV = { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', LANG: 'C' }
 
@@ -17,6 +18,22 @@ export function nameStatus(root, from, to) {
   const out = []
   for (let i = 0; i + 1 < parts.length; i += 2) out.push({ status: parts[i][0], path: parts[i + 1] })
   return out
+}
+
+/**
+ * The pnpm to install with: the one running `pnpm pre-pr` (npm_execpath), else `pnpm` on PATH. A
+ * machine can have more than one, and the first on PATH need not be the version the repository pins.
+ */
+export function pnpm(args, dir) {
+  const self = process.env.npm_execpath
+  const opts = { cwd: dir, env: ENV, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 }
+  try {
+    if (self && /pnpm/i.test(self)) return /\.[cm]?js$/.test(self) ? runTool(process.execPath, [self, ...args], opts) : runTool(self, args, opts)
+    // pnpm is a .cmd on Windows, which only a shell starts; the arguments are fixed words
+    return runTool('pnpm', args, { ...opts, shell: process.platform === 'win32' })
+  } catch (e) {
+    throw new Error(`pnpm ${args.join(' ')} failed in ${dir}:\n${tail(`${e.stdout ?? ''}${e.stderr ?? ''}`)}`)
+  }
 }
 
 /**
