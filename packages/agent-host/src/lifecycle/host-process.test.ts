@@ -298,6 +298,26 @@ describe('the host process, started for real', () => {
     for (const f of ['host.log', 'host.lock', 'store.db']) expect(existsSync(join(s.dir, f)), f).toBe(false)
   }, 60_000 * SLOW)
 
+  // #2583: a script's host leaves the person's user settings out; the person's own host, whoever started it, never does
+  it('refuses --without-user-settings from the app, the keeper and serve, before it touches the data folder', () => {
+    for (const launcher of [{ CC_STARTED_BY: 'app' }, { CC_KEEPER: '1' }, { CC_SERVE: '1' }]) {
+      const s = setup()
+      const r = spawnSync(process.execPath, ['--import', 'tsx', MAIN, '--db', s.db, '--port', '0', '--without-user-settings'], { cwd: ROOT, encoding: 'utf8', timeout: 60_000, env: env(s, launcher) })
+      expect(r.status, JSON.stringify(launcher)).toBe(1)
+      expect(r.stderr).toContain('--without-user-settings is for a host a script starts')
+      for (const f of ['host.lock', 'store.db']) expect(existsSync(join(s.dir, f)), f).toBe(false)
+    }
+    // And hands it to the adapters: their own test (claude/project-trust.test.ts) holds what they make of it
+    expect(readFileSync(join(ROOT, MAIN), 'utf8')).toContain("claudeUserSettings: !values['without-user-settings']")
+  }, 60_000 * SLOW)
+
+  it('starts a host a script asks for without user settings', async () => {
+    const s = setup()
+    const host = startHost(s, ['--without-user-settings'])
+    expect(await host.ready).toBeGreaterThan(0)
+    host.p.kill()
+  }, 60_000 * SLOW)
+
   /*
    * #1223: on a linked Windows machine the folder is often held by the host a hub's link started. host.lock says who
    * started it and from where, and a second host on the folder (the desktop window's) says so instead of "close the

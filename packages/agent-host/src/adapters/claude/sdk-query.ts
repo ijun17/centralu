@@ -43,7 +43,7 @@ export type ClaudeQueryInputs = {
   sessionId: string
   opts: CreateSessionOpts
   /** The person's user settings are read (`ClaudeLaunch.userSettings`) */
-  userSettings?: boolean
+  userSettings: boolean
   /** The `claude` to run (`ClaudeLinks.prepare`), or undefined for the SDK's own lookup */
   executablePath: string | undefined
   /** The Assistant's server and the attached apps' (`ClaudeServers.mcpServers`) */
@@ -115,7 +115,7 @@ export function flagSettings(opts: Pick<CreateSessionOpts, 'autoCompactTokens'>,
 }
 
 /** The options a session's `query()` starts with */
-export function claudeQueryOptions({ sessionId, opts, userSettings = true, executablePath, servers, permissionOptions, codeIntelligence, spawn, canUseTool }: ClaudeQueryInputs) {
+export function claudeQueryOptions({ sessionId, opts, userSettings, executablePath, servers, permissionOptions, codeIntelligence, spawn, canUseTool }: ClaudeQueryInputs) {
   const { role } = agentTextOf(opts, CLAUDE_SUBAGENT_TOOL)
   return withoutCrossSessionMessaging({
     env: hostAccessEnv(opts.hostAccess),

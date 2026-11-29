@@ -264,6 +264,16 @@ describe('settings files and permissions the adapter passes to the CLI (#92)', (
     expect(state.options.map((o) => o.strictMcpConfig)).toEqual([true, true, true, true])
   })
 
+  it('the adapters a script host makes (createAdapters) carry it, and the default host reads user settings', async () => {
+    const { createAdapters } = await import('../registry.js')
+    for (const claudeUserSettings of [false, true]) {
+      const claude = createAdapters({ claudeUserSettings }).get('claude')!
+      await (await claude.createSession({ sessionId: 'r', cwd: root, permissionPreset: 'normal', projectTrusted: false }, () => {})).dispose()
+    }
+    await (await createAdapters().get('claude')!.createSession({ sessionId: 'r', cwd: root, permissionPreset: 'normal', projectTrusted: false }, () => {})).dispose()
+    expect(state.options.map((o) => o.settingSources)).toEqual([[], ['user'], ['user']])
+  })
+
   /*
    * Receiving Centralu tools alone does not disable file reading (#152). The worktree manager
    * and builder sessions also receive Centralu tools, but they are still sessions of the
