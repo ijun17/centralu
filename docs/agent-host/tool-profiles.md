@@ -30,7 +30,9 @@ precedence once; one table states what each seat holds.
 
 A tool's own use is said in its description, not in a seat's instructions: waiting on sent work with `reportBack` is in
 `send_to_session`'s, when to call `check` in `check`'s. A line that names a rare command stays in the instructions, since a
-model that cannot see the command finds it by that line.
+model that cannot see the command finds it by that line. So does a line for a turn the tool does not start: "read a session
+only when its report is not enough" is for the turn a report starts, where `send_to_session`'s description is not in
+view (measured in #2644's review: with it only there, the Assistant read the session instead of the report).
 
 ## What every tool is told
 

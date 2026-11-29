@@ -210,8 +210,8 @@ export type Grant = (typeof GRANTS)[number]
  * The grants table (#2633), one row per base: what a seat may do is read here and nowhere else (this module also picks each
  * base's instructions, `instructionsFor`, and tool-profiles.ts its bundle). The Assistant directs every
  * session and runs its rare tools as commands (#512); start_agent's pair is its too (#853), for children outside any
- * project. A coordinator (#80) directs its members, a builder (M4 C-3) checks its own app. A worker reads its own
- * project's sessions (#320) and asks another project (ask_project: a directing seat already works in its own view). The
+ * project. A coordinator (#80) directs its members, a builder (M4 C-3) checks its own app. A worker reads sessions
+ * (#320; an untrusted one only its own project's, a trusted one every session but an Assistant's) and asks another project (ask_project: a directing seat already works in its own view). The
  * mailbox is the Assistant's, which owns the threads send_to_session opens, and a worker's; a coordinator and a builder
  * are not parties of it (#1347). The app-access tools are a worker's and the Assistant's, for the root apps it attaches (#1205).
  */

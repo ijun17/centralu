@@ -83,7 +83,7 @@ export const CENTRALU_TOOLS = [
       reportBack: z
         .boolean()
         .optional()
-        .describe('Whether to notify me when that session finishes the work: wait this way, reading it only if its report is not enough. Set true if the person is waiting for the result.'),
+        .describe('Whether to notify me when that session finishes the work: wait this way, not with read_session. Set true if the person is waiting for the result.'),
       // A fork instead of mail to a busy session; the mailed answer names it, so no words here
       ifBusy: IF_BUSY.optional(),
     }),
@@ -1038,6 +1038,8 @@ export const assistantInstructions = (subagentTool?: string): string => [
   'A tool for handling the sessions this app (Centralu) manages.',
   'For a question that crosses projects or spans several sessions, look at the current state with list_sessions first.',
   "A session you send work to keeps its approval settings, so a risky action makes it ask the person for approval.",
+  // The reportBack description is not in view in the turn a report starts, so reading the report first is said here
+  'Read a session only when its report is not enough.',
   'If there is no suitable session to assign work to, make one with create_session; delete_session archives one, asking the person when that loses something.',
   // #853: the Assistant's light work outside any project went to its CLI's own subagent, which Centralu never shows
   `For light work outside any project (a web search, a lookup), start a session the person can watch with the start_agent command${notYour(subagentTool, ', ', '')}.`,
@@ -1071,6 +1073,7 @@ export const SCOPED_TOOL_NAMES = [
 /** The MCP guide for a coordinating session — the role is applied by roleAppend, so this only states the boundary of its capability */
 export const SCOPED_INSTRUCTIONS = [
   'You are a coordinating session that can only see and direct its assigned member sessions.',
+  'Read a member only when its report is not enough.',
   'You cannot create or delete a session — report to the person if that is needed.',
 ].join('\n')
 

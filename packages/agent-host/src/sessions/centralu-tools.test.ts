@@ -366,6 +366,15 @@ describe('the reader set', () => {
     expect(servedInstructions(SEATS.assistant, EAGER_DEVELOPER)).not.toContain('Agent tool.')
   })
 
+  // A deep review (#2644) measured it: with the reading half only in reportBack's description, the Assistant read_session'd instead of reading the report
+  it('tells each directing seat in its instructions to read a session only when its report is not enough, and reportBack to wait', () => {
+    expect(instructionsFor(SEATS.assistant)).toContain('Read a session only when its report is not enough.')
+    expect(instructionsFor(SEATS.coordinator)).toContain('Read a member only when its report is not enough.')
+    const send = CENTRALU_TOOLS.find((d) => d.name === 'send_to_session')!
+    expect(toolDefsFor(SEATS.assistant)).toContain(send)
+    expect(send.schema.shape.reportBack.description).toContain('wait this way, not with read_session')
+  })
+
   // A kept process is judged by its prefix hash (launch-records): the words it was started with are in it, the CLI's tool name included
   it("changes a seat's prefix hash with the subagent tool the instructions name, for the worker and for the Assistant", () => {
     for (const label of ['worker', 'assistant'] as const) {
