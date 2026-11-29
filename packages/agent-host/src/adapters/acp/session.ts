@@ -18,13 +18,16 @@ import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NOT_FOUND_CODES, NO_TIM
 import { KNOWN_UPDATES } from './known-updates.js'
 import { effortOptionOf, modelOptionOf } from './models.js'
 import { promptContent, type PromptBlock } from './prompt-content.js'
-import type { AcpToolShape, SignInWanted } from './profile.js'
+import { readToolCall, type AcpToolShape, type SignInWanted } from './profile.js'
+import { KEPT_REPLAY_LINES, ReplayedHistory } from './history.js'
+import type { HistoryMessage } from '../contract.js'
 import { addTokens, NO_TOKENS } from '../token-usage.js'
 import { AcpNormalizer, pathsOf, requestInput, tokenUsage } from './normalize.js'
 import {
   blockText,
   InitializeResult,
   INITIALIZE_PARAMS,
+  LIST_PAGES,
   offers,
   OpenedSession,
   PromptResult,
@@ -72,6 +75,8 @@ export type AcpSessionDeps = {
   signInWanted?: SignInWanted
   /** How the tool is told Centralu's tool instructions (`AcpProfile.capabilities`) */
   capabilities: Pick<AdapterCapabilities, 'instructionChannel' | 'subagentTool'>
+  /** Where the replay of this session's load is kept as the conversation's lines, and dropped at its end (`AcpAdapter.readExternalHistory`) */
+  replays?: { keep(externalId: string, lines: HistoryMessage[]): void; drop(externalId: string, lines: HistoryMessage[]): void }
 }
 
 /**
@@ -109,12 +114,6 @@ export function acpFailure(err: unknown, deps: FailureWords): Error {
   if (err instanceof RpcError && err.code === AUTH_REQUIRED) return acpSignedOut(deps)
   if (err instanceof RpcError) return rpcError(`${deps.label}: ${err.message}`, 'internal')
   return err instanceof Error ? err : new Error(String(err))
-}
-
-/** The tool's own field names read into the core's (`AcpToolShape.readCall`) */
-export function readToolCall<T extends ToolCallFields>(shape: Pick<AcpToolShape, 'readCall'> | undefined, call: T): T {
-  if (!shape?.readCall) return call
-  return { ...call, ...shape.readCall(call), toolCallId: call.toolCallId }
 }
 
 /** `edit`: the asked call is an edit whose run may come as a new call (`AcpToolShape.editRunsAsNewCall`), with its files */
@@ -228,6 +227,7 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
     } finally {
       // The app attachment closes with the handle: no app is called in the name of a session with no handle
       this.opts.apps?.close()
+      this.wire.dropReplay()
       await this.wire.removeSignInWatch()
     }
   }
@@ -258,6 +258,10 @@ class AcpWire implements ToolWire {
   private turn: Turn | null = null
   /** While `session/load` is answered, every update is the replay of the conversation, not this turn (§4.3) */
   private replaying = false
+  /** That replay, read as the conversation's lines, for an import or a catch-up to take with no process of its own */
+  private replay: ReplayedHistory | null = null
+  /** The lines this process kept of it: a later process of the session keeps its own, which this one's end leaves */
+  private keptReplay: HistoryMessage[] | null = null
   private canClose = false
   /** The agent takes image content in a prompt (`initialize`'s `promptCapabilities.image`); without it every attachment goes by path */
   private imagesInPrompt = false
@@ -318,6 +322,12 @@ class AcpWire implements ToolWire {
     const error = this.signedOut()
     conn.failPending(error)
     if (this.opened) void conn.dispose(500)
+  }
+
+  /** The session's end: the replay its load kept, if nothing took it, goes with it */
+  dropReplay(): void {
+    if (this.conversation && this.keptReplay) this.deps.replays?.drop(this.conversation, this.keptReplay)
+    this.keptReplay = null
   }
 
   async removeSignInWatch(): Promise<void> {
@@ -452,6 +462,7 @@ class AcpWire implements ToolWire {
         const method = caps?.loadSession ? 'session/load' : offers(caps?.sessionCapabilities?.resume) ? 'session/resume' : null
         if (!method) throw rpcError(`${this.label} cannot reopen a conversation`, 'session_not_found')
         this.replaying = method === 'session/load'
+        this.replay = this.replaying && this.deps.replays ? new ReplayedHistory(this.label, this.deps.shape) : null
         this.opening = resume.externalId
         let opened: OpenedSession | null = null
         try {
@@ -460,12 +471,18 @@ class AcpWire implements ToolWire {
           // Not the replay of a load any more: the list below is a call of its own
           this.replaying = false
           this.opening = null
+          this.replay = null
           throw await this.goneOr(err, resume.externalId, offers(init.agentCapabilities?.sessionCapabilities?.list))
         } finally {
           this.replaying = false
           this.opening = null
         }
         this.conversation = resume.externalId
+        if (this.replay) {
+          this.keptReplay = this.replay.read(KEPT_REPLAY_LINES)
+          this.deps.replays?.keep(resume.externalId, this.keptReplay)
+        }
+        this.replay = null
         if (opened?.configOptions) {
           this.handleConfigOptions(opened.configOptions)
         }
@@ -513,7 +530,7 @@ class AcpWire implements ToolWire {
     if (!(err instanceof RpcError) || !NOT_FOUND_CODES.includes(err.code) || !canList) return err
     try {
       let cursor: string | undefined
-      for (let page = 0; page < 20; page++) {
+      for (let page = 0; page < LIST_PAGES; page++) {
         const listed = SessionList.parse(await this.conn.request('session/list', { cwd: this.opts.cwd, ...(cursor ? { cursor } : {}) }, 20_000))
         if (listed.sessions.some((s) => s.sessionId === id)) return err
         if (!listed.nextCursor) return rpcError(`${this.label} has no record of this conversation`, 'conversation_gone')
@@ -721,6 +738,7 @@ class AcpWire implements ToolWire {
       this.handleConfigOptions(read.update.configOptions)
       return
     }
+    if (this.replaying && 'update' in read && read.sessionId === this.opening) this.replay?.add(read.update)
     if (read.sessionId !== this.conversation || this.replaying) return
     const turn = this.turn
     this.resendLostCancel()

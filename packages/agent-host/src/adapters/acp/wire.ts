@@ -63,6 +63,9 @@ export const SessionList = z.looseObject({
   nextCursor: nullish(z.string()),
 })
 
+/** The most pages of `session/list` read for one list, by a lookup and by a session's check that a conversation is gone */
+export const LIST_PAGES = 20
+
 /** `session/fork` (unstable): the new conversation's id */
 export const ForkedSession = z.looseObject({ sessionId: z.string() })
 

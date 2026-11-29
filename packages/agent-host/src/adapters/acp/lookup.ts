@@ -1,14 +1,13 @@
-import { randomUUID } from 'node:crypto'
 import type { z } from 'zod'
 import type { AgentProcess, AgentSpawnSpec } from '../contract.js'
 import { startToolProcess, stopToolProcess, toolNotInstalled } from '../core/tool-process.js'
 import { lookupRecording } from '../frames/recorder.js'
 import { AcpConnection, METHOD_NOT_FOUND, RpcError } from './connection.js'
-import type { AcpProfile } from './profile.js'
+import { launchedIn, newLookupId, type AcpProfile } from './profile.js'
 import { acpFailure, acpSignedOut } from './session.js'
 import { InitializeResult, INITIALIZE_PARAMS, readUpdate, type SessionUpdate } from './wire.js'
 
-/** The whole of a lookup, start to answer: under the host's own 15 s on a tool query (`tool-queries.ts`), so the reason heard is this one */
+/** The whole of a lookup, start to answer. The host waits on a list or a read with no bound of its own, so this one ends it */
 export const LOOKUP_MS = 12_000
 
 /** A lookup's process holds no turn to tidy up after: it has this long after stdin's end before its tree is killed */
@@ -28,6 +27,8 @@ export type LookupStart = {
   spawn: (spec: AgentSpawnSpec) => AgentProcess
   /** The project the lookup is about: the process runs in it, as a session's does */
   cwd: string
+  /** The lookup's id (`newLookupId`), in place of a session's in the launch */
+  id?: string
   timeoutMs?: number
 }
 
@@ -41,7 +42,7 @@ export async function withAcpLookup<T>(how: LookupStart, fn: (lookup: AcpLookup)
   const { profile, cwd } = how
   const words = { label: profile.descriptor.label, login: profile.descriptor.login, ...(profile.shape ? { shape: profile.shape } : {}) }
   const timeoutMs = how.timeoutMs ?? LOOKUP_MS
-  const launch = await profile.launch({ sessionId: `lookup-${randomUUID()}`, cwd, permissionPreset: 'safe', projectTrusted: false })
+  const launch = await profile.launch({ sessionId: how.id ?? newLookupId(), cwd, permissionPreset: 'safe', projectTrusted: false })
   if (!launch) throw toolNotInstalled(words.label, profile.descriptor.install)
   let proc: AgentProcess | null = null
   let conn: AcpConnection | null = null
@@ -50,7 +51,7 @@ export async function withAcpLookup<T>(how: LookupStart, fn: (lookup: AcpLookup)
     const recordAs = lookupRecording()
     const stderrLine = profile.shape?.stderrLine?.bind(profile.shape)
     proc = startToolProcess(
-      { command: launch.command, args: launch.args, cwd, env: { ...process.env, ...launch.env } },
+      launchedIn(launch, cwd),
       { spawn: how.spawn, ...(recordAs ? { sessionId: recordAs } : {}), ...(stderrLine ? { stderrLine: (l: string) => stderrLine(l) } : {}) },
     )
     const listeners = new Map<string, (update: SessionUpdate) => void>()

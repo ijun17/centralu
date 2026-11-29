@@ -4,9 +4,11 @@ import { HISTORY_SESSION, historyEvents, lastLines } from '../history-events.js'
 import { stripInjectedBlocks } from '../history-text.js'
 import { isCentraluNote } from '../input-receipts.js'
 import { AcpNormalizer } from './normalize.js'
-import type { AcpToolShape } from './profile.js'
-import { readToolCall } from './session.js'
+import { readToolCall, type AcpToolShape } from './profile.js'
 import { blockText, type SessionUpdate } from './wire.js'
+
+/** The lines a live session keeps of its load's replay: as many as the host's catch-up reads (`SYNC_LIMIT`, external-conversations.ts) */
+export const KEPT_REPLAY_LINES = 600
 
 /** What a call the replay started and never ended reads as: the record kept no end of it, and a card must not spin */
 const NO_END = 'the conversation’s record holds no end of this call'

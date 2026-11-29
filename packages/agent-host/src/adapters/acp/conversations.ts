@@ -1,11 +1,11 @@
 import { z } from 'zod'
-import type { ExternalSessionSummary, HistoryMessage } from '../contract.js'
+import type { ExternalSessionList, ExternalSessionSummary, HistoryMessage } from '../contract.js'
 import { cleanTitle } from '../history-text.js'
 import { realOs } from '../../os/real.js'
 import { ReplayedHistory } from './history.js'
 import type { AcpLookup } from './lookup.js'
 import type { AcpToolShape } from './profile.js'
-import { ForkedSession, offers, SessionList } from './wire.js'
+import { ForkedSession, LIST_PAGES, offers, SessionList } from './wire.js'
 
 /**
  * The conversations an ACP tool keeps (#2479), each asked of a lookup's process (`withAcpLookup`), and each only of a tool
@@ -13,23 +13,39 @@ import { ForkedSession, offers, SessionList } from './wire.js'
  * fork (`session/fork`, #2575).
  */
 
-/** The most pages of `session/list` read for one list, as for the session's own check that a conversation is gone */
-const LIST_PAGES = 20
-
-/** The conversations of `cwd`, newest first. A conversation of another folder is never one of them, whatever the tool lists */
-export async function listConversations(lookup: AcpLookup, label: string, cwd: string, limit: number): Promise<ExternalSessionSummary[]> {
+/**
+ * The conversations of `cwd`, newest first. A conversation of another folder is never one of them, whatever the tool lists.
+ * Complete only when every page was read and none was left out: a row of another folder, or the page cap, says the tool's
+ * list is not the folder's alone, and a conversation missing from it is then unknown, never gone
+ */
+export async function listConversations(lookup: AcpLookup, label: string, cwd: string, limit: number): Promise<ExternalSessionList> {
   if (!offers(lookup.init.agentCapabilities?.sessionCapabilities?.list)) throw new Error(`${label} does not list its past conversations`)
+  const here = await canonical(cwd)
   const found: ExternalSessionSummary[] = []
+  let dropped = false
+  let exhausted = false
   let cursor: string | undefined
   // Every page, then the newest: ACP sets no order for the list
   for (let page = 0; page < LIST_PAGES; page++) {
     const listed = await lookup.request('session/list', { cwd, ...(cursor ? { cursor } : {}) }, SessionList)
-    // The tool is asked for this folder's alone, and checked: one without a folder is no conversation of this one
-    for (const s of listed.sessions) if (s.cwd && realOs().paths.same(s.cwd, cwd)) found.push(summaryOf(s))
-    if (!listed.nextCursor) break
+    for (const s of listed.sessions) {
+      if (s.cwd && (await canonical(s.cwd)) === here) found.push(summaryOf(s))
+      else dropped = true
+    }
+    if (!listed.nextCursor) {
+      exhausted = true
+      break
+    }
     cursor = listed.nextCursor
   }
-  return found.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, limit)
+  const newest = found.sort((a, b) => b.updatedAt - a.updatedAt)
+  return Object.assign(newest.slice(0, limit), { complete: exhausted && !dropped && newest.length <= limit })
+}
+
+/** A folder as one key for every spelling of it: its real path (a link, a short name), or its spelling's key when it cannot be read */
+async function canonical(path: string): Promise<string> {
+  const os = realOs()
+  return os.paths.key(await os.files.promises.realpath(path).catch(() => path))
 }
 
 function summaryOf(s: z.infer<typeof SessionList>['sessions'][number]): ExternalSessionSummary {

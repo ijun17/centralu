@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { sessionLiveDefaults, type AdapterCapabilities, type ExternalSession, type SessionInfo } from '@cc/protocol'
+import { launchRefusal, sessionLiveDefaults, type AdapterCapabilities, type ExternalSession, type LaunchDemands, type SessionInfo } from '@cc/protocol'
+import { sessionDemands } from './tool-fit.js'
 import { AcpAdapter } from '../adapters/acp/adapter.js'
 import { FakeAcpPeer, type PeerScript } from '../adapters/acp/fake-peer.test-helpers.js'
 import type { AgentAdapter, SessionHandle } from '../adapters/contract.js'
@@ -42,14 +43,23 @@ function host(): ExternalConversationsHost {
       return []
     },
   } as unknown as AgentAdapter
+  const adapters = new Map([['claude', adapter]])
+  const projectTrusted = (projectId: string | null) => projectId !== null && trusted.has(projectId)
+  // As `ToolRegistry.refusal` and `SessionProcesses.toolRefusal` answer
+  const refusal = (tool: string, demands: LaunchDemands) => {
+    const a = adapters.get(tool)
+    return a ? launchRefusal(a.capabilities, a.descriptor.label, demands) : null
+  }
   return {
     store,
     meta,
     handles,
-    adapters: new Map([['claude', adapter]]),
+    adapters,
     emit: () => {},
     cwdFor: () => '/p',
-    projectTrusted: (projectId) => projectId !== null && trusted.has(projectId),
+    projectTrusted,
+    refusal,
+    processes: { toolRefusal: (m: SessionInfo) => refusal(m.tool, sessionDemands(m, { projectTrusted: projectTrusted(m.projectId) })) },
   }
 }
 
@@ -128,11 +138,13 @@ describe("an ACP tool's conversations, where each list or read is a process of t
   const iso = (ms: number) => new Date(ms).toISOString()
   /** What the agent keeps: the conversation's lines, and when it last changed */
   let conversation: { lines: [string, string][]; updatedAt: string }
+  /** What `session/list` answers, when not the conversation alone in its folder */
+  let listing: ((params: Record<string, unknown>) => unknown) | null
   let processes: number
   let loads: number
   const agent: PeerScript = (method, params, peer) => {
     if (method === 'initialize') return { result: { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { list: {} } } } }
-    if (method === 'session/list') return { result: { sessions: [{ sessionId: 'x1', cwd: '/p', title: 'Work', updatedAt: conversation.updatedAt }] } }
+    if (method === 'session/list') return { result: listing?.(params) ?? { sessions: [{ sessionId: 'x1', cwd: '/p', title: 'Work', updatedAt: conversation.updatedAt }] } }
     loads++
     for (const [kind, text] of conversation.lines) peer.update(String(params.sessionId), { sessionUpdate: kind, content: { type: 'text', text } })
     return { result: null }
@@ -141,6 +153,7 @@ describe("an ACP tool's conversations, where each list or read is a process of t
   /** OpenCode as the host sees it (it runs in trusted projects only), on the fake agent; `p1` trusted, `p2` not */
   function world() {
     conversation = { lines: [['user_message_chunk', 'fix the test'], ['agent_message_chunk', 'Fixed it.']], updatedAt: iso(T0 - 60_000) }
+    listing = null
     processes = 0
     loads = 0
     const acp = new Acp({ ...openCodeProfile(), launch: async () => ({ command: 'opencode', args: ['acp'] }), installedVersion: async () => null }, () => {
@@ -157,32 +170,42 @@ describe("an ACP tool's conversations, where each list or read is a process of t
   const stored = (extra: Partial<SessionInfo>) => storedSession({ createdAt: T0, ...extra })
   const texts = (id: string) => store.messages.loadMessages(id, 50).map((r) => (r.payload as { text?: string }).text)
 
-  it("starts no process in a project where the tool's session would be refused, and says why in the refusal's words", async () => {
+  it("starts no list in a project where the tool's session would be refused, in the refusal's words; Claude, which keeps the files out, lists there", async () => {
     const { ext } = world()
     expect(await ext().listExternalSessions('p2', 'opencode', 20)).toEqual({ supported: false, reason: expect.stringMatching(/OpenCode .* runs only in trusted projects/), sessions: [] })
     expect(processes).toBe(0)
     expect(await ext().listExternalSessions('p1', 'opencode', 20)).toMatchObject({ supported: true, sessions: [{ externalId: 'x1' }] })
     expect(processes).toBe(1)
-  })
-
-  it("lists Claude's in an untrusted project: it keeps the project's files out", async () => {
-    world()
-    trusted.clear()
     listed = [row('c1')]
-    expect(await new ExternalConversations(host()).listExternalSessions('p1', 'claude', 20)).toMatchObject({ supported: true, sessions: [{ externalId: 'c1' }] })
+    expect(await ext().listExternalSessions('p2', 'claude', 20)).toMatchObject({ supported: true, sessions: [{ externalId: 'c1' }] })
     expect(lists).toBe(1)
   })
 
-  it('checks whether an imported conversation is gone only in a project the tool may run in', async () => {
-    const { ext } = world()
-    expect(await ext().externalGone(stored({ projectId: 'p2' }), '/q')).toBe(false)
+  it('neither checks nor catches up an imported conversation in a project the tool may not run in', async () => {
+    const { acp, ext } = world()
+    conversation.updatedAt = iso(T0 + 3_600_000)
+    const untrusted = stored({ projectId: 'p2' })
+    expect(await ext().externalGone(untrusted, '/q')).toBe(false)
+    expect(await ext().syncImportedHistory(untrusted, acp)).toBe(0)
     expect(processes).toBe(0)
-    expect(await ext().externalGone(stored({ projectId: 'p1' }), '/p')).toBe(false)
+    expect(await ext().externalGone(stored({ id: 'b', projectId: 'p1' }), '/p')).toBe(false)
     expect(processes).toBe(1)
   })
 
-  it('neither checks nor catches up a conversation born in Centralu: its wake starts no process of the tool, an imported one’s does', async () => {
-    const { acp, ext } = world()
+  it('takes a conversation for gone only from a complete list of its folder: not one cut by the page cap, nor one holding another folder', async () => {
+    const { ext } = world()
+    const m = stored({})
+    listing = () => ({ sessions: [] })
+    expect(await ext().externalGone(m, '/p')).toBe(true)
+    listing = () => ({ sessions: [{ sessionId: 'x9', cwd: '/elsewhere', updatedAt: iso(T0) }] })
+    expect(await ext().externalGone(m, '/p')).toBe(false)
+    // A tool that ignores the folder asked and pages without end: the cap is reached, and the list is not the whole
+    listing = (params) => ({ sessions: [{ sessionId: `p${String(params.cursor ?? 0)}`, cwd: '/p', updatedAt: iso(T0) }], nextCursor: `${Number(params.cursor ?? 0) + 1}` })
+    expect(await ext().externalGone(m, '/p')).toBe(false)
+  })
+
+  it('neither checks nor catches up a conversation born in Centralu; an imported one, and Claude’s born one at any time, are', async () => {
+    const { acp, h, ext } = world()
     const born = stored({ importedFrom: null })
     conversation.updatedAt = iso(T0 + 3_600_000)
     expect(await ext().externalGone(born, '/p')).toBe(false)
@@ -191,6 +214,14 @@ describe("an ACP tool's conversations, where each list or read is a process of t
     const imported = stored({ id: 'b' })
     expect(await ext().syncImportedHistory(imported, acp)).toBe(2)
     expect(processes).toBe(2)
+    // Claude: a list or a read starts nothing, so its born session is read whatever the change's time against its own last turn
+    const claude = stored({ id: 'c', tool: 'claude', importedFrom: null, createdAt: 1_000 })
+    store.messages.appendMessages([{ sessionId: 'c', seq: 1, role: 'assistant', kind: 'text', payload: { text: 'ours' }, ts: 1_000 }])
+    listed = [{ externalId: 'x1', updatedAt: 2_000 } as ExternalSession]
+    expect(await ext().externalGone(claude, '/p')).toBe(false)
+    expect(lists).toBe(1)
+    await ext().syncImportedHistory(claude, h.adapters.get('claude')!)
+    expect(reads).toBe(1)
   })
 
   it('imports the lines, skips a change that is its own last turn within the slack, and attaches what was said outside after it', async () => {
@@ -214,20 +245,14 @@ describe("an ACP tool's conversations, where each list or read is a process of t
     expect(await ext().syncImportedHistory(m, acp)).toBe(0)
     expect(loads).toBe(2)
   })
-})
 
-describe("Claude's conversations, whose list and read start no process", () => {
-  it('are checked and caught up for a session born in Centralu, and read whatever time the change has', async () => {
-    store.projects.addProject({ id: 'p1', path: '/p', name: 'p1' })
-    const m = storedSession({ tool: 'claude', importedFrom: null, createdAt: 1_000 })
-    store.messages.appendMessages([{ sessionId: 'a', seq: 1, role: 'assistant', kind: 'text', payload: { text: 'ours' }, ts: 1_000 }])
-    listed = [{ externalId: 'x1', updatedAt: 2_000 } as ExternalSession]
-    const h = host()
-    const ext = new ExternalConversations(h)
-    expect(await ext.externalGone(m, '/p')).toBe(false)
-    expect(lists).toBe(1)
-    await ext.syncImportedHistory(m, h.adapters.get('claude')!)
-    expect(reads).toBe(1)
+  it('reads a turn taken outside though a notice was written after it: only a turn row is its own last turn', async () => {
+    const { acp, ext } = world()
+    const m = stored({})
+    await ext().importHistory(m, acp, 'x1', '/p')
+    store.messages.appendMessages([{ sessionId: 'a', seq: 3, role: 'system', kind: 'marker', payload: { type: 'notice', text: 'later' }, ts: T0 + 70_000 }])
+    conversation = { lines: [...conversation.lines, ['user_message_chunk', 'said in a terminal']], updatedAt: iso(T0 + 60_000) }
+    expect(await ext().syncImportedHistory(m, acp)).toBe(1)
   })
 })
 

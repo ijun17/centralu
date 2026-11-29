@@ -55,6 +55,9 @@ export class DelegationForks {
     if (!target.projectId) return NO_PROJECT
     if (!adapter?.forkConversation) return `${adapter?.descriptor.label ?? target.tool} cannot fork a conversation`
     if (!(target.externalId ?? target.importedFrom)) return 'it has no conversation to copy yet'
+    // The fork starts the tool: never where its session would be refused
+    const refused = this.host.processes.toolRefusal(target)
+    if (refused) return refused
     return this.forkGateError(callerId, target)
   }
 
