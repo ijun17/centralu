@@ -195,6 +195,8 @@ export function printSummary(s: Summary, log: (line: string) => void = console.l
   }
 }
 
+const PROFILE_SEAT: Record<string, string> = { scoped: 'coordinator', reader: 'worker', helper: 'assistantChild' }
+
 /** Two runs side by side: every number the summary holds, as `before → after (Δ)` */
 export function compare(a: Summary, b: Summary, log: (line: string) => void = console.log): void {
   const delta = (x: number | null | undefined, y: number | null | undefined) =>
@@ -202,11 +204,16 @@ export function compare(a: Summary, b: Summary, log: (line: string) => void = co
   const row = (label: string, x: number | null | undefined, y: number | null | undefined) => log(`${pad(label, 48)}${lpad(k(x), 10)} → ${lpad(k(y), 10)}${delta(x, y)}`)
 
   log('\n== Resident definitions (characters: resident + instructions) ==')
+  // A baseline from before the seats (#2633) names them as profiles: read each under its seat's name, so the rows line up
+  const seatNamed = (defs: Record<string, ResidentCost> | undefined): Record<string, ResidentCost> =>
+    Object.fromEntries(Object.entries(defs ?? {}).map(([name, d]) => [PROFILE_SEAT[name] ?? name, d]))
   for (const cli of ['claude', 'codex'] as const) {
-    const names = new Set([...Object.keys(a.definitions[cli] ?? {}), ...Object.keys(b.definitions[cli] ?? {})])
+    const da = seatNamed(a.definitions[cli])
+    const db = seatNamed(b.definitions[cli])
+    const names = new Set([...Object.keys(da), ...Object.keys(db)])
     for (const p of names) {
-      const x = a.definitions[cli]?.[p]
-      const y = b.definitions[cli]?.[p]
+      const x = da[p]
+      const y = db[p]
       row(`${cli} ${p}`, x && x.residentChars + x.instructionsChars, y && y.residentChars + y.instructionsChars)
       if (x && y && x.prefixHash !== y.prefixHash) log(`${pad('', 48)}prefix ${x.prefixHash} → ${y.prefixHash}`)
     }

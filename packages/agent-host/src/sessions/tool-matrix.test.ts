@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { Seat } from '../apps/contract.js'
-import { AGENT_TOOLS, APP_ACCESS_TOOLS, COMPACT_TOOLS, DELEGATE_TOOLS, MAIL_TOOLS, CENTRALU_TOOLS, READER_TOOLS, seatAllows, toolDefsFor } from './centralu-tools.js'
+import { AGENT_TOOLS, APP_ACCESS_TOOLS, COMPACT_TOOLS, DELEGATE_TOOLS, MAIL_TOOLS, CENTRALU_TOOLS, READER_TOOLS } from './tool-definitions.js'
 import { SEATS } from './tool-profiles.js'
+import { seatAllows, toolDefsFor } from './tool-seats.js'
 
 /**
  * The seat × tool matrix in docs/security-boundaries/tool-matrix.md (#382) is the code's, not a copy that drifts: every

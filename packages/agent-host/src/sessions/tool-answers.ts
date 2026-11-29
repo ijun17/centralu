@@ -31,7 +31,7 @@ export function plainQuoted(value: string, max = 60): string {
  */
 export const READER_LIST_CAP = 40
 
-/** `readerSet`: the caller's seat lists with the reader set's read_session (`seatHas`), not the directing seats' list_sessions */
+/** `readerSet`: the caller's seat lists with the reader set's read_session (`has(seat, 'reads')`), not the directing seats' list_sessions */
 export async function listSessionsText(tools: CentraluTools, readerSet: boolean, project?: string): Promise<ToolOutput> {
   const all = await tools.listSessions(project ? { project } : undefined)
   if (all.length === 0) {

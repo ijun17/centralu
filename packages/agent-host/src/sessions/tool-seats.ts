@@ -10,7 +10,10 @@ import {
   APP_ACCESS_TOOLS,
   APP_BUDGET_CHARS,
   APP_TOOLS,
+  COMPACT_BUDGET_CHARS,
   DELEGATE_BUDGET_CHARS,
+  MAIL_BUDGET_CHARS,
+  READS_BUDGET_CHARS,
   RESIDENT_BUDGET_CHARS,
   UPDATES_BUDGET_CHARS,
   BUILDER_INSTRUCTIONS,
@@ -149,14 +152,15 @@ export function callForm(
   tier: RareTier = rareTier,
 ): string | undefined {
   if (seat === null || seat === 'human') return undefined
-  const value = (v: string | number | boolean | typeof FILL) => (v === FILL ? '…' : typeof v === 'string' ? trustedJsonText(v) : JSON.stringify(v))
-  const entries = Object.entries(args)
   if ((commandsFor(seat, tier) as string[]).includes(tool)) {
-    return `centralu_run(command="${tool}", args={${entries.map(([k, v]) => `${k}: ${value(v)}`).join(', ')}})`
+    return `centralu_run(command="${tool}", args={${Object.entries(args).map(([k, v]) => `${k}: ${argText(v)}`).join(', ')}})`
   }
-  if (!seatAllows(seat, tool, tier)) return undefined
-  return `${tool}(${entries.map(([k, v]) => `${k}=${value(v)}`).join(', ')})`
+  return seatAllows(seat, tool, tier) ? plainCall(tool, args) : undefined
 }
+
+const argText = (v: string | number | boolean | typeof FILL) => (v === FILL ? '…' : typeof v === 'string' ? trustedJsonText(v) : JSON.stringify(v))
+const plainCall = (tool: string, args: Record<string, string | number | boolean | typeof FILL>) =>
+  `${tool}(${Object.entries(args).map(([k, v]) => `${k}=${argText(v)}`).join(', ')})`
 
 /**
  * `callForm`, or the plain call when the seat is not known or not given the tool: what an answer that tells its reader
@@ -169,8 +173,7 @@ export function namedCall(
   args: Record<string, string | number | boolean | typeof FILL>,
   tier: RareTier = rareTier,
 ): string {
-  const value = (v: string | number | boolean | typeof FILL) => (v === FILL ? '…' : typeof v === 'string' ? trustedJsonText(v) : JSON.stringify(v))
-  return callForm(seat, tool, args, tier) ?? `${tool}(${Object.entries(args).map(([k, v]) => `${k}=${value(v)}`).join(', ')})`
+  return callForm(seat, tool, args, tier) ?? plainCall(tool, args)
 }
 
 /**
@@ -213,7 +216,8 @@ export const GRANTS = ['directing', 'commands', 'members', 'check', 'reads', 'up
 export type Grant = (typeof GRANTS)[number]
 
 /**
- * The grants table (#2633), one row per base, the one place a seat's name decides anything. The Assistant directs every
+ * The grants table (#2633), one row per base: what a seat may do is read here and nowhere else (this module also picks each
+ * base's instructions, `instructionsFor`, and tool-profiles.ts its bundle). The Assistant directs every
  * session and runs its rare tools as commands (#512); start_agent's pair is its too (#853), for children outside any
  * project. A coordinator (#80) directs its members, a builder (M4 C-3) checks its own app. A worker reads its own
  * project's sessions (#320) and asks another project (ask_project: a directing seat already works in its own view). The
@@ -245,7 +249,8 @@ type ToolDef = { name: string; description: string; schema: z.ZodObject<z.ZodRaw
 
 /**
  * The definitions each grant gives. The worker's read tools have words of their own (READER_TOOLS, #320); the directing
- * grants are filters over the Assistant's (CENTRALU_TOOLS).
+ * grants are filters over the Assistant's (CENTRALU_TOOLS). `commands` gives none here: its three tools stand in for
+ * the rare ones in `toolDefsFor`.
  */
 const DEFS_OF: Record<Grant, readonly ToolDef[]> = {
   directing: CENTRALU_TOOLS.filter((t) => !(BUILDER_TOOL_NAMES as readonly string[]).includes(t.name)),
@@ -290,7 +295,7 @@ export function instructionsFor(seat: Seat, tier: RareTier = rareTier, appsAttac
   switch (seat.base) {
     case 'coordinator': return SCOPED_INSTRUCTIONS
     case 'builder': return BUILDER_INSTRUCTIONS
-    case 'worker': return readerInstructions(subagentTool, appsAttached && has(seat, 'appAccess'), (tool) => seatAllows(seat, tool, 'resident'))
+    case 'worker': return readerInstructions(subagentTool, appsAttached && has(seat, 'apps'), (tool) => seatAllows(seat, tool, 'resident'))
     case 'assistant': {
       const text = assistantInstructions(subagentTool)
       return commandsFor(seat, tier).length ? `${text}\n${COMMANDS_INSTRUCTION}` : text
@@ -313,19 +318,24 @@ export function guideSeats(): GuideSeats {
 }
 
 /**
- * The ceiling for what this seat carries in every request (`RESIDENT_BUDGET_CHARS`, by base): the Assistant's child is
- * held to its base's less the ceilings of the grants it is not given, so withholding a grant lowers it by that grant's own.
+ * The ceiling for what this seat carries in every request: a directing base's row (`RESIDENT_BUDGET_CHARS`), and for a
+ * worker seat the sum of its grants' ceilings, so raising one grant's raises only the seats that hold it.
  */
 export function residentBudget(seat: Seat): number {
-  const withheld: Record<(typeof CHILD_WITHHOLDS)[number], number> = {
-    updates: UPDATES_BUDGET_CHARS,
-    delegate: DELEGATE_BUDGET_CHARS,
-    agents: AGENT_BUDGET_CHARS,
-    appAccess: APP_ACCESS_BUDGET_CHARS,
-    apps: APP_BUDGET_CHARS,
-  }
-  const less = seat.assistantChild ? CHILD_WITHHOLDS.filter((g) => BASE_GRANTS[seat.base].includes(g)).reduce((n, g) => n + withheld[g], 0) : 0
-  return RESIDENT_BUDGET_CHARS[seat.base] - less
+  if (seat.base !== 'worker') return RESIDENT_BUDGET_CHARS[seat.base]
+  return GRANTS.filter((g) => has(seat, g)).reduce((n, g) => n + (WORKER_GRANT_BUDGET_CHARS[g] ?? 0), 0)
+}
+
+/** Each worker grant's own ceiling: a worker seat is held to the sum of those it holds, nothing subtracted */
+const WORKER_GRANT_BUDGET_CHARS: Partial<Record<Grant, number>> = {
+  reads: READS_BUDGET_CHARS,
+  updates: UPDATES_BUDGET_CHARS,
+  delegate: DELEGATE_BUDGET_CHARS,
+  agents: AGENT_BUDGET_CHARS,
+  mail: MAIL_BUDGET_CHARS,
+  appAccess: APP_ACCESS_BUDGET_CHARS,
+  apps: APP_BUDGET_CHARS,
+  compact: COMPACT_BUDGET_CHARS,
 }
 
 export function centraluToolSchemas(

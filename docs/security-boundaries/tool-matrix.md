@@ -42,9 +42,9 @@ untrusted project, or of none (#2601, `SessionTools.mailLooksWithin`): its `find
 through mail. An exact id it already knows, bare or as a hub prints it (`<machine>.<id>`), is still written to, as every session may
 write to every session here ([mailbox-and-requests.md](mailbox-and-requests.md)). The answer confirms delivery to that id and
 gives nothing more, not even the session's name: only delivery was decided open. A watch of it is refused, as for every seat, by the
-read rule. Every other seat's mail looks everywhere. A trusted reader reads every session
+read rule. Every other seat's mail looks everywhere. A trusted worker reads every session
 but an Assistant's anyway, so the narrowing would only keep its answers consistent, not secret. A builder is not narrowed, as the
-decision covers the reader alone. The coordinator (no mail) and the Assistant's child (`find` refused, `to` its parent and the person) learn
+decision covers the worker alone. The coordinator (no mail) and the Assistant's child (`find` refused, `to` its parent and the person) learn
 nothing outside their view.
 
 The worktree manager's profile (`manager`: list, read and send to its worktree sessions, propose one, delete a merged

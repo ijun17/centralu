@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import type { Seat } from '../apps/contract.js'
 import {
-  AGENT_BUDGET_CHARS,
   AGENT_TOOLS,
-  APP_ACCESS_BUDGET_CHARS,
   APP_ACCESS_TOOLS,
-  APP_BUDGET_CHARS,
   APP_TOOLS,
   CENTRALU_TOOLS,
   COMMAND_TOOLS,
+  COMPACT_BUDGET_CHARS,
   COMPACT_TOOLS,
-  DELEGATE_BUDGET_CHARS,
   DELEGATE_TOOLS,
+  MAIL_BUDGET_CHARS,
   MAIL_TOOLS,
+  READER_BUDGET_CHARS,
   READER_TOOLS,
+  READS_BUDGET_CHARS,
   RESIDENT_BUDGET_CHARS,
   UPDATES_BUDGET_CHARS,
 } from './tool-definitions.js'
@@ -89,9 +89,10 @@ describe("the Assistant's child: a worker less the grants it is withheld (#2577)
     expect(worker).toEqual(expect.arrayContaining(['update_centralu', 'ask_project', 'start_agent', 'agent_session', 'find_apps', 'attach_app', 'detach_app', 'app']))
   })
 
-  it('is held to the worker ceiling less the ceilings of the sets it is withheld, and a seat without the modifier to its base', () => {
-    const less = UPDATES_BUDGET_CHARS + DELEGATE_BUDGET_CHARS + AGENT_BUDGET_CHARS + APP_ACCESS_BUDGET_CHARS + APP_BUDGET_CHARS
-    expect(residentBudget(SEATS.assistantChild)).toBe(RESIDENT_BUDGET_CHARS.worker - less)
+  it('is held to the ceilings of the grants it holds, and a seat without the modifier to its base row', () => {
+    expect(residentBudget(SEATS.assistantChild)).toBe(READS_BUDGET_CHARS + MAIL_BUDGET_CHARS + COMPACT_BUDGET_CHARS)
+    expect(residentBudget(SEATS.assistantChild)).toBe(3_300)
+    expect(READS_BUDGET_CHARS + UPDATES_BUDGET_CHARS).toBe(READER_BUDGET_CHARS)
     for (const [label, seat] of ALL.filter(([, s]) => !s.assistantChild)) expect(residentBudget(seat), label).toBe(RESIDENT_BUDGET_CHARS[seat.base])
   })
 })

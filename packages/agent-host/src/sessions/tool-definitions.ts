@@ -83,7 +83,7 @@ export const CENTRALU_TOOLS = [
       reportBack: z
         .boolean()
         .optional()
-        .describe('Whether to notify me when that session finishes the work: wait on it this way, not with read_session. Set true if the person is waiting for the result.'),
+        .describe('Whether to notify me when that session finishes the work: wait this way, reading it only if its report is not enough. Set true if the person is waiting for the result.'),
       // A fork instead of mail to a busy session; the mailed answer names it, so no words here
       ifBusy: IF_BUSY.optional(),
     }),
@@ -998,18 +998,20 @@ export function readerInstructions(subagentTool?: string, appsAttached = false, 
 export const READER_BUDGET_CHARS = 1960
 
 /**
- * The part of READER_BUDGET_CHARS that is update_centralu's: the rest (1,461) is the read tools with the instructions the
- * Assistant's child (#2577) is told, at their measured size, so a seat without it is held to that. docs/tool-cost.md §17
+ * READER_BUDGET_CHARS in its two grants' parts (#2633), so a seat is held to the parts it holds (`residentBudget`): the read
+ * tools with the instructions the Assistant's child (#2577) is told, at their measured size, and the rest, update_centralu
+ * and the lines only a worker is told. Raising READER_BUDGET_CHARS so leaves the child's ceiling as it is. docs/tool-cost.md §17
  */
-export const UPDATES_BUDGET_CHARS = 499
+export const READS_BUDGET_CHARS = 1461
+export const UPDATES_BUDGET_CHARS = READER_BUDGET_CHARS - READS_BUDGET_CHARS
 
 /**
  * The ceiling for what each seat's base carries in every request (#513), in characters of its resident definitions plus the
  * instructions the model is sent (`residentCost` in tool-cost.ts), in the default rare-commands tier. Codex and Antigravity
  * carry the same plus the 46-character heading their one text puts over them (`TOOLS_HEADING`, agent-text.ts). Like
  * READER_BUDGET_CHARS, raising one is a decision about that seat's every request. A worker's is the sum of its sets'
- * ceilings; the Assistant's child is held to it less the sets it is not given (`residentBudget`). How each moved, with
- * the measures: docs/tool-cost.md §17.
+ * ceilings, and the Assistant's child's the sum of those it holds (`residentBudget`). How each moved, with the
+ * measures: docs/tool-cost.md §17.
  */
 export const RESIDENT_BUDGET_CHARS: Record<SeatBase, number> = {
   assistant: 9_000 + COMPACT_BUDGET_CHARS + APP_BUDGET_CHARS,
