@@ -169,12 +169,12 @@ export async function moveAssistantFolders(deps: FolderMoveDeps, opts: { dryRun?
  * given; the path itself when nothing on it exists
  */
 function realPlace(os: Os, path: string): string {
-  const { dirname, basename, join } = os.paths.path
+  const p = os.paths.path
   const rest: string[] = []
-  for (let at = path; ; at = dirname(at)) {
-    if (os.files.existsSync(at)) return join(os.files.realpathSync(at), ...rest)
-    if (dirname(at) === at) return path
-    rest.unshift(basename(at))
+  for (let at = path; ; at = p.dirname(at)) {
+    if (os.files.existsSync(at)) return p.join(os.files.realpathSync(at), ...rest)
+    if (p.dirname(at) === at) return path
+    rest.unshift(p.basename(at))
   }
 }
 
