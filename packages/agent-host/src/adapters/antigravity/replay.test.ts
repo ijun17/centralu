@@ -3,6 +3,7 @@ import type { PermissionPreset, StoredMessage } from '@cc/protocol'
 import { CENTRALU_MCP_NAME } from '../../apps/contract.js'
 import type { AgentProcess, CreateSessionOpts } from '../contract.js'
 import { fakeCentraluTools } from '../frames/fakes.test-helpers.js'
+import { scenariosFor } from '../frames/scenarios.test-helpers.js'
 import { callOrder, of, replaySpawner, type Recording } from '../frames/replay.test-helpers.js'
 import { turnAnswer } from '../../sessions/turn-answer.js'
 import { AntigravityAdapter, antigravityProfile } from './index.js'
@@ -299,6 +300,29 @@ describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', (
     expect(of(w.events.slice(before), 'tool_call')).toHaveLength(0)
     expect(of(w.events.slice(before), 'message_delta').map((e) => e.text).join('')).toContain('echo hello-from-shell')
     expect(of(w.events, 'turn_complete')).toHaveLength(2)
+  })
+
+  it('history: the folder lists the closed conversation, and a new process reads its words back by its load (#2612)', async () => {
+    const w = world(recording152('history'))
+    const handle = await w.orMismatch(w.adapter.createSession(sessionOpts('agy-replay', 'normal', { cwd: '<cwd>', model: 'gemini-3.8-flash-low' }), w.emit))
+    await turn(w, handle, 'Reply with exactly: noted', 'allow')
+    await handle.dispose()
+    const listed = await w.orMismatch(w.adapter.listExternalSessions('<cwd>', 20))
+    expect(listed.map((s) => s.externalId)).toEqual(['ses-1'])
+    const lines = await w.orMismatch(w.adapter.readExternalHistory('ses-1', '<cwd>', 200))
+    expect(lines.map((l) => (l.role === 'system' ? l.event.type : `${l.role}: ${l.text}`))).toEqual(['user: Reply with exactly: noted', 'assistant: noted'])
+    expect(w.state.problems).toEqual([])
+    expect(w.state.left()).toBe(0)
+    expect(w.state.spawned).toBe(3)
+    // Each lookup a process of its own, the list asked for the session's folder alone
+    expect(w.sent.map((frames) => frames.flatMap((m) => (typeof m.method === 'string' ? [m.method] : [])).filter((m) => m.startsWith('session/')))).toEqual([
+      ['session/new', 'session/set_config_option', 'session/prompt'],
+      ['session/list'],
+      ['session/load'],
+    ])
+    expect(w.sent[1]?.find((m) => m.method === 'session/list')?.params).toEqual({ cwd: '<cwd>' })
+    // The recorder runs the scenario for Antigravity, so the next recording is made the same way
+    expect(scenariosFor('antigravity').map((s) => s.name)).toContain('history')
   })
 
   it("centralu-mail: Centralu's own calls (`_meta.mcp.server`) are answered without a card, and end with their result", async () => {
