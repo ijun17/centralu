@@ -263,10 +263,11 @@ has them).
   this exact tree." That run is the evidence; nothing searches for another.
 - **The main guard** reads the skipped run as green: it concluded `success`, and it can only follow a green commit. It
   finishes in seconds, so it adds next to nothing to the unfinished runs the queue waits on (`queue.guard.maxMainRuns`).
-- **The release** reads the named run in place of the push run where the push run finished without a failure and without
-  the full tier. Not green: a job skipped at its `if:` reports under its workflow name with `${{ matrix.… }}` unfilled, so
-  the matrix checks the required set names (`verify (vitest 1/3)`) are never reported on a run that ran no job, and it reads
-  as pending (`tooling/fixtures/skipped-push-run-checks.json` holds such a run's checks, as GitHub listed them). `release_status`, `rehearse`, `tag` and `approve` check that the run stands for the commit's tree (as `changes` did:
+- **The release** reads the named run in place of the push run where the push run finished, with no check failed or still
+  running, and skipped the full tier. Not green: a job skipped at its `if:` reports under its workflow name with
+  `${{ matrix.… }}` unfilled, so the matrix checks the required set names (`verify (vitest 1/3)`) are never reported on a run
+  that ran no job, and it reads as pending (`tooling/fixtures/skipped-push-run-checks.json`: such a run's checks, as GitHub
+  listed them). `release_status`, `rehearse`, `tag` and `approve` check that the run stands for the commit's tree (as `changes` did:
   `standsForTree` on both sides, held together by `tooling/ci-same-tree.test.ts`), then judge that run alone by the same rules
   (every required check of the commit's own workflow reported and passed, `full tier` included), and name it. A red, cancelled
   or unfinished push run is never replaced. `approve` asks for the full tier too, not green alone, since a push run that
