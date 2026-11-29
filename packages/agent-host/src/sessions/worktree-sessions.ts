@@ -435,16 +435,16 @@ export class WorktreeSessions {
   }
 
   /**
-   * Sets up a new worktree's workspace (#69): copy configured files, reuse JS dependencies, run setup. A fresh worktree is an
+   * Sets up a new worktree's workspace (#69): copy configured files, install JS dependencies (#2610), run setup. A fresh worktree is an
    * empty workspace with only tracked files (no node_modules, no .env), so the session's first turn would start with "command
    * not found", and the agent cannot recover a .env-type file on its own (its contents were never in git). **Session creation
    * continues even if this fails:** a half-set-up workspace is something the agent can finish itself, but failing to create the
    * session because setup died would leave the person with nothing and no idea why. A failure is logged to stderr (-> host.log)
    * and returned, one line each, so the new session can say it (#841 item 3): logged only, a `.env` that never arrived was
-   * found by the agent's first failing command. **Capped at 90 seconds:** pnpm install takes 6.5 seconds in this repository
-   * (measured), but a cold store or a heavy project takes longer; that is longer than the 30-second RPC limit, so the creation
-   * response can be delayed, which is better than opening the session while setup still runs: a first turn competing with an
-   * install defeats the feature.
+   * found by the agent's first failing command. **The dependency install and the setup command are capped at 90 seconds
+   * each:** pnpm install takes 7 to 8 seconds in this repository (measured, warm store), but a cold store or a heavy project
+   * takes longer. Either may outlast the 30-second RPC limit, so the creation response can be delayed, which is better than
+   * opening the session while setup still runs: a first turn competing with an install defeats the feature.
    */
   private async provisionWorktree(projectCwd: string, worktree: Worktree, projectId: string): Promise<string[]> {
     const setup = this.host.store.projects.worktreeSetup(projectId) ?? { copyFiles: [], command: '' }
@@ -513,9 +513,11 @@ export class WorktreeSessions {
       }
     }
 
-    await prepareWorktreeDependencies(projectCwd, worktree.path).catch((err: Error) => {
-      problem(`dependencies skipped (${worktree.branch}): ${err.message}`)
-    })
+    // Install scripts by the same trust that decides what the project's sessions read (`settingFilesFor`)
+    const deps = await prepareWorktreeDependencies(projectCwd, worktree.path, { trusted: this.host.projectTrusted(projectId) }).catch((err: Error) => [
+      `dependencies skipped (${worktree.branch}): ${err.message}`,
+    ])
+    for (const line of deps) problem(line)
 
     if (!setup.command) return problems
     /*

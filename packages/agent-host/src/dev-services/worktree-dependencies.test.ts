@@ -3,9 +3,10 @@ import { SYMLINK_SKIP_REASON, canSymlink, itSymlink, linkDirAsync } from '../lin
 import { lstatSync, realpathSync, rmdirSync, symlinkSync } from 'node:fs'
 import { lstat, mkdir, mkdtemp, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { prepareWorktreeDependencies } from './worktree-dependencies.js'
+import { delimiter, join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { copyWorktreeDependencies, installCommand, prepareWorktreeDependencies } from './worktree-dependencies.js'
+import { fakeTool } from '../fake-exe.test-helpers.js'
 
 let root: string
 let main: string
@@ -38,7 +39,7 @@ it.for(['pnpm-lock.yaml', 'package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock
     if (!canSymlink) return ctx.skip(SYMLINK_SKIP_REASON) // the relative link is the point, and a junction is never relative
     await lock(name)
     await installed('', true)
-    await prepareWorktreeDependencies(main, child)
+    await copyWorktreeDependencies(main, child)
     const path = join(child, 'node_modules', 'dep', 'index.js')
     expect(await readFile(path, 'utf8')).toBe('original')
     expect((await lstat(join(child, 'node_modules'))).isSymbolicLink()).toBe(false)
@@ -64,7 +65,7 @@ itSymlink('copies workspace package dependencies before checking sibling links, 
   const outside = join(root, 'outside')
   await mkdir(outside)
   await symlink(outside, join(main, 'node_modules', 'away'), 'dir')
-  await prepareWorktreeDependencies(main, child)
+  await copyWorktreeDependencies(main, child)
   expect(await readFile(join(child, 'packages', 'a', 'node_modules', 'sibling', 'index.js'), 'utf8')).toBe('original')
   // An absolute link into the main checkout must never lead there from the child: it is made again leading to the
   // same place in the child, by the copy's `links` rule on Linux and Windows and after macOS's clone (#1708)
@@ -102,7 +103,7 @@ describe.skipIf(process.platform !== 'win32')('junctions on Windows', () => {
     await writeFile(join(outside, 'secret.txt'), 'outside')
     await symlink(outside, join(main, 'node_modules', 'outside'), 'junction')
 
-    await prepareWorktreeDependencies(main, child)
+    await copyWorktreeDependencies(main, child)
 
     const dep = join(child, 'node_modules', 'dep')
     expect((await lstat(dep)).isSymbolicLink()).toBe(true)
@@ -126,7 +127,7 @@ describe.skipIf(process.platform !== 'win32')('junctions on Windows', () => {
     await symlink(two, join(one, 'to-two'), 'junction')
     await symlink(one, join(two, 'to-one'), 'junction')
 
-    await prepareWorktreeDependencies(main, child)
+    await copyWorktreeDependencies(main, child)
 
     expect(real(join(child, 'node_modules', 'one', 'to-two'))).toBe(real(join(child, 'node_modules', 'two')))
     expect(real(join(child, 'node_modules', 'two', 'to-one'))).toBe(real(join(child, 'node_modules', 'one')))
@@ -166,7 +167,7 @@ describe.skipIf(process.platform !== 'win32')('junctions on Windows', () => {
       await writeFile(join(outside, 'secret.txt'), 'outside')
       junction(outside, join(main, 'node_modules', 'elsewhere'))
 
-      await prepareWorktreeDependencies(main, child)
+      await copyWorktreeDependencies(main, child)
 
       await expect(lstat(join(child, 'node_modules', 'elsewhere'))).rejects.toMatchObject({ code: 'ENOENT' })
       expect(await readFile(join(child, 'node_modules', 'dep', 'index.js'), 'utf8')).toBe('original')
@@ -177,7 +178,7 @@ describe.skipIf(process.platform !== 'win32')('junctions on Windows', () => {
       await installed()
       junction(join(main, 'node_modules'), join(main, 'node_modules', 'again'))
 
-      await prepareWorktreeDependencies(main, child)
+      await copyWorktreeDependencies(main, child)
 
       await expect(lstat(join(child, 'node_modules', 'again'))).rejects.toMatchObject({ code: 'ENOENT' })
       expect(await readFile(join(child, 'node_modules', 'dep', 'index.js'), 'utf8')).toBe('original')
@@ -201,7 +202,7 @@ it.for(['no lock', 'different lock', 'different manifest', 'no source modules', 
       await rm(join(main, 'node_modules'), { recursive: true })
       await linkDirAsync(root, join(main, 'node_modules'))
     }
-    await prepareWorktreeDependencies(main, child)
+    await copyWorktreeDependencies(main, child)
     if (kind === 'existing modules') {
       expect(await readFile(join(child, 'node_modules', 'keep'), 'utf8')).toBe('keep')
       await expect(lstat(join(child, 'node_modules', 'dep'))).rejects.toMatchObject({ code: 'ENOENT' })
@@ -210,3 +211,70 @@ it.for(['no lock', 'different lock', 'different manifest', 'no source modules', 
     } else await expect(lstat(join(child, 'node_modules'))).rejects.toMatchObject({ code: 'ENOENT' })
   },
 )
+
+// #2610: a trusted project's own package manager installs; the copy when it cannot, or the project is not trusted
+describe('the install a worktree gets', () => {
+  it('is the frozen install of the manager its lockfile or packageManager names', async () => {
+    expect(await installCommand(child)).toBe(null)
+    await writeFile(join(child, 'package-lock.json'), '{}')
+    expect(await installCommand(child)).toBe('npm ci')
+    await writeFile(join(child, 'pnpm-lock.yaml'), '')
+    // Two lockfiles: package.json says which manager is the project's
+    await writeFile(join(child, 'package.json'), JSON.stringify({ packageManager: 'pnpm@11.17.0' }))
+    expect(await installCommand(child)).toBe('pnpm install --frozen-lockfile')
+    await writeFile(join(child, 'yarn.lock'), '')
+    await writeFile(join(child, 'package.json'), JSON.stringify({ packageManager: 'yarn@4.5.0' }))
+    await writeFile(join(child, '.yarnrc.yml'), '')
+    expect(await installCommand(child)).toBe('yarn install --immutable')
+  })
+
+  it("copies the project's tree when the install fails or the project is not trusted, and says so", async () => {
+    await lock()
+    await installed()
+    const bin = join(root, 'bin')
+    // The fake leaves a mark where it ran (an untrusted project's install must not run at all), half an install when it
+    // fails, and progress on stdout after its error, as pnpm does
+    fakeTool(
+      bin,
+      'pnpm',
+      [
+        'const fs = require("fs")',
+        'fs.writeFileSync("pnpm-ran", "")',
+        'if (process.env.FAKE_PNPM_EXIT !== "0") fs.mkdirSync("node_modules/half", { recursive: true })',
+        'console.error("ERR_PNPM_OUTDATED_LOCKFILE")',
+        'console.log("Progress: resolved 1, reused 1")',
+        'process.exit(Number(process.env.FAKE_PNPM_EXIT || 1))',
+        '',
+      ].join('\n'),
+    )
+    vi.stubEnv('PATH', `${bin}${delimiter}${process.env.PATH}`)
+    vi.stubEnv('FAKE_PNPM_EXIT', '0')
+    try {
+      // Untrusted: the copy, as such a worktree always got, and nothing said while it landed
+      expect(await prepareWorktreeDependencies(main, child, { trusted: false })).toEqual([])
+      await expect(lstat(join(child, 'pnpm-ran'))).rejects.toMatchObject({ code: 'ENOENT' })
+      expect(await readFile(join(child, 'node_modules', '.store', 'dep', 'index.js'), 'utf8')).toBe('original')
+      await rm(join(child, 'node_modules'), { recursive: true, force: true })
+      await rm(join(main, 'node_modules'), { recursive: true, force: true })
+      expect(await prepareWorktreeDependencies(main, child, { trusted: false })).toEqual([
+        'dependencies: not installed, as the project is not trusted, and none could be copied from it; pnpm install --frozen-lockfile installs them',
+      ])
+      await expect(lstat(join(child, 'pnpm-ran'))).rejects.toMatchObject({ code: 'ENOENT' })
+      await installed()
+      vi.stubEnv('FAKE_PNPM_EXIT', '1')
+      const failed = await prepareWorktreeDependencies(main, child, { trusted: true })
+      expect(failed).toEqual([expect.stringMatching(/^dependencies: pnpm install --frozen-lockfile failed \(exit 1: ERR_PNPM_OUTDATED_LOCKFILE\); copied the project's node_modules instead$/)])
+      // What the failed install wrote goes, or the copy would leave it there alone
+      await expect(lstat(join(child, 'node_modules', 'half'))).rejects.toMatchObject({ code: 'ENOENT' })
+      expect(await readFile(join(child, 'node_modules', '.store', 'dep', 'index.js'), 'utf8')).toBe('original')
+      await rm(join(child, 'node_modules'), { recursive: true, force: true })
+      vi.stubEnv('FAKE_PNPM_EXIT', '0')
+      expect(await prepareWorktreeDependencies(main, child, { trusted: true })).toEqual([])
+      // Installed by the manager, not copied
+      await expect(lstat(join(child, 'pnpm-ran'))).resolves.toBeTruthy()
+      await expect(lstat(join(child, 'node_modules'))).rejects.toThrow()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+})

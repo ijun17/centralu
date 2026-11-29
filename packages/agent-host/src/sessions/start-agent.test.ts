@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { launchRefusal, type PermissionPreset } from '@cc/protocol'
 import { cursorProfile } from '../adapters/cursor-agent/index.js'
@@ -19,6 +19,7 @@ import { SLOW } from '../../../../tooling/test-timing.js'
 import { assistantAgentsRoot, assistantHome, isAssistantAgentFolder, isAssistantChild } from './assistant-home.js'
 import { addressOf as addr, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { AgentRunWait } from './app-agents.js'
+import { fakeTool } from '../fake-exe.test-helpers.js'
 
 /**
  * start_agent and agent_session (#561): an ordinary session starts another agent in its own project — behind the
@@ -1822,15 +1823,17 @@ describe('starting another agent in the same project', () => {
       })
     })
 
-    it('prepares installed JS dependencies before the child starts, without a configured setup command', async () => {
+    it('installs JS dependencies before the child starts, without a configured setup command (#2610)', async () => {
       repo()
       writeFileSync(join(w.caller.path, 'package.json'), '{}')
       writeFileSync(join(w.caller.path, 'package-lock.json'), '{}')
       writeFileSync(join(w.caller.path, '.gitignore'), 'node_modules/\n')
       git(w.caller.path, 'add', '.')
       git(w.caller.path, 'commit', '-qm', 'JS project')
-      mkdirSync(join(w.caller.path, 'node_modules', 'dep'), { recursive: true })
-      writeFileSync(join(w.caller.path, 'node_modules', 'dep', 'index.js'), 'installed dependency')
+      // The project's npm, standing in for the registry: what it installs is in the worktree before the child runs
+      const bin = join(dirname(w.caller.path), 'bin')
+      fakeTool(bin, 'npm', ['const fs = require("fs")', 'fs.mkdirSync("node_modules/dep", { recursive: true })', 'fs.writeFileSync("node_modules/dep/index.js", "installed dependency")', ''].join('\n'))
+      vi.stubEnv('PATH', `${bin}${delimiter}${process.env.PATH}`)
       const adapter = w.adapters.get('codex')!
       const create = adapter.createSession.bind(adapter)
       vi.spyOn(adapter, 'createSession').mockImplementation(async (opts, emit) => {
@@ -1839,7 +1842,11 @@ describe('starting another agent in the same project', () => {
       })
       allowProject()
       const s = await session()
-      expect(await w.mgr.startAgent(s, { task: 'test it', tool: 'codex', worktree: true, wait: false })).toMatchObject({ ok: true })
+      try {
+        expect(await w.mgr.startAgent(s, { task: 'test it', tool: 'codex', worktree: true, wait: false })).toMatchObject({ ok: true })
+      } finally {
+        vi.unstubAllEnvs()
+      }
     })
 
     // #841 item 3: the child does not read its session's notices, so what the setup could not do rides in its task
