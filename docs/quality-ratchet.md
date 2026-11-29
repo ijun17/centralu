@@ -16,8 +16,7 @@ The tools:
 - [fta](https://ftaproject.dev) for a file's complexity score (`fta-cli`), and jscpd for copied blocks of 50 tokens or more.
   Both run through `npx` at the version `scripts/quality-tools.mjs` pins. Neither is a dependency, and neither needs an
   account. The first run fetches them. fta is one binary; jscpd's own dependencies resolve when it is fetched, so two machines,
-  or one machine months apart, could count `clones` differently. A run on Windows and one on macOS gave the same scores and
-  clones (the review of #2626).
+  or one machine months apart, could count `clones` differently.
 - fta leaves some folders out (`bin/`, `build/`, `dist/`) and a file its parser refuses, without a word. A touched file with no
   score is a note, not a pass: its complexity is not checked.
 - The repository's own `typescript` for functions and literals (`scripts/quality-code.mjs`).

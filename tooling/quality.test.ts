@@ -101,7 +101,7 @@ describe('the quality check of a change', () => {
     expect(r.ftaDelta).toEqual({ 'packages/a': -1 })
   })
 
-  // Review of #2626: fta leaves `bin/`, `build/` and `dist/` out, and a file its parser refuses, without a word
+  // fta leaves `bin/`, `build/` and `dist/` out, and a file its parser refuses, without a word
   it('notes a touched file fta gives no score, rather than taking it as under 60', () => {
     const r = run({ head: { 'packages/a/src/build/x.ts': '// fta: none\n' }, changed: [{ status: 'A', path: 'packages/a/src/build/x.ts' }], diff: '' })
     expect(r.findings).toEqual([])
@@ -154,6 +154,11 @@ describe('the quality check of a change', () => {
     expect(r.likeness.classListPairs).toEqual({ 'packages/a': 1, 'packages/b': 1 })
     // Its pairs reach packages/a from the touched packages/b: the baseline's counts there move with it
     expect(r.reached.sort()).toEqual(['packages/a', 'packages/b'])
+    // A deleted file takes its pairs with it: the packages they reached at the base move too
+    const one = 'packages/a/src/one.ts'
+    const two = 'packages/b/src/two.ts'
+    const gone = run({ head: { [one]: head[one] }, base: { [one]: head[one], [two]: head[two] }, changed: [{ status: 'D', path: two }], diff: '' })
+    expect(gone.reached.sort()).toEqual(['packages/a', 'packages/b'])
   })
 
   it('counts likeness per package, a pair across two packages in each', () => {
@@ -214,7 +219,7 @@ describe('the baseline\'s rules', () => {
     ])
   })
 
-  // Review of #2626: a pair across two packages counts in each, so a change in one moves the other's count too
+  // A pair across two packages counts in each, so a change in one moves the other's count too
   it('holds a count over the baseline in a package the change reaches without touching it, and only notes one it neither touches nor reaches', () => {
     const over = { before: baseline(), after: baseline(), touchedPackages: ['packages/b'] }
     expect(findings({ ...over, result: result({ likeness: { prosePairs: 3 }, reached: ['packages/b', 'packages/a'] }) })).toEqual([

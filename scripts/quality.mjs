@@ -127,6 +127,9 @@ function perPackage(groups) {
   return count
 }
 
+/** The packages of every group (see likenessGroups) with a file in `files`: the counts there move with a change to them */
+const packagesReached = (groups, files) => Object.values(groups).flatMap((list) => list.filter((g) => g.some((f) => files.has(f))).flat().map(packageOf))
+
 /**
  * Each number the baseline keeps per package, and how pre-pr holds it (docs/quality-ratchet.md "The baseline"):
  * - `recorded`: kept only;
@@ -303,13 +306,17 @@ export function check({ ts, paths, read, readBase, changed, diff, cruise, tools 
   const fta = complexity(ctx)
   const functions = likeFunctions(ctx)
   const groups = likenessGroups(units)
+  // A deleted or rewritten file leaves the groups it was in at the base: the packages those reached move too
+  const was = new Set(Object.keys(ctx.baseFiles))
+  const baseOwn = unitsOf(ts, [...was], (path) => ctx.baseFiles[path])
+  const baseUnits = Object.fromEntries(['functions', 'literals'].map((k) => [k, [...units[k].filter((u) => !touched.some((x) => x.path === u.file)), ...baseOwn[k]]]))
   return {
     findings: [...fta.findings, ...copies(ctx), ...functions.findings, ...sameNames(ctx), ...sameProse(ctx)],
     notes: [...fta.notes, ...functions.notes],
     ftaDelta: fta.ftaDelta,
     likeness: countsOf(groups),
-    // The packages a near-duplicate with a touched file reaches: its count there moves with this change
-    reached: [...new Set(Object.values(groups).flatMap((list) => list.filter((g) => g.some((f) => Object.hasOwn(headFiles, f))).flat().map(packageOf)))],
+    // The packages a near-duplicate with a touched file reaches, at the head or at the base: its count there moves with this change
+    reached: [...new Set([...packagesReached(groups, new Set(Object.keys(headFiles))), ...packagesReached(likenessGroups(baseUnits), was)])],
     fans: fans(cruise),
   }
 }
@@ -347,10 +354,14 @@ function exactCounts(after, likeness, ours) {
   for (const [p, kept] of Object.entries(after.packages ?? {})) {
     for (const key of metricsHeld(['exact'])) {
       const measured = likeness[key][p] ?? 0
-      if (!(key in kept)) findings.push(`${BASELINE_FILE} has no ${key} for ${p}: pnpm quality --baseline writes the file whole.`)
-      else if (measured > kept[key] && ours.includes(p)) findings.push(`${p} has ${measured} ${key}, over the baseline's ${kept[key]}: the finding above that this change adds, or ${BASELINE_FILE} is behind main (pnpm quality says).`)
-      else if (measured !== kept[key] && !ours.includes(p)) notes.push(`${p} has ${measured} ${key}, not the baseline's ${kept[key]}, and this change neither touches nor reaches it: ${BASELINE_FILE} is behind main (pnpm quality --baseline on main writes it).`)
-      else if (measured < kept[key]) findings.push(`${WRITE}: ${p}'s ${key} is down to ${measured}.`)
+      if (!(key in kept)) {
+        findings.push(`${BASELINE_FILE} has no ${key} for ${p}: pnpm quality --baseline writes the file whole.`)
+        continue
+      }
+      if (measured === kept[key]) continue
+      if (!ours.includes(p)) notes.push(`${p} has ${measured} ${key}, not the baseline's ${kept[key]}, and this change neither touches nor reaches it: ${BASELINE_FILE} is behind main (pnpm quality --baseline on main writes it).`)
+      else if (measured > kept[key]) findings.push(`${p} has ${measured} ${key}, over the baseline's ${kept[key]}: the finding above that this change adds, or ${BASELINE_FILE} is behind main (pnpm quality says).`)
+      else findings.push(`${WRITE}: ${p}'s ${key} is down to ${measured}.`)
     }
   }
   return { findings, notes }
@@ -376,7 +387,7 @@ function hubs(after, rows) {
  */
 export function baselineFindings({ before, after, result, touchedPackages }) {
   if (!after) return { findings: [], notes: [] }
-  const exact = exactCounts(after, result.likeness, [...new Set([...touchedPackages, ...(result.reached ?? [])])])
+  const exact = exactCounts(after, result.likeness, [...new Set([...touchedPackages, ...result.reached])])
   return { findings: [...raises(before, after), ...ftaLowered(before, after, result.ftaDelta), ...exact.findings, ...hubs(after, result.fans)], notes: exact.notes }
 }
 

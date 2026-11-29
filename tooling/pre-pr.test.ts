@@ -174,7 +174,7 @@ describe('pre-pr on a stack of two pull requests', () => {
     git(repo, 'checkout', '-q', '-b', 'tidier')
     write('packages/x/src/a.ts', 'export const a = 2\n')
     commit('tidier')
-    const quality = { findings: ['packages/x/src/a.ts: fta 61.0, over 60.'], notes: ['a note'], ftaDelta: { 'packages/x': 0 }, likeness: { similarFunctions: {}, sameNameHelpers: { 'packages/x': 1 }, prosePairs: {}, classListPairs: {} }, fans: [] }
+    const quality = { findings: ['packages/x/src/a.ts: fta 61.0, over 60.'], notes: ['a note'], ftaDelta: { 'packages/x': 0 }, likeness: { similarFunctions: {}, sameNameHelpers: { 'packages/x': 1 }, prosePairs: {}, classListPairs: {} }, reached: [], fans: [] }
     const fake = fakeRunners({ quality })
     // The head's worktree goes when the run ends: what the check reads is read while it runs
     let texts: (string | null)[] = []
