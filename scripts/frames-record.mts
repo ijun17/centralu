@@ -69,6 +69,11 @@ async function main(): Promise<number> {
   }
   const wanted = (s: { name: string }) => names.length === 0 || names.includes(s.name)
   const chosen: { name: string; drive: Scenario }[] = scenariosFor(tool).filter(wanted).map((drive) => ({ name: drive.name, drive }))
+  const unknown = names.filter((n) => !chosen.some((s) => s.name === n))
+  if (unknown.length > 0) {
+    console.error(`[record] no scenario for ${tool} named ${unknown.join(', ')}`)
+    return 2
+  }
   if (agyData && chosen.some((s) => s.drive.signedOut)) {
     console.error('[record] a signed-out scenario cannot run on the signed-in install of --agy-data: name the others')
     return 2

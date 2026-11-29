@@ -640,6 +640,8 @@ export const SCENARIOS: readonly Scenario[] = [
     // A short conversation, closed, then its folder's past conversations and the conversation read back, each in a process of its
     // own (#2479). A turn the provider refused leaves the person's line alone, which is still a conversation to list and read
     name: 'history',
+    // Antigravity's too (#2612), recorded on a scratch data folder the person signed in to (`frames-record.mts --agy-data`)
+    tools: [...ACP_TOOLS, 'antigravity'],
     async run(d) {
       const asked = 'Reply with exactly: noted'
       const id = await closedConversation(d, asked)
