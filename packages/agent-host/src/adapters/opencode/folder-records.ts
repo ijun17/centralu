@@ -9,27 +9,33 @@ export function openCodeDb(os: Os): string {
 }
 
 /**
- * OpenCode: `session.directory` in its db, the folder a turn runs in whatever folder the load names (measured 1.19.4).
+ * OpenCode: `session.directory` in its db, the folder a turn runs in whatever folder the load names, and `session.path`, which
+ * holds it too (measured 1.19.4).
  * Written only while no OpenCode of the person's runs (`running`), which could hold a session open and write its row back
  */
+/** The columns of `session` that hold a conversation's folder */
+const FOLDER_COLUMNS = ['directory', 'path'] as const
+
 export function openCodeRecords(os: Os, db: string, running: () => Promise<boolean>): ToolRecords {
   // OpenCode writes a Windows path with '/' (`C:/Users/…`)
   const form = (p: string) => (os.paths.path.sep === '\\' ? p.replaceAll('\\', '/') : p)
-  /** Each stored folder the move gives a new place, with its new one and how many conversations name it */
-  const moves = ({ moved }: ToolMoveInput): { from: string; to: string; n: number }[] | 'no column' => {
+  /** Each stored folder the move gives a new place, by column, with its new one and how many conversations name it */
+  const moves = ({ moved }: ToolMoveInput): { column: string; from: string; to: string; n: number }[] | 'no column' => {
     if (!os.files.existsSync(db)) return []
     const conn = os.sqlite.open(db, { readonly: true, fileMustExist: true, timeout: 5000 })
     try {
       const cols = conn.prepare<[], { name: string }>(`SELECT name FROM pragma_table_info('session')`).all()
       if (cols.length === 0) return []
       if (!cols.some((c) => c.name === 'directory')) return 'no column'
-      return conn
-        .prepare<[], { directory: string; n: number }>(`SELECT directory, count(*) AS n FROM session GROUP BY directory`)
-        .all()
-        .flatMap(({ directory, n }) => {
-          const to = moved(directory)
-          return to === null ? [] : [{ from: directory, to: form(to), n }]
-        })
+      return FOLDER_COLUMNS.filter((column) => cols.some((c) => c.name === column)).flatMap((column) =>
+        conn
+          .prepare<[], { value: unknown; n: number }>(`SELECT ${column} AS value, count(*) AS n FROM session GROUP BY ${column}`)
+          .all()
+          .flatMap(({ value, n }) => {
+            const to = typeof value === 'string' ? moved(value) : null
+            return to === null || typeof value !== 'string' ? [] : [{ column, from: value, to: form(to), n }]
+          }),
+      )
     } finally {
       conn.close()
     }
@@ -40,8 +46,8 @@ export function openCodeRecords(os: Os, db: string, running: () => Promise<boole
       const found = moves(input)
       // No Centralu build starts OpenCode in these folders, so its records wait alone rather than hold the rest
       if (found === 'no column') return { lines: [], blocked: `its db (${db}) has no session folders where this Centralu looks for them`, waitsAlone: true }
-      const n = found.reduce((sum, m) => sum + m.n, 0)
-      if (n === 0) return { lines: [], blocked: null }
+      const n = found.filter((m) => m.column === 'directory').reduce((sum, m) => sum + m.n, 0)
+      if (found.length === 0) return { lines: [], blocked: null }
       const lines = [`${n} conversation(s) in ${db}`]
       const runs = await running().catch((e: unknown) => `could not tell whether OpenCode runs (${errorMessage(e)})`)
       if (typeof runs === 'string') return { lines, blocked: runs, waitsAlone: true }
@@ -52,9 +58,10 @@ export function openCodeRecords(os: Os, db: string, running: () => Promise<boole
       if (found === 'no column' || found.length === 0) return
       const conn = os.sqlite.open(db, { fileMustExist: true, timeout: 5000 })
       try {
+        // Immediate: the write lock is asked for first, so the busy timeout lets another connection's short write finish
         conn.transaction(() => {
-          for (const m of found) conn.prepare(`UPDATE session SET directory = ? WHERE directory = ?`).run(m.to, m.from)
-        })()
+          for (const m of found) conn.prepare(`UPDATE session SET ${m.column} = ? WHERE ${m.column} = ?`).run(m.to, m.from)
+        }).immediate()
       } finally {
         conn.close()
       }

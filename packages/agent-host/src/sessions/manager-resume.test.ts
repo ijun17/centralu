@@ -395,7 +395,7 @@ describe('when the tool cannot find the conversation', () => {
       const [before, now] = [join(data, 'orchestrator-agents', 'child'), join(data, 'assistant-agents', 'child')]
       mkdirSync(now, { recursive: true })
       const asked: string[] = []
-      a.listExternalSessions = async (cwd: string) => (asked.push(cwd), cwd === before ? [{ externalId: 'ext-1', title: 'ext-1', updatedAt: 1 }] : [])
+      a.listExternalSessions = async (cwd?: string) => (asked.push(cwd!), cwd === before ? [{ externalId: 'ext-1', title: 'ext-1', updatedAt: 1 }] : [])
       const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
       const s = (await call('agents.createSession', { projectId: p.id, cwd: now, tool: 'claude' })) as { id: string }
       await m.tenure.disposeAll()

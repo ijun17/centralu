@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { realOs } from '../os/real.js'
-import { folderBeforeMove, JOURNAL, moveAssistantFolders, withdrawFolderMoveNotices, type FolderMoveDeps, type MoveStep } from './folder-move.js'
+import { folderBeforeMove, JOURNAL, moveAssistantFolders, stoppedNotice, withdrawFolderMoveNotices, type FolderMoveDeps, type MoveStep } from './folder-move.js'
 import { PERSON } from '../mail/address.js'
 import { world } from '../mail/messages.test-helpers.js'
 import { claudeKey, claudeRecords } from '../adapters/claude/folder-records.js'
@@ -357,6 +357,33 @@ describe('the folder move (#2532)', () => {
     expect(os.files.existsSync(join(data, JOURNAL))).toBe(true)
     expect((await moveAssistantFolders(deps())).kind).toBe('moved')
     expect(state()).toEqual(moved())
+  })
+
+  it('moves OpenCode’s session.path with its directory', async () => {
+    const db = os.sqlite.open(ocDb())
+    db.exec(`ALTER TABLE session ADD COLUMN path TEXT; UPDATE session SET path = directory`)
+    db.close()
+    expect((await moveAssistantFolders(deps())).kind).toBe('moved')
+    const after = os.sqlite.open(ocDb(), { readonly: true })
+    try {
+      expect(after.prepare<[], { id: string; path: string }>(`SELECT id, path FROM session ORDER BY id`).all()).toEqual(moved().opencode.map((r) => ({ id: r.id, path: r.directory })))
+    } finally {
+      after.close()
+    }
+  })
+
+  it('a block’s notice and a stop’s are taken back once a move finishes', async () => {
+    write(join(newHome(), 'stray.txt'), 'x')
+    const out = await moveAssistantFolders(deps())
+    expect(out.kind === 'blocked' && out.notices.map((n) => n.untilMoved)).toEqual([true])
+    expect(stoppedNotice('disk full').untilMoved).toBe(true)
+  })
+
+  it('keeps the command cache already at the new folder, and drops the old row', async () => {
+    store.settings.saveCommands('claude', oldHome(), ['/old'])
+    store.settings.saveCommands('claude', newHome(), ['/new'])
+    expect((await moveAssistantFolders(deps())).kind).toBe('moved')
+    expect([store.settings.loadCommands('claude', newHome()), store.settings.loadCommands('claude', oldHome())]).toEqual([['/new'], null])
   })
 
   it('moves the command cache of a folder under the old one', async () => {
