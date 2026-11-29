@@ -300,7 +300,8 @@ describe('the host process, started for real', () => {
 
   // #2583: a script's host leaves the person's user settings out; the person's own host, whoever started it, never does
   it('refuses --without-user-settings from the app, the keeper and serve, before it touches the data folder', () => {
-    for (const launcher of [{ CC_STARTED_BY: 'app' }, { CC_KEEPER: '1' }, { CC_SERVE: '1' }]) {
+    const launchers: Record<string, string>[] = [{ CC_STARTED_BY: 'app' }, { CC_KEEPER: '1' }, { CC_SERVE: '1' }]
+    for (const launcher of launchers) {
       const s = setup()
       const r = spawnSync(process.execPath, ['--import', 'tsx', MAIN, '--db', s.db, '--port', '0', '--without-user-settings'], { cwd: ROOT, encoding: 'utf8', timeout: 60_000, env: env(s, launcher) })
       expect(r.status, JSON.stringify(launcher)).toBe(1)
