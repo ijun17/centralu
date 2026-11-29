@@ -14,8 +14,8 @@ import type { AcpProfile } from '../adapters/acp/profile.js'
 import { acpMcpServers } from '../adapters/acp/session.js'
 import { createAdapters } from '../adapters/registry.js'
 import { agentTextOf, joinedAgentText, servedInstructions, TOOLS_HEADING } from './agent-text.js'
-import { REPO_WORK_FIRST, residentBudget } from './centralu-tools.js'
-import { residentCost } from './tool-cost.js'
+import { REPO_WORK_FIRST } from './centralu-tools.js'
+import { residentBudget, residentCost } from './tool-cost.js'
 import { SEATS } from './tool-profiles.js'
 
 /**

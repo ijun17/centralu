@@ -18,7 +18,8 @@ import {
   UPDATES_BUDGET_CHARS,
 } from './tool-definitions.js'
 import { SEATS } from './tool-profiles.js'
-import { CHILD_WITHHOLDS, commandsFor, GRANTS, has, RARE_TIERS, residentBudget, seatAllows, toolDefsFor, type Grant } from './tool-seats.js'
+import { CHILD_WITHHOLDS, commandsFor, GRANTS, has, RARE_TIERS, seatAllows, toolDefsFor, type Grant } from './tool-seats.js'
+import { residentBudget } from './tool-cost.js'
 
 const NAMES = [
   ...new Set([...CENTRALU_TOOLS, ...READER_TOOLS, ...DELEGATE_TOOLS, ...AGENT_TOOLS, ...APP_ACCESS_TOOLS, ...APP_TOOLS, ...MAIL_TOOLS, ...COMPACT_TOOLS, ...COMMAND_TOOLS].map((t) => t.name)),

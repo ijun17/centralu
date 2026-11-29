@@ -1149,7 +1149,7 @@ default rare-commands tier (#513). Codex and Antigravity carry the same plus the
 them (`TOOLS_HEADING` in `sessions/agent-text.ts`; it was a 52-character Codex header until the one text replaced it); OpenCode carries
 them as Claude does, and Cursor none (agent-host/tool-profiles.md "What every tool is told"). Each ceiling below, since #2231, has `APP_BUDGET_CHARS` added, and the Assistant's has
 `COMPACT_BUDGET_CHARS` too. A worker seat's is the sum of the ceilings of the grants it holds (`residentBudget` in
-`sessions/tool-seats.ts`, #2633; #561 added the agent set): a worker's all eight, the Assistant's child (#2577)
+`sessions/tool-cost.ts`, #2633; #561 added the agent set): a worker's all eight, the Assistant's child (#2577)
 `READS_BUDGET_CHARS` + `MAIL_BUDGET_CHARS` + `COMPACT_BUDGET_CHARS` = 3,300, its ceiling before the seats. Nothing is
 subtracted, so raising one grant's ceiling raises only the seats that hold it. The worktree manager's seat went with the role (#561 part 3).
 

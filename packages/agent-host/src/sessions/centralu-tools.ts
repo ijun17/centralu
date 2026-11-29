@@ -23,7 +23,7 @@ import { UNTRUSTED_LINES } from '../mail/frame.js'
  * paths call. The names the callers still import are re-exported from here.
  */
 export { AGENT_BUDGET_CHARS, AGENT_TOOLS, APP_ACCESS_BUDGET_CHARS, APP_ACCESS_TOOLS, APP_BUDGET_CHARS, APP_TOOLS, COMMAND_TOOLS, COMMANDS_INSTRUCTION, COMPACT_BUDGET_CHARS, COMPACT_TOOLS, DELEGATE_BUDGET_CHARS, DELEGATE_TOOLS, MAIL_BUDGET_CHARS, MAIL_TOOLS, assistantInstructions, CENTRALU_TOOLS, READER_BUDGET_CHARS, READER_TOOLS, REPO_WORK_FIRST, readerFirst, readerInstructions, RESIDENT_BUDGET_CHARS, SCOPED_INSTRUCTIONS, TOOL_ARGS } from './tool-definitions.js'
-export { callForm, commandsFor, DEFAULT_RARE_TIER, FILL, has, instructionsFor, notAToolText, centraluToolSchemas, RARE_COMMANDS, RARE_TIERS, residentBudget, seatAllows, setRareTier, toolDefsFor } from './tool-seats.js'
+export { callForm, commandsFor, DEFAULT_RARE_TIER, FILL, has, instructionsFor, notAToolText, centraluToolSchemas, RARE_COMMANDS, RARE_TIERS, seatAllows, setRareTier, toolDefsFor } from './tool-seats.js'
 export type { RareTier } from './tool-seats.js'
 export { trustedJsonText } from './tool-answers.js'
 

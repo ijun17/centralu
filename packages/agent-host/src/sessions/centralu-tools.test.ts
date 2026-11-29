@@ -32,13 +32,12 @@ import {
   assistantInstructions,
   readerFirst,
   readerInstructions,
-  residentBudget,
   runCentraluTool,
   toolDefsFor,
   type RareTier,
 } from './centralu-tools.js'
 import { servedInstructions } from './agent-text.js'
-import { definitionChars, residentCost, servedDefinitions } from './tool-cost.js'
+import { definitionChars, residentBudget, residentCost, servedDefinitions } from './tool-cost.js'
 import { commandsFor, commandsSentence, namedCall } from './tool-seats.js'
 import { SEATS } from './tool-profiles.js'
 import { movedChildrenNote } from './handoff-children.js'

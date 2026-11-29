@@ -4,18 +4,9 @@ import type { GuideSeats, GuideTool } from './app-guide.js'
 import { trustedJsonText } from './tool-answers.js'
 import { SEATS } from './tool-profiles.js'
 import {
-  AGENT_BUDGET_CHARS,
   AGENT_TOOLS,
-  APP_ACCESS_BUDGET_CHARS,
   APP_ACCESS_TOOLS,
-  APP_BUDGET_CHARS,
   APP_TOOLS,
-  COMPACT_BUDGET_CHARS,
-  DELEGATE_BUDGET_CHARS,
-  MAIL_BUDGET_CHARS,
-  READS_BUDGET_CHARS,
-  RESIDENT_BUDGET_CHARS,
-  UPDATES_BUDGET_CHARS,
   BUILDER_INSTRUCTIONS,
   BUILDER_TOOL_NAMES,
   COMMAND_TOOLS,
@@ -315,27 +306,6 @@ function toolsFor(seat: Seat): GuideTool[] {
 
 export function guideSeats(): GuideSeats {
   return { assistant: toolsFor(SEATS.assistant), coordinator: toolsFor(SEATS.coordinator), worker: toolsFor(SEATS.worker) }
-}
-
-/**
- * The ceiling for what this seat carries in every request: a directing base's row (`RESIDENT_BUDGET_CHARS`), and for a
- * worker seat the sum of its grants' ceilings, so raising one grant's raises only the seats that hold it.
- */
-export function residentBudget(seat: Seat): number {
-  if (seat.base !== 'worker') return RESIDENT_BUDGET_CHARS[seat.base]
-  return GRANTS.filter((g) => has(seat, g)).reduce((n, g) => n + (WORKER_GRANT_BUDGET_CHARS[g] ?? 0), 0)
-}
-
-/** Each worker grant's own ceiling: a worker seat is held to the sum of those it holds, nothing subtracted */
-const WORKER_GRANT_BUDGET_CHARS: Partial<Record<Grant, number>> = {
-  reads: READS_BUDGET_CHARS,
-  updates: UPDATES_BUDGET_CHARS,
-  delegate: DELEGATE_BUDGET_CHARS,
-  agents: AGENT_BUDGET_CHARS,
-  mail: MAIL_BUDGET_CHARS,
-  appAccess: APP_ACCESS_BUDGET_CHARS,
-  apps: APP_BUDGET_CHARS,
-  compact: COMPACT_BUDGET_CHARS,
 }
 
 export function centraluToolSchemas(
