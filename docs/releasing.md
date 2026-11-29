@@ -237,35 +237,43 @@ the tag is for.
 
 ### Main's run on a tree a batch passed
 
-A push to main whose exact tree (`git rev-parse HEAD^{tree}`) a manual run of `build.yml` already passed in the full
-tier runs `changes` alone, and every other job skips, as for a draft (#2625). The run that counts concluded `success`, in this
-repository, and its `full tier` job passed in its latest attempt: in practice a merge queue batch that changed the
-screen, landing a batch of one or the last pull request of a batch while main stood still, and the main guard's bisect
-probes. `changes` finds it through the Actions API (`passedOnTree` in `ci-changes.mjs`, with `actions: read` on that job
-only). Anything else runs the full tier as before: a batch that passed only the quick tier, a tree one file apart (an
-earlier pull request of the same batch, or main moved under it), a run still going or red, and an API that did not
-answer. Why: measured over 2026-11-26 to 2026-11-29, 27 of 41 main runs re-ran a tree a full-tier batch had passed,
-about 5,300 runner-minutes, more than all branch runs, and the largest share of what batches waited on (#2625). The
-same tree is the same files, so the batch's run is the same evidence. What is lost: that commit gets no bundle
-artifacts of its own (the batch's run has them), and a batch run with `everything: false` left out what its files cannot
-affect, as any full run on a branch does.
+A push to main whose exact tree (`git rev-parse HEAD^{tree}`) a manual run of `build.yml` already passed in the full tier runs
+`changes` alone, and every other job skips, as for a draft (#2625). Both must hold:
+- **The run that stands for it** concluded `success`, is a manual run of `build.yml` in this repository on a commit with that
+  very tree, and its `full tier` job passed in its latest attempt. In practice that is a merge queue batch that changed the
+  screen, landing a batch of one or the last pull request of a batch while main stood still, or a main guard bisect probe.
+- **Main's previous commit** (the first parent) has a push run of its own that concluded `success`. A batch that runs the
+  full tier is started with `everything: false`, so it leaves out the jobs its files cannot affect, judged against where it
+  left main. A job red on main and left out there would come back green on the skip, and the main guard would stop looking for
+  what broke it. With a green parent (checked in full, or skipped by this same rule), every skip stands on a green main.
 
-- **The main guard** reads the skipped run as green: it concluded `success`. It finishes in seconds, so it adds next to
-  nothing to the unfinished runs the queue waits on (`queue.guard.maxMainRuns`). The commits since the last green one
-  are hunted as before.
-- **The release** takes the batch's run in place of the push run: where main's own push run is green but did not run
-  the full tier, `release_status`, `rehearse`, `tag` and `approve` look for a successful manual run of the same workflow
-  on the same tree and judge it by the same rules (every required check of the commit's own workflow reported and
-  passed, `full tier` included); they name it. A red, cancelled or unfinished push run is never replaced. `approve` asks
-  for the full tier too, not green alone, since a push run that skipped is green without it.
+Anything else runs the full tier as before: a batch that passed only the quick tier, a tree one file apart (an earlier pull
+request of the same batch, or main moved under it), a run still going or red, a parent red or still running, an API that did
+not answer. `changes` asks the Actions API (`passedOnTree` in `ci-changes.mjs`, with `actions: read` on that job only) and
+says in its log why the full tier runs.
+
+Why: measured over 2026-11-26 to 2026-11-29, 27 of 41 main runs re-ran a tree a full-tier batch had passed: about 5,300
+runner-minutes, more than all branch runs, and the largest share of what batches waited on (#2625). The same tree is the same
+files, so the batch's run is the same evidence. What is lost: that commit gets no bundle artifacts of its own (the batch's run
+has them).
+
+- **The record.** The skipped run's `changes` check carries a notice, "Ran no job: run <id> on <branch> passed the full tier on
+  this exact tree." That run is the evidence; nothing searches for another.
+- **The main guard** reads the skipped run as green: it concluded `success`, and it can only follow a green commit. It
+  finishes in seconds, so it adds next to nothing to the unfinished runs the queue waits on (`queue.guard.maxMainRuns`).
+- **The release** reads the named run in place of the push run where the push run is green without the full tier:
+  `release_status`, `rehearse`, `tag` and `approve` check that the run stands for the commit's tree (as `changes` did:
+  `standsForTree` on both sides, held together by `tooling/ci-same-tree.test.ts`), then judge that run alone by the same rules
+  (every required check of the commit's own workflow reported and passed, `full tier` included), and name it. A red, cancelled
+  or unfinished push run is never replaced. `approve` asks for the full tier too, not green alone, since a push run that
+  skipped is green without it.
 
 ### The release commit (#1350)
 
 The merge queue lands a change every 15 to 30 minutes, so by the time a release is checked and rehearsed, main has moved
 on. A release does not wait for main's head: the **release commit** is the newest commit of main's first-parent history
 since the newest tag whose own push run of CI is fully green, the full tier included (the board looks through the newest
-20). A push run that ran no job because a batch had passed the same tree counts through that batch's run
-([above](#mains-run-on-a-tree-a-batch-passed)). `rehearse` and `tag` take it by default, or a `commit` of that history with such a run, from any checkout of the
+20). A push run that ran no job counts through the run it names ([above](#mains-run-on-a-tree-a-batch-passed)). `rehearse` and `tag` take it by default, or a `commit` of that history with such a run, from any checkout of the
 repository (it must be clean; its branch and how far it is from main do not matter, as the tag is pushed by commit from
 GitHub's history). The gates are that commit's: its own push run of CI fully green, a successful rehearsal of the version on
 it or on its rehearsal branch at a commit with the same tree, the version untagged and after the last tag. What lands
@@ -281,9 +289,7 @@ not moved. Once the tag is pushed, a branch the board made at the release commit
 
 Release CI reads only GitHub Actions check suites belonging to the configured CI workflow files, matching their run's
 commit and the push event on main: a batch's run of the same workflow (a manual run on a `queue/batch-N` branch) is not
-main's own. The one exception: a push run green without its full tier (it ran no job,
-[above](#mains-run-on-a-tree-a-batch-passed)) is replaced by a successful manual run of the same workflow on the same tree
-whose required checks, `full tier` included, all passed; the board names that run. Release/rehearsal checks with the same job names cannot replace build checks; check names alone are not
+main's own, except where main's push run ran no job: then the run it names ([above](#mains-run-on-a-tree-a-batch-passed)). Release/rehearsal checks with the same job names cannot replace build checks; check names alone are not
 evidence of their source. A failing check on the commit blocks, and every call reads CI again.
 
 Tagging does not authorize publication. Before every `npm-publish` approval (platform jobs and the later shim job),
