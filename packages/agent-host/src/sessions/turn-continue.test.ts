@@ -303,12 +303,13 @@ describe('a turn the provider ended for want of capacity (#1693)', () => {
  * The error the Codex adapter makes of the turn that ended once every request was answered 429, as recorded (#2543,
  * `codex-0.172.0/rate-limited.jsonl`; codex/replay.test.ts replays it through the adapter to this same error)
  */
-const rateLimited = (() => {
-  const recording = loadRecording(recordedFolders(CODEX_RECORDINGS).find((f) => f.dir === 'codex-0.172.0')!.file('rate-limited'))
-  const ended = recording.frames.find((f) => f.msg?.method === 'turn/completed')!.msg!.params as { turn: { error: { message: string; codexErrorInfo: unknown } } }
-  const error = turnError(ended.turn.error.message, ended.turn.error.codexErrorInfo)
-  return (sessionId: string): NormalizedEvent => ({ type: 'error', sessionId, error })
-})()
+function rateLimited(sessionId: string): NormalizedEvent {
+  const folder = recordedFolders(CODEX_RECORDINGS).find((f) => f.dir === 'codex-0.172.0')
+  const ended = folder && loadRecording(folder.file('rate-limited')).frames.find((f) => f.msg?.method === 'turn/completed')?.msg?.params
+  const failed = (ended as { turn?: { error?: { message: string; codexErrorInfo: unknown } } } | undefined)?.turn?.error
+  if (!failed) throw new Error('codex-0.172.0/rate-limited.jsonl holds no failed turn')
+  return { type: 'error', sessionId, error: turnError(failed.message, failed.codexErrorInfo) }
+}
 
 describe('a Codex turn that ended on HTTP 429 after Codex’s own retries (#2543)', () => {
   it('stays in its turn, says the provider limits its requests, and is continued after the wait', async () => {

@@ -128,6 +128,7 @@ export function temporaryCodexHome(parent: string, signIn = true): { finish(): v
         process.env.CC_RECORD_PROVIDER_KEY = 'not-a-key'
         return writeFileSync(config, RATE_LIMITED_PROVIDER(provider))
       }
+      delete process.env.CC_RECORD_PROVIDER_KEY
       if (which !== 'mcp') return rmSync(config, { force: true })
       const server = join(home, 'probe-mcp.mjs')
       writeFileSync(server, PROBE_MCP)

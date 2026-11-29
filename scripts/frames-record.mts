@@ -9,7 +9,8 @@
  * `adapters/<acp | claude>/recordings/<tool>-<version>/<scenario>.jsonl`, which the tool's replay test plays back. A tool
  * update shows as a diff in those files. It spends model calls: OpenCode's run is free (its free models, no login);
  * Cursor's and Claude's spend the person's plan (Claude on its smallest model, with no settings file read), so run
- * them by hand. A scenario with `provider` (Codex's `rate-limited`) talks to a local API instead and uses no sign-in. It never starts a host, and its data folder (`CC_DATA_DIR`, where Windows keeps the Claude program's
+ * them by hand. A scenario with `provider` (Codex's `rate-limited`) is recorded alone, against a local API that answers every
+ * request 429 (`rateLimitedApi`), with a key of no account, Codex's own retries lowered to keep the run short, and no sign-in. It never starts a host, and its data folder (`CC_DATA_DIR`, where Windows keeps the Claude program's
  * link) is a temporary one; so are OpenCode's XDG folders. A scenario that gives an ACP agent Centralu's tools (`centralu-*`) runs
  * the real stdio bridge against a host of fixed answers (`scripts/frames-bridge-host.mts`). Antigravity runs the installed `agy acp`
  * (`frames-record-agy.mts`), which Centralu does not run: its recordings go to a `frames-agy-cli-*` temporary folder, printed. `--raw`: keep the unscrubbed frames in that folder (they hold paths and ids: not to commit).
@@ -65,7 +66,13 @@ async function main(): Promise<number> {
   process.env.CC_DATA_DIR = data
   let codexHome: ReturnType<typeof temporaryCodexHome> | null = null
   // A scenario on a model API of the run's own needs no sign-in; a run of those alone copies none
-  const api = chosen.some((s) => s.drive.provider === 'rate-limited') ? await rateLimitedApi() : null
+  const api = chosen.some((s) => s.drive.provider) ? await rateLimitedApi() : null
+  // Alone, so the settings folder holds no copy of the person's sign-in while Codex talks to another API
+  if (api && chosen.some((s) => !s.drive.provider)) {
+    await api.close()
+    console.error('[record] a scenario on the local API (`provider`) records alone: name it by itself')
+    return 2
+  }
   let agy: ReturnType<typeof temporaryAgy> | null = null
   // OpenCode keeps its settings, sessions and cache by the XDG folders: a run gets folders of its own (a config OpenCode also reads from the home folder, `~/.opencode`, is not moved)
   if (tool === 'opencode') for (const [name, folder] of [['XDG_CONFIG_HOME', 'config'], ['XDG_DATA_HOME', 'data'], ['XDG_STATE_HOME', 'state'], ['XDG_CACHE_HOME', 'cache']] as const) process.env[name] = join(data, 'opencode', folder)
@@ -84,7 +91,7 @@ async function main(): Promise<number> {
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
   try {
-    codexHome = tool === 'codex' ? temporaryCodexHome(data, chosen.some((s) => !s.drive.provider)) : null
+    codexHome = tool === 'codex' ? temporaryCodexHome(data, !api) : null
     claudeConfig = tool === 'claude' ? temporaryClaudeConfig(data) : null
     for (const scenario of chosen) {
       codexHome?.settings(scenario.drive.settings === 'mcp' ? 'mcp' : undefined, scenario.drive.provider ? api?.url : undefined)
@@ -97,6 +104,7 @@ async function main(): Promise<number> {
       agy = tool === 'antigravity' ? temporaryAgy(data, scenario.name, scenario.drive.signedOut === true) : null
       const adapter = agy ? agy.adapter(spawn) : adapterFor(tool, spawn)
       const version = (await adapter.installedVersion?.()) ?? 'unknown'
+      const asked = api?.requests() ?? 0
       const sessionId = `record-${scenario.name}`
       let bridge: BridgeHost | null = null
       const outside: string[] = []
@@ -127,6 +135,8 @@ async function main(): Promise<number> {
         const header = { header: { tool, version, model: toolModel ?? scenario.model ?? modelOf(tool), scenario: scenario.name, preset: run.preset ?? 'normal', protocolVersion: 1, os: process.platform, recorded: new Date().toISOString().slice(0, 10) } }
         writeFileSync(join(dir, `${scenario.name}.jsonl`), [header, ...bridgeAsPlaceholders(scrub(frames, cwd))].map((l) => JSON.stringify(l)).join('\n') + '\n')
         console.log(`[record] ${tool} ${scenario.name}: ${frames.length} frames, ${events.length} events -> ${dir}`)
+        // A tool that ignored the settings would have failed against its own API, which is no recording of this
+        if (scenario.drive.provider && api?.requests() === asked) throw new Error('the tool never asked the local API: the recording is not of it (kept to read)')
         const left = foldersLeft(cwd, seeded)
         if (left.length > 0) throw new Error(`the tool left folders in the working folder that the scenario did not ask for: ${left.join(', ')} (#2320; the recording is kept)`)
       } catch (e) {

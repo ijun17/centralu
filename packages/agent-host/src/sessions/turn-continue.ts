@@ -1,7 +1,7 @@
 import { durationText } from '../timing.js'
 import { errorMessage, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import { LIMIT_NOTE, NETWORK_NOTE, RETRY_NOTE } from '../adapters/input-receipts.js'
-import { RATE_LIMITED, SERVER_OVERLOADED } from '../adapters/overloaded.js'
+import { RATE_LIMITED, RETRY_LATER_REASONS, SERVER_OVERLOADED, type RetryLaterReason } from '../adapters/overloaded.js'
 import { inTurn } from '../idle.js'
 import { updateNote, type Stopped } from '../lifecycle/update-stopped.js'
 import type { WaitEnd } from '../mail/stop-notices.js'
@@ -135,13 +135,16 @@ export type RetryPhase = 'waiting' | 'sending' | 'handed'
 type Held = { timer: ReturnType<typeof setTimeout> | null; message: string; phase: RetryPhase }
 
 /** The provider's refusals a held turn is retried for (`hold`), and the words of its notice and of its spent tries */
-const RETRY_LATER = {
+type RetryWords = { now: string; stayed: string; then: string }
+const RETRY_WORDS: Record<RetryLaterReason, RetryWords> = {
   [SERVER_OVERLOADED]: { now: "The model's servers are at capacity", stayed: 'the servers stayed at capacity', then: 'try again later or pick another model' },
   [RATE_LIMITED]: { now: 'The provider is limiting how often requests are sent', stayed: 'the provider kept limiting its requests', then: 'try again later' },
-} as const
-const retryLater = (data: unknown) => {
+}
+const isRetryLater = (reason: unknown): reason is RetryLaterReason => RETRY_LATER_REASONS.some((r) => r === reason)
+/** The words of an error the host holds and retries (its `data.reason`), or null for any other */
+const retryWords = (data: unknown): RetryWords | null => {
   const reason = typeof data === 'object' && data !== null ? (data as { reason?: unknown }).reason : undefined
-  return reason === SERVER_OVERLOADED || reason === RATE_LIMITED ? RETRY_LATER[reason] : null
+  return isRetryLater(reason) ? RETRY_WORDS[reason] : null
 }
 /** A stop's wait: its cause, its tool (the account it waits with), and for a limit when */
 /** `reset`: the limit's reset the wait was timed from (`Interruption.resetAt`), so a later report of another reset retimes it */
@@ -172,7 +175,7 @@ export class TurnContinue {
    */
   hold(e: Extract<NormalizedEvent, { type: 'error' }>): NormalizedEvent {
     const id = e.sessionId
-    const words = retryLater(e.error.data)
+    const words = retryWords(e.error.data)
     if (!id || !words) return e
     const m = this.host.meta.get(id)
     // One still to be sent already stands for this turn's end. Once the note is sent, an error is the retried turn's own: retried in its turn, the count kept
@@ -628,6 +631,6 @@ function failure(sessionId: string, message: string): NormalizedEvent {
   return { type: 'error', sessionId, error: { code: 'internal', message, retryable: true } }
 }
 
-function spentWords(tries: number, words: (typeof RETRY_LATER)[keyof typeof RETRY_LATER]): string {
+function spentWords(tries: number, words: RetryWords): string {
   return `Centralu retried this turn ${tries} ${tries === 1 ? 'time' : 'times'} and ${words.stayed}. This is not a usage limit: ${words.then}.`
 }
