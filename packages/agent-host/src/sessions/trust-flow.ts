@@ -2,7 +2,7 @@ import { DEFAULT_AGENT_DEPTH, ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines,
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
 import type { HostCards } from './host-cards.js'
 import { appLabel, awayLine, findApp, findProject, onMachine, readProjects, shown, whereText, type Projects } from './app-lookup.js'
-import { plainQuoted } from './tool-answers.js'
+import { cardWithdrawn, plainQuoted, removedWhileCardStood } from './tool-answers.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 
 export type { TrustRequest }
@@ -192,7 +192,7 @@ export class TrustFlow {
     if (refused) return { ok: false, error: refused }
     // What the card named, still? The project may have gone, been trusted, or gained or changed an app while it stood
     const now = (await readProjects(rpc)).projects.find((x) => x.id === p.id)
-    if (!now) return { ok: false, error: `${label} was removed while the card stood, so nothing was trusted.` }
+    if (!now) return { ok: false, error: removedWhileCardStood(label, 'trusted') }
     if (now.path !== p.path || (now.machine ?? null) !== (p.machine ?? null)) {
       return { ok: false, error: `${label} is not in the folder the card named any more, so nothing was trusted. Ask again to show the person where it is now.` }
     }
@@ -222,7 +222,7 @@ export class TrustFlow {
     if (refused) return { ok: false, error: refused }
     // Still what the card named: the same project, in the same folder, trusted, reachable
     const now = (await readProjects(rpc)).projects.find((x) => x.id === p.id)
-    if (!now) return { ok: false, error: `${label} was removed while the card stood, so nothing was changed.` }
+    if (!now) return { ok: false, error: removedWhileCardStood(label, 'changed') }
     if (now.path !== p.path || (now.machine ?? null) !== (p.machine ?? null)) return { ok: false, error: `${label} is not in the folder the card named any more, so nothing was changed.` }
     if (now.unreachable) return { ok: false, error: `The machine of ${label} could not be reached after the card was answered, so nothing was changed.` }
     if (!now.trusted) return { ok: true, text: `${label} was untrusted while the card stood; nothing more changed.` }
@@ -409,7 +409,7 @@ export class TrustFlow {
     if (refused) return { ok: false, error: refused }
     // Still what the card named: the same app in the same project, not shared yet, asking for the same things
     const now = (await callWindow(rpc, 'apps.list', {})).find((x) => sameApp(x, a))
-    if (!now) return { ok: false, error: `${label} was removed while the card stood, so nothing was shared.` }
+    if (!now) return { ok: false, error: removedWhileCardStood(label, 'shared') }
     if (now.shared) return { ok: true, text: `${label} was shared while the card stood; nothing more changed.` }
     if (appsKey([now]) !== appsKey([a])) return { ok: false, error: `What ${label} can do changed while the card stood, so it is not what the card named and nothing was shared. Ask again to show the person what it can do now.` }
     await callWindow(rpc, 'apps.setShared', { ...ref, shared: true })
@@ -457,7 +457,7 @@ export class TrustFlow {
   private async ask(sessionId: string, question: string, signal: AbortSignal | undefined, notDone: string): Promise<string | null> {
     const decision = await this.host.hostCards.askHost(sessionId, { kind: 'other', about: ASSISTANT_CHANGE, raw: question }, signal, { alwaysAsk: true })
     if (decision === 'deny') return `The person did not approve it, so nothing was ${notDone}. Do not ask again unless they tell you to.`
-    if (decision === null) return `The card was withdrawn before the person answered, so nothing was ${notDone}.`
+    if (decision === null) return cardWithdrawn(`nothing was ${notDone}`)
     return null
   }
 }

@@ -1,6 +1,7 @@
 import type { ProjectConsent, ProjectConsentKind } from '@cc/protocol'
 import type { DelegationHost } from './delegation-flow.js'
 import type { SessionTrashHost } from './session-trash.js'
+import { questionWithdrawn } from './tool-answers.js'
 
 /**
  * What the cross-project consents reach of the session manager (#428), typed as the manager declares each member. The
@@ -75,7 +76,7 @@ export class ProjectConsents {
     if (decision === 'deny') {
       return { ok: false, error: `The person did not allow ${from.name} to reach ${to.name} this way. Do not ask again unless they tell you to.` }
     }
-    return { ok: false, error: `The question to the person was withdrawn before they answered, so ${to.name} was not reached.` }
+    return { ok: false, error: questionWithdrawn(`${to.name} was not reached`) }
   }
 
   /**
@@ -106,17 +107,13 @@ export class ProjectConsents {
     )
     if (decision === 'allow' || decision === 'always') return { ok: true }
     if (decision === 'deny') return { ok: false, error: `The person did not allow ${from.name} to reach ${label} this way. Do not ask again unless they tell you to.` }
-    return { ok: false, error: `The question to the person was withdrawn before they answered, so ${label} was not reached.` }
+    return { ok: false, error: questionWithdrawn(`${label} was not reached`) }
   }
 
   /** Every remembered cross-project consent, with the projects' names as they are now (#371, Settings) */
   projectConsents(): ProjectConsent[] {
-    const names = new Map(this.host.store.projects.listProjects().map((p) => [p.id, p.name]))
-    return this.host.store.permissions.listProjectConsents().map((c) => ({
-      ...c,
-      fromName: names.get(c.fromProjectId) ?? '(project no longer exists)',
-      toName: names.get(c.toProjectId) ?? '(project no longer exists)',
-    }))
+    const name = this.host.store.projects.nameById()
+    return this.host.store.permissions.listProjectConsents().map((c) => ({ ...c, fromName: name(c.fromProjectId), toName: name(c.toProjectId) }))
   }
 
   /**

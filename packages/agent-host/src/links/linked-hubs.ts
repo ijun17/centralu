@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { SettingAccess } from '../dev-services/store/settings.js'
 import { NOT_REACHABLE } from '../adapters/contract.js'
 import { LOOKUP_MS } from './machine-reach.js'
+import { older } from '../mail/across-core.js'
 import { labelHere } from './machine-ids.js'
 import type { AppsPeer } from './linked-apps.js'
 import type { StartingHub } from '../sessions/hub-preset.js'
@@ -65,9 +66,6 @@ const KEPT_MAIL_HUB_MS = 30 * 24 * 60 * 60_000
  * ending (a crash, a power cut) then finds them up within a day of its end, not as of their last offer
  */
 const STAMP_MS = 24 * 60 * 60_000
-
-/** The words a call that failed for an older hub says (it has no such method) */
-const older = (err: unknown) => /Unknown method/i.test(errorMessage(err))
 
 export class LinkedHubs {
   private hubs = new Map<string, Hub>()

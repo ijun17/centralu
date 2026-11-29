@@ -14,7 +14,7 @@ import { StartGate } from './start-gate.js'
 import { deleteClaudeSession, forkClaudeSession, listClaudeSessions, readClaudeHistory } from './history.js'
 import { accountFingerprint, readUsageFromAny, UNSUPPORTED, type UsageQuery } from './usage.js'
 import { readClaudeModels, type ModelQuery } from './models.js'
-import type { AgentAdapter, CreateSessionOpts, DetectResult, EventSink, SessionHandle } from '../contract.js'
+import { NO_SESSION_FOR_MODELS, notLoggedInHere, type AgentAdapter, type CreateSessionOpts, type DetectResult, type EventSink, type SessionHandle } from '../contract.js'
 import { raceTimeout } from '../../timing.js'
 import { liveQueries, probeIds, querySessions } from './live-queries.js'
 import { ClaudeSession, type ClaudeLaunch } from './session.js'
@@ -353,7 +353,7 @@ export class ClaudeAdapter implements AgentAdapter {
 
   private async runProbe(): Promise<UsageSnapshot> {
     // Not signed in: a process would only fail to start a reading, and say less than this does
-    if ((await this.account()).loggedIn === false) throw new Error('Claude Code is not logged in on this computer')
+    if ((await this.account()).loggedIn === false) throw new Error(notLoggedInHere('Claude Code'))
     if (!this.swept) {
       this.swept = true
       await sweepProbeDirs()
@@ -424,7 +424,7 @@ export class ClaudeAdapter implements AgentAdapter {
   async listModels() {
     // The same situation as usage — the SDK also puts this method only on a Query.
     const q = ClaudeAdapter.lastQuery
-    if (!q) throw new Error('A running session is required to list models')
+    if (!q) throw new Error(NO_SESSION_FOR_MODELS)
     return readClaudeModels(q)
   }
 

@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { machineProblem } from '@cc/core'
 import { useStore } from '../../../store/store.js'
 import { ActionRow } from './ActionRow.jsx'
-import { menuTrigger } from './RowMenu.jsx'
+import { MenuDivider, menuTrigger } from './RowMenu.jsx'
 import { connectAction, isTrying } from '../../settings/MachinesSection.jsx'
 
 /**
@@ -90,7 +90,7 @@ export function ReconnectRow({
           </>
         )}
       </div>
-      <div className="my-1 border-t border-line" />
+      <MenuDivider />
     </>
   )
 }

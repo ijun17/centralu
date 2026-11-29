@@ -11,8 +11,9 @@ import { agentDepthRefusal, depthOf } from './agent-depth.js'
 import { isOrdinary } from './tool-profiles.js'
 import { parseAddress, sessionAddress } from '../mail/address.js'
 import { heldLine } from '../mail/across-core.js'
-import { linkedWords, type RemoteAgents } from './remote-agents.js'
+import { linkedWords, NOTHING_SENT_NO_MAIL, type RemoteAgents } from './remote-agents.js'
 import { unfinished } from '../mail/delegation.js'
+import { questionWithdrawn } from './tool-answers.js'
 
 /**
  * The hubs that let this host's sessions ask their projects (#550, the reverse direction; `LinkedHubs` in
@@ -313,7 +314,7 @@ export class AskProjectFlow {
       return { ok: false, error: `${label} is still working on your last task in the session "${chosen.name}". Call ask_project with project "${project}", session "${chosen.id}" and no task to wait for it.` }
     }
     if (!opts.task) return { ok: false, error: `Give a task: what ${label} / ${chosen.name} should do.` }
-    if (!tasks) return { ok: false, error: NO_MAIL }
+    if (!tasks) return { ok: false, error: NOTHING_SENT_NO_MAIL }
     // A machine that takes no work from this computer, or not yet: said before the card, which would ask for nothing
     const cannot = tasks.refusal(chosen.id)
     if (cannot) return { ok: false, error: `Could not hand the task to ${label}: ${cannot}` }
@@ -334,7 +335,7 @@ export class AskProjectFlow {
     const after = this.askGateError(callerId)
     if (after) return { ok: false, error: after }
     if (decision === 'deny') return { ok: false, error: `The person did not allow ${callerProject} to reach ${label} this way. Do not ask again unless they tell you to.` }
-    if (decision === null) return { ok: false, error: `The question to the person was withdrawn before they answered, so ${label} was not reached.` }
+    if (decision === null) return { ok: false, error: questionWithdrawn(`${label} was not reached`) }
     if (signal?.aborted) return { ok: false, error: 'The call was cancelled before delivery' }
     // The machine counts its session one level below the caller while it works on this (#838): the depth holds across machines
     const asker = labelOf(this.host.store.messages, this.host.meta.get(callerId)!)
@@ -368,7 +369,7 @@ export class AskProjectFlow {
     const project = `${target.label}/${target.name}`
     if (target.away) return { ok: false, error: awayRefusal(target.hub, target.away, `${label} cannot be asked`) }
     const tasks = this.host.linkedTasks
-    if (!tasks) return { ok: false, error: NO_MAIL }
+    if (!tasks) return { ok: false, error: NOTHING_SENT_NO_MAIL }
     // Its session by its id there, or as this host prints it (an older build printed the hub's id in front)
     const given = opts.session?.trim()
     const session = [`${target.label}.`, `${target.hubId}.`].reduce((id, p) => (id?.startsWith(p) ? id.slice(p.length) : id), given)
@@ -506,8 +507,6 @@ export class AskProjectFlow {
   }
 
 }
-
-const NO_MAIL = 'Nothing was sent: this computer gives work to another machine only by mail, and its mail is not running.'
 
 /**
  * What the caller reads of a turn that ended with the session's own background work still running (#721, #1457): the

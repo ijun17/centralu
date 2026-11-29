@@ -1,6 +1,6 @@
 import { useStore } from '../../store/store.js'
 import { RelativeAge } from '../../components/RelativeAge.jsx'
-import { RowMenu } from '../sidebar/menus/RowMenu.jsx'
+import { RowMenu, thenClose } from '../sidebar/menus/RowMenu.jsx'
 import { ActionRow } from '../sidebar/menus/ActionRow.jsx'
 import { MachineStatusMark } from './MachineStatusMark.jsx'
 import { connectAction, isTrying } from '../settings/MachinesSection.jsx'
@@ -19,10 +19,7 @@ export function MachineMenu({ machine, anchorEl, onClose }: { machine: string; a
   // An install, update or rollback under way hides Connect and Disconnect, as in Settings → Machines
   const busy = !!info?.operation
   const trying = isTrying(status)
-  const pick = (fn: () => void) => () => {
-    fn()
-    onClose()
-  }
+  const pick = thenClose(onClose)
   return (
     <RowMenu anchorEl={anchorEl} testId={`machine-menu-${machine}`} onClose={onClose} className="w-64">
       <div className="flex flex-col gap-1 px-2 pb-2 pt-1.5">

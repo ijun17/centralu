@@ -3,6 +3,7 @@ import type { ApprovalDetail } from '@cc/protocol'
 import type { DelegationHost } from './delegation-host.js'
 import type { HostAskAnswer } from './host-cards.js'
 import { ASK_THE_PERSON, ASSISTANT_PLACE } from './start-agent-terms.js'
+import { questionWithdrawn } from './tool-answers.js'
 
 /** The person's answer on a start_agent card, read as consent; a refusal says whether they refused or nobody answered */
 type AgentConsent = { ok: true } | { ok: false; error: string; why: 'denied' | 'withdrawn' }
@@ -72,6 +73,6 @@ export class AgentConsents {
     if (decision === 'deny') {
       return { ok: false, why: 'denied', error: `The person did not allow this session to start another agent. Do not start one again unless they tell you to. ${ASK_THE_PERSON}` }
     }
-    return { ok: false, why: 'withdrawn', error: `The question to the person was withdrawn before they answered, so no agent was started. ${ASK_THE_PERSON}` }
+    return { ok: false, why: 'withdrawn', error: `${questionWithdrawn('no agent was started')} ${ASK_THE_PERSON}` }
   }
 }

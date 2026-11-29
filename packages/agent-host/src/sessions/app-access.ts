@@ -423,7 +423,7 @@ export class AppAccess implements OnDemandApps {
    * the list is written back
    */
   private stored(sessionId: string) {
-    return listSetting<Record_>(this.deps.store.settings, KEY(sessionId), isRecord)
+    return listSetting<Record_>(this.deps.store.settings, KEY(sessionId), isUsableRecord)
   }
 
   private forget(sessionId: string): void {
@@ -433,7 +433,7 @@ export class AppAccess implements OnDemandApps {
 }
 
 /** An element of the stored list this build can use — anything else is not trusted (the row is ours, but a hand edit or a newer build is possible) */
-function isRecord(x: Record<string, unknown>): boolean {
+function isUsableRecord(x: Record<string, unknown>): boolean {
   return (
     (typeof x.projectId === 'string' || x.projectId === null) &&
     typeof x.appId === 'string' &&

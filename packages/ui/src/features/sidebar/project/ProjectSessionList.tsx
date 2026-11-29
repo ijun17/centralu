@@ -1,11 +1,10 @@
 import { useCallback, useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import type { SessionSummary } from '@cc/core'
-import { treeRows, type ProjectAppSessions } from '../tree.js'
-import { childrenGroupKey } from '../../../store/foldGroups.js'
+import type { ProjectAppSessions } from '../tree.js'
 import { useStore } from '../../../store/store.js'
 import { useSelectedSessionId } from '../../../store/selectors.js'
 import { moveTo } from '../reorder.js'
-import { SessionListRow } from '../rows/SessionListRow.jsx'
+import { SessionListRows } from '../rows/SessionListRow.jsx'
 
 export function ProjectSessionList({
   projectId,
@@ -43,27 +42,22 @@ export function ProjectSessionList({
     },
     [projectId],
   )
-  // Folded groups (#666): the children of a session. `foldedGroups` is one array, so this re-renders only when it changes
-  const foldedGroups = useStore((s) => s.prefs.foldedGroups)
-  const rows = treeRows(groupedSessions.project, (id) => foldedGroups.includes(childrenGroupKey(id)))
-  if (rows.length === 0) return null
+  // The first session is always a row, so no sessions is no rows
+  if (groupedSessions.project.length === 0) return null
   return (
     <ul>
-      {rows.map((row) => (
-        <SessionListRow
-          key={row.s.id}
-          row={row}
-          projectId={projectId}
-          onReorder={onReorder}
-          focusedSessionId={focusedSessionId}
-          renaming={renaming}
-          setRenaming={setRenaming}
-          sessionMenu={sessionMenu}
-          setSessionMenu={setSessionMenu}
-          setHandingOff={setHandingOff}
-          setConfirming={setConfirming}
-        />
-      ))}
+      <SessionListRows
+        sessions={groupedSessions.project}
+        projectId={projectId}
+        onReorder={onReorder}
+        focusedSessionId={focusedSessionId}
+        renaming={renaming}
+        setRenaming={setRenaming}
+        sessionMenu={sessionMenu}
+        setSessionMenu={setSessionMenu}
+        setHandingOff={setHandingOff}
+        setConfirming={setConfirming}
+      />
     </ul>
   )
 }

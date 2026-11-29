@@ -6,6 +6,7 @@ import { lastResponse } from './turn-answer.js'
 import { unfinished } from '../mail/delegation.js'
 import { lastActiveOf } from './transcript-view.js'
 import { isOrdinary } from './tool-profiles.js'
+import { questionWithdrawn } from './tool-answers.js'
 
 /**
  * What a linked machine's ask reaches of the session manager (#550), typed as the manager declares each member. The
@@ -136,7 +137,7 @@ export class MachineAsks {
       const after = this.gate(machine) ?? (this.host.store.projects.listProjects().some((x) => x.id === target.id) ? null : `${target.name} was removed from ${here}, so it was not reached.`)
       if (after) return { ok: false, error: after }
       if (decision === 'deny') return { ok: false, error: `The person did not allow this session to ask ${label}. Do not ask again unless they tell you to.` }
-      if (decision === null) return { ok: false, error: `The question to the person was withdrawn before they answered, so ${label} was not reached.` }
+      if (decision === null) return { ok: false, error: questionWithdrawn(`${label} was not reached`) }
       if (!this.host.store.machines.setMachineAskConsent({ machineId: machine.id, sessionId: p.caller.sessionId, sessionName: oneLineText(p.caller.name, 120) || p.caller.sessionId, projectId: target.id })) {
         return { ok: false, error: `${here} no longer lets sessions on ${machine.name} ask its projects, so ${label} was not reached.` }
       }
