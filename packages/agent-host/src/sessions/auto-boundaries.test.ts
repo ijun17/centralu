@@ -103,6 +103,9 @@ describe('auto Centralu boundaries (#603)', () => {
         .filter((s) => s.askedBy)
         .every((s) => s.permissionPreset === 'auto'),
     ).toBe(true)
+    // Auto carries no further than trust (#2643): once the person takes it away, an auto child starts nothing
+    w.mgr.setProjectTrusted(w.caller.id, false)
+    expect(await start(first.sessionId)).toMatchObject({ ok: false, error: expect.stringContaining('is not trusted') })
   })
 
   it.each(['safe', 'normal'] as const)(
