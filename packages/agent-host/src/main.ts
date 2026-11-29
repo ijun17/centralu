@@ -421,7 +421,9 @@ const mgr = new SessionManager(
 // A new project's default home is this machine's ~/Centralu (#515); wired here, never in tests
 mgr.projectCreation.useProjectsHome(() => projectsHome())
 // New agent sessions start only while the machine has memory for them (#686); wired here, in tests only where it is the subject
-mgr.useMemoryGate(new MemoryGate())
+// exp/skill-sessions only: a measuring machine with less free memory than the floor lowers it, or no child ever starts
+const expFloor = Number(process.env.CENTRALU_EXP_MEMORY_FLOOR)
+mgr.useMemoryGate(new MemoryGate(expFloor > 0 ? { floor: expFloor } : {}))
 /*
  * The external app runtime (M4 A). Startup **only scans** — an app process starts only the first
  * time it is needed (performance budget: zero app processes at idle, even with 5 apps installed).

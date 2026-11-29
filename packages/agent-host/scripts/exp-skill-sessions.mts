@@ -23,6 +23,7 @@ const { values: opt } = parseArgs({
     seats: { type: 'string', default: 'reader' },
     model: { type: 'string', default: 'sonnet' },
     out: { type: 'string' },
+    quiet: { type: 'string', default: '25' },
   },
 })
 const VARIANT = opt.variant === 'variant'
@@ -70,6 +71,8 @@ const host = new MeasuredHost(data, {
   ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
   CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
   CENTRALU_SKILL_SESSIONS: process.env.CENTRALU_SKILL_SESSIONS,
+  // This machine has about 1 GB free: under the 2 GB floor every child is queued and none starts
+  CENTRALU_EXP_MEMORY_FLOOR: String(300 * 1024 ** 2),
 })
 // Every card is allowed: the world is a temporary folder, and a card left open would stall the task, not measure it
 host.approvals = () => 'allow'
@@ -142,7 +145,7 @@ for (const task of opt.tasks.split(',')) {
       const mark = host.events.length
       const started = Date.now()
       await host.turn(s.id, t.prompt, 420_000)
-      await settle(s.id)
+      await settle(s.id, Number(opt.quiet) * 1000)
       await recorder.settle()
       const events = host.events.slice(mark)
       const own = await externalIdOf(s.id)
@@ -174,7 +177,9 @@ for (const task of opt.tasks.split(',')) {
       writeFileSync(join(OUT, `${key}.json`), JSON.stringify({ ...row, allCalls: calls, events: events.filter((e) => e.sessionId === s.id) }, null, 2))
       log(key, `${row.seconds}s`, row.names.join(' > '), `valid=${row.firstValid}`, JSON.stringify(final.slice(-160)))
       // Out of the next run's list and search: deleting moves it to the archive, which recall leaves out
-      for (const c of children) await host.rpc('agents.deleteSession', { sessionId: c.id }).catch(() => {})
+      // Every session but the seeds: the Assistant's create_session leaves one with no parent link, which a later run would read
+      const left = ((await host.rpc('sessions.list', {})) as unknown as Json[]).filter((c) => c.id !== x.id && c.id !== y.id && c.id !== s.id)
+      for (const c of left) await host.rpc('agents.deleteSession', { sessionId: c.id }).catch(() => {})
       // An Assistant deleted is made anew by the next assistant.get, with nothing of this run left
       await host.rpc('agents.deleteSession', { sessionId: s.id }).catch(() => {})
     }

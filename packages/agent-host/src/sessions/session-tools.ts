@@ -169,7 +169,9 @@ export class SessionTools {
     const m = this.host.meta.get(readerId)
     if (!m) return null
     const { profile, tools } = this.toolChoice(m)
-    return profile !== null && profileAllows(profile, 'read_session') ? (tools()?.readsAs?.(targetId) ?? null) : null
+    // A seat served `sessions` (exp/skill-sessions) reads through its read action
+    const reads = profile !== null && (profileAllows(profile, 'read_session') || profileAllows(profile, 'sessions'))
+    return reads ? (tools()?.readsAs?.(targetId) ?? null) : null
   }
 
   /**
