@@ -75,6 +75,7 @@ describe('pnpm worktree remove', () => {
     }
     git(repo, 'worktree', 'lock', locked)
     writeFileSync(join(edited, 'notes.txt'), 'not committed')
+    writeFileSync(join(edited, '.gitignore'), 'node_modules\nmore\n')
     const cases: [string, string][] = [[locked, 'is locked'], [edited, 'has changes git would lose']]
     for (const [wt, why] of cases) {
       const r = run(repo, 'remove', wt)
@@ -83,5 +84,7 @@ describe('pnpm worktree remove', () => {
       expect(existsSync(join(wt, 'node_modules', 'dep', 'index.js')), wt).toBe(true)
     }
     expect(readFileSync(join(edited, 'notes.txt'), 'utf8')).toBe('not committed')
+    // As git writes it: the first column is blank for a change not staged
+    expect(run(repo, 'remove', edited).stderr).toContain('nothing was changed:\n M .gitignore\n?? notes.txt')
   }, 60_000 * SLOW)
 })

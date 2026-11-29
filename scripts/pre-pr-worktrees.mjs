@@ -206,8 +206,13 @@ export function installedHere(worktree) {
   return Boolean(st?.isDirectory())
 }
 
-/** Takes one worktree of a run away, links first. Answers what went wrong, or null. */
+/**
+ * Takes one worktree of a run away, links first. Answers what went wrong, or null. Only a worktree in one of pre-pr's own run
+ * folders (`runDir`): its removal forces git and falls back to a recursive delete, which anywhere else could take a checkout.
+ */
 export function removeWorktree(wt, root) {
+  const run = dirname(canonical(wt))
+  if (!basename(run).startsWith(RUN_PREFIX) || dirname(run) !== canonical(tmpdir())) return `${wt}: not in one of pre-pr's own run folders (${runDir('<run id>')}), so it is not removed`
   try {
     unlinkLinks(wt)
     // A second look finds nothing, or nothing is removed: never a recursive delete with a link inside

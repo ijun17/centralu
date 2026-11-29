@@ -8,7 +8,7 @@ import { SLOW } from './test-timing.js'
 // @ts-expect-error — a plain .mjs script, so the board app can start it with Node alone
 import { realRunners } from '../scripts/pre-pr.mjs'
 // @ts-expect-error — a plain .mjs script, as above
-import { installedHere, mirrorModules, nodeModulesDirs, unlinkLinks, unlinkLinksOut } from '../scripts/pre-pr-worktrees.mjs'
+import { installedHere, mirrorModules, nodeModulesDirs, removeWorktree, unlinkLinks, unlinkLinksOut } from '../scripts/pre-pr-worktrees.mjs'
 
 /**
  * The worktrees `pnpm pre-pr` checks commits in (scripts/pre-pr-worktrees.mjs): the checkout's dependencies given to a
@@ -97,6 +97,19 @@ describe('the dependencies of a pre-pr worktree', () => {
       expect(installedHere(wt)).toBe(false)
       // .pnpm, mirrored, and vitest, which now leads through .pnpm to nothing
       expect(unlinkLinksOut(wt)).toBe(3)
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  })
+
+  // It forces git and falls back to a recursive delete: only pre-pr's own run folders may meet that
+  it('removes no folder outside pre-pr\'s own run folders', () => {
+    const base = mkdtempSync(join(tmpdir(), 'cc-not-a-run-'))
+    try {
+      const wt = join(base, 'wt-1')
+      mkdirSync(join(wt, 'kept'), { recursive: true })
+      expect(removeWorktree(wt, base)).toContain("not in one of pre-pr's own run folders")
+      expect(existsSync(join(wt, 'kept'))).toBe(true)
     } finally {
       rmSync(base, { recursive: true, force: true })
     }

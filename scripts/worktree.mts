@@ -55,7 +55,8 @@ if (verb === 'add') {
   const entry = entries.slice(1).find((x) => x.path === canonical(wt))
   if (!entry) fail(`${wt} is not a linked worktree of ${main}`)
   if (entry.locked) fail(`${wt} is locked (\`git worktree unlock\` first); nothing was changed`)
-  const changes = git(wt, ['status', '--porcelain']).trim()
+  // As git writes it: its first column says staged, its second not
+  const changes = git(wt, ['status', '--porcelain']).replace(/\n+$/, '')
   if (changes) fail(`${wt} has changes git would lose; commit or drop them first, nothing was changed:\n${changes}`)
   unlinkLinksOut(wt)
   try {
