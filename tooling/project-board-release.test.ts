@@ -1228,7 +1228,7 @@ describe('a push run that ran no job: the full run its note names stands for it 
     skippedOnMain(s)
     runtime()
     // The named run stands for the commit, until one thing about it is not so
-    expect((await call('release_status', { path: s.work })).data).toMatchObject({ releaseCommit: s.tip })
+    expect((await call('release_status', { path: s.work })).data.lines.join(' ')).toContain('as run 5 on queue/batch-5')
     skippedOnMain(s, batch)
     const status = await call('release_status', { path: s.work })
     expect(status.data.summary).toContain('has a fully green push run of its own yet')
