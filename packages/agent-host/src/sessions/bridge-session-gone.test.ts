@@ -19,7 +19,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await w.mgr.tenure.disposeAll()
   w.store.close()
-  removeTree(cwd)
+  await removeTree(cwd)
 })
 
 const bridgeCalls = (sessionId: string) => ({
