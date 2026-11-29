@@ -241,7 +241,12 @@ export const fullTierPassed = (jobs) => jobs.some((j) => j.name === FULL_TIER_CH
  */
 export const sameTreeNote = (run) => `Ran no job: run ${run.id} on ${run.branch} passed the full tier on this exact tree.`
 
-const ghApi = (path) => JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000 }))
+/**
+ * A command's JSON answer. GitHub's page of 100 runs is over a megabyte (1.18 MB on 2026-11-29), past Node's default buffer of
+ * 1 MiB, which fails the call (ENOBUFS); 64 MiB is room to spare.
+ */
+export const jsonOf = (command, args) => JSON.parse(execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, maxBuffer: 64 * 1024 * 1024 }))
+const ghApi = (path) => jsonOf('gh', ['api', path])
 
 /**
  * The newest full run that passed `tree` (see `standsForTree`), on a push to main whose first parent `parent` has a

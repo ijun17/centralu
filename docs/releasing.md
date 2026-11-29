@@ -250,7 +250,9 @@ A push to main whose exact tree (`git rev-parse HEAD^{tree}`) a manual run of `b
 Anything else runs the full tier as before: a batch that passed only the quick tier, a tree one file apart (an earlier pull
 request of the same batch, or main moved under it), a run still going or red, a parent red or still running, an API that did
 not answer. `changes` asks the Actions API (`passedOnTree` in `ci-changes.mjs`, with `actions: read` on that job only) and
-says in its log why the full tier runs.
+says in its log why the full tier runs. It reads the newest 100 successful manual runs; a batch older than that is not found, and
+the full tier runs. A parent run that GitHub cancelled (a pending run on main gives way to a newer push) is not green either,
+so the skip helps landings that follow one another, not a burst of them.
 
 Why: measured over 2026-11-26 to 2026-11-29, 27 of 41 main runs re-ran a tree a full-tier batch had passed: about 5,300
 runner-minutes, more than all branch runs, and the largest share of what batches waited on (#2625). The same tree is the same

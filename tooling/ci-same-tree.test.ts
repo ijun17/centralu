@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 // @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { SAME_TREE_NOTE, standsForTree as boardStands } from '../.centralu/apps/project-board/ci.mjs'
 // @ts-expect-error — a plain .mjs script the workflow runs with the runner's own Node
-import { classify, FULL_TIER_CHECK, fullTierPassed, outputs, passedOnTree, sameTreeNote, standsForTree, tierOf } from '../.github/scripts/ci-changes.mjs'
+import { classify, FULL_TIER_CHECK, fullTierPassed, jsonOf, outputs, passedOnTree, sameTreeNote, standsForTree, tierOf } from '../.github/scripts/ci-changes.mjs'
 
 const REPO = 'ijun17/centralu'
 const TREE = 'a'.repeat(40)
@@ -85,6 +85,12 @@ describe('a push to main skips what a full run already passed on its exact tree 
     expect(found).toEqual({ run: null, why: 'no manual run passed the full tier on this tree' })
     expect(fullTierPassed(quickJobs)).toBe(false)
     expect(fullTierPassed([{ name: 'full tier', conclusion: 'failure' }])).toBe(false)
+  })
+
+  // Review of #2625: the real page of 100 manual runs was 1.18 MB, and every lookup failed with ENOBUFS
+  it('reads an answer larger than a megabyte, as a page of 100 runs is', () => {
+    const big = jsonOf(process.execPath, ['-e', 'process.stdout.write(JSON.stringify({ workflow_runs: [], pad: "x".repeat(3 * 1024 * 1024) }))'])
+    expect(big.pad).toHaveLength(3 * 1024 * 1024)
   })
 
   it('runs in full when GitHub does not answer, and says why', () => {
