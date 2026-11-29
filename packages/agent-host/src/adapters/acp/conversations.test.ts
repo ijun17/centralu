@@ -223,6 +223,17 @@ describe('a past conversation read back', () => {
     expect(peers).toHaveLength(2)
   })
 
+  it("keeps a later process's replay when an earlier one of the conversation ends after it", async () => {
+    const { adapter, peers } = fake((method, params, peer) => (method === 'session/load' ? replay(method, params, peer) : { result: null }))
+    const opts = { cwd: '/work', permissionPreset: 'normal' as const, projectTrusted: true, resumeExternalId: 'ses-1' }
+    const earlier = await adapter.createSession({ ...opts, sessionId: 's1' }, () => {})
+    const later = await adapter.createSession({ ...opts, sessionId: 's1' }, () => {})
+    await earlier.dispose()
+    expect(await adapter.readExternalHistory('ses-1', '/work', 200)).toHaveLength(2)
+    expect(peers).toHaveLength(2)
+    await later.dispose()
+  })
+
   it("is read only from a tool whose initialize offers the load: Antigravity's does, and without it the read is refused, unasked", async () => {
     expect(await fake(replay, AGY_INIT).adapter.readExternalHistory('ses-1', '/work', 200)).toHaveLength(2)
     const noLoad = { ...AGY_INIT, agentCapabilities: { ...AGY_INIT.agentCapabilities, loadSession: false } }
