@@ -182,6 +182,7 @@ export const NOT_GUARDS: Readonly<Record<string, readonly string[]>> = {
     'tooling/test-timing.test.ts',
     'tooling/tier-comment-only.test.ts',
     'tooling/tier-new-test.test.ts',
+    'tooling/tier-tightened.test.ts',
     'tooling/ux-engine.test.ts',
     'tooling/ux-klm.test.ts',
     'tooling/vitest-data-dir.test.ts',
