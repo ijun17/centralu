@@ -51,6 +51,12 @@ describe('a list of exceptions only tightened', () => {
     expect(onlyTightens(numbered, numbered.replace('v48-v54', 'v48-v5'))).toBe(false)
     const commented = BEFORE.replace('  files: {', '  // at most a 35% share\n  files: {')
     expect(onlyTightens(commented, commented.replace('35%', '3%'))).toBe(false)
+    // Only within the ceilings: a list of lines, or a later export holding a floor, is not judged
+    const others = `${BEFORE}export const COMMENTS_LEFT = [\n  'packages/x.ts',\n  'packages/y.ts',\n]\nexport const LEAST_SHARE = {\n  files: {\n    'packages/z.ts': 20,\n  },\n}\n`
+    expect(onlyTightens(others, others.replace("  'packages/x.ts',\n", ''))).toBe(false)
+    expect(onlyTightens(others, others.replace("'packages/z.ts': 20", "'packages/z.ts': 10"))).toBe(false)
+    expect(onlyTightens(others, others.replace("    'packages/z.ts': 20,\n", ''))).toBe(false)
+    expect(onlyTightens(others, others.replace("'packages/a.ts': 38", "'packages/a.ts': 37"))).toBe(true)
     // A count taken out of its entry lets every finding of that file through
     expect(onlyTightens(BEFORE, BEFORE.replace('      count: 2,\n', ''))).toBe(false)
     expect(onlyTightens(BEFORE, BEFORE)).toBe(false)

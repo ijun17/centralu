@@ -413,6 +413,13 @@ export const TIGHTENED_TIER = 'light'
  * removes a site (tooling/guards-checks.test.ts fails until it is lowered), and would make a light change deep under guards.
  */
 const EXCEPTION_LISTS = new Set(['tooling/guard-exceptions.js'])
+/**
+ * Its exports whose numbers are ceilings and whose entries are allowances: lowering one or taking one out lets less through.
+ * Only a change inside these is judged; another export (its lists of lines, or a later one that holds a floor) stays deep.
+ */
+const CEILINGS = new Set(['EXCEPTIONS', 'COMMENT_SHARE_HELD'])
+/** The line an export starts on, `export const NAME` */
+const EXPORT_START = /^export const (\w+)/
 
 /** An entry that is one number for one quoted key (`'path': 38,`), and the first and last line of one that is a block */
 const NUMBER_ENTRY = /^\s*(['"])[^'"]+\1:\s*\d+,?\s*$/
@@ -451,12 +458,19 @@ export function onlyTightens(before, after) {
   // The longest common lines, then each run of removed and added lines between them
   const lcs = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0))
   for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1])
+  const exportAt = (line) => {
+    for (let k = line; k >= 0; k--) {
+      const m = EXPORT_START.exec(a[k] ?? '')
+      if (m) return m[1]
+    }
+    return null
+  }
   const runs = []
-  let run = { removed: [], added: [] }
+  let run = { removed: [], added: [], at: 0 }
   let [i, j] = [0, 0]
   const close = () => {
     if (run.removed.length || run.added.length) runs.push(run)
-    run = { removed: [], added: [] }
+    run = { removed: [], added: [], at: i }
   }
   while (i < a.length || j < b.length) {
     if (i < a.length && j < b.length && a[i] === b[j]) {
@@ -467,8 +481,8 @@ export function onlyTightens(before, after) {
     else run.removed.push(a[i++])
   }
   close()
-  return runs.every(({ removed, added }) =>
-    added.length ? added.length === removed.length && added.every((l, k) => oneNumberLowered(removed[k], l)) : wholeEntriesRemoved(removed),
+  return runs.every(({ removed, added, at }) =>
+    CEILINGS.has(exportAt(Math.min(at, a.length - 1))) && (added.length ? added.length === removed.length && added.every((l, k) => oneNumberLowered(removed[k], l)) : wholeEntriesRemoved(removed)),
   )
 }
 
