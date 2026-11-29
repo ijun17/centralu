@@ -431,9 +431,9 @@ not run; it prints each step's time as it goes. In that order:
   - your branch adds a copied block, or a function or a sentence like one in another file;
   - your branch adds a helper with the name of one another file already defines.
 
-  `quality-baseline.json` only goes down: lower a number your change lowers in the same pull request, and exempt `quality`
-  with the reason to raise one. The rules, the numbers and how to read a finding are in
-  [docs/quality-ratchet.md](docs/quality-ratchet.md);
+- `quality-baseline`: `quality-baseline.json` only goes down. Lower a number your change lowers in the same pull request, and
+  exempt `quality-baseline` with the reason to raise one; `quality` stays on for the rest. The rules, the numbers and how to
+  read a finding are in [docs/quality-ratchet.md](docs/quality-ratchet.md);
 - `revert`: each new or changed test file, run with every other change of the pull request reverted to its
   base: a new test that passes there protects nothing, and is reported. The run stops at the first such test (one more
   may finish with it). A test the base's file had skipped (`skip`, `todo`, `skipIf`) counts as there, so un-skipping one is not reported.

@@ -13,11 +13,11 @@ type Clone = { a: { file: string; start: number; end: number }; b: { file: strin
 type Changed = { status: string; path: string }
 
 const score = (text: string) => Number(/\/\/ fta: (\d+)/.exec(text)?.[1] ?? 10)
-/** fta faked by the `// fta: N` line; jscpd by the clones given, among the files it is asked about */
+/** fta faked by the `// fta: N` line (`// fta: none`: no score, as for a folder fta leaves out); jscpd by the clones given, among the files it is asked about */
 const fakeTools = (clones: { head?: Clone[]; base?: Clone[] } = {}) => {
   let call = 0
   return {
-    fta: (files: Record<string, string>) => Object.fromEntries(Object.entries(files).map(([p, t]) => [p, score(t)])),
+    fta: (files: Record<string, string>) => Object.fromEntries(Object.entries(files).filter(([, t]) => !t.includes('// fta: none')).map(([p, t]) => [p, score(t)])),
     // The check asks about the head's files first, then the base's
     jscpd: () => ({ clones: (call++ === 0 ? clones.head : clones.base) ?? [], sources: {} }),
   }
@@ -38,7 +38,7 @@ function run({ head, base = {}, changed, diff, clones, cruise = { modules: [] } 
     diff,
     cruise,
     tools: fakeTools(clones),
-  }) as { findings: string[]; notes: string[]; ftaDelta: Record<string, number>; likeness: Record<string, Record<string, number>> }
+  }) as { findings: string[]; notes: string[]; ftaDelta: Record<string, number>; likeness: Record<string, Record<string, number>>; reached: string[] }
 }
 
 // A function of some size; `extra` lines make another less alike: the two of NEAR_EXTRA leave it about 65% alike
@@ -101,6 +101,13 @@ describe('the quality check of a change', () => {
     expect(r.ftaDelta).toEqual({ 'packages/a': -1 })
   })
 
+  // Review of #2626: fta leaves `bin/`, `build/` and `dist/` out, and a file its parser refuses, without a word
+  it('notes a touched file fta gives no score, rather than taking it as under 60', () => {
+    const r = run({ head: { 'packages/a/src/build/x.ts': '// fta: none\n' }, changed: [{ status: 'A', path: 'packages/a/src/build/x.ts' }], diff: '' })
+    expect(r.findings).toEqual([])
+    expect(r.notes).toEqual(['packages/a/src/build/x.ts: fta gave no score, so its complexity is not checked.'])
+  })
+
   it('fails a copied block the change wrote, not one the base already had', () => {
     const head = { 'packages/a/src/x.ts': 'a\n', 'packages/a/src/y.ts': 'b\n' }
     const clone = (fragment: string, start: number): Clone => ({ a: { file: 'packages/a/src/x.ts', start, end: start + 9 }, b: { file: 'packages/a/src/y.ts', start: 1, end: 10 }, fragment })
@@ -145,6 +152,8 @@ describe('the quality check of a change', () => {
     const r = run({ head, changed: [{ status: 'A', path: 'packages/b/src/two.ts' }, { status: 'A', path: 'packages/b/src/look.ts' }], diff: diffAdding({ 'packages/b/src/two.ts': [1, 1], 'packages/b/src/look.ts': [1, 1] }) })
     expect(r.findings).toEqual([expect.stringMatching(/^packages\/b\/src\/two\.ts:1 "the session is waiting.*" says what packages\/a\/src\/one\.ts:1 says/)])
     expect(r.likeness.classListPairs).toEqual({ 'packages/a': 1, 'packages/b': 1 })
+    // Its pairs reach packages/a from the touched packages/b: the baseline's counts there move with it
+    expect(r.reached.sort()).toEqual(['packages/a', 'packages/b'])
   })
 
   it('counts likeness per package, a pair across two packages in each', () => {
@@ -158,45 +167,61 @@ describe('the quality check of a change', () => {
 describe('the baseline\'s rules', () => {
   const pkg = (over: Record<string, number> = {}) => ({ files: 9, ftaOver60: 3, clones: 2, duplicatedPercent: 0.5, similarFunctions: 1, sameNameHelpers: 4, prosePairs: 2, classListPairs: 7, ...over })
   const baseline = (over: Record<string, number> = {}, fanOut: Record<string, number> = { 'packages/a/src/hub.ts': 20 }) => ({ packages: { 'packages/a': pkg(over) }, hubs: { fanOut, fanIn: {} } })
-  const result = (over: { ftaDelta?: Record<string, number>; likeness?: Record<string, number>; fanOut?: number } = {}) => ({
+  const result = (over: { ftaDelta?: Record<string, number>; likeness?: Record<string, number>; fanOut?: number; reached?: string[] } = {}) => ({
     ftaDelta: over.ftaDelta ?? {},
     likeness: Object.fromEntries(Object.entries({ similarFunctions: 1, sameNameHelpers: 4, prosePairs: 2, ...over.likeness }).map(([k, v]) => [k, { 'packages/a': v }])),
     fans: [{ source: 'packages/a/src/hub.ts', fanOut: over.fanOut ?? 20, fanIn: 1 }],
+    reached: over.reached ?? [],
   })
+  const findings = (input: Parameters<typeof baselineFindings>[0]) => baselineFindings(input).findings
 
   it('holds nothing against a change that keeps every number', () => {
-    expect(baselineFindings({ before: baseline(), after: baseline(), result: result(), touchedPackages: ['packages/a'] })).toEqual([])
+    expect(baselineFindings({ before: baseline(), after: baseline(), result: result(), touchedPackages: ['packages/a'] })).toEqual({ findings: [], notes: [] })
     // Before the baseline is there, there is nothing to hold
-    expect(baselineFindings({ before: null, after: null, result: result({ fanOut: 30 }), touchedPackages: ['packages/a'] })).toEqual([])
+    expect(baselineFindings({ before: null, after: null, result: result({ fanOut: 30 }), touchedPackages: ['packages/a'] })).toEqual({ findings: [], notes: [] })
   })
 
   it('asks a raise for its reason, the size, the duplicated % and the class lists aside', () => {
-    expect(baselineFindings({ before: baseline(), after: baseline({ clones: 3, files: 12, duplicatedPercent: 0.9, classListPairs: 9 }), result: result(), touchedPackages: [] })).toEqual([
-      'quality-baseline.json: packages.packages/a.clones rises from 2 to 3. A raise needs its reason: exempt the quality check with it, and it goes into Verified.',
+    expect(findings({ before: baseline(), after: baseline({ clones: 3, files: 12, duplicatedPercent: 0.9, classListPairs: 9 }), result: result(), touchedPackages: [] })).toEqual([
+      'quality-baseline.json: packages.packages/a.clones rises from 2 to 3. A raise needs its reason: exempt quality-baseline with it, and it goes into Verified.',
     ])
   })
 
   it('asks the change that lowers a number to lower it in the file', () => {
-    expect(baselineFindings({ before: baseline(), after: baseline(), result: result({ ftaDelta: { 'packages/a': -1 }, likeness: { sameNameHelpers: 3 }, fanOut: 18 }), touchedPackages: ['packages/a'] })).toEqual([
+    expect(findings({ before: baseline(), after: baseline(), result: result({ ftaDelta: { 'packages/a': -1 }, likeness: { sameNameHelpers: 3 }, fanOut: 18 }), touchedPackages: ['packages/a'] })).toEqual([
       'Change quality-baseline.json in this pull request: packages/a has 1 file(s) fewer over fta 60, so its ftaOver60 is 2.',
       'Change quality-baseline.json in this pull request: packages/a\'s sameNameHelpers is down to 3.',
       'Change quality-baseline.json in this pull request: packages/a/src/hub.ts\'s fan-out is down to 18.',
     ])
     // Written down: nothing more to ask
-    expect(baselineFindings({ before: baseline(), after: baseline({ ftaOver60: 2, sameNameHelpers: 3 }, { 'packages/a/src/hub.ts': 18 }), result: result({ ftaDelta: { 'packages/a': -1 }, likeness: { sameNameHelpers: 3 }, fanOut: 18 }), touchedPackages: ['packages/a'] })).toEqual([])
+    expect(findings({ before: baseline(), after: baseline({ ftaOver60: 2, sameNameHelpers: 3 }, { 'packages/a/src/hub.ts': 18 }), result: result({ ftaDelta: { 'packages/a': -1 }, likeness: { sameNameHelpers: 3 }, fanOut: 18 }), touchedPackages: ['packages/a'] })).toEqual([])
+    // A lower count is written in a package the change does not touch too: two lowerings that merged into one number
+    expect(findings({ before: baseline(), after: baseline(), result: result({ likeness: { prosePairs: 1 } }), touchedPackages: [] })).toEqual([
+      'Change quality-baseline.json in this pull request: packages/a\'s prosePairs is down to 1.',
+    ])
   })
 
   it('fails a hub that gains imports, and a count over the baseline', () => {
-    expect(baselineFindings({ before: baseline(), after: baseline(), result: result({ likeness: { prosePairs: 3 }, fanOut: 21 }), touchedPackages: ['packages/a'] })).toEqual([
+    expect(findings({ before: baseline(), after: baseline(), result: result({ likeness: { prosePairs: 3 }, fanOut: 21 }), touchedPackages: ['packages/a'] })).toEqual([
       'packages/a has 3 prosePairs, over the baseline\'s 2: the finding above that this change adds, or quality-baseline.json is behind main (pnpm quality says).',
       'packages/a/src/hub.ts imports 21 of the repository\'s modules, over the baseline\'s 20: a hub may only shed imports. Move what it gained into a module of its own.',
     ])
     // A baseline missing a number it compares exactly (one an older version wrote) is not taken as passing
     const { prosePairs: _, ...older } = pkg()
-    expect(baselineFindings({ before: null, after: { packages: { 'packages/a': older }, hubs: { fanOut: {} } }, result: result(), touchedPackages: ['packages/a'] })).toEqual([
+    expect(findings({ before: null, after: { packages: { 'packages/a': older }, hubs: { fanOut: {} } }, result: result(), touchedPackages: ['packages/a'] })).toEqual([
       'quality-baseline.json has no prosePairs for packages/a: pnpm quality --baseline writes the file whole.',
     ])
-    // A package the change does not touch is not asked about its counts
-    expect(baselineFindings({ before: baseline(), after: baseline(), result: result({ likeness: { prosePairs: 3 } }), touchedPackages: [] })).toEqual([])
+  })
+
+  // Review of #2626: a pair across two packages counts in each, so a change in one moves the other's count too
+  it('holds a count over the baseline in a package the change reaches without touching it, and only notes one it neither touches nor reaches', () => {
+    const over = { before: baseline(), after: baseline(), touchedPackages: ['packages/b'] }
+    expect(findings({ ...over, result: result({ likeness: { prosePairs: 3 }, reached: ['packages/b', 'packages/a'] }) })).toEqual([
+      'packages/a has 3 prosePairs, over the baseline\'s 2: the finding above that this change adds, or quality-baseline.json is behind main (pnpm quality says).',
+    ])
+    expect(baselineFindings({ ...over, result: result({ likeness: { prosePairs: 3 } }) })).toEqual({
+      findings: [],
+      notes: ['packages/a has 3 prosePairs, over the baseline\'s 2, and this change neither touches nor reaches it: quality-baseline.json is behind main (pnpm quality --baseline on main writes it).'],
+    })
   })
 })

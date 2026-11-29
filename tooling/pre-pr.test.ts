@@ -183,16 +183,20 @@ describe('pre-pr on a stack of two pull requests', () => {
       texts = [input.read('packages/x/src/a.ts'), input.readBase('packages/x/src/a.ts'), input.readBase('packages/x/src/none.ts')]
       return real(dir, input)
     }
-    const r = prePr({ cwd: repo, head: 'tidier', base: 'tidy', main: 'main', fetch: false, runners: fake.runners, only: ['quality'] })
+    const r = prePr({ cwd: repo, head: 'tidier', base: 'tidy', main: 'main', fetch: false, runners: fake.runners, only: ['quality', 'quality-baseline'] })
     const [input] = fake.calls.quality
     expect(input!.changed).toEqual([{ status: 'M', path: 'packages/x/src/a.ts' }])
     expect(texts).toEqual(['export const a = 2\n', 'export const a = 1\n', null])
     expect(input!.diff).toContain('+export const a = 2')
     expect(r.findings).toEqual([
       { check: 'quality', message: 'packages/x/src/a.ts: fta 61.0, over 60.' },
-      { check: 'quality', message: 'Change quality-baseline.json in this pull request: packages/x\'s sameNameHelpers is down to 1.' },
+      { check: 'quality-baseline', message: 'Change quality-baseline.json in this pull request: packages/x\'s sameNameHelpers is down to 1.' },
     ])
     expect(r.notes).toContain('a note')
+    // The baseline's rules have a name of their own: a raise exempted with its reason leaves the code's findings on
+    expect(prePr({ cwd: repo, head: 'tidier', base: 'tidy', main: 'main', fetch: false, runners: fakeRunners({ quality }).runners, exempt: { 'quality-baseline': 'a raise, for its reason' } }).findings.filter((f) => f.check.startsWith('quality'))).toEqual([
+      { check: 'quality', message: 'packages/x/src/a.ts: fta 61.0, over 60.' },
+    ])
     // A tool that cannot run (npx offline) is the check not run, which refuses as a finding does
     const offline = fakeRunners()
     offline.runners.quality = () => {
@@ -204,8 +208,8 @@ describe('pre-pr on a stack of two pull requests', () => {
     // So is a baseline that does not parse (a conflict marker left in it)
     write('quality-baseline.json', '<<<<<<< HEAD\n')
     commit('tidier: a broken baseline')
-    const broken = prePr({ cwd: repo, head: 'tidier', base: 'tidy', main: 'main', fetch: false, runners: fakeRunners().runners, only: ['quality'] }).findings
-    expect(broken).toEqual([{ check: 'quality', message: expect.stringMatching(/^The quality check: not run: quality-baseline\.json at [0-9a-f]{10} does not parse \(.*\): pnpm quality --baseline writes it\. Run it again/s) }])
+    const broken = prePr({ cwd: repo, head: 'tidier', base: 'tidy', main: 'main', fetch: false, runners: fakeRunners().runners, only: ['quality', 'quality-baseline'] }).findings
+    expect(broken).toEqual([{ check: 'quality-baseline', message: expect.stringMatching(/^The quality baseline: not run: quality-baseline\.json at [0-9a-f]{10} does not parse \(.*\): pnpm quality --baseline writes it\. Run it again, or exempt quality-baseline/s) }])
   })
 
   it('asks the base which tests a changed file had before the run, and only of a file that is not new', () => {
@@ -230,13 +234,13 @@ describe('pre-pr on a stack of two pull requests', () => {
     expect(r.findings.map((f: { check: string }) => f.check)).toEqual(['lint'])
     expect(r.calls.tsc).toEqual([])
     expect(r.calls.vitest).toEqual([])
-    expect(r.notes).toContain('Not run, since lint found something: tsc, orphans, deps, repo-guards, store-step, readers, quality, revert, guards. Fix it, then run the one that failed with pnpm pre-pr --only <check>, and the whole run once more before the pull request.')
+    expect(r.notes).toContain('Not run, since lint found something: tsc, orphans, deps, repo-guards, store-step, readers, quality, quality-baseline, revert, guards. Fix it, then run the one that failed with pnpm pre-pr --only <check>, and the whole run once more before the pull request.')
     expect(logged.filter((m) => /^lint: \d+ s$/.test(m))).toHaveLength(1)
     // Nothing found: every step runs, and each says its time
     const ok = run({ log: (m: string) => logged.push(m), exempt: { revert: 'x' } })
     expect(ok.ok).toBe(true)
     // What held, in the words the pull request's Verified gives it; the exempted check is not among them
-    expect(ok.passed).toEqual(['lint on the changed files', 'tsc at 2 head(s)', 'no orphans', 'no dependency errors', 'the repository-wide guards', 'no unchanged test quoting a removed sentence fails', 'the quality ratchet on the touched files'])
+    expect(ok.passed).toEqual(['lint on the changed files', 'tsc at 2 head(s)', 'no orphans', 'no dependency errors', 'the repository-wide guards', 'no unchanged test quoting a removed sentence fails', 'the quality ratchet on the touched files', 'quality-baseline.json held'])
     expect(logged.filter((m) => /^[\w-]+: \d+ s$/.test(m)).map((m) => m.split(':')[0])).toEqual(['lint', 'lint', 'tsc', 'dependency-cruiser', 'repo-guards', 'store-step', 'readers', 'quality', 'guards'])
   })
 
@@ -327,7 +331,7 @@ describe('pre-pr on a stack of two pull requests', () => {
     expect(tsc.calls.tsc).toHaveLength(2)
     expect(tsc.calls.lint).toEqual([])
     expect(tsc.ok).toBe(true)
-    expect(() => run({ only: ['all'] })).toThrow('No check is called all; the checks are lint, tsc, orphans, deps, repo-guards, store-step, readers, quality, revert, guards.')
+    expect(() => run({ only: ['all'] })).toThrow('No check is called all; the checks are lint, tsc, orphans, deps, repo-guards, store-step, readers, quality, quality-baseline, revert, guards.')
     expect(() => run({ only: ['lint'], exempt: { lint: 'x' } })).toThrow('lint is both run alone (--only) and exempted: one or the other.')
   })
 
@@ -688,7 +692,7 @@ describe('pre-pr on a stack of two pull requests', () => {
     expect(t.calls.tsc).toEqual([])
     expect(t.findings.map((f: { check: string }) => f.check)).toEqual(['revert'])
     expect(() => run({ exempt: { revert: '  ' } })).toThrow('An exemption from revert needs its reason.')
-    expect(() => run({ exempt: { main: 'x' } })).toThrow('No check is called main; the checks are lint, tsc, orphans, deps, repo-guards, store-step, readers, quality, revert, guards.')
+    expect(() => run({ exempt: { main: 'x' } })).toThrow('No check is called main; the checks are lint, tsc, orphans, deps, repo-guards, store-step, readers, quality, quality-baseline, revert, guards.')
   })
 
   it('knows an interrupt by how the tool it ended ended, and says that, not the failure the tool then gave', () => {

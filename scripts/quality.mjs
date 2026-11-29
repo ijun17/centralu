@@ -120,10 +120,10 @@ function unitsOf(ts, paths, read) {
   return { functions, literals }
 }
 
-/** Per package, how many of `groups` (each a list of things with a file) reach into it */
+/** Per package, how many of `groups` (each a list of files) reach into it */
 function perPackage(groups) {
   const count = {}
-  for (const g of groups) for (const p of new Set(g.map((x) => packageOf(x.file)))) count[p] = (count[p] ?? 0) + 1
+  for (const g of groups) for (const p of new Set(g.map(packageOf))) count[p] = (count[p] ?? 0) + 1
   return count
 }
 
@@ -150,16 +150,21 @@ export const METRICS = {
 }
 const metricsHeld = (how) => Object.keys(METRICS).filter((k) => how.includes(METRICS[k]))
 
-/** The near-duplicate numbers of the whole source, per package: similar functions, same-name helpers, prose and class-list pairs */
-export function likenessCounts({ functions, literals }) {
+/** The near-duplicates of the whole source, each as the files it is in: similar functions, same-name helpers, prose and class-list pairs */
+function likenessGroups({ functions, literals }) {
   const pairs = similarLiterals(literals, PROSE)
+  const files = (p) => [p.a.file, p.b.file]
   return {
-    similarFunctions: perPackage(similarClusters(functions, SIMILAR)),
-    sameNameHelpers: perPackage(sameNameHelpers(functions).map((h) => h.files.map((file) => ({ file })))),
-    prosePairs: perPackage(pairs.filter((p) => !p.a.classes && !p.b.classes).map((p) => [p.a, p.b])),
-    classListPairs: perPackage(pairs.filter((p) => p.a.classes && p.b.classes).map((p) => [p.a, p.b])),
+    similarFunctions: similarClusters(functions, SIMILAR).map((c) => c.map((f) => f.file)),
+    sameNameHelpers: sameNameHelpers(functions).map((h) => h.files),
+    prosePairs: pairs.filter((p) => !p.a.classes && !p.b.classes).map(files),
+    classListPairs: pairs.filter((p) => p.a.classes && p.b.classes).map(files),
   }
 }
+const countsOf = (groups) => Object.fromEntries(Object.entries(groups).map(([k, g]) => [k, perPackage(g)]))
+
+/** The near-duplicate numbers of the whole source, per package (see likenessGroups) */
+export const likenessCounts = (units) => countsOf(likenessGroups(units))
 
 /**
  * The whole repository's numbers, as the baseline keeps them: `paths` its files, `read(path)` a file's text, `cruise`
@@ -170,7 +175,7 @@ export function measure({ paths, read, ts, cruise, tools = realTools }) {
   const files = Object.fromEntries(sources.map((p) => [p, read(p)]).filter(([, t]) => t !== null))
   const scores = tools.fta(files)
   const copies = tools.jscpd(files)
-  const counts = { ...likenessCounts(unitsOf(ts, sources, read)), clones: perPackage(copies.clones.map((c) => [c.a, c.b])) }
+  const counts = { ...likenessCounts(unitsOf(ts, sources, read)), clones: perPackage(copies.clones.map((c) => [c.a.file, c.b.file])) }
   const sizes = {}
   for (const path of Object.keys(files)) {
     const s = (sizes[packageOf(path)] ??= { files: 0, ftaOver60: 0, duplicatedLines: 0, lines: 0 })
@@ -211,10 +216,14 @@ const mostlyAdded = (x, added) => addedIn(added, x.file, x.line, x.end) * 2 >= x
 const sameFragment = (s) => s.replace(/\s+/g, ' ').trim()
 const overLimit = (score) => (score !== undefined && score > FTA_LIMIT ? 1 : 0)
 
-/** A touched file may not cross fta's line, nor rise past it; answers the findings and, per package, the change in files over it */
+/**
+ * A touched file may not cross fta's line, nor rise past it; answers the findings, a note for each touched file fta gave no score
+ * (a folder it leaves out, such as `build/`, or a file its parser refuses), and, per package, the change in files over it.
+ */
 function complexity({ tools, headFiles, baseFiles }) {
   const [after, before] = [tools.fta(headFiles), tools.fta(baseFiles)]
   const findings = []
+  const notes = Object.keys(headFiles).filter((path) => after[path] === undefined).map((path) => `${path}: fta gave no score, so its complexity is not checked.`)
   const ftaDelta = {}
   for (const path of new Set([...Object.keys(headFiles), ...Object.keys(baseFiles)])) {
     const [b, h] = [before[path], after[path]]
@@ -224,7 +233,7 @@ function complexity({ tools, headFiles, baseFiles }) {
     if (!overLimit(b)) findings.push(`${path}: fta ${h.toFixed(1)}, over ${FTA_LIMIT}${was}. Split it, or simplify what this change added.`)
     else if (h > b + FTA_RISE) findings.push(`${path}: fta ${b.toFixed(1)} → ${h.toFixed(1)}, a rise of more than ${FTA_RISE} in a file already over ${FTA_LIMIT}. Leave it no worse than it was.`)
   }
-  return { findings, ftaDelta }
+  return { findings, notes, ftaDelta }
 }
 
 /** Copied blocks among the touched files with a side the change wrote, that the base did not have as a copy (a move) */
@@ -293,11 +302,14 @@ export function check({ ts, paths, read, readBase, changed, diff, cruise, tools 
   const ctx = { ts, tools, units, headFiles, baseFiles: textsOf(touched.filter((x) => x.status !== 'A'), readBase), added: addedLines(diff), isTouched: (x) => Object.hasOwn(headFiles, x.file) }
   const fta = complexity(ctx)
   const functions = likeFunctions(ctx)
+  const groups = likenessGroups(units)
   return {
     findings: [...fta.findings, ...copies(ctx), ...functions.findings, ...sameNames(ctx), ...sameProse(ctx)],
-    notes: functions.notes,
+    notes: [...fta.notes, ...functions.notes],
     ftaDelta: fta.ftaDelta,
-    likeness: likenessCounts(units),
+    likeness: countsOf(groups),
+    // The packages a near-duplicate with a touched file reaches: its count there moves with this change
+    reached: [...new Set(Object.values(groups).flatMap((list) => list.filter((g) => g.some((f) => Object.hasOwn(headFiles, f))).flat().map(packageOf)))],
     fans: fans(cruise),
   }
 }
@@ -313,7 +325,7 @@ function raises(before, after) {
   const isRaise = (key) => (key in was ? now[key] > was[key] : key.startsWith('packages.') && now[key] > 0)
   return Object.keys(now)
     .filter(isRaise)
-    .map((key) => `${BASELINE_FILE}: ${key} rises from ${was[key] ?? 'nothing'} to ${now[key]}. A raise needs its reason: exempt the quality check with it, and it goes into Verified.`)
+    .map((key) => `${BASELINE_FILE}: ${key} rises from ${was[key] ?? 'nothing'} to ${now[key]}. A raise needs its reason: exempt quality-baseline with it, and it goes into Verified.`)
 }
 
 /** Files the change brought back under fta's line are taken off the package's count */
@@ -324,19 +336,24 @@ function ftaLowered(before, after, ftaDelta) {
     .map(([p, delta]) => `${WRITE}: ${p} has ${-delta} file(s) fewer over fta ${FTA_LIMIT}, so its ftaOver60 is ${(before.packages?.[p]?.ftaOver60 ?? 0) + delta}.`)
 }
 
-/** The exact numbers of each touched package, measured at the head, against the file */
-function exactCounts(after, likeness, touchedPackages) {
+/**
+ * The exact numbers of every package, measured at the head, against the file. A count over the file in a package this change
+ * neither touches nor reaches (not in `ours`) is not its doing: the file fell behind main, which a note says. A lower count is
+ * written whoever lowered it, and a missing one too.
+ */
+function exactCounts(after, likeness, ours) {
   const findings = []
-  for (const p of touchedPackages.filter((x) => after.packages?.[x])) {
-    const kept = after.packages[p]
+  const notes = []
+  for (const [p, kept] of Object.entries(after.packages ?? {})) {
     for (const key of metricsHeld(['exact'])) {
       const measured = likeness[key][p] ?? 0
       if (!(key in kept)) findings.push(`${BASELINE_FILE} has no ${key} for ${p}: pnpm quality --baseline writes the file whole.`)
-      else if (measured > kept[key]) findings.push(`${p} has ${measured} ${key}, over the baseline's ${kept[key]}: the finding above that this change adds, or ${BASELINE_FILE} is behind main (pnpm quality says).`)
+      else if (measured > kept[key] && ours.includes(p)) findings.push(`${p} has ${measured} ${key}, over the baseline's ${kept[key]}: the finding above that this change adds, or ${BASELINE_FILE} is behind main (pnpm quality says).`)
+      else if (measured > kept[key]) notes.push(`${p} has ${measured} ${key}, over the baseline's ${kept[key]}, and this change neither touches nor reaches it: ${BASELINE_FILE} is behind main (pnpm quality --baseline on main writes it).`)
       else if (measured < kept[key]) findings.push(`${WRITE}: ${p}'s ${key} is down to ${measured}.`)
     }
   }
-  return findings
+  return { findings, notes }
 }
 
 /** A hub may only shed imports; one that sheds some has the lower number written */
@@ -354,11 +371,13 @@ function hubs(after, rows) {
 /**
  * The baseline's own rules: a number the change raises needs its reason (an exemption of the check, which goes into Verified);
  * one the change lowers is lowered in the file in the same change. `before` and `after` are the baseline at the base and at
- * the head (null when there is none); `result` is {@link check}'s; `touchedPackages` the packages the change touches.
+ * the head (null when there is none); `result` is {@link check}'s; `touchedPackages` the packages the change touches. Answers
+ * `{ findings, notes }`.
  */
 export function baselineFindings({ before, after, result, touchedPackages }) {
-  if (!after) return []
-  return [...raises(before, after), ...ftaLowered(before, after, result.ftaDelta), ...exactCounts(after, result.likeness, touchedPackages), ...hubs(after, result.fans)]
+  if (!after) return { findings: [], notes: [] }
+  const exact = exactCounts(after, result.likeness, [...new Set([...touchedPackages, ...(result.reached ?? [])])])
+  return { findings: [...raises(before, after), ...ftaLowered(before, after, result.ftaDelta), ...exact.findings, ...hubs(after, result.fans)], notes: exact.notes }
 }
 
 // --- The command ---------------------------------------------------------------------------------------------------------

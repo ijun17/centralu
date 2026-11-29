@@ -1,5 +1,6 @@
-// pre-pr's `quality` check (scripts/pre-pr.mjs, #2626): the code-quality ratchet of scripts/quality.mjs on what a pull request
-// changes, and quality-baseline.json's own rules. The rules and why: docs/quality-ratchet.md.
+// pre-pr's `quality` and `quality-baseline` checks (scripts/pre-pr.mjs, #2626): the code-quality ratchet of scripts/quality.mjs
+// on what a pull request changes, and quality-baseline.json's own rules. Two names, so that a raise of the baseline, exempted with
+// its reason, leaves the code's findings on. The rules and why: docs/quality-ratchet.md.
 //
 // open_pr runs main's copy of this folder (scripts/pre-pr.mjs): import nothing from outside `scripts/`.
 import { git, textAtCommit } from './pre-pr-worktrees.mjs'
@@ -19,22 +20,30 @@ function baselineAt(root, commit) {
 }
 
 /**
- * The step, on pre-pr's run `c`. Its tools are fetched by npx, and the baseline is read from the commits: one that cannot be had
- * is the check not run, which refuses unless it is exempted.
+ * The step, on pre-pr's run `c`, for the checks of the two it wants. Its tools are fetched by npx, and the baseline is read from
+ * the commits: one that cannot be had is the check not run, which refuses unless it is exempted.
  */
 export function qualityStep(c) {
+  const code = c.want('quality')
+  let kept = c.want('quality-baseline')
   if (!c.changed.some((x) => isQualitySource(x.path) || x.path === BASELINE_FILE)) {
     c.notes.push('No source file the quality check reads is changed.')
     return
   }
-  if (c.outOfTime('quality', 'The quality check')) return
+  if (c.outOfTime(code ? 'quality' : 'quality-baseline', 'The quality check')) return
   const top = c.top()
   c.log('quality: complexity, copies and likeness of the touched files')
   let result
   let before
   let after
   try {
-    ;[before, after] = [baselineAt(c.root, c.fork), baselineAt(c.root, c.at.head)]
+    ;[before, after] = kept ? [baselineAt(c.root, c.fork), baselineAt(c.root, c.at.head)] : [null, null]
+  } catch (e) {
+    c.notRun('quality-baseline', 'The quality baseline', e.message)
+    kept = false
+    if (!code) return
+  }
+  try {
     result = c.runners.quality(top, {
       paths: git(top, ['ls-files']).split('\n').filter(Boolean),
       read: readText(top),
@@ -44,10 +53,12 @@ export function qualityStep(c) {
       cruise: c.cruise(),
     })
   } catch (e) {
-    c.notRun('quality', 'The quality check', e.message)
+    for (const [want, check, what] of [[code, 'quality', 'The quality check'], [kept, 'quality-baseline', 'The quality baseline']]) if (want) c.notRun(check, what, e.message)
     return
   }
   const touchedPackages = [...new Set(c.changed.filter((x) => isQualitySource(x.path)).map((x) => packageOf(x.path)))]
-  for (const message of [...result.findings, ...baselineFindings({ before, after, result, touchedPackages })]) c.findings.push({ check: 'quality', message })
-  c.notes.push(...result.notes)
+  if (code) for (const message of result.findings) c.findings.push({ check: 'quality', message })
+  const baseline = kept ? baselineFindings({ before, after, result, touchedPackages }) : { findings: [], notes: [] }
+  for (const message of baseline.findings) c.findings.push({ check: 'quality-baseline', message })
+  c.notes.push(...result.notes, ...baseline.notes)
 }

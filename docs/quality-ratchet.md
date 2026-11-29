@@ -1,6 +1,6 @@
 # The code-quality ratchet
 
-`pnpm pre-pr`'s `quality` check (#2626). A pull request may not make the source harder to read, paste a block that is already
+`pnpm pre-pr`'s `quality` and `quality-baseline` checks (#2626). A pull request may not make the source harder to read, paste a block that is already
 there, or write again a function, a helper or a sentence another file already has. The repository's numbers are kept in
 `quality-baseline.json` and only go down: a pull request that raises one says why.
 
@@ -15,7 +15,11 @@ helpers, fixtures, recordings and generated code are not read (`isQualitySource`
 The tools:
 - [fta](https://ftaproject.dev) for a file's complexity score (`fta-cli`), and jscpd for copied blocks of 50 tokens or more.
   Both run through `npx` at the version `scripts/quality-tools.mjs` pins. Neither is a dependency, and neither needs an
-  account. The first run fetches them.
+  account. The first run fetches them. fta is one binary; jscpd's own dependencies resolve when it is fetched, so two machines,
+  or one machine months apart, could count `clones` differently. A run on Windows and one on macOS gave the same scores and
+  clones (the review of #2626).
+- fta leaves some folders out (`bin/`, `build/`, `dist/`) and a file its parser refuses, without a word. A touched file with no
+  score is a note, not a pass: its complexity is not checked.
 - The repository's own `typescript` for functions and literals (`scripts/quality-code.mjs`).
 
 ## The check, on the files a pull request touches
@@ -54,13 +58,17 @@ most (`fanIn`), from dependency-cruiser.
 
 A number shared by two packages (a clone, a cluster or a pair across both) counts in each.
 
-pre-pr holds the change to these rules:
+pre-pr's `quality-baseline` check holds the change to these rules. It has a name of its own so that a raise, exempted with its
+reason, leaves `quality`'s findings on the code:
 - **A raise** of any number but `files`, `duplicatedPercent`, `classListPairs` and `fanIn` is a finding. Make it with the
-  reason: exempt `quality` (the board's `prePrExempt`), and the reason goes into **Verified**.
+  reason: exempt `quality-baseline` (the board's `prePrExempt`), and the reason goes into **Verified**.
 - **A lower number** is written in the same pull request. pre-pr says which and to what:
   - `ftaOver60`, from the touched files that crossed back under 60 or were deleted;
-  - `similarFunctions`, `sameNameHelpers` and `prosePairs`, measured over the whole source at the head for each package the
-    change touches;
+  - `similarFunctions`, `sameNameHelpers` and `prosePairs`, measured over the whole source at the head for every package. A
+    count over the file is a finding in a package the change touches, or reaches through a cluster or pair with a touched file
+    (a pair across two packages counts in both). In any other package it is a note: the file fell behind main, not this
+    change's doing. A count under the file is written whichever pull request finds it, since two that lowered the same number
+    can merge into one;
   - each hub's fan-out.
 - **A hub gaining imports** fails: a hub may only shed them. Fan-in is recorded only: a module many files reuse is the point.
 

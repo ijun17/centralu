@@ -33,7 +33,9 @@
 //             head: a test in another folder that asserts on a tool definition's old sentence failed only in CI (#2494, #2495).
 //   quality   the code-quality ratchet (scripts/quality.mjs, docs/quality-ratchet.md, #2626), on the source files the branch
 //             touches: a file's fta score crossing 60 or rising, a copied block, a function or a sentence like one in another
-//             file, a helper another file already defines; and quality-baseline.json, which only goes down without a reason.
+//             file, a helper another file already defines.
+//   quality-baseline  quality-baseline.json, which only goes down without a reason: its own name, so a raise exempted with its
+//             reason leaves `quality` on.
 //   revert    each new or changed vitest file is run at the head with every other change of the pull
 //             request reverted to its base: a new test that passes there protects nothing
 //             (CONTRIBUTING.md: a test must fail without its fix). Only tests new in this pull
@@ -587,7 +589,7 @@ const STEPS = [
   { name: 'repo-guards', checks: ['repo-guards'], run: repoGuardsStep },
   { name: 'store-step', checks: ['store-step'], run: storeStepStep },
   { name: 'readers', checks: ['readers'], run: readersStep },
-  { name: 'quality', checks: ['quality'], run: qualityStep },
+  { name: 'quality', checks: ['quality', 'quality-baseline'], run: qualityStep },
   { name: 'revert', checks: ['revert'], run: revertStep },
   { name: 'guards', checks: ['guards'], run: guardsStep },
 ]
@@ -622,6 +624,7 @@ const PASSED = {
   'repo-guards': () => 'the repository-wide guards',
   readers: () => 'no unchanged test quoting a removed sentence fails',
   quality: () => 'the quality ratchet on the touched files',
+  'quality-baseline': () => 'quality-baseline.json held',
   revert: (_heads, warnings) => {
     const leftOut = warnings.filter((w) => w.check === 'revert').length
     return `no new test passes without the change${leftOut ? `, in the test files judged (${leftOut} left out: see the warnings)` : ''}`
