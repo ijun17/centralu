@@ -6,6 +6,7 @@ import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { tempRoot } from '../temp-dir.test-helpers.js'
 import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 import { SessionManager } from './manager.js'
 import { Adapter } from './turn-continue.test-helpers.js'
 import { MAX_FAILED_PROBES, MAX_TRIES, PROBE_STEPS_MS, RESET_MARGIN_MS, STAGGER_MS, TICK_MS } from './turn-continue.js'
@@ -54,7 +55,7 @@ function host() {
 }
 
 async function started(a: ReturnType<typeof host>) {
-  const p = (await a.rpc('projects.add', { path: dir })) as { id: string }
+  const p = (await trustedProject(a.rpc, dir)) as { id: string }
   const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: dir, tool: 'claude', permissionPreset: 'normal' })) as { id: string }
   const handle = a.adapter.last
   handle.emit({ type: 'state_change', sessionId: s.id, state: 'working' })

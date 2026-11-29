@@ -16,7 +16,7 @@ import { TextInput } from '../../components/TextField.jsx'
 import { MachineTag } from '../machines/MachineTag.jsx'
 import { useToolChoice } from './useToolChoice.js'
 import { ToolSetupLine } from '../tools/ToolSetupLine.jsx'
-import { TrustProjectButton } from './TrustCard.jsx'
+import { TrustProjectButton, UNTRUSTED_OFF } from './TrustCard.jsx'
 import { envFilesOf, installCommandFor } from './worktreeSuggestions.js'
 
 /** 'unsupported' is a normal outcome, not an error: an older tool cannot list, and a new session must still start. */
@@ -297,6 +297,13 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
 
           {/* The warning sits by its fix, a worktree;
              the checkbox only in a repository */}
+          {/* Refused by the host for a project that is not trusted (#2643): said before the press, with the way out (#1512) */}
+          {project && !project.trusted && (
+            <div className="mt-2.5 text-xs leading-body text-ink-muted" data-testid="session-untrusted">
+              <p>Project &quot;{project.name}&quot; is not trusted: {UNTRUSTED_OFF} until you trust it.</p>
+              <TrustProjectButton projectId={project.id} testId="session-untrusted-trust" className="mt-1.5" />
+            </div>
+          )}
           {running.length > 0 && (
             <p className="mt-2.5 text-xs leading-body text-ink-muted" data-testid="concurrent-warning">
               {running.length} sessions are already running in this directory. Editing the same files can lose
@@ -327,13 +334,6 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
               className="mt-2 space-y-2.5 rounded-md border border-line bg-surface-raised p-2.5"
               data-testid="worktree-options"
             >
-              {/* Refused by the host for a project that is not trusted (checking out runs its hooks): said before the press, with the way out (#1512) */}
-              {project && !project.trusted && (
-                <div className="text-xs leading-body text-ink-muted" data-testid="worktree-untrusted">
-                  <p>A worktree needs a trusted project: checking it out runs the repository&apos;s hooks.</p>
-                  <TrustProjectButton projectId={project.id} testId="worktree-untrusted-trust" className="mt-1.5" />
-                </div>
-              )}
               {/* The hint names what blank yields: the host's
                  `centralu/<first 8 chars of the session id>` (manager.ts) */}
               <Field label="Branch" hint="blank = centralu/<session id>">
@@ -513,8 +513,8 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
             variant="primary"
             /* With no input field, Enter means start — this needs to hold the default focus */
             autoFocus
-            // A worktree is refused in a project that is not trusted, and the setup typed here would be saved before that: trust it first (#1512)
-            disabled={busy || blocked || (worktree && !!project && !project.trusted)}
+            // No session starts in a project that is not trusted (#2643): trust it first, one press away above
+            disabled={busy || blocked || (!!project && !project.trusted)}
             data-testid="create-session-confirm"
           >
             {busy ? (resume ? 'Loading…' : 'Starting…') : resume ? 'Load' : 'Start'}

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { ContextMeter, ESTIMATE_GAP_MS } from './context-meter.js'
 import { managerWorld, projectDirs } from './manager.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * The context figure during a turn (#1492): each request of the session's own conversation moves it, as an estimate; the tool's
@@ -192,7 +193,7 @@ describe('on the session manager (#1492)', () => {
 
   async function session() {
     const { rpc, mgr, adapter } = world
-    const p = (await rpc('projects.add', { path: dir('meter-') })) as { id: string }
+    const p = (await trustedProject(rpc, dir('meter-'))) as { id: string }
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: dir('meter-cwd-'), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
     const h = adapter.last!
     await mgr.inputs.send(s.id, 'hello')

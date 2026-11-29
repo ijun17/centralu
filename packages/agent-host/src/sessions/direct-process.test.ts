@@ -9,6 +9,7 @@ import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { SessionManager } from './manager.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * Putting a session to sleep (#568) and moving it to a newly installed CLI (#297) without a keeper, with real
@@ -111,7 +112,7 @@ function host() {
 }
 
 async function session(h: ReturnType<typeof host>): Promise<string> {
-  const p = (await h.rpc('projects.add', { path: tmpdir() })) as { id: string }
+  const p = (await trustedProject(h.rpc, tmpdir())) as { id: string }
   const s = (await h.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
   return s.id
 }

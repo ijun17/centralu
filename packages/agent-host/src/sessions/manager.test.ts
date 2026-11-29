@@ -13,6 +13,7 @@ import { Store } from '../dev-services/store.js'
 import { SessionManager } from './manager.js'
 import { createRpcHandler } from '../rpc.js'
 import { FakeAdapter, managerWorld } from './manager.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 let store: Store
 let adapter: FakeAdapter
@@ -25,14 +26,14 @@ beforeEach(() => {
   ;({ store, adapter, codexAdapter, mgr, events, rpc } = managerWorld())
 })
 
-const addProject = () => rpc('projects.add', { path: tmpdir() }) as Promise<{ id: string; path: string }>
+const addProject = () => trustedProject(rpc, tmpdir())
 
 describe('registry defaults', () => {
   it('serves projects with no adapters and rejects session creation only when requested', async () => {
     const adapters = new Map<ToolName, AgentAdapter>()
     const emptyManager = new SessionManager(store, adapters, (e) => events.push(e))
     const emptyRpc = createRpcHandler(emptyManager, adapters)
-    const project = (await emptyRpc('projects.add', { path: tmpdir() })) as { id: string; path: string }
+    const project = (await trustedProject(emptyRpc, tmpdir())) as { id: string; path: string }
 
     // A stale saved choice cannot turn an empty registry into a usable agent.
     store.projects.setProjectDefaultTool(project.id, 'claude')
@@ -54,7 +55,7 @@ describe('registry defaults', () => {
     const adapters = new Map<ToolName, AgentAdapter>([[third.tool, third]])
     const thirdManager = new SessionManager(store, adapters, (e) => events.push(e))
     const thirdRpc = createRpcHandler(thirdManager, adapters)
-    const project = (await thirdRpc('projects.add', { path: tmpdir() })) as { id: string; path: string }
+    const project = (await trustedProject(thirdRpc, tmpdir())) as { id: string; path: string }
 
     expect(((await thirdRpc('projects.list', {})) as { id: string; defaultTool: string }[]).find((p) => p.id === project.id)?.defaultTool).toBe('fixture-agent')
     await thirdManager.assistant()
@@ -690,7 +691,7 @@ describe("deleting the tool's own original too (deleteExternal)", () => {
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
     const m = new SessionManager(store, adapters, (e) => events.push(e))
     const r = createRpcHandler(m, adapters)
-    const p = (await r('projects.add', { path: tmpdir() })) as { id: string; path: string }
+    const p = (await trustedProject(r, tmpdir())) as { id: string; path: string }
     const s = (await r('agents.createSession', {
       projectId: p.id,
       cwd: p.path,

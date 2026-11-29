@@ -4,6 +4,7 @@ import type { AdapterCapabilities, NormalizedEvent, ToolName } from '@cc/protoco
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { SessionManager } from './manager.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * A host leaving while a process comes up or a turn ends (#839, item 7). Quitting (`disposeAll`) stops the processes it
@@ -78,7 +79,7 @@ beforeEach(async () => {
   claude = new Adapter()
   const other = Object.assign(new Adapter(), { tool: 'claude-two' as ToolName })
   mgr = new SessionManager(store, new Map<ToolName, AgentAdapter>([['claude', claude], ['claude-two' as ToolName, other]]), (e) => events.push(e), undefined, { worktreeRoot: tmpdir() })
-  projectId = (await mgr.projectCreation.addProject(tmpdir())).id
+  projectId = (await trustedProject(mgr, tmpdir())).id
 })
 afterEach(async () => {
   await mgr.tenure.disposeAll()

@@ -24,6 +24,7 @@ import { sdk } from '../adapters/claude/sdk-message.test-helpers.js'
 import { PROBLEM, REPLAYED, replayAdapters } from '../adapters/frames/replay-agent.test-helpers.js'
 import { temporaryFolder } from '../adapters/frames/replay.test-helpers.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * Putting idle sessions to sleep (#568): a session quiet for the set time, holding nothing a person would lose, has
@@ -230,7 +231,7 @@ describe('a session put to sleep, on the manager', () => {
   })
 
   async function idleSession(): Promise<string> {
-    const p = (await rpc('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(rpc, tmpdir())) as { id: string }
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
     // One finished turn, so there is a conversation to resume
     await mgr.inputs.send(s.id, 'hello')
@@ -353,7 +354,7 @@ describe('a session put to sleep, on the manager', () => {
   }
 
   it('a wake starts the process with the options it was created with, and the conversation to resume', async () => {
-    const p = (await rpc('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(rpc, tmpdir())) as { id: string }
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal', model: 'm1', effort: 'high' })) as { id: string }
     await mgr.inputs.send(s.id, 'hello')
     adapter.last.emit({ type: 'message_delta', sessionId: s.id, role: 'assistant', text: 'hi' })
@@ -424,7 +425,7 @@ describe('a Codex session, on the recording of a real app-server (#2027)', () =>
     const mgr = new SessionManager(store, adapters, (e) => events.push(e))
     const rpc = createRpcHandler(mgr, adapters)
     try {
-      const p = (await rpc('projects.add', { path: cwd })) as { id: string }
+      const p = (await trustedProject(rpc, cwd)) as { id: string }
       const { id } = (await rpc('agents.createSession', { projectId: p.id, cwd, tool: 'codex', permissionPreset: 'normal' })) as { id: string }
       const ends = () => events.filter((e) => e.sessionId === id && e.type === 'turn_complete').length
       await mgr.inputs.send(id, 'Remember the code word: pelican. Reply with exactly: noted')

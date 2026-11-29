@@ -4,6 +4,7 @@ import type { AgentAdapter, EventSink, SessionHandle } from '../adapters/contrac
 import { Store } from '../dev-services/store.js'
 import { SessionManager } from './manager.js'
 import { hostBusy } from '../idle.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * The manager keeps each session's background work (#290): the live set the adapter reports, the ended tasks it
@@ -47,7 +48,7 @@ async function setup(opts: { reports?: boolean; stoppable?: boolean } = {}) {
   const handles: Fake[] = []
   const events: NormalizedEvent[] = []
   const mgr = new SessionManager(new Store(), new Map([['claude', fakeAdapter(handles, opts)]]), (e) => events.push(e))
-  const project = await mgr.projectCreation.addProject(process.cwd())
+  const project = await trustedProject(mgr, process.cwd())
   const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal' })
   const info = () => mgr.listSessions().find((s) => s.id === session.id)!
   const tasks = (live: BackgroundTask[], ended?: BackgroundTask[], h = handles.at(-1)!) =>

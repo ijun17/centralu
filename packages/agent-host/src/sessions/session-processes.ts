@@ -105,14 +105,14 @@ export class SessionProcesses {
     return p
   }
 
-  /** Says in the conversation that the restart in progress applies a change of the project's trust (#663) */
+  /** Says in the conversation that the restart in progress applies a change of the project's trust (#663); a removed one stops it (#2643) */
   noticeTrustRestart(sessionId: string): void {
     if (!this.host.restartPolicy.trustRestartNotice.delete(sessionId)) return
     const m = this.host.meta.get(sessionId)
     if (!m || !this.host.handles.has(sessionId)) return
     const text = this.host.projectTrusted(m.projectId)
       ? "Restarted the agent to apply this project's new trust: it now reads the project's own settings and instruction files (CLAUDE.md, AGENTS.md)."
-      : "Restarted the agent to apply this project's removed trust: it now reads only your own settings, not the project's files."
+      : "Stopped the agent: this project is no longer trusted. Its sessions can't start and its apps don't run until you trust it."
     this.host.events.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: 'restart', text })
   }
 

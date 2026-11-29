@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_AUTO_COMPACT, autoCompactOf, nudgeShares, readAutoCompact } from '@cc/protocol'
 import type { SessionHandle } from '../adapters/contract.js'
 import { FakeHandle, managerWorld } from './manager.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 import { ModelWindows, autoCompactTokens } from './auto-compact.js'
 
 /**
@@ -250,7 +251,7 @@ describe('what a session is launched with', () => {
     Object.assign(world.codexAdapter.capabilities, { backgroundTasks: true })
   })
   const create = async () => {
-    const p = (await world.rpc('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(world.rpc, tmpdir())) as { id: string }
     return (await world.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'codex', model: 'gpt-5.6' })) as { id: string }
   }
   const handle = (id: string) => world.codexAdapter.handleOf(id) as FakeHandle & SessionHandle
@@ -336,7 +337,7 @@ describe('what a session is launched with', () => {
     const set = world.store.settings.setAppSetting.bind(world.store.settings)
     world.store.settings.setAppSetting = (k, v) => (k.startsWith('auto_compact_ceiling:') && sets.push(k), set(k, v))
     world.codexAdapter.failCreate = 'no tool'
-    const p = (await world.rpc('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(world.rpc, tmpdir())) as { id: string }
     await expect(world.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'codex', model: 'gpt-5.6' })).rejects.toThrow('no tool')
     expect(sets).toHaveLength(1)
     expect(world.store.settings.appSetting(sets[0]!)).toBeNull()

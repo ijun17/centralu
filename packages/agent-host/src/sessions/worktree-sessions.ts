@@ -152,7 +152,7 @@ export type WorktreeHost = {
   readonly meta: Map<string, SessionInfo>
   onEvent: (raw: NormalizedEvent, from?: SessionHandle | null) => void
   projectTrusted: (projectId: string | null) => boolean
-  trustGate: (callerId: string | null, projectId: string | null, boundary: string, quiet?: boolean) => string | null
+  trustGate: (callerId: string | null, projectId: string | null, boundary: string) => string | null
   readonly restartPolicy: RestartPolicy
   readonly resuming: Map<string, Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean; }>>
   readonly running: Map<string, { model: string | null; effort: string | null; verbosity: string | null; serviceTier: string | null; permissionPreset: PermissionPreset; }>

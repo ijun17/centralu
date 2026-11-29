@@ -3,6 +3,7 @@ import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { DEFAULT_AUTO_COMPACT } from '@cc/protocol'
 import { inTurn, type SessionIdle } from '../idle.js'
 import { managerWorld, projectDirs } from './manager.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 import { settingThenKeep } from './then-keep.js'
 import { COMPACT_FLOOR_TOKENS, COMPACT_LABELS, IDLE_COMPACT_MINUTES, SelfCompaction, THEN_KEEP_MS, THEN_QUEUE_MAX_MS, THEN_SETTLE_MS, WARN_COMPACT_CYCLES_PER_HOUR, type SelfCompactionHost } from './self-compaction.js'
 
@@ -1770,7 +1771,7 @@ describe('on the session manager (#1451)', () => {
 
   async function session() {
     const { rpc, mgr, adapter } = world
-    const p = (await rpc('projects.add', { path: dir('compact-self-') })) as { id: string }
+    const p = (await trustedProject(rpc, dir('compact-self-'))) as { id: string }
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: dir('compact-cwd-'), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
     const tools = adapter.lastCentraluTools!
     const h = adapter.last!

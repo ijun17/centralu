@@ -4,6 +4,7 @@ import type { AgentAdapter } from '../adapters/contract.js'
 import { SessionManager } from './manager.js'
 import { DEFAULT_AUTO_COMPACT, nudgeShares, readAutoCompact } from '@cc/protocol'
 import { managerWorld, projectDirs } from './manager.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 import { ContextNudges, type ContextNudgesHost } from './context-nudges.js'
 
 /**
@@ -374,7 +375,7 @@ describe('on the session manager (#1492)', () => {
 
   async function session(window = 1_000_000) {
     const { rpc, mgr, adapter } = world
-    const p = (await rpc('projects.add', { path: dir('nudge-') })) as { id: string }
+    const p = (await trustedProject(rpc, dir('nudge-'))) as { id: string }
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: dir('nudge-cwd-'), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
     const h = adapter.last!
     await mgr.inputs.send(s.id, 'hello')

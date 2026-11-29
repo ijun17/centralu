@@ -5,6 +5,7 @@ import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { SessionManager } from './manager.js'
 import { FakeAdapter, projectDirs } from './manager.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * What a tool's adapter keeps per session (`AgentAdapter.sweepSessionFiles`, Antigravity's TEMP on Windows) goes when the
@@ -36,7 +37,7 @@ function world() {
   const mgr = new SessionManager(store, adapters, () => {})
   const rpc = createRpcHandler(mgr, adapters)
   const start = async () => {
-    const p = (await rpc('projects.add', { path: projectDir('cc-session-files-') })) as { id: string; path: string }
+    const p = (await trustedProject(rpc, projectDir('cc-session-files-'))) as { id: string; path: string }
     return (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
   }
   return { store, adapter, adapters, mgr, start }

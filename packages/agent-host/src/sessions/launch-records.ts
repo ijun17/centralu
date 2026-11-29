@@ -14,7 +14,7 @@ import { codeIntelligenceKey } from './tool-profiles.js'
  * What the launch records reach of the session manager (#428), typed as the manager declares each member. The manager
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type LaunchRecordsHost = Pick<DelegationHost, 'adapters' | 'handles' | 'meta' | 'store'> &
+export type LaunchRecordsHost = Pick<DelegationHost, 'adapters' | 'handles' | 'meta' | 'store' | 'projectTrusted'> &
   Pick<SessionTrashHost, 'restartPolicy'> &
   Pick<RestartHost, 'restartSession'> &
   Pick<RoutedCardsHost, 'toolProfileOf'> & {
@@ -159,9 +159,18 @@ export class LaunchRecords {
       if (!cwd) continue
       // Earlier builds did not record launch settings: a kept process's policy is unknown.
       // A safety change too, so the same rule as the definitions above
-      await this.applyWhenChanged(session, this.launchSettingsKey(session.id), this.launchSettingsFingerprint(session, cwd), this.host.restartPolicy.launchSettingsRestartAfterTurn, 'launch_settings', () => {
-        if (trustChange) this.host.restartPolicy.trustRestartNotice.add(session.id)
-      })
+      await this.applyWhenChanged(
+        session,
+        this.launchSettingsKey(session.id),
+        this.launchSettingsFingerprint(session, cwd),
+        this.host.restartPolicy.launchSettingsRestartAfterTurn,
+        'launch_settings',
+        () => {
+          if (trustChange) this.host.restartPolicy.trustRestartNotice.add(session.id)
+        },
+        // Its restart is refused (#2643), so it stops: one kept from an earlier build, whose settings did not change, too
+        session.projectId !== null && !this.host.projectTrusted(session.projectId),
+      )
     }
   }
 
@@ -177,8 +186,10 @@ export class LaunchRecords {
     deferred: Set<string>,
     cause: RebuildCause,
     beforeRestart?: () => void,
+    /** Restarts a live process even with `next` unchanged */
+    always = false,
   ): Promise<void> {
-    if (!next || this.host.store.settings.appSetting(key) === next) return
+    if (!next || (!always && this.host.store.settings.appSetting(key) === next)) return
     if (!this.host.handles.has(session.id)) {
       this.host.store.settings.setAppSetting(key, next)
       return

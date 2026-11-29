@@ -5,6 +5,7 @@ import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '
 import { createRpcHandler } from '../rpc.js'
 import { Store } from '../dev-services/store.js'
 import { FakeAdapter } from './manager.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 import { SessionManager } from './manager.js'
 import { adoptOpenedSettings } from './opened-settings.js'
 
@@ -76,7 +77,7 @@ describe('a session whose conversation runs another model than the record', () =
     rpc = createRpcHandler(mgr, adapters)
   })
   const drifted = (id: string) => (mgr as unknown as { restartPolicy: { settingsDrifted(id: string): boolean } }).restartPolicy.settingsDrifted(id)
-  const addProject = () => rpc('projects.add', { path: tmpdir() }) as Promise<{ id: string }>
+  const addProject = () => trustedProject(rpc, tmpdir())
 
   it('an imported one is recorded with the model that runs, saved and announced', async () => {
     const p = await addProject()

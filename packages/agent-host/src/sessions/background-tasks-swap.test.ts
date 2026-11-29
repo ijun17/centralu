@@ -6,6 +6,7 @@ import type { AgentAdapter, CreateSessionOpts, EventSink, ExternalSessionSummary
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { SessionManager } from './manager.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * A restart a session's background work holds back, and a process that goes away without a replacement (#648).
@@ -96,7 +97,7 @@ function host() {
 
 /** A live session whose agent started a dev server in the background, and its process */
 async function sessionWithShell(a: ReturnType<typeof host>, withShell = true) {
-  const p = (await a.rpc('projects.add', { path: tmpdir() })) as { id: string }
+  const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
   const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
   if (withShell) a.claude.last.emit({ type: 'background_tasks', sessionId: s.id, live: [shell] })
   return { id: s.id, old: a.claude.last }
@@ -105,7 +106,7 @@ async function sessionWithShell(a: ReturnType<typeof host>, withShell = true) {
 describe('a restart held back by background work (#648)', () => {
   it('a deleted session takes its record with it', async () => {
     const a = host()
-    const p = (await a.rpc('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
     const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
     a.claude.last.emit({ type: 'background_tasks', sessionId: s.id, live: [shell] })
     expect(store.settings.appSetting(`background_tasks:${s.id}`)).not.toBeNull()
@@ -309,7 +310,7 @@ describe('a process dropped without a replacement (#648)', () => {
 
   it('a process that dies tells every window too', async () => {
     const a = host()
-    const p = (await a.rpc('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
     const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
     events.length = 0
     a.claude.last.emit({ type: 'error', sessionId: s.id, error: { code: 'adapter_crashed', message: 'claude process ended unexpectedly', retryable: true } })

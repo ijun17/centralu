@@ -56,14 +56,12 @@ export class ProjectRegistry {
   }
 
   /**
-   * The project-trust gate (#2159): null when the project is trusted or the caller is `auto` (`autoBoundaryOpen`, a
-   * session still starting included), else the one refusal. `boundary` names what crosses, in the refusal and in the
-   * log line each crossing writes; `quiet` for a re-read of a crossing already logged. A null caller is the person.
+   * The project-trust gate (#2159, #2643): null when the project is trusted, else the one refusal, whatever the caller's
+   * preset. `boundary` names what is refused. A null caller is the person.
    */
-  trustGate(callerId: string | null, projectId: string | null, boundary: string, quiet = false): string | null {
+  trustGate(callerId: string | null, projectId: string | null, boundary: string): string | null {
     if (this.projectTrusted(projectId)) return null
     const name = this.projectRow(projectId)?.name ?? projectId
-    if (callerId && this.host.autoBoundaryOpen(callerId, quiet ? undefined : `${boundary} (untrusted project "${name}")`)) return null
     return `Project "${name}" is not trusted, so ${boundary} is refused — ${callerId ? `the person can trust it from the project menu. ${ASK_THE_PERSON}` : 'trust it from the project menu.'}`
   }
 

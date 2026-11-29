@@ -14,6 +14,7 @@ import type { RestartPolicy } from './restart-policy.js'
 import { normalizeNotification } from '../adapters/codex/normalize.js'
 import { createRpcHandler } from '../rpc.js'
 import { FakeAdapter, managerWorld } from './manager.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 let store: Store
 let adapter: FakeAdapter
@@ -26,7 +27,7 @@ beforeEach(() => {
   ;({ store, adapter, codexAdapter, mgr, events, rpc } = managerWorld())
 })
 
-const addProject = () => rpc('projects.add', { path: tmpdir() }) as Promise<{ id: string; path: string }>
+const addProject = () => trustedProject(rpc, tmpdir())
 
 describe('approvals, read state, and messages', () => {
   it('an approval response is delivered to the adapter', async () => {

@@ -55,11 +55,9 @@ export class AskProjectFlow {
 
   /**
    * What ask_project rests on in the caller, read before its card and again once the person answered it: a card can outlast
-   * any of it. `quiet`: an earlier read of this ask
-   * already logged the `auto` boundary it opens, so this one does not log it again. `trust`: false leaves the project's
-   * trust out, for the one read that decides it once the target is known (§7.4).
+   * any of it. `trust`: false leaves the project's trust out, for the one read that decides it once the target is known (§7.4).
    */
-  askGateError(callerId: string, quiet = false, trust = true): string | null {
+  askGateError(callerId: string, trust = true): string | null {
     const caller = this.host.meta.get(callerId)
     if (!caller?.projectId) return 'This session belongs to no project, so it cannot ask another one'
     /*
@@ -73,7 +71,7 @@ export class AskProjectFlow {
      * (`AppAccess.gate`): text in a repository the person has not trusted could be what is asking, and the consent card
      * alone would then be the only thing between a planted instruction and another project's session.
      */
-    return trust ? this.host.trustGate(callerId, caller.projectId, 'asking another project', quiet) : null
+    return trust ? this.host.trustGate(callerId, caller.projectId, 'asking another project') : null
   }
 
   /** The project asked is still registered: the person may remove it while its card stands */
@@ -101,7 +99,7 @@ export class AskProjectFlow {
    * stop an assigned idle target only while waiting; a task that joined the person's turn only ends the wait.
    */
   async askProject(callerId: string, opts: { project: string; session?: string; task?: string }, signal?: AbortSignal): Promise<AskProjectResult> {
-    const refused = this.askGateError(callerId, false, false)
+    const refused = this.askGateError(callerId, false)
     if (refused) return { ok: false, error: refused }
     /*
      * The project's trust is read now and answered once the target is known (docs/plans/mailbox.md §7.4): a task out of an
@@ -189,6 +187,9 @@ export class AskProjectFlow {
     }
     const target = projects.find((p) => p.id === found[0]!.id)!
     if (target.id === caller.projectId) return { ok: false, error: `${target.name} is this session's own project — do the work here.` }
+    // None of its sessions may start (#2643): refused before the person is asked
+    const closed = this.host.trustGate(callerId, target.id, 'asking it')
+    if (closed) return { ok: false, error: closed }
 
     const candidates = [...this.host.meta.values()].filter((s) => s.projectId === target.id && isOrdinary(s))
     const wantedSession = opts.session?.trim()
@@ -247,13 +248,8 @@ export class AskProjectFlow {
     }
     if (pending) this.host.children.dropDelegation(key)
     const callerProject = projects.find((p) => p.id === caller.projectId)?.name ?? 'another project'
-    /*
-     * Read again once the session is awake: waking or restarting it takes seconds, and the gates can close meanwhile.
-     * An untrusted project's `auto` boundary was logged by the read after the card, with no wait since; one that lost
-     * its trust during the wake is logged then
-     */
-    const logged = !this.host.projectTrusted(callerProjectId)
-    const stillAllowed = () => this.askGateError(callerId, logged) ?? this.projectGoneError(target)
+    // Read again once the session is awake: waking or restarting it takes seconds, and the gates can close meanwhile
+    const stillAllowed = () => this.askGateError(callerId) ?? this.projectGoneError(target)
     const frame = askFrame(callerProject, opts.task, { name: labelOf(this.host.store.messages, caller), sessionId: callerId })
     const { d, delivered } = this.host.delegationFlow.delegate({ key, callerId, sessionId: chosen.id, target, agent: false, via: 'ask_project', task: opts.task, frame, stillAllowed })
     const failed = await delivered

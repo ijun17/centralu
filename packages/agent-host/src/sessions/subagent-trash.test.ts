@@ -7,6 +7,7 @@ import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '
 import { Store } from '../dev-services/store.js'
 import { SessionManager } from './manager.js'
 import { createRpcHandler } from '../rpc.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * #418 through the RPC: a session's subagent steps, listed with what they take, archived while the session
@@ -59,7 +60,7 @@ afterEach(() => {
 })
 
 const AGENT = 'toolu_agent'
-const project = async () => (await rpc('projects.add', { path: mkdtempSync(join(root, 'p-')) })) as ProjectInfo
+const project = async () => trustedProject(rpc, mkdtempSync(join(root, 'p-')))
 const newSession = async (p: ProjectInfo) => (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
 const steps = (sessionId: string, n: number) => {
   for (let i = 1; i <= n; i++) {

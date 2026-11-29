@@ -8,6 +8,7 @@ import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { FOLDER_CACHE_KEYS, remember } from './folder-cache.js'
 import { SessionManager } from './manager.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 describe('the per-folder caches keep the most recently used tool-and-folder keys only (#392)', () => {
   it('lets the least recently used key go past the cap', () => {
@@ -104,7 +105,7 @@ afterEach(() => {
 async function sessionIn(i: number): Promise<{ dir: string; id: string }> {
   const dir = join(root, `f${i}`)
   mkdirSync(dir)
-  const p = (await rpc('projects.add', { path: dir })) as { id: string; path: string }
+  const p = (await trustedProject(rpc, dir)) as { id: string; path: string }
   const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
   return { dir: p.path, id: s.id }
 }

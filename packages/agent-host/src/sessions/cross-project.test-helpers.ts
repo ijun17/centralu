@@ -8,6 +8,7 @@ import { eventually } from '../../../../tooling/test-timing.js'
 import type { AgentSessionActions } from './agent-session-actions.js'
 import type { DelegationFlow } from './delegation-flow.js'
 import { SessionManager } from './manager.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * Two projects and a manager for the cross-project tests (#371): a caller project and a target project, each a real
@@ -144,13 +145,9 @@ export async function crossWorld(): Promise<CrossWorld> {
   // Worktrees (start_agent's, #561) go under the temp root, never the data folder's; no gh is asked about pull requests
   const mgr = new SessionManager(store, adapters as unknown as Map<ToolName, AgentAdapter>, (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
-  const caller = await mgr.projectCreation.addProject(callerPath)
-  const target = await mgr.projectCreation.addProject(targetPath)
-  /*
-   * The caller is trusted: ask_project refuses an untrusted caller (#382). The target is left as a project is when it
-   * is registered, untrusted, which ask_project allows (the card says so); a test that needs it trusted says so.
-   */
-  mgr.setProjectTrusted(caller.id, true)
+  // Both trusted: no session starts in an untrusted project (#2643); a test about one takes trust away and says so
+  const caller = await trustedProject(mgr, callerPath)
+  const target = await trustedProject(mgr, targetPath)
   // The shared wait: its limit scales by SLOW as the test limits do, and a failure says what was still wrong (#845)
   const until = async (ok: () => boolean, ms?: number) => {
     await eventually(ok, ms)

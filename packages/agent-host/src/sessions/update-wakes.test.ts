@@ -9,6 +9,7 @@ import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { SessionManager } from './manager.js'
 import { TurnContinue, UPDATE_SLOT_MS, UPDATE_WAKES_AT_ONCE } from './turn-continue.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * The sessions an update's stop left wake a few at a time (#1913): with forty sessions all forty woke together, each one's first request
@@ -102,7 +103,7 @@ async function updated(cut: number, idle: number) {
   const a = host(store, folder)
   const ids = { cut: [] as string[], idle: [] as string[] }
   for (let i = 0; i < cut + idle; i++) {
-    const p = (await a.rpc('projects.add', { path: dir(`wakes-p${i}-`) })) as { id: string }
+    const p = (await trustedProject(a.rpc, dir(`wakes-p${i}-`))) as { id: string }
     const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: dir(`wakes-c${i}-`), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
     await a.mgr.inputs.send(s.id, 'hello')
     const h = a.adapter.handles.get(s.id)!

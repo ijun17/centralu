@@ -5,6 +5,7 @@ import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { tempRoot } from '../temp-dir.test-helpers.js'
 import { FakeAdapter, FakeHandle, projectDirs } from './manager.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 import { SessionManager } from './manager.js'
 import { THEN_SETTLE_MS } from './self-compaction.js'
 
@@ -46,7 +47,7 @@ function host() {
 
 /** A session on the first host that asked to be compacted with a step, up to the point `until` names */
 async function asking(a: ReturnType<typeof host>, until: 'asked' | 'sent' | 'compacted') {
-  const p = (await a.rpc('projects.add', { path: dir('compact-then-') })) as { id: string }
+  const p = (await trustedProject(a.rpc, dir('compact-then-'))) as { id: string }
   const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: dir('compact-then-cwd-'), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
   const tools = a.claude.lastCentraluTools!
   const h = a.claude.last!

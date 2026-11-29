@@ -9,6 +9,7 @@ import { Store } from '../dev-services/store.js'
 import { SessionManager } from './manager.js'
 import { createRpcHandler } from '../rpc.js'
 import { itSymlink } from '../link.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * `messages.image` through the RPC handler and a real store: an image a reply names is read wherever it is, and every
@@ -71,7 +72,7 @@ beforeEach(async () => {
   adapter = new ScriptAdapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
   rpc = createRpcHandler(new SessionManager(new Store(), adapters, () => {}), adapters)
-  project = (await rpc('projects.add', { path: join(root, 'project') })) as ProjectInfo
+  project = await trustedProject(rpc, join(root, 'project'))
   session = (await rpc('agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude' })) as SessionInfo
 })
 

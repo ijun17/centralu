@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Adapter } from './turn-continue.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 import { SERVER_OVERLOADED } from '../adapters/overloaded.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
@@ -63,7 +64,7 @@ function host() {
 /** A session in a turn on a first host */
 async function working() {
   const a = host()
-  const p = (await a.rpc('projects.add', { path: dir })) as { id: string }
+  const p = (await trustedProject(a.rpc, dir)) as { id: string }
   const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: dir, tool: 'claude', permissionPreset: 'normal' })) as { id: string }
   a.adapter.last.emit({ type: 'state_change', sessionId: s.id, state: 'working' })
   return { a, id: s.id }

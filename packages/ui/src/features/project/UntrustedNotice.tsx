@@ -21,8 +21,8 @@ function putAwayNow(id: string): void {
 }
 
 /**
- * What is off in an untrusted project, said where the person works in it (#1512); nothing else says `CLAUDE.md` and
- * `AGENTS.md` are ignored. One line at any panel width, the rest in the hover text. The button opens the same card as
+ * What is off in an untrusted project, said where the person works in it (#1512, #2643). One line at any panel width,
+ * the rest in the hover text. The button opens the same card as
  * every "Trust this project…": trusting runs the repository's code, so the person decides, one press from the limit.
  */
 export function UntrustedNotice({ projectId, className = '' }: { projectId: string | null; className?: string }) {
@@ -35,7 +35,7 @@ export function UntrustedNotice({ projectId, className = '' }: { projectId: stri
     <div className={className} role="status" data-testid="untrusted-notice">
       <div className="flex items-center gap-2 text-xs text-ink-muted">
         <span className="min-w-0 flex-1 truncate" title={`${project.name} is not trusted: ${UNTRUSTED_OFF}.`}>
-          {project.name} is not trusted: CLAUDE.md and AGENTS.md are ignored
+          {project.name} is not trusted: its sessions can&apos;t start
         </span>
         {!open && (
           <Button variant="primary" onRaised size="sm" className="shrink-0" onClick={() => setOpen(true)} data-testid="untrusted-notice-trust">

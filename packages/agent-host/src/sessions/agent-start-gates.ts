@@ -85,5 +85,5 @@ export function agentStartGateError(host: Pick<DelegationHost, 'meta' | 'store' 
   if (projectId === ASSISTANT_PLACE && isAssistantKind(caller.kind)) return agentDepthRefusal(host, callerId, 'start agents')
   const now = host.store.projects.listProjects().find((p) => p.id === projectId)
   if (!now) return 'This session\'s project is no longer registered.'
-  return host.trustGate(callerId, now.id, 'starting agents', true) ?? agentDepthRefusal(host, callerId, 'start agents')
+  return host.trustGate(callerId, now.id, 'starting agents') ?? agentDepthRefusal(host, callerId, 'start agents')
 }

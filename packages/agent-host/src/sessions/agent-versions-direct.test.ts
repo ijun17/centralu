@@ -6,6 +6,7 @@ import { AgentVersionService } from '../agent-versions.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { SessionManager } from './manager.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * Moving a session to a newly installed agent CLI on the direct path (#297): no keeper, the host spawns each agent
@@ -96,7 +97,7 @@ function host() {
 }
 
 async function session(h: ReturnType<typeof host>): Promise<string> {
-  const p = (await h.rpc('projects.add', { path: tmpdir() })) as { id: string }
+  const p = (await trustedProject(h.rpc, tmpdir())) as { id: string }
   const s = (await h.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
   return s.id
 }

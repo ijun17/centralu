@@ -3,6 +3,7 @@ import { NO_PATH, type ApprovalDetail } from '@cc/protocol'
 import type { AgentAdapter, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { SessionManager } from './manager.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * C-2: does an "always allow" rule survive a restart.
@@ -39,7 +40,7 @@ async function setup() {
   const store = new Store()
   const f = fake()
   const mgr = new SessionManager(store, new Map([['claude', fakeAdapter(f)]]), () => {})
-  const project = await mgr.projectCreation.addProject(process.cwd())
+  const project = await trustedProject(mgr, process.cwd())
   const session = await mgr.createSession({
     projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal',
   })

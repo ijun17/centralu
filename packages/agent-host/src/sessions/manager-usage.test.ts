@@ -10,6 +10,7 @@ import { Store } from '../dev-services/store.js'
 import { SessionManager } from './manager.js'
 import { createRpcHandler } from '../rpc.js'
 import { FakeAdapter, managerWorld, projectDirs } from './manager.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 let store: Store
 let adapter: FakeAdapter
@@ -20,7 +21,7 @@ beforeEach(() => {
   ;({ store, adapter, mgr, rpc } = managerWorld())
 })
 const dir = projectDirs()
-const addProject = () => rpc('projects.add', { path: dir('cc-usage-') }) as Promise<{ id: string; path: string }>
+const addProject = () => trustedProject(rpc, dir('cc-usage-'))
 
 describe('agents.usage: limits and prompt cache figures', () => {
   const listed = async (id: string) =>
