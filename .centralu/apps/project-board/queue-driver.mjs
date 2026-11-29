@@ -81,7 +81,7 @@ import { dispatchOn } from './dispatch.mjs'
 import { readBack } from './read-back.mjs'
 import { batchTick, batchWork, formDue } from './queue-batch.mjs'
 import { alive, listSome, plural, sameRepo, short, span, writeJsonAtomic } from './util.mjs'
-import { GUARD_MS, guardTick } from './main-guard.mjs'
+import { followed, GUARD_MS, guardTick } from './main-guard.mjs'
 import { actOnRed, retractRed } from './main-revert.mjs'
 
 const QUEUE_FILE = 'merge-queue.json'
@@ -169,9 +169,8 @@ export function guardDrives(q, now, role = null) {
   const attentive = (i) => i.state === 'attention' && now - Date.parse(i.attentionAt ?? i.queuedAt ?? i.updatedAt) < GUARD_LANDED_MS
   if (q.items.some((i) => i.state === 'waiting' || i.state === 'ci' || attentive(i)) || activeBatch(q)) return { drives: true, why: 'it holds queued work' }
   const g = q.guard ?? {}
-  const own = g.hunt && (!g.hunt.endedAt || ((g.hunt.issue != null || g.hunt.revert) && !g.hunt.retracted?.done))
-  const kept = (g.blamed ?? []).some((b) => !b.retracted?.done && now - Date.parse(b.endedAt) < GUARD_LANDED_MS * 24)
-  if (g.acting || own || kept) return { drives: true, why: 'it has a hunt, or a revert and an issue to follow' }
+  const following = followed(g, now)
+  if (following) return { drives: true, why: following }
   // A rerun it asked for lately: it may wait on runners past the landing's window, and a failure it confirms is still its to hunt
   if (Object.values(g.reruns ?? {}).some((r) => now - Date.parse(r.at) < GUARD_LANDED_MS)) return { drives: true, why: 'it asked for a rerun lately' }
   // An item with no readable time counts for nothing (one such item must not make every landing read as long ago)

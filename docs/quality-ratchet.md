@@ -17,6 +17,10 @@ The tools:
   Both run through `npx` at the version `scripts/quality-tools.mjs` pins. Neither is a dependency, and neither needs an
   account. The first run fetches them. fta is one binary; jscpd's own dependencies resolve when it is fetched, so two machines,
   or one machine months apart, could count `clones` differently.
+- jscpd reads every file, however long (by default it skips one over 1000 lines or 100 kB without a word, #2648). It reads no
+  file of fewer than 50 tokens either, and then writes no report, so a missing report alone cannot tell a clean run from a
+  broken one. Each run stages a canary pair of identical files beside the others: a run whose report is missing or lacks the
+  pair's clone is an error, the check is not run, and pre-pr refuses unless it is exempted.
 - fta leaves some folders out (`bin/`, `build/`, `dist/`) and a file its parser refuses, without a word. A touched file with no
   score is a note, not a pass: its complexity is not checked.
 - The repository's own `typescript` for functions and literals (`scripts/quality-code.mjs`).
