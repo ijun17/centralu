@@ -111,7 +111,7 @@ script rehearses by default and why nothing publishes automatically.
   since the last fully green one, reverts it in a pull request at the front of the queue and files an issue. A run that failed only in a setup step (a browser install, a
   checkout, a cache) is rerun once first and never reverted for the runner's failure. A release still needs a fully green commit: the release's CI gate
   reads main's own push run on that exact commit, never a batch's quick run on it (below). **Main's run on a tree a batch passed runs
-  no job** (#2625): see [the section below](#mains-run-on-a-tree-a-batch-passed). To run the full tier
+  no job** (#2625): see [below](#mains-run-on-a-tree-a-batch-passed). To run the full tier
   on a pull request yourself (before queueing UI work, say):
   `gh workflow run build.yml --ref <branch>`. It runs on the branch's head, and its checks show on
   the pull request.
@@ -148,27 +148,6 @@ script rehearses by default and why nothing publishes automatically.
   keeps a quick run from landing. A draft pull request (a stack's lower, #1066) runs `changes`
   alone; marked ready, it runs the quick tier. A manual run (`workflow_dispatch`) runs everything unless
   `everything` is unticked, then what its files need, still the full tier.
-- <a id="mains-run-on-a-tree-a-batch-passed"></a>**Main's run on a tree a batch passed** (#2625).
-  A push to main whose exact tree (`git rev-parse HEAD^{tree}`) a manual run of `build.yml` already passed in the full
-  tier runs `changes` alone, and every other job skips, as for a draft. The run that counts concluded `success`, in this
-  repository, and its `full tier` job passed in its latest attempt: in practice a merge queue batch that changed the
-  screen, landing a batch of one or the last pull request of a batch while main stood still, and the main guard's bisect
-  probes. `changes` finds it through the Actions API (`passedOnTree` in `ci-changes.mjs`, with `actions: read` on that job
-  only). Anything else runs the full tier as before: a batch that passed only the quick tier, a tree one file apart (an
-  earlier pull request of the same batch, or main moved under it), a run still going or red, and an API that did not
-  answer. Why: measured over 2026-11-26 to 2026-11-29, 27 of 41 main runs re-ran a tree a full-tier batch had passed,
-  about 5,300 runner-minutes, more than all branch runs, and the largest share of what batches waited on (#2625). The
-  same tree is the same files, so the batch's run is the same evidence. What is lost: that commit gets no bundle
-  artifacts of its own (the batch's run has them), and a batch run with `everything: false` left out what its files cannot
-  affect, as any full run on a branch does.
-  - **The main guard** reads the skipped run as green: it concluded `success`. It finishes in seconds, so it adds next to
-    nothing to the unfinished runs the queue waits on (`queue.guard.maxMainRuns`). The commits since the last green one
-    are hunted as before.
-  - **The release** takes the batch's run in place of the push run: where main's own push run is green but did not run
-    the full tier, `release_status`, `rehearse`, `tag` and `approve` look for a successful manual run of the same workflow
-    on the same tree and judge it by the same rules (every required check of the commit's own workflow reported and
-    passed, `full tier` included); they name it. A red, cancelled or unfinished push run is never replaced. Before this,
-    `approve` asked only for green; it now asks for the full tier too, since a push run that skipped is green without it.
 - On macOS, CI passes `--bundles app` and uploads `Centralu-app.tar.gz`, preserving the app's
   executable bits and signature. It no longer creates or uploads a DMG (#628): intermittent
   `bundle_dmg.sh` failures blocked otherwise valid builds, and no workflow consumes that image.
@@ -255,6 +234,30 @@ script rehearses by default and why nothing publishes automatically.
 
 A push to a branch or a merge still publishes nothing. **A `v*` tag now does** — that is what
 the tag is for.
+
+### Main's run on a tree a batch passed
+
+A push to main whose exact tree (`git rev-parse HEAD^{tree}`) a manual run of `build.yml` already passed in the full
+tier runs `changes` alone, and every other job skips, as for a draft (#2625). The run that counts concluded `success`, in this
+repository, and its `full tier` job passed in its latest attempt: in practice a merge queue batch that changed the
+screen, landing a batch of one or the last pull request of a batch while main stood still, and the main guard's bisect
+probes. `changes` finds it through the Actions API (`passedOnTree` in `ci-changes.mjs`, with `actions: read` on that job
+only). Anything else runs the full tier as before: a batch that passed only the quick tier, a tree one file apart (an
+earlier pull request of the same batch, or main moved under it), a run still going or red, and an API that did not
+answer. Why: measured over 2026-11-26 to 2026-11-29, 27 of 41 main runs re-ran a tree a full-tier batch had passed,
+about 5,300 runner-minutes, more than all branch runs, and the largest share of what batches waited on (#2625). The
+same tree is the same files, so the batch's run is the same evidence. What is lost: that commit gets no bundle
+artifacts of its own (the batch's run has them), and a batch run with `everything: false` left out what its files cannot
+affect, as any full run on a branch does.
+
+- **The main guard** reads the skipped run as green: it concluded `success`. It finishes in seconds, so it adds next to
+  nothing to the unfinished runs the queue waits on (`queue.guard.maxMainRuns`). The commits since the last green one
+  are hunted as before.
+- **The release** takes the batch's run in place of the push run: where main's own push run is green but did not run
+  the full tier, `release_status`, `rehearse`, `tag` and `approve` look for a successful manual run of the same workflow
+  on the same tree and judge it by the same rules (every required check of the commit's own workflow reported and
+  passed, `full tier` included); they name it. A red, cancelled or unfinished push run is never replaced. `approve` asks
+  for the full tier too, not green alone, since a push run that skipped is green without it.
 
 ### The release commit (#1350)
 

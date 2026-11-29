@@ -44,7 +44,7 @@ jobs:
   #
   # A draft pull request (a stack's lower, #1066) runs `changes` alone, and every other job skips. So does a push to main
   # whose exact tree a manual run (a merge queue batch) passed in the full tier (#2625): that run stands for it, and the
-  # board's main guard and release read it (docs/releasing.md "What CI does").
+  # board's main guard and release read it (docs/releasing.md "Main's run on a tree a batch passed").
   #
   # The quick tier, on a pull request: `changes`, `verify`, the Windows unit tests and the macOS tests. The full tier,
   # every job: a push to main, a manual run (the merge queue's batches; a person on a branch). The merge queue lands
