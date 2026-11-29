@@ -1225,8 +1225,11 @@ describe('a push run that ran no job: the full run its note names stands for it 
     ['a note that names no run', { note: 'The quick tier: a pull request.' }],
   ])('refuses %s', async (_, batch) => {
     const s = repo()
-    skippedOnMain(s, batch)
+    skippedOnMain(s)
     runtime()
+    // The named run stands for the commit, until one thing about it is not so
+    expect((await call('release_status', { path: s.work })).data).toMatchObject({ releaseCommit: s.tip })
+    skippedOnMain(s, batch)
     const status = await call('release_status', { path: s.work })
     expect(status.data.summary).toContain('has a fully green push run of its own yet')
     const named = await call('release', { step: 'tag', path: s.work, commit: s.tip, skipRehearsal: true, confirm: true })
