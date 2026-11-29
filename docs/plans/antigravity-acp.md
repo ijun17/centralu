@@ -553,8 +553,12 @@ saying 1.5.2) beside `localharness_external.exe`; `agy acp` is the Go CLI `agy.e
 is the CLI's. Its recordings are not committed, as Centralu does not run that program: the recorder writes them to a
 temporary folder outside the repository and prints its path.
 
-One program's credential is never moved into another, so the recorder has no way to run the registry's server, and a
-new recording of it needs that server's own sign-in. The one exception is the run that made `recordings/antigravity-1.5.2/`
+One program's credential is never moved into another, so a new recording of the registry's server needs that server's own
+sign-in: `frames-record.mts antigravity --agy-data <folder>` runs Centralu's install in a scratch data folder the person
+signed in to through a host started on it, used as it is, and refuses the person's own data folder (#2612). It made
+`recordings/antigravity-1.5.2/history.jsonl` (2026-11-29, macOS): its `session/list` asked for the folder and named the one
+conversation in it, so whether the list honours `cwd` with others elsewhere is not shown; the run failed on the `skills`
+folder below, the recording kept. The one exception is the run that made `recordings/antigravity-1.5.2/`
 (2026-11-28 by the recordings' UTC headers, Windows x64, a local change to the recorder that is not kept): it signed the server in with a token file built
 from the CLI's sign-in. Those frames show the registry's 1.5.2 sending what 1.4.3 sent: a card for the edit,
 `usage_update` after every step, `_meta.mcp.server` on Centralu's calls (answered without a card, with their result), the

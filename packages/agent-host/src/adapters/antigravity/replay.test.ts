@@ -3,6 +3,7 @@ import type { PermissionPreset, StoredMessage } from '@cc/protocol'
 import { CENTRALU_MCP_NAME } from '../../apps/contract.js'
 import type { AgentProcess, CreateSessionOpts } from '../contract.js'
 import { fakeCentraluTools } from '../frames/fakes.test-helpers.js'
+import { scenariosFor } from '../frames/scenarios.test-helpers.js'
 import { callOrder, of, replaySpawner, type Recording } from '../frames/replay.test-helpers.js'
 import { turnAnswer } from '../../sessions/turn-answer.js'
 import { AntigravityAdapter, antigravityProfile } from './index.js'
@@ -320,6 +321,8 @@ describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', (
       ['session/load'],
     ])
     expect(w.sent[1]?.find((m) => m.method === 'session/list')?.params).toEqual({ cwd: '<cwd>' })
+    // The recorder runs the scenario for Antigravity, so the next recording is made the same way
+    expect(scenariosFor('antigravity').map((s) => s.name)).toContain('history')
   })
 
   it("centralu-mail: Centralu's own calls (`_meta.mcp.server`) are answered without a card, and end with their result", async () => {

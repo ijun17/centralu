@@ -1,11 +1,25 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
+import { DATA_DIR, DATA_DIR_DEV } from '@cc/protocol'
 import { fakeInstall, HOST_TEST_ARCHIVE } from '../packages/agent-host/src/adapters/antigravity/agent-files.test-helpers.js'
 import { AntigravityAdapter, antigravityProfile, type AgyProfile } from '../packages/agent-host/src/adapters/antigravity/index.js'
 import { fileURLToPath } from 'node:url'
 import { execTool } from '../packages/agent-host/src/tool-run.js'
 import type { AgentAdapter, AgentProcess, AgentSpawnSpec } from '../packages/agent-host/src/adapters/contract.js'
+
+/**
+ * Antigravity as Centralu installs and runs it, from a scratch data folder the person signed in to through a host started on
+ * it (#2612), used as it is: no sign-in is copied. The run adds its conversations there, so the person's own data folder is
+ * refused. The agent still runs under the real home, where it keeps its own `~/.gemini/antigravity/bin`
+ */
+export function signedInAgy(folder: string): (spawn: (spec: AgentSpawnSpec) => AgentProcess) => AgentAdapter {
+  const at = resolve(folder)
+  for (const own of [DATA_DIR, DATA_DIR_DEV].map((d) => resolve(homedir(), d))) {
+    if (at === own || at.startsWith(own + sep)) throw new Error(`--agy-data names the person's own data folder (${own}): give a scratch one`)
+  }
+  return (spawn) => new AntigravityAdapter(antigravityProfile({ dataDir: at }), spawn)
+}
 
 /** The cheapest model `agy models` offers that is Google's own flash, at its lowest thinking level: a recording only needs the frames */
 export const AGY_MODEL = 'gemini-3.8-flash-low'
