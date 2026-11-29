@@ -19,6 +19,11 @@ did not get `auto` (the switch went off meanwhile) is deleted before it is given
 branch asked for (the machine's own rules apply: a worktree needs a project trusted there; `lsp` is not passed, and
 the answer says so), and kept one level below the caller in the agent depth on that machine (`agentDepth`); a machine
 whose build would drop it is refused, with a line to update it.
+**The limits are the hub's** (#2621). A machine judges its sessions' starts by its own preferences, and a headless one
+(`serve`) has no window to change them, so the hub tells every machine its agent depth and ceiling with when agents
+compact (`HUB_SETTINGS`, `links/hub-settings.ts`), as a change of the machine's preferences at every connect and when one
+changes on the hub (`offerHubSettings`). The hub's value wins, its default included: a value set on the machine is
+replaced at the next connect, and a machine linked to two hubs takes the last one's.
 Only network remotes match (`gitRemoteKey`), and a refusal names repositories, never the addresses as written. Its
 task goes in `remoteAgentFrame`, with **the machine's** instructions for agents
 started in its copy of the project after it (#1161 item 2), not the hub's: each machine keeps its own, so a Windows

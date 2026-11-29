@@ -158,7 +158,7 @@ describe('screen preferences across builds', () => {
     const lowered = mgr.prefs.setUiPreferences({ autoCompact: { share: 0.4 } }).autoCompact
     expect(lowered).toMatchObject({ share: 0.4, nudgeSecond: 0.35 })
     expect(row().autoCompactNudgeSecond).toBe(0.35)
-    // What a hub pushes to a linked machine (`offerAutoCompact`): the whole setting, as prefs.get reads it
+    // What a hub pushes to a linked machine (`offerHubSettings`): the whole setting, as prefs.get reads it
     const pushed = mgr.prefs.uiPreferences().autoCompact
     expect(() => mgr.prefs.setUiPreferences({ autoCompact: { ...pushed } })).not.toThrow()
     // A share moved by an older build under the stored second (it saves the record's two fields only) reads held, and sends whole

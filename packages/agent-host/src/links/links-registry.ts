@@ -222,9 +222,9 @@ export class Links {
     return this.need(id).hubAuto(allowed)
   }
 
-  /** Tells every connected machine this hub's auto-compact setting (#1376) */
-  async offerAutoCompact(): Promise<void> {
-    await Promise.all([...this.machines.values()].map((m) => m.offerAutoCompact()))
+  /** Tells every connected machine the agent settings this hub governs (`HUB_SETTINGS`) */
+  async offerHubSettings(): Promise<void> {
+    await Promise.all([...this.machines.values()].map((m) => m.offerHubSettings()))
   }
 
   /** The reverse direction's switch for one machine (#550) */

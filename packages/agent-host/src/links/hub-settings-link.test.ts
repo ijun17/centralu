@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { APP_VERSION, PROTOCOL_VERSION, autoCompactOf } from '@cc/protocol'
+import { APP_VERSION, PROTOCOL_VERSION, type UiPreferencesPatch } from '@cc/protocol'
+import { hubSettingsOf } from './hub-settings.js'
 import { Store } from '../dev-services/store.js'
 import { SessionManager } from '../sessions/manager.js'
 import { createRpcHandler } from '../rpc.js'
@@ -13,9 +14,9 @@ import { TOKEN, cleanups, folder, lineFor, nothingOwed, runCleanups, seedSession
 import { eventually } from '../../../../tooling/test-timing.js'
 
 /**
- * When agents compact (#1376) on a linked machine. The person's setting lives on the hub, a machine starts and wakes its
- * own sessions from its own preferences, so the hub tells every machine its setting at connect and when it changes, and a
- * session's menu asks the machine what its next start passes. Real hosts in one process, as reverse-asks.test.ts has them.
+ * The agent settings a hub governs on a linked machine (`HUB_SETTINGS`): when agents compact (#1376), depth and ceiling (#2621).
+ * The person's settings live on the hub, a machine starts and judges its own sessions from its own preferences, so the hub
+ * tells every machine its settings at connect and when they change, and a session's menu asks the machine what its next start passes. Real hosts in one process, as reverse-asks.test.ts has them.
  */
 afterEach(runCleanups)
 
@@ -42,7 +43,8 @@ async function machineHost(o: { older?: boolean } = {}) {
   return { mgr, port }
 }
 
-async function hubHost(machinePort: number) {
+/** The hub, with its compaction share at 0.5 and `prefs` set before it links the machine */
+async function hubHost(machinePort: number, prefs: UiPreferencesPatch = {}) {
   const store = new Store()
   const adapters = scriptedAdapters()
   const mgr = new SessionManager(store, adapters, (e) => server.broadcast(e))
@@ -61,12 +63,12 @@ async function hubHost(machinePort: number) {
     tunnelFor: () => new DirectTunnel(() => lineFor(machinePort)),
     retryMs: [50, 200],
     client: { maxBackoffMs: 100 },
-    autoCompact: () => autoCompactOf(mgr.prefs.uiPreferences()),
+    hubSettings: () => hubSettingsOf(mgr.prefs.uiPreferences()),
   })
   const router = new Router({ local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
   const server: HostServer = new HostServer({ port: 0, token: TOKEN, onRpc: router.handle })
   await server.listen()
-  mgr.prefs.setUiPreferences({ autoCompact: { share: 0.5 } })
+  mgr.prefs.setUiPreferences({ autoCompact: { share: 0.5 }, ...prefs })
   links.start()
   cleanups.push(async () => {
     await links.stop()
@@ -127,5 +129,37 @@ describe('when agents compact on a linked machine (#1376)', () => {
     await eventually(() => hub.machine().status === 'connected')
     await expect(hub.router.handle('agents.autoCompact', { sessionId: 'm1.w1' })).rejects.toThrow('Unknown method: agents.autoCompact')
     expect(machine.mgr.prefs.uiPreferences().autoCompact).toBeUndefined()
+  })
+})
+
+/** How deep agents may start agents and how many run per project (#2621): a machine judges its sessions' starts by its own preferences */
+describe("the hub's agent limits on a linked machine (#2621)", () => {
+  const limits = (m: { mgr: SessionManager }) => {
+    const { agentDepth, agentCeiling } = m.mgr.prefs.uiPreferences()
+    return { agentDepth, agentCeiling }
+  }
+
+  it("the machine takes the hub's depth and ceiling at connect, in place of its own, and again when the hub changes them", async () => {
+    const machine = await machineHost()
+    machine.mgr.prefs.setUiPreferences({ agentDepth: 3, agentCeiling: 2 })
+    const hub = await hubHost(machine.port, { agentDepth: 2 })
+    await eventually(() => hub.machine().status === 'connected')
+    // The hub's ceiling is its default (by preset), sent as such: the machine's own 2 does not stay
+    await eventually(() => limits(machine).agentDepth === 2)
+    expect(limits(machine)).toEqual({ agentDepth: 2, agentCeiling: null })
+
+    await hub.router.handle('prefs.set', { patch: { agentCeiling: 5 } })
+    await eventually(() => limits(machine).agentCeiling === 5)
+    await hub.router.handle('prefs.set', { patch: { agentDepth: 1 } })
+    await eventually(() => limits(machine).agentDepth === 1)
+    expect(limits(machine)).toEqual({ agentDepth: 1, agentCeiling: 5 })
+  })
+
+  it("a hub that never set a depth gives the machine the default, not the machine's own", async () => {
+    const machine = await machineHost()
+    machine.mgr.prefs.setUiPreferences({ agentDepth: 3 })
+    const hub = await hubHost(machine.port)
+    await eventually(() => hub.machine().status === 'connected')
+    await eventually(() => limits(machine).agentDepth === 1)
   })
 })

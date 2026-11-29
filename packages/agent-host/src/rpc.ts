@@ -33,6 +33,7 @@ import { resultText, type ExternalApps } from './apps/external/runtime.js'
 import { openHomeView } from './app-home-view.js'
 import { askBuilder, sendErrorToBuilder, type BuilderRequestDeps } from './builder-requests.js'
 import type { ScriptTextCall } from './links/routes.js'
+import { changesHubSettings } from './links/hub-settings.js'
 import { centraluToolSchemas } from './sessions/centralu-tools.js'
 import type { AgentAdapter, ToolSetupControl } from './adapters/contract.js'
 import type { ViewHost } from './views/view-host.js'
@@ -172,8 +173,8 @@ export type MachinesPort = {
   /** The ssh config's hosts, and what one target runs (#514) */
   sshHosts(): Promise<SshHostList>
   probe(sshTarget: string): Promise<MachineProbe>
-  /** Tells every connected machine this hub's auto-compact setting (#1376); best effort, a machine from before it keeps applying nothing */
-  offerAutoCompact?(): Promise<void>
+  /** Tells every connected machine the agent settings this hub governs (`HUB_SETTINGS`); best effort, a machine from before one keeps its own */
+  offerHubSettings?(): Promise<void>
   autostart(id: string, on?: boolean): Promise<MachineAutostartResult>
   activity(id: string): Promise<HostActivity | null>
   /** That machine's "Allow auto from a linked computer", read or set over the link (#1273) */
@@ -838,8 +839,8 @@ export function createRpcHandler(
     'prefs.set': async (p) => {
       const patch = p.patch
       const saved = mgr.prefs.setUiPreferences(patch)
-      // The hub's setting governs the machines it links (#1376): they are told at once, and at every connect
-      if (patch.autoCompact) void machines?.offerAutoCompact?.()
+      // The hub's agent settings govern the machines it links (#1376, #2621): they are told at once, and at every connect
+      if (changesHubSettings(patch)) void machines?.offerHubSettings?.()
       return saved
     },
     'themes.list': async () => requireThemes().list(),
