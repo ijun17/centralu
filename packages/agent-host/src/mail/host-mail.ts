@@ -18,7 +18,7 @@ import { MessageService } from './messages.js'
 import { mailReach, type DelegationTarget, type MailReach } from './reach.js'
 import { REFUSAL_TEXT, WARNING_TEXT, firstLineOf, hourlyKey } from './rules.js'
 import { MailTool, type MailToolHost } from './tool.js'
-import { SessionRefs } from './session-refs.js'
+import { SessionRefs, type Reads } from './session-refs.js'
 import { MailAcross } from './across.js'
 import { entryOf } from './find.js'
 import type { MailboxRecords } from '../dev-services/store/mailbox.js'
@@ -42,6 +42,8 @@ export type HostMailSessions = {
   mailCommand(id: string): boolean
   /** Whether the session writes only to its parent, the Assistant and the person (`MailToolHost.caller`'s `upOnly`); none does when absent */
   writesUpOnly?(id: string): boolean
+  /** The read rule the session's `find` and a name it writes to look within (`MailToolHost.caller`'s `reads`), or null to look everywhere; everywhere when absent */
+  looksWithin?(id: string): Reads | null
   /** Whether the session's turn goes on from the host before (kept, or continued after an update): its mail turn row is read back */
   keptInTurn(id: string): boolean
   mailSessions(): MailSessions
@@ -85,6 +87,7 @@ export function mailSessionsOf(
     assistantId: () => mgr.assistantId(),
     mailCommand: (id) => seats.mailCommand(id),
     writesUpOnly: (id) => seats.writesUpOnly(id),
+    looksWithin: (id) => seats.looksWithin(id),
     keptInTurn: (id) => mgr.tenure.keptInTurn(id),
     mailSessions: () => mgr.mail.mailSessions(),
     projectTrusted: (projectId) => mgr.projectRegistry.projectTrusted(projectId),
@@ -339,7 +342,8 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     },
     caller: (id) => {
       const s = sessions.sessionInfo(id)
-      return s && { address: addressOf(id), askedBy: s.askedBy ?? null, ...(s.startedFromHub ? { fromHub: true } : {}), ...(sessions.writesUpOnly?.(id) ? { upOnly: true as const } : {}) }
+      const reads = sessions.looksWithin?.(id)
+      return s && { address: addressOf(id), askedBy: s.askedBy ?? null, ...(s.startedFromHub ? { fromHub: true } : {}), ...(sessions.writesUpOnly?.(id) ? { upOnly: true as const } : {}), ...(reads ? { reads } : {}) }
     },
     assistantId: () => sessions.assistantId(),
     refs,
@@ -406,7 +410,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       if ((e.type === 'question_request' || e.type === 'approval_request') && e.sessionId) watches.changed(addressOf(e.sessionId), 'asked', e.requestId)
     },
     tool: (id, args, signal) => tool.call(id, args, signal),
-    session: (id, text, reads) => (reads ? refs.sessionIdWithin(id, text, reads) : refs.sessionId({ id, askedBy: sessions.sessionInfo(id)?.askedBy ?? null }, text)),
+    session: (id, text, reads) => refs.sessionId({ id, askedBy: sessions.sessionInfo(id)?.askedBy ?? null }, text, reads),
     // Work a session gave another is a task, beside the old path that delivered it (§9.1)
     delegated: delegationRecorder(service, mailTurns),
     sendTask: taskSender(service),

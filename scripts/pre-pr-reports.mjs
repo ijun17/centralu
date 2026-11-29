@@ -32,9 +32,21 @@ export function vitestTests(report, root) {
   )
 }
 
-/** Why a vitest pass left no report: it was stopped at the limit it was given (`timedOut`, from how it ended), or it did not start or crashed. */
-export const noReport = (timedOut, limitMs) =>
-  timedOut ? `vitest was stopped after ${Math.round(limitMs / 1000)} s, the most it was given, before it had finished` : 'vitest gave no report (it did not start, or crashed)'
+/**
+ * Why a vitest pass left no report: it was stopped at the limit it was given (`timedOut`, from how it ended), or it ended
+ * without writing one, and then the last lines it printed (`out`) say why: a finding that says only "crashed" cannot be acted on.
+ */
+export const noReport = (timedOut, limitMs, out = '') =>
+  timedOut
+    ? `vitest was stopped after ${Math.round(limitMs / 1000)} s, the most it was given, before it had finished`
+    : `vitest gave no report (it did not start, or crashed)${stripAnsi(out).trim() ? `; ${lastWords(stripAnsi(out))}` : ''}`
+
+/** A crash's last lines, with its first error line ahead of them when they are only the stack it left */
+function lastWords(text) {
+  const last = tail(text, 12)
+  const cause = text.split('\n').map((l) => l.trim()).find((l) => /\b\w*Error\b:/.test(l))
+  return cause && !last.includes(cause) ? `its error: ${cause}\nits last lines:\n${last}` : `its last lines:\n${last}`
+}
 
 /**
  * How long the slowest of a report's `files` took on its own; 0 when it holds none of them. The guards run in one vitest pass,

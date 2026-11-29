@@ -22,7 +22,7 @@ ensureToolPath()
 async function run(preset: PermissionPreset) {
   const cwd = mkdtempSync(join(tmpdir(), `cc-perm-${preset}-`))
   const events: NormalizedEvent[] = []
-  const adapter = new ClaudeAdapter()
+  const adapter = new ClaudeAdapter({ userSettings: false })
   const h = await adapter.createSession(
     { sessionId: `s-${preset}`, cwd, permissionPreset: preset },
     (e) => events.push(e),

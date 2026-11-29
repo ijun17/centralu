@@ -25,6 +25,9 @@ import { CLAUDE_SUBAGENT_TOOL } from './centralu-mcp.js'
 import { STOP_CONFIRM_MS } from '../core/ledger.js'
 import { execText } from '../../os/exec.js'
 import { realOs } from '../../os/real.js'
+import type { ToolRecords } from '../folder-records.js'
+import { claudeRecords } from './folder-records.js'
+import { claudeConfigDir } from './lsp-plugins.js'
 import { CLAUDE_DESCRIPTOR } from './descriptor.js'
 
 export { personsDefaultMode }
@@ -128,6 +131,8 @@ export type ClaudeAdapterOptions = {
   /** How long a usage probe is asked, and the wait between two asks. Default: 20 s and 0.5 s (#726) */
   probeAskMs?: number
   probeRetryMs?: number
+  /** Read the person's user settings (hooks, CLAUDE.md, plugins). Default true; false only for a host a script started (#2583) */
+  userSettings?: boolean
 }
 
 /**
@@ -170,6 +175,7 @@ export class ClaudeAdapter implements AgentAdapter {
       closing: new Set(),
       exitGraceMs: options.exitGraceMs ?? 1500,
       stopConfirmMs: options.stopConfirmMs ?? STOP_CONFIRM_MS,
+      userSettings: options.userSettings ?? true,
     }
     this.probeAskMs = options.probeAskMs ?? PROBE_USAGE_MS
     this.probeRetryMs = options.probeRetryMs ?? PROBE_USAGE_RETRY_MS
@@ -287,6 +293,10 @@ export class ClaudeAdapter implements AgentAdapter {
    */
   installedVersion(): Promise<string | null> {
     return installedCliVersion('claude', '@anthropic-ai/claude-code')
+  }
+
+  folderRecords(): ToolRecords {
+    return claudeRecords(realOs(), claudeConfigDir())
   }
 
   listExternalSessions(cwd: string, limit: number) {

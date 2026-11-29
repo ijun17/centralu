@@ -67,6 +67,7 @@ export const REPLAYED: readonly ReplayedTool[] = [
     codec: (cwd, recording) =>
       codexCodec(cwd, {
         skills: recordedSkillsList(),
+        since: { 'thread/resume': ['cwd'] },
         // A recording made through a host holds the names its host gave its messages; one of the driver alone names none
         host: !recording.header.host,
         ...(hasCentraluBridge(recording) ? { ignoreParams: ['developerInstructions'], ignoreConfig: [['mcp_servers', 'centralu'], ['projects'], ['model_auto_compact_token_limit']] } : {}),

@@ -2,6 +2,7 @@ import { isAssistantKind, type SessionInfo } from '@cc/protocol'
 import { isAssistantChild } from './assistant-home.js'
 import type { OwnView } from './assistant-seat.js'
 import type { MailToolArgs } from '../mail/tool.js'
+import type { Reads } from '../mail/session-refs.js'
 import type { CentraluTools } from '../adapters/contract.js'
 import type { ToolProfile } from '../apps/contract.js'
 import type { AskProjectFlow } from './ask-project-flow.js'
@@ -12,6 +13,12 @@ import { toolBundleFor, toolProfileFor, type ToolProfileFacts } from './tool-pro
 import { profileAllows, seatHas } from './tool-seats.js'
 import type { UpdatesAsked } from './updates-asked.js'
 import type { SelfCompaction } from './self-compaction.js'
+
+/** A seat's read rule (`CentraluTools.readsAs`) as the ids it reads: what its names and its mail look among */
+const readsOf =
+  (view: CentraluTools): Reads =>
+  (id) =>
+    (view.readsAs?.(id) ?? null) !== null
 
 /**
  * What a session's tool choice reaches of the session manager (#428), typed as the manager declares each member. The
@@ -97,7 +104,7 @@ export class SessionTools {
   private toolBundleOf(sessionId: string, profile: ToolProfile | null, m: Pick<SessionInfo, 'scopeSessionIds'>): CentraluTools | undefined {
     const bundle = toolBundleFor(profile, m.scopeSessionIds, {
       assistant: () => this.centraluToolsFor(sessionId),
-      scoped: (ids) => this.host.centraluToolsFor(sessionId, ids),
+      scoped: (ids) => this.withinView(sessionId, this.host.centraluToolsFor(sessionId, ids)),
       reader: () => this.readerToolsFor(sessionId),
       helper: () => this.helperToolsFor(sessionId),
     })
@@ -115,7 +122,16 @@ export class SessionTools {
     return {
       ...this.host.centraluToolsFor(sessionId),
       ...this.appAndMailTools(sessionId),
+      session: (text) => this.host.sessionRef(sessionId, text),
     }
+  }
+
+  /**
+   * A seat narrower than the host's with its `session`: a name or id is looked for only among what its read rule lets it read (#2594), so one
+   * out of view answers as no session at all, with no id, state or list of its own. Only the Assistant's seat looks among every session
+   */
+  private withinView(sessionId: string, view: CentraluTools): CentraluTools {
+    return { ...view, session: (text) => this.host.sessionRef(sessionId, text, readsOf(view)) }
   }
 
   /**
@@ -125,6 +141,23 @@ export class SessionTools {
   directs(sessionId: string): boolean {
     const p = this.toolProfileOf(sessionId)
     return p !== null && !seatHas(p, 'readerSet')
+  }
+
+  /** Whether a refusal may name what an archived or handed-off id was to this session's seat (`CentraluTools.knowsArchived`) */
+  knowsArchived(sessionId: string, id: string): boolean {
+    const m = this.host.meta.get(sessionId)
+    return !!m && (this.toolChoice(m).tools()?.knowsArchived?.(id) ?? false)
+  }
+
+  /**
+   * What mail looks among for a seat its own says is an untrusted reader (`CentraluTools.untrustedReader`, #2601): its `find` and a name it writes
+   * reach only what read_session reads, so text planted there cannot list every session through mail. null for every other seat: its mail looks
+   * everywhere. The seat's tools are built once here, for the one mail call that asks; its rule is still read live
+   */
+  mailLooksWithin(sessionId: string): Reads | null {
+    const m = this.host.meta.get(sessionId)
+    const view = m ? this.toolChoice(m).tools() : undefined
+    return view?.untrustedReader?.() ? readsOf(view) : null
   }
 
   /**
@@ -152,9 +185,11 @@ export class SessionTools {
     const view = this.host.centraluToolsFor(sessionId, undefined, true)
     const error = 'This session can only read other sessions'
     const refuse = async () => ({ ok: false, error })
-    return {
+    return this.withinView(sessionId, {
       updateCentralu: async (action, signal) => this.host.updateCentraluAsked(sessionId, action, signal),
       readsAs: (id) => view.readsAs?.(id) ?? null,
+      knowsArchived: (id) => view.knowsArchived?.(id) ?? false,
+      untrustedReader: () => view.untrustedReader?.() ?? false,
       listSessions: async (opts) => view.listSessions(opts),
       readSession: async (...a) => view.readSession(...a),
       recall: async (...a) => view.recall(...a),
@@ -175,7 +210,7 @@ export class SessionTools {
       checkApp: async () => ({ ok: false, text: error }),
       createApp: refuse,
       ...this.appAndMailTools(sessionId),
-    }
+    })
   }
 
   /**
@@ -187,11 +222,9 @@ export class SessionTools {
     const error = "This session can only read the sessions in its own folder, and write to the Assistant that started it and to the person"
     const refuse = async () => ({ ok: false as const, error })
     const { mail, compactSelf } = this.appAndMailTools(sessionId)
-    const reads = (id: string) => (view.readsAs?.(id) ?? null) !== null
-    return {
-      // A name is looked for only among what it reads: one out of view answers as no session at all (#2594's rule, this seat first)
-      session: (text) => this.host.sessionRef(sessionId, text, reads),
+    return this.withinView(sessionId, {
       readsAs: (id) => view.readsAs?.(id) ?? null,
+      knowsArchived: (id) => view.knowsArchived?.(id) ?? false,
       listSessions: async (opts) => view.listSessions(opts),
       readSession: async (...a) => view.readSession(...a),
       recall: async (...a) => view.recall(...a),
@@ -213,14 +246,14 @@ export class SessionTools {
       detachApp: refuse,
       mail,
       compactSelf,
-    }
+    })
   }
 
   /**
    * What both seats share: another project's apps on demand (#371 part A, #1205), the one thing the reader seat may change and only
    * for itself; the mailbox (#1347), whose tool runs as a command; and `compact_self` (#1451)
    */
-  private appAndMailTools(sessionId: string): Pick<CentraluTools, 'findApps' | 'attachApp' | 'detachApp' | 'mail' | 'session' | 'compactSelf'> {
+  private appAndMailTools(sessionId: string): Pick<CentraluTools, 'findApps' | 'attachApp' | 'detachApp' | 'mail' | 'compactSelf'> {
     return {
       findApps: async (query) => {
         const access = this.host.apps.requireAppAccess()
@@ -232,7 +265,6 @@ export class SessionTools {
       attachApp: async (app) => this.host.apps.requireAppAccess().attach(sessionId, app),
       detachApp: async (app) => this.host.apps.requireAppAccess().detach(sessionId, app),
       mail: (args, signal) => this.host.mailTool(sessionId, args, signal),
-      session: (text) => this.host.sessionRef(sessionId, text),
       compactSelf: (focus, then) => this.host.selfCompaction.request(sessionId, focus, then),
     }
   }

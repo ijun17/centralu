@@ -11,10 +11,10 @@ import type { AgentAdapter } from './contract.js'
  * with `agents.detect`), so neither the shared protocol nor a screen lists them, and a new tool changes only this list. One
  * function gives the descriptor tests the whole set, the only place their rules (distinct marks, real commands) can be checked.
  */
-export function createAdapters(opts: { openUrl?: (url: string) => void } = {}): Map<ToolName, AgentAdapter> {
+export function createAdapters(opts: { openUrl?: (url: string) => void; claudeUserSettings?: boolean } = {}): Map<ToolName, AgentAdapter> {
   // `openUrl`: the host's way to open an address for the person outside its work (Antigravity's sign-in, `main.ts`)
   const all: AgentAdapter[] = [
-    new ClaudeAdapter(),
+    new ClaudeAdapter({ userSettings: opts.claudeUserSettings ?? true }),
     new CodexAdapter(),
     new CursorAgentAdapter(),
     new OpenCodeAdapter(),

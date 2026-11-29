@@ -18,6 +18,7 @@
     "pre-pr": "node scripts/pre-pr.mjs",
     "frames:canary": "tsx scripts/frames-canary.mts",
     "tier": "node scripts/tier.mjs",
+    "worktree": "tsx scripts/worktree.mts",
     "dev": "pnpm --filter @cc/web dev",
     "dev:live": "tsx scripts/dev-live.mts",
     "e2e": "tsx tooling/with-e2e-lock.ts playwright test --config e2e/playwright.config.ts",

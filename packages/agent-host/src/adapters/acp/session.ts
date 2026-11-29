@@ -16,6 +16,7 @@ import { CardIds, PendingCards } from '../session-kit.js'
 import { UnmappedTypes } from '../unmapped.js'
 import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NOT_FOUND_CODES, NO_TIMEOUT_MS, RpcError, type RpcId } from './connection.js'
 import { KNOWN_UPDATES } from './known-updates.js'
+import { effortOptionOf, modelOptionOf } from './models.js'
 import { promptContent, type PromptBlock } from './prompt-content.js'
 import type { AcpToolShape, SignInWanted } from './profile.js'
 import { addTokens, NO_TOKENS } from '../token-usage.js'
@@ -107,6 +108,8 @@ type QuestionCard = { callId: string; question: string; options: PermissionOptio
 type Turn = {
   core: RunningTurn
   input: TurnInput
+  /** Its `session/prompt` is written: until then a Stop has nothing to cancel */
+  sent: boolean
   cancelResent: boolean
   /** The context reading before this turn, and the last one in it (`usage_update.used`) */
   usedBefore: number | null
@@ -257,6 +260,11 @@ class AcpWire implements ToolWire {
   private currentEffort: string | null = null
   private effortConfigId = 'thought_level'
   private settingsQueue = Promise.resolve()
+  // Picks asked of `settingsQueue` and not yet answered: with none, a message's prompt goes out in the send's own tick,
+  // so an ordinary message waits on nothing and a Stop right after it reaches the agent as a cancel
+  private settingsPending = 0
+  /** A field whose last pick the agent refused or never answered, since the record was last put back (`putBackSettings`) */
+  private refusedSincePutBack = { model: false, effort: false }
 
   constructor(
     private readonly opts: CreateSessionOpts,
@@ -303,15 +311,15 @@ class AcpWire implements ToolWire {
   }
 
   private updateEffortId(options: readonly ConfigOption[]): void {
-    const thought = options.find((c) => c.category === 'thought_level' || c.id === 'thought_level' || c.id === 'thinking_level')
+    const thought = effortOptionOf(options)
     if (thought?.id) this.effortConfigId = thought.id
   }
 
   private handleConfigOptions(options: readonly ConfigOption[]): void {
     this.updateEffortId(options)
     if (this.deps.shape?.supportsModelOption) {
-      const currentModel = options.find((c) => c.id === 'model' || c.category === 'model')?.currentValue
-      const currentEffort = options.find((c) => c.category === 'thought_level' || c.id === 'thought_level' || c.id === 'thinking_level')?.currentValue
+      const currentModel = modelOptionOf(options)?.currentValue
+      const currentEffort = effortOptionOf(options)?.currentValue
       if (typeof currentModel === 'string') this.currentModel = currentModel
       if (typeof currentEffort === 'string') this.currentEffort = currentEffort
       if (this.currentModel !== null || this.currentEffort !== null) {
@@ -347,10 +355,13 @@ class AcpWire implements ToolWire {
 
   updateSettings(settings: { model?: string | null; effort?: string | null }): void {
     if (!this.deps.shape?.supportsModelOption) return
+    this.settingsPending++
     this.settingsQueue = this.settingsQueue
       .then(async () => {
         if (settings.model) {
           const ok = await this.setConfigOption('model', settings.model)
+          // A later pick of the same field that the agent takes says what the session runs: nothing is left to put back
+          this.refusedSincePutBack.model = !ok
           if (ok) {
             this.currentModel = settings.model
             this.openedSettings = {
@@ -361,6 +372,7 @@ class AcpWire implements ToolWire {
         }
         if (settings.effort) {
           const ok = await this.setConfigOption(this.effortConfigId, settings.effort)
+          this.refusedSincePutBack.effort = !ok
           if (ok) {
             this.currentEffort = settings.effort
             this.openedSettings = {
@@ -369,8 +381,25 @@ class AcpWire implements ToolWire {
             }
           }
         }
+        // Only at the queue's tail: a pick still queued may yet be taken, and putting back before it would undo it on screen
+        if (this.settingsPending === 1 && (this.refusedSincePutBack.model || this.refusedSincePutBack.effort)) {
+          this.refusedSincePutBack = { model: false, effort: false }
+          this.putBackSettings()
+        }
       })
       .catch(() => {})
+      .finally(() => this.settingsPending--)
+  }
+
+  /**
+   * A pick the agent refused or never answered (a project's own providers can make the menu offer what this session lacks):
+   * the record goes back to what the session runs, as an opened session's does, so the screen never names a model the turns
+   * do not run on. The host takes only the fields that differ from its record (`recordToolSettings`): the one that failed,
+   * as the one that was taken already reads what the session runs. No verbosity is an ACP setting, and no speed is sent
+   */
+  private putBackSettings(): void {
+    if (this.currentModel === null && this.currentEffort === null) return
+    this.emit({ type: 'settings_changed', sessionId: this.sessionId, model: this.currentModel, effort: this.currentEffort, verbosity: null, by: 'tool' })
   }
 
   async open(io: CoreIo, resume: { externalId: string } | null): Promise<{ externalId: string | null }> {
@@ -508,7 +537,7 @@ class AcpWire implements ToolWire {
   }
 
   startTurn(input: TurnInput, core: RunningTurn): void {
-    const turn: Turn = { core, input, cancelResent: false, usedBefore: this.lastUsed, used: null, compacted: false, costTotal: null, refusal: null, answer: '' }
+    const turn: Turn = { core, input, sent: false, cancelResent: false, usedBefore: this.lastUsed, used: null, compacted: false, costTotal: null, refusal: null, answer: '' }
     this.turn = turn
     // `session/prompt` has no earlier answer: the write is the nearest the agent says it took the input (§2.3)
     this.io.inputAccepted(input.id)
@@ -535,12 +564,13 @@ class AcpWire implements ToolWire {
 
   private async prompt(turn: Turn): Promise<void> {
     const { text, attachments } = turn.input
-    let prompt: PromptBlock[] = [{ type: 'text', text }]
-    if (attachments) {
-      prompt = await promptContent(text, attachments, { cwd: this.opts.cwd, images: this.imagesInPrompt })
-      // A Stop pressed while the files were read found no prompt to cancel: the turn ends here, and the prompt is never sent
-      if (turn.core.stopAsked) return turn.core.end({ how: 'interrupted' })
-    }
+    // Every pick made before the prompt goes is the turn's, one made while it waited included: the prompt would otherwise
+    // overtake its `set_config_option`
+    while (this.settingsPending > 0) await this.settingsQueue
+    const prompt: PromptBlock[] = attachments ? await promptContent(text, attachments, { cwd: this.opts.cwd, images: this.imagesInPrompt }) : [{ type: 'text', text }]
+    // A Stop pressed while those were awaited ended the turn (`interrupt`): its prompt is never sent
+    if (turn.core.stopAsked) return
+    turn.sent = true
     let result: PromptResult
     try {
       result = PromptResult.parse(await this.conn.request('session/prompt', { sessionId: this.conversation, prompt }, NO_TIMEOUT_MS))
@@ -664,6 +694,13 @@ class AcpWire implements ToolWire {
 
   /** ACP's Stop: `session/cancel`; after it the core answers every open permission `cancelled` (measured: the agent withdraws none) */
   interrupt(): void {
+    const turn = this.turn
+    if (turn && !turn.sent) {
+      // Its prompt still waits (for a pick, or its files): there is nothing to cancel, so the turn ends now rather than when
+      // the wait does, 20 s for a pick the agent does not answer. After the core has set its Stop timer, which the end clears
+      queueMicrotask(() => turn.core.end({ how: 'interrupted' }))
+      return
+    }
     this.conn.notify('session/cancel', { sessionId: this.conversation })
   }
 

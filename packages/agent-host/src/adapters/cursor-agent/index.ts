@@ -1,5 +1,8 @@
 import type { AdapterCapabilities, ToolDescriptor } from '@cc/protocol'
 import { AcpAdapter } from '../acp/adapter.js'
+import type { ToolRecords } from '../folder-records.js'
+import { cursorRecords } from './folder-records.js'
+import { realOs } from '../../os/real.js'
 import { ACP_CAPABILITIES, type AcpProfile } from '../acp/profile.js'
 import { CENTRALU_MCP_NAME } from '../../apps/contract.js'
 import type { DetectResult } from '../contract.js'
@@ -115,5 +118,10 @@ export class CursorAgentAdapter extends AcpAdapter {
 
   constructor() {
     super(cursorProfile())
+  }
+
+  folderRecords(): ToolRecords {
+    const os = realOs()
+    return cursorRecords(os, os.env.home)
   }
 }

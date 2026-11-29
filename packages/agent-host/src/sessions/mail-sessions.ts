@@ -7,6 +7,7 @@ import type { CardHooks } from '../mail/card-notices.js'
 import type { HandedOverMessage } from '../mail/handoff.js'
 import type { StopTold, StopWhy, WaitEnd } from '../mail/stop-notices.js'
 import type { MailToolArgs, MailToolResult, NoteSent } from '../mail/tool.js'
+import type { Reads } from '../mail/session-refs.js'
 import type { TurnStart } from '../mail/turns.js'
 import { isQuietNote } from '../mail/rules.js'
 import type { TurnInputs } from '../mail/delivery.js'
@@ -56,7 +57,7 @@ export type MailHooks = {
   tool?(sessionId: string, args: MailToolArgs, signal?: AbortSignal): Promise<{ text: string; isError?: boolean }>
   /**
    * The id read_session and agent_session take for the session a caller's argument names, as mail reads it (`SessionRefs.sessionId`); with `reads`,
-   * looked for only among the sessions the caller's seat reads (`SessionRefs.sessionIdWithin`)
+   * looked for only among the sessions the caller's seat reads
    */
   session?(sessionId: string, text: string, reads?: (id: string) => boolean): { ok: true; id: string } | { ok: false; error: string }
   /** A session gave another one work by a tool the host delivers it by (§8.1): the mailbox writes it down. Returns the task, and how to withdraw it when it could not go in */
@@ -399,12 +400,18 @@ export class MailSessionsView {
 
   /**
    * The seat rules of the mailbox's policy (`mailRelations`): who has the mail tool, who has it as a command of the Assistant's `centralu_run`, and who
-   * writes only up: the helper, the seat `isAssistantChild` gives the Assistant's child (#2577)
+   * writes only up: the helper, the seat `isAssistantChild` gives the Assistant's child (#2577); and who looks only within its read rule (`SessionTools.mailLooksWithin`)
    */
-  mailSeats(assistantHasMailCommand: () => boolean): { mailTool(id: string): boolean; mailCommand(id: string): boolean; writesUpOnly(id: string): boolean } {
+  mailSeats(assistantHasMailCommand: () => boolean): {
+    mailTool(id: string): boolean
+    mailCommand(id: string): boolean
+    writesUpOnly(id: string): boolean
+    looksWithin(id: string): Reads | null
+  } {
     return {
       mailTool: (id) => this.canReadMail(id),
       writesUpOnly: (id) => this.host.tools.toolProfileOf(id) === 'helper',
+      looksWithin: (id) => this.host.tools.mailLooksWithin(id),
       mailCommand: (id) => this.host.tools.toolProfileOf(id) === 'assistant' && assistantHasMailCommand(),
     }
   }

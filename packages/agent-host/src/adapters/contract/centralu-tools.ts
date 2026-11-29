@@ -560,6 +560,10 @@ export type CentraluTools = {
    * a read report shows ask too (security-boundaries/inter-agent-content.md). Absent: it reads none
    */
   readsAs?(sessionId: string): { untrusted: boolean } | null
+  /** Whether a refusal may name what an archived or handed-off id was to this seat (#2594). Absent: never */
+  knowsArchived?(sessionId: string): boolean
+  /** Whether this is a project reader whose reads trust narrows to its own project (#984), read now: its mail looks only there too (#2601). Absent: no */
+  untrustedReader?(): boolean
   /** Sessions this app currently manages (excludes the Assistant itself and archived sessions); `project` narrows by name or id */
   listSessions(opts?: { project?: string }): Promise<OrchestratedSession[]>
   /**

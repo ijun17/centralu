@@ -27,7 +27,7 @@ async function replay(dir: string, name: string): Promise<Replayed> {
   const scenario = preset.success ? { ...named, preset: preset.data } : named
   const folder = temporaryFolder('codex-replay-')
   const cwd = folder.path
-  const { spawn: replayed, state, peers } = replaySpawner(recording, codexCodec(cwd))
+  const { spawn: replayed, state, peers } = replaySpawner(recording, codexCodec(cwd, { since: { 'thread/resume': ['cwd'] } }))
   const started: AgentSpawnSpec[] = []
   const spawn = (spec: AgentSpawnSpec) => (started.push(spec), replayed(spec))
   const events = await drive(new CodexAdapter(), scenario, cwd, `replay-${name}`, 10_000, () => peers.at(-1)?.kill('SIGKILL'), {

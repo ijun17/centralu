@@ -26,7 +26,7 @@ const show = (name: string, s: UsageSnapshot) => {
 
 // claude can only be queried while a live session exists
 const cwd = mkdtempSync(join(tmpdir(), 'cc-usage-'))
-const ca = new ClaudeAdapter()
+const ca = new ClaudeAdapter({ userSettings: false })
 const h = await ca.createSession({ sessionId: 'u1', cwd, permissionPreset: 'auto' }, () => {})
 await new Promise((r) => setTimeout(r, 7000))
 try {

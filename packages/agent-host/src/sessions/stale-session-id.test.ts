@@ -14,20 +14,27 @@ const hostWith = (trashedProject: string, sessions: SessionInfo[]) => ({
 
 describe('staleSessionHint', () => {
   const sessions = [live('new', 'Fix login', 'p1'), live('other', 'Fix login', 'p2')]
+  const all = () => true
   it('names the deleted session and the live one of the same name and project, not another project\'s', () => {
-    const hint = staleSessionHint(hostWith('p1', sessions), 'old', () => true)
+    const hint = staleSessionHint(hostWith('p1', sessions), 'old', all, all)
     expect(hint).toContain('"Fix login" (id new)')
     expect(hint).not.toContain('other')
   })
-  it('says nothing of an archived session in a project the caller does not see', () => {
-    expect(staleSessionHint(hostWith('p3', sessions), 'old', () => true)).toBe('')
-    expect(staleSessionHint(hostWith('p3', sessions), 'old', () => true, true)).toContain('deleted')
+  it('says nothing of an archived session its seat does not read (#2594), though a live one of its name is in view', () => {
+    expect(staleSessionHint(hostWith('p1', sessions), 'old', all, (id) => id !== 'old')).toBe('')
+    expect(staleSessionHint(hostWith('p3', sessions), 'old', all, all)).toContain('deleted')
+  })
+  it('names the live heir of a handed-off id only to a seat that reads that id', () => {
+    const host = hostWith('p1', sessions)
+    const handedOff = { ...host, store: { ...host.store, trash: { trashedSession: () => null }, handoffs: { handoffHeirs: (id: string) => (id === 'before' ? [{ sessionId: 'new', trashed: false }] : []) } } as unknown as Store }
+    expect(staleSessionHint(handedOff, 'before', all, all)).toContain('The live session that took over from it: "Fix login" (id new).')
+    expect(staleSessionHint(handedOff, 'before', all, (id) => id !== 'before')).toBe('')
   })
   it('closes a non-send, non-read call with a retry of the same call', () => {
-    expect(staleSessionHint(hostWith('p1', sessions), 'old', () => true)).toContain('retry the same call with the id of the live session you meant.')
+    expect(staleSessionHint(hostWith('p1', sessions), 'old', all, all)).toContain('retry the same call with the id of the live session you meant.')
   })
   it('says nothing for a live session out of view, or an id nobody had', () => {
-    expect(staleSessionHint(hostWith('p1', sessions), 'new', () => false)).toBe('')
-    expect(staleSessionHint(hostWith('p1', sessions), 'nobody', () => true)).toBe('')
+    expect(staleSessionHint(hostWith('p1', sessions), 'new', () => false, all)).toBe('')
+    expect(staleSessionHint(hostWith('p1', sessions), 'nobody', all, all)).toBe('')
   })
 })
