@@ -42,6 +42,8 @@ export type HostMailSessions = {
   mailCommand(id: string): boolean
   /** Whether the session writes only to its parent, the Assistant and the person (`MailToolHost.caller`'s `upOnly`); none does when absent */
   writesUpOnly?(id: string): boolean
+  /** The read rule the session's `find` and a name it writes to look within (`MailToolHost.caller`'s `reads`), or null to look everywhere; everywhere when absent */
+  looksWithin?(id: string): ((target: string) => boolean) | null
   /** Whether the session's turn goes on from the host before (kept, or continued after an update): its mail turn row is read back */
   keptInTurn(id: string): boolean
   mailSessions(): MailSessions
@@ -85,6 +87,7 @@ export function mailSessionsOf(
     assistantId: () => mgr.assistantId(),
     mailCommand: (id) => seats.mailCommand(id),
     writesUpOnly: (id) => seats.writesUpOnly(id),
+    looksWithin: (id) => seats.looksWithin(id),
     keptInTurn: (id) => mgr.tenure.keptInTurn(id),
     mailSessions: () => mgr.mail.mailSessions(),
     projectTrusted: (projectId) => mgr.projectRegistry.projectTrusted(projectId),
@@ -339,7 +342,8 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     },
     caller: (id) => {
       const s = sessions.sessionInfo(id)
-      return s && { address: addressOf(id), askedBy: s.askedBy ?? null, ...(s.startedFromHub ? { fromHub: true } : {}), ...(sessions.writesUpOnly?.(id) ? { upOnly: true as const } : {}) }
+      const reads = sessions.looksWithin?.(id)
+      return s && { address: addressOf(id), askedBy: s.askedBy ?? null, ...(s.startedFromHub ? { fromHub: true } : {}), ...(sessions.writesUpOnly?.(id) ? { upOnly: true as const } : {}), ...(reads ? { reads } : {}) }
     },
     assistantId: () => sessions.assistantId(),
     refs,

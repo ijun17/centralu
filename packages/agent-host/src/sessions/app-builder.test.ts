@@ -252,6 +252,15 @@ describe('it is found by that app\'s building session', () => {
     await expect(rpc('apps.createBuilder', { appId: 'ghost', projectId })).rejects.toThrow(/There is no such app/)
   })
 
+  // #2601 narrows the mail of an untrusted project's reader alone: a builder there keeps looking as before
+  it("keeps its mail's lookup when its project is not trusted, as an ordinary session there does not", async () => {
+    const { builder } = await create({ projectId, id: 'notes', name: 'Notes' })
+    const worker = (await rpc('agents.createSession', { projectId, cwd: repo, tool: 'claude' })) as SessionInfo
+    await rpc('projects.setTrusted', { projectId, trusted: false })
+    expect(mgr.tools.mailLooksWithin(builder!.id)).toBeNull()
+    expect(mgr.tools.mailLooksWithin(worker.id)).toBeTypeOf('function')
+  })
+
   it('create_app names the session it created and says to hand off what comes next to that session', async () => {
     const orch = await mgr.assistant()
     const r = await mgr.runCentraluTool(orch.id, 'create_app', { id: 'board', name: 'Board', project: projectId })

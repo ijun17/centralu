@@ -664,6 +664,26 @@ describe("an ordinary session's reader set (#320)", () => {
     for (const t of [orc.name, 'assistant', 'no such session']) expect(await read(t), t).toBe(`Could not read it — Not a session you can read: ${t}`)
   })
 
+  // #2601: mail looks by the same rule from an untrusted project, so it lists no session out of view; an id the caller knows is still written to
+  it('mail finds and names only what it reads from an untrusted project, and every session from a trusted one', async () => {
+    const { shop, other, a1, a2, b } = await setup()
+    mailOn()
+    const twin = await session(other, 'sibling')
+    let n = 0
+    const mail = async (args: Record<string, unknown>) => (await mgr.runCentraluTool(a1.id, 'mail', { text: `hello ${++n}`, ...args })).text
+    // The one sibling it reads, not its namesake in the other project, nor how many sessions there are beyond what it reads
+    const found = (await mail({ action: 'find', to: 'sibling' })).split('\n')
+    expect(found).toEqual(['1 of 1 sessions match "sibling". Mail one by its id.', expect.stringMatching(new RegExp(`^${a2.id} "sibling" · `))])
+    expect(await mail({ action: 'find', to: 'other-project' })).not.toContain(b.id)
+    expect(await mail({ action: 'send', to: 'other-project' })).toContain('no session on this computer has the id or name "other-project"')
+    expect(await mail({ action: 'send', to: 'sibling' })).toMatch(/^Sent /)
+    expect(await mail({ action: 'send', to: b.id })).toMatch(/^Sent /)
+    store.projects.setProjectTrusted(shop.id, true)
+    expect(await mail({ action: 'find', to: 'other-project' })).toContain(b.id)
+    expect(await mail({ action: 'send', to: 'sibling' })).toContain(`2 sessions are named "sibling"`)
+    expect(await mail({ action: 'send', to: 'other-project' })).toMatch(/^Sent /)
+  })
+
   it('cannot act: no send, create or settings tool by name, and the object it holds refuses them too', async () => {
     const { a1, a2 } = await setup()
     for (const name of ['send_to_session', 'create_session', 'update_session_settings', 'list_sessions', 'propose_skill', 'create_app']) {

@@ -17,7 +17,7 @@ import type { SelfCompaction } from './self-compaction.js'
  * What a session's tool choice reaches of the session manager (#428), typed as the manager declares each member. The
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionToolsHost = Pick<DelegationHost, 'builderRefOf' | 'meta' | 'store'> & {
+export type SessionToolsHost = Pick<DelegationHost, 'builderRefOf' | 'meta' | 'projectTrusted' | 'store'> & {
   /** The tools given to an Assistant (FR-11), built over the manager (assistant-seat.ts) */
   centraluToolsFor: (assistantId: string, scopeIds?: string[], own?: OwnView, hubView?: boolean) => CentraluTools
   updateCentraluAsked: UpdatesAsked['updateCentraluAsked']
@@ -137,17 +137,27 @@ export class SessionTools {
     return p !== null && !seatHas(p, 'readerSet')
   }
 
-  /**
-   * Whether `readerId` can read `targetId` with read_session, this host's session or a linked machine's (`m1.<id>`), and whether its lines are marked
-   * untrusted; null when it cannot: its profile has the tool and its seat's read rule lets it (`CentraluTools.readsAs`). What a stop notice may quote
-   * of a stopped session to it and what a read report shows of a last response (security-boundaries/inter-agent-content.md): nothing it could not read anyway
-   */
   /** Whether a refusal may name what an archived or handed-off id was to this session's seat (`CentraluTools.knowsArchived`) */
   knowsArchived(sessionId: string, id: string): boolean {
     const m = this.host.meta.get(sessionId)
     return !!m && (this.toolChoice(m).tools()?.knowsArchived?.(id) ?? false)
   }
 
+  /**
+   * What mail looks among for an ordinary session of a project nobody trusted (#2601): its `find` and a name it writes to reach only what
+   * read_session reads, so text planted there cannot list every session through mail. null for every other seat: its mail looks everywhere
+   */
+  mailLooksWithin(sessionId: string): ((id: string) => boolean) | null {
+    const m = this.host.meta.get(sessionId)
+    if (!m || this.toolChoice(m).profile !== 'reader' || this.host.projectTrusted(m.projectId ?? null)) return null
+    return (id) => this.readsSession(sessionId, id) !== null
+  }
+
+  /**
+   * Whether `readerId` can read `targetId` with read_session, this host's session or a linked machine's (`m1.<id>`), and whether its lines are marked
+   * untrusted; null when it cannot: its profile has the tool and its seat's read rule lets it (`CentraluTools.readsAs`). What a stop notice may quote
+   * of a stopped session to it and what a read report shows of a last response (security-boundaries/inter-agent-content.md): nothing it could not read anyway
+   */
   readsSession(readerId: string, targetId: string): { untrusted: boolean } | null {
     const m = this.host.meta.get(readerId)
     if (!m) return null

@@ -37,7 +37,7 @@ export type SessionRefsDeps = {
 type View = { here: string | null; hubs: readonly { id: string; label: string; you: string | null }[]; bare(machine: string): boolean; of(address: string): string }
 
 /** A seat's read rule (`CentraluTools.readsAs`), as the ids it lets the seat read */
-type Reads = (id: string) => boolean
+export type Reads = (id: string) => boolean
 
 const FORMS = 'Name a session by its id (<id> here, <computer>.<id> on another computer), its name, or "assistant", "parent" or "person".'
 
@@ -119,10 +119,18 @@ export class SessionRefs {
 
   /** This hub's machines' sessions named `name`, those whose id `reads` allows when given */
   private mirrored(name: string, reads?: Reads): FoundEntry[] {
-    return this.d.computers().mirrored(name).filter((e) => {
-      const r = reads ? this.idOf(e.address) : null
-      return !r || (r.ok && reads?.(r.id) === true)
-    })
+    return this.d.computers().mirrored(name).filter((e) => !reads || this.within(e.address, reads))
+  }
+
+  /** Whether `id` is the id of a session here, whatever any seat reads */
+  isHere(id: string): boolean {
+    return this.d.sessions().some((s) => s.id === id)
+  }
+
+  /** Whether `reads` lets a seat read the session at `address`: this host's, or a machine's as this hub names it; never one it cannot name as an id */
+  within(address: string, reads: Reads): boolean {
+    const r = this.idOf(address)
+    return r.ok && reads(r.id)
   }
 
   /** An address as these tools' id: this host's session, or a machine's as this hub names it; a hub's session is out of their reach */

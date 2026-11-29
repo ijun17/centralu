@@ -263,6 +263,15 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     })
     expect(hub.store.mailbox.feedOf(at(hub, 'h1'), { limit: 10 })).toEqual([])
   })
+
+  // #2601: it reads no session on another computer, so its mail finds none there and a name names none; an id it knows is judged as above
+  it('a session of an untrusted project finds no session on another computer and names none there', async () => {
+    const { machine } = await rig()
+    await machine.mgr.setProjectTrusted('p-remote', false)
+    expect((await tool(machine, 'w1', { action: 'find', to: 'hub' })).text).not.toContain('hub-mac.h1')
+    expect((await tool(machine, 'w1', { action: 'send', to: 'h1', text: 'hello' })).text).toMatch(/^Refused \(unknown\): no session on this computer has the id or name "h1"/)
+    expect((await tool(machine, 'w1', { action: 'send', to: 'hub-mac.h1', text: 'hello' })).text).toMatch(/^Refused \(untrusted_project\)/)
+  })
 })
 
 describe('finding the recipient across machines (#2067 item 3)', () => {
