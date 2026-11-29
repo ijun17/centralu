@@ -598,8 +598,11 @@ const HANDLERS: ToolHandlers = {
   },
 
   async send_to_session(args, { tools }) {
-    const { sessionId, ifBusy } = args
+    const { ifBusy } = args
     const reportBack = args.reportBack === true
+    const named = sessionNamed(tools, args.sessionId)
+    if (!named.ok) return { text: `Could not send it — ${named.error}`, isError: true }
+    const sessionId = named.id
     const r = await tools.sendToSession(sessionId, args.text, reportBack, ifBusy)
     if (r.ok && r.held) return { text: r.held }
     // A busy session: sent as mail, or the fork asked for

@@ -447,7 +447,7 @@ describe('the reader set', () => {
   it('lists with read_session and no id — only for the reader; the Assistant still has to name a session', async () => {
     const tools = toolsWith({
       listSessions: async () => [{ sessionId: 's2', name: 'Sibling', project: 'p', state: 'idle', tool: 'claude' as const, preview: '' }],
-      readSession: async (id) => ({ ok: false, error: `Not a session this app manages: ${id}` }),
+      readSession: async (id) => ({ ok: false, error: `No such session: ${id}` }),
     })
     const asReader = await runCentraluTool(tools, 'read_session', {}, { sessionId: 's1', profile: 'reader' })
     expect(asReader.text).toContain('Sibling [s2]')
