@@ -57,6 +57,7 @@ const TOOLS: { name: ToolName; capabilities: AdapterCapabilities; told: (opts: C
     told: (opts) => {
       const query = claudeQueryOptions({
         sessionId: opts.sessionId,
+        userSettings: true,
         opts,
         executablePath: undefined,
         servers: {},

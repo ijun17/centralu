@@ -1,8 +1,6 @@
 import { ModelOption } from '@cc/protocol'
 import { z } from 'zod'
-import { asObj } from '../../json-value.js'
 import { toolNotInstalled } from '../core/tool-process.js'
-import type { ConfigOption } from '../acp/wire.js'
 import { readCachedAgyModels, writeCachedAgyModels, type AgyHome } from './agent-files.js'
 import type { AgyArchive } from './release.js'
 import type { AgySetup } from './setup.js'
@@ -45,60 +43,6 @@ export const AGY_BASELINE_MODELS: readonly ModelOption[] = [
     tiers: [],
   },
 ]
-
-function extractSelectOptions(options: ConfigOption['options']): { value: string; name?: string }[] {
-  if (!Array.isArray(options)) return []
-  const out: { value: string; name?: string }[] = []
-  for (const raw of options) {
-    const opt = asObj(raw)
-    if (Array.isArray(opt.options)) {
-      for (const nestedRaw of opt.options) {
-        const nested = asObj(nestedRaw)
-        if (typeof nested.value === 'string') {
-          out.push({ value: nested.value, ...(typeof nested.name === 'string' ? { name: nested.name } : {}) })
-        }
-      }
-    } else if (typeof opt.value === 'string') {
-      out.push({ value: opt.value, ...(typeof opt.name === 'string' ? { name: opt.name } : {}) })
-    }
-  }
-  return out
-}
-
-/** Converts ACP configOptions to protocol ModelOption[] */
-export function toModelOptions(configOptions: readonly ConfigOption[]): ModelOption[] {
-  const modelOpt = configOptions.find((c) => c.id === 'model' || c.category === 'model')
-  if (!modelOpt) return []
-
-  const thoughtOpt = configOptions.find(
-    (c) => c.category === 'thought_level' || c.id === 'thought_level' || c.id === 'thinking_level',
-  )
-  const rawEfforts = extractSelectOptions(thoughtOpt?.options)
-  const efforts = [...new Set(rawEfforts.map((o) => o.value))]
-  const defaultEffort =
-    typeof thoughtOpt?.currentValue === 'string' && efforts.includes(thoughtOpt.currentValue)
-      ? thoughtOpt.currentValue
-      : efforts.length > 0
-        ? (efforts.includes('medium') ? 'medium' : (efforts[0] ?? null))
-        : null
-
-  const modelItems = extractSelectOptions(modelOpt.options)
-  const seen = new Set<string>()
-  const result: ModelOption[] = []
-  for (const item of modelItems) {
-    if (!seen.has(item.value)) {
-      seen.add(item.value)
-      result.push({
-        id: item.value,
-        label: item.name || item.value,
-        efforts: [...efforts],
-        defaultEffort,
-        tiers: [],
-      })
-    }
-  }
-  return result
-}
 
 /** Saves discovered models to the Antigravity home cache */
 export async function saveAgyModels(home: AgyHome, models: readonly ModelOption[]): Promise<void> {

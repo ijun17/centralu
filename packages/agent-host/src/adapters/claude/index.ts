@@ -131,6 +131,8 @@ export type ClaudeAdapterOptions = {
   /** How long a usage probe is asked, and the wait between two asks. Default: 20 s and 0.5 s (#726) */
   probeAskMs?: number
   probeRetryMs?: number
+  /** Read the person's user settings (hooks, CLAUDE.md, plugins). Default true; false only for a host a script started (#2583) */
+  userSettings?: boolean
 }
 
 /**
@@ -173,6 +175,7 @@ export class ClaudeAdapter implements AgentAdapter {
       closing: new Set(),
       exitGraceMs: options.exitGraceMs ?? 1500,
       stopConfirmMs: options.stopConfirmMs ?? STOP_CONFIRM_MS,
+      userSettings: options.userSettings ?? true,
     }
     this.probeAskMs = options.probeAskMs ?? PROBE_USAGE_MS
     this.probeRetryMs = options.probeRetryMs ?? PROBE_USAGE_RETRY_MS

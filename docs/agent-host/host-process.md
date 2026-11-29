@@ -2,7 +2,7 @@
 
 ```
 agent-host/src/
-├─ main.ts              # CLI (--port --token --db --watch-parent --memory; --standby refused), the wiring of the
+├─ main.ts              # CLI (--port --token --db --watch-parent --memory; --without-user-settings for a script's host only; --standby refused), the wiring of the
 │                       #   services, each start step marked against lifecycle/start.ts's START_ORDER
 ├─ lifecycle/           # the process's start and ending (runtime-unification.md step 3):
 │                       #   launch-env (variables read once, deleted), start (the order as data,

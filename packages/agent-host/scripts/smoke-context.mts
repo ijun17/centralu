@@ -17,7 +17,7 @@ import type { NormalizedEvent } from '@cc/protocol'
 ensureToolPath()
 const cwd = mkdtempSync(join(tmpdir(), 'cc-ctx-'))
 const events: NormalizedEvent[] = []
-const adapter = new ClaudeAdapter()
+const adapter = new ClaudeAdapter({ userSettings: false })
 const h = await adapter.createSession({ sessionId: 'ctx-1', cwd, permissionPreset: 'auto' }, (e) => events.push(e))
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
