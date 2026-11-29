@@ -18,7 +18,7 @@ import type { NormalizedEvent } from '@cc/protocol'
 ensureToolPath()
 const require = createRequire(import.meta.url)
 const sdk = require('@anthropic-ai/claude-agent-sdk')
-const adapter = new ClaudeAdapter()
+const adapter = new ClaudeAdapter({ userSettings: false })
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 const cwd = mkdtempSync(join(tmpdir(), 'cc-orphan-'))

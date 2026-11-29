@@ -59,6 +59,8 @@ export type ClaudeLaunch = {
   exitGraceMs: number
   /** How long a Stop waits for the CLI to confirm it (see `interrupt`) */
   stopConfirmMs: number
+  /** The person's user settings are read (`settingSourcesFor`); false only in a host a script started (#2583) */
+  userSettings: boolean
 }
 
 /** At most one context reading per session in this time while a turn runs (#1526) */
@@ -218,7 +220,7 @@ export class ClaudeSession implements SessionHandle {
   async start(): Promise<void> {
     const preset = this.opts.permissionPreset
     // Read once for the process: the CLI loads its settings at start too. Until it is known, and if it cannot be read, no grant
-    this.cards.editAskRule = preset === 'edits' || preset === 'normal' ? await editAskRuleExists(this.opts) : true
+    this.cards.editAskRule = preset === 'edits' || preset === 'normal' ? await editAskRuleExists(this.opts, this.launch.userSettings) : true
 
     /*
      * What to start (#353). On Windows a hard link of npm's claude.exe in the data folder, so a Claude
@@ -231,11 +233,11 @@ export class ClaudeSession implements SessionHandle {
 
     this.servers.load()
     const servers = this.servers.mcpServers()
-    const permissionOptions = await permissionOptionsFor(this.opts)
+    const permissionOptions = await permissionOptionsFor(this.opts, this.launch.userSettings)
     this.launchMode = permissionOptions.permissionMode
     // Code intelligence off for this session alone (#686): its language-server plugins disabled in the flag layer
     const codeIntelligence = this.opts.noCodeIntelligence
-      ? { settings: await noCodeIntelligenceSettings(this.opts.cwd, settingSourcesFor(this.opts) as { settingSources?: SettingSource[] }) }
+      ? { settings: await noCodeIntelligenceSettings(this.opts.cwd, settingSourcesFor(this.opts, this.launch.userSettings) as { settingSources?: SettingSource[] }) }
       : {}
 
     /*
@@ -252,6 +254,7 @@ export class ClaudeSession implements SessionHandle {
       options: claudeQueryOptions({
         sessionId: this.sessionId,
         opts: this.opts,
+        userSettings: this.launch.userSettings,
         executablePath: run?.path ?? undefined,
         servers,
         permissionOptions,

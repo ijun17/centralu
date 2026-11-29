@@ -128,7 +128,8 @@ type Case = { name: string; a: Mode; b: Mode; controlled: boolean; /** Project s
 const CASES: Case[] = [
   { name: 'normal', a: { permissionMode: 'default', controls: true }, b: { permissionMode: 'default', controls: true }, controlled: true },
   { name: 'auto', a: { permissionMode: 'bypassPermissions', controls: true }, b: { permissionMode: 'bypassPermissions', controls: true }, controlled: true },
-  // The person's own project settings ask for the channel: the inline layer must still win
+  // The person's own project settings ask for the channel: the inline layer must still win. The user source stays on here
+  // (#2583 leaves it out elsewhere): the case is the person's settings as a real session reads them
   { name: 'auto-accept-file', a: { permissionMode: 'bypassPermissions', controls: true, settingSources: ['user', 'project', 'local'] }, b: { permissionMode: 'bypassPermissions', controls: true, settingSources: ['user', 'project', 'local'] }, controlled: true, acceptFile: true },
   { name: 'in-from-raw', a: { permissionMode: 'bypassPermissions', controls: false }, b: { permissionMode: 'bypassPermissions', controls: true }, controlled: true },
   { name: 'out-to-raw', a: { permissionMode: 'bypassPermissions', controls: true }, b: { permissionMode: 'bypassPermissions', controls: false }, controlled: true },

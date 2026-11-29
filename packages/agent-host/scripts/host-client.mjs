@@ -12,13 +12,19 @@ import { WebSocket } from 'ws'
 const MAIN = fileURLToPath(new URL('../src/main.ts', import.meta.url))
 
 /**
+ * What every host a script starts is started with (#2583): its Claude sessions leave the person's user settings out, so their
+ * hooks (a Stop hook's notification), CLAUDE.md and plugins neither run nor count in a run nobody watches
+ */
+export const SCRIPT_HOST_ARGS = ['--without-user-settings']
+
+/**
  * Starts a host and resolves with it once it prints its handshake. `db` names the store file; without it the store is
  * in memory. The host's environment is this process's plus `env`: a script that must not touch the real data folder
  * sets `CC_DATA_DIR` there.
  */
 export function startHost({ db, env } = {}) {
   const token = randomBytes(16).toString('hex')
-  const host = spawn(process.execPath, ['--import', 'tsx', MAIN, '--port', '0', '--token', token, ...(db ? ['--db', db] : ['--memory'])], {
+  const host = spawn(process.execPath, ['--import', 'tsx', MAIN, ...SCRIPT_HOST_ARGS, '--port', '0', '--token', token, ...(db ? ['--db', db] : ['--memory'])], {
     stdio: ['ignore', 'pipe', 'inherit'],
     env: { ...process.env, ...env },
   })
