@@ -728,6 +728,22 @@ killed after a second.
   and Antigravity offer no fork, so a fork there starts a new conversation with the handoff.
 - **Delete:** none of the three offers `session/delete`, so `deleteExternalConversation` stays absent.
 
+- **No lookup where a session would be refused.** The host asks `launchRefusal` with the project's trust before any list
+  or gone check, for every tool (`ExternalConversations.lookupRefusal`): OpenCode and Cursor run only in trusted projects,
+  so an untrusted one gets the refusal's words and no process. Import and catch-up run only after the session itself came
+  up, past the same check.
+- **Catch-up on a wake: imported conversations only** (owner decision, 2026-11-29). For Claude and Codex a list or a read
+  is a call to something already running or a file; for an ACP tool each is a whole process of the tool (cold start: about
+  1.5 s for OpenCode's list, 2.5 s for its load, 4.4 s for Cursor's list in the recordings; Antigravity's is a full agent
+  start with its own TEMP), bounded at 12 s (`LOOKUP_MS`), with the list kept 30 s by the host. Doing both on every wake
+  would put two such starts before a woken session's first message. So the adapter declares `readCostsAProcess`, and the
+  host then checks and catches up only a session imported from the tool's list (`importedFrom`): a conversation born in
+  Centralu was written through Centralu, and a tool's own refusal of a gone one is already read at its load (§4.3,
+  `conversation_gone`). For an imported one, the load is skipped when the list's `updatedAt` is no later than Centralu's
+  newest row of the session plus 10 s (`OWN_TURN_SLACK_MS`): the tool stamps the turn about when it answers it, and
+  OpenCode retitles a new conversation with a model call after that. The slack is picked, not measured: a turn taken
+  outside Centralu within it waits for the next change to be read. Claude and Codex keep their catch-up for every session.
+
 Recorded as the `history` scenario (Cursor and OpenCode) and the `fork` scenario (OpenCode); a lookup's process is
 recorded among its scenario's (`CC_RECORD_LOOKUPS_AS`). Antigravity keeps its conversations in Centralu's data folder,
 so no recording of it is made yet; its gate is tested on its recorded `initialize` answers.
