@@ -244,11 +244,20 @@ export const UiPreferencesPatch = UiPreferences.partial().extend({
 })
 export type UiPreferencesPatch = z.infer<typeof UiPreferencesPatch>
 
+/** The most hosts an offer of a hub's settings passes through (`HubSettingsStamp.via`): a longer path is refused */
+export const HUB_PATH_MAX = 16
+
 /**
- * When and where the agent settings a hub governs were last changed (#2621): an offer carries it, and a host takes an
- * offer only if it is newer than the one it holds, the host id deciding a tie. Two hosts that link each other so settle on one value
+ * When and where the agent settings a hub governs were last changed (#2621), and the hosts an offer of them passed through,
+ * in order, the one that sent it last (`via`, #2632). A host takes its hub's offer unless `via` names it already; then only
+ * if it is newer than the stamp it holds, the host id deciding a tie, so two hosts that link each other settle on one value.
+ * A host from before `via` sends none
  */
-export const HubSettingsStamp = z.object({ at: z.number().nonnegative(), host: z.string().min(1).max(64) })
+export const HubSettingsStamp = z.object({
+  at: z.number().nonnegative(),
+  host: z.string().min(1).max(64),
+  via: z.array(z.string().min(1).max(64)).max(HUB_PATH_MAX).optional(),
+})
 export type HubSettingsStamp = z.infer<typeof HubSettingsStamp>
 
 /**
