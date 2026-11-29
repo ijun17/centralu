@@ -6,12 +6,15 @@ import { budgetOf, fitMachineLines, toolLinesOf } from '../sessions/session-line
 import { askHubAuto } from './hub-auto.js'
 import { findMachine, qualifiedMachine } from './machine-ids.js'
 import { older } from '../mail/across-core.js'
-import { GONE_PROJECT } from '../dev-services/store/projects.js'
+import { listedProject } from '../sessions/listed-project.js'
 import { awaySentence, LOOKUP_MS, notReachable, settleForCall, TAIL, type Tail } from './machine-reach.js'
 import type { RoutedMachine, RpcHandler } from './router.js'
 import { isObj, tryParseJson } from '../json-value.js'
 import { durationText, withTimeout } from '../timing.js'
 import { rpcError } from '../rpc-error.js'
+
+/** A machine's last-known session row's project id, which arrives unchecked */
+const projectIdOf = (s: Record<string, unknown>): string | null => (typeof s.projectId === 'string' ? s.projectId : null)
 
 /** Without a router (the reading tests), nothing that acts is reachable */
 const notRouted: RpcHandler = async (method) => {
@@ -213,7 +216,7 @@ export function linkedSessions(
       out.push({
         sessionId: m.q.id(s.id),
         name: oneLine(s.name),
-        project: typeof s.projectId === 'string' ? (projects.get(s.projectId) ?? GONE_PROJECT) : '(none)',
+        project: listedProject(projectIdOf(s), (id) => projects.get(id)),
         state: oneLine(s.state, 40),
         tool: oneLine(s.tool, 40),
         preview: '',
@@ -552,8 +555,9 @@ export function linkedSessions(
       // A coordinator is read too, though the window does not show it (#1941); an Assistant never
       const s = (m.lastKnown('sessions') ?? []).find((x) => isObj(x) && x.id === at.id) ?? m.unshown?.(at.id)
       if (!isObj(s) || isAssistantKind(s.kind)) return null
-      if (typeof s.projectId !== 'string') return { trusted: true }
-      const p = (m.lastKnown('projects') ?? []).find((x) => isObj(x) && x.id === s.projectId)
+      const projectId = projectIdOf(s)
+      if (projectId === null) return { trusted: true }
+      const p = (m.lastKnown('projects') ?? []).find((x) => isObj(x) && x.id === projectId)
       return { trusted: isObj(p) && p.trusted === true }
     },
 
@@ -563,8 +567,10 @@ export function linkedSessions(
       const m = at.machine
       const s = (m.lastKnown('sessions') ?? []).find((x) => isObj(x) && x.id === at.id)
       if (!isObj(s)) return null
-      const p = (m.lastKnown('projects') ?? []).find((x) => isObj(x) && x.id === s.projectId)
-      const projectName = isObj(p) ? oneLine(p.name) : '(none)'
+      const projectName = listedProject(projectIdOf(s), (id) => {
+        const p = (m.lastKnown('projects') ?? []).find((x) => isObj(x) && x.id === id)
+        return isObj(p) ? oneLine(p.name) : undefined
+      })
       return { name: oneLine(s.name), project: `${projectName} on ${m.name}`, projectName }
     },
 
