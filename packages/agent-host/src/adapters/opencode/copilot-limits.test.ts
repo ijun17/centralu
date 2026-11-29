@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { failureOf } from '../token-limits/failure.test-helpers.js'
 import { answering, type FetchCall } from '../token-limits/fetch.test-helpers.js'
 import { COPILOT_URL, copilotLimits, readCopilotLimits } from './copilot-limits.js'
-import { COPILOT_USER_RECORDED } from './recordings/provider-limits.test-helpers.js'
+import { COPILOT_USER_DRIFT_PRINTED, COPILOT_USER_RECORDED } from './recordings/provider-limits.test-helpers.js'
 
 const RESET = '2026-12-01T00:00:00.000Z'
 /** As measured: a long-lived token, `expires` 0 */
@@ -17,6 +17,10 @@ describe("GitHub Copilot's limits read with OpenCode's sign-in (#2462)", () => {
       plan: 'individual',
       windows: [{ id: 'premium', label: 'Premium requests', percent: 0, resetsAt: RESET, scope: null }],
     })
+  })
+
+  it('reads the later recording, with fields the first lacked, the same way', () => {
+    expect(copilotLimits(JSON.parse(COPILOT_USER_DRIFT_PRINTED))).toEqual(copilotLimits(recorded()))
   })
 
   it('takes the percent used as what is not remaining, within 0 and 100', () => {
