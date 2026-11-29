@@ -2,6 +2,7 @@ import { isAssistantKind, type SessionInfo } from '@cc/protocol'
 import { isAssistantChild } from './assistant-home.js'
 import type { OwnView } from './assistant-seat.js'
 import type { MailToolArgs } from '../mail/tool.js'
+import type { Reads } from '../mail/session-refs.js'
 import type { CentraluTools } from '../adapters/contract.js'
 import type { ToolProfile } from '../apps/contract.js'
 import type { AskProjectFlow } from './ask-project-flow.js'
@@ -12,6 +13,12 @@ import { toolBundleFor, toolProfileFor, type ToolProfileFacts } from './tool-pro
 import { profileAllows, seatHas } from './tool-seats.js'
 import type { UpdatesAsked } from './updates-asked.js'
 import type { SelfCompaction } from './self-compaction.js'
+
+/** A seat's read rule (`CentraluTools.readsAs`) as the ids it reads: what its names and its mail look among */
+const readsOf =
+  (view: CentraluTools): Reads =>
+  (id) =>
+    (view.readsAs?.(id) ?? null) !== null
 
 /**
  * What a session's tool choice reaches of the session manager (#428), typed as the manager declares each member. The
@@ -124,8 +131,7 @@ export class SessionTools {
    * out of view answers as no session at all, with no id, state or list of its own. Only the Assistant's seat looks among every session
    */
   private withinView(sessionId: string, view: CentraluTools): CentraluTools {
-    const reads = (id: string) => (view.readsAs?.(id) ?? null) !== null
-    return { ...view, session: (text) => this.host.sessionRef(sessionId, text, reads) }
+    return { ...view, session: (text) => this.host.sessionRef(sessionId, text, readsOf(view)) }
   }
 
   /**
@@ -137,17 +143,28 @@ export class SessionTools {
     return p !== null && !seatHas(p, 'readerSet')
   }
 
-  /**
-   * Whether `readerId` can read `targetId` with read_session, this host's session or a linked machine's (`m1.<id>`), and whether its lines are marked
-   * untrusted; null when it cannot: its profile has the tool and its seat's read rule lets it (`CentraluTools.readsAs`). What a stop notice may quote
-   * of a stopped session to it and what a read report shows of a last response (security-boundaries/inter-agent-content.md): nothing it could not read anyway
-   */
   /** Whether a refusal may name what an archived or handed-off id was to this session's seat (`CentraluTools.knowsArchived`) */
   knowsArchived(sessionId: string, id: string): boolean {
     const m = this.host.meta.get(sessionId)
     return !!m && (this.toolChoice(m).tools()?.knowsArchived?.(id) ?? false)
   }
 
+  /**
+   * What mail looks among for a seat its own says is an untrusted reader (`CentraluTools.untrustedReader`, #2601): its `find` and a name it writes
+   * reach only what read_session reads, so text planted there cannot list every session through mail. null for every other seat: its mail looks
+   * everywhere. The seat's tools are built once here, for the one mail call that asks; its rule is still read live
+   */
+  mailLooksWithin(sessionId: string): Reads | null {
+    const m = this.host.meta.get(sessionId)
+    const view = m ? this.toolChoice(m).tools() : undefined
+    return view?.untrustedReader?.() ? readsOf(view) : null
+  }
+
+  /**
+   * Whether `readerId` can read `targetId` with read_session, this host's session or a linked machine's (`m1.<id>`), and whether its lines are marked
+   * untrusted; null when it cannot: its profile has the tool and its seat's read rule lets it (`CentraluTools.readsAs`). What a stop notice may quote
+   * of a stopped session to it and what a read report shows of a last response (security-boundaries/inter-agent-content.md): nothing it could not read anyway
+   */
   readsSession(readerId: string, targetId: string): { untrusted: boolean } | null {
     const m = this.host.meta.get(readerId)
     if (!m) return null
@@ -172,6 +189,7 @@ export class SessionTools {
       updateCentralu: async (action, signal) => this.host.updateCentraluAsked(sessionId, action, signal),
       readsAs: (id) => view.readsAs?.(id) ?? null,
       knowsArchived: (id) => view.knowsArchived?.(id) ?? false,
+      untrustedReader: () => view.untrustedReader?.() ?? false,
       listSessions: async (opts) => view.listSessions(opts),
       readSession: async (...a) => view.readSession(...a),
       recall: async (...a) => view.recall(...a),
