@@ -78,7 +78,7 @@ export const CENTRALU_TOOLS = [
     // A send to a busy session waits as mail, reported only with reportBack (#2258, docs/plans/mailbox.md §10.6.2)
     description: 'Sends a message to a session to assign work; a busy session gets it once free, unless ifBusy forks it.',
     schema: z.object({
-      sessionId: z.string().describe('The session id from list_sessions.'),
+      sessionId: z.string().describe('The session id from list_sessions, or its name.'),
       text: z.string().describe('The instruction to send to that session.'),
       reportBack: z
         .boolean()

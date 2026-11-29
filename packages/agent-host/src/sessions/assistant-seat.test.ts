@@ -202,7 +202,7 @@ describe('the scope of a seat', () => {
   it('only the Assistant reaches a handoff, of a session on this computer in its view (#694)', async () => {
     const central = centraluToolsFor(host, 'orch')
     expect(await central.handoffSession!({ sessionId: 'orch' })).toEqual({ ok: false, error: 'An Assistant does not hand itself off; the person does that.' })
-    expect(await central.handoffSession!({ sessionId: 'nobody' })).toEqual({ ok: false, error: 'Not a session this app manages: nobody' })
+    expect(await central.handoffSession!({ sessionId: 'nobody' })).toEqual({ ok: false, error: 'No such session: nobody' })
     // A lead, a project's reader view and a hub's view of this host never reach the flow, even for a session they see
     for (const seat of [centraluToolsFor(host, 'orch', ['a']), centraluToolsFor(host, 'b', undefined, true), centraluToolsFor(host, 'orch', undefined, false, true)]) {
       expect(await seat.handoffSession!({ sessionId: 'a' })).toEqual({ ok: false, error: 'Only the Assistant hands sessions off' })

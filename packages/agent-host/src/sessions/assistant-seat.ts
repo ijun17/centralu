@@ -248,7 +248,7 @@ export function centraluToolsFor(
     : ownProject ? `Not a session in this project: ${id}`
     : ownFolder ? `Not a session in this folder: ${id}`
     : hubView ? `Not a session this machine shares: ${id}`
-    : `Not a session this app manages: ${id}`
+    : `No such session: ${id}`
 
   /**
    * Work for a linked machine's session (#82 phase 4), send_to_session's and create_session's first message (#1233): a task across the link

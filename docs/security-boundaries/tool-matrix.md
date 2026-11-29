@@ -26,14 +26,14 @@ credential for its own session's bridge calls, not with the host's token (owner 
 | none | Any other session with no project, and an agent an app started (`run_agent`) | No Centralu server at all |
 
 **A name resolves only within the seat's view (#2594).** A tool that takes a session by name or id (`read_session`,
-`agent_session`) looks it up through one function, `SessionRefs.sessionId`, given the seat's own read rule
+`send_to_session`, `agent_session`) looks it up through one function, `SessionRefs.sessionId`, given the seat's own read rule
 (`CentraluTools.readsAs`) for every seat but the Assistant's: a coordinator's members, an untrusted project's own
 sessions, a trusted reader's every session but an Assistant's, the helper's folder. A name, an id, a role word
 (`assistant`, `parent`), a `session: x` text or a linked machine's `<computer>.<id>` that names a session out of that
 view answers exactly as one that names nothing: no id, no state, no list of the sessions that share the name. A
 refusal's stale-id hint (`staleSessionHint`) names the session behind an archived id, or its heir by a handoff, only to a seat
 whose read rule reads that id, its old row as it was (its project, its kind) or its live heir: one rule, `knowsArchived`
-beside `readsAs`, for `read_session` and `agent_session` alike. The Assistant resolves among every session and is told of the whole archive. Mail's `to` and `find` are not
+beside `readsAs`, for all three alike. The Assistant resolves among every session and is told of the whole archive. Mail's `to` and `find` are not
 narrowed this way: every session may write to every session here ([mailbox-and-requests.md](mailbox-and-requests.md)), so a seat
 with mail can still find a session its reads refuse. For a reader the narrowing keeps the read tools' answers consistent, not
 secret; the coordinator (no mail) and the helper (`find` refused, `to` its parent and the person) learn nothing outside their view.
