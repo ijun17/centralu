@@ -61,6 +61,11 @@ export class SessionsMock {
       this.lastCreateParams = params
       this.createParamsLog.push(params)
       if (params.worktree) this.checkWorktree(params)
+      // As session-start.ts `startFit` (#2643), in the words its failed start says: no session starts in a project that is not trusted
+      const held = this.projectStore.list.find((p) => p.id === params.projectId)
+      if (held && !held.trusted) {
+        throw mockError(`Could not start ${params.tool} session: Project "${held.name}" is not trusted, so starting sessions is refused — trust it from the project menu.`)
+      }
       const id = `mock-session-${this.clock.next()}`
       const worktree = params.worktree
         ? {

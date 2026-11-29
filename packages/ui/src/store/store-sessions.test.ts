@@ -8,7 +8,7 @@ import { sessionGridPanel } from '@cc/core'
 // eslint-disable-next-line no-restricted-imports -- the runtime ui knows only ports, but tests are contractually required to use MockPlatform instead of ad-hoc mocking (see the header of platform/src/mock/index.ts)
 import { MockPlatform } from '@cc/platform/mock'
 import { newSessionProjectOf, useStore } from './store.js'
-import { delta, resetStore, sessionInfo } from './store.test-helpers.js'
+import { delta, resetStore, sessionInfo, trustedProject } from './store.test-helpers.js'
 
 beforeEach(resetStore)
 
@@ -465,7 +465,7 @@ describe('a session a newer host created', () => {
 describe('a child that changed owner (#693)', () => {
   it('takes the owner the host names', async () => {
     const mock = new MockPlatform()
-    const p = await mock.projects.add('/tmp/owner-a')
+    const p = await trustedProject(mock, '/tmp/owner-a')
     await useStore.getState().attach(mock)
     const child = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
     useStore.getState().dispatchEvent({ type: 'session_created', sessionId: child.id, session: child } as NormalizedEvent)
@@ -483,7 +483,7 @@ describe('a child that changed owner (#693)', () => {
 describe('a session moved into a project (#1141)', () => {
   it('session_created for a session this window holds takes its new project and nothing else', async () => {
     const mock = new MockPlatform()
-    const p = await mock.projects.add('/tmp/app-project')
+    const p = await trustedProject(mock, '/tmp/app-project')
     await useStore.getState().attach(mock)
     const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
     useStore.getState().dispatchEvent({ type: 'session_created', sessionId: s.id, session: { ...s, projectId: null } } as NormalizedEvent)
@@ -500,7 +500,7 @@ describe('a session moved into a project (#1141)', () => {
 describe('the session archive (#204)', () => {
   it('deleting says where the session went, and restoring brings it and its registered project back', async () => {
     const mock = new MockPlatform()
-    const p = await mock.projects.add('/tmp/trash-a')
+    const p = await trustedProject(mock, '/tmp/trash-a')
     await useStore.getState().attach(mock)
     const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
     useStore.getState().dispatchEvent({ type: 'session_created', sessionId: s.id, session: s } as NormalizedEvent)
@@ -525,7 +525,7 @@ describe('the session archive (#204)', () => {
 describe('Undo on the archive toast (#1512)', () => {
   it('brings the archived session back, and the next toast does not carry the old Undo', async () => {
     const mock = new MockPlatform()
-    const p = await mock.projects.add('/tmp/undo-a')
+    const p = await trustedProject(mock, '/tmp/undo-a')
     await useStore.getState().attach(mock)
     const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
     useStore.getState().dispatchEvent({ type: 'session_created', sessionId: s.id, session: s })
@@ -551,7 +551,7 @@ describe('Undo on the archive toast (#1512)', () => {
 
   async function oneSession(path: string) {
     const mock = new MockPlatform()
-    const p = await mock.projects.add(path)
+    const p = await trustedProject(mock, path)
     await useStore.getState().attach(mock)
     const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
     useStore.getState().dispatchEvent({ type: 'session_created', sessionId: s.id, session: s })
@@ -721,19 +721,18 @@ describe('the preset a new session starts with (#1525)', () => {
     expect(await started(true)).toEqual({ sent: 'auto', shown: 'auto' })
   })
 
-  it('an untrusted project keeps normal', async () => {
-    expect(await started(false)).toEqual({ sent: 'normal', shown: 'normal' })
+  it('an untrusted project starts nothing (#2643)', async () => {
+    await expect(started(false)).rejects.toThrow('starting sessions is refused')
   })
 
   it('an explicit choice wins in a trusted project, normal included, and is never raised', async () => {
     expect((await started(true, { permissionPreset: 'normal' })).sent).toBe('normal')
     expect((await started(true, { permissionPreset: 'safe' })).sent).toBe('safe')
-    expect((await started(false, { permissionPreset: 'edits' })).sent).toBe('edits')
+    expect((await started(true, { permissionPreset: 'edits' })).sent).toBe('edits')
   })
 
-  it('a trusted project on a linked machine starts under auto too, an untrusted one there under normal', async () => {
+  it('a trusted project on a linked machine starts under auto too', async () => {
     expect((await started(true, undefined, 'other-machine')).sent).toBe('auto')
-    expect((await started(false, undefined, 'other-machine')).sent).toBe('normal')
   })
 })
 
@@ -777,7 +776,7 @@ describe('the Assistant session being deleted', () => {
 describe('registering a session from the host\'s answer (#2171)', () => {
   async function createdFrom(answer: (id: string) => SessionInfo, before?: (answer: SessionInfo) => void) {
     const mock = new MockPlatform()
-    const p = await mock.projects.add('/tmp/from-info-project')
+    const p = await trustedProject(mock, '/tmp/from-info-project')
     await useStore.getState().attach(mock)
     const real = mock.agents.createSession
     vi.spyOn(mock.agents, 'createSession').mockImplementation(async (params) => {

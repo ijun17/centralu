@@ -9,7 +9,7 @@ import { pausedOnBackground, SessionState, type MachineInfo, type NormalizedEven
 import { MockPlatform } from '@cc/platform/mock'
 import { PENDING_EVENTS_MAX, PENDING_EVENTS_MAX_AGE_MS, useStore } from './store.js'
 import { resyncsOf } from './machines.js'
-import { delta, holdList, line, resetStore, sessionInfo } from './store.test-helpers.js'
+import { delta, holdList, line, resetStore, sessionInfo, trustedProject } from './store.test-helpers.js'
 
 beforeEach(resetStore)
 
@@ -36,7 +36,7 @@ describe('events arriving before session registration (U2)', () => {
 
     await useStore.getState().attach(mock)
     // Creating another session runs replayPendingEvents again — an event already replayed must never come back
-    const p = await useStore.getState().addProject('/tmp/u2')
+    const p = await trustedProject(useStore,'/tmp/u2')
     await useStore.getState().createSession(p.id)
 
     expect(useStore.getState().chat['u2-s2']!.filter((i) => i.kind === 'assistant')).toHaveLength(1)
@@ -538,8 +538,8 @@ describe('linked machines (#82)', () => {
   it("a machine's resync counts for that machine's projects only, and reads their runs again with the new run ids", async () => {
     const mock = new MockPlatform()
     mock.machinesList = [box()]
-    const remote = await mock.projects.add('/srv/app', 'box')
-    const here = await mock.projects.add('/tmp/here')
+    const remote = await trustedProject(mock,'/srv/app', 'box')
+    const here = await trustedProject(mock,'/tmp/here')
     await useStore.getState().attach(mock)
     await useStore.getState().runCommand(remote.id, 'pnpm dev')
     await useStore.getState().runCommand(here.id, 'pnpm dev')
@@ -561,7 +561,7 @@ describe('linked machines (#82)', () => {
 
   it("a resync of the connection reads every project's runs again", async () => {
     const mock = new MockPlatform()
-    const here = await mock.projects.add('/tmp/here')
+    const here = await trustedProject(mock,'/tmp/here')
     await useStore.getState().attach(mock)
     await useStore.getState().runCommand(here.id, 'pnpm dev')
     const was = useStore.getState().commandRuns[here.id]?.['pnpm dev']?.runId
@@ -573,7 +573,7 @@ describe('linked machines (#82)', () => {
   it('a resync re-reads that machine\'s sessions and projects and leaves every other row as it was', async () => {
     const mock = new MockPlatform()
     mock.machinesList = [box()]
-    const remote = await mock.projects.add('/srv/app', 'box')
+    const remote = await trustedProject(mock,'/srv/app', 'box')
     mock.sessions.set('mr-local', sessionInfo('mr-local'))
     mock.sessions.set('box.mr-a', sessionInfo('box.mr-a', { projectId: remote.id, machine: 'box' }))
     mock.sessions.set('box.mr-gone', sessionInfo('box.mr-gone', { projectId: remote.id, machine: 'box' }))
@@ -602,7 +602,7 @@ describe('linked machines (#82)', () => {
   it('a resync clears the wake note of that machine\'s sessions only, and wakes none of them (#1840)', async () => {
     const mock = new MockPlatform()
     mock.machinesList = [box()]
-    const remote = await mock.projects.add('/srv/app', 'box')
+    const remote = await trustedProject(mock,'/srv/app', 'box')
     mock.sessions.set('mr-local', sessionInfo('mr-local'))
     mock.sessions.set('box.mr-a', sessionInfo('box.mr-a', { projectId: remote.id, machine: 'box', live: false }))
     mock.sessions.set('box.mr-lock', sessionInfo('box.mr-lock', { projectId: remote.id, machine: 'box', live: false }))
@@ -635,7 +635,7 @@ describe('linked machines (#82)', () => {
   it('a resync keeps that machine\'s sessions a live event created or changed while the list was out', async () => {
     const mock = new MockPlatform()
     mock.machinesList = [box()]
-    const remote = await mock.projects.add('/srv/app', 'box')
+    const remote = await trustedProject(mock,'/srv/app', 'box')
     mock.sessions.set('box.ml-a', sessionInfo('box.ml-a', { projectId: remote.id, machine: 'box' }))
     await useStore.getState().attach(mock)
     const list = holdList(mock)
@@ -656,7 +656,7 @@ describe('linked machines (#82)', () => {
   it('a resync wakes none of that machine\'s sessions, whatever each was doing before the host there restarted (#2538)', async () => {
     const mock = new MockPlatform()
     mock.machinesList = [box()]
-    const remote = await mock.projects.add('/srv/app', 'box')
+    const remote = await trustedProject(mock,'/srv/app', 'box')
     const work = [{ id: 'bg-1', kind: 'shell' as const, description: 'npm run dev', status: 'running' as const }]
     const ids = SessionState.options.flatMap((state) => {
       const id = `box.mw-${state}`
@@ -689,7 +689,7 @@ describe('linked machines (#82)', () => {
   it('a resync re-reads the open conversations of that machine only', async () => {
     const mock = new MockPlatform()
     mock.machinesList = [box()]
-    const remote = await mock.projects.add('/srv/app', 'box')
+    const remote = await trustedProject(mock,'/srv/app', 'box')
     mock.sessions.set('mh-local', sessionInfo('mh-local'))
     mock.sessions.set('box.mh-1', sessionInfo('box.mh-1', { projectId: remote.id, machine: 'box' }))
     await useStore.getState().attach(mock)
@@ -706,7 +706,7 @@ describe('linked machines (#82)', () => {
   it('a session of a machine that is away is never woken, not by focus and not by the reconnect recovery', async () => {
     const mock = new MockPlatform()
     mock.machinesList = [box({ status: 'unreachable' })]
-    const remote = await mock.projects.add('/srv/app', 'box')
+    const remote = await trustedProject(mock,'/srv/app', 'box')
     // Listed from the hub's mirror: last heard dormant
     mock.sessions.set('box.ma-1', sessionInfo('box.ma-1', { projectId: remote.id, machine: 'box', live: false, unreachable: true }))
     mock.sessions.set('box.ma-2', sessionInfo('box.ma-2', { projectId: remote.id, machine: 'box', live: true }))
@@ -743,7 +743,7 @@ describe('linked machines (#82)', () => {
     mock.machinesList = [box()]
     await useStore.getState().attach(mock)
     const add = vi.spyOn(mock.projects, 'add')
-    const p = await useStore.getState().addProject('/srv/other', 'box')
+    const p = await trustedProject(useStore,'/srv/other', 'box')
     expect(add).toHaveBeenCalledWith('/srv/other', 'box')
     expect(useStore.getState().projects[p.id]?.machine).toBe('box')
   })
@@ -780,7 +780,7 @@ describe('a machine the hub says is connected is never shown away (#1611)', () =
   async function pair() {
     const mock = new MockPlatform()
     mock.machinesList = [box()]
-    const remote = await mock.projects.add('/srv/app', 'box')
+    const remote = await trustedProject(mock,'/srv/app', 'box')
     mock.sessions.set('box.cm-1', sessionInfo('box.cm-1', { projectId: remote.id, machine: 'box', live: false }))
     return { mock, remote }
   }

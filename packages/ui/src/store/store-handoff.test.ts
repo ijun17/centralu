@@ -9,7 +9,7 @@ import { sessionGridPanel } from '@cc/core'
 // eslint-disable-next-line no-restricted-imports -- the runtime ui knows only ports, but tests are contractually required to use MockPlatform instead of ad-hoc mocking (see the header of platform/src/mock/index.ts)
 import { MockPlatform } from '@cc/platform/mock'
 import { handoffPrompt, useStore } from './store.js'
-import { line, readAll, resetStore, sessionInfo } from './store.test-helpers.js'
+import { line, readAll, resetStore, sessionInfo, trustedProject } from './store.test-helpers.js'
 
 beforeEach(resetStore)
 
@@ -41,7 +41,7 @@ const repoHandoffTraces = (mock: MockPlatform, old: string) => [
 describe('handing off and starting fresh', () => {
   it('makes a new session from the note, hands on the name, and moves the original to the session archive (#204)', async () => {
     const mock = new MockPlatform()
-    const proj = await mock.projects.add('/tmp/ho1')
+    const proj = await trustedProject(mock,'/tmp/ho1')
     mock.sessions.set('ho-s1', sessionInfo('ho-s1', { projectId: proj.id, name: 'Mea', model: 'gpt-5.6', tool: 'codex', externalId: 'rollout-1' }))
     const old = oldRepoNote(mock, 'ho-s1')
     await useStore.getState().attach(mock)
@@ -85,7 +85,7 @@ describe('handing off and starting fresh', () => {
   // #841 item 5: a note the host cannot write is not read as "no note yet" and polled for ten minutes
   it('stops at once and says why when the host cannot save the note', async () => {
     const mock = new MockPlatform()
-    const proj = await mock.projects.add('/tmp/ho-fail')
+    const proj = await trustedProject(mock,'/tmp/ho-fail')
     mock.sessions.set('ho-f1', sessionInfo('ho-f1', { projectId: proj.id, name: 'Mea' }))
     mock.agents.exportHandoffNote = async () => {
       throw new Error('EACCES: permission denied')
@@ -107,7 +107,7 @@ describe('handing off and starting fresh', () => {
 
   it('inherits the grid slot — the successor stands at the same index, and the order does not shift', async () => {
     const mock = new MockPlatform()
-    const proj = await mock.projects.add('/tmp/ho7')
+    const proj = await trustedProject(mock,'/tmp/ho7')
     mock.sessions.set('ho-g1', sessionInfo('ho-g1', { projectId: proj.id }))
     mock.sessions.set('ho-g2', sessionInfo('ho-g2', { projectId: proj.id, name: 'Middle' }))
     mock.sessions.set('ho-g3', sessionInfo('ho-g3', { projectId: proj.id }))
@@ -132,7 +132,7 @@ describe('handing off and starting fresh', () => {
   // Record mode (#78): the host builds the note from the store's own transcript; a cut-off agent cannot answer.
   it('record mode asks the dead session nothing, and a kept original stays standing (#78)', async () => {
     const mock = new MockPlatform()
-    const proj = await mock.projects.add('/tmp/ho-rec')
+    const proj = await trustedProject(mock,'/tmp/ho-rec')
     mock.sessions.set('ho-r1', sessionInfo('ho-r1', { projectId: proj.id, name: 'Dead Mea', tool: 'codex', state: 'error' }))
     const old = oldRepoNote(mock, 'ho-r1')
     await useStore.getState().attach(mock)
@@ -157,7 +157,7 @@ describe('handing off and starting fresh', () => {
   // itself correctly.
   it('record mode asks even a live session nothing, and a kept original stays standing (#694)', async () => {
     const mock = new MockPlatform()
-    const proj = await mock.projects.add('/tmp/ho-default')
+    const proj = await trustedProject(mock,'/tmp/ho-default')
     mock.sessions.set('ho-d1', sessionInfo('ho-d1', { projectId: proj.id, name: 'Live Mea', tool: 'claude', state: 'idle' }))
     await useStore.getState().attach(mock)
 
@@ -172,7 +172,7 @@ describe('handing off and starting fresh', () => {
 
   it('deletes nothing if the session errors while writing — destruction only follows success', async () => {
     const mock = new MockPlatform()
-    const proj = await mock.projects.add('/tmp/ho2')
+    const proj = await trustedProject(mock,'/tmp/ho2')
     mock.sessions.set('ho-s2', sessionInfo('ho-s2', { projectId: proj.id, name: 'Mea 2' }))
     await useStore.getState().attach(mock)
 
@@ -190,7 +190,7 @@ describe('handing off and starting fresh', () => {
 
   it('handing off to a different agent never carries over tool-specific settings', async () => {
     const mock = new MockPlatform()
-    const proj = await mock.projects.add('/tmp/ho5')
+    const proj = await trustedProject(mock,'/tmp/ho5')
     mock.sessions.set('ho-s5', sessionInfo('ho-s5', { projectId: proj.id, name: 'Switching', tool: 'codex', model: 'gpt-5.6', effort: 'high' }))
     await useStore.getState().attach(mock)
 
@@ -212,7 +212,7 @@ describe('handing off and starting fresh', () => {
 
   it('turning off deletion leaves the old session standing — a branch, not a switch', async () => {
     const mock = new MockPlatform()
-    const proj = await mock.projects.add('/tmp/ho6')
+    const proj = await trustedProject(mock,'/tmp/ho6')
     mock.sessions.set('ho-s6', sessionInfo('ho-s6', { projectId: proj.id, name: 'Branch' }))
     await useStore.getState().attach(mock)
 
@@ -234,7 +234,7 @@ describe('handing off and starting fresh', () => {
 
   it('a running turn\'s report never mixes into the top of the note — the request waits for the turn to end (measured in the Mea session)', async () => {
     const mock = new MockPlatform()
-    const proj = await mock.projects.add('/tmp/ho4')
+    const proj = await trustedProject(mock,'/tmp/ho4')
     mock.sessions.set('ho-s4', sessionInfo('ho-s4', { projectId: proj.id, name: 'Mea 4', state: 'working' }))
     await useStore.getState().attach(mock)
 
@@ -264,7 +264,7 @@ describe('handing off and starting fresh', () => {
   // successor (measured: a long handoff to codex failed), so the first message points at the note's location.
   it('even a long note never becomes a huge first message — what is handed over is a path, not the content (#102)', async () => {
     const mock = new MockPlatform()
-    const proj = await mock.projects.add('/tmp/ho-big')
+    const proj = await trustedProject(mock,'/tmp/ho-big')
     mock.sessions.set('ho-big', sessionInfo('ho-big', { projectId: proj.id, name: 'a session that lived long' }))
     await useStore.getState().attach(mock)
 
@@ -294,7 +294,7 @@ describe('handing off and starting fresh', () => {
   // leave a path to a cleared file, and the session that wrote the text has been replaced.
   it('the note survives even if the first turn fails — nothing is ever cleared at a turn boundary (#106)', async () => {
     const mock = new MockPlatform()
-    const proj = await mock.projects.add('/tmp/ho-sweep')
+    const proj = await trustedProject(mock,'/tmp/ho-sweep')
     mock.sessions.set('ho-sw', sessionInfo('ho-sw', { projectId: proj.id, name: 'Cleanup' }))
     await useStore.getState().attach(mock)
 
@@ -324,7 +324,7 @@ describe('handing off and starting fresh', () => {
   // wrong note) and the first successor's cleanup would clear the other's text.
   it('two handoffs in the same project never overwrite or clear each other\'s text (#104)', async () => {
     const mock = new MockPlatform()
-    const proj = await mock.projects.add('/tmp/ho-pair')
+    const proj = await trustedProject(mock,'/tmp/ho-pair')
     mock.sessions.set('ho-a', sessionInfo('ho-a', { projectId: proj.id, name: 'Left' }))
     mock.sessions.set('ho-b', sessionInfo('ho-b', { projectId: proj.id, name: 'Right' }))
     await useStore.getState().attach(mock)
@@ -364,7 +364,7 @@ describe('handing off and starting fresh', () => {
   // after the request as the note; matching the first request would take that old reply.
   it('a reply left by a past failure is never mistaken for a freshly written note (#104, #142)', async () => {
     const mock = new MockPlatform()
-    const proj = await mock.projects.add('/tmp/ho-stale')
+    const proj = await trustedProject(mock,'/tmp/ho-stale')
     mock.sessions.set('ho-st', sessionInfo('ho-st', { projectId: proj.id, name: 'an old spot' }))
     await useStore.getState().attach(mock)
 
@@ -399,7 +399,7 @@ describe('handing off and starting fresh', () => {
    */
   it('never misses the request\'s point even when a previously sent message has not been confirmed yet (#142)', async () => {
     const mock = new MockPlatform()
-    const proj = await mock.projects.add('/tmp/ho-lag')
+    const proj = await trustedProject(mock,'/tmp/ho-lag')
     mock.sessions.set('ho-lag', sessionInfo('ho-lag', { projectId: proj.id, name: 'late confirmation' }))
     await useStore.getState().attach(mock)
     // A person spoke first and the turn ended — the mock never sends that message's confirmation (the screen's lastSeq does not know about it)
@@ -420,7 +420,7 @@ describe('handing off and starting fresh', () => {
 
   it('filters out worktree sessions — a worktree\'s lifetime is bound to its session', async () => {
     const mock = new MockPlatform()
-    const proj = await mock.projects.add('/tmp/ho3')
+    const proj = await trustedProject(mock,'/tmp/ho3')
     mock.sessions.set(
       'ho-s3',
       sessionInfo('ho-s3', { projectId: proj.id, worktree: { path: '/tmp/wt', branch: 'centralu/x' } }),
@@ -438,7 +438,7 @@ describe('handing off and starting fresh', () => {
   // drop that card, as with a listed one (#174).
   it('never asks for a note while the state says a card stands, though no card is listed', async () => {
     const mock = new MockPlatform()
-    const proj = await mock.projects.add('/tmp/ho-card')
+    const proj = await trustedProject(mock,'/tmp/ho-card')
     mock.sessions.set('ho-card', sessionInfo('ho-card', { projectId: proj.id, state: 'waiting_approval', pendingApproval: null, pendingQuestions: [] }))
     await useStore.getState().attach(mock)
 
@@ -457,7 +457,7 @@ describe('handing off and starting fresh', () => {
 describe('the first screen of a session born from a handoff (#172)', () => {
   it('one opening prompt and no handoff line stand, and reading back through history leaves them as is', async () => {
     const mock = new MockPlatform()
-    const proj = await mock.projects.add('/tmp/ho172')
+    const proj = await trustedProject(mock,'/tmp/ho172')
     await useStore.getState().attach(mock)
     // The history page arrives one round trip late — the merge with history (#197) sees the screen as the response left it
     const load = mock.agents.loadMessages.bind(mock.agents)
@@ -497,7 +497,7 @@ describe('handing off a session of a linked machine whose link drops', () => {
   it('neither sends the request nor asks for the note while the machine is away', async () => {
     const mock = new MockPlatform()
     mock.machinesList = [box()]
-    const proj = await mock.projects.add('/srv/ho-m', 'box')
+    const proj = await trustedProject(mock,'/srv/ho-m', 'box')
     mock.sessions.set('box.ho-m1', sessionInfo('box.ho-m1', { projectId: proj.id, machine: 'box', name: 'Far', state: 'working' }))
     await useStore.getState().attach(mock)
     const asked = vi.spyOn(mock.agents, 'exportHandoffNote')

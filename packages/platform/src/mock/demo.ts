@@ -23,8 +23,9 @@ export async function seedDemo(mock: MockPlatform, scene: DemoScene = 'focus'): 
 
   const centralu = await mock.projects.add('/Users/you/code/centralu')
   const site = await mock.projects.add('/Users/you/code/landing-site')
-  // A worktree session needs a trusted project, as on the host (#407, #999)
+  // A session needs a trusted project, as on the host (#2643)
   await mock.projects.setTrusted(centralu.id, true)
+  await mock.projects.setTrusted(site.id, true)
 
   // The donut needs a weekly window, and shows only for tools `detected` as installed and logged in
   mock.usageState = {

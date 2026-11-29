@@ -133,10 +133,12 @@ describe('project trust (M4)', () => {
  */
 describe('a project\'s default model follows the tool (#107)', () => {
   const withDefaults = async (mock: MockPlatform, path: string, defaults: Record<string, { model: string | null; effort: string | null }>) => {
+    // The mock's own record is changed in place, before trust replaces it with a copy that keeps the change
     const proj = await mock.projects.add(path)
     proj.defaultModels = defaults
     proj.defaultTool = 'claude'
-    return proj
+    await mock.projects.setTrusted(proj.id, true)
+    return { ...proj, trusted: true }
   }
 
   it('a different tool receives only that tool\'s own memory — with none, nothing is sent at all', async () => {

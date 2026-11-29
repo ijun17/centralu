@@ -1,9 +1,24 @@
 // What the store tests share. Product code never imports it.
 import { expect, vi } from 'vitest'
-import type { ExternalAppInfo, NormalizedEvent, SessionInfo } from '@cc/protocol'
+import type { ExternalAppInfo, NormalizedEvent, ProjectInfo, SessionInfo } from '@cc/protocol'
 import { sessionLiveDefaults } from '@cc/protocol'
 import type { Platform } from '@cc/platform/ports'
 import { useStore, type ChatItem } from './store.js'
+
+/**
+ * A project a test starts sessions in, trusted at setup: the mock, as the host, starts none in an untrusted project
+ * (#2643). Added through the store, or straight on the platform as a host event would bring it.
+ */
+export async function trustedProject(via: typeof useStore | Pick<Platform, 'projects'>, path: string, machine?: string): Promise<ProjectInfo> {
+  if ('projects' in via) {
+    const p = await via.projects.add(path, machine)
+    await via.projects.setTrusted(p.id, true)
+    return { ...p, trusted: true }
+  }
+  const p = await via.getState().addProject(path, machine)
+  await via.getState().setProjectTrusted(p.id, true)
+  return { ...p, trusted: true }
+}
 
 export function sessionInfo(id: string, over: Partial<SessionInfo> = {}): SessionInfo {
   return {
