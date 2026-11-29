@@ -319,7 +319,7 @@ export const COMMENTS_LEFT = [
  */
 export const COMMENT_SHARE_HELD = {
   files: {
-    'packages/agent-host/src/adapters/acp/profile.ts': 53,
+    'packages/agent-host/src/adapters/acp/profile.ts': 51,
     'packages/agent-host/src/adapters/claude/centralu-mcp.ts': 39,
     'packages/agent-host/src/adapters/claude/history.ts': 38,
     'packages/agent-host/src/adapters/claude/json.ts': 48,
@@ -400,7 +400,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/sessions/assistant-slot.ts': 38,
     'packages/agent-host/src/sessions/auto-compact.ts': 39,
     'packages/agent-host/src/sessions/cache-cost.ts': 43,
-    'packages/agent-host/src/sessions/external-conversations.ts': 40,
+    'packages/agent-host/src/sessions/external-conversations.ts': 39,
     'packages/agent-host/src/sessions/handoff-notes.ts': 40,
     'packages/agent-host/src/sessions/host-tenure.ts': 38,
     'packages/agent-host/src/sessions/hub-preset.ts': 43,
