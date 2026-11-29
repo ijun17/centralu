@@ -15,6 +15,9 @@
  * conversations, a history read, a fork) is a process of its own, recorded in order among the session's (`CC_RECORD_LOOKUPS_AS`). A scenario that gives an ACP agent Centralu's tools (`centralu-*`) runs
  * the real stdio bridge against a host of fixed answers (`scripts/frames-bridge-host.mts`). Antigravity runs the installed `agy acp`
  * (`frames-record-agy.mts`), which Centralu does not run: its recordings go to a `frames-agy-cli-*` temporary folder, printed. `--raw`: keep the unscrubbed frames in that folder (they hold paths and ids: not to commit).
+ * `--agy-data <folder>`: Antigravity as Centralu installs and runs it, in a scratch data folder the person signed in to through
+ * a host started on it (#2612), used as it is, no sign-in copied; its recordings go beside the adapter's. The run adds its
+ * conversations to that folder, which the person deletes with it.
  */
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -29,6 +32,7 @@ import { cursorProfile } from '../packages/agent-host/src/adapters/cursor-agent/
 import { spawnLocalAgent } from '../packages/agent-host/src/adapters/local-process.js'
 import { openCodeProfile } from '../packages/agent-host/src/adapters/opencode/index.js'
 import { startBridgeHost, type BridgeHost } from './frames-bridge-host.mts'
+import { AntigravityAdapter, antigravityProfile } from '../packages/agent-host/src/adapters/antigravity/index.js'
 import { AGY_MODEL, temporaryAgy } from './frames-record-agy.mts'
 import { rateLimitedApi, removeDir, temporaryClaudeConfig, temporaryCodexHome } from './frames-record-kit.mts'
 import { scrub } from './frames-scrub.mts'
@@ -56,13 +60,19 @@ async function main(): Promise<number> {
   const args = process.argv.slice(2)
   const rawAt = args.indexOf('--raw')
   const keepRaw = rawAt >= 0 ? args.splice(rawAt, 2)[1] : undefined
+  const agyAt = args.indexOf('--agy-data')
+  const agyData = agyAt >= 0 ? args.splice(agyAt, 2)[1] : undefined
   const [tool, ...names] = args
-  if (!tool || !TOOLS.includes(tool)) {
-    console.error('usage: frames-record.mts <cursor-agent | opencode | claude | codex | antigravity> [scenario ...] [--raw <folder>]')
+  if (!tool || !TOOLS.includes(tool) || (agyAt >= 0 && (tool !== 'antigravity' || !agyData))) {
+    console.error('usage: frames-record.mts <cursor-agent | opencode | claude | codex | antigravity> [scenario ...] [--raw <folder>] [--agy-data <folder>]')
     return 2
   }
   const wanted = (s: { name: string }) => names.length === 0 || names.includes(s.name)
   const chosen: { name: string; drive: Scenario }[] = scenariosFor(tool).filter(wanted).map((drive) => ({ name: drive.name, drive }))
+  if (agyData && chosen.some((s) => s.drive.signedOut)) {
+    console.error('[record] a signed-out scenario cannot run on the signed-in install of --agy-data: name the others')
+    return 2
+  }
   const data = mkdtempSync(join(tmpdir(), 'frames-data-'))
   process.env.CC_DATA_DIR = data
   let codexHome: ReturnType<typeof temporaryCodexHome> | null = null
@@ -102,8 +112,8 @@ async function main(): Promise<number> {
       process.env.CC_RECORD_FRAMES = raw
       let last: AgentProcess | null = null
       const spawn = (spec: AgentSpawnSpec) => (last = spawnLocalAgent(tool === 'claude' ? claudeFlags(spec, scenario.drive.settings, claudeConfig) : spec))
-      agy = tool === 'antigravity' ? temporaryAgy(data, scenario.name, scenario.drive.signedOut === true) : null
-      const adapter = agy ? agy.adapter(spawn) : adapterFor(tool, spawn)
+      agy = tool === 'antigravity' && !agyData ? temporaryAgy(data, scenario.name, scenario.drive.signedOut === true) : null
+      const adapter = agyData ? new AntigravityAdapter(antigravityProfile({ dataDir: agyData }), spawn) : agy ? agy.adapter(spawn) : adapterFor(tool, spawn)
       const version = (await adapter.installedVersion?.()) ?? 'unknown'
       const asked = api?.requests() ?? 0
       const sessionId = `record-${scenario.name}`
@@ -124,7 +134,8 @@ async function main(): Promise<number> {
         // An ACP agent reaches Centralu's tools through the stdio bridge, which asks a host: this run's is a fixed-answer one
         const given = ACP_TOOLS.includes(tool) ? scenario.drive.session?.() : undefined
         if (given?.centraluTools) bridge = await startBridgeHost(given.centraluTools, given.toolProfile ?? 'reader')
-        const session = { ...sessionFor(tool, spawn).session, ...(bridge ? { centraluBridge: { url: bridge.url, token: bridge.token } } : {}) }
+        // The `agy acp` run sets its model through a proxy (`frames-record-agy.mts`); Centralu's own install takes the session's
+        const session = { ...sessionFor(tool, spawn).session, ...(agyData ? { model: AGY_MODEL } : {}), ...(bridge ? { centraluBridge: { url: bridge.url, token: bridge.token } } : {}) }
         const events = await drive(adapter, run as Scenario, cwd, sessionId, 300_000, () => last?.kill('SIGKILL'), { seed: (files: Record<string, string | Buffer>) => (seeded.push(...Object.keys(files)), outside.push(...seedFiles(cwd, files))), tool, session })
         // One file per process, in the order they started (`recorder.ts`)
         const files = readdirSync(raw)
@@ -133,7 +144,7 @@ async function main(): Promise<number> {
         const frames = files.flatMap((file) => readFileSync(join(raw, file), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)))
         const folder = `${tool === 'claude' ? 'claude-code' : tool}-${version.replace(/^(agent|codex-cli) /, '').split(/[-\s]/)[0]}`
         // Antigravity's run is the CLI's `agy acp`, which Centralu does not run: its frames go outside the repository
-        const dir = tool === 'antigravity' ? join((cliOut ??= mkdtempSync(join(tmpdir(), 'frames-agy-cli-'))), folder) : join(ADAPTERS, ADAPTER_FOLDER[tool] ?? 'acp', 'recordings', folder)
+        const dir = tool === 'antigravity' && !agyData ? join((cliOut ??= mkdtempSync(join(tmpdir(), 'frames-agy-cli-'))), folder) : join(ADAPTERS, ADAPTER_FOLDER[tool] ?? 'acp', 'recordings', folder)
         mkdirSync(dir, { recursive: true })
         const header = { header: { tool, version, model: toolModel ?? scenario.model ?? modelOf(tool), scenario: scenario.name, preset: run.preset ?? 'normal', protocolVersion: 1, os: process.platform, recorded: new Date().toISOString().slice(0, 10) } }
         writeFileSync(join(dir, `${scenario.name}.jsonl`), [header, ...bridgeAsPlaceholders(scrub(frames, cwd))].map((l) => JSON.stringify(l)).join('\n') + '\n')
