@@ -193,6 +193,18 @@ describe('done', () => {
     expect(w.mail.done(A, note.id)).toEqual({ settled: 0, how: 'unwatched' })
   })
 
+  it('a withdrawal tells the listeners of the rows it settled, so the person’s list drops it at once (#2645)', () => {
+    const w = world()
+    const m = w.send(A, { to: [PERSON, C], text: 'which one?', kind: 'question' }).message
+    w.mail.done(C, m.id)
+    const heard: string[] = []
+    w.mail.onChange((c) => heard.push(`${c.messageId}>${c.recipients.join(',')}`))
+    expect(w.mail.done(A, m.id)).toEqual({ settled: 1, how: 'withdrawn' })
+    expect(heard).toEqual([`${m.id}>${PERSON}`])
+    w.mail.done(A, m.id)
+    expect(heard).toHaveLength(1)
+  })
+
   it('refuses a message that is not stored, and one the caller was not sent and did not send; a task’s receiver cannot close it, only claim it for its turn', () => {
     const w = world()
     const m = w.send(A, { to: [B], text: 'x' }).message
