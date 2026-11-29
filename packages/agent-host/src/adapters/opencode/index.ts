@@ -15,8 +15,6 @@ import { readOpenCodeCall } from './tool-call.js'
 import { openCodeUsageReader } from './usage.js'
 import { execText } from '../../os/exec.js'
 import { dataRoot } from '../../data-dir.js'
-import { realOs } from '../../os/real.js'
-
 
 /**
  * What OpenCode through ACP can keep (docs/plans/acp-adapter.md §7), measured on 1.19.4. Its `usage_update` is the
