@@ -23,7 +23,7 @@ const NOTHING: ProviderLimits = { plan: null, windows: [] }
 export function openCodeProviderLimits(deps: ProviderLimitsDeps): () => Promise<LimitsAnswer> {
   const chatGpt = readWithReasons('opencode chatgpt', CHATGPT_REASONS, deps, (now, signIn: ChatGptSignIn) => deps.chatGpt(now, signIn))
   const copilot = readWithReasons('opencode github-copilot', COPILOT_REASONS, deps, (now, signIn: CopilotSignIn) => deps.copilot(now, signIn))
-  const noted = failureNoter('opencode', 'sign-ins', deps.log)
+  const noted = failureNoter('opencode', 'sign-ins', (line) => deps.log(line))
   const row = async (id: string, label: string, read: Promise<ProviderLimits>): Promise<UsageProvider> => {
     try {
       return { id, label, ...(await read) }

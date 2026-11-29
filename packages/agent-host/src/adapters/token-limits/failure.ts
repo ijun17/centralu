@@ -47,7 +47,7 @@ export function readWithReasons<T, A extends unknown[] = []>(
   deps: ReadDeps,
   read: (now: number, ...args: A) => Promise<T>,
 ): (...args: A) => Promise<T> {
-  const noted = failureNoter(name, 'limits', deps.log)
+  const noted = failureNoter(name, 'limits', (line) => deps.log(line))
   let failed: { failure: LimitsFailure; at: number } | null = null
   return async (...args) => {
     const now = deps.now()
