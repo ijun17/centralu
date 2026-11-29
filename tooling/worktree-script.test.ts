@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -57,24 +57,31 @@ describe('pnpm worktree remove', () => {
     for (const [from, target] of cases) {
       const r = run(from, 'remove', target)
       expect(r.status, `${from} -> ${target}`).toBe(1)
-      expect(r.stderr).toContain('is not a linked worktree of')
+      expect(r.stderr).toContain(`is not a linked worktree of ${realpathSync.native(repo)}`)
       expect(existsSync(target)).toBe(true)
     }
     expect(existsSync(join(repo, '.git'))).toBe(true)
     expect(existsSync(join(repo, 'node_modules', 'dep', 'index.js'))).toBe(true)
   }, 60_000 * SLOW)
 
-  it('deletes nothing itself where git refuses: a locked worktree stays, without its links', () => {
+  // What git would refuse is refused before anything changes: the worktree stays usable, its links too
+  it('refuses a locked worktree, and one with changes git would lose, changing nothing', () => {
     const { root, repo } = checkout()
-    const wt = join(root, 'review')
-    git(repo, 'worktree', 'add', '-q', '--detach', wt)
-    git(repo, 'worktree', 'lock', wt)
-    symlinkSync(join(repo, 'node_modules'), join(wt, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir')
-    const r = run(repo, 'remove', wt)
-    expect(r.status).toBe(1)
-    expect(r.stderr).toContain('nothing else was deleted')
-    expect(existsSync(join(wt, '.git'))).toBe(true)
-    expect(existsSync(join(wt, 'node_modules'))).toBe(false)
-    expect(existsSync(join(repo, 'node_modules', 'dep', 'index.js'))).toBe(true)
+    const locked = join(root, 'locked')
+    const edited = join(root, 'edited')
+    for (const wt of [locked, edited]) {
+      git(repo, 'worktree', 'add', '-q', '--detach', wt)
+      symlinkSync(join(repo, 'node_modules'), join(wt, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir')
+    }
+    git(repo, 'worktree', 'lock', locked)
+    writeFileSync(join(edited, 'notes.txt'), 'not committed')
+    const cases: [string, string][] = [[locked, 'is locked'], [edited, 'has changes git would lose']]
+    for (const [wt, why] of cases) {
+      const r = run(repo, 'remove', wt)
+      expect(r.status).toBe(1)
+      expect(r.stderr).toContain(why)
+      expect(existsSync(join(wt, 'node_modules', 'dep', 'index.js')), wt).toBe(true)
+    }
+    expect(readFileSync(join(edited, 'notes.txt'), 'utf8')).toBe('not committed')
   }, 60_000 * SLOW)
 })

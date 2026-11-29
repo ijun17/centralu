@@ -153,7 +153,7 @@ export const runDir = (id) => join(canonical(tmpdir()), `${RUN_PREFIX}${id}`)
  * {@link mirrorModules}). A `.pnpm` folder is a real one only where pnpm installed into the worktree,
  * and its links lead inside it: they are left to the removal of the folder.
  */
-export function unlinkLinks(dir, depth = 5) {
+export function unlinkLinks(dir, depth = 5, keep = () => false) {
   let entries
   try {
     entries = readdirSync(dir, { withFileTypes: true })
@@ -170,13 +170,40 @@ export function unlinkLinks(dir, depth = 5) {
       continue
     }
     if (st.isSymbolicLink()) {
+      if (keep(p)) continue
       unlinkSync(p)
       n++
     } else if (st.isDirectory() && depth > 1 && e.name !== '.git' && e.name !== '.pnpm') {
-      n += unlinkLinks(p, depth - 1)
+      n += unlinkLinks(p, depth - 1, keep)
     }
   }
   return n
+}
+
+/**
+ * Takes out the links under `worktree` that lead outside it, or nowhere (see {@link unlinkLinks}): the mirrored ones, into the
+ * checkout. pnpm's own links of an install into the worktree lead inside it and stay: without them its next install answers
+ * "Already up to date" and links nothing again, and vitest is gone (#2611). Answers how many went.
+ */
+export function unlinkLinksOut(worktree) {
+  const home = canonical(worktree)
+  const inside = (p) => {
+    let target
+    try {
+      target = realpathSync.native(p)
+    } catch {
+      return false
+    }
+    const rel = relative(home, target)
+    return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
+  }
+  return unlinkLinks(home, 5, inside)
+}
+
+/** Whether pnpm installed into the worktree itself: its `.pnpm` is a folder of its own, not a mirrored link into the checkout */
+export function installedHere(worktree) {
+  const st = lstatSync(join(worktree, 'node_modules', '.pnpm'), { throwIfNoEntry: false })
+  return Boolean(st?.isDirectory())
 }
 
 /** Takes one worktree of a run away, links first. Answers what went wrong, or null. */

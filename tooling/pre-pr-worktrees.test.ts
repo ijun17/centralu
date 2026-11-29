@@ -8,7 +8,7 @@ import { SLOW } from './test-timing.js'
 // @ts-expect-error — a plain .mjs script, so the board app can start it with Node alone
 import { realRunners } from '../scripts/pre-pr.mjs'
 // @ts-expect-error — a plain .mjs script, as above
-import { mirrorModules, nodeModulesDirs, unlinkLinks } from '../scripts/pre-pr-worktrees.mjs'
+import { installedHere, mirrorModules, nodeModulesDirs, unlinkLinks, unlinkLinksOut } from '../scripts/pre-pr-worktrees.mjs'
 
 /**
  * The worktrees `pnpm pre-pr` checks commits in (scripts/pre-pr-worktrees.mjs): the checkout's dependencies given to a
@@ -66,6 +66,37 @@ describe('the dependencies of a pre-pr worktree', () => {
       expect(readFileSync(join(root, 'node_modules/left-pad/index.js'), 'utf8')).toBe('keep')
       expect(readFileSync(join(root, 'packages/ui/node_modules/react/index.js'), 'utf8')).toBe('keep')
       expect(readFileSync(join(root, 'packages/core/src/x.ts'), 'utf8')).toBe('checkout')
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  })
+
+  // #2611: the revert check took out pnpm's own links of an install, its next install said "Already up to date", and vitest was gone
+  it('takes out only the links that lead out of a worktree, or nowhere: pnpm\'s own install inside it stays', () => {
+    const base = mkdtempSync(join(tmpdir(), 'cc-prepr-out-'))
+    try {
+      const wt = join(base, 'wt')
+      const store = join(wt, 'node_modules/.pnpm/vitest@3/node_modules/vitest')
+      mkdirSync(store, { recursive: true })
+      writeFileSync(join(store, 'vitest.mjs'), 'run')
+      mkdirSync(join(base, 'checkout/node_modules/left-pad'), { recursive: true })
+      writeFileSync(join(base, 'checkout/node_modules/left-pad/index.js'), 'keep')
+      const link = (target: string, at: string) => symlinkSync(target, join(wt, at), 'junction')
+      link(store, 'node_modules/vitest')
+      link(join(base, 'checkout/node_modules/left-pad'), 'node_modules/left-pad')
+      link(join(base, 'gone'), 'node_modules/gone')
+      expect(installedHere(wt)).toBe(true)
+      expect(unlinkLinksOut(wt)).toBe(2)
+      expect(readFileSync(join(wt, 'node_modules/vitest/vitest.mjs'), 'utf8')).toBe('run')
+      expect(existsSync(join(wt, 'node_modules/left-pad'))).toBe(false)
+      expect(readFileSync(join(base, 'checkout/node_modules/left-pad/index.js'), 'utf8')).toBe('keep')
+      // A mirrored worktree's .pnpm is a link into the checkout: it goes, and the worktree has no install of its own
+      link(join(base, 'checkout/node_modules'), 'mirrored')
+      rmSync(join(wt, 'node_modules/.pnpm'), { recursive: true })
+      link(join(base, 'checkout/node_modules'), 'node_modules/.pnpm')
+      expect(installedHere(wt)).toBe(false)
+      // .pnpm, mirrored, and vitest, which now leads through .pnpm to nothing
+      expect(unlinkLinksOut(wt)).toBe(3)
     } finally {
       rmSync(base, { recursive: true, force: true })
     }
