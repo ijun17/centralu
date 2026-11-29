@@ -194,7 +194,7 @@ describe('pre-pr on a stack of two pull requests', () => {
     ])
     expect(r.notes).toContain('a note')
     // The baseline's rules have a name of their own: a raise exempted with its reason leaves the code's findings on
-    expect(prePr({ cwd: repo, head: 'tidier', base: 'tidy', main: 'main', fetch: false, runners: fakeRunners({ quality }).runners, exempt: { 'quality-baseline': 'a raise, for its reason' } }).findings.filter((f) => f.check.startsWith('quality'))).toEqual([
+    expect(prePr({ cwd: repo, head: 'tidier', base: 'tidy', main: 'main', fetch: false, runners: fakeRunners({ quality }).runners, exempt: { 'quality-baseline': 'a raise, for its reason' } }).findings.filter((f: { check: string }) => f.check.startsWith('quality'))).toEqual([
       { check: 'quality', message: 'packages/x/src/a.ts: fta 61.0, over 60.' },
     ])
     // A tool that cannot run (npx offline) is the check not run, which refuses as a finding does
