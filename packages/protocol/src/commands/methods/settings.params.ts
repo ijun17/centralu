@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { GridPanel, ProjectId, UiPreferencesPatch } from '../../entities.js'
+import { GridPanel, HubSettingsStamp, ProjectId, UiPreferencesPatch } from '../../entities.js'
 import { ThemeFileContent, ThemeId } from '../../theme.js'
 
 /** Params of the `settings` methods, parsed by the host (docs/protocol.md §3). Results: ./settings.results.ts */
@@ -20,9 +20,9 @@ export const settingsParams = {
   'prefs.get': z.object({}),
   /**
    * Records only what changed and answers the whole record as written: the writer uses that, not what it sent, or a
-   * setting that failed to save could look on only on the screen.
+   * setting that failed to save could look on only on the screen. `stamp`: a hub's offer of the settings it governs (#2621)
    */
-  'prefs.set': z.object({ patch: UiPreferencesPatch }),
+  'prefs.set': z.object({ patch: UiPreferencesPatch, stamp: HubSettingsStamp.optional() }),
   /** A file that does not read cleanly is listed with its problems, rather than the theme silently vanishing */
   'themes.list': z.object({}),
   /** Atomic (temp file and rename), so a reader never sees half a file. `id` null creates a file named after the theme */

@@ -245,6 +245,13 @@ export const UiPreferencesPatch = UiPreferences.partial().extend({
 export type UiPreferencesPatch = z.infer<typeof UiPreferencesPatch>
 
 /**
+ * When and where the agent settings a hub governs were last changed (#2621): an offer carries it, and a host takes an
+ * offer only if it is newer than the one it holds, the host id deciding a tie. Two hosts that link each other so settle on one value
+ */
+export const HubSettingsStamp = z.object({ at: z.number().nonnegative(), host: z.string().min(1).max(64) })
+export type HubSettingsStamp = z.infer<typeof HubSettingsStamp>
+
+/**
  * Only sessions the person started may start agents: `auto` children each starting their own ran twelve sessions at
  * once and took a Mac's load average to 216 (#862).
  */

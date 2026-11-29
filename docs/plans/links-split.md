@@ -27,7 +27,7 @@ The class holds 91 fields and about 70 methods. Grouped by the state a method re
 | A call that needs a machine which is down (#1532): `reachForCall`, `settled`, `whyDown` | ~130 | `statusWaiters`, `lastCallAttemptAt`, `callFailure(At)` | `status`, `opening`, `held`, `parked`, `stopped`, `redialing`, `connect()` |
 | Starting a host there and the limit on starts (#1143) | ~75 | `autoStarts`, `restartsSpent`, `heldBack`, `lastStartFailure`, `startAsked` | `deps.restarts`, `name` |
 | The remote's sessions the hub shows or hides; the mirror it keeps (#3.4, #1941) | ~90 | `shown`, `hidden`, `coordinators` | `deps.mirror`, `q`, `id` |
-| The reverse direction's offers (#550, #1376): `setAsks`, `offerAsks`, `offerAutoCompact`, `withdrawOffer` | ~65 | `asksNote` | `client`, `reachable`, `record.asks`, `deps.hubSelf`, `deps.autoCompact` |
+| The reverse direction's offers (#550, #1376): `setAsks`, `offerAsks`, `offerHubSettings`, `withdrawOffer` | ~65 | `asksNote` | `client`, `reachable`, `record.asks`, `deps.hubSelf`, `deps.hubSettings` |
 | Watching another hub's switch there (plan §10.5a) | ~65 | `switchSaid`, `switchWatched`, `switchUnread`, `switchNote`, `switched`, `switchTried`, `switchFailure` | `tunnel.exec`, `record.remote`, `setStatus`, `retryLater` |
 | The version gate (`check`, `acceptVersions`) | ~35 | `versions` | `deps.hub`, `record`, `setStatus`, `retryLater` |
 | `info()` and the small getters | ~50 | | all |

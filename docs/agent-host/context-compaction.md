@@ -163,7 +163,7 @@
     as read can always be sent back whole: it is what a hub pushes to every linked machine, and a refusal there would have kept the machine from taking the
     share too. All three are **stored beside the record** like `idleShare`
     (`autoCompactNudge`, `autoCompactNudgeFirst`, `autoCompactNudgeSecond`), so an older build's save of `autoCompact` cannot erase them; a linked machine
-    takes the hub's values with the rest of the setting (`offerAutoCompact`).
+    takes the hub's values with the rest of the setting (`offerHubSettings`).
     **The size during a turn** comes from each model request's input as the stream says it (`usage_update.request`: Claude per assistant message, Codex per
     token count; a subagent's request is not the conversation's), because the tool's own reading comes at a turn's end (Claude reads it just after the turn
     ends). The same figure moves the window's meter (`sessions/context-meter.ts`, `ContextMeter`): each request becomes a `context_update` marked
@@ -184,8 +184,8 @@
     so the tool's own compaction in the middle of a person's turn that ran first is not taken for Centralu's. A stopped tracker ignores events (`stop()`).
   **Linked machines.** A machine starts and wakes its sessions from its own preferences, and the setting lives on the hub, so the hub tells
   each machine its setting as a change of that machine's preferences (`prefs.set`, at every connect and when the hub changes it,
-  `LinkedMachine.offerAutoCompact`): the hub's switch and percentage govern the machines it links, and a value set on the machine itself is
-  replaced at the next connect (a machine linked to two hubs takes the last one's). A machine from before it drops the field and applies nothing. The model windows are kept per host, so a
+  `LinkedMachine.offerHubSettings`, with the agent limits: [start-agent-linked-machine.md](delegation/start-agent-linked-machine.md)): the hub's switch and percentage govern the machines it links, and a value set on the machine itself is
+  replaced at the next connect (two hubs, or two hosts that link each other: the newest change wins, as that document says). A machine from before it drops the field and applies nothing. The model windows are kept per host, so a
   machine learns its own. `agents.autoCompact { sessionId }` answers `{ controlled, share, tokens }` for the next start from the host
   that runs the session (routed like the session), from the same function the launch uses (`autoCompactPlan`), and the session's settings
   menu shows it; a machine from before it answers "Unknown method", which the menu reads as "this computer's Centralu predates the
