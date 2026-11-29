@@ -16,6 +16,7 @@ import { ANSWER_FORM, agentListText, answeredCard, appListLine, appsText, appToo
 import { AGENT_TOOLS, APP_ACCESS_TOOLS, COMPACT_TOOLS, MAIL_TOOLS, CENTRALU_TOOLS, TOOL_ARGS, type CommandToolName } from './tool-definitions.js'
 import { FILL, callForm, commandsFor, guideSeats, namedCall, notAToolText, profileAllows, seatHas, type CommandName } from './tool-seats.js'
 import { UNTRUSTED_LINES } from '../mail/frame.js'
+import { REPLACED_BY_SESSIONS, runSessions, sessionsCalls, skillSeat } from './skill-sessions.js'
 
 /*
  * The Centralu tools, in four modules (#850): the definitions (tool-definitions.ts), which seat is shown and
@@ -78,6 +79,11 @@ export async function runCentraluTool(
   if (SEATED.has(name) && (caller.profile === 'human' || !profileAllows(caller.profile, name))) {
     return { text: caller.profile === 'human' ? `Not a tool of this session: ${name}` : notAToolText(caller.profile, name), isError: true }
   }
+  // A seat served `sessions` has none of the five it stands for (exp/skill-sessions)
+  const skill = skillSeat(caller.profile)
+  if (skill && (REPLACED_BY_SESSIONS as readonly string[]).includes(name)) {
+    return { text: `Not a tool of this session: ${name}. sessions(action="help") gives the actions that replace it.`, isError: true }
+  }
   if (!isToolName(name)) return { text: `Unknown tool: ${name}`, isError: true }
   const parsed = TOOL_ARGS[name].safeParse(leftOut(TOOL_ARGS[name], args))
   if (!parsed.success) {
@@ -85,7 +91,9 @@ export async function runCentraluTool(
     if (name === 'centralu_run') logRun(caller, typeof args.command === 'string' ? args.command : '', 'wrong arguments')
     return { text: `Wrong arguments for ${name}: ${issuesText(parsed.error)}.`, isError: true }
   }
-  return runParsed(name, parsed.data as CentraluToolArgs[typeof name], { tools, caller, signal, ...path })
+  const out = await runParsed(name, parsed.data as CentraluToolArgs[typeof name], { tools, caller, signal, ...path })
+  // Answers of its other tools (mail's report, for one) name the old calls too
+  return skill && name !== 'sessions' ? { ...out, text: sessionsCalls(out.text) } : out
 }
 
 /**
@@ -151,6 +159,17 @@ const HANDLERS: ToolHandlers = {
     return { text: s.error ?? 'Centralu is up to date.' }
   },
 
+  sessions(args, call) {
+    const { caller } = call
+    if (caller.profile === 'human' || !skillSeat(caller.profile)) return { text: 'Not a tool of this session: sessions', isError: true }
+    // The old tool behind an action, through its own schema and handler: the seat holds `sessions`, so not its seat check
+    return runSessions(args, caller.profile, async (tool, raw) => {
+      if (!isToolName(tool)) return { text: `Unknown tool: ${tool}`, isError: true }
+      const parsed = TOOL_ARGS[tool].safeParse(leftOut(TOOL_ARGS[tool], raw))
+      if (!parsed.success) return { text: `Wrong arguments: ${issuesText(parsed.error)}.`, isError: true }
+      return runParsed(tool, parsed.data as CentraluToolArgs[typeof tool], call)
+    })
+  },
   list_sessions: (_args, { tools, caller }) => listSessionsText(tools, seatHas(caller.profile, 'readerSet')),
   async usage_history(args, { tools }) {
     if (!tools.usageHistory) return { text: 'This session cannot read the usage history.', isError: true }

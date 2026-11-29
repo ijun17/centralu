@@ -924,6 +924,23 @@ export const APP_TOOLS = [
 export type AppToolName = (typeof APP_TOOLS)[number]['name']
 
 /**
+ * The skill-like experiment (exp/skill-sessions): one tool for what read_session, list_sessions, recall, start_agent and
+ * agent_session do, served instead of them to the seats CENTRALU_SKILL_SESSIONS names (skill-sessions.ts). Its usage is
+ * not here but in its `help` action, generated when called. `args` may come as JSON text from Codex's exec.
+ */
+export const SESSIONS_TOOLS = [
+  {
+    name: 'sessions',
+    description:
+      'Use this to see and run sessions: list, read and search other sessions and past conversations; start a session for a task, then wait, stop or delete it. Call action="help" first for the arguments of each action.',
+    schema: z.object({
+      action: z.string(),
+      args: z.union([z.record(z.string(), z.unknown()), z.string()]).optional(),
+    }),
+  },
+] as const satisfies readonly { name: string; description: string; schema: z.ZodObject<z.ZodRawShape>; deferred?: boolean }[]
+
+/**
  * The ceiling for APP_TOOLS, counted like READER_BUDGET_CHARS; it rides in every profile (#2231), and each profile's ceiling
  * rises by it: the per-app tools it replaces rode outside every ceiling. Measured in docs/tool-cost.md §16 and §17
  */
@@ -1136,6 +1153,7 @@ export const TOOL_ARGS = {
   app: APP_TOOLS[0].schema.extend({ args: z.union([z.record(z.string(), z.unknown()), z.string()]).optional() }),
   ...schemasOf(MAIL_TOOLS),
   ...schemasOf(COMPACT_TOOLS),
+  ...schemasOf(SESSIONS_TOOLS),
   ...schemasOf(COMMAND_TOOLS),
   // Codex's exec may hand a command's arguments over as JSON text rather than an object: centralu_run reads either
   centralu_run: COMMAND_TOOLS[2].schema.extend({ args: z.union([z.record(z.string(), z.unknown()), z.string()]).optional() }),

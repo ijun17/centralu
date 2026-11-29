@@ -19,12 +19,17 @@ import {
   readerInstructions,
   SCOPED_INSTRUCTIONS,
   SCOPED_TOOL_NAMES,
+  SESSIONS_TOOLS,
   type AgentToolName,
   type AppAccessToolName,
   type CompactToolName,
   type MailToolName,
   type CentraluToolName,
 } from './tool-definitions.js'
+import { REPLACED_BY_SESSIONS, sessionsInstructions, skillSeat } from './skill-sessions.js'
+
+/** A tool `sessions` stands for, on a seat served `sessions` instead */
+const replaced = (profile: ToolProfile, name: string) => skillSeat(profile) && (REPLACED_BY_SESSIONS as readonly string[]).includes(name)
 
 /** A command a seat may reach through centralu_run */
 export type CommandName = CentraluToolName | AgentToolName | AppAccessToolName | MailToolName | CompactToolName
@@ -124,7 +129,7 @@ export const RARE_COMMANDS: Partial<Record<ToolProfile, readonly CommandName[]>>
 /** The commands this seat reaches through centralu_run in this tier: never one its profile does not allow */
 export function commandsFor(profile: ToolProfile | 'human', tier: RareTier = rareTier): CommandName[] {
   if (tier !== 'commands' || profile === 'human') return []
-  return (RARE_COMMANDS[profile] ?? []).filter((n) => baseAllows(profile, n))
+  return (RARE_COMMANDS[profile] ?? []).filter((n) => baseAllows(profile, n) && !replaced(profile, n))
 }
 
 /** An argument the caller fills in itself, written `…` in a call an answer names */
@@ -223,6 +228,8 @@ export function seatHas(profile: ToolProfile | 'human' | null, capability: keyof
 
 /** The profile rule itself, whatever the tier: who may use which of Centralu's commands */
 function baseAllows(profile: ToolProfile, name: string): boolean {
+  if (SESSIONS_TOOLS.some((t) => t.name === name)) return skillSeat(profile)
+  if (replaced(profile, name)) return false
   /*
    * A session's own apps (#2231): every profile that decision 4 gives apps reaches them through this one tool. The helper is
    * given none (`givesApp`: no project, not the Assistant) and attaches none, so the tool would only ever list nothing
@@ -261,10 +268,12 @@ export function toolDefsFor(
   profile: ToolProfile,
   tier: RareTier = rareTier,
 ): readonly { name: string; description: string; schema: z.ZodObject<z.ZodRawShape>; deferred?: boolean }[] {
-  if (profile === 'reader') return [...READER_TOOLS, ...DELEGATE_TOOLS, ...AGENT_TOOLS, ...APP_ACCESS_TOOLS, ...APP_TOOLS, ...MAIL_TOOLS, ...COMPACT_TOOLS]
+  // `sessions` first where it is served, in the place the read tools had (exp/skill-sessions)
+  const sessions = skillSeat(profile) ? SESSIONS_TOOLS : []
+  if (profile === 'reader') return [...sessions, ...READER_TOOLS, ...DELEGATE_TOOLS, ...AGENT_TOOLS, ...APP_ACCESS_TOOLS, ...APP_TOOLS, ...MAIL_TOOLS, ...COMPACT_TOOLS].filter((t) => !replaced(profile, t.name))
   if (profile === 'helper') return [...READER_TOOLS, ...MAIL_TOOLS, ...COMPACT_TOOLS].filter((t) => baseAllows(profile, t.name))
   return [
-    ...[...CENTRALU_TOOLS, ...AGENT_TOOLS, ...APP_ACCESS_TOOLS, ...APP_TOOLS, ...MAIL_TOOLS, ...COMPACT_TOOLS].filter((t) => profileAllows(profile, t.name, tier)),
+    ...[...sessions, ...CENTRALU_TOOLS, ...AGENT_TOOLS, ...APP_ACCESS_TOOLS, ...APP_TOOLS, ...MAIL_TOOLS, ...COMPACT_TOOLS].filter((t) => profileAllows(profile, t.name, tier)),
     ...(commandsFor(profile, tier).length ? COMMAND_TOOLS : []),
   ]
 }
@@ -275,6 +284,11 @@ export function toolDefsFor(
  * tool (`AdapterCapabilities.subagentTool`), which the reader's first line names (#1587).
  */
 export function instructionsFor(profile: ToolProfile, tier: RareTier = rareTier, appsAttached = false, subagentTool?: string): string | undefined {
+  const text = seatInstructions(profile, tier, appsAttached, subagentTool)
+  return text !== undefined && skillSeat(profile) ? sessionsInstructions(text) : text
+}
+
+function seatInstructions(profile: ToolProfile, tier: RareTier, appsAttached: boolean, subagentTool?: string): string | undefined {
   switch (profile) {
     case 'scoped': return SCOPED_INSTRUCTIONS
     case 'builder': return BUILDER_INSTRUCTIONS
