@@ -24,7 +24,7 @@ const readsOf =
  * What a session's tool choice reaches of the session manager (#428), typed as the manager declares each member. The
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionToolsHost = Pick<DelegationHost, 'builderRefOf' | 'meta' | 'projectTrusted' | 'store'> & {
+export type SessionToolsHost = Pick<DelegationHost, 'builderRefOf' | 'meta' | 'store'> & {
   /** The tools given to an Assistant (FR-11), built over the manager (assistant-seat.ts) */
   centraluToolsFor: (assistantId: string, scopeIds?: string[], own?: OwnView, hubView?: boolean) => CentraluTools
   updateCentraluAsked: UpdatesAsked['updateCentraluAsked']
@@ -150,16 +150,14 @@ export class SessionTools {
   }
 
   /**
-   * What mail looks among for an ordinary session of a project nobody trusted, or of none (#2601): its `find` and a name it writes to reach only
-   * what read_session reads, so text planted there cannot list every session through mail. null for every other seat: its mail looks everywhere.
-   * The seat's tools are built once here, for the one mail call that asks; its rule is still read live
+   * What mail looks among for a seat its own says is an untrusted reader (`CentraluTools.untrustedReader`, #2601): its `find` and a name it writes
+   * reach only what read_session reads, so text planted there cannot list every session through mail. null for every other seat: its mail looks
+   * everywhere. The seat's tools are built once here, for the one mail call that asks; its rule is still read live
    */
   mailLooksWithin(sessionId: string): Reads | null {
     const m = this.host.meta.get(sessionId)
-    if (!m) return null
-    const { profile, tools } = this.toolChoice(m)
-    const view = profile === 'reader' && !this.host.projectTrusted(m.projectId ?? null) ? tools() : undefined
-    return view ? readsOf(view) : null
+    const view = m ? this.toolChoice(m).tools() : undefined
+    return view?.untrustedReader?.() ? readsOf(view) : null
   }
 
   /**
@@ -191,6 +189,7 @@ export class SessionTools {
       updateCentralu: async (action, signal) => this.host.updateCentraluAsked(sessionId, action, signal),
       readsAs: (id) => view.readsAs?.(id) ?? null,
       knowsArchived: (id) => view.knowsArchived?.(id) ?? false,
+      untrustedReader: () => view.untrustedReader?.() ?? false,
       listSessions: async (opts) => view.listSessions(opts),
       readSession: async (...a) => view.readSession(...a),
       recall: async (...a) => view.recall(...a),
