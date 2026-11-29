@@ -1208,16 +1208,27 @@ describe('only one instance guards main, the one with work of its own (#2087)', 
     expect(guardDrives({ ...none, items: [{ ...attention(5), attentionAt: new Date(NOW - hour).toISOString() }] }, NOW)).toMatchObject({ drives: true })
     expect(guardDrives({ ...none, batches: [{ state: 'ci', members: [] }] }, NOW)).toMatchObject({ drives: true })
     // Its own hunt, and the revert and issue it filed until it has taken them back
-    expect(guardDrives({ ...none, guard: { hunt: { red: 'a' } } }, NOW)).toMatchObject({ drives: true })
-    expect(guardDrives({ ...none, guard: { hunt: { red: 'a', endedAt: 'x', issue: 5 } } }, NOW)).toMatchObject({ drives: true })
+    // Each named, with the commit, the run and what it filed: the reader cannot open the data folder of the machine it runs on
+    const red = 'a'.repeat(40)
+    expect(guardDrives({ ...none, guard: { hunt: { red, run: 7 } } }, NOW)).toEqual({ drives: true, why: "it is hunting the commit that turned main's red aaaaaaa (run 7)" })
+    expect(guardDrives({ ...none, guard: { hunt: { red, run: 7, endedAt: 'x', issue: 5 } } }, NOW)).toEqual({ drives: true, why: "it follows issue #5, filed for main's red aaaaaaa (run 7)" })
+    expect(guardDrives({ ...none, guard: { hunt: { red, run: 7, endedAt: 'x', issue: 5, revert: { pr: 4 } } } }, NOW)).toMatchObject({ why: expect.stringContaining('follows revert #4 and issue #5,') })
     expect(guardDrives({ ...none, guard: { hunt: { red: 'a', endedAt: 'x', issue: 5, retracted: { done: 'x' } } } }, NOW)).toMatchObject({ drives: false })
     expect(guardDrives({ ...none, guard: { hunt: { red: 'a', endedAt: 'x', outcome: 'explained' } } }, NOW)).toMatchObject({ drives: false })
-    expect(guardDrives({ ...none, guard: { acting: { red: 'a' } } }, NOW)).toMatchObject({ drives: true })
+    expect(guardDrives({ ...none, guard: { acting: { red: 'b'.repeat(40), issue: 9 } } }, NOW)).toEqual({ drives: true, why: "it is filing a revert and an issue for main's red bbbbbbb (issue #9)" })
     // A rerun it asked for lately (its landing may be older: the rerun waits on runners), but not one from long ago
     expect(guardDrives({ ...none, items: [merged(4)], guard: { reruns: { 5: { at: new Date(NOW - hour).toISOString() } } } }, NOW)).toMatchObject({ drives: true })
     expect(guardDrives({ ...none, items: [merged(30)], guard: { reruns: { 5: { at: new Date(NOW - 20 * hour).toISOString() } } } }, NOW)).toMatchObject({ drives: false })
     // A blame kept to be taken back (#2082) is its to follow, for days
-    expect(guardDrives({ ...none, guard: { blamed: [{ run: 1, endedAt: new Date(NOW - 20 * hour).toISOString(), issue: 5 }] } }, NOW)).toMatchObject({ drives: true })
+    const blamed = { red, run: 1, endedAt: new Date(NOW - 20 * hour).toISOString(), issue: 5, revert: { pr: 4 } }
+    expect(guardDrives({ ...none, guard: { blamed: [blamed] } }, NOW)).toEqual({
+      drives: true,
+      why: `it keeps revert #4 and issue #5, filed for main's red aaaaaaa (run 1), to take back if that run passes when rerun, until 2026-11-09 00:00 UTC`,
+    })
+    // Kept for BLAME_KEEP_MS, as rememberBlame and passedAfterBlame keep it: one past that is not followed, and the next live entry is named
+    const old = { ...blamed, run: 2, endedAt: new Date(NOW - BLAME_KEEP_MS - hour).toISOString() }
+    expect(guardDrives({ ...none, guard: { blamed: [old] } }, NOW)).toMatchObject({ drives: false })
+    expect(guardDrives({ ...none, guard: { blamed: [old, blamed] } }, NOW)).toMatchObject({ why: expect.stringContaining('(run 1)') })
     expect(guardDrives({ ...none, guard: { blamed: [{ run: 1, endedAt: new Date(NOW - 20 * hour).toISOString(), issue: 5, retracted: { done: 'x' } }] } }, NOW)).toMatchObject({ drives: false })
     // A red main is never unguarded because the run for a landing waited on runners (#2115): its landing is 3.5 hours old, the run was still
     // going at the last step, and it guards until a day has passed; one with no run going, or a landing from long ago, does not
@@ -1380,7 +1391,7 @@ describe("the main guard takes back its revert and issue when the run it blamed 
     // The note on the known failures issue does not say that nothing was blamed or reverted: something was, and is taken back
     const known = (gh().comments ?? []).filter((c: { issue: number }) => c.issue === 368)
     expect(known).toHaveLength(1)
-    expect(known[0].body).toContain('a commit was blamed earlier (the revert #600 and the issue #501)')
+    expect(known[0].body).toContain('a commit was blamed earlier (revert #600 and issue #501)')
     expect(known[0].body).not.toContain('nothing was reverted')
   })
 

@@ -16,7 +16,7 @@ import { failingStepText, isTestFailure, testName } from './ci.mjs'
 import { CI, config, QUEUE } from './config.mjs'
 import { fetchRefs, git, GitError, remoteFor, topLevel } from './git.mjs'
 import { cancelStray, dispatchOn, strayRuns } from './dispatch.mjs'
-import { short } from './util.mjs'
+import { short, utcMinute } from './util.mjs'
 import { pathMatches } from './versions.mjs'
 import { commitWithout, prOfSubject } from './main-revert.mjs'
 import { CAUSE_TEXT, classifyRun, isFetchStep, jobFailure, looksLikeNetworkError, RERUN_STUCK_MS } from './run-failure.mjs'
@@ -229,9 +229,8 @@ async function noteFlakes({ repo, runs, g, update }) {
     })
     if (!CI.knownFailures) continue
     // A run the guard blamed a commit for did lead to a revert or an issue (#2082): the note says so, and that they are taken back
-    const blame = [g.hunt, ...(g.blamed ?? [])].find((h) => h && String(h.run) === id && (h.issue != null || h.revert?.pr))
-    const filed = blame ? [blame.revert?.pr ? `the revert #${blame.revert.pr}` : null, blame.issue != null ? `the issue #${blame.issue}` : null].filter(Boolean).join(' and ') : ''
-    const outcome = blame ? `a commit was blamed earlier (${filed}), which the main guard takes back` : 'no commit was blamed and nothing was reverted'
+    const blame = [g.hunt, ...(g.blamed ?? [])].find((h) => h && String(h.run) === id && filedOf(h))
+    const outcome = blame ? `a commit was blamed earlier (${filedOf(blame)}), which the main guard takes back` : 'no commit was blamed and nothing was reverted'
     const body = `${GUARD_NOTE}\nIntermittent failure: ${r.jobs.join(', ')} failed on main at ${short(r.sha)} (${r.url ?? `run ${id}`}) and passed when its failed jobs were rerun, so ${outcome}.${r.line ? ` The first failing line: "${r.line}"` : ''}`
     await postComment(repo, CI.knownFailures, body).catch((e) => {
       if (!(e instanceof GitHubError) || FATAL.has(e.kind)) throw e
@@ -245,18 +244,38 @@ async function noteFlakes({ repo, runs, g, update }) {
  * there is nothing filed, or the retraction is done, or the failure came again and again (`repeats`: a rerun that passes is what it always does). A newer run that passes says nothing: the commit may be what a later one fixed.
  */
 export function passedAfterBlame({ hunt, runs, now = clock() }) {
-  if (!hunt?.endedAt || hunt.retracted?.done || hunt.retracted?.gaveUp || hunt.repeats || (hunt.issue == null && !hunt.revert?.pr)) return null
+  if (!hunt?.endedAt || hunt.retracted?.done || hunt.retracted?.gaveUp || hunt.repeats || !filedOf(hunt)) return null
   // Kept as long as `BLAME_KEEP_MS`, whichever list it is in
-  if (now - Date.parse(hunt.endedAt) > BLAME_KEEP_MS) return null
+  if (now > blameUntil(hunt)) return null
   const run = runs.find((r) => String(r.id) === String(hunt.run))
   return run && run.status === 'completed' && run.conclusion === 'success' && (run.attempt ?? 1) > (hunt.attempt ?? 1) ? run : null
 }
 
-/** How long a finished hunt's revert and issue can still be taken back after main went green or another hunt began (#2082) */
 /** How many steps a retraction that fails for its own reasons is tried before it is left to a person */
 export const RETRACT_TRIES = 10
+/** How long a finished hunt's revert and issue can still be taken back after main went green or another hunt began (#2082) */
 export const BLAME_KEEP_MS = Number(process.env.PROJECT_BOARD_QUEUE_BLAME_KEEP_MS) || 3 * 24 * 3600_000
 const BLAMED_KEPT = 10
+/** Until when a finished hunt's revert and issue can be taken back (`BLAME_KEEP_MS` after it ended) */
+export const blameUntil = (hunt) => Date.parse(hunt.endedAt) + BLAME_KEEP_MS
+
+/** What a hunt filed, as `revert #2549 and issue #2550`; empty when it filed nothing, so nothing is there to take back */
+export const filedOf = (hunt) => [hunt?.revert?.pr ? `revert #${hunt.revert.pr}` : '', hunt?.issue != null ? `issue #${hunt.issue}` : ''].filter(Boolean).join(' and ')
+
+/**
+ * Why the guard has main's red to follow, naming the commit, the run and what it filed, so an operator need not read the data
+ * folder of the machine it runs on to tell which; null when it has none. An act under way, a hunt not ended, a finished hunt
+ * whose revert or issue is not taken back yet, or one kept in `guard.blamed` until `blameUntil`.
+ */
+export function followed(g, now) {
+  if (g.acting) return `it is filing a revert and an issue for main's red ${short(g.acting.red)}${g.acting.issue != null ? ` (issue #${g.acting.issue})` : ''}`
+  const red = (h) => `main's red ${short(h.red)} (run ${h.run ?? '?'})`
+  if (g.hunt && !g.hunt.endedAt) return `it is hunting the commit that turned ${red(g.hunt)}`
+  if (g.hunt && filedOf(g.hunt) && !g.hunt.retracted?.done) return `it follows ${filedOf(g.hunt)}, filed for ${red(g.hunt)}`
+  const kept = (g.blamed ?? []).find((b) => !b.retracted?.done && now < blameUntil(b))
+  if (kept) return `it keeps ${filedOf(kept) || 'a blame'}, filed for ${red(kept)}, to take back if that run passes when rerun, until ${utcMinute(blameUntil(kept))} UTC`
+  return null
+}
 
 /**
  * `guard.blamed` with a finished hunt added: what `passedAfterBlame` needs of it once main is green again (the revert that lands
@@ -264,8 +283,8 @@ const BLAMED_KEPT = 10
  * Kept until retracted, or `BLAME_KEEP_MS`. Null when there is nothing to add.
  */
 export function rememberBlame(blamed, hunt, now) {
-  if (!hunt?.endedAt || hunt.retracted?.done || (hunt.issue == null && !hunt.revert?.pr)) return null
-  const fresh = (blamed ?? []).filter((b) => !b.retracted?.done && now - Date.parse(b.endedAt) < BLAME_KEEP_MS && String(b.run) !== String(hunt.run))
+  if (!hunt?.endedAt || hunt.retracted?.done || !filedOf(hunt)) return null
+  const fresh = (blamed ?? []).filter((b) => !b.retracted?.done && now < blameUntil(b) && String(b.run) !== String(hunt.run))
   const { probe: _probe, ...record } = hunt
   return [...fresh, record].slice(-BLAMED_KEPT)
 }
