@@ -26,8 +26,6 @@ import type { ProjectFiles } from '../dev-services/project-files.js'
 import type { LinkedReports } from './linked-reports.js'
 import type { LinkedTasks } from '../mail/delegation.js'
 import type { SelfCompaction } from './self-compaction.js'
-import type { SessionProcesses } from './session-processes.js'
-
 /** The tool a send to another session came through, the task's origin when it goes as mail */
 export type SendOrigin = 'agent_session' | 'ask_project' | 'send_to_session'
 
@@ -55,7 +53,7 @@ export type DelegationHost = {
   /** Whether the project is trusted, read now (`ProjectRegistry.projectTrusted`): for a read, not a crossing (`trustGate`) */
   projectTrusted: (projectId: string | null) => boolean
   /** Why a session's tool would refuse to run it now (`SessionProcesses.toolRefusal`) */
-  readonly processes: Pick<SessionProcesses, 'toolRefusal'>
+  readonly processes: { toolRefusal(m: SessionInfo): string | null }
   builderRefOf: (m: Pick<SessionInfo, "id" | "appId" | "projectId">) => AppRef | null
   /** Whether a send reaches the session as a turn it starts now; otherwise it goes as mail (`MailSessionsView.takesSendNow`) */
   takesSendNow: (sessionId: string) => boolean

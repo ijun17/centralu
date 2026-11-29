@@ -1,6 +1,4 @@
-import { oneLineText, recordedRowKind, type LaunchDemands } from '@cc/protocol'
-import type { SessionProcesses } from './session-processes.js'
-import { remember } from './folder-cache.js'
+import { oneLineText, recordedRowKind, type LaunchDemands } from '@cc/protocol'import { remember } from './folder-cache.js'
 import type {
   ExternalSession,
   NormalizedEvent,
@@ -90,7 +88,8 @@ export type ExternalConversationsHost = {
   readonly store: Store
   projectTrusted: (projectId: string | null) => boolean
   refusal: (tool: ToolName, demands: LaunchDemands) => string | null
-  readonly processes: Pick<SessionProcesses, 'toolRefusal'>
+  /** Why a session's tool would refuse to run it now (`SessionProcesses.toolRefusal`) */
+  readonly processes: { toolRefusal(m: SessionInfo): string | null }
 }
 
 /**
