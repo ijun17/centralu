@@ -169,7 +169,7 @@ describe('pre-pr on a stack of two pull requests', () => {
   it('runs the quality check on the source files a change touches, with their text at both ends, and the baseline\'s rules', () => {
     git(repo, 'checkout', '-q', '-b', 'tidy', 'main')
     write('packages/x/src/a.ts', 'export const a = 1\n')
-    write('quality-baseline.json', `${JSON.stringify({ packages: { 'packages/x': { files: 1, ftaOver60: 0, sameNameHelpers: 2 } }, hubs: { fanOut: {} } })}\n`)
+    write('quality-baseline.json', `${JSON.stringify({ packages: { 'packages/x': { files: 1, ftaOver60: 0, similarFunctions: 0, sameNameHelpers: 2, prosePairs: 0 } }, hubs: { fanOut: {} } })}\n`)
     commit('tidy: the base')
     git(repo, 'checkout', '-q', '-b', 'tidier')
     write('packages/x/src/a.ts', 'export const a = 2\n')

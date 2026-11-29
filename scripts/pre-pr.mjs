@@ -74,9 +74,9 @@ import { isMain } from './is-main.mjs'
 import { GUARDS_LIMIT_MS, GUARDS_PER_PR_MS, guardWarnings, listOpenPrs, otherPrs, runGuards } from './pre-pr-open-prs.mjs'
 import { depErrorsOf, failureLabel, failuresOf, filesRunMs, isGuardTest, noReport, orphansOf, passingNewTests, tail, vitestTests } from './pre-pr-reports.mjs'
 import { testKey } from './pre-pr-stop-reporter.mjs'
-import { BASELINE_FILE, baselineFindings, check as qualityCheck, isQualitySource, packageOf, typescriptOf } from './quality.mjs'
+import { qualityRunner, qualityStep } from './pre-pr-quality.mjs'
 import { STEP_DIR, otherPrsAddingSteps, stepFindings, stepsAddedByDiff, stepsAt } from './pre-pr-store-steps.mjs'
-import { ENV, INSTALLED_LOCK, canonical, git, installedHere, mirrorModules, nameStatus, pnpm, removeRun, removeWorktree, runDir, sweepGuardRefs, sweepStale, unlinkLinksOut } from './pre-pr-worktrees.mjs'
+import { ENV, INSTALLED_LOCK, canonical, depcruise, git, installedHere, mirrorModules, nameStatus, pnpm, removeRun, removeWorktree, runDir, sweepGuardRefs, sweepStale, unlinkLinksOut } from './pre-pr-worktrees.mjs'
 import { tierOfChange, unjudged } from './tier.mjs'
 
 // --- What a path is ------------------------------------------------------------------------------
@@ -171,12 +171,7 @@ export const realRunners = {
     // tsc needs on a 7 GB macOS runner (0.1.0-beta.43's rehearsal)
     return nodeBin(dir, 'typescript/bin/tsc', ['--noEmit', '-p', '.'], { NODE_OPTIONS: `${ENV.NODE_OPTIONS ?? ''} --max-old-space-size=4096`.trim() }, timeoutMs)
   },
-  depcruise(dir) {
-    const r = nodeBin(dir, 'dependency-cruiser/bin/dependency-cruise.mjs', ['packages', 'apps', '--config', 'tooling/dependency-cruiser.cjs', '--output-type', 'json'])
-    // It exits non-zero when a rule at error severity fails, with the JSON still on stdout
-    const start = r.out.indexOf('{')
-    return JSON.parse(r.out.slice(start))
-  },
+  depcruise,
   /**
    * The repository-wide guards a worktree declares (tooling/guards.ts), read by scripts/pre-pr-guards.mjs with the worktree's
    * tsx: `{ guards: [{ test, tests }] | null, changed: [test] }`, `changed` the ones the commits `from`..`to` change. Throws
@@ -187,10 +182,8 @@ export const realRunners = {
     if (!r.ok) throw new Error(`${GUARDS_FILE} could not be read: ${tail(r.out, 5)}`)
     return JSON.parse(r.out.trim().split('\n').at(-1))
   },
-  /** scripts/quality.mjs's check of a change, with the worktree's own typescript; `input` as `check` takes it */
-  quality(dir, input) {
-    return qualityCheck({ ...input, ts: typescriptOf(dir) })
-  },
+  /** scripts/quality.mjs's check of a change (scripts/pre-pr-quality.mjs) */
+  quality: qualityRunner,
   /** `pnpm lint <files>` (tooling/lint.ts); with no files, the whole repository. */
   lint(dir, files, { timeoutMs = 0 } = {}) {
     return nodeBin(dir, 'tsx/dist/cli.mjs', ['tooling/lint.ts', ...files], {}, timeoutMs)
@@ -265,9 +258,7 @@ function tscStep(c) {
 /** dependency-cruiser: its orphans, and its other errors. */
 function depsStep(c) {
   c.log('dependency-cruiser')
-  const cruise = c.runners.depcruise(c.top())
-  // The quality check reads the hubs' imports from it
-  c.cruise = cruise
+  const cruise = c.cruise()
   if (c.want('orphans')) {
     for (const file of orphansOf(cruise)) {
       c.findings.push({ check: 'orphans', message: `${file} is imported by nothing (no-orphans): delete it, import it, or list it in tooling/dependency-cruiser.cjs with why.` })
@@ -473,60 +464,6 @@ function readersStep(c) {
     c.findings.push({ check: 'readers', message: `${f.file}${f.name ? `: "${f.name}"` : ''} fails at the head, and it quotes a sentence this pull request took out of a file that is not a test (${f.line}). Change the test with the sentence; if it fails on main as well, exempt readers with that reason.` })
   }
   if (!failures.length) c.notes.push(`${files.length} test file(s) quote a removed sentence and pass at the head.`)
-}
-
-/** A file's text at a commit, or null where it has none */
-function textAt(root, commit, path) {
-  try {
-    return git(root, ['show', `${commit}:${path}`])
-  } catch (e) {
-    if (/does not exist|exists on disk, but not in/.test(String(e.stderr ?? ''))) return null
-    throw e
-  }
-}
-
-/**
- * The code-quality ratchet (scripts/quality.mjs, docs/quality-ratchet.md): what the change makes worse in the source files it
- * touches, and quality-baseline.json's own rules. Its tools are fetched by npx: one that cannot run is the check not run.
- */
-function qualityStep(c) {
-  if (!c.changed.some((x) => isQualitySource(x.path) || x.path === BASELINE_FILE)) {
-    c.notes.push('No source file the quality check reads is changed.')
-    return
-  }
-  if (c.outOfTime('quality', 'The quality check')) return
-  const top = c.top()
-  const baseline = (commit) => {
-    const text = textAt(c.root, commit, BASELINE_FILE)
-    try {
-      return text === null ? null : JSON.parse(text)
-    } catch (e) {
-      throw new Error(`${BASELINE_FILE} at ${commit.slice(0, 10)} does not parse (${e.message}): pnpm quality --baseline writes it`)
-    }
-  }
-  c.log('quality: complexity, copies and likeness of the touched files')
-  let result
-  let before
-  let after
-  try {
-    ;[before, after] = [baseline(c.fork), baseline(c.at.head)]
-    result = c.runners.quality(top, {
-      paths: git(top, ['ls-files']).split('\n').filter(Boolean),
-      // A checkout may write CRLF (core.autocrlf), where the base's text comes from git as committed
-      read: (path) => textIn(top, path)?.replaceAll('\r\n', '\n') ?? null,
-      readBase: (path) => textAt(c.root, c.fork, path),
-      changed: c.changed,
-      diff: git(c.root, ['diff', '--no-renames', '-U0', c.fork, c.at.head]),
-      cruise: c.cruise ?? c.runners.depcruise(top),
-    })
-  } catch (e) {
-    c.notRun('quality', 'The quality check', e.message)
-    return
-  }
-  const touchedPackages = [...new Set(c.changed.filter((x) => isQualitySource(x.path)).map((x) => packageOf(x.path)))]
-  const found = [...result.findings, ...baselineFindings({ before, after, result, touchedPackages })]
-  for (const message of found) c.findings.push({ check: 'quality', message })
-  c.notes.push(...result.notes)
 }
 
 /**
@@ -830,6 +767,7 @@ export function prePr({ cwd = process.cwd(), head = 'HEAD', base, main, stack = 
   let topWt = null
   // The head's worktree, made by the first step that reads it
   const top = () => (topWt ??= worktree(at.head))
+  let cruised = null
   let declared = null
   // Against where the head left the base, not the base's tip: what the base gained since is not this pull request's
   const fork = git(root, ['merge-base', at.base, at.head]).trim()
@@ -839,6 +777,8 @@ export function prePr({ cwd = process.cwd(), head = 'HEAD', base, main, stack = 
     root, remote, base, at, runId, runners, log, now, guardsLimitMs, findings, warnings, notes, want, left, notRun, outOfTime, commits, worktree, fork,
     heads,
     top,
+    // dependency-cruiser's JSON of the head, run once for the steps that read it (dependency-cruiser, quality)
+    cruise: () => (cruised ??= runners.depcruise(top())),
     forkMain,
     // The guards the head declares, and the ones the branch (the whole stack) changes; `{ error }` when they could not be read
     declared: () => {

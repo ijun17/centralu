@@ -30,6 +30,10 @@ It fails when the change:
 | Helper written twice | A top-level helper the file did not have at the base has the name of one another file defines. The finding points at the [reuse index](reuse-index.md). |
 | Sentence written twice | A string, template or JSX text of 8 words or more on an added line is 50% alike or more (word 3-grams) to one in another file. A CSS class list (every word looks like a class) is not prose, and is only counted. |
 
+jscpd finds blocks whose tokens match. It does not find a function rewritten with other names and a line or two changed, or
+the same message worded a little differently. The function and sentence rules exist for those, and run over the whole source
+in about 5 s.
+
 jscpd reads only the touched files in pre-pr. A block copied from a file the change does not touch is caught only as a function
 written twice. The whole-repository run takes about 30 s, and belongs to `pnpm quality`.
 
@@ -61,7 +65,7 @@ pre-pr holds the change to these rules:
 - **A hub gaining imports** fails: a hub may only shed them. Fan-in is recorded only: a module many files reuse is the point.
 
 `clones` and `duplicatedPercent` need jscpd over the whole repository. They are written by `pnpm quality --baseline` (about a
-minute), which rewrites the whole file. `pnpm quality` alone prints the numbers that differ from the file.
+minute), which rewrites the whole file. `pnpm quality` alone prints the numbers that differ from the file, and exits 1 when one does.
 
 `duplicatedPercent` is recorded only: it moves when lines are added anywhere in the package.
 

@@ -3,21 +3,16 @@
  * has to be the one the code gives, or it sends sessions to helpers that are gone and hides the new ones.
  */
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error — a plain .mjs script, so the board app can start it with Node alone
 import { reuseIndex } from '../scripts/quality-reuse.mjs'
+// @ts-expect-error — a plain .mjs script, as above
+import { readText } from '../scripts/quality.mjs'
 
 const root = join(import.meta.dirname, '..')
-const read = (path: string) => {
-  try {
-    return readFileSync(join(root, path), 'utf8').replaceAll('\r\n', '\n')
-  } catch {
-    return null
-  }
-}
+const read = readText(root) as (path: string) => string | null
 
 describe('the reuse index', () => {
   it('is the one the shared packages give: pnpm quality --reuse-index writes it', () => {

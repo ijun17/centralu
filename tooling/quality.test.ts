@@ -191,6 +191,11 @@ describe('the baseline\'s rules', () => {
       'packages/a has 3 prosePairs, over the baseline\'s 2: the finding above that this change adds, or quality-baseline.json is behind main (pnpm quality says).',
       'packages/a/src/hub.ts imports 21 of the repository\'s modules, over the baseline\'s 20: a hub may only shed imports. Move what it gained into a module of its own.',
     ])
+    // A baseline missing a number it compares exactly (one an older version wrote) is not taken as passing
+    const { prosePairs: _, ...older } = pkg()
+    expect(baselineFindings({ before: null, after: { packages: { 'packages/a': older }, hubs: { fanOut: {} } }, result: result(), touchedPackages: ['packages/a'] })).toEqual([
+      'quality-baseline.json has no prosePairs for packages/a: pnpm quality --baseline writes the file whole.',
+    ])
     // A package the change does not touch is not asked about its counts
     expect(baselineFindings({ before: baseline(), after: baseline(), result: result({ likeness: { prosePairs: 3 } }), touchedPackages: [] })).toEqual([])
   })
