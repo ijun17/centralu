@@ -20,8 +20,6 @@ import { ContextMeter } from './context-meter.js'
 import { scriptMessageFrame } from './script-messages.js'
 import { appMessageFrame, type AppMessageSource, type AppMessageVia } from './app-messages.js'
 import type { ChildReports } from './child-reports.js'
-import type { TurnStarter } from './child-ownership.js'
-import type { AgentRunWait } from './app-agents.js'
 import { type DelegationHost } from './delegation-flow.js'
 import { isHubSender } from './hub-sender.js'
 import { truncate } from './external-conversations.js'
@@ -89,6 +87,12 @@ export type SessionEventsHost = Pick<DelegationHost, 'agentRuns' | 'children' | 
     resumeSession: (sessionId: string) => Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean }>
   }
 
+/** Whose a turn was, as the session's starter reads it as it ends (`ChildOwnership.turnEnded`) */
+type TurnStarter = ReturnType<SessionEventsHost['children']['turnEnded']>
+
+/** A call waiting on a session's turn (`agentRuns`) */
+type RunWait = NonNullable<ReturnType<SessionEventsHost['agentRuns']['get']>>
+
 /** What an event did to its session's turn, as it was applied (`SessionEvents.applyToSession`) */
 type Applied = { seq: number | null; endedTurn: boolean; started?: TurnOrigin; continues: boolean; interruptionBefore?: Interruption | null }
 
@@ -96,7 +100,7 @@ type Applied = { seq: number | null; endedTurn: boolean; started?: TurnOrigin; c
 const NOT_APPLIED: Applied = { seq: null, endedTurn: false, continues: false }
 
 /** Who waits on the turn an event ended, and whether its end is the work's (`SessionEvents.readTurnEnd`) */
-type TurnEnd = { run?: AgentRunWait; waited: boolean; callerId?: string; processWent: boolean; taken?: readonly string[] | null; ownTurn: boolean }
+type TurnEnd = { run?: RunWait; waited: boolean; callerId?: string; processWent: boolean; taken?: readonly string[] | null; ownTurn: boolean }
 
 /** What a handle already set aside still says: what closes something on screen (#157) */
 const CLOSES_ON_SCREEN: ReadonlySet<NormalizedEvent['type']> = new Set(['approval_resolved', 'question_resolved', 'tool_result'])
