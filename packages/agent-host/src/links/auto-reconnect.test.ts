@@ -16,6 +16,7 @@ import { storeMirror, storeRegistry } from './stored.js'
 import { scriptedAdapters } from './scripted-agent.test-helpers.js'
 import { TOKEN, cleanups, folder, lineFor, nothingOwed, runCleanups, seedSession } from './links-world.test-helpers.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
+import { trustedProject } from '../sessions/trusted-project.test-helpers.js'
 
 /**
  * Auto reconnect (#1341, owner decision 2026-10-20), a switch per linked machine and on by default. On: the hub connects
@@ -656,7 +657,7 @@ describe('the person’s Disconnect and Connect (#1134)', () => {
 
   it('its sessions keep running there while it is not connected, and what they said is read once it is back', async () => {
     const remote = await remoteHost()
-    const p = await remote.mgr.projectCreation.addProject(folder())
+    const p = await trustedProject(remote.mgr, folder())
     const hub = await hubHost(() => lineFor(remote.port), { autoReconnect: false })
     await eventually(() => hub.row().status === 'connected')
     const s = await hub.call('agents.createSession', { projectId: `m1.${p.id}`, cwd: p.path, tool: 'claude' })
@@ -1140,11 +1141,11 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
       return dir
     }
     const remoteStore = new Store()
-    remoteStore.projects.addProject({ id: 'p-new', path: named('newproj'), name: 'newproj' })
+    remoteStore.projects.addProject({ id: 'p-new', path: named('newproj'), name: 'newproj', trusted: true })
     const remote = await remoteHost(remoteStore)
     const hubStore = new Store()
     hubStore.projects.addProject({ id: 'p-hub', path: named('hubapp'), name: 'hubapp' })
-    hubStore.projects.addProject({ id: 'p-site', path: named('site'), name: 'site' })
+    hubStore.projects.addProject({ id: 'p-site', path: named('site'), name: 'site', trusted: true })
     seedSession(hubStore, 'p-hub', 'h1', 'worker', 'ext-h1')
     seedSession(hubStore, null, 'orch', 'orchestrator', 'ext-orch')
     const hub = await hubHost(() => lineFor(remote.port), {

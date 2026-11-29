@@ -36,6 +36,7 @@ import type { HostMail } from '../mail/host-mail.js'
 import type { HubMailParams } from '@cc/protocol'
 import { sessionAddress } from '../mail/address.js'
 import { toldAtTurnEnd } from '../sessions/tool-answers.js'
+import { trustedProject } from '../sessions/trusted-project.test-helpers.js'
 
 /** The version the hub and its hosts are in these tests: a source tree carries the placeholder 0.0.0-dev (#1501), older than every release */
 const RELEASE = '0.1.0-beta.60'
@@ -266,7 +267,7 @@ const status = (hub: Hub) => hub.links.list()[0]!.status
 function seeded(sessions: [id: string, kind: SessionInfo['kind'], inProject: boolean][]): { store: Store; projectId: string } {
   const store = new Store()
   const projectId = 'p-remote'
-  store.projects.addProject({ id: projectId, path: folder(), name: 'remote-project' })
+  store.projects.addProject({ id: projectId, path: folder(), name: 'remote-project', trusted: true })
   for (const [id, kind, inProject] of sessions) seedSession(store, inProject ? projectId : null, id, kind)
   return { store, projectId }
 }
@@ -279,7 +280,7 @@ describe('a hub linked to another host (#82)', () => {
    */
   it('refuses "always" for a linked machine\'s card the hub could not read, and passes allow on', async () => {
     const remote = await remoteHost()
-    await remote.mgr.projectCreation.addProject(folder())
+    await trustedProject(remote.mgr, folder())
     const hub = await hubHost(() => lineFor(remote.port))
     await eventually(() => status(hub) === 'connected')
     const u = await ui(hub.port)
@@ -309,7 +310,7 @@ describe('a hub linked to another host (#82)', () => {
 
   it('works a remote session end to end: lists, create, send, approve, with ids qualified and events under the hub’s numbers', async () => {
     const remote = await remoteHost()
-    const remoteProject = await remote.mgr.projectCreation.addProject(folder())
+    const remoteProject = await trustedProject(remote.mgr, folder())
     const hub = await hubHost(() => lineFor(remote.port))
     await hub.mgr.projectCreation.addProject(folder())
     await eventually(() => status(hub) === 'connected')
@@ -397,10 +398,10 @@ describe('a hub linked to another host (#82)', () => {
     // Another window of that machine, reaching it directly, not through the hub
     const other = await ui(remote.port)
     const trustedOnHub = async () => (await u.call('projects.list')).find((p: any) => p.id === `m1.${projectId}`)?.trusted
-    expect(await trustedOnHub()).toBe(false)
-    await other.call('projects.setTrusted', { projectId, trusted: true })
-    await eventually(() => u.events().some((e) => e.type === 'projects_changed'))
     expect(await trustedOnHub()).toBe(true)
+    await other.call('projects.setTrusted', { projectId, trusted: false })
+    await eventually(() => u.events().some((e) => e.type === 'projects_changed'))
+    expect(await trustedOnHub()).toBe(false)
     const heard = u.events().filter((e) => e.type === 'projects_changed').length
     await other.call('projects.setCommands', { projectId, commands: [{ command: 'pnpm dev' }] })
     await eventually(() => u.events().filter((e) => e.type === 'projects_changed').length > heard)
@@ -424,7 +425,7 @@ describe('a hub linked to another host (#82)', () => {
   it('answers for a machine that went away from the mirror, keeps its grid panel, and says when it is back', async () => {
     const remoteStore = new Store()
     const remote = await remoteHost(0, remoteStore)
-    const p = await remote.mgr.projectCreation.addProject(folder())
+    const p = await trustedProject(remote.mgr, folder())
     const hub = await hubHost(() => lineFor(remote.port))
     await eventually(() => status(hub) === 'connected')
     const u = await ui(hub.port)
@@ -2000,7 +2001,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       const a = auto(false)
       const { hub, ran, remote } = await waiting({ deps: a.deps, old: a.old })
       // A real session there waiting on an approval: in a turn, as host.sessions says
-      const project = await remote().mgr.projectCreation.addProject(mkdtempSync(join(tmpdir(), 'cc-1618-')))
+      const project = await trustedProject(remote().mgr, mkdtempSync(join(tmpdir(), 'cc-1618-')))
       const s = await remote().mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal' })
       await remote().mgr.inputs.send(s.id, 'approve this')
       await eventually(() => remote().mgr.listSessions().find((x) => x.id === s.id)?.state === 'waiting_approval')
@@ -2508,7 +2509,7 @@ describe('ask_project reaches the projects of linked machines (#700)', () => {
     const call = ask({ project: name, task: 'say hello' })
     const c = await answer('allow')
     // The card names the machine, and the target as that machine's own
-    expect(c.detail).toMatchObject({ kind: 'project_access', access: 'delegate', to: { id: 'm1.p-remote', name, machine: 'Remote box', trusted: false }, session: { id: 'm1.w1' } })
+    expect(c.detail).toMatchObject({ kind: 'project_access', access: 'delegate', to: { id: 'm1.p-remote', name, machine: 'Remote box', trusted: true }, session: { id: 'm1.w1' } })
     const r = await call
     expect(r).toMatchObject({ ok: true, state: 'done', project: `m1/${name}`, sessionId: 'm1.w1' })
     expect((r as { answer: string }).answer).toContain('[A session in the project "hub-project" asks this project')
@@ -2592,7 +2593,7 @@ describe('ask_project reaches the projects of linked machines (#700)', () => {
 
   it('refuses a name that is on two machines with both choices, and a machine-qualified name settles it', async () => {
     const { name, ask, hub, answer } = await rig()
-    hub.store.projects.addProject({ id: 'p-dup', path: folder(), name })
+    hub.store.projects.addProject({ id: 'p-dup', path: folder(), name, trusted: true })
     const refused = await ask({ project: name, task: 'x' })
     expect(refused).toMatchObject({ ok: false, error: expect.stringContaining('More than one project is called') })
     const text = (refused as { error: string }).error
@@ -3348,7 +3349,7 @@ describe('the machine commands on a real hub (#1219)', () => {
 
   it("removes a machine only after the card, and its projects leave the hub's list", async () => {
     const remote = await remoteHost()
-    await remote.mgr.projectCreation.addProject(folder())
+    await trustedProject(remote.mgr, folder())
     const hub = await hubHost(() => lineFor(remote.port))
     await eventually(() => status(hub) === 'connected')
     const u = await ui(hub.port)

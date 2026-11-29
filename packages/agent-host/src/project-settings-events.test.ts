@@ -106,8 +106,12 @@ describe('a project setting another client wrote is announced (#719)', () => {
   it('the default tool and the model a session was last set to', async () => {
     const { port, project } = await host()
     const [a, b] = [await client(port), await client(port)]
-    const made = await a.call('agents.createSession', { projectId: project.id, cwd: project.path, tool: 'codex' })
+    // Sessions start only in a trusted project (#2643); that change is heard first, and is not what this case reads
+    await a.call('projects.setTrusted', { projectId: project.id, trusted: true })
     await eventually(() => b.changes() >= 1)
+    const trusted = b.changes()
+    const made = await a.call('agents.createSession', { projectId: project.id, cwd: project.path, tool: 'codex' })
+    await eventually(() => b.changes() > trusted)
     expect((await read(b, project.id)).defaultTool).toBe('codex')
     const heard = b.changes()
     await a.call('agents.updateSettings', { sessionId: made.id, model: 'a-model', effort: 'high' })

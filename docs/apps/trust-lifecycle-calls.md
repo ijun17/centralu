@@ -10,6 +10,7 @@ either to act.
 | | Trusted project | Untrusted project |
 |---|---|---|
 | Apps | Start when needed; attached to the project's sessions | Listed as `untrusted`; never started, never attached, every call refused. No app is created there (`create_app`, `apps.create`) and no builder session is made |
+| Sessions | Start and wake | None starts or wakes; running ones stop (#2643): see security-boundaries/project-trust.md |
 | Repository settings | Apply as before | Do not apply: see security-boundaries/project-trust.md |
 
 - **Asking**: a newly registered project starts untrusted, except one Centralu made itself as a new empty

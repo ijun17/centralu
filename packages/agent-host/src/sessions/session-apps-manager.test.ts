@@ -102,10 +102,9 @@ describe('apps handed to a session by the manager (decision 4)', () => {
     expect(servers(o)).toEqual(['app-notes'])
   })
 
-  it('a session in an untrusted project receives no apps', async () => {
+  it('an untrusted project starts no session, so no app reaches one (#2643)', async () => {
     await rpc('projects.setTrusted', { projectId, trusted: false })
-    await create()
-    expect(servers(adapter.last())).toEqual([])
+    await expect(create()).rejects.toThrow('starting sessions is refused')
   })
 
   it('the Assistant receives only user-folder apps, and still receives the built-in tools', async () => {

@@ -9,6 +9,7 @@ import { SessionManager } from './manager.js'
 import { ChildOwnership } from './child-ownership.js'
 import { centraluToolsFor, type AssistantSeatHost } from './assistant-seat.js'
 import type { LinkedTasks } from '../mail/delegation.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /*
  * The Centralu tools over a host of fakes (#428): the scope each seat sees, and the ownership a send leaves. The
@@ -463,7 +464,7 @@ describe('over the real manager', () => {
     const mgr = new SessionManager(real, adapters, () => {})
     const rpc = createRpcHandler(mgr, adapters)
     try {
-      const p = (await rpc('projects.add', { path: tmpdir() })) as { id: string }
+      const p = await trustedProject(rpc, tmpdir())
       const create = async () => ((await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' })) as { id: string }).id
       const orch = await create()
       const a = await create()

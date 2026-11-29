@@ -12,6 +12,7 @@ import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { SessionManager } from './manager.js'
 import { plantOldCoordinator } from './old-coordinator.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * The setting files a tool receives per session (M4 decision 3, #92/#152) — kind × project trust × preset, both when created
@@ -120,7 +121,7 @@ beforeEach(async () => {
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], builderBusy: (ref) => mgr.appSessions.builderBusy(ref) })
   rt.refresh()
   openManager()
-  projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id
+  projectId = (await trustedProject(rpc, repo)).id
 })
 
 /** A host over the store as it is now — again, for a session only an older build could have made */
@@ -181,13 +182,10 @@ const MAKE: Record<Kind, (tool: ToolName) => Promise<string>> = {
   worker: async (tool) => ((await rpc('agents.createSession', { projectId, cwd: repo, tool })) as SessionInfo).id,
   // An agent another session started in a new worktree (#561), which took the retired worktree manager's place here
   'worktree agent': async (tool) => {
-    await rpc('projects.setTrusted', { projectId, trusted: true })
     const parent = ((await rpc('agents.createSession', { projectId, cwd: repo, tool })) as SessionInfo).id
     return (await mgr.createSession({ projectId, cwd: repo, tool, permissionPreset: 'normal', worktree: true, askedBy: parent })).id
   },
   'project-app builder': async (tool) => {
-    // An app and its building session only stand up in a trusted project
-    await rpc('projects.setTrusted', { projectId, trusted: true })
     return ((await rpc('apps.create', { projectId, id: 'notes', name: 'Notes', tool })) as Created).builder!.id
   },
   /*
@@ -201,7 +199,6 @@ const MAKE: Record<Kind, (tool: ToolName) => Promise<string>> = {
   'project-app agent': (tool) => appAgent(tool, projectId, 'notes'),
   'user-folder-app agent': (tool) => appAgent(tool, null, 'timer'),
   'start_agent child': async (tool) => {
-    await rpc('projects.setTrusted', { projectId, trusted: true })
     adapters.get(tool)!.detect = async () => ({ tool, installed: true, loggedIn: true, detail: 'test' })
     store.permissions.setProjectConsent(projectId, projectId, 'agents')
     const caller = await MAKE.worker(tool)
@@ -287,8 +284,14 @@ describe.each(['claude', 'codex'] as const)('%s — the session\'s kind decides 
     const born: PermissionPreset = kind.endsWith('app agent') || kind.endsWith('app builder') ? 'auto' : 'normal'
     const seen = [launched(tool, id, born)]
     const want = [expected(tool, kind, trustedNow(), born, 'new')]
+    // A session whose files follow its project's trust is one of that project: it does not wake while the project is untrusted (#2643)
+    const ofProject = FILES[kind](true) !== FILES[kind](false)
     for (const trusted of [false, true]) {
       await rpc('projects.setTrusted', { projectId, trusted })
+      if (!trusted && ofProject) {
+        expect(await mgr.processes.restartSession(id)).toMatchObject({ resumed: false, reason: expect.stringContaining('starting sessions is refused') })
+        continue
+      }
       for (const preset of PRESETS) {
         await mgr.updateSettings(id, { permissionPreset: preset })
         // Trust only takes effect the next time it launches — relaunch through the wake path (resumeSession)

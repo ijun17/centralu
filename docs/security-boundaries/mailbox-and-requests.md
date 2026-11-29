@@ -17,7 +17,8 @@ its `find` and a name in its `to` look among the sessions `read_session` reads f
 as one nobody has, with no list or count of the others. Writing to an exact id stays open, as writing to every session is the mailbox's
 purpose. The answer names the session by that id alone. A trusted reader, the Assistant and every other seat look everywhere ([tool-matrix.md](tool-matrix.md)). **The one hold** (mailbox.md §7.4, D12): a `message`
 from a session whose project is untrusted now (read live: no project is trusted, an unknown project is not) to a party outside that project
-(another project's session, the Assistant) is held `policy` until the person trusts the project; mail into an untrusted project, within one
+(another project's session, the Assistant) is held `policy` until the person trusts the project (no session starts there, #2643, so this is what
+one sends in the turn its project lost trust in); mail into an untrusted project, within one
 project and to the person is not held, and an `auto` receiver no longer holds anything. Held mail is let go in the order sent; a held answer
 leaves its question open and tells the asker (S14). **A delegation out of an untrusted project is refused, not held** (`refusesDelegation`,
 S15): `start_agent`, `create_session` with a first message, a `mail` send that is work, `send_to_session` with `reportBack`, `ask_project` and the

@@ -8,8 +8,8 @@ import { openSessionDialog, startSession } from './new-session.js'
 
 /** Helper that drives the mock inside the browser (window.__mock) */
 /**
- * `trusted` trusts every project it registers, as a person does before a worktree session: the host (and the mock,
- * #999) refuses a worktree in an untrusted project, since checking out runs the repository's hooks and filters (#407).
+ * Trusts every project it registers, as a person does before any session there: the host (and the mock, #999) starts
+ * none in an untrusted project (#2643). `trusted: false` leaves them as a new folder is, for a case about that.
  */
 export async function setup(page: Page, opts: { projects?: string[]; trusted?: boolean } = {}) {
   await page.goto('/?mock=1')
@@ -42,7 +42,7 @@ export async function setup(page: Page, opts: { projects?: string[]; trusted?: b
     }
     await expect(page.getByTestId(`project-${path.split('/').pop()}`)).toBeVisible()
   }
-  if (opts.trusted) {
+  if (opts.trusted !== false) {
     await page.evaluate(async () => {
       const m = (window as any).__mock
       for (const p of m.projectsList) await m.projects.setTrusted(p.id, true)

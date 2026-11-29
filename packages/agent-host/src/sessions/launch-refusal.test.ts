@@ -28,15 +28,15 @@ function limitedWorld() {
 describe('launching a tool that declares limits', () => {
   it('refuses an untrusted project before any process starts', async () => {
     const world = limitedWorld()
-    const p = (await trustedProject(world.rpc, dir)) as { id: string }
-    await expect(world.rpc('agents.createSession', { projectId: p.id, cwd: dir, tool: 'codex' })).rejects.toThrow(/Limited.*trusted projects/)
+    const p = (await world.rpc('projects.add', { path: dir })) as { id: string }
+    // The host's gate refuses every tool there (#2643), this one's limit included
+    await expect(world.rpc('agents.createSession', { projectId: p.id, cwd: dir, tool: 'codex' })).rejects.toThrow('starting sessions is refused')
     expect(world.codexAdapter.lastOpts).toBeNull()
   })
 
   it('starts it in a trusted project', async () => {
     const world = limitedWorld()
     const p = (await trustedProject(world.rpc, dir)) as { id: string }
-    await world.rpc('projects.setTrusted', { projectId: p.id, trusted: true })
     await world.rpc('agents.createSession', { projectId: p.id, cwd: dir, tool: 'codex' })
     expect(world.codexAdapter.lastOpts?.projectTrusted).toBe(true)
   })
