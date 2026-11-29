@@ -8,7 +8,7 @@ import type { DelegationForks } from './delegation-forks.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { DelegationWaits } from './delegation-waits.js'
 import type { ObservedTurns } from './observed-turns.js'
-import type { RemoteAgent, RemoteAgents } from './remote-agents.js'
+import { notStartedHere, type RemoteAgent, type RemoteAgents } from './remote-agents.js'
 import type { NoteSent } from '../mail/tool.js'
 import { agentState, ownAgents } from './own-agents.js'
 import { aboveCallerError, agentFrame, canMailParent } from './start-agent.js'
@@ -116,7 +116,7 @@ export class AgentSessionActions {
     const mayWork = (c: SessionInfo, ch: SessionInfo) =>
       ownChild(c, ch) || (!!c.projectId && ch.projectId === c.projectId && (deletingWithoutWorktree ? ch.parentSessionId === callerId : this.host.autoBoundaryOpen(callerId, 'session ownership')))
     if (!caller || !child || !mayWork(caller, child)) {
-      return { ok: false, error: `${opts.sessionId} is not a session this session started. agent_session works only on sessions start_agent started from here.${child ? '' : staleSessionHint(this.host, opts.sessionId, (s) => s.projectId === caller?.projectId && s.id !== callerId && (!!caller?.projectId || s.askedBy === callerId), (id) => this.host.knowsArchived(callerId, id))}` }
+      return { ok: false, error: `${notStartedHere(opts.sessionId)}${child ? '' : staleSessionHint(this.host, opts.sessionId, (s) => s.projectId === caller?.projectId && s.id !== callerId && (!!caller?.projectId || s.askedBy === callerId), (id) => this.host.knowsArchived(callerId, id))}` }
     }
     if (opts.sessionId === callerId) return this.flow.agentAtRest(child)
     if (opts.action === 'answer') return this.host.answerRoutedCard(callerId, child.id, opts.card, opts.text ?? '')

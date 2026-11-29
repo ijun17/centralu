@@ -10,7 +10,7 @@ import {
   type UsageSnapshot,
   type ToolName,
 } from '@cc/protocol'
-import { ownLimits, type AgentAdapter, type LimitsAnswer, type LocalUsage, type SessionHandle } from '../adapters/contract.js'
+import { notLoggedInHere, ownLimits, type AgentAdapter, type LimitsAnswer, type LocalUsage, type SessionHandle } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { withTimeout } from '../timing.js'
 import { isFromTheFuture } from '../usage-clock.js'
@@ -129,7 +129,7 @@ export class ToolQueries {
      */
     // No adapter at all is not "reports no limits": nothing is known about the tool, so it stays unknown (#1616 wording)
     if (!adapter) return { supported: false, reason: `${tool} does not support usage queries`, usage: null, cache }
-    const notLoggedIn = { supported: false, reason: `${label} is not logged in on this computer`, usage: null, cache }
+    const notLoggedIn = { supported: false, reason: notLoggedInHere(label), usage: null, cache }
     const none = { supported: false, reason: noLimitsReason(label), notReported: true, usage: null, cache }
     /** An answer with no limits in it, given what the tool's own command says (its plan, its totals) when it has one */
     const withLocal = async <A extends object>(answer: A) => {

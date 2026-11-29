@@ -1,5 +1,5 @@
 import type { SessionSummary } from '@cc/core'
-import { RowMenu } from './RowMenu.jsx'
+import { MenuDivider, RowMenu, thenClose } from './RowMenu.jsx'
 import { ActionRow } from './ActionRow.jsx'
 
 /** The action menu on a session row: labeled, with Delete below a divider, for the project menu's reasons */
@@ -18,10 +18,7 @@ export function SessionMenu({
   onHandoff: () => void
   onDelete: () => void
 }) {
-  const pick = (fn: () => void) => () => {
-    fn()
-    onClose()
-  }
+  const pick = thenClose(onClose)
   return (
     <RowMenu anchorEl={anchorEl} testId={`session-menu-open-${session.id}`} onClose={onClose}>
       <ActionRow label="Rename" onClick={pick(onRename)} testId={`rename-session-${session.id}`} />
@@ -33,7 +30,7 @@ export function SessionMenu({
           testId={`handoff-session-${session.id}`}
         />
       )}
-      <div className="my-1 border-t border-line" />
+      <MenuDivider />
       <ActionRow
         // The dots mean a question comes first: the confirm dialog, for every session (#1589)
         label="Archive session…"

@@ -1,8 +1,8 @@
 import Database from 'better-sqlite3'
 import { isObj } from '../json-value.js'
 import { pragmaNumber } from './store/rows.js'
-import { existsSync, readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
+import { shippedPath } from '../os.js'
 import type { Os } from '../os/port.js'
 import { realOs } from '../os/real.js'
 import { AppRunRecords } from './store/app-runs.js'
@@ -32,23 +32,14 @@ import { SubagentStepRecords } from './store/subagent-steps.js'
 // The migration runner and the reader gate `Store` stands on are named here as they always were
 export { StoreTooNewError, storeTooNewMessage }
 
-/**
- * Where the schema lives depends on how the process is running.
- * Dev (tsx) reads it from the source tree; the bundled (shipped `.app`) build reads it next to
- * the build output — the source path does not exist after bundling, so the candidates are
- * tried in order (F-0).
- */
-function resolveSchemaPath(): string {
-  const candidates = [
+/** The schema, in the source tree or beside a bundle's build output (`shippedPath`, F-0) */
+const SCHEMA_PATH = shippedPath(
+  [
     new URL('./schema.sql', import.meta.url), // bundled output layout
     new URL('../../../protocol/src/schema/schema.sql', import.meta.url), // source tree
-  ].map((u) => fileURLToPath(u))
-  const found = candidates.find((p) => existsSync(p))
-  if (!found) throw new Error(`schema.sql not found: ${candidates.join(', ')}`)
-  return found
-}
-
-const SCHEMA_PATH = resolveSchemaPath()
+  ],
+  'schema.sql not found',
+)
 
 /**
  * The dev-only store (docs/agent-host/store-migrations.md). Replaced by rusqlite once the app moves to

@@ -3,6 +3,7 @@ import type { UpdateApplyBroker } from '../update-apply.js'
 import type { UpdateService } from '../updates.js'
 import type { DelegationHost } from './delegation-flow.js'
 import type { RoutedCardsHost } from './routed-cards.js'
+import { questionWithdrawn } from './tool-answers.js'
 
 /**
  * What an agent's update_centralu reaches of the session manager (#428), typed as the manager declares each member.
@@ -93,7 +94,7 @@ export class UpdatesAsked {
       // As `other` with its whole question as the text: a released window drops a detail it cannot parse (#665)
       const decision = await this.host.hostCards.askHost(sessionId, { kind: 'other', raw: CENTRALU_APPLY_QUESTION, about: CENTRALU_APPLY }, signal)
       if (decision === 'always') this.updateApplyConsents.add(sessionId)
-      else if (decision === null) return 'The question to the person was withdrawn before they answered, so nothing was relaunched.'
+      else if (decision === null) return questionWithdrawn('nothing was relaunched')
       else if (decision !== 'allow') return 'The person did not allow this session to apply the Centralu update. Do not ask again unless they tell you to.'
       return null
     }, () => {

@@ -29,6 +29,9 @@ type Def = {
 export const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 
+/** A string with something other than whitespace in it, trimmed; undefined for anything else, a blank string included */
+export const trimmed = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
+
 const isSchema = (v: unknown): v is z.ZodType =>
   isRecord(v) && typeof v.safeParse === 'function' && isRecord(v.def)
 const isFunction = (v: unknown): v is () => unknown => typeof v === 'function'

@@ -1,5 +1,5 @@
 import { memo, type Dispatch, type SetStateAction } from 'react'
-import { isMirrored, isUnread } from '@cc/core'
+import { isMirrored, isUnread, type SessionSummary } from '@cc/core'
 import { childrenGroupKey } from '../../../store/foldGroups.js'
 import { useStore } from '../../../store/store.js'
 import { DotsIcon } from '../../../components/icons.jsx'
@@ -12,7 +12,7 @@ import { SessionRow } from './SessionRow.jsx'
 import { SessionNameInput } from './SessionNameInput.jsx'
 import { SessionMenu } from '../menus/SessionMenu.jsx'
 import { ToolMark } from '../marks/ToolMark.jsx'
-import type { TreeRow } from '../tree.js'
+import { treeRows, type TreeRow } from '../tree.js'
 
 /**
  * One session's row in a project's list or under one of its apps (`inApp`). Redrawn only when its session, children or
@@ -22,6 +22,13 @@ import type { TreeRow } from '../tree.js'
 export const SessionListRow = memo(SessionListRowView, sameRow)
 
 type Props = Parameters<typeof SessionListRowView>[0]
+
+/** `sessions` as rows of their tree, a session's children hidden while their group is folded (#666) */
+export function SessionListRows({ sessions, ...rowProps }: Omit<Props, 'row'> & { sessions: SessionSummary[] }) {
+  // `foldedGroups` is one array, so this re-renders only when it changes
+  const foldedGroups = useStore((s) => s.prefs.foldedGroups)
+  return treeRows(sessions, (id) => foldedGroups.includes(childrenGroupKey(id))).map((row) => <SessionListRow key={row.s.id} row={row} {...rowProps} />)
+}
 
 /** The tree is built anew each time; a row is the same when what it holds is the same objects */
 function sameRow(a: Props, b: Props): boolean {

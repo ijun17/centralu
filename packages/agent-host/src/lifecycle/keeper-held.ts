@@ -3,6 +3,7 @@
  * build: it restarts its host from this build's paths whenever the host exits, so a plain start ends what it holds first
  * (`endHeld`). Goes with the handoff of `docs/plans/keeper-removal.md` §4.
  */
+import { isRecord } from '@cc/protocol'
 
 /** One child as the keeper lists it; `exit` is null while it runs. */
 type HeldChild = { id: string; pid: number; kind: string; exit: unknown }
@@ -30,8 +31,6 @@ const CHILDREN_PROTOCOL = 1
 /** How long a child has after TERM before it gets KILL */
 const TERM_GRACE_MS = 3000
 const STEP_MS = 250
-
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** What the keeper said it holds: the running children, or why that could not be read */
 export type Held = { running: HeldChild[] } | { unknown: string }

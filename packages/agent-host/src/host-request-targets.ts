@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { RpcMethods, errorMessage, sameApp } from '@cc/protocol'
 import type { WindowRpc } from './sessions/window-rpc.js'
 import { plainQuoted } from './sessions/tool-answers.js'
+import { asObj, str } from './json-value.js'
 
 /**
  * What a host request's generic card shows (#1405 slice 3, host-requests.ts): the call as it will run, and what it acts
@@ -54,7 +55,7 @@ const EFFECTS: Record<string, (p: Record<string, unknown>) => string> = {
 /** The sentence saying what the call loses, or '' */
 export function effectOf(method: string, params: unknown): string {
   const effect = Object.hasOwn(EFFECTS, method) ? EFFECTS[method] : undefined
-  return effect ? `${effect(fields(params))} ` : ''
+  return effect ? `${effect(asObj(params))} ` : ''
 }
 
 const Named = z.object({ id: z.string(), name: z.string(), machine: z.string().nullable().optional() })
@@ -66,7 +67,7 @@ const AppRow = z.object({ appId: z.string(), projectId: z.string().nullable(), n
  * it names nothing (`machines.add`, `updates.apply`). Not ok when an id it carries names nothing the lists have.
  */
 export async function namedTargets(rpc: WindowRpc, params: unknown): Promise<{ ok: true; text: string } | { ok: false; why: string }> {
-  const p = fields(params)
+  const p = asObj(params)
   const parts: string[] = []
   const list = async <T>(method: string, schema: z.ZodType<T>, args: unknown = {}): Promise<T[]> => {
     const rows = z.array(z.unknown()).safeParse(await rpc(method, args))
@@ -109,9 +110,3 @@ export async function namedTargets(rpc: WindowRpc, params: unknown): Promise<{ o
 }
 
 const quoted = (name: string): string => plainQuoted(name, 120)
-
-function fields(v: unknown): Record<string, unknown> {
-  return v !== null && typeof v === 'object' && !Array.isArray(v) ? { ...v } : {}
-}
-
-const str = (v: unknown): string => (typeof v === 'string' ? v : '')

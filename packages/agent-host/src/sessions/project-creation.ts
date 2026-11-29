@@ -15,6 +15,7 @@ import { expandHome } from '../os/rules.js'
 import { rpcError } from '../rpc-error.js'
 import type { DelegationHost } from './delegation-flow.js'
 import type { SessionTrashHost } from './session-trash.js'
+import { cardWithdrawn } from './tool-answers.js'
 import { realOs } from '../os/real.js'
 
 /**
@@ -146,7 +147,7 @@ export class ProjectCreation {
     const card = { name: folderName(facts.path), path: facts.path, ...(machine ? { machine } : {}), exists: facts.exists, folder: facts.folder, git: facts.git, origin: facts.origin }
     const decision = await this.host.hostCards.askHost(sessionId, { kind: 'project_add', ...card, text: projectAddQuestion(card) }, signal, { alwaysAsk: true })
     if (decision === 'deny') return 'The person did not approve it. Do not ask again unless they tell you to.'
-    if (decision === null) return 'The card was withdrawn before the person answered, so nothing was added.'
+    if (decision === null) return cardWithdrawn('nothing was added')
     return null
   }
 
@@ -345,7 +346,7 @@ export class ProjectCreation {
   ): Promise<string | null> {
     const decision = await this.host.hostCards.askHost(sessionId, { kind: 'project_create', name: card.name, path: card.path, ...(source ? { source } : {}), ...(card.machine ? { machine: card.machine } : {}) }, signal)
     if (decision === 'deny') return 'The person did not approve it. Do not ask again unless they tell you to.'
-    if (decision === null) return 'The card was withdrawn before the person answered, so nothing was made.'
+    if (decision === null) return cardWithdrawn('nothing was made')
     if (source) this.host.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: 'cloning', text: `Cloning ${source.git} into ${where}…` })
     return null
   }

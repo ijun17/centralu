@@ -1,5 +1,5 @@
 import { CENTRALU_MCP_NAME } from '../../apps/contract.js'
-import { asObj } from '../../json-value.js'
+import { asObj, filled, jsonObject } from '../../json-value.js'
 import type { RequestPermission, ToolCallFields } from '../acp/wire.js'
 
 /**
@@ -15,29 +15,15 @@ import type { RequestPermission, ToolCallFields } from '../acp/wire.js'
  * | replayed by `session/load` | `rawInput` as a JSON string | | |
  */
 
-const str = (v: unknown): string | undefined => (typeof v === 'string' && v.length > 0 ? v : undefined)
-
-/** A `rawInput` the agent replays as a JSON string (`session/load`, measured), read as the object it says */
-function inputOf(raw: unknown): Record<string, unknown> {
-  if (typeof raw === 'string') {
-    try {
-      return asObj(JSON.parse(raw))
-    } catch {
-      return {}
-    }
-  }
-  return asObj(raw)
-}
-
-/** The call's fields with the core's names added (`AcpToolShape.readCall`); the agent's own stay beside them */
+/** The call's fields with the core's names added beside the agent's own (`AcpToolShape.readCall`); a replayed `rawInput` is JSON text */
 export function readAgyCall(call: ToolCallFields): Partial<ToolCallFields> {
   const out: Partial<ToolCallFields> = {}
   if (call.rawInput !== undefined) {
-    const input = inputOf(call.rawInput)
-    const command = str(input.command) ?? str(input.CommandLine) ?? str(input.command_line)
-    const cwd = str(input.cwd) ?? str(input.Cwd) ?? str(input.working_dir)
-    const file = str(input.file_path) ?? str(input.TargetFile) ?? str(input.target_file) ?? str(input.absolute_path)
-    const content = str(input.content) ?? str(input.CodeContent) ?? str(input.code_content)
+    const input = jsonObject(call.rawInput)
+    const command = filled(input.command) ?? filled(input.CommandLine) ?? filled(input.command_line)
+    const cwd = filled(input.cwd) ?? filled(input.Cwd) ?? filled(input.working_dir)
+    const file = filled(input.file_path) ?? filled(input.TargetFile) ?? filled(input.target_file) ?? filled(input.absolute_path)
+    const content = filled(input.content) ?? filled(input.CodeContent) ?? filled(input.code_content)
     out.rawInput = {
       ...input,
       ...(command ? { command } : {}),
@@ -48,36 +34,25 @@ export function readAgyCall(call: ToolCallFields): Partial<ToolCallFields> {
   }
   if (call.rawOutput !== undefined && typeof call.rawOutput === 'object' && call.rawOutput !== null) {
     const o = asObj(call.rawOutput)
-    const output = str(o.output) ?? (typeof o.combinedOutput === 'string' ? o.combinedOutput : undefined)
+    const output = filled(o.output) ?? (typeof o.combinedOutput === 'string' ? o.combinedOutput : undefined)
     if (output !== undefined) out.rawOutput = { ...o, output }
   }
   return out
 }
 
-/**
- * A question to the person (from the agent's binary; none came up in the spike): `toolCallId` `interaction_<hex>`, no
- * `kind`, one option per answer. Never an approval: picking its first `allow_once` would answer it silently (spike §0.7)
- */
+/** A question to the person (`toolCallId` `interaction_<hex>`), never an approval: `allow_once` would answer it silently (spike §0.7) */
 export function isAgyQuestion(req: Pick<RequestPermission, 'toolCall'>): boolean {
   return req.toolCall.toolCallId.startsWith('interaction_')
 }
 
-/**
- * Which of Centralu's own tools an MCP call is: the agent names the server in `_meta.mcp.server` and the tool in
- * `_meta.mcp.tool` (measured, s8), and asks for each MCP call (kind `other`). Only that kind, so a call of another kind
- * carrying the same names is never taken for Centralu's
- */
+/** Which of Centralu's own tools an MCP call (kind `other` only) is, by `_meta.mcp.server` and `.tool` (measured, s8) */
 export function agyCentraluTool(call: ToolCallFields): string | null {
   if (call.kind !== 'other') return null
   const mcp = asObj(asObj(Reflect.get(call, '_meta')).mcp)
   return mcp.server === CENTRALU_MCP_NAME && typeof mcp.tool === 'string' && mcp.tool ? mcp.tool : null
 }
 
-/**
- * A stderr line as host.log and a crash message may carry it. The agent logs its account's onboarding answer (which names
- * the account's email in an address), its sign-in address and its home's path at every start (spike stderr): a line
- * with an address in it is left out, and so is one with an email.
- */
+/** A stderr line as host.log may carry it: one with an address or an email (the agent logs its account's at start) is left out */
 export function agyStderrLine(line: string): string | null {
   if (/https?:\/\//i.test(line)) return null
   if (/[\w.+-]+@[\w-]+\.[\w.-]+/.test(line)) return null

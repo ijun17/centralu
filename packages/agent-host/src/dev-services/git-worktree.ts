@@ -65,6 +65,9 @@ const NO_COMMIT: ForkBase = { sha: null, ref: 'HEAD', note: 'This repository has
 
 const short = (sha: string) => sha.slice(0, 9)
 
+/** Why an untrusted project's remote is not fetched, wherever a fetch is skipped for it */
+export const UNTRUSTED_NO_FETCH = "the project is not trusted, and a fetch runs the repository's network settings"
+
 /** How many commits `range` (`a..b`) holds; null when it cannot be told */
 async function commitCount(cwd: string, range: string): Promise<number | null> {
   const n = Number((await git(cwd, ['rev-list', '--count', range]).catch(() => '')).trim())
@@ -126,7 +129,7 @@ export async function resolveForkBase(
   if (!remote || !tracking) {
     why = 'This repository has no remote to fetch from'
   } else if (opts.trusted !== true) {
-    why = `Not fetched: the project is not trusted, and a fetch runs the repository's network settings`
+    why = `Not fetched: ${UNTRUSTED_NO_FETCH}`
   } else {
     const fetched = await gitFetchBranch(repoCwd, remote, branch, opts.timeoutMs)
     if ('why' in fetched) why = fetched.why

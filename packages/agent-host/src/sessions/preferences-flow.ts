@@ -1,7 +1,7 @@
 import { ASSISTANT_CHANGE, autoContinueOf, notifyPolicyOf, errorMessage, SessionId, THEME_TOKENS, ThemeFileContent, freeThemeId, isPresetThemeId, presetIdRefusal, pickableThemes, formatThemeFile, ThemeId, type ThemeFileEntry, autoCompactOf, nudgeShares, listedModel, type AutoCompact, type ModelOption, TEXT_SIZES, UiPreferencesPatch, nearestTextSize, type UiPreferences, type UpdateStatus } from '@cc/protocol'
 import type { PreferenceChanges, PreferencesRequest } from '../adapters/contract.js'
 import type { HostCards } from './host-cards.js'
-import { plainQuoted } from './tool-answers.js'
+import { cardWithdrawn, plainQuoted } from './tool-answers.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 
 export type { PreferencesRequest }
@@ -454,7 +454,7 @@ export class PreferencesFlow {
   private async ask(sessionId: string, question: string, signal?: AbortSignal, stays = 'it stays off'): Promise<string | null> {
     const decision = await this.host.hostCards.askHost(sessionId, { kind: 'other', about: ASSISTANT_CHANGE, raw: question }, signal, { alwaysAsk: true })
     if (decision === 'deny') return `The person did not approve it, so ${stays}. Do not ask again unless they tell you to.`
-    if (decision === null) return 'The card was withdrawn before the person answered, so that change was not made.'
+    if (decision === null) return cardWithdrawn('that change was not made')
     return null
   }
 }

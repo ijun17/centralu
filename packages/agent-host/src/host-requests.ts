@@ -3,8 +3,9 @@ import type { HostRequest, HostRequestOutcome, NormalizedEvent } from '@cc/proto
 import { TrashFlow } from './sessions/trash-flow.js'
 import type { HostAskAnswer } from './sessions/host-cards.js'
 import type { WindowRpc } from './sessions/window-rpc.js'
-import { plainQuoted } from './sessions/tool-answers.js'
+import { cardWithdrawn, plainQuoted } from './sessions/tool-answers.js'
 import { rpcError } from './rpc-error.js'
+import { asObj, str } from './json-value.js'
 import { asItRuns, effectOf, namedTargets } from './host-request-targets.js'
 import { isDevTabOrigin, type DevTabs } from './transport/dev-tabs.js'
 import type { RequestFrom } from './transport/server.js'
@@ -82,7 +83,7 @@ export class HostRequests {
     // Said before anything is read; `card` checks both again when it raises, after the trash was read
     const early = this.cannotRaise()
     if (early) throw unanswered(method, early)
-    const p = fields(params)
+    const p = asObj(params)
     switch (method) {
       case 'host.trustDevTab':
         return this.trustDevTab(params, from, signal)
@@ -111,7 +112,7 @@ export class HostRequests {
     if (!isDevTabOrigin(from.origin)) throw notDone('it did not come from a local dev browser origin (127.0.0.1 or localhost on port 5173 or 5174)')
     const runs = asItRuns('host.trustDevTab', params)
     if (!runs.ok) throw notDone(runs.why)
-    const code = str(fields(runs.params).code)
+    const code = str(asObj(runs.params).code)
     if (!devTabs.takeCode(from.socket, code)) throw notDone('the code is not the one this host gave this tab; ask again from the tab')
     const question =
       `Let the dev browser tab at ${plainQuoted(from.origin, 120)} send messages as you? It shows the code ${code}. ` +
@@ -236,7 +237,7 @@ export class HostRequests {
         return r
       } catch (e) {
         if (m === 'trash.purge') {
-          const sessionId = str(fields(p).sessionId)
+          const sessionId = str(asObj(p).sessionId)
           failed.push({ sessionId, name: names.get(sessionId) ?? sessionId, error: e instanceof Error ? e.message : String(e) })
         }
         throw e
@@ -288,13 +289,6 @@ export class HostRequests {
   }
 }
 
-function fields(params: unknown): Record<string, unknown> {
-  return params !== null && typeof params === 'object' && !Array.isArray(params) ? { ...params } : {}
-}
-
-/** A parameter as the flow's own id check reads it: anything but a string is checked (and refused) as an empty one */
-const str = (v: unknown): string => (typeof v === 'string' ? v : '')
-
 function refusalOf(outcome: Ended['outcome']): RequestRefusal {
   if (outcome === 'too_many_requests' || outcome === 'no_window') return outcome
   return outcome === 'denied' ? 'denied' : outcome === 'expired' ? 'expired' : 'withdrawn'
@@ -302,10 +296,10 @@ function refusalOf(outcome: Ended['outcome']): RequestRefusal {
 
 /** The rows of a `trash.list` answer, read defensively */
 function listed(r: unknown): { id: string; name: string }[] {
-  const sessions = fields(r).sessions
+  const sessions = asObj(r).sessions
   if (!Array.isArray(sessions)) return []
   return sessions.flatMap((row: unknown) => {
-    const f = fields(row)
+    const f = asObj(row)
     return typeof f.id === 'string' && typeof f.name === 'string' ? [{ id: f.id, name: f.name }] : []
   })
 }
@@ -326,6 +320,6 @@ function unanswered(method: string, outcome: Ended['outcome']): Error {
     case 'expired':
       return refused(why, `Nobody answered the card for ${method} in time, so it was not done.`)
     default:
-      return refused(why, `The card for ${method} was withdrawn before the person answered, so it was not done.`)
+      return refused(why, cardWithdrawn('it was not done', `The card for ${method}`))
   }
 }

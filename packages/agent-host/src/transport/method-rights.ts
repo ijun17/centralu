@@ -1,4 +1,5 @@
-import { isRecord, type RpcMethodName } from '@cc/protocol'
+import type { RpcMethodName } from '@cc/protocol'
+import { asObj } from '../json-value.js'
 
 /**
  * What a connection holding the limited credential may call (#1405; the rule: docs/security-boundaries/credentials.md "Who
@@ -34,19 +35,14 @@ export type RightsHost = {
   updateAtRest(): boolean
 }
 
-/** The parameters as an object to read fields from; anything else reads as having none */
-function fields(params: unknown): Record<string, unknown> {
-  return isRecord(params) ? params : {}
-}
-
 /**
  * A preset above `normal` (`auto` never asks), or one that cannot be read, asks. So does `fromHub`: a hub's session
  * carries its own preset with it, and an `auto` one starts this session under `auto` while the hub-auto switch is on
  * (`presetFromHub`, sessions/hub-preset.ts). Only a hub sends it, and a hub holds the token
  */
 const presetAbove = (params: unknown): boolean => {
-  const p = fields(params).permissionPreset
-  if ('fromHub' in fields(params)) return true
+  const p = asObj(params).permissionPreset
+  if ('fromHub' in asObj(params)) return true
   return p !== undefined && p !== 'safe' && p !== 'normal'
 }
 
@@ -55,12 +51,12 @@ const presetAbove = (params: unknown): boolean => {
  * and the parameters alone do not say what it was before: ask unless it only narrows to `safe`
  */
 const presetRaised = (params: unknown): boolean => {
-  const p = fields(params).permissionPreset
+  const p = asObj(params).permissionPreset
   return p !== undefined && p !== 'safe'
 }
 
 /** A switch turned on, or a value that is not plainly `false` */
-const switchedOn = (key: string) => (params: unknown): boolean => fields(params)[key] !== false
+const switchedOn = (key: string) => (params: unknown): boolean => asObj(params)[key] !== false
 
 /**
  * The preferences that widen what agents may do or hide the person's own notice of a card (as the Assistant's `set_preferences`
@@ -68,9 +64,9 @@ const switchedOn = (key: string) => (params: unknown): boolean => fields(params)
  * among them: turning it on or off runs unasked (owner decision 2026-11-05)
  */
 const prefsWiden = (params: unknown): boolean => {
-  const patch = fields(fields(params).patch)
+  const patch = asObj(asObj(params).patch)
   if ('agentCeiling' in patch || 'agentDepth' in patch) return true
-  const notify = fields(patch.notifyPolicy)
+  const notify = asObj(patch.notifyPolicy)
   return notify.approval === false || notify.sound === false
 }
 
@@ -80,7 +76,7 @@ const prefsWiden = (params: unknown): boolean => {
  * `now` stops what runs there, so it always asks
  */
 const updateAsks = (params: unknown, host: RightsHost | null): boolean => {
-  const p = fields(params)
+  const p = asObj(params)
   if (p.when !== undefined && p.when !== 'idle') return true
   return typeof p.machineId !== 'string' || host === null || !host.followsHub(p.machineId)
 }
@@ -268,7 +264,7 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   'apps.check': 'everyday',
   'apps.setShared': { asks: switchedOn('shared'), when: 'it shares the app' },
   // Off only narrows (the copy stops, and this computer's sessions lose it); on gives it back to them unasked (#1938)
-  'apps.setOff': { asks: (params) => fields(params).off !== true, when: 'it turns the app back on' },
+  'apps.setOff': { asks: (params) => asObj(params).off !== true, when: 'it turns the app back on' },
   'apps.setSecret': 'window',
   'apps.importPrepare': 'window',
   'apps.importCommit': 'asks',

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AdapterSurface, SurfaceInputs, SurfaceLimitation, ToolSurface } from '../contract.js'
-import { helpSurface, methodsOf } from '../surface-read.js'
+import { helpSurface, methodsOf, needInput } from '../surface-read.js'
 import { SURFACE_BASELINE } from './surface-baseline.js'
 
 /**
@@ -16,11 +16,7 @@ import { SURFACE_BASELINE } from './surface-baseline.js'
 
 const FILES = ['ClientRequest.ts', 'ServerNotification.ts', 'ServerRequest.ts'] as const
 
-const need = (inputs: SurfaceInputs, key: string): string => {
-  const v = inputs[key]
-  if (v === undefined) throw new Error(`the Codex surface needs ${key}`)
-  return v
-}
+const need = (inputs: SurfaceInputs, key: string): string => needInput(inputs, key, 'Codex')
 
 export function readCodexSurface(inputs: SurfaceInputs): ToolSurface {
   const messages = new Set([

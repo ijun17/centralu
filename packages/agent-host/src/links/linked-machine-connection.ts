@@ -21,6 +21,7 @@ import {
 } from '@cc/protocol'
 import type { LinkDeps, MachineRecord } from './link-deps.js'
 import { ownHubLabel } from './machine-ids.js'
+import { older } from '../mail/across-core.js'
 import { belowFloor, NodeTooOld } from './node-floor.js'
 import { nodeFloor } from './install.js'
 import { PendingProjectDeletes } from './pending-project-deletes.js'
@@ -785,7 +786,7 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
       if (this.client === client) this.appsBack = false
       if (this.client === client) this.mailBack = false
       // A machine from before the offer takes no tasks; any other failure leaves it unknown until the next connect tells it
-      if (this.client === client) this.tasksBack = /Unknown method/i.test(errorMessage(err)) ? false : undefined
+      if (this.client === client) this.tasksBack = older(err) ? false : undefined
       if (on) note = `${this.name} could not be told yet (${(err as Error).message}); it is told again at the next connect`
     }
     if (this.client !== client) return
