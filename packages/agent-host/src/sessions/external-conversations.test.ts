@@ -181,13 +181,16 @@ describe("an ACP tool's conversations, where each list or read is a process of t
     expect(processes).toBe(1)
   })
 
-  it('neither checks nor catches up a conversation born in Centralu: its wake starts no process of the tool', async () => {
+  it('neither checks nor catches up a conversation born in Centralu: its wake starts no process of the tool, an imported one’s does', async () => {
     const { acp, ext } = world()
     const born = stored({ importedFrom: null })
     conversation.updatedAt = iso(T0 + 3_600_000)
     expect(await ext().externalGone(born, '/p')).toBe(false)
     expect(await ext().syncImportedHistory(born, acp)).toBe(0)
     expect(processes).toBe(0)
+    const imported = stored({ id: 'b' })
+    expect(await ext().syncImportedHistory(imported, acp)).toBe(2)
+    expect(processes).toBe(2)
   })
 
   it('imports the lines, skips a change that is its own last turn within the slack, and attaches what was said outside after it', async () => {
