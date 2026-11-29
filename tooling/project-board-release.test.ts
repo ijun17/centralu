@@ -1223,22 +1223,35 @@ describe('a push run that ran no job: the full run its note names stands for it 
   })
 
   // Main's first skipped push run, 46232436498: its matrix jobs reported unfilled names, and the release read it as pending
-  it('reads a push run that ran no job as GitHub reports it, its matrix checks never reported, and refuses it once one failed', async () => {
+  const REQUIRED = ['changes', 'verify', 'verify (vitest 1/3)', 'e2e (chromium 1/4)', 'full tier']
+  type Check = { name: string; status: string; conclusion: string | null }
+  const SKIPPED = JSON.parse(readFileSync(new URL('./fixtures/skipped-push-run-checks.json', import.meta.url), 'utf8')) as Check[]
+  /** The tip's push run reports `checks`, as GitHub listed run 46232436498's; the batch every required check, passed */
+  const asGitHubListed = (s: Repo, checks: Check[] = SKIPPED) =>
+    patchState((st) => {
+      st.requiredContexts = REQUIRED
+      st.checksBySha = { [s.tip]: checks, [BATCH]: REQUIRED.map((name) => ({ name, status: 'completed', conclusion: 'success' })) }
+    })
+  const one = (name: string, change: Partial<Check>) => SKIPPED.map((k) => (k.name === name ? { ...k, ...change } : k))
+
+  it.each([
+    ['its changes check failed', one('changes', { conclusion: 'failure' }), {}],
+    ['a job was cancelled', one('verify', { conclusion: 'cancelled' }), {}],
+    ['a check is still running', one('verify', { status: 'in_progress', conclusion: null }), {}],
+    ['the run has not finished', SKIPPED, { status: 'in_progress', conclusion: null }],
+  ])('reads a push run that ran no job as GitHub reports it, its matrix checks never reported; not once %s', async (_, checks, runState) => {
     const s = repo()
     skippedOnMain(s)
-    const required = ['changes', 'verify (vitest 1/3)', 'e2e (chromium 1/4)', 'full tier']
-    const skipped = JSON.parse(readFileSync(new URL('./fixtures/skipped-push-run-checks.json', import.meta.url), 'utf8')) as { name: string; status: string; conclusion: string }[]
-    patchState((st) => {
-      st.requiredContexts = required
-      st.checksBySha = { [s.tip]: skipped, [BATCH]: required.map((name) => ({ name, status: 'completed', conclusion: 'success' })) }
-    })
+    asGitHubListed(s)
     runtime()
     const status = await call('release_status', { path: s.work })
     expect(status.data).toMatchObject({ releaseCommit: s.tip, behind: 0 })
     expect(status.data.lines.join(' ')).toContain('as run 5 on queue/batch-5')
-    patchState((st) => (st.checksBySha![s.tip] = skipped.map((k) => (k.name === 'changes' ? { ...k, conclusion: 'failure' } : k))))
+    asGitHubListed(s, checks)
+    patchState((st) => (st.ciRunOverrides![s.tip] = { ...st.ciRunOverrides![s.tip], ...runState }))
     const named = await call('release', { step: 'tag', path: s.work, commit: s.tip, skipRehearsal: true, confirm: true })
     expect(named.data.problems.join(' ')).toContain('is not fully green')
+    expect(named.data.problems.join(' ')).not.toContain('as run 5')
     expect(ghWrites()).toEqual([])
   })
 
