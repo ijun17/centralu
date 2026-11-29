@@ -233,7 +233,7 @@ describe('the install a worktree gets', () => {
     await installed()
     const bin = join(root, 'bin')
     // The fake leaves a mark where it ran (an untrusted project's install must not run at all), half an install when it
-    // fails, and progress on stdout after its error, as pnpm does
+    // fails, and its error on stdout after its progress, as pnpm does (nothing on stderr, measured)
     fakeTool(
       bin,
       'pnpm',
@@ -241,38 +241,45 @@ describe('the install a worktree gets', () => {
         'const fs = require("fs")',
         'fs.writeFileSync("pnpm-ran", "")',
         'if (process.env.FAKE_PNPM_EXIT !== "0") fs.mkdirSync("node_modules/half", { recursive: true })',
-        'console.error("ERR_PNPM_OUTDATED_LOCKFILE")',
         'console.log("Progress: resolved 1, reused 1")',
+        'console.log("ERR_PNPM_OUTDATED_LOCKFILE")',
         'process.exit(Number(process.env.FAKE_PNPM_EXIT || 1))',
         '',
       ].join('\n'),
     )
+    const until = Date.now() + 60_000
     vi.stubEnv('PATH', `${bin}${delimiter}${process.env.PATH}`)
     vi.stubEnv('FAKE_PNPM_EXIT', '0')
     try {
       // Untrusted: the copy, as such a worktree always got, and nothing said while it landed
-      expect(await prepareWorktreeDependencies(main, child, { trusted: false })).toEqual([])
+      expect(await prepareWorktreeDependencies(main, child, { trusted: false, until })).toEqual([])
       await expect(lstat(join(child, 'pnpm-ran'))).rejects.toMatchObject({ code: 'ENOENT' })
       expect(await readFile(join(child, 'node_modules', '.store', 'dep', 'index.js'), 'utf8')).toBe('original')
       await rm(join(child, 'node_modules'), { recursive: true, force: true })
       await rm(join(main, 'node_modules'), { recursive: true, force: true })
-      expect(await prepareWorktreeDependencies(main, child, { trusted: false })).toEqual([
+      expect(await prepareWorktreeDependencies(main, child, { trusted: false, until })).toEqual([
         'dependencies: not installed, as the project is not trusted, and none could be copied from it; pnpm install --frozen-lockfile installs them',
       ])
       await expect(lstat(join(child, 'pnpm-ran'))).rejects.toMatchObject({ code: 'ENOENT' })
       await installed()
       vi.stubEnv('FAKE_PNPM_EXIT', '1')
-      const failed = await prepareWorktreeDependencies(main, child, { trusted: true })
-      expect(failed).toEqual([expect.stringMatching(/^dependencies: pnpm install --frozen-lockfile failed \(exit 1: ERR_PNPM_OUTDATED_LOCKFILE\); copied the project's node_modules instead$/)])
+      const failed = await prepareWorktreeDependencies(main, child, { trusted: true, until })
+      expect(failed).toEqual([expect.stringMatching(/^dependencies: pnpm install --frozen-lockfile failed \(exit 1: Progress: resolved 1, reused 1 \/ ERR_PNPM_OUTDATED_LOCKFILE\); copied the project's node_modules instead$/)])
       // What the failed install wrote goes, or the copy would leave it there alone
       await expect(lstat(join(child, 'node_modules', 'half'))).rejects.toMatchObject({ code: 'ENOENT' })
       expect(await readFile(join(child, 'node_modules', '.store', 'dep', 'index.js'), 'utf8')).toBe('original')
       await rm(join(child, 'node_modules'), { recursive: true, force: true })
       vi.stubEnv('FAKE_PNPM_EXIT', '0')
-      expect(await prepareWorktreeDependencies(main, child, { trusted: true })).toEqual([])
+      expect(await prepareWorktreeDependencies(main, child, { trusted: true, until })).toEqual([])
       // Installed by the manager, not copied
       await expect(lstat(join(child, 'pnpm-ran'))).resolves.toBeTruthy()
       await expect(lstat(join(child, 'node_modules'))).rejects.toThrow()
+      // Provisioning's time already spent: no install, the copy
+      await rm(join(child, 'pnpm-ran'))
+      expect(await prepareWorktreeDependencies(main, child, { trusted: true, until: Date.now() })).toEqual([
+        "dependencies: not installed, as the worktree's setup had no time left; copied the project's node_modules instead",
+      ])
+      await expect(lstat(join(child, 'pnpm-ran'))).rejects.toMatchObject({ code: 'ENOENT' })
     } finally {
       vi.unstubAllEnvs()
     }

@@ -53,8 +53,15 @@ import { durationText, sleep } from '../timing.js'
 import { realOs } from '../os/real.js'
 import { isUuid } from '../uuid.js'
 
-/** How long a project's setup command may run in a new worktree */
+/** How long a project's setup command may run in a new worktree, within what its provisioning has left */
 const SETUP_TIMEOUT_MS = 90_000
+/**
+ * How long a new worktree's provisioning (copied files, dependencies, setup command) may take in all: with the worktree's
+ * creation and the session's start it stays inside start_agent's own bound (`START_AGENT_SETUP_MS`, 200 seconds), past which
+ * the caller cannot be told whether its child exists. A copy of dependencies after a failed install is not cut short, and
+ * takes 30 to 40 seconds for this repository on Windows (measured).
+ */
+const PROVISION_MS = 150_000
 
 /**
  * How long deleting a hub's child waits for a turn the hub just stopped to end (#1161 item 3): an interrupt reaches the
@@ -441,12 +448,12 @@ export class WorktreeSessions {
    * continues even if this fails:** a half-set-up workspace is something the agent can finish itself, but failing to create the
    * session because setup died would leave the person with nothing and no idea why. A failure is logged to stderr (-> host.log)
    * and returned, one line each, so the new session can say it (#841 item 3): logged only, a `.env` that never arrived was
-   * found by the agent's first failing command. **The dependency install and the setup command are capped at 90 seconds
-   * each:** pnpm install takes 7 to 8 seconds in this repository (measured, warm store), but a cold store or a heavy project
-   * takes longer. Either may outlast the 30-second RPC limit, so the creation response can be delayed, which is better than
-   * opening the session while setup still runs: a first turn competing with an install defeats the feature.
+   * found by the agent's first failing command. **All of it shares one deadline (`PROVISION_MS`)**, which may outlast the
+   * 30-second RPC limit: a delayed creation response is better than a first turn competing with an install. The limits and
+   * their measurements: docs/agent-host/delegation/child-workspace.md "A usable worktree".
    */
   private async provisionWorktree(projectCwd: string, worktree: Worktree, projectId: string): Promise<string[]> {
+    const until = Date.now() + PROVISION_MS
     const setup = this.host.store.projects.worktreeSetup(projectId) ?? { copyFiles: [], command: '' }
     const problems: string[] = []
     const problem = (line: string) => {
@@ -514,12 +521,17 @@ export class WorktreeSessions {
     }
 
     // Install scripts by the same trust that decides what the project's sessions read (`settingFilesFor`)
-    const deps = await prepareWorktreeDependencies(projectCwd, worktree.path, { trusted: this.host.projectTrusted(projectId) }).catch((err: Error) => [
+    const deps = await prepareWorktreeDependencies(projectCwd, worktree.path, { trusted: this.host.projectTrusted(projectId), until }).catch((err: Error) => [
       `dependencies skipped (${worktree.branch}): ${err.message}`,
     ])
     for (const line of deps) problem(line)
 
     if (!setup.command) return problems
+    const timeoutMs = Math.min(SETUP_TIMEOUT_MS, until - Date.now())
+    if (timeoutMs <= 0) {
+      problem(`setup command not run, as the worktree's setup had no time left: ${setup.command}`)
+      return problems
+    }
     /*
      * Two deterministic variables — this is the entire extent of what the app knows about resource
      * assignment (#69's resource decision). The index is this project's existing worktree session
@@ -530,7 +542,7 @@ export class WorktreeSessions {
     // The shell and everything it started end together at the limit: a setup command is a person's own script
     const ran = await realOs().processes.runShell(setup.command, {
       cwd: worktree.path,
-      timeoutMs: SETUP_TIMEOUT_MS,
+      timeoutMs,
       contained: false,
       env: { ...process.env, CENTRALU_WORKTREE: worktree.branch, CENTRALU_WORKTREE_INDEX: String(index) },
     })
@@ -538,7 +550,7 @@ export class WorktreeSessions {
       console.error(`[worktree] setup ok (${worktree.branch}): ${setup.command}`)
     } else {
       // Continues even on failure — the reason is in the comment above
-      const why = ran.ended ? `it did not finish within ${durationText(SETUP_TIMEOUT_MS)}` : `exit ${String(ran.code ?? ran.signal)}`
+      const why = ran.ended ? `it did not finish within ${durationText(timeoutMs)}` : `exit ${String(ran.code ?? ran.signal)}`
       const stderr = ran.stderr.toString('utf8')
       console.error(`[worktree] setup failed (${worktree.branch}): ${why}\n${stderr.slice(0, 2000)}`)
       // The session's line carries the end of stderr, where a failing command says why

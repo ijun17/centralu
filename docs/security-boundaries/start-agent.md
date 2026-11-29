@@ -147,7 +147,10 @@ JS dependencies are installed into a new worktree before the agent starts, by th
 keeping to its lockfile, install scripts included (#2610). That reaches the package registry and runs dependencies'
 code and the branch's own install hooks in the host, outside the child's permission preset, which an install by the
 agent would have gone through. So only a trusted project installs: its sessions already run what its repository
-names without asking (its project settings and their hooks). An untrusted project gets the copy below. `--ignore-scripts` would not have been enough: a package manager also loads
+names without asking (its project settings and their hooks). It is still more than those: the install runs for every
+tool, also one whose project settings run nothing, and before the session exists; and the branch is whatever ref the
+caller names, so in a trusted project another person's branch runs its install code in the host. An untrusted project
+gets the copy below. `--ignore-scripts` would not have been enough: a package manager also loads
 code the repository names (pnpm's `.pnpmfile.cjs` and config dependencies, yarn's `yarnPath` and plugins, the manager
 version `packageManager` asks corepack for). When the project is not trusted, has no lockfile or the install fails,
 dependencies are copied when the root lockfiles and package manifests match the project checkout. APFS clones fall back to ordinary copies, never a shared top-level

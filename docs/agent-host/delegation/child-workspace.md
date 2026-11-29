@@ -39,9 +39,12 @@ shapes stay unchanged, so the previous host can continue reading them during a s
 **A usable worktree** (#582, #2610). Provisioning installs JS dependencies automatically, even without a
 configured setup command: the package manager `package.json` names (`packageManager`), else the one whose lockfile is
 there, runs its frozen install (`pnpm install --frozen-lockfile`, `npm ci`, `yarn install --frozen-lockfile` or
-`--immutable`, `bun install --frozen-lockfile`) in the worktree, scripts included, for at most 90 seconds, so that
-provisioning stays inside start_agent's 200-second bound. pnpm checks that `node_modules` is an install of its own made
-in that folder, so a copy of the project's tree failed it and the worktree's tests could not start.
+`--immutable`, `bun install --frozen-lockfile`) in the worktree, scripts included. pnpm checks that `node_modules` is an
+install of its own made in that folder, so a copy of the project's tree failed it and the worktree's tests could not start.
+Copied files, dependencies and the setup command share one 150-second deadline, within which the install and the
+setup command get at most 90 seconds each and what is left; a step with none left is skipped and said. So provisioning
+stays inside start_agent's 200-second bound, past which the caller cannot be told whether its child exists. The copy
+after a failed install is not cut short (30 to 40 seconds for this repository on Windows, measured).
 Only a trusted project installs, by the same trust that decides what its sessions read: a package manager runs
 code the repository names even with `--ignore-scripts` (see [start-agent.md](../../security-boundaries/start-agent.md)).
 A failed install's own `node_modules` folders are removed before the copy below, and the session is told what failed.

@@ -8,13 +8,12 @@ import { realOs } from '../os/real.js'
 import { durationText } from '../timing.js'
 
 /**
- * How long an install may run in a new worktree; past this, the copy. A warm store installs this repository in 7 to 8 seconds
- * (measured); with the setup command's 90 seconds it keeps a worktree's provisioning inside start_agent's own bound
- * (`START_AGENT_SETUP_MS`, 200 seconds), past which the caller cannot be told whether its child exists.
+ * The longest an install may run in a new worktree, within what the worktree's provisioning has left; past this, the copy.
+ * A warm store installs this repository in 7 to 8 seconds (measured).
  */
 const INSTALL_TIMEOUT_MS = 90_000
-/** What of an install's stderr is kept: its end, where a failing install says why */
-const STDERR_KEPT_BYTES = 16_384
+/** What of an install's output is kept, of stdout and of stderr each: its end, where a failing install says why */
+const OUTPUT_KEPT_BYTES = 16_384
 
 /** A package manager by the lockfile it writes, and its install that keeps to that lockfile (installs nothing else) */
 const MANAGERS = [
@@ -62,7 +61,11 @@ export async function installCommand(worktreeCwd: string): Promise<string | null
  * would not keep its code from running in the host's name, since a package manager also loads what the repository names
  * (pnpm's `.pnpmfile.cjs` and config dependencies, yarn's `yarnPath` and plugins, the version `packageManager` asks for).
  */
-export async function prepareWorktreeDependencies(projectCwd: string, worktreeCwd: string, { trusted }: { trusted: boolean }): Promise<string[]> {
+export async function prepareWorktreeDependencies(
+  projectCwd: string,
+  worktreeCwd: string,
+  { trusted, until }: { trusted: boolean; until: number },
+): Promise<string[]> {
   const install = await installCommand(worktreeCwd)
   if (!install) {
     await copyWorktreeDependencies(projectCwd, worktreeCwd)
@@ -70,21 +73,30 @@ export async function prepareWorktreeDependencies(projectCwd: string, worktreeCw
   }
   // Said only when the copy did not make up for it: a copy that landed is how an untrusted project's worktree always started
   if (!trusted) return (await copyWorktreeDependencies(projectCwd, worktreeCwd)) ? [] : [`dependencies: not installed, as the project is not trusted, and none could be copied from it; ${install} installs them`]
+  const timeoutMs = Math.min(INSTALL_TIMEOUT_MS, until - Date.now())
+  if (timeoutMs <= 0) {
+    const copied = await copyWorktreeDependencies(projectCwd, worktreeCwd)
+    return [`dependencies: not installed, as the worktree's setup had no time left; ${copied ? "copied the project's node_modules instead" : `${install} installs them`}`]
+  }
   const bare = await packagesWithoutModules(worktreeCwd)
   const started = Date.now()
+  // pnpm says why it failed on stdout, after its progress: only the end is kept
+  let stdout = Buffer.alloc(0)
   const ran = await realOs().processes.runShell(install, {
     cwd: worktreeCwd,
-    timeoutMs: INSTALL_TIMEOUT_MS,
-    stderrKeep: { bytes: STDERR_KEPT_BYTES, from: 'tail' },
-    // Progress, which nothing reads: not kept
-    onStdout: () => {},
+    timeoutMs,
+    stderrKeep: { bytes: OUTPUT_KEPT_BYTES, from: 'tail' },
+    onStdout: (chunk) => {
+      stdout = Buffer.concat([stdout, chunk]).subarray(-OUTPUT_KEPT_BYTES)
+    },
   })
   if (ran.code === 0 && !ran.ended) {
     console.error(`[worktree] dependencies: ${install} (${durationText(Date.now() - started)})`)
     return []
   }
-  const why = ran.ended ? `it did not finish within ${durationText(INSTALL_TIMEOUT_MS)}` : `exit ${String(ran.code ?? ran.signal)}`
-  const tail = ran.stderr.toString('utf8').trim().split('\n').slice(-3).join(' / ').slice(-300)
+  const why = ran.ended ? `it did not finish within ${durationText(timeoutMs)}` : `exit ${String(ran.code ?? ran.signal)}`
+  const lastLines = (out: Buffer) => out.toString('utf8').trim().split('\n').slice(-3).join(' / ')
+  const tail = [lastLines(stdout), lastLines(ran.stderr)].filter(Boolean).join(' / ').slice(-300)
   const failed = `dependencies: ${install} failed (${why}${tail ? `: ${tail}` : ''})`
   // The copy leaves a `node_modules` that is there alone: what the failed install wrote would otherwise stay, half made
   const left: string[] = []
