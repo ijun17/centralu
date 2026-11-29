@@ -92,6 +92,8 @@ export const GUARDS: readonly Guard[] = [
   // Every registered adapter, held to what its mock declares and to the drift job reading it
   { test: 'tooling/mock-capability-parity.test.ts', tests: 'the mock tools say what the real adapters say', reads: ['packages/platform/src/mock/tools.ts'] },
   { test: 'tooling/drift-workflow.test.ts', tests: 'reads every registered adapter', reads: ['.github/workflows/drift.yml'] },
+  // The helpers the shared packages export, against the list sessions search: another pull request that adds or renames one fails it
+  { test: 'tooling/reuse-index.test.ts', tests: 'is the one the shared packages give', reads: ['scripts/quality-reuse.mjs'] },
 ]
 
 /** The tests under tooling/ that are not guards, by why: no file another pull request adds is held to a rule of theirs */
@@ -154,6 +156,7 @@ export const NOT_GUARDS: Readonly<Record<string, readonly string[]>> = {
     'tooling/pre-pr-worktrees.test.ts',
     'tooling/worktree-script.test.ts',
     'tooling/pre-pr.test.ts',
+    'tooling/quality.test.ts',
     'tooling/project-board-app.test.ts',
     'tooling/project-board-ci.test.ts',
     'tooling/project-board-code-age.test.ts',
