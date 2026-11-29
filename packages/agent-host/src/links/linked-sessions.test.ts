@@ -385,6 +385,9 @@ describe('reading a linked machine for the hub’s assistant', () => {
     expect(await reader.list()).toEqual([
       expect.objectContaining({ sessionId: 'm1.w1', project: '(project no longer exists)', state: 'working', away: 'not reachable right now' }),
     ])
+    // A report names the session's project in the same words as the list
+    expect(reader.describe('m1.w1')).toMatchObject({ projectName: '(project no longer exists)', project: '(project no longer exists) on Box' })
+    expect(reader.describe('m1.orch')).toMatchObject({ projectName: '(none)' })
     expect(await reader.recall('x', 12)).toEqual({ hits: [[]], notSearched: ['Box (not reachable right now)'] })
     expect((await reader.read('m1.w1')).error).toMatch(/not reachable right now/)
     expect(asked).toBe(0)

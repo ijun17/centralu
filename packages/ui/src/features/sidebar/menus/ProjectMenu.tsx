@@ -1,5 +1,6 @@
 import type { ProjectInfo } from '@cc/protocol/client'
-import { MenuDivider, RowMenu, thenClose } from './RowMenu.jsx'
+import { MenuDivider, thenClose } from '../../../components/menu.jsx'
+import { RowMenu } from './RowMenu.jsx'
 import { ActionRow } from './ActionRow.jsx'
 import { ReconnectRow } from './ReconnectRow.jsx'
 

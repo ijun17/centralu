@@ -22,7 +22,7 @@ import { cleanUpLine } from './tool-answers.js'
 import { namedCall } from './tool-seats.js'
 import type { RoutedCardsHost } from './routed-cards.js'
 import { agentState, cleanUpDue, ownAgents } from './own-agents.js'
-import { GONE_PROJECT } from '../dev-services/store/projects.js'
+import { listedProject } from './listed-project.js'
 
 /** The sender Centralu's own words to a session are recorded under in its conversation (#673): like `HUB_SENDER`, no session's id */
 const HOST_SENDER = '_centralu'
@@ -225,7 +225,7 @@ export class ChildReports {
    * conversation is not named by its compaction summary's first line
    */
   reportedAs(m: SessionInfo): { name: string; project: string } {
-    const project = m.projectId ? (this.host.projectRow(m.projectId)?.name ?? GONE_PROJECT) : '(none)'
+    const project = listedProject(m.projectId, (id) => this.host.projectRow(id)?.name)
     return { name: labelOf(this.host.store.messages, m), project }
   }
 

@@ -21,17 +21,23 @@ const RELEASE = releaseConfig(config.release)
  * so a check still missing will never report. `tier`: whether the full tier of CI ran, when the
  * required set names its check (a skipped job counts as passed, so a quick run is green on it).
  *
- * A push run that is green without the full tier and ran no job names, in a note on its `changes` check, the manual run that
- * passed the full tier on the commit's exact tree (#2625, .github/scripts/ci-changes.mjs). That run alone, read by the same
- * rules, stands for it, and `via` names it. A red or unfinished push run is never replaced.
+ * A push run that ran no job names, in a note on its `changes` check, the manual run that passed the full tier on the commit's
+ * exact tree (#2625, .github/scripts/ci-changes.mjs). That run alone, read by the same rules, stands for it, and `via` names it.
+ * The push run only has to have finished, with no check failed or still running, and to have skipped the full tier: green is
+ * not asked for, since a job skipped at its `if:` reports under its workflow name with `${{ matrix.… }}` unfilled, and every
+ * matrix check the required set names stays missing (run 46232436498, tooling/fixtures/skipped-push-run-checks.json). A red,
+ * cancelled or unfinished push run is never replaced.
  */
 async function ciForRelease(repo, sha, { own = false } = {}) {
   const { defaultBranch } = await readRepo(repo)
   const req = await readRequired(repo, defaultBranch, CI.workflows, workflowCheckNames, undefined, own ? { at: sha } : {})
   const push = await runEvidence({ repo, defaultBranch, req, at: sha, filter: { event: 'push', branch: defaultBranch } })
-  if (push.verdict !== 'green' || push.tier !== 'quick') return push
+  if (!ranNoFullTier(push)) return push
   return (await standIn({ repo, defaultBranch, req, push })) ?? push
 }
+
+/** A push run a stand-in may be read for: see ciForRelease */
+const ranNoFullTier = (push) => push.settled && !push.running && push.tier === 'quick' && ['green', 'pending'].includes(push.verdict)
 
 /** What the runs of the CI workflows on commit `at` (those `filter` picks) say, judged by the required set `req` */
 async function runEvidence({ repo, defaultBranch, req, at, filter }) {

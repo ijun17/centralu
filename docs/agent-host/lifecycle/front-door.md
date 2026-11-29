@@ -19,7 +19,8 @@ session id keyed by the host's token (`transport/bridge-token.ts`), because any 
 the environment the bridge started with ([security-boundaries/keeper.md](../../security-boundaries/keeper.md#the-front-door)). A
 connection that says hello with one is not a client: it gets `hello_ok` and nothing else (no replay, no broadcast,
 no terminal output), and it may call only `assistant.tools` and `assistant.tool` (or their old names `orchestrator.*`;
-`apps.sessionTools` and `apps.sessionCall` too until #2231), each naming the session the credential was made for. Under a keeper the key is the front door's
+`apps.sessionTools` and `apps.sessionCall` too until #2231), each naming the session the credential was made for. A purged session's credential still says hello, because a bridge
+may connect before its session is saved, but it lists no tool and runs none (`sessions/bridge-session-gone.test.ts`, #1677). Under a keeper the key is the front door's
 token, so the next host accepts a running bridge's credential without anything being handed over.
 
 **Control lines on stdin** (`keeper-control.ts`). The keeper's pipe, and the desktop window's when it started the

@@ -1,0 +1,114 @@
+{
+  "tools": {
+    "fta": "fta-cli@3.1.0",
+    "jscpd": "jscpd@4.3.0"
+  },
+  "packages": {
+    "apps/desktop": {
+      "files": 5,
+      "ftaOver60": 1,
+      "clones": 1,
+      "duplicatedPercent": 1.63,
+      "similarFunctions": 0,
+      "sameNameHelpers": 0,
+      "prosePairs": 0,
+      "classListPairs": 3
+    },
+    "packages/agent-host": {
+      "files": 561,
+      "ftaOver60": 101,
+      "clones": 19,
+      "duplicatedPercent": 0.24,
+      "similarFunctions": 3,
+      "sameNameHelpers": 78,
+      "prosePairs": 245,
+      "classListPairs": 0
+    },
+    "packages/common": {
+      "files": 4,
+      "ftaOver60": 0,
+      "clones": 0,
+      "duplicatedPercent": 0,
+      "similarFunctions": 0,
+      "sameNameHelpers": 0,
+      "prosePairs": 0,
+      "classListPairs": 0
+    },
+    "packages/core": {
+      "files": 23,
+      "ftaOver60": 1,
+      "clones": 0,
+      "duplicatedPercent": 0,
+      "similarFunctions": 0,
+      "sameNameHelpers": 4,
+      "prosePairs": 0,
+      "classListPairs": 0
+    },
+    "packages/platform": {
+      "files": 66,
+      "ftaOver60": 7,
+      "clones": 2,
+      "duplicatedPercent": 0.27,
+      "similarFunctions": 0,
+      "sameNameHelpers": 8,
+      "prosePairs": 39,
+      "classListPairs": 0
+    },
+    "packages/protocol": {
+      "files": 82,
+      "ftaOver60": 4,
+      "clones": 5,
+      "duplicatedPercent": 1.06,
+      "similarFunctions": 0,
+      "sameNameHelpers": 6,
+      "prosePairs": 7,
+      "classListPairs": 0
+    },
+    "packages/ui": {
+      "files": 339,
+      "ftaOver60": 43,
+      "clones": 13,
+      "duplicatedPercent": 0.36,
+      "similarFunctions": 1,
+      "sameNameHelpers": 25,
+      "prosePairs": 36,
+      "classListPairs": 236
+    }
+  },
+  "hubs": {
+    "fanOut": {
+      "packages/agent-host/src/main.ts": 84,
+      "packages/agent-host/src/sessions/manager.ts": 79,
+      "packages/ui/src/app/App.tsx": 42,
+      "packages/ui/src/features/settings/Settings.tsx": 41,
+      "packages/platform/src/mock/index.ts": 39,
+      "packages/ui/src/features/files/fileIcon.ts": 38,
+      "packages/agent-host/src/rpc.ts": 36,
+      "packages/agent-host/src/sessions/session-start.ts": 35,
+      "packages/protocol/src/client.ts": 35,
+      "packages/protocol/src/index.ts": 35,
+      "packages/agent-host/src/apps/external/runtime.ts": 32,
+      "packages/agent-host/src/sessions/session-events.ts": 31,
+      "packages/agent-host/src/adapters/codex/session.ts": 30,
+      "packages/agent-host/src/mail/host-mail.ts": 29,
+      "packages/ui/src/store/store.ts": 29
+    },
+    "fanIn": {
+      "packages/protocol/src/index.ts": 356,
+      "packages/protocol/src/client.ts": 236,
+      "packages/agent-host/src/adapters/contract.ts": 145,
+      "packages/ui/src/store/store.ts": 134,
+      "packages/agent-host/src/json-value.ts": 108,
+      "packages/core/src/index.ts": 95,
+      "packages/platform/src/ports/index.ts": 58,
+      "packages/agent-host/src/rpc-error.ts": 52,
+      "packages/agent-host/src/timing.ts": 50,
+      "packages/ui/src/components/Button.tsx": 50,
+      "packages/ui/src/components/icons.tsx": 48,
+      "packages/ui/src/app/PlatformProvider.tsx": 46,
+      "packages/agent-host/src/os.ts": 43,
+      "packages/agent-host/src/os/real.ts": 42,
+      "packages/agent-host/src/dev-services/store.ts": 39
+    }
+  }
+}

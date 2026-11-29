@@ -426,6 +426,14 @@ not run; it prints each step's time as it goes. In that order:
 - `readers`: the test files your branch did not change that quote, word for word, a sentence it took out of a file that is not
   a test (a quoted string of 24 characters or more on a removed line, no longer in that file), run at the head: a test in another
   folder that asserts on a tool definition's old sentence otherwise fails only in CI (#2495).
+- `quality`: the code-quality ratchet on the source files your branch touches (#2626). It fails when:
+  - a file's complexity crosses 60, or rises in a file already over 60;
+  - your branch adds a copied block, or a function or a sentence like one in another file;
+  - your branch adds a helper with the name of one another file already defines.
+
+- `quality-baseline`: `quality-baseline.json` only goes down. Lower a number your change lowers in the same pull request, and
+  exempt `quality-baseline` with the reason to raise one; `quality` stays on for the rest. The rules, the numbers and how to
+  read a finding are in [docs/quality-ratchet.md](docs/quality-ratchet.md);
 - `revert`: each new or changed test file, run with every other change of the pull request reverted to its
   base: a new test that passes there protects nothing, and is reported. The run stops at the first such test (one more
   may finish with it). A test the base's file had skipped (`skip`, `todo`, `skipIf`) counts as there, so un-skipping one is not reported.
