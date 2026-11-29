@@ -280,6 +280,18 @@ describe('requests to a busy session (#677)', () => {
       expect(w.mgr.listSessions().filter((s) => s.forkedFrom)).toEqual([])
     })
 
+    it("refuses an approval of a fork's card that comes after the busy session's tool would be refused, and starts no copy", async () => {
+      const { a, b } = await busyChild('safe')
+      w.mgr.consents.revokeProjectConsent(w.caller.id, w.caller.id, 'agents')
+      const forking = sendWork(w.mgr, b, a, 'x', 'fork_read')
+      await w.until(() => info(b).pendingApproval?.detail.kind === 'agent_start')
+      // The project stays trusted: only the tool's own refusal, read after the answer, can see this
+      Object.assign(claude().capabilities, { presets: ['auto'] })
+      w.mgr.inputs.respondApproval(b, info(b).pendingApproval!.requestId, 'allow')
+      expect(await forking).toMatchObject({ ok: false, error: expect.stringContaining('only under Auto') })
+      expect(forks).toEqual([])
+    })
+
     /** The fake CLI's copy waits until the test lets it finish, so something can change while the fork is being made */
     const slowCopy = () => {
       const fake = claude() as CrossAdapter & { forkConversation?: (id: string, cwd: string) => Promise<string> }
