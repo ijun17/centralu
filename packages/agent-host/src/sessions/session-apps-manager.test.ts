@@ -10,6 +10,7 @@ import { createRpcHandler } from '../rpc.js'
 import { SessionManager } from './manager.js'
 import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from './session-apps.test-helpers.js'
 import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * Whether the manager hands apps to a session according to decision 4 when it spawns it (M4 A-5)
@@ -69,7 +70,7 @@ beforeEach(async () => {
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'] })
   mgr.apps.useExternalApps(rt)
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
-  projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id
+  projectId = (await trustedProject(rpc, repo)).id
   await rpc('projects.setTrusted', { projectId, trusted: true })
 })
 

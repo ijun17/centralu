@@ -7,6 +7,7 @@ import type { SessionInfo } from '@cc/protocol'
 import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
 import { brokerSaid, brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
 import { gitStatusForApp } from './app-sessions.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * Host data (M4 D-3) — what the manager gives back for each name. Checked with a real manager,
@@ -32,7 +33,7 @@ describe('sessions.list', () => {
     w.rt.refresh()
     const other = join(w.root, 'other')
     execFileSync('git', ['init', '-q', '-b', 'main', other])
-    const otherId = ((await w.rpc('projects.add', { path: other })) as { id: string }).id
+    const otherId = (await trustedProject(w.rpc, other)).id
     const prompt = 'plan the launch — the codename is BLUEBIRD, keep it quiet'
     const mine = (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude', initialPrompt: prompt })) as SessionInfo
     await w.rpc('agents.createSession', { projectId: otherId, cwd: other, tool: 'claude' })
@@ -68,7 +69,7 @@ describe('sessions.list for a project that is an app (#1141)', () => {
     w.rt.refresh()
     const other = join(w.root, 'other')
     execFileSync('git', ['init', '-q', '-b', 'main', other])
-    const otherId = ((await w.rpc('projects.add', { path: other })) as { id: string }).id
+    const otherId = (await trustedProject(w.rpc, other)).id
     const assistant = await w.mgr.assistant()
     const mine = (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude' })) as SessionInfo
     const elsewhere = (await w.rpc('agents.createSession', { projectId: otherId, cwd: other, tool: 'claude' })) as SessionInfo

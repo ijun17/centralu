@@ -8,6 +8,7 @@ import { scriptedAdapters } from '../links/scripted-agent.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
 import { agentDepthRefusal } from './agent-depth.js'
 import { SessionManager } from './manager.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * What a machine answers a hub that starts a child there (#1038): its project's `origin` (`projects.origin`), by which
@@ -56,7 +57,7 @@ describe("a project's origin remote (#1038)", () => {
 
 describe('a session another machine starts, at the depth it gives (#1038)', () => {
   it('keeps that depth as its own, so it starts agents here only as far as the setting allows', async () => {
-    const project = (await rpc('projects.add', { path: repo('app', null) })) as { id: string; path: string }
+    const project = (await trustedProject(rpc, repo('app', null))) as { id: string; path: string }
     const child = (await rpc('agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal', agentDepth: 1 })) as { id: string }
     expect(store.settings.appSetting(`agent_depth:${child.id}`)).toBe('1')
     // The default setting lets only the person's own sessions start agents
@@ -77,7 +78,7 @@ describe('a session another machine starts, at the depth it gives (#1038)', () =
 describe('a session a linked computer starts, under the preset it carries (#1273)', () => {
   // A trusted project unless said otherwise: an untrusted one stays `normal` at most (owner decision 2026-11-05)
   const create = async (more: Record<string, unknown>, trusted = true) => {
-    const project = (await rpc('projects.add', { path: repo(`app-${Math.random().toString(36).slice(2)}`, null) })) as { id: string; path: string }
+    const project = (await trustedProject(rpc, repo(`app-${Math.random().toString(36).slice(2)}`, null))) as { id: string; path: string }
     if (trusted) await rpc('projects.setTrusted', { projectId: project.id, trusted: true })
     return (await rpc('agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude', agentDepth: 1, ...more })) as { id: string; permissionPreset: string; startedFromHub?: boolean }
   }

@@ -1,6 +1,7 @@
 import { tmpdir } from 'node:os'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { managerWorld } from './manager.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /** A tool that reports only its conversation's running cost (OpenCode through ACP) keeps it across its processes */
 describe("a conversation's running cost, as the launch hands it to the tool", () => {
@@ -11,7 +12,7 @@ describe("a conversation's running cost, as the launch hands it to the tool", ()
   })
 
   it('starts a new conversation from nothing kept, and hands a resumed one the total its last process kept', async () => {
-    const p = (await world.rpc('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(world.rpc, tmpdir())) as { id: string }
     const s = (await world.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'codex' })) as { id: string }
     const first = world.codexAdapter.lastOpts?.runningCost
     expect(first?.last).toBeNull()

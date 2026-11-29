@@ -18,6 +18,7 @@ import { eventually } from '../../../../tooling/test-timing.js'
 import { FakeHandle, managerWorld } from './manager.test-helpers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { commandsFor } from './centralu-tools.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 let w: ReturnType<typeof managerWorld>
 let m: HostMail
@@ -51,7 +52,7 @@ afterEach(async () => {
 
 async function project(label: string, trusted: boolean): Promise<ProjectInfo> {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), `cc-asked-${label}-`)))
-  const p = (await w.rpc('projects.add', { path: dir })) as ProjectInfo
+  const p = await trustedProject(w.rpc, dir)
   if (trusted) await w.rpc('projects.setTrusted', { projectId: p.id, trusted: true })
   return (await w.rpc('projects.list', {}) as ProjectInfo[]).find((x) => x.id === p.id)!
 }

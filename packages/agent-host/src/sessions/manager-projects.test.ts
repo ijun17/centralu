@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
-import { join, sep } from 'node:path'
+import { basename, join, sep } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
@@ -15,6 +15,7 @@ import { SessionManager } from './manager.js'
 import { createRpcHandler } from '../rpc.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { FakeAdapter, managerWorld, projectDirs } from './manager.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 let store: Store
 let adapter: FakeAdapter
@@ -26,7 +27,9 @@ beforeEach(() => {
   ;({ store, adapter, mgr, events, rpc } = managerWorld())
 })
 
-const addProject = () => rpc('projects.add', { path: tmpdir() }) as Promise<{ id: string; path: string }>
+const addProject = () => trustedProject(rpc, tmpdir())
+/** A project as a window registers one: untrusted */
+const registerProject = () => rpc('projects.add', { path: tmpdir() }) as Promise<{ id: string; path: string }>
 
 /** A new empty folder for a project of a test's own, removed after the test (#845) */
 const projectDir = projectDirs()
@@ -184,25 +187,19 @@ describe('projects', () => {
  * trust afterward does not swap out a running process — it takes effect the next time one starts.
  */
 describe('project trust → session (#92)', () => {
-  it('a session receives the trust value at launch, and gets the changed value the next time it starts (restart)', async () => {
-    const p = await addProject()
-    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
-    // A newly registered project is untrusted (v33's default).
-    expect(adapter.lastOpts?.projectTrusted).toBe(false)
-    const first = adapter.last
+  it('no session starts in an untrusted project (#2643); trusted, one starts with the trust value, and a restart after trust is taken away is refused', async () => {
+    // A newly registered project is untrusted (v33's default)
+    const p = await registerProject()
+    const refusal = `Project "${basename(p.path)}" is not trusted, so starting sessions is refused — trust it from the project menu.`
+    await expect(rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })).rejects.toThrow(refusal)
+    expect(adapter.last).toBeNull()
 
     await rpc('projects.setTrusted', { projectId: p.id, trusted: true })
-    // The running session is unchanged — the process was not swapped.
-    expect(adapter.last).toBe(first)
-
-    await rpc('agents.restartSession', { sessionId: s.id })
-    expect(adapter.last).not.toBe(first)
+    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
     expect(adapter.lastOpts?.projectTrusted).toBe(true)
 
-    // Revoking follows the same path.
-    await rpc('projects.setTrusted', { projectId: p.id, trusted: false })
-    await rpc('agents.restartSession', { sessionId: s.id })
-    expect(adapter.lastOpts?.projectTrusted).toBe(false)
+    store.projects.setProjectTrusted(p.id, false)
+    await expect(rpc('agents.restartSession', { sessionId: s.id })).resolves.toMatchObject({ resumed: false, reason: expect.stringContaining(refusal) })
   })
 
   it('a session with no project (the Assistant) starts untrusted — that folder is a place workers can write to', async () => {
@@ -266,8 +263,8 @@ describe('the grid RPC speaks panels only (#288, #1143)', () => {
  */
 describe('reordering within a project does not disturb the global order', () => {
   it('a session that was not moved stays exactly where it was', async () => {
-    const p1 = (await rpc('projects.add', { path: projectDir('cc-p1-') })) as { id: string; path: string }
-    const p2 = (await rpc('projects.add', { path: projectDir('cc-p2-') })) as { id: string; path: string }
+    const p1 = await trustedProject(rpc, projectDir('cc-p1-'))
+    const p2 = await trustedProject(rpc, projectDir('cc-p2-'))
     // Global order: a1, b1, a2, b2 (creation order)
     const mk = async (proj: { id: string; path: string }) =>
       ((await rpc('agents.createSession', { projectId: proj.id, cwd: proj.path, tool: 'claude' })) as { id: string }).id
@@ -286,7 +283,7 @@ describe('reordering within a project does not disturb the global order', () => 
   })
 
   it('sorts the sessions in place, so a module that holds the map reads the new order (#1143)', async () => {
-    const p1 = (await rpc('projects.add', { path: projectDir('cc-p1-') })) as { id: string; path: string }
+    const p1 = await trustedProject(rpc, projectDir('cc-p1-'))
     const mk = async () =>
       ((await rpc('agents.createSession', { projectId: p1.id, cwd: p1.path, tool: 'claude' })) as { id: string }).id
     const a1 = await mk()
@@ -344,62 +341,56 @@ describe('the last model/effort chosen becomes the project default (#69 5) — p
 describe('project trust changes restart live sessions (#663)', () => {
   const trustNotices = () => events.filter((e) => e.type === 'notice' && e.label === 'restart' && /trust/.test(e.text))
 
-  it('restarts an idle session with the project setting sources when the project becomes trusted', async () => {
+  it('stops an idle session when the project is no longer trusted, and says why (#2643)', async () => {
     const project = await addProject()
     const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal' })
     const old = adapter.handleOf(session.id)!
-    expect(adapter.lastOpts?.projectTrusted).toBe(false)
-
-    await mgr.setProjectTrusted(project.id, true)
-
-    expect(old.disposed).toBe(true)
-    expect(adapter.handleOf(session.id)).not.toBe(old)
-    expect(adapter.lastOpts?.projectTrusted).toBe(true)
-    expect(store.settings.appSetting(`launch_settings:${session.id}`)).toContain('trusted')
-    expect(trustNotices()).toHaveLength(1)
-    expect(trustNotices()[0]).toMatchObject({ sessionId: session.id, text: expect.stringContaining('now reads the project') })
-  })
-
-  it('restarts an idle session with user-only sources when the project is no longer trusted', async () => {
-    const project = await addProject()
-    await mgr.setProjectTrusted(project.id, true)
-    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal' })
-    const old = adapter.handleOf(session.id)!
-    expect(adapter.lastOpts?.projectTrusted).toBe(true)
 
     await mgr.setProjectTrusted(project.id, false)
 
     expect(old.disposed).toBe(true)
-    expect(adapter.handleOf(session.id)).not.toBe(old)
-    expect(adapter.lastOpts?.projectTrusted).toBe(false)
+    // Stopped, not replaced: its restart is refused
+    expect(adapter.handleOf(session.id)).toBe(old)
     expect(trustNotices()).toHaveLength(1)
-    expect(trustNotices()[0]).toMatchObject({ sessionId: session.id, text: expect.stringContaining('only your own settings') })
+    expect(trustNotices()[0]).toMatchObject({ sessionId: session.id, text: expect.stringContaining('Stopped the agent: this project is no longer trusted') })
   })
 
-  it('restarts an in-turn session at the end of its turn', async () => {
+  it('stops an in-turn session at the end of its turn', async () => {
     const project = await addProject()
     const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal' })
     const old = adapter.handleOf(session.id)!
     await rpc('agents.send', { sessionId: session.id, text: 'work' })
 
-    await mgr.setProjectTrusted(project.id, true)
+    await mgr.setProjectTrusted(project.id, false)
     expect(old.disposed).toBe(false)
-    expect(trustNotices()).toHaveLength(0)
 
     old.finishTurn()
-    await vi.waitFor(() => expect(adapter.handleOf(session.id)).not.toBe(old))
-    expect(old.disposed).toBe(true)
-    expect(adapter.lastOpts?.projectTrusted).toBe(true)
+    await vi.waitFor(() => expect(old.disposed).toBe(true))
+    expect(adapter.handleOf(session.id)).toBe(old)
     expect(trustNotices()).toHaveLength(1)
+  })
+
+  it('stops a live process of an untrusted project whose launch settings did not change (one kept from an earlier build)', async () => {
+    const project = await addProject()
+    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal' })
+    const old = adapter.handleOf(session.id)!
+    // Its fingerprint is written as the untrusted launch would be, so only the trust rule can stop it
+    store.projects.setProjectTrusted(project.id, false)
+    mgr.launches.rememberLaunchSettings(mgr.listSessions().find((s) => s.id === session.id)!, project.path)
+
+    await mgr.launches.refreshLaunchSettings()
+
+    expect(old.disposed).toBe(true)
+    expect(adapter.handleOf(session.id)).toBe(old)
   })
 
   it('leaves the sessions of other projects alone', async () => {
     const project = await addProject()
-    const other = await rpc('projects.add', { path: projectDir('trust-other-') }) as { id: string; path: string }
+    const other = await trustedProject(rpc, projectDir('trust-other-'))
     const bystander = await mgr.createSession({ projectId: other.id, cwd: other.path, tool: 'claude', permissionPreset: 'normal' })
     const handle = adapter.handleOf(bystander.id)!
 
-    await mgr.setProjectTrusted(project.id, true)
+    await mgr.setProjectTrusted(project.id, false)
 
     expect(handle.disposed).toBe(false)
     expect(adapter.handleOf(bystander.id)).toBe(handle)

@@ -7,6 +7,7 @@ import type { SessionManager } from './manager.js'
 import { ROOT_APPS_NOTICE } from './session-app-wiring.js'
 import { APP_NAMES_PREFIX } from './session-apps.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * An Assistant that had root apps attached before #1205 (each was given to it as an `mcp__app-<id>` server) reads
@@ -54,7 +55,7 @@ describe('the one-time line on root apps no longer attached (#1205)', () => {
     const tools = adapter.lastCentraluTools!
     store.settings.setAppSetting(`${APP_NAMES_PREFIX}${orc.id}`, JSON.stringify({ 'p1/board': 'app-board' }))
     const cwd = dir('cc-notice-')
-    const { id: projectId } = (await rpc('projects.add', { path: cwd })) as { id: string }
+    const { id: projectId } = await trustedProject(rpc, cwd)
     const worker = (await rpc('agents.createSession', { projectId, cwd, tool: 'claude' })) as SessionInfo
     await tools.sendToSession(worker.id, 'tell me when done', true)
     adapter.handleOf(worker.id)!.finishTurn()
@@ -84,7 +85,7 @@ describe('the one-time line on root apps no longer attached (#1205)', () => {
     const orc = await mgr.assistant()
     store.settings.setAppSetting(`${APP_NAMES_PREFIX}${orc.id}`, JSON.stringify({ 'p1/board': 'app-board' }))
     const cwd = dir('cc-notice-')
-    const { id: projectId } = (await rpc('projects.add', { path: cwd })) as { id: string }
+    const { id: projectId } = await trustedProject(rpc, cwd)
     const worker = (await rpc('agents.createSession', { projectId, cwd, tool: 'claude' })) as SessionInfo
     store.settings.setAppSetting(`${APP_NAMES_PREFIX}${worker.id}`, JSON.stringify({ 'p2/board': 'app-board' }))
     await mgr.inputs.send(worker.id, 'hi')

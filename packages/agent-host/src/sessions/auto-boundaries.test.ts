@@ -136,7 +136,7 @@ describe('auto Centralu boundaries (#603)', () => {
     })
   })
 
-  it('does not open the project-trust gate under auto: trust is the person's alone (#2643)', async () => {
+  it("does not open the project-trust gate under auto: trust is the person's alone (#2643)", async () => {
     await w.mgr.setProjectTrusted(w.caller.id, false)
     // Until its row is saved, a new session's preset is only in `starting` (#1638)
     w.mgr.apps.starting.set('unborn-auto', { permissionPreset: 'auto', profile: 'reader' })
