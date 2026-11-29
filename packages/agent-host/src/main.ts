@@ -1038,6 +1038,8 @@ setTimeout(() => {
  * is gone, so only one host delivers (§4.2). The sweep is delivery's own, every 60 s.
  */
 setTimeout(() => {
+  // A tool the host before this one held mail for is held until its detect answers, before delivery starts (tool-sign-ins.ts)
+  void signIns.checkAtStart(adapters.keys())
   // What an older build left (§6.3, §9.5): its pending thread mail moves, its report marks and tasks come in step, then delivery starts
   hostMailbox.afterReady()
 }, 0)

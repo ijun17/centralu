@@ -305,4 +305,31 @@ describe('mail to a session whose tool is signed out', () => {
     await due(worker.id)
     expect(handleOf(worker.id).sent.some((t) => t.includes('> land it'))).toBe(true)
   })
+
+  /*
+   * A host that starts while the store holds mail for a session of a tool still signed out (#2614): its sign-in record is new, as a
+   * restart's or an update's is, so only the start's own detect can hold the mail before delivery gives it to a turn that ends signed out
+   */
+  it('a new host holds mail waiting for a tool still signed out until a detect finds it signed in', async () => {
+    let signedIn = false
+    const claude = { detect: async () => ({ tool: 'claude' as const, installed: true, loggedIn: signedIn, detail: '' }) }
+    const signIns = new ToolSignIns(() => {}, (id) => w.mgr.sessionInfo(id)?.tool, signInRecheckFor({ sessions: () => w.mgr.listSessions(), adapters: new Map([['claude', claude]]), mail: () => w.mgr.mail.hooks }))
+    m.delivery.stop()
+    w = managerWorld({ signIns })
+    m = wireHostMail(w.mgr, w.store, { now: () => clock.t })
+    const worker = await create()
+    handleOf(worker.id).finishTurn()
+    const before = handleOf(worker.id).sent.length
+    personTask(worker.id, 'land it')
+    const checked = signIns.checkAtStart(['claude'])
+    m.delivery.start()
+    await checked
+    await due(worker.id)
+    expect(handleOf(worker.id).sent).toHaveLength(before)
+    expect(w.mgr.mail.mailSessions().receiver(worker.id)).toEqual({ kind: 'busy', why: 'signed_out' })
+    signedIn = true
+    signIns.detected('claude', setupOfDetection(true, true))
+    await due(worker.id)
+    expect(handleOf(worker.id).sent.some((t) => t.includes('> land it'))).toBe(true)
+  })
 })

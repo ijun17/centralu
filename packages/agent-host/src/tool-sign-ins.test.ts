@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setupOfDetection, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
-import { signInRecheckFor, ToolSignIns } from './tool-sign-ins.js'
+import { signInRecheckFor, START_CHECK_MS, ToolSignIns } from './tool-sign-ins.js'
 
 const signedOut = (sessionId: string): NormalizedEvent => ({ type: 'error', sessionId, error: { code: 'not_logged_in', message: 'Claude Code is not signed in.', retryable: false } })
 
@@ -143,5 +143,59 @@ describe("the host's re-check over its sessions and mailbox (#2445)", () => {
     expect(released).toEqual(['claude'])
     expect(said).toHaveBeenCalledTimes(1)
     said.mockRestore()
+  })
+})
+
+/** A host's start, while mail waits for a tool the host before it held (#2614): the hold was in memory, so the start asks the tool */
+describe('the start of a host while mail waits for a tool', () => {
+  function start(answer: () => Promise<ReturnType<typeof setupOfDetection>>, held = true) {
+    const detects: string[] = []
+    const released: string[] = []
+    const s = new ToolSignIns(() => {}, () => 'claude', {
+      detect: (tool) => (detects.push(tool), answer()),
+      held: (tool) => held && tool === 'claude',
+      released: (tool) => void released.push(tool),
+      everyMs: 1000,
+    })
+    return { s, detects, released }
+  }
+  afterEach(() => vi.useRealTimers())
+
+  it('holds a tool with mail waiting until its detect answers; signed out, it stays held', async () => {
+    const w = start(async () => setupOfDetection(true, false))
+    const checked = w.s.checkAtStart(['claude', 'codex'])
+    expect([w.s.holds('claude'), w.s.holds('codex')]).toEqual([true, false])
+    await checked
+    expect(w.detects).toEqual(['claude'])
+    expect(w.s.holds('claude')).toBe(true)
+    expect(w.released).toEqual([])
+  })
+
+  it.each([
+    ['signed in', async () => setupOfDetection(true, true)],
+    ['not able to tell', async () => setupOfDetection(true, null)],
+    ['a detect that fails', () => Promise.reject(new Error('spawn ENOENT'))],
+  ] as const)('lets the mail go once the detect answers %s', async (_, answer) => {
+    const w = start(answer)
+    const checked = w.s.checkAtStart(['claude'])
+    expect(w.s.holds('claude')).toBe(true)
+    await checked
+    expect(w.s.holds('claude')).toBe(false)
+    expect(w.released).toEqual(['claude'])
+  })
+
+  it('lets the mail go when the detect does not answer in time', async () => {
+    vi.useFakeTimers()
+    const w = start(() => new Promise(() => {}))
+    const checked = w.s.checkAtStart(['claude'])
+    await vi.advanceTimersByTimeAsync(START_CHECK_MS)
+    await checked
+    expect([w.s.holds('claude'), w.released]).toEqual([false, ['claude']])
+  })
+
+  it('asks nothing of a tool no mail waits for', async () => {
+    const w = start(async () => setupOfDetection(true, false), false)
+    await w.s.checkAtStart(['claude'])
+    expect([w.detects, w.s.holds('claude')]).toEqual([[], false])
   })
 })
