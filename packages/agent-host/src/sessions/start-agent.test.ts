@@ -1960,7 +1960,7 @@ describe('starting another agent in the same project', () => {
     })
   })
 
-  it('a session whose project lost its trust cannot start agents: no card, nothing started', async () => {
+  it('a session of an untrusted project cannot start agents: no card, nothing started', async () => {
     const s = await session()
     await w.mgr.setProjectTrusted(w.caller.id, false)
     const r = await w.mgr.startAgent(s, { task: 'x' })

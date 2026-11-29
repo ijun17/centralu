@@ -171,7 +171,7 @@ describe('ask_project', () => {
     expect(asked).toHaveLength(1)
   })
 
-  it('from a project that lost its trust: the refusal, else the trust sentence as before, which names no other project', async () => {
+  it('from an untrusted project: the refusal, else the trust sentence as before, which names no other project', async () => {
     const caller = await w.callerSession()
     const target = await targetSession()
     await w.mgr.setProjectTrusted(w.caller.id, false)

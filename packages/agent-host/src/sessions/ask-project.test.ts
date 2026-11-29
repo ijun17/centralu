@@ -672,7 +672,7 @@ describe('asking another project', () => {
    * Owner decision 2026-10-11 (#382): an untrusted project cannot ask (attach_app's rule). No session starts in one
    * (#2643), so the caller is one whose turn outlasts its project's trust
    */
-  it('a session whose project lost its trust cannot ask another project: no card, nothing started', async () => {
+  it('a session in an untrusted project cannot ask another project: no card, nothing started', async () => {
     const s = await w.callerSession()
     await w.mgr.setProjectTrusted(w.caller.id, false)
     w.store.permissions.setProjectConsent(w.caller.id, w.target.id, 'delegate')
