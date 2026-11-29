@@ -12,6 +12,8 @@ import { FakeAcpPeer, INIT_RESULT, type Answer, type PeerScript } from './fake-p
 import { withAcpLookup } from './lookup.js'
 import type { AcpProfile, SignInWanted } from './profile.js'
 import { offers, SessionList } from './wire.js'
+import { realOs } from '../../os/real.js'
+import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
 /**
  * The past conversations of an ACP tool (#2479) and its fork (#2575), each asked of a process of its own: what is asked,
@@ -91,10 +93,12 @@ describe('the past conversations of a folder', () => {
         ],
       },
     }))
-    expect(await adapter.listExternalSessions('/work', 10)).toEqual([
+    const rows = await adapter.listExternalSessions('/work', 10)
+    expect([...rows]).toEqual([
       { externalId: 'new', title: 'Newer', updatedAt: at('2026-11-02T10:00:00.000Z') },
       { externalId: 'old', title: 'Older', updatedAt: at('2026-11-01T10:00:00.000Z') },
     ])
+    expect(rows.complete).toBe(true)
     expect(asked(peers[0]!, 'session/list')).toEqual({ cwd: '/work' })
     expect(ended(peers[0]!)).toBe(true)
   })
@@ -112,6 +116,39 @@ describe('the past conversations of a folder', () => {
       },
     }))
     expect((await adapter.listExternalSessions('/work', 10)).map((s) => s.externalId)).toEqual(['here', 'spelled'])
+  })
+
+  it('is complete only when every page was read, none was cut by the limit and no row of another folder was left out', async () => {
+    const row = (sessionId: string, cwd = '/work') => ({ sessionId, cwd, updatedAt: '2026-11-02T00:00:00.000Z' })
+    const complete = async (answer: (params: Record<string, unknown>) => unknown, limit = 10) => (await fake((_m, params) => ({ result: answer(params) })).adapter.listExternalSessions('/work', limit)).complete
+    expect(await complete(() => ({ sessions: [row('a')] }))).toBe(true)
+    expect(await complete(() => ({ sessions: [row('a'), row('b', '/other')] }))).toBe(false)
+    expect(await complete(() => ({ sessions: [row('a'), row('b')] }), 1)).toBe(false)
+    // A tool that pages without end: the cap is reached
+    expect(await complete((params) => ({ sessions: [row(`p${String(params.cursor ?? 0)}`)], nextCursor: `${Number(params.cursor ?? 0) + 1}` }))).toBe(false)
+  })
+
+  it("finds the project's conversation under a link to its folder, by the folder's real path", async () => {
+    const os = realOs()
+    const root = tempRoot('acp-link-')
+    try {
+      const real = os.paths.path.join(root, 'real')
+      const link = os.paths.path.join(root, 'link')
+      await os.files.promises.mkdir(real)
+      await os.files.promises.symlink(real, link, 'junction')
+      const { adapter } = fake(() => ({ result: { sessions: [{ sessionId: 'a', cwd: real, updatedAt: '2026-11-02T00:00:00.000Z' }] } }))
+      expect((await adapter.listExternalSessions(link, 10)).map((s) => s.externalId)).toEqual(['a'])
+    } finally {
+      removeTree(root)
+    }
+  })
+
+  it('shares one process between two lists asked at once', async () => {
+    const { adapter, peers } = fake(() => ({ result: { sessions: [] } }))
+    await Promise.all([adapter.listExternalSessions('/work', 5), adapter.listExternalSessions('/work', 5)])
+    expect(peers).toHaveLength(1)
+    await adapter.listExternalSessions('/work', 5)
+    expect(peers).toHaveLength(2)
   })
 
   it('reads every page by its cursor, and keeps the newest up to the limit wherever they were listed', async () => {
@@ -159,6 +196,31 @@ describe('a past conversation read back', () => {
     ])
     expect(asked(peers[0]!, 'session/load')).toEqual({ cwd: '/work', mcpServers: [], sessionId: 'ses-1' })
     expect(ended(peers[0]!)).toBe(true)
+  })
+
+  it("is the replay a live session's own load just took, with no process of its own, once; then a lookup's", async () => {
+    const { adapter, peers } = fake((method, params, peer) => {
+      if (method === 'session/load') return replay(method, params, peer)
+      return { result: null }
+    })
+    const live = await adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'normal', projectTrusted: true, resumeExternalId: 'ses-1' }, () => {})
+    expect(peers).toHaveLength(1)
+    expect(await adapter.readExternalHistory('ses-1', '/work', 200)).toEqual([
+      { role: 'user', text: 'Hello' },
+      { role: 'assistant', text: 'Hi.' },
+    ])
+    expect(peers).toHaveLength(1)
+    await adapter.readExternalHistory('ses-1', '/work', 200)
+    expect(peers).toHaveLength(2)
+    await live.dispose()
+  })
+
+  it("leaves no replay behind when the live session ends unread", async () => {
+    const { adapter, peers } = fake((method, params, peer) => (method === 'session/load' ? replay(method, params, peer) : { result: null }))
+    const live = await adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'normal', projectTrusted: true, resumeExternalId: 'ses-1' }, () => {})
+    await live.dispose()
+    await adapter.readExternalHistory('ses-1', '/work', 200)
+    expect(peers).toHaveLength(2)
   })
 
   it("is read only from a tool whose initialize offers the load: Antigravity's does, and without it the read is refused, unasked", async () => {
@@ -223,8 +285,34 @@ describe("a lookup's process", () => {
     expect(peers).toHaveLength(1)
     expect(ended(peers[0]!)).toBe(true)
     expect(removed).toEqual(['folder'])
-    // Started as a session's process is: in the project, with the launch's environment, ending with this host
-    expect(specs[0]).toMatchObject({ command: 'fake', args: ['acp'], cwd: '/work', endsWithHost: true, env: expect.objectContaining({ X: '1' }) })
+    // Started as a session's process is: in the project, named by PWD too, with the launch's environment, ending with this host
+    expect(specs[0]).toMatchObject({ command: 'fake', args: ['acp'], cwd: '/work', endsWithHost: true, env: expect.objectContaining({ X: '1', PWD: '/work' }) })
+  })
+
+  it("names its folder by PWD as a session's process does, whatever folder the host runs in", async () => {
+    const { adapter, specs } = fake(() => ({ result: { sessionId: 'ses-a' } }))
+    const live = await adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'normal', projectTrusted: true }, () => {})
+    await live.dispose()
+    expect(specs[0]?.env.PWD).toBe('/work')
+  })
+
+  it("keeps what its launch made from a sweep while it runs, and leaves it to the sweep after", async () => {
+    let lookupId = ''
+    const swept: boolean[] = []
+    const { adapter, first } = list(
+      {
+        launch: async (opts) => ((lookupId = opts.sessionId), { command: 'fake', args: [] }),
+        sweepSessionFiles: async (kept) => void swept.push(kept(lookupId)),
+      },
+      () => ({ hold: true }),
+    )
+    const lookup = adapter.listExternalSessions('/work', 5)
+    const peer = await listing(first)
+    await adapter.sweepSessionFiles!(() => false)
+    peer.release('session/list', { result: { sessions: [] } })
+    await lookup
+    await adapter.sweepSessionFiles!(() => false)
+    expect(swept).toEqual([true, false])
   })
 
   it('is launched under a lookup id of its own, never a session’s, and asks for the most careful preset', async () => {

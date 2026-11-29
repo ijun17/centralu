@@ -95,6 +95,16 @@ describe('requests to a busy session (#677)', () => {
       expect(await w.mgr.agentSession(b, { sessionId: fork.id, action: 'wait' })).toMatchObject({ ok: true, state: 'done', sessionId: fork.id, answer: 'schema reviewed' })
     })
 
+    it("starts no copy where the busy session's tool would be refused: a project no longer trusted, for a tool that reads its files", async () => {
+      git(w.caller.path)
+      // Auto: the trust gate a crossing passes, so the tool's own refusal is what stands
+      const { a, b } = await busyChild('auto')
+      claude().capabilities = { ...claude().capabilities, keepsRepoFilesOut: false }
+      await w.mgr.setProjectTrusted(w.caller.id, false)
+      expect(await sendWork(w.mgr, b, a, 'review the schema', 'fork')).toMatchObject({ ok: false, error: expect.stringContaining('runs only in trusted projects') })
+      expect(forks).toEqual([])
+    })
+
     // #1948: agent_session send is gone; a mail send to a session the caller started is the same work, ifBusy and all
     // A fork gives work through DelegationFlow.delegate, so its task is written before the words go in (§10.6.4), as every giver's
     it('a fork that does not take the request had its task written first; the task is withdrawn and the wait failed', async () => {

@@ -552,6 +552,21 @@ describe('when the tool cannot find the conversation', () => {
     expect(r.reason).toMatch(/cannot fork/)
   })
 
+  it("starts no fork where the session's tool would be refused: a project no longer trusted, for a tool that reads its files", async () => {
+    const { a, m, call } = setup()
+    Object.assign(a.capabilities, { keepsRepoFilesOut: false })
+    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    await m.setProjectTrusted(p.id, true)
+    const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
+    await m.tenure.disposeAll()
+    await m.setProjectTrusted(p.id, false)
+
+    const r = await m.processes.forkConversation(s.id)
+
+    expect(r).toMatchObject({ resumed: false, reason: expect.stringContaining('runs only in trusted projects') })
+    expect(a.forkedFrom).toBeNull()
+  })
+
   it('does not conclude deletion when the list cannot be fetched (the tool may just be briefly unavailable)', async () => {
     const { a, m, call } = setup()
     const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
