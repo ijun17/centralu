@@ -1,10 +1,12 @@
-import { AGENT_INSTRUCTIONS_MAX, BackgroundTask, HostLastAnswerResult, HostReadSessionResult, PermissionPreset, RpcMethods, HostRecallHit, HostSessionRow, Interruption, errorMessage, oneLineText, SessionId, SessionInfo, ToolName, isAssistantKind } from '@cc/protocol'
+import { AGENT_INSTRUCTIONS_MAX, BackgroundTask, HostLastAnswerResult, HostReadSessionResult, PermissionPreset, RpcMethods, HostRecallHit, HostSessionRow, Interruption, oneLineText, SessionId, SessionInfo, ToolName, isAssistantKind } from '@cc/protocol'
 import { NOT_CONNECTED, NOT_CONNECTED_PHRASE, NOT_REACHABLE, type LinkedProject, type LinkedSessions, type OrchestratedSession, type ProjectNeed, type RecallHit, type RoutedCard } from '../adapters/contract.js'
 import { trustedJsonText } from '../sessions/centralu-tools.js'
 import { isOrdinary } from '../sessions/tool-profiles.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../sessions/session-lines.js'
 import { askHubAuto } from './hub-auto.js'
 import { findMachine, qualifiedMachine } from './machine-ids.js'
+import { older } from '../mail/across-core.js'
+import { GONE_PROJECT } from '../dev-services/store/projects.js'
 import { awaySentence, LOOKUP_MS, notReachable, settleForCall, TAIL, type Tail } from './machine-reach.js'
 import type { RoutedMachine, RpcHandler } from './router.js'
 import { isObj, tryParseJson } from '../json-value.js'
@@ -132,8 +134,8 @@ export function linkedSessions(
   /** The row of a machine's session list that `id` (the machine's own, stripped) names */
   const rowOf = async (m: RoutedMachine, id: string): Promise<unknown> => (await listOf(m, 'sessions.list')).find((s) => isObj(s) && s.id === id)
   /** A call's failure, in the update's words for a machine from before the call (#1948 step 6) */
-  const older = (m: RoutedMachine, e: unknown): never => {
-    throw /Unknown method/i.test(errorMessage(e)) ? new Error(`${m.name} runs an older Centralu, which takes no work from this computer. Update Centralu on ${m.name}.`) : e
+  const rethrowOlder = (m: RoutedMachine, e: unknown): never => {
+    throw older(e) ? new Error(`${m.name} runs an older Centralu, which takes no work from this computer. Update Centralu on ${m.name}.`) : e
   }
   /** A machine's answer within `lookupMs` (#700): past it, an error that says so (`notWithin`) */
   const boundedAsk = (m: RoutedMachine, method: string, params: unknown): Promise<unknown> => withTimeout(m.call(method, params), lookupMs, notWithin)
@@ -211,7 +213,7 @@ export function linkedSessions(
       out.push({
         sessionId: m.q.id(s.id),
         name: oneLine(s.name),
-        project: typeof s.projectId === 'string' ? (projects.get(s.projectId) ?? '(project no longer exists)') : '(none)',
+        project: typeof s.projectId === 'string' ? (projects.get(s.projectId) ?? GONE_PROJECT) : '(none)',
         state: oneLine(s.state, 40),
         tool: oneLine(s.tool, 40),
         preview: '',
@@ -439,7 +441,7 @@ export function linkedSessions(
       return viaSession(sessionId, async (m) => {
         const id = m.q.strip(sessionId, 'The session')
         // The machine says which cards are the caller's and whether it may answer each; what each asks is read off its row
-        const mine = RpcMethods['host.cards'].result.safeParse(await m.call('host.cards', { sessionId: id, caller: callerId }).catch((e: unknown) => older(m, e)))
+        const mine = RpcMethods['host.cards'].result.safeParse(await m.call('host.cards', { sessionId: id, caller: callerId }).catch((e: unknown) => rethrowOlder(m, e)))
         if (!mine.success) throw new Error(`${m.name} gave no readable answer about the cards`)
         if (!mine.data.cards.length) return { cards: [] }
         const raw = await rowOf(m, id)
@@ -461,7 +463,7 @@ export function linkedSessions(
 
     answerCard(sessionId, callerId, card, text) {
       return viaSession(sessionId, async (m) => {
-        await m.call('host.answerCard', { sessionId: m.q.strip(sessionId, 'The session'), caller: callerId, card, text }).catch((e: unknown) => older(m, e))
+        await m.call('host.answerCard', { sessionId: m.q.strip(sessionId, 'The session'), caller: callerId, card, text }).catch((e: unknown) => rethrowOlder(m, e))
         return {}
       })
     },
@@ -469,7 +471,7 @@ export function linkedSessions(
     stopTask(sessionId, callerId, taskId) {
       return viaSession(sessionId, async (m) => {
         const r: unknown = await m.call('host.stopTask', { sessionId: m.q.strip(sessionId, 'The session'), caller: callerId, task: taskId }).catch((e: unknown) => {
-          throw /Unknown method/i.test(errorMessage(e)) ? new Error(`${m.name} runs an older Centralu, which cannot stop work from this computer. Update Centralu on ${m.name}`) : e
+          throw older(e) ? new Error(`${m.name} runs an older Centralu, which cannot stop work from this computer. Update Centralu on ${m.name}`) : e
         })
         return { stopped: isObj(r) && r.stopped === true }
       })

@@ -616,11 +616,11 @@ export class SessionManager {
 
   /** Every approved pair of the reverse direction, with the names as they are now (#550, Settings → Machines) */
   machineAskConsents(machineName: (id: string) => string | undefined): MachineAskConsent[] {
-    const names = new Map(this.store.projects.listProjects().map((p) => [p.id, p.name]))
+    const projectName = this.store.projects.nameById()
     return this.store.machines.listMachineAskConsents().map((c) => ({
       ...c,
       machineName: machineName(c.machineId) ?? c.machineId,
-      projectName: names.get(c.projectId) ?? '(project no longer exists)',
+      projectName: projectName(c.projectId),
     }))
   }
 

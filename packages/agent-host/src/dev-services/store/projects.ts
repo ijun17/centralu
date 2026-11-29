@@ -7,6 +7,9 @@ import { z } from 'zod'
 /** Where a project's instructions for started agents are kept (#1161) */
 export const agentInstructionsKey = (projectId: string): string => `agent_instructions:${projectId}`
 
+/** What a project id reads as once its row is gone, wherever a list names projects by id */
+export const GONE_PROJECT = '(project no longer exists)'
+
 /** The projects table: what a project remembers (its commands, worktree setup, tool defaults, trust) and where it sits in the sidebar */
 export class ProjectRecords {
   constructor(private readonly db: Database.Database) {}
@@ -37,6 +40,12 @@ export class ProjectRecords {
       .all()
     // SQLite has no boolean — passing 0/1 straight through would still satisfy `if (p.trusted)` on screen, but fail schema validation
     return rows.map((r) => ({ ...r, trusted: r.trusted === 1 }))
+  }
+
+  /** Each project's name by its id as the rows are now, for a list (a consent) that can outlive the project it names */
+  nameById(): (id: string) => string {
+    const names = new Map(this.listProjects().map((p) => [p.id, p.name]))
+    return (id) => names.get(id) ?? GONE_PROJECT
   }
 
   /**

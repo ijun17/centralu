@@ -14,6 +14,7 @@ import { useDismiss } from '../../components/useDismiss.js'
 import { iconForFile } from './fileIcon.js'
 import { hasDragFiles, hasDragPath, readDragPath, setDragPath } from './dragPath.js'
 import { TabActions } from '../evidence/tabActions.jsx'
+import { MenuDivider } from '../sidebar/menus/RowMenu.jsx'
 
 /**
  * The file tree (FR-5), read lazily per opened folder. Ignored files show by default (#17): a hidden row looks absent and
@@ -465,7 +466,7 @@ function RowMenu({ state, close }: { state: MenuState; close: () => void }) {
       {/*
         Delete sits below a divider: a slip on Reveal opens a window, a slip on delete removes the file.
       */}
-      <div className="my-1 border-t border-line" />
+      <MenuDivider />
       <button
         type="button"
         role="menuitem"

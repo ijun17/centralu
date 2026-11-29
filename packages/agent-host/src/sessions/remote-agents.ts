@@ -72,6 +72,10 @@ const stillConnecting = (machine: string) => `${machine} is still connecting to 
 const olderThere = (machine: string) => `${machine} runs an older Centralu, which takes no work from this computer. Update Centralu on ${machine}, or start the session here.`
 /** What a child on a machine says when this computer's own mail, which carries its work, is not running */
 const NO_MAIL = 'this computer gives work to another machine only by mail, and its mail is not running'
+/** agent_session's refusal of a session the caller did not start, here or on a machine */
+export const notStartedHere = (id: string): string => `${id} is not a session this session started. agent_session works only on sessions start_agent started from here.`
+/** The same, as the answer to a send to another machine (ask_project, the Assistant's tasks) */
+export const NOTHING_SENT_NO_MAIL = `Nothing was sent: ${NO_MAIL}.`
 
 /**
  * What a child on a linked machine reaches of the session manager (#1038), typed as the manager declares each member.
@@ -470,7 +474,7 @@ export class RemoteAgents {
   }
 
   private async act(callerId: string, rec: RemoteAgent, opts: AgentSessionOpts | { sessionId: string; action: 'send'; text: string }, signal?: AbortSignal): Promise<ChildRunResult> {
-    if (rec.callerId !== callerId) return { ok: false, error: `${rec.sessionId} is not a session this session started. agent_session works only on sessions start_agent started from here.` }
+    if (rec.callerId !== callerId) return { ok: false, error: notStartedHere(rec.sessionId) }
     const reader = this.host.linkedReader
     if (!reader) return { ok: false, error: `${rec.sessionId} is on ${rec.machine}, and no machine is linked to this computer now.` }
     const stateOf = async (): Promise<{ ok: true; state: SessionState } | { ok: false; error: string }> => {

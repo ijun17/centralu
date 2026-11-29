@@ -1,6 +1,7 @@
 import { errorMessage, ModelOption } from '@cc/protocol'
 import { z } from 'zod'
 import { asObj, tryParseJson } from '../../json-value.js'
+import { NO_SESSION_FOR_MODELS } from '../contract.js'
 import { realOs } from '../../os/real.js'
 import { writeFileWholeAsync } from '../../os/write-file-whole.js'
 import type { ConfigOption } from './wire.js'
@@ -90,8 +91,7 @@ export function offeredModels(
       if (now && latest && (await latest.version) === now) return latest.models
       const saved = now ? await readSaved(file) : null
       if (saved?.version === now) return saved.models
-      // The words Claude's list uses, which also comes from a running session only
-      throw new Error('A running session is required to list models')
+      throw new Error(NO_SESSION_FOR_MODELS)
     },
   }
 }

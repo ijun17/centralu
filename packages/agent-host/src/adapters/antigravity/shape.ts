@@ -1,5 +1,5 @@
 import { CENTRALU_MCP_NAME } from '../../apps/contract.js'
-import { asObj } from '../../json-value.js'
+import { asObj, filled } from '../../json-value.js'
 import type { RequestPermission, ToolCallFields } from '../acp/wire.js'
 
 /**
@@ -14,8 +14,6 @@ import type { RequestPermission, ToolCallFields } from '../acp/wire.js'
  * | MCP (`other`) | title `<server>_<tool>`, `_meta {mcp: {server, tool}}` | the same | `rawOutput` the text |
  * | replayed by `session/load` | `rawInput` as a JSON string | | |
  */
-
-const str = (v: unknown): string | undefined => (typeof v === 'string' && v.length > 0 ? v : undefined)
 
 /** A `rawInput` the agent replays as a JSON string (`session/load`, measured), read as the object it says */
 function inputOf(raw: unknown): Record<string, unknown> {
@@ -34,10 +32,10 @@ export function readAgyCall(call: ToolCallFields): Partial<ToolCallFields> {
   const out: Partial<ToolCallFields> = {}
   if (call.rawInput !== undefined) {
     const input = inputOf(call.rawInput)
-    const command = str(input.command) ?? str(input.CommandLine) ?? str(input.command_line)
-    const cwd = str(input.cwd) ?? str(input.Cwd) ?? str(input.working_dir)
-    const file = str(input.file_path) ?? str(input.TargetFile) ?? str(input.target_file) ?? str(input.absolute_path)
-    const content = str(input.content) ?? str(input.CodeContent) ?? str(input.code_content)
+    const command = filled(input.command) ?? filled(input.CommandLine) ?? filled(input.command_line)
+    const cwd = filled(input.cwd) ?? filled(input.Cwd) ?? filled(input.working_dir)
+    const file = filled(input.file_path) ?? filled(input.TargetFile) ?? filled(input.target_file) ?? filled(input.absolute_path)
+    const content = filled(input.content) ?? filled(input.CodeContent) ?? filled(input.code_content)
     out.rawInput = {
       ...input,
       ...(command ? { command } : {}),
@@ -48,7 +46,7 @@ export function readAgyCall(call: ToolCallFields): Partial<ToolCallFields> {
   }
   if (call.rawOutput !== undefined && typeof call.rawOutput === 'object' && call.rawOutput !== null) {
     const o = asObj(call.rawOutput)
-    const output = str(o.output) ?? (typeof o.combinedOutput === 'string' ? o.combinedOutput : undefined)
+    const output = filled(o.output) ?? (typeof o.combinedOutput === 'string' ? o.combinedOutput : undefined)
     if (output !== undefined) out.rawOutput = { ...o, output }
   }
   return out

@@ -5,6 +5,7 @@ import { awayRefusal, tryAgainAfter } from '../links/machine-reach.js'
 import { awayFor, matchProjects } from './ask-project.js'
 import type { AgentListRow, AgentSessionOpts, BusyAnswer, ChildRunResult, HandoffResult, LinkedProject, LinkedSessions, OrchestratedSession, CentraluTools, RecallHit, RoutedCard, StartAgentOpts } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
+import { GONE_PROJECT } from '../dev-services/store/projects.js'
 import { heldLine } from '../mail/across-core.js'
 import { lowestPreset, presetWithin } from './start-agent.js'
 import type { ChildOwnership } from './child-ownership.js'
@@ -20,6 +21,7 @@ import type { TrustAnswer, TrustRequest } from './trust-flow.js'
 import type { AppUpkeepAnswer, AppUpkeepRequest } from './app-upkeep-flow.js'
 import type { HousekeepingAnswer, HousekeepingRequest } from './housekeeping-flow.js'
 import { staleSessionHint } from './stale-session-id.js'
+import { NOTHING_SENT_NO_MAIL } from './remote-agents.js'
 import { liveHeirOf } from './handoff-heirs.js'
 import { dedupeNearbyHits, takeInTurns, windowAround, windowAroundLines } from './snippet.js'
 import { LINE_WINDOW_CHARS, asPredecessor, budgetOf, fitLines, lineText, sessionLines, toolLinesOf, type SessionLine } from './session-lines.js'
@@ -209,7 +211,7 @@ export function centraluToolsFor(
   /** Said on every row a trusted reader sees of a project nobody trusted (#984): its text may be planted */
   const NOT_TRUSTED = ' (not trusted)'
   const projectLabel = (projectId: string | null, names: Map<string, string>, untrusted: (id: string) => boolean) =>
-    !projectId ? '(none)' : (names.get(projectId) ?? '(project no longer exists)') + (names.has(projectId) && untrusted(projectId) ? NOT_TRUSTED : '')
+    !projectId ? '(none)' : (names.get(projectId) ?? GONE_PROJECT) + (names.has(projectId) && untrusted(projectId) ? NOT_TRUSTED : '')
   /** Which projects a row is marked untrusted for: only in a trusted reader's wide view, where its own is trusted */
   const untrustedMark = () => (wide() ? (id: string) => !host.projectTrusted(id) : () => false)
   /**
@@ -257,7 +259,7 @@ export function centraluToolsFor(
    * send_to_session is said to be for the person (`forPerson`), as its own is here (#2258)
    */
   const sendLinked = async (sessionId: string, text: string, reportBack: boolean | undefined, origin: 'send_to_session' | 'create_session', reader?: LinkedSessions): Promise<{ ok: boolean; error?: string; busy?: BusyAnswer; held?: string }> => {
-    if (!host.linkedTasks) return { ok: false, error: 'Nothing was sent: this computer gives work to another machine only by mail, and its mail is not running.' }
+    if (!host.linkedTasks) return { ok: false, error: NOTHING_SENT_NO_MAIL }
     // Where the session stands, as its machine says now: one in a turn is answered as a busy one here is. Unknown (the read failed) says nothing of it
     const now = reader ? await reader.read(sessionId, 1).catch(() => null) : null
     const r = await host.linkedTasks.send(assistantId, sessionId, text, { origin, ...(reportBack ? {} : { note: true as const }), ...(origin === 'send_to_session' ? { forPerson: true as const } : {}) })

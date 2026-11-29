@@ -1,10 +1,8 @@
 import { useState } from 'react'
 import type { SessionSummary } from '@cc/core'
-import { treeRows } from '../tree.js'
-import { childrenGroupKey } from '../../../store/foldGroups.js'
 import { useStore } from '../../../store/store.js'
 import { useSelectedSessionId } from '../../../store/selectors.js'
-import { SessionListRow } from '../rows/SessionListRow.jsx'
+import { SessionListRows } from '../rows/SessionListRow.jsx'
 import { ProjectSessionDialogs } from '../project/ProjectSessionDialogs.jsx'
 
 /** An app's rows keep their order: its appId, not a position, is what they belong to */
@@ -18,14 +16,12 @@ export function ProjectAppSessions({ sessions, projectId, folded }: { sessions: 
   const [handingOff, setHandingOff] = useState<string | null>(null)
   const [sessionMenu, setSessionMenu] = useState<{ id: string; el: HTMLElement } | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
-  const foldedGroups = useStore((s) => s.prefs.foldedGroups)
   return (
     <>
       {/* The app's group folded away leaves the dialogs of a row that was open (rename, delete) where they are */}
-      {(folded ? [] : treeRows(sessions, (id) => foldedGroups.includes(childrenGroupKey(id)))).map((row) => (
-        <SessionListRow
-          key={row.s.id}
-          row={row}
+      {!folded && (
+        <SessionListRows
+          sessions={sessions}
           projectId={projectId}
           inApp
           onReorder={NO_REORDER}
@@ -37,7 +33,7 @@ export function ProjectAppSessions({ sessions, projectId, folded }: { sessions: 
           setHandingOff={setHandingOff}
           setConfirming={setConfirming}
         />
-      ))}
+      )}
       <ProjectSessionDialogs
         defaultTool={defaultTool}
         sessions={sessions}

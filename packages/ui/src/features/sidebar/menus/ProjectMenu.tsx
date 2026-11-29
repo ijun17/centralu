@@ -1,5 +1,5 @@
 import type { ProjectInfo } from '@cc/protocol/client'
-import { RowMenu } from './RowMenu.jsx'
+import { MenuDivider, RowMenu, thenClose } from './RowMenu.jsx'
 import { ActionRow } from './ActionRow.jsx'
 import { ReconnectRow } from './ReconnectRow.jsx'
 
@@ -38,10 +38,7 @@ export function ProjectMenu({
   onAgentInstructions: () => void
   onDelete: () => void
 }) {
-  const pick = (fn: () => void) => () => {
-    fn()
-    onClose()
-  }
+  const pick = thenClose(onClose)
   return (
     <RowMenu anchorEl={anchorEl} testId={`project-menu-open-${project.name}`} onClose={onClose}>
       {/* Bringing a disconnected machine back comes first (#1533) */}
@@ -82,7 +79,7 @@ export function ProjectMenu({
         onClick={pick(onAgentInstructions)}
         testId={`agent-instructions-${project.name}`}
       />
-      <div className="my-1 border-t border-line" />
+      <MenuDivider />
       <ActionRow
         label="Delete project…"
         onClick={pick(onDelete)}

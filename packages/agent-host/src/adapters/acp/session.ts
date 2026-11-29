@@ -2,7 +2,7 @@ import { isAbsolute, join } from 'node:path'
 import { notSignedIn, type AdapterCapabilities, type ApprovalDecision, type ApprovalDetail, type NormalizedEvent, type PermissionPreset, type QuestionAnswer } from '@cc/protocol'
 import { CENTRALU_MCP_NAME } from '../../apps/contract.js'
 import { rpcError } from '../../rpc-error.js'
-import { asObj } from '../../json-value.js'
+import { asObj, str } from '../../json-value.js'
 import { agentTextOf } from '../../sessions/agent-text.js'
 import { alwaysAllowKey } from '../always-allow.js'
 import { bridgePath } from '../bridge-path.js'
@@ -944,8 +944,6 @@ function pick(options: readonly PermissionOption[], kind: string): PermissionOpt
 function selected(option: PermissionOption): PermissionOutcome {
   return { outcome: { outcome: 'selected', optionId: option.optionId } }
 }
-
-const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 
 function editPaths(call: ToolCallFields): string[] {
   const input = asObj(call.rawInput)

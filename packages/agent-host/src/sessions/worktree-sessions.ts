@@ -37,6 +37,7 @@ import {
   gitBranchRemote,
   gitFetchBranch,
   gitRemoteTips,
+  UNTRUSTED_NO_FETCH,
 } from '../dev-services/git-worktree.js'
 import {
   copyTree,
@@ -273,7 +274,7 @@ export class WorktreeSessions {
   private async takeBranch(cwd: string, projectId: string, branch: string): Promise<TakenBranch | null> {
     const remote = await gitBranchRemote(cwd, branch)
     const fetched = !remote ? { why: 'this repository has no remote' }
-      : !this.host.projectTrusted(projectId) ? { why: "the project is not trusted, and a fetch runs the repository's network settings" }
+      : !this.host.projectTrusted(projectId) ? { why: UNTRUSTED_NO_FETCH }
       : await gitFetchBranch(cwd, remote, branch)
     const onRemote = 'sha' in fetched ? fetched.sha : null
     const there = `${remote}/${branch}`

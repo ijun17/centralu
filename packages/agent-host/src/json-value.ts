@@ -1,8 +1,10 @@
 /** Reading JSON another program sent (a linked machine, an agent CLI, its files) one field at a time; each meaning has one name here (#850) */
 
+import { isRecord, trimmed } from '@cc/protocol'
+
 export type Obj = Record<string, unknown>
 
-export const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
+export const isObj: (v: unknown) => v is Obj = isRecord
 
 export const asObj = (v: unknown): Obj => (isObj(v) ? v : {})
 
@@ -15,8 +17,7 @@ export const isFilled = (v: unknown): v is string => typeof v === 'string' && v.
 /** A string with at least one character in it, as it is; null for anything else, an empty string included */
 export const filled = (v: unknown): string | null => (isFilled(v) ? v : null)
 
-/** A string with something other than whitespace in it, trimmed; undefined for anything else, a blank string included */
-export const trimmed = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
+export { trimmed }
 
 export const finite = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
 

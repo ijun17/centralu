@@ -4,8 +4,10 @@
  * Each takes the platform, defaulting to this host's, so tests can ask about another.
  */
 
+import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { posix, win32, type PlatformPath } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { APP_NAME, APP_SLUG, type HostLogon } from '@cc/protocol'
 import { commandInterpreter as rulesCommandInterpreter, pathRules, systemTool as rulesSystemTool, traitsOf, type OsFamily, type OsTraits } from './os/rules.js'
 
@@ -117,6 +119,17 @@ export function rustTarget(platform: Platform = HOST_PLATFORM, arch: string = pr
 
 export function pathsOf(platform: Platform = HOST_PLATFORM): PlatformPath {
   return pathRules(familyOf(platform))
+}
+
+/**
+ * The first of `places` that `usable` accepts, as a path. A file the host ships sits in the source tree when run from
+ * source and next to the build output in a bundle, so the caller names both; none usable throws `missing` with every path.
+ */
+export function shippedPath(places: readonly URL[], missing: string, usable: (path: string) => boolean = existsSync): string {
+  const paths = places.map((u) => fileURLToPath(u))
+  const found = paths.find((p) => usable(p))
+  if (!found) throw new Error(`${missing}: ${paths.join(', ')}`)
+  return found
 }
 
 /**

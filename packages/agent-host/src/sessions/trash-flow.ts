@@ -2,7 +2,7 @@ import { ASSISTANT_CHANGE, SessionId, atRest, busyWith, liveBackgroundTasks, typ
 import type { TrashRequest } from '../adapters/contract.js'
 import type { HostCards } from './host-cards.js'
 import { bytesText } from '../bytes-text.js'
-import { plainQuoted, plural } from './tool-answers.js'
+import { cardWithdrawn, goneWhileCardStood, plainQuoted, plural } from './tool-answers.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 
 export type { TrashRequest }
@@ -213,7 +213,7 @@ export class TrashFlow {
     } else {
       // The machine decides on its own; the list is read again so a session busy since the card is not moved
       const now = (await callWindow(rpc, 'sessions.list', {})).find((s) => s.id === id)
-      if (!now) return { ok: true, text: `${name} [${id}] was already gone while the card stood; nothing more was done.` }
+      if (!now) return { ok: true, text: goneWhileCardStood(`${name} [${id}]`) }
       if (!atRest(now)) {
         return { ok: false, error: `${name} became busy while the card stood, so it was not moved. Ask again if it still should be.` }
       }
@@ -362,7 +362,7 @@ export class TrashFlow {
   private async ask(sessionId: string, question: string, signal?: AbortSignal, notDone: 'deleted' | 'restored' | 'archived' = 'deleted'): Promise<string | null> {
     const decision = await this.host.hostCards.askHost(sessionId, { kind: 'other', about: ASSISTANT_CHANGE, raw: question }, signal, { alwaysAsk: true })
     if (decision === 'deny') return 'The person did not approve it, so nothing was ' + notDone + '. Do not ask again unless they tell you to.'
-    if (decision === null) return 'The card was withdrawn before the person answered, so nothing was ' + notDone + '.'
+    if (decision === null) return cardWithdrawn(`nothing was ${notDone}`)
     return null
   }
 }

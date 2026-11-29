@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { createConnection } from 'node:net'
 import { join } from 'node:path'
+import { isRecord } from '@cc/protocol'
 import { realOs } from '../os/real.js'
 import type { HeldIo, ProcRow } from '../lifecycle/keeper-held.js'
 
@@ -70,8 +71,6 @@ function processes(): ProcRow[] {
     return []
   }
 }
-
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /**
  * `lines` on one connection to `sock`, and one answer per line: each the next JSON line that comes back that is not a

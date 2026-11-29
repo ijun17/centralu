@@ -4,7 +4,7 @@ import { raceTimeout } from '../timing.js'
 import { mailSwitchRollbackText, rollbackCrossesMailSwitch } from '../links/mail-switch.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { HostCards } from './host-cards.js'
-import { plainQuoted, trustedJsonText } from './tool-answers.js'
+import { cardWithdrawn, plainQuoted, removedWhileCardStood, trustedJsonText } from './tool-answers.js'
 
 /**
  * What the Assistant's machine commands reach of the hub's links (#1219), the same calls the window's `machines.*`
@@ -436,7 +436,7 @@ export class MachineFlow {
   private async ask(sessionId: string, question: string, signal?: AbortSignal): Promise<string | null> {
     const decision = await this.host.hostCards.askHost(sessionId, { kind: 'other', about: MACHINE_CHANGE, raw: question }, signal, { alwaysAsk: true })
     if (decision === 'deny') return 'The person did not approve it, so nothing changed. Do not ask again unless they tell you to.'
-    if (decision === null) return 'The card was withdrawn before the person answered, so nothing changed.'
+    if (decision === null) return cardWithdrawn('nothing changed')
     return null
   }
 }
@@ -471,7 +471,7 @@ function reconnects(m: MachineInfo): string {
 function stillAsCardSaid(ops: MachineOps, before: MachineInfo): MachineInfo | string {
   const nm = plainQuoted(before.name)
   const now = ops.list().find((x) => x.id === before.id)
-  if (!now) return `${nm} was removed while the card stood, so nothing was changed.`
+  if (!now) return removedWhileCardStood(nm, 'changed')
   const held = (m: MachineInfo) => `${m.install?.current?.version ?? ''}|${m.install?.previous?.version ?? ''}`
   if (held(now) !== held(before)) return `The versions Centralu keeps on ${nm} changed while the card stood, so it is not what the card named and nothing was changed. Ask again to show the person what it holds now.`
   const busy = machineOperationRefusal(now)

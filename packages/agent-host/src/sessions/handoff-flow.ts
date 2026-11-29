@@ -5,6 +5,7 @@ import type { Store } from '../dev-services/store.js'
 import { AgentRunWait } from './app-agents.js'
 import type { HostAsk, HostAskAnswer } from './host-cards.js'
 import { trustedJsonText } from './centralu-tools.js'
+import { cardWithdrawn } from './tool-answers.js'
 import { presetWithin } from './start-agent.js'
 import { raceBound, durationText } from '../timing.js'
 import { isOrdinary } from './tool-profiles.js'
@@ -172,7 +173,7 @@ export class HandoffFlow {
         { log: `${SESSION_HANDOFF} of ${target.id} (${mode}, to ${tool})` },
       )
       if (decision === 'deny') return this.refuse(callerId, target.id, `The person did not allow handing off ${trustedJsonText(target.name)}. Do not ask again unless they tell you to.`)
-      if (decision === null) return this.refuse(callerId, target.id, 'The card was withdrawn before the person answered, so nothing was handed off.')
+      if (decision === null) return this.refuse(callerId, target.id, cardWithdrawn('nothing was handed off'))
       always = decision === 'always' || decision === 'always_project'
     }
     // Read again: the target may have started a turn, gone, or been handed off while the card stood

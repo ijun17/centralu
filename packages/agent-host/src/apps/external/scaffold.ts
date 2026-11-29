@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { oneLineText } from '@cc/protocol'
+import { shippedPath } from '../../os.js'
 import { walkAppFolder } from './folder-walk.js'
 import { MANIFEST_FILE, parseManifest, type AppManifest } from './manifest.js'
 
@@ -38,20 +38,17 @@ const RENAMED: Record<string, string> = { gitattributes: '.gitattributes' }
 /** These files must exist for this to count as a template — a template missing the runtime produces an app where `node server.mjs` never starts */
 const REQUIRED = [MANIFEST_FILE, 'server.mjs', join(VERBATIM_DIR, 'centralu-app-runtime.mjs'), join(VERBATIM_DIR, 'mcp-app.js')]
 
-/**
- * Where the template lives. The same problem as the schema and bridge scripts (`bridge-path.ts`):
- * running from source finds it inside the package, and a bundled build finds it next to the build
- * output (`scripts/bundle.mjs` copies it there).
- */
+/** Where the template lives, inside the package or next to a bundle's build output (`shippedPath`; `scripts/bundle.mjs` copies it there) */
 export function appTemplateDir(): string {
   // The bundled layout is checked first — a packaged app trusts only the template next to it (whatever exists three levels up)
-  const candidates = [
-    new URL('./app-template/', import.meta.url), // the bundled build layout (next to resources/host/main.mjs)
-    new URL('../../../app-template/', import.meta.url), // the source tree (src/apps/external → packages/agent-host)
-  ].map((u) => fileURLToPath(u))
-  const found = candidates.find((d) => REQUIRED.every((f) => existsSync(join(d, f))))
-  if (!found) throw new Error(`app template not found (or its runtime is missing): ${candidates.join(', ')}`)
-  return found
+  return shippedPath(
+    [
+      new URL('./app-template/', import.meta.url), // the bundled build layout (next to resources/host/main.mjs)
+      new URL('../../../app-template/', import.meta.url), // the source tree (src/apps/external → packages/agent-host)
+    ],
+    'app template not found (or its runtime is missing)',
+    (d) => REQUIRED.every((f) => existsSync(join(d, f))),
+  )
 }
 
 export type ScaffoldSpec = { id: string; name: string; description: string }

@@ -4,6 +4,8 @@
  * (one member per `;`, doc comments in blocks). A shape they no longer understand throws: an empty read would report all as gone.
  */
 
+import type { SurfaceInputs } from './contract.js'
+
 /**
  * The flags and subcommands a `--help` lists, as `flag:--name` and `subcommand:name`.
  *
@@ -174,6 +176,13 @@ export function literalsOf(object: string, member: string): string[] {
     })
   }
   return []
+}
+
+/** The input `key` that `tool`'s surface reads; missing throws, as an empty read would report all as gone */
+export function needInput(inputs: SurfaceInputs, key: string, tool: string): string {
+  const v = inputs[key]
+  if (v === undefined) throw new Error(`the ${tool} surface needs ${key}`)
+  return v
 }
 
 /** The `"method": "…"` names of a generated JSON-RPC union (ts-rs output: `{ "method": "x", … } | …`) */

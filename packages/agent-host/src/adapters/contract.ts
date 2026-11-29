@@ -455,6 +455,11 @@ export type LocalUsage = {
 export const NO_LIMITS = 'no-limits'
 export type LimitsAnswer = UsageSnapshot | typeof NO_LIMITS
 
+/** Why a tool's usage was not read: `label` is the tool's name as the person knows it */
+export const notLoggedInHere = (label: string): string => `${label} is not logged in on this computer`
+/** `listModels` of a tool that learns its models from a session, with none running */
+export const NO_SESSION_FOR_MODELS = 'A running session is required to list models'
+
 export interface AgentAdapter {
   readonly tool: ToolName
   /** Absent: Anthropic's, the ratios the cache figures were first drawn with */

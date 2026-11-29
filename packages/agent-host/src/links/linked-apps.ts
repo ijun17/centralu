@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/client'
 import { errorMessage, LinkedAppCallResult, LinkedAppsResult, oneLineText, type ExternalAppInfo, type LinkedApp } from '@cc/protocol'
 import { NOT_REACHABLE } from '../adapters/contract.js'
-import { LINK_HOLD_MS } from '../mail/across-core.js'
+import { LINK_HOLD_MS, older } from '../mail/across-core.js'
 import type { AppCallOutcome, AppRef } from '../apps/external/runtime.js'
 import { LOOKUP_MS, awayRefusal } from './machine-reach.js'
 import { qualify, splitQualified } from './machine-ids.js'
@@ -65,7 +65,6 @@ const SLACK_MS = 30_000
 /** How long a list that starts an app there is waited for: past the answering host's own bound on starting it, with `SLACK_MS` */
 const START_LIST_MS = TOOL_LIST_WAIT_MS + SLACK_MS
 
-const older = (err: unknown) => /Unknown method/i.test(errorMessage(err))
 const LOST_KEPT = 500
 /** Gives a session here Centralu's notice under `dedupeKey` */
 export type TellSession = (sessionId: string, body: string, dedupeKey: string) => void

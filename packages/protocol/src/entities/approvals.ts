@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { GitSource } from './git.js'
 import { AppId, PermissionPreset } from './ids.js'
 import { AgentDifficulty } from './tools.js'
+import { trimmed } from '../tolerant.js'
 
 export const ApprovalDecision = z.enum(['allow', 'deny', 'always'])
 export type ApprovalDecision = z.infer<typeof ApprovalDecision>
@@ -184,9 +185,6 @@ export const UNKNOWN_CARD_NOTE =
 export const UNREADABLE_CARD_NOTE =
   'It may come from a newer Centralu, or be malformed. Allow it only if you know what it asks.'
 
-/** A text with something in it, trimmed; agent-host's `trimmed` (json-value.ts), which protocol cannot import (#850) */
-const trimmed = (v: unknown): string | undefined =>
-  typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined
 const quoted = (v: unknown, max = 500): string => {
   const cut = (t: string) => (t.length > max ? `${t.slice(0, max)}…` : t)
   // JSON quoting keeps a value on one line, so it cannot pass itself off as the card's own lines

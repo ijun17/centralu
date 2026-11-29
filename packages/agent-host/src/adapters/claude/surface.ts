@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AdapterSurface, SurfaceInputs, SurfaceLimitation, ToolSurface } from '../contract.js'
 import { compareSurface, surfaceLogLines } from '../surface-drift.js'
-import { Declarations, helpSurface, literalsOf } from '../surface-read.js'
+import { Declarations, helpSurface, literalsOf, needInput } from '../surface-read.js'
 import { SURFACE_BASELINE } from './surface-baseline.js'
 
 /**
@@ -20,11 +20,7 @@ import { SURFACE_BASELINE } from './surface-baseline.js'
 
 const SDK = '@anthropic-ai/claude-agent-sdk'
 
-const need = (inputs: SurfaceInputs, key: string): string => {
-  const v = inputs[key]
-  if (v === undefined) throw new Error(`the Claude surface needs ${key}`)
-  return v
-}
+const need = (inputs: SurfaceInputs, key: string): string => needInput(inputs, key, 'Claude')
 
 export function readClaudeSurface(inputs: SurfaceInputs): ToolSurface {
   const d = new Declarations(need(inputs, 'sdk.d.ts'))

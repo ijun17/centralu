@@ -12,7 +12,7 @@ import type { TrashRequest } from './trash-flow.js'
 import type { TrustRequest } from './trust-flow.js'
 import type { AppUpkeepRequest } from './app-upkeep-flow.js'
 import type { HousekeepingRequest } from './housekeeping-flow.js'
-import { ANSWER_FORM, agentListText, appListLine, appsText, appToolsText, issuesText, toolOutputOf, agentRunText, askProjectText, cardsText, listSessionsText, mailedText, toldAtTurnEnd, trustedJsonText } from './tool-answers.js'
+import { ANSWER_FORM, agentListText, answeredCard, appListLine, appsText, appToolsText, issuesText, toolOutputOf, agentRunText, askProjectText, listSessionsText, mailedText, toldAtTurnEnd, trustedJsonText, waitingCards } from './tool-answers.js'
 import { AGENT_TOOLS, APP_ACCESS_TOOLS, COMPACT_TOOLS, MAIL_TOOLS, CENTRALU_TOOLS, TOOL_ARGS, type CommandToolName } from './tool-definitions.js'
 import { FILL, callForm, commandsFor, guideSeats, namedCall, notAToolText, profileAllows, seatHas, type CommandName } from './tool-seats.js'
 import { UNTRUSTED_LINES } from '../mail/frame.js'
@@ -242,7 +242,7 @@ const HANDLERS: ToolHandlers = {
     const card = trimmed(args.card)
     const r = await tools.answerQuestion({ sessionId, text, ...(card ? { card } : {}) })
     if (!r.ok) return { text: r.error, isError: true }
-    return { text: `Answered card ${r.state === 'answered' ? r.card : ''} in "${r.sessionName}" [${r.sessionId}]; it goes on.` }
+    return { text: answeredCard(r.state === 'answered' ? r.card : '', `"${r.sessionName}" [${r.sessionId}]`) }
   },
 
   async read_session(args, { tools, caller }) {
@@ -280,7 +280,7 @@ const HANDLERS: ToolHandlers = {
       ? callForm(caller.profile, 'agent_session', { sessionId, action: 'answer', card: FILL, text: FILL })
       : callForm(caller.profile, 'answer_question', { sessionId, card: FILL, text: FILL })
     const cards = r.cards?.length
-      ? `\n\nWaiting on you in work you gave it:\n${cardsText(r.cards)}\n` +
+      ? `\n\n${waitingCards('Waiting', r.cards)}` +
         (answer ? `${answer} answers it. ${ANSWER_FORM}` : 'Only the person can answer it from here; tell them if it matters.')
       : ''
     // A project nobody trusted (#984): its lines are data, whatever they say

@@ -75,6 +75,12 @@ export function cardsText(cards: readonly RoutedCard[]): string {
     .join('\n')
 }
 
+/** The cards a session the caller gave work is waiting on, under `head` ("Waiting", or the session named) */
+export const waitingCards = (head: string, cards: readonly RoutedCard[]): string => `${head} on you in work you gave it:\n${cardsText(cards)}\n`
+
+/** An answer the caller gave to card `card` of `who`, which goes on */
+export const answeredCard = (card: string, who: string): string => `Answered card ${card} in ${who}; it goes on.`
+
 /**
  * Where a running turn is (#1186), said after "still working": how long it has recorded nothing, and its last step,
  * which can be the session's own words (a command it runs), so quoted as JSON
@@ -232,13 +238,13 @@ function agentStateText(r: Exclude<Extract<ChildRunResult, { ok: true }>, { stat
     case 'asking':
       return {
         text:
-          `${who} is waiting on you in work you gave it:\n${cardsText(r.cards)}\n` +
+          waitingCards(`${who} is waiting`, r.cards) +
           `agent_session(sessionId="${r.sessionId}", action="answer", card=…, text=…) answers it. ${ANSWER_FORM}`,
       }
     case 'mailed':
       return { text: `${mailedText(r, 'mail')} agent_session(sessionId="${r.sessionId}", action="stop") withdraws it until it is delivered.` }
     case 'answered':
-      return { text: `Answered card ${r.card} in ${who}; it goes on. ${r.askedOf !== undefined ? askedWait(r.askedOf, r.sessionId) : `agent_session(sessionId="${r.sessionId}", action="wait") waits for its answer.`}` }
+      return { text: `${answeredCard(r.card, who)} ${r.askedOf !== undefined ? askedWait(r.askedOf, r.sessionId) : `agent_session(sessionId="${r.sessionId}", action="wait") waits for its answer.`}` }
     case 'stopped':
       // A request withdrawn before the person answered has no session to name (#673)
       if (!r.sessionName) return { text: `Withdrew request ${r.sessionId}: its card is gone and no session was started.` }
@@ -274,6 +280,18 @@ function agentStateText(r: Exclude<Extract<ChildRunResult, { ok: true }>, { stat
     }
   }
 }
+
+/** A card that closed unanswered (its window went, or it was withdrawn), and what was therefore not done */
+export const cardWithdrawn = (notDone: string, card = 'The card'): string => `${card} was withdrawn before the person answered, so ${notDone}.`
+
+/** The same for a question to the person that closed unanswered (a consent to reach, to start, to relaunch) */
+export const questionWithdrawn = (notDone: string): string => `The question to the person was withdrawn before they answered, so ${notDone}.`
+
+/** A card allowed after what it would change was removed: nothing done, `notDone` saying what */
+export const removedWhileCardStood = (what: string, notDone: string): string => `${what} was removed while the card stood, so nothing was ${notDone}.`
+
+/** A card answered after what it named went away by other means */
+export const goneWhileCardStood = (what: string): string => `${what} was already gone while the card stood; nothing more was done.`
 
 /** "1 file", "3 files": a count with its noun, `many` where adding an s is not the plural */
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`

@@ -3,7 +3,6 @@
 packages/agent-host/src/adapters/acp/replay.test.ts
 packages/agent-host/src/adapters/acp/session.test.ts
 packages/agent-host/src/adapters/acp/session.ts
-packages/agent-host/src/adapters/bridge-path.ts
 packages/agent-host/src/adapters/claude/apps.test.ts
 packages/agent-host/src/adapters/claude/edit-grants.test.ts
 packages/agent-host/src/adapters/claude/index.ts
