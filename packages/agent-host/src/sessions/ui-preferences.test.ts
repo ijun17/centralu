@@ -32,7 +32,7 @@ describe('screen preferences across builds', () => {
     const { mgr, row } = setup(JSON.stringify({ textSize: 1, themeMode: 'sepia-of-the-future', laterField: { a: 1 } }))
     // This build cannot read the theme mode, so it shows its default
     expect(mgr.prefs.uiPreferences().themeMode).toBe(DEFAULT_UI_PREFERENCES.themeMode)
-    const out = mgr.prefs.setUiPreferences({ sendWithModifierEnter: true })
+    const out = mgr.prefs.setUiPreferences({ sendWithModifierEnter: true }).saved
     expect(out.sendWithModifierEnter).toBe(true)
     // ...but writing a different field leaves the newer build's choices where they were
     expect(row()).toEqual({ textSize: 1, themeMode: 'sepia-of-the-future', laterField: { a: 1 }, sendWithModifierEnter: true, notifyPolicy: DEFAULT_NOTIFY_POLICY })
@@ -55,9 +55,9 @@ describe('screen preferences across builds', () => {
     const { mgr, row } = setup(JSON.stringify({ textSize: 1 }))
     // Not in the record until chosen: an older record reads as the default through autoCompactOf, and nothing is written for it
     expect(mgr.prefs.uiPreferences().autoCompact).toBeUndefined()
-    expect(mgr.prefs.setUiPreferences({ autoCompact: { share: 0.5 } }).autoCompact).toEqual({ controlled: true, share: 0.5, idleShare: 0.4, nudge: true, nudgeFirst: 0.35, nudgeSecond: null })
+    expect(mgr.prefs.setUiPreferences({ autoCompact: { share: 0.5 } }).saved.autoCompact).toEqual({ controlled: true, share: 0.5, idleShare: 0.4, nudge: true, nudgeFirst: 0.35, nudgeSecond: null })
     // One field at a time: the share stays when the control is turned off
-    expect(mgr.prefs.setUiPreferences({ autoCompact: { controlled: false } }).autoCompact).toEqual({ controlled: false, share: 0.5, idleShare: 0.4, nudge: true, nudgeFirst: 0.35, nudgeSecond: null })
+    expect(mgr.prefs.setUiPreferences({ autoCompact: { controlled: false } }).saved.autoCompact).toEqual({ controlled: false, share: 0.5, idleShare: 0.4, nudge: true, nudgeFirst: 0.35, nudgeSecond: null })
     // The record keeps the two fields every build knows; the resting share is beside it, not inside (#1451)
     expect(row().autoCompact).toEqual({ controlled: false, share: 0.5 })
     expect(row().autoCompactIdleShare).toBeUndefined()
@@ -77,7 +77,7 @@ describe('screen preferences across builds', () => {
 
   it('the resting share (#1451) is stored beside the auto-compact record, so an older build saving autoCompact cannot erase it', () => {
     const { mgr, store, row } = setup(JSON.stringify({ textSize: 1 }))
-    expect(mgr.prefs.setUiPreferences({ autoCompact: { idleShare: 0.45, nudge: true, nudgeFirst: 0.3, nudgeSecond: null } }).autoCompact).toEqual({ controlled: true, share: 0.65, idleShare: 0.45, nudge: true, nudgeFirst: 0.3, nudgeSecond: null })
+    expect(mgr.prefs.setUiPreferences({ autoCompact: { idleShare: 0.45, nudge: true, nudgeFirst: 0.3, nudgeSecond: null } }).saved.autoCompact).toEqual({ controlled: true, share: 0.65, idleShare: 0.45, nudge: true, nudgeFirst: 0.3, nudgeSecond: null })
     expect(row().autoCompactIdleShare).toBe(0.45)
     expect(row().autoCompact).toBeUndefined()
     expect(mgr.prefs.uiPreferences().autoCompact).toEqual({ controlled: true, share: 0.65, idleShare: 0.45, nudge: true, nudgeFirst: 0.3, nudgeSecond: null })
@@ -92,7 +92,7 @@ describe('screen preferences across builds', () => {
 
   it('the notices’ settings (#1492) are stored beside the record too, and an older build’s save of autoCompact cannot erase them', () => {
     const { mgr, store, row } = setup(JSON.stringify({ textSize: 1 }))
-    const set = mgr.prefs.setUiPreferences({ autoCompact: { nudge: false, nudgeFirst: 0.4, nudgeSecond: 0.5 } }).autoCompact
+    const set = mgr.prefs.setUiPreferences({ autoCompact: { nudge: false, nudgeFirst: 0.4, nudgeSecond: 0.5 } }).saved.autoCompact
     expect(set).toEqual({ controlled: true, share: 0.65, idleShare: 0.4, nudge: false, nudgeFirst: 0.4, nudgeSecond: 0.5 })
     // Nothing of them inside the record an older build rewrites; each has its own field of the row
     expect(row().autoCompact).toBeUndefined()
@@ -101,7 +101,7 @@ describe('screen preferences across builds', () => {
     store.settings.setAppSetting(KEY, JSON.stringify({ ...row(), autoCompact: { controlled: true, share: 0.7 } }))
     expect(mgr.prefs.uiPreferences().autoCompact).toEqual({ controlled: true, share: 0.7, idleShare: 0.4, nudge: false, nudgeFirst: 0.4, nudgeSecond: 0.5 })
     // Back to the default second share: null is stored, and it follows the share again
-    expect(mgr.prefs.setUiPreferences({ autoCompact: { nudgeSecond: null } }).autoCompact).toMatchObject({ share: 0.7, nudgeSecond: null })
+    expect(mgr.prefs.setUiPreferences({ autoCompact: { nudgeSecond: null } }).saved.autoCompact).toMatchObject({ share: 0.7, nudgeSecond: null })
     expect(mgr.prefs.uiPreferences().autoCompact).toMatchObject({ nudgeSecond: null })
     expect(row().autoCompactNudgeFirst).toBe(0.4)
   })
@@ -112,7 +112,7 @@ describe('screen preferences across builds', () => {
     expect(() => mgr.prefs.setUiPreferences({ autoCompact: { nudgeSecond: 0.1 } })).toThrow(/must be at least 15%/)
     expect(() => mgr.prefs.setUiPreferences({ autoCompact: { nudgeSecond: 0.14 } })).toThrow(/must be at least 15%/)
     expect(mgr.prefs.uiPreferences().autoCompact).toBeUndefined()
-    const saved = mgr.prefs.setUiPreferences({ autoCompact: { nudgeSecond: 0.15 } }).autoCompact
+    const saved = mgr.prefs.setUiPreferences({ autoCompact: { nudgeSecond: 0.15 } }).saved.autoCompact
     expect(saved?.nudgeSecond).toBe(0.15)
     expect(nudgeShares(saved!)).toEqual({ first: 0.1, second: 0.15 })
   })
@@ -129,7 +129,7 @@ describe('screen preferences across builds', () => {
       expect(nudgeShares(hub.prefs.uiPreferences().autoCompact!)).toEqual({ first: 0.1, second: 0.15 })
       // The push is the whole setting as read, sent to a machine that holds something else
       const machine = setup(JSON.stringify({ textSize: 1, autoCompactNudgeSecond: 0.4 })).mgr
-      expect(machine.prefs.setUiPreferences({ autoCompact: hub.prefs.uiPreferences().autoCompact! }).autoCompact).toMatchObject({ nudgeFirst: 0.1, nudgeSecond: 0.15 })
+      expect(machine.prefs.setUiPreferences({ autoCompact: hub.prefs.uiPreferences().autoCompact! }).saved.autoCompact).toMatchObject({ nudgeFirst: 0.1, nudgeSecond: 0.15 })
     }
   })
 
@@ -140,14 +140,14 @@ describe('screen preferences across builds', () => {
     expect(() => mgr.prefs.setUiPreferences({ autoCompact: { nudgeSecond: 0.7 } })).toThrow(/must be at least 5 points below/)
     expect(() => mgr.prefs.setUiPreferences({ autoCompact: { nudgeSecond: 0.63 } })).toThrow(/must be at least 5 points below/)
     expect(mgr.prefs.uiPreferences().autoCompact).toBeUndefined()
-    expect(mgr.prefs.setUiPreferences({ autoCompact: { nudgeSecond: 0.55 } }).autoCompact?.nudgeSecond).toBe(0.55)
+    expect(mgr.prefs.setUiPreferences({ autoCompact: { nudgeSecond: 0.55 } }).saved.autoCompact?.nudgeSecond).toBe(0.55)
     // The new share counts when the patch carries both
     expect(() => mgr.prefs.setUiPreferences({ autoCompact: { share: 0.5, nudgeSecond: 0.55 } })).toThrow(/\(50%\)/)
-    expect(mgr.prefs.setUiPreferences({ autoCompact: { share: 0.7, nudgeSecond: 0.65 } }).autoCompact).toMatchObject({ share: 0.7, nudgeSecond: 0.65 })
+    expect(mgr.prefs.setUiPreferences({ autoCompact: { share: 0.7, nudgeSecond: 0.65 } }).saved.autoCompact).toMatchObject({ share: 0.7, nudgeSecond: 0.65 })
     // Nothing of the refused change was written
     expect(mgr.prefs.uiPreferences().autoCompact).toMatchObject({ share: 0.7, nudgeSecond: 0.65 })
     // A share lowered under a second share chosen before takes it down: the setting stays one that can be saved again whole
-    expect(mgr.prefs.setUiPreferences({ autoCompact: { share: 0.5 } }).autoCompact).toMatchObject({ share: 0.5, nudgeSecond: 0.45 })
+    expect(mgr.prefs.setUiPreferences({ autoCompact: { share: 0.5 } }).saved.autoCompact).toMatchObject({ share: 0.5, nudgeSecond: 0.45 })
     expect(nudgeShares(mgr.prefs.uiPreferences().autoCompact!).second).toBe(0.45)
   })
 
@@ -155,7 +155,7 @@ describe('screen preferences across builds', () => {
     const { mgr, store, row } = setup(JSON.stringify({ textSize: 1 }))
     mgr.prefs.setUiPreferences({ autoCompact: { nudgeSecond: 0.55 } })
     // The share alone is lowered under the stored second: accepted, and the second goes down with it (read back as saved)
-    const lowered = mgr.prefs.setUiPreferences({ autoCompact: { share: 0.4 } }).autoCompact
+    const lowered = mgr.prefs.setUiPreferences({ autoCompact: { share: 0.4 } }).saved.autoCompact
     expect(lowered).toMatchObject({ share: 0.4, nudgeSecond: 0.35 })
     expect(row().autoCompactNudgeSecond).toBe(0.35)
     // What a hub pushes to a linked machine (`offerHubSettings`): the whole setting, as prefs.get reads it
@@ -166,7 +166,7 @@ describe('screen preferences across builds', () => {
     expect(mgr.prefs.uiPreferences().autoCompact).toMatchObject({ share: 0.4, nudgeSecond: 0.35 })
     expect(() => mgr.prefs.setUiPreferences({ autoCompact: { ...mgr.prefs.uiPreferences().autoCompact } })).not.toThrow()
     // A share lowered further holds the second 5 points under it again, and the first in force follows it down, not the other way
-    expect(mgr.prefs.setUiPreferences({ autoCompact: { share: 0.3 } }).autoCompact).toMatchObject({ share: 0.3, nudgeFirst: 0.2, nudgeSecond: 0.25 })
+    expect(mgr.prefs.setUiPreferences({ autoCompact: { share: 0.3 } }).saved.autoCompact).toMatchObject({ share: 0.3, nudgeFirst: 0.2, nudgeSecond: 0.25 })
     expect(row().autoCompactNudgeSecond).toBe(0.25)
     expect(() => mgr.prefs.setUiPreferences({ autoCompact: { ...mgr.prefs.uiPreferences().autoCompact } })).not.toThrow()
   })
@@ -194,7 +194,7 @@ describe('screen preferences across builds', () => {
     expect(refused({ autoCompact: { nudgeSecond: 0.7 } })).toMatchObject({ code: 'refused', data: { reason: 'bad_value' } })
     expect(mgr.prefs.uiPreferences().autoCompact).toMatchObject({ nudgeFirst: 0.3, nudgeSecond: 0.4 })
     // The default second share (null) has no such order: a first share over it is held 5 points under it (`nudgeShares`)
-    expect(mgr.prefs.setUiPreferences({ autoCompact: { nudgeSecond: null, nudgeFirst: 0.55 } }).autoCompact).toMatchObject({ nudgeFirst: 0.5, nudgeSecond: null })
+    expect(mgr.prefs.setUiPreferences({ autoCompact: { nudgeSecond: null, nudgeFirst: 0.55 } }).saved.autoCompact).toMatchObject({ nudgeFirst: 0.5, nudgeSecond: null })
   })
 
   it('a second reminder chosen without a first one is kept, whatever the default first share is: the first is held under it', () => {
@@ -206,10 +206,10 @@ describe('screen preferences across builds', () => {
     }
     // Choosing only the second share is accepted, as the first was never chosen, and what is read can be sent back whole
     const { mgr, row } = setup(JSON.stringify({ textSize: 1 }))
-    expect(mgr.prefs.setUiPreferences({ autoCompact: { nudgeSecond: 0.4 } }).autoCompact).toMatchObject({ nudgeFirst: 0.35, nudgeSecond: 0.4 })
+    expect(mgr.prefs.setUiPreferences({ autoCompact: { nudgeSecond: 0.4 } }).saved.autoCompact).toMatchObject({ nudgeFirst: 0.35, nudgeSecond: 0.4 })
     expect(row().autoCompactNudgeFirst).toBeUndefined()
     // The first is back at its own share when the second goes back to following the share
-    expect(mgr.prefs.setUiPreferences({ autoCompact: { nudgeSecond: null } }).autoCompact).toMatchObject({ nudgeFirst: 0.45, nudgeSecond: null })
+    expect(mgr.prefs.setUiPreferences({ autoCompact: { nudgeSecond: null } }).saved.autoCompact).toMatchObject({ nudgeFirst: 0.45, nudgeSecond: null })
     mgr.prefs.setUiPreferences({ autoCompact: { nudgeSecond: 0.4 } })
     expect(() => mgr.prefs.setUiPreferences({ autoCompact: { ...mgr.prefs.uiPreferences().autoCompact } })).not.toThrow()
   })
@@ -232,7 +232,7 @@ describe('screen preferences across builds', () => {
   it('reads the session tools as on whatever the record holds, and does not store an "off" an older window sends', () => {
     const { mgr, row } = setup(JSON.stringify({ sessionTools: false, textSize: 1.1 }))
     expect(mgr.prefs.uiPreferences().sessionTools).toBe(true)
-    expect(mgr.prefs.setUiPreferences({ sessionTools: false, sendWithModifierEnter: true }).sessionTools).toBe(true)
+    expect(mgr.prefs.setUiPreferences({ sessionTools: false, sendWithModifierEnter: true }).saved.sessionTools).toBe(true)
     expect(row()).toMatchObject({ sessionTools: false, sendWithModifierEnter: true })
     expect(mgr.prefs.uiPreferences().sessionTools).toBe(true)
     const fresh = setup(JSON.stringify({}))
@@ -248,7 +248,7 @@ describe('screen preferences across builds', () => {
   it('keeps a damaged "Allow auto from a linked computer" off when another setting is saved over it', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const broken = setup('{"hubAuto": false, "textSize": 1.1, ')
-    expect(broken.mgr.prefs.setUiPreferences({ textSize: 1 }).hubAuto).toBe(false)
+    expect(broken.mgr.prefs.setUiPreferences({ textSize: 1 }).saved.hubAuto).toBe(false)
     expect(broken.row()).toMatchObject({ hubAuto: false })
     expect(broken.mgr.prefs.uiPreferences().hubAuto).toBe(false)
     const odd = setup(JSON.stringify({ hubAuto: 'no' }))
@@ -293,7 +293,7 @@ describe('screen preferences across builds', () => {
 
     it('are merged one by one: a patch carrying one switch leaves the others, and the answer is the record after the write', () => {
       const { mgr, row } = setup(JSON.stringify({ notifyPolicy: { ...DEFAULT_NOTIFY_POLICY, error: false } }))
-      const out = mgr.prefs.setUiPreferences({ notifyPolicy: { whenFocused: true } })
+      const out = mgr.prefs.setUiPreferences({ notifyPolicy: { whenFocused: true } }).saved
       expect(out.notifyPolicy).toEqual({ ...DEFAULT_NOTIFY_POLICY, error: false, whenFocused: true })
       expect(row().notifyPolicy).toEqual({ ...DEFAULT_NOTIFY_POLICY, error: false, whenFocused: true })
     })
@@ -314,7 +314,7 @@ describe('screen preferences across builds', () => {
       store.settings.saveWorkspace({ notifyPolicy: { ...DEFAULT_NOTIFY_POLICY, approval: false } })
       store.settings.setAppSetting(KEY, '{"notifyPolicy": ')
       const mgr = new SessionManager(store, new Map(), () => {})
-      const out = mgr.prefs.setUiPreferences({ notifyPolicy: { sound: false } })
+      const out = mgr.prefs.setUiPreferences({ notifyPolicy: { sound: false } }).saved
       // The window showed the snapshot's switches; the change keeps them, as the replaced row now holds
       expect(out.notifyPolicy).toEqual({ ...DEFAULT_NOTIFY_POLICY, approval: false, sound: false })
       expect(JSON.parse(store.settings.appSetting(KEY)!).notifyPolicy).toEqual({ ...DEFAULT_NOTIFY_POLICY, approval: false, sound: false })

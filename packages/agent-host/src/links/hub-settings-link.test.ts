@@ -163,3 +163,65 @@ describe("the hub's agent limits on a linked machine (#2621)", () => {
     await eventually(() => limits(machine).agentDepth === 1)
   })
 })
+
+/** A host that links the other and is linked by it, as `hubHost` and `machineHost` in one, counting the settings it is handed */
+async function twoWayHost() {
+  const store = new Store()
+  const adapters = scriptedAdapters()
+  const mgr = new SessionManager(store, adapters, (e) => server.broadcast(e))
+  const registry = storeRegistry(store)
+  registry.add({ id: 'm1', name: 'Other box', sshTarget: 'other', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
+  const peer = { port: 0 }
+  const links = new Links({
+    hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: false },
+    broadcast: (e) => server.broadcast(e),
+    terminal: (f) => server.pushTerminal(f),
+    mirror: storeMirror(store),
+    ...nothingOwed(),
+    registry,
+    tunnelFor: () => new DirectTunnel(() => lineFor(peer.port)),
+    retryMs: [50, 200],
+    client: { maxBackoffMs: 100 },
+    hubSettings: () => hubSettingsOf(mgr.prefs.uiPreferences()),
+  })
+  const router = new Router({ local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
+  const handed = { sets: 0 }
+  const onRpc: typeof router.handle = (method, ...rest) => {
+    if (method === 'prefs.set') handed.sets++
+    return router.handle(method, ...rest)
+  }
+  const server: HostServer = new HostServer({ port: 0, token: TOKEN, onRpc, build: { commit: 'abc1234', protocolVersion: PROTOCOL_VERSION, version: APP_VERSION } })
+  const port = await server.listen()
+  mgr.prefs.setUiPreferences({ autoCompact: { share: 0.5 } })
+  cleanups.push(async () => {
+    await links.stop()
+    await mgr.tenure.disposeAll()
+    await server.close()
+  })
+  return { mgr, router, links, handed, port, peer, other: () => links.get('m1')! }
+}
+
+describe('two hosts that link each other (#2621 review)', () => {
+  it('one change is handed across a bounded number of times, then the links are quiet', async () => {
+    const a = await twoWayHost()
+    const b = await twoWayHost()
+    a.peer.port = b.port
+    b.peer.port = a.port
+    a.links.start()
+    b.links.start()
+    await eventually(() => a.other().info().status === 'connected' && b.other().info().status === 'connected')
+
+    await a.router.handle('prefs.set', { patch: { agentDepth: 2 } })
+    await eventually(() => b.mgr.prefs.uiPreferences().agentDepth === 2)
+    // Calls over a link arrive in order: a round trip each way lets every offer already sent arrive first
+    const roundTrips = async (n: number) => {
+      for (let i = 0; i < n; i++) await Promise.all([a.other().call('prefs.get', {}), b.other().call('prefs.get', {})])
+    }
+    await roundTrips(3)
+    const settled = a.handed.sets + b.handed.sets
+    expect(settled).toBeLessThanOrEqual(6)
+    await roundTrips(20)
+    expect(a.handed.sets + b.handed.sets).toBe(settled)
+    expect(a.mgr.prefs.uiPreferences().agentDepth).toBe(2)
+  })
+})

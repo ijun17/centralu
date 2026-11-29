@@ -101,8 +101,9 @@ export class UiPreferenceStore {
    * A field this build does not know, or a value it cannot read (a theme mode a newer build added),
    * stays as it was unless the patch sets it, so changing the text size in an older build does not
    * reset what a newer one chose.
+   * `changed` is false, and nothing is written or told, when the record stays as it is (#2621: two hosts linking each other)
    */
-  setUiPreferences(patch: UiPreferencesPatch): UiPreferences {
+  setUiPreferences(patch: UiPreferencesPatch): { saved: UiPreferences; changed: boolean } {
     const current = this.uiPreferences()
     // The switches are merged one by one (#1306): a patch carries only those that change, and two writers (the window, the
     // assistant) changing different ones do not undo each other. `current` has the field once the read above carried it; a
@@ -156,15 +157,17 @@ export class UiPreferenceStore {
      */
     const damaged = this.brokenRow() || ('hubAuto' in stored && typeof stored.hubAuto !== 'boolean')
     const kept = damaged && patch.hubAuto === undefined ? { hubAuto: false } : {}
-    this.host.store.settings.setAppSetting(UI_PREFS_KEY, JSON.stringify({ ...stored, ...kept, ...written }))
-    // Every window hears it (`prefs_changed`): one that did not make the change reads the record again
-    // A patch that only carried the session tools switch (always on, not stored) changed nothing
-    if (Object.keys(written).length) this.host.emit({ type: 'prefs_changed' })
-    // A continue setting turned off ends the waits it stood for now, not when each comes due (#1415)
-    if ('continueAfterLimit' in written || 'continueOnNetwork' in written) this.host.turnContinue.settingsChanged()
     const { autoCompact: _two, ...shown } = written
     for (const key of Object.values(COMPACT_BESIDE)) delete (shown as Record<string, unknown>)[key]
-    return { ...current, ...shown, ...(merged ? { autoCompact: merged } : {}) }
+    const saved = { ...current, ...shown, ...(merged ? { autoCompact: merged } : {}) }
+    const record = JSON.stringify({ ...stored, ...kept, ...written })
+    if (record === this.host.store.settings.appSetting(UI_PREFS_KEY)) return { saved, changed: false }
+    this.host.store.settings.setAppSetting(UI_PREFS_KEY, record)
+    // Every window hears it (`prefs_changed`): one that did not make the change reads the record again
+    this.host.emit({ type: 'prefs_changed' })
+    // A continue setting turned off ends the waits it stood for now, not when each comes due (#1415)
+    if ('continueAfterLimit' in written || 'continueOnNetwork' in written) this.host.turnContinue.settingsChanged()
+    return { saved, changed: true }
   }
 
   /** The stored record as written, every field kept; `{}` for none or for one that is not a JSON object */

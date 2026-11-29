@@ -838,9 +838,10 @@ export function createRpcHandler(
     'prefs.get': async () => mgr.prefs.uiPreferences(),
     'prefs.set': async (p) => {
       const patch = p.patch
-      const saved = mgr.prefs.setUiPreferences(patch)
-      // The hub's agent settings govern the machines it links (#1376, #2621): they are told at once, and at every connect
-      if (changesHubSettings(patch)) void machines?.offerHubSettings?.()
+      const { saved, changed } = mgr.prefs.setUiPreferences(patch)
+      // The hub's agent settings govern the machines it links (#1376, #2621): they are told at once, and at every connect. A
+      // patch that changed nothing is not handed on: two hosts linked both ways would hand it back and forth forever
+      if (changed && changesHubSettings(patch)) void machines?.offerHubSettings?.()
       return saved
     },
     'themes.list': async () => requireThemes().list(),
@@ -1015,7 +1016,7 @@ export function createRpcHandler(
     'host.hubAuto': async () => ({ allowed: hubAutoOf(mgr.prefs.uiPreferences()) }),
     // Who else holds full access here (#1405): the hub's machine row reads it between links
     // The hub's Settings → Machines sets it for a machine with no window of its own (#1273)
-    'host.setHubAuto': async (p) => ({ allowed: hubAutoOf(mgr.prefs.setUiPreferences({ hubAuto: p.allowed })) }),
+    'host.setHubAuto': async (p) => ({ allowed: hubAutoOf(mgr.prefs.setUiPreferences({ hubAuto: p.allowed }).saved) }),
     'host.send': async ({ sessionId, text, from, ask }) => ack(await mgr.linkedHost.sendFromHub(sessionId, text, from.name, ask)),
     'updates.setAutoApply': async (p) => {
       const enabled = p.enabled

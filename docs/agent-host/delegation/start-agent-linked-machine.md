@@ -23,7 +23,9 @@ whose build would drop it is refused, with a line to update it.
 (`serve`) has no window to change them, so the hub tells every machine its agent depth and ceiling with when agents
 compact (`HUB_SETTINGS`, `links/hub-settings.ts`), as a change of the machine's preferences at every connect and when one
 changes on the hub (`offerHubSettings`). The hub's value wins, its default included: a value set on the machine is
-replaced at the next connect, and a machine linked to two hubs takes the last one's.
+replaced at the next connect, and a machine linked to two hubs takes the last one's. Only a change that changed the
+record is handed on (`setUiPreferences` reports `changed`), so two hosts that link each other settle after one change
+instead of handing the same settings back and forth.
 Only network remotes match (`gitRemoteKey`), and a refusal names repositories, never the addresses as written. Its
 task goes in `remoteAgentFrame`, with **the machine's** instructions for agents
 started in its copy of the project after it (#1161 item 2), not the hub's: each machine keeps its own, so a Windows
