@@ -53,6 +53,8 @@ export type DelegationHost = {
   trustGate: (callerId: string | null, projectId: string | null, boundary: string, quiet?: boolean) => string | null
   /** Whether the project is trusted, read now (`ProjectRegistry.projectTrusted`): for a read, not a crossing (`trustGate`) */
   projectTrusted: (projectId: string | null) => boolean
+  /** Why a session's tool would refuse to run it now (`SessionProcesses.toolRefusal`) */
+  readonly processes: { toolRefusal(m: SessionInfo): string | null }
   builderRefOf: (m: Pick<SessionInfo, "id" | "appId" | "projectId">) => AppRef | null
   /** Whether a send reaches the session as a turn it starts now; otherwise it goes as mail (`MailSessionsView.takesSendNow`) */
   takesSendNow: (sessionId: string) => boolean

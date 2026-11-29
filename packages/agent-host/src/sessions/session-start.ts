@@ -945,7 +945,7 @@ export class SessionStarts {
         const again = await this.startOver(m, tool)
         if (again) return again
       }
-      const gone = toldGone || (await withTimeout(this.host.externals.externalGone(m, cwd), 8_000, 'Checking the tool').catch(() => false))
+      const gone = toldGone || (await withTimeout(this.host.externals.externalGone(m, cwd), GONE_CHECK_MS, 'Checking the tool').catch(() => false))
       if (gone) {
         return { session: m, resumed: false, reason: externalMissingReason(this.host.toolLabel(m.tool), cwd) }
       }
@@ -974,6 +974,9 @@ function startFit(adapter: AgentAdapter, opts: CreateSessionOpts, sink: EventSin
   })
   return reason ? Promise.reject(unfitError(reason)) : adapter.createSession(opts, sink)
 }
+
+/** How long a failed start waits to hear whether the conversation is gone: past an ACP lookup's own bound (12 s, `LOOKUP_MS`) */
+const GONE_CHECK_MS = 15_000
 
 /** The bridge's address and credential, as the adapter takes them */
 function bridgeOf(e: { url: string; token: string } | null | undefined): { url: string; token: string } | undefined {

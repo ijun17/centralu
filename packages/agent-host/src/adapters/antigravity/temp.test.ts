@@ -107,6 +107,25 @@ describe("the agent's TEMP", () => {
     expect(inFolder(pathIn(t.home.root, 'tmp'))).toEqual(['live'])
   })
 
+  it("is a lookup's own, gone whole with it (#2479): no later process keeps it", async () => {
+    const t = temp()
+    fakeInstall(t.home, WINDOWS)
+    fakeSignIn(t.home)
+    const specs: AgentSpawnSpec[] = []
+    const lists: PeerScript = async (method) =>
+      method === 'initialize'
+        ? { result: { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { list: {} } } } }
+        : { result: { sessions: [] } }
+    const unpack = unpacking(t.dir, specs, [])
+    const adapter = new AntigravityAdapter(antigravityProfile({ dataDir: t.dir, platform: 'win32', arch: 'x64' }), (spec) => {
+      unpack(spec)
+      return new FakeAcpPeer(lists)
+    })
+    await adapter.listExternalSessions(t.dir, 5)
+    expect(String(specs[0]?.env?.TEMP)).toContain('lookup-')
+    expect(inFolder(pathIn(t.home.root, 'tmp'))).toEqual([])
+  })
+
   it("is the sign-in's own folder's tmp/ too, gone when the sign-in ends", async () => {
     const t = temp()
     const specs: AgentSpawnSpec[] = []

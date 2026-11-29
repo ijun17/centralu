@@ -73,6 +73,8 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
     // `session/new`, in the same process or another, opened on the default again (measured on 1.19.4 and 2.4.2)
     shape: { refusalOf: openCodeRefusal, readCall: readOpenCodeCall, supportsModelOption: true, onConfigOptions: (options) => void offered.onConfigOptions(options) },
     listModels: () => offered.list(),
+    // `session/fork` (unstable) copies the conversation in its store under a new id, the original untouched (its 1.19.4 bundle)
+    forks: true,
     localUsage,
     async launch(opts) {
       const l = findOpenCode()

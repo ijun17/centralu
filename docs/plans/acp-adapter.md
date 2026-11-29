@@ -700,16 +700,65 @@ Values for the ACP adapter, decided per profile and, where marked, from the `ini
 | `instructionChannel` | absent for Cursor (none is sent); `server` for OpenCode (the bridge's `initialize`) | §6 |
 | `sleep` | false | until resume is measured to lose nothing on Cursor |
 | `compactCommand` (method) | absent on the adapter; the session's says null for Cursor | §5.6 |
-| `listExternalSessions`, `readExternalHistory` (methods) | PR 2 | `sessionCapabilities.list` |
+| `listExternalSessions`, `readExternalHistory` (methods) | every ACP tool; each refuses, unasked, when `initialize` does not offer `sessionCapabilities.list` or `loadSession` | §8 |
+| `forkConversation` (method) | OpenCode only (the profile's `forks`), refused when `initialize` does not offer `sessionCapabilities.fork` | §8 |
 
 No new capability field is needed for PR 1. Whether a tool offers compaction is the presence of `compactCommand`,
 which is how the contract already expresses capability (contract.ts: optional methods, not flags).
 
 ## 8. Later: import and history
 
-`session/list {cwd}` (both tools) → `listExternalSessions`. `readExternalHistory` opens a short-lived process,
-`session/load`s, keeps the replay (user and agent chunks, tool calls), and closes it: the same replay the live path
-drops. `deleteExternalConversation`: OpenCode's `session/delete` / CLI; Cursor has none.
+Built for all three tools (#2479; `acp/lookup.ts`, `acp/conversations.ts`, `acp/history.ts`). Each lookup is a
+short-lived process of its own, launched as a session's is (the profile's `launch` in the project, `PWD` naming it as for a
+session: OpenCode reads its folder from `PWD` first; before this, live OpenCode sessions ran with the host's `PWD`), under
+a lookup id of its own (`lookup-<12 hex>`, no longer than a session id, for Antigravity's Windows TEMP ceiling). What the
+launch makes for it (Antigravity's TEMP) is kept from the adapter's sweep while it runs and removed whole after it. It is
+`initialize`d, asked one thing, and ended however it ends (answered, refused, an answer of another shape, a failed start,
+or past `LOOKUP_MS`, 12 s: the host waits on a list or a read with no bound of its own, and a failed start's gone check
+waits 15 s, past it). A lookup asked again while one runs shares its process. On stdin's end it has a second before its
+tree is killed. Measured in the `history` recording (Cursor 2026.10.22): the list's process left by itself (code 0, 1.4 s
+after its answer), the load's did not leave within that second and was killed (its exit is not in the recording), and the
+session's own process ended with code 1 at its stop's 2 s grace, as a killed tree does on Windows; OpenCode 1.19.4's processes all left by themselves.
+
+- **The list** (`listExternalSessions`): `session/list {cwd}`, every page (at most `LIST_PAGES`, 20, as the session's own
+  gone check reads), newest first, cut to the limit. A listed conversation whose `cwd` is not the project's (by real path,
+  so a link or a short name of the folder matches; by its spelling's key when it cannot be read), or that names none, is
+  never returned, whatever the tool lists. The list says it is `complete` only when every page was read, nothing was cut
+  by the limit and no row was left out: a tool that lists another folder's, or runs past the cap, gives a list in which a
+  missing conversation is unknown, never gone. `updatedAt` (ISO 8601) is the time the host's catch-up compares; one the
+  tool does not give reads as now, so the conversation is read again rather than skipped.
+- **The history** (`readExternalHistory`): first the replay a live session's own `session/load` just took (the session
+  maps it through the same `ReplayedHistory`, up to 600 lines, and the adapter keeps it until it is read once or the
+  session ends), so an import, or a catch-up after a wake, reads it with no second process holding the conversation.
+  Otherwise `session/load {cwd, mcpServers: [], sessionId}` in a lookup, its replay kept instead of dropped: one mapper
+  for every tool, the person's and the agent's text by line and each tool call as the live normalizer makes it (the
+  Codex import's `historyEvents` and `lastLines`). A call the replay never ended is ended failed, so no card spins.
+- **The fork** (`forkConversation`, #2575, OpenCode only): `session/fork {sessionId, cwd, mcpServers: []}` (unstable),
+  whose answer's `sessionId` is the copy; OpenCode replays the copy as it forks it, which the lookup does not read. Cursor
+  and Antigravity offer no fork, so a fork there starts a new conversation with the handoff.
+- **Delete:** none of the three offers `session/delete`, so `deleteExternalConversation` stays absent.
+
+- **No lookup or fork where a session would be refused.** One check, the owner's: a session's gone check, catch-up and
+  both forks (`SessionProcesses.forkConversation`, the RPC, and `DelegationForks.forkFor`) ask `SessionProcesses.toolRefusal`;
+  the list, which has no session, asks `ToolRegistry.refusal` with the project's trust and a preset the tool keeps (it runs
+  no turn). OpenCode and Cursor run only in trusted projects, so an untrusted one gets the refusal's words and no process.
+- **Catch-up on a wake: imported conversations only** (owner decision, 2026-11-29). For Claude and Codex a list or a read
+  is a call to something already running or a file; for an ACP tool each lookup is a whole process of the tool (cold
+  start: about 1.5 s for OpenCode's list, 2.5 s for its load, 4.4 s for Cursor's list in the recordings; Antigravity's is a
+  full agent start with its own TEMP), bounded at 12 s (`LOOKUP_MS`), the host keeping a list 30 s. So the adapter
+  declares `readCostsAProcess`, and the host then checks and catches up only a session imported from the tool's list
+  (`importedFrom`): a conversation born in Centralu was written through Centralu, and a tool's own refusal of a gone one
+  is already read at its load (§4.3, `conversation_gone`). For an imported one, catch-up's read is mostly free: it is the
+  replay the woken session's own load took. What a wake still pays is the list, for the gone check before the start and
+  for the `updatedAt` catch-up compares. The read is skipped when that `updatedAt` is no later than Centralu's newest row
+  of a turn in the session (the person's, the agent's or a tool's; not a notice or an error marker, which may come after
+  a turn taken outside) plus 10 s (`OWN_TURN_SLACK_MS`): the tool stamps the turn about when it answers it, and OpenCode
+  retitles a new conversation with a model call after that. The slack is picked, not measured: a turn taken outside
+  Centralu within it waits for the next change to be read. Claude and Codex keep their catch-up for every session.
+
+Recorded as the `history` scenario (Cursor and OpenCode) and the `fork` scenario (OpenCode); a lookup's process is
+recorded among its scenario's (`CC_RECORD_LOOKUPS_AS`). Antigravity keeps its conversations in Centralu's data folder,
+so no recording of it is made yet; its gate is tested on its recorded `initialize` answers.
 
 ## 9. What ACP does not carry
 

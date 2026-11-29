@@ -55,6 +55,9 @@ export class DelegationForks {
     if (!target.projectId) return NO_PROJECT
     if (!adapter?.forkConversation) return `${adapter?.descriptor.label ?? target.tool} cannot fork a conversation`
     if (!(target.externalId ?? target.importedFrom)) return 'it has no conversation to copy yet'
+    // The fork starts the tool: never where its session would be refused
+    const refused = this.host.processes.toolRefusal(target)
+    if (refused) return refused
     return this.forkGateError(callerId, target)
   }
 
@@ -96,7 +99,7 @@ export class DelegationForks {
       signal,
     )
     // The card may have stood a while: the gates are read again, and their reason comes before the card's
-    const refused = this.forkTrustError(callerId, target, false)
+    const refused = this.host.processes.toolRefusal(target) ?? this.forkTrustError(callerId, target, false)
     if (refused) return { ok: false, error: noFork(target, refused) }
     if (!consent.ok) return consent
     // Counted and the place taken before the first wait, as for start_agent's child
