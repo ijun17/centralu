@@ -32,8 +32,8 @@ const tool = (host: Hub | Machine, from: string, args: Record<string, unknown>) 
 const idOf = (r: { text: string }) => /^Sent (\S+) /.exec(r.text)?.[1] ?? ''
 
 /** A machine with sessions w1 and c1 (c1 started by the hub as h1's child) and a hub with h1, linked, mail wired on both */
-async function rig(o: { machineSessions?: string[]; hubName?: string } = {}) {
-  const machine = await machineHost({ sessions: o.machineSessions ?? ['w1', 'c1'], fromHub: ['c1'], mail: true })
+async function rig(o: { machineSessions?: string[]; elsewhere?: string[]; hubName?: string } = {}) {
+  const machine = await machineHost({ sessions: o.machineSessions ?? ['w1', 'c1'], fromHub: ['c1'], mail: true, ...(o.elsewhere ? { elsewhere: o.elsewhere } : {}) })
   const hub = await hubHost(machine.port, { mail: true, children: [child('c1')], ...(o.hubName ? { name: o.hubName } : {}) })
   // Mail out of an untrusted project does not cross (§5): the hub's project is trusted, as the machine's is
   await hub.mgr.setProjectTrusted('p-hub', true)
@@ -262,6 +262,30 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
       isError: true,
     })
     expect(hub.store.mailbox.feedOf(at(hub, 'h1'), { limit: 10 })).toEqual([])
+  })
+
+  // #2601: it reads no session on another computer, so its mail finds none there and a name names none; an id it knows is judged as above
+  it('a session of an untrusted project finds no session on another computer and names none there', async () => {
+    const { machine } = await rig()
+    await machine.mgr.setProjectTrusted('p-remote', false)
+    expect((await tool(machine, 'w1', { action: 'find', to: 'hub' })).text).not.toContain('hub-mac.h1')
+    expect((await tool(machine, 'w1', { action: 'send', to: 'h1', text: 'hello' })).text).toMatch(/^Refused \(unknown\): no session on this computer has the id or name "h1"/)
+    expect((await tool(machine, 'w1', { action: 'send', to: 'hub-mac.h1', text: 'hello' })).text).toMatch(/^Refused \(untrusted_project\)/)
+  })
+
+  it('a session of an untrusted project writes to an id here it knows, in either form, and a name only one out of view has is one nobody has', async () => {
+    const { machine, hub } = await rig({ elsewhere: ['o1'] })
+    machine.mgr.rename('o1', 'hidden')
+    await machine.mgr.setProjectTrusted('p-remote', false)
+    // Its id bare, or as the hub prints it
+    for (const to of ['o1', 'm1.o1']) expect((await tool(machine, 'w1', { action: 'send', to, text: `hello ${to}` })).text, to).toMatch(/^Sent /)
+    expect((await tool(machine, 'w1', { action: 'watch', to: 'hidden' })).text).toMatch(/no session on this computer has the id or name "hidden"/)
+    // With the hub away, the refusal names it as not asked, as for a name nobody has: no shorter answer says one is here
+    await hub.stop()
+    await eventually(() => machine.hubs.mailHubs().every((h) => !h.reachable))
+    const nobody = await tool(machine, 'w1', { action: 'send', to: 'nobody', text: 'hello' })
+    expect(nobody.text).toContain('Not asked: Hub mac')
+    expect((await tool(machine, 'w1', { action: 'send', to: 'hidden', text: 'hello' })).text).toBe(nobody.text.replace('"nobody"', '"hidden"'))
   })
 })
 

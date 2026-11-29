@@ -18,7 +18,7 @@ async function replayAdopted(name: string) {
   const scenario = SWAP_SCENARIOS.find((s) => s.name === name)!
   const folder = temporaryFolder('codex-adopt-')
   const cwd = folder.path
-  const { spawn, state } = replaySpawner(recording, codexCodec(cwd))
+  const { spawn, state } = replaySpawner(recording, codexCodec(cwd, { since: { 'thread/resume': ['cwd'] } }))
   const process = spawn({ command: 'codex', args: ['app-server'], env: {} }) as ReplayPeer
   const resume = recordedFrames(name).find((f) => f.dir === 'out' && f.msg.method === 'thread/resume')
   const threadId = (resume?.msg.params as { threadId: string }).threadId

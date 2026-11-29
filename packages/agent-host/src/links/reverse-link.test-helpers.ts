@@ -85,15 +85,18 @@ function projectFolder(name: string, origin?: string): string {
 /** The machine: a trusted project with an ordinary session (the caller), and the hubs that offer it the reverse direction */
 /**
  * `fromHub`: sessions a hub started here (#1273's mark, read when the manager loads them); `mail`: this host's mail wired
- * (`wireHostMail`); `origin`: its project is a checkout of that repository (`projectFolder`), as the hub's may be
+ * (`wireHostMail`); `origin`: its project is a checkout of that repository (`projectFolder`), as the hub's may be; `elsewhere`: sessions
+ * of a second project there, `p-else`
  */
 /** `apps`: an app runtime wired as main.ts wires it (#1938); `'before'`, as a build from before `host.apps` (its offer's answer says nothing of apps) */
 export async function machineHost(
-  o: { without?: readonly string[]; sessions?: readonly string[]; askTimeoutMs?: number; askHoldMaxMs?: number; mailTimeoutMs?: number; fromHub?: readonly string[]; mail?: boolean | 'delivered'; origin?: string; apps?: true | 'before'; claude?: () => AgentAdapter } = {},
+  o: { without?: readonly string[]; sessions?: readonly string[]; elsewhere?: readonly string[]; askTimeoutMs?: number; askHoldMaxMs?: number; mailTimeoutMs?: number; fromHub?: readonly string[]; mail?: boolean | 'delivered'; origin?: string; apps?: true | 'before'; claude?: () => AgentAdapter } = {},
 ) {
   const store = new Store()
   store.projects.addProject({ id: 'p-remote', path: projectFolder('remote-project', o.origin), name: 'remote-project' })
   for (const id of o.sessions ?? ['w1']) seedSession(store, 'p-remote', id, 'worker', `ext-${id}`)
+  if (o.elsewhere?.length) store.projects.addProject({ id: 'p-else', path: projectFolder('else-project'), name: 'else-project' })
+  for (const id of o.elsewhere ?? []) seedSession(store, 'p-else', id, 'worker', `ext-${id}`)
   for (const id of o.fromHub ?? []) store.settings.setAppSetting(startedFromHubKey(id), 'true')
   const id = hubSelfId(store)
   /** The machine's data folder's lists of the turns an update cut (#1618), which each host there reads and writes */

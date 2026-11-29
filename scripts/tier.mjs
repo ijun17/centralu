@@ -181,7 +181,7 @@ export function modeTier(entry) {
  * was stays at its subject's tier, since a line slipped into a test weakens it without removing one), or `mode` when its
  * mode put it higher (`entry`: its modes before and after, from `changedEntries`; none for a bare path).
  */
-export function tierOfFile(path, rules, entry = null, commentsOnly = false, newTest = false) {
+export function tierOfFile(path, rules, entry = null, commentsOnly = false, newTest = false, tightens = false) {
   const p = String(path).split('\\').join('/').replace(/^\.\//, '')
   let best = { path: p, ...ownTier(p, rules, entry?.oldMode === MODES.absent) }
   for (const s of subjectsOf(p)) {
@@ -190,6 +190,7 @@ export function tierOfFile(path, rules, entry = null, commentsOnly = false, newT
   }
   if (commentsOnly && rank(best.tier) > rank(COMMENT_ONLY_TIER)) best = { path: p, tier: COMMENT_ONLY_TIER, rules: [], commentsOnly: best.tier }
   else if (newTest && rank(best.tier) > rank(NEW_TEST_TIER)) best = { path: p, tier: NEW_TEST_TIER, rules: [], newTest: best.tier }
+  else if (tightens && rank(best.tier) > rank(TIGHTENED_TIER)) best = { path: p, tier: TIGHTENED_TIER, rules: [], tightens: best.tier }
   const m = modeTier(entry)
   if (m && rank(m.tier) > rank(best.tier)) best = { path: p, tier: m.tier, rules: [], mode: m.mode }
   return best
@@ -200,10 +201,11 @@ export function tierOfFile(path, rules, entry = null, commentsOnly = false, newT
  * put it there; `counts` how many files fell in each tier. No files at all is auto: nothing to review.
  * `modes`: each path's modes (`changedEntries`), when they are known; `commentsOnly`: the paths whose change
  * is only in comments, spaces and blank lines (`commentsOnly`), and `newTests` the test files the change adds that hold
- * only plain tests (`plainNewTest`), when their contents were read.
+ * only plain tests (`plainNewTest`), and `tightened` the lists of exceptions the change only tightens (`onlyTightens`), when their
+ * contents were read.
  */
-export function classify(paths, rules, modes = new Map(), commentsOnly = new Set(), newTests = new Set()) {
-  const files = [...new Set(paths)].map((p) => tierOfFile(p, rules, modes.get(p) ?? null, commentsOnly.has(p), newTests.has(p)))
+export function classify(paths, rules, modes = new Map(), commentsOnly = new Set(), newTests = new Set(), tightened = new Set()) {
+  const files = [...new Set(paths)].map((p) => tierOfFile(p, rules, modes.get(p) ?? null, commentsOnly.has(p), newTests.has(p), tightened.has(p)))
   const tier = files.map((f) => f.tier).reduce(higher, 'auto')
   const counts = Object.fromEntries(TIERS.map((t) => [t, files.filter((f) => f.tier === t).length]).filter(([, n]) => n))
   return { tier, files, because: files.filter((f) => f.tier === tier), counts }
@@ -214,6 +216,7 @@ export function reasonOf(file, rules) {
   if (file.mode) return file.mode
   if (file.commentsOnly) return `only comments changed, else ${file.commentsOnly}`
   if (file.newTest) return `a new file of plain tests, else ${file.newTest}`
+  if (file.tightens) return `only tightens its exceptions, else ${file.tightens}`
   if (!file.rules.length) return `no rule matches: ${rules.fallback}`
   return `${file.rules.join(', ')}${file.tests ? `, as the test of ${file.tests}` : ''}`
 }
@@ -248,6 +251,7 @@ export function report(result, rules) {
     if (f.mode) lines.push(`      ${f.mode}, so ${f.tier} whatever its name says`)
     else if (f.commentsOnly) lines.push(`      only its comments, spaces and blank lines changed, so at most ${COMMENT_ONLY_TIER} (by its name: ${f.commentsOnly})`)
     else if (f.newTest) lines.push(`      a new test file of plain tests, so at most ${NEW_TEST_TIER} (by its name: ${f.newTest})`)
+    else if (f.tightens) lines.push(`      only lowers or takes out exceptions, so at most ${TIGHTENED_TIER} (by its name: ${f.tightens})`)
     else if (!f.rules.length) lines.push(`      no rule matches it, so ${rules.fallback} (${RULES_FILE} "fallback")`)
     for (const id of f.rules) lines.push(`      ${id}: ${byId.get(id).why}`)
   }
@@ -399,6 +403,102 @@ export function plainNewTest(path, text, ts) {
   return plain
 }
 
+// --- A list of exceptions only tightened (#2618) ------------------------------------------------
+
+/** The most a change takes that only tightens a list of exceptions: it lets nothing new through, and it is still reviewed */
+export const TIGHTENED_TIER = 'light'
+
+/**
+ * The lists of what a guard lets through, whose numbers and entries only ever go down. Lowering one comes with any change that
+ * removes a site (tooling/guards-checks.test.ts fails until it is lowered), and would make a light change deep under guards.
+ */
+const EXCEPTION_LISTS = new Set(['tooling/guard-exceptions.js'])
+/**
+ * Its exports whose numbers are ceilings and whose entries are allowances: lowering one or taking one out lets less through.
+ * Only a change inside these is judged; another export (its lists of lines, or a later one that holds a floor) stays deep.
+ */
+const CEILINGS = new Set(['EXCEPTIONS', 'COMMENT_SHARE_HELD'])
+/** The line an export starts on, `export const NAME` */
+const EXPORT_START = /^export const (\w+)/
+
+/** An entry that is one number for one quoted key (`'path': 38,`), and the first and last line of one that is a block */
+const NUMBER_ENTRY = /^\s*(['"])[^'"]+\1:\s*\d+,?\s*$/
+const BLOCK_START = /^\s*(['"])[^'"]+\1:\s*\{\s*$/
+const BLOCK_END = /^\s*\},?\s*$/
+
+/** A line that is one entry's number: a quoted key's (`'path': 38,`, a kind's in `counts`) or a file's `count` */
+const VALUE_LINE = /^(\s*(?:(['"])[^'"]+\2|count)\s*:\s*)(\d+)(,?\s*)$/
+
+/** Two lines of one entry's number, the same key, the number lower in `after`: a digit in a key, a reason or a comment is not one */
+function oneNumberLowered(before, after) {
+  const [a, b] = [VALUE_LINE.exec(before), VALUE_LINE.exec(after)]
+  return Boolean(a && b && a[1] === b[1] && a[4] === b[4] && Number(b[3]) < Number(a[3]))
+}
+
+/** Lines taken out whole: entries of one number each, or one keyed block, its braces balanced */
+function wholeEntriesRemoved(lines) {
+  if (lines.every((l) => NUMBER_ENTRY.test(l))) return true
+  if (!BLOCK_START.test(lines[0]) || !BLOCK_END.test(lines.at(-1))) return false
+  let depth = 0
+  for (const [i, l] of lines.entries()) {
+    depth += (l.match(/\{/g) ?? []).length - (l.match(/\}/g) ?? []).length
+    if (depth <= 0 && i < lines.length - 1) return false
+  }
+  return depth === 0
+}
+
+/**
+ * Whether `after` only tightens the list `before` holds, read as text (not imported: the file is the change's own, unreviewed): every
+ * changed line is an entry's number lowered (`VALUE_LINE`), or whole entries are taken out (a quoted key's number, or its block). Anything added,
+ * raised or reworded is not, nor a line taken out of an entry (its `count` gone lets the whole file through).
+ */
+export function onlyTightens(before, after) {
+  const [a, b] = [before.split('\n'), after.split('\n')]
+  if (before === after) return false
+  // The longest common lines, then each run of removed and added lines between them
+  const lcs = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0))
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1])
+  const exportAt = (line) => {
+    for (let k = line; k >= 0; k--) {
+      const m = EXPORT_START.exec(a[k] ?? '')
+      if (m) return m[1]
+    }
+    return null
+  }
+  const runs = []
+  let run = { removed: [], added: [], at: 0 }
+  let [i, j] = [0, 0]
+  const close = () => {
+    if (run.removed.length || run.added.length) runs.push(run)
+    run = { removed: [], added: [], at: i }
+  }
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) {
+      close()
+      i++
+      j++
+    } else if (j < b.length && (i === a.length || lcs[i][j + 1] >= lcs[i + 1][j])) run.added.push(b[j++])
+    else run.removed.push(a[i++])
+  }
+  close()
+  return runs.every(({ removed, added, at }) =>
+    CEILINGS.has(exportAt(Math.min(at, a.length - 1))) && (added.length ? added.length === removed.length && added.every((l, k) => oneNumberLowered(removed[k], l)) : wholeEntriesRemoved(removed)),
+  )
+}
+
+/** The lists of exceptions among `entries` (`changedEntries`) the change only tightens, read from git by their blobs */
+function tightenedPaths(root, entries) {
+  return new Set(
+    entries
+      .filter((e) => EXCEPTION_LISTS.has(e.path) && e.oldMode === '100644' && e.newMode === '100644')
+      .filter((e) => {
+        const [before, after] = [blobText(root, e.oldSha), blobText(root, e.newSha)]
+        return before !== null && after !== null && onlyTightens(before, after)
+      })
+      .map((e) => e.path),
+  )
+}
+
 // --- Reading a checkout -------------------------------------------------------------------------
 
 // git started here, not through scripts/interrupts.mjs: the board runs main's copy of this file alone (queue-integrate.mjs)
@@ -525,6 +625,7 @@ export function tierOfChange({ root, base, head, rulesRef = base }) {
     new Map(entries.map((e) => [e.path, e])),
     commentOnlyPaths(root, entries, found.rules),
     newTestPaths(root, entries, found.rules),
+    tightenedPaths(root, entries),
   )
   return { ...result, rulesFrom: found.from, line: tierLine(result, found.rules), text: report(result, found.rules) }
 }
