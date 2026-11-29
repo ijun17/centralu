@@ -247,6 +247,23 @@ describe('offeredModels', () => {
     }
   })
 
+  it('writes the same list again on the next session when the last write failed', async () => {
+    const k = kept()
+    const refused = vi.spyOn(files.promises, 'rename').mockRejectedValueOnce(Object.assign(new Error('ENOSPC: simulated'), { code: 'ENOSPC' }))
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const offered = k.at()
+      await offered.onConfigOptions(OPENCODE_OPTIONS)
+      expect(files.existsSync(k.file)).toBe(false)
+      expect(said).toHaveBeenCalledWith(expect.stringContaining('ENOSPC'))
+      await offered.onConfigOptions(OPENCODE_OPTIONS)
+      expect(JSON.parse(files.readFileSync(k.file, 'utf8'))).toMatchObject({ version: '1.19.4' })
+    } finally {
+      refused.mockRestore()
+      said.mockRestore()
+    }
+  })
+
   it('drops the list once the CLI is another version, kept in memory or on disk', async () => {
     const k = kept()
     const offered = k.at()

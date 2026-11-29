@@ -762,6 +762,34 @@ describe('model and effort selection in ACP session', () => {
     await s.dispose()
   })
 
+  it('a refused model with an effort-only pick queued after it is put back once the queue ends', async () => {
+    const refuseSet: PeerScript = (method, params, peer) =>
+      method === 'session/set_config_option' && params.value === 'not-offered' ? { error: { code: -32602, message: 'Invalid params: model not found' } } : scriptWithModels(method, params, peer)
+    const w = world(refuseSet, {}, modelProfile)
+    const s = await w.start()
+    s.updateSettings!({ model: 'not-offered' })
+    s.updateSettings!({ effort: 'high' })
+    expect(await w.event((e) => e.type === 'settings_changed')).toMatchObject({ model: 'gemini-4-argon', effort: 'high', by: 'tool' })
+    await new Promise((r) => setImmediate(r))
+    expect(w.events.filter((e) => e.type === 'settings_changed')).toHaveLength(1)
+    await s.dispose()
+  })
+
+  it('two refused picks in a row put the record back once', async () => {
+    const refuseSet: PeerScript = (method, params, peer) =>
+      method === 'session/set_config_option' && String(params.value).startsWith('not-') ? { error: { code: -32602, message: 'Invalid params: model not found' } } : scriptWithModels(method, params, peer)
+    const w = world(refuseSet, {}, modelProfile)
+    const s = await w.start()
+    const peer = w.peers[0]!
+    s.updateSettings!({ model: 'not-offered' })
+    s.updateSettings!({ model: 'not-this-either' })
+    expect(await w.event((e) => e.type === 'settings_changed')).toMatchObject({ model: 'gemini-4-argon', by: 'tool' })
+    s.send('go')
+    await peer.next(isPrompt)
+    expect(w.events.filter((e) => e.type === 'settings_changed')).toHaveLength(1)
+    await s.dispose()
+  })
+
   it('a pick the agent refuses puts the record back on the model the session runs, and the next message does not wait', async () => {
     const refuseSet: PeerScript = (method, params, peer) =>
       method === 'session/set_config_option' && params.value === 'not-offered' ? { error: { code: -32602, message: 'Invalid params: model not found' } } : scriptWithModels(method, params, peer)

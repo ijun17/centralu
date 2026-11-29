@@ -263,6 +263,8 @@ class AcpWire implements ToolWire {
   // Picks asked of `settingsQueue` and not yet answered: with none, a message's prompt goes out in the send's own tick,
   // so an ordinary message waits on nothing and a Stop right after it reaches the agent as a cancel
   private settingsPending = 0
+  /** A field whose last pick the agent refused or never answered, since the record was last put back (`putBackSettings`) */
+  private refusedSincePutBack = { model: false, effort: false }
 
   constructor(
     private readonly opts: CreateSessionOpts,
@@ -356,29 +358,34 @@ class AcpWire implements ToolWire {
     this.settingsPending++
     this.settingsQueue = this.settingsQueue
       .then(async () => {
-        let refused = false
         if (settings.model) {
           const ok = await this.setConfigOption('model', settings.model)
+          // A later pick of the same field that the agent takes says what the session runs: nothing is left to put back
+          this.refusedSincePutBack.model = !ok
           if (ok) {
             this.currentModel = settings.model
             this.openedSettings = {
               model: this.currentModel,
               effort: this.currentEffort,
             }
-          } else refused = true
+          }
         }
         if (settings.effort) {
           const ok = await this.setConfigOption(this.effortConfigId, settings.effort)
+          this.refusedSincePutBack.effort = !ok
           if (ok) {
             this.currentEffort = settings.effort
             this.openedSettings = {
               model: this.currentModel,
               effort: this.currentEffort,
             }
-          } else refused = true
+          }
         }
-        // A later pick still queued decides what the session runs: putting this one back would undo it on screen
-        if (refused && this.settingsPending === 1) this.putBackSettings()
+        // Only at the queue's tail: a pick still queued may yet be taken, and putting back before it would undo it on screen
+        if (this.settingsPending === 1 && (this.refusedSincePutBack.model || this.refusedSincePutBack.effort)) {
+          this.refusedSincePutBack = { model: false, effort: false }
+          this.putBackSettings()
+        }
       })
       .catch(() => {})
       .finally(() => this.settingsPending--)
