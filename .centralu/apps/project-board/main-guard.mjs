@@ -251,9 +251,9 @@ export function passedAfterBlame({ hunt, runs, now = clock() }) {
   return run && run.status === 'completed' && run.conclusion === 'success' && (run.attempt ?? 1) > (hunt.attempt ?? 1) ? run : null
 }
 
-/** How long a finished hunt's revert and issue can still be taken back after main went green or another hunt began (#2082) */
 /** How many steps a retraction that fails for its own reasons is tried before it is left to a person */
 export const RETRACT_TRIES = 10
+/** How long a finished hunt's revert and issue can still be taken back after main went green or another hunt began (#2082) */
 export const BLAME_KEEP_MS = Number(process.env.PROJECT_BOARD_QUEUE_BLAME_KEEP_MS) || 3 * 24 * 3600_000
 const BLAMED_KEPT = 10
 /** Until when a finished hunt's revert and issue can be taken back (`BLAME_KEEP_MS` after it ended) */
