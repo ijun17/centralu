@@ -70,7 +70,7 @@ import { endHeld } from './lifecycle/keeper-held.js'
 import { keeperHeldIo } from './keeper/children-client.js'
 import { installScript, remoteRuntime } from './links/install.js'
 import { Links } from './links/links.js'
-import { hubSettingsOf } from './links/hub-settings.js'
+import { hubOffer } from './links/hub-settings.js'
 import { linkedSessions } from './links/linked-sessions.js'
 import { linkedViews } from './links/linked-views.js'
 import { Router } from './links/router.js'
@@ -730,7 +730,7 @@ const links = new Links(linkDepsFor(store, {
   // What the person asked for here and a machine did not do (#2330) reaches them as Centralu's notice in the Inbox
   tellPerson: (body, dedupeKey) => void hostMailbox.service.notice(PERSON, { body, facts: {}, dedupeKey }),
   // When agents compact, how deep and how many: this hub's settings govern the machines it links (#1376, #2621)
-  hubSettings: () => hubSettingsOf(mgr.prefs.uiPreferences()),
+  hubSettings: () => hubOffer(mgr.prefs),
   // Automatic updates cover the linked machines too (#1508): one on an older release follows this hub's version; none starts while this host drains to stop
   autoUpdate: () => hubUpdatesMachines({ build: BUILD, current: APP_VERSION, autoApply: autoApplyUpdates.read(), draining: hostDrain.draining }),
   reverse: reverseCalls({

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { APP_VERSION, PROTOCOL_VERSION, type UiPreferencesPatch } from '@cc/protocol'
-import { hubSettingsOf } from './hub-settings.js'
+import { hubOffer, hubSettingsOf, setPreferences } from './hub-settings.js'
 import { Store } from '../dev-services/store.js'
 import { SessionManager } from '../sessions/manager.js'
 import { createRpcHandler } from '../rpc.js'
@@ -40,7 +40,7 @@ async function machineHost(o: { older?: boolean } = {}) {
     await mgr.tenure.disposeAll()
     await server.close()
   })
-  return { mgr, port }
+  return { mgr, port, rpc: handler }
 }
 
 /** The hub, with its compaction share at 0.5 and `prefs` set before it links the machine */
@@ -63,7 +63,7 @@ async function hubHost(machinePort: number, prefs: UiPreferencesPatch = {}) {
     tunnelFor: () => new DirectTunnel(() => lineFor(machinePort)),
     retryMs: [50, 200],
     client: { maxBackoffMs: 100 },
-    hubSettings: () => hubSettingsOf(mgr.prefs.uiPreferences()),
+    hubSettings: () => hubOffer(mgr.prefs),
   })
   const router = new Router({ local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
   const server: HostServer = new HostServer({ port: 0, token: TOKEN, onRpc: router.handle })
@@ -155,6 +155,17 @@ describe("the hub's agent limits on a linked machine (#2621)", () => {
     expect(limits(machine)).toEqual({ agentDepth: 1, agentCeiling: 5 })
   })
 
+  it("a change made on the machine after its hub's offer gives way to the hub's at the next connect", async () => {
+    const machine = await machineHost()
+    const hub = await hubHost(machine.port, { agentDepth: 2 })
+    await eventually(() => limits(machine).agentDepth === 2)
+    await machine.rpc('prefs.set', { patch: { agentDepth: 3 } })
+    expect(limits(machine).agentDepth).toBe(3)
+    await hub.links.disconnect('m1')
+    hub.links.reconnect('m1')
+    await eventually(() => limits(machine).agentDepth === 2)
+  })
+
   it("a hub that never set a depth gives the machine the default, not the machine's own", async () => {
     const machine = await machineHost()
     machine.mgr.prefs.setUiPreferences({ agentDepth: 3 })
@@ -182,7 +193,7 @@ async function twoWayHost() {
     tunnelFor: () => new DirectTunnel(() => lineFor(peer.port)),
     retryMs: [50, 200],
     client: { maxBackoffMs: 100 },
-    hubSettings: () => hubSettingsOf(mgr.prefs.uiPreferences()),
+    hubSettings: () => hubOffer(mgr.prefs),
   })
   const router = new Router({ local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
   const handed = { sets: 0 }
@@ -201,27 +212,66 @@ async function twoWayHost() {
   return { mgr, router, links, handed, port, peer, other: () => links.get('m1')! }
 }
 
+/** Two hosts that link each other, each with `before` made there before they link */
+async function linkedPair(before: [UiPreferencesPatch, UiPreferencesPatch] = [{}, {}]) {
+  const a = await twoWayHost()
+  const b = await twoWayHost()
+  a.peer.port = b.port
+  b.peer.port = a.port
+  // As `prefs.set` takes a change on a host whose links started at its start; b's is the later one, its time past a's
+  const here = { fromHub: false, linksMachines: true }
+  setPreferences(a.mgr.prefs, before[0], here)
+  await eventually(() => Date.now() > (a.mgr.prefs.hubStamp()?.at ?? 0))
+  setPreferences(b.mgr.prefs, before[1], here)
+  a.links.start()
+  b.links.start()
+  await eventually(() => a.other().info().status === 'connected' && b.other().info().status === 'connected')
+  // Calls over a link arrive in order: a round trip each way lets every offer already sent arrive first
+  const roundTrips = async (n: number) => {
+    for (let i = 0; i < n; i++) await Promise.all([a.other().call('prefs.get', {}), b.other().call('prefs.get', {})])
+  }
+  const sets = () => a.handed.sets + b.handed.sets
+  /** Settled: the same settings on both, and no set crosses in 20 more round trips each way */
+  const settled = async () => {
+    await eventually(() => JSON.stringify(hubSettingsOf(a.mgr.prefs.uiPreferences())) === JSON.stringify(hubSettingsOf(b.mgr.prefs.uiPreferences())))
+    await roundTrips(3)
+    const seen = sets()
+    await roundTrips(20)
+    expect(sets()).toBe(seen)
+    return seen
+  }
+  return { a, b, sets, settled }
+}
+
 describe('two hosts that link each other (#2621 review)', () => {
   it('one change is handed across a bounded number of times, then the links are quiet', async () => {
-    const a = await twoWayHost()
-    const b = await twoWayHost()
-    a.peer.port = b.port
-    b.peer.port = a.port
-    a.links.start()
-    b.links.start()
-    await eventually(() => a.other().info().status === 'connected' && b.other().info().status === 'connected')
-
+    const { a, b, settled } = await linkedPair()
+    const atConnect = await settled()
     await a.router.handle('prefs.set', { patch: { agentDepth: 2 } })
     await eventually(() => b.mgr.prefs.uiPreferences().agentDepth === 2)
-    // Calls over a link arrive in order: a round trip each way lets every offer already sent arrive first
-    const roundTrips = async (n: number) => {
-      for (let i = 0; i < n; i++) await Promise.all([a.other().call('prefs.get', {}), b.other().call('prefs.get', {})])
-    }
-    await roundTrips(3)
-    const settled = a.handed.sets + b.handed.sets
-    expect(settled).toBeLessThanOrEqual(6)
-    await roundTrips(20)
-    expect(a.handed.sets + b.handed.sets).toBe(settled)
+    expect((await settled()) - atConnect).toBeLessThanOrEqual(2)
     expect(a.mgr.prefs.uiPreferences().agentDepth).toBe(2)
+  })
+
+  it('different settings on the two before they link settle on the later change', async () => {
+    const { a, b, settled } = await linkedPair([{ agentDepth: 2, agentCeiling: 4 }, { agentDepth: 3 }])
+    expect(await settled()).toBeLessThanOrEqual(4)
+    // b changed last: its depth, and its ceiling (by preset), are both hosts'
+    expect(hubSettingsOf(a.mgr.prefs.uiPreferences())).toMatchObject({ agentDepth: 3, agentCeiling: null })
+    expect(hubSettingsOf(b.mgr.prefs.uiPreferences())).toMatchObject({ agentDepth: 3, agentCeiling: null })
+  })
+
+  it('changes made on both at once settle on one of them, and a later change still reaches the other', async () => {
+    const { a, b, sets, settled } = await linkedPair()
+    const atConnect = await settled()
+    await Promise.all([
+      a.router.handle('prefs.set', { patch: { agentDepth: 2, autoCompact: { share: 0.6 } } }),
+      b.router.handle('prefs.set', { patch: { agentDepth: 3, agentCeiling: 7 } }),
+    ])
+    expect((await settled()) - atConnect).toBeLessThanOrEqual(8)
+    const before = sets()
+    await b.router.handle('prefs.set', { patch: { agentDepth: 1 } })
+    await eventually(() => a.mgr.prefs.uiPreferences().agentDepth === 1)
+    expect((await settled()) - before).toBeLessThanOrEqual(2)
   })
 })

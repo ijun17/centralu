@@ -803,10 +803,10 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
    * agents compact (`agents.autoCompact` answers "Unknown method" there). Best effort: the next connect tells it again
    */
   async offerHubSettings(client: RemoteClient | null = this.client): Promise<void> {
-    const settings = this.deps.hubSettings?.()
-    if (!settings || !client?.connected) return
+    const offer = this.deps.hubSettings?.()
+    if (!offer || !client?.connected) return
     try {
-      await client.call('prefs.set', { patch: settings })
+      await client.call('prefs.set', offer)
     } catch (err) {
       this.deps.log?.(`[links] ${this.name}: could not tell it this hub's agent settings (${errorMessage(err)}); it is told again at the next connect`)
     }

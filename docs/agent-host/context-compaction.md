@@ -185,7 +185,7 @@
   **Linked machines.** A machine starts and wakes its sessions from its own preferences, and the setting lives on the hub, so the hub tells
   each machine its setting as a change of that machine's preferences (`prefs.set`, at every connect and when the hub changes it,
   `LinkedMachine.offerHubSettings`, with the agent limits: [start-agent-linked-machine.md](delegation/start-agent-linked-machine.md)): the hub's switch and percentage govern the machines it links, and a value set on the machine itself is
-  replaced at the next connect (a machine linked to two hubs takes the last one's). A machine from before it drops the field and applies nothing. The model windows are kept per host, so a
+  replaced at the next connect (two hubs, or two hosts that link each other: the newest change wins, as that document says). A machine from before it drops the field and applies nothing. The model windows are kept per host, so a
   machine learns its own. `agents.autoCompact { sessionId }` answers `{ controlled, share, tokens }` for the next start from the host
   that runs the session (routed like the session), from the same function the launch uses (`autoCompactPlan`), and the session's settings
   menu shows it; a machine from before it answers "Unknown method", which the menu reads as "this computer's Centralu predates the

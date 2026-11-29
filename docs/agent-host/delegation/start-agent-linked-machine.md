@@ -22,10 +22,14 @@ whose build would drop it is refused, with a line to update it.
 **The limits are the hub's** (#2621). A machine judges its sessions' starts by its own preferences, and a headless one
 (`serve`) has no window to change them, so the hub tells every machine its agent depth and ceiling with when agents
 compact (`HUB_SETTINGS`, `links/hub-settings.ts`), as a change of the machine's preferences at every connect and when one
-changes on the hub (`offerHubSettings`). The hub's value wins, its default included: a value set on the machine is
-replaced at the next connect, and a machine linked to two hubs takes the last one's. Only a change that changed the
-record is handed on (`setUiPreferences` reports `changed`), so two hosts that link each other settle after one change
-instead of handing the same settings back and forth.
+changes on the hub (`offerHubSettings`). **The newest change wins** (`HubSettingsStamp`, `setPreferences`): an offer
+carries the time and host id of the change it holds, and a host takes it only if it is strictly newer than the one it
+holds, then hands it on with that stamp. An equal stamp is the offer already taken and goes no further, so two hosts that
+link each other settle on the later of their changes instead of handing settings back and forth (the host id decides a
+tie of times). A change made on a host that links machines is stamped at that time, after any it holds. One made on a
+host that links none drops its stamp: the hub's value, its default included, comes back at the next connect. A hub that
+never changed them offers them stamped at time 0, older than any change. A hub from before stamps sends none: its offer is
+taken only by a host holding no stamp, and is not handed on.
 Only network remotes match (`gitRemoteKey`), and a refusal names repositories, never the addresses as written. Its
 task goes in `remoteAgentFrame`, with **the machine's** instructions for agents
 started in its copy of the project after it (#1161 item 2), not the hub's: each machine keeps its own, so a Windows

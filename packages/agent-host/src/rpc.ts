@@ -33,7 +33,7 @@ import { resultText, type ExternalApps } from './apps/external/runtime.js'
 import { openHomeView } from './app-home-view.js'
 import { askBuilder, sendErrorToBuilder, type BuilderRequestDeps } from './builder-requests.js'
 import type { ScriptTextCall } from './links/routes.js'
-import { changesHubSettings } from './links/hub-settings.js'
+import { setPreferences } from './links/hub-settings.js'
 import { centraluToolSchemas } from './sessions/centralu-tools.js'
 import type { AgentAdapter, ToolSetupControl } from './adapters/contract.js'
 import type { ViewHost } from './views/view-host.js'
@@ -836,12 +836,11 @@ export function createRpcHandler(
     },
     'commands.resize': async ({ projectId, command, cols, rows }) => ack(requireCommands().resize(mgr.cwdOfProject(projectId), command, cols, rows)),
     'prefs.get': async () => mgr.prefs.uiPreferences(),
-    'prefs.set': async (p) => {
-      const patch = p.patch
-      const { saved, changed } = mgr.prefs.setUiPreferences(patch)
-      // The hub's agent settings govern the machines it links (#1376, #2621): they are told at once, and at every connect. A
-      // patch that changed nothing is not handed on: two hosts linked both ways would hand it back and forth forever
-      if (changed && changesHubSettings(patch)) void machines?.offerHubSettings?.()
+    'prefs.set': async (p, ctx) => {
+      // The hub's agent settings govern the machines it links (#1376, #2621): they are told at once, and at every connect
+      const fromHub = ctx !== undefined && hubs?.on?.(ctx.client) !== undefined
+      const { saved, handOn } = setPreferences(mgr.prefs, p.patch, { stamp: p.stamp, fromHub, linksMachines: (machines?.list().length ?? 0) > 0 })
+      if (handOn) void machines?.offerHubSettings?.()
       return saved
     },
     'themes.list': async () => requireThemes().list(),

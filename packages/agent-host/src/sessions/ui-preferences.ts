@@ -1,7 +1,8 @@
 import type { AutoCompact, UiPreferences, UiPreferencesPatch } from '@cc/protocol'
-import { MIN_NUDGE_SECOND, MIN_NUDGE_SHARE, NUDGE_MARGIN, parseUiPreferences, readAutoCompact, readAutoCompactChosen, readNotifyPolicy } from '@cc/protocol'
+import { HubSettingsStamp, MIN_NUDGE_SECOND, MIN_NUDGE_SHARE, NUDGE_MARGIN, parseUiPreferences, readAutoCompact, readAutoCompactChosen, readNotifyPolicy } from '@cc/protocol'
 import { parseJson } from '../dev-services/store/json.js'
 import { isObj } from '../json-value.js'
+import { hubSelfId } from '../links/stored.js'
 import { rpcError, type RpcError } from '../rpc-error.js'
 import type { DelegationHost } from './delegation-flow.js'
 import type { SessionTrashHost } from './session-trash.js'
@@ -15,6 +16,8 @@ import type { TurnContinue } from './turn-continue.js'
  * keys. As one blob, that list belongs to the schema (UiPreferences).
  */
 const UI_PREFS_KEY = 'ui_preferences'
+/** The record's field holding the stamp of the hub settings in force here (`HubSettingsStamp`, links/hub-settings.ts) */
+const HUB_STAMP = 'hubSettingsStamp'
 /**
  * The fields of the auto-compact setting an older build does not know (#1451, #1492), each stored beside the record so an
  * older build's save of `autoCompact` cannot erase it. `controlled` and `share` stay inside it, where every build reads them.
@@ -101,9 +104,10 @@ export class UiPreferenceStore {
    * A field this build does not know, or a value it cannot read (a theme mode a newer build added),
    * stays as it was unless the patch sets it, so changing the text size in an older build does not
    * reset what a newer one chose.
-   * `changed` is false, and nothing is written or told, when the record stays as it is (#2621: two hosts linking each other)
+   * `changed` is false, and nothing is written or told, when the record stays as it is (#2621: two hosts linking each other).
+   * `stamp`: the hub settings' stamp kept with it, null to drop it; absent leaves it as it is
    */
-  setUiPreferences(patch: UiPreferencesPatch): { saved: UiPreferences; changed: boolean } {
+  setUiPreferences(patch: UiPreferencesPatch, stamp?: HubSettingsStamp | null): { saved: UiPreferences; changed: boolean } {
     const current = this.uiPreferences()
     // The switches are merged one by one (#1306): a patch carries only those that change, and two writers (the window, the
     // assistant) changing different ones do not undo each other. `current` has the field once the read above carried it; a
@@ -160,7 +164,7 @@ export class UiPreferenceStore {
     const { autoCompact: _two, ...shown } = written
     for (const key of Object.values(COMPACT_BESIDE)) delete (shown as Record<string, unknown>)[key]
     const saved = { ...current, ...shown, ...(merged ? { autoCompact: merged } : {}) }
-    const record = JSON.stringify({ ...stored, ...kept, ...written })
+    const record = JSON.stringify({ ...stored, ...kept, ...written, ...(stamp !== undefined ? { [HUB_STAMP]: stamp } : {}) })
     if (record === this.host.store.settings.appSetting(UI_PREFS_KEY)) return { saved, changed: false }
     this.host.store.settings.setAppSetting(UI_PREFS_KEY, record)
     // Every window hears it (`prefs_changed`): one that did not make the change reads the record again
@@ -168,6 +172,17 @@ export class UiPreferenceStore {
     // A continue setting turned off ends the waits it stood for now, not when each comes due (#1415)
     if ('continueAfterLimit' in written || 'continueOnNetwork' in written) this.host.turnContinue.settingsChanged()
     return { saved, changed: true }
+  }
+
+  /** The stamp of the hub settings in force here, if one is held (links/hub-settings.ts) */
+  hubStamp(): HubSettingsStamp | null {
+    const held = HubSettingsStamp.safeParse(this.storedUiPreferences()[HUB_STAMP])
+    return held.success ? held.data : null
+  }
+
+  /** This host's id, the one its stamps carry */
+  hostId(): string {
+    return hubSelfId(this.host.store)
   }
 
   /** The stored record as written, every field kept; `{}` for none or for one that is not a JSON object */
