@@ -26,20 +26,17 @@ export function newerStamp(offered: HubSettingsStamp, held: HubSettingsStamp | n
   return held === null || offered.at > held.at || (offered.at === held.at && offered.host > held.host)
 }
 
-/** What this host offers its machines. A host that never stamped its settings stamps them at time 0: any change made anywhere is newer */
+/** What this host offers its machines. A host that holds no stamp offers its settings at time 0: any change made anywhere is newer */
 export function hubOffer(prefs: HubPrefs): { patch: HubSettings; stamp: HubSettingsStamp } {
-  let stamp = prefs.hubStamp()
-  if (!stamp) {
-    stamp = { at: 0, host: prefs.hostId() }
-    prefs.setUiPreferences({}, stamp)
-  }
-  return { patch: hubSettingsOf(prefs.uiPreferences()), stamp }
+  return { patch: hubSettingsOf(prefs.uiPreferences()), stamp: prefs.hubStamp() ?? { at: 0, host: prefs.hostId() } }
 }
 
 /**
- * `prefs.set` (#2621). `stamp`: a hub's offer, taken only when newer than the stamp held here; `fromHub` without one: a hub
- * from before stamps, older than any stamped value. A change made here is stamped now on a host that links machines, and
- * drops the stamp on one that does not, so its hub's next offer replaces it. `handOn`: whether this host's machines are told
+ * `prefs.set` (#2621). A host that links no machines takes every hub offer: it hands nothing on, so it cannot loop, and a new
+ * hub (a replaced computer, a reset data folder) is not refused for an older hub's later stamp. On a host that links machines,
+ * `stamp` is taken only when newer than the stamp held here, and `fromHub` without one (a hub from before stamps) only when it
+ * holds none. A change made here is stamped now on a host that links machines, and drops the stamp on one that does not, so
+ * its hub's next offer replaces it. `handOn`: whether this host's machines are told
  */
 export function setPreferences(
   prefs: HubPrefs,
@@ -49,6 +46,7 @@ export function setPreferences(
 ): { saved: UiPreferences; handOn: boolean } {
   if (!changesHubSettings(patch)) return { saved: prefs.setUiPreferences(patch).saved, handOn: false }
   const held = prefs.hubStamp()
+  if (!by.linksMachines && (by.stamp || by.fromHub)) return { saved: prefs.setUiPreferences(patch, by.stamp ?? held).saved, handOn: false }
   if (by.stamp) {
     if (!newerStamp(by.stamp, held)) return { saved: prefs.uiPreferences(), handOn: false }
     return { saved: prefs.setUiPreferences(patch, by.stamp).saved, handOn: true }

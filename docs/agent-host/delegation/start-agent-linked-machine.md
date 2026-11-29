@@ -26,10 +26,13 @@ changes on the hub (`offerHubSettings`). **The newest change wins** (`HubSetting
 carries the time and host id of the change it holds, and a host takes it only if it is strictly newer than the one it
 holds, then hands it on with that stamp. An equal stamp is the offer already taken and goes no further, so two hosts that
 link each other settle on the later of their changes instead of handing settings back and forth (the host id decides a
-tie of times). A change made on a host that links machines is stamped at that time, after any it holds. One made on a
-host that links none drops its stamp: the hub's value, its default included, comes back at the next connect. A hub that
-never changed them offers them stamped at time 0, older than any change. A hub from before stamps sends none: its offer is
-taken only by a host holding no stamp, and is not handed on.
+tie of times). A host that links no machines (in its registry, from boot) takes every hub offer, newer or not, and keeps
+its stamp: it hands nothing on, so it cannot loop, and a new hub (a replaced computer, a reset data folder) whose settings
+were never changed is not refused for an earlier hub's stamp. A change made on a host that links machines is stamped at
+that time, after any it holds. One made on a host that links none drops its stamp: the hub's value, its default included,
+comes back at the next connect. A hub that never changed them offers them stamped at time 0, older than any change. A hub
+from before stamps sends none: a host that links machines takes its offer only when it holds no stamp, and does not hand
+it on.
 Only network remotes match (`gitRemoteKey`), and a refusal names repositories, never the addresses as written. Its
 task goes in `remoteAgentFrame`, with **the machine's** instructions for agents
 started in its copy of the project after it (#1161 item 2), not the hub's: each machine keeps its own, so a Windows

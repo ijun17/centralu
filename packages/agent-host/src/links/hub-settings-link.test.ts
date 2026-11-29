@@ -166,6 +166,18 @@ describe("the hub's agent limits on a linked machine (#2621)", () => {
     await eventually(() => limits(machine).agentDepth === 2)
   })
 
+  it("a machine that took one hub's change takes a second hub's settings at connect, though they were never changed", async () => {
+    const machine = await machineHost()
+    const first = await hubHost(machine.port)
+    await eventually(() => first.machine().status === 'connected')
+    await first.router.handle('prefs.set', { patch: { agentDepth: 2 } })
+    await eventually(() => limits(machine).agentDepth === 2)
+    await first.links.disconnect('m1')
+    // A replaced computer or a reset data folder: its settings carry no stamp, and are offered at time 0
+    await hubHost(machine.port, { agentDepth: 3 })
+    await eventually(() => limits(machine).agentDepth === 3)
+  })
+
   it("a hub that never set a depth gives the machine the default, not the machine's own", async () => {
     const machine = await machineHost()
     machine.mgr.prefs.setUiPreferences({ agentDepth: 3 })
@@ -218,11 +230,10 @@ async function linkedPair(before: [UiPreferencesPatch, UiPreferencesPatch] = [{}
   const b = await twoWayHost()
   a.peer.port = b.port
   b.peer.port = a.port
-  // As `prefs.set` takes a change on a host whose links started at its start; b's is the later one, its time past a's
-  const here = { fromHub: false, linksMachines: true }
-  setPreferences(a.mgr.prefs, before[0], here)
+  // Before their links start, as in a host's boot: b's is the later change, its time past a's
+  await a.router.handle('prefs.set', { patch: before[0] })
   await eventually(() => Date.now() > (a.mgr.prefs.hubStamp()?.at ?? 0))
-  setPreferences(b.mgr.prefs, before[1], here)
+  await b.router.handle('prefs.set', { patch: before[1] })
   a.links.start()
   b.links.start()
   await eventually(() => a.other().info().status === 'connected' && b.other().info().status === 'connected')
@@ -273,5 +284,28 @@ describe('two hosts that link each other (#2621 review)', () => {
     await b.router.handle('prefs.set', { patch: { agentDepth: 1 } })
     await eventually(() => a.mgr.prefs.uiPreferences().agentDepth === 1)
     expect((await settled()) - before).toBeLessThanOrEqual(2)
+  })
+})
+
+describe('an offer from a hub from before stamps (#2621 review)', () => {
+  /** The preferences of a host that links machines, as `prefs.set` sees them */
+  function prefsHere() {
+    const mgr = new SessionManager(new Store(), scriptedAdapters(), () => {})
+    cleanups.push(() => mgr.tenure.disposeAll())
+    return mgr.prefs
+  }
+  const unstamped = { fromHub: true, linksMachines: true }
+
+  it('is taken by a host that holds no stamp, and not handed on', () => {
+    const prefs = prefsHere()
+    expect(setPreferences(prefs, { agentDepth: 3 }, unstamped).handOn).toBe(false)
+    expect(prefs.uiPreferences().agentDepth).toBe(3)
+  })
+
+  it('gives way to a stamped change held here', () => {
+    const prefs = prefsHere()
+    setPreferences(prefs, { agentDepth: 2 }, { fromHub: false, linksMachines: true })
+    expect(setPreferences(prefs, { agentDepth: 3 }, unstamped).handOn).toBe(false)
+    expect(prefs.uiPreferences().agentDepth).toBe(2)
   })
 })

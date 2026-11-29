@@ -175,6 +175,8 @@ export type MachinesPort = {
   probe(sshTarget: string): Promise<MachineProbe>
   /** Tells every connected machine the agent settings this hub governs (`HUB_SETTINGS`); best effort, a machine from before one keeps its own */
   offerHubSettings?(): Promise<void>
+  /** Whether this host links any machine, started or not */
+  linksMachines?(): boolean
   autostart(id: string, on?: boolean): Promise<MachineAutostartResult>
   activity(id: string): Promise<HostActivity | null>
   /** That machine's "Allow auto from a linked computer", read or set over the link (#1273) */
@@ -839,7 +841,7 @@ export function createRpcHandler(
     'prefs.set': async (p, ctx) => {
       // The hub's agent settings govern the machines it links (#1376, #2621): they are told at once, and at every connect
       const fromHub = ctx !== undefined && hubs?.on?.(ctx.client) !== undefined
-      const { saved, handOn } = setPreferences(mgr.prefs, p.patch, { stamp: p.stamp, fromHub, linksMachines: (machines?.list().length ?? 0) > 0 })
+      const { saved, handOn } = setPreferences(mgr.prefs, p.patch, { stamp: p.stamp, fromHub, linksMachines: machines?.linksMachines?.() ?? false })
       if (handOn) void machines?.offerHubSettings?.()
       return saved
     },

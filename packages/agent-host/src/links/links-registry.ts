@@ -41,6 +41,11 @@ export class Links {
     return this.all().map((m) => m.info())
   }
 
+  /** Whether this host links any machine: the registry's, so it holds from boot, before `start` */
+  linksMachines(): boolean {
+    return this.deps.registry.list().length > 0
+  }
+
   /** Whether a qualified id names a session the hub has heard of on a linked machine (grid panels, #82) */
   /** The linked machine a qualified project id is on, when the hub's mirror knows that project (grid panels of its apps) */
   projectMachine(id: string): string | null {

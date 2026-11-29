@@ -1,6 +1,5 @@
-import type { MachineSide, NormalizedEvent } from '@cc/protocol'
+import type { HubSettingsStamp, MachineSide, NormalizedEvent } from '@cc/protocol'
 import type { HubSettings } from './hub-settings.js'
-import type { HubSettingsStamp } from '@cc/protocol'
 import type { RemoteRuntime } from './install.js'
 import type { RegistryOptions } from './registry.js'
 import type { RemoteClientOptions } from './remote-client.js'
