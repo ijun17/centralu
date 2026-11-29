@@ -341,7 +341,7 @@ describe('the last model/effort chosen becomes the project default (#69 5) — p
 describe('project trust changes restart live sessions (#663)', () => {
   const trustNotices = () => events.filter((e) => e.type === 'notice' && e.label === 'restart' && /trust/.test(e.text))
 
-  it('stops an idle session when the person takes its project's trust away, and says why (#2643)', async () => {
+  it("stops an idle session when the person takes its project's trust away, and says why (#2643)", async () => {
     const project = await addProject()
     const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal' })
     const old = adapter.handleOf(session.id)!
