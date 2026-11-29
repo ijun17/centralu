@@ -1,5 +1,6 @@
 import type { UsageSnapshot, UsageWindow } from '@cc/protocol'
 import { filled, finite } from '../../json-value.js'
+import { usedPercent } from '../usage-percent.js'
 
 /**
  * Codex usage and limits (FR-9).
@@ -13,8 +14,11 @@ import { filled, finite } from '../../json-value.js'
  */
 
 
-/** Builds a human-readable name from the window length (minutes) — the tool does not give a name */
-function labelFor(mins: number | null): string {
+/**
+ * Builds a human-readable name from the window length (minutes) — the tool does not give a name. Also the name of ChatGPT's
+ * windows read through OpenCode's sign-in (`opencode/chatgpt-limits.ts`), so one plan's windows read alike from either tool
+ */
+export function windowLengthLabel(mins: number | null): string {
   if (mins === null) return 'Limit'
   if (mins >= 10080) return `${Math.round(mins / 10080)}w`
   if (mins >= 1440) return `${Math.round(mins / 1440)}d`
@@ -29,8 +33,8 @@ function toWindow(id: string, raw: unknown): UsageWindow | null {
   const resets = finite(w.resetsAt) ?? null
   return {
     id,
-    label: labelFor(mins),
-    percent: Math.max(0, Math.min(100, percent)),
+    label: windowLengthLabel(mins),
+    percent: usedPercent(percent),
     // codex gives Unix time in seconds
     resetsAt: resets === null ? null : new Date(resets * 1000).toISOString(),
     scope: null,

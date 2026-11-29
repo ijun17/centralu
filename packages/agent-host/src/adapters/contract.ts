@@ -2,6 +2,7 @@ import type {
   AdapterCapabilities,
   Attachment,
   ModelOption,
+  UsageProvider,
   UsageSnapshot,
   ApprovalDecision,
   ApprovalScope,
@@ -459,7 +460,18 @@ export type LocalUsage = {
  * that reports no limits, with what `localUsage` says, never as a percent nor as a failed read
  */
 export const NO_LIMITS = 'no-limits'
-export type LimitsAnswer = UsageSnapshot | typeof NO_LIMITS
+
+/**
+ * No limit of the tool's own, but the providers it signs in to have theirs (#2462: OpenCode). Said as `NO_LIMITS` is, with
+ * the providers on the answer, so a window that does not know them sees what it saw before
+ */
+export type ProvidersOnly = { noLimitsOfItsOwn: true; providers: UsageProvider[] }
+export type LimitsAnswer = UsageSnapshot | typeof NO_LIMITS | ProvidersOnly
+
+/** The tool's own limits in an answer, or null when it has none */
+export function ownLimits(answer: LimitsAnswer): UsageSnapshot | null {
+  return answer === NO_LIMITS || 'noLimitsOfItsOwn' in answer ? null : answer
+}
 
 export interface AgentAdapter {
   readonly tool: ToolName

@@ -344,7 +344,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/adapters/codex/thread-open.ts': 55,
     'packages/agent-host/src/adapters/codex/thread-servers.ts': 46,
     'packages/agent-host/src/adapters/codex/token-readings.ts': 49,
-    'packages/agent-host/src/adapters/contract.ts': 72,
+    'packages/agent-host/src/adapters/contract.ts': 71,
     'packages/agent-host/src/adapters/contract/process.ts': 54,
     'packages/agent-host/src/adapters/contract/session-apps.ts': 61,
     'packages/agent-host/src/adapters/contract/surface.ts': 51,

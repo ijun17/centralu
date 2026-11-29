@@ -13,7 +13,13 @@ import { openCodeRefusal } from './refusal.js'
 import { OPENCODE_SURFACE } from './surface.js'
 import { readOpenCodeCall } from './tool-call.js'
 import { openCodeUsageReader } from './usage.js'
+import { readChatGptLimits } from './chatgpt-limits.js'
+import { readCopilotLimits } from './copilot-limits.js'
+import { openCodeProviderLimits } from './provider-limits.js'
+import { readOpenCodeSignIns } from './sign-ins.js'
 import { execText } from '../../os/exec.js'
+import { xdgDataFile } from '../../os.js'
+import { OPENCODE_AUTH_FILE } from './usage-contract.js'
 import { dataRoot } from '../../data-dir.js'
 
 /**
@@ -54,6 +60,14 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
     const r = await execText(l.command, [...l.args, 'stats'], { timeoutMs: timeout, maxBuffer: 1024 * 1024 })
     return r.stdout
   })
+  const authFile = xdgDataFile(OPENCODE_AUTH_FILE)
+  const listUsage = openCodeProviderLimits({
+    signIns: () => readOpenCodeSignIns(authFile, (path) => realOs().files.promises.readFile(path, 'utf8')),
+    chatGpt: (now, signIn) => readChatGptLimits(now, signIn),
+    copilot: (now, signIn) => readCopilotLimits(now, signIn),
+    now: Date.now,
+    log: (line) => console.error(line),
+  })
   const version =
     deps.version ??
     (async (): Promise<string | null> => {
@@ -73,6 +87,7 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
     // `session/new`, in the same process or another, opened on the default again (measured on 1.19.4 and 2.4.2)
     shape: { refusalOf: openCodeRefusal, readCall: readOpenCodeCall, supportsModelOption: true, onConfigOptions: (options) => void offered.onConfigOptions(options) },
     listModels: () => offered.list(),
+    listUsage,
     // `session/fork` (unstable) copies the conversation in its store under a new id, the original untouched (its 1.19.4 bundle)
     forks: true,
     localUsage,
