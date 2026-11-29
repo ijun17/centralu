@@ -227,6 +227,8 @@ describe('SessionEvents.onEvent as its host sees it', () => {
     w.onEvent({ type: 'notice', sessionId: id, level: 'info', label: 'background task', text: 'dev server stopped' }, h)
     w.parts.record.unborn.set('unborn-1', [])
     w.onEvent({ type: 'message_delta', sessionId: 'unborn-1', role: 'assistant', text: 'early' })
+    // Kept for the session it belongs to, in a list the log does not see
+    expect(w.parts.record.unborn.get('unborn-1')?.map((e) => e.type)).toEqual(['message_delta'])
     w.mark('a task ending a restart already named, and an event of a session not made yet')
 
     w.onEvent({ type: 'context_update', sessionId: id, used: 1000, window: 200000, exactness: 'exact' }, h)

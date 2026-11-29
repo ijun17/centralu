@@ -334,8 +334,8 @@ export class SessionEvents {
     const endsTurn = e.type === 'turn_complete' || e.type === 'state_change' || e.type === 'error' || e.type === 'limit_reached'
     const turnSaid = turnBy && endsTurn ? { ...e, turn: since === undefined ? turnBy : { ...turnBy, since } } : e
     const { started, continues } = applied
-    const said = e.type === 'state_change' && (started || continues) ? { ...turnSaid, ...(started ? { origin: started } : {}), ...(continues ? { continues: 'compaction' as const } : {}) } : turnSaid
-    return applied.seq != null ? ({ ...said, seq: applied.seq } as NormalizedEvent) : said
+    const opened = e.type === 'state_change' && (started || continues) ? { ...turnSaid, ...(started ? { origin: started } : {}), ...(continues ? { continues: 'compaction' as const } : {}) } : turnSaid
+    return applied.seq != null ? ({ ...opened, seq: applied.seq } as NormalizedEvent) : opened
   }
 
   /**
