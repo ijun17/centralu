@@ -94,8 +94,8 @@ export function mailedText(m: { sessionName: string; sessionId: string; messageI
   const instead = m.lowMemory ? `Not forked: memory is low (${m.lowMemory}), so it was sent as mail instead, which starts no new process. ` : ''
   const fork = tool === 'ask_project' ? '' : ' ifBusy "fork" starts a copy of it on work that cannot wait.'
   // A sender with no wait call of its own is told how to wait (#2595); one that has agent_session's is told there
-  const wait = m.note || tool !== 'send_to_session' ? '' : ` ${noPolling('end-turn')}`
-  return `${instead}"${m.sessionName}" [${m.sessionId}] is busy, so this went to it as mail ${m.messageId}: it reaches the session in its current turn, or as soon as it can take it${m.note ? '' : '; you are told by mail when that turn ends'}.${fork}${wait}`
+  const told = m.note ? '' : `; ${toldAtTurnEnd(tool === 'send_to_session')}`
+  return `${instead}"${m.sessionName}" [${m.sessionId}] is busy, so this went to it as mail ${m.messageId}: it reaches the session in its current turn, or as soon as it can take it${told}.${fork}`
 }
 
 export const ANSWER_FORM = 'Answer a question with its option label, or your own words; one line per question; several choices of one question separated by ";". The person may answer first; the first answer counts.'
@@ -134,16 +134,16 @@ export function askProjectText(r: AskProjectResult): ToolOutput {
 }
 
 /**
- * Said wherever the caller will be told of the end, which is announced on its own: a parent polls `status` while its child works (#747), and
- * Codex, told a send is reported, sleeps in its shell and polls (#2595). `wait`: a caller with agent_session's blocking call, named next;
- * `end-turn`: one without, whose turn the report starts. In the answer rather than a description: it costs nothing until it is shown.
+ * The promise that a turn's end is reported, in one wording wherever it is made. `poll`: the caller has no wait call of its own, so it is told
+ * not to poll too: Codex, told a send is reported, sleeps in its shell and polls (#2595). In the answer rather than a description: it costs
+ * nothing until it is shown
  */
-export function noPolling(by: 'wait' | 'end-turn'): string {
-  return by === 'wait'
-    ? 'Do not check on it with status meanwhile. With nothing else to do, wait is the one call that blocks until the end:'
-    : 'Do not sleep or poll for it meanwhile: with nothing else to do, end your turn, and the report starts your next one.'
+export function toldAtTurnEnd(poll: boolean): string {
+  return `you are told when its turn ends${poll ? ': do not sleep or poll for it; with nothing else to do, end your turn' : ''}`
 }
-const NO_POLLING = noPolling('wait')
+
+/** Said with agent_session's promise of the end: a parent polls `status` while its child works (#747); `wait` is named next */
+const NO_POLLING = 'Do not check on it with status meanwhile. With nothing else to do, wait is the one call that blocks until the end:'
 
 /**
  * Said wherever an answer names `send` (#747). The same parent gave two children it had started for read-only research
@@ -196,7 +196,7 @@ export function agentRunText(r: ChildRunResult): ToolOutput {
     return {
       text:
         `queued: low memory. No session yet: starting ${r.tool} is allowed and waits for memory (${r.lowMemory.available} free, ` +
-        `${r.lowMemory.floor} needed; request ${r.sessionId}). It starts when memory frees up, and you will be told when its turn ends; ` +
+        `${r.lowMemory.floor} needed; request ${r.sessionId}). It starts when memory frees up, and ${toldAtTurnEnd(false)}; ` +
         `if memory stays low for ${r.lowMemory.maxWaitMinutes} minutes it gives up and you will be told. Carry on with other work, and do not ` +
         `do this with your own subagents instead. ${NO_POLLING} ` +
         `agent_session(sessionId="${r.sessionId}", action="wait") waits, action="stop" withdraws it.`,
@@ -207,7 +207,7 @@ export function agentRunText(r: ChildRunResult): ToolOutput {
       text:
         `No session yet: starting ${r.tool} is waiting for the person's answer on the card in your session (request ${r.sessionId}). ` +
         'Carry on with other work, and do not do this with your own subagents instead. If they allow it, the session starts and ' +
-        `you will be told when its turn ends; if they refuse or it is withdrawn, you will be told. ${NO_POLLING} ` +
+        `${toldAtTurnEnd(false)}; if they refuse or it is withdrawn, you will be told. ${NO_POLLING} ` +
         `agent_session(sessionId="${r.sessionId}", action="wait") waits for the answer, action="stop" withdraws the request.`,
     }
   }
