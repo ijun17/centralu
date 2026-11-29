@@ -15,10 +15,7 @@ import type { RequestPermission, ToolCallFields } from '../acp/wire.js'
  * | replayed by `session/load` | `rawInput` as a JSON string | | |
  */
 
-/**
- * The call's fields with the core's names added (`AcpToolShape.readCall`); the agent's own stay beside them. A replayed
- * `rawInput` is a JSON string (`session/load`, measured)
- */
+/** The call's fields with the core's names added beside the agent's own (`AcpToolShape.readCall`); a replayed `rawInput` is JSON text */
 export function readAgyCall(call: ToolCallFields): Partial<ToolCallFields> {
   const out: Partial<ToolCallFields> = {}
   if (call.rawInput !== undefined) {
@@ -43,10 +40,7 @@ export function readAgyCall(call: ToolCallFields): Partial<ToolCallFields> {
   return out
 }
 
-/**
- * A question to the person (from the agent's binary; none came up in the spike): `toolCallId` `interaction_<hex>`, no
- * `kind`, one option per answer. Never an approval: picking its first `allow_once` would answer it silently (spike §0.7)
- */
+/** A question to the person (`toolCallId` `interaction_<hex>`), never an approval: `allow_once` would answer it silently (spike §0.7) */
 export function isAgyQuestion(req: Pick<RequestPermission, 'toolCall'>): boolean {
   return req.toolCall.toolCallId.startsWith('interaction_')
 }
@@ -58,10 +52,7 @@ export function agyCentraluTool(call: ToolCallFields): string | null {
   return mcp.server === CENTRALU_MCP_NAME && typeof mcp.tool === 'string' && mcp.tool ? mcp.tool : null
 }
 
-/**
- * A stderr line as host.log may carry it: the agent logs addresses naming its account's email and its sign-in at every
- * start (spike stderr), so a line with an address or an email is left out
- */
+/** A stderr line as host.log may carry it: one with an address or an email (the agent logs its account's at start) is left out */
 export function agyStderrLine(line: string): string | null {
   if (/https?:\/\//i.test(line)) return null
   if (/[\w.+-]+@[\w-]+\.[\w.-]+/.test(line)) return null
