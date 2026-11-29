@@ -349,20 +349,17 @@ describe('an offer and the hosts it passed through (#2632)', () => {
     expect(hubOffer(prefs).stamp).toEqual({ at: 5, host: 'hub-1', via: ['hub-1', prefs.hostId()] })
   })
 
-  it('one that came through this host before is taken only when newer than the stamp held here', () => {
+  it('the same older stamp is refused when its path names this host, and taken from the hub otherwise, once', () => {
     const prefs = prefsHere()
     setPreferences(prefs, { agentDepth: 2 }, { fromHub: false, linksMachines: true })
-    const held = prefs.hubStamp()!.at
-    expect(setPreferences(prefs, { agentDepth: 3 }, offered(held - 1, [prefs.hostId(), 'hub-1'])).handOn).toBe(false)
+    const older = prefs.hubStamp()!.at - 1
+    // Come round a loop of links: older than the change held here, so refused
+    expect(setPreferences(prefs, { agentDepth: 3 }, offered(older, [prefs.hostId(), 'hub-1'])).handOn).toBe(false)
     expect(prefs.uiPreferences().agentDepth).toBe(2)
-    expect(setPreferences(prefs, { agentDepth: 3 }, offered(held + 1, [prefs.hostId(), 'hub-1'])).handOn).toBe(true)
+    expect(setPreferences(prefs, { agentDepth: 3 }, offered(older, ['hub-1'])).handOn).toBe(true)
     expect(prefs.uiPreferences().agentDepth).toBe(3)
-  })
-
-  it('the stamp held here, offered again, changes nothing and goes no further', () => {
-    const prefs = prefsHere()
-    setPreferences(prefs, { agentDepth: 3 }, offered(5, ['hub-1']))
-    expect(setPreferences(prefs, { agentDepth: 3 }, offered(5, ['hub-1'])).handOn).toBe(false)
+    // The stamp held here, offered again, goes no further
+    expect(setPreferences(prefs, { agentDepth: 3 }, offered(older, ['hub-1'])).handOn).toBe(false)
   })
 
   it('one that passed through HUB_PATH_MAX hosts is refused, and a longer path does not parse', () => {
