@@ -1,5 +1,6 @@
 import type { SessionSummary } from '@cc/core'
-import { MenuDivider, RowMenu, thenClose } from './RowMenu.jsx'
+import { MenuDivider, thenClose } from '../../../components/menu.jsx'
+import { RowMenu } from './RowMenu.jsx'
 import { ActionRow } from './ActionRow.jsx'
 
 /** The action menu on a session row: labeled, with Delete below a divider, for the project menu's reasons */

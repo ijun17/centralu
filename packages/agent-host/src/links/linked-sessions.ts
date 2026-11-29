@@ -6,7 +6,7 @@ import { budgetOf, fitMachineLines, toolLinesOf } from '../sessions/session-line
 import { askHubAuto } from './hub-auto.js'
 import { findMachine, qualifiedMachine } from './machine-ids.js'
 import { older } from '../mail/across-core.js'
-import { GONE_PROJECT } from '../dev-services/store/projects.js'
+import { projectLabel } from '../sessions/project-label.js'
 import { awaySentence, LOOKUP_MS, notReachable, settleForCall, TAIL, type Tail } from './machine-reach.js'
 import type { RoutedMachine, RpcHandler } from './router.js'
 import { isObj, tryParseJson } from '../json-value.js'
@@ -213,7 +213,7 @@ export function linkedSessions(
       out.push({
         sessionId: m.q.id(s.id),
         name: oneLine(s.name),
-        project: typeof s.projectId === 'string' ? (projects.get(s.projectId) ?? GONE_PROJECT) : '(none)',
+        project: projectLabel(typeof s.projectId === 'string' ? s.projectId : null, (id) => projects.get(id)),
         state: oneLine(s.state, 40),
         tool: oneLine(s.tool, 40),
         preview: '',

@@ -5,7 +5,7 @@ import { awayRefusal, tryAgainAfter } from '../links/machine-reach.js'
 import { awayFor, matchProjects } from './ask-project.js'
 import type { AgentListRow, AgentSessionOpts, BusyAnswer, ChildRunResult, HandoffResult, LinkedProject, LinkedSessions, OrchestratedSession, CentraluTools, RecallHit, RoutedCard, StartAgentOpts } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
-import { GONE_PROJECT } from '../dev-services/store/projects.js'
+import { projectLabel } from './project-label.js'
 import { heldLine } from '../mail/across-core.js'
 import { lowestPreset, presetWithin } from './start-agent.js'
 import type { ChildOwnership } from './child-ownership.js'
@@ -210,8 +210,8 @@ export function centraluToolsFor(
   }
   /** Said on every row a trusted reader sees of a project nobody trusted (#984): its text may be planted */
   const NOT_TRUSTED = ' (not trusted)'
-  const projectLabel = (projectId: string | null, names: Map<string, string>, untrusted: (id: string) => boolean) =>
-    !projectId ? '(none)' : (names.get(projectId) ?? GONE_PROJECT) + (names.has(projectId) && untrusted(projectId) ? NOT_TRUSTED : '')
+  const markedProject = (projectId: string | null, names: Map<string, string>, untrusted: (id: string) => boolean) =>
+    projectLabel(projectId, (id) => names.get(id)) + (projectId && names.has(projectId) && untrusted(projectId) ? NOT_TRUSTED : '')
   /** Which projects a row is marked untrusted for: only in a trusted reader's wide view, where its own is trusted */
   const untrustedMark = () => (wide() ? (id: string) => !host.projectTrusted(id) : () => false)
   /**
@@ -292,7 +292,7 @@ export function centraluToolsFor(
         .map((s) => ({
           sessionId: s.id,
           name: labelOf(host.store.messages, s),
-          project: projectLabel(s.projectId, byId, untrusted),
+          project: markedProject(s.projectId, byId, untrusted),
           state: s.state,
           ...(blockedOnQuestion(s) ? { waitingOn: 'question' as const } : {}),
           ...(s.worktreeMerged ? { merged: true } : {}),
@@ -517,7 +517,7 @@ export function centraluToolsFor(
           out.push({
             sessionId: stored.id,
             session: `${labelOf(host.store.messages, stored)} (your predecessor${s ? '' : ', archived'})`,
-            project: projectLabel(projectId, byId, untrusted),
+            project: markedProject(projectId, byId, untrusted),
             snippet: windowAroundLines(contextAt(host.store.messages, stored.id, h.seq, undefined, true), query, 160),
             seq: h.seq,
             at: timeOf(host.store.messages, h.sessionId, h.seq),
@@ -530,7 +530,7 @@ export function centraluToolsFor(
         out.push({
           sessionId: s.id,
           session: s.id === assistantId ? `${labelOf(host.store.messages, s)} (this session, before compaction)` : labelOf(host.store.messages, s),
-          project: projectLabel(s.projectId, byId, untrusted),
+          project: markedProject(s.projectId, byId, untrusted),
           // Cut from **the surrounding conversation**, not a single delta chunk (a chunk alone says
           // nothing); its own hit stops at its compaction (#974). Its lines are kept, so the mark of who wrote a message is
           // never one that a message's text wrote (#838)
