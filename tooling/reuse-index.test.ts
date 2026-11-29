@@ -32,7 +32,7 @@ describe('the reuse index', () => {
       'packages/core/src/b.ts': 'export function inner<T>(x: T | null): T[] {\n  return x === null ? [] : [x]\n}\nexport function hidden() {\n  return 1\n}\n',
       'packages/core/src/c.ts': 'export function typeOnly() {\n  return 1\n}\n',
     }
-    const text = reuseIndex(ts, Object.keys(files), (p: string) => files[p] ?? null)
+    const text: string = reuseIndex(ts, Object.keys(files), (p: string) => files[p] ?? null)
     const core = text.slice(text.indexOf('## @cc/core'))
     expect(core.split('\n').filter((l) => l.startsWith('| `'))).toEqual([
       '| `fold` | `(text: string): string` | Folds a text. | a.ts |',
