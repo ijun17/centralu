@@ -12,6 +12,29 @@ export function git(cwd, args, env = {}) {
   return runTool('git', args, { cwd, encoding: 'utf8', env: { ...ENV, ...env }, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 })
 }
 
+/** A file's text at a commit, as committed; null where the commit has no such file */
+export function textAtCommit(root, commit, path) {
+  try {
+    return git(root, ['show', `${commit}:${path}`])
+  } catch (e) {
+    if (/does not exist|exists on disk, but not in/.test(String(e.stderr ?? ''))) return null
+    throw e
+  }
+}
+
+/** dependency-cruiser's JSON of the checkout at `dir`, with the repository's config, as `pnpm depcruise` runs it */
+export function depcruise(dir) {
+  const args = [join(dir, 'node_modules', 'dependency-cruiser', 'bin', 'dependency-cruise.mjs'), 'packages', 'apps', '--config', 'tooling/dependency-cruiser.cjs', '--output-type', 'json']
+  let out
+  try {
+    out = runTool(process.execPath, args, { cwd: dir, encoding: 'utf8', env: ENV, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 })
+  } catch (e) {
+    // It exits non-zero when a rule at error severity fails, with the JSON still on stdout
+    out = String(e.stdout ?? '')
+  }
+  return JSON.parse(out.slice(out.indexOf('{')))
+}
+
 /** The files that differ from `from` to `to` (commits), each `{ status, path }` with git's one-letter status; renames as a deletion and an addition. */
 export function nameStatus(root, from, to) {
   const parts = git(root, ['diff', '--name-status', '--no-renames', '-z', from, to]).split('\0').filter(Boolean)

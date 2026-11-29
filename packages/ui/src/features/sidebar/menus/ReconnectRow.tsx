@@ -2,7 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { machineProblem } from '@cc/core'
 import { useStore } from '../../../store/store.js'
 import { ActionRow } from './ActionRow.jsx'
-import { MenuDivider, menuTrigger } from './RowMenu.jsx'
+import { MenuDivider } from '../../../components/menu.jsx'
+import { menuTrigger } from './RowMenu.jsx'
 import { connectAction, isTrying } from '../../settings/MachinesSection.jsx'
 
 /**

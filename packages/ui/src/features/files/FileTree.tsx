@@ -14,7 +14,7 @@ import { useDismiss } from '../../components/useDismiss.js'
 import { iconForFile } from './fileIcon.js'
 import { hasDragFiles, hasDragPath, readDragPath, setDragPath } from './dragPath.js'
 import { TabActions } from '../evidence/tabActions.jsx'
-import { MenuDivider } from '../sidebar/menus/RowMenu.jsx'
+import { MenuDivider } from '../../components/menu.jsx'
 
 /**
  * The file tree (FR-5), read lazily per opened folder. Ignored files show by default (#17): a hidden row looks absent and

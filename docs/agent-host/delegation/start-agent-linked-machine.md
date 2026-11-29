@@ -22,19 +22,27 @@ whose build would drop it is refused, with a line to update it.
 **The limits are the hub's** (#2621). A machine judges its sessions' starts by its own preferences, and a headless one
 (`serve`) has no window to change them, so the hub tells every machine its agent depth and ceiling with when agents
 compact (`HUB_SETTINGS`, `links/hub-settings.ts`), as a change of the machine's preferences at every connect and when one
-changes on the hub (`offerHubSettings`). **The newest change wins** (`HubSettingsStamp`, `setPreferences`): an offer
-carries the time and host id of the change it holds, and a host takes it only if it is strictly newer than the one it
-holds, then hands it on with that stamp. An equal stamp is the offer already taken and goes no further, so two hosts that
-link each other settle on one value instead of handing settings back and forth: the later of the changes made while they
-are linked, and for values set before they linked (unstamped, offered at time 0) the one the host ids pick. A host that
-links no machines (in its registry, from boot) takes every hub offer, newer or not, with the offer's stamp or none: it
-hands nothing on, so it cannot loop, a new hub (a replaced computer, a reset data folder) whose settings were never
-changed is not refused for an earlier hub's stamp, and one linked to two hubs takes whichever offers last. A host that
-does link machines still refuses such a new hub's unchanged settings until that hub changes one (#2632). A change made on a host that links machines is stamped at
-that time, after any it holds. One made on a host that links none drops its stamp: the hub's value, its default included,
-comes back at the next connect. A hub that never changed them offers them stamped at time 0, older than any change. A hub
-from before stamps sends none: a host that links machines takes its offer only when it holds no stamp, and does not hand
-it on.
+changes on the hub (`offerHubSettings`). **The hub on the link governs** (`setPreferences`, #2632): linking a machine
+means it runs under the hub's settings.
+- A host takes its hub's offer whatever stamp it holds, and hands it on to its own machines. So a replaced hub (a new
+  computer, a reset data folder) whose settings were never changed reaches every host below it, and a host linked to
+  two hubs takes whichever offers last.
+- **A change made on a host that has a hub is replaced at that hub's next connect**, on a host in the middle of a chain
+  as on one that links no machines; meanwhile it reaches the host's own machines.
+- The loop guard: an offer carries the time and host id of the change it holds (`HubSettingsStamp`) and the hosts it has
+  passed through (`via`), each host adding itself as it hands it on. One whose path names this host came round a loop of
+  links, and is taken only if strictly newer than the stamp held here; the stamp held here already goes no further. One
+  that has passed through `HUB_PATH_MAX` (16) hosts is refused, and a longer path does not parse.
+- **Two hosts that link each other**: each is the other's hub, so the first link to connect governs, and both settle on
+  its settings, whichever was changed later; nothing loops. Changes made on both while linked settle on one of them. Telling
+  such a pair from a hub above would need each host to know its machines' host ids at boot, a store change not made for a
+  setup this rare (#2632).
+- A change made on a host that links machines is stamped at that time, after any it holds; one made on a host that links
+  none drops its stamp. A hub that never changed them offers them stamped at time 0.
+- Older builds: a host from before `via` (#2621) sends none, and its offer is taken as its own; it takes only a strictly
+  newer stamp itself, so it still holds a replaced hub's unchanged settings off the hosts below it. A hub from before
+  stamps sends none either: its offer is taken, drops the stamp held here, and is not handed on.
+
 Only network remotes match (`gitRemoteKey`), and a refusal names repositories, never the addresses as written. Its
 task goes in `remoteAgentFrame`, with **the machine's** instructions for agents
 started in its copy of the project after it (#1161 item 2), not the hub's: each machine keeps its own, so a Windows

@@ -263,20 +263,6 @@ export function ranTier(checks, name) {
   return c.conclusion === 'success' ? 'full' : 'quick'
 }
 
-/**
- * A push run of main that ran no job leaves this note on its `changes` check, naming the manual run that passed the full tier
- * on the same tree (#2625; .github/scripts/ci-changes.mjs `sameTreeNote` writes it, tooling/ci-same-tree.test.ts holds the
- * two together). The release reads that run in its place (release-tools.mjs).
- */
-export const SAME_TREE_NOTE = /^Ran no job: run (\d+) on \S+ passed the full tier on this exact tree\.$/
-
-/**
- * Whether a run, as GitHub's REST API gives it, can stand for a push run on `tree`: a manual run of one of `workflows` in
- * `repo` that concluded success on a commit with that tree. ci-changes.mjs `standsForTree` asks the same before it skips.
- */
-export const standsForTree = (r, { repo, tree, workflows }) =>
-  r?.event === 'workflow_dispatch' && r.status === 'completed' && r.conclusion === 'success' && workflows.includes(r.path) && r.head_repository?.full_name === repo && r.head_commit?.tree_id === tree
-
 /** The refusal for a head whose own CI ran only the quick tier: what lands needs a full run. */
 export const quickTierReason = (n, branch) =>
   `${n} ran only the quick tier of CI, and nothing lands without a full run on what lands. Queue it with queue_merge, which lands it through a batch built on main (after the fast tier where project.json ci.landTier is quick, #1259), or start the full tier on its branch (gh workflow run build.yml --ref ${branch ?? '<branch>'}) and try again once that run is green.`

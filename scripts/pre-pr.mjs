@@ -31,6 +31,11 @@
 //   readers   the vitest files the branch did not change that quote, word for word, a sentence it took out of a code file that is
 //             not a test (a quoted string of SENTENCE_MIN characters or more, on a removed line, in no other code file), run at the
 //             head: a test in another folder that asserts on a tool definition's old sentence failed only in CI (#2494, #2495).
+//   quality   the code-quality ratchet (scripts/quality.mjs, docs/quality-ratchet.md, #2626), on the source files the branch
+//             touches: a file's fta score crossing 60 or rising, a copied block, a function or a sentence like one in another
+//             file, a helper another file already defines.
+//   quality-baseline  quality-baseline.json, which only goes down without a reason: its own name, so a raise exempted with its
+//             reason leaves `quality` on.
 //   revert    each new or changed vitest file is run at the head with every other change of the pull
 //             request reverted to its base: a new test that passes there protects nothing
 //             (CONTRIBUTING.md: a test must fail without its fix). Only tests new in this pull
@@ -71,8 +76,9 @@ import { isMain } from './is-main.mjs'
 import { GUARDS_LIMIT_MS, GUARDS_PER_PR_MS, guardWarnings, listOpenPrs, otherPrs, runGuards } from './pre-pr-open-prs.mjs'
 import { depErrorsOf, failureLabel, failuresOf, filesRunMs, isGuardTest, noReport, orphansOf, passingNewTests, tail, vitestTests } from './pre-pr-reports.mjs'
 import { testKey } from './pre-pr-stop-reporter.mjs'
+import { qualityRunner, qualityStep } from './pre-pr-quality.mjs'
 import { STEP_DIR, otherPrsAddingSteps, stepFindings, stepsAddedByDiff, stepsAt } from './pre-pr-store-steps.mjs'
-import { ENV, INSTALLED_LOCK, canonical, git, installedHere, mirrorModules, nameStatus, pnpm, removeRun, removeWorktree, runDir, sweepGuardRefs, sweepStale, unlinkLinksOut } from './pre-pr-worktrees.mjs'
+import { ENV, INSTALLED_LOCK, canonical, depcruise, git, installedHere, mirrorModules, nameStatus, pnpm, removeRun, removeWorktree, runDir, sweepGuardRefs, sweepStale, unlinkLinksOut } from './pre-pr-worktrees.mjs'
 import { tierOfChange, unjudged } from './tier.mjs'
 
 // --- What a path is ------------------------------------------------------------------------------
@@ -167,12 +173,7 @@ export const realRunners = {
     // tsc needs on a 7 GB macOS runner (0.1.0-beta.43's rehearsal)
     return nodeBin(dir, 'typescript/bin/tsc', ['--noEmit', '-p', '.'], { NODE_OPTIONS: `${ENV.NODE_OPTIONS ?? ''} --max-old-space-size=4096`.trim() }, timeoutMs)
   },
-  depcruise(dir) {
-    const r = nodeBin(dir, 'dependency-cruiser/bin/dependency-cruise.mjs', ['packages', 'apps', '--config', 'tooling/dependency-cruiser.cjs', '--output-type', 'json'])
-    // It exits non-zero when a rule at error severity fails, with the JSON still on stdout
-    const start = r.out.indexOf('{')
-    return JSON.parse(r.out.slice(start))
-  },
+  depcruise,
   /**
    * The repository-wide guards a worktree declares (tooling/guards.ts), read by scripts/pre-pr-guards.mjs with the worktree's
    * tsx: `{ guards: [{ test, tests }] | null, changed: [test] }`, `changed` the ones the commits `from`..`to` change. Throws
@@ -183,6 +184,8 @@ export const realRunners = {
     if (!r.ok) throw new Error(`${GUARDS_FILE} could not be read: ${tail(r.out, 5)}`)
     return JSON.parse(r.out.trim().split('\n').at(-1))
   },
+  /** scripts/quality.mjs's check of a change (scripts/pre-pr-quality.mjs) */
+  quality: qualityRunner,
   /** `pnpm lint <files>` (tooling/lint.ts); with no files, the whole repository. */
   lint(dir, files, { timeoutMs = 0 } = {}) {
     return nodeBin(dir, 'tsx/dist/cli.mjs', ['tooling/lint.ts', ...files], {}, timeoutMs)
@@ -257,7 +260,7 @@ function tscStep(c) {
 /** dependency-cruiser: its orphans, and its other errors. */
 function depsStep(c) {
   c.log('dependency-cruiser')
-  const cruise = c.runners.depcruise(c.top())
+  const cruise = c.cruise()
   if (c.want('orphans')) {
     for (const file of orphansOf(cruise)) {
       c.findings.push({ check: 'orphans', message: `${file} is imported by nothing (no-orphans): delete it, import it, or list it in tooling/dependency-cruiser.cjs with why.` })
@@ -586,6 +589,7 @@ const STEPS = [
   { name: 'repo-guards', checks: ['repo-guards'], run: repoGuardsStep },
   { name: 'store-step', checks: ['store-step'], run: storeStepStep },
   { name: 'readers', checks: ['readers'], run: readersStep },
+  { name: 'quality', checks: ['quality', 'quality-baseline'], run: qualityStep },
   { name: 'revert', checks: ['revert'], run: revertStep },
   { name: 'guards', checks: ['guards'], run: guardsStep },
 ]
@@ -619,6 +623,8 @@ const PASSED = {
   deps: () => 'no dependency errors',
   'repo-guards': () => 'the repository-wide guards',
   readers: () => 'no unchanged test quoting a removed sentence fails',
+  quality: () => 'the quality ratchet on the touched files',
+  'quality-baseline': () => 'quality-baseline.json held',
   revert: (_heads, warnings) => {
     const leftOut = warnings.filter((w) => w.check === 'revert').length
     return `no new test passes without the change${leftOut ? `, in the test files judged (${leftOut} left out: see the warnings)` : ''}`
@@ -764,6 +770,7 @@ export function prePr({ cwd = process.cwd(), head = 'HEAD', base, main, stack = 
   let topWt = null
   // The head's worktree, made by the first step that reads it
   const top = () => (topWt ??= worktree(at.head))
+  let cruised = null
   let declared = null
   // Against where the head left the base, not the base's tip: what the base gained since is not this pull request's
   const fork = git(root, ['merge-base', at.base, at.head]).trim()
@@ -773,6 +780,8 @@ export function prePr({ cwd = process.cwd(), head = 'HEAD', base, main, stack = 
     root, remote, base, at, runId, runners, log, now, guardsLimitMs, findings, warnings, notes, want, left, notRun, outOfTime, commits, worktree, fork,
     heads,
     top,
+    // dependency-cruiser's JSON of the head, run once for the steps that read it (dependency-cruiser, quality)
+    cruise: () => (cruised ??= runners.depcruise(top())),
     forkMain,
     // The guards the head declares, and the ones the branch (the whole stack) changes; `{ error }` when they could not be read
     declared: () => {

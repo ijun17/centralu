@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { APP_VERSION, PROTOCOL_VERSION, type UiPreferencesPatch } from '@cc/protocol'
+import { APP_VERSION, HUB_PATH_MAX, HubSettingsStamp, PROTOCOL_VERSION, type UiPreferencesPatch } from '@cc/protocol'
 import { hubOffer, hubSettingsOf, setPreferences } from './hub-settings.js'
 import { Store } from '../dev-services/store.js'
 import { SessionManager } from '../sessions/manager.js'
@@ -187,14 +187,13 @@ describe("the hub's agent limits on a linked machine (#2621)", () => {
   })
 })
 
-/** A host that links the other and is linked by it, as `hubHost` and `machineHost` in one, counting the settings it is handed */
-async function twoWayHost() {
+/** A host that links the machines at the ports given to `link` before `links.start()`, and may be linked itself, counting the settings it is handed */
+async function meshHost() {
   const store = new Store()
   const adapters = scriptedAdapters()
   const mgr = new SessionManager(store, adapters, (e) => server.broadcast(e))
   const registry = storeRegistry(store)
-  registry.add({ id: 'm1', name: 'Other box', sshTarget: 'other', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
-  const peer = { port: 0 }
+  const ports = new Map<string, number>()
   const links = new Links({
     hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: false },
     broadcast: (e) => server.broadcast(e),
@@ -202,7 +201,7 @@ async function twoWayHost() {
     mirror: storeMirror(store),
     ...nothingOwed(),
     registry,
-    tunnelFor: () => new DirectTunnel(() => lineFor(peer.port)),
+    tunnelFor: (record) => new DirectTunnel(() => lineFor(ports.get(record.id)!)),
     retryMs: [50, 200],
     client: { maxBackoffMs: 100 },
     hubSettings: () => hubOffer(mgr.prefs),
@@ -221,20 +220,27 @@ async function twoWayHost() {
     await mgr.tenure.disposeAll()
     await server.close()
   })
-  return { mgr, router, links, handed, port, peer, other: () => links.get('m1')! }
+  const link = (machinePort: number) => {
+    const id = `m${ports.size + 1}`
+    ports.set(id, machinePort)
+    registry.add({ id, name: `Box ${id}`, sshTarget: `box-${id}`, remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
+  }
+  const depth = () => mgr.prefs.uiPreferences().agentDepth
+  return { mgr, router, links, handed, port, link, depth, other: () => links.get('m1')! }
 }
 
-/** Two hosts that link each other, each with `before` made there before they link */
-async function linkedPair(before: [UiPreferencesPatch, UiPreferencesPatch] = [{}, {}]) {
-  const a = await twoWayHost()
-  const b = await twoWayHost()
-  a.peer.port = b.port
-  b.peer.port = a.port
+/** Two hosts that link each other, each with `before` made there before they link; `aFirst`: b's link starts once a's has governed b */
+async function linkedPair(before: [UiPreferencesPatch, UiPreferencesPatch] = [{}, {}], o: { aFirst?: boolean } = {}) {
+  const a = await meshHost()
+  const b = await meshHost()
+  a.link(b.port)
+  b.link(a.port)
   // Before their links start, as in a host's boot: b's is the later change, its time past a's
   await a.router.handle('prefs.set', { patch: before[0] })
   await eventually(() => Date.now() > (a.mgr.prefs.hubStamp()?.at ?? 0))
   await b.router.handle('prefs.set', { patch: before[1] })
   a.links.start()
+  if (o.aFirst) await eventually(() => b.mgr.prefs.uiPreferences().agentDepth === a.mgr.prefs.uiPreferences().agentDepth)
   b.links.start()
   await eventually(() => a.other().info().status === 'connected' && b.other().info().status === 'connected')
   // Calls over a link arrive in order: a round trip each way lets every offer already sent arrive first
@@ -264,12 +270,12 @@ describe('two hosts that link each other (#2621 review)', () => {
     expect(a.mgr.prefs.uiPreferences().agentDepth).toBe(2)
   })
 
-  it('different settings on the two before they link settle on the later change', async () => {
-    const { a, b, settled } = await linkedPair([{ agentDepth: 2, agentCeiling: 4 }, { agentDepth: 3 }])
-    expect(await settled()).toBeLessThanOrEqual(4)
-    // b changed last: its depth, and its ceiling (by preset), are both hosts'
-    expect(hubSettingsOf(a.mgr.prefs.uiPreferences())).toMatchObject({ agentDepth: 3, agentCeiling: null })
-    expect(hubSettingsOf(b.mgr.prefs.uiPreferences())).toMatchObject({ agentDepth: 3, agentCeiling: null })
+  it('different settings on the two before they link: the first link to connect governs, and both settle on its settings', async () => {
+    // b's is the later change, yet a's link connects first: a is b's hub, and b's settings give way
+    const { a, b, settled } = await linkedPair([{ agentDepth: 2, agentCeiling: 4 }, { agentDepth: 3 }], { aFirst: true })
+    expect(await settled()).toBeLessThanOrEqual(3)
+    expect(hubSettingsOf(a.mgr.prefs.uiPreferences())).toMatchObject({ agentDepth: 2, agentCeiling: 4 })
+    expect(hubSettingsOf(b.mgr.prefs.uiPreferences())).toMatchObject({ agentDepth: 2, agentCeiling: 4 })
   })
 
   it('changes made on both at once settle on one of them, and a later change still reaches the other', async () => {
@@ -287,33 +293,120 @@ describe('two hosts that link each other (#2621 review)', () => {
   })
 })
 
-describe('an offer from a hub from before stamps (#2621 review)', () => {
+/** hub → middle → leaf, each linking the next; the hub's settings are set before it links */
+async function chain(hubPrefs: UiPreferencesPatch = {}) {
+  const leaf = await meshHost()
+  const middle = await meshHost()
+  middle.link(leaf.port)
+  const hub = await meshHost()
+  hub.mgr.prefs.setUiPreferences(hubPrefs)
+  hub.link(middle.port)
+  middle.links.start()
+  hub.links.start()
+  return { hub, middle, leaf }
+}
+
+describe('a chain of linked hosts (#2632)', () => {
+  it("a replaced hub's settings, never changed, reach the middle host and its leaf", async () => {
+    const { hub, middle, leaf } = await chain()
+    await eventually(() => middle.other().info().status === 'connected' && hub.other().info().status === 'connected')
+    await hub.router.handle('prefs.set', { patch: { agentDepth: 2 } })
+    await eventually(() => leaf.depth() === 2)
+    await hub.links.stop()
+    // A replaced computer or a reset data folder: its settings carry no stamp, and are offered at time 0
+    const replaced = await meshHost()
+    replaced.mgr.prefs.setUiPreferences({ agentDepth: 3 })
+    replaced.link(middle.port)
+    replaced.links.start()
+    await eventually(() => middle.depth() === 3 && leaf.depth() === 3)
+  })
+
+  it("a middle host's own change reaches its leaf, and gives way to its hub's at the hub's next connect", async () => {
+    const { hub, middle, leaf } = await chain({ agentDepth: 2 })
+    await eventually(() => leaf.depth() === 2)
+    await middle.router.handle('prefs.set', { patch: { agentDepth: 3 } })
+    await eventually(() => leaf.depth() === 3)
+    expect(hub.depth()).toBe(2)
+    await hub.links.disconnect('m1')
+    hub.links.reconnect('m1')
+    await eventually(() => middle.depth() === 2 && leaf.depth() === 2)
+  })
+
+  it('a middle host linked by two hubs, and its leaf, take whichever hub offers last', async () => {
+    const { hub, middle, leaf } = await chain({ agentDepth: 2 })
+    await eventually(() => leaf.depth() === 2)
+    const second = await meshHost()
+    second.mgr.prefs.setUiPreferences({ agentDepth: 3 })
+    second.link(middle.port)
+    second.links.start()
+    await eventually(() => middle.depth() === 3 && leaf.depth() === 3)
+    await hub.links.disconnect('m1')
+    hub.links.reconnect('m1')
+    await eventually(() => middle.depth() === 2 && leaf.depth() === 2)
+  })
+})
+
+describe('an offer and the hosts it passed through (#2632)', () => {
   /** The preferences of a host that links machines, as `prefs.set` sees them */
   function prefsHere() {
     const mgr = new SessionManager(new Store(), scriptedAdapters(), () => {})
     cleanups.push(() => mgr.tenure.disposeAll())
     return mgr.prefs
   }
-  const unstamped = { fromHub: true, linksMachines: true }
+  const offered = (at: number, via: string[]) => ({ stamp: { at, host: 'hub-1', via }, fromHub: true, linksMachines: true })
 
-  it('is taken by a host that holds no stamp, and not handed on', () => {
-    const prefs = prefsHere()
-    expect(setPreferences(prefs, { agentDepth: 3 }, unstamped).handOn).toBe(false)
-    expect(prefs.uiPreferences().agentDepth).toBe(3)
-  })
-
-  it('taken by a host that links no machines, it leaves no stamp: the value is not handed on as a later change', () => {
-    const prefs = prefsHere()
-    setPreferences(prefs, { agentDepth: 2 }, { stamp: { at: 5, host: 'hub-1' }, fromHub: true, linksMachines: false })
-    setPreferences(prefs, { agentDepth: 3 }, { fromHub: true, linksMachines: false })
-    expect(prefs.uiPreferences().agentDepth).toBe(3)
-    expect(prefs.hubStamp()).toBeNull()
-  })
-
-  it('gives way to a stamped change held here', () => {
+  it('an older stamp from the hub on the link is taken and handed on, with this host added to its path', () => {
     const prefs = prefsHere()
     setPreferences(prefs, { agentDepth: 2 }, { fromHub: false, linksMachines: true })
-    expect(setPreferences(prefs, { agentDepth: 3 }, unstamped).handOn).toBe(false)
+    expect(setPreferences(prefs, { agentDepth: 3 }, offered(5, ['hub-1'])).handOn).toBe(true)
+    expect(prefs.uiPreferences().agentDepth).toBe(3)
+    expect(hubOffer(prefs).stamp).toEqual({ at: 5, host: 'hub-1', via: ['hub-1', prefs.hostId()] })
+  })
+
+  it('the same older stamp is refused when its path names this host, and taken from the hub otherwise, once', () => {
+    const prefs = prefsHere()
+    setPreferences(prefs, { agentDepth: 2 }, { fromHub: false, linksMachines: true })
+    const older = prefs.hubStamp()!.at - 1
+    // Come round a loop of links: older than the change held here, so refused
+    expect(setPreferences(prefs, { agentDepth: 3 }, offered(older, [prefs.hostId(), 'hub-1'])).handOn).toBe(false)
     expect(prefs.uiPreferences().agentDepth).toBe(2)
+    expect(setPreferences(prefs, { agentDepth: 3 }, offered(older, ['hub-1'])).handOn).toBe(true)
+    expect(prefs.uiPreferences().agentDepth).toBe(3)
+    // The stamp held here, offered again, goes no further
+    expect(setPreferences(prefs, { agentDepth: 3 }, offered(older, ['hub-1'])).handOn).toBe(false)
+  })
+
+  it('one that came round a loop at the same time as the change held here is taken only for a higher host id', () => {
+    const prefs = prefsHere()
+    setPreferences(prefs, { agentDepth: 2 }, { stamp: { at: 5, host: 'host-m' }, fromHub: true, linksMachines: true })
+    const round = (host: string) => ({ stamp: { at: 5, host, via: [prefs.hostId(), 'hub-1'] }, fromHub: true, linksMachines: true })
+    expect(setPreferences(prefs, { agentDepth: 3 }, round('host-a')).handOn).toBe(false)
+    expect(prefs.uiPreferences().agentDepth).toBe(2)
+    expect(setPreferences(prefs, { agentDepth: 3 }, round('host-z')).handOn).toBe(true)
+    expect(prefs.uiPreferences().agentDepth).toBe(3)
+  })
+
+  it('one that passed through HUB_PATH_MAX hosts is refused, and a longer path does not parse', () => {
+    const prefs = prefsHere()
+    const path = (n: number) => Array.from({ length: n }, (_, i) => `host-${i}`)
+    expect(setPreferences(prefs, { agentDepth: 3 }, offered(5, path(HUB_PATH_MAX - 1))).handOn).toBe(true)
+    expect(setPreferences(prefs, { agentDepth: 2 }, offered(6, path(HUB_PATH_MAX))).handOn).toBe(false)
+    expect(prefs.uiPreferences().agentDepth).toBe(3)
+    expect(HubSettingsStamp.safeParse({ at: 7, host: 'hub-1', via: path(HUB_PATH_MAX + 1) }).success).toBe(false)
+  })
+
+  it('one from a host before paths (no `via`) is taken as the hub on the link', () => {
+    const prefs = prefsHere()
+    setPreferences(prefs, { agentDepth: 2 }, { fromHub: false, linksMachines: true })
+    expect(setPreferences(prefs, { agentDepth: 3 }, { stamp: { at: 5, host: 'hub-1' }, fromHub: true, linksMachines: true }).handOn).toBe(true)
+    expect(prefs.uiPreferences().agentDepth).toBe(3)
+  })
+
+  it('one from a hub from before stamps is taken, leaves no stamp and is not handed on', () => {
+    const prefs = prefsHere()
+    setPreferences(prefs, { agentDepth: 2 }, { fromHub: false, linksMachines: true })
+    expect(setPreferences(prefs, { agentDepth: 3 }, { fromHub: true, linksMachines: true }).handOn).toBe(false)
+    expect(prefs.uiPreferences().agentDepth).toBe(3)
+    expect(prefs.hubStamp()).toBeNull()
   })
 })
