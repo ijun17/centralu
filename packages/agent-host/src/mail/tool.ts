@@ -86,7 +86,7 @@ export type MailToolHost = {
   /** The Assistant's session id, or null while there is none */
   assistantId(): string | null
   /** How the call's `to` names a session (`SessionRefs`), as every tool that takes one reads it */
-  refs: Pick<SessionRefs, 'ref' | 'within' | 'isHere'>
+  refs: Pick<SessionRefs, 'ref' | 'within'>
   /** How the session makes the calls an answer names: the tool, or `centralu_run` for the Assistant */
   form(sessionId: string): 'plain' | 'command'
   /** Who a session is, for the line over its request to the Assistant (§7.6) */
@@ -176,7 +176,8 @@ export class MailTool {
         return r.ok ? { text: `Sent ${r.messageId} to ${JSON.stringify(r.to)} on ${r.computer}.` } : { text: `Refused (${r.why}): ${r.text}`, isError: true }
       }
       const to = args.action === 'send' ? this.need(args.to, 'to') : null
-      const ref = to !== null ? this.host.refs.ref(sessionId, to, this.looksWithin(me, to)) : null
+      // Looked for as `party` looks: a name out of view here must not shorten the wait for other computers, nor stand in their refusal
+      const ref = to !== null ? this.host.refs.ref(sessionId, to, me.reads, true) : null
       // Work first: a start request's handle or a linked child's id is no name to look for on other computers, one of which may be away
       const work = ref ? await this.work(sessionId, ref, args, signal) : null
       if (work) return work
@@ -242,7 +243,7 @@ export class MailTool {
     if ('address' in ref) return across.foreign(ref.address) ? { address: ref.address, ...(isPerson(ref.address) ? { person: true as const } : {}) } : null
     const { word: t, here: local } = ref
     if (local.some((s) => s.id === t)) return null
-    const reads = this.looksWithin(me, t)
+    const reads = me.reads
     const named = await across.named(t, { here: local.length > 0 })
     const far = reads ? { ...named, found: named.found.filter((e) => this.host.refs.within(e.address, reads)) } : named
     // Found nowhere: the refusal names the computers that could not be asked, where the session may be (§8)
@@ -292,7 +293,7 @@ export class MailTool {
    * time watch. A session named by id or name, `find`, a watch of a session and a session on another computer are refused, saying whom it may write
    * to; "person" reaches the person wherever an ordinary session's would (a linked hub's Inbox included)
    */
-  private upOnly(me: NonNullable<ReturnType<MailToolHost['caller']>>, a: MailToolArgs): void {
+  private upOnly(me: MailCaller, a: MailToolArgs): void {
     if (!me.upOnly) return
     const refused = () => refuse('not_allowed', UP_ONLY)
     if (a.action === 'find') throw refused()
@@ -375,21 +376,13 @@ export class MailTool {
   }
 
   /**
-   * The read rule a name in `to` is looked for within (`MailCaller.reads`, #2601): none for a session's id here, which the caller knows already,
-   * so a write to a known id stays open while a name out of view finds nothing, and no list of who else has it. An id on another computer is an
-   * address, which no read rule narrows
-   */
-  private looksWithin(me: MailCaller, to: string): Reads | undefined {
-    return me.reads && !this.host.refs.isHere(to.trim()) ? me.reads : undefined
-  }
-
-  /**
    * A party the call names, as `SessionRefs` reads it: `person`, `assistant` (the role, D15), `parent` (the session that started the caller, D16), an
    * address, or a session of this host by its id or exact name (any case). Several sessions of one name are refused with their ids: a guess
-   * could send the words to the wrong one
+   * could send the words to the wrong one. A name is looked for within `me.reads` (#2601), so one out of view names nothing and lists no one;
+   * an id the caller knows is written to wherever it is
    */
   private party(sessionId: string, me: MailCaller, to: string): { address: string; via?: string } {
-    const ref = this.host.refs.ref(sessionId, to, this.looksWithin(me, to))
+    const ref = this.host.refs.ref(sessionId, to, me.reads, true)
     if ('role' in ref) {
       // Started from a hub, on a host whose mail does not cross: `acrossTarget` reaches the parent there, and the person, where it does (#1987)
       if (!me.askedBy && me.fromHub && (ref.role === 'parent' || (ref.role === PERSON && !this.host.across))) {

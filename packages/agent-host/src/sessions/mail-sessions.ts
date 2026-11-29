@@ -7,6 +7,7 @@ import type { CardHooks } from '../mail/card-notices.js'
 import type { HandedOverMessage } from '../mail/handoff.js'
 import type { StopTold, StopWhy, WaitEnd } from '../mail/stop-notices.js'
 import type { MailToolArgs, MailToolResult, NoteSent } from '../mail/tool.js'
+import type { Reads } from '../mail/session-refs.js'
 import type { TurnStart } from '../mail/turns.js'
 import { isQuietNote } from '../mail/rules.js'
 import type { TurnInputs } from '../mail/delivery.js'
@@ -405,7 +406,7 @@ export class MailSessionsView {
     mailTool(id: string): boolean
     mailCommand(id: string): boolean
     writesUpOnly(id: string): boolean
-    looksWithin(id: string): ((target: string) => boolean) | null
+    looksWithin(id: string): Reads | null
   } {
     return {
       mailTool: (id) => this.canReadMail(id),

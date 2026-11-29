@@ -18,7 +18,7 @@ import { MessageService } from './messages.js'
 import { mailReach, type DelegationTarget, type MailReach } from './reach.js'
 import { REFUSAL_TEXT, WARNING_TEXT, firstLineOf, hourlyKey } from './rules.js'
 import { MailTool, type MailToolHost } from './tool.js'
-import { SessionRefs } from './session-refs.js'
+import { SessionRefs, type Reads } from './session-refs.js'
 import { MailAcross } from './across.js'
 import { entryOf } from './find.js'
 import type { MailboxRecords } from '../dev-services/store/mailbox.js'
@@ -43,7 +43,7 @@ export type HostMailSessions = {
   /** Whether the session writes only to its parent, the Assistant and the person (`MailToolHost.caller`'s `upOnly`); none does when absent */
   writesUpOnly?(id: string): boolean
   /** The read rule the session's `find` and a name it writes to look within (`MailToolHost.caller`'s `reads`), or null to look everywhere; everywhere when absent */
-  looksWithin?(id: string): ((target: string) => boolean) | null
+  looksWithin?(id: string): Reads | null
   /** Whether the session's turn goes on from the host before (kept, or continued after an update): its mail turn row is read back */
   keptInTurn(id: string): boolean
   mailSessions(): MailSessions

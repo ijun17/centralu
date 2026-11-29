@@ -666,9 +666,11 @@ describe("an ordinary session's reader set (#320)", () => {
 
   // #2601: mail looks by the same rule from an untrusted project, so it lists no session out of view; an id the caller knows is still written to
   it('mail finds and names only what it reads from an untrusted project, and every session from a trusted one', async () => {
-    const { shop, other, a1, a2, b } = await setup()
+    const { shop, other, a1, a2, b, orc } = await setup()
     mailOn()
     const twin = await session(other, 'sibling')
+    // The Assistant has no project, which no one trusts, and still looks everywhere
+    expect(mgr.tools.mailLooksWithin(orc.id)).toBeNull()
     let n = 0
     const mail = async (args: Record<string, unknown>) => (await mgr.runCentraluTool(a1.id, 'mail', { text: `hello ${++n}`, ...args })).text
     // The one sibling it reads, not its namesake in the other project, nor how many sessions there are beyond what it reads
@@ -680,7 +682,8 @@ describe("an ordinary session's reader set (#320)", () => {
     expect(await mail({ action: 'send', to: b.id })).toMatch(/^Sent /)
     store.projects.setProjectTrusted(shop.id, true)
     expect(await mail({ action: 'find', to: 'other-project' })).toContain(b.id)
-    expect(await mail({ action: 'send', to: 'sibling' })).toContain(`2 sessions are named "sibling"`)
+    expect(await mail({ action: 'send', to: 'sibling' })).toContain(`2 sessions are named "sibling": `)
+    expect(await mail({ action: 'find', to: 'sibling' })).toContain(twin.id)
     expect(await mail({ action: 'send', to: 'other-project' })).toMatch(/^Sent /)
   })
 

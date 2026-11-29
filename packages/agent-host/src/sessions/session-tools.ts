@@ -2,6 +2,7 @@ import { isAssistantKind, type SessionInfo } from '@cc/protocol'
 import { isAssistantChild } from './assistant-home.js'
 import type { OwnView } from './assistant-seat.js'
 import type { MailToolArgs } from '../mail/tool.js'
+import type { Reads } from '../mail/session-refs.js'
 import type { CentraluTools } from '../adapters/contract.js'
 import type { ToolProfile } from '../apps/contract.js'
 import type { AskProjectFlow } from './ask-project-flow.js'
@@ -12,6 +13,12 @@ import { toolBundleFor, toolProfileFor, type ToolProfileFacts } from './tool-pro
 import { profileAllows, seatHas } from './tool-seats.js'
 import type { UpdatesAsked } from './updates-asked.js'
 import type { SelfCompaction } from './self-compaction.js'
+
+/** A seat's read rule (`CentraluTools.readsAs`) as the ids it reads: what its names and its mail look among */
+const readsOf =
+  (view: CentraluTools): Reads =>
+  (id) =>
+    (view.readsAs?.(id) ?? null) !== null
 
 /**
  * What a session's tool choice reaches of the session manager (#428), typed as the manager declares each member. The
@@ -124,8 +131,7 @@ export class SessionTools {
    * out of view answers as no session at all, with no id, state or list of its own. Only the Assistant's seat looks among every session
    */
   private withinView(sessionId: string, view: CentraluTools): CentraluTools {
-    const reads = (id: string) => (view.readsAs?.(id) ?? null) !== null
-    return { ...view, session: (text) => this.host.sessionRef(sessionId, text, reads) }
+    return { ...view, session: (text) => this.host.sessionRef(sessionId, text, readsOf(view)) }
   }
 
   /**
@@ -144,13 +150,16 @@ export class SessionTools {
   }
 
   /**
-   * What mail looks among for an ordinary session of a project nobody trusted (#2601): its `find` and a name it writes to reach only what
-   * read_session reads, so text planted there cannot list every session through mail. null for every other seat: its mail looks everywhere
+   * What mail looks among for an ordinary session of a project nobody trusted, or of none (#2601): its `find` and a name it writes to reach only
+   * what read_session reads, so text planted there cannot list every session through mail. null for every other seat: its mail looks everywhere.
+   * The seat's tools are built once here, for the one mail call that asks; its rule is still read live
    */
-  mailLooksWithin(sessionId: string): ((id: string) => boolean) | null {
+  mailLooksWithin(sessionId: string): Reads | null {
     const m = this.host.meta.get(sessionId)
-    if (!m || this.toolChoice(m).profile !== 'reader' || this.host.projectTrusted(m.projectId ?? null)) return null
-    return (id) => this.readsSession(sessionId, id) !== null
+    if (!m) return null
+    const { profile, tools } = this.toolChoice(m)
+    const view = profile === 'reader' && !this.host.projectTrusted(m.projectId ?? null) ? tools() : undefined
+    return view ? readsOf(view) : null
   }
 
   /**
