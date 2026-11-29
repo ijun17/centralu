@@ -180,7 +180,7 @@ describe("the Centralu tools see only this app's sessions", () => {
       const sentBefore = adapter.handleOf(now)?.sent.length ?? 0
       const r = await tools.sendToSession(old, 'hi')
       expect(r.ok).toBe(false)
-      expect(r.error).toContain(`No such session: ${old}`)
+      expect(r.error).toContain(`No such session: ${old}. That id was the session "Fix login"`)
       expect(r.error).toContain('deleted')
       expect(r.error).toContain(`"Fix login" (id ${now})`)
       expect(r.error).not.toContain(other)
