@@ -44,7 +44,8 @@ install of its own made in that folder, so a copy of the project's tree failed i
 Copied files, dependencies and the setup command share one 150-second deadline, within which the install and the
 setup command get at most 90 seconds each and what is left; a step with none left is skipped and said. So provisioning
 stays inside start_agent's 200-second bound, past which the caller cannot be told whether its child exists. The copy
-after a failed install is not cut short (30 to 40 seconds for this repository on Windows, measured).
+after a failed install is not cut short (30 to 40 seconds for this repository on Windows, measured), so the install
+ends 45 seconds before the deadline to leave it room.
 Only a trusted project installs, by the same trust that decides what its sessions read: a package manager runs
 code the repository names even with `--ignore-scripts` (see [start-agent.md](../../security-boundaries/start-agent.md)).
 A failed install's own `node_modules` folders are removed before the copy below, and the session is told what failed.

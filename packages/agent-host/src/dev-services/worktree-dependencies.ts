@@ -12,6 +12,8 @@ import { durationText } from '../timing.js'
  * A warm store installs this repository in 7 to 8 seconds (measured).
  */
 const INSTALL_TIMEOUT_MS = 90_000
+/** What an install leaves of the deadline for the copy after it fails: 30 to 40 seconds for this repository on Windows (measured) */
+const COPY_RESERVE_MS = 45_000
 /** What of an install's output is kept, of stdout and of stderr each: its end, where a failing install says why */
 const OUTPUT_KEPT_BYTES = 16_384
 
@@ -73,7 +75,7 @@ export async function prepareWorktreeDependencies(
   }
   // Said only when the copy did not make up for it: a copy that landed is how an untrusted project's worktree always started
   if (!trusted) return (await copyWorktreeDependencies(projectCwd, worktreeCwd)) ? [] : [`dependencies: not installed, as the project is not trusted, and none could be copied from it; ${install} installs them`]
-  const timeoutMs = Math.min(INSTALL_TIMEOUT_MS, until - Date.now())
+  const timeoutMs = Math.min(INSTALL_TIMEOUT_MS, until - COPY_RESERVE_MS - Date.now())
   if (timeoutMs <= 0) {
     const copied = await copyWorktreeDependencies(projectCwd, worktreeCwd)
     return [`dependencies: not installed, as the worktree's setup had no time left; ${copied ? "copied the project's node_modules instead" : `${install} installs them`}`]
