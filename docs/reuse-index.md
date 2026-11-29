@@ -126,6 +126,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `themeSlug` | `(name: string): string` | `My theme` -> `my-theme`, before `freeThemeId` adds a number | theme.ts |
 | `toolCallLine` | `(s: Pick<ToolSummary, 'tool' \| 'title' \| 'centralu'>): string` | For a session's preview | centralu-calls.ts |
 | `transition` | `(from: SessionState, event: NormalizedEvent): TransitionResult` |  | session-state.ts |
+| `trimmed` | `(v: unknown): string \| undefined` | A string with something other than whitespace in it, trimmed; undefined for anything else, a blank string included | tolerant.ts |
 | `turnsRunning` | `(a: HostActivity \| null \| undefined): number` | Leaves out terminals and project commands: they are kept open for hours, and an update that waited for them would wait for good. | machines.ts |
 | `turnStop` | `(s: { state: SessionState; interruption?: Interruption \| null }): TurnStop \| null` |  | turn-stop.ts |
 | `unheard` | `<T extends { state?: unknown; backgroundTasks?: unknown }>(row: T): T` | A linked machine's session while the hub cannot reach it (docs/state-management.md §7 "An away session is not working"). | session-state.ts |
