@@ -22,8 +22,13 @@ export type ChatGptSignIn = { access: string; expires: number; accountId?: strin
 export type OpenCodeSignIns = {
   openai?: ChatGptSignIn
   /** A GitHub Enterprise sign-in keeps no token here: it is for its own server, never for github.com */
-  githubCopilot?: CopilotSignIn | { enterprise: true }
+  githubCopilot?: CopilotSignIn | EnterpriseCopilot
 }
+
+type EnterpriseCopilot = { enterprise: true }
+
+export const isEnterpriseCopilot = (signIn: OpenCodeSignIns['githubCopilot']): signIn is EnterpriseCopilot =>
+  signIn !== undefined && 'enterprise' in signIn
 
 /**
  * OpenCode's sign-ins file (`usage-contract.ts` `OPENCODE_AUTH_FILE`), read for each request and never kept, written or refreshed

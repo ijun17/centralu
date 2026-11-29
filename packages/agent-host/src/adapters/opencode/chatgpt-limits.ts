@@ -3,6 +3,7 @@ import type { UsageWindow } from '@cc/protocol'
 import { windowLengthLabel } from '../codex/usage.js'
 import { askFixed } from '../token-limits/ask.js'
 import { LimitsFailure, type LimitsReasons } from '../token-limits/failure.js'
+import { usedPercent } from '../usage-percent.js'
 import type { ProviderLimits } from './provider.js'
 import type { ChatGptSignIn } from './sign-ins.js'
 
@@ -46,7 +47,7 @@ export function chatGptLimits(answer: unknown): ProviderLimits {
       {
         id,
         label: windowLengthLabel(seconds > 0 ? Math.ceil(seconds / 60) : null),
-        percent: Math.max(0, Math.min(100, w.used_percent)),
+        percent: usedPercent(w.used_percent),
         resetsAt: Number.isFinite(new Date(at).getTime()) ? new Date(at).toISOString() : null,
         scope: null,
       },

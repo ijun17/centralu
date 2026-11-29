@@ -4,7 +4,7 @@ import { failureNoter, readWithReasons, type ReadDeps } from '../token-limits/fa
 import { CHATGPT_REASONS } from './chatgpt-limits.js'
 import { COPILOT_ENTERPRISE_REASON, COPILOT_REASONS } from './copilot-limits.js'
 import type { ProviderLimits } from './provider.js'
-import type { ChatGptSignIn, CopilotSignIn, OpenCodeSignIns } from './sign-ins.js'
+import { isEnterpriseCopilot, type ChatGptSignIn, type CopilotSignIn, type OpenCodeSignIns } from './sign-ins.js'
 import { AUTH_ENTRIES } from './usage-contract.js'
 
 export type ProviderLimitsDeps = ReadDeps & {
@@ -42,7 +42,7 @@ export function openCodeProviderLimits(deps: ProviderLimitsDeps): () => Promise<
     const rows: Promise<UsageProvider>[] = []
     if (signIns.openai) rows.push(row(AUTH_ENTRIES.openai, 'ChatGPT', chatGpt(signIns.openai)))
     const gh = signIns.githubCopilot
-    if (gh && 'enterprise' in gh) rows.push(Promise.resolve({ id: AUTH_ENTRIES.githubCopilot, label: 'GitHub Copilot', ...NOTHING, reason: COPILOT_ENTERPRISE_REASON }))
+    if (isEnterpriseCopilot(gh)) rows.push(Promise.resolve({ id: AUTH_ENTRIES.githubCopilot, label: 'GitHub Copilot', ...NOTHING, reason: COPILOT_ENTERPRISE_REASON }))
     else if (gh) rows.push(row(AUTH_ENTRIES.githubCopilot, 'GitHub Copilot', copilot(gh)))
     if (rows.length === 0) return NO_LIMITS
     // A provider with no limited window and nothing failed has nothing to show (Copilot's free plan, every bucket unlimited)

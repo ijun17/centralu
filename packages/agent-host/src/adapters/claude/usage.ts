@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { UsageSnapshot, UsageWindow } from '@cc/protocol'
 import { withTimeout } from '../../timing.js'
 import { filled, finite, isObj } from '../../json-value.js'
+import { usedPercent } from '../usage-percent.js'
 
 /**
  * Claude usage and limits (FR-9): **subscription limits only**; `extra_usage` (extra paid credits) is not read.
@@ -43,7 +44,7 @@ export function toSnapshot(raw: unknown): UsageSnapshot {
     windows.push({
       id: kind,
       label: LABEL[kind] ?? kind,
-      percent: Math.max(0, Math.min(100, percent)),
+      percent: usedPercent(percent),
       resetsAt: filled(l.resets_at),
       scope: model,
     })

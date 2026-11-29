@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { APP_NAME } from '@cc/protocol'
 import { askFixed } from '../token-limits/ask.js'
 import { LimitsFailure, type LimitsReasons } from '../token-limits/failure.js'
+import { usedPercent } from '../usage-percent.js'
 import type { ProviderLimits } from './provider.js'
 import type { CopilotSignIn } from './sign-ins.js'
 
@@ -48,7 +49,7 @@ export function copilotLimits(answer: unknown): ProviderLimits {
   for (const b of BUCKETS) {
     const quota = read.data.quota_snapshots?.[b.key]
     if (!quota?.unlimited && quota?.percent_remaining !== undefined) {
-      limits.windows.push({ id: b.id, label: b.label, percent: Math.max(0, Math.min(100, 100 - quota.percent_remaining)), resetsAt, scope: null })
+      limits.windows.push({ id: b.id, label: b.label, percent: usedPercent(100 - quota.percent_remaining), resetsAt, scope: null })
     }
   }
   return limits

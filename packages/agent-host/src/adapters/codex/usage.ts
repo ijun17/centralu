@@ -1,5 +1,6 @@
 import type { UsageSnapshot, UsageWindow } from '@cc/protocol'
 import { filled, finite } from '../../json-value.js'
+import { usedPercent } from '../usage-percent.js'
 
 /**
  * Codex usage and limits (FR-9).
@@ -33,7 +34,7 @@ function toWindow(id: string, raw: unknown): UsageWindow | null {
   return {
     id,
     label: windowLengthLabel(mins),
-    percent: Math.max(0, Math.min(100, percent)),
+    percent: usedPercent(percent),
     // codex gives Unix time in seconds
     resetsAt: resets === null ? null : new Date(resets * 1000).toISOString(),
     scope: null,

@@ -5,6 +5,7 @@ import type { DashboardMethod } from './usage-contract.js'
 import { tokenExpiry } from './sign-in-token.js'
 import { LimitsFailure, readWithReasons, type ReadDeps } from '../token-limits/failure.js'
 import { CURSOR_REASONS } from './usage-failure.js'
+import { usedPercent } from '../usage-percent.js'
 
 /** Connect JSON writes an int64 as a decimal string; a number is taken too */
 const EPOCH_MS = z.union([z.string().regex(/^\d+$/).transform(Number), z.number()])
@@ -45,7 +46,7 @@ export function planUsageAnswer(period: unknown, plan: unknown): LimitsAnswer {
   const at = new Date(end)
   const resetsAt = end > 0 && Number.isFinite(at.getTime()) ? at.toISOString() : null
   const window = (id: string, label: string, percent: number | undefined): UsageWindow[] =>
-    percent === undefined || !Number.isFinite(percent) ? [] : [{ id, label, percent: Math.max(0, Math.min(100, percent)), resetsAt, scope: null }]
+    percent === undefined || !Number.isFinite(percent) ? [] : [{ id, label, percent: usedPercent(percent), resetsAt, scope: null }]
   return {
     plan: info?.planName?.trim() || null,
     windows: [
