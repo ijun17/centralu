@@ -1,4 +1,5 @@
-import type { HubAskParams, HubAskResult, HubProject, SessionState } from '@cc/protocol'
+import type { HubAskParams, HubAskResult, HubProject, MachineAskConsent, SessionState } from '@cc/protocol'
+import { listedProject } from './listed-project.js'
 import { oneLineText } from '@cc/protocol'
 import { ASK_WAIT_MS, askFrame, clipAnswer, pickAskedSession, taskLine } from './ask-project.js'
 import type { DelegationHost } from './delegation-host.js'
@@ -42,6 +43,16 @@ export class MachineAsks {
   /** The projects a machine's session may name (`hub.projects`) */
   projects(): HubProject[] {
     return this.host.store.projects.listProjects().map((p) => ({ id: p.id, name: p.name }))
+  }
+
+  /** Every approved pair of the reverse direction, with the names as they are now (#550, Settings → Machines) */
+  consents(machineName: (id: string) => string | undefined): MachineAskConsent[] {
+    const projectName = this.host.store.projects.nameById()
+    return this.host.store.machines.listMachineAskConsents().map((c) => ({
+      ...c,
+      machineName: machineName(c.machineId) ?? c.machineId,
+      projectName: listedProject(c.projectId, projectName),
+    }))
   }
 
   /** Why the machine may not ask now, or null */

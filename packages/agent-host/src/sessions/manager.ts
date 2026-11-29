@@ -94,7 +94,6 @@ import { SessionTrash, type SessionTrashHost } from './session-trash.js'
 import { MachineAsks } from './machine-asks.js'
 import type { HubsReader } from './ask-project-flow.js'
 import type { ToolSignIns } from '../tool-sign-ins.js'
-import { listedProject } from './listed-project.js'
 
 
 /** What the modules moved out of the manager reach of it (`SessionManager.parts`): every module's host type at once */
@@ -617,12 +616,7 @@ export class SessionManager {
 
   /** Every approved pair of the reverse direction, with the names as they are now (#550, Settings → Machines) */
   machineAskConsents(machineName: (id: string) => string | undefined): MachineAskConsent[] {
-    const projectName = this.store.projects.nameById()
-    return this.store.machines.listMachineAskConsents().map((c) => ({
-      ...c,
-      machineName: machineName(c.machineId) ?? c.machineId,
-      projectName: listedProject(c.projectId, projectName),
-    }))
+    return this.machineAsks.consents(machineName)
   }
 
   /** Closes the cards standing for a machine's asks (#550 review): its switch went off, or it was removed */
