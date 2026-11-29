@@ -26,16 +26,17 @@ class ReplayAdapter extends AcpAdapter {
 }
 
 /** The tool's own profile, by the recording's folder (`<tool>-<version>`), started on the recording instead of its CLI */
-const PROFILES: Record<string, () => AcpProfile> = { 'cursor-agent': cursorProfile, opencode: openCodeProfile }
+const PROFILES: Record<string, (version: () => Promise<string>) => AcpProfile> = { 'cursor-agent': () => cursorProfile(), opencode: (version) => openCodeProfile({ version }) }
 
 const profile = (dir: string, version: string): AcpProfile => {
   const tool = Object.keys(PROFILES).find((t) => dir.startsWith(`${t}-`))
   if (!tool) throw new Error(`no profile for the recordings in ${dir}`)
-  return { ...PROFILES[tool]!(), launch: async () => ({ command: 'agent', args: ['acp'] }), installedVersion: async () => version }
+  const installedVersion = async () => version
+  return { ...PROFILES[tool]!(installedVersion), launch: async () => ({ command: 'agent', args: ['acp'] }), installedVersion }
 }
 
 /** `cwd`: a real folder the scenario's files are written to, for a check of what the adapter read from them; `/work` (none) otherwise */
-async function replay(dir: string, name: string, cwd?: string): Promise<{ events: NormalizedEvent[]; problems: string[]; left: number; sent: Record<string, unknown>[] }> {
+async function replay(dir: string, name: string, cwd?: string): Promise<{ events: NormalizedEvent[]; problems: string[]; left: number; sent: Record<string, unknown>[]; adapter: AcpAdapter }> {
   const recording = loadRecording(join(RECORDINGS, dir, `${name}.jsonl`))
   const tool = dir.replace(/-[^-]*$/, '')
   const named = scenariosFor(tool).find((s) => s.name === name)!
@@ -62,7 +63,7 @@ async function replay(dir: string, name: string, cwd?: string): Promise<{ events
     for (const [file, content] of Object.entries(files)) if (cwd) writeFileSync(join(cwd, file), content)
   }
   const events = await drive(adapter, scenario, cwd ?? '/work', `replay-${name}`, 0, () => peers.at(-1)?.kill('SIGKILL'), { tool, session: { centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' } }, replay: state, seed })
-  return { events, problems: state.problems, left: state.left(), sent }
+  return { events, problems: state.problems, left: state.left(), sent, adapter }
 }
 
 for (const dir of readdirSync(RECORDINGS)) {
@@ -78,6 +79,18 @@ for (const dir of readdirSync(RECORDINGS)) {
         // Every call the agent announced ends once, after it: a recording whose frames came out of order reads wrong here
         // (#1562: a `completed` moved before its `tool_call` passes every other check)
         expect(callOrder(r.events)).toEqual([])
+      })
+    }
+
+    if (names.includes('basic') && dir.startsWith('opencode-')) {
+      it('basic: the model menu lists the models the session offered, in its order and words', async () => {
+        const recording = loadRecording(join(RECORDINGS, dir, 'basic.jsonl'))
+        const opened = recording.frames.find((f) => f.dir === 'in' && (f.msg?.result as { configOptions?: unknown } | undefined)?.configOptions)
+        const select = (opened?.msg?.result as { configOptions: { id: string; options: { value: string; name: string }[] }[] }).configOptions.find((c) => c.id === 'model')!
+        const { adapter } = await replay(dir, 'basic')
+        const models = await adapter.listModels!()
+        expect(models.map((m) => [m.id, m.label])).toEqual(select.options.map((o) => [o.value, o.name]))
+        expect(models.every((m) => m.efforts.length === 0)).toBe(true)
       })
     }
 

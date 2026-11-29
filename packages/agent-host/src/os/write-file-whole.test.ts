@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { memoryOs } from './memory.js'
 import type { OsFiles } from './port.js'
-import { writeFileWhole } from './write-file-whole.js'
+import { writeFileWhole, writeFileWholeAsync } from './write-file-whole.js'
 
 /** A data file written whole (os/write-file-whole.ts), over the in-memory OS, with one call made to fail as the real OS fails it */
 
@@ -76,6 +76,29 @@ describe.each(['posix', 'windows'] as const)('writeFileWhole on %s', (family) =>
     expect(f.read()).toBe('first')
     expect(f.names()).toEqual(['file.json'])
     expect(() => writeFileWhole(f.wrap({ linkSync: () => { throw refusal('EPERM') } }), f.path + '2', 'x', { create: true })).toThrow(/EPERM/)
+    expect(f.names()).toEqual(['file.json'])
+  })
+})
+
+describe.each(['posix', 'windows'] as const)('writeFileWholeAsync on %s', (family) => {
+  /** The files with `promises.rename` replaced */
+  const renaming = (f: ReturnType<typeof folder>, rename: (from: string, to: string) => Promise<void>): OsFiles => ({ ...f.os.files, promises: { ...f.os.files.promises, rename } })
+
+  it('replaces the file whole through an exclusive temp file of its own, and leaves no temp file', async () => {
+    const f = folder(family)
+    f.os.files.writeFileSync(f.path, 'old')
+    const temps: string[] = []
+    await writeFileWholeAsync(renaming(f, (from, to) => (temps.push(from), f.os.files.promises.rename(from, to))), f.path, 'new')
+    expect(f.read()).toBe('new')
+    expect(f.names()).toEqual(['file.json'])
+    expect(temps).toEqual([expect.stringMatching(/file\.json\.\d+-[0-9a-f]{8}\.tmp$/)])
+  })
+
+  it('leaves the old file and no temp file when the rename fails, and throws its error', async () => {
+    const f = folder(family)
+    f.os.files.writeFileSync(f.path, 'old')
+    await expect(writeFileWholeAsync(renaming(f, () => Promise.reject(refusal('ENOSPC'))), f.path, 'new')).rejects.toThrow(/ENOSPC/)
+    expect(f.read()).toBe('old')
     expect(f.names()).toEqual(['file.json'])
   })
 })
