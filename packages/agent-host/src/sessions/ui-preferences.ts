@@ -2,7 +2,7 @@ import type { AutoCompact, UiPreferences, UiPreferencesPatch } from '@cc/protoco
 import { HubSettingsStamp, MIN_NUDGE_SECOND, MIN_NUDGE_SHARE, NUDGE_MARGIN, parseUiPreferences, readAutoCompact, readAutoCompactChosen, readNotifyPolicy } from '@cc/protocol'
 import { parseJson } from '../dev-services/store/json.js'
 import { isObj } from '../json-value.js'
-import { hubSelfId } from '../links/stored.js'
+import { hubSelfId } from '../links/self-id.js'
 import { rpcError, type RpcError } from '../rpc-error.js'
 import type { DelegationHost } from './delegation-flow.js'
 import type { SessionTrashHost } from './session-trash.js'

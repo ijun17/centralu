@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { PERSON, sessionAddress } from '../packages/agent-host/src/mail/address.js'
-import { hubSelfId } from '../packages/agent-host/src/links/stored.js'
+import { hubSelfId } from '../packages/agent-host/src/links/self-id.js'
 import { RECOVERY_RELAY_PORT, Relay, freePort, hostCall, seedSession, startHost, withStore, workspace, type RealHost } from './fixtures/real-host.js'
 
 /**

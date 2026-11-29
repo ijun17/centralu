@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { Store } from '../dev-services/store.js'
 import type { SshTunnel } from './tunnel.js'
-import { hubSelfId, linkDepsFor, storeMirror, storeProjectDeletes, storeProjectOrder, storeRegistry, tunnelsFor } from './stored.js'
+import { hubSelfId } from './self-id.js'
+import { linkDepsFor, storeMirror, storeProjectDeletes, storeProjectOrder, storeRegistry, tunnelsFor } from './stored.js'
 
 /** The linked machines and the headers mirror in the hub's store (#82, store v46) */
 
