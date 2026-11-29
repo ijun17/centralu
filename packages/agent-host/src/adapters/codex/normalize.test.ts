@@ -407,7 +407,9 @@ describe('state and gauges', () => {
     const failed = (codexErrorInfo: unknown, message = 'Selected model is at capacity. Please try a different model.') =>
       n('turn/completed', { threadId: 't1', turn: { id: 'turn-7', items: [], status: 'failed', error: { message, codexErrorInfo, additionalDetails: null, misalignment: null } } })
     expect(failed('serverOverloaded')).toMatchObject([{ type: 'error', error: { message: 'Selected model is at capacity. Please try a different model.', retryable: true, data: { reason: 'server_overloaded' } } }])
-    for (const other of ['usageLimitExceeded', 'rateLimitExceeded', 'internalServerError', null, { responseStreamDisconnected: { httpStatusCode: null } }]) {
+    expect(failed({ responseTooManyFailedAttempts: { httpStatusCode: 429 } })).toMatchObject([{ type: 'error', error: { retryable: true, data: { reason: 'rate_limited' } } }])
+    const others = ['usageLimitExceeded', 'rateLimitExceeded', 'internalServerError', null, { responseStreamDisconnected: { httpStatusCode: null } }, { responseTooManyFailedAttempts: { httpStatusCode: 500 } }]
+    for (const other of others) {
       expect(failed(other, 'Selected model is at capacity.')).toMatchObject([{ type: 'error', error: { retryable: true } }])
       expect((failed(other, 'Selected model is at capacity.')[0] as { error: { data?: unknown } }).error.data).toBeUndefined()
     }

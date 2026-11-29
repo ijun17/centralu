@@ -163,9 +163,11 @@ Implementation rules:
   only draws what it is given, and Codex's own words stay one click away.
 - **A turn the provider ends for want of capacity is retried by the host** (#1693, `sessions/turn-continue.ts`, the overloaded case of [../lifecycle/auto-continue.md](../lifecycle/auto-continue.md)). Codex ends
   a turn with `TurnError.codexErrorInfo: "serverOverloaded"` ("Selected model is at capacity"; the turns of the issue had run
-  14 to 44 minutes) with no `Reconnecting…` of its own first, and the adapter marks that error alone with
-  `data: {reason: 'server_overloaded'}` (never a usage limit or any other error; the marker comes from Codex's kind, not from
-  the sentence). The host does not let it end the turn: the session stays `working` (so whoever gave the turn is told nothing
+  14 to 44 minutes) with no `Reconnecting…` of its own first, and the adapter marks that error with
+  `data: {reason: 'server_overloaded'}`. A turn whose requests Codex retried until each was answered HTTP 429
+  (`responseTooManyFailedAttempts` with 429, #2543) is marked `rate_limited` and held the same way, with its own words. No usage
+  limit or other error is marked: the marker comes from Codex's kind (`retryLaterReason`, `adapters/overloaded.ts`), not from
+  the sentence. The host does not let it end the turn: the session stays `working` (so whoever gave the turn is told nothing
   yet), a `notice` (label `retry`) says "in 30 s (retry 1 of 4)", and after the wait the turn is continued through Centralu's
   channel (`deliverMail`: no message of the person's, as an update's continue). The waits are 30 s, 2, 5 and 10 minutes. A
   fifth failure ends the turn as before, with "Centralu retried this turn 4 times" added. The count starts over when the turn

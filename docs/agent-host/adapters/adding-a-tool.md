@@ -36,7 +36,8 @@
    that needs Centralu's own tools or an attached app runs with the fixed answers of `frames/fakes.test-helpers.ts` (the
    tool and its calls are real, the host behind the tools is not), the same in a recording run and in its replay.
    Codex's are made by `pnpm exec tsx scripts/frames-record.mts codex` (its smallest model, in a settings folder of its own:
-   `CODEX_HOME` holds a copy of the sign-in alone, which is put back into the person's file if Codex refreshed it) and kept in
+   `CODEX_HOME` holds a copy of the sign-in alone, which is put back into the person's file if Codex refreshed it; a scenario
+   with `provider`, the `rate-limited` one, is recorded alone against a local API answering 429 and holds no sign-in) and kept in
    `adapters/codex/recordings/codex-<version>/`; `codex/replay.test.ts` plays them through the real adapter (`codexCodec`: JSON-RPC
    with the recorded `<cwd>` read as the replay's folder), and `normalize.test.ts` and `compact.test.ts` take their
    notifications from them (`codex/recorded.test-helpers.ts`). The tests that mock the whole client stay hand-written: they set
