@@ -698,7 +698,7 @@ export type CentraluTools = {
   /** The mailbox for the session that has these tools (#1347, mail): an ordinary session's alone; absent where there is none */
   mail?(args: MailToolArgs, signal?: AbortSignal): { text: string; isError?: boolean } | Promise<{ text: string; isError?: boolean }>
   /**
-   * The id read_session and agent_session take for the session their argument names: an id, `<machine>.<id>`, a name or a role word,
+   * The id read_session, send_to_session and agent_session take for the session their argument names: an id, `<machine>.<id>`, a name or a role word,
    * read as mail reads `to` (`SessionRefs`). Absent: the argument is the id
    */
   session?(text: string): { ok: true; id: string } | { ok: false; error: string }
