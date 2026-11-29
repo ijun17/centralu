@@ -700,16 +700,37 @@ Values for the ACP adapter, decided per profile and, where marked, from the `ini
 | `instructionChannel` | absent for Cursor (none is sent); `server` for OpenCode (the bridge's `initialize`) | §6 |
 | `sleep` | false | until resume is measured to lose nothing on Cursor |
 | `compactCommand` (method) | absent on the adapter; the session's says null for Cursor | §5.6 |
-| `listExternalSessions`, `readExternalHistory` (methods) | PR 2 | `sessionCapabilities.list` |
+| `listExternalSessions`, `readExternalHistory` (methods) | every ACP tool; each refuses, unasked, when `initialize` does not offer `sessionCapabilities.list` or `loadSession` | §8 |
+| `forkConversation` (method) | OpenCode only (the profile's `forks`), refused when `initialize` does not offer `sessionCapabilities.fork` | §8 |
 
 No new capability field is needed for PR 1. Whether a tool offers compaction is the presence of `compactCommand`,
 which is how the contract already expresses capability (contract.ts: optional methods, not flags).
 
 ## 8. Later: import and history
 
-`session/list {cwd}` (both tools) → `listExternalSessions`. `readExternalHistory` opens a short-lived process,
-`session/load`s, keeps the replay (user and agent chunks, tool calls), and closes it: the same replay the live path
-drops. `deleteExternalConversation`: OpenCode's `session/delete` / CLI; Cursor has none.
+Built for all three tools (#2479; `acp/lookup.ts`, `acp/conversations.ts`, `acp/history.ts`). Each lookup is a
+short-lived process of its own, launched as a session's is (the profile's `launch`, under a lookup id of its own, so a
+per-session folder such as Antigravity's TEMP is the lookup's and is removed with it), `initialize`d, asked one thing, and
+ended however it ends (answered, refused, an answer of another shape, a failed start, or past `LOOKUP_MS`, 12 s, under the
+host's 15 s on a tool query). Measured: OpenCode 1.19.4 and Cursor 2026.10.22 leave on stdin's end; one that does not is
+killed after a second.
+
+- **The list** (`listExternalSessions`): `session/list {cwd}`, page by page up to the limit. A listed conversation whose
+  `cwd` is not the project's (by `paths.same`), or that names none, is never returned, whatever the tool lists.
+  `updatedAt` (ISO 8601) is the time the host's catch-up compares; one the tool does not give reads as now, so the
+  conversation is read again rather than skipped.
+- **The history** (`readExternalHistory`): `session/load {cwd, mcpServers: [], sessionId}`, and its replay kept instead
+  of dropped: one mapper (`ReplayedHistory`) for every tool, the person's and the agent's text by line and each tool call
+  as the live normalizer makes it (the Codex import's `historyEvents` and `lastLines`). A call the replay never ended is
+  ended failed, so no card spins. The live session still drops its own load's replay (§4.3).
+- **The fork** (`forkConversation`, #2575, OpenCode only): `session/fork {sessionId, cwd, mcpServers: []}` (unstable),
+  whose answer's `sessionId` is the copy; OpenCode replays the copy as it forks it, which the lookup does not read. Cursor
+  and Antigravity offer no fork, so a fork there starts a new conversation with the handoff.
+- **Delete:** none of the three offers `session/delete`, so `deleteExternalConversation` stays absent.
+
+Recorded as the `history` scenario (Cursor and OpenCode) and the `fork` scenario (OpenCode); a lookup's process is
+recorded among its scenario's (`CC_RECORD_LOOKUPS_AS`). Antigravity keeps its conversations in Centralu's data folder,
+so no recording of it is made yet; its gate is tested on its recorded `initialize` answers.
 
 ## 9. What ACP does not carry
 

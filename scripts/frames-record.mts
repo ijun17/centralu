@@ -10,7 +10,8 @@
  * update shows as a diff in those files. It spends model calls: OpenCode's run is free (its free models, no login);
  * Cursor's and Claude's spend the person's plan (Claude on its smallest model, with no settings file read), so run
  * them by hand. It never starts a host, and its data folder (`CC_DATA_DIR`, where Windows keeps the Claude program's
- * link) is a temporary one; so are OpenCode's XDG folders. A scenario that gives an ACP agent Centralu's tools (`centralu-*`) runs
+ * link) is a temporary one; so are OpenCode's XDG folders. A lookup a scenario makes outside its session (a list of past
+ * conversations, a history read, a fork) is a process of its own, recorded in order among the session's (`CC_RECORD_LOOKUPS_AS`). A scenario that gives an ACP agent Centralu's tools (`centralu-*`) runs
  * the real stdio bridge against a host of fixed answers (`scripts/frames-bridge-host.mts`). Antigravity runs the installed `agy acp`
  * (`frames-record-agy.mts`), which Centralu does not run: its recordings go to a `frames-agy-cli-*` temporary folder, printed. `--raw`: keep the unscrubbed frames in that folder (they hold paths and ids: not to commit).
  */
@@ -88,6 +89,8 @@ async function main(): Promise<number> {
       codexHome?.settings(scenario.drive.settings === 'mcp' ? 'mcp' : undefined)
       // Resolved, so the folder reads the same wherever a tool prints it (macOS: `/var` is `/private/var`)
       const cwd = realpathSync(mkdtempSync(join(tmpdir(), `frames-record-${scenario.name}-`)))
+      // OpenCode takes its folder from PWD before its own working folder (its 1.19.4 bundle): the run's, not the shell's
+      process.env.PWD = cwd
       const raw = keepRaw ? join(keepRaw, scenario.name) : mkdtempSync(join(tmpdir(), 'frames-raw-'))
       process.env.CC_RECORD_FRAMES = raw
       let last: AgentProcess | null = null
@@ -96,6 +99,8 @@ async function main(): Promise<number> {
       const adapter = agy ? agy.adapter(spawn) : adapterFor(tool, spawn)
       const version = (await adapter.installedVersion?.()) ?? 'unknown'
       const sessionId = `record-${scenario.name}`
+      // A lookup the scenario makes (a list, a history read, a fork) is a process with no session: its frames join the scenario's
+      process.env.CC_RECORD_LOOKUPS_AS = sessionId
       let bridge: BridgeHost | null = null
       const outside: string[] = []
       const seeded: string[] = []

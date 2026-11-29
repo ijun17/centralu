@@ -24,6 +24,8 @@ import { AcpNormalizer, pathsOf, requestInput, tokenUsage } from './normalize.js
 import {
   blockText,
   InitializeResult,
+  INITIALIZE_PARAMS,
+  offers,
   OpenedSession,
   PromptResult,
   readUpdate,
@@ -93,6 +95,26 @@ export function acpMcpServers(opts: CreateSessionOpts, capabilities: AcpSessionD
       ],
     },
   ]
+}
+
+type FailureWords = Pick<AcpSessionDeps, 'label' | 'login' | 'shape'>
+
+/** Not signed in, in the tool line's words; the tool's own error when Centralu signs it in */
+export function acpSignedOut(deps: FailureWords): Error {
+  return deps.shape?.signedOut?.() ?? rpcError(notSignedIn({ label: deps.label, login: deps.login }), 'not_logged_in')
+}
+
+/** What the agent refused, as the host reads it: "authenticate first" is not signed in, any other refusal is in the agent's words */
+export function acpFailure(err: unknown, deps: FailureWords): Error {
+  if (err instanceof RpcError && err.code === AUTH_REQUIRED) return acpSignedOut(deps)
+  if (err instanceof RpcError) return rpcError(`${deps.label}: ${err.message}`, 'internal')
+  return err instanceof Error ? err : new Error(String(err))
+}
+
+/** The tool's own field names read into the core's (`AcpToolShape.readCall`) */
+export function readToolCall<T extends ToolCallFields>(shape: Pick<AcpToolShape, 'readCall'> | undefined, call: T): T {
+  if (!shape?.readCall) return call
+  return { ...call, ...shape.readCall(call), toolCallId: call.toolCallId }
 }
 
 /** `edit`: the asked call is an edit whose run may come as a new call (`AcpToolShape.editRunsAsNewCall`), with its files */
@@ -418,32 +440,16 @@ class AcpWire implements ToolWire {
       this.deps.shape?.stderrLine?.bind(this.deps.shape),
     )
     try {
-      const init = InitializeResult.parse(
-        await this.conn.request(
-          'initialize',
-          {
-            protocolVersion: 1,
-            clientInfo: { name: 'centralu', version: '1' },
-            // No terminal, no reads and no writes: the agent uses its own tools, whose approvals come as
-            // `session/request_permission`
-            clientCapabilities: {
-              fs: { readTextFile: false, writeTextFile: false },
-              terminal: false,
-              session: { compaction: {} },
-            },
-          },
-          60_000,
-        ),
-      )
+      const init = InitializeResult.parse(await this.conn.request('initialize', INITIALIZE_PARAMS, 60_000))
       const version = init.agentInfo?.version ?? (await this.deps.version())
       if (version) this.emit({ type: 'agent_version', sessionId: this.sessionId, version })
-      this.canClose = init.agentCapabilities?.sessionCapabilities?.close !== undefined
+      this.canClose = offers(init.agentCapabilities?.sessionCapabilities?.close)
       this.imagesInPrompt = init.agentCapabilities?.promptCapabilities?.image === true
       const meta = this.deps.shape?.sessionMeta?.(this.opts)
       const base = { cwd: this.opts.cwd, mcpServers: this.mcpServers(), ...(meta ? { _meta: meta } : {}) }
       if (resume) {
         const caps = init.agentCapabilities
-        const method = caps?.loadSession ? 'session/load' : caps?.sessionCapabilities?.resume !== undefined ? 'session/resume' : null
+        const method = caps?.loadSession ? 'session/load' : offers(caps?.sessionCapabilities?.resume) ? 'session/resume' : null
         if (!method) throw rpcError(`${this.label} cannot reopen a conversation`, 'session_not_found')
         this.replaying = method === 'session/load'
         this.opening = resume.externalId
@@ -454,7 +460,7 @@ class AcpWire implements ToolWire {
           // Not the replay of a load any more: the list below is a call of its own
           this.replaying = false
           this.opening = null
-          throw await this.goneOr(err, resume.externalId, init.agentCapabilities?.sessionCapabilities?.list !== undefined)
+          throw await this.goneOr(err, resume.externalId, offers(init.agentCapabilities?.sessionCapabilities?.list))
         } finally {
           this.replaying = false
           this.opening = null
@@ -519,17 +525,12 @@ class AcpWire implements ToolWire {
     return err
   }
 
-  /** Not signed in, in the tool line's words; the tool's own error when Centralu signs it in */
   private signedOut(): Error {
-    return this.deps.shape?.signedOut?.() ?? rpcError(notSignedIn({ label: this.label, login: this.deps.login }), 'not_logged_in')
+    return acpSignedOut(this.deps)
   }
 
   private openError(err: unknown): Error {
-    if (err instanceof RpcError && err.code === AUTH_REQUIRED) {
-      return this.signedOut()
-    }
-    if (err instanceof RpcError) return rpcError(`${this.label}: ${err.message}`, 'internal')
-    return err instanceof Error ? err : new Error(String(err))
+    return acpFailure(err, this.deps)
   }
 
   private mcpServers(): unknown[] {
@@ -815,11 +816,8 @@ class AcpWire implements ToolWire {
     })
   }
 
-  /** The tool's own field names read into the core's (`AcpToolShape.readCall`) */
   private readCall<T extends ToolCallFields>(call: T): T {
-    const shape = this.deps.shape
-    if (!shape?.readCall) return call
-    return { ...call, ...shape.readCall(call), toolCallId: call.toolCallId }
+    return readToolCall(this.deps.shape, call)
   }
 
   /** An edit was allowed: its run, if it comes as a new call, is folded into this one (`editRunsAsNewCall`) */

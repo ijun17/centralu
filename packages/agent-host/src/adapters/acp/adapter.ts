@@ -1,5 +1,19 @@
 import type { ModelOption, ToolName } from '@cc/protocol'
-import type { AgentAdapter, AgentProcess, LimitsAnswer, AgentSpawnSpec, CreateSessionOpts, EventSink, LocalUsage, ProcessSource, SessionHandle } from '../contract.js'
+import type {
+  AgentAdapter,
+  AgentProcess,
+  LimitsAnswer,
+  AgentSpawnSpec,
+  CreateSessionOpts,
+  EventSink,
+  ExternalSessionSummary,
+  HistoryMessage,
+  LocalUsage,
+  ProcessSource,
+  SessionHandle,
+} from '../contract.js'
+import { forkConversation, listConversations, readConversation } from './conversations.js'
+import { withAcpLookup, type AcpLookup } from './lookup.js'
 import { toolResultEvent } from '../tool-result.js'
 import { spawnLocalAgent } from '../local-process.js'
 import type { AcpProfile } from './profile.js'
@@ -10,7 +24,7 @@ import type { ToolCallFields } from './wire.js'
 
 /**
  * The generic ACP client adapter (docs/plans/acp-adapter.md): one agent process per session, spawned as a child of
- * this host. A tool's adapter is this class with its profile and its own `tool` name; nothing here names a tool.
+ * this host, and a short-lived one per lookup outside a session (`lookup.ts`). A tool's adapter is this class with its profile and its own `tool` name; nothing here names a tool.
  */
 export abstract class AcpAdapter implements AgentAdapter {
   abstract readonly tool: ToolName
@@ -29,6 +43,24 @@ export abstract class AcpAdapter implements AgentAdapter {
     if (sweep) this.sweepSessionFiles = sweep
     const listModels = profile.listModels?.bind(profile)
     if (listModels) this.listModels = listModels
+    if (profile.forks) this.forkConversation = (externalId, cwd) => this.lookup(cwd, (l) => forkConversation(l, profile.descriptor.label, externalId, cwd))
+  }
+
+  /** A copy of a conversation, through the tool's `session/fork` (the profile's `forks`), when it has one */
+  readonly forkConversation?: (externalId: string, cwd: string) => Promise<string>
+
+  /** The tool's past conversations in `cwd` (`session/list`), for a tool that offers the list */
+  listExternalSessions(cwd: string, limit: number): Promise<ExternalSessionSummary[]> {
+    return this.lookup(cwd, (l) => listConversations(l, this.profile.descriptor.label, cwd, limit))
+  }
+
+  /** One past conversation read back from the replay of its `session/load`, for a tool that offers the load */
+  readExternalHistory(externalId: string, cwd: string, limit: number): Promise<HistoryMessage[]> {
+    return this.lookup(cwd, (l) => readConversation(l, this.profile.descriptor.label, this.profile.shape, externalId, cwd, limit))
+  }
+
+  private lookup<T>(cwd: string, fn: (lookup: AcpLookup) => Promise<T>): Promise<T> {
+    return withAcpLookup({ profile: this.profile, spawn: this.spawn, cwd }, fn)
   }
 
   /** The tool's limits (the profile's `listUsage`), when it can read them */

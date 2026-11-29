@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { AdapterCapabilities, ExternalSession, SessionInfo } from '@cc/protocol'
+import { sessionLiveDefaults, type AdapterCapabilities, type ExternalSession, type SessionInfo } from '@cc/protocol'
+import { AcpAdapter } from '../adapters/acp/adapter.js'
+import { FakeAcpPeer, type PeerScript } from '../adapters/acp/fake-peer.test-helpers.js'
 import type { AgentAdapter, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { ExternalConversations, type ExternalConversationsHost } from './external-conversations.js'
@@ -37,7 +39,7 @@ function host(): ExternalConversationsHost {
     adapters: new Map([['claude', adapter]]),
     emit: () => {},
     cwdFor: () => '/p',
-  } as ExternalConversationsHost
+  }
 }
 
 beforeEach(() => {
@@ -88,6 +90,65 @@ describe('whether a conversation is gone (#28)', () => {
     expect(await ext.externalGone(session('a', { externalId: 'new', importedFrom: 'orig' }), '/p')).toBe(false)
     expect(await ext.externalGone(session('b', { externalId: 'orig' }), '/p')).toBe(false)
     expect(lists).toBe(1)
+  })
+})
+
+describe("an ACP tool's conversation imported, then taken on outside Centralu (#2479)", () => {
+  class Acp extends AcpAdapter {
+    readonly tool = 'claude'
+  }
+  /** What the agent keeps: the conversation's lines, and when it last changed */
+  let conversation: { lines: [string, string][]; updatedAt: string }
+  let loads: number
+  const agent: PeerScript = (method, params, peer) => {
+    if (method === 'initialize') return { result: { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { list: {} } } } }
+    if (method === 'session/list') return { result: { sessions: [{ sessionId: 'x1', cwd: '/p', title: 'Work', updatedAt: conversation.updatedAt }] } }
+    loads++
+    for (const [kind, text] of conversation.lines) peer.update(String(params.sessionId), { sessionUpdate: kind, content: { type: 'text', text } })
+    return { result: null }
+  }
+  const adapter = () =>
+    new Acp(
+      {
+        descriptor: { name: 'claude', label: 'Tool', mark: 'T', install: 'install it', login: 'log in' },
+        capabilities: { exclusiveWriter: false } as AdapterCapabilities,
+        surface: undefined as never,
+        launch: async () => ({ command: 'tool', args: ['acp'] }),
+        detect: async () => ({ tool: 'claude', installed: true, loggedIn: true, detail: '' }),
+        installedVersion: async () => null,
+      },
+      () => new FakeAcpPeer(agent),
+    )
+
+  it('imports the read-back lines, attaches only what was said outside after them, and reads nothing when the list says nothing changed', async () => {
+    conversation = { lines: [['user_message_chunk', 'fix the test'], ['agent_message_chunk', 'Fixed it.']], updatedAt: '2026-11-01T00:00:00.000Z' }
+    loads = 0
+    const acp = adapter()
+    const h = host()
+    h.adapters.set('claude', acp)
+    const ext = new ExternalConversations(h)
+    store.projects.addProject({ id: 'p1', path: '/p', name: 'p1' })
+    const m: SessionInfo = {
+      id: 'a', projectId: 'p1', kind: 'worker', tool: 'claude', externalId: 'x1', name: 'Work', autoNamed: false, state: 'idle',
+      lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
+      verbosity: null, serviceTier: null, permissionPreset: 'safe', importedFrom: 'x1', worktree: null,
+      parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
+    }
+    meta.set('a', m)
+    store.sessions.upsertSession(m)
+    await ext.importHistory(m, acp, 'x1', '/p')
+    const texts = () => store.messages.loadMessages('a', 50).map((r) => (r.payload as { text?: string }).text)
+    expect(texts()).toEqual(['fix the test', 'Fixed it.'])
+
+    conversation = { lines: [...conversation.lines, ['user_message_chunk', 'said in a terminal'], ['agent_message_chunk', 'A terminal answer.']], updatedAt: '2026-11-02T00:00:00.000Z' }
+    expect(await ext.syncImportedHistory(m, acp)).toBe(2)
+    expect(texts()).toEqual(['fix the test', 'Fixed it.', 'said in a terminal', 'A terminal answer.'])
+    expect(loads).toBe(2)
+
+    // The list cache is the host's for 30 s; a new host reads the list again, which says the conversation did not change
+    const later = new ExternalConversations(h)
+    expect(await later.syncImportedHistory(m, acp)).toBe(0)
+    expect(loads).toBe(2)
   })
 })
 

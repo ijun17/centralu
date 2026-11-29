@@ -3,6 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { PassThrough } from 'node:stream'
+import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 import type { NormalizedEvent } from '@cc/protocol'
 import type { AgentProcess, AgentSpawnSpec } from '../contract.js'
@@ -25,6 +26,11 @@ export function loadRecording(path: string): Recording {
   const lines = readFileSync(path, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>)
   const [head, ...frames] = lines
   return { name: `${basename(dirname(path))}/${basename(path)}`, header: (head?.header ?? {}) as Record<string, unknown>, frames: frames.map((f, i) => ({ ...f, line: i + 2 }) as Rec) }
+}
+
+/** The recording a file URL names (`new URL('./recordings/…', import.meta.url)`), for a test outside the OS layer */
+export function recordingAt(url: URL): Recording {
+  return loadRecording(fileURLToPath(url))
 }
 
 /** Where `sent` first differs from `want`: the JSON path (empty for the whole value) and both values there */

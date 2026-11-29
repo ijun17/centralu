@@ -70,14 +70,6 @@ export const OPENCODE_SURFACE: AdapterSurface = {
       note: 'A conversation is reopened with session/load, whose replay is dropped.',
     },
     {
-      kind: 'capability',
-      name: 'sessionCapabilities.fork',
-      treatment: 'dropped',
-      measured: MEASURED,
-      offeredWhenMeasured: true,
-      note: 'Forks start a new conversation with the handoff, as for any tool, until a fork maps onto session/fork.',
-    },
-    {
       kind: 'message',
       name: 'config_option_update',
       treatment: 'dropped',
