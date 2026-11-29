@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { DATA_DIR, DATA_DIR_DEV } from '@cc/protocol'
@@ -15,8 +15,12 @@ import type { AgentAdapter, AgentProcess, AgentSpawnSpec } from '../packages/age
  */
 export function signedInAgy(folder: string): (spawn: (spec: AgentSpawnSpec) => AgentProcess) => AgentAdapter {
   const at = resolve(folder)
+  // Through a link, and in any case: Windows' and macOS's folders ignore it
+  const real = (path: string) => (existsSync(path) ? realpathSync.native(path) : path).toLowerCase()
+  const seen = real(at)
   for (const own of [DATA_DIR, DATA_DIR_DEV].map((d) => resolve(homedir(), d))) {
-    if (at === own || at.startsWith(own + sep)) throw new Error(`--agy-data names the person's own data folder (${own}): give a scratch one`)
+    const ownSeen = real(own)
+    if (seen === ownSeen || seen.startsWith(ownSeen + sep)) throw new Error(`--agy-data names the person's own data folder (${own}): give a scratch one`)
   }
   return (spawn) => new AntigravityAdapter(antigravityProfile({ dataDir: at }), spawn)
 }
