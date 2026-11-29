@@ -637,7 +637,12 @@ describe("an ordinary session's reader set (#320)", () => {
   })
 
   it("lists, reads and recalls every project's sessions, its own project's first, but never the Assistant (#984)", async () => {
-    const { a1, a2, b, orc } = await setup()
+    const { shop, a1, a2, b, orc } = await setup()
+    // From an untrusted project it reads its own project only, as before (#984, the #382 rule): one whose trust went mid-turn
+    store.projects.setProjectTrusted(shop.id, false)
+    expect((await a1.tools.listSessions()).map((s) => s.sessionId)).toEqual([a2.id])
+    expect((await a1.tools.recall('zanzibar')).hits).toEqual([])
+    store.projects.setProjectTrusted(shop.id, true)
     const listed = (await a1.tools.listSessions()).map((s) => s.sessionId)
     expect(listed).toEqual([a2.id, b.id])
     expect(listed).not.toContain(orc.id)
@@ -664,27 +669,45 @@ describe("an ordinary session's reader set (#320)", () => {
   })
 
   // #2594: a name resolves only within what it reads; one out of view answers as one nobody has, while its own project's archive keeps its hint
-  it('resolves a name only within what it reads', async () => {
-    const { shop, a1, orc } = await setup()
+  it('resolves a name only within what it reads, from an untrusted project and from a trusted one', async () => {
+    const { shop, other, a1, orc } = await setup()
     mailOn()
     const gone = await session(shop, 'gone work')
-    await rpc('agents.deleteSession', { sessionId: gone.id })
+    const goneThere = await session(other, 'gone there')
+    for (const s of [gone, goneThere]) await rpc('agents.deleteSession', { sessionId: s.id })
+    // Its project's trust taken away mid-turn: no session starts there, but this one still reads until its turn ends
+    store.projects.setProjectTrusted(shop.id, false)
     const read = async (sessionId: string) => (await mgr.runCentraluTool(a1.id, 'read_session', { sessionId })).text
     expect(await read('sibling')).toContain('pgdump')
+    for (const t of ['other-project', goneThere.id, 'no such session']) expect(await read(t), t).toBe(`Could not read it — Not a session in this project: ${t}`)
     // A sibling of its own project it did not start, deleted: it read that one while it lived, so the archive's help still comes
     expect(await read(gone.id)).toContain('That id was the session "gone work", deleted since')
+    store.projects.setProjectTrusted(shop.id, true)
     expect(await read('other-project')).toContain('zanzibar')
     for (const t of [orc.name, 'assistant', 'no such session']) expect(await read(t), t).toBe(`Could not read it — Not a session you can read: ${t}`)
   })
 
-  it('mail finds and names every session from a trusted project', async () => {
-    const { other, a1, b, orc } = await setup()
+  // #2601: mail looks by the same rule from an untrusted project, so it lists no session out of view; an id the caller knows is still written to
+  it('mail finds and names only what it reads from an untrusted project, and every session from a trusted one', async () => {
+    const { shop, other, a1, a2, b, orc } = await setup()
     mailOn()
     const twin = await session(other, 'sibling')
+    // Its project's trust taken away mid-turn, as in the case above
+    store.projects.setProjectTrusted(shop.id, false)
     // The Assistant has no project, which no one trusts, and still looks everywhere
     expect(mgr.tools.mailLooksWithin(orc.id)).toBeNull()
     let n = 0
     const mail = async (args: Record<string, unknown>) => (await mgr.runCentraluTool(a1.id, 'mail', { text: `hello ${++n}`, ...args })).text
+    // The one sibling it reads, not its namesake in the other project, nor how many sessions there are beyond what it reads
+    const found = (await mail({ action: 'find', to: 'sibling' })).split('\n')
+    expect(found).toEqual(['1 of 1 sessions match "sibling". Mail one by its id.', expect.stringMatching(new RegExp(`^${a2.id} "sibling" · `))])
+    expect(await mail({ action: 'find', to: 'other-project' })).not.toContain(b.id)
+    expect(await mail({ action: 'send', to: 'other-project' })).toContain('no session on this computer has the id or name "other-project"')
+    expect(await mail({ action: 'send', to: 'sibling' })).toMatch(/^Sent /)
+    // An id it knows is written to, and the answer tells it nothing more than that id; a watch reads the session, refused by the read rule
+    expect(await mail({ action: 'send', to: b.id })).toMatch(new RegExp(`^Sent \\S+ to ${b.id}\\. `))
+    expect(await mail({ action: 'watch', to: b.id })).toBe(`Refused (not_allowed): ${b.id} is not a session you can read with read_session, so you cannot watch it.`)
+    store.projects.setProjectTrusted(shop.id, true)
     expect(await mail({ action: 'send', to: b.id })).toMatch(new RegExp(`^Sent \\S+ to other-project \\(${b.id}\\)\\. `))
     expect(await mail({ action: 'watch', to: b.id })).toMatch(/^Watching /)
     expect(await mail({ action: 'find', to: 'other-project' })).toContain(b.id)

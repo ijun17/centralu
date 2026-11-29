@@ -731,8 +731,9 @@ describe('the preset a new session starts with (#1525)', () => {
     expect((await started(true, { permissionPreset: 'edits' })).sent).toBe('edits')
   })
 
-  it('a trusted project on a linked machine starts under auto too', async () => {
+  it('a trusted project on a linked machine starts under auto too, an untrusted one there starts nothing', async () => {
     expect((await started(true, undefined, 'other-machine')).sent).toBe('auto')
+    await expect(started(false, undefined, 'other-machine')).rejects.toThrow('starting sessions is refused')
   })
 })
 
