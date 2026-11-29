@@ -272,6 +272,7 @@ export function centraluToolsFor(
   const tools: CentraluTools = {
     readsAs,
     knowsArchived,
+    untrustedReader: () => !!ownProject && !wide(),
     updateCentralu: async (action, signal) => host.updateCentraluAsked(assistantId, action, signal),
     listSessions: async (opts) => {
       const byId = projects()

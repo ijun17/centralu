@@ -4,6 +4,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSy
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { runTool } from './interrupts.mjs'
+import { tail } from './pre-pr-reports.mjs'
 
 export const ENV = { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', LANG: 'C' }
 
@@ -17,6 +18,22 @@ export function nameStatus(root, from, to) {
   const out = []
   for (let i = 0; i + 1 < parts.length; i += 2) out.push({ status: parts[i][0], path: parts[i + 1] })
   return out
+}
+
+/**
+ * The pnpm to install with: the one running `pnpm pre-pr` (npm_execpath), else `pnpm` on PATH. A
+ * machine can have more than one, and the first on PATH need not be the version the repository pins.
+ */
+export function pnpm(args, dir) {
+  const self = process.env.npm_execpath
+  const opts = { cwd: dir, env: ENV, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 }
+  try {
+    if (self && /pnpm/i.test(self)) return /\.[cm]?js$/.test(self) ? runTool(process.execPath, [self, ...args], opts) : runTool(self, args, opts)
+    // pnpm is a .cmd on Windows, which only a shell starts; the arguments are fixed words
+    return runTool('pnpm', args, { ...opts, shell: process.platform === 'win32' })
+  } catch (e) {
+    throw new Error(`pnpm ${args.join(' ')} failed in ${dir}:\n${tail(`${e.stdout ?? ''}${e.stderr ?? ''}`)}`)
+  }
 }
 
 /**
@@ -136,7 +153,7 @@ export const runDir = (id) => join(canonical(tmpdir()), `${RUN_PREFIX}${id}`)
  * {@link mirrorModules}). A `.pnpm` folder is a real one only where pnpm installed into the worktree,
  * and its links lead inside it: they are left to the removal of the folder.
  */
-export function unlinkLinks(dir, depth = 5) {
+export function unlinkLinks(dir, depth = 5, keep = () => false) {
   let entries
   try {
     entries = readdirSync(dir, { withFileTypes: true })
@@ -153,17 +170,49 @@ export function unlinkLinks(dir, depth = 5) {
       continue
     }
     if (st.isSymbolicLink()) {
+      if (keep(p)) continue
       unlinkSync(p)
       n++
     } else if (st.isDirectory() && depth > 1 && e.name !== '.git' && e.name !== '.pnpm') {
-      n += unlinkLinks(p, depth - 1)
+      n += unlinkLinks(p, depth - 1, keep)
     }
   }
   return n
 }
 
-/** Takes one worktree of a run away, links first. Answers what went wrong, or null. */
+/**
+ * Takes out the links under `worktree` that lead outside it, or nowhere (see {@link unlinkLinks}): the mirrored ones, into the
+ * checkout. pnpm's own links of an install into the worktree lead inside it and stay: without them its next install answers
+ * "Already up to date" and links nothing again, and vitest is gone (#2611). Answers how many went.
+ */
+export function unlinkLinksOut(worktree) {
+  const home = canonical(worktree)
+  const inside = (p) => {
+    let target
+    try {
+      target = realpathSync.native(p)
+    } catch {
+      return false
+    }
+    const rel = relative(home, target)
+    return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
+  }
+  return unlinkLinks(home, 5, inside)
+}
+
+/** Whether pnpm installed into the worktree itself: its `.pnpm` is a folder of its own, not a mirrored link into the checkout */
+export function installedHere(worktree) {
+  const st = lstatSync(join(worktree, 'node_modules', '.pnpm'), { throwIfNoEntry: false })
+  return Boolean(st?.isDirectory())
+}
+
+/**
+ * Takes one worktree of a run away, links first. Answers what went wrong, or null. Only a worktree in one of pre-pr's own run
+ * folders (`runDir`): its removal forces git and falls back to a recursive delete, which anywhere else could take a checkout.
+ */
 export function removeWorktree(wt, root) {
+  const run = dirname(canonical(wt))
+  if (!basename(run).startsWith(RUN_PREFIX) || dirname(run) !== canonical(tmpdir())) return `${wt}: not in one of pre-pr's own run folders (${runDir('<run id>')}), so it is not removed`
   try {
     unlinkLinks(wt)
     // A second look finds nothing, or nothing is removed: never a recursive delete with a link inside
