@@ -42,6 +42,8 @@ export type QueryHandle = AsyncIterable<ClaudeMessage> &
 export type ClaudeQueryInputs = {
   sessionId: string
   opts: CreateSessionOpts
+  /** The person's user settings are read (`ClaudeLaunch.userSettings`) */
+  userSettings: boolean
   /** The `claude` to run (`ClaudeLinks.prepare`), or undefined for the SDK's own lookup */
   executablePath: string | undefined
   /** The Assistant's server and the attached apps' (`ClaudeServers.mcpServers`) */
@@ -113,7 +115,7 @@ export function flagSettings(opts: Pick<CreateSessionOpts, 'autoCompactTokens'>,
 }
 
 /** The options a session's `query()` starts with */
-export function claudeQueryOptions({ sessionId, opts, executablePath, servers, permissionOptions, codeIntelligence, spawn, canUseTool }: ClaudeQueryInputs) {
+export function claudeQueryOptions({ sessionId, opts, userSettings, executablePath, servers, permissionOptions, codeIntelligence, spawn, canUseTool }: ClaudeQueryInputs) {
   const { role } = agentTextOf(opts, CLAUDE_SUBAGENT_TOOL)
   return withoutCrossSessionMessaging({
     env: hostAccessEnv(opts.hostAccess),
@@ -155,14 +157,15 @@ export function claudeQueryOptions({ sessionId, opts, executablePath, servers, p
      * The role comes through `systemPrompt` below instead, which no file can rewrite. A project's own session follows the
      * project's trust whether or not it receives tools (#92, #152).
      */
-    ...settingSourcesFor(opts),
+    ...settingSourcesFor(opts, userSettings),
     // A folder to read outside the working folder (#142 — an inherited handoff note). Without it, this asks (measured in CreateSessionOpts.readableDirs).
     ...(opts.readableDirs?.length ? { additionalDirectories: opts.readableDirs } : {}),
     ...(role ? { systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const, append: role } } : {}),
     ...permissionOptions,
     ...flagSettings(opts, codeIntelligence),
-    // A usage probe starts no server of the person's: those in ~/.claude.json would run for a read that needs none (#726)
-    ...(probeIds.has(sessionId) ? { strictMcpConfig: true } : {}),
+    // A usage probe starts no server of the person's: those in ~/.claude.json would run for a read that needs none (#726); nor does
+    // a script's host, whose runs they would add tools to (#2583)
+    ...(probeIds.has(sessionId) || !userSettings ? { strictMcpConfig: true } : {}),
     /*
      * The agent an app hands a schema (M4 D-1), a per-query option so given only at start. Measured (SDK 0.3.263, CLI
      * 2.1.282, haiku): the CLI adds a `StructuredOutput` tool, never through `canUseTool`, and a plain-text answer gets a

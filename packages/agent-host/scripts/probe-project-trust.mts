@@ -90,6 +90,7 @@ async function run(label: string, kind: Plant, opts: Record<string, unknown>) {
 
 const SAFE = { permissionMode: 'default' }
 const NORMAL = { resolvePermissionModeInCli: true }
+// The user source stays on here (#2583 leaves it out elsewhere): an untrusted project's row is the person's ~/.claude alone, as a real session reads it
 const USER_ONLY = { settingSources: ['user'] }
 const ROWS: [string, Plant, Record<string, unknown>][] = [
   ['settings-allow  safe    trusted   (sources omitted)', 'settings-allow', SAFE],

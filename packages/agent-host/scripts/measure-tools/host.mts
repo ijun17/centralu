@@ -8,6 +8,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocket } from 'ws'
+import { SCRIPT_HOST_ARGS } from '../host-client.mjs'
 
 export type Json = Record<string, any>
 
@@ -39,7 +40,7 @@ export class MeasuredHost {
   ) {}
 
   async start(): Promise<void> {
-    const proc = spawn(process.execPath, ['--import', 'tsx', MAIN, '--port', '0', '--token', this.token, '--db', join(this.dataDir, 'store.db')], {
+    const proc = spawn(process.execPath, ['--import', 'tsx', MAIN, ...SCRIPT_HOST_ARGS, '--port', '0', '--token', this.token, '--db', join(this.dataDir, 'store.db')], {
       stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, ...this.env, CC_DATA_DIR: this.dataDir },
     })

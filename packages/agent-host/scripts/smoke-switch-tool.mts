@@ -40,7 +40,7 @@ async function answers(h: { send: (t: string) => void }, tag: string, sink: Norm
 }
 
 // ── 1. Start with claude and pick a model (a common thing for a person to do)
-const claude = new ClaudeAdapter()
+const claude = new ClaudeAdapter({ userSettings: false })
 const aEvents: NormalizedEvent[] = []
 const a = await claude.createSession(
   { sessionId: 'probe', cwd, model: 'sonnet', permissionPreset: 'auto' },
