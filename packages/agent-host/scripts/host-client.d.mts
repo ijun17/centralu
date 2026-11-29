@@ -26,3 +26,4 @@ export function connect(host: Pick<StartedHost, 'port' | 'token'>, opts?: Pick<H
 export function hostExit(host: ChildProcess): Promise<void>
 export function removeTemp(dir: string): void
 export function openHost(opts?: HostOptions): Promise<HostClient & { host: ChildProcess; port: number; stop: () => Promise<void> }>
+export declare const SCRIPT_HOST_ARGS: string[]

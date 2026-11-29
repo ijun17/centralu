@@ -67,13 +67,13 @@ export function readTarget(toolName: string, input: Record<string, unknown>): st
  * explicitly on start and resume. In particular, a committed project file cannot turn
  * normal into bypassPermissions; only a trusted settings choice can (#92, #578).
  */
-export async function permissionOptionsFor(opts: CreateSessionOpts): Promise<{ permissionMode: PermissionMode }> {
+export async function permissionOptionsFor(opts: CreateSessionOpts, userSettings = true): Promise<{ permissionMode: PermissionMode }> {
   if (opts.permissionPreset === 'auto') return { permissionMode: 'bypassPermissions' }
   if (opts.permissionPreset === 'safe') return { permissionMode: 'default' }
   // `edits` (#1525) launches as `normal` does; its one grant, edits inside the folder, is `canUseTool`'s (not `acceptEdits`)
-  if (opts.noSettingFiles) return { permissionMode: (await personsDefaultMode()) ?? 'default' }
+  if (opts.noSettingFiles) return { permissionMode: (userSettings ? await personsDefaultMode() : null) ?? 'default' }
   try {
-    const resolved = await resolveSettings({ cwd: opts.cwd, ...settingSourcesFor(opts) })
+    const resolved = await resolveSettings({ cwd: opts.cwd, ...settingSourcesFor(opts, userSettings) })
     const mode = filterEscalatingDefaultMode(resolved).permissions?.defaultMode
     if (typeof mode === 'string' && (PERMISSION_MODES as readonly string[]).includes(mode)) {
       return { permissionMode: mode as PermissionMode }
@@ -93,9 +93,9 @@ const EDIT_RULE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
  * such an ask to `canUseTool` like any other. The rule's path pattern is not matched here (its syntax is the CLI's); a
  * session with any such rule gets no `edits` grant at all, and so does one whose settings cannot be read.
  */
-export async function editAskRuleExists(opts: Pick<CreateSessionOpts, 'cwd' | 'noSettingFiles' | 'projectTrusted'>): Promise<boolean> {
+export async function editAskRuleExists(opts: Pick<CreateSessionOpts, 'cwd' | 'noSettingFiles' | 'projectTrusted'>, userSettings = true): Promise<boolean> {
   try {
-    const resolved = await resolveSettings({ cwd: opts.cwd, ...settingSourcesFor(opts) })
+    const resolved = await resolveSettings({ cwd: opts.cwd, ...settingSourcesFor(opts, userSettings) })
     const ask: unknown = resolved.effective.permissions?.ask
     if (ask === undefined) return false
     if (!Array.isArray(ask)) return true
@@ -140,9 +140,12 @@ export async function personsDefaultMode(): Promise<PermissionMode | null> {
  * and popped a card the person's own bypass had turned off (measured, normal, CLI 2.1.282, haiku, 2026-09-25).
  * Normal still follows the person's own ~/.claude in an untrusted project (their bypass wins, measured): decision 3
  * disables the repo's files, not the person's choice, and safe is there for a card everywhere.
+ * `userSettings` false (a host a script started, `--without-user-settings`, #2583): the same rows without `user`, so the
+ * person's own hooks, CLAUDE.md and plugins stay out of a run nobody watches.
  */
-export function settingSourcesFor(opts: Pick<CreateSessionOpts, 'noSettingFiles' | 'projectTrusted'>): Record<string, unknown> {
+export function settingSourcesFor(opts: Pick<CreateSessionOpts, 'noSettingFiles' | 'projectTrusted'>, userSettings = true): Record<string, unknown> {
   if (opts.noSettingFiles) return { settingSources: [] }
+  if (!userSettings) return { settingSources: opts.projectTrusted === true ? ['project', 'local'] : [] }
   if (opts.projectTrusted === true) return {}
   return { settingSources: ['user'] }
 }

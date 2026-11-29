@@ -254,6 +254,14 @@ describe('settings files and permissions the adapter passes to the CLI (#92)', (
     })
   }
 
+  // A host a script started (#2583): the person's own settings, and with them their hooks, stay out of every row
+  it('without user settings: a trusted project reads its own files only, an untrusted one and the assistant read none', async () => {
+    const adapter = new ClaudeAdapter({ userSettings: false })
+    for (const projectTrusted of [true, false, undefined]) await (await adapter.createSession({ sessionId: 'w', cwd: root, permissionPreset: 'normal', projectTrusted }, () => {})).dispose()
+    await (await adapter.createSession({ sessionId: 'w', cwd: root, permissionPreset: 'normal', projectTrusted: true, noSettingFiles: true, centraluTools: {} as CentraluTools, toolProfile: 'assistant' }, () => {})).dispose()
+    expect(state.options.map((o) => o.settingSources)).toEqual([['project', 'local'], [], [], []])
+  })
+
   /*
    * Receiving Centralu tools alone does not disable file reading (#152). The worktree manager
    * and builder sessions also receive Centralu tools, but they are still sessions of the

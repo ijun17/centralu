@@ -11,7 +11,7 @@ import { CodexAdapter } from '../src/adapters/codex/index.js'
 const cwd = process.cwd()
 
 async function tryClaude() {
-  const a = new ClaudeAdapter()
+  const a = new ClaudeAdapter({ userSettings: false })
   console.log('\n── claude ──')
   try {
     console.log('without a session:', (await a.listModels()).length, 'item(s)')

@@ -42,6 +42,8 @@ export type QueryHandle = AsyncIterable<ClaudeMessage> &
 export type ClaudeQueryInputs = {
   sessionId: string
   opts: CreateSessionOpts
+  /** The person's user settings are read (`ClaudeLaunch.userSettings`) */
+  userSettings?: boolean
   /** The `claude` to run (`ClaudeLinks.prepare`), or undefined for the SDK's own lookup */
   executablePath: string | undefined
   /** The Assistant's server and the attached apps' (`ClaudeServers.mcpServers`) */
@@ -113,7 +115,7 @@ export function flagSettings(opts: Pick<CreateSessionOpts, 'autoCompactTokens'>,
 }
 
 /** The options a session's `query()` starts with */
-export function claudeQueryOptions({ sessionId, opts, executablePath, servers, permissionOptions, codeIntelligence, spawn, canUseTool }: ClaudeQueryInputs) {
+export function claudeQueryOptions({ sessionId, opts, userSettings = true, executablePath, servers, permissionOptions, codeIntelligence, spawn, canUseTool }: ClaudeQueryInputs) {
   const { role } = agentTextOf(opts, CLAUDE_SUBAGENT_TOOL)
   return withoutCrossSessionMessaging({
     env: hostAccessEnv(opts.hostAccess),
@@ -155,7 +157,7 @@ export function claudeQueryOptions({ sessionId, opts, executablePath, servers, p
      * The role comes through `systemPrompt` below instead, which no file can rewrite. A project's own session follows the
      * project's trust whether or not it receives tools (#92, #152).
      */
-    ...settingSourcesFor(opts),
+    ...settingSourcesFor(opts, userSettings),
     // A folder to read outside the working folder (#142 — an inherited handoff note). Without it, this asks (measured in CreateSessionOpts.readableDirs).
     ...(opts.readableDirs?.length ? { additionalDirectories: opts.readableDirs } : {}),
     ...(role ? { systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const, append: role } } : {}),
