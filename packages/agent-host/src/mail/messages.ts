@@ -581,7 +581,7 @@ export class MessageService {
       if (mine) {
         const open = this.records.recipients(id).filter((r) => r.settled === null).map((r) => r.recipient)
         const n = this.records.settle(id, 'all', 'withdrawn', this.now())
-        // Its recipients' lists drop it now: the person's window reads its list again on the change, not at the next mail that comes (#2645)
+        // Its recipients' lists drop it now: the person's window reads its list again on a change
         if (n > 0) this.changed(m, open)
         return { settled: n, how: n > 0 ? 'withdrawn' : 'none' }
       }
