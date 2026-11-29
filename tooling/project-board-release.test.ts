@@ -178,6 +178,9 @@ if (args[0] === 'api') {
     const collision = st.collidingReleaseChecks === true || st.collidingReleaseChecks === (st.prs.some((p) => p.headRefOid === sha) ? 'PR' : 'main')
     const releaseChecks = collision ? [{ id: 99, name: 'build', status: 'completed', conclusion: 'success', started_at: '2026-10-13T12:00:00Z', check_suite: { id: 99 }, app: { slug: 'github-actions' } }] : []
     if (verdict === 'none') json({ check_runs: releaseChecks })
+    // A commit's checks as GitHub listed them, in place of the made-up ones (#2625)
+    const listed = st.checksBySha?.[sha]
+    if (listed) json({ check_runs: listed.map((k, i) => ({ id: k.name === 'changes' ? 3 : 100 + i, ...k, html_url: 'https://github.com/ijun17/centralu/actions/runs/1/job/' + i, started_at: '2026-10-13T10:00:00Z', check_suite: { id: 11 }, app: { slug: 'github-actions' } })) })
     const c = { green: ['completed', 'success'], failing: ['completed', 'failure'], pending: ['in_progress', null], cancelled: ['completed', 'cancelled'] }[verdict]
     // build.yml's full tier job, when a test names its conclusion on this commit (two tiers of CI)
     const changes = st.sameTreeNote?.sha === sha ? [{ id: 3, name: 'changes', status: 'completed', conclusion: 'success', html_url: 'https://github.com/ijun17/centralu/actions/runs/1/job/3', started_at: '2026-10-13T10:00:00Z', check_suite: { id: 11 }, app: { slug: 'github-actions' } }] : []
@@ -238,6 +241,8 @@ type State = {
   registryHidden?: Record<string, number>
   /** build.yml's manual runs by id, as GitHub answers one (#2625) */
   sameTreeRuns?: { id: number; [k: string]: unknown }[]
+  /** A commit's check runs as GitHub lists them, in place of `build` and the others made up from `ci` */
+  checksBySha?: Record<string, { name: string; status: string; conclusion: string | null }[]>
   /** The note a push run that ran no job leaves on its `changes` check (id 3), on commit `sha` */
   sameTreeNote?: { sha: string; message: string }
   /** What each dispatch of the release workflow asked for: the ref and the inputs */
@@ -1215,6 +1220,26 @@ describe('a push run that ran no job: the full run its note names stands for it 
     expect(status.isError, status.text).toBe(false)
     expect(status.data).toMatchObject({ releaseCommit: s.tip, behind: 0 })
     expect(status.data.lines.join(' ')).toContain(`ran no job, as run 5 on queue/batch-5 at ${BATCH.slice(0, 7)} passed the full tier on the same tree`)
+  })
+
+  // Main's first skipped push run, 46232436498: its matrix jobs reported unfilled names, and the release read it as pending
+  it('reads a push run that ran no job as GitHub reports it, its matrix checks never reported, and refuses it once one failed', async () => {
+    const s = repo()
+    skippedOnMain(s)
+    const required = ['changes', 'verify (vitest 1/3)', 'e2e (chromium 1/4)', 'full tier']
+    const skipped = JSON.parse(readFileSync(new URL('./fixtures/skipped-push-run-checks.json', import.meta.url), 'utf8')) as { name: string; status: string; conclusion: string }[]
+    patchState((st) => {
+      st.requiredContexts = required
+      st.checksBySha = { [s.tip]: skipped, [BATCH]: required.map((name) => ({ name, status: 'completed', conclusion: 'success' })) }
+    })
+    runtime()
+    const status = await call('release_status', { path: s.work })
+    expect(status.data).toMatchObject({ releaseCommit: s.tip, behind: 0 })
+    expect(status.data.lines.join(' ')).toContain('as run 5 on queue/batch-5')
+    patchState((st) => (st.checksBySha![s.tip] = skipped.map((k) => (k.name === 'changes' ? { ...k, conclusion: 'failure' } : k))))
+    const named = await call('release', { step: 'tag', path: s.work, commit: s.tip, skipRehearsal: true, confirm: true })
+    expect(named.data.problems.join(' ')).toContain('is not fully green')
+    expect(ghWrites()).toEqual([])
   })
 
   it.each([
