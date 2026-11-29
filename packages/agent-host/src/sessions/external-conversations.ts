@@ -1,4 +1,5 @@
-import { oneLineText, recordedRowKind, type LaunchDemands } from '@cc/protocol'import { remember } from './folder-cache.js'
+import { oneLineText, recordedRowKind, type LaunchDemands } from '@cc/protocol'
+import { remember } from './folder-cache.js'
 import type {
   ExternalSession,
   NormalizedEvent,

@@ -26,6 +26,7 @@ import type { ProjectFiles } from '../dev-services/project-files.js'
 import type { LinkedReports } from './linked-reports.js'
 import type { LinkedTasks } from '../mail/delegation.js'
 import type { SelfCompaction } from './self-compaction.js'
+
 /** The tool a send to another session came through, the task's origin when it goes as mail */
 export type SendOrigin = 'agent_session' | 'ask_project' | 'send_to_session'
 
