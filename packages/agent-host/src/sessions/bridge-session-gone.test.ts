@@ -3,20 +3,23 @@
  * it from acting is the host's answer to each call: a session it no longer holds lists no tool and runs none (#1677)
  */
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { tmpdir } from 'node:os'
 import type { SessionInfo } from '@cc/protocol'
+import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { managerWorld } from './manager.test-helpers.js'
 
 let w: ReturnType<typeof managerWorld>
 let orc: SessionInfo
+let cwd: string
 
 beforeEach(async () => {
   w = managerWorld()
-  orc = await w.mgr.createSession({ projectId: null, cwd: tmpdir(), tool: 'claude', permissionPreset: 'auto', kind: 'orchestrator' })
+  cwd = tempRoot('cc-bridge-gone-')
+  orc = await w.mgr.createSession({ projectId: null, cwd, tool: 'claude', permissionPreset: 'auto', kind: 'orchestrator' })
 })
 afterEach(async () => {
   await w.mgr.tenure.disposeAll()
   w.store.close()
+  removeTree(cwd)
 })
 
 const bridgeCalls = (sessionId: string) => ({
