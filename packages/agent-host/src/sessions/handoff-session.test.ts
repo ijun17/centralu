@@ -287,7 +287,7 @@ describe('handoff_session (#694)', () => {
     for (const id of [app, builder]) {
       expect((await handoff(orch, { sessionId: id })).text).toContain("is not a project's ordinary session (an app's builder and its agents are not)")
     }
-    expect((await handoff(orch, { sessionId: 'nobody' })).text).toContain('Not a session this app manages')
+    expect((await handoff(orch, { sessionId: 'nobody' })).text).toContain('No such session: nobody')
     expect(mgr.listSessions()).toHaveLength(4)
   })
 

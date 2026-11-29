@@ -26,14 +26,14 @@ credential for its own session's bridge calls, not with the host's token (owner 
 | none | Any other session with no project, and an agent an app started (`run_agent`) | No Centralu server at all |
 
 **A name resolves only within the seat's view (#2594).** A tool that takes a session by name or id (`read_session`,
-`agent_session`) looks it up through one function, `SessionRefs.sessionId`, given the seat's own read rule
+`send_to_session`, `agent_session`) looks it up through one function, `SessionRefs.sessionId`, given the seat's own read rule
 (`CentraluTools.readsAs`) for every seat but the Assistant's: a coordinator's members, an untrusted project's own
 sessions, a trusted reader's every session but an Assistant's, the helper's folder. A name, an id, a role word
 (`assistant`, `parent`), a `session: x` text or a linked machine's `<computer>.<id>` that names a session out of that
 view answers exactly as one that names nothing: no id, no state, no list of the sessions that share the name. A
 refusal's stale-id hint (`staleSessionHint`) names the session behind an archived id, or its heir by a handoff, only to a seat
 whose read rule reads that id, its old row as it was (its project, its kind) or its live heir: one rule, `knowsArchived`
-beside `readsAs`, for `read_session` and `agent_session` alike. The Assistant resolves among every session and is told of the whole archive. Mail follows the same rule for a reader of an
+beside `readsAs`, for all three alike. The Assistant resolves among every session and is told of the whole archive. Mail follows the same rule for a reader of an
 untrusted project, or of none (#2601, `SessionTools.mailLooksWithin`): its `find` lists and counts only what it reads, and a name in its
 `to` is looked for there alone, on this computer and on others, so text planted in a clone nobody trusted cannot list every session
 through mail. An exact id it already knows, bare or as a hub prints it (`<machine>.<id>`), is still written to, as every session may
