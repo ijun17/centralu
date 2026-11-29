@@ -1,5 +1,5 @@
 import { CENTRALU_MCP_NAME } from '../../apps/contract.js'
-import { asObj, filled } from '../../json-value.js'
+import { asObj, filled, jsonObject } from '../../json-value.js'
 import type { RequestPermission, ToolCallFields } from '../acp/wire.js'
 
 /**
@@ -15,23 +15,14 @@ import type { RequestPermission, ToolCallFields } from '../acp/wire.js'
  * | replayed by `session/load` | `rawInput` as a JSON string | | |
  */
 
-/** A `rawInput` the agent replays as a JSON string (`session/load`, measured), read as the object it says */
-function inputOf(raw: unknown): Record<string, unknown> {
-  if (typeof raw === 'string') {
-    try {
-      return asObj(JSON.parse(raw))
-    } catch {
-      return {}
-    }
-  }
-  return asObj(raw)
-}
-
-/** The call's fields with the core's names added (`AcpToolShape.readCall`); the agent's own stay beside them */
+/**
+ * The call's fields with the core's names added (`AcpToolShape.readCall`); the agent's own stay beside them. A replayed
+ * `rawInput` is a JSON string (`session/load`, measured)
+ */
 export function readAgyCall(call: ToolCallFields): Partial<ToolCallFields> {
   const out: Partial<ToolCallFields> = {}
   if (call.rawInput !== undefined) {
-    const input = inputOf(call.rawInput)
+    const input = jsonObject(call.rawInput)
     const command = filled(input.command) ?? filled(input.CommandLine) ?? filled(input.command_line)
     const cwd = filled(input.cwd) ?? filled(input.Cwd) ?? filled(input.working_dir)
     const file = filled(input.file_path) ?? filled(input.TargetFile) ?? filled(input.target_file) ?? filled(input.absolute_path)
@@ -60,11 +51,7 @@ export function isAgyQuestion(req: Pick<RequestPermission, 'toolCall'>): boolean
   return req.toolCall.toolCallId.startsWith('interaction_')
 }
 
-/**
- * Which of Centralu's own tools an MCP call is: the agent names the server in `_meta.mcp.server` and the tool in
- * `_meta.mcp.tool` (measured, s8), and asks for each MCP call (kind `other`). Only that kind, so a call of another kind
- * carrying the same names is never taken for Centralu's
- */
+/** Which of Centralu's own tools an MCP call (kind `other` only) is, by `_meta.mcp.server` and `.tool` (measured, s8) */
 export function agyCentraluTool(call: ToolCallFields): string | null {
   if (call.kind !== 'other') return null
   const mcp = asObj(asObj(Reflect.get(call, '_meta')).mcp)
@@ -72,9 +59,8 @@ export function agyCentraluTool(call: ToolCallFields): string | null {
 }
 
 /**
- * A stderr line as host.log and a crash message may carry it. The agent logs its account's onboarding answer (which names
- * the account's email in an address), its sign-in address and its home's path at every start (spike stderr): a line
- * with an address in it is left out, and so is one with an email.
+ * A stderr line as host.log may carry it: the agent logs addresses naming its account's email and its sign-in at every
+ * start (spike stderr), so a line with an address or an email is left out
  */
 export function agyStderrLine(line: string): string | null {
   if (/https?:\/\//i.test(line)) return null
