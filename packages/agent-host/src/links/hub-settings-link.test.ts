@@ -302,6 +302,14 @@ describe('an offer from a hub from before stamps (#2621 review)', () => {
     expect(prefs.uiPreferences().agentDepth).toBe(3)
   })
 
+  it('taken by a host that links no machines, it leaves no stamp: the value is not handed on as a later change', () => {
+    const prefs = prefsHere()
+    setPreferences(prefs, { agentDepth: 2 }, { stamp: { at: 5, host: 'hub-1' }, fromHub: true, linksMachines: false })
+    setPreferences(prefs, { agentDepth: 3 }, { fromHub: true, linksMachines: false })
+    expect(prefs.uiPreferences().agentDepth).toBe(3)
+    expect(prefs.hubStamp()).toBeNull()
+  })
+
   it('gives way to a stamped change held here', () => {
     const prefs = prefsHere()
     setPreferences(prefs, { agentDepth: 2 }, { fromHub: false, linksMachines: true })
