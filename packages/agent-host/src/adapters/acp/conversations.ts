@@ -21,7 +21,8 @@ export async function listConversations(lookup: AcpLookup, label: string, cwd: s
   if (!offers(lookup.init.agentCapabilities?.sessionCapabilities?.list)) throw new Error(`${label} does not list its past conversations`)
   const found: ExternalSessionSummary[] = []
   let cursor: string | undefined
-  for (let page = 0; page < LIST_PAGES && found.length < limit; page++) {
+  // Every page, then the newest: ACP sets no order for the list
+  for (let page = 0; page < LIST_PAGES; page++) {
     const listed = await lookup.request('session/list', { cwd, ...(cursor ? { cursor } : {}) }, SessionList)
     // The tool is asked for this folder's alone, and checked: one without a folder is no conversation of this one
     for (const s of listed.sessions) if (s.cwd && realOs().paths.same(s.cwd, cwd)) found.push(summaryOf(s))

@@ -114,13 +114,12 @@ describe('the past conversations of a folder', () => {
     expect((await adapter.listExternalSessions('/work', 10)).map((s) => s.externalId)).toEqual(['here', 'spelled'])
   })
 
-  it('reads the next page by its cursor until the limit, and no page after it', async () => {
+  it('reads every page by its cursor, and keeps the newest up to the limit wherever they were listed', async () => {
+    const at = (sessionId: string, day: number) => ({ sessionId, cwd: '/work', updatedAt: `2026-11-0${day}T00:00:00.000Z` })
     const { adapter, peers } = fake((_m, params) =>
-      params.cursor === 'p2'
-        ? { result: { sessions: [{ sessionId: 'b', cwd: '/work', updatedAt: '2026-11-01T00:00:00.000Z' }], nextCursor: 'p3' } }
-        : { result: { sessions: [{ sessionId: 'a', cwd: '/work', updatedAt: '2026-11-02T00:00:00.000Z' }], nextCursor: 'p2' } },
+      params.cursor === 'p2' ? { result: { sessions: [at('newest', 3)] } } : { result: { sessions: [at('old', 1), at('mid', 2)], nextCursor: 'p2' } },
     )
-    expect((await adapter.listExternalSessions('/work', 2)).map((s) => s.externalId)).toEqual(['a', 'b'])
+    expect((await adapter.listExternalSessions('/work', 2)).map((s) => s.externalId)).toEqual(['newest', 'mid'])
     expect(peers[0]!.received.filter((m) => m.method === 'session/list').map((m) => m.params)).toEqual([{ cwd: '/work' }, { cwd: '/work', cursor: 'p2' }])
   })
 

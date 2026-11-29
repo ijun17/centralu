@@ -92,8 +92,11 @@ export async function withAcpLookup<T>(how: LookupStart, fn: (lookup: AcpLookup)
     throw acpFailure(err, words)
   } finally {
     clearTimeout(timer)
-    conn?.close()
-    if (proc) await stopToolProcess(proc, { graceMs: LOOKUP_GRACE_MS, exited: proc.exitCode !== null || proc.signalCode != null })
-    await launch.signInWanted?.remove()
+    try {
+      conn?.close()
+      if (proc) await stopToolProcess(proc, { graceMs: LOOKUP_GRACE_MS, exited: proc.exitCode !== null || proc.signalCode != null })
+    } finally {
+      await launch.signInWanted?.remove()
+    }
   }
 }
