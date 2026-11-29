@@ -200,7 +200,7 @@ describe("an ACP tool's conversations, where each list or read is a process of t
     listing = () => ({ sessions: [{ sessionId: 'x9', cwd: '/elsewhere', updatedAt: iso(T0) }] })
     expect(await ext().externalGone(m, '/p')).toBe(false)
     // A tool that ignores the folder asked and pages without end: the cap is reached, and the list is not the whole
-    listing = (params) => ({ sessions: [{ sessionId: `p${String(params.cursor ?? 0)}`, cwd: '/p', updatedAt: iso(T0) }], nextCursor: `${Number(params.cursor ?? 0) + 1}` })
+    listing = (params) => ({ sessions: [{ sessionId: `p${Number(params.cursor ?? 0)}`, cwd: '/p', updatedAt: iso(T0) }], nextCursor: `${Number(params.cursor ?? 0) + 1}` })
     expect(await ext().externalGone(m, '/p')).toBe(false)
   })
 
