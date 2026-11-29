@@ -14,6 +14,7 @@ breaks silently when the tool is upgraded, and you end up showing the wrong conv
 |---|---|---|
 | Claude Code | SDK `listSessions({ dir })` | SDK `importSessionToStore(id, store, { dir })`, then `getSessionMessages(id, { dir, sessionStore })` from that store; `getSessionMessages(id, { dir })` on an SDK without it |
 | Codex | app-server `thread/list { cwd }` | app-server `thread/turns/list { threadId, sortDirection: 'desc', itemsView: 'full' }`, page by page; `thread/read { threadId, includeTurns }` on a Codex without it |
+| ACP tools (Cursor, OpenCode, Antigravity; #2479) | `session/list { cwd }` in a short-lived process of the tool, page by page, only the project's folder kept whatever the tool lists | `session/load` in another, its replay kept (`acp/history.ts`, one mapper for all three); each refused, unasked, by a tool whose `initialize` does not offer it (docs/plans/acp-adapter.md §8) |
 
 Responsibility for version compatibility sits with the tool — each API reads the storage format its own version wrote.
 What we have to maintain is only **the conversion from a response into a conversation**, and that conversion is separated out

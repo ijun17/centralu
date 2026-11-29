@@ -1,4 +1,4 @@
-import { oneLineText, recordedRowKind } from '@cc/protocol'
+import { oneLineText, recordedRowKind, type LaunchDemands } from '@cc/protocol'
 import { remember } from './folder-cache.js'
 import type {
   ExternalSession,
@@ -62,6 +62,13 @@ function eventKey(row: StoredMessage): string | null {
   return null
 }
 
+/** How much later than Centralu's last row a tool may stamp the same turn (picked, not measured: acp-adapter.md §8) */
+const OWN_TURN_SLACK_MS = 10_000
+
+/** The rows of a turn (the person's, the agent's, a tool's), and how far back the newest is looked for */
+const TURN_ROWS: ReadonlySet<string> = new Set(['text', 'reasoning', 'tool_call', 'tool_result'])
+const TURN_ROWS_LOOKED_AT = 50
+
 /** Length of the conversation list received from the tool before waking — receiving this many may
  * mean the list was truncated (externalGone) */
 const EXTERNAL_LIST_LIMIT = 200
@@ -81,6 +88,10 @@ export type ExternalConversationsHost = {
   readonly handles: Map<string, SessionHandle>
   readonly meta: Map<string, SessionInfo>
   readonly store: Store
+  projectTrusted: (projectId: string | null) => boolean
+  refusal: (tool: ToolName, demands: LaunchDemands) => string | null
+  /** Why a session's tool would refuse to run it now (`SessionProcesses.toolRefusal`) */
+  readonly processes: { toolRefusal(m: SessionInfo): string | null }
 }
 
 /**
@@ -115,6 +126,8 @@ export class ExternalConversations {
     if (!adapter?.listExternalSessions) {
       return { supported: false, reason: `${tool} does not support listing past sessions`, sessions: [] }
     }
+    const refused = this.listRefusal(tool, adapter, projectId)
+    if (refused) return { supported: false, reason: refused, sessions: [] }
 
     try {
       const rows = await adapter.listExternalSessions(project.path, limit)
@@ -152,6 +165,25 @@ export class ExternalConversations {
     }
   }
 
+  /** Where each read costs a process of the tool, only a conversation imported from its list is checked (acp-adapter.md §8) */
+  private worthReading(m: SessionInfo, adapter: AgentAdapter): boolean {
+    return !adapter.readCostsAProcess || m.importedFrom !== null
+  }
+
+  /**
+   * When Centralu last wrote a row of a turn of this session (the person's, the agent's or a tool's; a message's row is written
+   * when it ends), or never. A notice or an error marker is no turn: one written after a turn taken outside must not hide it
+   */
+  private ownLastTurn(sessionId: string): number {
+    const turn = this.host.store.messages.loadMessages(sessionId, TURN_ROWS_LOOKED_AT).findLast((r) => TURN_ROWS.has(r.kind))
+    return turn?.ts ?? Number.NEGATIVE_INFINITY
+  }
+
+  /** Why the tool would refuse a session in this project (`ToolRegistry.refusal`): no list starts it there either. A list runs no turn, so a preset the tool keeps stands */
+  private listRefusal(tool: ToolName, adapter: AgentAdapter, projectId: string): string | null {
+    return this.host.refusal(tool, { permissionPreset: adapter.capabilities.presets?.[0] ?? 'normal', projectTrusted: this.host.projectTrusted(projectId) })
+  }
+
   /**
    * Is there a **living session already holding** this tool conversation? The tool refuses two writers on one conversation
    * (codex: "thread … already has an active writer"), also with different session ids that point at the same original, so we
@@ -175,7 +207,8 @@ export class ExternalConversations {
    */
   async syncImportedHistory(info: SessionInfo, adapter: AgentAdapter): Promise<number> {
     const externalId = info.externalId ?? info.importedFrom
-    if (!adapter.readExternalHistory || !externalId) return 0
+    if (!adapter.readExternalHistory || !externalId || !this.worthReading(info, adapter)) return 0
+    if (this.host.processes.toolRefusal(info)) return 0
     /*
      * **The session decides where to read from** (M4 P-6): Claude keeps history under the cwd the session actually ran in.
      * Measured with SDK 0.3.263: asking with the project path found a worktree session by searching `git worktree list` (2
@@ -200,7 +233,7 @@ export class ExternalConversations {
     /* The externalGone check right before this already filled the cache under the same key
        (`cwdFor`) — using a different key here would cost an extra list lookup that this was meant to
        save. If it is not in the list, the time is unknown, so it reads as before. */
-    const changedAt = (await this.externalIndexOf(info.tool, cwd))?.ids.get(externalId) ?? null
+    const changedAt = (await this.externalIndexOf(info, cwd))?.ids.get(externalId) ?? null
     const key = externalSyncedKey(info.id)
     if (changedAt !== null && changedAt <= Number(this.host.store.settings.appSetting(key) ?? '-1')) return 0
     /* Records the point that was read, even when there was nothing to attach — "read it" and "there
@@ -208,6 +241,10 @@ export class ExternalConversations {
        every single time instead of only when something changes. */
     const mark = () => {
       if (changedAt !== null) this.host.store.settings.setAppSetting(key, String(changedAt))
+    }
+    if (adapter.readCostsAProcess && changedAt !== null && changedAt <= this.ownLastTurn(info.id) + OWN_TURN_SLACK_MS) {
+      mark()
+      return 0
     }
 
     let history: HistoryMessage[]
@@ -375,8 +412,9 @@ export class ExternalConversations {
    */
   async externalGone(m: SessionInfo, cwd: string): Promise<boolean> {
     const id = m.externalId ?? m.importedFrom
-    if (!id) return false
-    const index = await this.externalIndexOf(m.tool, cwd)
+    const adapter = this.host.adapters.get(m.tool)
+    if (!id || !adapter || !this.worthReading(m, adapter)) return false
+    const index = await this.externalIndexOf(m, cwd)
     if (!index) return false // If it could not be checked, it never blocks
     const { ids, complete } = index
     // If the resumed-from original is still alive, that counts too (resume may have issued a new id)
@@ -397,15 +435,17 @@ export class ExternalConversations {
    * are never conflated**, and where neither caller can tell, nothing is blocked.
    */
   private async externalIndexOf(
-    tool: ToolName,
+    m: SessionInfo,
     cwd: string,
   ): Promise<{
     ids: Map<string, number>
     /** The list was not truncated — if it is not here, it really does not exist */
     complete: boolean
   } | null> {
+    const tool = m.tool
     const adapter = this.host.adapters.get(tool)
-    if (!adapter?.listExternalSessions) return null
+    // The list starts the tool too: not for a session its tool would be refused (`SessionProcesses.toolRefusal`)
+    if (!adapter?.listExternalSessions || this.host.processes.toolRefusal(m)) return null
 
     const key = `${tool}:${cwd}`
     const cached = this.externalIndex.get(key)
@@ -416,7 +456,7 @@ export class ExternalConversations {
       const list = adapter.listExternalSessions.bind(adapter)
       const lists = await Promise.all([cwd, ...(before === null ? [] : [before])].map((f) => list(f, EXTERNAL_LIST_LIMIT)))
       const rows = lists.flat()
-      const index = { ids: new Map(rows.map((r) => [r.externalId, r.updatedAt])), complete: lists.every((l) => l.length < EXTERNAL_LIST_LIMIT) }
+      const index = { ids: new Map(rows.map((r) => [r.externalId, r.updatedAt])), complete: lists.every((l) => l.complete ?? l.length < EXTERNAL_LIST_LIMIT) }
       remember(this.externalIndex, key, { ...index, at: Date.now() })
       return index
     } catch {

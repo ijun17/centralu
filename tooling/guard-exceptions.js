@@ -319,7 +319,7 @@ export const COMMENTS_LEFT = [
  */
 export const COMMENT_SHARE_HELD = {
   files: {
-    'packages/agent-host/src/adapters/acp/profile.ts': 53,
+    'packages/agent-host/src/adapters/acp/profile.ts': 51,
     'packages/agent-host/src/adapters/claude/centralu-mcp.ts': 39,
     'packages/agent-host/src/adapters/claude/history.ts': 38,
     'packages/agent-host/src/adapters/claude/json.ts': 48,
@@ -335,7 +335,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/adapters/codex/items.ts': 37,
     'packages/agent-host/src/adapters/codex/known-notifications.ts': 43,
     'packages/agent-host/src/adapters/codex/launch-config.ts': 52,
-    'packages/agent-host/src/adapters/codex/model-rejected.ts': 38,
+    'packages/agent-host/src/adapters/codex/model-rejected.ts': 37,
     'packages/agent-host/src/adapters/codex/models.ts': 43,
     'packages/agent-host/src/adapters/codex/normalize.ts': 50,
     'packages/agent-host/src/adapters/codex/reasoning-parts.ts': 47,
@@ -344,7 +344,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/adapters/codex/thread-open.ts': 55,
     'packages/agent-host/src/adapters/codex/thread-servers.ts': 46,
     'packages/agent-host/src/adapters/codex/token-readings.ts': 49,
-    'packages/agent-host/src/adapters/contract.ts': 72,
+    'packages/agent-host/src/adapters/contract.ts': 71,
     'packages/agent-host/src/adapters/contract/process.ts': 54,
     'packages/agent-host/src/adapters/contract/session-apps.ts': 61,
     'packages/agent-host/src/adapters/contract/surface.ts': 51,
@@ -400,7 +400,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/sessions/assistant-slot.ts': 38,
     'packages/agent-host/src/sessions/auto-compact.ts': 39,
     'packages/agent-host/src/sessions/cache-cost.ts': 43,
-    'packages/agent-host/src/sessions/external-conversations.ts': 40,
+    'packages/agent-host/src/sessions/external-conversations.ts': 39,
     'packages/agent-host/src/sessions/handoff-notes.ts': 40,
     'packages/agent-host/src/sessions/host-tenure.ts': 38,
     'packages/agent-host/src/sessions/hub-preset.ts': 43,

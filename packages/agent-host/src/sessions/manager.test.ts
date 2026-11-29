@@ -239,7 +239,7 @@ describe('deleting a session', () => {
       listTool: JSON.stringify(await mgr.runCentraluTool(orch.id, 'list_sessions', {})).includes(s.id),
       recall: JSON.stringify(await mgr.runCentraluTool(orch.id, 'recall', { query: 'BLUEBIRD' })).includes(s.id),
       // The refusal for a deleted session names it (the id's help), so the body is what must not come back
-      read: !JSON.stringify(await mgr.runCentraluTool(orch.id, 'read_session', { sessionId: s.id })).includes('Not a session'),
+      read: !JSON.stringify(await mgr.runCentraluTool(orch.id, 'read_session', { sessionId: s.id })).includes('No such session'),
     })
     expect(await reach()).toEqual({ sessions: true, grid: true, search: true, listTool: true, recall: true, read: true })
 

@@ -13,6 +13,7 @@ import { processStartTime } from '../../dev-services/instance-lock.js'
 import { whichTool } from '../../env-path.js'
 import { HOST_PLATFORM, pathsOf, type Platform } from '../../os.js'
 import { readZipEntriesFrom, ZipError, zipEntryStart, type ZipEntry } from '../../zip.js'
+import { isLookupId } from '../acp/profile.js'
 import { InstallFailure } from './failure.js'
 import { AGY_INSTALL_SPACE_BYTES, isAllowedAgyArchiveUrl, isValidAgyVersion, normalizeSha256, sanitizeAgyCommand, type AgyArchive, type AgyPlatformKey, type AgyRelease } from './release.js'
 import { realOs } from '../../os/real.js'
@@ -739,7 +740,9 @@ export async function browserFolder(home: AgyHome, platform: Platform = HOST_PLA
       watcher?.close()
       // Still the latest once listed: no later process of the session had started, so every name is an ended one's
       const left = latest() ? await unpacked(winTemp).then((names) => (latest() ? names : [])) : []
-      const rm = async () => (await Promise.all([removeDir(dir), removeUnpacked(winTemp, latest() ? left : []), ...(ownTemp ? [removeDir(ownTemp)] : [])])).every(Boolean)
+      // A lookup's TEMP has no later process to keep it for: it goes whole
+      const unpack = () => (winTemp && session !== undefined && isLookupId(session) ? removeDir(winTemp) : removeUnpacked(winTemp, latest() ? left : []))
+      const rm = async () => (await Promise.all([removeDir(dir), unpack(), ...(ownTemp ? [removeDir(ownTemp)] : [])])).every(Boolean)
       const done = () => {
         if (session !== undefined && latest()) latestOf.delete(session)
       }

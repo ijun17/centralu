@@ -710,6 +710,8 @@ const NOT_PLAYED: Record<string, string> = {
   'codex/goal-set':
     "no turn runs: the person's two steps are /goal commands, which the adapter sends as thread/goal/set and thread/goal/clear and answers in the chat with confirmation lines of its own words, which the recording does not hold, and the goal is cleared before Codex starts a turn for it; the adapter replay test plays it and checks the goal listed as background work, then gone",
   'codex/adopt-failed': 'the same: a kept app-server answering the new host thread/resume',
+  'codex/rate-limited':
+    "its turn ends in the 429 error the host retries after 30 s, so a replay would end the session before that retry starts a turn the recording does not hold; the screen it would leave is the failed scenario's error mark, and the adapter replay test and turn-continue.test play it to that error and the retry notice's words",
 }
 
 /** Every scenario a project is made for, in one host that the tests of a worker share */

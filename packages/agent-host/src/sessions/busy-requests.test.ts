@@ -95,6 +95,16 @@ describe('requests to a busy session (#677)', () => {
       expect(await w.mgr.agentSession(b, { sessionId: fork.id, action: 'wait' })).toMatchObject({ ok: true, state: 'done', sessionId: fork.id, answer: 'schema reviewed' })
     })
 
+    it("starts no copy where the busy session's tool would be refused: a project no longer trusted, for a tool that reads its files", async () => {
+      git(w.caller.path)
+      // Auto: the trust gate a crossing passes, so the tool's own refusal is what stands
+      const { a, b } = await busyChild('auto')
+      Object.assign(claude().capabilities, { keepsRepoFilesOut: false })
+      await w.mgr.setProjectTrusted(w.caller.id, false)
+      expect(await sendWork(w.mgr, b, a, 'review the schema', 'fork')).toMatchObject({ ok: false, error: expect.stringContaining('runs only in trusted projects') })
+      expect(forks).toEqual([])
+    })
+
     // #1948: agent_session send is gone; a mail send to a session the caller started is the same work, ifBusy and all
     // A fork gives work through DelegationFlow.delegate, so its task is written before the words go in (§10.6.4), as every giver's
     it('a fork that does not take the request had its task written first; the task is withdrawn and the wait failed', async () => {
@@ -268,6 +278,18 @@ describe('requests to a busy session (#677)', () => {
       expect(await forking).toMatchObject({ ok: false, error: expect.stringContaining('not trusted') })
       expect(forks).toEqual([])
       expect(w.mgr.listSessions().filter((s) => s.forkedFrom)).toEqual([])
+    })
+
+    it("refuses an approval of a fork's card that comes after the busy session's tool would be refused, and starts no copy", async () => {
+      const { a, b } = await busyChild('safe')
+      w.mgr.consents.revokeProjectConsent(w.caller.id, w.caller.id, 'agents')
+      const forking = sendWork(w.mgr, b, a, 'x', 'fork_read')
+      await w.until(() => info(b).pendingApproval?.detail.kind === 'agent_start')
+      // The project stays trusted: only the tool's own refusal, read after the answer, can see this
+      Object.assign(claude().capabilities, { presets: ['auto'] })
+      w.mgr.inputs.respondApproval(b, info(b).pendingApproval!.requestId, 'allow')
+      expect(await forking).toMatchObject({ ok: false, error: expect.stringContaining('only under Auto') })
+      expect(forks).toEqual([])
     })
 
     /** The fake CLI's copy waits until the test lets it finish, so something can change while the fork is being made */

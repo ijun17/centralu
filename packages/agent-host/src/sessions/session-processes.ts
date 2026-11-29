@@ -140,6 +140,9 @@ export class SessionProcesses {
       // If it cannot do this, say so — quietly doing nothing is far worse
       return { session: m, resumed: false, reason: `${m.tool} cannot fork a conversation` }
     }
+    // A fork starts the tool: never where its session would be refused
+    const refused = this.toolRefusal(m)
+    if (refused) return { session: m, resumed: false, reason: refused }
 
     const tool = m.tool
     try {

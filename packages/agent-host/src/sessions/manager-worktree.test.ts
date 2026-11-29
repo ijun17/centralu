@@ -658,6 +658,32 @@ describe('worktree sessions', () => {
     expect(existsSync(s.worktree!.path)).toBe(true)
   })
 
+  // #2610: provisioning shares one deadline, so start_agent can still say whether its child exists
+  it('a setup command with no time left is not run, and the session is told', async () => {
+    store.projects.setWorktreeSetup(project.id, { command: 'echo ran> setup-ran.txt', copyFiles: [] })
+    const now = Date.now.bind(Date)
+    let spent = 0
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + spent)
+    // The deadline is set before the settings are read: from then on, provisioning's time is spent
+    const read = store.projects.worktreeSetup.bind(store.projects)
+    const setup = vi.spyOn(store.projects, 'worktreeSetup').mockImplementation((id) => {
+      spent = 3_600_000
+      return read(id)
+    })
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let s: SessionInfo
+    try {
+      s = await create(true)
+    } finally {
+      setup.mockRestore()
+      clock.mockRestore()
+      logged.mockRestore()
+    }
+    expect(existsSync(join(s.worktree!.path, 'setup-ran.txt'))).toBe(false)
+    const notice = events.find((e) => e.type === 'notice' && e.sessionId === s.id && e.label === 'worktree setup')
+    expect(notice && 'text' in notice ? notice.text : '').toContain("setup command not run, as the worktree's setup had no time left")
+  })
+
   it('a path escaping the copy list is refused — only paths relative to the project are meant', async () => {
     const outside = join(root, 'outside-secret.txt')
     writeFileSync(outside, 'leak\n')
