@@ -189,8 +189,9 @@ describe('agents.usage: limits and prompt cache figures', () => {
     const providers = [{ id: 'openai', label: 'ChatGPT', plan: null, windows: [{ id: 'secondary', label: '1w', percent: 4, resetsAt: null, scope: null }] }]
     Object.assign(adapter, { listUsage: async () => ({ ...NO_LIMITS, providers }), localUsage: undefined })
     const r = await rpc('agents.usage', { tool: 'claude' })
-    // The snapshot exactly: the host-only `noLimitsOfItsOwn` is not on what the host answers
     expect(r).toEqual(expect.objectContaining({ supported: false, notReported: true, usage: { plan: null, windows: [], daily: [], providers } }))
+    // The host-only `noLimitsOfItsOwn` is off the answer itself, whatever a schema on the way drops
+    expect((await mgr.toolQueries.usageFor('claude')).usage).toEqual({ plan: null, windows: [], daily: [], providers })
   })
 
   it('passes a provisional answer through, and asks the adapter to settle when the screen does (#1623)', async () => {

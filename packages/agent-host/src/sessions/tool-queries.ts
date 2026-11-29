@@ -155,7 +155,8 @@ export class ToolQueries {
       if (own) return { supported: true, usage: own, cache }
       const said = await reportsNone()
       if (!answer.providers || said === notLoggedIn) return said
-      return { ...said, usage: { ...(said.usage ?? answer), providers: answer.providers } }
+      const { noLimitsOfItsOwn: _, ...snapshot } = answer
+      return { ...said, usage: { ...(said.usage ?? snapshot), providers: answer.providers } }
     }
     const hit = this.usageCache.get(tool)
     if (hit && withinAMinute(hit.at)) return answered(hit.answer)
@@ -183,7 +184,8 @@ export class ToolQueries {
       .then((answer) => {
         this.usageCache.set(tool, { answer, at: Date.now() })
         // A fresh reading is kept for the history (§6.2), whoever asked: the gauge, a turn end or the ten-minute sample
-        void this.host.usageRecorder.snapshot(tool, answer)
+        const own = ownLimits(answer)
+        if (own) void this.host.usageRecorder.snapshot(tool, own)
         return answer
       })
       .finally(() => this.limitReads.delete(tool))

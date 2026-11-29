@@ -454,16 +454,10 @@ export type LocalUsage = {
   provisional?: boolean
 }
 
-/**
- * A `listUsage` answer. `noLimitsOfItsOwn` says the tool sets no limit, which no window could say: an empty read is not that.
- * Host-only: the protocol's `UsageSnapshot` leaves it off what the host answers (`rpc.ts` checks every result against it)
- */
+/** Host-only `noLimitsOfItsOwn`, as an empty read has no window too; `usageFor` takes it off its answer */
 export type LimitsAnswer = UsageSnapshot & { noLimitsOfItsOwn?: true }
 
-/**
- * No limit of the tool's own: a plan that sets none (#2459: Cursor's Free plan), or a tool whose providers have theirs, on its
- * `providers` (#2462: OpenCode). Said as a tool that reports no limits is, never as a percent nor as a failed read
- */
+/** No limit of the tool's own (#2459: Cursor's Free plan), its providers' on `providers` (#2462: OpenCode) */
 export const NO_LIMITS: LimitsAnswer = { plan: null, windows: [], daily: [], noLimitsOfItsOwn: true }
 
 /** The tool's own limits in an answer, or null when it has none */

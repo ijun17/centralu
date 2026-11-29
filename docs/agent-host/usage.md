@@ -56,8 +56,7 @@ condition as Cursor's: nothing a provider changes may break the panel or a sessi
   sign-in, whose token is for its own server: it is never read nor sent, and its row says its limits are not shown.
 - *The answer.* `listUsage` answers `NO_LIMITS` with the providers on its `providers` (`adapters/contract.ts`). "No limits of
   its own" is the answer's host-only `noLimitsOfItsOwn`, never read from an empty window list, which a failed or empty read
-  of a tool that has limits also gives:
-  one row per signed-in provider with its label, plan, limited windows, and its own `reason` when its read failed, so one
+  of a tool that has limits also gives. The providers are one row per signed-in provider with its label, plan, limited windows, and its own `reason` when its read failed, so one
   failing never hides another. A provider with no limited window and no reason (every bucket unlimited) has no row. `usageFor` says it as any tool with no limits (`supported: false, notReported: true`,
   the plan and totals of `localUsage`, `opencode stats`), with `providers` on that `usage`: a window or a hub that does not
   know the field sees exactly the tool with no limits. No file, no supported entry (an API key is not one), or a file that
