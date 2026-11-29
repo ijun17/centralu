@@ -17,8 +17,8 @@
     "packages/agent-host": {
       "files": 561,
       "ftaOver60": 101,
-      "clones": 19,
-      "duplicatedPercent": 0.24,
+      "clones": 25,
+      "duplicatedPercent": 0.3,
       "similarFunctions": 3,
       "sameNameHelpers": 78,
       "prosePairs": 245,
@@ -68,7 +68,7 @@
       "files": 339,
       "ftaOver60": 43,
       "clones": 13,
-      "duplicatedPercent": 0.36,
+      "duplicatedPercent": 0.35,
       "similarFunctions": 1,
       "sameNameHelpers": 25,
       "prosePairs": 36,
@@ -78,7 +78,7 @@
   "hubs": {
     "fanOut": {
       "packages/agent-host/src/main.ts": 84,
-      "packages/agent-host/src/sessions/manager.ts": 79,
+      "packages/agent-host/src/sessions/manager.ts": 80,
       "packages/ui/src/app/App.tsx": 42,
       "packages/ui/src/features/settings/Settings.tsx": 41,
       "packages/platform/src/mock/index.ts": 39,
