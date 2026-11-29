@@ -1585,7 +1585,7 @@ this order (the first that fails is `why`):
 | 2 | not in a turn (`isInTurn`) | `turn` | `SessionInfo.state` |
 | 3 | no mail that wakes it waits to be delivered (built so in #2477: the input queue `inputsHeld` read went with #1948 step 2; mail now joins a running turn or waits for its end) | `mail_waiting` | `MessageService.wakingFor` |
 | 4 | no card (`pendingApproval`, `pendingQuestions`) | `card` | `SessionInfo` |
-| 5 | not `limited`, and its tool not signed out (#2445: a turn found it `not_logged_in` and no detect has found it signed in since) | `limited`, `signed_out` | `SessionInfo.state`, `ToolSignIns.holds` |
+| 5 | not `limited`, and its tool not signed out (#2445: a turn found it `not_logged_in` and no detect has found it signed in since; #2614: at a host's start, a tool its sessions have mail waiting for, until its first detect answers) | `limited`, `signed_out` | `SessionInfo.state`, `ToolSignIns.holds` |
 | 6 | its last turn did not end in `error`, and carries no `interruption` | `error`, `interrupted` | `SessionInfo.state`, `SessionInfo.interruption` |
 | 7 | its last turn was not cut by a stop: the person's Stop, an error, a limit, the network, a quit (built so in #2477: the stop hook writes the cause, `StopWhy`, to `mail_turns.ended_how` of the turn it cut) | `stopped`, `error`, `interrupted` | `MailboxRecords.lastTurnEnded(id).endedHow` |
 | 8 | the person is quiet: its last turn was not the person's, or ended at least 10 minutes ago. A turn the person's mail started (an Inbox reply) is the person's too | `person` | `MailboxRecords.lastTurnEnded(id)` (`startedBy`, `endedAt`) |
