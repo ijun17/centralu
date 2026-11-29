@@ -124,8 +124,8 @@ describe('the past conversations of a folder', () => {
     expect(await complete(() => ({ sessions: [row('a')] }))).toBe(true)
     expect(await complete(() => ({ sessions: [row('a'), row('b', '/other')] }))).toBe(false)
     expect(await complete(() => ({ sessions: [row('a'), row('b')] }), 1)).toBe(false)
-    // A tool that pages without end: the cap is reached
-    expect(await complete((params) => ({ sessions: [row(`p${String(params.cursor ?? 0)}`)], nextCursor: `${Number(params.cursor ?? 0) + 1}` }))).toBe(false)
+    // A tool that pages without end: the cap is reached, with fewer rows than the limit
+    expect(await complete((params) => ({ sessions: [row(`p${String(params.cursor ?? 0)}`)], nextCursor: `${Number(params.cursor ?? 0) + 1}` }), 100)).toBe(false)
   })
 
   it("finds the project's conversation under a link to its folder, by the folder's real path", async () => {
