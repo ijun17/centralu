@@ -148,6 +148,7 @@ export abstract class AcpAdapter implements AgentAdapter {
       ...(shape ? { shape } : {}),
       ...(launch.signInWanted ? { signInWanted: launch.signInWanted } : {}),
       capabilities: this.profile.capabilities,
+      ...(this.profile.rolePrompt ? { rolePrompt: true } : {}),
       replays: {
         keep: (externalId, lines) => void this.replays.set(externalId, lines),
         drop: (externalId, lines) => {

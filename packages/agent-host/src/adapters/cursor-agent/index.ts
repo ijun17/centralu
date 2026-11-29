@@ -23,13 +23,16 @@ import { cursorSignInStore } from '../../os.js'
  * `fs/*` method and sends no `session/request_permission` for a write, measured on Windows and macOS), and asks only for
  * commands and deletes: so Safe, Normal and Edits, which ask before a change, cannot be kept, and it runs under Auto only
  * (owner to decide whether Cursor stays offered so); nothing keeps it from reading `.cursor/rules` and `AGENTS.md` (its one switch,
- * `--disable-project-configs`, leaves out only `.cursor/cli.json`, read in 2026.10.22), so trusted projects only; ACP has no
- * field for Centralu's role text, so it cannot be the Assistant, a coordinator or an app's builder (a way to give it is #2479).
+ * `--disable-project-configs`, leaves out only `.cursor/cli.json`, read in 2026.10.22), so trusted projects only. It takes
+ * no system prompt and does not show an MCP server's instructions (scripts/probe-acp-mcp-instructions.mts), so its role
+ * text and tool instructions lead the first prompt (`rolePrompt`, measured kept on a later turn, agent 2026.11.22).
  */
 const CAPABILITIES: AdapterCapabilities = {
   ...ACP_CAPABILITIES,
   contextUsage: 'none',
   presets: ['auto'],
+  roleText: true,
+  instructionChannel: 'prompt',
 }
 
 const DESCRIPTOR: ToolDescriptor = {
@@ -81,6 +84,7 @@ export function cursorProfile(): AcpProfile {
   return {
     descriptor: DESCRIPTOR,
     capabilities: CAPABILITIES,
+    rolePrompt: true,
     surface: CURSOR_SURFACE,
     async launch() {
       const install = findCursor()

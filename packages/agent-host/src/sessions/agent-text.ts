@@ -2,6 +2,7 @@ import { isAssistantKind, type AdapterCapabilities, type SessionInfo } from '@cc
 import { CENTRALU_MCP_NAME, type ToolProfile } from '../apps/contract.js'
 import { toolProfileOf, type CreateSessionOpts } from '../adapters/contract.js'
 import { assistantRole } from './assistant-home.js'
+import { LEADING_TAG } from '../adapters/history-text.js'
 import { instructionsFor } from './tool-seats.js'
 
 /** What a session's agent is told, the same on every tool: docs/agent-host/tool-profiles.md "What every tool is told" */
@@ -35,13 +36,31 @@ export function joinedAgentText({ role, tools }: AgentText): string | undefined 
   return [role, tools && `${TOOLS_HEADING}\n\n${tools}`].filter(Boolean).join('\n\n') || undefined
 }
 
+const leadingBlock = (text: string | undefined) => text && `<${LEADING_TAG}>\n${text}\n</${LEADING_TAG}>`
+
+/**
+ * The block leading a new conversation's first prompt on a tool that takes no system prompt: its role where `rolePrompt`,
+ * and its tool instructions where they go there too (`prompt`). It rides in the conversation as the system prompt would,
+ * until the tool compacts it away (#2641)
+ */
+export function leadingText(
+  opts: CreateSessionOpts,
+  capabilities: Pick<AdapterCapabilities, 'instructionChannel' | 'subagentTool'>,
+  rolePrompt: boolean,
+): string | undefined {
+  const { role, tools } = agentTextOf(opts, capabilities.subagentTool)
+  return leadingBlock(joinedAgentText({ role: rolePrompt ? role : undefined, tools: capabilities.instructionChannel === 'prompt' ? tools : undefined }))
+}
+
 /**
  * The tool instructions the cost measure counts for a profile on a tool: `server` as they are (Claude Code heads them
- * itself, measured on CLI 2.1.289: "# MCP Server Instructions"), `developer` joined as above, none where absent.
+ * itself, measured on CLI 2.1.289: "# MCP Server Instructions"), `developer` joined as above, `prompt` in its block, none
+ * where absent.
  */
 export function servedInstructions(profile: ToolProfile, capabilities: Pick<AdapterCapabilities, 'instructionChannel' | 'subagentTool'>): string {
   const tools = instructionsFor(profile, undefined, false, capabilities.subagentTool)
   if (capabilities.instructionChannel === 'server') return tools ?? ''
   if (capabilities.instructionChannel === 'developer') return joinedAgentText({ tools }) ?? ''
+  if (capabilities.instructionChannel === 'prompt') return leadingBlock(joinedAgentText({ tools })) ?? ''
   return ''
 }

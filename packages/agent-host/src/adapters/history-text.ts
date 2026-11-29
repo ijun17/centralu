@@ -6,6 +6,13 @@
 
 import { stripMailWakes } from '../mail/wake-text.js'
 
+/**
+ * The tag round the block leading an ACP tool's first prompt (`sessions/agent-text.ts` `leadingText`): such a tool keeps
+ * it as the person's words, so a replay or an import strips it here. Short, as it rides in every request (docs/tool-cost.md);
+ * stripped only closed, as the block always is, so a person's own `<cc>` keeps the words after it
+ */
+export const LEADING_TAG = 'cc'
+
 /** The wrappers a machine injects into a user turn. Identified by the name of the opening tag */
 const INJECTED_TAGS = [
   'system-reminder',
@@ -25,7 +32,7 @@ const INJECTED_TAGS = [
   'task-notification',
 ]
 
-const BLOCK = new RegExp(`<(${INJECTED_TAGS.join('|')})\\b[^>]*>[\\s\\S]*?</\\1>`, 'gi')
+const BLOCK = new RegExp(`<(${[...INJECTED_TAGS, LEADING_TAG].join('|')})\\b[^>]*>[\\s\\S]*?</\\1>`, 'gi')
 /** Some are opened without a closing tag — everything from that point on is treated as machine text */
 const OPEN_ONLY = new RegExp(`<(${INJECTED_TAGS.join('|')})\\b[^>]*>[\\s\\S]*$`, 'i')
 const BARE = new RegExp(`</?(${INJECTED_TAGS.join('|')})\\b[^>]*/?>`, 'gi')

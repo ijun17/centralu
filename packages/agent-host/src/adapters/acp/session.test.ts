@@ -105,6 +105,47 @@ describe('the ACP session against a scripted agent', () => {
     expect(await told(SID)).toBe(fresh)
   })
 
+  describe('the block leading a new conversation (a tool that takes no system prompt)', () => {
+    const bridge = { centraluTools: {} as CentraluTools, centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' }, systemPromptAppend: 'The builder role.' }
+    const leads = { ...profile, rolePrompt: true, capabilities: { ...profile.capabilities, instructionChannel: 'prompt' as const } }
+    const promptTexts = async (withProfile: AcpProfile, opts: Partial<CreateSessionOpts> = {}) => {
+      const w = world(base, { ...bridge, ...opts }, withProfile)
+      const s = await w.start()
+      const peer = w.peers[0]!
+      const texts: string[][] = []
+      for (const text of ['first', 'second']) {
+        s.send(text)
+        const sent = (await peer.next((m) => isPrompt(m) && JSON.stringify(m).includes(text))) as { params: { prompt: { text?: string }[] } }
+        texts.push(sent.params.prompt.map((b) => b.text ?? ''))
+        peer.release('session/prompt', { result: { stopReason: 'end_turn' } })
+        await w.event((e) => e.type === 'turn_complete' && w.events.filter((x) => x.type === 'turn_complete').length === texts.length)
+      }
+      await s.dispose()
+      return texts
+    }
+
+    it('leads the first prompt alone, with the role and the tool instructions in one tagged block', async () => {
+      const [first, second] = await promptTexts(leads)
+      expect(first).toHaveLength(2)
+      expect(first![0]).toMatch(/^<cc>\nThe builder role\.\n\n# How to use the centralu MCP server's tools\n\n[\s\S]+\n<\/cc>$/)
+      expect(first![1]).toBe('first')
+      expect(second).toEqual(['second'])
+    })
+
+    it('leads with the role alone where the tool instructions go by the server', async () => {
+      const [first] = await promptTexts({ ...leads, capabilities: { ...profile.capabilities, instructionChannel: 'server' } })
+      expect(first![0]).toBe('<cc>\nThe builder role.\n</cc>')
+    })
+
+    it('leads no prompt of a conversation it loads, which holds the block already', async () => {
+      expect(await promptTexts(leads, { resumeExternalId: SID })).toEqual([['first'], ['second']])
+    })
+
+    it('leads no prompt for a tool told elsewhere', async () => {
+      expect(await promptTexts(profile)).toEqual([['first'], ['second']])
+    })
+  })
+
   it('reports a conversation it cannot load, and does not start a new one in its place', async () => {
     const w = world((method) => (method === 'session/load' ? { error: { code: -32002, message: 'Session not found' } } : base(method, {}, null as never)), { resumeExternalId: 'gone' })
     await expect(w.start()).rejects.toThrow(/Session not found/)

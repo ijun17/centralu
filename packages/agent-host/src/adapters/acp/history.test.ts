@@ -44,6 +44,13 @@ describe('a conversation read back from its load replay', () => {
     expect(words(read(replayed(ACP('cursor-agent-2026.10.22/resume.jsonl'))))).toEqual(['user: Remember the code word: pelican. Reply with exactly: noted', 'assistant: noted'])
   })
 
+  it("leaves out the block Centralu led the first prompt with, keeping the person's words after it", () => {
+    const block = '<cc>\nThe builder role.\n</cc>'
+    expect(words(read([user(block, 'm1'), user('fix the build', 'm1'), agent('done')]))).toEqual(['user: fix the build', 'assistant: done'])
+    // The person's own tag, never closed, is their words
+    expect(words(read([user('add <cc> to the mail form', 'm2')]))).toEqual(['user: add <cc> to the mail form'])
+  })
+
   it("OpenCode's: the person's line and the answer", () => {
     expect(words(read(replayed(ACP('opencode-1.19.4/resume.jsonl'))))).toEqual(['user: Remember the code word: pelican. Reply with exactly: noted', 'assistant: noted'])
   })

@@ -60,6 +60,12 @@ export type AcpProfile = {
   readonly shape?: AcpToolShape
   /** Forks through `session/fork` (#2575); absent, a fork is a new conversation with the handoff */
   readonly forks?: boolean
+  /**
+   * Its role text leads a new conversation's first prompt (`leadingText`), as it takes no system prompt: measured kept on
+   * later turns and through OpenCode's `/compact` (scripts/probe-acp-mcp-instructions.mts `--mode lead`). Absent: the
+   * shape gives it (`AcpToolShape.sessionMeta`) or the tool takes none (`roleText: false`)
+   */
+  readonly rolePrompt?: boolean
 }
 
 /**

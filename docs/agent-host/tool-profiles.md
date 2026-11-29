@@ -32,8 +32,8 @@ is the name of the tool's own subagent tool, which the `start_agent` line names 
 | Claude | `systemPrompt.append` | the in-process server's `instructions`, which Claude Code heads itself |
 | Codex | one text in the thread's developer instructions: the role, then the instructions under one heading (`joinedAgentText`) | (same text) |
 | Antigravity | the same one text, in `_meta.antigravity.systemPrompt.append` | (same text) |
-| OpenCode | none | the stdio bridge's `initialize` `instructions` (`acpMcpServers` hands them to it) |
-| Cursor | none | none |
+| OpenCode | a block leading a new conversation's first prompt (`leadingText`) | the stdio bridge's `initialize` `instructions` (`acpMcpServers` hands them to it) |
+| Cursor | the one text, in a block leading a new conversation's first prompt | (same text) |
 
 The doors differ because the tools do. codex-cli 0.160.0 shows a server's instructions to no model (#525, measured
 with `scripts/probe-codex-mcp-instructions.mts`), so its bridge sends none and Codex gets them in its one text.
@@ -46,14 +46,30 @@ Which ACP tools show a server's `initialize` instructions was measured with `scr
 (2026-11-29, three runs each, a marked phrase asked for before and after calling the server's tool): OpenCode 1.19.4
 named it in 6 of 6 turns, before any call; the Cursor agent 2026.10.22-27dcf5f answered "unknown" in 3 of 3 before a
 call and named it once in 3 after, only by looking the server up itself. So OpenCode declares `instructionChannel:
-'server'` and its bridge is handed the instructions; Cursor declares none and is told nothing.
+'server'` and its bridge is handed the instructions; Cursor declares `prompt`.
 
-**Neither takes a role**: their ACP servers take no system prompt (a leading prompt block is #2479). So they declare
-`roleText: false`, and a session that needs role text (the Assistant, a coordinator, an app's builder) is refused on
-them (`launchRefusal`). An ordinary session on Cursor runs without the "Centralu's tools first" rule.
+**The leading block** (#2479). Neither ACP server takes a system prompt, so what Claude and Codex get there leads the
+first prompt of a new conversation, as a text block of its own before the person's words, wrapped in `<cc>…</cc>`
+(`AcpProfile.rolePrompt`; `acp/session.ts`). A loaded, resumed or forked conversation holds it already and gets none; a
+conversation the tool no longer has is started over (`conversation_gone`) and gets it again. A replay, an import and a
+title strip it (`adapters/history-text.ts`), only as a closed pair. The cost measure counts it, tag included, as it
+rides in every request like a system prompt; the tag is two letters because the developer text of the helper profile
+has 4 characters left under its ceiling.
+
+Measured with `scripts/probe-acp-mcp-instructions.mts --mode lead` and `--mode config` (2026-11-29, three runs each, a
+text asking each answer to begin "Aye" and holding a phrase): the Cursor agent 2026.11.22 kept the habit on the first
+turn and named the phrase on a later turn in 3 of 3; OpenCode 1.19.4 in 3 of 3 both, and named it after its `/compact`
+in 3 of 3, its summaries keeping it. OpenCode's other door, an `instructions` file in its per-session config, was
+followed on the first turn in 0 of 3, and two of its summaries called the text an injection, so the block is the one
+door for both. Not measured: Cursor compacting on its own when its context fills, which would drop the block, and how a
+role keeps over many turns (the later-turn habit was asked under a "nothing else" answer format, which confounds it).
+How the loss would show, and sending the block again after a compaction the tool reports, are #2641.
+
+The Assistant still runs on neither: neither can be kept from a project's own files (`keepsRepoFilesOut: false`), and
+the Assistant runs outside any trusted project (`launchRefusal`). A builder and a coordinator can.
 
 `sessions/agent-text.test.ts` reads every seat's text from each adapter's own transport and fails on any difference
-from `agentTextOf` that its short list of parts a tool is not told does not name.
+from `agentTextOf`.
 
 ## The profiles in detail
 

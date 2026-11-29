@@ -985,7 +985,7 @@ export function readerFirst(subagentTool?: string, has: (tool: string) => boolea
  */
 export function readerInstructions(subagentTool?: string, appsAttached = false, has?: (tool: string) => boolean): string {
   const first = appsAttached ? [...readerFirst(subagentTool, has), REPO_WORK_FIRST] : readerFirst(subagentTool, has)
-  return `You are running inside Centralu. Unless the person says otherwise, use its tools before other ways of doing the same: ${first.join('; ')}.`
+  return `You are running inside Centralu. Unless the person says otherwise, use its tools before other ways: ${first.join('; ')}.`
 }
 
 /**

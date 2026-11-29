@@ -12,29 +12,26 @@ import { CodexAdapter } from '../adapters/codex/index.js'
 import { startThreadParams } from '../adapters/codex/thread-open.js'
 import type { AcpProfile } from '../adapters/acp/profile.js'
 import { acpMcpServers } from '../adapters/acp/session.js'
+import { LEADING_TAG } from '../adapters/history-text.js'
 import { createAdapters } from '../adapters/registry.js'
-import { agentTextOf, joinedAgentText, servedInstructions, TOOLS_HEADING } from './agent-text.js'
+import { agentTextOf, joinedAgentText, leadingText, servedInstructions, TOOLS_HEADING } from './agent-text.js'
 import { REPO_WORK_FIRST, RESIDENT_BUDGET_CHARS } from './centralu-tools.js'
 import { residentCost, TOOL_PROFILES } from './tool-cost.js'
 
 /**
  * Every tool is told the same text for the same session (`agentTextOf`), read here from each adapter's own transport:
- * Claude's query options and in-process server, Codex's `thread/start`, an ACP tool's `_meta` and the bridge it is
- * given. A part a tool is not told is named below with its reason, and nothing else may differ.
+ * Claude's query options and in-process server, Codex's `thread/start`, an ACP tool's `_meta`, the block leading its
+ * first prompt and the bridge it is given. Nothing may differ.
  */
-const TOLD_LESS: Partial<Record<ToolName, { role?: string; tools?: string }>> = {
-  'cursor-agent': {
-    role: 'its ACP server takes no system prompt (#2479)',
-    tools: 'it does not show an MCP server its instructions (probe-acp-mcp-instructions.mts)',
-  },
-  opencode: { role: 'its ACP server takes no system prompt (#2479)' },
-}
 
 /**
- * What a transport hands the agent: `text`, its parts joined for comparing (Claude's two, an ACP tool's `_meta` or its
- * bridge's; a server's instructions get the heading here only, not as sent); `instructions`, the part the cost measure counts
+ * What a transport hands the agent: `text`, its parts joined for comparing (Claude's two, an ACP tool's `_meta`, or its
+ * leading block's inside and its bridge's; a server's instructions get the heading here only, not as sent);
+ * `instructions`, the part the cost measure counts
  */
 type Told = { text: string | undefined; instructions: string | undefined }
+
+const LEADING = new RegExp(`^<${LEADING_TAG}>\\n([\\s\\S]*)\\n</${LEADING_TAG}>$`)
 
 /** The instructions Claude's in-process server is made with, read from the SDK's own server */
 function claudeServerInstructions(opts: CreateSessionOpts): string | undefined {
@@ -47,7 +44,11 @@ const acpTold = (profile: AcpProfile) => (opts: CreateSessionOpts): Told => {
   const meta = (profile.shape?.sessionMeta?.(opts) as { antigravity?: { systemPrompt?: { append?: string } } } | undefined)?.antigravity?.systemPrompt?.append
   const bridge = (acpMcpServers(opts, profile.capabilities) as { env: { name: string; value: string }[] }[])[0]
   const served = bridge?.env.find((e) => e.name === 'CC_BRIDGE_INSTRUCTIONS')?.value
-  return { text: meta ?? joinedAgentText({ tools: served }), instructions: served ?? meta }
+  const lead = leadingText(opts, profile.capabilities, !!profile.rolePrompt)
+  const inside = lead === undefined ? undefined : LEADING.exec(lead)?.[1]
+  if (lead !== undefined) expect(inside, 'the block is wrapped in its tag').toBeDefined()
+  const leadTools = profile.capabilities.instructionChannel === 'prompt' ? lead : undefined
+  return { text: meta ?? joinedAgentText({ role: inside, tools: served }), instructions: served ?? meta ?? leadTools }
 }
 
 const TOOLS: { name: ToolName; capabilities: AdapterCapabilities; told: (opts: CreateSessionOpts) => Told }[] = [
@@ -119,11 +120,9 @@ describe('every tool is told the same text for a seat', () => {
   describe.each(SEATS)('$seat', ({ profile, role, apps }) => {
     it.each(TOOLS)('$name', ({ name, capabilities, told }) => {
       const opts = optsFor(profile, role, apps)
-      const text = agentTextOf(opts, capabilities.subagentTool)
-      const less = TOLD_LESS[name] ?? {}
-      const want = joinedAgentText({ role: less.role ? undefined : text.role, tools: less.tools ? undefined : text.tools })
-      expect(told(opts).text).toBe(want)
-      if (want && !less.tools) expect(want.includes(REPO_WORK_FIRST)).toBe(!!apps)
+      const want = joinedAgentText(agentTextOf(opts, capabilities.subagentTool))
+      expect(told(opts).text, name).toBe(want)
+      if (want) expect(want.includes(REPO_WORK_FIRST)).toBe(!!apps)
     })
   })
 
@@ -136,7 +135,7 @@ describe('every tool is told the same text for a seat', () => {
 
   it('heads the tools part of a single text with the one heading, and a server\'s instructions with none of its own', () => {
     const opts = optsFor('reader', 'A role.')
-    for (const { name, told } of TOOLS.filter((t) => t.name === 'codex' || t.name === 'antigravity')) {
+    for (const { name, told } of TOOLS.filter((t) => t.name === 'codex' || t.name === 'antigravity' || t.name === 'cursor-agent')) {
       expect(told(opts).text, name).toContain(`A role.\n\n${TOOLS_HEADING}\n\n`)
     }
     for (const { name, capabilities, told } of TOOLS.filter((t) => t.name === 'claude' || t.name === 'opencode')) {
@@ -147,7 +146,6 @@ describe('every tool is told the same text for a seat', () => {
 
   it('tells a session with no Centralu tools its role alone, and one with neither nothing', () => {
     for (const { name, capabilities, told } of TOOLS) {
-      if (TOLD_LESS[name]?.role) continue
       const bare: CreateSessionOpts = { sessionId: 's1', cwd: '/work', permissionPreset: 'normal' }
       expect(told(bare).text, name).toBeUndefined()
       expect(told({ ...bare, systemPromptAppend: 'Only a role.' }).text, name).toBe('Only a role.')
@@ -155,11 +153,8 @@ describe('every tool is told the same text for a seat', () => {
     }
   })
 
-  it('declares no channel for a part it is not told, so a session demanding role text is refused there', () => {
-    for (const { name, capabilities } of TOOLS) {
-      expect(capabilities.instructionChannel === undefined, name).toBe(!!TOLD_LESS[name]?.tools)
-      expect(capabilities.roleText === false, name).toBe(!!TOLD_LESS[name]?.role)
-    }
+  it('declares a channel for the tool instructions on every tool', () => {
+    for (const { name, capabilities } of TOOLS) expect(capabilities.instructionChannel, name).toBeDefined()
   })
 })
 

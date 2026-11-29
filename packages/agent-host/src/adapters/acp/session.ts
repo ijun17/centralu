@@ -3,7 +3,7 @@ import { notSignedIn, type AdapterCapabilities, type ApprovalDecision, type Appr
 import { CENTRALU_MCP_NAME } from '../../apps/contract.js'
 import { rpcError } from '../../rpc-error.js'
 import { asObj, str } from '../../json-value.js'
-import { agentTextOf } from '../../sessions/agent-text.js'
+import { agentTextOf, leadingText } from '../../sessions/agent-text.js'
 import { alwaysAllowKey } from '../always-allow.js'
 import { bridgePath } from '../bridge-path.js'
 import type { AgentSpawnSpec, CreateSessionOpts, EventSink, SessionHandle } from '../contract.js'
@@ -75,6 +75,8 @@ export type AcpSessionDeps = {
   signInWanted?: SignInWanted
   /** How the tool is told Centralu's tool instructions (`AcpProfile.capabilities`) */
   capabilities: Pick<AdapterCapabilities, 'instructionChannel' | 'subagentTool'>
+  /** Its role text leads a new conversation's first prompt (`AcpProfile.rolePrompt`) */
+  rolePrompt?: boolean
   /** Where the replay of this session's load is kept as the conversation's lines, and dropped at its end (`AcpAdapter.readExternalHistory`) */
   replays?: { keep(externalId: string, lines: HistoryMessage[]): void; drop(externalId: string, lines: HistoryMessage[]): void }
 }
@@ -265,6 +267,11 @@ class AcpWire implements ToolWire {
   private canClose = false
   /** The agent takes image content in a prompt (`initialize`'s `promptCapabilities.image`); without it every attachment goes by path */
   private imagesInPrompt = false
+  /**
+   * The block a new conversation's first prompt is led by (`leadingText`), until that prompt is sent. A loaded, resumed or
+   * forked conversation holds it already
+   */
+  private leading: string | undefined
   /** Commands running now, by call id, and the clock that notes the tree while any runs */
   private readonly commandsRunning = new Set<string>()
   private treeClock: ReturnType<typeof setInterval> | null = null
@@ -491,6 +498,7 @@ class AcpWire implements ToolWire {
         const opened = OpenedSession.parse(await this.conn.request('session/new', base, 120_000))
         if (!opened.sessionId) throw new Error(`${this.label} opened a session without an id`)
         this.conversation = opened.sessionId
+        this.leading = leadingText(this.opts, this.deps.capabilities, !!this.deps.rolePrompt)
         if (opened.configOptions) {
           this.handleConfigOptions(opened.configOptions)
         }
@@ -585,9 +593,11 @@ class AcpWire implements ToolWire {
     // Every pick made before the prompt goes is the turn's, one made while it waited included: the prompt would otherwise
     // overtake its `set_config_option`
     while (this.settingsPending > 0) await this.settingsQueue
-    const prompt: PromptBlock[] = attachments ? await promptContent(text, attachments, { cwd: this.opts.cwd, images: this.imagesInPrompt }) : [{ type: 'text', text }]
+    const content: PromptBlock[] = attachments ? await promptContent(text, attachments, { cwd: this.opts.cwd, images: this.imagesInPrompt }) : [{ type: 'text', text }]
     // A Stop pressed while those were awaited ended the turn (`interrupt`): its prompt is never sent
     if (turn.core.stopAsked) return
+    const prompt: PromptBlock[] = this.leading ? [{ type: 'text', text: this.leading }, ...content] : content
+    this.leading = undefined
     turn.sent = true
     let result: PromptResult
     try {
