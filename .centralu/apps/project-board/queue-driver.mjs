@@ -81,7 +81,7 @@ import { dispatchOn } from './dispatch.mjs'
 import { readBack } from './read-back.mjs'
 import { batchTick, batchWork, formDue } from './queue-batch.mjs'
 import { alive, listSome, plural, sameRepo, short, span, writeJsonAtomic } from './util.mjs'
-import { GUARD_MS, guardTick } from './main-guard.mjs'
+import { followed, GUARD_MS, guardTick } from './main-guard.mjs'
 import { actOnRed, retractRed } from './main-revert.mjs'
 
 const QUEUE_FILE = 'merge-queue.json'
@@ -154,9 +154,6 @@ export function driverRole(dir) {
   }
 }
 
-/** What a hunt filed, as "revert #2549 and issue #2550"; empty when nothing */
-const filed = (h) => [h.revert?.pr != null ? `revert #${h.revert.pr}` : '', h.issue != null ? `issue #${h.issue}` : ''].filter(Boolean).join(' and ')
-
 /**
  * Whether this instance guards main (#2087, 2026-11-06: the board app on a second machine, started because its sessions open
  * pull requests, also ran the guard and filed reverts #2079 and #2084 that the maintainer's queue knew nothing of). The lease
@@ -172,16 +169,8 @@ export function guardDrives(q, now, role = null) {
   const attentive = (i) => i.state === 'attention' && now - Date.parse(i.attentionAt ?? i.queuedAt ?? i.updatedAt) < GUARD_LANDED_MS
   if (q.items.some((i) => i.state === 'waiting' || i.state === 'ci' || attentive(i)) || activeBatch(q)) return { drives: true, why: 'it holds queued work' }
   const g = q.guard ?? {}
-  // Each says which run and what it filed: "a hunt, or a revert and an issue" left the reader to open the data file to tell which
-  if (g.acting) return { drives: true, why: `it is filing a revert and an issue for main's red ${short(g.acting.red ?? '')}` }
-  if (g.hunt && !g.hunt.endedAt) return { drives: true, why: `it is hunting what turned main red at ${short(g.hunt.red ?? '')}` }
-  if (g.hunt && filed(g.hunt) && !g.hunt.retracted?.done) return { drives: true, why: `it follows ${filed(g.hunt)} for main's red ${short(g.hunt.red ?? '')}` }
-  const until = (b) => Date.parse(b.endedAt) + GUARD_LANDED_MS * 24
-  const kept = (g.blamed ?? []).find((b) => !b.retracted?.done && now < until(b))
-  if (kept) {
-    const by = new Date(until(kept)).toISOString().slice(0, 16).replace('T', ' ')
-    return { drives: true, why: `it keeps ${filed(kept) || 'a blame'} to take back if run ${kept.run} passes when rerun (#2082), until ${by} UTC` }
-  }
+  const following = followed(g, now)
+  if (following) return { drives: true, why: following }
   // A rerun it asked for lately: it may wait on runners past the landing's window, and a failure it confirms is still its to hunt
   if (Object.values(g.reruns ?? {}).some((r) => now - Date.parse(r.at) < GUARD_LANDED_MS)) return { drives: true, why: 'it asked for a rerun lately' }
   // An item with no readable time counts for nothing (one such item must not make every landing read as long ago)

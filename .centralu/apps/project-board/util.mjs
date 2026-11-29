@@ -81,6 +81,8 @@ export const sameRepo = (a, b) => String(a ?? '').toLowerCase() === String(b ?? 
 
 /** A commit's first 7 characters, or `?` when there is none. */
 export const short = (sha) => (sha ? String(sha).slice(0, 7) : '?')
+/** A time as `2026-11-30 12:45` (UTC, to the minute), for text that says until or since when. */
+export const utcMinute = (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ')
 /** A duration in words: seconds under two minutes, else minutes. */
 export const span = (ms) => (ms < 120_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`)
 /** `1 file`, `2 files`. */
