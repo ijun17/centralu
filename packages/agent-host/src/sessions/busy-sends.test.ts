@@ -179,7 +179,7 @@ describe('a send to a busy session is mail (§10.6.2)', () => {
     const r = await w.mgr.runCentraluTool(orc.id, 'send_to_session', { sessionId: there, text: 'check the build', reportBack: true })
     expect(r.isError).toBeFalsy()
     expect(r.text).toContain('is busy, so this went to it as mail')
-    expect(r.text).toContain('you are told by mail when that turn ends')
+    expect(r.text).toContain('you are told when its turn ends')
     expect(read.tasks(addr(orc.id), there)).toEqual([expect.objectContaining({ body: 'check the build', origin: 'send_to_session' })])
     // Without reportBack it is a note: a message that needs no reply, and nobody is told when its turn ends
     const note = await w.mgr.runCentraluTool(orc.id, 'send_to_session', { sessionId: there, text: 'and the lint' })

@@ -40,6 +40,7 @@ describe('the options of a session\'s query', () => {
   const options = (autoCompactTokens?: number, more: Partial<CreateSessionOpts> = {}) =>
     claudeQueryOptions({
       sessionId: 's1',
+      userSettings: true,
       opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal', ...(autoCompactTokens ? { autoCompactTokens } : {}), ...more },
       executablePath: undefined,
       servers: {},
@@ -70,6 +71,7 @@ describe('a session whose choice tool is off is told how to ask (#1630)', () => 
   const off = (toolProfile: (typeof TOOL_PROFILES)[number]) =>
     claudeQueryOptions({
       sessionId: 's1',
+      userSettings: true,
       opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal', centraluTools: {} as NonNullable<CreateSessionOpts['centraluTools']>, toolProfile },
       executablePath: undefined,
       servers: {},
@@ -93,6 +95,7 @@ describe('thinking (#2062)', () => {
     const specs: { args: string[] }[] = []
     const o = claudeQueryOptions({
       sessionId: 's1',
+      userSettings: true,
       opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal' },
       executablePath: '/nowhere/claude',
       servers: {},
@@ -120,6 +123,7 @@ describe("the CLI's process", () => {
     const specs: unknown[] = []
     const o = claudeQueryOptions({
       sessionId: 's1',
+      userSettings: true,
       opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal' },
       executablePath: undefined,
       servers: {},

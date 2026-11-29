@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { READER_LIST_CAP } from './tool-answers.js'
+import { mailedText, toldAtTurnEnd, READER_LIST_CAP } from './tool-answers.js'
 import { z } from 'zod'
 import type { UpdateStatus } from '@cc/protocol'
 import type { CentraluTools } from '../adapters/contract.js'
@@ -819,6 +819,26 @@ describe('arguments (#850)', () => {
     // A right one runs, and an argument the tool does not take is dropped, as Claude's MCP drops it
     expect((await run('send_to_session', { sessionId: 's', text: 'go', ifBusy: 'fork', extra: 1 })).isError).toBeFalsy()
     expect(tools.sendToSession).toHaveBeenCalledWith('s', 'go', false, 'fork')
+  })
+
+  // #2595: a sender with no wait call is told, where the report is promised, to end its turn rather than sleep and poll
+  it('tells a sender with no wait call to end its turn where an answer promises a report, and nowhere else', async () => {
+    const endTurn = toldAtTurnEnd(true)
+    const told = toldAtTurnEnd(false)
+    const sendToSession = vi.fn(async () => ({ ok: true }))
+    const tools = { sendToSession, createSession: vi.fn(async () => ({ ok: true, sessionId: 'n', name: 'New' })) } as unknown as CentraluTools
+    const run = async (name: string, args: Record<string, unknown>) => (await runCentraluTool(tools, name, args, { sessionId: 'o', profile: 'assistant' })).text
+    expect(await run('send_to_session', { sessionId: 's', text: 'go', reportBack: true })).toBe(`Sent: s — ${endTurn}.`)
+    expect(await run('send_to_session', { sessionId: 's', text: 'go' })).toBe('Sent: s')
+    expect(await run('create_session', { firstMessage: 'go' })).toBe(`Created: New [n] — sent the first instruction; ${endTurn}.`)
+    expect(await run('create_session', { firstMessage: 'go', reportBack: false })).toBe('Created: New [n] — sent the first instruction')
+    sendToSession.mockResolvedValueOnce({ ok: true, busy: { state: 'forked', forkedFrom: 's', sessionName: 'S fork', sessionId: 'f' } } as never)
+    expect(await run('send_to_session', { sessionId: 's', text: 'go', reportBack: true, ifBusy: 'fork' })).toBe(`Forked [s] into "S fork" [f], which took your instruction; ${endTurn}.`)
+    const mailed = (tool: 'mail' | 'ask_project' | 'send_to_session', note?: true) => mailedText({ sessionName: 'W', sessionId: 'w', messageId: 'm1', ...(note ? { note } : {}) }, tool)
+    expect(mailed('send_to_session')).toContain(`; ${endTurn}.`)
+    // A note promises nothing; a caller with agent_session's wait, or ask_project's, is told how to wait there
+    for (const text of [mailed('mail'), mailed('ask_project')]) expect(text).toContain(`; ${told}.`)
+    expect(mailed('send_to_session', true)).not.toContain(told)
   })
 })
 
