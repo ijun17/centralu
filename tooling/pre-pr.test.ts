@@ -201,6 +201,11 @@ describe('pre-pr on a stack of two pull requests', () => {
     expect(prePr({ cwd: repo, head: 'tidier', base: 'tidy', main: 'main', fetch: false, runners: offline.runners, only: ['quality'] }).findings).toEqual([
       { check: 'quality', message: 'The quality check: not run: npx fta-cli@3.1.0 failed: offline. Run it again, or exempt quality with the reason it cannot run.' },
     ])
+    // So is a baseline that does not parse (a conflict marker left in it)
+    write('quality-baseline.json', '<<<<<<< HEAD\n')
+    commit('tidier: a broken baseline')
+    const broken = prePr({ cwd: repo, head: 'tidier', base: 'tidy', main: 'main', fetch: false, runners: fakeRunners().runners, only: ['quality'] }).findings
+    expect(broken).toEqual([{ check: 'quality', message: expect.stringMatching(/^The quality check: not run: quality-baseline\.json at [0-9a-f]{10} does not parse \(.*\): pnpm quality --baseline writes it\. Run it again/s) }])
   })
 
   it('asks the base which tests a changed file had before the run, and only of a file that is not new', () => {

@@ -498,11 +498,18 @@ function qualityStep(c) {
   const top = c.top()
   const baseline = (commit) => {
     const text = textAt(c.root, commit, BASELINE_FILE)
-    return text === null ? null : JSON.parse(text)
+    try {
+      return text === null ? null : JSON.parse(text)
+    } catch (e) {
+      throw new Error(`${BASELINE_FILE} at ${commit.slice(0, 10)} does not parse (${e.message}): pnpm quality --baseline writes it`)
+    }
   }
   c.log('quality: complexity, copies and likeness of the touched files')
   let result
+  let before
+  let after
   try {
+    ;[before, after] = [baseline(c.fork), baseline(c.at.head)]
     result = c.runners.quality(top, {
       paths: git(top, ['ls-files']).split('\n').filter(Boolean),
       // A checkout may write CRLF (core.autocrlf), where the base's text comes from git as committed
@@ -517,7 +524,7 @@ function qualityStep(c) {
     return
   }
   const touchedPackages = [...new Set(c.changed.filter((x) => isQualitySource(x.path)).map((x) => packageOf(x.path)))]
-  const found = [...result.findings, ...baselineFindings({ before: baseline(c.fork), after: baseline(c.at.head), result, touchedPackages })]
+  const found = [...result.findings, ...baselineFindings({ before, after, result, touchedPackages })]
   for (const message of found) c.findings.push({ check: 'quality', message })
   c.notes.push(...result.notes)
 }
