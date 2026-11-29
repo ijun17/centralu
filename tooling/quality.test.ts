@@ -195,10 +195,11 @@ describe('the baseline\'s rules', () => {
     ])
     // Written down: nothing more to ask
     expect(findings({ before: baseline(), after: baseline({ ftaOver60: 2, sameNameHelpers: 3 }, { 'packages/a/src/hub.ts': 18 }), result: result({ ftaDelta: { 'packages/a': -1 }, likeness: { sameNameHelpers: 3 }, fanOut: 18 }), touchedPackages: ['packages/a'] })).toEqual([])
-    // A lower count is written in a package the change does not touch too: two lowerings that merged into one number
-    expect(findings({ before: baseline(), after: baseline(), result: result({ likeness: { prosePairs: 1 } }), touchedPackages: [] })).toEqual([
-      'Change quality-baseline.json in this pull request: packages/a\'s prosePairs is down to 1.',
-    ])
+    // In a package the change neither touches nor reaches, a lower count is main's file behind (two lowerings merged into one number)
+    expect(baselineFindings({ before: baseline(), after: baseline(), result: result({ likeness: { prosePairs: 1 } }), touchedPackages: [] })).toEqual({
+      findings: [],
+      notes: ['packages/a has 1 prosePairs, not the baseline\'s 2, and this change neither touches nor reaches it: quality-baseline.json is behind main (pnpm quality --baseline on main writes it).'],
+    })
   })
 
   it('fails a hub that gains imports, and a count over the baseline', () => {
@@ -221,7 +222,7 @@ describe('the baseline\'s rules', () => {
     ])
     expect(baselineFindings({ ...over, result: result({ likeness: { prosePairs: 3 } }) })).toEqual({
       findings: [],
-      notes: ['packages/a has 3 prosePairs, over the baseline\'s 2, and this change neither touches nor reaches it: quality-baseline.json is behind main (pnpm quality --baseline on main writes it).'],
+      notes: ['packages/a has 3 prosePairs, not the baseline\'s 2, and this change neither touches nor reaches it: quality-baseline.json is behind main (pnpm quality --baseline on main writes it).'],
     })
   })
 })

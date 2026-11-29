@@ -337,9 +337,9 @@ function ftaLowered(before, after, ftaDelta) {
 }
 
 /**
- * The exact numbers of every package, measured at the head, against the file. A count over the file in a package this change
- * neither touches nor reaches (not in `ours`) is not its doing: the file fell behind main, which a note says. A lower count is
- * written whoever lowered it, and a missing one too.
+ * The exact numbers of every package, measured at the head, against the file. A count other than the file's in a package this
+ * change neither touches nor reaches (not in `ours`) is not its doing: the file fell behind main (two pull requests that lowered
+ * one number merge into one), which a note says. A missing count is a finding everywhere.
  */
 function exactCounts(after, likeness, ours) {
   const findings = []
@@ -349,7 +349,7 @@ function exactCounts(after, likeness, ours) {
       const measured = likeness[key][p] ?? 0
       if (!(key in kept)) findings.push(`${BASELINE_FILE} has no ${key} for ${p}: pnpm quality --baseline writes the file whole.`)
       else if (measured > kept[key] && ours.includes(p)) findings.push(`${p} has ${measured} ${key}, over the baseline's ${kept[key]}: the finding above that this change adds, or ${BASELINE_FILE} is behind main (pnpm quality says).`)
-      else if (measured > kept[key]) notes.push(`${p} has ${measured} ${key}, over the baseline's ${kept[key]}, and this change neither touches nor reaches it: ${BASELINE_FILE} is behind main (pnpm quality --baseline on main writes it).`)
+      else if (measured !== kept[key] && !ours.includes(p)) notes.push(`${p} has ${measured} ${key}, not the baseline's ${kept[key]}, and this change neither touches nor reaches it: ${BASELINE_FILE} is behind main (pnpm quality --baseline on main writes it).`)
       else if (measured < kept[key]) findings.push(`${WRITE}: ${p}'s ${key} is down to ${measured}.`)
     }
   }

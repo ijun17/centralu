@@ -66,9 +66,9 @@ reason, leaves `quality`'s findings on the code:
   - `ftaOver60`, from the touched files that crossed back under 60 or were deleted;
   - `similarFunctions`, `sameNameHelpers` and `prosePairs`, measured over the whole source at the head for every package. A
     count over the file is a finding in a package the change touches, or reaches through a cluster or pair with a touched file
-    (a pair across two packages counts in both). In any other package it is a note: the file fell behind main, not this
-    change's doing. A count under the file is written whichever pull request finds it, since two that lowered the same number
-    can merge into one;
+    (a pair across two packages counts in both), and a count under it is written in the same pull request. In any other package
+    either is a note: the file fell behind main (two pull requests that lowered the same number merge into one), not this
+    change's doing;
   - each hub's fan-out.
 - **A hub gaining imports** fails: a hub may only shed them. Fan-in is recorded only: a module many files reuse is the point.
 
