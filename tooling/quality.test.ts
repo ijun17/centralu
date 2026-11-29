@@ -2,7 +2,7 @@
  * The code-quality ratchet (scripts/quality.mjs, #2626) on files written here: the TypeScript reading is real, fta and jscpd are
  * faked (their real runs are in the pull request's Verified). An fta score is the file's `// fta: N` line.
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ts from 'typescript'
@@ -12,7 +12,7 @@ import { addedLines, baselineFindings, check, isQualitySource, likenessCounts } 
 // @ts-expect-error — a plain .mjs script, as above
 import { codeUnits, isClassList } from '../scripts/quality-code.mjs'
 // @ts-expect-error — a plain .mjs script, as above
-import { CANARY_DIR, jscpdResult } from '../scripts/quality-tools.mjs'
+import { CANARY_DIR, jscpdArgs, jscpdResult, stageCanary } from '../scripts/quality-tools.mjs'
 
 type Clone = { a: { file: string; start: number; end: number }; b: { file: string; start: number; end: number }; fragment: string }
 type Changed = { status: string; path: string }
@@ -249,7 +249,7 @@ describe("jscpd's report", () => {
     return dir
   }
 
-  it('is an error when jscpd wrote none (#2648: it skipped every file, a clone would pass unseen)', () => {
+  it('is an error when jscpd wrote none: it read no file, so a clone would pass unseen', () => {
     const dir = out()
     try {
       expect(() => jscpdResult(dir)).toThrow('wrote no report')
@@ -262,6 +262,26 @@ describe("jscpd's report", () => {
     const dir = out({ duplicates: [real], statistics: { formats: { typescript: { sources: sources('packages/a/src/x.ts') } } } })
     try {
       expect(() => jscpdResult(dir)).toThrow('found no clone in its canary pair')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('asks jscpd to read every file, however long: by default it skips one over 1000 lines or 100 kB without a word', () => {
+    const args = jscpdArgs('out')
+    expect(Number(args[args.indexOf('--max-lines') + 1])).toBeGreaterThan(1_000_000)
+    expect(args[args.indexOf('--max-size') + 1]).toBe('1gb')
+  })
+
+  it('stages a canary pair jscpd finds a clone in: the same text, of at least its least clone', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cc-jscpd-canary-'))
+    try {
+      stageCanary(dir)
+      const [a = '', b] = ['a.ts', 'b.ts'].map((n) => readFileSync(join(dir, CANARY_DIR, n), 'utf8'))
+      expect(a).toBe(b)
+      // jscpd's least clone is 5 lines (its default) and 50 tokens: a word, number or mark is one
+      expect(a.trim().split('\n').length).toBeGreaterThanOrEqual(5)
+      expect(a.match(/\w+|[^\s\w]/g)?.length ?? 0).toBeGreaterThanOrEqual(50)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
