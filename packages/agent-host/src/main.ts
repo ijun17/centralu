@@ -151,6 +151,12 @@ const { values } = parseArgs({
   },
 })
 
+// The person's own host (the app's, the keeper's, `serve`'s) always reads their settings: only a script starts a host without them
+if (values['without-user-settings'] && launch.startedBy !== null) {
+  console.error('[agent-host] --without-user-settings is for a host a script starts, not the app, the keeper or serve')
+  process.exit(1)
+}
+
 /*
  * A host started to stand by for a swap (#280 step 3): only a keeper of an earlier build starts one, next to the host it
  * runs. This build swaps nothing (#1895): it goes before it touches the data folder or takes the lock, so that keeper's
@@ -158,12 +164,6 @@ const { values } = parseArgs({
  * puts the last plain lines its standby printed into the reason a failed start check gives, so the earlier window's bar
  * says to quit.
  */
-// The person's own host (the app's, the keeper's, `serve`'s) always reads their settings: only a script starts a host without them
-if (values['without-user-settings'] && launch.startedBy !== null) {
-  console.error('[agent-host] --without-user-settings is for a host a script starts, not the app, the keeper or serve')
-  process.exit(1)
-}
-
 if (values.standby) {
   const reason = 'not standing by: this build does not swap hosts; quit Centralu completely to run it'
   console.error(`[agent-host] ${reason}`)

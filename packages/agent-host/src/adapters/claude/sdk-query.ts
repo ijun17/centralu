@@ -163,8 +163,9 @@ export function claudeQueryOptions({ sessionId, opts, userSettings = true, execu
     ...(role ? { systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const, append: role } } : {}),
     ...permissionOptions,
     ...flagSettings(opts, codeIntelligence),
-    // A usage probe starts no server of the person's: those in ~/.claude.json would run for a read that needs none (#726)
-    ...(probeIds.has(sessionId) ? { strictMcpConfig: true } : {}),
+    // A usage probe starts no server of the person's: those in ~/.claude.json would run for a read that needs none (#726); nor does
+    // a script's host, whose runs they would add tools to (#2583)
+    ...(probeIds.has(sessionId) || !userSettings ? { strictMcpConfig: true } : {}),
     /*
      * The agent an app hands a schema (M4 D-1), a per-query option so given only at start. Measured (SDK 0.3.263, CLI
      * 2.1.282, haiku): the CLI adds a `StructuredOutput` tool, never through `canUseTool`, and a plain-text answer gets a

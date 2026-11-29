@@ -140,11 +140,10 @@ export async function personsDefaultMode(): Promise<PermissionMode | null> {
  * and popped a card the person's own bypass had turned off (measured, normal, CLI 2.1.282, haiku, 2026-09-25).
  * Normal still follows the person's own ~/.claude in an untrusted project (their bypass wins, measured): decision 3
  * disables the repo's files, not the person's choice, and safe is there for a card everywhere.
- * `userSettings` false (a host a script started, `--without-user-settings`, #2583): the same rows without `user`, so the
- * person's own hooks, CLAUDE.md and plugins stay out of a run nobody watches.
  */
 export function settingSourcesFor(opts: Pick<CreateSessionOpts, 'noSettingFiles' | 'projectTrusted'>, userSettings = true): Record<string, unknown> {
   if (opts.noSettingFiles) return { settingSources: [] }
+  // A script's host (`--without-user-settings`, #2583): the same rows without `user`, so the person's hooks, CLAUDE.md and plugins stay out
   if (!userSettings) return { settingSources: opts.projectTrusted === true ? ['project', 'local'] : [] }
   if (opts.projectTrusted === true) return {}
   return { settingSources: ['user'] }

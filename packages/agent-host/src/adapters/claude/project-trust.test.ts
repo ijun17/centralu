@@ -260,6 +260,8 @@ describe('settings files and permissions the adapter passes to the CLI (#92)', (
     for (const projectTrusted of [true, false, undefined]) await (await adapter.createSession({ sessionId: 'w', cwd: root, permissionPreset: 'normal', projectTrusted }, () => {})).dispose()
     await (await adapter.createSession({ sessionId: 'w', cwd: root, permissionPreset: 'normal', projectTrusted: true, noSettingFiles: true, centraluTools: {} as CentraluTools, toolProfile: 'assistant' }, () => {})).dispose()
     expect(state.options.map((o) => o.settingSources)).toEqual([['project', 'local'], [], [], []])
+    // Nor the servers of the person's ~/.claude.json, which would add tools to what a measurement counts
+    expect(state.options.map((o) => o.strictMcpConfig)).toEqual([true, true, true, true])
   })
 
   /*
