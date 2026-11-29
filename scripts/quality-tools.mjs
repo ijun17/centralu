@@ -71,7 +71,8 @@ export function jscpdResult(out) {
   const report = JSON.parse(readFileSync(path, 'utf8'))
   const duplicates = report.duplicates ?? []
   const canary = (name) => fromDir(name).startsWith(`${CANARY_DIR}/`)
-  if (!duplicates.some((d) => canary(d.firstFile.name) && canary(d.secondFile.name))) {
+  // Either side: jscpd reports a copy against the first file holding the text, which may be a staged one repeating the canary
+  if (!duplicates.some((d) => canary(d.firstFile.name) || canary(d.secondFile.name))) {
     throw new Error(`${JSCPD} found no clone in its canary pair, so it did not read the files as asked: no clone could be found`)
   }
   const side = (f) => ({ file: fromDir(f.name), start: f.start, end: f.end })

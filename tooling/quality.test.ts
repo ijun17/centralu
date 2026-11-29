@@ -287,6 +287,16 @@ describe("jscpd's report", () => {
     }
   })
 
+  it('takes a staged file repeating the canary as its clone: jscpd read it, and the real clones stay', () => {
+    const repeat = { firstFile: side('packages/a/src/fixture.ts'), secondFile: side(`${CANARY_DIR}/a.ts`), fragment: 'c' }
+    const dir = out({ duplicates: [repeat, real], statistics: { formats: { typescript: { sources: sources('packages/a/src/x.ts') } } } })
+    try {
+      expect(jscpdResult(dir).clones.map((c: { fragment: string }) => c.fragment)).toEqual(['r'])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('answers the clones and line counts without the canary pair', () => {
     const dir = out({ duplicates: [canary, real], statistics: { formats: { typescript: { sources: sources(`${CANARY_DIR}/a.ts`, `${CANARY_DIR}/b.ts`, 'packages/a/src/x.ts') } } } })
     try {
