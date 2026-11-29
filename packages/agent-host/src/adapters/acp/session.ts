@@ -267,10 +267,7 @@ class AcpWire implements ToolWire {
   private canClose = false
   /** The agent takes image content in a prompt (`initialize`'s `promptCapabilities.image`); without it every attachment goes by path */
   private imagesInPrompt = false
-  /**
-   * The block a new conversation's first prompt is led by (`leadingText`), until that prompt is sent. A loaded, resumed or
-   * forked conversation holds it already
-   */
+  /** The block a conversation's first prompt is led by (`leadingText`) until the agent takes one; one it loads with words holds it */
   private leading: string | undefined
   /** Commands running now, by call id, and the clock that notes the tree while any runs */
   private readonly commandsRunning = new Set<string>()
@@ -488,6 +485,8 @@ class AcpWire implements ToolWire {
         if (this.replay) {
           this.keptReplay = this.replay.read(KEPT_REPLAY_LINES)
           this.deps.replays?.keep(resume.externalId, this.keptReplay)
+          // Opened and never prompted (a restart before the first message): nothing holds the block yet
+          if (this.keptReplay.length === 0) this.leading = this.leadingText()
         }
         this.replay = null
         if (opened?.configOptions) {
@@ -498,7 +497,7 @@ class AcpWire implements ToolWire {
         const opened = OpenedSession.parse(await this.conn.request('session/new', base, 120_000))
         if (!opened.sessionId) throw new Error(`${this.label} opened a session without an id`)
         this.conversation = opened.sessionId
-        this.leading = leadingText(this.opts, this.deps.capabilities, !!this.deps.rolePrompt)
+        this.leading = this.leadingText()
         if (opened.configOptions) {
           this.handleConfigOptions(opened.configOptions)
         }
@@ -558,6 +557,10 @@ class AcpWire implements ToolWire {
     return acpFailure(err, this.deps)
   }
 
+  private leadingText(): string | undefined {
+    return leadingText(this.opts, this.deps.capabilities, !!this.deps.rolePrompt)
+  }
+
   private mcpServers(): unknown[] {
     return acpMcpServers(this.opts, this.deps.capabilities)
   }
@@ -596,13 +599,17 @@ class AcpWire implements ToolWire {
     const content: PromptBlock[] = attachments ? await promptContent(text, attachments, { cwd: this.opts.cwd, images: this.imagesInPrompt }) : [{ type: 'text', text }]
     // A Stop pressed while those were awaited ended the turn (`interrupt`): its prompt is never sent
     if (turn.core.stopAsked) return
-    const prompt: PromptBlock[] = this.leading ? [{ type: 'text', text: this.leading }, ...content] : content
-    this.leading = undefined
+    // A slash command is the tool's only when it comes first
+    const led = text.startsWith('/') ? undefined : this.leading
+    const prompt: PromptBlock[] = led ? [{ type: 'text', text: led }, ...content] : content
+    if (led) this.leading = undefined
     turn.sent = true
     let result: PromptResult
     try {
       result = PromptResult.parse(await this.conn.request('session/prompt', { sessionId: this.conversation, prompt }, NO_TIMEOUT_MS))
     } catch (err) {
+      // It may never have reached the conversation: sent twice costs less than a role lost
+      if (led) this.leading = led
       if (turn.refusal) {
         turn.core.end(this.refusedEnding(turn.refusal))
         return

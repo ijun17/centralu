@@ -496,6 +496,13 @@ describe('stripping injected blocks (measured: a title once came out as <system_
     expect(cleanTitle('<command-name>/clear</command-name>')).toBe('')
   })
 
+  it("strips the block leading an ACP tool's first prompt only where it leads, closed or cut short", () => {
+    expect(stripInjectedBlocks('<cc>\nThe builder role.\n</cc>fix the build')).toBe('fix the build')
+    expect(cleanTitle('<cc>\nThe builder role. Use the centr')).toBe('')
+    expect(stripInjectedBlocks('mail <cc>\nbob\n</cc> too')).toBe('mail <cc>\nbob\n</cc> too')
+    expect(stripInjectedBlocks('<cc>bob</cc> is copied')).toBe('<cc>bob</cc> is copied')
+  })
+
   it('leaves angle-bracket text the model actually wrote untouched', () => {
     expect(stripInjectedBlocks('<div>this is about code</div>')).toBe('<div>this is about code</div>')
   })

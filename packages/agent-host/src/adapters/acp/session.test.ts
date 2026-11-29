@@ -108,21 +108,24 @@ describe('the ACP session against a scripted agent', () => {
   describe('the block leading a new conversation (a tool that takes no system prompt)', () => {
     const bridge = { centraluTools: {} as CentraluTools, centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' }, systemPromptAppend: 'The builder role.' }
     const leads = { ...profile, rolePrompt: true, capabilities: { ...profile.capabilities, instructionChannel: 'prompt' as const } }
-    const promptTexts = async (withProfile: AcpProfile, opts: Partial<CreateSessionOpts> = {}) => {
-      const w = world(base, { ...bridge, ...opts }, withProfile)
+    const promptTexts = async (withProfile: AcpProfile, opts: Partial<CreateSessionOpts> = {}, sends = ['first', 'second'], script: PeerScript = base, firstFails = false) => {
+      const w = world(script, { ...bridge, ...opts }, withProfile)
       const s = await w.start()
       const peer = w.peers[0]!
       const texts: string[][] = []
-      for (const text of ['first', 'second']) {
+      for (const [i, text] of sends.entries()) {
         s.send(text)
         const sent = (await peer.next((m) => isPrompt(m) && JSON.stringify(m).includes(text))) as { params: { prompt: { text?: string }[] } }
         texts.push(sent.params.prompt.map((b) => b.text ?? ''))
-        peer.release('session/prompt', { result: { stopReason: 'end_turn' } })
-        await w.event((e) => e.type === 'turn_complete' && w.events.filter((x) => x.type === 'turn_complete').length === texts.length)
+        // The core sends the next prompt once this one has ended, so the loop's next wait is for it
+        peer.release('session/prompt', firstFails && i === 0 ? { error: { code: -32603, message: 'Internal error' } } : { result: { stopReason: 'end_turn' } })
       }
+      await w.event((e) => e.type === 'turn_complete' && w.events.filter((x) => x.type === 'turn_complete').length >= sends.length - (firstFails ? 1 : 0))
       await s.dispose()
       return texts
     }
+    const block = '<cc>\nThe builder role.\n</cc>'
+    const roleOnly = { ...leads, capabilities: { ...profile.capabilities, instructionChannel: 'server' as const } }
 
     it('leads the first prompt alone, with the role and the tool instructions in one tagged block', async () => {
       const [first, second] = await promptTexts(leads)
@@ -133,12 +136,28 @@ describe('the ACP session against a scripted agent', () => {
     })
 
     it('leads with the role alone where the tool instructions go by the server', async () => {
-      const [first] = await promptTexts({ ...leads, capabilities: { ...profile.capabilities, instructionChannel: 'server' } })
-      expect(first![0]).toBe('<cc>\nThe builder role.\n</cc>')
+      const [first] = await promptTexts(roleOnly)
+      expect(first![0]).toBe(block)
     })
 
-    it('leads no prompt of a conversation it loads, which holds the block already', async () => {
-      expect(await promptTexts(leads, { resumeExternalId: SID })).toEqual([['first'], ['second']])
+    it('leads no prompt of a conversation it loads with words, which holds the block already', async () => {
+      const replayed: PeerScript = (method, params, peer) => {
+        if (method === 'session/load') peer.update(SID, { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'earlier' } })
+        return base(method, params, peer)
+      }
+      expect(await promptTexts(roleOnly, { resumeExternalId: SID }, ['first', 'second'], replayed)).toEqual([['first'], ['second']])
+    })
+
+    it('leads the first prompt of a conversation it loads empty, opened and never prompted', async () => {
+      expect(await promptTexts(roleOnly, { resumeExternalId: SID })).toEqual([[block, 'first'], ['second']])
+    })
+
+    it('leads the next prompt again when the first one failed', async () => {
+      expect(await promptTexts(roleOnly, {}, ['first', 'second'], base, true)).toEqual([[block, 'first'], [block, 'second']])
+    })
+
+    it('leaves a slash command first, and leads the prompt after it', async () => {
+      expect(await promptTexts(roleOnly, {}, ['/init', 'second'])).toEqual([['/init'], [block, 'second']])
     })
 
     it('leads no prompt for a tool told elsewhere', async () => {
