@@ -376,6 +376,16 @@ describe('an offer and the hosts it passed through (#2632)', () => {
     expect(setPreferences(prefs, { agentDepth: 3 }, offered(older, ['hub-1'])).handOn).toBe(false)
   })
 
+  it('one that came round a loop at the same time as the change held here is taken only for a higher host id', () => {
+    const prefs = prefsHere()
+    setPreferences(prefs, { agentDepth: 2 }, { stamp: { at: 5, host: 'host-m' }, fromHub: true, linksMachines: true })
+    const round = (host: string) => ({ stamp: { at: 5, host, via: [prefs.hostId(), 'hub-1'] }, fromHub: true, linksMachines: true })
+    expect(setPreferences(prefs, { agentDepth: 3 }, round('host-a')).handOn).toBe(false)
+    expect(prefs.uiPreferences().agentDepth).toBe(2)
+    expect(setPreferences(prefs, { agentDepth: 3 }, round('host-z')).handOn).toBe(true)
+    expect(prefs.uiPreferences().agentDepth).toBe(3)
+  })
+
   it('one that passed through HUB_PATH_MAX hosts is refused, and a longer path does not parse', () => {
     const prefs = prefsHere()
     const path = (n: number) => Array.from({ length: n }, (_, i) => `host-${i}`)
