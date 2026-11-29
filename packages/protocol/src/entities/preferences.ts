@@ -250,7 +250,7 @@ export const HUB_PATH_MAX = 16
 /**
  * When and where the agent settings a hub governs were last changed (#2621), and the hosts an offer of them passed through,
  * in order, the one that sent it last (`via`, #2632). A host takes its hub's offer unless `via` names it already; then only
- * if it is newer than the stamp it holds, the host id deciding a tie, so two hosts that link each other settle on one value.
+ * if it is newer than the stamp it holds, the host id deciding a tie, so an offer does not go round a loop of links.
  * A host from before `via` sends none
  */
 export const HubSettingsStamp = z.object({

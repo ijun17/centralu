@@ -6,7 +6,7 @@ import type { UiPreferenceStore } from '../sessions/ui-preferences.js'
  * many run per project (#2621). A machine starts and judges its own sessions from its own preferences, and a headless one has
  * no window to change them, so the hub tells it these at every connect and when one changes here. The hub on the link
  * governs (`setPreferences`): a machine's own change is replaced by its hub's next offer, and two hosts that link each other
- * settle on the later of their changes (`HubSettingsStamp`). Decided in docs/agent-host/delegation/start-agent-linked-machine.md
+ * settle on one value (`HubSettingsStamp`). Decided in docs/agent-host/delegation/start-agent-linked-machine.md
  */
 export const HUB_SETTINGS = ['autoCompact', 'agentDepth', 'agentCeiling'] as const
 
@@ -21,12 +21,21 @@ const changesHubSettings = (patch: UiPreferencesPatch): boolean => HUB_SETTINGS.
 
 type HubPrefs = Pick<UiPreferenceStore, 'uiPreferences' | 'setUiPreferences' | 'hubStamp' | 'hostId'>
 
-/** Strictly newer: an equal stamp is the offer already taken, and taking it again would hand it round for ever */
-export function newerStamp(offered: HubSettingsStamp, held: HubSettingsStamp | null): boolean {
-  return held === null || offered.at > held.at || (offered.at === held.at && offered.host > held.host)
+/** How an offered stamp stands to the one held here: later, the same change, or earlier (the host id ordering one time) */
+function order(offered: HubSettingsStamp, held: HubSettingsStamp | null): 'newer' | 'same' | 'older' {
+  if (held === null || offered.at > held.at || (offered.at === held.at && offered.host > held.host)) return 'newer'
+  return offered.at === held.at && offered.host === held.host ? 'same' : 'older'
 }
 
-const sameStamp = (a: HubSettingsStamp, b: HubSettingsStamp | null): boolean => b !== null && a.at === b.at && a.host === b.host
+/**
+ * Whether an offer is refused: one whose path is full; one whose path names this host, which came round a loop of links,
+ * unless it is newer, else two hosts that link each other would hand it back and forth; and the change held here already
+ */
+function refusesOffer(offered: HubSettingsStamp, held: HubSettingsStamp | null, self: string): boolean {
+  const via = offered.via ?? []
+  if (via.length >= HUB_PATH_MAX) return true
+  return via.includes(self) ? order(offered, held) !== 'newer' : order(offered, held) === 'same'
+}
 
 /** What this host offers its machines, itself added to the stamp's path; with no stamp held, at time 0, older than any change */
 export function hubOffer(prefs: HubPrefs): { patch: HubSettings; stamp: HubSettingsStamp } {
@@ -49,9 +58,7 @@ export function setPreferences(
   if (!changesHubSettings(patch)) return { saved: prefs.setUiPreferences(patch).saved, handOn: false }
   const held = prefs.hubStamp()
   if (by.stamp) {
-    const via = by.stamp.via ?? []
-    const refused = via.length >= HUB_PATH_MAX || (via.includes(prefs.hostId()) ? !newerStamp(by.stamp, held) : sameStamp(by.stamp, held))
-    if (refused) return { saved: prefs.uiPreferences(), handOn: false }
+    if (refusesOffer(by.stamp, held, prefs.hostId())) return { saved: prefs.uiPreferences(), handOn: false }
     return { saved: prefs.setUiPreferences(patch, by.stamp).saved, handOn: by.linksMachines }
   }
   if (by.fromHub) return { saved: prefs.setUiPreferences(patch, null).saved, handOn: false }

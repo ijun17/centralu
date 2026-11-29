@@ -193,7 +193,7 @@ async function meshHost() {
   const adapters = scriptedAdapters()
   const mgr = new SessionManager(store, adapters, (e) => server.broadcast(e))
   const registry = storeRegistry(store)
-  const ports: number[] = []
+  const ports = new Map<string, number>()
   const links = new Links({
     hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: false },
     broadcast: (e) => server.broadcast(e),
@@ -201,7 +201,7 @@ async function meshHost() {
     mirror: storeMirror(store),
     ...nothingOwed(),
     registry,
-    tunnelFor: (record) => new DirectTunnel(() => lineFor(ports[Number(record.id.slice(1)) - 1]!)),
+    tunnelFor: (record) => new DirectTunnel(() => lineFor(ports.get(record.id)!)),
     retryMs: [50, 200],
     client: { maxBackoffMs: 100 },
     hubSettings: () => hubOffer(mgr.prefs),
@@ -221,15 +221,16 @@ async function meshHost() {
     await server.close()
   })
   const link = (machinePort: number) => {
-    ports.push(machinePort)
-    registry.add({ id: `m${ports.length}`, name: `Box ${ports.length}`, sshTarget: `box${ports.length}`, remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
+    const id = `m${ports.size + 1}`
+    ports.set(id, machinePort)
+    registry.add({ id, name: `Box ${id}`, sshTarget: `box-${id}`, remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
   }
   const depth = () => mgr.prefs.uiPreferences().agentDepth
   return { mgr, router, links, handed, port, link, depth, other: () => links.get('m1')! }
 }
 
-/** Two hosts that link each other, each with `before` made there before they link */
-async function linkedPair(before: [UiPreferencesPatch, UiPreferencesPatch] = [{}, {}]) {
+/** Two hosts that link each other, each with `before` made there before they link; `aFirst`: b's link starts once a's has governed b */
+async function linkedPair(before: [UiPreferencesPatch, UiPreferencesPatch] = [{}, {}], o: { aFirst?: boolean } = {}) {
   const a = await meshHost()
   const b = await meshHost()
   a.link(b.port)
@@ -239,6 +240,7 @@ async function linkedPair(before: [UiPreferencesPatch, UiPreferencesPatch] = [{}
   await eventually(() => Date.now() > (a.mgr.prefs.hubStamp()?.at ?? 0))
   await b.router.handle('prefs.set', { patch: before[1] })
   a.links.start()
+  if (o.aFirst) await eventually(() => b.mgr.prefs.uiPreferences().agentDepth === a.mgr.prefs.uiPreferences().agentDepth)
   b.links.start()
   await eventually(() => a.other().info().status === 'connected' && b.other().info().status === 'connected')
   // Calls over a link arrive in order: a round trip each way lets every offer already sent arrive first
@@ -268,13 +270,12 @@ describe('two hosts that link each other (#2621 review)', () => {
     expect(a.mgr.prefs.uiPreferences().agentDepth).toBe(2)
   })
 
-  it('different settings on the two before they link settle on the later change', async () => {
-    const { a, b, settled } = await linkedPair([{ agentDepth: 2, agentCeiling: 4 }, { agentDepth: 3 }])
-    // Each offer at connect is taken across and handed back; the older one comes back to its own host and is refused there
-    expect(await settled()).toBeLessThanOrEqual(5)
-    // b changed last: its depth, and its ceiling (by preset), are both hosts'
-    expect(hubSettingsOf(a.mgr.prefs.uiPreferences())).toMatchObject({ agentDepth: 3, agentCeiling: null })
-    expect(hubSettingsOf(b.mgr.prefs.uiPreferences())).toMatchObject({ agentDepth: 3, agentCeiling: null })
+  it('different settings on the two before they link: the first link to connect governs, and both settle on its settings', async () => {
+    // b's is the later change, yet a's link connects first: a is b's hub, and b's settings give way
+    const { a, b, settled } = await linkedPair([{ agentDepth: 2, agentCeiling: 4 }, { agentDepth: 3 }], { aFirst: true })
+    expect(await settled()).toBeLessThanOrEqual(3)
+    expect(hubSettingsOf(a.mgr.prefs.uiPreferences())).toMatchObject({ agentDepth: 2, agentCeiling: 4 })
+    expect(hubSettingsOf(b.mgr.prefs.uiPreferences())).toMatchObject({ agentDepth: 2, agentCeiling: 4 })
   })
 
   it('changes made on both at once settle on one of them, and a later change still reaches the other', async () => {
@@ -326,6 +327,19 @@ describe('a chain of linked hosts (#2632)', () => {
     await middle.router.handle('prefs.set', { patch: { agentDepth: 3 } })
     await eventually(() => leaf.depth() === 3)
     expect(hub.depth()).toBe(2)
+    await hub.links.disconnect('m1')
+    hub.links.reconnect('m1')
+    await eventually(() => middle.depth() === 2 && leaf.depth() === 2)
+  })
+
+  it('a middle host linked by two hubs, and its leaf, take whichever hub offers last', async () => {
+    const { hub, middle, leaf } = await chain({ agentDepth: 2 })
+    await eventually(() => leaf.depth() === 2)
+    const second = await meshHost()
+    second.mgr.prefs.setUiPreferences({ agentDepth: 3 })
+    second.link(middle.port)
+    second.links.start()
+    await eventually(() => middle.depth() === 3 && leaf.depth() === 3)
     await hub.links.disconnect('m1')
     hub.links.reconnect('m1')
     await eventually(() => middle.depth() === 2 && leaf.depth() === 2)
