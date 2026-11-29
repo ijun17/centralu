@@ -202,22 +202,51 @@ describe('a name looked for only within what a seat reads', () => {
   const sessions = [here('a', 'alpha'), here('b', 'beta'), here('c', 'beta'), here('d', 'delta'), here('e', 'echo')]
   const reads = (id: string) => id === 'b' || id === 'd'
 
+  const caller = { id: 'a', askedBy: 'e' }
+
   it('finds a session it reads by its id or its name', () => {
     const r = refs({ sessions })
-    expect(r.sessionIdWithin('a', 'd', reads)).toEqual({ ok: true, id: 'd' })
-    expect(r.sessionIdWithin('a', ' Delta ', reads)).toEqual({ ok: true, id: 'd' })
+    expect(r.sessionId(caller, 'd', reads)).toEqual({ ok: true, id: 'd' })
+    expect(r.sessionId(caller, ' Delta ', reads)).toEqual({ ok: true, id: 'd' })
     // Two of one name, one out of view: the one it reads, with nothing said of the other
-    expect(r.sessionIdWithin('a', 'beta', reads)).toEqual({ ok: true, id: 'b' })
+    expect(r.sessionId(caller, 'beta', reads)).toEqual({ ok: true, id: 'b' })
   })
 
-  it('answers a session out of view, by id or name, as the word itself, as it answers one that names nothing', () => {
-    const r = refs({ sessions, mirror: [entry('session:hub-0000000a/m1.x', 'echo')], machines: ['m1'] })
-    expect(r.sessionIdWithin('a', 'echo', reads)).toEqual({ ok: true, id: 'echo' })
-    expect(r.sessionIdWithin('a', 'e', reads)).toEqual({ ok: true, id: 'e' })
-    expect(r.sessionIdWithin('a', 'nobody', reads)).toEqual({ ok: true, id: 'nobody' })
-    expect(r.sessionIdWithin('a', 'parent', reads)).toEqual({ ok: true, id: 'parent' })
-    // The same names through the unscoped reading resolve, list or reach another computer: what the scoped one never does
-    expect(r.sessionId({ id: 'a', askedBy: null }, 'echo')).not.toEqual({ ok: true, id: 'echo' })
-    expect(r.sessionId({ id: 'a', askedBy: null }, 'beta')).toMatchObject({ ok: false })
+  it('lists only the sessions in view that share a name', () => {
+    const r = refs({ sessions: [...sessions, here('f', 'beta')] })
+    expect(r.sessionId(caller, 'beta', (id) => reads(id) || id === 'f')).toEqual({ ok: false, error: '2 sessions are named "beta": b (idle), f (idle). Give the id of one.' })
+  })
+
+  it('answers a session out of view, by id, name or role, as the word itself, as it answers one that names nothing', () => {
+    const r = refs({ sessions, assistant: 'e', mirror: [entry('session:hub-0000000a/m1.x', 'echo')], machines: ['m1'] })
+    expect(['echo', 'e', 'nobody', 'parent', 'assistant'].map((t) => r.sessionId(caller, t, reads))).toEqual(
+      ['echo', 'e', 'nobody', 'parent', 'assistant'].map((id) => ({ ok: true, id })),
+    )
+    // The same names through the central reading resolve, list or reach another computer: what the scoped one never does
+    expect(['echo', 'parent', 'assistant'].map((t) => r.sessionId(caller, t))).toEqual([
+      { ok: false, error: '2 sessions are named "echo": e (idle), m1.x (Remote box, idle). Give the id of one.' },
+      { ok: true, id: 'e' },
+      { ok: true, id: 'e' },
+    ])
+    expect(r.sessionId(caller, 'beta')).toMatchObject({ ok: false })
+  })
+
+  it("finds a linked machine's session by its name or <computer>.<id> only when the seat reads it there", () => {
+    const r = refs({ sessions, machines: ['m1'], mirror: [entry(`session:${HOST}/m1.w1`, 'worker'), entry(`session:${HOST}/m1.w2`, 'hidden')] })
+    const there = (id: string) => id === 'm1.w1'
+    expect(['worker', 'm1.w1', 'hidden'].map((t) => r.sessionId(caller, t, there))).toEqual(['m1.w1', 'm1.w1', 'hidden'].map((id) => ({ ok: true, id })))
+    // On a machine its hub names m1, <m1>.<id> is a session here: found in view alone
+    const onMachine = refs({ sessions, hubs: [{ id: 'hub-0000000b', label: 'studio', name: 'Studio', you: 'm1' }] })
+    expect(['m1.b', 'm1.delta', 'm1.echo', 'm1.zz'].map((t) => onMachine.sessionId(caller, t, reads))).toEqual(['b', 'd', 'echo', 'zz'].map((id) => ({ ok: true, id })))
+  })
+
+  it('reads the printed session: forms within view: a session so named, and the id to write only for one it reads', () => {
+    const r = refs({ sessions: [...sessions, here('s', 'session: cleanup'), here('t', 'session: secret')] })
+    expect(r.sessionId(caller, 'session: cleanup', (id) => id === 's')).toEqual({ ok: true, id: 's' })
+    expect(r.sessionId(caller, 'session:b', reads)).toEqual({ ok: false, error: expect.stringMatching(/^"session:b" is not a session's address\. For that session, write "b"\./) })
+    // Out of view, by id or by a name shaped like the form: the answer of a text that names nothing
+    const unknown = (t: string) => ({ ok: false, error: expect.stringMatching(new RegExp(`^"${t}" is not a session's address\\. Name a session by`)) })
+    expect(['session:e', 'session:nobody'].map((t) => r.sessionId(caller, t, reads))).toEqual(['session:e', 'session:nobody'].map(unknown))
+    expect(r.sessionId(caller, 'session: secret', reads)).toEqual(unknown('session: secret'))
   })
 })

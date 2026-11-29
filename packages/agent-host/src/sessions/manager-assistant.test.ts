@@ -196,6 +196,16 @@ describe("the Centralu tools see only this app's sessions", () => {
       expect(r.ok).toBe(false)
       expect(r.error).toContain(`"Fix login" (id ${now})`)
     })
+
+    // #2594 narrows every other seat's names to its view; the Assistant's covers every session
+    it("the Assistant's read_session finds any session by its name and still says what an archived id was", async () => {
+      const { old, now } = await staleWorld()
+      mailOn()
+      const orc = await mgr.assistant()
+      const read = async (sessionId: string) => mgr.runCentraluTool(orc.id, 'read_session', { sessionId })
+      for (const name of ['Something else', 'Fix login']) expect((await read(name)).isError, name).toBeFalsy()
+      expect((await read(old)).text).toContain(`"Fix login" (id ${now})`)
+    })
   })
 
   it('cannot send to itself', async () => {
@@ -635,6 +645,23 @@ describe("an ordinary session's reader set (#320)", () => {
     const recalled = await mgr.runCentraluTool(a1.id, 'recall', { query: 'zanzibar' })
     expect(recalled.text).toContain(`read_session(sessionId="${b.id}"`)
     expect(recalled.text).toMatch(/- \[[^\]]+\] other-project/)
+  })
+
+  // #2594: a name resolves only within what it reads; one out of view answers as one nobody has, while its own project's archive keeps its hint
+  it('resolves a name only within what it reads, from an untrusted project and from a trusted one', async () => {
+    const { shop, other, a1, orc } = await setup()
+    mailOn()
+    const gone = await session(shop, 'gone work')
+    const goneThere = await session(other, 'gone there')
+    for (const s of [gone, goneThere]) await rpc('agents.deleteSession', { sessionId: s.id })
+    const read = async (sessionId: string) => (await mgr.runCentraluTool(a1.id, 'read_session', { sessionId })).text
+    expect(await read('sibling')).toContain('pgdump')
+    for (const t of ['other-project', goneThere.id, 'no such session']) expect(await read(t), t).toBe(`Could not read it — Not a session in this project: ${t}`)
+    // A sibling of its own project it did not start, deleted: it read that one while it lived, so the archive's help still comes
+    expect(await read(gone.id)).toContain('That id was the session "gone work", deleted since')
+    store.projects.setProjectTrusted(shop.id, true)
+    expect(await read('other-project')).toContain('zanzibar')
+    for (const t of [orc.name, 'assistant', 'no such session']) expect(await read(t), t).toBe(`Could not read it — Not a session you can read: ${t}`)
   })
 
   it('cannot act: no send, create or settings tool by name, and the object it holds refuses them too', async () => {
@@ -1094,6 +1121,27 @@ describe('coordinator sessions an older build left — an Assistant-type with cl
 
     // Depth-1 is structural: the scoped profile has no session-creation tool.
     await expect(mgr.runCentraluTool(c.id, 'create_session', {})).rejects.toThrow(/Not a tool of this session/)
+  })
+
+  // #2594: a name resolves among its members alone; a session outside them, live or archived, answers as one nobody has
+  it('resolves a name among its members only, and says nothing of a session outside them', async () => {
+    const p = await addProject()
+    const named = async (name: string) => {
+      const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
+      await rpc('sessions.rename', { sessionId: s.id, name })
+      return s.id
+    }
+    const [member, twin] = [await named('builder'), await named('twin')]
+    await named('outsider')
+    await named('twin')
+    const gone = await named('gone work')
+    await rpc('agents.deleteSession', { sessionId: gone })
+    const c = await oldCoordinator({ name: 'Coordinator', memberSessionIds: [member, twin], roleAppend: 'Role' })
+    mailOn()
+    const read = async (sessionId: string) => mgr.runCentraluTool(c.id, 'read_session', { sessionId })
+    // A name two sessions have, one of them a member: the member, with no list naming the other
+    for (const name of ['builder', 'twin']) expect((await read(name)).isError, name).toBeFalsy()
+    for (const t of ['outsider', 'gone work', gone, 'no such session']) expect((await read(t)).text, t).toBe(`Could not read it — Not a member of this coordinating session: ${t}`)
   })
 
   it('a directive and attachment the Assistant sends to a coordinator session arrive intact in the adapter turn', async () => {
