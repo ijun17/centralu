@@ -28,10 +28,7 @@ export function newerStamp(offered: HubSettingsStamp, held: HubSettingsStamp | n
 
 const sameStamp = (a: HubSettingsStamp, b: HubSettingsStamp | null): boolean => b !== null && a.at === b.at && a.host === b.host
 
-/**
- * What this host offers its machines: the settings in force here with their stamp, this host added to the hosts the stamp
- * came through. A host that holds no stamp offers its settings at time 0: any change made anywhere is newer
- */
+/** What this host offers its machines, itself added to the stamp's path; with no stamp held, at time 0, older than any change */
 export function hubOffer(prefs: HubPrefs): { patch: HubSettings; stamp: HubSettingsStamp } {
   const self = prefs.hostId()
   const { at, host, via = [] } = prefs.hubStamp() ?? { at: 0, host: self }
@@ -39,12 +36,9 @@ export function hubOffer(prefs: HubPrefs): { patch: HubSettings; stamp: HubSetti
 }
 
 /**
- * `prefs.set` (#2621, #2632). The hub on the link governs: a host takes its offer whatever the stamp it holds, so a replaced
- * hub's settings reach every host below it, and hands it on. An offer that has been through this host already (`via`) came
- * round a loop of links, and is taken only when newer than the stamp held here, so two hosts that link each other settle; one
- * that passed through `HUB_PATH_MAX` hosts is refused. An offer without a stamp (a hub from before stamps) is taken and not
- * handed on. A change made here is stamped now on a host that links machines, and drops the stamp on one that does not; on
- * either, the hub's next offer replaces it. `handOn`: whether this host's machines are told
+ * `prefs.set` (#2621, #2632). The hub on the link governs: its offer is taken whatever stamp is held here, unless its path
+ * (`via`) names this host, when it came round a loop of links and must be newer. Unstamped (a hub before stamps): taken, not
+ * handed on. A change made here is stamped only on a host that links machines. `handOn`: whether its machines are told
  */
 export function setPreferences(
   prefs: HubPrefs,
