@@ -194,9 +194,8 @@ export const UsageProvider = z.object({
   id: z.string(),
   label: z.string(),
   plan: z.string().nullable().default(null),
+  /** Its limited windows only: a bucket with no limit is not one (owner's answer on #2462) */
   windows: z.array(UsageWindow).default([]),
-  /** Counted with no limit (Copilot's chat): never drawn as 0% */
-  unlimited: z.array(z.object({ id: z.string(), label: z.string() })).default([]),
   /** Why its limits could not be read; absent when they were */
   reason: z.string().optional(),
 })

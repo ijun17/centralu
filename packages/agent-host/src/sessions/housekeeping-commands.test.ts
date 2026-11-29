@@ -156,23 +156,22 @@ describe('agent_status and agent_models', () => {
     expect((await run(orc.id, 'agent_status', { tool: 'codex' })).text).toContain('No agent CLI called "codex" is known on this computer')
   })
 
-  it("says a tool with no limits of its own has none, and then each provider's windows, no limit, or why not (#2462)", async () => {
+  it("says a tool with no limits of its own has none, and then each provider's windows or why not (#2462)", async () => {
     const orc = await mgr.assistant()
     const window = (label: string, percent: number) => ({ id: label, label, percent, resetsAt: null, scope: null })
     Object.assign(claude, {
       listUsage: async () => ({
         noLimitsOfItsOwn: true,
         providers: [
-          { id: 'openai', label: 'ChatGPT', plan: 'plus', windows: [window('5h', 12.4), window('1w', 40)], unlimited: [] },
-          { id: 'github-copilot', label: 'GitHub Copilot', plan: null, windows: [], unlimited: [{ id: 'chat', label: 'Chat' }] },
-          { id: 'other', label: 'Other', plan: null, windows: [], unlimited: [], reason: 'Other did not share its usage' },
+          { id: 'openai', label: 'ChatGPT', plan: 'plus', windows: [window('5h', 12.4), window('1w', 40)] },
+          { id: 'other', label: 'Other', plan: null, windows: [], reason: 'Other did not share its usage' },
         ],
       }),
     })
     const text = (await run(orc.id, 'agent_status')).text
     expect(text).toContain('  Limits: not available ("Claude Code does not report usage limits")')
     expect(text).toContain('  "ChatGPT": "5h" 12% used; "1w" 40% used')
-    expect(text).toContain('  "GitHub Copilot": no limit')
+    expect(text).not.toContain('no limit')
     expect(text).toContain('  "Other": "Other did not share its usage"')
   })
 

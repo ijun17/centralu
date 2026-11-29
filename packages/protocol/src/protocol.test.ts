@@ -1298,8 +1298,8 @@ describe("a usage answer's providers (#2462)", () => {
     expect(parseRpcResult('agents.usage', answer({ plan: null, windows: [], daily: [] })).usage?.providers).toBeUndefined()
     const read = parseRpcResult('agents.usage', answer({ providers: [{ id: 'openai', label: 'ChatGPT', reason: 'Sign in again' }, { id: 'github-copilot', label: 'GitHub Copilot' }] }))
     expect(read.usage?.providers).toEqual([
-      { id: 'openai', label: 'ChatGPT', plan: null, windows: [], unlimited: [], reason: 'Sign in again' },
-      { id: 'github-copilot', label: 'GitHub Copilot', plan: null, windows: [], unlimited: [] },
+      { id: 'openai', label: 'ChatGPT', plan: null, windows: [], reason: 'Sign in again' },
+      { id: 'github-copilot', label: 'GitHub Copilot', plan: null, windows: [] },
     ])
   })
 

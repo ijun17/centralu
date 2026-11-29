@@ -34,7 +34,6 @@ describe("ChatGPT's limits read with OpenCode's sign-in (#2462)", () => {
         { id: 'primary', label: '5h', percent: 12, resetsAt: new Date(1_795_000_000_000).toISOString(), scope: null },
         { id: 'secondary', label: '1w', percent: 40, resetsAt: new Date(1_795_500_000_000).toISOString(), scope: null },
       ],
-      unlimited: [],
     })
   })
 
@@ -42,10 +41,9 @@ describe("ChatGPT's limits read with OpenCode's sign-in (#2462)", () => {
     expect(chatGptLimits({ rate_limit: { primary_window: null, secondary_window: { used_percent: 3 } } })).toEqual({
       plan: null,
       windows: [{ id: 'secondary', label: 'Limit', percent: 3, resetsAt: null, scope: null }],
-      unlimited: [],
     })
-    expect(chatGptLimits({ plan_type: ' ', rate_limit: null })).toEqual({ plan: null, windows: [], unlimited: [] })
-    expect(chatGptLimits({})).toEqual({ plan: null, windows: [], unlimited: [] })
+    expect(chatGptLimits({ plan_type: ' ', rate_limit: null })).toEqual({ plan: null, windows: [] })
+    expect(chatGptLimits({})).toEqual({ plan: null, windows: [] })
   })
 
   it('reads a length of 0 or less as not known and rounds seconds up to minutes, as Codex does', () => {

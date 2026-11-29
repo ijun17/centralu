@@ -12,14 +12,10 @@ const SIGN_IN = { access: 'gho_secret', expires: 0 }
 const recorded = (): { quota_snapshots: Record<string, Record<string, unknown>> } & Record<string, unknown> => JSON.parse(COPILOT_USER_RECORDED)
 
 describe("GitHub Copilot's limits read with OpenCode's sign-in (#2462)", () => {
-  it('reads the recorded answer: premium requests as a window, chat and completions as no limit, never 0%', () => {
+  it('reads the recorded answer: premium requests as a window, and chat and completions, which have no limit, left out', () => {
     expect(copilotLimits(recorded())).toEqual({
       plan: 'individual',
       windows: [{ id: 'premium', label: 'Premium requests', percent: 0, resetsAt: RESET, scope: null }],
-      unlimited: [
-        { id: 'chat', label: 'Chat' },
-        { id: 'completions', label: 'Completions' },
-      ],
     })
   })
 
@@ -32,18 +28,19 @@ describe("GitHub Copilot's limits read with OpenCode's sign-in (#2462)", () => {
     expect([percent(27), percent(0), percent(120), percent(-5)]).toEqual([73, 100, 0, 100])
   })
 
-  it('says no limit for an unlimited premium bucket, and leaves out a bucket the answer does not carry', () => {
+  it('leaves out an unlimited bucket even when it says how much remains, and a bucket the answer does not carry', () => {
     const a = recorded()
     a.quota_snapshots.premium_interactions = { ...a.quota_snapshots.premium_interactions, unlimited: true }
+    a.quota_snapshots.chat = { ...a.quota_snapshots.chat, unlimited: false, percent_remaining: 75 }
     delete a.quota_snapshots.completions
-    expect(copilotLimits(a)).toMatchObject({ windows: [], unlimited: [{ id: 'premium' }, { id: 'chat' }] })
-    expect(copilotLimits({})).toEqual({ plan: null, windows: [], unlimited: [] })
+    expect(copilotLimits(a).windows).toEqual([expect.objectContaining({ id: 'chat', percent: 25 })])
+    expect(copilotLimits({})).toEqual({ plan: null, windows: [] })
   })
 
   it('leaves out a limited bucket that does not say how much remains, rather than drawing it as 0%', () => {
     const a = recorded()
     a.quota_snapshots.premium_interactions = { unlimited: false, entitlement: 200 }
-    expect(copilotLimits(a)).toMatchObject({ windows: [], unlimited: [{ id: 'chat' }, { id: 'completions' }] })
+    expect(copilotLimits(a).windows).toEqual([])
   })
 
   it('does not know the reset when the date is absent or not a date', () => {

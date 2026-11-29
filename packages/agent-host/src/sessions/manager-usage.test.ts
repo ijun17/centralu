@@ -159,7 +159,7 @@ describe('agents.usage: limits and prompt cache figures', () => {
     const asks: unknown[] = []
     let local: unknown = { plan: null, totals }
     let reads = 0
-    const providers = [{ id: 'github-copilot', label: 'GitHub Copilot', plan: null, windows: [], unlimited: [] }]
+    const providers = [{ id: 'github-copilot', label: 'GitHub Copilot', plan: null, windows: [] }]
     Object.assign(adapter, {
       listUsage: async () => (reads++, { noLimitsOfItsOwn: true, providers }),
       localUsage: async (ask?: unknown) => (asks.push(ask), local),
@@ -181,7 +181,7 @@ describe('agents.usage: limits and prompt cache figures', () => {
   })
 
   it('carries the providers on an empty snapshot for a tool with no command of its own (#2462)', async () => {
-    const providers = [{ id: 'openai', label: 'ChatGPT', plan: null, windows: [{ id: 'secondary', label: '1w', percent: 4, resetsAt: null, scope: null }], unlimited: [] }]
+    const providers = [{ id: 'openai', label: 'ChatGPT', plan: null, windows: [{ id: 'secondary', label: '1w', percent: 4, resetsAt: null, scope: null }] }]
     Object.assign(adapter, { listUsage: async () => ({ noLimitsOfItsOwn: true, providers }), localUsage: undefined })
     const r = await rpc('agents.usage', { tool: 'claude' })
     expect(r).toEqual(expect.objectContaining({ supported: false, notReported: true, usage: { plan: null, windows: [], daily: [], providers } }))

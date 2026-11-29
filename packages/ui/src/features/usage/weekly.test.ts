@@ -145,7 +145,7 @@ describe('barWindow: the window the top-bar donut draws (#2459)', () => {
 })
 
 describe("snapshotBarWindow: the tool's own window, else its most constraining provider's (#2462)", () => {
-  const p = (id: string, windows: UsageWindow[], reason?: string): UsageProvider => ({ id, label: id, plan: null, windows, unlimited: [], ...(reason ? { reason } : {}) })
+  const p = (id: string, windows: UsageWindow[], reason?: string): UsageProvider => ({ id, label: id, plan: null, windows, ...(reason ? { reason } : {}) })
 
   it("is the tool's own bar window when it has one, whatever its providers say", () => {
     const own = w({ id: 'weekly_all', label: 'Weekly', percent: 10 })
@@ -173,7 +173,7 @@ describe("snapshotBarWindow: the tool's own window, else its most constraining p
 })
 
 describe("a snapshot's providers (#2462)", () => {
-  const p = (id: string, reason?: string): UsageProvider => ({ id, label: id, plan: null, windows: [], unlimited: [], ...(reason ? { reason } : {}) })
+  const p = (id: string, reason?: string): UsageProvider => ({ id, label: id, plan: null, windows: [], ...(reason ? { reason } : {}) })
 
   it('lists the providers that could not be read, with why, unless the tool is signed out', () => {
     const usage = { providers: [p('a'), p('b', 'Sign in again')] }

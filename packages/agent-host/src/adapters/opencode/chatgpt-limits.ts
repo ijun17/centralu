@@ -56,7 +56,6 @@ export function chatGptLimits(answer: unknown): ProviderLimits {
   return {
     plan: read.data.plan_type?.trim() || null,
     windows: [...window('primary', limits?.primary_window), ...window('secondary', limits?.secondary_window)],
-    unlimited: [],
   }
 }
 

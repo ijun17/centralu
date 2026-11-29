@@ -13,7 +13,7 @@ export type ProviderLimitsDeps = ReadDeps & {
   copilot(now: number, signIn: CopilotSignIn): Promise<ProviderLimits>
 }
 
-const NOTHING: ProviderLimits = { plan: null, windows: [], unlimited: [] }
+const NOTHING: ProviderLimits = { plan: null, windows: [] }
 
 /**
  * OpenCode's `listUsage` (#2462): OpenCode sets no limit of its own, so the answer is that, with a row per supported
@@ -49,6 +49,7 @@ export function openCodeProviderLimits(deps: ProviderLimitsDeps): () => Promise<
     if (gh && 'enterprise' in gh) rows.push(Promise.resolve({ id: AUTH_ENTRIES.githubCopilot, label: 'GitHub Copilot', ...NOTHING, reason: COPILOT_ENTERPRISE_REASON }))
     else if (gh) rows.push(row(AUTH_ENTRIES.githubCopilot, 'GitHub Copilot', copilot(gh)))
     if (rows.length === 0) return NO_LIMITS
-    return { noLimitsOfItsOwn: true, providers: await Promise.all(rows) }
+    // A provider with no limited window and nothing failed has nothing to show (Copilot's free plan, every bucket unlimited)
+    return { noLimitsOfItsOwn: true, providers: (await Promise.all(rows)).filter((p) => p.windows.length > 0 || p.reason !== undefined) }
   }
 }

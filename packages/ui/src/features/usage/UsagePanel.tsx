@@ -178,10 +178,7 @@ function NotReported({ label, usage, machine }: { label: string; usage: UsageSna
   return (
     <div className="px-4 py-6" data-testid="usage-not-reported">
       {/* Each part fades in as it arrives; the totals are keyed by the read, so a settle fades them in whole */}
-      {/*
-        Beside a provider's window on the top bar, "no limits" would contradict it; the providers' own section here is
-        carried by #2462
-      */}
+      {/* Beside a provider's window, here and on the top bar, "no limits" would contradict it */}
       {!providerWindow && (
         <p className="cc-row-in text-center text-sm leading-body text-ink-muted" data-testid="usage-not-reported-text">
           {NOT_REPORTED_COPY.title(label)}
@@ -192,6 +189,26 @@ function NotReported({ label, usage, machine }: { label: string; usage: UsageSna
           {NOT_REPORTED_COPY.plan(usage.plan)}
         </p>
       )}
+      {/* Open, one per provider, above what the tool counted (owner's answer on #2462): each is a limit, the totals are not */}
+      {usage?.providers?.map((p) => (
+        <section key={p.id} className="cc-row-in mt-5 border-t border-line pt-3 first:mt-0 first:border-t-0 first:pt-0" data-testid={`usage-provider-${p.id}`}>
+          <div className="flex items-baseline gap-2">
+            <span className="text-xs uppercase text-ink-faint">{p.label}</span>
+            {p.plan && <span className="ml-auto text-xs text-ink">{NOT_REPORTED_COPY.plan(p.plan)}</span>}
+          </div>
+          {p.reason ? (
+            <p className="mt-2 text-xs text-ink-faint" data-testid={`usage-provider-reason-${p.id}`}>
+              {p.reason}
+            </p>
+          ) : (
+            <div className="mt-3 flex flex-wrap justify-center gap-6">
+              {p.windows.map((w) => (
+                <Donut key={`${w.id}-${w.scope ?? ''}`} window={w} />
+              ))}
+            </div>
+          )}
+        </section>
+      ))}
       {totals && totals.rows.length > 0 && (
         <section key={totals.asOf ?? 'unread'} className="cc-row-in mt-5 border-t border-line pt-3" data-testid="usage-totals">
           <span className="text-xs uppercase text-ink-faint">{NOT_REPORTED_COPY.totalsTitle(totals.scope)}</span>

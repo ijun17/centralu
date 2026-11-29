@@ -9,7 +9,7 @@ import { openCodeProviderLimits, type ProviderLimitsDeps } from './provider-limi
 import { COPILOT_USER_RECORDED } from './recordings/provider-limits.test-helpers.js'
 
 const NOW = Date.UTC(2026, 10, 22, 12)
-const CHATGPT: ProviderLimits = { plan: 'plus', windows: [{ id: 'secondary', label: '1w', percent: 40, resetsAt: null, scope: null }], unlimited: [] }
+const CHATGPT: ProviderLimits = { plan: 'plus', windows: [{ id: 'secondary', label: '1w', percent: 40, resetsAt: null, scope: null }] }
 
 function deps(over: Partial<ProviderLimitsDeps> = {}): ProviderLimitsDeps & { lines: string[]; asked: string[] } {
   const lines: string[] = []
@@ -32,11 +32,11 @@ function providers(answer: LimitsAnswer): UsageProvider[] {
 }
 
 describe("OpenCode's listUsage: no limits of its own, a row per provider it is signed in to (#2462)", () => {
-  it('answers each signed-in provider with its label, plan, windows and buckets with no limit', async () => {
+  it('answers each signed-in provider with its label, plan and limited windows', async () => {
     const d = deps()
     expect(providers(await openCodeProviderLimits(d)())).toEqual([
       { id: 'openai', label: 'ChatGPT', ...CHATGPT },
-      { id: 'github-copilot', label: 'GitHub Copilot', plan: 'individual', windows: [expect.objectContaining({ id: 'premium', percent: 0 })], unlimited: [{ id: 'chat', label: 'Chat' }, { id: 'completions', label: 'Completions' }] },
+      { id: 'github-copilot', label: 'GitHub Copilot', plan: 'individual', windows: [expect.objectContaining({ id: 'premium', percent: 0 })] },
     ])
     expect(d.lines).toEqual([])
   })
@@ -50,9 +50,16 @@ describe("OpenCode's listUsage: no limits of its own, a row per provider it is s
     expect(openAiOnly.asked).toEqual(['chatgpt'])
   })
 
+  it('leaves out a provider read with no limited window, and keeps one with a reason and no window', async () => {
+    const d = deps({ copilot: async () => ({ plan: 'free', windows: [] }) })
+    expect(providers(await openCodeProviderLimits(d)()).map((p) => p.id)).toEqual(['openai'])
+    const failed = deps({ copilot: async () => Promise.reject(new LimitsFailure('refused', '403')) })
+    expect(providers(await openCodeProviderLimits(failed)())[1]).toMatchObject({ id: 'github-copilot', windows: [], reason: COPILOT_REASONS.refused })
+  })
+
   it('asks nothing of a GitHub Enterprise sign-in, and says its limits are not shown', async () => {
     const d = deps({ signIns: async () => ({ githubCopilot: { enterprise: true } }) })
-    expect(providers(await openCodeProviderLimits(d)())).toEqual([{ id: 'github-copilot', label: 'GitHub Copilot', plan: null, windows: [], unlimited: [], reason: COPILOT_ENTERPRISE_REASON }])
+    expect(providers(await openCodeProviderLimits(d)())).toEqual([{ id: 'github-copilot', label: 'GitHub Copilot', plan: null, windows: [], reason: COPILOT_ENTERPRISE_REASON }])
     expect(d.asked).toEqual([])
   })
 
@@ -74,8 +81,8 @@ describe("OpenCode's listUsage: no limits of its own, a row per provider it is s
     const d = deps({ chatGpt: async () => Promise.reject(new LimitsFailure('expired', 'token past its expires')), copilot: async () => Promise.reject(new TypeError('gho_secret')) })
     const rows = providers(await openCodeProviderLimits(d)())
     expect(rows).toEqual([
-      { id: 'openai', label: 'ChatGPT', plan: null, windows: [], unlimited: [], reason: CHATGPT_REASONS.expired },
-      { id: 'github-copilot', label: 'GitHub Copilot', plan: null, windows: [], unlimited: [], reason: COPILOT_REASONS.unreadable },
+      { id: 'openai', label: 'ChatGPT', plan: null, windows: [], reason: CHATGPT_REASONS.expired },
+      { id: 'github-copilot', label: 'GitHub Copilot', plan: null, windows: [], reason: COPILOT_REASONS.unreadable },
     ])
     // The kind and its detail go to host.log, once per provider and kind, never the token
     expect(d.lines).toEqual([

@@ -50,12 +50,13 @@ condition as Cursor's: nothing a provider changes may break the panel or a sessi
   primary and secondary windows each optional, named by length as Codex's are, `plan_type` the plan) and GitHub Copilot
   (`github-copilot`, `copilot-limits.ts`: `GET api.github.com/copilot_internal/user`, `premium_interactions` as Premium
   requests at 100 − `percent_remaining`, reset `quota_reset_date_utc`, as `quota_reset_at` is 0 in the recording). A bucket
-  `unlimited: true` (the recording's chat and completions, entitlement 0, 100% remaining) is listed as unlimited, never 0%.
+  `unlimited: true` (the recording's chat and completions, entitlement 0, 100% remaining) is left out, never 0% (owner's
+  answer on #2462: a bucket with no limit says nothing about what is left).
   A limited bucket that does not say what remains is left out. A Copilot entry with `enterpriseUrl` is a GitHub Enterprise
   sign-in, whose token is for its own server: it is never read nor sent, and its row says its limits are not shown.
 - *The answer.* `listUsage` answers "no limits of its own" with the providers (`ProvidersOnly`, `adapters/contract.ts`):
-  one row per signed-in provider with its label, plan, windows, unlimited buckets, and its own `reason` when its read failed,
-  so one failing never hides another. `usageFor` says it as any tool with no limits (`supported: false, notReported: true`,
+  one row per signed-in provider with its label, plan, limited windows, and its own `reason` when its read failed, so one
+  failing never hides another. A provider with no limited window and no reason (every bucket unlimited) has no row. `usageFor` says it as any tool with no limits (`supported: false, notReported: true`,
   the plan and totals of `localUsage`, `opencode stats`), with `providers` on that `usage`: a window or a hub that does not
   know the field sees exactly the tool with no limits. No file, no supported entry (an API key is not one), or a file that
   cannot be read: `NO_LIMITS`, never a throw. A failure's kind and detail go to host.log only, one line per provider and
@@ -65,10 +66,11 @@ condition as Cursor's: nothing a provider changes may break the panel or a sessi
   Copilot's `expires` is 0 (measured); one above 0 that has passed is expired the same way.
 - *On screen.* The top bar draws the tool's own bar window, else the most constraining provider's: the highest percent among
   each provider's bar window, named with the provider (owner, Q1; design-system.md §10). With no provider window (a token
-  past `expires`, every bucket unlimited), the ring is the calm one of a tool with no limits and a provider's reason is a
+  past `expires`, or no provider row), the ring is the calm one of a tool with no limits and a provider's reason is a
   faint tooltip line. The panel shows OpenCode as a tool with no limits, with its totals, and leaves out its "does not
-  report usage limits" line when a provider has a window; the providers' section of the panel is carried by #2462.
-  `agent_status` (MCP) says "Limits: not available" and then a line per provider: every window, "no limit", or its reason.
+  report usage limits" line when a provider has a window. Above the totals, an open section per provider in the host's order
+  (owner's answer on #2462): its label and plan, then a donut per window as a tool's own are drawn, or its reason.
+  `agent_status` (MCP) says "Limits: not available" and then a line per provider: every window, or its reason.
 - *Not measured.* No ChatGPT answer to a live token was recorded (the one recorded token had expired), so its test input is
   made by hand with the fields as Codex's own client reads them (openai/codex's backend models, the commit named in the
   test), as is the `chatgpt-account-id` header and a window length of 0 read as unknown. `pnpm drift:opencode-usage --read`

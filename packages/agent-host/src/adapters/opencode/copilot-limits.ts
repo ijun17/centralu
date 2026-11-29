@@ -36,19 +36,18 @@ export const COPILOT_REASONS: LimitsReasons = {
 }
 
 /**
- * A bucket with a limit is a window of the percent used; an `unlimited` one is listed as such, as the recording's chat and
- * completions say 100% remaining of an entitlement of 0, which is no limit and never 0%
+ * A bucket with a limit is a window of the percent used. An `unlimited` one is left out (owner's answer on #2462): the
+ * recording's chat and completions say 100% remaining of an entitlement of 0, which is no limit and never 0%
  */
 export function copilotLimits(answer: unknown): ProviderLimits {
   const read = COPILOT_USER.safeParse(answer)
   if (!read.success) throw new LimitsFailure('unreadable', 'copilot_internal/user: unexpected shape')
   const reset = new Date(read.data.quota_reset_date_utc ?? NaN)
   const resetsAt = Number.isFinite(reset.getTime()) ? reset.toISOString() : null
-  const limits: ProviderLimits = { plan: read.data.copilot_plan?.trim() || null, windows: [], unlimited: [] }
+  const limits: ProviderLimits = { plan: read.data.copilot_plan?.trim() || null, windows: [] }
   for (const b of BUCKETS) {
     const quota = read.data.quota_snapshots?.[b.key]
-    if (quota?.unlimited) limits.unlimited.push({ id: b.id, label: b.label })
-    else if (quota?.percent_remaining !== undefined) {
+    if (!quota?.unlimited && quota?.percent_remaining !== undefined) {
       limits.windows.push({ id: b.id, label: b.label, percent: Math.max(0, Math.min(100, 100 - quota.percent_remaining)), resetsAt, scope: null })
     }
   }

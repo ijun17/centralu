@@ -151,7 +151,7 @@ export function usageDonutStatesTests(): void {
       await setup(page, { projects: ['/tmp/alpha'] })
       const later = new Date(Date.now() + 9 * 86_400_000).toISOString()
       const window = (id: string, label: string, percent: number) => ({ id, label, percent, resetsAt: later, scope: null })
-      const provider = (id: string, label: string, windows: unknown[], reason?: string) => ({ id, label, plan: null, windows, unlimited: [], ...(reason ? { reason } : {}) })
+      const provider = (id: string, label: string, windows: unknown[], reason?: string) => ({ id, label, plan: null, windows, ...(reason ? { reason } : {}) })
       const chatGpt = provider('openai', 'ChatGPT', [window('primary', '5h', 90), window('secondary', '1w', 20)])
       const totals = { scope: 'all time', rows: [{ id: 'sessions', label: 'Sessions', value: 3, unit: 'count' }] }
       // No limits of its own, as the host says it, with its providers' on the answer
