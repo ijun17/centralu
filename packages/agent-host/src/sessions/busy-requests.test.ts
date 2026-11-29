@@ -99,7 +99,7 @@ describe('requests to a busy session (#677)', () => {
       git(w.caller.path)
       // Auto: the trust gate a crossing passes, so the tool's own refusal is what stands
       const { a, b } = await busyChild('auto')
-      claude().capabilities = { ...claude().capabilities, keepsRepoFilesOut: false }
+      Object.assign(claude().capabilities, { keepsRepoFilesOut: false })
       await w.mgr.setProjectTrusted(w.caller.id, false)
       expect(await sendWork(w.mgr, b, a, 'review the schema', 'fork')).toMatchObject({ ok: false, error: expect.stringContaining('runs only in trusted projects') })
       expect(forks).toEqual([])
