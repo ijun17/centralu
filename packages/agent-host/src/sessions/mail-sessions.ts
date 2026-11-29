@@ -19,7 +19,7 @@ import type { DelegationCall, DelegationTarget, SendOrigin } from './delegation-
 import type { SelfCompaction } from './self-compaction.js'
 import type { SessionEvents } from './session-events.js'
 import type { SessionTools } from './session-tools.js'
-import { seatHas } from './tool-seats.js'
+import { commandsFor, has } from './tool-seats.js'
 import { hubAskDepthKey } from './agent-depth.js'
 import { agentCallsFor } from './centralu-tools.js'
 import { agentRunText } from './tool-answers.js'
@@ -119,7 +119,7 @@ export type MailSessionsHost = Pick<DelegationHost, 'adapters' | 'agentRuns' | '
   readonly events: SessionEvents
   /** What a session is told of work it gave: the report path the mailbox takes over, and the words a stop notice quotes */
   readonly reports: ChildReports
-  /** The tools a session receives: its profile, and what it may read */
+  /** The tools a session receives: its seat, and what it may read */
   readonly tools: SessionTools
   /** A send to a session the caller gives work (`AgentSessionActions.sendWork`), or null for plain mail */
   readonly delegationFlow: Pick<DelegationFlow, 'actions'>
@@ -334,7 +334,7 @@ export class MailSessionsView {
   /** `MailToolHost.work` (#1948): the answer worded as agent_session's are for the caller's seat, or null for plain mail */
   async work(callerId: string, target: string, text: string, ifBusy: IfBusy | undefined, signal?: AbortSignal): Promise<MailToolResult | null> {
     const r = await this.host.delegationFlow.actions.sendWork(callerId, target, text, ifBusy, signal)
-    return r && agentCallsFor(this.host.tools.toolProfileOf(callerId) ?? 'human', agentRunText(r))
+    return r && agentCallsFor(this.host.tools.seatOf(callerId) ?? 'human', agentRunText(r))
   }
 
   /** `MailToolHost.note` (#2493): a note for a session the caller started, or null for plain mail */
@@ -390,19 +390,19 @@ export class MailSessionsView {
   }
 
   /**
-   * Whether the session's seat has the mail tool (§9.1, `seatHas`). This is the receive rule (who may be written to, and who
+   * Whether the session's seat has the mail grant (§9.1, `has`). This is the receive rule (who may be written to, and who
    * is woken by mail, and told of a child's report by mail), and it does not look at the process: a process the keeper handed over after a
    * swap is still the session's, and mail is for the session
    */
   canReadMail(sessionId: string): boolean {
-    return seatHas(this.host.tools.toolProfileOf(sessionId), 'mail')
+    return has(this.host.tools.seatOf(sessionId), 'mail')
   }
 
   /**
    * The seat rules of the mailbox's policy (`mailRelations`): who has the mail tool, who has it as a command of the Assistant's `centralu_run`, and who
-   * writes only up: the helper, the seat `isAssistantChild` gives the Assistant's child (#2577); and who looks only within its read rule (`SessionTools.mailLooksWithin`)
+   * writes only up: the Assistant's child (#2577); and who looks only within its read rule (`SessionTools.mailLooksWithin`)
    */
-  mailSeats(assistantHasMailCommand: () => boolean): {
+  mailSeats(): {
     mailTool(id: string): boolean
     mailCommand(id: string): boolean
     writesUpOnly(id: string): boolean
@@ -410,9 +410,9 @@ export class MailSessionsView {
   } {
     return {
       mailTool: (id) => this.canReadMail(id),
-      writesUpOnly: (id) => this.host.tools.toolProfileOf(id) === 'helper',
+      writesUpOnly: (id) => this.host.tools.seatOf(id)?.assistantChild === true,
       looksWithin: (id) => this.host.tools.mailLooksWithin(id),
-      mailCommand: (id) => this.host.tools.toolProfileOf(id) === 'assistant' && assistantHasMailCommand(),
+      mailCommand: (id) => commandsFor(this.host.tools.seatOf(id)).includes('mail'),
     }
   }
 

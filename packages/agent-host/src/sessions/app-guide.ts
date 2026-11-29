@@ -23,11 +23,11 @@ export type GuideTool = { name: string; description: string }
  * every other session gets (#320).
  *
  * The caller (centralu-tools.ts) fills this in from the registry's decisions
- * (profileAllows, toolDefsFor). Why this file does not import the registry: the registry
+ * (toolDefsFor, which seatAllows reads). Why this file does not import the registry: the registry
  * imports this file's topic list to draw the app_guide schema — wiring the import the other way
  * too would create a cycle.
  */
-export type GuideSeats = { assistant: GuideTool[]; scoped: GuideTool[]; reader: GuideTool[] }
+export type GuideSeats = { assistant: GuideTool[]; coordinator: GuideTool[]; worker: GuideTool[] }
 
 const STATIC: Record<Exclude<AppGuideTopic, 'assistant'>, string> = {
   overview: `# Centralu overview
@@ -179,7 +179,7 @@ The list below is generated directly from the app's tool registry.
 ${toolLines(seats.assistant)}
 
 ## Tools a coordinating session calls
-${toolLines(seats.scoped)}
+${toolLines(seats.coordinator)}
 
 ## Tools every other session calls
 It reads other sessions: from a trusted project any project's, here and on linked machines (not the
@@ -187,7 +187,7 @@ Assistant's or an app's); from an untrusted one its own project's. It acts
 only in its own project: with the person's consent it starts other agents there (in its folder or a
 new worktree) and works with the ones it started; ask_project reaches another project. Settings →
 Assistant can turn them off.
-${toolLines(seats.reader)}`
+${toolLines(seats.worker)}`
 }
 
 /**

@@ -32,7 +32,8 @@ import { CLAUDE_SUBAGENT_TOOL } from '../src/adapters/claude/centralu-mcp.js'
 import { ClaudeAdapter } from '../src/adapters/claude/index.js'
 import { CodexAdapter } from '../src/adapters/codex/index.js'
 import { CODEX_SUBAGENT_TOOL } from '../src/adapters/codex/thread-open.js'
-import { TOOL_PROFILES, residentCost, type ResidentCost } from '../src/sessions/tool-cost.js'
+import { residentCost, type ResidentCost } from '../src/sessions/tool-cost.js'
+import { SEATS } from '../src/sessions/tool-profiles.js'
 import { MeasuredHost, bareName, toolCalls, toolResults, type Call, type Json } from './measure-tools/host.mjs'
 import { ApiRecorder, call, say, setOurInstructions, type RecordedRequest, type Usage } from './measure-tools/recorder.mjs'
 import { REBUILD_TOKENS, compare, median, printSummary, total, withLoss, type Cli, type RequestRow, type SelectionRun, type Summary } from './measure-tools/report.mjs'
@@ -86,7 +87,7 @@ const PROMPTS = JSON.parse(readFileSync(PROMPTS_FILE, 'utf8')) as {
 }
 // What the recorder takes out of a request to count Centralu's own tokens: the instructions each seat can be sent
 // (each CLI's is worded with its own subagent tool, #1587)
-setOurInstructions(TOOL_PROFILES.flatMap((p) => [CLAUDE_SUBAGENT_TOOL, CODEX_SUBAGENT_TOOL].map((tool) => instructionsFor(p, undefined, false, tool))).filter((x): x is string => Boolean(x)))
+setOurInstructions(Object.values(SEATS).flatMap((seat) => [CLAUDE_SUBAGENT_TOOL, CODEX_SUBAGENT_TOOL].map((tool) => instructionsFor(seat, undefined, false, tool))).filter((x): x is string => Boolean(x)))
 if (opt.only) {
   const only = opt.only.split(',').map((x) => x.trim())
   PROMPTS.selection = PROMPTS.selection.filter((p) => only.includes(p.id))
@@ -114,7 +115,7 @@ const commit = (() => {
 const toolServing = (cli: Cli) => (cli === 'claude' ? new ClaudeAdapter() : new CodexAdapter()).capabilities
 
 const definitions = Object.fromEntries(
-  (['claude', 'codex'] as const).map((cli) => [cli, Object.fromEntries(TOOL_PROFILES.map((p) => [p, residentCost(p, toolServing(cli))]))]),
+  (['claude', 'codex'] as const).map((cli) => [cli, Object.fromEntries(Object.entries(SEATS).map(([label, seat]) => [label, residentCost(seat, toolServing(cli))]))]),
 ) as Record<Cli, Record<string, ResidentCost>>
 const summary: Summary = { definitions }
 const raw: { claudeRequests: RecordedRequest[]; approvals: unknown[]; models: Json } = { claudeRequests: [], approvals: [], models: {} }
@@ -506,8 +507,10 @@ async function selectionPhase(d: Driver, seed: Json): Promise<void> {
   let assistant: Json | null = null
   for (const p of PROMPTS.selection) {
     // Every name the seat can reach, whichever arm: a command behind centralu_run is still the seat's
-    const defs = toolDefsFor(p.profile, 'resident')
-    const ours = new Set([...defs, ...toolDefsFor(p.profile)].map((t) => t.name))
+    // prompts.json keeps the recorded shape (`profile`, as in the baselines): 'reader' is a worker's seat
+    const seat = p.profile === 'assistant' ? SEATS.assistant : SEATS.worker
+    const defs = toolDefsFor(seat, 'resident')
+    const ours = new Set([...defs, ...toolDefsFor(seat)].map((t) => t.name))
     const isOurs = (name: string) => name.startsWith('mcp__centralu__') || name.startsWith('mcp__app-') || ours.has(name)
     const runs: SelectionRun[] = []
     for (let rep = 0; rep < REPS; rep++) {
@@ -524,7 +527,7 @@ async function selectionPhase(d: Driver, seed: Json): Promise<void> {
       }
       const mark = d.host.commandRuns.length
       const { calls: made, rows } = await d.turn(`select:${p.id}:${rep}`, s.id, p.id, 'selection', fill(p.prompt))
-      const calls = resolveCalls(made, d.host.commandRuns.slice(mark).filter((r) => r.sessionId === s.id), commandsFor(p.profile))
+      const calls = resolveCalls(made, d.host.commandRuns.slice(mark).filter((r) => r.sessionId === s.id), commandsFor(seat))
       const mine = calls.filter((c) => isOurs(c.name) && !DISCOVERY.has(c.bare))
       const firstExpected = calls.findIndex((c) => p.expect.includes(c.bare))
       const first = firstExpected >= 0 ? calls[firstExpected]! : null

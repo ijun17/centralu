@@ -64,7 +64,7 @@ original's things is in this table; the bullets below say how.
   adapter's start, not inside `moveChildren`'s transaction: Claude reads its servers as it loads, and a Codex thread
   fixes its servers at `thread/start` (the app server's `config/mcpServer/reload` takes no parameters, so it cannot carry a
   server that only this thread's start config holds, and a thread with no turn yet has no rollout to resume), so what is
-  counted at the start is what the session has. The checks of what an app may see (the session's tool profile and preset)
+  counted at the start is what the session has. The checks of what an app may see (the session's seat and preset)
   are read from the host's record of sessions, which does not have the new one until its row is saved: `starting`
   (`SessionAppWiring`) gives them for that time, built from the same profile and preset the row gets. A start that fails
   deletes the copied list again (`sessionGone`), so no row is left for a session that never was.

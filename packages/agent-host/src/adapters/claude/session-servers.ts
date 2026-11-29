@@ -1,5 +1,5 @@
 import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk'
-import { toolProfileOf, type CreateSessionOpts } from '../contract.js'
+import { seatOf, type CreateSessionOpts } from '../contract.js'
 import { appCallOf } from '../tool-titles.js'
 import { agentTextOf } from '../../sessions/agent-text.js'
 import { CENTRALU_MCP_NAME, CLAUDE_SUBAGENT_TOOL, centraluMcp } from './centralu-mcp.js'
@@ -24,7 +24,7 @@ export class ClaudeServers {
   load(): void {
     const { opts } = this.host
     if (opts.centraluTools) {
-      this.centraluToolsServer = centraluMcp(opts.centraluTools, toolProfileOf(opts), opts.sessionId, agentTextOf(opts, CLAUDE_SUBAGENT_TOOL).tools)
+      this.centraluToolsServer = centraluMcp(opts.centraluTools, seatOf(opts), opts.sessionId, agentTextOf(opts, CLAUDE_SUBAGENT_TOOL).tools)
     }
   }
 

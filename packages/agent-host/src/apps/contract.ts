@@ -6,15 +6,15 @@ import { RESERVED_NAME_PREFIX, appIdProblemText, newAppIdProblem, serverNameProb
  */
 
 /**
- * The set of tools a session receives (#69). The Assistant gets all of them, a coordination session gets the three within its
- * scope, an app's building session (M4 C-3) gets exactly one, `check`, to check its own app. Every other session gets the light
- * `reader` set (#320): it reads its own project's sessions, and directs only the agents it started itself (#561). A child the
- * Assistant started outside any project gets `helper` (#2577): the reader's read tools over its own folder, and mail to its parent.
+ * What a session is, for its tools (#69, #2633): one base per kind of session, named by the fact that decides it, and the
+ * Assistant's child (#2577) as a modifier that withholds grants from its base. What each holds is the grants table
+ * (sessions/tool-seats.ts); which a session is, `seatFor` (sessions/tool-profiles.ts).
  */
-export type ToolProfile = 'assistant' | 'scoped' | 'builder' | 'reader' | 'helper'
+export type SeatBase = 'assistant' | 'coordinator' | 'builder' | 'worker'
+export type Seat = { readonly base: SeatBase; readonly assistantChild: boolean }
 
 /** Whoever called a tool — sessionId=null means a person (the UI) */
-export type ToolCaller = { sessionId: string | null; profile: ToolProfile | 'human' }
+export type ToolCaller = { sessionId: string | null; seat: Seat | 'human' }
 
 /**
  * What a Centralu tool answers. `content` and `structuredContent` carry an app's own result through the `app` tool (#2231),

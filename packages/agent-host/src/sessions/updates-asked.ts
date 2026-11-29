@@ -4,12 +4,13 @@ import type { UpdateService } from '../updates.js'
 import type { DelegationHost } from './delegation-flow.js'
 import type { RoutedCardsHost } from './routed-cards.js'
 import { questionWithdrawn } from './tool-answers.js'
+import { has } from './tool-seats.js'
 
 /**
  * What an agent's update_centralu reaches of the session manager (#428), typed as the manager declares each member.
  * The manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type UpdatesAskedHost = Pick<DelegationHost, 'hostCards' | 'meta'> & Pick<RoutedCardsHost, 'apps' | 'toolProfileOf'>
+export type UpdatesAskedHost = Pick<DelegationHost, 'hostCards' | 'meta'> & Pick<RoutedCardsHost, 'apps' | 'seatOf'>
 
 /**
  * An agent's update_centralu (#665): check and install through the same service the window calls, and apply through a
@@ -47,7 +48,8 @@ export class UpdatesAsked {
     if (action === 'apply') return this.applyUpdateAsked(sessionId, signal)
     const updates = this.updates
     if (!updates) return { ok: false, error: 'Update checks are unavailable' }
-    if (this.host.toolProfileOf(sessionId) === 'reader' && !this.updateConsents.has(sessionId)) {
+    // A worker's update_centralu is behind the person's consent; the Assistant's is its own directing tool
+    if (has(this.host.seatOf(sessionId), 'updates') && !this.updateConsents.has(sessionId)) {
       const decision = await this.host.hostCards.askHost(sessionId, { kind: 'centralu_update', action })
       if (decision === 'always') this.updateConsents.add(sessionId)
       else if (decision !== 'allow') return { ok: false, error: 'The person did not allow this Centralu update. Do not ask again unless they tell you to.' }

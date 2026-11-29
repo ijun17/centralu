@@ -9,6 +9,7 @@ import { SessionManager } from './manager.js'
 import { Adapter } from './fake-claude.test-helpers.js'
 import { START_AGENT_SETUP_MS } from './start-agent-terms.js'
 import { MemoryGate } from './memory-gate.js'
+import { SEATS } from './tool-profiles.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 import type { ChildReports } from './child-reports.js'
@@ -120,8 +121,8 @@ describe('a start_agent card nobody has answered yet (#673)', () => {
     const b = host()
     wireHostMail(b.mgr, store)
     if (!reads) {
-      const real = b.mgr.tools.toolProfileOf.bind(b.mgr.tools)
-      vi.spyOn(b.mgr.tools, 'toolProfileOf').mockImplementation((id: string) => (id === parent ? 'scoped' : real(id)))
+      const real = b.mgr.tools.seatOf.bind(b.mgr.tools)
+      vi.spyOn(b.mgr.tools, 'seatOf').mockImplementation((id: string) => (id === parent ? SEATS.coordinator : real(id)))
     }
     b.mgr.inputs.respondApproval(parent, requestId, 'deny')
     const said = `start_agent request ${requestId} did not start a session`

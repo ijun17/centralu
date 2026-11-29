@@ -4,6 +4,7 @@ import { SessionAppsHub, type AppSessionKey } from '../../sessions/session-apps.
 import { attachWorld, type AttachWorld } from '../../sessions/session-apps.test-helpers.js'
 import type { CreateSessionOpts, CentraluTools, SessionHandle } from '../contract.js'
 import { REPO_WORK_FIRST } from '../../sessions/centralu-tools.js'
+import { SEATS } from '../../sessions/tool-profiles.js'
 
 /**
  * A Claude session's apps (#2231): reached through Centralu's in-process server and its `app` tool, never a server per app.
@@ -68,7 +69,7 @@ async function start(key: AppSessionKey, over: Partial<CreateSessionOpts> = {}) 
   const centraluTools = { apps: () => hub.liveFor(key.id) } as unknown as CentraluTools
   handle = await new ClaudeAdapter().createSession(
     // A project's apps attach only in a trusted project (decision 4) — this session belongs to a trusted project, matching what the manager passes.
-    { sessionId: key.id, cwd: '/tmp', permissionPreset: 'normal', projectTrusted: key.projectId !== null, apps: hub.attach(key), centraluTools, toolProfile: 'reader', ...over },
+    { sessionId: key.id, cwd: '/tmp', permissionPreset: 'normal', projectTrusted: key.projectId !== null, apps: hub.attach(key), centraluTools, seat: SEATS.worker, ...over },
     (e) => {
       if (e.type === 'notice') notices.push(e.text)
       if (e.type === 'tool_call') toolCalls.push(e.callId)

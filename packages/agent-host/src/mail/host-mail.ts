@@ -77,9 +77,8 @@ export type HostMailSessions = {
 /** What the manager answers for mail (`main.ts` and the tests that run a real manager both wire mail through it) */
 export function mailSessionsOf(
   mgr: Pick<SessionManager, 'sessionInfo' | 'listSessions' | 'assistantId' | 'tenure' | 'mail' | 'projectRegistry'>,
-  assistantHasMailCommand: () => boolean,
 ): HostMailSessions {
-  const seats = mgr.mail.mailSeats(assistantHasMailCommand)
+  const seats = mgr.mail.mailSeats()
   return {
     sessionInfo: (id) => mgr.sessionInfo(id),
     listSessions: () => mgr.listSessions(),

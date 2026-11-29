@@ -402,7 +402,7 @@ describe('a turn a quit stopped (#698)', () => {
     const project = await a.mgr.projectCreation.addProject(root)
     const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })
     // The person's task is written as the RPC writes it, before the first message goes in; this host's mail is not wired
-    hostMail(store, mailSessionsOf(a.mgr, () => true), { hostId: MAIL_HOST }).hooks.personWork!.started(s.id, 'a long job')
+    hostMail(store, mailSessionsOf(a.mgr), { hostId: MAIL_HOST }).hooks.personWork!.started(s.id, 'a long job')
     await a.mgr.inputs.send(s.id, 'a long job')
     const task = store.mailbox.newestTask(PERSON, addressOf(s.id))!
     expect(task).toBeDefined()
@@ -1034,7 +1034,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     const a = host({ updateResume: f })
     const project = await a.mgr.projectCreation.addProject(root)
     const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })
-    hostMail(store, mailSessionsOf(a.mgr, () => true), { hostId: MAIL_HOST }).hooks.personWork!.started(s.id, 'a long job')
+    hostMail(store, mailSessionsOf(a.mgr), { hostId: MAIL_HOST }).hooks.personWork!.started(s.id, 'a long job')
     await a.mgr.inputs.send(s.id, 'a long job')
     const task = store.mailbox.newestTask(PERSON, addressOf(s.id))!
     await stopForUpdate(a)

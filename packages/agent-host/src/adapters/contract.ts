@@ -13,7 +13,8 @@ import type {
   ToolDescriptor,
   ToolSetup,
 } from '@cc/protocol'
-import type { ToolProfile } from '../apps/contract.js'
+import type { Seat } from '../apps/contract.js'
+import { SEATS } from '../sessions/tool-profiles.js'
 import type { CentraluTools } from './contract/centralu-tools.js'
 import type { ProcessSource } from './contract/process.js'
 import type { SessionApps } from './contract/session-apps.js'
@@ -181,12 +182,12 @@ export type CreateSessionOpts = {
    */
   outputSchema?: Record<string, unknown>
   /**
-   * Which bundle of tools is received (#69). 'assistant' gets all of them; 'reader' is an ordinary
+   * Which seat the tools are for (#69): the Assistant's gets all of them; a worker's is an ordinary
    * session's light set (#320), with ask_project and start_agent beside it. Only meaningful when centraluTools is present. Both exposure and execution use the same decision
-   * (profileAllows) — narrowing only the exposure would let a caller who already knows the name
+   * (seatAllows) — narrowing only the exposure would let a caller who already knows the name
    * just call it anyway.
    */
-  toolProfile?: ToolProfile
+  seat?: Seat
   /**
    * The role description the app vouches for. **Appended** to the tool's default prompt.
    *
@@ -222,8 +223,8 @@ export function readsRepoFiles(opts: Pick<CreateSessionOpts, 'projectTrusted' | 
 }
 
 /** The seat a session's Centralu tools are for: the Assistant's when the caller named none. One answer for the adapters (the tools' server, Claude's disallowed tools, Codex's instructions) */
-export function toolProfileOf(opts: Pick<CreateSessionOpts, 'toolProfile'>): ToolProfile {
-  return opts.toolProfile ?? 'assistant'
+export function seatOf(opts: Pick<CreateSessionOpts, 'seat'>): Seat {
+  return opts.seat ?? SEATS.assistant
 }
 
 /**
@@ -243,7 +244,7 @@ export function hostAccessEnv(access: CreateSessionOpts['hostAccess']): Record<s
  */
 export type LaunchSettings = Pick<
   CreateSessionOpts,
-  'cwd' | 'model' | 'effort' | 'verbosity' | 'serviceTier' | 'permissionPreset' | 'projectTrusted' | 'noSettingFiles' | 'toolProfile' | 'noCodeIntelligence'
+  'cwd' | 'model' | 'effort' | 'verbosity' | 'serviceTier' | 'permissionPreset' | 'projectTrusted' | 'noSettingFiles' | 'seat' | 'noCodeIntelligence'
 >
 
 /** A single previous session kept by the tool (a tool's own type never reaches this far) */

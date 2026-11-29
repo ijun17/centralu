@@ -1120,7 +1120,7 @@ export class SessionManager {
       sweepOrphanHandoffNotes: (...a) => self.handoffNotes.sweepOrphanHandoffNotes(...a),
       tellSession: (...a) => self.reports.tellSession(...a),
       tellFromCentralu: (...a) => self.reports.tellFromCentralu(...a),
-      toolProfileOf: (...a) => self.tools.toolProfileOf(...a),
+      seatOf: (...a) => self.tools.seatOf(...a),
       assistantChild: (...a) => self.tools.assistantChild(...a),
       knowsArchived: (...a) => self.tools.knowsArchived(...a),
       toolLabel: (...a) => self.toolRegistry.toolLabel(...a),

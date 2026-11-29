@@ -1,6 +1,6 @@
 import { isAssistantKind, type AdapterCapabilities, type SessionInfo } from '@cc/protocol'
-import { CENTRALU_MCP_NAME, type ToolProfile } from '../apps/contract.js'
-import { toolProfileOf, type CreateSessionOpts } from '../adapters/contract.js'
+import { CENTRALU_MCP_NAME, type Seat } from '../apps/contract.js'
+import { seatOf, type CreateSessionOpts } from '../adapters/contract.js'
 import { assistantRole } from './assistant-home.js'
 import { instructionsFor } from './tool-seats.js'
 
@@ -23,7 +23,7 @@ export function sessionRole(
 /** `subagentTool`: the one word that differs by tool. `served`: its Centralu tools reach the agent */
 export function agentTextOf(opts: CreateSessionOpts, subagentTool: string | undefined, served = !!opts.centraluTools): AgentText {
   const role = opts.systemPromptAppend || undefined
-  const tools = served ? instructionsFor(toolProfileOf(opts), undefined, (opts.apps?.current().length ?? 0) > 0, subagentTool) : undefined
+  const tools = served ? instructionsFor(seatOf(opts), undefined, (opts.apps?.current().length ?? 0) > 0, subagentTool) : undefined
   return { ...(role ? { role } : {}), ...(tools ? { tools } : {}) }
 }
 
@@ -36,11 +36,11 @@ export function joinedAgentText({ role, tools }: AgentText): string | undefined 
 }
 
 /**
- * The tool instructions the cost measure counts for a profile on a tool: `server` as they are (Claude Code heads them
+ * The tool instructions the cost measure counts for a seat on a tool: `server` as they are (Claude Code heads them
  * itself, measured on CLI 2.1.289: "# MCP Server Instructions"), `developer` joined as above, none where absent.
  */
-export function servedInstructions(profile: ToolProfile, capabilities: Pick<AdapterCapabilities, 'instructionChannel' | 'subagentTool'>): string {
-  const tools = instructionsFor(profile, undefined, false, capabilities.subagentTool)
+export function servedInstructions(seat: Seat, capabilities: Pick<AdapterCapabilities, 'instructionChannel' | 'subagentTool'>): string {
+  const tools = instructionsFor(seat, undefined, false, capabilities.subagentTool)
   if (capabilities.instructionChannel === 'server') return tools ?? ''
   if (capabilities.instructionChannel === 'developer') return joinedAgentText({ tools }) ?? ''
   return ''

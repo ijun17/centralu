@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { fakeClaudeSdk, type QueryOptions } from './claude-sdk-fake.test-helpers.js'
 import { answerOrCard } from '../approval-outcome.test-helpers.js'
+import { SEATS } from '../../sessions/tool-profiles.js'
 
 /**
  * Choice cards for auto sessions (#171). Auto did not pass a `canUseTool` callback, so when the
@@ -59,8 +60,8 @@ describe("Centralu's own tools in auto sessions (#382)", () => {
   it('are allowed when an ask rule sends them to the callback, as under the other presets; anything else is still denied', async () => {
     const events: NormalizedEvent[] = []
     const handle = await new ClaudeAdapter().createSession(
-      // A session given the reader set; the tools themselves are never run here
-      { sessionId: 's3', cwd: '/x', permissionPreset: 'auto', centraluTools: {} as never, toolProfile: 'reader' },
+      // A session in the worker's seat; the tools themselves are never run here
+      { sessionId: 's3', cwd: '/x', permissionPreset: 'auto', centraluTools: {} as never, seat: SEATS.worker },
       (e) => events.push(e),
     )
     expect((await sdk.options!.canUseTool!('mcp__centralu__read_session', {})).behavior).toBe('allow')

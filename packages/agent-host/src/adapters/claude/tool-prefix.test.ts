@@ -5,6 +5,7 @@ import * as kit from '../../apps/external/test-helpers.js'
 import { SessionAppsHub, type AppSessionKey } from '../../sessions/session-apps.js'
 import { attachWorld, type AttachWorld } from '../../sessions/session-apps.test-helpers.js'
 import type { CentraluTools, SessionHandle } from '../contract.js'
+import { SEATS } from '../../sessions/tool-profiles.js'
 
 /**
  * The tool prefix of a Claude session does not move while the session lives (#513).
@@ -55,18 +56,18 @@ let handle: SessionHandle | null = null
 /** One CLI-side connection per server object: a server connects once, as it does to the CLI */
 let lists: WeakMap<object, () => Promise<ListedTool[]>>
 
-const READER: AppSessionKey = { id: 'claude-reader', kind: 'worker', projectId: 'p1' }
+const WORKER: AppSessionKey = { id: 'claude-worker', kind: 'worker', projectId: 'p1' }
 
 async function start(): Promise<void> {
   handle = await new ClaudeAdapter().createSession(
     {
-      sessionId: READER.id,
+      sessionId: WORKER.id,
       cwd: '/tmp',
       permissionPreset: 'normal',
       projectTrusted: true,
-      apps: hub.attach(READER),
+      apps: hub.attach(WORKER),
       centraluTools: {} as CentraluTools,
-      toolProfile: 'reader',
+      seat: SEATS.worker,
     },
     () => {},
   )
@@ -125,7 +126,7 @@ async function everyTool(servers: Record<string, unknown>): Promise<string> {
 
 const initial = () => (captured.options?.mcpServers ?? {}) as Record<string, unknown>
 /** The apps the session's attachment has now */
-const attached = () => hub.liveFor(READER.id)?.current().map((a) => a.server) ?? []
+const attached = () => hub.liveFor(WORKER.id)?.current().map((a) => a.server) ?? []
 
 beforeEach(() => {
   captured.options = null
@@ -144,7 +145,7 @@ afterEach(async () => {
 })
 
 describe('the resident tool prefix of a Claude session', () => {
-  it('holds the reader set\'s loaded tools and no app tool', async () => {
+  it("holds the worker seat's loaded tools and no app tool", async () => {
     await start()
     const prefix = JSON.parse(await residentPrefix(initial())) as { name: string }[]
     // find_apps joined the loaded tools in #522: deferred, it lost to ask_project

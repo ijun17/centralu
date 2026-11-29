@@ -9,7 +9,8 @@ import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { SessionManager } from './manager.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
-import { commandsFor, profileAllows, RARE_TIERS } from './centralu-tools.js'
+import { commandsFor, seatAllows, RARE_TIERS } from './centralu-tools.js'
+import { SEATS } from './tool-profiles.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
 /**
@@ -237,11 +238,11 @@ describe('list_machines', () => {
 describe('who may call them', () => {
   it('only the Assistant, as rare commands in the default tier; no other seat in any tier', () => {
     for (const name of ['add_project', 'list_machines']) {
-      expect(commandsFor('assistant', 'commands')).toContain(name)
+      expect(commandsFor(SEATS.assistant, 'commands')).toContain(name)
       for (const tier of RARE_TIERS) {
-        for (const profile of ['scoped', 'builder', 'reader'] as const) {
-          expect(profileAllows(profile, name, tier), `${profile} ${tier} ${name}`).toBe(false)
-          expect(commandsFor(profile, tier), `${profile} ${tier}`).not.toContain(name)
+        for (const seat of ['coordinator', 'builder', 'worker'] as const) {
+          expect(seatAllows(SEATS[seat], name, tier), `${seat} ${tier} ${name}`).toBe(false)
+          expect(commandsFor(SEATS[seat], tier), `${seat} ${tier}`).not.toContain(name)
         }
       }
     }

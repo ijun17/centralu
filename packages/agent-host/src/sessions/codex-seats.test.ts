@@ -13,6 +13,7 @@ import { SessionManager } from './manager.js'
 import { ASSISTANT_ROLE, assistantRole } from './assistant-home.js'
 import { joinedAgentText } from './agent-text.js'
 import { instructionsFor, readerInstructions } from './centralu-tools.js'
+import { SEATS } from './tool-profiles.js'
 
 /**
  * A Codex session through the real manager and the real adapter, with only the app-server faked, and faked the way
@@ -150,7 +151,7 @@ describe('a Codex seat gets its tools\' instructions in the thread\'s developer 
     // The role as the session is given it: the preamble (on by default, #564), then the role
     expect(text.startsWith(assistantRole())).toBe(true)
     expect(assistantRole().endsWith(ASSISTANT_ROLE)).toBe(true)
-    expect(text).toContain(instructionsFor('assistant', undefined, false, 'spawn_agent')!)
+    expect(text).toContain(instructionsFor(SEATS.assistant, undefined, false, 'spawn_agent')!)
     // #1587: its light-work line names Codex's own subagent tool, not Claude's
     expect(text).toContain('with the start_agent command, not your spawn_agent tool.')
     expect(text).not.toContain('Agent tool.')
@@ -159,13 +160,13 @@ describe('a Codex seat gets its tools\' instructions in the thread\'s developer 
   it("an app's building session, after the role it was made with", async () => {
     await rpc('apps.create', { projectId: null, id: 'timer', name: 'Timer', tool: 'codex' })
     const text = developerInstructions()
-    expect(text).toContain(instructionsFor('builder')!)
-    expect(text.indexOf(instructionsFor('builder')!)).toBeGreaterThan(0)
+    expect(text).toContain(instructionsFor(SEATS.builder)!)
+    expect(text.indexOf(instructionsFor(SEATS.builder)!)).toBeGreaterThan(0)
   })
 
-  it("an ordinary session: the reader set's instructions alone, since it has no role (#564)", async () => {
+  it("an ordinary session: the worker's instructions alone, since it has no role (#564)", async () => {
     await rpc('agents.createSession', { projectId, cwd: repo, tool: 'codex' })
-    expect(sent('thread/start').at(-1)!.params.developerInstructions).toBe(joinedAgentText({ tools: instructionsFor('reader', undefined, false, 'spawn_agent') }))
+    expect(sent('thread/start').at(-1)!.params.developerInstructions).toBe(joinedAgentText({ tools: instructionsFor(SEATS.worker, undefined, false, 'spawn_agent') }))
     expect(developerInstructions()).toContain(readerInstructions('spawn_agent'))
     // #1587: Codex's own subagent tool is spawn_agent, not Claude's Agent
     expect(developerInstructions()).toContain('start_agent, not your spawn_agent tool, for long work')

@@ -14,7 +14,7 @@ import type { AppUpkeepRequest } from './app-upkeep-flow.js'
 import type { HousekeepingRequest } from './housekeeping-flow.js'
 import { ANSWER_FORM, agentListText, answeredCard, appListLine, appsText, appToolsText, issuesText, toolOutputOf, agentRunText, askProjectText, listSessionsText, mailedText, toldAtTurnEnd, trustedJsonText, waitingCards } from './tool-answers.js'
 import { AGENT_TOOLS, APP_ACCESS_TOOLS, COMPACT_TOOLS, MAIL_TOOLS, CENTRALU_TOOLS, TOOL_ARGS, type CommandToolName } from './tool-definitions.js'
-import { FILL, callForm, commandsFor, guideSeats, namedCall, notAToolText, profileAllows, seatHas, type CommandName } from './tool-seats.js'
+import { FILL, callForm, commandsFor, guideSeats, has, namedCall, notAToolText, seatAllows, type CommandName } from './tool-seats.js'
 import { UNTRUSTED_LINES } from '../mail/frame.js'
 
 /*
@@ -23,7 +23,7 @@ import { UNTRUSTED_LINES } from '../mail/frame.js'
  * paths call. The names the callers still import are re-exported from here.
  */
 export { AGENT_BUDGET_CHARS, AGENT_TOOLS, APP_ACCESS_BUDGET_CHARS, APP_ACCESS_TOOLS, APP_BUDGET_CHARS, APP_TOOLS, COMMAND_TOOLS, COMMANDS_INSTRUCTION, COMPACT_BUDGET_CHARS, COMPACT_TOOLS, DELEGATE_BUDGET_CHARS, DELEGATE_TOOLS, MAIL_BUDGET_CHARS, MAIL_TOOLS, assistantInstructions, CENTRALU_TOOLS, READER_BUDGET_CHARS, READER_TOOLS, REPO_WORK_FIRST, readerFirst, readerInstructions, RESIDENT_BUDGET_CHARS, SCOPED_INSTRUCTIONS, TOOL_ARGS } from './tool-definitions.js'
-export { callForm, commandsFor, DEFAULT_RARE_TIER, FILL, instructionsFor, notAToolText, centraluToolSchemas, profileAllows, RARE_COMMANDS, RARE_TIERS, setRareTier, toolDefsFor } from './tool-seats.js'
+export { callForm, commandsFor, DEFAULT_RARE_TIER, FILL, has, instructionsFor, notAToolText, centraluToolSchemas, RARE_COMMANDS, RARE_TIERS, residentBudget, seatAllows, setRareTier, toolDefsFor } from './tool-seats.js'
 export type { RareTier } from './tool-seats.js'
 export { trustedJsonText } from './tool-answers.js'
 
@@ -53,8 +53,8 @@ export type CentraluToolArgs = { [N in keyof typeof TOOL_ARGS]: z.output<(typeof
 type ToolHandlers = { [N in keyof CentraluToolArgs]: (args: CentraluToolArgs[N], call: ToolCall) => Promise<ToolOutput> | ToolOutput }
 
 /**
- * Tools only some seats have (profileAllows), checked here too since this runner is shared by every seat: ask_project a
- * reader's, start_agent's pair and the app-access three a reader's and the Assistant's (#853, #1205), which reaches
+ * Tools only some seats have (seatAllows), checked here too since this runner is shared by every seat: ask_project a
+ * worker's, start_agent's pair and the app-access three a worker's and the Assistant's (#853, #1205), which reaches
  * them as commands in the `commands` tier (a direct call then is refused, naming centralu_run)
  */
 const SEATED: ReadonlySet<string> = new Set(['ask_project', 'start_agent', 'agent_session', 'find_apps', 'attach_app', 'detach_app', 'mail'])
@@ -70,13 +70,13 @@ export async function runCentraluTool(
   tools: CentraluTools,
   name: string,
   args: Record<string, unknown>,
-  caller: ToolCaller = { sessionId: null, profile: 'human' },
+  caller: ToolCaller = { sessionId: null, seat: 'human' },
   /** The tool call's own signal, where the path has one (Claude's in-process MCP) — ask_project stops the delegated turn on it */
   signal?: AbortSignal,
   path: ToolPath = {},
 ): Promise<ToolOutput> {
-  if (SEATED.has(name) && (caller.profile === 'human' || !profileAllows(caller.profile, name))) {
-    return { text: caller.profile === 'human' ? `Not a tool of this session: ${name}` : notAToolText(caller.profile, name), isError: true }
+  if (SEATED.has(name) && (caller.seat === 'human' || !seatAllows(caller.seat, name))) {
+    return { text: notAToolText(caller.seat, name), isError: true }
   }
   if (!isToolName(name)) return { text: `Unknown tool: ${name}`, isError: true }
   const parsed = TOOL_ARGS[name].safeParse(leftOut(TOOL_ARGS[name], args))
@@ -135,11 +135,11 @@ const HANDLERS: ToolHandlers = {
     const s = r.status
     if (!s) return { text: 'Centralu update is unavailable.', isError: true }
     // The install answers once its target is settled (#645): up to date is a result here, not a failure
-    const apply = callForm(caller.profile, 'update_centralu', { action: 'apply' })
+    const apply = callForm(caller.seat, 'update_centralu', { action: 'apply' })
     const applies = `The person applies the installed build from Centralu${apply ? `, or ${apply} does` : ''}; their automatic-update setting was not changed.`
     // A check says what an install is doing or left (#2279): "is available" beside it hid a failure and a wait for npm
     // And that installing tries again (#2282): a check alone never does, while automatic retries wait out a backoff
-    if (s.phase === 'failed') return { text: `Centralu update failed: ${(s.error ?? 'unknown error').replace(/\.$/, '')}. ${namedCall(caller.profile, 'update_centralu', { action: 'install' })} tries again.` }
+    if (s.phase === 'failed') return { text: `Centralu update failed: ${(s.error ?? 'unknown error').replace(/\.$/, '')}. ${namedCall(caller.seat, 'update_centralu', { action: 'install' })} tries again.` }
     if (s.phase === 'updating' || s.phase === 'waiting_for_npm') return { text: `Installing Centralu ${s.latest ?? ''}. ${applies}` }
     if (action === 'check') {
       // A release installed and waiting for a restart is not one to install again (#2130)
@@ -151,7 +151,7 @@ const HANDLERS: ToolHandlers = {
     return { text: s.error ?? 'Centralu is up to date.' }
   },
 
-  list_sessions: (_args, { tools, caller }) => listSessionsText(tools, seatHas(caller.profile, 'readerSet')),
+  list_sessions: (_args, { tools, caller }) => listSessionsText(tools, has(caller.seat, 'reads')),
   async usage_history(args, { tools }) {
     if (!tools.usageHistory) return { text: 'This session cannot read the usage history.', isError: true }
     const days = Math.min(90, Math.max(1, Math.round(args.days !== undefined && Number.isFinite(args.days) ? args.days : 7)))
@@ -180,7 +180,7 @@ const HANDLERS: ToolHandlers = {
     const branch = trimmed(args.branch)
     const name = trimmed(args.name)
     const machine = trimmed(args.machine)
-    return agentCallsFor(caller.profile, agentRunText(
+    return agentCallsFor(caller.seat, agentRunText(
       await tools.startAgent(
         {
           task,
@@ -202,7 +202,7 @@ const HANDLERS: ToolHandlers = {
 
   async agent_session(args, { tools, signal, caller }) {
     const { action } = args
-    if (action === 'list') return agentCallsFor(caller.profile, agentListText(await tools.listAgents()))
+    if (action === 'list') return agentCallsFor(caller.seat, agentListText(await tools.listAgents()))
     if (!trimmed(args.sessionId)) return { text: 'Give the sessionId start_agent returned.', isError: true }
     const named = sessionNamed(tools, args.sessionId)
     if (!named.ok) return { text: named.error, isError: true }
@@ -210,7 +210,7 @@ const HANDLERS: ToolHandlers = {
     const text = args.text?.trim() ? args.text : undefined
     if (action === 'answer' && !text) return { text: 'Give text: the answer.', isError: true }
     const card = trimmed(args.card)
-    return agentCallsFor(caller.profile, agentRunText(await tools.agentSession({ sessionId, action, ...(text ? { text } : {}), ...(card ? { card } : {}) }, signal)))
+    return agentCallsFor(caller.seat, agentRunText(await tools.agentSession({ sessionId, action, ...(text ? { text } : {}), ...(card ? { card } : {}) }, signal)))
   },
 
   async recall({ query, limit }, { tools }) {
@@ -247,7 +247,7 @@ const HANDLERS: ToolHandlers = {
 
   async read_session(args, { tools, caller }) {
     // The reader set has no list_sessions — listing is read_session without an id (#320, see READER_TOOLS)
-    const readerSet = seatHas(caller.profile, 'readerSet')
+    const readerSet = has(caller.seat, 'reads')
     if (readerSet && !args.sessionId) return listSessionsText(tools, readerSet, trimmed(args.project))
     const named = sessionNamed(tools, args.sessionId)
     if (!named.ok) return { text: `Could not read it — ${named.error}`, isError: true }
@@ -275,10 +275,10 @@ const HANDLERS: ToolHandlers = {
           // A reader (#320) or a helper has no send_to_session — pointing it at reportBack would name a tool it cannot call
           (readerSet ? '\n' : '   If you want to know once it is done, use send_to_session\'s reportBack.\n\n')
         : ''
-    // The cards of a session this seat has work open in (#676), after the conversation: the way to answer depends on the seat
-    const answer = caller.profile === 'reader'
-      ? callForm(caller.profile, 'agent_session', { sessionId, action: 'answer', card: FILL, text: FILL })
-      : callForm(caller.profile, 'answer_question', { sessionId, card: FILL, text: FILL })
+    // The cards of a session this seat has work open in (#676), after the conversation: answered the way this seat can
+    const answer =
+      callForm(caller.seat, 'answer_question', { sessionId, card: FILL, text: FILL }) ??
+      callForm(caller.seat, 'agent_session', { sessionId, action: 'answer', card: FILL, text: FILL })
     const cards = r.cards?.length
       ? `\n\n${waitingCards('Waiting', r.cards)}` +
         (answer ? `${answer} answers it. ${ANSWER_FORM}` : 'Only the person can answer it from here; tell them if it matters.')
@@ -407,7 +407,7 @@ const HANDLERS: ToolHandlers = {
     const r = await tools.handoffSession(waitFor ? { waitFor } : { sessionId, ...(tool ? { tool } : {}), ...(mode ? { mode } : {}), ...(instructions ? { instructions } : {}) }, signal)
     if (!r.ok) return { text: r.error, isError: true }
     if (r.state === 'writing') {
-      const again = callForm(caller.profile, 'handoff_session', { waitFor: r.handle })
+      const again = callForm(caller.seat, 'handoff_session', { waitFor: r.handle })
       return {
         text:
           `The handoff of ${trustedJsonText(r.sessionName)} [${r.sessionId}] is still running (its note is being written). ` +
@@ -502,8 +502,9 @@ const HANDLERS: ToolHandlers = {
       const mine = own.length ? ` This session's own apps, which app(action="list") gives: ${own.join(', ')}.` : ''
       return {
         text: (query
-          ? `No app matches ${trustedJsonText(query)}. Try ${namedCall(caller.profile, 'find_apps', {})} with no query to see every app you can attach.`
-          : caller.profile === 'assistant'
+          ? `No app matches ${trustedJsonText(query)}. Try ${namedCall(caller.seat, 'find_apps', {})} with no query to see every app you can attach.`
+          : // A directing seat attaches the root apps of the person's folder and trusted projects (AppAccess), a worker shared ones
+            has(caller.seat, 'directing')
             ? "No app can be attached: no trusted project is an app, and the person's own apps are attached already."
             : "No app can be attached: no other project shares one and there is no app in the person's own folder. Sharing is the person's choice, per app (Settings → Apps).") + mine + away,
       }
@@ -517,7 +518,7 @@ const HANDLERS: ToolHandlers = {
               `\n    ${trustedJsonText(a.name)}${a.description ? `: ${trustedJsonText(a.description)}` : ''}` +
               `\n    tools: ${a.tools ? a.tools.join(', ') || '(none)' : '(listed once attached)'}`,
           )
-          .join('\n') + `\nAttach one with ${namedCall(caller.profile, 'attach_app', { app: '<the name before ·>' })}.${away}`,
+          .join('\n') + `\nAttach one with ${namedCall(caller.seat, 'attach_app', { app: '<the name before ·>' })}.${away}`,
     }
   },
 
@@ -531,7 +532,7 @@ const HANDLERS: ToolHandlers = {
       text:
         `${r.already ? 'Already attached' : 'Attached'}: ${app} as ${JSON.stringify(name)}. Its tools: ${r.tools.join(', ') || '(it listed none yet)'}. ` +
         `app(action="list", app=${JSON.stringify(name)}) gives their arguments; app(action="call", app=${JSON.stringify(name)}, tool=…, args={…}) calls one.\n` +
-        `When you no longer need it, call ${namedCall(caller.profile, 'detach_app', { app })}.`,
+        `When you no longer need it, call ${namedCall(caller.seat, 'detach_app', { app })}.`,
     }
   },
 
@@ -550,11 +551,11 @@ const HANDLERS: ToolHandlers = {
     const name = trimmed(args.app)
     const entry = name ? namedApp(apps, name) : undefined
     if (name && !entry) {
-      const find = callForm(caller.profile, 'find_apps', {})
+      const find = callForm(caller.seat, 'find_apps', {})
       return { text: `This session has no app named ${trustedJsonText(name)}. ${appListLine(apps)}${find ? ` ${find} finds apps it can attach.` : ''}`, isError: true }
     }
     if (args.action === 'list') {
-      if (!entry || !live) return { text: appsText(apps, callForm(caller.profile, 'find_apps', {})) }
+      if (!entry || !live) return { text: appsText(apps, callForm(caller.seat, 'find_apps', {})) }
       return { text: appToolsText(entry.name, await live.tools(entry.server)) }
     }
     const tool = trimmed(args.tool)
@@ -630,8 +631,8 @@ const HANDLERS: ToolHandlers = {
  * centralu_run in the `commands` tier (#853), where the bare call is refused, so its answers name that form instead. Only Centralu's own
  * words: someone else's text (a child's answer, its last step) is in them as a JSON string (`trustedJsonText`), which is passed over whole
  */
-export function agentCallsFor(profile: ToolCaller['profile'], out: ToolOutput): ToolOutput {
-  const commands = commandsFor(profile) as string[]
+export function agentCallsFor(seat: ToolCaller['seat'], out: ToolOutput): ToolOutput {
+  const commands = commandsFor(seat) as string[]
   const text = out.text.replace(/"(?:[^"\\\n]|\\.)*"|\b(agent_session|mail)\(([^)]*)\)/g, (call: string, tool?: string, inner?: string) =>
     tool && commands.includes(tool) ? `centralu_run(command="${tool}", args={${(inner ?? '').replace(/\b(\w+)=/g, '$1: ')}})` : call,
   )
@@ -655,7 +656,7 @@ function commandSchemaText(name: CommandName): string {
 
 /**
  * The `commands` tier's three tools (#512). The gate is the seat's: `commandsFor` lists and runs only the
- * commands its profile allows, so a command outside it is neither listed nor run, the same answer as calling
+ * commands its grants give it, so a command outside it is neither listed nor run, the same answer as calling
  * a tool the seat was not given. A run is checked against the command's own schema here, strictly (a key the
  * command does not take is wrong, not ignored: `arguments` for propose_mcp_server's `args` would otherwise
  * propose a server with none), and a wrong call answers with that schema so the next try can be right. A
@@ -665,7 +666,7 @@ function commandSchemaText(name: CommandName): string {
 async function runCommandTool(c: { [N in CommandToolName]: { name: N; args: CentraluToolArgs[N] } }[CommandToolName], call: ToolCall): Promise<ToolOutput> {
   const { name } = c
   const { caller } = call
-  const commands = commandsFor(caller.profile)
+  const commands = commandsFor(caller.seat)
   if (!commands.length) return { text: `Not a tool of this session: ${name}`, isError: true }
   const known = `Commands: ${commands.join(', ')}.`
 

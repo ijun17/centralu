@@ -9,6 +9,7 @@ import type { HostMail } from '../mail/host-mail.js'
 import { crossWorld, type CrossHandle, type CrossWorld, sendWork } from './cross-project.test-helpers.js'
 import { addressOf as addr, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { turnsOf } from '../dev-services/store/mailbox-turns.test-helpers.js'
+import { SEATS } from './tool-profiles.js'
 
 let w: CrossWorld
 let m: HostMail
@@ -278,8 +279,8 @@ describe('the turn a child’s report starts in its caller', () => {
     const parent = await w.callerSession()
     const started = await w.mgr.startAgent(parent, { task: 'long job', wait: false })
     const child = started.ok ? started.sessionId : ''
-    const real = w.mgr.tools.toolProfileOf.bind(w.mgr.tools)
-    vi.spyOn(w.mgr.tools, 'toolProfileOf').mockImplementation((id: string) => (id === parent ? 'scoped' : real(id)))
+    const real = w.mgr.tools.seatOf.bind(w.mgr.tools)
+    vi.spyOn(w.mgr.tools, 'seatOf').mockImplementation((id: string) => (id === parent ? SEATS.coordinator : real(id)))
     handleOf(child)!.answer('done')
     await w.until(() => (handleOf(parent)?.sent.length ?? 0) === 1)
     expect(turnsOf(w.store, parent).map((t) => [t.startedBy, t.messageId])).toEqual([['report', null]])

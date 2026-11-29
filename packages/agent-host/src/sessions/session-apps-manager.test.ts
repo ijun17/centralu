@@ -8,6 +8,7 @@ import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { SessionManager } from './manager.js'
+import { SEATS } from './tool-profiles.js'
 import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from './session-apps.test-helpers.js'
 import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 
@@ -80,12 +81,12 @@ afterEach(async () => {
 })
 
 describe('apps handed to a session by the manager (decision 4)', () => {
-  it('an ordinary worker receives its own project\'s external apps — and of the built-in tools only the reader set', async () => {
+  it('an ordinary worker receives its own project\'s external apps — and of the built-in tools only the worker\'s', async () => {
     await create()
     const o = adapter.last()
     expect(servers(o)).toEqual(['app-notes'])
     // The light, read-only set (#320) — not the Assistant's, and no app tool rides on it
-    expect(o.toolProfile).toBe('reader')
+    expect(o.seat).toBe(SEATS.worker)
     expect(o.centraluTools).toBeDefined()
     // The path back to the host is still received — Codex's app bridge returns to this address
     expect(o.centraluBridge).toEqual({ url: 'ws://127.0.0.1:5999', token: 'tok' })

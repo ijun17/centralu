@@ -6,6 +6,7 @@ import type { ModelOption, PermissionPreset } from '@cc/protocol'
 import { crossWorld, type CrossWorld, sendWork } from './cross-project.test-helpers.js'
 import { wireHostMail } from './host-mail.test-helpers.js'
 import { ASK_THE_PERSON } from './start-agent-terms.js'
+import { SEATS } from './tool-profiles.js'
 
 const DEPTH_SETTING = 'How deep agents may start agents'
 
@@ -142,8 +143,8 @@ describe('auto Centralu boundaries (#603)', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     await w.mgr.setProjectTrusted(w.caller.id, false)
     // Until its row is saved, a new session's preset is only in `starting` (#1638)
-    w.mgr.apps.starting.set('unborn-auto', { permissionPreset: 'auto', profile: 'reader' })
-    w.mgr.apps.starting.set('unborn-normal', { permissionPreset: 'normal', profile: 'reader' })
+    w.mgr.apps.starting.set('unborn-auto', { permissionPreset: 'auto', seat: SEATS.worker })
+    w.mgr.apps.starting.set('unborn-normal', { permissionPreset: 'normal', seat: SEATS.worker })
     expect(w.mgr.projectRegistry.trustGate('unborn-auto', w.caller.id, 'attaching apps')).toBeNull()
     expect(w.mgr.projectRegistry.trustGate('unborn-normal', w.caller.id, 'attaching apps')).toBe(
       `Project "${w.caller.name}" is not trusted, so attaching apps is refused — the person can trust it from the project menu. ${ASK_THE_PERSON}`,

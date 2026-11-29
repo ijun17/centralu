@@ -5,7 +5,7 @@ whose tool called, the person for the window's `mail.*` calls, Centralu for its 
 mail is messages without threads, and who may write to whom, which project is trusted and what is held is one module, `mail/reach.ts`:
 every session may write to every session here, the person and the Assistant; a send is refused only for a receiver whose seat has no `mail`
 tool (`no_mailbox`: a coordinator, a builder, an app's agent), one that is gone, `centralu`, one on another computer (`elsewhere`), and by a
-guard. **The Assistant's child writes only up** (#2577, its `helper` seat, decided by `isAssistantChild`): it sends to `parent` (the Assistant
+guard. **The Assistant's child writes only up** (#2577, a worker seat with the child's grants withheld, decided by `isAssistantChild`): it sends to `parent` (the Assistant
 that started it), `assistant` (the same session) and `person`, and replies only to a message from one of them. A session named by id or name,
 `find`, a watch of a session (a time watch is its own) and a session on another computer are refused (`not_allowed`) before a name is looked
 up, with a line that names whom it may write to, so a refusal says nothing of the sessions that have that name. Its inbox, `read`, `handled`

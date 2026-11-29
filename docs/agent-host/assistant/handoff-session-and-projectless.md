@@ -16,7 +16,7 @@ the session to write it (`mode: "agent"`) stays an option in both.
   Assistant's (`handoffOpening` in `packages/protocol/src/handoff.ts`, the window's own opening, now shared).
 - **Who may hand off what** (`HandoffFlow` in `sessions/handoff-flow.ts`, the seat's checks in
   `sessions/assistant-seat.ts`):
-  - Only the Assistant has the tool (`profileAllows`): a lead (`scoped`), an ordinary session (`reader`),
+  - Only the Assistant has the tool (`seatAllows`): a lead (`coordinator`), an ordinary session (`worker`),
     a builder and an app's agent do not, and the seat refuses it for any view but the central one.
   - The target is a session of this computer the Assistant sees, and of those only a project's ordinary session:
     never the Assistant itself, an Assistant or coordinator, an app's session (its builder or an agent an app

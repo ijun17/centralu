@@ -75,7 +75,7 @@ type Run = {
 /**
  * The Assistant's handoff_session (#694): a session is handed to a fresh one, which starts from a note, as the window's session
  * menu does, with the same note, first message, move of the original's children (#693) and copy of its attached apps (#1638).
- * **Who may hand off what.** Only the Assistant has the tool (`profileAllows`). Its target is a session of its own view on this
+ * **Who may hand off what.** Only the Assistant has the tool (`seatAllows`). Its target is a session of its own view on this
  * computer, and of those only a project's ordinary session: never itself, an Assistant or coordinator, an app's session (whose
  * tie to the app the successor would not carry), a worktree session or a session mid-turn (both refused, never cut short). The
  * person's consent is a card in the Assistant's own session for each handoff, unless the Assistant runs under `auto` (#603,

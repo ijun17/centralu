@@ -36,6 +36,7 @@ import type { HostMail } from '../mail/host-mail.js'
 import type { HubMailParams } from '@cc/protocol'
 import { sessionAddress } from '../mail/address.js'
 import { toldAtTurnEnd } from '../sessions/tool-answers.js'
+import { SEATS } from '../sessions/tool-profiles.js'
 
 /** The version the hub and its hosts are in these tests: a source tree carries the placeholder 0.0.0-dev (#1501), older than every release */
 const RELEASE = '0.1.0-beta.60'
@@ -2352,7 +2353,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
 
   it('reaches a machine’s session that has children (a former worktree manager, #561) as an instruction, not as someone else’s words (step 2)', async () => {
     const { tool, remote, answered } = await rig({ worktreeChild: true })
-    expect(remote.mgr.tools.toolProfileOf('w1')).toBe('reader')
+    expect(remote.mgr.tools.seatOf('w1')).toBe(SEATS.worker)
     await tool('send_to_session', { sessionId: 'm1.w1', text: 'merge the branch' })
     await eventually(() => answered('w1', 'merge the branch'))
   })

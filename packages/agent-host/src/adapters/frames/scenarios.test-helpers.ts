@@ -2,6 +2,7 @@ import { alwaysAllowKey, type Attachment, type NormalizedEvent, type PermissionP
 import type { AgentAdapter, CreateSessionOpts, SessionHandle } from '../contract.js'
 import { fakeApps, fakeCentraluTools } from './fakes.test-helpers.js'
 import type { ReplayState } from './replay.test-helpers.js'
+import { SEATS } from '../../sessions/tool-profiles.js'
 
 /**
  * The scenarios a recording is made of, at the level of the adapter contract (`SessionHandle`), so any adapter (ACP or a
@@ -290,7 +291,7 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'centralu-mail',
     tools: ['claude', ...ACP_TOOLS, 'antigravity'],
-    session: () => ({ centraluTools: fakeCentraluTools(), toolProfile: 'reader' }),
+    session: () => ({ centraluTools: fakeCentraluTools(), seat: SEATS.worker }),
     async run(d) {
       await turn(d, 'Use the mail tool of the centralu server to read your inbox, then send a message to "Docs worker" saying: use LICENSE. Then say done.')
     },
@@ -298,7 +299,7 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'centralu-agents',
     tools: ['claude', ...ACP_TOOLS, 'antigravity'],
-    session: () => ({ centraluTools: fakeCentraluTools(), toolProfile: 'reader' }),
+    session: () => ({ centraluTools: fakeCentraluTools(), seat: SEATS.worker }),
     async run(d) {
       await turn(d, 'Use the recall tool of the centralu server to search for "naming". Then use its read_session tool on the session it found. Then use its start_agent tool with the task "list the notes". Then summarise all three in two sentences.')
     },
@@ -306,7 +307,7 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'centralu-compact',
     tools: ['claude'],
-    session: () => ({ centraluTools: fakeCentraluTools(), toolProfile: 'reader' }),
+    session: () => ({ centraluTools: fakeCentraluTools(), seat: SEATS.worker }),
     async run(d) {
       await turn(d, 'Call the compact_self tool of the centralu server with the focus "the naming decision", and tell me what it answered.')
     },
@@ -317,7 +318,7 @@ export const SCENARIOS: readonly Scenario[] = [
     tools: ['claude'],
     session: () => {
       const apps = fakeApps()
-      return { apps, centraluTools: { ...fakeCentraluTools(), apps: () => apps }, toolProfile: 'reader' as const }
+      return { apps, centraluTools: { ...fakeCentraluTools(), apps: () => apps }, seat: SEATS.worker }
     },
     async run(d) {
       await turn(d, 'Use the forecast tool of the weather app for the city Paris, and tell me what it says.')

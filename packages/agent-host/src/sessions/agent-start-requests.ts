@@ -199,7 +199,7 @@ export class AgentStartRequests {
       if (outcome === 'timeout') {
         const error =
           `Memory stayed below ${rec.lowMemory.floor} for ${rec.lowMemory.maxWaitMinutes} minutes, so no agent was started. ` +
-          `Close something or wait for other agents to finish, then call ${namedCall(this.host.toolProfileOf(req.callerId), 'start_agent', { task: FILL })} again. ${ASK_THE_PERSON}`
+          `Close something or wait for other agents to finish, then call ${namedCall(this.host.seatOf(req.callerId), 'start_agent', { task: FILL })} again. ${ASK_THE_PERSON}`
         this.endAgentStart(req.requestId, { error, person: agentStartPersonText(req, 'failed', `memory stayed below ${rec.lowMemory.floor} for ${rec.lowMemory.maxWaitMinutes} minutes`) })
         return
       }

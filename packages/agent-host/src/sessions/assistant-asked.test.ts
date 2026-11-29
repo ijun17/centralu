@@ -17,7 +17,6 @@ import { JUDGE_REQUEST } from '../mail/tool.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { FakeHandle, managerWorld } from './manager.test-helpers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
-import { commandsFor } from './centralu-tools.js'
 
 let w: ReturnType<typeof managerWorld>
 let m: HostMail
@@ -32,8 +31,8 @@ beforeEach(async () => {
   w = managerWorld()
   w.mgr.useWindowRpc((method, params) => w.rpc(method, params))
   clock = { t: Date.now() }
-  m = wireHostMail(w.mgr, w.store, { now: () => clock.t, assistantHasMailCommand: () => commandsFor('assistant').includes('mail') })
-  read = mailReader(w.store)
+  m = wireHostMail(w.mgr, w.store, { now: () => clock.t })
+  read =mailReader(w.store)
   // The delivery's first sweep is awaited: nothing of it is left running when the store closes
   const sweep = vi.spyOn(m.delivery, 'sweep')
   m.delivery.start()
@@ -415,7 +414,7 @@ describe('a request’s citation is evidence for the Assistant, checked by the h
     expect((await w.mgr.runCentraluTool(asker.id, 'mail', { action: 'send', to: 'assistant', text: 'once', cite: true })).text).toContain('Centralu checked the citation')
     // The next host: its own mail over the same store
     m.delivery.stop()
-    m = wireHostMail(w.mgr, w.store, { now: () => clock.t, assistantHasMailCommand: () => commandsFor('assistant').includes('mail') })
+    m = wireHostMail(w.mgr, w.store, { now: () => clock.t })
     expect((await w.mgr.runCentraluTool(asker.id, 'mail', { action: 'send', to: 'assistant', text: 'twice', cite: true })).text).toContain('was cited by an earlier request already')
   })
 })

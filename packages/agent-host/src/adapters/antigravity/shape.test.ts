@@ -3,6 +3,7 @@ import type { NormalizedEvent, PermissionPreset } from '@cc/protocol'
 import { FakeAcpPeer, type PeerScript } from '../acp/fake-peer.test-helpers.js'
 import { logToolStderr, redactLines, startToolProcess } from '../core/tool-process.js'
 import { fakeCentraluTools } from '../frames/fakes.test-helpers.js'
+import { SEATS } from '../../sessions/tool-profiles.js'
 import { AntigravityAdapter, antigravityProfile } from './index.js'
 import { agyStderrLine, readAgyCall } from './shape.js'
 import { driven, fakeInstall, HOST_TEST_ARCHIVE, HOST_TEST_PLATFORM, fakeSignIn, pathIn, sessionOpts, tempData, tokenPath } from './agent-files.test-helpers.js'
@@ -302,7 +303,7 @@ describe('system prompt injection (_meta.antigravity.systemPrompt.append)', () =
     const opts = sessionOpts('agy-meta', 'normal', {
       centraluTools: fakeCentraluTools(),
       centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' },
-      toolProfile: 'reader',
+      seat: SEATS.worker,
       systemPromptAppend: 'You are a focused reviewer.',
     })
     const handle = await w.adapter.createSession(opts, w.emit)
@@ -342,7 +343,7 @@ describe('system prompt injection (_meta.antigravity.systemPrompt.append)', () =
       sessionOpts('agy-tools', 'normal', {
         centraluTools: fakeCentraluTools(),
         centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' },
-        toolProfile: 'reader',
+        seat: SEATS.worker,
       }),
       wTools.emit,
     )

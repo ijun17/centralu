@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CentraluTools } from '../adapters/contract.js'
-import type { ToolProfile } from '../apps/contract.js'
 import {
   COMMANDS_INSTRUCTION,
   DEFAULT_RARE_TIER,
@@ -9,12 +8,13 @@ import {
   RARE_COMMANDS,
   commandsFor,
   instructionsFor,
-  profileAllows,
+  seatAllows,
   runCentraluTool,
   setRareTier,
   toolDefsFor,
 } from './centralu-tools.js'
 import { residentCost } from './tool-cost.js'
+import { SEATS } from './tool-profiles.js'
 
 /**
  * The `commands` tier (#512): the Assistant's rare commands leave its tool list and are reached through
@@ -22,8 +22,8 @@ import { residentCost } from './tool-cost.js'
  * commands it may run: the tool matrix (docs/security-boundaries/tool-matrix.md, tool-matrix.test.ts) still decides.
  */
 
-const PROFILES: ToolProfile[] = ['assistant', 'scoped', 'builder', 'reader']
-const RARE = RARE_COMMANDS.assistant ?? []
+const SEAT_NAMES = ['assistant', 'coordinator', 'builder', 'worker'] as const
+const RARE = RARE_COMMANDS
 const DEFERRED_SERVER = { toolDeferral: true, instructionChannel: 'server' as const }
 
 function fakeTools() {
@@ -36,7 +36,7 @@ function fakeTools() {
   } as unknown as CentraluTools & Record<'createApp' | 'proposeSkill' | 'proposeMcpServer' | 'deleteWorktreeSession' | 'checkApp', ReturnType<typeof vi.fn>>
 }
 
-const assistant = { sessionId: 'orc', profile: 'assistant' as const }
+const assistant = { sessionId: 'orc', seat: SEATS.assistant }
 
 describe('the tier', () => {
   it('is the commands tier (decision of 2026-10-12)', () => {
@@ -44,15 +44,16 @@ describe('the tier', () => {
   })
 
   it("changes only the Assistant by default: every other seat is shown what the resident tier shows it", () => {
-    for (const p of PROFILES) {
+    for (const p of SEAT_NAMES) {
       if (p === 'assistant') continue
-      expect(toolDefsFor(p).map((t) => t.name), p).toEqual(toolDefsFor(p, 'resident').map((t) => t.name))
-      expect(toolDefsFor(p).some((t) => ['centralu_commands', 'centralu_help', 'centralu_run'].includes(t.name)), p).toBe(false)
-      expect(instructionsFor(p), p).toBe(instructionsFor(p, 'resident'))
+      const seat = SEATS[p]
+      expect(toolDefsFor(seat).map((t) => t.name), p).toEqual(toolDefsFor(seat, 'resident').map((t) => t.name))
+      expect(toolDefsFor(seat).some((t) => ['centralu_commands', 'centralu_help', 'centralu_run'].includes(t.name)), p).toBe(false)
+      expect(instructionsFor(seat), p).toBe(instructionsFor(seat, 'resident'))
     }
-    expect(toolDefsFor('assistant').map((t) => t.name)).toEqual(expect.arrayContaining(['centralu_commands', 'centralu_help', 'centralu_run']))
-    expect(instructionsFor('assistant')).toBe(`${assistantInstructions()}\n${COMMANDS_INSTRUCTION}`)
-    expect(instructionsFor('assistant', 'resident')).toBe(assistantInstructions())
+    expect(toolDefsFor(SEATS.assistant).map((t) => t.name)).toEqual(expect.arrayContaining(['centralu_commands', 'centralu_help', 'centralu_run']))
+    expect(instructionsFor(SEATS.assistant)).toBe(`${assistantInstructions()}\n${COMMANDS_INSTRUCTION}`)
+    expect(instructionsFor(SEATS.assistant, 'resident')).toBe(assistantInstructions())
   })
 })
 
@@ -61,34 +62,35 @@ describe('the commands tier', () => {
   afterEach(() => setRareTier(DEFAULT_RARE_TIER))
 
   it('takes the rare commands out of the Assistant\'s tool list and puts the three fixed tools and one line in', () => {
-    const names = toolDefsFor('assistant').map((t) => t.name)
+    const names = toolDefsFor(SEATS.assistant).map((t) => t.name)
     for (const c of RARE) expect(names).not.toContain(c)
     expect(names).toEqual(expect.arrayContaining(['centralu_commands', 'centralu_help', 'centralu_run', 'send_to_session', 'read_session', 'recall', 'create_session', 'app_guide']))
-    expect(instructionsFor('assistant')).toBe(`${assistantInstructions()}\n${COMMANDS_INSTRUCTION}`)
+    expect(instructionsFor(SEATS.assistant)).toBe(`${assistantInstructions()}\n${COMMANDS_INSTRUCTION}`)
     // Smaller in every request: the point of the tier
-    const commands = residentCost('assistant', DEFERRED_SERVER)
+    const commands = residentCost(SEATS.assistant, DEFERRED_SERVER)
     setRareTier('resident')
-    const resident = residentCost('assistant', DEFERRED_SERVER)
+    const resident = residentCost(SEATS.assistant, DEFERRED_SERVER)
     expect(commands.residentChars + commands.instructionsChars).toBeLessThan(resident.residentChars + resident.instructionsChars - 2_000)
   })
 
-  it('changes how, not who: a seat lists and runs exactly the commands its profile allows, and only these', async () => {
+  it('changes how, not who: a seat lists and runs exactly the commands its seat allows, and only these', async () => {
     const wrong: string[] = []
-    for (const p of PROFILES) {
-      const listed = new Set([...toolDefsFor(p).map((t) => t.name), ...commandsFor(p)])
+    for (const p of SEAT_NAMES) {
+      const seat = SEATS[p]
+      const listed = new Set([...toolDefsFor(seat).map((t) => t.name), ...commandsFor(seat)])
       for (const t of CENTRALU_TOOLS) {
-        if (listed.has(t.name) !== profileAllows(p, t.name, 'resident')) wrong.push(`${t.name} × ${p}`)
+        if (listed.has(t.name) !== seatAllows(seat, t.name, 'resident')) wrong.push(`${t.name} × ${p}`)
       }
     }
     expect(wrong).toEqual([])
     // The other seats are as they were: no seat but the Assistant has the three
-    for (const p of ['scoped', 'builder', 'reader'] as const) {
-      expect(toolDefsFor(p).some((t) => t.name.startsWith('centralu_')), p).toBe(false)
-      expect(profileAllows(p, 'centralu_run'), p).toBe(false)
+    for (const p of ['coordinator', 'builder', 'worker'] as const) {
+      expect(toolDefsFor(SEATS[p]).some((t) => t.name.startsWith('centralu_')), p).toBe(false)
+      expect(seatAllows(SEATS[p], 'centralu_run'), p).toBe(false)
     }
   })
 
-  it('refuses a command outside the profile: not listed, not described, not run', async () => {
+  it('refuses a command outside the seat: not listed, not described, not run', async () => {
     const tools = fakeTools()
     const listed = await runCentraluTool(tools, 'centralu_commands', {}, assistant)
     for (const outside of ['check', 'ask_project', 'send_to_session']) {
@@ -101,10 +103,10 @@ describe('the commands tier', () => {
     }
     expect(tools.checkApp).not.toHaveBeenCalled()
     // A seat without the tier runs none of it, even by a caller that knows the names
-    const scoped = await runCentraluTool(tools, 'centralu_run', { command: 'create_app', args: { id: 'x', name: 'X' } }, { sessionId: 'm', profile: 'scoped' })
-    expect(scoped).toMatchObject({ isError: true, text: 'Not a tool of this session: centralu_run' })
+    const coordinator = await runCentraluTool(tools, 'centralu_run', { command: 'create_app', args: { id: 'x', name: 'X' } }, { sessionId: 'm', seat: SEATS.coordinator })
+    expect(coordinator).toMatchObject({ isError: true, text: 'Not a tool of this session: centralu_run' })
     // And the Assistant no longer reaches the commands by their own names: what it was not shown, it cannot call
-    for (const c of RARE) expect(profileAllows('assistant', c)).toBe(false)
+    for (const c of RARE) expect(seatAllows(SEATS.assistant, c)).toBe(false)
   })
 
   // #853: the Assistant starts children outside any project, through the commands, never as bare tools
@@ -118,13 +120,13 @@ describe('the commands tier', () => {
     expect(run.text).not.toMatch(/(?<!")agent_session\(/)
     const bare = await runCentraluTool(tools, 'start_agent', { task: 'look it up' }, assistant)
     expect(bare).toMatchObject({ isError: true, text: expect.stringContaining('centralu_run(command="start_agent"') })
-    // A reader names agent_session as it calls it
-    const reader = await runCentraluTool(tools, 'start_agent', { task: 'look it up' }, { sessionId: 'r', profile: 'reader' })
-    expect(reader.text).toContain('agent_session(sessionId="c1", action="wait")')
+    // A worker names agent_session as it calls it
+    const worker = await runCentraluTool(tools, 'start_agent', { task: 'look it up' }, { sessionId: 'r', seat: SEATS.worker })
+    expect(worker.text).toContain('agent_session(sessionId="c1", action="wait")')
     // A coordinator or a builder has neither
-    for (const profile of ['scoped', 'builder'] as const) {
-      expect(await runCentraluTool(tools, 'start_agent', { task: 'x' }, { sessionId: 'm', profile })).toMatchObject({ isError: true })
-      expect(await runCentraluTool(tools, 'centralu_run', { command: 'start_agent', args: { task: 'x' } }, { sessionId: 'm', profile })).toMatchObject({ isError: true })
+    for (const seat of [SEATS.coordinator, SEATS.builder]) {
+      expect(await runCentraluTool(tools, 'start_agent', { task: 'x' }, { sessionId: 'm', seat })).toMatchObject({ isError: true })
+      expect(await runCentraluTool(tools, 'centralu_run', { command: 'start_agent', args: { task: 'x' } }, { sessionId: 'm', seat })).toMatchObject({ isError: true })
     }
     expect(tools.startAgent).toHaveBeenCalledTimes(2)
   })
@@ -146,13 +148,13 @@ describe('the commands tier', () => {
     expect(attached.text).toContain('Attached: Board/board as "board". Its tools: list.')
     expect(attached.text).toContain('call centralu_run(command="detach_app", args={app: "Board/board"})')
     expect(await runCentraluTool(tools, 'centralu_run', { command: 'detach_app', args: { app: 'Board/board' } }, assistant)).toMatchObject({ text: 'Detached Board/board: calls to "board" are refused from now on.' })
-    // Not as bare tools, and a reader still calls them by name
+    // Not as bare tools, and a worker still calls them by name
     expect(await runCentraluTool(tools, 'attach_app', { app: 'Board/board' }, assistant)).toMatchObject({ isError: true, text: expect.stringContaining('centralu_run(command="attach_app"') })
-    const reader = await runCentraluTool(tools, 'find_apps', {}, { sessionId: 'r', profile: 'reader' })
-    expect(reader.text).toContain('Attach one with attach_app(app="<the name before ·>")')
+    const worker = await runCentraluTool(tools, 'find_apps', {}, { sessionId: 'r', seat: SEATS.worker })
+    expect(worker.text).toContain('Attach one with attach_app(app="<the name before ·>")')
     // A coordinator and a builder have none of them
-    for (const profile of ['scoped', 'builder'] as const) {
-      expect(await runCentraluTool(tools, 'find_apps', {}, { sessionId: 'm', profile })).toMatchObject({ isError: true })
+    for (const seat of [SEATS.coordinator, SEATS.builder]) {
+      expect(await runCentraluTool(tools, 'find_apps', {}, { sessionId: 'm', seat })).toMatchObject({ isError: true })
     }
   })
 
@@ -200,9 +202,9 @@ describe('the commands tier', () => {
     expect(a).toEqual(b)
     expect(viaRun.proposeMcpServer.mock.calls).toEqual(direct.proposeMcpServer.mock.calls)
     // A tool the seat keeps is not a command: it is called as a tool
-    const branch = await runCentraluTool(viaRun, 'centralu_run', { command: 'propose_worktree_session', args: { branch: 'feat/login-fix' } }, assistant)
-    expect(branch.isError).toBe(true)
-    expect(profileAllows('assistant', 'propose_worktree_session')).toBe(true)
+    const kept = await runCentraluTool(viaRun, 'centralu_run', { command: 'list_sessions', args: {} }, assistant)
+    expect(kept.isError).toBe(true)
+    expect(seatAllows(SEATS.assistant, 'list_sessions')).toBe(true)
   })
 })
 
@@ -210,9 +212,9 @@ describe('usage_history (docs/agent-host/usage.md "Usage over time")', () => {
   const history = { by: 'session' as const, readings: [], rows: [] }
 
   it('is a rare command of the Assistant alone: listed in centralu_commands, not a tool in every request', async () => {
-    expect(commandsFor('assistant')).toContain('usage_history')
-    expect(toolDefsFor('assistant').map((t) => t.name)).not.toContain('usage_history')
-    for (const p of ['scoped', 'builder', 'reader'] as const) expect(profileAllows(p, 'usage_history', 'resident'), p).toBe(false)
+    expect(commandsFor(SEATS.assistant)).toContain('usage_history')
+    expect(toolDefsFor(SEATS.assistant).map((t) => t.name)).not.toContain('usage_history')
+    for (const p of ['coordinator', 'builder', 'worker'] as const) expect(seatAllows(SEATS[p], 'usage_history', 'resident'), p).toBe(false)
     const listed = await runCentraluTool(fakeTools(), 'centralu_commands', {}, assistant)
     expect(listed.text).toContain('- usage_history:')
   })

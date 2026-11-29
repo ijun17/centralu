@@ -14,6 +14,7 @@ import { hostBusy } from '../idle.js'
 import { SessionManager } from './manager.js'
 import { ASK_WINDOW_MS, CARD_RESTS_KEY } from './card-rest.js'
 import { runCentraluTool } from './centralu-tools.js'
+import { SEATS } from './tool-profiles.js'
 
 const QUESTION: Question[] = [{ question: 'Which?', header: 'Pick', multiSelect: false, options: [{ label: 'A', description: '' }] }]
 
@@ -245,7 +246,7 @@ describe('a session at rest stays at rest (#428)', () => {
   it('list_sessions prints an open question as one', async () => {
     const row = { sessionId: 'w1', name: 'Worker', project: 'p', state: 'waiting_approval', waitingOn: 'question' as const, tool: 'claude', preview: '' }
     const tools = { listSessions: async () => [row] } as unknown as CentraluTools
-    const { text } = await runCentraluTool(tools, 'list_sessions', {}, { sessionId: 'o', profile: 'assistant' } as Parameters<typeof runCentraluTool>[3])
+    const { text } = await runCentraluTool(tools, 'list_sessions', {}, { sessionId: 'o', seat: SEATS.assistant } as Parameters<typeof runCentraluTool>[3])
     expect(text).toContain('· claude · waiting on a question')
     expect(text).not.toContain('waiting_approval')
   })

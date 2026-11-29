@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { ApprovalDecision, Question, QuestionAnswer } from '@cc/protocol'
-import type { ToolProfile } from '../apps/contract.js'
-import { callForm, FILL } from './tool-seats.js'
+import type { Seat } from '../apps/contract.js'
+import { callForm, FILL, seatAllows } from './tool-seats.js'
 import { tryParseJson } from '../json-value.js'
 
 /**
@@ -62,17 +62,17 @@ export function decisionFrom(text: string): ApprovalDecision | null {
 }
 
 /**
- * The call that reads and answers a card, as the caller's seat has it: an ordinary session through agent_session, the
- * assistant through answer_question (a rare command, so through centralu_run in that tier). A coordinator (#80),
- * which nothing makes any more, only reads it: `canAnswer` is false.
+ * The call that reads and answers a card, as the caller's seat has it: the Assistant through answer_question (a rare
+ * command, so through centralu_run in that tier), a worker through agent_session. A seat with neither (a coordinator,
+ * #80, which nothing makes any more) only reads it: `canAnswer` is false.
  */
-export function cardCall(profile: ToolProfile | null, sessionId: string): { call: string; canAnswer: boolean } {
-  if (profile === 'reader') return { call: `agent_session(sessionId="${sessionId}", action="status") shows it; action="answer" answers it`, canAnswer: true }
+export function cardCall(seat: Seat | null, sessionId: string): { call: string; canAnswer: boolean } {
   const read = `read_session(sessionId="${sessionId}") shows it`
   // The form the seat calls it in (#850): the tool, or centralu_run for a rare command in the commands tier
-  const answer = callForm(profile, 'answer_question', { sessionId, text: FILL })
-  if (!answer) return { call: read, canAnswer: false }
-  return { call: `${read}; ${answer} answers it`, canAnswer: true }
+  const answer = callForm(seat, 'answer_question', { sessionId, text: FILL })
+  if (answer) return { call: `${read}; ${answer} answers it`, canAnswer: true }
+  if (seat !== null && seatAllows(seat, 'agent_session')) return { call: `agent_session(sessionId="${sessionId}", action="status") shows it; action="answer" answers it`, canAnswer: true }
+  return { call: read, canAnswer: false }
 }
 
 /**

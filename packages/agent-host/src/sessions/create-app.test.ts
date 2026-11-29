@@ -10,7 +10,8 @@ import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { SessionManager } from './manager.js'
-import { DEFAULT_RARE_TIER, profileAllows, setRareTier } from './centralu-tools.js'
+import { DEFAULT_RARE_TIER, seatAllows, setRareTier } from './centralu-tools.js'
+import { SEATS } from './tool-profiles.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { CapturingAdapter } from './session-apps.test-helpers.js'
 import { linkDir } from '../link.test-helpers.js'
@@ -204,9 +205,9 @@ describe('create_app (the Assistant)', () => {
     expect(untrusted.text).toContain('does not make apps in a project it does not trust')
   })
 
-  it('only the Assistant uses it — it is absent from the coordinating session\'s and the builder\'s profiles', () => {
-    expect(profileAllows('assistant', 'create_app')).toBe(true)
-    expect(profileAllows('builder', 'create_app')).toBe(false)
-    expect(profileAllows('scoped', 'create_app')).toBe(false)
+  it('only the Assistant uses it — it is absent from the coordinator\'s and the builder\'s seats', () => {
+    expect(seatAllows(SEATS.assistant, 'create_app')).toBe(true)
+    expect(seatAllows(SEATS.builder, 'create_app')).toBe(false)
+    expect(seatAllows(SEATS.coordinator, 'create_app')).toBe(false)
   })
 })

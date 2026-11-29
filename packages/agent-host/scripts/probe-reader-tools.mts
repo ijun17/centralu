@@ -26,6 +26,7 @@ import { z } from 'zod'
 import type { CentraluTools } from '../src/adapters/contract.js'
 import { CLAUDE_SUBAGENT_TOOL, centraluMcp } from '../src/adapters/claude/centralu-mcp.js'
 import { APP_ACCESS_TOOLS, DELEGATE_TOOLS, CENTRALU_TOOLS, READER_TOOLS, instructionsFor, runCentraluTool } from '../src/sessions/centralu-tools.js'
+import { SEATS } from '../src/sessions/tool-profiles.js'
 
 const claude = execFileSync('which', ['claude']).toString().trim()
 const cwd = mkdtempSync(join(tmpdir(), 'cc-reader-'))
@@ -64,7 +65,7 @@ function server(defs: readonly Def[], alwaysLoad: boolean) {
         t.description,
         t.schema.shape,
         async (args: Record<string, unknown>) => {
-          const r = await runCentraluTool(fake, t.name, args, { sessionId: 'probe', profile: 'reader' })
+          const r = await runCentraluTool(fake, t.name, args, { sessionId: 'probe', seat: SEATS.worker })
           return { content: [{ type: 'text' as const, text: r.text }], isError: r.isError }
         },
         t.load ? { alwaysLoad: true } : undefined,
@@ -86,7 +87,7 @@ const VARIANTS: Record<string, () => Record<string, unknown>> = {
   'four, assistant text': () => ({ centralu: server(CENTRALU_TOOLS.filter((t) => CANDIDATES.includes(t.name)), true) }),
   'four, re-worded': () => ({ centralu: server(FOUR, true) }),
   'reader set, all loaded': () => ({ centralu: server(READER_TOOLS, true) }),
-  'shipped (app_guide deferred)': () => ({ centralu: centraluMcp(fake, 'reader', 'probe', instructionsFor('reader', undefined, false, CLAUDE_SUBAGENT_TOOL)) }),
+  'shipped (app_guide deferred)': () => ({ centralu: centraluMcp(fake, SEATS.worker, 'probe', instructionsFor(SEATS.worker, undefined, false, CLAUDE_SUBAGENT_TOOL)) }),
   'reader set, all deferred': () => ({ centralu: server(READER_TOOLS, false) }),
   // #371: the set as #320 shipped it (no ask_project), and ask_project deferred rather than loaded as shipped
   '#320 set, before ask_project': () => ({ centralu: server(READER_TOOLS.map((t) => ({ ...t, load: !('deferred' in t) })), false) }),

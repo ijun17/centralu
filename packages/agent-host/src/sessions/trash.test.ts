@@ -7,7 +7,8 @@ import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '
 import { Store } from '../dev-services/store.js'
 import { SessionManager } from './manager.js'
 import { createRpcHandler } from '../rpc.js'
-import { CENTRALU_TOOLS, RARE_COMMANDS, RARE_TIERS, profileAllows } from './centralu-tools.js'
+import { CENTRALU_TOOLS, RARE_COMMANDS, RARE_TIERS, seatAllows } from './centralu-tools.js'
+import { SEATS } from './tool-profiles.js'
 import { BROKER_TOOLS } from '../apps/external/broker.js'
 import { HOST_CAPABILITIES } from '../apps/external/capabilities.js'
 
@@ -170,10 +171,10 @@ describe('who can delete for good', () => {
 
   it("the Assistant's session archive commands are its own rare commands: no other seat has them in any tier", () => {
     for (const name of ASSISTANT_TRASH_COMMANDS) {
-      expect(RARE_COMMANDS.assistant, name).toContain(name)
+      expect(RARE_COMMANDS, name).toContain(name)
       for (const tier of RARE_TIERS) {
-        for (const profile of ['scoped', 'builder', 'reader'] as const) {
-          expect(profileAllows(profile, name, tier), `${profile} ${tier} ${name}`).toBe(false)
+        for (const seat of ['coordinator', 'builder', 'worker'] as const) {
+          expect(seatAllows(SEATS[seat], name, tier), `${seat} ${tier} ${name}`).toBe(false)
         }
       }
     }

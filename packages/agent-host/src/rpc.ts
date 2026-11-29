@@ -200,9 +200,9 @@ export function createRpcHandler(
    * with no bundle, since the full list would advertise tools its calls are refused
    */
   const sessionToolSchemas = (sessionId: string | undefined) => {
-    if (!sessionId) return centraluToolSchemas('assistant')
-    const profile = mgr.tools.toolProfileOf(sessionId)
-    return profile ? centraluToolSchemas(profile) : []
+    if (!sessionId) return centraluToolSchemas()
+    const seat = mgr.tools.seatOf(sessionId)
+    return seat ? centraluToolSchemas(seat) : []
   }
   const requireThemes = (): ThemeFiles => {
     if (!themes) throw rpcError('Theme files are unavailable')

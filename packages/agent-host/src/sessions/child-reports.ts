@@ -45,7 +45,7 @@ function personPartLine(turn: ReportPart | undefined): string {
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
 export type ChildReportsHost = Pick<DelegationHost, 'children' | 'deliver' | 'disposing' | 'meta' | 'selfCompaction' | 'store' | 'trashing'> &
-  Pick<RoutedCardsHost, 'toolProfileOf'> & {
+  Pick<RoutedCardsHost, 'seatOf'> & {
     /** A session at rest answers its open tasks with its last response (`MailSessionsView.mailLastResponse`) */
     mailLastResponse(sessionId: string, last: SessionLastResponse): void
     /** A watch waits for the session's rest (`MailSessionsView.mailWatchedAtRest`): its settle tells it as it answers tasks */
@@ -354,7 +354,7 @@ export class ChildReports {
    * seat without the tool keeps the bare form the reports always named.
    */
   private agentCall(receiverId: string, args: Record<string, string>): string {
-    return namedCall(this.host.toolProfileOf(receiverId), 'agent_session', args)
+    return namedCall(this.host.seatOf(receiverId), 'agent_session', args)
   }
 
   /**

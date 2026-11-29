@@ -6,7 +6,7 @@ import { ASSISTANT_TOOL_KEY } from '../dev-services/store/settings.js'
 import type { DelegationHost } from './delegation-flow.js'
 import { assistantHome } from './assistant-home.js'
 import { AssistantProposals, type ProposalOutcome } from './assistant-proposals.js'
-import { notAToolText, profileAllows, runCentraluTool } from './centralu-tools.js'
+import { notAToolText, runCentraluTool, seatAllows } from './centralu-tools.js'
 import type { RestartHost } from './restart-policy.js'
 import type { SessionStartsHost } from './session-start.js'
 import type { SessionTrashHost } from './session-trash.js'
@@ -99,8 +99,8 @@ export class AssistantSlot {
    */
   async runCentraluTool(sessionId: string, name: string, args: Record<string, unknown>) {
     const m = this.host.meta.get(sessionId)
-    const { profile, tools } = m ? this.host.tools.toolChoice(m) : { profile: null, tools: () => undefined }
-    if (!m || !profile) {
+    const { seat, tools } = m ? this.host.tools.toolChoice(m) : { seat: null, tools: () => undefined }
+    if (!m || !seat) {
       throw rpcError('Only the Assistant can use this tool')
     }
     /*
@@ -108,11 +108,11 @@ export class AssistantSlot {
      * the bridge is a separate process and can ask for anything at all with just the token. The same
      * check is made again on the execution side too.
      */
-    if (!profileAllows(profile, name)) {
-      throw rpcError(notAToolText(profile, name))
+    if (!seatAllows(seat, name)) {
+      throw rpcError(notAToolText(seat, name))
     }
     // The bridge cuts a call it waits on too long: an app's call answers within the bound (#2231)
-    return runCentraluTool(tools()!, name, args, { sessionId, profile }, undefined, { waitMs: BRIDGE_ANSWER_MS })
+    return runCentraluTool(tools()!, name, args, { sessionId, seat }, undefined, { waitMs: BRIDGE_ANSWER_MS })
   }
 
   /**

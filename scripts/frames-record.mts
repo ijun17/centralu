@@ -28,6 +28,7 @@ import type { AgentAdapter, AgentProcess, AgentSpawnSpec, CreateSessionOpts } fr
 import { cursorProfile } from '../packages/agent-host/src/adapters/cursor-agent/index.js'
 import { spawnLocalAgent } from '../packages/agent-host/src/adapters/local-process.js'
 import { openCodeProfile } from '../packages/agent-host/src/adapters/opencode/index.js'
+import { SEATS } from '../packages/agent-host/src/sessions/tool-profiles.js'
 import { startBridgeHost, type BridgeHost } from './frames-bridge-host.mts'
 import { AGY_MODEL, temporaryAgy } from './frames-record-agy.mts'
 import { rateLimitedApi, removeDir, temporaryClaudeConfig, temporaryCodexHome } from './frames-record-kit.mts'
@@ -123,7 +124,7 @@ async function main(): Promise<number> {
         }
         // An ACP agent reaches Centralu's tools through the stdio bridge, which asks a host: this run's is a fixed-answer one
         const given = ACP_TOOLS.includes(tool) ? scenario.drive.session?.() : undefined
-        if (given?.centraluTools) bridge = await startBridgeHost(given.centraluTools, given.toolProfile ?? 'reader')
+        if (given?.centraluTools) bridge = await startBridgeHost(given.centraluTools, given.seat ?? SEATS.worker)
         const session = { ...sessionFor(tool, spawn).session, ...(bridge ? { centraluBridge: { url: bridge.url, token: bridge.token } } : {}) }
         const events = await drive(adapter, run as Scenario, cwd, sessionId, 300_000, () => last?.kill('SIGKILL'), { seed: (files: Record<string, string | Buffer>) => (seeded.push(...Object.keys(files)), outside.push(...seedFiles(cwd, files))), tool, session })
         // One file per process, in the order they started (`recorder.ts`)

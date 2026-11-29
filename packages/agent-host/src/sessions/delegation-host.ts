@@ -2,7 +2,7 @@ import type { WorktreeRecovery } from '../dev-services/worktree-recovery.js'
 import type { ChildOwnership } from './child-ownership.js'
 import type { ThreadOrigin } from '../dev-services/store/mail-types.js'
 import type { AppRef } from '../apps/external/runtime.js'
-import type { ToolProfile } from '../apps/contract.js'
+import type { Seat } from '../apps/contract.js'
 import type { AgentRunWait } from './app-agents.js'
 import type {
   BackgroundTask,
@@ -73,7 +73,7 @@ export type DelegationHost = {
   /** Centralu's own word to a session: in its mail when its seat reads mail, else in its conversation (`ChildReports.tellFromCentralu`); never throws */
   tellFromCentralu: (sessionId: string, text: string, dedupeKey: string, relayed: boolean) => Promise<boolean>
   /** The seat a session's tools are, which decides the form an answer names a call in (`namedCall`, tool-seats.ts) */
-  toolProfileOf: (sessionId: string) => ToolProfile | null
+  seatOf: (sessionId: string) => Seat | null
   /** Whether a refusal may name what an archived or handed-off id was to a session's seat (`SessionTools.knowsArchived`) */
   knowsArchived: (sessionId: string, id: string) => boolean
   /** Whether a session is the Assistant's child (`SessionTools.assistantChild`): `cwd` for one not stored yet */

@@ -1,7 +1,8 @@
 import { expect } from 'vitest'
 import { eventually } from '../../../../tooling/test-timing.js'
 import type { SessionManager } from './manager.js'
-import { commandsFor, profileAllows, RARE_TIERS } from './centralu-tools.js'
+import { commandsFor, seatAllows, RARE_TIERS } from './centralu-tools.js'
+import { SEATS } from './tool-profiles.js'
 
 /**
  * The calls the `*-commands.test.ts` files share: the Assistant runs a command through `centralu_run`, the card it
@@ -35,10 +36,10 @@ export function commandRig<C extends string>(mgr: () => SessionManager, about: s
 /** Only the Assistant runs these, as rare commands in the default tier; no other seat in any tier */
 export function expectOnlyAssistantRuns(commands: readonly string[]) {
   for (const name of commands) {
-    expect(commandsFor('assistant', 'commands')).toContain(name)
+    expect(commandsFor(SEATS.assistant, 'commands')).toContain(name)
     for (const tier of RARE_TIERS) {
-      for (const profile of ['scoped', 'builder', 'reader'] as const) {
-        expect(profileAllows(profile, name, tier), `${profile} ${tier} ${name}`).toBe(false)
+      for (const seat of ['coordinator', 'builder', 'worker'] as const) {
+        expect(seatAllows(SEATS[seat], name, tier), `${seat} ${tier} ${name}`).toBe(false)
       }
     }
   }

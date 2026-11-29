@@ -3,6 +3,7 @@ import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import type { SessionInfo } from '@cc/protocol'
 import { agentListText, agentRunText } from './tool-answers.js'
 import { runCentraluTool } from './centralu-tools.js'
+import { SEATS } from './tool-profiles.js'
 import { agentState, cleanUpDue, ownAgents, type OwnAgentsHost } from './own-agents.js'
 import type { HostMail } from '../mail/host-mail.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
@@ -168,7 +169,7 @@ describe('a parent is told to clean up the children whose answers it used (#690)
     await startRunning(s, 'a job')
     const tools = handleOf(s)!.opts.centraluTools!
     w.mgr.prefs.setUiPreferences({ sessionTools: false })
-    const r = await runCentraluTool(tools, 'agent_session', { action: 'list' }, { sessionId: s, profile: 'reader' })
+    const r = await runCentraluTool(tools, 'agent_session', { action: 'list' }, { sessionId: s, seat: SEATS.worker })
     expect(r.isError).toBeFalsy()
     expect(r.text).not.toContain('Turned off in Settings')
   })

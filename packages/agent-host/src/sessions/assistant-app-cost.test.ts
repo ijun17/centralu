@@ -1,11 +1,12 @@
 import type { ExternalAppInfo } from '@cc/protocol'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AttachedApp } from '../adapters/contract.js'
-import type { ToolProfile } from '../apps/contract.js'
+import type { Seat } from '../apps/contract.js'
 import type { AppRef, ExternalApps } from '../apps/external/runtime.js'
 import { AppAccess } from './app-access.js'
 import { SessionAppsHub, type AppSessionKey } from './session-apps.js'
 import { servedDefinitions, type ToolServingCapabilities } from './tool-cost.js'
+import { SEATS } from './tool-profiles.js'
 
 /**
  * What a session's tool list costs as it gets more apps (#1205, #2231). Since #1141 every trusted project's root app was its
@@ -103,8 +104,8 @@ afterEach(() => {
  * A seat's whole served tool list on one CLI: Centralu's definitions, which are what the adapter sends since #2231 (no app is a
  * server of the session). `apps` is what the seat has, counted to show it adds nothing.
  */
-function cost(profile: ToolProfile, apps: readonly AttachedApp[], capabilities: ToolServingCapabilities) {
-  const served = servedDefinitions(profile, capabilities)
+function cost(seat: Seat, apps: readonly AttachedApp[], capabilities: ToolServingCapabilities) {
+  const served = servedDefinitions(seat, capabilities)
   return {
     apps: apps.length,
     tools: served.length,
@@ -115,17 +116,17 @@ function cost(profile: ToolProfile, apps: readonly AttachedApp[], capabilities: 
 describe("the Assistant's tool list as root apps are trusted (#1205)", () => {
   it('stays the same size with 0, 3 and 10 apps it has, on Claude and on Codex, for the Assistant and a project session alike (#2231)', async () => {
     for (const capabilities of [CLAUDE, CODEX]) {
-      const sizes: { assistant: ReturnType<typeof cost>; reader: ReturnType<typeof cost> }[] = []
+      const sizes: { assistant: ReturnType<typeof cost>; worker: ReturnType<typeof cost> }[] = []
       for (const n of [0, 3, 10]) {
         const { hub, access } = world(n)
         const live = hub.attach(ORCH)
         for (let i = 1; i <= n; i++) expect(await access.attach(ORCH.id, `Project p${i}/app${i}`)).toMatchObject({ ok: true })
-        sizes.push({ assistant: cost('assistant', live.current(), capabilities), reader: cost('reader', live.current(), capabilities) })
+        sizes.push({ assistant: cost(SEATS.assistant, live.current(), capabilities), worker: cost(SEATS.worker, live.current(), capabilities) })
       }
       expect(sizes.map((s) => s.assistant.apps)).toEqual([0, 3, 10])
       const strip = ({ apps: _a, ...rest }: ReturnType<typeof cost>) => rest
-      expect(sizes.map((s) => [strip(s.assistant), strip(s.reader)]), capabilities.instructionChannel).toEqual([0, 1, 2].map(() => [strip(sizes[0]!.assistant), strip(sizes[0]!.reader)]))
-      expect(servedDefinitions('assistant', capabilities).map((d) => d.name).filter((n) => n.startsWith('mcp__app-'))).toEqual([])
+      expect(sizes.map((s) => [strip(s.assistant), strip(s.worker)]), capabilities.instructionChannel).toEqual([0, 1, 2].map(() => [strip(sizes[0]!.assistant), strip(sizes[0]!.worker)]))
+      expect(servedDefinitions(SEATS.assistant, capabilities).map((d) => d.name).filter((n) => n.startsWith('mcp__app-'))).toEqual([])
     }
   })
 

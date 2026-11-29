@@ -113,11 +113,11 @@ function part(r: RequestRow): string {
 }
 
 export function printSummary(s: Summary, log: (line: string) => void = console.log): void {
-  log('\n== Resident definitions per profile (characters; tokens come from a live run) ==')
-  log(`${pad('cli', 7)}${pad('profile', 14)}${lpad('tools', 6)}${lpad('resident', 9)}${lpad('chars', 8)}${lpad('deferred', 10)}${lpad('instr.', 8)}  prefix`)
+  log('\n== Resident definitions per seat (characters; tokens come from a live run) ==')
+  log(`${pad('cli', 7)}${pad('seat', 16)}${lpad('tools', 6)}${lpad('resident', 9)}${lpad('chars', 8)}${lpad('deferred', 10)}${lpad('instr.', 8)}  prefix`)
   for (const cli of ['claude', 'codex'] as const) {
-    for (const c of Object.values(s.definitions[cli] ?? {})) {
-      log(`${pad(cli, 7)}${pad(c.profile, 14)}${lpad(c.tools, 6)}${lpad(c.residentTools, 9)}${lpad(k(c.residentChars), 8)}${lpad(k(c.deferredChars), 10)}${lpad(k(c.instructionsChars), 8)}  ${c.prefixHash}`)
+    for (const [seat, c] of Object.entries(s.definitions[cli] ?? {})) {
+      log(`${pad(cli, 7)}${pad(seat, 16)}${lpad(c.tools, 6)}${lpad(c.residentTools, 9)}${lpad(k(c.residentChars), 8)}${lpad(k(c.deferredChars), 10)}${lpad(k(c.instructionsChars), 8)}  ${c.prefixHash}`)
     }
   }
 

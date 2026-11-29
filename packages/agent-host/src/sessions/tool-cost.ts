@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { AdapterCapabilities } from '@cc/protocol'
 import { z } from 'zod'
-import type { ToolProfile } from '../apps/contract.js'
+import type { Seat } from '../apps/contract.js'
 import { servedInstructions } from './agent-text.js'
 import { CENTRALU_MCP_NAME, toolDefsFor } from './centralu-tools.js'
 
@@ -16,8 +16,6 @@ import { CENTRALU_MCP_NAME, toolDefsFor } from './centralu-tools.js'
 /** The adapter properties that decide how Centralu's definitions are served. */
 export type ToolServingCapabilities = Pick<AdapterCapabilities, 'toolDeferral' | 'instructionChannel' | 'subagentTool'>
 
-/** Every profile, in the order tables list them */
-export const TOOL_PROFILES = ['assistant', 'scoped', 'builder', 'reader', 'helper'] as const satisfies readonly ToolProfile[]
 
 export type ServedDefinition = {
   /** The name the model sees: `mcp__<server>__<tool>` on both CLIs */
@@ -40,8 +38,8 @@ export function definitionChars(name: string, description: string, inputSchema: 
   return JSON.stringify({ name, description, input_schema: inputSchema }).length
 }
 
-export function servedDefinitions(profile: ToolProfile, capabilities: ToolServingCapabilities): ServedDefinition[] {
-  return toolDefsFor(profile).map((t) => {
+export function servedDefinitions(seat: Seat, capabilities: ToolServingCapabilities): ServedDefinition[] {
+  return toolDefsFor(seat).map((t) => {
     const name = `mcp__${CENTRALU_MCP_NAME}__${t.name}`
     const inputSchema = z.toJSONSchema(t.schema)
     // The same rule as centraluMcp: every tool not marked deferred is loaded
@@ -51,7 +49,7 @@ export function servedDefinitions(profile: ToolProfile, capabilities: ToolServin
 }
 
 export type ResidentCost = {
-  profile: ToolProfile
+  seat: Seat
   /** `none`: the tool is given no instructions (`servedInstructions`) */
   instructionChannel: NonNullable<ToolServingCapabilities['instructionChannel']> | 'none'
   tools: number
@@ -65,12 +63,12 @@ export type ResidentCost = {
   prefixHash: string
 }
 
-export function residentCost(profile: ToolProfile, capabilities: ToolServingCapabilities): ResidentCost {
-  const defs = servedDefinitions(profile, capabilities)
+export function residentCost(seat: Seat, capabilities: ToolServingCapabilities): ResidentCost {
+  const defs = servedDefinitions(seat, capabilities)
   const resident = defs.filter((d) => d.resident)
-  const instructions = servedInstructions(profile, capabilities)
+  const instructions = servedInstructions(seat, capabilities)
   return {
-    profile,
+    seat,
     instructionChannel: capabilities.instructionChannel ?? 'none',
     tools: defs.length,
     residentTools: resident.length,

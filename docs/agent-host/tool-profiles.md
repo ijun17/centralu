@@ -1,22 +1,36 @@
-# Who gets Centralu's own tools (tool profiles)
+# Who gets Centralu's own tools (seats)
 
-Every session gets one bundle of the `centralu` server's tools, or none. One pure rule decides which
-(`toolProfileFor` in `sessions/tool-profiles.ts`, from the row's kind, its app and builder slot and
-the Settings switch; `toolBundleFor` names the object behind each profile). The manager asks it in one
-place (`toolChoice`: the profile, and the bundle built when the adapter's options are), used at create, at
-every wake, on every bridge call and by `toolProfileOf`, so they cannot drift apart. The Assistant's,
-a coordinator's and the reader's objects are one function, `centraluToolsFor` (`sessions/assistant-seat.ts`),
-over the narrow view of the manager it is handed (`AssistantSeatHost`);
-`profileAllows` decides both what the bundle exposes and what its calls may run, so a name the
-bundle leaves out is refused even through the Codex bridge.
+Every session holds one seat for the `centralu` server's tools, or none (#2633). One pure rule decides which
+(`seatFor` in `sessions/tool-profiles.ts`, from the row's kind, its app and builder slot, and whether it is the
+Assistant's child; the precedence is written there once). The manager asks it in one place (`toolChoice`: the seat,
+and the bundle built when the adapter's options are), used at create, at every wake, on every bridge call and by
+`seatOf`, so they cannot drift apart. `toolBundleFor` names the object behind each seat. The Assistant's,
+a coordinator's and a worker's objects are one function, `centraluToolsFor` (`sessions/assistant-seat.ts`),
+over the narrow view of the manager it is handed (`AssistantSeatHost`).
 
-| Profile | Who | View | Tools | Instructions |
+What a seat may do is one table, `BASE_GRANTS` in `sessions/tool-seats.ts`: a row per base, each named by the fact
+that decides it, and each grant a set of tool definitions. The Assistant's child is not a row: it is a modifier that
+withholds grants from its base (`CHILD_WITHHOLDS`). Callers ask `has(seat, grant)`; no seat name is compared outside
+the table and the classifier. The list a seat is shown is `toolDefsFor`, and the check on a call, `seatAllows`, is
+whether the name is in that list, so a name the bundle leaves out is refused even through the Codex bridge, and the
+two cannot disagree (`sessions/tool-seats.test.ts`).
+
+**Why one classifier and one table, not a predicate per capability.** The facts overlap (a builder is a worker by kind,
+the Assistant's child is a worker with no project), so a predicate per grant over the raw facts would repeat the
+precedence in each one, about twelve times, and every one would have a single caller. One classifier states the
+precedence once; one table states what each seat holds.
+
+| Seat | Who | View | Tools | Instructions |
 |---|---|---|---|---|
 | `assistant` | the one Assistant | every session | all but the builder's | role and usage |
-| `scoped` | a coordinator (#80): made only by the control app's tasks, which were removed in #372 with the RPC that created one; the ones in a store still wake with this profile | its members | list, read, send | its boundary |
+| `coordinator` | a coordinator (#80): made only by the control app's tasks, which were removed in #372 with the RPC that created one; the ones in a store still wake with this seat | its members | list, read, send | its boundary |
 | `builder` | an app's building session (M4 C-3) | its own app | `check` | build-and-check |
-| `reader` | every other session in a project (#320), a former worktree manager included | from a trusted project, reads every session here and on linked machines but an Assistant's (#984, #1941); from an untrusted one, its own project only; acts on the agents it started (auto: any session in its own project) | `read_session` (no id: lists), `recall`, `app_guide`, `update_centralu`; `ask_project` (#371, [delegation/ask-project.md](delegation/ask-project.md)); `start_agent`, `agent_session` (#561, [delegation/start-agent.md](delegation/start-agent.md)); and `find_apps`, `attach_app`, `detach_app` (#371 part A, apps/other-projects-apps.md); `app` (#2231), `mail`, `compact_self` | Centralu's tools first unless the person says otherwise (#564) |
-| `helper` | a child the Assistant started with `start_agent` (#2577): no project, `askedBy` an Assistant, working in a child's folder under `<data>/orchestrator-agents` (`isAssistantChild` in `sessions/assistant-home.ts`, the one rule for the seat, its reads and its mail) | the sessions of no project working in its own folder or under it, its handoff lineage; never the Assistant, a sibling child, a project's session or a linked machine. A name is looked for only among those (`SessionRefs.sessionId` with its read rule), so one out of view is answered as no session at all | `read_session` (no id: lists), `recall`, `app_guide`; `mail` to `parent` (the Assistant), `assistant` and `person` only; `compact_self`. No `update_centralu`, `ask_project`, `start_agent`, `agent_session`, app access or `app`: it is given no apps (decision 4) | the reader's lines for the tools it has |
+| `worker` | every other session in a project (#320), a former worktree manager included | from a trusted project, reads every session here and on linked machines but an Assistant's (#984, #1941); from an untrusted one, its own project only; acts on the agents it started (auto: any session in its own project) | `read_session` (no id: lists), `recall`, `app_guide`, `update_centralu`; `ask_project` (#371, [delegation/ask-project.md](delegation/ask-project.md)); `start_agent`, `agent_session` (#561, [delegation/start-agent.md](delegation/start-agent.md)); and `find_apps`, `attach_app`, `detach_app` (#371 part A, apps/other-projects-apps.md); `app` (#2231), `mail`, `compact_self` | Centralu's tools first unless the person says otherwise (#564) |
+| `worker`, the Assistant's child | a child the Assistant started with `start_agent` (#2577): no project, `askedBy` an Assistant, working in a child's folder under `<data>/orchestrator-agents` (`isAssistantChild` in `sessions/assistant-home.ts`, the one rule for the seat, its reads and its mail) | the sessions of no project working in its own folder or under it, its handoff lineage; never the Assistant, a sibling child, a project's session or a linked machine. A name is looked for only among those (`SessionRefs.sessionId` with its read rule), so one out of view is answered as no session at all | `read_session` (no id: lists), `recall`, `app_guide`; `mail` to `parent` (the Assistant), `assistant` and `person` only; `compact_self`. No `update_centralu`, `ask_project`, `start_agent`, `agent_session`, app access or `app`: it is given no apps (decision 4) | a worker's lines for the tools it has |
+
+A tool's own use is said in its description, not in a seat's instructions: waiting on sent work with `reportBack` is in
+`send_to_session`'s, when to call `check` in `check`'s. A line that names a rare command stays in the instructions, since a
+model that cannot see the command finds it by that line.
 
 ## What every tool is told
 
@@ -55,7 +69,7 @@ them (`launchRefusal`). An ordinary session on Cursor runs without the "Centralu
 `sessions/agent-text.test.ts` reads every seat's text from each adapter's own transport and fails on any difference
 from `agentTextOf` that its short list of parts a tool is not told does not name.
 
-## The profiles in detail
+## The seats in detail
 
 **There is no worktree manager** (#561 part 3, owner 2026-10-12). A session starts worktree
 agents itself (`start_agent` with `worktree`, [delegation/child-workspace.md](delegation/child-workspace.md)), works with them (`agent_session`) and removes an idle child
@@ -67,13 +81,13 @@ making a branch and a folder in the person's repository now goes through a proje
 assistant reaches that session with `send_to_session`. Existing data: store v48 gives a former manager's worktree
 sessions `askedBy` = their parent, so it owns them as the agents it started; the slot's column stays until a later contract step.
 
-The reader's read tools stay inside its project, and its tools object refuses changing
+A worker's read tools stay inside its project, and its tools object refuses changing
 settings outright, not only by name. Its agent tools follow [delegation/start-agent.md](delegation/start-agent.md), including auto's ownership opening. Its update tool requires consent outside auto ([lifecycle/updates.md](lifecycle/updates.md)). It is never given to an agent
 session an app stood up (M4 D-1), whose answer goes
 back to the app. It cannot be turned off (owner decision 2026-10-20): `sessionTools` stays in the preferences record
 for older builds, but the host reads it as on whatever is stored and does not store an "off" an older window sends.
-For provenance (#90) a reader is
-still an ordinary worker — `directs()` counts every profile but `reader` and `helper`.
+For provenance (#90) a worker is
+still an ordinary worker — `directs()` counts every seat but those granted `reads`.
 
 **Its size is the design constraint**, because it rides in every session on every turn. Measured
 against the real CLI (haiku, CLI 2.1.289, `scripts/probe-reader-tools.mts`; first request's input
@@ -134,11 +148,11 @@ Claude defers it behind tool search; the instruction line naming it is the one w
 reader's first-tools line: `app for apps`; another project's apps are find_apps', whose description says so). The list no longer changes with the apps a
 session has, on any CLI ([tool-cost.md](../tool-cost.md) §16).
 
-**Measuring it again** (#513). `pnpm measure:tools` measures every profile on both CLIs the same way,
+**Measuring it again** (#513). `pnpm measure:tools` measures every seat on both CLIs the same way,
 repeatably: resident tokens (the API's usage, and `count_tokens` with and without Centralu's tools), cache
 reads and writes per request and which event caused a rebuild, tool selection and first-try argument
 validity on a fixed prompt set, and what tool results add over a longer session. `centralu-tools.test.ts`
-pins each profile's resident characters (`RESIDENT_BUDGET_CHARS`), and `sessions/assistant-app-cost.test.ts`
+pins each seat's resident characters (`residentBudget`, over `RESIDENT_BUDGET_CHARS`), and `sessions/assistant-app-cost.test.ts`
 that the list is the same with 0, 3 or 10 apps on both CLIs. How to run it and read it,
 and the baseline: [tool-cost.md](../tool-cost.md). That baseline (2026-10-12) found that Codex no longer puts
 MCP tools in the request up front: codex-cli 0.160.0 reaches them from its own `exec` tool, so "Codex has no
@@ -149,8 +163,8 @@ deferral" above describes the CLI the numbers above were taken with.
 least of what it calls. The host takes
 them out of the tool list and serves three fixed tools in their place, `centralu_commands` (one line each),
 `centralu_help` (one command's schema) and `centralu_run` (checked on the host against that schema, strictly;
-a wrong call answers with it), plus one line in the instructions saying they exist. The profile rule is the
-same (`commandsFor` lists and runs only what `profileAllows` gives the seat), and a run goes through the same
+a wrong call answers with it), plus one line in the instructions saying they exist. The seat's grants are the
+same (`commandsFor` lists and runs only commands the seat's grants give it, and only a seat granted `commands`), and a run goes through the same
 runner, so each command keeps its result and its card. `propose_worktree_session` was in the tier at first and
 came out: nothing in the instructions names it, and hidden it was never reached. `app_guide` stays a tool: the person's questions about
 the app come unannounced, and deferred it was found less often (tool-cost.md §8). The tier never changes while the host runs, since a session's tool list is its prompt prefix; there is no setting

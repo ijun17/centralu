@@ -4,6 +4,7 @@ import type { HistoryMessage, CentraluTools } from '../adapters/contract.js'
 import { crossWorld, type CrossAdapter, type CrossWorld, sendWork } from './cross-project.test-helpers.js'
 import { MemoryGate } from './memory-gate.js'
 import { runCentraluTool } from './centralu-tools.js'
+import { SEATS } from './tool-profiles.js'
 import { agentRunText } from './tool-answers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 
@@ -65,7 +66,7 @@ describe('child sessions and the machine (#686)', () => {
       allowProject()
       const s = await session()
       const startAgent = (opts: Parameters<typeof w.mgr.startAgent>[1]) => w.mgr.startAgent(s, opts)
-      const out = await runCentraluTool({ startAgent } as CentraluTools, 'start_agent', { task: 'rename the store API', wait: false, lsp: true }, { sessionId: s, profile: 'reader' })
+      const out = await runCentraluTool({ startAgent } as CentraluTools, 'start_agent', { task: 'rename the store API', wait: false, lsp: true }, { sessionId: s, seat: SEATS.worker })
       expect(out.isError).not.toBe(true)
       const [child] = childrenOf(s)
       expect(handleOf(child!.id).opts.noCodeIntelligence).toBeUndefined()
@@ -97,7 +98,7 @@ describe('child sessions and the machine (#686)', () => {
       expect(childrenOf(s)).toEqual([])
       // The person reads why in the caller's session; the model reads "queued: low memory" and the handle
       expect(w.events).toContainEqual(expect.objectContaining({ type: 'notice', sessionId: s, label: 'waiting for memory' }))
-      const text = (await runCentraluTool({ startAgent: async () => r } as unknown as CentraluTools, 'start_agent', { task: 'x' }, { sessionId: s, profile: 'reader' })).text
+      const text = (await runCentraluTool({ startAgent: async () => r } as unknown as CentraluTools, 'start_agent', { task: 'x' }, { sessionId: s, seat: SEATS.worker })).text
       expect(text).toMatch(/^queued: low memory/)
       expect(text).toContain(handle)
       expect(await w.mgr.agentSession(s, { sessionId: handle, action: 'status' })).toMatchObject({ state: 'pending', lowMemory: { floor: '2.0 GB' } })

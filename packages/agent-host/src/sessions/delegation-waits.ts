@@ -91,7 +91,7 @@ export class DelegationWaits {
     return (
       `Its own background work is still running (${taskList(running)}). If that work is a server or watcher it leaves running, ` +
       'this answer may be its final one; its last response answers your task only once that work ends. ' +
-      `${namedCall(this.host.toolProfileOf(callerId), 'agent_session', { action: 'stop' })} on it stops that work and ends the wait.`
+      `${namedCall(this.host.seatOf(callerId), 'agent_session', { action: 'stop' })} on it stops that work and ends the wait.`
     )
   }
 

@@ -8,6 +8,8 @@ import type { MailRow } from '../dev-services/store/mailbox.js'
 import { hostMail, mailSessionsOf, type HostMail } from '../mail/host-mail.js'
 import { crossWorld, type CrossHandle, type CrossWorld, sendWork } from './cross-project.test-helpers.js'
 import { addressOf as addr, MAIL_HOST, mailReader, wireHostMail } from './host-mail.test-helpers.js'
+import { DEFAULT_RARE_TIER, setRareTier } from './centralu-tools.js'
+import { SEATS } from './tool-profiles.js'
 
 let w: CrossWorld
 let m: HostMail
@@ -35,7 +37,7 @@ const oldReports = (owner: string, child: string) => (handleOf(owner)?.sent ?? [
 const askAgents = () => w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
 /** The mailbox as it reads once a report is due: the message service of this host with a clock 10 s ahead (the manager keeps the test's hooks) */
 const later = () =>
-  hostMail(w.store, mailSessionsOf(w.mgr, () => true), { hostId: MAIL_HOST, now: () => Date.now() + 10_000, delivery: { schedule: () => () => {} } }).service
+  hostMail(w.store, mailSessionsOf(w.mgr), { hostId: MAIL_HOST, now: () => Date.now() + 10_000, delivery: { schedule: () => () => {} } }).service
 /**
  * The mail waiting for `sessionId` is delivered once, as the mailbox would once it is due: a delivery of this host with a clock a minute ahead,
  * started (its first sweep awaited, so nothing of it is left running when the store closes), then the session looked at, then stopped
@@ -191,16 +193,16 @@ describe('a task its owner withdrew', () => {
   })
 })
 
-/** The owner's seat cannot read mail (an older build's coordinator, a builder): its tool profile is `scoped` */
-const scoped = (parent: string) => {
-  const real = w.mgr.tools.toolProfileOf.bind(w.mgr.tools)
-  vi.spyOn(w.mgr.tools, 'toolProfileOf').mockImplementation((id: string) => (id === parent ? 'scoped' : real(id)))
+/** The owner's seat cannot read mail (an older build's coordinator, a builder): its seat is the coordinator's */
+const coordinator = (parent: string) => {
+  const real = w.mgr.tools.seatOf.bind(w.mgr.tools)
+  vi.spyOn(w.mgr.tools, 'seatOf').mockImplementation((id: string) => (id === parent ? SEATS.coordinator : real(id)))
 }
 
 describe('an owner whose seat cannot read mail is told the old way (§10.6.3)', () => {
   it('its task’s answer is the relayed report as before step 3, in Centralu’s words for the model; the report is recorded as told and wakes nothing', async () => {
     const { parent, child } = await parentAndChild()
-    scoped(parent)
+    coordinator(parent)
     await turnEnds(child, 'all merged')
     await w.until(() => oldReports(parent, child).length === 1)
     const [told] = oldReports(parent, child)
@@ -221,7 +223,7 @@ describe('an owner whose seat cannot read mail is told the old way (§10.6.3)', 
 
   it('its task’s session stopping with an error is told the old way too, in the words of that ending: the task is released, the notice recorded as told', async () => {
     const { parent, child } = await parentAndChild()
-    scoped(parent)
+    coordinator(parent)
     handleOf(child)!.event({ type: 'error', sessionId: child, error: { code: 'internal', message: 'rate limit reached, retry later ERROR_TEXT', retryable: false } })
     await w.until(() => oldReports(parent, child).length === 1)
     const [told] = oldReports(parent, child)
@@ -239,7 +241,7 @@ describe('an owner whose seat cannot read mail is told the old way (§10.6.3)', 
 
   it('two tasks it gave that one turn ran: one report covering both, told once (#2348)', async () => {
     const { parent, child } = await parentAndChild()
-    scoped(parent)
+    coordinator(parent)
     handleOf(child)!.acceptsAtOnce = true
     expect(await sendWork(w.mgr, parent, child, 'and the docs')).toMatchObject({ ok: true, state: 'mailed' })
     await deliverDue(child)
@@ -253,7 +255,7 @@ describe('an owner whose seat cannot read mail is told the old way (§10.6.3)', 
 
   it('a notice that could not go in is kept for its next message: nothing else will tell it, and it is told once then', async () => {
     const { parent, child } = await parentAndChild()
-    scoped(parent)
+    coordinator(parent)
     vi.spyOn(handleOf(parent)!, 'send').mockImplementationOnce(() => {
       throw new Error('the process is gone')
     })
@@ -269,7 +271,7 @@ describe('an owner whose seat cannot read mail is told the old way (§10.6.3)', 
 
   it('in a turn of its own, it is told into that turn', async () => {
     const { parent, child } = await parentAndChild()
-    scoped(parent)
+    coordinator(parent)
     await w.mgr.inputs.send(parent, 'a long job of the owner’s own')
     expect(w.mgr.sessionInfo(parent)?.state).toBe('working')
     await turnEnds(child, 'all merged')
@@ -280,7 +282,7 @@ describe('an owner whose seat cannot read mail is told the old way (§10.6.3)', 
   it('work its child handed on holds the answer: told nothing while that work is open, then once, when the turn that ends it ends', async () => {
     w.mgr.prefs.setUiPreferences({ agentDepth: 3 })
     const { parent, child } = await parentAndChild()
-    scoped(parent)
+    coordinator(parent)
     const helper = await w.mgr.startAgent(child, { task: 'write the tests', wait: false })
     if (!helper.ok) throw new Error(helper.error)
     await turnEnds(child, 'handed the tests on')
@@ -301,12 +303,18 @@ describe('an owner whose seat cannot read mail is told the old way (§10.6.3)', 
 describe('the seats of the mailbox’s policy', () => {
   it('the mail tool is the seat’s; the Assistant’s command form is the Assistant’s alone, and only when the command is there', async () => {
     const { parent } = await parentAndChild()
-    expect(w.mgr.mail.mailSeats(() => true).mailTool(parent)).toBe(true)
-    expect(w.mgr.mail.mailSeats(() => true).mailCommand(parent)).toBe(false)
-    const real = w.mgr.tools.toolProfileOf.bind(w.mgr.tools)
-    vi.spyOn(w.mgr.tools, 'toolProfileOf').mockImplementation((id: string) => (id === parent ? 'assistant' : real(id)))
-    expect(w.mgr.mail.mailSeats(() => true).mailCommand(parent)).toBe(true)
-    expect(w.mgr.mail.mailSeats(() => false).mailCommand(parent)).toBe(false)
+    expect(w.mgr.mail.mailSeats().mailTool(parent)).toBe(true)
+    expect(w.mgr.mail.mailSeats().mailCommand(parent)).toBe(false)
+    const real = w.mgr.tools.seatOf.bind(w.mgr.tools)
+    vi.spyOn(w.mgr.tools, 'seatOf').mockImplementation((id: string) => (id === parent ? SEATS.assistant : real(id)))
+    expect(w.mgr.mail.mailSeats().mailCommand(parent)).toBe(true)
+    // In the resident tier the Assistant has mail as a tool, not a command
+    setRareTier('resident')
+    try {
+      expect(w.mgr.mail.mailSeats().mailCommand(parent)).toBe(false)
+    } finally {
+      setRareTier(DEFAULT_RARE_TIER)
+    }
   })
 })
 

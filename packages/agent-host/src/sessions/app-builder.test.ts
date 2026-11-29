@@ -14,6 +14,7 @@ import { until } from '../apps/external/test-helpers.js'
 import { SessionManager } from './manager.js'
 import { CapturingAdapter } from './session-apps.test-helpers.js'
 import { DEFAULT_RARE_TIER, setRareTier } from './centralu-tools.js'
+import { SEATS } from './tool-profiles.js'
 
 /**
  * An app's building session (M4 C-2) — it stands up together with the app when the app is
@@ -272,17 +273,17 @@ describe('it is found by that app\'s building session', () => {
 describe('a building session tries out its own app (C-3)', () => {
   const servers = (o: CreateSessionOpts) => o.apps?.current().map((a) => a.server)
 
-  it('a project app\'s building session: the project\'s apps attach, and the tool profile is check and the app tool its apps are reached through', async () => {
+  it('a project app\'s building session: the project\'s apps attach, and the seat is check and the app tool its apps are reached through', async () => {
     plantApp(join(repo, ...PROJECT_APPS), 'other', { server: { command: 'node', args: ['server.mjs'] } })
     rt.refresh()
     const { builder } = await create({ projectId, id: 'notes', name: 'Notes' })
     const o = claude.last()
     expect(servers(o)).toEqual(['app-notes', 'app-other'])
-    expect(o.toolProfile).toBe('builder')
+    expect(o.seat).toBe(SEATS.builder)
     expect(o.centraluTools).toBeDefined()
     expect(o.centraluBridge).toEqual({ url: 'ws://127.0.0.1:5999', token: 'tok' })
-    expect(mgr.tools.toolProfileOf(builder!.id)).toBe('builder')
-    // The list the bridge (Codex) asks for is the same profile: every profile reaches its apps through `app` (#2231)
+    expect(mgr.tools.seatOf(builder!.id)).toBe(SEATS.builder)
+    // The list the bridge (Codex) asks for is the same seat: every seat reaches its apps through `app` (#2231)
     const tools = (await rpc('assistant.tools', { sessionId: builder!.id })) as { name: string }[]
     expect(tools.map((t) => t.name)).toEqual(['check', 'app'])
     await expect(mgr.runCentraluTool(builder!.id, 'list_sessions', {})).rejects.toThrow(/Not a tool of this session: list_sessions/)
@@ -298,7 +299,7 @@ describe('a building session tries out its own app (C-3)', () => {
     claude.seen = []
     expect((await mgr.processes.restartSession(builder!.id)).resumed).toBe(true)
     expect(servers(claude.last())).toEqual(['app-extra', 'app-timer'])
-    expect(claude.last().toolProfile).toBe('builder')
+    expect(claude.last().seat).toBe(SEATS.builder)
     // Actually calls the attached app's tool — the template's increment
     const out = await mgr.apps.sessionAppsHub()!.liveFor(builder!.id)!.call('app-timer', 'increment', { by: 2 })
     expect(out.structuredContent).toEqual({ count: 2 })
@@ -321,9 +322,9 @@ describe('a building session tries out its own app (C-3)', () => {
     const orch = await mgr.assistant()
     expect(((await rpc('assistant.tools', { sessionId: orch.id })) as { name: string }[]).map((t) => t.name)).not.toContain('check')
     const worker = (await rpc('agents.createSession', { projectId, cwd: repo, tool: 'claude' })) as SessionInfo
-    // An ordinary session has the reader set (#320) — read-only, and no check in it
-    expect(mgr.tools.toolProfileOf(worker.id)).toBe('reader')
-    expect(claude.last().toolProfile).toBe('reader')
+    // An ordinary session holds the worker's seat (#320) — read-only, and no check in it
+    expect(mgr.tools.seatOf(worker.id)).toBe(SEATS.worker)
+    expect(claude.last().seat).toBe(SEATS.worker)
     expect(((await rpc('assistant.tools', { sessionId: worker.id })) as { name: string }[]).map((t) => t.name)).not.toContain('check')
     await expect(mgr.runCentraluTool(worker.id, 'check', {})).rejects.toThrow(/Not a tool of this session/)
   })

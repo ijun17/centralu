@@ -2,56 +2,56 @@ import { tmpdir } from 'node:os'
 import { describe, expect, it } from 'vitest'
 import { RESERVED_APP_IDS, type AdapterCapabilities, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
-import type { ToolProfile } from '../apps/contract.js'
+import type { Seat } from '../apps/contract.js'
 import { Store } from '../dev-services/store.js'
 import { SessionManager } from './manager.js'
-import { codeIntelligenceOff, isAppAgent, isOrdinary, toolBundleFor, toolProfileFor, type CodeIntelligenceFacts, type ToolProfileFacts } from './tool-profiles.js'
+import { codeIntelligenceOff, isAppAgent, isOrdinary, SEATS, seatFor, toolBundleFor, type CodeIntelligenceFacts, type SeatFacts } from './tool-profiles.js'
 
 /** An ordinary session in a project; each case overrides what makes it different */
-const facts = (over: Partial<ToolProfileFacts> = {}): ToolProfileFacts => ({
+const facts = (over: Partial<SeatFacts> = {}): SeatFacts => ({
   kind: 'worker', projectId: 'p1', appId: null, builder: false, assistantChild: false, ...over,
 })
 
-describe('toolProfileFor — which bundle a session gets (#69, #320)', () => {
+describe('seatFor — which seat a session holds (#69, #320)', () => {
   it('the Assistant gets everything, whatever else its row says', () => {
-    expect(toolProfileFor(facts({ kind: 'orchestrator', projectId: null }))).toBe('assistant')
+    expect(seatFor(facts({ kind: 'orchestrator', projectId: null }))).toBe(SEATS.assistant)
     // Its kind decides; an app stamp, a builder slot or the Settings switch change nothing
-    expect(toolProfileFor(facts({ kind: 'orchestrator', projectId: null, appId: 'a', builder: true }))).toBe('assistant')
+    expect(seatFor(facts({ kind: 'orchestrator', projectId: null, appId: 'a', builder: true }))).toBe(SEATS.assistant)
   })
 
-  it('a coordinator an older build left (#372) still wakes with the scoped bundle', () => {
-    expect(toolProfileFor(facts({ kind: 'coordinator' }))).toBe('scoped')
-    expect(toolProfileFor(facts({ kind: 'coordinator', appId: 'control', builder: true }))).toBe('scoped')
+  it("a coordinator an older build left (#372) still wakes with the coordinator's seat", () => {
+    expect(seatFor(facts({ kind: 'coordinator' }))).toBe(SEATS.coordinator)
+    expect(seatFor(facts({ kind: 'coordinator', appId: 'control', builder: true }))).toBe(SEATS.coordinator)
   })
 
   it("a builder session gets its app's check, in a project or in the user folder, even with the reader set off (M4 C-3)", () => {
-    expect(toolProfileFor(facts({ appId: 'app-notes', builder: true }))).toBe('builder')
-    expect(toolProfileFor(facts({ projectId: null, appId: 'app-notes', builder: true }))).toBe('builder')
-    expect(toolProfileFor(facts({ appId: 'app-notes', builder: true }))).toBe('builder')
+    expect(seatFor(facts({ appId: 'app-notes', builder: true }))).toBe(SEATS.builder)
+    expect(seatFor(facts({ projectId: null, appId: 'app-notes', builder: true }))).toBe(SEATS.builder)
+    expect(seatFor(facts({ appId: 'app-notes', builder: true }))).toBe(SEATS.builder)
   })
 
-  it('an ordinary session in a project gets the reader set (#320), including a worktree or delegated one that carries no app', () => {
-    expect(toolProfileFor(facts())).toBe('reader')
+  it("an ordinary session in a project gets the worker's seat (#320), including a worktree or delegated one that carries no app", () => {
+    expect(seatFor(facts())).toBe(SEATS.worker)
   })
 
   it('a worker outside any project gets nothing', () => {
-    expect(toolProfileFor(facts({ projectId: null }))).toBeNull()
+    expect(seatFor(facts({ projectId: null }))).toBeNull()
   })
 
-  it("the Assistant's child gets the helper's seat (#2577), and only it", () => {
-    expect(toolProfileFor(facts({ projectId: null, assistantChild: true }))).toBe('helper')
+  it("the Assistant's child gets the Assistant's child's seat (#2577), and only it", () => {
+    expect(seatFor(facts({ projectId: null, assistantChild: true }))).toBe(SEATS.assistantChild)
     // A project's session, the Assistant and a builder keep their own whatever the fact says
-    expect(toolProfileFor(facts({ assistantChild: true }))).toBe('reader')
-    expect(toolProfileFor(facts({ kind: 'orchestrator', projectId: null, assistantChild: true }))).toBe('assistant')
-    expect(toolProfileFor(facts({ projectId: null, appId: 'app-notes', builder: true, assistantChild: true }))).toBe('builder')
+    expect(seatFor(facts({ assistantChild: true }))).toBe(SEATS.worker)
+    expect(seatFor(facts({ kind: 'orchestrator', projectId: null, assistantChild: true }))).toBe(SEATS.assistant)
+    expect(seatFor(facts({ projectId: null, appId: 'app-notes', builder: true, assistantChild: true }))).toBe(SEATS.builder)
   })
 
   it("an app's agent (M4 D-1) gets nothing: its answer goes back to the app, so it may not read the project's conversations", () => {
-    expect(toolProfileFor(facts({ appId: 'app-notes' }))).toBeNull()
+    expect(seatFor(facts({ appId: 'app-notes' }))).toBeNull()
   })
 
   it('a row stamped by the removed control app (#372) is an ordinary session, not an app agent', () => {
-    for (const reserved of RESERVED_APP_IDS) expect(toolProfileFor(facts({ appId: reserved }))).toBe('reader')
+    for (const reserved of RESERVED_APP_IDS) expect(seatFor(facts({ appId: reserved }))).toBe(SEATS.worker)
   })
 
   /*
@@ -62,8 +62,8 @@ describe('toolProfileFor — which bundle a session gets (#69, #320)', () => {
     const keys = Object.keys(facts()).sort()
     expect(keys).toEqual(['appId', 'assistantChild', 'builder', 'kind', 'projectId'])
     // A caller still handing the old switch in, off, changes nothing: the rule does not read it
-    const withOldSwitch = { ...facts(), sessionTools: false } as ToolProfileFacts
-    expect(toolProfileFor(withOldSwitch)).toBe('reader')
+    const withOldSwitch = { ...facts(), sessionTools: false } as SeatFacts
+    expect(seatFor(withOldSwitch)).toBe(SEATS.worker)
     expect(isOrdinary(withOldSwitch)).toBe(true)
   })
 })
@@ -91,34 +91,34 @@ describe('isAppAgent and isOrdinary', () => {
   })
 })
 
-describe('toolBundleFor — the object behind each profile', () => {
+describe('toolBundleFor — the object behind each seat', () => {
   const calls: string[] = []
   const sources = {
     assistant: () => (calls.push('assistant'), 'full' as const),
-    scoped: (ids: string[]) => (calls.push(`scoped:${ids.join(',')}`), 'members' as const),
-    reader: () => (calls.push('reader'), 'own-project' as const),
-    helper: () => (calls.push('helper'), 'own-folder' as const),
+    coordinator: (ids: string[]) => (calls.push(`coordinator:${ids.join(',')}`), 'members' as const),
+    worker: () => (calls.push('worker'), 'own-project' as const),
+    assistantChild: () => (calls.push('assistantChild'), 'own-folder' as const),
   }
 
-  it.each<[ToolProfile, string, string]>([
-    ['assistant', 'full', 'assistant'],
-    ['builder', 'full', 'assistant'],
-    ['scoped', 'members', 'scoped:s1,s2'],
-    ['reader', 'own-project', 'reader'],
-    ['helper', 'own-folder', 'helper'],
-  ])('%s takes %s', (profile, bundle, source) => {
+  it.each<[string, string, string, Seat]>([
+    ['assistant', 'full', 'assistant', SEATS.assistant],
+    ['builder', 'full', 'assistant', SEATS.builder],
+    ['coordinator', 'members', 'coordinator:s1,s2', SEATS.coordinator],
+    ['worker', 'own-project', 'worker', SEATS.worker],
+    ['assistantChild', 'own-folder', 'assistantChild', SEATS.assistantChild],
+  ])('%s takes %s', (_label, bundle, source, seat) => {
     calls.length = 0
-    expect(toolBundleFor(profile, ['s1', 's2'], sources)).toBe(bundle)
+    expect(toolBundleFor(seat, ['s1', 's2'], sources)).toBe(bundle)
     expect(calls).toEqual([source])
   })
 
   it('a coordinator with no members recorded sees an empty scope, not everything', () => {
     calls.length = 0
-    toolBundleFor('scoped', null, sources)
-    expect(calls).toEqual(['scoped:'])
+    toolBundleFor(SEATS.coordinator, null, sources)
+    expect(calls).toEqual(['coordinator:'])
   })
 
-  it('no profile means no bundle, and no source is built', () => {
+  it('no seat means no bundle, and no source is built', () => {
     calls.length = 0
     expect(toolBundleFor(null, null, sources)).toBeUndefined()
     expect(toolBundleFor(undefined, ['s1'], sources)).toBeUndefined()
@@ -130,7 +130,7 @@ describe('toolBundleFor — the object behind each profile', () => {
  * The manager hands the adapter the answer this module gives, whichever tool runs the session and whichever
  * preset it runs under. A fake adapter per tool records what it was handed.
  */
-describe('through the manager: the same profile under either tool and any preset', () => {
+describe('through the manager: the same seat under either tool and any preset', () => {
   class Adapter implements AgentAdapter {
     readonly descriptor: AgentAdapter['descriptor']
     readonly capabilities: AdapterCapabilities = {
@@ -155,18 +155,18 @@ describe('through the manager: the same profile under either tool and any preset
     return { mgr, adapters: { claude, codex } }
   }
 
-  it.each(['claude', 'codex'] as const)('%s: an ordinary session is a reader and an app agent gets nothing, under safe, normal and auto', async (tool) => {
+  it.each(['claude', 'codex'] as const)('%s: an ordinary session is a worker and an app agent gets nothing, under safe, normal and auto', async (tool) => {
     const { mgr, adapters } = world()
     const project = await mgr.projectCreation.addProject(tmpdir())
     for (const permissionPreset of ['safe', 'normal', 'auto'] as const) {
       const s = await mgr.createSession({ projectId: project.id, cwd: project.path, tool, permissionPreset })
-      expect(adapters[tool].handed.at(-1)?.toolProfile).toBe('reader')
-      expect(mgr.tools.toolProfileOf(s.id)).toBe('reader')
+      expect(adapters[tool].handed.at(-1)?.seat).toBe(SEATS.worker)
+      expect(mgr.tools.seatOf(s.id)).toBe(SEATS.worker)
       // An app's agent (M4 D-1) runs under safe (app-agents.test.ts); the preset is not what takes its tools away
       const agent = await mgr.createSession({ projectId: project.id, cwd: project.path, tool, permissionPreset, appId: 'app-notes' })
-      expect(adapters[tool].handed.at(-1)?.toolProfile).toBeUndefined()
+      expect(adapters[tool].handed.at(-1)?.seat).toBeUndefined()
       expect(adapters[tool].handed.at(-1)?.centraluTools).toBeUndefined()
-      expect(mgr.tools.toolProfileOf(agent.id)).toBeNull()
+      expect(mgr.tools.seatOf(agent.id)).toBeNull()
     }
   })
 
@@ -175,8 +175,8 @@ describe('through the manager: the same profile under either tool and any preset
       const { mgr, adapters } = world()
       mgr.assistantSlot.configureAssistant(tool)
       const o = await mgr.assistant()
-      expect(adapters[tool].handed.at(-1)?.toolProfile).toBe('assistant')
-      expect(mgr.tools.toolProfileOf(o.id)).toBe('assistant')
+      expect(adapters[tool].handed.at(-1)?.seat).toBe(SEATS.assistant)
+      expect(mgr.tools.seatOf(o.id)).toBe(SEATS.assistant)
     }
   })
 })

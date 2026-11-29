@@ -1,5 +1,5 @@
 import { instructionsFor, toolDefsFor } from '../../sessions/centralu-tools.js'
-import type { CreateSessionOpts } from '../contract.js'
+import { seatOf, type CreateSessionOpts } from '../contract.js'
 import { differs, type OwnAnswers } from '../frames/replay.test-helpers.js'
 import { CLAUDE_SUBAGENT_TOOL, CENTRALU_MCP_NAME } from './centralu-mcp.js'
 
@@ -10,13 +10,13 @@ import { CLAUDE_SUBAGENT_TOOL, CENTRALU_MCP_NAME } from './centralu-mcp.js'
  * host of the e2e scenarios both check them this way (#2133: a renamed help topic failed only the second).
  */
 export function centraluAnswers(session: Partial<CreateSessionOpts>): OwnAnswers {
-  const profile = session.toolProfile ?? 'assistant'
+  const seat = seatOf(session)
   return {
     server: CENTRALU_MCP_NAME,
     check(method, result) {
-      if (method === 'initialize') return differs('the instructions', result.instructions, instructionsFor(profile, undefined, (session.apps?.current().length ?? 0) > 0, CLAUDE_SUBAGENT_TOOL), 'the code')
+      if (method === 'initialize') return differs('the instructions', result.instructions, instructionsFor(seat, undefined, (session.apps?.current().length ?? 0) > 0, CLAUDE_SUBAGENT_TOOL), 'the code')
       const listed = Array.isArray(result.tools) ? result.tools.map((t: { name: string; description: string; inputSchema?: { properties?: object } }) => ({ name: t.name, description: t.description, parameters: Object.keys(t.inputSchema?.properties ?? {}) })) : result.tools
-      return differs('the tools', listed, toolDefsFor(profile).map((t) => ({ name: t.name, description: t.description, parameters: Object.keys(t.schema.shape) })), 'the code')
+      return differs('the tools', listed, toolDefsFor(seat).map((t) => ({ name: t.name, description: t.description, parameters: Object.keys(t.schema.shape) })), 'the code')
     },
   }
 }

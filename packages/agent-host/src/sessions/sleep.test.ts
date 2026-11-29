@@ -24,6 +24,7 @@ import { sdk } from '../adapters/claude/sdk-message.test-helpers.js'
 import { PROBLEM, REPLAYED, replayAdapters } from '../adapters/frames/replay-agent.test-helpers.js'
 import { temporaryFolder } from '../adapters/frames/replay.test-helpers.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
+import { SEATS } from './tool-profiles.js'
 
 /**
  * Putting idle sessions to sleep (#568): a session quiet for the set time, holding nothing a person would lose, has
@@ -371,7 +372,7 @@ describe('a session put to sleep, on the manager', () => {
     const { resumeExternalId: _b, runningCost: _d, ...b } = plain(woken)
     expect(b).toEqual(a)
     expect(Object.keys(b).sort()).toEqual(Object.keys(a).sort())
-    expect(a).toMatchObject({ sessionId: s.id, model: 'm1', effort: 'high', permissionPreset: 'normal', toolProfile: 'reader', mayRead: 'function' })
+    expect(a).toMatchObject({ sessionId: s.id, model: 'm1', effort: 'high', permissionPreset: 'normal', seat: SEATS.worker, mayRead: 'function' })
   })
 })
 

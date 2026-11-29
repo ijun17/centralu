@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CentraluTools } from '../adapters/contract.js'
-import type { ToolProfile } from '../apps/contract.js'
+import type { Seat } from '../apps/contract.js'
 import { APP_GUIDE_TOPICS } from './app-guide.js'
 import {
   APP_ACCESS_TOOLS,
@@ -13,9 +13,10 @@ import {
   DELEGATE_TOOLS,
   SCOPED_INSTRUCTIONS,
   centraluToolSchemas,
-  profileAllows,
+  seatAllows,
   runCentraluTool,
 } from './centralu-tools.js'
+import { SEATS } from './tool-profiles.js'
 
 /**
  * The guide does not speak of a tool that does not exist (M4 P-4).
@@ -62,10 +63,10 @@ function seatSection(text: string, heading: string): string {
   return text.slice(start, next < 0 ? undefined : next)
 }
 
-const SEATS: { profile: ToolProfile; heading: string }[] = [
-  { profile: 'assistant', heading: 'Tools the Assistant calls' },
-  { profile: 'scoped', heading: 'Tools a coordinating session calls' },
-  { profile: 'reader', heading: 'Tools every other session calls' },
+const GUIDE_SEATS: { seat: Seat; heading: string }[] = [
+  { seat: SEATS.assistant, heading: 'Tools the Assistant calls' },
+  { seat: SEATS.coordinator, heading: 'Tools a coordinating session calls' },
+  { seat: SEATS.worker, heading: 'Tools every other session calls' },
 ]
 
 describe('the app guide speaks only of tools that exist in the registry', () => {
@@ -81,9 +82,10 @@ describe('the app guide speaks only of tools that exist in the registry', () => 
 
   it('every seat lists, without omission, every tool it can call', async () => {
     const text = await guide('assistant')
-    for (const { profile, heading } of SEATS) {
+    for (const { seat, heading } of GUIDE_SEATS) {
       const section = seatSection(text, heading)
-      const allowed = CENTRALU_TOOLS.filter((t) => profileAllows(profile, t.name)).map((t) => t.name)
+      // The guide says what a seat can do, not how its tools are packed: the `resident` tier, as `guideSeats` reads it
+      const allowed = CENTRALU_TOOLS.filter((t) => seatAllows(seat, t.name, 'resident')).map((t) => t.name)
       expect(allowed.length).toBeGreaterThan(0)
       expect(allowed.filter((n) => !section.includes(`- ${n}:`))).toEqual([])
     }
@@ -102,17 +104,17 @@ describe('the app guide speaks only of tools that exist in the registry', () => 
  */
 describe("app_guide's topic", () => {
   it("is offered as exactly the guide's topics, on every seat that has the guide", () => {
-    const seats = (['assistant', 'scoped', 'reader'] as const).filter((p) => centraluToolSchemas(p).some((t) => t.name === 'app_guide'))
-    expect(seats).toContain('reader')
+    const seats = (['assistant', 'coordinator', 'worker'] as const).filter((s) => centraluToolSchemas(SEATS[s]).some((t) => t.name === 'app_guide'))
+    expect(seats).toContain('worker')
     expect(seats).toContain('assistant')
-    for (const profile of seats) {
-      const schema = centraluToolSchemas(profile).find((t) => t.name === 'app_guide')!.inputSchema as {
+    for (const seat of seats) {
+      const schema = centraluToolSchemas(SEATS[seat]).find((t) => t.name === 'app_guide')!.inputSchema as {
         properties: { topic: { enum?: string[] } }
         required?: string[]
       }
-      expect(schema.properties.topic.enum, profile).toEqual([...APP_GUIDE_TOPICS])
+      expect(schema.properties.topic.enum, seat).toEqual([...APP_GUIDE_TOPICS])
       // Still optional: no topic is the overview and the list
-      expect(schema.required ?? [], profile).not.toContain('topic')
+      expect(schema.required ?? [], seat).not.toContain('topic')
     }
   })
 

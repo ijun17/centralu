@@ -5,6 +5,7 @@ import { callOrder, loadRecording, of, recordedFolders, replaySpawner, streamJso
 import { notingCentraluTools, type Handed } from '../frames/fakes.test-helpers.js'
 import { drive, type Scenario } from '../frames/scenarios.test-helpers.js'
 import { centraluInputId } from '../input-receipts.js'
+import { SEATS } from '../../sessions/tool-profiles.js'
 import { CLAUDE_CENTRALU_SCENARIOS } from './centralu-scenarios.test-helpers.js'
 import { ClaudeAdapter } from './index.js'
 import { CLAUDE_RECORDINGS, recordedVersion } from './recorded.test-helpers.js'
@@ -43,7 +44,7 @@ async function replay(name: string) {
   const spawn = (s: AgentSpawnSpec) => (started.push(s), replayed(s))
   const events: NormalizedEvent[] = await drive(new ClaudeAdapter({ platform: 'linux', executable: () => '/usr/local/bin/claude' }), scenario, cwd, `replay-${name}`, 10_000, () => peers.at(-1)?.kill('SIGKILL'), {
     tool: 'claude',
-    session: { model: 'haiku', processSource: { spawn }, centraluTools: notingCentraluTools(handed), toolProfile: 'reader' },
+    session: { model: 'haiku', processSource: { spawn }, centraluTools: notingCentraluTools(handed), seat: SEATS.worker },
     replay: state,
   }).finally(() => folder.remove())
   return { events, problems: state.problems, left: state.left(), started, handed, waitingFor: peers.at(-1)?.waitingFor() }

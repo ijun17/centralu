@@ -14,6 +14,7 @@ import { SessionManager } from './manager.js'
 import { commandRig, expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 import { commandsFor, COMMANDS_INSTRUCTION } from './centralu-tools.js'
+import { SEATS } from './tool-profiles.js'
 
 /**
  * The Assistant's trust commands (#1219, third slice). Each makes the window's own call through the real RPC handler
@@ -433,7 +434,7 @@ describe('approval rules', () => {
   })
 
   it('has no command that adds or widens a rule', () => {
-    expect(commandsFor('assistant', 'commands').filter((n) => /rule/.test(n))).toEqual(['list_approval_rules', 'remove_approval_rule'])
+    expect(commandsFor(SEATS.assistant, 'commands').filter((n) => /rule/.test(n))).toEqual(['list_approval_rules', 'remove_approval_rule'])
   })
 })
 

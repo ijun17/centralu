@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { AgentDifficulty, PermissionPreset, ToolName } from '@cc/protocol'
 import type { IfBusy } from '../adapters/contract.js'
-import type { ToolProfile } from '../apps/contract.js'
+import type { SeatBase } from '../apps/contract.js'
 import { APP_GUIDE_TOPICS } from './app-guide.js'
 
 /** read_session's `tools` (#1480): three words, and the `true`/`false` it was before, which stay since the server strips what a schema does not list */
@@ -83,7 +83,7 @@ export const CENTRALU_TOOLS = [
       reportBack: z
         .boolean()
         .optional()
-        .describe('Whether to notify me when that session finishes the work. Set true if the person is waiting for the result.'),
+        .describe('Whether to notify me when that session finishes the work: wait on it this way, not with read_session. Set true if the person is waiting for the result.'),
       // A fork instead of mail to a busy session; the mailed answer names it, so no words here
       ifBusy: IF_BUSY.optional(),
     }),
@@ -578,7 +578,8 @@ export const CENTRALU_TOOLS = [
   {
     name: 'check',
     description:
-      'Checks the app you are building (M4 C-3). It restarts the app from the current files, actually calls the tool list, ' +
+      'Checks the app you are building (M4 C-3): call it after changing an app file, not leaving testing to the person, and again after fixing what it found. ' +
+      'It restarts the app from the current files, actually calls the tool list, ' +
       "reads the screen (ui://) a tool points to, and looks at the manifest, tool names (\"__\" is forbidden), visibility, readOnlyHint, and the home tool's screen. " +
       "It returns any problems and the app's stderr as text. It does not cut off a call in progress (it waits for it to finish).",
     schema: z.object({}),
@@ -997,31 +998,30 @@ export function readerInstructions(subagentTool?: string, appsAttached = false, 
 export const READER_BUDGET_CHARS = 1960
 
 /**
- * The ceiling for the helper's read tools (#2577): READER_TOOLS without update_centralu, with the instructions it is told as Codex gets them
- * (under the heading), counted like READER_BUDGET_CHARS, at their measured size. docs/tool-cost.md §17
+ * The part of READER_BUDGET_CHARS that is update_centralu's: the rest (1,461) is the read tools with the instructions the
+ * Assistant's child (#2577) is told, at their measured size, so a seat without it is held to that. docs/tool-cost.md §17
  */
-export const HELPER_READ_BUDGET_CHARS = 1461
+export const UPDATES_BUDGET_CHARS = 499
 
 /**
- * The ceiling for what each profile carries in every request (#513), in characters of its resident definitions plus the
+ * The ceiling for what each seat's base carries in every request (#513), in characters of its resident definitions plus the
  * instructions the model is sent (`residentCost` in tool-cost.ts), in the default rare-commands tier. Codex and Antigravity
  * carry the same plus the 46-character heading their one text puts over them (`TOOLS_HEADING`, agent-text.ts). Like
- * READER_BUDGET_CHARS, raising one is a decision about that seat's every request. The reader and the helper are each the
- * sum of their sets' ceilings. How each moved, with the measures: docs/tool-cost.md §17.
+ * READER_BUDGET_CHARS, raising one is a decision about that seat's every request. A worker's is the sum of its sets'
+ * ceilings; the Assistant's child is held to it less the sets it is not given (`residentBudget`). How each moved, with
+ * the measures: docs/tool-cost.md §17.
  */
-export const RESIDENT_BUDGET_CHARS: Record<ToolProfile, number> = {
+export const RESIDENT_BUDGET_CHARS: Record<SeatBase, number> = {
   assistant: 9_000 + COMPACT_BUDGET_CHARS + APP_BUDGET_CHARS,
-  scoped: 2_330 + APP_BUDGET_CHARS,
+  coordinator: 2_330 + APP_BUDGET_CHARS,
   builder: 1_430 + APP_BUDGET_CHARS,
-  reader: READER_BUDGET_CHARS + DELEGATE_BUDGET_CHARS + AGENT_BUDGET_CHARS + APP_ACCESS_BUDGET_CHARS + MAIL_BUDGET_CHARS + COMPACT_BUDGET_CHARS + APP_BUDGET_CHARS,
-  helper: HELPER_READ_BUDGET_CHARS + MAIL_BUDGET_CHARS + COMPACT_BUDGET_CHARS,
+  worker: READER_BUDGET_CHARS + DELEGATE_BUDGET_CHARS + AGENT_BUDGET_CHARS + APP_ACCESS_BUDGET_CHARS + MAIL_BUDGET_CHARS + COMPACT_BUDGET_CHARS + APP_BUDGET_CHARS,
 }
 
 /** The building session's tool instructions; the app's place and rules are its role (`builderRole`), which does not repeat these */
 export const BUILDER_INSTRUCTIONS = [
   'You are the session that builds one Centralu app; the app tool calls its tools.',
-  'After changing an app file, call check to confirm the result — do not leave testing to the person.',
-  'If there is a problem, fix it and call check again. Once it passes, tell the person in one line what you changed.',
+  'Once check passes, tell the person in one line what you changed.',
   /*
    * The theme (#312 step 6). Recommended, never checked (owner decision 7): a screen that ignores
    * it still works, it only stops matching the person's theme.
@@ -1036,7 +1036,6 @@ export const assistantInstructions = (subagentTool?: string): string => [
   'A tool for handling the sessions this app (Centralu) manages.',
   'For a question that crosses projects or spans several sessions, look at the current state with list_sessions first.',
   "A session you send work to keeps its approval settings, so a risky action makes it ask the person for approval.",
-  'Wait on sent work with reportBack, not read_session; read a session when its report is not enough.',
   'If there is no suitable session to assign work to, make one with create_session; delete_session archives one, asking the person when that loses something.',
   // #853: the Assistant's light work outside any project went to its CLI's own subagent, which Centralu never shows
   `For light work outside any project (a web search, a lookup), start a session the person can watch with the start_agent command${notYour(subagentTool, ', ', '')}.`,
@@ -1070,7 +1069,6 @@ export const SCOPED_TOOL_NAMES = [
 /** The MCP guide for a coordinating session — the role is applied by roleAppend, so this only states the boundary of its capability */
 export const SCOPED_INSTRUCTIONS = [
   'You are a coordinating session that can only see and direct its assigned member sessions.',
-  'Wait on sent work with reportBack, not read_session; read a member when its report is not enough.',
   'You cannot create or delete a session — report to the person if that is needed.',
 ].join('\n')
 

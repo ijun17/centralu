@@ -3,6 +3,7 @@ import { mkdirSync, statSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { dataRoot } from '../data-dir.js'
 import { commandsFor } from './centralu-tools.js'
+import { SEATS } from './tool-profiles.js'
 
 /**
  * A preamble at the head of the Assistant's role: the product rule (product-spec.md §1.2, #564), unless the person
@@ -11,7 +12,7 @@ import { commandsFor } from './centralu-tools.js'
  * (READER_INSTRUCTIONS), not here: their prompt carries no role. It names centralu_commands only where the seat has it.
  */
 export function assistantPreamble(): string {
-  return commandsFor('assistant').length
+  return commandsFor(SEATS.assistant).length
     ? "You are an agent running inside Centralu. Unless the person says otherwise, use Centralu's MCP tools and commands (centralu_commands) before doing something yourself or using another tool."
     : "You are an agent running inside Centralu. Unless the person says otherwise, use Centralu's MCP tools before doing something yourself or using another tool."
 }
@@ -83,7 +84,7 @@ export function isAssistantAgentFolder(path: string): boolean {
 
 /**
  * Whether a session is a child the Assistant started (#853, #2577): no project, started by an Assistant, working in a child's folder
- * of its own. The one answer for its seat (`helper`), what it reads and whom its mail reaches. `cwd` is asked last: it is a store read
+ * of its own. The one answer for its seat (`seatFor`), what it reads and whom its mail reaches. `cwd` is asked last: it is a store read
  */
 export function isAssistantChild(
   s: { projectId?: string | null; askedBy?: string | null; cwd: () => string | null },

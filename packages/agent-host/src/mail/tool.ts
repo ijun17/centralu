@@ -80,7 +80,7 @@ export type MailCaller = { address: string; askedBy: string | null; fromHub?: bo
 export type MailToolHost = {
   /**
    * The calling session: its address, and the session that started it (`parent`, D16). `upOnly`: it writes only to its parent, the Assistant and
-   * the person (the Assistant's child, its `helper` seat, #2577). `reads`: the read rule its `find` and a name it writes to look within (#2601)
+   * the person (the Assistant's child, #2577). `reads`: the read rule its `find` and a name it writes to look within (#2601)
    */
   caller(sessionId: string): MailCaller | undefined
   /** The Assistant's session id, or null while there is none */

@@ -4,13 +4,13 @@ import type { OwnView } from './assistant-seat.js'
 import type { MailToolArgs } from '../mail/tool.js'
 import type { Reads } from '../mail/session-refs.js'
 import type { CentraluTools } from '../adapters/contract.js'
-import type { ToolProfile } from '../apps/contract.js'
+import type { Seat } from '../apps/contract.js'
 import type { AskProjectFlow } from './ask-project-flow.js'
 import type { DelegationFlow, DelegationHost } from './delegation-flow.js'
 import type { AgentStartFlow } from './start-agent-flow.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
-import { toolBundleFor, toolProfileFor, type ToolProfileFacts } from './tool-profiles.js'
-import { profileAllows, seatHas } from './tool-seats.js'
+import { seatFor, toolBundleFor, type SeatFacts } from './tool-profiles.js'
+import { has, seatAllows } from './tool-seats.js'
 import type { UpdatesAsked } from './updates-asked.js'
 import type { SelfCompaction } from './self-compaction.js'
 
@@ -42,22 +42,22 @@ export type SessionToolsHost = Pick<DelegationHost, 'builderRefOf' | 'meta' | 's
 }
 
 /**
- * The tools a session receives (#69, #320, #428): its profile by the rule in tool-profiles.ts, the bundle that goes
- * with it, and the reader's light set over its own project. Moved out of the session manager as it was; what it
+ * The tools a session receives (#69, #320, #428): its seat by the rule in tool-profiles.ts, the bundle that goes
+ * with it, and a worker's light set over its own project. Moved out of the session manager as it was; what it
  * reaches of the manager is `SessionToolsHost`.
  */
 export class SessionTools {
   constructor(private readonly host: SessionToolsHost) {}
 
   /**
-   * What the profile rule (tool-profiles.ts) reads about this session: its row, and whether its app's builder slot points
+   * What the seat rule (tool-profiles.ts) reads about this session: its row, and whether its app's builder slot points
    * at it (looked up unless the caller just wrote it).
    */
-  private profileFacts(
+  private seatFacts(
     m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId' | 'askedBy'>,
     builder: boolean = this.host.builderRefOf(m) !== null,
     cwd?: string,
-  ): ToolProfileFacts {
+  ): SeatFacts {
     return { kind: m.kind, projectId: m.projectId, appId: m.appId ?? null, builder, assistantChild: this.assistantChild(m, cwd) }
   }
 
@@ -73,18 +73,18 @@ export class SessionTools {
   }
 
   /**
-   * The tool bundle this session receives (#69). null means no tools. The rule is `toolProfileFor`
+   * The seat this session holds (#69). null means no tools. The rule is `seatFor`
    * (tool-profiles.ts); creation and every wake hand the adapter the same answer, and the bridge asks
    * here on every call.
    */
-  toolProfileOf(sessionId: string): ToolProfile | null {
+  seatOf(sessionId: string): Seat | null {
     const m = this.host.meta.get(sessionId)
-    return m ? this.toolChoice(m).profile : null
+    return m ? this.toolChoice(m).seat : null
   }
 
   /**
-   * The one place a session's tools are chosen (#428): its profile by `toolProfileFor`, and the bundle that goes with
-   * it, for creation, every wake, every bridge call and `toolProfileOf`. `builder` is passed by a caller that has just
+   * The one place a session's tools are chosen (#428): its seat by `seatFor`, and the bundle that goes with
+   * it, for creation, every wake, every bridge call and `seatOf`. `builder` is passed by a caller that has just
    * read or written the app's builder slot, and looked up otherwise. The bundle is built only when `tools` is called,
    * where the adapter's options are put together. `cwd`: the folder of a session being made, not stored yet.
    */
@@ -92,21 +92,21 @@ export class SessionTools {
     m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId' | 'scopeSessionIds' | 'askedBy'>,
     builder?: boolean,
     cwd?: string,
-  ): { profile: ToolProfile | null; tools: () => CentraluTools | undefined } {
-    const profile = toolProfileFor(this.profileFacts(m, builder, cwd))
-    return { profile, tools: () => this.toolBundleOf(m.id, profile, m) }
+  ): { seat: Seat | null; tools: () => CentraluTools | undefined } {
+    const seat = seatFor(this.seatFacts(m, builder, cwd))
+    return { seat, tools: () => this.toolBundleOf(m.id, seat, m) }
   }
 
   /**
-   * The object behind a profile's bundle: the full set, a coordinator's scope, or the reader's view of its own project; with
-   * the session's own apps in every one (#2231: every profile has apps under decision 4, and reaches them through `app`)
+   * The object behind a seat's bundle: the full set, a coordinator's scope, or a worker's view of its own project; with
+   * the session's own apps in every one (#2231: every seat given apps reaches them through `app`)
    */
-  private toolBundleOf(sessionId: string, profile: ToolProfile | null, m: Pick<SessionInfo, 'scopeSessionIds'>): CentraluTools | undefined {
-    const bundle = toolBundleFor(profile, m.scopeSessionIds, {
+  private toolBundleOf(sessionId: string, seat: Seat | null, m: Pick<SessionInfo, 'scopeSessionIds'>): CentraluTools | undefined {
+    const bundle = toolBundleFor(seat, m.scopeSessionIds, {
       assistant: () => this.centraluToolsFor(sessionId),
-      scoped: (ids) => this.withinView(sessionId, this.host.centraluToolsFor(sessionId, ids)),
-      reader: () => this.readerToolsFor(sessionId),
-      helper: () => this.helperToolsFor(sessionId),
+      coordinator: (ids) => this.withinView(sessionId, this.host.centraluToolsFor(sessionId, ids)),
+      worker: () => this.readerToolsFor(sessionId),
+      assistantChild: () => this.helperToolsFor(sessionId),
     })
     if (!bundle) return undefined
     // The live handle's attachment, read at each call: a session with no live agent makes no call
@@ -135,12 +135,12 @@ export class SessionTools {
   }
 
   /**
-   * A profile that directs other sessions — every profile but the reader set's. The reader (#320) and the helper (#2577)
-   * cannot send, so for provenance (#90) each session is still an ordinary worker.
+   * A seat that directs other sessions — every seat but those that read (`reads`). A worker (#320) and the Assistant's
+   * child (#2577) cannot send, so for provenance (#90) each session is still an ordinary worker.
    */
   directs(sessionId: string): boolean {
-    const p = this.toolProfileOf(sessionId)
-    return p !== null && !seatHas(p, 'readerSet')
+    const seat = this.seatOf(sessionId)
+    return seat !== null && !has(seat, 'reads')
   }
 
   /** Whether a refusal may name what an archived or handed-off id was to this session's seat (`CentraluTools.knowsArchived`) */
@@ -162,14 +162,14 @@ export class SessionTools {
 
   /**
    * Whether `readerId` can read `targetId` with read_session, this host's session or a linked machine's (`m1.<id>`), and whether its lines are marked
-   * untrusted; null when it cannot: its profile has the tool and its seat's read rule lets it (`CentraluTools.readsAs`). What a stop notice may quote
+   * untrusted; null when it cannot: its seat has the tool and its read rule lets it (`CentraluTools.readsAs`). What a stop notice may quote
    * of a stopped session to it and what a read report shows of a last response (security-boundaries/inter-agent-content.md): nothing it could not read anyway
    */
   readsSession(readerId: string, targetId: string): { untrusted: boolean } | null {
     const m = this.host.meta.get(readerId)
     if (!m) return null
-    const { profile, tools } = this.toolChoice(m)
-    return profile !== null && profileAllows(profile, 'read_session') ? (tools()?.readsAs?.(targetId) ?? null) : null
+    const { seat, tools } = this.toolChoice(m)
+    return seat !== null && seatAllows(seat, 'read_session') ? (tools()?.readsAs?.(targetId) ?? null) : null
   }
 
   /**
@@ -177,7 +177,7 @@ export class SessionTools {
    * machines' from a trusted project, its own project's from an untrusted one (#984).
    *
    * Only the three readers are taken from the reader view; everything that acts is a refusal
-   * here, not just a name the profile leaves out. profileAllows already stops both exposure and the
+   * here, not just a name the seat leaves out. seatAllows already stops both exposure and the
    * bridge's calls, but a read-only seat should not be holding a working sendToSession behind one
    * check — the object itself cannot act.
    */
@@ -215,7 +215,7 @@ export class SessionTools {
 
   /**
    * The Assistant's child's set (#2577): the reader's read tools over its own folder (`OwnView`), mail and compact_self. As the reader's,
-   * the object refuses everything else itself, not only `profileAllows`: a seat that only reads holds nothing that acts
+   * the object refuses everything else itself, not only `seatAllows`: a seat that only reads holds nothing that acts
    */
   private helperToolsFor(sessionId: string): CentraluTools {
     const view = this.host.centraluToolsFor(sessionId, undefined, 'folder')

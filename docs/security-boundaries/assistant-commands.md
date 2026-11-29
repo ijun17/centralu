@@ -93,7 +93,7 @@ out someone typing, as its own auto-apply does), and remembers nothing, except t
 The host takes the Assistant's
 `create_app`, `propose_skill` and `propose_mcp_server` out of its tool list
 and gives it `centralu_commands`, `centralu_help` and `centralu_run` instead; no other seat changes. Who
-may run what does not change: `centralu_run` lists and runs only the commands `profileAllows` gives the
+may run what does not change: `centralu_run` lists and runs only the commands the grants give the
 seat (`commandsFor`), a command's own name is refused like any tool the seat was not shown, and a run is
 checked against the command's own schema before it goes through the same runner, so each command keeps
 its gates and its card (the screen re-reads both proposal lists on a `centralu_run` it cannot name). The

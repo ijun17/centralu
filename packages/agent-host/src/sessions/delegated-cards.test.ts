@@ -8,6 +8,7 @@ import { answersFrom, decisionFrom } from './delegated-cards.js'
 import { RoutedCards, type RoutedCardsHost } from './routed-cards.js'
 import { SessionManager } from './manager.js'
 import { runCentraluTool } from './centralu-tools.js'
+import { SEATS } from './tool-profiles.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { PERSON } from '../mail/address.js'
 import { HUB_SENDER } from './hub-sender.js'
@@ -166,7 +167,7 @@ describe('cards in work another session gave (#676, docs/plans/mailbox.md §10.6
     // The question arrives as a tool result
     const status = await w.mgr.agentSession(parent, { sessionId: child, action: 'status' })
     expect(status).toMatchObject({ ok: true, state: 'asking', cards: [{ requestId: 'q-1', card: notice!.message.facts.card?.handle, kind: 'question', questions: [QUESTION], answerable: true }] })
-    const shown = await runCentraluTool({ agentSession: async () => status } as never, 'agent_session', { sessionId: child, action: 'status' }, { sessionId: parent, profile: 'reader' })
+    const shown = await runCentraluTool({ agentSession: async () => status } as never, 'agent_session', { sessionId: child, action: 'status' }, { sessionId: parent, seat: SEATS.worker })
     expect(shown.text).toContain('Which database')
     expect(shown.text).toContain('as JSON')
 
@@ -353,7 +354,7 @@ describe('cards in work another session gave (#676, docs/plans/mailbox.md §10.6
     expect(await tools.sendToSession(worker, 'build it', true)).toEqual({ ok: true })
     cards.ask('q-o')
     expect(mail.told(orch.id, worker)).toHaveLength(1)
-    const read = await runCentraluTool(tools, 'read_session', { sessionId: worker }, { sessionId: orch.id, profile: 'assistant' })
+    const read = await runCentraluTool(tools, 'read_session', { sessionId: worker }, { sessionId: orch.id, seat: SEATS.assistant })
     expect(read.text).toContain('Which database')
     expect(read.text).toContain('answer_question')
     const read2 = await tools.readSession(worker)

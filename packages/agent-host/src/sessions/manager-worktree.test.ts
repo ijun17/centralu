@@ -40,6 +40,7 @@ import { MAIL_HOST, addressOf, mailReader, wireHostMail } from './host-mail.test
 import { itSymlink, linkDir } from '../link.test-helpers.js'
 import { removeTree } from '../temp-dir.test-helpers.js'
 import { useWarmProcessTable } from '../os/process-table.test-helpers.js'
+import { SEATS } from './tool-profiles.js'
 
 // Its stops read the process table on Windows, as a host's do: with the host's warm reader (#2178)
 useWarmProcessTable()
@@ -355,12 +356,12 @@ describe('worktree sessions', () => {
     const isolated = await create(true)
     expect(isolated.parentSessionId).toBeNull()
     expect(wtMgr.listSessions().map((x) => x.name)).not.toContain('Worktree manager')
-    expect(wtMgr.tools.toolProfileOf(isolated.id)).toBe('reader')
+    expect(wtMgr.tools.seatOf(isolated.id)).toBe(SEATS.worker)
     const parent = await create(false)
     const child = await wtMgr.createSession({ projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'normal', worktree: true, askedBy: parent.id })
     expect(child.parentSessionId).toBe(parent.id)
     // Having a worktree child no longer turns a session into anything else
-    expect(wtMgr.tools.toolProfileOf(parent.id)).toBe('reader')
+    expect(wtMgr.tools.seatOf(parent.id)).toBe(SEATS.worker)
   })
 
   it('choosing a branch name makes it both the branch name and the session name (#69)', async () => {
@@ -1562,10 +1563,10 @@ describe('worktree sessions', () => {
     }, 15_000 * SLOW)
 
     it('only the session that started it cleans it up, and a session the person made is no one\'s to delete', async () => {
-      const { profileAllows, centraluToolSchemas } = await import('./centralu-tools.js')
+      const { seatAllows, centraluToolSchemas } = await import('./centralu-tools.js')
       // The Assistant, which sees every session, has no destructive power over a worktree (#76)
-      expect(profileAllows('assistant', 'agent_session')).toBe(false)
-      expect(centraluToolSchemas('assistant').some((t) => t.name.includes('worktree'))).toBe(false)
+      expect(seatAllows(SEATS.assistant, 'agent_session')).toBe(false)
+      expect(centraluToolSchemas(SEATS.assistant).some((t) => t.name.includes('worktree'))).toBe(false)
       const { s } = await makeChild('feat/not-yours')
       const other = await create(false)
       const r = await wtMgr.runCentraluTool(other.id, 'agent_session', { sessionId: s.id, action: 'delete' })
@@ -1872,7 +1873,7 @@ describe('after the worktree manager (#561 part 3)', () => {
     store.sessions.upsertSession(wtRow('other', p.id, { worktree: null }))
     const m2 = boot()
 
-    expect(m2.tools.toolProfileOf('old-mgr')).toBe('reader')
+    expect(m2.tools.seatOf('old-mgr')).toBe(SEATS.worker)
     // Its name stays what it was; nothing renames it now
     expect(m2.listSessions().find((s) => s.id === 'old-mgr')?.name).toBe('Worktree manager')
     // It reaches its child through agent_session, and nobody else's
@@ -1914,7 +1915,7 @@ describe('after the worktree manager (#561 part 3)', () => {
     store.sessions.upsertSession(wtRow('worker', p.id, { worktree: null }))
     const m2 = boot()
     const orc = await m2.assistant()
-    expect(m2.tools.toolProfileOf('worker')).toBe('reader')
+    expect(m2.tools.seatOf('worker')).toBe(SEATS.worker)
 
     const directive = 'REVIEW_DIRECTIVE\nKeep the review order unchanged.'
     const result = await m2.runCentraluTool(orc.id, 'send_to_session', { sessionId: 'worker', text: directive })
@@ -1959,7 +1960,7 @@ describe('after the worktree manager (#561 part 3)', () => {
     for (const forged of ['WORKER_REPORT_SENTINEL', 'NAME_FORGERY_SENTINEL', 'Person:']) expect(report!.body).not.toContain(forged)
     expect(report!.facts.answer).toContain('WORKER_REPORT_SENTINEL')
     // What reaches the Assistant's model is the wake, with Centralu's facts alone
-    const wake = hostMail(store, mailSessionsOf(m2, () => true), { hostId: MAIL_HOST, now: () => Date.now() + 60_000, delivery: { schedule: () => () => {} } }).service.drain(addressOf(orc.id), {}).text
+    const wake = hostMail(store, mailSessionsOf(m2), { hostId: MAIL_HOST, now: () => Date.now() + 60_000, delivery: { schedule: () => () => {} } }).service.drain(addressOf(orc.id), {}).text
     expect(wake).toContain(report!.id)
     for (const forged of ['WORKER_REPORT_SENTINEL', 'NAME_FORGERY_SENTINEL', 'Person:']) expect(wake).not.toContain(forged)
   })

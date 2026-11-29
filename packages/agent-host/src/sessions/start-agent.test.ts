@@ -7,6 +7,7 @@ import { cursorProfile } from '../adapters/cursor-agent/index.js'
 import { openCodeProfile } from '../adapters/opencode/index.js'
 import { antigravityProfile } from '../adapters/antigravity/index.js'
 import { AGENT_TOOLS, runCentraluTool } from './centralu-tools.js'
+import { SEATS } from './tool-profiles.js'
 import { ANSWER_GROUNDS, ASK_WAIT_MS } from './ask-project.js'
 import { CrossAdapter, crossWorld, type CrossWorld, sendNote, sendWork } from './cross-project.test-helpers.js'
 import { AGENT_CEILING, agentBranch, agentChoice, agentFrame, canMailParent, distinguishingText, givenAgentName, lowestPreset, presetWithin, remoteAgentFrame } from './start-agent.js'
@@ -239,13 +240,13 @@ describe('starting another agent in the same project', () => {
     allowProject()
     const args = AGENT_TOOLS[0].schema.parse({ task: 'check', tool: third.tool, wait: false })
     const startAgent = (opts: Parameters<typeof w.mgr.startAgent>[1]) => w.mgr.startAgent(s, opts)
-    const result = await runCentraluTool({ startAgent } as import('../adapters/contract.js').CentraluTools, 'start_agent', args, { sessionId: s, profile: 'reader' })
+    const result = await runCentraluTool({ startAgent } as import('../adapters/contract.js').CentraluTools, 'start_agent', args, { sessionId: s, seat: SEATS.worker })
     expect(result.isError).not.toBe(true)
     expect(childrenOf(s)).toEqual([expect.objectContaining({ tool: third.tool })])
     expect(third.handles.size).toBe(1)
 
     const bad = AGENT_TOOLS[0].schema.parse({ task: 'check', tool: 'missing-cli' })
-    expect(await runCentraluTool({ startAgent } as import('../adapters/contract.js').CentraluTools, 'start_agent', bad, { sessionId: s, profile: 'reader' })).toMatchObject({
+    expect(await runCentraluTool({ startAgent } as import('../adapters/contract.js').CentraluTools, 'start_agent', bad, { sessionId: s, seat: SEATS.worker })).toMatchObject({
       isError: true, text: 'No agent named "missing-cli" here. Installed tools: claude, codex, fixture-agent.',
     })
     expect(childrenOf(s)).toHaveLength(1)
@@ -465,10 +466,10 @@ describe('starting another agent in the same project', () => {
       const args = AGENT_TOOLS[0].schema.parse({ task: 'check it', tool: 'codex', difficulty: 'light', wait: false })
       const startAgent = (opts: Parameters<typeof w.mgr.startAgent>[1]) => w.mgr.startAgent(s, opts)
       const tools = { startAgent } as import('../adapters/contract.js').CentraluTools
-      expect((await runCentraluTool(tools, 'start_agent', args, { sessionId: s, profile: 'reader' })).isError).not.toBe(true)
+      expect((await runCentraluTool(tools, 'start_agent', args, { sessionId: s, seat: SEATS.worker })).isError).not.toBe(true)
       await w.until(() => childrenOf(s).length === 1)
       expect(handleOf(childrenOf(s)[0]!.id)!.opts).toMatchObject({ model: 'gpt-small' })
-      const bad = await runCentraluTool(tools, 'start_agent', { task: 'x', difficulty: 'hard' }, { sessionId: s, profile: 'reader' })
+      const bad = await runCentraluTool(tools, 'start_agent', { task: 'x', difficulty: 'hard' }, { sessionId: s, seat: SEATS.worker })
       expect(bad).toEqual({ text: 'Wrong arguments for start_agent: difficulty: Invalid option: expected one of "light"|"standard"|"heavy".', isError: true })
     })
   })
@@ -1391,9 +1392,9 @@ describe('starting another agent in the same project', () => {
       const c = childrenOf(orch.id)[0]!
       expect(c).toMatchObject({ projectId: null, kind: 'worker', askedBy: orch.id, permissionPreset: orch.permissionPreset })
       expect(handleOf(c.id)!.sent[0]).toContain('Look up the release notes')
-      // The helper's seat (#2577), and only the person's own settings: no project's trust to read the folder's by (#994)
-      expect(handleOf(c.id)!.opts.toolProfile).toBe('helper')
-      expect(w.mgr.tools.toolProfileOf(c.id)).toBe('helper')
+      // The Assistant's child's seat (#2577), and only the person's own settings: no project's trust to read the folder's by (#994)
+      expect(handleOf(c.id)!.opts.seat).toBe(SEATS.assistantChild)
+      expect(w.mgr.tools.seatOf(c.id)).toBe(SEATS.assistantChild)
       // Recorded with that seat at its start, so the next host swap finds nothing changed and restarts nothing
       expect(w.store.settings.appSetting(w.mgr.launches.toolPrefixKey(c.id))).toBe(w.mgr.launches.toolPrefixHash(c.id))
       // For provenance it is an ordinary worker, as a reader is: it directs no one (#90)
@@ -1434,7 +1435,7 @@ describe('starting another agent in the same project', () => {
       w.mgr.rename(sib!.id, 'sibling lookup')
       const other = await session()
       const helper = handleOf(kid!.id)!.opts.centraluTools!
-      const caller = { sessionId: kid!.id, profile: 'helper' as const }
+      const caller = { sessionId: kid!.id, seat: SEATS.assistantChild }
       const read = async (sessionId: string) => (await runCentraluTool(helper, 'read_session', { sessionId }, caller)).text
       // Out of view by id or by name, and a name nothing has, all answer alike: no id, state or archive hint
       for (const id of [sib!.id, 'sibling lookup', orch.id, other, 'no such session']) expect(await read(id), id).toBe(`Could not read it — Not a session in this folder: ${id}`)

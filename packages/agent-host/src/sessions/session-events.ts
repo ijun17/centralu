@@ -629,7 +629,7 @@ export class SessionEvents {
      * The one place that swaps a vendor adapter's input for a sourceSessionId wake, in two branches:
      *  - A relayed body: someone else's words no matter who sent them. Swapped unconditionally.
      *  - A lower-privilege instruction with a known source: swapped only when it is going to a target that has tools. An instruction between
-     *    tool profiles, and an ordinary worker instruction, must stay the original text (#90).
+     *    seats, and an ordinary worker instruction, must stay the original text (#90).
      * Raw provenance stays in the store/UI, and the relayed body is only ever read as observation data via read_session.
      */
     const adapterText =

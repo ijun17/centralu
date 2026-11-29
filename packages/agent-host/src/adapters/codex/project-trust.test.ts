@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { PermissionPreset } from '@cc/protocol'
 import type { CentraluTools } from '../contract.js'
+import { SEATS } from '../../sessions/tool-profiles.js'
 import { removeTree } from '../../temp-dir.test-helpers.js'
 
 /**
@@ -117,8 +118,8 @@ describe('do files in the repository reach a Codex thread (#92)', () => {
   const BRIDGE = { centraluTools: {} as CentraluTools, centraluBridge: { url: 'ws://127.0.0.1:1', token: 't' } }
 
   it('a session reading no files at all (noSettingFiles — assistant and coordination sessions) turns off the repository layer even when marked trusted — both start and resume', async () => {
-    await start('normal', true, { ...BRIDGE, noSettingFiles: true, toolProfile: 'orchestrator' })
-    await start('normal', true, { ...BRIDGE, noSettingFiles: true, toolProfile: 'scoped', resumeExternalId: 'ext-1' })
+    await start('normal', true, { ...BRIDGE, noSettingFiles: true, seat: SEATS.assistant })
+    await start('normal', true, { ...BRIDGE, noSettingFiles: true, seat: SEATS.coordinator, resumeExternalId: 'ext-1' })
     for (const method of ['thread/start', 'thread/resume']) {
       expect(configOf(method).projects).toMatchObject({ [cwd]: { trust_level: 'untrusted' } })
       expect(configOf(method).project_doc_max_bytes).toBe(0)
@@ -130,24 +131,24 @@ describe('do files in the repository reach a Codex thread (#92)', () => {
    * to load `project_doc_max_bytes: 0` whenever the bridge was present, so the manager and the
    * session that creates the worktree lost AGENTS.md even in a trusted project.
    */
-  it('a project session that receives the bridge (the reader set of an ordinary session, the session that builds an app) follows trust just like a worker — both start and resume', async () => {
+  it('a project session that receives the bridge (an ordinary worker, the session that builds an app) follows trust just like a worker — both start and resume', async () => {
     const seen: string[] = []
-    for (const toolProfile of ['reader', 'builder'] as const) {
+    for (const label of ['worker', 'builder'] as const) {
       for (const projectTrusted of [true, false]) {
         for (const resumeExternalId of [undefined, 'ext-1']) {
           state.requests.length = 0
-          await start('normal', projectTrusted, { ...BRIDGE, toolProfile, resumeExternalId })
+          await start('normal', projectTrusted, { ...BRIDGE, seat: SEATS[label], resumeExternalId })
           const config = configOf(resumeExternalId ? 'thread/resume' : 'thread/start')
-          seen.push(`${toolProfile} trusted=${projectTrusted} ${resumeExternalId ? 'resume' : 'start'}: doc=${config.project_doc_max_bytes ?? 'read'} projects=${config.projects ? 'untrusted' : 'untouched'}`)
+          seen.push(`${label} trusted=${projectTrusted} ${resumeExternalId ? 'resume' : 'start'}: doc=${config.project_doc_max_bytes ?? 'read'} projects=${config.projects ? 'untrusted' : 'untouched'}`)
           expect(config.mcp_servers).toBeDefined()
         }
       }
     }
     expect(seen).toEqual([
-      'reader trusted=true start: doc=read projects=untouched',
-      'reader trusted=true resume: doc=read projects=untouched',
-      'reader trusted=false start: doc=0 projects=untrusted',
-      'reader trusted=false resume: doc=0 projects=untrusted',
+      'worker trusted=true start: doc=read projects=untouched',
+      'worker trusted=true resume: doc=read projects=untouched',
+      'worker trusted=false start: doc=0 projects=untrusted',
+      'worker trusted=false resume: doc=0 projects=untrusted',
       'builder trusted=true start: doc=read projects=untouched',
       'builder trusted=true resume: doc=read projects=untouched',
       'builder trusted=false start: doc=0 projects=untrusted',

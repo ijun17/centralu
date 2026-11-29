@@ -57,7 +57,7 @@ boundaries (#603), with a log line instead of a card or refusal (Claude's own cr
   own under `<data>/orchestrator-agents`, never the Assistant's, so nothing it writes lands where the Assistant
   reads (Codex loads `.agents/skills` from a session's folder whatever the trust) and no two children share one; the
   folder goes when the child is deleted for good. It runs under the Assistant's preset with only the person's own
-  settings (no project to trust), and with the `helper` seat (#2577, [agent-host/tool-profiles.md](../agent-host/tool-profiles.md)): it reads
+  settings (no project to trust), and with the Assistant's child's seat (#2577, [agent-host/tool-profiles.md](../agent-host/tool-profiles.md)): it reads
   and searches only the sessions of no project in its own folder, never the Assistant, a sibling child, a project's session or a linked
   machine, and a name it gives is looked for among those alone, so a session out of view is answered as no session; it mails only its
   parent (the Assistant, also `assistant`) and the person ([mailbox-and-requests.md](mailbox-and-requests.md)); it has no

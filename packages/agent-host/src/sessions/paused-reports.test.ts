@@ -6,6 +6,7 @@ import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { addressOf as addr, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { OWN_WORK_SETTLE_MS } from './child-ownership.js'
 import { runCentraluTool } from './centralu-tools.js'
+import { SEATS } from './tool-profiles.js'
 
 /**
  * A start_agent child that ends a turn while its own background work runs has not finished (#721). On 2026-10-15 six
@@ -119,7 +120,7 @@ describe('a child that waits on its own background work (#721)', () => {
     expect(read.taskRow(taskOf(caller, child).id, child)).toMatchObject({ settled: null })
     // What the caller's model reads, at rest too
     const agentSession = (opts: Parameters<typeof w.mgr.agentSession>[1]) => w.mgr.agentSession(caller, opts)
-    const status = await runCentraluTool({ agentSession } as unknown as CentraluTools, 'agent_session', { sessionId: child, action: 'status' }, { sessionId: caller, profile: 'reader' })
+    const status = await runCentraluTool({ agentSession } as unknown as CentraluTools, 'agent_session', { sessionId: child, action: 'status' }, { sessionId: caller, seat: SEATS.worker })
     expect(status.text).toContain('is not working on anything you gave it')
     expect(status.text).toContain('Its own background work is still running (pnpm verify)')
     expect(status.text).not.toContain('action="delete"')

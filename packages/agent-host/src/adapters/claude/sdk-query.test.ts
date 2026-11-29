@@ -1,8 +1,9 @@
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it } from 'vitest'
 import { claudeAutoCompactWindow, claudeCompactAt, claudeQueryOptions, compactPointOff, flagSettings } from './sdk-query.js'
+import type { Seat } from '../../apps/contract.js'
 import type { CreateSessionOpts } from '../contract.js'
-import { TOOL_PROFILES } from '../../sessions/tool-cost.js'
+import { SEATS } from '../../sessions/tool-profiles.js'
 import { toolDefsFor } from '../../sessions/tool-seats.js'
 
 /**
@@ -59,20 +60,20 @@ describe('the options of a session\'s query', () => {
 
   it("turn the CLI's own choice tool off for a session that asks the person by mail, and only for one (#1630)", () => {
     const tools = {} as NonNullable<CreateSessionOpts['centraluTools']>
-    expect(options(undefined, { centraluTools: tools, toolProfile: 'reader' }).disallowedTools).toContain('AskUserQuestion')
+    expect(options(undefined, { centraluTools: tools, seat: SEATS.worker }).disallowedTools).toContain('AskUserQuestion')
     expect(options(undefined, { centraluTools: tools }).disallowedTools).toContain('AskUserQuestion')
     // A builder has no mail, nor has a session without Centralu's tools: the card stays theirs
-    expect(options(undefined, { centraluTools: tools, toolProfile: 'builder' }).disallowedTools).not.toContain('AskUserQuestion')
+    expect(options(undefined, { centraluTools: tools, seat: SEATS.builder }).disallowedTools).not.toContain('AskUserQuestion')
     expect(options().disallowedTools).not.toContain('AskUserQuestion')
   })
 })
 
 describe('a session whose choice tool is off is told how to ask (#1630)', () => {
-  const off = (toolProfile: (typeof TOOL_PROFILES)[number]) =>
+  const off = (seat: Seat) =>
     claudeQueryOptions({
       sessionId: 's1',
       userSettings: true,
-      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal', centraluTools: {} as NonNullable<CreateSessionOpts['centraluTools']>, toolProfile },
+      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal', centraluTools: {} as NonNullable<CreateSessionOpts['centraluTools']>, seat },
       executablePath: undefined,
       servers: {},
       permissionOptions: { permissionMode: 'default' },
@@ -84,9 +85,9 @@ describe('a session whose choice tool is off is told how to ask (#1630)', () => 
     }).disallowedTools?.includes('AskUserQuestion') === true
 
   it('says it in the mail tool, for every seat that is served the tool', () => {
-    const served = TOOL_PROFILES.filter((p) => off(p) && toolDefsFor(p).some((t) => t.name === 'mail'))
-    expect(served).toContain('reader')
-    for (const p of served) expect(toolDefsFor(p).find((t) => t.name === 'mail')?.description).toContain('Ask the person with kind: "question"')
+    const served = Object.entries(SEATS).filter(([, seat]) => off(seat) && toolDefsFor(seat).some((t) => t.name === 'mail'))
+    expect(served.map(([label]) => label)).toContain('worker')
+    for (const [label, seat] of served) expect(toolDefsFor(seat).find((t) => t.name === 'mail')?.description, label).toContain('Ask the person with kind: "question"')
   })
 })
 

@@ -17,7 +17,7 @@ import { codeIntelligenceKey } from './tool-profiles.js'
 export type LaunchRecordsHost = Pick<DelegationHost, 'adapters' | 'handles' | 'meta' | 'store'> &
   Pick<SessionTrashHost, 'restartPolicy'> &
   Pick<RestartHost, 'restartSession'> &
-  Pick<RoutedCardsHost, 'toolProfileOf'> & {
+  Pick<RoutedCardsHost, 'seatOf'> & {
     /** The settings files reachable from the session, by what it is and its project's trust now (decision 3, #92) */
     settingFilesFor: (m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>) => Pick<CreateSessionOpts, 'projectTrusted' | 'noSettingFiles'>
   }
@@ -82,12 +82,12 @@ export class LaunchRecords {
   }
 
   toolPrefixHash(sessionId: string): string | null {
-    const profile = this.host.toolProfileOf(sessionId)
+    const seat = this.host.seatOf(sessionId)
     const m = this.host.meta.get(sessionId)
-    if (!profile || !m) return null
+    if (!seat || !m) return null
     const adapter = this.host.adapters.get(m.tool)
     if (!adapter) return null
-    return residentCost(profile, adapter.capabilities).prefixHash
+    return residentCost(seat, adapter.capabilities).prefixHash
   }
 
   rememberToolPrefix(sessionId: string): void {
@@ -105,7 +105,7 @@ export class LaunchRecords {
       serviceTier: session.serviceTier ?? undefined,
       permissionPreset: session.permissionPreset,
       ...this.host.settingFilesFor(session),
-      toolProfile: this.host.toolProfileOf(session.id) ?? undefined,
+      seat: this.host.seatOf(session.id) ?? undefined,
       ...(this.codeIntelligenceOffFor(session.id) ? { noCodeIntelligence: true } : {}),
     }
   }

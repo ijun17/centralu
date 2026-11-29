@@ -4,6 +4,7 @@ import { CENTRALU_MCP_NAME } from '../../apps/contract.js'
 import type { AgentProcess, CreateSessionOpts } from '../contract.js'
 import { fakeCentraluTools } from '../frames/fakes.test-helpers.js'
 import { callOrder, of, replaySpawner, type Recording } from '../frames/replay.test-helpers.js'
+import { SEATS } from '../../sessions/tool-profiles.js'
 import { turnAnswer } from '../../sessions/turn-answer.js'
 import { AntigravityAdapter, antigravityProfile } from './index.js'
 import { agyRecording, driven, fakeInstall, HOST_TEST_ARCHIVE, HOST_TEST_PLATFORM, fakeSignIn, sentFrames, sessionOpts, tempData, turnEnded } from './agent-files.test-helpers.js'
@@ -303,7 +304,7 @@ describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', (
 
   it("centralu-mail: Centralu's own calls (`_meta.mcp.server`) are answered without a card, and end with their result", async () => {
     const w = world(recording152('centralu-mail'))
-    const handle = await open(w, 'normal', undefined, { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' }, toolProfile: 'reader' })
+    const handle = await open(w, 'normal', undefined, { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' }, seat: SEATS.worker })
     await turn(w, handle, 'Use the mail tool', 'deny')
     await handle.dispose()
     expect(w.state.problems).toEqual([])
@@ -320,7 +321,7 @@ describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', (
 
   it('centralu-agents: recall, read_session and start_agent, each answered without a card and ended ok', async () => {
     const w = world(recording152('centralu-agents'))
-    const handle = await open(w, 'normal', undefined, { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' }, toolProfile: 'reader' })
+    const handle = await open(w, 'normal', undefined, { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' }, seat: SEATS.worker })
     await turn(w, handle, 'Use the recall tool, then read_session, then start_agent', 'deny')
     await handle.dispose()
     expect(w.state.problems).toEqual([])

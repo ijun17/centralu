@@ -5,7 +5,7 @@ import {
   runCentraluTool,
   toolDefsFor,
 } from '../../sessions/centralu-tools.js'
-import type { ToolProfile } from '../../apps/contract.js'
+import type { Seat } from '../../apps/contract.js'
 import { DrainCut, drainToolResult, hostDrain } from '../../drain.js'
 
 /**
@@ -41,17 +41,17 @@ export const CLAUDE_SUBAGENT_TOOL = 'Agent'
 
 export function centraluMcp(
   tools: CentraluTools,
-  profile: ToolProfile,
+  seat: Seat,
   sessionId?: string,
   /** The session's tool instructions (`agentTextOf`) */
   instructions?: string,
 ) {
-  const defs = toolDefsFor(profile)
+  const defs = toolDefsFor(seat)
   return createSdkMcpServer({
     name: CENTRALU_MCP_NAME,
     version: '1',
     instructions,
-    // Only expose what the profile allows (#69) — the execution side re-checks the same rule.
+    // Only expose what the seat may call (#69) — the execution side re-checks the same rule.
     tools: defs.map((t) =>
       tool(t.name, t.description, t.schema.shape, async (args: Record<string, unknown>, extra: unknown) =>
         // Served by the host itself, so a stop that drains first waits for it, within a bound (drain.ts)
@@ -61,7 +61,7 @@ export function centraluMcp(
             const { signal, _meta } = (extra ?? {}) as { signal?: AbortSignal; _meta?: Record<string, unknown> }
             // The card's id, which Claude Code sends with the call: an app call's inline view settles under it (#2231, M4 B-1)
             const toolUseId = _meta?.[CLAUDE_TOOL_USE_META]
-            const r = await runCentraluTool(tools, t.name, args, { sessionId: sessionId ?? null, profile }, signal, typeof toolUseId === 'string' && toolUseId ? { callId: toolUseId } : {})
+            const r = await runCentraluTool(tools, t.name, args, { sessionId: sessionId ?? null, seat }, signal, typeof toolUseId === 'string' && toolUseId ? { callId: toolUseId } : {})
             // An app's own result goes on as the app gave it (#2231): its blocks of MCP's kinds, which the app's server spoke
             if (!r.content) return { content: [{ type: 'text' as const, text: r.text }], isError: r.isError }
             const answer: ToolAnswer = { content: r.content.filter(isContentBlock), isError: r.isError, ...(r.structuredContent ? { structuredContent: r.structuredContent } : {}) }

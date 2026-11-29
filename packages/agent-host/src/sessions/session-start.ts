@@ -5,7 +5,7 @@ import type { CreateSessionParams, SessionInfo, ToolName } from '@cc/protocol'
 import { autoCompactPlan } from './auto-compact.js'
 import { autoCompactOf, launchRefusal, sessionLiveDefaults, isAssistantKind } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, CentraluTools, SessionApps, SessionHandle } from '../adapters/contract.js'
-import type { ToolProfile } from '../apps/contract.js'
+import type { Seat } from '../apps/contract.js'
 import type { AppRef } from '../apps/external/runtime.js'
 import type { ForkBase, Worktree } from '../dev-services/git-worktree.js'
 import { writeHandoffNoteSync } from '../dev-services/handoff-notes.js'
@@ -72,7 +72,7 @@ function externalMissingReason(label: string, cwd: string): string {
  * What starting a session's process reaches of the session manager (#428), typed as the manager declares each member.
  * The manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionStartsHost = Pick<DelegationHost, 'adapters' | 'children' | 'cwdFor' | 'emit' | 'handles' | 'meta' | 'onEvent' | 'running' | 'store' | 'toolProfileOf' | 'uiPreferences'> &
+export type SessionStartsHost = Pick<DelegationHost, 'adapters' | 'children' | 'cwdFor' | 'emit' | 'handles' | 'meta' | 'onEvent' | 'running' | 'store' | 'seatOf' | 'uiPreferences'> &
   Pick<SessionRecordHost, 'cacheLedger' | 'modelWindows'> &
   Pick<SessionTrashHost, 'record' | 'restartPolicy'> &
   Pick<RestartHost, 'lettingGo'> &
@@ -306,17 +306,17 @@ export class SessionStarts {
       if (params.builderOf) this.host.appSessions.setBuilder(params.builderOf, id)
       // External apps (M4 A-5) — a worker gets these too. If the handle never comes up, the catch below closes
       // it
-      // The same rule runs again on every wake (toolProfileOf). The builder slot was just written (setBuilder), so the
+      // The same rule runs again on every wake (seatOf). The builder slot was just written (setBuilder), so the
       // flag says what the row's slot already says
-      const { profile, tools } = this.host.tools.toolChoice(info, !!params.builderOf, cwd)
+      const { seat, tools } = this.host.tools.toolChoice(info, !!params.builderOf, cwd)
       /*
        * The apps the original attached itself go with a handoff (#1638), copied before the process starts and counts its tools: a Codex thread
        * fixes them when it starts (the app server's reload takes no servers of ours, so a later one would not reach it), and Claude reads them
-       * as it loads. What an app is allowed to see of this session (its tool profile, its preset) is read from the host's record of sessions,
+       * as it loads. What an app is allowed to see of this session (its seat, its preset) is read from the host's record of sessions,
        * which does not have this one yet, so `starting` gives the checks those two until the row is saved. A copy, not a move, as the original
        * keeps what it can still use; they leave with it when it is deleted. An "Allow once" answer is the original's only, unless the original goes
        */
-      this.host.apps.starting.set(id, { permissionPreset, profile })
+      this.host.apps.starting.set(id, { permissionPreset, seat })
       if (params.handoff?.fromSessionId) leftBehind = this.host.apps.appAccess?.carry(params.handoff.fromSessionId, id, !!params.handoff.removesOriginal) ?? []
       apps = this.host.apps.appsFor(info)
       // Code intelligence (#686): decided once, here, from what the session is, and recorded below for every wake
@@ -338,7 +338,7 @@ export class SessionStarts {
           permissionPreset, resumeExternalId: params.resumeExternalId,
           noCodeIntelligence,
           inheritsHandoff: !!params.handoff?.fromSessionId,
-          choice: { profile, tools },
+          choice: { seat, tools },
           apps,
           memory: false,
           // The answer schema an app supplied when it asked for this (M4 D-1) — Claude gets it on this
@@ -391,7 +391,7 @@ export class SessionStarts {
     if (params.agentDepth) this.host.store.settings.setAppSetting(agentDepthKey(id), String(params.agentDepth))
     if (params.fromHub) this.host.store.settings.setAppSetting(startedFromHubKey(id), 'true')
     if (params.fromHub && params.startedByHub) recordStartingHub(this.host.store.settings, id, params.startedByHub)
-    // The folder first: the records below ask for the profile, which the Assistant's child has by its folder (#2577)
+    // The folder first: the records below ask for the seat, which the Assistant's child has by its folder (#2577)
     this.host.store.sessions.setSessionCwd(id, cwd)
     this.host.launches.rememberToolPrefix(id)
     this.host.launches.rememberLaunchSettings(info, cwd)
@@ -506,7 +506,7 @@ export class SessionStarts {
           ]
         : []
       if (moved.length) {
-        const movedBlock = movedChildrenNote(moved, commandsSentence(this.host.toolProfileOf(id), ['agent_session']))
+        const movedBlock = movedChildrenNote(moved, commandsSentence(this.host.seatOf(id), ['agent_session']))
         // The record's table of parts names lines; they move down by the block put above them (#1481)
         note = movedBlock + shiftPartLines(note, movedBlock.split('\n').length - 1)
         try {
@@ -578,12 +578,12 @@ export class SessionStarts {
       cwd: string
       noCodeIntelligence: boolean
       inheritsHandoff: boolean
-      choice: { profile: ToolProfile | null; tools: () => CentraluTools | undefined }
+      choice: { seat: Seat | null; tools: () => CentraluTools | undefined }
       apps: SessionApps | undefined
       memory: boolean
     },
   ): CreateSessionOpts {
-    const { profile, tools } = o.choice
+    const { seat, tools } = o.choice
     // The past conversation handed over in the prompt when the tool changed (the person's words and the Assistant's own answers)
     const past = isAssistantKind(m.kind) && o.memory ? this.host.assistantMemory(m.id) : ''
     return {
@@ -633,7 +633,7 @@ export class SessionStarts {
        * child-only tools and role.
        */
       centraluTools: tools(),
-      toolProfile: profile ?? undefined,
+      seat: seat ?? undefined,
       /*
        * This is **where memory is handed over.** Switching tools breaks externalId, which routes
        * things down this path (a new process), and that is when the past conversation rides along
@@ -647,7 +647,7 @@ export class SessionStarts {
       }),
       // The path back to the host — used by the Centralu tools' bridge and an external app's bridge
       // (M4 A-5)
-      centraluBridge: profile || o.apps ? bridgeOf(this.host.endpoint?.(m.id)) : undefined,
+      centraluBridge: seat || o.apps ? bridgeOf(this.host.endpoint?.(m.id)) : undefined,
       // Every session's agent finds the host and its own credential in its environment (#1405, session-token.ts)
       hostAccess: hostAccessOf(this.host.endpoint?.(m.id)),
       // An MCP server the person approved is loaded here as a user-folder app (M4 A-7, decision 4)
@@ -778,7 +778,7 @@ export class SessionStarts {
     // If this is a builder session, it gets its own app's check (C-3) — the directory is re-checked right now
     // (a different session could have taken over in between)
     const builds = this.host.appSessions.builderRefOf(m) !== null
-    const { profile, tools } = this.host.tools.toolChoice(m, builds)
+    const { seat, tools } = this.host.tools.toolChoice(m, builds)
     const from = this.host.handleSink()
     /*
      * **The configuration the process will receive is read here, exactly once** (#162). If the
@@ -812,7 +812,7 @@ export class SessionStarts {
           ...(resumeId && m.goal ? { knownGoal: m.goal } : {}),
           noCodeIntelligence: this.host.launches.codeIntelligenceOffFor(sessionId),
           inheritsHandoff: this.host.store.handoffs.inheritsHandoff(sessionId),
-          choice: { profile, tools },
+          choice: { seat, tools },
           apps,
           memory: !resumeId,
         }),

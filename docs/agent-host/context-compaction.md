@@ -153,7 +153,7 @@
     share until the woken process says its own point. A reading taken under this host seeds nothing, nor does a cycle a compaction or
     `/clear` starts here. Accepted limits: a share whose note was still waiting when the host before stopped counts as told; a Codex
     compaction reports no size after it, so a stop between it and its next request seeds from the reading before it. **Only where it can be acted on:** a session that has `compact_self` (an ordinary session and the Assistant,
-    `toolProfileOf`), with Centralu's control on (`autoCompact.controlled`) and the notices on (`autoCompact.nudge`), over the 100,000-token floor (a smaller
+    `seatOf`), with Centralu's control on (`autoCompact.controlled`) and the notices on (`autoCompact.nudge`), over the 100,000-token floor (a smaller
     context would be refused), and a share under the tool's own. The window's conversation says each one as a
     line from Centralu ("Centralu told it its context is 33% full: call compact_self with then set to its next step"). Settings (Compaction) and `set_preferences`
     take `nudge`, `nudgeFirst` and `nudgeSecond` (`null` is back to following the tool's share); a second share at or above the tool's own, or less than
