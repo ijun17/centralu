@@ -209,19 +209,8 @@ export function seatAllows(seat: Seat, name: string, tier: RareTier = rareTier):
  * (read_session lists with no id), `mail` (who the mailbox is for, `MailSessions`), `appAccess` (who may attach apps,
  * `SessionAppWiring`), `updates`, `directing` and `commands`.
  */
-export type Grant =
-  | 'directing'
-  | 'commands'
-  | 'members'
-  | 'check'
-  | 'reads'
-  | 'updates'
-  | 'delegate'
-  | 'agents'
-  | 'mail'
-  | 'appAccess'
-  | 'apps'
-  | 'compact'
+export const GRANTS = ['directing', 'commands', 'members', 'check', 'reads', 'updates', 'delegate', 'agents', 'mail', 'appAccess', 'apps', 'compact'] as const
+export type Grant = (typeof GRANTS)[number]
 
 /**
  * The grants table (#2633), one row per base, the one place a seat's name decides anything. The Assistant directs every
@@ -278,7 +267,7 @@ const SERVED_ORDER: readonly ToolDef[] = [...CENTRALU_TOOLS, ...READER_TOOLS, ..
 
 /** The definitions this seat's grants give, whatever the tier */
 function grantedTools(seat: Seat): ToolDef[] {
-  const granted = (Object.keys(DEFS_OF) as Grant[]).filter((g) => has(seat, g)).flatMap((g) => DEFS_OF[g])
+  const granted = GRANTS.filter((g) => has(seat, g)).flatMap((g) => DEFS_OF[g])
   return SERVED_ORDER.filter((t) => granted.includes(t))
 }
 

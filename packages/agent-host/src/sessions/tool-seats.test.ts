@@ -18,14 +18,13 @@ import {
   UPDATES_BUDGET_CHARS,
 } from './tool-definitions.js'
 import { SEATS } from './tool-profiles.js'
-import { CHILD_WITHHOLDS, commandsFor, has, RARE_TIERS, residentBudget, seatAllows, toolDefsFor, type Grant } from './tool-seats.js'
+import { CHILD_WITHHOLDS, commandsFor, GRANTS, has, RARE_TIERS, residentBudget, seatAllows, toolDefsFor, type Grant } from './tool-seats.js'
 
 const NAMES = [
   ...new Set([...CENTRALU_TOOLS, ...READER_TOOLS, ...DELEGATE_TOOLS, ...AGENT_TOOLS, ...APP_ACCESS_TOOLS, ...APP_TOOLS, ...MAIL_TOOLS, ...COMPACT_TOOLS, ...COMMAND_TOOLS].map((t) => t.name)),
   'no_such_tool',
 ]
 const ALL: readonly (readonly [string, Seat])[] = Object.entries(SEATS)
-const GRANTS: readonly Grant[] = ['directing', 'commands', 'members', 'check', 'reads', 'updates', 'delegate', 'agents', 'mail', 'appAccess', 'apps', 'compact']
 
 describe('what a seat is shown and what it may call are one answer (#2633)', () => {
   it('seatAllows says yes exactly for the tools toolDefsFor shows, for every seat, tier and name', () => {
