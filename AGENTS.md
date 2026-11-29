@@ -24,6 +24,7 @@ costs the most when missed, and says which document holds the rules for what you
 | UI scenarios, all or one spec | `CI=1 pnpm e2e [filter]` (`E2E_BROWSER=webkit` or `=chromium`: one engine, as CI runs it) |
 | UI scenarios the branch changed | `CI=1 pnpm e2e --affected` (Chromium, then WebKit, under one lock; Chromium alone on Windows); `pnpm ux --affected`: its one engine |
 | Tests while other agents run tests | `pnpm exec vitest run --maxWorkers=4 <files>` |
+| A worktree to review or test in | `pnpm worktree add <folder> [<commit>]`, then `pnpm worktree remove <folder>`: never a recursive delete, which follows a link into your checkout |
 | Rust shell and keeper | `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib` (run `pnpm bundle:host` first if `resources/host` is missing) |
 | The UI without a host | `pnpm dev`, then `?mock=1` (empty) or `?demo` / `?demo=grid` (a seeded scene) |
 

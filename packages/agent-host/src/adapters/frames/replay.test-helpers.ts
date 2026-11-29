@@ -3,6 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { PassThrough } from 'node:stream'
+import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 import type { NormalizedEvent } from '@cc/protocol'
 import type { AgentProcess, AgentSpawnSpec } from '../contract.js'
@@ -25,6 +26,11 @@ export function loadRecording(path: string): Recording {
   const lines = readFileSync(path, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>)
   const [head, ...frames] = lines
   return { name: `${basename(dirname(path))}/${basename(path)}`, header: (head?.header ?? {}) as Record<string, unknown>, frames: frames.map((f, i) => ({ ...f, line: i + 2 }) as Rec) }
+}
+
+/** The recording a file URL names (`new URL('./recordings/…', import.meta.url)`), for a test outside the OS layer */
+export function recordingAt(url: URL): Recording {
+  return loadRecording(fileURLToPath(url))
 }
 
 /** Where `sent` first differs from `want`: the JSON path (empty for the whole value) and both values there */
@@ -146,7 +152,17 @@ const jsonRpcCodec: FrameCodec = {
  * `host`: a recording of the driver alone, played to a host's session; the driver names no message where a host names each, so the
  * host's name is accepted, and the app-server's echo (an item with `clientId: null`) carries it. A recording made through a host is as is.
  */
-export const codexCodec = (cwd: string, opts: { ignoreParams?: readonly string[]; ignoreConfig?: readonly (readonly string[])[]; skills?: Record<string, unknown>; host?: boolean } = {}): FrameCodec => {
+export const codexCodec = (
+  cwd: string,
+  opts: {
+    ignoreParams?: readonly string[]
+    ignoreConfig?: readonly (readonly string[])[]
+    /** By method, parameters a recording made before them lacks (`cwd` on `thread/resume`, #2532), compared where it has them */
+    since?: Record<string, readonly string[]>
+    skills?: Record<string, unknown>
+    host?: boolean
+  } = {},
+): FrameCodec => {
   /** The id a run makes up for an input (`clientUserMessageId`), which the app-server says back on the input's item */
   const ownId = (params: unknown): string | undefined => {
     const id = (params as { clientUserMessageId?: unknown } | undefined)?.clientUserMessageId
@@ -180,7 +196,9 @@ export const codexCodec = (cwd: string, opts: { ignoreParams?: readonly string[]
       const problem = jsonRpcCodec.match(sent, recorded, ids)
       if (problem || typeof recorded.method !== 'string') return problem
       // A request is also the same by what it asks for (the launch policy, the text, the model), not by its method alone
-      const params = differs(`${recorded.method}’s params`, withoutOwnId(sent.params ?? null, recorded.method), withoutOwnId(recorded.params ?? null, recorded.method))
+      const lacks = (opts.since?.[recorded.method] ?? []).filter((k) => !(k in record(recorded.params)))
+      const sentParams = lacks.reduce<unknown>((p, k) => without(p, [k]), sent.params ?? null)
+      const params = differs(`${recorded.method}’s params`, withoutOwnId(sentParams, recorded.method), withoutOwnId(recorded.params ?? null, recorded.method))
       if (params) return params
       const mine = ownId(sent.params)
       const theirs = ownId(recorded.params)

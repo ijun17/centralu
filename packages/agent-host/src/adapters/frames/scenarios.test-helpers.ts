@@ -14,6 +14,8 @@ export type Driver = {
   readonly events: NormalizedEvent[]
   /** The tool being driven */
   readonly tool: string
+  /** The adapter, for what it does outside a session: list, read back or fork a conversation */
+  readonly adapter: AgentAdapter
   /** The session's working folder */
   readonly cwd: string
   /** Files the real tool is to find in its working folder; a replay has nothing to write them with */
@@ -47,6 +49,11 @@ export type Scenario = {
   /** The tool is to refuse to open a session (it is signed out): the run opens none and the scenario is the refusal */
   signedOut?: boolean
   /**
+   * The model's API the run talks to instead of the provider's: `rate-limited`, a local server answering every request with HTTP 429
+   * (`scripts/frames-record.mts`; Codex: a model provider of its settings, with no sign-in)
+   */
+  provider?: 'rate-limited'
+  /**
    * The tool's own settings for the run (Codex: its settings folder holds them; Claude Code: flags of the recording's own, as its
    * settings files are off): `mcp` sets it up with a small MCP server, `probe`, whose one tool `ping` answers `pong`; `tasks`
    * (Claude Code) offers the task-list tools, which this CLI leaves out of a non-interactive run; `dont-ask` (Claude Code) runs
@@ -79,6 +86,21 @@ const answeredTurn = async (d: Driver, text: string, decide: 'allow' | 'deny'): 
     asked.push(e.detail.kind)
     d.session().respondApproval(e.requestId, decide)
   }
+}
+
+/** One turn of a new conversation, whose session is then closed: its id */
+const closedConversation = async (d: Driver, text: string): Promise<string> => {
+  await turn(d, text)
+  const id = d.session().externalId
+  if (!id) throw new Error('the session has no conversation id')
+  await d.session().dispose()
+  return id
+}
+
+/** Conversation `id` read back holds the person's line `text` */
+const readBack = async (d: Driver, id: string, text: string): Promise<void> => {
+  const lines = await d.adapter.readExternalHistory!(id, d.cwd, 200)
+  if (!lines.some((l) => l.role === 'user' && l.text === text)) throw new Error(`the conversation read back has no line "${text}"`)
 }
 
 /** A 2x2 red PNG: an image for a tool to read */
@@ -130,6 +152,16 @@ export const SCENARIOS: readonly Scenario[] = [
     name: 'failed',
     tools: CLI_TOOLS,
     model: 'no-such-model-xyz',
+    async run(d) {
+      d.session().send('Reply with exactly: hello')
+      await d.waitFor('the failure', (e) => e.type === 'error')
+    },
+  },
+  {
+    // Every request of the turn is answered 429: Codex retries it itself, then ends the turn (#2543)
+    name: 'rate-limited',
+    tools: ['codex'],
+    provider: 'rate-limited',
     async run(d) {
       d.session().send('Reply with exactly: hello')
       await d.waitFor('the failure', (e) => e.type === 'error')
@@ -605,6 +637,46 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    // A short conversation, closed, then its folder's past conversations and the conversation read back, each in a process of its
+    // own (#2479). A turn the provider refused leaves the person's line alone, which is still a conversation to list and read
+    name: 'history',
+    async run(d) {
+      const asked = 'Reply with exactly: noted'
+      const id = await closedConversation(d, asked)
+      const listed = await d.adapter.listExternalSessions!(d.cwd, 20)
+      if (!listed.some((s) => s.externalId === id)) throw new Error('history: the conversation is not in its folder’s list')
+      await readBack(d, id, asked)
+    },
+  },
+  {
+    // A copy of a conversation by the tool's own fork (#2575): a new conversation that reads back with the original's words
+    name: 'fork',
+    tools: ['opencode'],
+    async run(d) {
+      const asked = 'Reply with exactly: noted'
+      const id = await closedConversation(d, asked)
+      const copy = await d.adapter.forkConversation!(id, d.cwd)
+      if (copy === id) throw new Error('fork: the copy has the original’s id')
+      await readBack(d, copy, asked)
+    },
+  },
+  {
+    // A fork of a conversation whose turn still runs, as `ifBusy: "fork"` copies a busy session (#2575): the copy holds the turn's prompt
+    name: 'fork-busy',
+    tools: ['opencode'],
+    async run(d) {
+      const asked = 'Count from 1 to 60, one number per line, and nothing else.'
+      d.session().send(asked)
+      await d.waitFor('the first output', (e) => e.type === 'message_delta' || e.type === 'reasoning_delta')
+      const id = d.session().externalId
+      if (!id) throw new Error('fork-busy: the session has no conversation id')
+      const copy = await d.adapter.forkConversation!(id, d.cwd)
+      if (copy === id) throw new Error('fork-busy: the copy has the original’s id')
+      await d.waitFor('the end of the turn', ended)
+      await readBack(d, copy, asked)
+    },
+  },
+  {
     // Writes, then a delete: what a tool asks about each, and how it names the call it asks about (#1562)
     name: 'files',
     tools: ANY_TOOL,
@@ -669,6 +741,7 @@ export async function drive(
   const driver: Driver = {
     events,
     tool: how.tool ?? '',
+    adapter,
     cwd,
     seed: (files) => how.seed?.(files),
     session: () => handle,

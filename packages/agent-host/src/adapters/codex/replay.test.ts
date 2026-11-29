@@ -27,7 +27,7 @@ async function replay(dir: string, name: string): Promise<Replayed> {
   const scenario = preset.success ? { ...named, preset: preset.data } : named
   const folder = temporaryFolder('codex-replay-')
   const cwd = folder.path
-  const { spawn: replayed, state, peers } = replaySpawner(recording, codexCodec(cwd))
+  const { spawn: replayed, state, peers } = replaySpawner(recording, codexCodec(cwd, { since: { 'thread/resume': ['cwd'] } }))
   const started: AgentSpawnSpec[] = []
   const spawn = (spec: AgentSpawnSpec) => (started.push(spec), replayed(spec))
   const events = await drive(new CodexAdapter(), scenario, cwd, `replay-${name}`, 10_000, () => peers.at(-1)?.kill('SIGKILL'), {
@@ -148,6 +148,16 @@ describe(`what the adapter makes of the app-server’s real turns (${recordedVer
     expect(of(events, 'error')[0]!.error).toMatchObject({ retryable: false, data: { reason: 'model_rejected', model: 'no-such-model-xyz' } })
     expect(ended(events)).toBe(0)
     expect(of(events, 'notice')[0]).toMatchObject({ level: 'warning', from: 'Codex' })
+  })
+
+  it('rate-limited: a turn whose every request the API answered 429 ends with one error, marked for the host to retry later (#2543)', async () => {
+    // Recorded against a model API of the recorder's own, with no sign-in; only 0.172.0 has it
+    const { events, problems } = await replay('codex-0.172.0', 'rate-limited')
+    expect(problems).toEqual([])
+    expect(of(events, 'error').map((e) => e.error)).toEqual([
+      { code: 'internal', message: 'exceeded retry limit, last status: 429 Too Many Requests', retryable: true, data: { reason: 'rate_limited' } },
+    ])
+    expect(ended(events)).toBe(0)
   })
 
   it('big-output: a long answer arrives in order as many deltas and one turn end', async () => {

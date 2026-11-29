@@ -3,7 +3,7 @@
  * Shared fakes and the world each test starts from are in manager.test-helpers.ts.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { AdapterCapabilities, NormalizedEvent, SessionInfo, StoredMessage, ToolName } from '@cc/protocol'
@@ -382,6 +382,33 @@ describe('when the tool cannot find the conversation', () => {
     return { a, m, call: createRpcHandler(m, adapters) }
   }
 
+  /*
+   * The folder move of the Assistant's rename (#2532): Codex lists a thread under the folder it started in, even after a resume
+   * names the new one, so a moved session's conversation is listed under `<data>/orchestrator` only. Through the real start path:
+   * the check before the resume finds it there, and the resume goes to the new folder
+   */
+  it('finds a conversation the tool files under the folder before the Assistant’s rename, and resumes it in the new one (#2532)', async () => {
+    const data = mkdtempSync(join(tmpdir(), 'cc-moved-'))
+    vi.stubEnv('CC_DATA_DIR', data)
+    try {
+      const { a, m, call } = setup()
+      const [before, now] = [join(data, 'orchestrator-agents', 'child'), join(data, 'assistant-agents', 'child')]
+      mkdirSync(now, { recursive: true })
+      const asked: string[] = []
+      a.listExternalSessions = async (cwd?: string) => (asked.push(cwd!), cwd === before ? [{ externalId: 'ext-1', title: 'ext-1', updatedAt: 1 }] : [])
+      const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+      const s = (await call('agents.createSession', { projectId: p.id, cwd: now, tool: 'claude' })) as { id: string }
+      await m.tenure.disposeAll()
+      const r = await m.processes.resumeSession(s.id)
+      expect(r.resumed).toBe(true)
+      expect(asked).toEqual([now, before])
+      expect(a.lastCwd).toBe(now)
+    } finally {
+      vi.unstubAllEnvs()
+      rmSync(data, { recursive: true, force: true })
+    }
+  })
+
   it('says only that it was not found — never that it was deleted', async () => {
     const { a, m, call } = setup()
     const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
@@ -550,6 +577,21 @@ describe('when the tool cannot find the conversation', () => {
 
     expect(r.resumed).toBe(false)
     expect(r.reason).toMatch(/cannot fork/)
+  })
+
+  it("starts no fork where the session's tool would be refused: a project no longer trusted, for a tool that reads its files", async () => {
+    const { a, m, call } = setup()
+    Object.assign(a.capabilities, { keepsRepoFilesOut: false })
+    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    await m.setProjectTrusted(p.id, true)
+    const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
+    await m.tenure.disposeAll()
+    await m.setProjectTrusted(p.id, false)
+
+    const r = await m.processes.forkConversation(s.id)
+
+    expect(r).toMatchObject({ resumed: false, reason: expect.stringContaining('runs only in trusted projects') })
+    expect(a.forkedFrom).toBeNull()
   })
 
   it('does not conclude deletion when the list cannot be fetched (the tool may just be briefly unavailable)', async () => {

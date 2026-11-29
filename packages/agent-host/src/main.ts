@@ -55,6 +55,7 @@ import { DevTabs } from './transport/dev-tabs.js'
 import { credentialsReport, readCredentialFile, UsedCredentials, usedEvent, type FullCredential, type KeyCredential } from './lifecycle/serve-credentials.js'
 import { UsedCredentialsFile, usedCredentialsPath } from './lifecycle/used-credentials-file.js'
 import { realOs } from './os/real.js'
+import { assistantFolderMove, moveAssistantFolders, stoppedNotice, withdrawFolderMoveNotices, type MoveOutcome } from './lifecycle/folder-move.js'
 import { createStopGate } from './lifecycle/stop-gate.js'
 import { stopGitChildren } from './dev-services/git-exec.js'
 import { stopsSettled, warmProcessTable } from './os/kill-tree.js'
@@ -347,6 +348,21 @@ try {
  * the host's either (or terminals start in the host too, and so does this)
  */
 const adapters = createAdapters({ ...personOpener(ptyBroker), claudeUserSettings: !values['without-user-settings'] })
+
+/*
+ * The Assistant's folders take their new names, with each tool's records of them, before any session is restored (#2532,
+ * lifecycle/folder-move.ts). `CC_FOLDER_MOVE=dry-run` logs the plan and changes nothing
+ */
+const folderMove = await moveAssistantFolders(assistantFolderMove(store, adapters.values()), { dryRun: realOs().env.get('CC_FOLDER_MOVE') === 'dry-run' }).catch(
+  // A failure the move did not foresee must not keep the host from starting: its journal stays, and the next start goes on with it
+  (e: unknown): MoveOutcome => {
+    console.error(`[folder-move] stopped: ${errorMessage(e)}`)
+    return { kind: 'blocked', reasons: [errorMessage(e)], notices: [stoppedNotice(errorMessage(e))] }
+  },
+)
+if (folderMove.kind === 'planned') {
+  for (const line of [...folderMove.lines, ...folderMove.blocked.map((b) => `blocked: ${b}`)]) console.error(`[folder-move] dry run: ${line}`)
+}
 
 /*
  * Agents, terminals and project commands are spawned by this host and end with it, under a keeper too: no host uses
@@ -1044,6 +1060,11 @@ setTimeout(() => {
   void signIns.checkAtStart(adapters.keys())
   // What an older build left (§6.3, §9.5): its pending thread mail moves, its report marks and tasks come in step, then delivery starts
   hostMailbox.afterReady()
+  // What the folder move could not do, or kept both copies of, reaches the person once; its waits are taken back once it finishes
+  if (folderMove.kind === 'moved') withdrawFolderMoveNotices(store.mailbox, () => hostMailbox.service.announce())
+  if (folderMove.kind === 'moved' || folderMove.kind === 'blocked') {
+    for (const n of folderMove.notices) hostMailbox.service.notice(PERSON, { body: n.body, facts: n.untilMoved ? { folderMove: true } : {}, dedupeKey: n.key })
+  }
 }, 0)
 /*
  * Once right after startup, and then every 6 hours (issue #43). **After listen**: the result goes

@@ -8,7 +8,7 @@ import { SLOW } from './test-timing.js'
 // @ts-expect-error — a plain .mjs script, so the board app can start it with Node alone
 import { realRunners } from '../scripts/pre-pr.mjs'
 // @ts-expect-error — a plain .mjs script, as above
-import { depErrorsOf, failuresOf, filesRunMs, orphansOf, passingNewTests, vitestTests } from '../scripts/pre-pr-reports.mjs'
+import { depErrorsOf, failuresOf, filesRunMs, noReport, orphansOf, passingNewTests, vitestTests } from '../scripts/pre-pr-reports.mjs'
 // @ts-expect-error — a plain .mjs script, as above
 import { canonical, ENV, unlinkLinks } from '../scripts/pre-pr-worktrees.mjs'
 import { recordedReport, tempDir, yieldBetweenTests } from './pre-pr.test-helpers.js'
@@ -170,5 +170,16 @@ describe("what pre-pr reads in its tools' answers", () => {
         detail: [expect.stringMatching(/^AssertionError: /)],
       },
     ])
+  })
+})
+
+// #2611: a crash's message ends in its stack: the cause line is kept ahead of the last lines
+describe('a vitest run that left no report', () => {
+  it('says its error line and its last lines', () => {
+    const stack = Array.from({ length: 15 }, (_, i) => `    at frame${i} (file.js:${i}:1)`).join('\n')
+    const said = noReport(false, 1000, `RUN v3\nError: Cannot find module '/wt/node_modules/vitest/vitest.mjs'\n${stack}\n`)
+    expect(said).toContain("its error: Error: Cannot find module '/wt/node_modules/vitest/vitest.mjs'\nits last lines:\n    at frame3")
+    expect(noReport(false, 1000, 'Error: short\n    at x\n')).toBe('vitest gave no report (it did not start, or crashed); its last lines:\nError: short\n    at x')
+    expect(noReport(false, 1000, '')).toBe('vitest gave no report (it did not start, or crashed)')
   })
 })

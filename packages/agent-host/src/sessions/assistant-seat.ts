@@ -240,15 +240,17 @@ export function centraluToolsFor(
       return !!heir && readable(heir)
     }) !== null
   }
+  /** A refusal ends on the id it names, so the hint's sentences need a period before them */
+  const hinted = (refusal: string, hint: string) => (hint ? `${refusal}.${hint}` : refusal)
   const readError = (id: string) =>
-    ownFolder ? scopeText(id) : (ownProject && wide() ? `Not a session you can read: ${id}` : scopeText(id)) + staleSessionHint(host, id, readable, knowsArchived, 'read')
-  const scopeError = (id: string, doing: 'send' | 'act' = 'act') => scopeText(id) + staleSessionHint(host, id, inScope, knowsArchived, doing)
+    ownFolder ? scopeText(id) : hinted(ownProject && wide() ? `Not a session you can read: ${id}` : scopeText(id), staleSessionHint(host, id, readable, knowsArchived, 'read'))
+  const scopeError = (id: string, doing: 'send' | 'act' = 'act') => hinted(scopeText(id), staleSessionHint(host, id, inScope, knowsArchived, doing))
   const scopeText = (id: string) =>
     scopeIds !== undefined ? `Not a member of this coordinating session: ${id}`
     : ownProject ? `Not a session in this project: ${id}`
     : ownFolder ? `Not a session in this folder: ${id}`
     : hubView ? `Not a session this machine shares: ${id}`
-    : `Not a session this app manages: ${id}`
+    : `No such session: ${id}`
 
   /**
    * Work for a linked machine's session (#82 phase 4), send_to_session's and create_session's first message (#1233): a task across the link
@@ -270,6 +272,7 @@ export function centraluToolsFor(
   const tools: CentraluTools = {
     readsAs,
     knowsArchived,
+    untrustedReader: () => !!ownProject && !wide(),
     updateCentralu: async (action, signal) => host.updateCentraluAsked(assistantId, action, signal),
     listSessions: async (opts) => {
       const byId = projects()

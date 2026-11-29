@@ -562,6 +562,8 @@ export type CentraluTools = {
   readsAs?(sessionId: string): { untrusted: boolean } | null
   /** Whether a refusal may name what an archived or handed-off id was to this seat (#2594). Absent: never */
   knowsArchived?(sessionId: string): boolean
+  /** Whether this is a project reader whose reads trust narrows to its own project (#984), read now: its mail looks only there too (#2601). Absent: no */
+  untrustedReader?(): boolean
   /** Sessions this app currently manages (excludes the Assistant itself and archived sessions); `project` narrows by name or id */
   listSessions(opts?: { project?: string }): Promise<OrchestratedSession[]>
   /**
@@ -698,7 +700,7 @@ export type CentraluTools = {
   /** The mailbox for the session that has these tools (#1347, mail): an ordinary session's alone; absent where there is none */
   mail?(args: MailToolArgs, signal?: AbortSignal): { text: string; isError?: boolean } | Promise<{ text: string; isError?: boolean }>
   /**
-   * The id read_session and agent_session take for the session their argument names: an id, `<machine>.<id>`, a name or a role word,
+   * The id read_session, send_to_session and agent_session take for the session their argument names: an id, `<machine>.<id>`, a name or a role word,
    * read as mail reads `to` (`SessionRefs`). Absent: the argument is the id
    */
   session?(text: string): { ok: true; id: string } | { ok: false; error: string }

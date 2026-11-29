@@ -16,13 +16,28 @@ export const InitializeResult = z.looseObject({
       loadSession: nullish(z.boolean()),
       promptCapabilities: nullish(z.looseObject({ image: nullish(z.boolean()) })),
       sessionCapabilities: nullish(
-        z.looseObject({ resume: z.unknown().optional(), list: z.unknown().optional(), close: z.unknown().optional() }),
+        z.looseObject({ resume: z.unknown().optional(), list: z.unknown().optional(), close: z.unknown().optional(), fork: z.unknown().optional() }),
       ),
     }),
   ),
   agentInfo: nullish(z.looseObject({ name: nullish(z.string()), version: nullish(z.string()) })),
 })
 export type InitializeResult = z.infer<typeof InitializeResult>
+
+/** What `initialize` asks with, from a session and from a lookup alike */
+export const INITIALIZE_PARAMS = {
+  protocolVersion: 1,
+  clientInfo: { name: 'centralu', version: '1' },
+  // No terminal, no reads and no writes: the agent uses its own tools, whose approvals come as `session/request_permission`
+  clientCapabilities: {
+    fs: { readTextFile: false, writeTextFile: false },
+    terminal: false,
+    session: { compaction: {} },
+  },
+}
+
+/** A session capability the agent offers: ACP says an omitted one and a `null` one alike mean it does not */
+export const offers = (capability: unknown): boolean => capability !== undefined && capability !== null
 
 const SelectOption = z.looseObject({ value: z.string(), name: z.string().nullish().optional() })
 export const ConfigOption = z.looseObject({
@@ -40,11 +55,19 @@ export const OpenedSession = z.looseObject({
 })
 export type OpenedSession = z.infer<typeof OpenedSession>
 
-/** `session/list`: the conversations the agent keeps (only the ids are read), a page at a time */
+/** `session/list`: the conversations the agent keeps, a page at a time. `updatedAt` is an ISO 8601 time */
 export const SessionList = z.looseObject({
-  sessions: z.array(z.looseObject({ sessionId: z.string() })),
+  sessions: z.array(
+    z.looseObject({ sessionId: z.string(), cwd: nullish(z.string()), title: nullish(z.string()), updatedAt: nullish(z.string()) }),
+  ),
   nextCursor: nullish(z.string()),
 })
+
+/** The most pages of `session/list` read for one list, by a lookup and by a session's check that a conversation is gone */
+export const LIST_PAGES = 20
+
+/** `session/fork` (unstable): the new conversation's id */
+export const ForkedSession = z.looseObject({ sessionId: z.string() })
 
 const StopReason = z.enum(['end_turn', 'max_tokens', 'max_turn_requests', 'refusal', 'cancelled'])
 type StopReason = z.infer<typeof StopReason>

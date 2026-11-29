@@ -149,7 +149,8 @@ describe('the session manager writes its per-folder caches through remember (#39
 
   it("the index of a tool's stored conversations", async () => {
     // Private: it is reached only on the wake path, and the key it caches under is all this asks about
-    const indexOf = (cwd: string) => (mgr as unknown as { externals: { externalIndexOf(t: ToolName, c: string): Promise<unknown> } }).externals.externalIndexOf('claude', cwd)
+    const session = { id: 's', tool: 'claude', kind: 'worker', projectId: 'p', appId: null, roleAppend: null, permissionPreset: 'normal' }
+    const indexOf = (cwd: string) => (mgr as unknown as { externals: { externalIndexOf(m: typeof session, c: string): Promise<unknown> } }).externals.externalIndexOf(session, cwd)
     for (let i = 0; i < FOLDERS; i++) expect(await indexOf(join(root, `f${i}`))).not.toBeNull()
     expect(held('externalIndex')).toBe(FOLDER_CACHE_KEYS)
   })

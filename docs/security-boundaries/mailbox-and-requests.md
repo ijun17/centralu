@@ -12,7 +12,10 @@ up, with a line that names whom it may write to, so a refusal says nothing of th
 and `close` work as for any session. `person` reaches the person wherever an ordinary session's would, a linked hub's Inbox included: the
 person is who it may always tell. Any session may write to it, as to every session with the tool (`MailTool.upOnly` in `mail/tool.ts`).
 The narrowing is the tool's, not `mail/reach.ts`'s: the tool is the one path the child sends by, and the check runs before `find` and the
-send across computers, which reach does not see. **The one hold** (mailbox.md §7.4, D12): a `message`
+send across computers, which reach does not see. **A reader of an untrusted project, or of none, finds only what it reads** (#2601, owner decision):
+its `find` and a name in its `to` look among the sessions `read_session` reads for it, its own project's, so a name out of view answers
+as one nobody has, with no list or count of the others. Writing to an exact id stays open, as writing to every session is the mailbox's
+purpose. The answer names the session by that id alone. A trusted reader, the Assistant and every other seat look everywhere ([tool-matrix.md](tool-matrix.md)). **The one hold** (mailbox.md §7.4, D12): a `message`
 from a session whose project is untrusted now (read live: no project is trusted, an unknown project is not) to a party outside that project
 (another project's session, the Assistant) is held `policy` until the person trusts the project; mail into an untrusted project, within one
 project and to the person is not held, and an `auto` receiver no longer holds anything. Held mail is let go in the order sent; a held answer

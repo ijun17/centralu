@@ -141,7 +141,26 @@ describe("the Centralu tools see only this app's sessions", () => {
     const { tools } = await setup()
     const r = await tools.sendToSession('someone-elses-session-id', 'hi')
     expect(r.ok).toBe(false)
-    expect(r.error).toMatch(/Not a session this app manages/)
+    expect(r.error).toBe('No such session: someone-elses-session-id')
+  })
+
+  it('send_to_session takes a name as read_session does, and refuses one two sessions share with their ids (#2603)', async () => {
+    mailOn()
+    const { p, a, orc } = await setup()
+    await rpc('sessions.rename', { sessionId: a.id, name: 'x-worker' })
+    // Given with a report asked, a session at rest takes the words at once
+    const send = async (sessionId: string, text: string) => mgr.runCentraluTool(orc.id, 'send_to_session', { sessionId, text, reportBack: true })
+    expect((await send('x-worker', 'by name')).text).toMatch(new RegExp(`^Sent: ${a.id} — `))
+    const sentTo = (id: string, text: string) => (adapter.handleOf(id)?.sent ?? []).some((s) => s.includes(text))
+    expect(sentTo(a.id, 'by name')).toBe(true)
+    expect(await send('no such worker', 'lost')).toEqual({ text: 'Could not send it — No such session: no such worker', isError: true })
+    const twin = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
+    await rpc('sessions.rename', { sessionId: twin.id, name: 'x-worker' })
+    const both = await send('x-worker', 'which one')
+    expect(both.isError).toBe(true)
+    expect(both.text).toMatch(/^Could not send it — 2 sessions are named "x-worker": /)
+    for (const id of [a.id, twin.id]) expect(both.text).toContain(id)
+    for (const id of [a.id, twin.id]) expect(sentTo(id, 'which one')).toBe(false)
   })
 
   describe('a stale session id names what replaced it (the caller keeps ids in memory)', () => {
@@ -161,13 +180,13 @@ describe("the Centralu tools see only this app's sessions", () => {
       const sentBefore = adapter.handleOf(now)?.sent.length ?? 0
       const r = await tools.sendToSession(old, 'hi')
       expect(r.ok).toBe(false)
-      expect(r.error).toContain(`Not a session this app manages: ${old}`)
+      expect(r.error).toContain(`No such session: ${old}. That id was the session "Fix login"`)
       expect(r.error).toContain('deleted')
       expect(r.error).toContain(`"Fix login" (id ${now})`)
       expect(r.error).not.toContain(other)
       expect(adapter.handleOf(now)?.sent.length ?? 0).toBe(sentBefore)
       // An id nobody ever had is refused as before, with nothing added
-      expect((await tools.sendToSession('never-existed', 'hi')).error).toBe('Not a session this app manages: never-existed')
+      expect((await tools.sendToSession('never-existed', 'hi')).error).toBe('No such session: never-existed')
     })
 
     it('follows a chain of handoffs past a deleted middle session to the live one that now carries the work', async () => {
@@ -420,7 +439,7 @@ describe("the Centralu tools see only this app's sessions", () => {
 
   it("read_session also only reads this app's sessions", async () => {
     const { orc, tools } = await setup()
-    expect((await tools.readSession('someone-elses-session')).error).toMatch(/Not a session this app manages/)
+    expect((await tools.readSession('someone-elses-session')).error).toBe('No such session: someone-elses-session')
     expect((await tools.readSession(orc.id)).error).toMatch(/itself/)
   })
 
@@ -662,6 +681,33 @@ describe("an ordinary session's reader set (#320)", () => {
     store.projects.setProjectTrusted(shop.id, true)
     expect(await read('other-project')).toContain('zanzibar')
     for (const t of [orc.name, 'assistant', 'no such session']) expect(await read(t), t).toBe(`Could not read it — Not a session you can read: ${t}`)
+  })
+
+  // #2601: mail looks by the same rule from an untrusted project, so it lists no session out of view; an id the caller knows is still written to
+  it('mail finds and names only what it reads from an untrusted project, and every session from a trusted one', async () => {
+    const { shop, other, a1, a2, b, orc } = await setup()
+    mailOn()
+    const twin = await session(other, 'sibling')
+    // The Assistant has no project, which no one trusts, and still looks everywhere
+    expect(mgr.tools.mailLooksWithin(orc.id)).toBeNull()
+    let n = 0
+    const mail = async (args: Record<string, unknown>) => (await mgr.runCentraluTool(a1.id, 'mail', { text: `hello ${++n}`, ...args })).text
+    // The one sibling it reads, not its namesake in the other project, nor how many sessions there are beyond what it reads
+    const found = (await mail({ action: 'find', to: 'sibling' })).split('\n')
+    expect(found).toEqual(['1 of 1 sessions match "sibling". Mail one by its id.', expect.stringMatching(new RegExp(`^${a2.id} "sibling" · `))])
+    expect(await mail({ action: 'find', to: 'other-project' })).not.toContain(b.id)
+    expect(await mail({ action: 'send', to: 'other-project' })).toContain('no session on this computer has the id or name "other-project"')
+    expect(await mail({ action: 'send', to: 'sibling' })).toMatch(/^Sent /)
+    // An id it knows is written to, and the answer tells it nothing more than that id; a watch reads the session, refused by the read rule
+    expect(await mail({ action: 'send', to: b.id })).toMatch(new RegExp(`^Sent \\S+ to ${b.id}\\. `))
+    expect(await mail({ action: 'watch', to: b.id })).toBe(`Refused (not_allowed): ${b.id} is not a session you can read with read_session, so you cannot watch it.`)
+    store.projects.setProjectTrusted(shop.id, true)
+    expect(await mail({ action: 'send', to: b.id })).toMatch(new RegExp(`^Sent \\S+ to other-project \\(${b.id}\\)\\. `))
+    expect(await mail({ action: 'watch', to: b.id })).toMatch(/^Watching /)
+    expect(await mail({ action: 'find', to: 'other-project' })).toContain(b.id)
+    expect(await mail({ action: 'send', to: 'sibling' })).toContain(`2 sessions are named "sibling": `)
+    expect(await mail({ action: 'find', to: 'sibling' })).toContain(twin.id)
+    expect(await mail({ action: 'send', to: 'other-project' })).toMatch(/^Sent /)
   })
 
   it('cannot act: no send, create or settings tool by name, and the object it holds refuses them too', async () => {
@@ -1142,6 +1188,10 @@ describe('coordinator sessions an older build left — an Assistant-type with cl
     // A name two sessions have, one of them a member: the member, with no list naming the other
     for (const name of ['builder', 'twin']) expect((await read(name)).isError, name).toBeFalsy()
     for (const t of ['outsider', 'gone work', gone, 'no such session']) expect((await read(t)).text, t).toBe(`Could not read it — Not a member of this coordinating session: ${t}`)
+    // send_to_session the same (#2603): the member by its shared name, an outsider's name as nothing
+    const send = async (sessionId: string) => mgr.runCentraluTool(c.id, 'send_to_session', { sessionId, text: 'go' })
+    expect((await send('twin')).text).toBe(`Sent: ${twin}`)
+    expect((await send('outsider')).text).toBe('Could not send it — Not a member of this coordinating session: outsider')
   })
 
   it('a directive and attachment the Assistant sends to a coordinator session arrive intact in the adapter turn', async () => {

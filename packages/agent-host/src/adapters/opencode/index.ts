@@ -2,6 +2,9 @@ import type { AdapterCapabilities, ToolDescriptor } from '@cc/protocol'
 import { AcpAdapter } from '../acp/adapter.js'
 import { offeredModels } from '../acp/models.js'
 import { ACP_CAPABILITIES, type AcpProfile } from '../acp/profile.js'
+import type { ToolRecords } from '../folder-records.js'
+import { realOs } from '../../os/real.js'
+import { openCodeDb, openCodeRecords, openCodeRunning } from './folder-records.js'
 import type { DetectResult } from '../contract.js'
 import { readOpenCodeConfigs } from './config-files.js'
 import { presetEnv } from './config.js'
@@ -12,8 +15,6 @@ import { readOpenCodeCall } from './tool-call.js'
 import { openCodeUsageReader } from './usage.js'
 import { execText } from '../../os/exec.js'
 import { dataRoot } from '../../data-dir.js'
-import { realOs } from '../../os/real.js'
-
 
 /**
  * What OpenCode through ACP can keep (docs/plans/acp-adapter.md §7), measured on 1.19.4. Its `usage_update` is the
@@ -72,6 +73,8 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
     // `session/new`, in the same process or another, opened on the default again (measured on 1.19.4 and 2.4.2)
     shape: { refusalOf: openCodeRefusal, readCall: readOpenCodeCall, supportsModelOption: true, onConfigOptions: (options) => void offered.onConfigOptions(options) },
     listModels: () => offered.list(),
+    // `session/fork` (unstable) copies the conversation in its store under a new id, the original untouched (its 1.19.4 bundle)
+    forks: true,
     localUsage,
     async launch(opts) {
       const l = findOpenCode()
@@ -95,5 +98,10 @@ export class OpenCodeAdapter extends AcpAdapter {
 
   constructor() {
     super(openCodeProfile())
+  }
+
+  folderRecords(): ToolRecords {
+    const os = realOs()
+    return openCodeRecords(os, openCodeDb(os), () => openCodeRunning(os))
   }
 }

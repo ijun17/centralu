@@ -219,6 +219,32 @@ export class SessionRecords {
     this.db.prepare(`UPDATE sessions SET cwd = ? WHERE id = ?`).run(cwd, sessionId)
   }
 
+  /** Every session's folder, any session (the trash's too): what the folder move looks through (#2532) */
+  allFolders(): string[] {
+    return this.db.prepare<[], { cwd: string }>(`SELECT DISTINCT cwd FROM sessions /* includes the archive: a session restored from it keeps its folder */ WHERE cwd IS NOT NULL`).all().map((r) => r.cwd)
+  }
+
+  /** Each session folder and touched path that `moved` gives a new place, moved there, in one transaction (#2532) */
+  moveFolders(moved: (path: string) => string | null): void {
+    this.db.transaction(() => {
+      const rows = this.db.prepare<[], { id: string; cwd: string | null; p: string }>(`SELECT id, cwd, touched_paths AS p FROM sessions /* includes the archive: a session restored from it keeps its folder */`).all()
+      for (const { id, cwd, p } of rows) {
+        const to = cwd === null ? null : moved(cwd)
+        if (to !== null) this.setSessionCwd(id, to)
+        const paths = readJsonList(p, z.string())
+        const next = paths.map((x) => moved(x) ?? x)
+        if (next.some((x, i) => x !== paths[i])) this.setTouchedPaths(id, next)
+      }
+      // A tool's commands cached by folder; a row already at the new folder is the newer one
+      for (const { cwd } of this.db.prepare<[], { cwd: string }>(`SELECT DISTINCT cwd FROM command_cache`).all()) {
+        const to = moved(cwd)
+        if (to === null) continue
+        this.db.prepare(`UPDATE OR IGNORE command_cache SET cwd = ? WHERE cwd = ?`).run(to, cwd)
+        this.db.prepare(`DELETE FROM command_cache WHERE cwd = ?`).run(cwd)
+      }
+    })()
+  }
+
   setTouchedPaths(sessionId: string, paths: string[]): void {
     this.db
       .prepare(`UPDATE sessions SET touched_paths = ? WHERE id = ?`)

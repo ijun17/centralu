@@ -18,6 +18,15 @@ export type FrameRecorder = {
  */
 const processes = new Map<string, number>()
 
+/**
+ * The session a lookup's process (no session of its own: a list of past conversations, a history read, a fork) is recorded
+ * under, `CC_RECORD_LOOKUPS_AS=<session id>`, so a scenario's recording holds its lookups in the order they started among its
+ * session's processes; undefined when not recording
+ */
+export function lookupRecording(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return env.CC_RECORD_FRAMES && env.CC_RECORD_LOOKUPS_AS ? env.CC_RECORD_LOOKUPS_AS : undefined
+}
+
 export function frameRecorder(sessionId: string, env: NodeJS.ProcessEnv = process.env): FrameRecorder | undefined {
   const dir = env.CC_RECORD_FRAMES
   if (!dir) return undefined
