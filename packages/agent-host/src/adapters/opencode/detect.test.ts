@@ -1,0 +1,14 @@
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('./install.js', () => ({ findOpenCode: () => ({ command: 'opencode', args: [] }) }))
+vi.mock('../../os/exec.js', () => ({ execText: async () => ({ stdout: '1.19.4\n', stderr: '' }) }))
+
+const { openCodeProfile } = await import('./index.js')
+
+describe("OpenCode's line in the tool list (#2572)", () => {
+  it('is ready with no sign-in, and says free models need no sign-in and what a login adds', async () => {
+    const r = await openCodeProfile().detect()
+    expect(r).toMatchObject({ installed: true, loggedIn: true, setup: { state: 'ready', signIn: 'none' } })
+    expect(r.detail).toBe('opencode 1.19.4 · free models need no sign-in; run opencode auth login in a terminal to add providers')
+  })
+})

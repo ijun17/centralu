@@ -347,6 +347,15 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    // Another model picked in the session's menu, then a turn on it. OpenCode only: Cursor keeps a pick as the person's own default (acp-adapter.md §0.2)
+    name: 'model',
+    tools: ['opencode'],
+    async run(d) {
+      d.session().updateSettings!({ model: 'opencode/beam-free' })
+      await turn(d, 'Reply with exactly: hello')
+    },
+  },
+  {
     // A turn on the PowerShell tool, which Claude Code offers on Windows
     name: 'powershell',
     tools: ['claude'],
