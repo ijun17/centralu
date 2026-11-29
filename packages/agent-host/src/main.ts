@@ -143,11 +143,19 @@ const { values } = parseArgs({
     db: { type: 'string' },
     /** Exits together if the parent dies (turned on by the supervisor) */
     'watch-parent': { type: 'boolean' },
+    /** A script's host (measurements, smokes, #2583): Claude sessions leave the person's user settings out, so their hooks do not run */
+    'without-user-settings': { type: 'boolean', default: false },
     memory: { type: 'boolean', default: false },
     /** Only a keeper of an earlier build passes it, to swap to this build; refused below (#1895) */
     standby: { type: 'boolean', default: false },
   },
 })
+
+// The person's own host (the app's, the keeper's, `serve`'s) always reads their settings: only a script starts a host without them
+if (values['without-user-settings'] && launch.startedBy !== null) {
+  console.error('[agent-host] --without-user-settings is for a host a script starts, not the app, the keeper or serve')
+  process.exit(1)
+}
 
 /*
  * A host started to stand by for a swap (#280 step 3): only a keeper of an earlier build starts one, next to the host it
@@ -336,7 +344,7 @@ try {
  * which is outside the job, starts it (Antigravity's sign-in page, review of #1685). Without a broker there is no job of
  * the host's either (or terminals start in the host too, and so does this)
  */
-const adapters = createAdapters(personOpener(ptyBroker))
+const adapters = createAdapters({ ...personOpener(ptyBroker), claudeUserSettings: !values['without-user-settings'] })
 
 /*
  * Agents, terminals and project commands are spawned by this host and end with it, under a keeper too: no host uses
@@ -1030,6 +1038,8 @@ setTimeout(() => {
  * is gone, so only one host delivers (§4.2). The sweep is delivery's own, every 60 s.
  */
 setTimeout(() => {
+  // A tool the host before this one held mail for is held until its detect answers, before delivery starts (tool-sign-ins.ts)
+  void signIns.checkAtStart(adapters.keys())
   // What an older build left (§6.3, §9.5): its pending thread mail moves, its report marks and tasks come in step, then delivery starts
   hostMailbox.afterReady()
 }, 0)

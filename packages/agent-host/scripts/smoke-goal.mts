@@ -75,7 +75,7 @@ async function claudeSmoke() {
   const { ClaudeAdapter } = await import('../src/adapters/claude/index.js')
   const cwd = mkdtempSync(join(tmpdir(), 'cc-goal-c-'))
   const events: NormalizedEvent[] = []
-  const adapter = new ClaudeAdapter()
+  const adapter = new ClaudeAdapter({ userSettings: false })
   const h = await adapter.createSession(
     { sessionId: 'goal-c', cwd, permissionPreset: 'auto', model: 'haiku' },
     (e) => {
