@@ -10,6 +10,7 @@ import type {
 import type { AgentAdapter, HistoryMessage, SessionHandle } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { isCentraluNote } from '../adapters/input-receipts.js'
+import { folderBeforeMove } from '../lifecycle/folder-move.js'
 
 /**
  * Maximum number of lines of conversation to load, the older side cut first: pushing a session with hundreds of turns in whole
@@ -410,8 +411,12 @@ export class ExternalConversations {
     const cached = this.externalIndex.get(key)
     if (cached && Date.now() - cached.at < 30_000) return cached
     try {
-      const rows = await adapter.listExternalSessions(cwd, EXTERNAL_LIST_LIMIT)
-      const index = { ids: new Map(rows.map((r) => [r.externalId, r.updatedAt])), complete: rows.length < EXTERNAL_LIST_LIMIT }
+      // A tool may file a conversation under the folder it started in, before the Assistant's folders took their new names
+      const before = folderBeforeMove(cwd)
+      const list = adapter.listExternalSessions.bind(adapter)
+      const lists = await Promise.all([cwd, ...(before === null ? [] : [before])].map((f) => list(f, EXTERNAL_LIST_LIMIT)))
+      const rows = lists.flat()
+      const index = { ids: new Map(rows.map((r) => [r.externalId, r.updatedAt])), complete: lists.every((l) => l.length < EXTERNAL_LIST_LIMIT) }
       remember(this.externalIndex, key, { ...index, at: Date.now() })
       return index
     } catch {

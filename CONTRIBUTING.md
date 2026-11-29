@@ -546,6 +546,8 @@ a test (`x.test.ts`) takes the tier of the file it tests (`x.ts`). A symbolic li
 
 That is a speed check, not a trust boundary. The light review still reads the new file for what it reaches (the disk, the network, other processes) and for checks that check nothing. A relative module it imports can do anything: an existing one was reviewed at its own tier.
 
+A change to `tooling/guard-exceptions.js` that only tightens it is at most light too (#2618): within its ceilings, `EXCEPTIONS` and `COMMENT_SHARE_HELD`, each changed line lowers an entry's own number (`'key': N`, `count: N`), or whole entries go. Anything added, raised or reworded, a `count` taken out of its entry, and any change to its other lists stays deep (`COMMENTS_LEFT`'s lines and an inline `counts: { … }` included, though they tighten too).
+
 An edit to a test file that was there, and any helpers, setup, config or fixture file, keep their tier: a line slipped into a test, or a hook or mock added above it, weakens the test without removing a line. Any other file, Rust included, keeps the tier of its name. No rules, rules that cannot be
 read, or a skipped `pnpm pre-pr` make it deep.
 

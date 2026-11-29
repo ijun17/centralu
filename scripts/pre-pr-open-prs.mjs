@@ -78,9 +78,9 @@ export function runGuards({ root, remote, runId, runners, prs, head, guards, mak
         const timeoutMs = Math.max(1000, Math.min(perPrMs, deadline - now()))
         // Only the tests that are the guards: one pattern for the run, so each file's are kept below
         const testNamePattern = present.map((g) => g.tests).join('|')
-        const { report, timedOut } = runners.vitest(wt, present.map((g) => g.test), { timeoutMs, testNamePattern })
+        const { report, timedOut, out } = runners.vitest(wt, present.map((g) => g.test), { timeoutMs, testNamePattern })
         if (!report) {
-          skipped.push({ pr, why: noReport(timedOut, timeoutMs) })
+          skipped.push({ pr, why: noReport(timedOut, timeoutMs, out) })
           continue
         }
         // A file that did not load fails every guard of it

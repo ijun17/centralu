@@ -334,7 +334,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/adapters/codex/client.ts': 42,
     'packages/agent-host/src/adapters/codex/items.ts': 37,
     'packages/agent-host/src/adapters/codex/known-notifications.ts': 43,
-    'packages/agent-host/src/adapters/codex/launch-config.ts': 54,
+    'packages/agent-host/src/adapters/codex/launch-config.ts': 52,
     'packages/agent-host/src/adapters/codex/model-rejected.ts': 37,
     'packages/agent-host/src/adapters/codex/models.ts': 43,
     'packages/agent-host/src/adapters/codex/normalize.ts': 50,

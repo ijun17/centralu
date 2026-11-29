@@ -8,7 +8,7 @@ import { OUTCOME_WORDS } from './last-response.js'
 import { CITE_MS, SUBJECT_CHARS, waitsForReply, type InboxView, type MessageService, type ReadItem, type SendResult } from './messages.js'
 import type { MailAcross } from './across.js'
 import { nameWithId, type MailReach } from './reach.js'
-import type { SessionRef, SessionRefs } from './session-refs.js'
+import type { Reads, SessionRef, SessionRefs } from './session-refs.js'
 import { refusalReason, refuse } from './rules.js'
 import { isTimeWatch, prNumberOf, type Watches } from './watches.js'
 
@@ -73,17 +73,20 @@ export type AskerFacts = { name: string; project: string | null; trusted: boolea
 /** A note for a session the caller started, as `MailToolHost.note` answers it: written, or refused with why (#2493) */
 export type NoteSent = { ok: true; messageId: string; name: string } | { ok: false; error: string }
 
+/** The session calling the tool, as `MailToolHost.caller` gives it */
+export type MailCaller = { address: string; askedBy: string | null; fromHub?: boolean; upOnly?: true; reads?: Reads }
+
 /** What the tool reads of the host (§16 M3a; M3b adds the session list and name resolution) */
 export type MailToolHost = {
   /**
    * The calling session: its address, and the session that started it (`parent`, D16). `upOnly`: it writes only to its parent, the Assistant and
-   * the person (the Assistant's child, its `helper` seat, #2577)
+   * the person (the Assistant's child, its `helper` seat, #2577). `reads`: the read rule its `find` and a name it writes to look within (#2601)
    */
-  caller(sessionId: string): { address: string; askedBy: string | null; fromHub?: boolean; upOnly?: true } | undefined
+  caller(sessionId: string): MailCaller | undefined
   /** The Assistant's session id, or null while there is none */
   assistantId(): string | null
   /** How the call's `to` names a session (`SessionRefs`), as every tool that takes one reads it */
-  refs: Pick<SessionRefs, 'ref'>
+  refs: Pick<SessionRefs, 'ref' | 'within'>
   /** How the session makes the calls an answer names: the tool, or `centralu_run` for the Assistant */
   form(sessionId: string): 'plain' | 'command'
   /** Who a session is, for the line over its request to the Assistant (§7.6) */
@@ -162,7 +165,8 @@ export class MailTool {
       }
       if (args.action === 'find') {
         if (!across) return { text: 'Finding sessions is not available here.', isError: true }
-        return { text: await across.find((args.to ?? args.text ?? '').trim(), me.address) }
+        const reads = me.reads
+        return { text: await across.find((args.to ?? args.text ?? '').trim(), me.address, reads && ((a) => this.host.refs.within(a, reads))) }
       }
       // The caller's mail held for its link, sent now whatever its age: `send` with its id and no recipient; any other id is a send missing its `to`
       const held = args.action === 'send' && !args.to?.trim() ? args.thread?.trim() : undefined
@@ -171,7 +175,9 @@ export class MailTool {
         const r = await across.sendHeld(me.address, held)
         return r.ok ? { text: `Sent ${r.messageId} to ${JSON.stringify(r.to)} on ${r.computer}.` } : { text: `Refused (${r.why}): ${r.text}`, isError: true }
       }
-      const ref = args.action === 'send' ? this.host.refs.ref(sessionId, this.need(args.to, 'to')) : null
+      const to = args.action === 'send' ? this.need(args.to, 'to') : null
+      // Looked for as `party` looks: a name out of view here must not shorten the wait for other computers, nor stand in their refusal
+      const ref = to !== null ? this.host.refs.ref(sessionId, to, me.reads, true) : null
       // Work first: a start request's handle or a linked child's id is no name to look for on other computers, one of which may be away
       const work = ref ? await this.work(sessionId, ref, args, signal) : null
       if (work) return work
@@ -217,7 +223,7 @@ export class MailTool {
    */
   private async acrossTarget(
     sessionId: string,
-    me: { address: string; askedBy: string | null; fromHub?: boolean },
+    me: MailCaller,
     a: MailToolArgs,
     ref: SessionRef | null,
     across: NonNullable<MailToolHost['across']>,
@@ -237,7 +243,9 @@ export class MailTool {
     if ('address' in ref) return across.foreign(ref.address) ? { address: ref.address, ...(isPerson(ref.address) ? { person: true as const } : {}) } : null
     const { word: t, here: local } = ref
     if (local.some((s) => s.id === t)) return null
-    const far = await across.named(t, { here: local.length > 0 })
+    const reads = me.reads
+    const named = await across.named(t, { here: local.length > 0 })
+    const far = reads ? { ...named, found: named.found.filter((e) => this.host.refs.within(e.address, reads)) } : named
     // Found nowhere: the refusal names the computers that could not be asked, where the session may be (§8)
     if (far.found.length === 0 && local.length === 0 && far.away.length > 0) {
       throw refuse(
@@ -285,7 +293,7 @@ export class MailTool {
    * time watch. A session named by id or name, `find`, a watch of a session and a session on another computer are refused, saying whom it may write
    * to; "person" reaches the person wherever an ordinary session's would (a linked hub's Inbox included)
    */
-  private upOnly(me: NonNullable<ReturnType<MailToolHost['caller']>>, a: MailToolArgs): void {
+  private upOnly(me: MailCaller, a: MailToolArgs): void {
     if (!me.upOnly) return
     const refused = () => refuse('not_allowed', UP_ONLY)
     if (a.action === 'find') throw refused()
@@ -300,7 +308,7 @@ export class MailTool {
     }
   }
 
-  private dispatch(sessionId: string, me: { address: string; askedBy: string | null; fromHub?: boolean }, a: MailToolArgs, calls: MessageCalls): string {
+  private dispatch(sessionId: string, me: MailCaller, a: MailToolArgs, calls: MessageCalls): string {
     switch (a.action) {
       case 'inbox':
         return this.inbox(me.address, calls)
@@ -311,7 +319,7 @@ export class MailTool {
       case 'send': {
         const to = this.party(sessionId, me, this.need(a.to, 'to'))
         const sent = this.service.send(me.address, { to: [to.address], text: this.need(a.text, 'text'), ...(a.kind === 'note' ? { note: true } : {}), ...(a.urgent ? { urgent: true } : {}), ...(to.via ? { via: [to.via] } : {}), ...(a.cite ? { cite: true } : {}), ...(a.choices ? { choices: a.choices } : {}), ...(a.subject ? { subject: a.subject } : {}), ...(asks(a) ? { question: true } : {}) })
-        return this.sent(sent)
+        return this.sent(sent, to.unseen)
       }
       case 'reply': {
         const id = this.target(me.address, this.need(a.thread, 'thread'))
@@ -335,7 +343,7 @@ export class MailTool {
   }
 
   /** `watch` (§18.2): `to` a session, resolved as `send` resolves it, or a time; `text` the session's note. No other field */
-  private watch(sessionId: string, me: { address: string; askedBy: string | null; fromHub?: boolean }, a: MailToolArgs, calls: MessageCalls): string {
+  private watch(sessionId: string, me: MailCaller, a: MailToolArgs, calls: MessageCalls): string {
     const watches = this.watchArgs(a)
     const to = a.to?.trim() ?? ''
     if (!to) return `A watch needs to: a session by name or id, "in 30m", "at 16:30" (this computer's time), "every 30m" (at least 10 minutes) or "#123" (a pull request's checks); text is your note, at most 300 characters.`
@@ -370,10 +378,11 @@ export class MailTool {
   /**
    * A party the call names, as `SessionRefs` reads it: `person`, `assistant` (the role, D15), `parent` (the session that started the caller, D16), an
    * address, or a session of this host by its id or exact name (any case). Several sessions of one name are refused with their ids: a guess
-   * could send the words to the wrong one
+   * could send the words to the wrong one. A name is looked for within `me.reads` (#2601), so one out of view names nothing and lists no one;
+   * an id the caller knows is written to wherever it is
    */
-  private party(sessionId: string, me: { address: string; askedBy: string | null; fromHub?: boolean }, to: string): { address: string; via?: string } {
-    const ref = this.host.refs.ref(sessionId, to)
+  private party(sessionId: string, me: MailCaller, to: string): { address: string; via?: string; unseen?: true } {
+    const ref = this.host.refs.ref(sessionId, to, me.reads, true)
     if ('role' in ref) {
       // Started from a hub, on a host whose mail does not cross: `acrossTarget` reaches the parent there, and the person, where it does (#1987)
       if (!me.askedBy && me.fromHub && (ref.role === 'parent' || (ref.role === PERSON && !this.host.across))) {
@@ -395,7 +404,8 @@ export class MailTool {
     const { word, here: named } = ref
     if (word === sessionId) throw refuse('bad_value', 'a message is for someone else')
     const [only] = named
-    if (only && named.length === 1) return { address: this.service.sessionAddress(only.id) }
+    // Only an exact id reaches one out of view: the write goes, and nothing about it comes back but that id
+    if (only && named.length === 1) return { address: this.service.sessionAddress(only.id), ...(me.reads && !me.reads(only.id) ? { unseen: true as const } : {}) }
     if (only) {
       const shown = named.slice(0, 8).map((s) => `${s.id} (${s.project === null ? 'no project' : `project ${oneLineText(this.reach.projectLabel(s.project), 40)}`}, ${s.state})`)
       throw refuse('ambiguous', `${named.length} sessions are named ${JSON.stringify(word)}: ${shown.join(', ')}${named.length > shown.length ? ', and more' : ''}. Send to one of them by its id.`)
@@ -407,11 +417,12 @@ export class MailTool {
   }
 
   /** `send`'s and `reply`'s answer (S4's lines, in this tool's calls) */
-  private sent(r: SendResult): string {
+  private sent(r: SendResult, unseen?: true): string {
     const m = r.message
     const [first] = this.records.recipients(m.id)
     const to = first?.recipient ?? ''
-    const name = this.reach.labelOf(to)
+    // A session the caller does not read is named by the id it wrote, never by its name (#2601)
+    const name = unseen ? this.reach.shownId(to) : this.reach.labelOf(to)
     const answered = r.answered === null ? undefined : this.records.message(r.answered)
     const lines = [`Sent ${m.id} to ${nameWithId(name, this.reach.shownId(to))}.`]
     if (r.notCited) lines.push(`Centralu could not check the citation: ${r.notCited}, so the Assistant reads this request as your own words. Cite only a message of the person's, from the last ${CITE_MS / 60_000} minutes, that asked for this.`)

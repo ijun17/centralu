@@ -231,6 +231,8 @@ interface OsPaths {
   readonly devNull: HostPath
   same(a: HostPath, b: HostPath): boolean
   inside(root: HostPath, candidate: HostPath): boolean
+  /** `path` at the same place under `links.to` as it is under `links.from` (any form `inside` accepts), or null when not under it */
+  retarget(path: HostPath, links: { from: HostPath; to: HostPath }): HostPath | null
   key(path: HostPath): string
   fromFileUrl(url: string | URL): HostPath
   toFileUrl(path: HostPath): URL

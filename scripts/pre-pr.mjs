@@ -72,7 +72,7 @@ import { GUARDS_LIMIT_MS, GUARDS_PER_PR_MS, guardWarnings, listOpenPrs, otherPrs
 import { depErrorsOf, failureLabel, failuresOf, filesRunMs, isGuardTest, noReport, orphansOf, passingNewTests, tail, vitestTests } from './pre-pr-reports.mjs'
 import { testKey } from './pre-pr-stop-reporter.mjs'
 import { STEP_DIR, otherPrsAddingSteps, stepFindings, stepsAddedByDiff, stepsAt } from './pre-pr-store-steps.mjs'
-import { ENV, INSTALLED_LOCK, canonical, git, mirrorModules, nameStatus, removeRun, removeWorktree, runDir, sweepGuardRefs, sweepStale, unlinkLinks } from './pre-pr-worktrees.mjs'
+import { ENV, INSTALLED_LOCK, canonical, git, installedHere, mirrorModules, nameStatus, pnpm, removeRun, removeWorktree, runDir, sweepGuardRefs, sweepStale, unlinkLinksOut } from './pre-pr-worktrees.mjs'
 import { tierOfChange, unjudged } from './tier.mjs'
 
 // --- What a path is ------------------------------------------------------------------------------
@@ -134,22 +134,6 @@ export function nodeBin(worktree, bin, args, env = {}, timeout = 0) {
 
 const sameText = (a, b) => existsSync(a) && existsSync(b) && readFileSync(a, 'utf8').replace(/\r\n/g, '\n') === readFileSync(b, 'utf8').replace(/\r\n/g, '\n')
 
-/**
- * The pnpm to install with: the one running `pnpm pre-pr` (npm_execpath), else `pnpm` on PATH. A
- * machine can have more than one, and the first on PATH need not be the version the repository pins.
- */
-function pnpm(args, dir) {
-  const self = process.env.npm_execpath
-  const opts = { cwd: dir, env: ENV, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 }
-  try {
-    if (self && /pnpm/i.test(self)) return /\.[cm]?js$/.test(self) ? runTool(process.execPath, [self, ...args], opts) : runTool(self, args, opts)
-    // pnpm is a .cmd on Windows, which only a shell starts; the arguments are fixed words
-    return runTool('pnpm', args, { ...opts, shell: process.platform === 'win32' })
-  } catch (e) {
-    throw new Error(`pnpm ${args.join(' ')} failed in ${dir}:\n${tail(`${e.stdout ?? ''}${e.stderr ?? ''}`)}`)
-  }
-}
-
 /** The real tools. Each takes a worktree (`gh`: the checkout, to run in); tests replace them. */
 export const realRunners = {
   /** The change's tier: tierOfChange of scripts/tier.mjs, which starts git itself (tierOf reads how it ended) */
@@ -165,12 +149,13 @@ export const realRunners = {
   /**
    * Gives a worktree its dependencies. When the worktree's lockfile is the one the checkout
    * installed, its node_modules folders are mirrored with links (seconds, no network; workspace packages stay the worktree's own); otherwise pnpm installs
-   * into the worktree. removeRun takes every link away before the worktree goes: a delete that
+   * into the worktree, and into one it installed into before (`installedHere`): pnpm brings its own install to the lockfile, where a
+   * mirror would keep its links. removeRun takes every link away before the worktree goes: a delete that
    * followed one would reach the checkout's own dependencies. With `linkOnly`, a worktree whose lockfile
    * differs is not installed (minutes, for each of many pull requests): answers false.
    */
   prepare(dir, root, { linkOnly = false } = {}) {
-    if (!sameText(join(root, INSTALLED_LOCK), join(dir, 'pnpm-lock.yaml'))) {
+    if (!sameText(join(root, INSTALLED_LOCK), join(dir, 'pnpm-lock.yaml')) || installedHere(dir)) {
       if (linkOnly) return false
       pnpm(['install', '--frozen-lockfile', '--prefer-offline', '--ignore-scripts'], dir)
       return
@@ -204,7 +189,7 @@ export const realRunners = {
   },
   /**
    * Runs vitest of the worktree with a data folder of its own; answers `{ report, timedOut }`: vitest's JSON report, or null when
-   * it wrote none, and whether it was stopped at `timeoutMs`. Failing tests exit non-zero, which is an answer here, not an error.
+   * it wrote none, whether it was stopped at `timeoutMs`, and what it printed (`out`). Failing tests exit non-zero, which is an answer here, not an error.
    * With `namesOnly` no test runs: a name filter nothing matches leaves every test of the files in the report as skipped, the
    * skipped and todo ones too, in seconds where a run takes minutes. `testNamePattern` runs only the tests whose name it matches.
    * With `known` (`[{ file, name }]`) the run ends at the first test that passes and is not one of them (pre-pr-stop-reporter.mjs);
@@ -224,8 +209,8 @@ export const realRunners = {
         writeFileSync(runEnv.CC_PRE_PR_KNOWN, JSON.stringify(known.map((t) => testKey(t.file, t.name))))
         args.push(`--reporter=${fileURLToPath(new URL('./pre-pr-stop-reporter.mjs', import.meta.url))}`)
       }
-      const { timedOut } = nodeBin(dir, 'vitest/vitest.mjs', [...args, ...files], runEnv, timeoutMs)
-      return { report: existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null, timedOut }
+      const { timedOut, out: printed } = nodeBin(dir, 'vitest/vitest.mjs', [...args, ...files], runEnv, timeoutMs)
+      return { report: existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null, timedOut, out: printed }
     } finally {
       rmSync(tmp, { recursive: true, force: true })
       rmSync(data, { recursive: true, force: true })
@@ -303,9 +288,9 @@ function repoGuardsStep(c) {
     if (c.outOfTime('repo-guards', g.test)) continue
     c.log(`${g.test} (${g.tests})`)
     const limitMs = Math.max(1000, c.left())
-    const { report, timedOut } = c.runners.vitest(c.top(), [g.test], { timeoutMs: limitMs, testNamePattern: g.tests, env: { CC_LINT_BASE: c.at.main } })
+    const { report, timedOut, out } = c.runners.vitest(c.top(), [g.test], { timeoutMs: limitMs, testNamePattern: g.tests, env: { CC_LINT_BASE: c.at.main } })
     if (!report) {
-      c.notRun('repo-guards', g.test, noReport(timedOut, limitMs))
+      c.notRun('repo-guards', g.test, noReport(timedOut, limitMs, out))
       continue
     }
     const fails = failuresOf(report, c.top())
@@ -470,7 +455,7 @@ function readersStep(c) {
   const limitMs = Math.max(1000, c.left())
   const pass = c.runners.vitest(top, files, { timeoutMs: limitMs })
   if (!pass.report) {
-    c.notRun('readers', `The tests quoting a removed sentence (${files.join(', ')})`, noReport(pass.timedOut, limitMs))
+    c.notRun('readers', `The tests quoting a removed sentence (${files.join(', ')})`, noReport(pass.timedOut, limitMs, pass.out))
     return
   }
   const failures = failuresOf(pass.report, top)
@@ -501,9 +486,9 @@ function revertStep(c) {
     if (s.status === 'A') rmSync(join(top, s.path), { force: true })
     else git(top, ['checkout', c.fork, '--', s.path])
   }
-  // The dependencies changed: the base's, installed (the links go first, so nothing installs through them)
+  // The dependencies changed: the base's, installed (the links into the checkout go first, so nothing installs through them)
   if (sources.some((s) => /(?:^|\/)(?:package\.json|pnpm-lock\.yaml)$/.test(s.path))) {
-    unlinkLinks(top)
+    unlinkLinksOut(top)
     c.runners.prepare(top, c.root)
   }
   // Answers the tests and the pass (see realRunners.vitest) and the limit it was given; the tests are null when vitest gave no report
@@ -523,7 +508,7 @@ function revertStep(c) {
     const named = run(existed, { namesOnly: true })
     for (const p of existed) git(top, ['checkout', c.at.head, '--', p])
     if (!named.tests) {
-      c.notRun('revert', `The base's version of ${existed.join(', ')}`, `${noReport(named.timedOut, named.limitMs)}, so no test was judged`)
+      c.notRun('revert', `The base's version of ${existed.join(', ')}`, `no test was judged, since ${noReport(named.timedOut, named.limitMs, named.out)}`)
       return
     }
     before = named.tests
@@ -537,7 +522,7 @@ function revertStep(c) {
   const pass = run(judged, { known: before })
   c.revertReport = pass.report
   if (!pass.tests) {
-    c.notRun('revert', `The changed tests (${judged.join(', ')})`, noReport(pass.timedOut, pass.limitMs))
+    c.notRun('revert', `The changed tests (${judged.join(', ')})`, noReport(pass.timedOut, pass.limitMs, pass.out))
     return
   }
   const loose = passingNewTests({ reverted: pass.tests, base: before })

@@ -42,7 +42,7 @@ export function permissionOptionsFor(preset: PermissionPreset): Record<string, u
 export function repoFilesConfig(opts: Pick<CreateSessionOpts, 'cwd' | 'projectTrusted' | 'noSettingFiles'>): Record<string, unknown> {
   if (readsRepoFiles(opts)) return {}
   const keys = new Set<string>()
-  for (const start of [resolve(opts.cwd), realPathOr(opts.cwd)]) {
+  for (const start of folderForms(opts.cwd)) {
     for (let dir = start; ; dir = dirname(dir)) {
       keys.add(dir)
       if (dirname(dir) === dir) break
@@ -54,12 +54,14 @@ export function repoFilesConfig(opts: Pick<CreateSessionOpts, 'cwd' | 'projectTr
   }
 }
 
-function realPathOr(path: string): string {
+export function folderForms(path: string): string[] {
+  let real: string
   try {
-    return realpathSync.native(path)
+    real = realpathSync.native(path)
   } catch {
-    return resolve(path)
+    real = resolve(path)
   }
+  return [...new Set([resolve(path), real])]
 }
 
 /** The presets that leave the thread's approval policy and sandbox to the person's own Codex settings: `normal`, and `edits` (#1525), which is `normal` plus a grant */
