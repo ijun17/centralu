@@ -10,8 +10,11 @@ import type { Os } from '../os/port.js'
 /** One folder, old and new: a renamed data folder, or one session's folder inside it */
 export type FolderPair = { from: string; to: string }
 
-/** What one tool's records need: the renamed data folders, and every session folder inside them */
-export type ToolMoveInput = { readonly prefixes: readonly FolderPair[]; readonly folders: readonly FolderPair[] }
+/**
+ * What one tool's records need: every session folder inside the renamed data folders, and where any path goes (`moved`:
+ * matched by name and by its real place; null for a path outside them)
+ */
+export type ToolMoveInput = { readonly folders: readonly FolderPair[]; readonly moved: (path: string) => string | null }
 
 /** What the person is told in the Inbox; `key` keeps it from being told twice; `untilMoved`: taken back once the move finishes */
 export type MoveNotice = { body: string; key: string; untilMoved?: true }

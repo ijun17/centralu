@@ -90,9 +90,10 @@ export async function moveAssistantFolders(deps: FolderMoveDeps, opts: { dryRun?
   const at = deps.at ?? (() => {})
   const journal = join(dataDir, JOURNAL)
   const prefixes = RENAMED_FOLDERS.map(([from, to]) => ({ from: join(dataDir, from), to: join(dataDir, to) }))
+  // By name first, then by the real place: a path recorded through a link (`/var` for `/private/var`) is the same folder
   const moved = (path: string): string | null => {
     for (const p of prefixes) {
-      const to = os.paths.retarget(path, p)
+      const to = os.paths.retarget(path, p) ?? os.paths.retarget(realPlace(os, path), { from: realPlace(os, p.from), to: p.to })
       if (to !== null) return to
     }
     return null
@@ -108,7 +109,7 @@ export async function moveAssistantFolders(deps: FolderMoveDeps, opts: { dryRun?
     })
   if (!started && pending.length === 0 && folders.length === 0) return { kind: 'none' }
 
-  const input: ToolMoveInput = { prefixes, folders }
+  const input: ToolMoveInput = { folders, moved }
   const lines: string[] = []
   const blocked: string[] = []
   for (const p of pending) {
@@ -145,6 +146,8 @@ export async function moveAssistantFolders(deps: FolderMoveDeps, opts: { dryRun?
   }
   at('store')
   store.moveFolders(moved)
+  const left = store.allFolders().filter((f) => moved(f) !== null)
+  if (left.length > 0) throw new Error(`${left.length} session folder(s) still name the old folders: ${left.join(', ')}`)
   const notices: MoveNotice[] = []
   for (const tool of tools) {
     if (waiting.has(tool.name)) continue
@@ -159,6 +162,32 @@ export async function moveAssistantFolders(deps: FolderMoveDeps, opts: { dryRun?
   at('done')
   os.files.unlinkSync(journal)
   return { kind: 'moved', lines, notices }
+}
+
+/**
+ * Where `path` really is: its nearest folder that exists through every link (`realpathSync`), with the rest of the path as
+ * given; the path itself when nothing on it exists
+ */
+function realPlace(os: Os, path: string): string {
+  const { dirname, basename, join } = os.paths.path
+  const rest: string[] = []
+  for (let at = path; ; at = dirname(at)) {
+    if (os.files.existsSync(at)) return join(os.files.realpathSync(at), ...rest)
+    if (dirname(at) === at) return path
+    rest.unshift(basename(at))
+  }
+}
+
+/**
+ * The folder `path` was in before the move (`RENAMED_FOLDERS`), or null when it is in none of the renamed folders: Codex lists
+ * a thread under the folder it started in, even after a resume names the new one (docs/plans/assistant-rename.md "The folder move")
+ */
+export function folderBeforeMove(path: string, os: Os = realOs(), dataDir: string = dataRoot()): string | null {
+  for (const [from, to] of RENAMED_FOLDERS) {
+    const before = os.paths.retarget(path, { from: os.paths.path.join(dataDir, to), to: os.paths.path.join(dataDir, from) })
+    if (before !== null) return before
+  }
+  return null
 }
 
 function isFolder(os: Os, path: string): boolean {

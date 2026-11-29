@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { realOs } from '../os/real.js'
-import { JOURNAL, moveAssistantFolders, withdrawFolderMoveNotices, type FolderMoveDeps, type MoveStep } from './folder-move.js'
+import { folderBeforeMove, JOURNAL, moveAssistantFolders, withdrawFolderMoveNotices, type FolderMoveDeps, type MoveStep } from './folder-move.js'
 import { PERSON } from '../mail/address.js'
 import { world } from '../mail/messages.test-helpers.js'
 import { claudeKey, claudeRecords } from '../adapters/claude/folder-records.js'
@@ -335,6 +335,30 @@ describe('the folder move (#2532)', () => {
     }
   })
 
+  it('moves a folder recorded through a link to the data folder, by its real place', async () => {
+    // The store, Cursor and OpenCode name the data folder through a link (macOS: `/var` for `/private/var`); the host is given its real path
+    const linked = join(root, 'linked')
+    os.files.symlinkSync(data, linked, sep === '\\' ? 'junction' : 'dir')
+    const through = (p: string) => join(linked, os.paths.path.relative(data, p))
+    store.sessions.setSessionCwd('child', through(oldChild()))
+    write(cursorMeta('c1'), JSON.stringify({ schemaVersion: 1, cwd: through(oldChild()), title: 'kept' }))
+    const db = os.sqlite.open(ocDb())
+    db.prepare(`UPDATE session SET directory = ? WHERE id = 'o1'`).run(slash(through(oldChild())))
+    db.close()
+    expect((await moveAssistantFolders(deps())).kind).toBe('moved')
+    expect(store.sessions.sessionCwd('child')).toBe(newChild())
+    expect(state().cursor[0]).toBe(moved().cursor[0])
+    expect(ocRows()).toEqual(moved().opencode)
+  })
+
+  it('a session folder the store move leaves at an old folder stops the move, and the journal stays for the next start', async () => {
+    const stuck = { ...deps(), store: { ...deps().store, moveFolders: () => {} } }
+    await expect(moveAssistantFolders(stuck)).rejects.toThrow('2 session folder(s) still name the old folders')
+    expect(os.files.existsSync(join(data, JOURNAL))).toBe(true)
+    expect((await moveAssistantFolders(deps())).kind).toBe('moved')
+    expect(state()).toEqual(moved())
+  })
+
   it('moves the command cache of a folder under the old one', async () => {
     store.settings.saveCommands('claude', oldHome(), ['/one'])
     store.settings.saveCommands('claude', join(root, 'project'), ['/two'])
@@ -476,3 +500,13 @@ describe('whether an OpenCode runs', () => {
   })
 })
 
+
+describe('the folder a path was in before the move', () => {
+  it('is the old name of a renamed folder, and none for any other', () => {
+    const data = join(os.env.temp, 'data')
+    expect(folderBeforeMove(join(data, 'assistant'), os, data)).toBe(join(data, 'orchestrator'))
+    expect(folderBeforeMove(join(data, 'assistant-agents', 'x'), os, data)).toBe(join(data, 'orchestrator-agents', 'x'))
+    expect(folderBeforeMove(join(data, 'assistant-other'), os, data)).toBe(null)
+    expect(folderBeforeMove(join(data, 'project'), os, data)).toBe(null)
+  })
+})

@@ -1,6 +1,6 @@
 import { errorMessage } from '@cc/protocol'
 import type { Os } from '../../os/port.js'
-import type { FolderPair, ToolRecords } from '../folder-records.js'
+import type { ToolMoveInput, ToolRecords } from '../folder-records.js'
 
 /** Where OpenCode keeps its db: `$XDG_DATA_HOME/opencode`, else `~/.local/share/opencode`, Windows too (1.19.4) */
 export function openCodeDb(os: Os): string {
@@ -15,47 +15,51 @@ export function openCodeDb(os: Os): string {
 export function openCodeRecords(os: Os, db: string, running: () => Promise<boolean>): ToolRecords {
   // OpenCode writes a Windows path with '/' (`C:/Users/…`)
   const form = (p: string) => (os.paths.path.sep === '\\' ? p.replaceAll('\\', '/') : p)
-  const WHERE = `directory = ? OR substr(directory, 1, length(?) + 1) = ? || '/'`
-  const count = (prefixes: readonly FolderPair[]): number | 'no column' => {
-    if (!os.files.existsSync(db)) return 0
+  /** Each stored folder the move gives a new place, with its new one and how many conversations name it */
+  const moves = ({ moved }: ToolMoveInput): { from: string; to: string; n: number }[] | 'no column' => {
+    if (!os.files.existsSync(db)) return []
     const conn = os.sqlite.open(db, { readonly: true, fileMustExist: true, timeout: 5000 })
     try {
       const cols = conn.prepare<[], { name: string }>(`SELECT name FROM pragma_table_info('session')`).all()
-      if (cols.length === 0) return 0
+      if (cols.length === 0) return []
       if (!cols.some((c) => c.name === 'directory')) return 'no column'
-      let n = 0
-      for (const p of prefixes) n += conn.prepare<string[], { n: number }>(`SELECT count(*) AS n FROM session WHERE ${WHERE}`).get(form(p.from), form(p.from), form(p.from))?.n ?? 0
-      return n
+      return conn
+        .prepare<[], { directory: string; n: number }>(`SELECT directory, count(*) AS n FROM session GROUP BY directory`)
+        .all()
+        .flatMap(({ directory, n }) => {
+          const to = moved(directory)
+          return to === null ? [] : [{ from: directory, to: form(to), n }]
+        })
     } finally {
       conn.close()
     }
   }
   return {
     name: 'OpenCode',
-    plan: async ({ prefixes }) => {
-      const n = count(prefixes)
+    plan: async (input) => {
+      const found = moves(input)
       // No Centralu build starts OpenCode in these folders, so its records wait alone rather than hold the rest
-      if (n === 'no column') return { lines: [], blocked: `its db (${db}) has no session folders where this Centralu looks for them`, waitsAlone: true }
+      if (found === 'no column') return { lines: [], blocked: `its db (${db}) has no session folders where this Centralu looks for them`, waitsAlone: true }
+      const n = found.reduce((sum, m) => sum + m.n, 0)
       if (n === 0) return { lines: [], blocked: null }
       const lines = [`${n} conversation(s) in ${db}`]
       const runs = await running().catch((e: unknown) => `could not tell whether OpenCode runs (${errorMessage(e)})`)
       if (typeof runs === 'string') return { lines, blocked: runs, waitsAlone: true }
       return { lines, blocked: runs ? 'close OpenCode to finish the folder move' : null, waitsAlone: true }
     },
-    run: async ({ prefixes }) => {
-      if (count(prefixes) === 0) return
+    run: async (input) => {
+      const found = moves(input)
+      if (found === 'no column' || found.length === 0) return
       const conn = os.sqlite.open(db, { fileMustExist: true, timeout: 5000 })
       try {
         conn.transaction(() => {
-          for (const p of prefixes) {
-            const [from, to] = [form(p.from), form(p.to)]
-            conn.prepare(`UPDATE session SET directory = ? || substr(directory, length(?) + 1) WHERE ${WHERE}`).run(to, from, from, from, from)
-          }
+          for (const m of found) conn.prepare(`UPDATE session SET directory = ? WHERE directory = ?`).run(m.to, m.from)
         })()
       } finally {
         conn.close()
       }
-      if (count(prefixes) !== 0) throw new Error(`OpenCode's db (${db}) still names the old folders`)
+      const after = moves(input)
+      if (after === 'no column' || after.length !== 0) throw new Error(`OpenCode's db (${db}) still names the old folders`)
     },
   }
 }
