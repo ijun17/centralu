@@ -16,7 +16,7 @@ export type ProviderLimitsDeps = ReadDeps & {
 const NOTHING: ProviderLimits = { plan: null, windows: [] }
 
 /**
- * OpenCode's `listUsage` (#2462): OpenCode sets no limit of its own, so the answer is that, with a row per supported
+ * OpenCode's `listUsage` (#2462): OpenCode sets no limit of its own, so the answer is `NO_LIMITS`, with a row per supported
  * sign-in, read at once, each with its own reason when its read fails, so one failing never hides another. No supported
  * sign-in, or a file that cannot be read, is `NO_LIMITS`. Never throws; a failure's kind and detail go to host.log only
  */
@@ -46,6 +46,6 @@ export function openCodeProviderLimits(deps: ProviderLimitsDeps): () => Promise<
     else if (gh) rows.push(row(AUTH_ENTRIES.githubCopilot, 'GitHub Copilot', copilot(gh)))
     if (rows.length === 0) return NO_LIMITS
     // A provider with no limited window and nothing failed has nothing to show (Copilot's free plan, every bucket unlimited)
-    return { noLimitsOfItsOwn: true, providers: (await Promise.all(rows)).filter((p) => p.windows.length > 0 || p.reason !== undefined) }
+    return { ...NO_LIMITS, providers: (await Promise.all(rows)).filter((p) => p.windows.length > 0 || p.reason !== undefined) }
   }
 }

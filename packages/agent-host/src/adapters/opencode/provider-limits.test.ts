@@ -27,7 +27,8 @@ function deps(over: Partial<ProviderLimitsDeps> = {}): ProviderLimitsDeps & { li
 }
 
 function providers(answer: LimitsAnswer): UsageProvider[] {
-  if (answer === NO_LIMITS || !('noLimitsOfItsOwn' in answer)) throw new Error('not an answer of providers')
+  if (!answer.providers) throw new Error('not an answer of providers')
+  expect(answer).toEqual({ ...NO_LIMITS, providers: answer.providers })
   return answer.providers
 }
 

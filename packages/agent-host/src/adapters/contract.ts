@@ -2,7 +2,6 @@ import type {
   AdapterCapabilities,
   Attachment,
   ModelOption,
-  UsageProvider,
   UsageSnapshot,
   ApprovalDecision,
   ApprovalScope,
@@ -455,22 +454,15 @@ export type LocalUsage = {
   provisional?: boolean
 }
 
-/**
- * A `listUsage` answer for a plan its tool sets no limit on (#2459: Cursor's Free plan): the host says it as it says a tool
- * that reports no limits, with what `localUsage` says, never as a percent nor as a failed read
- */
-export const NO_LIMITS = 'no-limits'
+/** Host-only `noLimitsOfItsOwn`, as an empty read has no window too; `usageFor` takes it off its answer */
+export type LimitsAnswer = UsageSnapshot & { noLimitsOfItsOwn?: true }
 
-/**
- * No limit of the tool's own, but the providers it signs in to have theirs (#2462: OpenCode). Said as `NO_LIMITS` is, with
- * the providers on the answer, so a window that does not know them sees what it saw before
- */
-export type ProvidersOnly = { noLimitsOfItsOwn: true; providers: UsageProvider[] }
-export type LimitsAnswer = UsageSnapshot | typeof NO_LIMITS | ProvidersOnly
+/** No limit of the tool's own (#2459: Cursor's Free plan), its providers' on `providers` (#2462: OpenCode) */
+export const NO_LIMITS: LimitsAnswer = { plan: null, windows: [], daily: [], noLimitsOfItsOwn: true }
 
 /** The tool's own limits in an answer, or null when it has none */
 export function ownLimits(answer: LimitsAnswer): UsageSnapshot | null {
-  return answer === NO_LIMITS || 'noLimitsOfItsOwn' in answer ? null : answer
+  return answer.noLimitsOfItsOwn ? null : answer
 }
 
 /** Why a tool's usage was not read: `label` is the tool's name as the person knows it */
