@@ -410,6 +410,11 @@ card, as before. A hub from before it never holds, with the same result.
   tasks to the session in `covers`. A hub (or, for an ask_project, a machine) from before it drops the field, so its copies of the covered
   tasks stay open: a crossed row never settles a copy `reported`. Its session reads them as work still owed, until it withdraws them or the
   child is archived, which tells it the child went before it answered.
+- `HubSettingsStamp.via` on `prefs.set` (#2632): the hosts an offer of a hub's agent settings passed through, which a host
+  reads to tell its hub's offer from one that came round a loop of links. A host from before it strips the field and keeps
+  its own rule (#2621): it takes only a strictly newer stamp, so a replaced hub's unchanged settings stop there, and what it
+  hands on carries no path, which a newer host takes as its hub's. A path of more than `HUB_PATH_MAX` (16) hosts does not parse
+  ([start-agent-linked-machine.md](agent-host/delegation/start-agent-linked-machine.md)).
 
 **Fields whose meaning moved.** `SessionInfo.askedBy` named the session of another project that asked for this one
 (ask_project, #371); since #561 part 3 and #614 it names only the session that started this one in its own project
