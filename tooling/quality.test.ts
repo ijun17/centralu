@@ -2,12 +2,17 @@
  * The code-quality ratchet (scripts/quality.mjs, #2626) on files written here: the TypeScript reading is real, fta and jscpd are
  * faked (their real runs are in the pull request's Verified). An fta score is the file's `// fta: N` line.
  */
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error — a plain .mjs script, so the board app can start it with Node alone
 import { addedLines, baselineFindings, check, isQualitySource, likenessCounts } from '../scripts/quality.mjs'
 // @ts-expect-error — a plain .mjs script, as above
 import { codeUnits, isClassList } from '../scripts/quality-code.mjs'
+// @ts-expect-error — a plain .mjs script, as above
+import { CANARY_DIR, jscpdResult } from '../scripts/quality-tools.mjs'
 
 type Clone = { a: { file: string; start: number; end: number }; b: { file: string; start: number; end: number }; fragment: string }
 type Changed = { status: string; path: string }
@@ -229,5 +234,48 @@ describe('the baseline\'s rules', () => {
       findings: [],
       notes: ['packages/a has 3 prosePairs, not the baseline\'s 2, and this change neither touches nor reaches it: quality-baseline.json is behind main (pnpm quality --baseline on main writes it).'],
     })
+  })
+})
+
+describe("jscpd's report", () => {
+  const side = (name: string) => ({ name, start: 1, end: 6 })
+  const canary = { firstFile: side(`${CANARY_DIR}/a.ts`), secondFile: side(`${CANARY_DIR}/b.ts`), fragment: 'c' }
+  const real = { firstFile: side('packages/a/src/x.ts'), secondFile: side('packages/a/src/y.ts'), fragment: 'r' }
+  const sources = (...names: string[]) => Object.fromEntries(names.map((n) => [n, { lines: 9, duplicatedLines: 6 }]))
+  /** A folder with jscpd's report as `report`, or none */
+  const out = (report?: object) => {
+    const dir = mkdtempSync(join(tmpdir(), 'cc-jscpd-report-'))
+    if (report) writeFileSync(join(dir, 'jscpd-report.json'), JSON.stringify(report))
+    return dir
+  }
+
+  it('is an error when jscpd wrote none (#2648: it skipped every file, a clone would pass unseen)', () => {
+    const dir = out()
+    try {
+      expect(() => jscpdResult(dir)).toThrow('wrote no report')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it("is an error when it does not hold the canary pair's clone: jscpd did not read the files", () => {
+    const dir = out({ duplicates: [real], statistics: { formats: { typescript: { sources: sources('packages/a/src/x.ts') } } } })
+    try {
+      expect(() => jscpdResult(dir)).toThrow('found no clone in its canary pair')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('answers the clones and line counts without the canary pair', () => {
+    const dir = out({ duplicates: [canary, real], statistics: { formats: { typescript: { sources: sources(`${CANARY_DIR}/a.ts`, `${CANARY_DIR}/b.ts`, 'packages/a/src/x.ts') } } } })
+    try {
+      expect(jscpdResult(dir)).toEqual({
+        clones: [{ a: { file: 'packages/a/src/x.ts', start: 1, end: 6 }, b: { file: 'packages/a/src/y.ts', start: 1, end: 6 }, fragment: 'r' }],
+        sources: sources('packages/a/src/x.ts'),
+      })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
