@@ -180,11 +180,18 @@ if (args[0] === 'api') {
     if (verdict === 'none') json({ check_runs: releaseChecks })
     const c = { green: ['completed', 'success'], failing: ['completed', 'failure'], pending: ['in_progress', null], cancelled: ['completed', 'cancelled'] }[verdict]
     // build.yml's full tier job, when a test names its conclusion on this commit (two tiers of CI)
+    const changes = st.sameTreeNote?.sha === sha ? [{ id: 3, name: 'changes', status: 'completed', conclusion: 'success', html_url: 'https://github.com/ijun17/centralu/actions/runs/1/job/3', started_at: '2026-10-13T10:00:00Z', check_suite: { id: 11 }, app: { slug: 'github-actions' } }] : []
     const tier = st.fullTierBySha?.[sha] ? [{ id: 2, name: 'full tier', status: 'completed', conclusion: st.fullTierBySha[sha], html_url: 'https://github.com/ijun17/centralu/actions/runs/1/job/2', started_at: '2026-10-13T10:00:00Z', check_suite: { id: 11 }, app: { slug: 'github-actions' } }] : []
-    json({ check_runs: [{ id: 1, name: 'build', status: c[0], conclusion: c[1], html_url: 'https://github.com/ijun17/centralu/actions/runs/1/job/1', started_at: '2026-10-13T10:00:00Z', check_suite: { id: 11 }, app: { slug: st.ciApp || 'github-actions' } }, ...tier, ...releaseChecks] })
+    json({ check_runs: [{ id: 1, name: 'build', status: c[0], conclusion: c[1], html_url: 'https://github.com/ijun17/centralu/actions/runs/1/job/1', started_at: '2026-10-13T10:00:00Z', check_suite: { id: 11 }, app: { slug: st.ciApp || 'github-actions' } }, ...tier, ...changes, ...releaseChecks] })
   }
   if (/\/commits\/[0-9a-f]+\/status$/.test(path)) json({ statuses: [] })
   if (path === R + '/actions/runs') json({ workflow_runs: (st.activeRuns || []).filter((r) => r.status === q.get('status')) })
+  // The run a skipped push run's note names, and the note on its changes check (#2625)
+  const one = /\/actions\/runs\/(\d+)$/.exec(path)
+  const named = one && (st.sameTreeRuns || []).find((r) => r.id === Number(one[1]))
+  if (named) json(named)
+  if (one) fail('gh: Not Found (HTTP 404)\n', 1, '{"message":"Not Found"}')
+  if (path === R + '/check-runs/3/annotations') json(st.sameTreeNote ? [{ message: st.sameTreeNote.message }] : [])
   if (path === R + '/actions/workflows/release.yml/runs' && q.get('event') === 'push' && st.seq?.tagRuns) json({ workflow_runs: next('tagRuns', []) })
   if (path === R + '/actions/workflows/release.yml/runs')
     json({ workflow_runs: st.runs.filter((r) => (!q.get('event') || r.event === q.get('event')) && (!q.get('head_sha') || r.head_sha === q.get('head_sha')) && (!q.get('branch') || r.head_branch === q.get('branch'))).reverse() })
@@ -229,6 +236,10 @@ type State = {
   registry?: Record<string, string | null>
   /** How many more times the registry answers 404 for a name before it shows what `registry` holds */
   registryHidden?: Record<string, number>
+  /** build.yml's manual runs by id, as GitHub answers one (#2625) */
+  sameTreeRuns?: { id: number; [k: string]: unknown }[]
+  /** The note a push run that ran no job leaves on its `changes` check (id 3), on commit `sha` */
+  sameTreeNote?: { sha: string; message: string }
   /** What each dispatch of the release workflow asked for: the ref and the inputs */
   dispatched?: { ref: string; inputs: Record<string, string> }[]
 }
@@ -1162,5 +1173,85 @@ describe('the next release is cut from the newest fully green commit (#1501)', {
     const next = await call('release', { step: 'tag', path: s.work, skipRehearsal: true })
     expect(next.isError, next.text).toBe(false)
     expect(next.data.lines.join(' ')).toContain(nextVersion(NEXT) as string)
+  })
+})
+
+/*
+ * Main's push run runs no job when a batch passed the full tier on its exact tree (#2625, .github/scripts/ci-changes.mjs): its
+ * checks are all skipped, the full tier's too, so it is green without the full tier, and its `changes` check names the run
+ * that stands for it. The release reads that run alone, by the same rules, and nothing else: not a batch that ran the quick
+ * tier, not a tree one file apart, not a run of another repository.
+ */
+describe('a push run that ran no job: the full run its note names stands for it (#2625)', { timeout: 60_000 * SLOW }, () => {
+  const TREE = 'e'.repeat(40)
+  const BATCH = 'b'.repeat(40)
+  const NOTE = 'Ran no job: run 5 on queue/batch-5 passed the full tier on this exact tree.'
+  /** Every push run since the tag skipped; the tip's notes run 5 on BATCH, at `run.head_commit`, its full tier `fullTier` */
+  const skippedOnMain = (s: Repo, { fullTier = 'success', run = {}, note = NOTE }: { fullTier?: string; run?: Record<string, unknown>; note?: string } = {}) =>
+    patchState((st) => {
+      st.requiredContexts = ['build', 'full tier']
+      st.fullTierBySha = { [g(s.work, 'rev-parse', `${s.tip}^`)]: 'skipped', [s.tip]: 'skipped', [BATCH]: fullTier }
+      st.ciRunOverrides = { [s.tip]: { head_commit: { tree_id: TREE } }, [BATCH]: { id: 5, event: 'workflow_dispatch', head_branch: 'queue/batch-5' } }
+      st.sameTreeNote = { sha: s.tip, message: note }
+      st.sameTreeRuns = [
+        { id: 5, event: 'workflow_dispatch', status: 'completed', conclusion: 'success', path: '.github/workflows/build.yml', head_repository: { full_name: 'ijun17/centralu' }, head_branch: 'queue/batch-5', head_sha: BATCH, head_commit: { tree_id: TREE }, html_url: 'https://github.com/ijun17/centralu/actions/runs/5', ...run },
+      ]
+      st.registry = { centralu: s.released }
+    })
+  const tagged = (s: Repo) => {
+    g(s.work, 'push', '-q', 'origin', `${s.tip}:refs/tags/v${NEXT}`)
+    patchState((st) => {
+      st.runs.push(run({ id: 61, event: 'push', head_branch: `v${NEXT}`, head_sha: s.tip, status: 'waiting', conclusion: null }))
+      st.jobs['61'] = [{ name: 'linux-x64', status: 'waiting', conclusion: null }]
+      st.pending['61'] = [{ environment: { id: 7, name: 'npm-publish' }, current_user_can_approve: true, reviewers: [] }]
+    })
+  }
+
+  it('cuts the release from the commit whose tree the named batch passed in the full tier, and names that run', async () => {
+    const s = repo()
+    skippedOnMain(s)
+    runtime()
+    const status = await call('release_status', { path: s.work })
+    expect(status.isError, status.text).toBe(false)
+    expect(status.data).toMatchObject({ releaseCommit: s.tip, behind: 0 })
+    expect(status.data.lines.join(' ')).toContain(`ran no job, as run 5 on queue/batch-5 at ${BATCH.slice(0, 7)} passed the full tier on the same tree`)
+  })
+
+  it.each([
+    ['a batch that passed the quick tier only', { fullTier: 'skipped' }],
+    ['a batch whose tree is one file apart', { run: { head_commit: { tree_id: 'f'.repeat(40) } } }],
+    ['a run of another repository', { run: { head_repository: { full_name: 'someone/fork' } } }],
+    ['a run that failed on a later attempt', { run: { conclusion: 'failure', run_attempt: 2 } }],
+    ['a note that names no run', { note: 'The quick tier: a pull request.' }],
+  ])('refuses %s', async (_, batch) => {
+    const s = repo()
+    skippedOnMain(s)
+    runtime()
+    // The named run stands for the commit, until one thing about it is not so
+    expect((await call('release_status', { path: s.work })).data.lines.join(' ')).toContain('as run 5 on queue/batch-5')
+    skippedOnMain(s, batch)
+    const status = await call('release_status', { path: s.work })
+    expect(status.data.summary).toContain('has a fully green push run of its own yet')
+    const named = await call('release', { step: 'tag', path: s.work, commit: s.tip, skipRehearsal: true, confirm: true })
+    expect(named.data.problems.join(' ')).toContain('did not run the full tier')
+    expect(ghWrites()).toEqual([])
+  })
+
+  it('approves a release on a skipped commit only through the run that passed its tree', async () => {
+    const s = repo()
+    skippedOnMain(s, { run: { head_commit: { tree_id: 'f'.repeat(40) } } })
+    tagged(s)
+    published(s.tip)
+    runtime()
+    // Green, but nothing ran: approve asks for the full tier too
+    const refused = await call('release', { step: 'approve', path: s.work, confirm: true })
+    expect(refused.isError, refused.text).toBe(true)
+    expect(refused.data.problems.join(' ')).toContain('must be green before npm-publish approval: its run did not run the full tier')
+    expect(ghWrites()).toEqual([])
+    patchState((st) => (st.sameTreeRuns![0]!.head_commit = { tree_id: TREE }))
+    const approved = await call('release', { step: 'approve', path: s.work, confirm: true })
+    expect(approved.isError, approved.text).toBe(false)
+    expect(approved.data.approved).toBe(true)
+    expect(approved.data.lines.join(' ')).toContain('as run 5 on queue/batch-5')
   })
 })
