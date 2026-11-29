@@ -16,6 +16,7 @@
     "depcruise": "depcruise packages apps --config tooling/dependency-cruiser.cjs",
     "verify": "pnpm lint && pnpm depcruise && pnpm typecheck && pnpm test",
     "pre-pr": "node scripts/pre-pr.mjs",
+    "quality": "node scripts/quality.mjs",
     "frames:canary": "tsx scripts/frames-canary.mts",
     "tier": "node scripts/tier.mjs",
     "worktree": "tsx scripts/worktree.mts",

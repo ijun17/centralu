@@ -1,0 +1,73 @@
+# The code-quality ratchet
+
+`pnpm pre-pr`'s `quality` check (#2626). A pull request may not make the source harder to read, paste a block that is already
+there, or write again a function, a helper or a sentence another file already has. The repository's numbers are kept in
+`quality-baseline.json` and only go down: a pull request that raises one says why.
+
+Reviewers caught some of this, late and unevenly; a ratchet catches it before the pull request opens, and leaves the
+judgement calls (the reason for a raise) to the person who can make them, in **Verified**.
+
+## What it reads
+
+The source of the packages and the desktop app: `packages/*/src` and `apps/desktop/src`, `.ts` and `.tsx`. Tests, test
+helpers, fixtures, recordings and generated code are not read (`isQualitySource` in `scripts/quality.mjs`).
+
+The tools:
+- [fta](https://ftaproject.dev) for a file's complexity score (`fta-cli`), and jscpd for copied blocks of 50 tokens or more.
+  Both run through `npx` at the version `scripts/quality-tools.mjs` pins. Neither is a dependency, and neither needs an
+  account. The first run fetches them.
+- The repository's own `typescript` for functions and literals (`scripts/quality-code.mjs`).
+
+## The check, on the files a pull request touches
+
+It fails when the change:
+
+| What | Rule |
+|---|---|
+| Complexity | A touched file's fta score crosses 60 (fta's "needs improvement"), or rises by more than 2 in a file already over 60. |
+| Copied block | jscpd finds a clone among the touched files with a side on lines the change added, and the base did not have that clone. A block moved, not copied, is not one. |
+| Function written twice | A function the change wrote (half of its lines at least are added ones) is 75% alike or more to a function in another file. Alike means the Jaccard similarity of their 5-token shingles, with names, strings and numbers each made one token, so a copy with other names still matches. From 60% the nearest is shown as a note. |
+| Helper written twice | A top-level helper the file did not have at the base has the name of one another file defines. The finding points at the [reuse index](reuse-index.md). |
+| Sentence written twice | A string, template or JSX text of 8 words or more on an added line is 50% alike or more (word 3-grams) to one in another file. A CSS class list (every word looks like a class) is not prose, and is only counted. |
+
+jscpd reads only the touched files in pre-pr. A block copied from a file the change does not touch is caught only as a function
+written twice. The whole-repository run takes about 30 s, and belongs to `pnpm quality`.
+
+## The baseline
+
+`quality-baseline.json` holds, per package:
+- `files`: the source files read;
+- `ftaOver60`: the files scoring over 60;
+- `clones`: the jscpd clones with a side in the package;
+- `duplicatedPercent`: the share of its lines in a clone;
+- `similarFunctions`: the clusters of functions 75% alike;
+- `sameNameHelpers`: the helper names defined in two files or more;
+- `prosePairs`: the pairs of sentences 50% alike;
+- `classListPairs`: the pairs of class lists alike.
+
+It also holds `hubs`, the 15 modules that import the most of the repository's modules (`fanOut`) and the 15 imported by the
+most (`fanIn`), from dependency-cruiser.
+
+A number shared by two packages (a clone, a cluster or a pair across both) counts in each.
+
+pre-pr holds the change to these rules:
+- **A raise** of any number but `files`, `duplicatedPercent`, `classListPairs` and `fanIn` is a finding. Make it with the
+  reason: exempt `quality` (the board's `prePrExempt`), and the reason goes into **Verified**.
+- **A lower number** is written in the same pull request. pre-pr says which and to what:
+  - `ftaOver60`, from the touched files that crossed back under 60 or were deleted;
+  - `similarFunctions`, `sameNameHelpers` and `prosePairs`, measured over the whole source at the head for each package the
+    change touches;
+  - each hub's fan-out.
+- **A hub gaining imports** fails: a hub may only shed them. Fan-in is recorded only: a module many files reuse is the point.
+
+`clones` and `duplicatedPercent` need jscpd over the whole repository. They are written by `pnpm quality --baseline` (about a
+minute), which rewrites the whole file. `pnpm quality` alone prints the numbers that differ from the file.
+
+`duplicatedPercent` is recorded only: it moves when lines are added anywhere in the package.
+
+## The reuse index
+
+[reuse-index.md](reuse-index.md) lists the functions `@cc/protocol`, `@cc/common` and `@cc/core` export from their entry. Each
+row has the name, the signature as written, and the first sentence of its doc. Search it before writing a helper.
+
+`pnpm quality --reuse-index` writes it, and `tooling/reuse-index.test.ts` fails while it is behind the code.

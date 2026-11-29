@@ -31,6 +31,10 @@ export const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL:
 export const gitIn = (env: NodeJS.ProcessEnv, cwd: string, args: string[]) => execFileSync('git', ['-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', env }).trim()
 export const git = (cwd: string, ...args: string[]) => gitIn(GIT_ENV, cwd, args)
 
+/** What pre-pr gives scripts/quality.mjs's check, and what it answers */
+export type QualityInput = { paths: string[]; read: (path: string) => string | null; readBase: (path: string) => string | null; changed: { status: string; path: string }[]; diff: string }
+export type QualityResult = { findings: string[]; notes: string[]; ftaDelta: Record<string, number>; likeness: Record<string, Record<string, number>>; fans: { source: string; fanOut: number; fanIn: number }[] }
+
 export type Report = { testResults: { name: string; status?: string; message?: string; assertionResults: { ancestorTitles: string[]; title: string; status: string }[] }[] }
 export type Pass = { report: Report | null; timedOut: boolean; out?: string }
 
@@ -43,8 +47,8 @@ export const recordedReport = (name: string, root: string) =>
  * `linkTo`: each worktree gets a real link (a junction on Windows) at src/node_modules to that folder,
  * as prepare's links into the checkout's dependencies are, so the clean-up is tested on the real thing.
  */
-export function fakeRunners(opts: { orphans?: string[]; cycle?: boolean; lintFails?: boolean; linkTo?: string } = {}) {
-  const calls = { prepare: [] as string[], tsc: [] as string[], lint: [] as string[][], vitest: [] as string[][], names: [] as string[][], timeouts: [] as (number | undefined)[], known: [] as (string[] | undefined)[] }
+export function fakeRunners(opts: { orphans?: string[]; cycle?: boolean; lintFails?: boolean; linkTo?: string; quality?: QualityResult } = {}) {
+  const calls = { quality: [] as QualityInput[], prepare: [] as string[], tsc: [] as string[], lint: [] as string[][], vitest: [] as string[][], names: [] as string[][], timeouts: [] as (number | undefined)[], known: [] as (string[] | undefined)[] }
   return {
     calls,
     runners: {
@@ -68,6 +72,11 @@ export function fakeRunners(opts: { orphans?: string[]; cycle?: boolean; lintFai
           ],
         },
       }),
+      // scripts/quality.mjs's check, by what it was given: its own tests (tooling/quality.test.ts) run the real one
+      quality: (_dir: string, input: QualityInput): QualityResult => {
+        calls.quality.push(input)
+        return opts.quality ?? { findings: [], notes: [], ftaDelta: {}, likeness: { similarFunctions: {}, sameNameHelpers: {}, prosePairs: {}, classListPairs: {} }, fans: [] }
+      },
       lint: (_dir: string, files: string[]) => {
         calls.lint.push(files)
         return opts.lintFails ? { ok: false, out: 'src/b.mjs\n  1:1  error  Unsafe type assertion  @typescript-eslint/no-unsafe-type-assertion' } : { ok: true, out: '' }

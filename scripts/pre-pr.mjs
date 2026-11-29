@@ -31,6 +31,9 @@
 //   readers   the vitest files the branch did not change that quote, word for word, a sentence it took out of a code file that is
 //             not a test (a quoted string of SENTENCE_MIN characters or more, on a removed line, in no other code file), run at the
 //             head: a test in another folder that asserts on a tool definition's old sentence failed only in CI (#2494, #2495).
+//   quality   the code-quality ratchet (scripts/quality.mjs, docs/quality-ratchet.md, #2626), on the source files the branch
+//             touches: a file's fta score crossing 60 or rising, a copied block, a function or a sentence like one in another
+//             file, a helper another file already defines; and quality-baseline.json, which only goes down without a reason.
 //   revert    each new or changed vitest file is run at the head with every other change of the pull
 //             request reverted to its base: a new test that passes there protects nothing
 //             (CONTRIBUTING.md: a test must fail without its fix). Only tests new in this pull
@@ -71,6 +74,7 @@ import { isMain } from './is-main.mjs'
 import { GUARDS_LIMIT_MS, GUARDS_PER_PR_MS, guardWarnings, listOpenPrs, otherPrs, runGuards } from './pre-pr-open-prs.mjs'
 import { depErrorsOf, failureLabel, failuresOf, filesRunMs, isGuardTest, noReport, orphansOf, passingNewTests, tail, vitestTests } from './pre-pr-reports.mjs'
 import { testKey } from './pre-pr-stop-reporter.mjs'
+import { BASELINE_FILE, baselineFindings, check as qualityCheck, isQualitySource, packageOf, typescriptOf } from './quality.mjs'
 import { STEP_DIR, otherPrsAddingSteps, stepFindings, stepsAddedByDiff, stepsAt } from './pre-pr-store-steps.mjs'
 import { ENV, INSTALLED_LOCK, canonical, git, installedHere, mirrorModules, nameStatus, pnpm, removeRun, removeWorktree, runDir, sweepGuardRefs, sweepStale, unlinkLinksOut } from './pre-pr-worktrees.mjs'
 import { tierOfChange, unjudged } from './tier.mjs'
@@ -183,6 +187,10 @@ export const realRunners = {
     if (!r.ok) throw new Error(`${GUARDS_FILE} could not be read: ${tail(r.out, 5)}`)
     return JSON.parse(r.out.trim().split('\n').at(-1))
   },
+  /** scripts/quality.mjs's check of a change, with the worktree's own typescript; `input` as `check` takes it */
+  quality(dir, input) {
+    return qualityCheck({ ...input, ts: typescriptOf(dir) })
+  },
   /** `pnpm lint <files>` (tooling/lint.ts); with no files, the whole repository. */
   lint(dir, files, { timeoutMs = 0 } = {}) {
     return nodeBin(dir, 'tsx/dist/cli.mjs', ['tooling/lint.ts', ...files], {}, timeoutMs)
@@ -258,6 +266,8 @@ function tscStep(c) {
 function depsStep(c) {
   c.log('dependency-cruiser')
   const cruise = c.runners.depcruise(c.top())
+  // The quality check reads the hubs' imports from it
+  c.cruise = cruise
   if (c.want('orphans')) {
     for (const file of orphansOf(cruise)) {
       c.findings.push({ check: 'orphans', message: `${file} is imported by nothing (no-orphans): delete it, import it, or list it in tooling/dependency-cruiser.cjs with why.` })
@@ -465,6 +475,53 @@ function readersStep(c) {
   if (!failures.length) c.notes.push(`${files.length} test file(s) quote a removed sentence and pass at the head.`)
 }
 
+/** A file's text at a commit, or null where it has none */
+function textAt(root, commit, path) {
+  try {
+    return git(root, ['show', `${commit}:${path}`])
+  } catch (e) {
+    if (/does not exist|exists on disk, but not in/.test(String(e.stderr ?? ''))) return null
+    throw e
+  }
+}
+
+/**
+ * The code-quality ratchet (scripts/quality.mjs, docs/quality-ratchet.md): what the change makes worse in the source files it
+ * touches, and quality-baseline.json's own rules. Its tools are fetched by npx: one that cannot run is the check not run.
+ */
+function qualityStep(c) {
+  if (!c.changed.some((x) => isQualitySource(x.path) || x.path === BASELINE_FILE)) {
+    c.notes.push('No source file the quality check reads is changed.')
+    return
+  }
+  if (c.outOfTime('quality', 'The quality check')) return
+  const top = c.top()
+  const baseline = (commit) => {
+    const text = textAt(c.root, commit, BASELINE_FILE)
+    return text === null ? null : JSON.parse(text)
+  }
+  c.log('quality: complexity, copies and likeness of the touched files')
+  let result
+  try {
+    result = c.runners.quality(top, {
+      paths: git(top, ['ls-files']).split('\n').filter(Boolean),
+      // A checkout may write CRLF (core.autocrlf), where the base's text comes from git as committed
+      read: (path) => textIn(top, path)?.replaceAll('\r\n', '\n') ?? null,
+      readBase: (path) => textAt(c.root, c.fork, path),
+      changed: c.changed,
+      diff: git(c.root, ['diff', '--no-renames', '-U0', c.fork, c.at.head]),
+      cruise: c.cruise ?? c.runners.depcruise(top),
+    })
+  } catch (e) {
+    c.notRun('quality', 'The quality check', e.message)
+    return
+  }
+  const touchedPackages = [...new Set(c.changed.filter((x) => isQualitySource(x.path)).map((x) => packageOf(x.path)))]
+  const found = [...result.findings, ...baselineFindings({ before: baseline(c.fork), after: baseline(c.at.head), result, touchedPackages })]
+  for (const message of found) c.findings.push({ check: 'quality', message })
+  c.notes.push(...result.notes)
+}
+
 /**
  * The changed tests, at the head, with everything else the pull request changed put back to where it left its base. The base's
  * version of each changed file is asked first which tests it had, by a pass that runs none (it names the skipped and todo ones
@@ -586,6 +643,7 @@ const STEPS = [
   { name: 'repo-guards', checks: ['repo-guards'], run: repoGuardsStep },
   { name: 'store-step', checks: ['store-step'], run: storeStepStep },
   { name: 'readers', checks: ['readers'], run: readersStep },
+  { name: 'quality', checks: ['quality'], run: qualityStep },
   { name: 'revert', checks: ['revert'], run: revertStep },
   { name: 'guards', checks: ['guards'], run: guardsStep },
 ]
@@ -619,6 +677,7 @@ const PASSED = {
   deps: () => 'no dependency errors',
   'repo-guards': () => 'the repository-wide guards',
   readers: () => 'no unchanged test quoting a removed sentence fails',
+  quality: () => 'the quality ratchet on the touched files',
   revert: (_heads, warnings) => {
     const leftOut = warnings.filter((w) => w.check === 'revert').length
     return `no new test passes without the change${leftOut ? `, in the test files judged (${leftOut} left out: see the warnings)` : ''}`
