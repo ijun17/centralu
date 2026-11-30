@@ -669,12 +669,12 @@ describe('asking another project', () => {
   })
 
   /*
-   * Owner decision 2026-10-11 (#382, questions 2 and 3): an untrusted project cannot ask (attach_app's rule), and an
-   * untrusted one can be asked, with the card saying so — the session opened there follows that trust.
+   * Owner decision 2026-10-11 (#382): an untrusted project cannot ask (attach_app's rule). No session starts in one
+   * (#2643), so the caller is one whose turn outlasts its project's trust
    */
   it('a session in an untrusted project cannot ask another project: no card, nothing started', async () => {
-    w.mgr.setProjectTrusted(w.caller.id, false)
     const s = await w.callerSession()
+    await w.mgr.setProjectTrusted(w.caller.id, false)
     w.store.permissions.setProjectConsent(w.caller.id, w.target.id, 'delegate')
     const r = await w.mgr.askProject(s, { project: w.target.name, task: 'export the sprites' })
     expect(!r.ok && r.error).toContain(`Project "${w.caller.name}" is not trusted, so asking another project is refused`)
@@ -683,15 +683,14 @@ describe('asking another project', () => {
     expect(handleOf(targetSession)!.sent).toEqual([])
   })
 
-  it('asking into an untrusted project raises a card that says the target is not trusted; a trusted target is said to be', async () => {
+  it('asking into an untrusted project is refused before any card, as none of its sessions may start (#2643); a trusted target is said to be', async () => {
     const s = await w.callerSession()
-    const p = w.mgr.askProject(s, { project: w.target.name, task: 'export the sprites' })
-    await w.until(() => !!w.card(s))
-    expect(w.card(s)!.detail).toMatchObject({ access: 'delegate', to: { id: w.target.id, trusted: false } })
-    w.mgr.inputs.respondApproval(s, w.card(s)!.requestId, 'deny')
-    await p
+    await w.mgr.setProjectTrusted(w.target.id, false)
+    const refused = await w.mgr.askProject(s, { project: w.target.name, task: 'export the sprites' })
+    expect(!refused.ok && refused.error).toContain(`Project "${w.target.name}" is not trusted, so asking it is refused`)
+    expect(w.card(s)).toBeUndefined()
 
-    w.mgr.setProjectTrusted(w.target.id, true)
+    await w.mgr.setProjectTrusted(w.target.id, true)
     const q = w.mgr.askProject(s, { project: w.target.name, task: 'export the sprites' })
     await w.until(() => !!w.card(s))
     expect(w.card(s)!.detail).toMatchObject({ to: { id: w.target.id, trusted: true } })
@@ -808,35 +807,12 @@ describe('asking another project', () => {
       expect(await p).toMatchObject({ ok: false, error: expect.stringContaining('is not trusted, so asking another project is refused') })
     })
 
-    /** How many times auto's open trust boundary was logged for an ask (`autoBoundaryOpen`) */
-    const boundaryLogs = (log: { mock: { calls: unknown[][] } }) =>
-      log.mock.calls.filter((c) => String(c[0]).includes('asking another project (untrusted project')).length
-
-    it('is still delivered for an auto caller whose project loses trust while the asked session wakes, and says so once (#606)', async () => {
-      const log = vi.spyOn(console, 'error')
-      onTestFinished(() => log.mockRestore())
+    it("is not delivered for an auto caller either: trust is not a boundary auto opens (#2643)", async () => {
       const { p, wake, delivered } = await askIntoSleeper('auto')
       void w.mgr.setProjectTrusted(w.caller.id, false)
       wake()
-      expect((await delivered())[0]).toContain('export the sprites')
-      // The boundary was first open at delivery, and that read logs it
-      expect(boundaryLogs(log)).toBe(1)
-      handleOf(targetSession)!.answer('exported')
-      expect(await p).toMatchObject({ ok: true, state: 'done', answer: 'exported' })
-    })
-
-    it("does not log an auto caller's open boundary again at delivery when the reads before it already did", async () => {
-      void w.mgr.setProjectTrusted(w.caller.id, false)
-      const log = vi.spyOn(console, 'error')
-      onTestFinished(() => log.mockRestore())
-      const { p, wake, delivered } = await askIntoSleeper('auto')
-      const before = boundaryLogs(log)
-      expect(before).toBeGreaterThan(0)
-      wake()
-      expect((await delivered())[0]).toContain('export the sprites')
-      expect(boundaryLogs(log)).toBe(before)
-      handleOf(targetSession)!.answer('exported')
-      expect(await p).toMatchObject({ ok: true, state: 'done' })
+      expect(await delivered()).toEqual([])
+      expect(await p).toMatchObject({ ok: false, error: expect.stringContaining('is not trusted, so asking another project is refused') })
     })
   })
 })

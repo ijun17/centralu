@@ -392,7 +392,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/os/port.ts': 37,
     'packages/agent-host/src/rpc-error.ts': 40,
     'packages/agent-host/src/sessions/agent-depth.ts': 38,
-    'packages/agent-host/src/sessions/agent-start-gates.ts': 38,
+    'packages/agent-host/src/sessions/agent-start-gates.ts': 37,
     'packages/agent-host/src/sessions/app-agents.ts': 38,
     'packages/agent-host/src/sessions/app-messages.ts': 43,
     'packages/agent-host/src/sessions/ask-project.ts': 40,

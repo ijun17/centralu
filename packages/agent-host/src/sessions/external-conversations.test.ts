@@ -45,11 +45,12 @@ function host(): ExternalConversationsHost {
   } as unknown as AgentAdapter
   const adapters = new Map([['claude', adapter]])
   const projectTrusted = (projectId: string | null) => projectId !== null && trusted.has(projectId)
-  // As `ToolRegistry.refusal` and `SessionProcesses.toolRefusal` answer
+  // As `ToolRegistry.refusal` and `SessionProcesses.startRefusal` answer
   const refusal = (tool: string, demands: LaunchDemands) => {
     const a = adapters.get(tool)
     return a ? launchRefusal(a.capabilities, a.descriptor.label, demands) : null
   }
+  const untrusted = (m: SessionInfo) => (m.projectId !== null && !projectTrusted(m.projectId) ? 'not trusted' : null)
   return {
     store,
     meta,
@@ -57,9 +58,9 @@ function host(): ExternalConversationsHost {
     adapters,
     emit: () => {},
     cwdFor: () => '/p',
-    projectTrusted,
+    trustGate: (_: string | null, projectId: string | null) => (projectTrusted(projectId) ? null : 'not trusted'),
     refusal,
-    processes: { toolRefusal: (m: SessionInfo) => refusal(m.tool, sessionDemands(m, { projectTrusted: projectTrusted(m.projectId) })) },
+    processes: { startRefusal: (m: SessionInfo) => untrusted(m) ?? refusal(m.tool, sessionDemands(m, { projectTrusted: projectTrusted(m.projectId) })) },
   }
 }
 
@@ -170,15 +171,16 @@ describe("an ACP tool's conversations, where each list or read is a process of t
   const stored = (extra: Partial<SessionInfo>) => storedSession({ createdAt: T0, ...extra })
   const texts = (id: string) => store.messages.loadMessages(id, 50).map((r) => (r.payload as { text?: string }).text)
 
-  it("starts no list in a project where the tool's session would be refused, in the refusal's words; Claude, which keeps the files out, lists there", async () => {
+  it('starts no list in a project that is not trusted, whatever the tool, in the refusal words (#2643)', async () => {
     const { ext } = world()
-    expect(await ext().listExternalSessions('p2', 'opencode', 20)).toEqual({ supported: false, reason: expect.stringMatching(/OpenCode .* runs only in trusted projects/), sessions: [] })
+    expect(await ext().listExternalSessions('p2', 'opencode', 20)).toEqual({ supported: false, reason: 'not trusted', sessions: [] })
     expect(processes).toBe(0)
     expect(await ext().listExternalSessions('p1', 'opencode', 20)).toMatchObject({ supported: true, sessions: [{ externalId: 'x1' }] })
     expect(processes).toBe(1)
     listed = [row('c1')]
-    expect(await ext().listExternalSessions('p2', 'claude', 20)).toMatchObject({ supported: true, sessions: [{ externalId: 'c1' }] })
-    expect(lists).toBe(1)
+    expect(await ext().listExternalSessions('p2', 'claude', 20)).toEqual({ supported: false, reason: 'not trusted', sessions: [] })
+    expect(lists).toBe(0)
+    expect(await ext().listExternalSessions('p1', 'claude', 20)).toMatchObject({ supported: true, sessions: [{ externalId: 'c1' }] })
   })
 
   it('neither checks nor catches up an imported conversation in a project the tool may not run in', async () => {
@@ -253,6 +255,18 @@ describe("an ACP tool's conversations, where each list or read is a process of t
     store.messages.appendMessages([{ sessionId: 'a', seq: 3, role: 'system', kind: 'marker', payload: { type: 'notice', text: 'later' }, ts: T0 + 70_000 }])
     conversation = { lines: [...conversation.lines, ['user_message_chunk', 'said in a terminal']], updatedAt: iso(T0 + 60_000) }
     expect(await ext().syncImportedHistory(m, acp)).toBe(1)
+  })
+})
+
+describe('catching up in a project that is not trusted (#2643)', () => {
+  it("reads no tool's history there, even one that keeps the project's files out", async () => {
+    const h = host()
+    const claude = h.adapters.get('claude')!
+    const ext = new ExternalConversations(h)
+    expect(await ext.syncImportedHistory(session('u', { projectId: 'p2', externalId: 'x1' }), claude)).toBe(0)
+    expect(reads).toBe(0)
+    await ext.syncImportedHistory(session('t', { projectId: 'p1', externalId: 'x1' }), claude)
+    expect(reads).toBe(1)
   })
 })
 

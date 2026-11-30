@@ -422,7 +422,7 @@ describe('a reader from before #1161, or one whose new calls fail', () => {
 
 /*
  * What a start and a send on a linked machine rest on in the caller (#1038, #2159): the checks of a local start, read again after the card
- * and before each send. An `auto` caller crossing out of an untrusted project is logged once, at the start, as a local start logs it
+ * and before each send. An `auto` caller in an untrusted project is refused as any other (#2643)
  */
 describe('what a start and a send on a linked machine rest on in the caller', () => {
   /** The session manager's `auto` boundary as it is: open for an `auto` caller, logged when it names what it opens */
@@ -445,22 +445,19 @@ describe('what a start and a send on a linked machine rest on in the caller', ()
     expect(tasks.sent).toEqual([])
   })
 
-  it('logs an auto caller in an untrusted project once, at the start, not after its card or at each send', async () => {
+  it('refuses an auto caller in an untrusted project as any other, and logs no crossing (#2643)', async () => {
     store.projects.setProjectTrusted('p1', false)
     asAuto()
-    const ra = agents()
-    expect(await start(ra)).toMatchObject({ ok: true })
-    expect(await send(ra, 'more work')).toMatchObject({ ok: true, state: 'working' })
-    expect(tasks.sent).toHaveLength(2)
-    const crossed = log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('starting agents'))
-    expect(crossed).toEqual(['[permissions] auto session h1: starting agents (untrusted project "p") allowed'])
+    expect(await start(agents())).toMatchObject({ ok: false, error: expect.stringContaining('is not trusted, so starting agents is refused') })
+    expect(tasks.sent).toEqual([])
+    expect(log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('starting agents'))).toEqual([])
   })
 
   // Who may start, and send, in which project (RV13): each condition, on each path that reads it, refused or let through
   const CONDITIONS: Record<string, { set: () => void; refused: string | null }> = {
     'a trusted project, normal': { set: () => {}, refused: null },
     'an untrusted project, normal': { set: () => store.projects.setProjectTrusted('p1', false), refused: 'is not trusted, so starting agents is refused' },
-    'an untrusted project, auto': { set: () => (store.projects.setProjectTrusted('p1', false), asAuto()), refused: null },
+    'an untrusted project, auto': { set: () => (store.projects.setProjectTrusted('p1', false), asAuto()), refused: 'is not trusted, so starting agents is refused' },
     'its project no longer registered': { set: () => meta.set(caller.id, { ...caller, projectId: 'p-gone' }), refused: 'no longer registered' },
     'at the agent depth': { set: () => store.settings.setAppSetting(agentDepthKey(caller.id), '9'), refused: AGENT_DEPTH_SETTING },
   }

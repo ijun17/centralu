@@ -8,6 +8,7 @@ import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { FOLDER_CACHE_KEYS, remember } from './folder-cache.js'
 import { SessionManager } from './manager.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 describe('the per-folder caches keep the most recently used tool-and-folder keys only (#392)', () => {
   it('lets the least recently used key go past the cap', () => {
@@ -104,7 +105,7 @@ afterEach(() => {
 async function sessionIn(i: number): Promise<{ dir: string; id: string }> {
   const dir = join(root, `f${i}`)
   mkdirSync(dir)
-  const p = (await rpc('projects.add', { path: dir })) as { id: string; path: string }
+  const p = (await trustedProject(rpc, dir)) as { id: string; path: string }
   const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
   return { dir: p.path, id: s.id }
 }
@@ -149,6 +150,8 @@ describe('the session manager writes its per-folder caches through remember (#39
 
   it("the index of a tool's stored conversations", async () => {
     // Private: it is reached only on the wake path, and the key it caches under is all this asks about
+    // In a trusted project: none other lists the tool's conversations (#2643)
+    store.projects.addProject({ id: 'p', path: root, name: 'p', trusted: true })
     const session = { id: 's', tool: 'claude', kind: 'worker', projectId: 'p', appId: null, roleAppend: null, permissionPreset: 'normal' }
     const indexOf = (cwd: string) => (mgr as unknown as { externals: { externalIndexOf(m: typeof session, c: string): Promise<unknown> } }).externals.externalIndexOf(session, cwd)
     for (let i = 0; i < FOLDERS; i++) expect(await indexOf(join(root, `f${i}`))).not.toBeNull()

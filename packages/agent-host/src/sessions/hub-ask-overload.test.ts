@@ -7,6 +7,7 @@ import { createRpcHandler } from '../rpc.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { SessionManager } from './manager.js'
 import { DELAYS_MS } from './turn-continue.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * A hub's ask_project task whose turn Codex ends for want of capacity (#2015). The real manager and the real Codex
@@ -69,7 +70,7 @@ beforeEach(async () => {
   mgr = new SessionManager(store, adapters, (e) => events.push(e), () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: root })
   mgr.prLookup = async () => null
   rpc = createRpcHandler(mgr, adapters)
-  projectId = ((await rpc('projects.add', { path: root })) as { id: string }).id
+  projectId = (await trustedProject(rpc, root)).id
   store.projects.setProjectDefaultTool(projectId, 'codex')
 })
 

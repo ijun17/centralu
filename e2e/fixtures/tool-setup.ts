@@ -436,18 +436,6 @@ export function toolSetupTests(): void {
       await expect(page.getByTestId('session-start-tool-blocked')).toHaveCount(0)
       expect(await stored(page, id)).toBe('claude')
     })
-
-    test('in a project that is not trusted it says why, as the dialog does, with no Install', async ({ page }) => {
-      await setup(page, { projects: ['/tmp/alpha'] })
-      await likeTheRealAdapter(page)
-      await antigravity(page, centralu('not_installed'))
-      await startSession(page, 'alpha')
-      await page.getByTestId('session-start-tool-antigravity').click()
-      const line = page.getByTestId('session-start-tool-blocked')
-      await expect(line).toHaveAttribute('data-setup', 'refused')
-      await expect(line).toContainText('runs only in trusted projects')
-      await expect(line.getByRole('button')).toHaveCount(0)
-    })
   })
 
   test.describe('first run (#59)', () => {

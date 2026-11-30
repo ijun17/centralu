@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ChildReports, type ChildReportsHost } from './child-reports.js'
 import { OWN_WORK_SETTLE_MS } from './child-ownership.js'
 import { managerWorld } from './manager.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /*
  * A notice a session could not be woken for is kept and goes in with its next message (#1186). One for a session that
@@ -38,7 +39,7 @@ describe('notices kept for a session that could not be woken', () => {
 
   it('are forgotten when the session is archived', async () => {
     const { rpc, mgr } = managerWorld()
-    const p = (await rpc('projects.add', { path: tmpdir() })) as { id: string; path: string }
+    const p = (await trustedProject(rpc, tmpdir())) as { id: string; path: string }
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
     const forget = vi.spyOn((mgr as unknown as { reports: ChildReports }).reports, 'forgetHeld')
     await mgr.trash.trashSession(s.id)

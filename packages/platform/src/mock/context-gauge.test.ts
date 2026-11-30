@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createMockPlatform } from './index.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /*
  * The mock keeps the context reading the way the host does (`nextContext`), so the list a reconnect reads back shows
@@ -10,7 +11,7 @@ describe('the mock context gauge', () => {
   it('follows a turn-end reading, a compaction with a size, and a fresh conversation', async () => {
     const mock = createMockPlatform()
     try {
-      const p = await mock.projects.add('/tmp/context-gauge')
+      const p = await trustedProject(mock.projects, '/tmp/context-gauge')
       const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
       const context = async () => (await mock.agents.listSessions()).find((x) => x.id === s.id)!.context
 

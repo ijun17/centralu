@@ -58,9 +58,8 @@ export async function startPair(opts: { link?: boolean; hubVersion?: string; app
     const store = new Store(s.db)
     try {
       store.settings.setAppSetting('updates.auto', 'false')
-      store.projects.addProject({ id, path: s.project, name })
-      // An app only runs in a trusted project
-      if (opts.apps) store.projects.setProjectTrusted(id, true)
+      // Trusted: no session starts in a project that is not (#2643), nor does an app run there
+      store.projects.addProject({ id, path: s.project, name, trusted: true })
     } finally {
       store.close()
     }

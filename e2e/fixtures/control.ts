@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { openSessionDialog, startSession } from './new-session.js'
+import { openSessionDialog, startSession, trustProjects } from './new-session.js'
 
 /**
  * Meets the M1 Phase 5 completion criteria. Drives the UI with the mock platform (?mock).
@@ -8,8 +8,8 @@ import { openSessionDialog, startSession } from './new-session.js'
 
 /** Helper that drives the mock inside the browser (window.__mock) */
 /**
- * `trusted` trusts every project it registers, as a person does before a worktree session: the host (and the mock,
- * #999) refuses a worktree in an untrusted project, since checking out runs the repository's hooks and filters (#407).
+ * Trusts every project it registers, as a person does before any session there: the host (and the mock, #999) starts
+ * none in an untrusted project (#2643). `trusted: false` leaves them as a new folder is, for a case about that.
  */
 export async function setup(page: Page, opts: { projects?: string[]; trusted?: boolean } = {}) {
   await page.goto('/?mock=1')
@@ -42,12 +42,8 @@ export async function setup(page: Page, opts: { projects?: string[]; trusted?: b
     }
     await expect(page.getByTestId(`project-${path.split('/').pop()}`)).toBeVisible()
   }
-  if (opts.trusted) {
-    await page.evaluate(async () => {
-      const m = (window as any).__mock
-      for (const p of m.projectsList) await m.projects.setTrusted(p.id, true)
-    })
-  }
+  // Through the store, as the project menu's Trust does, so the window knows it too: no session starts otherwise (#2643)
+  if (opts.trusted !== false) await trustProjects(page)
 }
 
 /**
@@ -61,7 +57,8 @@ export async function newSession(
   opts: { tool?: 'claude' | 'codex' } = {},
 ): Promise<string> {
   if (opts.tool) {
-    // A chosen tool goes through the dialog (FR-7: pick the tool, model and permission)
+    // A chosen tool goes through the dialog (FR-7: pick the tool, model and permission), in a trusted project (#2643)
+    await trustProjects(page, [projectName])
     await openSessionDialog(page, projectName)
     await page.getByTestId(`tool-option-${opts.tool}`).click()
     await page.getByTestId('create-session-confirm').click()

@@ -13,6 +13,7 @@ import { SessionManager } from './manager.js'
 import { ASSISTANT_ROLE, assistantRole } from './assistant-home.js'
 import { joinedAgentText } from './agent-text.js'
 import { instructionsFor, readerInstructions } from './centralu-tools.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * A Codex session through the real manager and the real adapter, with only the app-server faked, and faked the way
@@ -94,7 +95,7 @@ beforeEach(async () => {
   mgr.prLookup = async () => null
   mgr.apps.useExternalApps(rt)
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
-  projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id
+  projectId = (await trustedProject(rpc, repo)).id
   store.projects.setProjectDefaultTool(projectId, 'codex')
 })
 

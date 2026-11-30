@@ -747,23 +747,20 @@ test('Permission preset names are never squeezed out by their descriptions', asy
 })
 
 /*
- * The preset a new session starts with (owner decision 2026-11-05, before it #1525): Auto in a trusted project, Normal in
- * an untrusted one. The picker says what the session may do, and the host holds the same preset as the picker shows.
+ * The preset a new session starts with (owner decision 2026-11-05, before it #1525): Auto in a trusted project, the only
+ * kind a session starts in (#2643). The picker says what the session may do, and the host holds the same preset as the picker shows.
  */
-for (const [trusted, preset] of [[true, 'auto'], [false, 'normal']] as const) {
-  test(`A new session in ${trusted ? 'a trusted' : 'an untrusted'} project starts under ${preset}, and the person can still pick another`, async ({ page }) => {
-    await setup(page, { projects: ['/tmp/alpha'], trusted })
-    await newSession(page, 'alpha', 'first instruction')
-    await page.getByTestId('settings-open').click()
-    await expect(page.getByTestId(`settings-preset-${preset}`)).toHaveAttribute('aria-checked', 'true')
-    const other = preset === 'auto' ? 'normal' : 'auto'
-    await expect(page.getByTestId(`settings-preset-${other}`)).toHaveAttribute('aria-checked', 'false')
-    expect((await page.evaluate(() => [...(window as any).__mock.sessions.values()]))[0]).toMatchObject({ permissionPreset: preset })
-    // The person's own choice wins: an explicit Normal in a trusted project stays Normal
-    await pickSetting(page, 'settings-preset-normal')
-    expect((await page.evaluate(() => [...(window as any).__mock.sessions.values()]))[0]).toMatchObject({ permissionPreset: 'normal' })
-  })
-}
+test('A new session in a trusted project starts under auto, and the person can still pick another', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'first instruction')
+  await page.getByTestId('settings-open').click()
+  await expect(page.getByTestId('settings-preset-auto')).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByTestId('settings-preset-normal')).toHaveAttribute('aria-checked', 'false')
+  expect((await page.evaluate(() => [...(window as any).__mock.sessions.values()]))[0]).toMatchObject({ permissionPreset: 'auto' })
+  // The person's own choice wins: an explicit Normal in a trusted project stays Normal
+  await pickSetting(page, 'settings-preset-normal')
+  expect((await page.evaluate(() => [...(window as any).__mock.sessions.values()]))[0]).toMatchObject({ permissionPreset: 'normal' })
+})
 
 /*
  * Checkboxes are drawn by us (dogfooding finding: when the window loses key focus, the check's

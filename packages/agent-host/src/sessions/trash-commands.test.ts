@@ -11,6 +11,7 @@ import { commandRig, expectOnlyAssistantRuns } from './assistant-commands.test-h
 import { CrossAdapter } from './cross-project.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * The Assistant's session archive commands (#1219): listing, restoring and moving subagent steps to the session archive act at once;
@@ -38,7 +39,7 @@ beforeEach(async () => {
   mgr.useWindowRpc(rpc)
   dir = join(root, 'proj')
   mkdirSync(dir)
-  const project = (await rpc('projects.add', { path: dir })) as { id: string }
+  const project = (await trustedProject(rpc, dir)) as { id: string }
   await rpc('projects.setTrusted', { projectId: project.id, trusted: true })
   projectId = project.id
 })
@@ -158,7 +159,7 @@ describe('restore_archived of a session whose project was deleted', () => {
   async function trashedWithDeletedProject() {
     const other = join(root, 'other-proj')
     mkdirSync(other)
-    const p = (await rpc('projects.add', { path: other })) as { id: string }
+    const p = (await trustedProject(rpc, other)) as { id: string }
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: other, tool: 'claude' })) as SessionInfo
     await rpc('agents.deleteSession', { sessionId: s.id })
     await rpc('projects.delete', { projectId: p.id })

@@ -13,6 +13,7 @@ import { Store } from '../dev-services/store.js'
 import { SessionManager } from './manager.js'
 import { createRpcHandler } from '../rpc.js'
 import { FakeAdapter, managerWorld } from './manager.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 import { lineageLine } from './handoff-record.js'
 import { canSymlink, itSymlink, linkDir } from '../link.test-helpers.js'
 
@@ -26,7 +27,7 @@ beforeEach(() => {
   ;({ store, adapter, codexAdapter, mgr, rpc } = managerWorld())
 })
 
-const addProject = () => rpc('projects.add', { path: tmpdir() }) as Promise<{ id: string; path: string }>
+const addProject = () => trustedProject(rpc, tmpdir())
 
 /**
  * A dead-agent handoff record (#78) — built without calling that session's tool.
@@ -129,7 +130,7 @@ describe('the handoff lineage in a note (#1487)', () => {
     // A handoff names a live session of its own project: another project's, an archived one and an unknown id are refused,
     // so a marker cannot point a session at text it was never given (#1487)
     const otherDir = mkdtempSync(join(tmpdir(), 'cc-1487-other-'))
-    const other = (await rpc('projects.add', { path: otherDir })) as { id: string; path: string }
+    const other = (await trustedProject(rpc, otherDir)) as { id: string; path: string }
     const stranger = (await rpc('agents.createSession', { projectId: other.id, cwd: other.path, tool: 'claude' })) as SessionInfo
     const offer = (fromSessionId: string, project = p) =>
       rpc('agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude', handoff: { from: 'x', note: 'n', fromSessionId } })
@@ -185,7 +186,7 @@ describe("a handoff note does not race its reader (#106)", () => {
   })
 
   const project = async () => {
-    const p = (await rpc('projects.add', { path: dir })) as { id: string; path: string }
+    const p = (await trustedProject(rpc, dir)) as { id: string; path: string }
     pid = p.id
     return p
   }
@@ -328,7 +329,7 @@ describe('a handoff note lives in the data folder (#142)', () => {
   const repoFiles = () => ['README.md', 'CHANGELOG.md'].map((f) => existsSync(join(repo, f)))
 
   itSymlink("startup cleanup and session deletion do not follow the link and delete files in the user's repository", async () => {
-    const p = (await rpc('projects.add', { path: repo })) as { id: string }
+    const p = (await trustedProject(rpc, repo)) as { id: string }
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: repo, tool: 'claude' })) as SessionInfo
     // Exactly the shape a cleanup that followed the link would delete: a `*.md` named anything but a session id — both at
     // the repository root and outside the repository the link points to.
@@ -353,7 +354,7 @@ describe('a handoff note lives in the data folder (#142)', () => {
   })
 
   itSymlink('both record mode and agent mode write to the same location (the data folder), and nothing is written to the repository', async () => {
-    const p = (await rpc('projects.add', { path: repo })) as { id: string }
+    const p = (await trustedProject(rpc, repo)) as { id: string }
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: repo, tool: 'claude' })) as SessionInfo
     const expected = join(data, 'handoff', p.id, `${s.id}.md`)
 
@@ -384,7 +385,7 @@ describe('a handoff note lives in the data folder (#142)', () => {
   })
 
   itSymlink('a successor is granted read access to the note folder — at creation and on wake-up, only for a session that inherited one', async () => {
-    const p = (await rpc('projects.add', { path: repo })) as { id: string }
+    const p = (await trustedProject(rpc, repo)) as { id: string }
     const dying = (await rpc('agents.createSession', { projectId: p.id, cwd: repo, tool: 'claude' })) as SessionInfo
     expect(adapter.lastOpts?.readableDirs).toBeUndefined() // A session that did not inherit anything gets nothing extra.
     const heir = (await rpc('agents.createSession', {

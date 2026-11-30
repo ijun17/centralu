@@ -509,7 +509,7 @@ describe('the projects of linked machines, for ask_project (#700)', () => {
         serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null,
         roleAppend: null, appId: null, ...sessionLiveDefaults(),
       })
-      store.projects.addProject({ id: 'p-here', path: tmpdir(), name: 'site' })
+      store.projects.addProject({ id: 'p-here', path: tmpdir(), name: 'site', trusted: true })
       const asked: string[] = []
       const stalled: RoutedMachine = {
         ...machine({}, { mirror: { projects: [{ id: 'p-far', name: 'site', path: '/srv/site', defaultTool: 'claude' }, { id: 'p-only', name: 'far', path: '/srv/far', defaultTool: 'claude' }] } }),
@@ -779,7 +779,7 @@ describe('a project lookup connects only the machine the act needs (#1532)', () 
         serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null,
         roleAppend: null, appId: null, ...sessionLiveDefaults(),
       })
-      store.projects.addProject({ id: 'p-here', path: tmpdir(), name: 'site' })
+      store.projects.addProject({ id: 'p-here', path: tmpdir(), name: 'site', trusted: true })
       const { m: far, tried } = downMachine('far', 'Far box', 600 * SLOW)
       const mgr = new SessionManager(store, scriptedAdapters(), () => {})
       mgr.useLinkedReader(linkedSessions(() => [far]))

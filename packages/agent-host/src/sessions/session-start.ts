@@ -78,7 +78,7 @@ export type SessionStartsHost = Pick<DelegationHost, 'adapters' | 'children' | '
   Pick<RestartHost, 'lettingGo'> &
   Pick<HostCardsHost, 'settleState'> &
   Pick<LaunchRecordsHost, 'settingFilesFor'> &
-  Pick<ProjectRegistry, 'projectRow'> & {
+  Pick<ProjectRegistry, 'projectRow' | 'trustGate'> & {
     readonly appSessions: AppSessions
     readonly apps: SessionAppWiring
     readonly cardRests: CardRests
@@ -117,6 +117,15 @@ export type SessionStartsHost = Pick<DelegationHost, 'adapters' | 'children' | '
  */
 export class SessionStarts {
   constructor(private readonly host: SessionStartsHost) {}
+
+  /**
+   * No session of any tool starts in a project the person has not trusted (#2643): the refusal, read at each start and
+   * wake, and before a path that runs the tool ahead of its start (`SessionProcesses.startRefusal`). A session of no
+   * project (the Assistant, a coordinator, a user-folder app's) is not gated
+   */
+  untrusted(projectId: string | null): string | null {
+    return projectId === null ? null : this.host.trustGate(null, projectId, 'starting sessions')
+  }
 
   /**
    * Creates a session.
@@ -219,7 +228,7 @@ export class SessionStarts {
 
     const id = randomUUID()
     // Started from a linked computer (#1273): `auto` there only as this computer's switch allows, read at this start
-    const permissionPreset = presetFromHub(params, this.host.uiPreferences(), this.host.store.projects.projectRoots().some((p) => p.id === params.projectId && p.trusted))
+    const permissionPreset = presetFromHub(params, this.host.uiPreferences())
 
     /*
      * Worktree session (FR-2 option). Created **before the adapter is launched** — it has to be
@@ -346,6 +355,7 @@ export class SessionStarts {
           ...(params.appAgent?.outputSchema ? { outputSchema: params.appAgent.outputSchema } : {}),
         }),
         from.sink,
+        this.untrusted(info.projectId),
       )
       from.own(handle)
       // The host began leaving while it came up (#839): its handles are let go of, so this one is stopped here
@@ -817,6 +827,7 @@ export class SessionStarts {
           memory: !resumeId,
         }),
         from.sink,
+        this.untrusted(m.projectId),
       )
       /*
        * **This used to be an unbounded wait** — and that wait was holding this function's only
@@ -961,11 +972,12 @@ export class SessionStarts {
 }
 
 /**
- * The tool's session, unless the launch asks what the tool declared it cannot keep (`launchRefusal`): then it is refused
- * before any process starts. Every start and wake passes here, so the host is the gate whatever path asked (a picker,
- * start_agent, an app's agent, a fork, a handoff); a picker greys the tool with the same words.
+ * The tool's session, unless its project is not trusted (`untrusted`, #2643) or the launch asks what the tool declared it
+ * cannot keep (`launchRefusal`): then it is refused before any process starts. Every start and wake passes here, so the
+ * host is the gate whatever path asked (a picker, start_agent, an app's agent, a fork, a handoff, a restart).
  */
-function startFit(adapter: AgentAdapter, opts: CreateSessionOpts, sink: EventSink): Promise<SessionHandle> {
+function startFit(adapter: AgentAdapter, opts: CreateSessionOpts, sink: EventSink, untrusted: string | null): Promise<SessionHandle> {
+  if (untrusted) return Promise.reject(rpcError(untrusted, 'refused', { retryable: false }))
   const reason = launchRefusal(adapter.capabilities, adapter.descriptor.label, {
     permissionPreset: opts.permissionPreset,
     projectTrusted: opts.projectTrusted,

@@ -1,4 +1,4 @@
-import { blockedOnQuestion, defaultPresetFor, isInTurn, type Attachment, type MachineInfo, type NormalizedEvent, type PermissionPreset, type SessionInfo, type SettingsApplied, type ToolName, type UpdateStatus, type UsageHistory, type UsageHistoryBy, isAssistantKind } from '@cc/protocol'
+import { blockedOnQuestion, isInTurn, type Attachment, type MachineInfo, type NormalizedEvent, type PermissionPreset, type SessionInfo, type SettingsApplied, type ToolName, type UpdateStatus, type UsageHistory, type UsageHistoryBy, isAssistantKind } from '@cc/protocol'
 import { awayPhrase } from '../adapters/contract.js'
 import { isInside } from '../dev-services/path-guard.js'
 import { awayRefusal, tryAgainAfter } from '../links/machine-reach.js'
@@ -28,15 +28,12 @@ import { LINE_WINDOW_CHARS, asPredecessor, budgetOf, fitLines, lineText, session
 import { contextAt, labelOf, lastActiveOf, previewOf, timeOf } from './transcript-view.js'
 
 /**
- * The preset of a session create_session makes (owner decision 2026-11-05): the one named, or the default a new session
- * gets in that project (`defaultPresetFor`: `auto` in a trusted project, `normal` in an untrusted one). Never more than
- * the seat's own permissions (#838), and never above `normal` in an untrusted project, named or not. A default above
- * the cap is held to it; a preset named above it is refused (null).
+ * The preset of a session create_session makes (owner decision 2026-11-05): the one named, else the seat's own. Never
+ * more than the seat's own permissions (#838): a preset named above it is refused (null).
  */
-function createdPreset(seat: PermissionPreset, project: { trusted: boolean }, named?: PermissionPreset): PermissionPreset | null {
-  const cap = project.trusted ? seat : lowestPreset('normal', seat)
-  if (named !== undefined) return presetWithin(named, cap) ? named : null
-  return lowestPreset(defaultPresetFor(project), cap)
+function createdPreset(seat: PermissionPreset, named?: PermissionPreset): PermissionPreset | null {
+  if (named === undefined) return seat
+  return presetWithin(named, seat) ? named : null
 }
 
 /**
@@ -398,21 +395,16 @@ export function centraluToolsFor(
        * The new session never runs with more than this seat's own permissions, and its first message is this seat's,
        * not the person's (#838). It used to be `normal` whatever the seat ran under and stored as if the person had
        * typed it, so a `safe` assistant that read a planted instruction could start a `normal` session carrying
-       * it, with no card. Now it gets the default a new session gets, or the preset named, within the seat's own
-       * (`createdPreset`, owner decision 2026-11-05). A project there whose trust the machine does not say is not trusted.
+       * it, with no card. Now it gets the preset named, or the seat's own (`createdPreset`, owner decision 2026-11-05).
        */
       const seat = host.meta.get(assistantId)
       const own = seat?.permissionPreset ?? 'safe'
       const target = remote[0] ?? local[0]
-      // A linked machine's project as that machine says; one here as this host reads it now
-      const trusted = remote[0] ? remote[0].trusted === true : host.projectTrusted(target?.id ?? null)
-      const preset = createdPreset(own, { trusted }, opts.preset)
+      const preset = createdPreset(own, opts.preset)
       if (preset === null) {
         return {
           ok: false,
-          error: trusted
-            ? `This session runs under ${own}, so it cannot create a session under ${opts.preset}. Name ${own} or lower, or ask the person to raise this session's preset.`
-            : `${target?.name ?? 'That project'} is not trusted, so a session there runs under normal at most. Name normal or lower, or ask the person to trust the project.`,
+          error: `This session runs under ${own}, so it cannot create a session under ${opts.preset}. Name ${own} or lower, or ask the person to raise this session's preset.`,
         }
       }
       const sender = { sessionId: assistantId, name: seat?.name ?? 'Assistant' }
@@ -759,7 +751,7 @@ export function centraluToolsFor(
     // effect until approved
     proposeSkill: async (spec) => host.proposals.proposeSkill(spec),
 
-    // A new project (#515) — made only once the person approves the card this raises in the Assistant's own slot
+    // A new project (#515), behind a card in the Assistant's own slot where one is needed (`ProjectCreation.createProjectAsked`)
     createProject: async (spec, signal) => {
       const reader = linked()
       if (spec.machine && reader) {
@@ -860,7 +852,7 @@ export function centraluToolsFor(
         if (!project) return { ok: false, error: `No such project: ${spec.project}` }
         projectId = project.id
       } else {
-        // Without a project it makes a folder and a project (#1141): the person allows that on create_project's card
+        // Without a project it makes a folder and a project (#1141), asked about as create_project's folder is
         const refused = await host.askAppProject(assistantId, { id: spec.id, ...(spec.parent ? { parent: spec.parent } : {}) }, signal)
         if (refused) return { ok: false, error: refused }
       }

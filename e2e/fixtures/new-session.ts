@@ -9,8 +9,23 @@ import { expect, type Page } from '@playwright/test'
 const sessionIds = (page: Page) =>
   page.evaluate(() => Object.keys((window as any).__store.getState().sessions) as string[])
 
-/** Starts a session in the project from its menu, as a person does, and returns it once it is on screen */
+/** Trusts every project, or those named, as the person does from the project menu: for a test about something else */
+export async function trustProjects(page: Page, names?: string[]): Promise<void> {
+  await page.evaluate(async (only) => {
+    type Project = { id: string; name: string; trusted: boolean }
+    const st: { projects: Record<string, Project>; setProjectTrusted(id: string, trusted: boolean): Promise<void> } = (window as any).__store.getState()
+    for (const p of Object.values(st.projects)) {
+      if (!p.trusted && (!only || only.includes(p.name))) await st.setProjectTrusted(p.id, true)
+    }
+  }, names ?? null)
+}
+
+/**
+ * Starts a session in the project from its menu, as a person does, and returns it once it is on screen. The project is
+ * trusted first, as the person would before: no session starts in one that is not (#2643)
+ */
 export async function startSession(page: Page, projectName: string): Promise<string> {
+  await trustProjects(page, [projectName])
   const before = new Set(await sessionIds(page))
   await page.getByTestId(`project-menu-${projectName}`).click()
   await page.getByTestId(`new-session-${projectName}`).click()

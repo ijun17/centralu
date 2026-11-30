@@ -7,7 +7,7 @@ import type { NormalizedEvent } from '@cc/protocol'
 // eslint-disable-next-line no-restricted-imports -- the runtime ui knows only ports, but tests are contractually required to use MockPlatform instead of ad-hoc mocking (see the header of platform/src/mock/index.ts)
 import { MockPlatform } from '@cc/platform/mock'
 import { inlineViewsFromHistory, messagesToChat, useStore } from './store.js'
-import { delta, line, readAll, resetStore, sessionInfo } from './store.test-helpers.js'
+import { delta, line, readAll, resetStore, sessionInfo, trustedProject } from './store.test-helpers.js'
 
 beforeEach(resetStore)
 
@@ -294,7 +294,7 @@ describe('the cursor for a session where an event arrives before history (#79)',
     const mock = new MockPlatform()
     mock.externalHistory.set('ext-79', Array.from({ length: 150 }, (_, i) => ({ role: 'user' as const, text: `L${i + 1}` })))
     await useStore.getState().attach(mock)
-    const p = await useStore.getState().addProject('/tmp/imp79')
+    const p = await trustedProject(useStore,'/tmp/imp79')
     const info = await useStore.getState().createSession(p.id, { resumeExternalId: 'ext-79', importHistory: true })
 
     expect(await readAll(info.id)).toEqual(L(150))

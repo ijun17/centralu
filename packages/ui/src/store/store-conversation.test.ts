@@ -7,7 +7,7 @@ import type { NormalizedEvent } from '@cc/protocol'
 // eslint-disable-next-line no-restricted-imports -- the runtime ui knows only ports, but tests are contractually required to use MockPlatform instead of ad-hoc mocking (see the header of platform/src/mock/index.ts)
 import { MockPlatform } from '@cc/platform/mock'
 import { composerTarget, droppedQuestionsText, lastTurnRefusedModel, messagesToChat, useStore, type ChatItem } from './store.js'
-import { delta, line, resetStore, sessionInfo } from './store.test-helpers.js'
+import { delta, line, resetStore, sessionInfo, trustedProject } from './store.test-helpers.js'
 
 beforeEach(resetStore)
 
@@ -58,7 +58,7 @@ describe('preventing the opening prompt from being drawn twice', () => {
   it('the host\'s user_message confirmation settles the optimistic opening prompt — it is never drawn twice', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
-    const p = await useStore.getState().addProject('/tmp/ip')
+    const p = await trustedProject(useStore,'/tmp/ip')
     const info = await useStore.getState().createSession(p.id, { initialPrompt: 'first instruction' })
 
     // The host (`manager.createSession`) and the mock announce the opening prompt before the response (#172);
@@ -833,7 +833,7 @@ describe('an open question and the composer (#174)', () => {
 
   it('never asks a session with an open question for a note — the request text would become that question\'s answer', async () => {
     const { mock, sent, answered } = await withQuestions(q('r1', 'Which DB?'))
-    const proj = await mock.projects.add('/tmp/q174')
+    const proj = await trustedProject(mock,'/tmp/q174')
     useStore.setState((st) => ({
       projects: { ...st.projects, [proj.id]: proj },
       sessions: { ...st.sessions, q174: { ...st.sessions.q174!, projectId: proj.id } },
@@ -870,7 +870,7 @@ describe('a failed send returns what was written (#180)', () => {
 
   it('returns a failure to the calling window if the worktree trunk could not be set', async () => {
     const mock = new MockPlatform()
-    const proj = await mock.projects.add('/tmp/wm180')
+    const proj = await trustedProject(mock,'/tmp/wm180')
     await useStore.getState().attach(mock)
     vi.spyOn(mock.projects, 'setWorktreeTrunk').mockRejectedValueOnce(new Error('not a git repository'))
     await expect(useStore.getState().setWorktreeTrunk(proj.id, 'main')).rejects.toThrow('Could not set the trunk: not a git repository')

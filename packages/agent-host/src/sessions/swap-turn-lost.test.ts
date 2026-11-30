@@ -8,6 +8,7 @@ import { memoryUpdateFolder } from '../lifecycle/update-resume.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
 import { SessionManager } from './manager.js'
 import { eventually } from '../../../../tooling/test-timing.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * An update's stop while a session's turn runs (#1618): the turn is over, and Centralu itself cut it, so the next host
@@ -85,7 +86,7 @@ function host(updateResume: UpdateResumeFolder, failSend = false) {
 async function updateMidTurn(hubGave = false) {
   const folder = memoryUpdateFolder()
   const a = host(folder)
-  const p = (await a.rpc('projects.add', { path: tmpdir() })) as { id: string }
+  const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
   const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
   a.adapter.last.emit({ type: 'state_change', sessionId: s.id, state: 'working' })
   // A hub follows it: the turn it was in began after row 1 (#1604)

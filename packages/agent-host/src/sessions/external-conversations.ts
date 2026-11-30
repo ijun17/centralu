@@ -88,10 +88,10 @@ export type ExternalConversationsHost = {
   readonly handles: Map<string, SessionHandle>
   readonly meta: Map<string, SessionInfo>
   readonly store: Store
-  projectTrusted: (projectId: string | null) => boolean
+  trustGate: (callerId: string | null, projectId: string | null, boundary: string) => string | null
   refusal: (tool: ToolName, demands: LaunchDemands) => string | null
-  /** Why a session's tool would refuse to run it now (`SessionProcesses.toolRefusal`) */
-  readonly processes: { toolRefusal(m: SessionInfo): string | null }
+  /** Why running a session's tool now is refused (`SessionProcesses.startRefusal`) */
+  readonly processes: { startRefusal(m: SessionInfo): string | null }
 }
 
 /**
@@ -179,9 +179,9 @@ export class ExternalConversations {
     return turn?.ts ?? Number.NEGATIVE_INFINITY
   }
 
-  /** Why the tool would refuse a session in this project (`ToolRegistry.refusal`): no list starts it there either. A list runs no turn, so a preset the tool keeps stands */
+  /** Why a session of this tool here would be refused (trust, then `ToolRegistry.refusal`): no list starts it there. A list runs no turn, so a preset the tool keeps stands */
   private listRefusal(tool: ToolName, adapter: AgentAdapter, projectId: string): string | null {
-    return this.host.refusal(tool, { permissionPreset: adapter.capabilities.presets?.[0] ?? 'normal', projectTrusted: this.host.projectTrusted(projectId) })
+    return this.host.trustGate(null, projectId, 'starting sessions') ?? this.host.refusal(tool, { permissionPreset: adapter.capabilities.presets?.[0] ?? 'normal', projectTrusted: true })
   }
 
   /**
@@ -208,7 +208,7 @@ export class ExternalConversations {
   async syncImportedHistory(info: SessionInfo, adapter: AgentAdapter): Promise<number> {
     const externalId = info.externalId ?? info.importedFrom
     if (!adapter.readExternalHistory || !externalId || !this.worthReading(info, adapter)) return 0
-    if (this.host.processes.toolRefusal(info)) return 0
+    if (this.host.processes.startRefusal(info)) return 0
     /*
      * **The session decides where to read from** (M4 P-6): Claude keeps history under the cwd the session actually ran in.
      * Measured with SDK 0.3.263: asking with the project path found a worktree session by searching `git worktree list` (2
@@ -444,8 +444,8 @@ export class ExternalConversations {
   } | null> {
     const tool = m.tool
     const adapter = this.host.adapters.get(tool)
-    // The list starts the tool too: not for a session its tool would be refused (`SessionProcesses.toolRefusal`)
-    if (!adapter?.listExternalSessions || this.host.processes.toolRefusal(m)) return null
+    // The list starts the tool too: not for a session whose start would be refused (`SessionProcesses.startRefusal`)
+    if (!adapter?.listExternalSessions || this.host.processes.startRefusal(m)) return null
 
     const key = `${tool}:${cwd}`
     const cached = this.externalIndex.get(key)

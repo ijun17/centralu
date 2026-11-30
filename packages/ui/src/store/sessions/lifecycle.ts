@@ -1,5 +1,5 @@
 import { APP_ARRIVAL_ID_PREFIX, isAppArrivalId, sessionPanelId, withPanel } from '@cc/core'
-import { defaultPresetFor, errorMessage, listedModel, type NormalizedEvent, type ToolDefaults, type ToolName } from '@cc/protocol/client'
+import { NEW_SESSION_PRESET, errorMessage, listedModel, type NormalizedEvent, type ToolDefaults, type ToolName } from '@cc/protocol/client'
 import { markRead as markReadPure, rename as renamePure } from '@cc/core'
 import type { Platform } from '@cc/platform/ports'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
@@ -190,7 +190,7 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
           effort: opts?.effort ?? remembered.effort ?? undefined,
           verbosity: opts?.verbosity,
           serviceTier: opts?.serviceTier,
-          permissionPreset: opts?.permissionPreset ?? defaultPresetFor(project),
+          permissionPreset: opts?.permissionPreset ?? NEW_SESSION_PRESET,
           initialPrompt: opts?.initialPrompt,
           handoff: opts?.handoff,
           resumeExternalId: opts?.resumeExternalId,

@@ -9,6 +9,7 @@ import type { NormalizedEvent } from '@cc/protocol'
 import { SessionEvents, type SessionEventsHost } from './session-events.js'
 import { type FakeHandle, managerWorld } from './manager.test-helpers.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /** The projects' folder; the log shows it as `<tmp>` */
 const root = tempRoot('cc-session-events-')
@@ -73,7 +74,7 @@ async function world() {
   const show = shower()
   const parts: SessionEventsHost = Reflect.apply(Reflect.get(w.mgr, 'parts'), w.mgr, [])
   Reflect.set(w.mgr, 'events', new SessionEvents(recording(parts, log, show)))
-  const project = (await w.rpc('projects.add', { path: root })) as { id: string; path: string }
+  const project = await trustedProject(w.rpc, root)
   const start = async (more: { askedBy?: string } = {}) => {
     const s = (await w.mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal', ...more }))
     const h = w.adapter.last

@@ -12,6 +12,7 @@ import { oldWake } from '../mail/old-wake.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
 import { SessionManager } from './manager.js'
 import { FakeAdapter, managerWorld } from './manager.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 class ReadingAdapter extends FakeAdapter {
   override readonly capabilities: AdapterCapabilities = {
@@ -57,7 +58,7 @@ describe('the catch-up after a restart with a mail wake in the CLI’s record', 
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
     const first = new SessionManager(store, adapters, (e) => events.push(e))
     const call = createRpcHandler(first, adapters)
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     await first.tenure.disposeAll() // The host went down: the record exists, the process does not
 

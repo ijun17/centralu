@@ -46,7 +46,7 @@ export type AppAccessDeps = {
   /** The manager reads the calling session's preset at each boundary. */
   boundaryOpen?(sessionId: string, boundary?: string): boolean
   /** The project-trust gate (`ProjectRegistry.trustGate`, #2159) */
-  trustGate(sessionId: string, projectId: string, boundary: string, quiet?: boolean): string | null
+  trustGate(sessionId: string, projectId: string, boundary: string): string | null
   store: AppAccessStore
   /** The session as decision 4 sees it, or null for one that gets no apps at all (a session an app stood up) */
   session(sessionId: string): AppSessionKey | null
@@ -127,7 +127,7 @@ export class AppAccess implements OnDemandApps {
     if (isAssistantKind(session.kind)) return app.projectId === null || (app.root === true && app.status !== 'untrusted')
     const from = session.projectId
     // Re-read on every count: the crossing was logged when the app was attached
-    if (from === null || this.deps.trustGate(session.id, from, 'attaching apps', true)) return false
+    if (from === null || this.deps.trustGate(session.id, from, 'attaching apps')) return false
     // A user-folder app, or another project's root app (#1141, which took the user-folder app's place): no switch, no card
     if (app.projectId === null) return true
     // Another project's root app follows its project's trust (owner, #1141): never one of an untrusted project, even under auto

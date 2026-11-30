@@ -172,9 +172,9 @@ describe('ask_project', () => {
   })
 
   it('from an untrusted project: the refusal, else the trust sentence as before, which names no other project', async () => {
-    await w.mgr.setProjectTrusted(w.caller.id, false)
     const caller = await w.callerSession()
     const target = await targetSession()
+    await w.mgr.setProjectTrusted(w.caller.id, false)
     refusal = S15
     expect(await w.mgr.askProject(caller, { project: w.target.id, session: target, task: 'export the sprites' })).toEqual({ ok: false, error: S15 })
     refusal = null

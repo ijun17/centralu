@@ -15,6 +15,7 @@ import { assistantPreamble } from './assistant-home.js'
 import { plantOldCoordinator } from './old-coordinator.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
 import { FakeAdapter, managerWorld, projectDirs } from './manager.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 import { hostMail, mailSessionsOf } from '../mail/host-mail.js'
 import { MAIL_HOST, addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
@@ -30,7 +31,7 @@ beforeEach(() => {
   ;({ store, adapter, codexAdapter, mgr, events, rpc } = managerWorld())
 })
 
-const addProject = () => rpc('projects.add', { path: tmpdir() }) as Promise<{ id: string; path: string }>
+const addProject = () => trustedProject(rpc, tmpdir())
 
 /**
  * The host's mail, wired as main.ts wires it: a task's answer is Centralu's report in the giver's mailbox (docs/plans/mailbox.md §10.6.3).
@@ -113,7 +114,7 @@ describe("the Centralu tools see only this app's sessions", () => {
     const { reportsTo, wake } = mailOn()
     const projectPath = mkdtempSync(join(tmpdir(), 'PROJECT_NAME_SENTINEL-'))
     onTestFinished(() => rmSync(projectPath, { recursive: true, force: true }))
-    const p = (await rpc('projects.add', { path: projectPath })) as { id: string }
+    const p = (await trustedProject(rpc, projectPath)) as { id: string }
     const a = (await rpc('agents.createSession', { projectId: p.id, cwd: projectPath, tool: 'claude' })) as { id: string }
     await rpc('sessions.rename', { sessionId: a.id, name: 'WORKER_NAME_SENTINEL' })
     const orc = (await rpc('assistant.get', {})) as { id: string }
@@ -598,7 +599,7 @@ describe("an ordinary session's reader set (#320)", () => {
   const project = async () => {
     const path = mkdtempSync(join(tmpdir(), 'cc-reader-'))
     dirs.push(path)
-    return (await rpc('projects.add', { path })) as { id: string; path: string }
+    return trustedProject(rpc, path)
   }
   const session = async (p: { id: string; path: string }, name: string) => {
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
@@ -637,7 +638,8 @@ describe("an ordinary session's reader set (#320)", () => {
 
   it("lists, reads and recalls every project's sessions, its own project's first, but never the Assistant (#984)", async () => {
     const { shop, a1, a2, b, orc } = await setup()
-    // From an untrusted project it reads its own project only, as before (#984, the #382 rule)
+    // From an untrusted project it reads its own project only, as before (#984, the #382 rule): one whose trust went mid-turn
+    store.projects.setProjectTrusted(shop.id, false)
     expect((await a1.tools.listSessions()).map((s) => s.sessionId)).toEqual([a2.id])
     expect((await a1.tools.recall('zanzibar')).hits).toEqual([])
     store.projects.setProjectTrusted(shop.id, true)
@@ -673,6 +675,8 @@ describe("an ordinary session's reader set (#320)", () => {
     const gone = await session(shop, 'gone work')
     const goneThere = await session(other, 'gone there')
     for (const s of [gone, goneThere]) await rpc('agents.deleteSession', { sessionId: s.id })
+    // Its project's trust taken away mid-turn: no session starts there, but this one still reads until its turn ends
+    store.projects.setProjectTrusted(shop.id, false)
     const read = async (sessionId: string) => (await mgr.runCentraluTool(a1.id, 'read_session', { sessionId })).text
     expect(await read('sibling')).toContain('pgdump')
     for (const t of ['other-project', goneThere.id, 'no such session']) expect(await read(t), t).toBe(`Could not read it — Not a session in this project: ${t}`)
@@ -688,6 +692,8 @@ describe("an ordinary session's reader set (#320)", () => {
     const { shop, other, a1, a2, b, orc } = await setup()
     mailOn()
     const twin = await session(other, 'sibling')
+    // Its project's trust taken away mid-turn, as in the case above
+    store.projects.setProjectTrusted(shop.id, false)
     // The Assistant has no project, which no one trusts, and still looks everywhere
     expect(mgr.tools.mailLooksWithin(orc.id)).toBeNull()
     let n = 0
@@ -846,7 +852,7 @@ describe('the Assistant', () => {
    */
   it('listing and directing cross project boundaries', async () => {
     const p1 = await addProject()
-    const p2 = (await rpc('projects.add', { path: projectDir('cc-proj-') })) as { id: string }
+    const p2 = (await trustedProject(rpc, projectDir('cc-proj-'))) as { id: string }
     const here = (await rpc('agents.createSession', {
       projectId: p1.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal',
     })) as { id: string }

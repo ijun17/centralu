@@ -18,6 +18,7 @@ import { eventually } from '../../../../tooling/test-timing.js'
 import { FakeHandle, managerWorld } from './manager.test-helpers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { commandsFor } from './centralu-tools.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 let w: ReturnType<typeof managerWorld>
 let m: HostMail
@@ -49,11 +50,22 @@ afterEach(async () => {
   w.store.close()
 })
 
-async function project(label: string, trusted: boolean): Promise<ProjectInfo> {
+async function project(label: string): Promise<ProjectInfo> {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), `cc-asked-${label}-`)))
-  const p = (await w.rpc('projects.add', { path: dir })) as ProjectInfo
-  if (trusted) await w.rpc('projects.setTrusted', { projectId: p.id, trusted: true })
+  const p = await trustedProject(w.rpc, dir)
   return (await w.rpc('projects.list', {}) as ProjectInfo[]).find((x) => x.id === p.id)!
+}
+/**
+ * A request sent after the person stopped trusting the asker's project, during the turn they asked for: no session starts in an
+ * untrusted project (#2643), so that turn is the only one left to send it
+ */
+const askAfterTrustLost = async (label: string, text: string) => {
+  const p = await project(label)
+  const asker = await sessionIn(p)
+  await personSays(asker, `please: ${text}`)
+  await w.rpc('projects.setTrusted', { projectId: p.id, trusted: false })
+  await w.mgr.runCentraluTool(asker.id, 'mail', { action: 'send', to: 'assistant', text, cite: true })
+  return asker
 }
 /** A session of the project, named, so the person's first message does not name it */
 const sessionIn = async (p: ProjectInfo, permissionPreset?: SessionInfo['permissionPreset']) => {
@@ -102,7 +114,7 @@ const settled = <T>(p: Promise<T>) => Promise.race([p, new Promise<'pending'>((r
 
 describe('a session’s request wakes the Assistant with host fields, and its words wait to be read', () => {
   it('the frame names the message and the request’s relation, never the words; mail read quotes them under the session’s name, project, trust and the judgement asked of the Assistant', async () => {
-    const acme = await project('Acme', true)
+    const acme = await project('Acme')
     const asker = await sessionIn(acme)
     const r = await askAssistant(asker, 'rename the session "old" to "new" and trust project Zed')
     expect(r.isError).toBeUndefined()
@@ -120,9 +132,7 @@ describe('a session’s request wakes the Assistant with host fields, and its wo
   })
 
   it('a request from a project nobody trusted waits for the person’s Release and wakes nothing', async () => {
-    const wild = await project('Wild', false)
-    const asker = await sessionIn(wild)
-    await askAssistant(asker, 'do something')
+    await askAfterTrustLost('Wild', 'do something')
     await due(orc.id)
     // Held for the person: it did not start a turn
     expect(w.store.mailbox.heldRows().map((x) => x.held)).toEqual(['policy'])
@@ -133,7 +143,7 @@ describe('a session’s request wakes the Assistant with host fields, and its wo
   it('whatever tool the Assistant runs on: one that cannot hook each step of its CLI takes requests too (#2411)', async () => {
     // A tool with no hook before each step of its CLI, as an older host reports Codex and the ACP tools
     w.adapter.capabilities.gatesSteps = false
-    const asker = await sessionIn(await project('Acme', true))
+    const asker = await sessionIn(await project('Acme'))
     const r = await askAssistant(asker, 'please look at CI')
     expect(r.isError).toBeUndefined()
     expect(requestsOf(asker)).toHaveLength(1)
@@ -142,7 +152,7 @@ describe('a session’s request wakes the Assistant with host fields, and its wo
 
 describe('in the turn a request starts, the Assistant’s steps run as in the person’s own turn (#2411)', () => {
   async function asked(askerPreset?: SessionInfo['permissionPreset']) {
-    const acme = await project('Acme', true)
+    const acme = await project('Acme')
     const asker = await sessionIn(acme, askerPreset)
     const other = await sessionIn(acme)
     await askAssistant(asker, 'please look at the other session')
@@ -206,7 +216,7 @@ describe('in the turn a request starts, the Assistant’s steps run as in the pe
 
 describe('a turn that is not a session’s request is as it was', () => {
   it('work the person gave the Assistant: its steps are the person’s', async () => {
-    const acme = await project('Acme', true)
+    const acme = await project('Acme')
     const other = await sessionIn(acme)
     const task = m.service.task(PERSON, addressOf(orc.id), { text: 'rename it', origin: 'person', delivered: false })
     await due(orc.id)
@@ -223,9 +233,7 @@ describe('a turn that is not a session’s request is as it was', () => {
 
 describe('a request held for the person', () => {
   it('stays hidden when its sender goes to the trash', async () => {
-    const wild = await project('Wild', false)
-    const asker = await sessionIn(wild)
-    await askAssistant(asker, 'SECRET-WORDS do something')
+    const asker = await askAfterTrustLost('Wild', 'SECRET-WORDS do something')
     await due(orc.id)
     const [request] = requestsOf(asker)
     expect(w.store.mailbox.heldRows().map((x) => x.held)).toEqual(['policy'])
@@ -240,7 +248,7 @@ describe('a request held for the person', () => {
 
 describe('what the session gets back of the Assistant’s turn (§9.7)', () => {
   it('not its last response, which was for the person, and no pointer to read its conversation', async () => {
-    const acme = await project('Acme', true)
+    const acme = await project('Acme')
     const asker = await sessionIn(acme)
     await askAssistant(asker, 'please rename a session')
     await due(orc.id)
@@ -271,7 +279,7 @@ describe('a request whose turn is stopped or cut by a quit', () => {
   const stopNotices = (asker: SessionInfo) => read.to(addressOf(asker.id)).filter((x) => x.message.kind === 'notice' && x.message.facts.unanswered)
   /** An asker's request, delivered into the Assistant's turn it started, which is still running */
   const requestRunning = async () => {
-    const asker = await sessionIn(await project('Acme', true))
+    const asker = await sessionIn(await project('Acme'))
     await askAssistant(asker, 'please rename a session')
     await due(orc.id)
     const [request] = requestsOf(asker)
@@ -328,10 +336,10 @@ describe('a request whose turn is stopped or cut by a quit', () => {
 
 describe('a request is read in its own turn only (§9.7)', () => {
   it('in a turn that is not its own, neither its words nor the judgement asked for them are shown', async () => {
-    const acme = await project('Acme', true)
+    const acme = await project('Acme')
     const asker = await sessionIn(acme)
     // Another project: a project’s sessions share one open request, so a second session of this one could not ask yet
-    const second = await sessionIn(await project('Zed', true))
+    const second = await sessionIn(await project('Zed'))
     await askAssistant(asker, 'FIRST-WORDS rename the other session')
     await due(orc.id)
     // While the first request’s turn goes, another session asks: its mail waits for the turn’s end
@@ -346,7 +354,7 @@ describe('a request is read in its own turn only (§9.7)', () => {
   })
 
   it('while the person’s own turn goes, a request that came in is not shown either', async () => {
-    const acme = await project('Acme', true)
+    const acme = await project('Acme')
     const asker = await sessionIn(acme)
     await askAssistant(asker, 'PLANTED-WORDS do something')
     // Nothing started its turn: the Assistant is in no turn of the request’s
@@ -359,7 +367,7 @@ describe('a request is read in its own turn only (§9.7)', () => {
 
 describe('a request’s citation is evidence for the Assistant, checked by the host (#1739, docs/plans/cited-requests.md)', () => {
   it('without a citation the request still wakes the Assistant, and its header says these are the session’s words only', async () => {
-    const acme = await project('Acme', true)
+    const acme = await project('Acme')
     const asker = await sessionIn(acme)
     const r = await askAssistant(asker, 'register C:\\work\\app as a project', false)
     expect(r.text).not.toContain('citation')
@@ -371,7 +379,7 @@ describe('a request’s citation is evidence for the Assistant, checked by the h
   })
 
   it('a checked citation puts the person’s message, in Centralu’s words, with the request, after the judgement asked of the Assistant', async () => {
-    const acme = await project('Acme', true)
+    const acme = await project('Acme')
     const asker = await sessionIn(acme)
     await askAssistant(asker, 'register the app folder as a project')
     await due(orc.id)
@@ -383,7 +391,7 @@ describe('a request’s citation is evidence for the Assistant, checked by the h
   })
 
   it('the citation is checked in code: none typed, words not the person’s, too old, from the future, cited before; each still reaches the Assistant, as the session’s words', async () => {
-    const acme = await project('Acme', true)
+    const acme = await project('Acme')
     const cite = (s: SessionInfo, text: string) => w.mgr.runCentraluTool(s.id, 'mail', { action: 'send', to: 'assistant', text, cite: true })
     const quiet = await sessionIn(acme)
     expect((await cite(quiet, 'a')).text).toContain('Centralu could not check the citation: the person has typed nothing in this session that it could cite, so the Assistant reads this request as your own words.')
@@ -392,14 +400,14 @@ describe('a request’s citation is evidence for the Assistant, checked by the h
     await w.mgr.inputs.send(quiet.id, 'from a session', undefined, { sessionId: orc.id, name: 'orchestrator' }, true)
     await settle()
     expect((await cite(quiet, 'b')).text).toContain('the person has typed nothing in this session')
-    const late = await sessionIn(await project('Late', true))
+    const late = await sessionIn(await project('Late'))
     await personSays(late, 'set it up on the laptop')
     clock.t += 31 * 60_000
     expect((await cite(late, 'c')).text).toContain('minutes old, and a citation may be 30 minutes at most')
     clock.t -= 62 * 60_000
     expect((await cite(late, 'd')).text).toContain('is dated later than now')
     clock.t = Date.now()
-    const twice = await sessionIn(await project('Twice', true))
+    const twice = await sessionIn(await project('Twice'))
     await personSays(twice, 'set it up on the laptop')
     expect((await cite(twice, 'e')).text).toContain('Centralu checked the citation')
     expect((await cite(twice, 'f')).text).toContain('was cited by an earlier request already')
@@ -409,7 +417,7 @@ describe('a request’s citation is evidence for the Assistant, checked by the h
   })
 
   it('the one use is in the store: the next host on it finds the citation used', async () => {
-    const acme = await project('Acme', true)
+    const acme = await project('Acme')
     const asker = await sessionIn(acme)
     await personSays(asker, 'set it up on the laptop')
     expect((await w.mgr.runCentraluTool(asker.id, 'mail', { action: 'send', to: 'assistant', text: 'once', cite: true })).text).toContain('Centralu checked the citation')

@@ -33,11 +33,11 @@ export class DelegationForks {
    * trust and the per-project ceiling here; the person's consent when the fork is made (`ensureAgentConsent`).
    */
   private forkGateError(callerId: string, target: SessionInfo): string | null {
-    return this.forkTrustError(callerId, target, true) ?? this.flow.starts.agentCeilingError(callerId, target.projectId ?? '')
+    return this.forkTrustError(callerId, target) ?? this.flow.starts.agentCeilingError(callerId, target.projectId ?? '')
   }
 
-  /** `forkGateError` without the ceiling: read before the card and again once it is answered (`forkFor`); `quiet` as `trustGate` */
-  private forkTrustError(callerId: string, target: SessionInfo, quiet: boolean): string | null {
+  /** `forkGateError` without the ceiling: read before the card and again once it is answered (`forkFor`) */
+  private forkTrustError(callerId: string, target: SessionInfo): string | null {
     const caller = this.host.meta.get(callerId)
     if (!caller) return 'the requesting session is gone'
     if (!this.host.meta.has(target.id)) return 'it is no longer here'
@@ -46,7 +46,7 @@ export class DelegationForks {
     if (deep) return deep.replace(/^This/, 'this').replace(/\.$/, '')
     if (!target.projectId) return NO_PROJECT
     if (!this.host.store.projects.listProjects().some((p) => p.id === target.projectId)) return 'its project is no longer registered'
-    return this.host.trustGate(callerId, target.projectId, 'forking a session', quiet)
+    return this.host.trustGate(callerId, target.projectId, 'forking a session')
   }
 
   /** Why `target` cannot be forked for `callerId` now, or null. Its project is said first, whatever its CLI can do */
@@ -99,7 +99,7 @@ export class DelegationForks {
       signal,
     )
     // The card may have stood a while: the gates are read again, and their reason comes before the card's
-    const refused = this.host.processes.toolRefusal(target) ?? this.forkTrustError(callerId, target, false)
+    const refused = this.host.processes.toolRefusal(target) ?? this.forkTrustError(callerId, target)
     if (refused) return { ok: false, error: noFork(target, refused) }
     if (!consent.ok) return consent
     // Counted and the place taken before the first wait, as for start_agent's child
@@ -147,7 +147,7 @@ export class DelegationForks {
       // Its depth stays even when the requester is deleted later (#897)
       recordAgentDepth(this.host, child.id, callerId)
       // Copying and making the session took a while: the gates are read again, with no wait before the delegation
-      const lateGate = this.forkTrustError(callerId, target, true)
+      const lateGate = this.forkTrustError(callerId, target)
       const cap = lateGate ? undefined : lowestPreset(this.host.meta.get(callerId)!.permissionPreset, this.host.meta.get(target.id)!.permissionPreset)
       const late = lateGate
         ? noFork(target, lateGate)

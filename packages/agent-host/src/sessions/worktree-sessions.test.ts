@@ -54,11 +54,11 @@ describe('before anything is checked out', () => {
     await expect(wt.createWorktree({ cwd: plain, projectId: 'p1' }, 's1')).rejects.toThrow('Worktrees need a git repository. This directory is not one.')
   })
 
-  it("an untrusted project's repository is not checked out, unless the asking session's auto opens that boundary", async () => {
+  it("an untrusted project's repository is not checked out, and an asking session's auto is not asked to open that (#2643)", async () => {
     const dir = repo('untrusted')
     const asked: string[] = []
     // The manager's gate over this test's store, which has no project p1 registered: not trusted
-    const registry = new ProjectRegistry({ store, autoBoundaryOpen: (id: string, boundary?: string) => (asked.push(`${id}:${boundary}`), false) } as never)
+    const registry = new ProjectRegistry({ store, autoBoundaryOpen: (id: string, boundary?: string) => (asked.push(`${id}:${boundary}`), true) } as never)
     const wt = new WorktreeSessions(hostWith({
       gitTrust: () => ({ trusted: false }),
       trustGate: (...a) => registry.trustGate(...a),
@@ -67,7 +67,7 @@ describe('before anything is checked out', () => {
     // The person (no caller) is not told what a session should do instead
     await expect(wt.createWorktree({ cwd: dir, projectId: 'p1' }, 's1')).rejects.toThrow(/^Project "p1" is not trusted, so checking out a worktree is refused — trust it from the project menu.$/)
     await expect(wt.createWorktree({ cwd: dir, projectId: 'p1', askedBy: 'parent' }, 's1')).rejects.toThrow(`Project "p1" is not trusted, so checking out a worktree is refused — the person can trust it from the project menu. ${ASK_THE_PERSON}`)
-    expect(asked).toEqual(['parent:checking out a worktree (untrusted project "p1")'])
+    expect(asked).toEqual([])
   })
 
   it('a branch name git would refuse is refused before the checkout', async () => {

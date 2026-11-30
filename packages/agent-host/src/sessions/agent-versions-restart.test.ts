@@ -6,6 +6,7 @@ import { AgentVersionService } from '../agent-versions.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { SessionManager } from './manager.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * Moving a session to a newly installed agent CLI waits for its background work (#297): a session whose agent runs a
@@ -113,7 +114,7 @@ describe('moving a session to a newly installed CLI (#297)', () => {
     const adapter = new Adapter()
     const a = host(adapter)
     await a.svc.check(true)
-    const p = (await a.rpc('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
     const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
     const agent = adapter.created.at(-1)!
     // A background shell is running in the agent

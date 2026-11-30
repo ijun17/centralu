@@ -115,7 +115,7 @@ test('registering a project asks to trust it once — "Later" sends nothing, and
   const pid = await addProject(page, '/tmp/alpha')
   const ask = page.getByTestId('trust-ask-alpha')
   await expect(ask).toBeVisible()
-  await expect(ask).toContainText("Trusting lets this project's apps run and its settings apply")
+  await expect(ask).toContainText("Trusting lets this project's sessions start, with its settings, and its apps run")
 
   await page.getByTestId('trust-ask-no-alpha').click()
   await expect(ask).toHaveCount(0)

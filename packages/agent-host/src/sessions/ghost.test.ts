@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { SessionManager } from './manager.js'
 import { Store } from '../dev-services/store.js'
 import type { AgentAdapter } from '../adapters/contract.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * A regression test for ghost sessions (found during M2.5 dogfooding).
@@ -25,7 +26,7 @@ describe('session creation failure', () => {
   it('a session is not saved if the adapter fails (preventing ghost sessions)', async () => {
     const store = new Store()
     const mgr = new SessionManager(store, new Map([['claude', failingAdapter]]), () => {})
-    await mgr.projectCreation.addProject(tmpdir())
+    await trustedProject(mgr, tmpdir())
 
     const project = (await mgr.projectRegistry.listProjects())[0]!
     await expect(
@@ -40,7 +41,7 @@ describe('session creation failure', () => {
   it('the failure reason is passed through as-is (the user needs to know the cause to fix it)', async () => {
     const store = new Store()
     const mgr = new SessionManager(store, new Map([['claude', failingAdapter]]), () => {})
-    await mgr.projectCreation.addProject(tmpdir())
+    await trustedProject(mgr, tmpdir())
     const project = (await mgr.projectRegistry.listProjects())[0]!
     await expect(
       mgr.createSession({ projectId: project.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' }),

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createMockPlatform } from './index.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 // Detection returns every registered adapter, even when its CLI is not installed.
 describe('mock registry defaults', () => {
@@ -18,9 +19,9 @@ describe('mock registry defaults', () => {
   it("a session on another tool moves the project's default and tells every window, as the host does", async () => {
     const mock = createMockPlatform()
     try {
+      const p = await trustedProject(mock.projects, '/tmp/default-moves')
       const events: string[] = []
       mock.agents.subscribe((e) => events.push(e.type))
-      const p = await mock.projects.add('/tmp/default-moves')
       const other = mock.detected.find((t) => t.name !== p.defaultTool)!.name
       const start = (tool: typeof other) => mock.agents.createSession({ projectId: p.id, cwd: p.path, tool, permissionPreset: 'normal' })
       await start(other)

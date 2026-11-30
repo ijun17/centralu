@@ -49,7 +49,8 @@ export async function startReplayHost(scenarios: readonly string[]): Promise<Rep
     for (const scenario of scenarios) {
       const path = folder(scenario)
       mkdirSync(path, { recursive: true })
-      store.projects.addProject({ id: projectId(scenario), path, name: scenario })
+      // Trusted: no session starts in a project that is not (#2643). A Centralu call's answer is the recording's, trust or not
+      store.projects.addProject({ id: projectId(scenario), path, name: scenario, trusted: true })
     }
   } finally {
     store.close()

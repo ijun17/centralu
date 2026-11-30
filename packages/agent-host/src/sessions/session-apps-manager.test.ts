@@ -10,6 +10,7 @@ import { createRpcHandler } from '../rpc.js'
 import { SessionManager } from './manager.js'
 import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from './session-apps.test-helpers.js'
 import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * Whether the manager hands apps to a session according to decision 4 when it spawns it (M4 A-5)
@@ -69,7 +70,7 @@ beforeEach(async () => {
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'] })
   mgr.apps.useExternalApps(rt)
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
-  projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id
+  projectId = (await trustedProject(rpc, repo)).id
   await rpc('projects.setTrusted', { projectId, trusted: true })
 })
 
@@ -101,10 +102,9 @@ describe('apps handed to a session by the manager (decision 4)', () => {
     expect(servers(o)).toEqual(['app-notes'])
   })
 
-  it('a session in an untrusted project receives no apps', async () => {
+  it('an untrusted project starts no session, so no app reaches one (#2643)', async () => {
     await rpc('projects.setTrusted', { projectId, trusted: false })
-    await create()
-    expect(servers(adapter.last())).toEqual([])
+    await expect(create()).rejects.toThrow('starting sessions is refused')
   })
 
   it('the Assistant receives only user-folder apps, and still receives the built-in tools', async () => {

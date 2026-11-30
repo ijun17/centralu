@@ -12,6 +12,7 @@ import { PERSON } from '../mail/address.js'
 import type { HostMail } from '../mail/host-mail.js'
 import { MAIL_ACCEPT_MS } from './mail-accept.js'
 import { FakeHandle, managerWorld } from './manager.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { turnsOf } from '../dev-services/store/mailbox-turns.test-helpers.js'
 
@@ -35,7 +36,7 @@ const send = (from: string, sessionId: string, text: string, needsReply = false)
 /** Work the person gives the session through the mailbox, not yet delivered */
 const personTask = (sessionId: string, text: string) => m.service.task(PERSON, addressOf(sessionId), { text, origin: 'person', delivered: false })
 const create = async () => {
-  const project = (await w.rpc('projects.add', { path: tmpdir() })) as { id: string }
+  const project = (await trustedProject(w.rpc, tmpdir())) as { id: string }
   return (await w.rpc('agents.createSession', { projectId: project.id, cwd: tmpdir(), tool: 'claude' })) as SessionInfo
 }
 const handleOf = (id: string): FakeHandle => {

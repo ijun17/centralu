@@ -14,6 +14,7 @@ import { hostBusy } from '../idle.js'
 import { SessionManager } from './manager.js'
 import { ASK_WINDOW_MS, CARD_RESTS_KEY } from './card-rest.js'
 import { runCentraluTool } from './centralu-tools.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 const QUESTION: Question[] = [{ question: 'Which?', header: 'Pick', multiSelect: false, options: [{ label: 'A', description: '' }] }]
 
@@ -99,7 +100,7 @@ function host() {
 
 async function session() {
   const a = host()
-  const project = await a.mgr.projectCreation.addProject(root)
+  const project = await trustedProject(a.mgr, root)
   const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })
   const h = a.claude.handles.get(s.id)!
   const info = () => a.mgr.listSessions().find((x) => x.id === s.id)!

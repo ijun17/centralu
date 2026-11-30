@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { trustProjects } from './fixtures/new-session.js'
 
 /**
  * The Assistant's project cards (#515, #82): create_project and add_project raise a card in the approval slot, and
@@ -44,6 +45,9 @@ test('a new-project card takes y and n from the keyboard, and a does nothing —
     ;(window as any).__mock.nextPickedDirectory = '/tmp/alpha'
   })
   await page.getByTestId('assistant-pick-folder').click()
+  // A session starts only in a trusted project (#2643)
+  await expect(page.getByTestId('new-session-dialog')).toBeVisible()
+  await trustProjects(page)
   await page.getByTestId('create-session-confirm').click()
   await expect(page.getByTestId('session-view')).toBeVisible()
   const sid = await page.evaluate(() => (window as any).__store.getState().focusedSessionId as string)
@@ -174,6 +178,9 @@ test('an add-folder card takes y and n from the keyboard, and a does nothing —
     ;(window as any).__mock.nextPickedDirectory = '/tmp/alpha'
   })
   await page.getByTestId('assistant-pick-folder').click()
+  // A session starts only in a trusted project (#2643)
+  await expect(page.getByTestId('new-session-dialog')).toBeVisible()
+  await trustProjects(page)
   await page.getByTestId('create-session-confirm').click()
   await expect(page.getByTestId('session-view')).toBeVisible()
   const sid = await page.evaluate(() => (window as any).__store.getState().focusedSessionId as string)

@@ -1,5 +1,45 @@
 # Repository configuration and project trust
 
+## One gate: no session starts in an untrusted project (#2643)
+
+No session of any tool starts or wakes in a project the person has not trusted. The check is one place,
+`startFit` in `session-start.ts`, which every start and wake passes through: a new session, a wake or
+resume, a fork, a handoff's successor, a `start_agent` child, the session an `ask_project` wakes in its
+target, an app's builder and agent, a worktree child, and the host's own restarts. It refuses in the trust
+sentence (`ProjectRegistry.trustGate`, boundary "starting sessions"), before any process starts. The
+Assistant, coordinators and user-folder app sessions belong to no project and are not gated. The `auto`
+preset does not open this gate, nor any other trust gate: it waives approval cards, not the person's trust.
+
+A project that loses trust stops its sessions: an idle one at once, a busy one when its turn ends
+(`LaunchRecords.refreshLaunchSettings` restarts each, and the gate refuses the restart). A process kept from an
+earlier build is restarted the same way even when its launch settings read unchanged. `ask_project` refuses an
+untrusted target before any consent card. Text from an untrusted project's past sessions is marked
+untrusted where another session reads it.
+
+What stays for a session that lost trust: until its turn ends it still runs, so the reader rule for a session
+in an untrusted project (its own project's sessions only, `untrustedReader`) and the mail held from it still
+apply in that window. Presets carry no trust rule any more: a new session runs under `auto` unless it names
+another, and the Assistant's `create_session` under its own preset. One trust rule outside the gate remains for
+a linked machine: an `auto` caller's child there runs `auto` only in a project that machine trusts, because a
+build from before this gate still starts sessions in an untrusted one. `launchRefusal`'s trust clause stays
+because a session of no project launches as untrusted, and it keeps a tool that would read that folder's own
+instruction files from running the Assistant or a coordinator.
+
+**Adding a project.** An existing folder added as a project starts untrusted and asks for trust on its card. A
+new empty folder the Assistant makes with `create_project` in the default location (`~/Centralu`, no `parent`)
+is made and trusted at once, with no card: it holds nothing to run. Given a `parent`, the folder may sit inside
+an untrusted project or repository whose files (its git config and hooks, an ancestor `CLAUDE.md`) a trusted
+session there would read, so the card stays, under every preset (`cardFor`, `alwaysAsk`); so it does when the
+default location lies inside an untrusted project on this computer (a home folder added as a project), and
+`create_app` without a project follows the same rule. A linked machine's projects are not read from here, so
+there the default location is taken as inside none: the one case left to that machine's person. A clone (`create_project` with `git`) holds someone else's files, so
+it keeps its card and stays untrusted until the person trusts it.
+
+Whatever a tool reads at launch is also kept out by trust, as below, so a project's files reach no session
+until it is trusted, whichever check would fail first.
+
+## What a session of a project reads
+
 A project the user has not marked trusted cannot change how its sessions ask for approval
 (#92). Claude sessions load only the user's own settings (`settingSources: ['user']`), so
 the repository's `.claude/` settings, local settings, hooks, commands and `CLAUDE.md` do
@@ -58,9 +98,9 @@ trust turned off later stays off.
 
 Limits:
 
-- Trust is read when a session's tool process starts. Changing it affects running sessions'
-  repository settings at their next restart or resume. Apps follow at once: a project that loses
-  trust has its running apps stopped and detached immediately.
+- Trust is read when a session's tool process starts. A project that loses trust stops its sessions
+  (a busy one at its turn's end, so that turn finishes under the settings it started with). Apps
+  follow at once: a project that loses trust has its running apps stopped and detached immediately.
 - Projects that existed before v35 were trusted without being asked.
 - Codex still loads repository skills (`.codex/skills`, `.agents/skills`) in untrusted
   folders. They are instructions only; whatever they lead the model to do still passes approval.

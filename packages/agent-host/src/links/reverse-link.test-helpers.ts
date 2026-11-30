@@ -94,9 +94,9 @@ export async function machineHost(
   o: { without?: readonly string[]; sessions?: readonly string[]; elsewhere?: readonly string[]; askTimeoutMs?: number; askHoldMaxMs?: number; mailTimeoutMs?: number; fromHub?: readonly string[]; mail?: boolean | 'delivered'; origin?: string; apps?: true | 'before'; claude?: () => AgentAdapter } = {},
 ) {
   const store = new Store()
-  store.projects.addProject({ id: 'p-remote', path: projectFolder('remote-project', o.origin), name: 'remote-project' })
+  store.projects.addProject({ id: 'p-remote', path: projectFolder('remote-project', o.origin), name: 'remote-project', trusted: true })
   for (const id of o.sessions ?? ['w1']) seedSession(store, 'p-remote', id, 'worker', `ext-${id}`)
-  if (o.elsewhere?.length) store.projects.addProject({ id: 'p-else', path: projectFolder('else-project'), name: 'else-project' })
+  if (o.elsewhere?.length) store.projects.addProject({ id: 'p-else', path: projectFolder('else-project'), name: 'else-project', trusted: true })
   for (const id of o.elsewhere ?? []) seedSession(store, 'p-else', id, 'worker', `ext-${id}`)
   for (const id of o.fromHub ?? []) store.settings.setAppSetting(startedFromHubKey(id), 'true')
   const id = hubSelfId(store)
@@ -217,7 +217,7 @@ export async function hubHost(
   const store = o.store ?? new Store()
   const projectName = o.project ?? 'hub-project'
   if (!o.store) {
-    store.projects.addProject({ id: 'p-hub', path: projectFolder(projectName, o.origin), name: projectName })
+    store.projects.addProject({ id: 'p-hub', path: projectFolder(projectName, o.origin), name: projectName, trusted: true })
     seedSession(store, 'p-hub', 'h1', 'worker', 'ext-h1', { permissionPreset: o.preset ?? 'normal' })
   }
   // The children start_agent started on the machine, as the hub's record keeps them (read once, when the manager first asks)

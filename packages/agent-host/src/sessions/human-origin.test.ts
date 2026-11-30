@@ -5,6 +5,7 @@ import { SessionManager } from './manager.js'
 import type { ChildReports } from './child-reports.js'
 import type { FakeAdapter } from './manager.test-helpers.js'
 import { managerWorld } from './manager.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 import type { createRpcHandler } from '../rpc.js'
 
 /**
@@ -24,7 +25,7 @@ beforeEach(() => {
 })
 
 async function session() {
-  const p = (await rpc('projects.add', { path: tmpdir() })) as { id: string; path: string }
+  const p = (await trustedProject(rpc, tmpdir())) as { id: string; path: string }
   return (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
 }
 
@@ -51,7 +52,7 @@ describe('the person\'s input is stamped human', () => {
 
 describe('nothing else is stamped', () => {
   it("the first message of a new session: the UI's handoff opening quotes a note an agent wrote", async () => {
-    const p = (await rpc('projects.add', { path: tmpdir() })) as { id: string; path: string }
+    const p = (await trustedProject(rpc, tmpdir())) as { id: string; path: string }
     await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude', initialPrompt: 'start here, from the note' })
     expect(adapter.last!.sent).toEqual(['start here, from the note'])
     expect(adapter.last!.origins).toEqual([undefined])

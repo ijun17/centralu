@@ -4,6 +4,7 @@ import { useMachineName } from '../../../store/selectors.js'
 import { useStore } from '../../../store/store.js'
 import { formatChangedCount } from '../../../app/format.js'
 import { BranchIcon, ChangesIcon } from '../../../components/icons.jsx'
+import { UNTRUSTED_OFF } from '../../project/TrustCard.jsx'
 
 /** A project's tooltip, where its changes count lives (the name line has none): branch and changes, each with its icon */
 export function ProjectDetail({ project }: { project: ProjectInfo }) {
@@ -50,7 +51,7 @@ export function ProjectDetail({ project }: { project: ProjectInfo }) {
         <span className="text-ink-faint">Not a git repository</span>
       )}
       <span className="border-t border-line pt-1.5 text-ink-muted" data-testid={`project-trust-${project.name}`}>
-        {project.trusted ? 'Trusted — its apps can run' : "Not trusted — its CLAUDE.md and AGENTS.md are ignored, its apps don't run"}
+        {project.trusted ? 'Trusted — its apps can run' : `Not trusted — ${UNTRUSTED_OFF}`}
       </span>
     </span>
   )

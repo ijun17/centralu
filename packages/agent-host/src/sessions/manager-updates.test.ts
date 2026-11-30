@@ -12,6 +12,7 @@ import { createRpcHandler } from '../rpc.js'
 import { isolatedUpdateService } from '../updates.test-helpers.js'
 import { UpdateApplyBroker } from '../update-apply.js'
 import { FakeAdapter, managerWorld } from './manager.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 let store: Store
 let adapter: FakeAdapter
@@ -22,7 +23,7 @@ beforeEach(() => {
   ;({ store, adapter, mgr, rpc } = managerWorld())
 })
 
-const addProject = () => rpc('projects.add', { path: tmpdir() }) as Promise<{ id: string; path: string }>
+const addProject = () => trustedProject(rpc, tmpdir())
 
 describe('tool definitions after a host switch (#581)', () => {
   it('restarts a live idle session when its served prefix hash changed', async () => {

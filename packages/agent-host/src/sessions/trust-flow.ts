@@ -229,7 +229,7 @@ export class TrustFlow {
     await callWindow(rpc, 'projects.setTrusted', { projectId: p.id, trusted: false })
     return {
       ok: true,
-      text: `${label} is untrusted now: its apps stop and attach nowhere, and its agents stop reading the folder's own setting files (an idle session restarts for it now, a busy one when its turn ends). set_project_trust with trusted true asks the person to trust it again.`,
+      text: `${label} is untrusted now: its apps stop and attach nowhere, and its sessions stop (an idle one now, a busy one when its turn ends) and cannot start until it is trusted again. set_project_trust with trusted true asks the person to trust it again.`,
     }
   }
 

@@ -654,8 +654,7 @@ export type CentraluTools = {
     /** The session name. If given, the automatic name does not override it */
     name?: string
     /**
-     * The preset it runs under. Absent: the default a new session gets (`defaultPresetFor`: `auto` in a trusted project,
-     * `normal` in an untrusted one), held to the Assistant's own preset. One named above that is refused (`createdPreset`)
+     * The preset it runs under. Absent: the Assistant's own preset. One named above that is refused (`createdPreset`)
      */
     preset?: PermissionPreset
     /**
@@ -828,8 +827,8 @@ export type CentraluTools = {
    * loads no code that is already in the repository, and no command the person did not choose. An
    * app is only ever created in a trusted project, and it never overwrites an id that already
    * exists. Without a project it makes a new folder and registers it as a project whose root is the
-   * app (#1141); that folder is the one thing it makes outside a project, so the person allows it on
-   * create_project's card first. Deletion is still a human's job.
+   * app (#1141); that folder is asked about as create_project's is (`ProjectCreation.askAppProject`).
+   * Deletion is still a human's job.
    */
   createApp(spec: {
     /** The project's name or id. A new app project if omitted (#1141) */

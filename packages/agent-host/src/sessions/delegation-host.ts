@@ -50,7 +50,7 @@ export type DelegationHost = {
   readonly hostCards: Pick<HostCards, 'askHost' | 'withdrawHostAsk'>
   autoBoundaryOpen: (sessionId: string, boundary?: string) => boolean
   /** The project-trust gate (`ProjectRegistry.trustGate`, #2159): null, or the one refusal */
-  trustGate: (callerId: string | null, projectId: string | null, boundary: string, quiet?: boolean) => string | null
+  trustGate: (callerId: string | null, projectId: string | null, boundary: string) => string | null
   /** Whether the project is trusted, read now (`ProjectRegistry.projectTrusted`): for a read, not a crossing (`trustGate`) */
   projectTrusted: (projectId: string | null) => boolean
   /** Why a session's tool would refuse to run it now (`SessionProcesses.toolRefusal`) */

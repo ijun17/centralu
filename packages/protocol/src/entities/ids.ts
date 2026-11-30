@@ -31,7 +31,5 @@ export type AppId = z.infer<typeof AppId>
 export const PermissionPreset = z.enum(['safe', 'normal', 'edits', 'auto'])
 export type PermissionPreset = z.infer<typeof PermissionPreset>
 
-/** The preset of a start that names none (docs/security-boundaries/presets.md): the start names it, so "Allow auto from a linked computer" does not apply */
-export function defaultPresetFor(project: { readonly trusted: boolean }): PermissionPreset {
-  return project.trusted ? 'auto' : 'normal'
-}
+/** The preset the window names for a new session started without one (docs/security-boundaries/presets.md): only a trusted project starts any */
+export const NEW_SESSION_PRESET: PermissionPreset = 'auto'

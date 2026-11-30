@@ -14,6 +14,7 @@ import { Store } from '../dev-services/store.js'
 import { SessionManager } from './manager.js'
 import { createRpcHandler } from '../rpc.js'
 import { CwdFiledAdapter, FakeAdapter, managerWorld } from './manager.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 let store: Store
 let adapter: FakeAdapter
@@ -25,7 +26,7 @@ beforeEach(() => {
   ;({ store, adapter, mgr, events, rpc } = managerWorld())
 })
 
-const addProject = () => rpc('projects.add', { path: tmpdir() }) as Promise<{ id: string; path: string }>
+const addProject = () => trustedProject(rpc, tmpdir()) as Promise<{ id: string; path: string }>
 
 /**
  * Loading past sessions (FR-10 extension).
@@ -64,7 +65,7 @@ describe('loading past sessions', () => {
 
   it('gives a list of past sessions the tool has on file', async () => {
     const { a, m, rpc: call } = withListing()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     const res = await m.externals.listExternalSessions(p.id, 'claude', 30)
     expect(res.supported).toBe(true)
     expect(a.listed).toEqual({ cwd: tmpdir(), limit: 30 })
@@ -76,7 +77,7 @@ describe('loading past sessions', () => {
   it('failing to fetch the list gives a reason instead of throwing — creating a new session must still work', async () => {
     const { a, m, rpc: call } = withListing()
     a.fail = new Error('codex needs an update')
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     const res = await m.externals.listExternalSessions(p.id, 'claude', 30)
     expect(res).toMatchObject({ supported: false, reason: 'codex needs an update', sessions: [] })
     // Even if the listing dies, the creation path is unaffected.
@@ -93,7 +94,7 @@ describe('loading past sessions', () => {
 
   it('loading restores the past conversation into the record, marked as already read', async () => {
     const { a, m, rpc: call } = withListing()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude',
       resumeExternalId: 'ext-past', importHistory: true,
@@ -115,7 +116,7 @@ describe('loading past sessions', () => {
 
   it('a loaded session is also marked imported in the list — so the same conversation is not opened twice', async () => {
     const { m, rpc: call } = withListing()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-past', importHistory: true,
     })
@@ -125,7 +126,7 @@ describe('loading past sessions', () => {
 
   it('the session still comes alive even if the history cannot be read — there is no reason to block the conversation too', async () => {
     const { a, m, rpc: call } = withListing()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     const created = call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-past', importHistory: true,
     })
@@ -175,7 +176,7 @@ describe('a record unchanged outside is not read again', () => {
 
   const sleepingSession = async (a: AgentAdapter) => {
     const { m, call } = relaunch(a)
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as {
       id: string
     }
@@ -246,7 +247,7 @@ describe('a record unchanged outside is not read again', () => {
   it('a locking tool does not re-read because of an in-app conversation — the release marker covers it', async () => {
     const a = new LockingAdapter()
     const first = relaunch(a)
-    const p = (await first.call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(first.call, tmpdir())) as { id: string }
     const s = (await first.call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as {
       id: string
     }
@@ -263,7 +264,7 @@ describe('a record unchanged outside is not read again', () => {
   it('a locking tool still reads if something is written outside after release — the marker is laziness, not earmuffs', async () => {
     const a = new LockingAdapter()
     const first = relaunch(a)
-    const p = (await first.call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(first.call, tmpdir())) as { id: string }
     const s = (await first.call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as {
       id: string
     }
@@ -278,7 +279,7 @@ describe('a record unchanged outside is not read again', () => {
   it('a tool without a lock gets no marker stamped — something written outside while it was alive must not disappear', async () => {
     const a = new SyncAdapter() // exclusiveWriter: false (the shape of claude)
     const first = relaunch(a)
-    const p = (await first.call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(first.call, tmpdir())) as { id: string }
     const s = (await first.call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as {
       id: string
     }
@@ -315,7 +316,7 @@ describe('a deleted session can be recovered from the past-conversations list', 
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
     const m = new SessionManager(store, adapters, (e) => events.push(e))
     const call = createRpcHandler(m, adapters)
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
 
     const s = (await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude',
@@ -396,7 +397,7 @@ describe('when the tool cannot find the conversation', () => {
       mkdirSync(now, { recursive: true })
       const asked: string[] = []
       a.listExternalSessions = async (cwd?: string) => (asked.push(cwd!), cwd === before ? [{ externalId: 'ext-1', title: 'ext-1', updatedAt: 1 }] : [])
-      const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+      const p = (await trustedProject(call, tmpdir())) as { id: string }
       const s = (await call('agents.createSession', { projectId: p.id, cwd: now, tool: 'claude' })) as { id: string }
       await m.tenure.disposeAll()
       const r = await m.processes.resumeSession(s.id)
@@ -411,7 +412,7 @@ describe('when the tool cannot find the conversation', () => {
 
   it('says only that it was not found — never that it was deleted', async () => {
     const { a, m, call } = setup()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     const startedIn = a.lastCwd
     // Bring down only the process (the same state as a host restart)
@@ -440,7 +441,7 @@ describe('when the tool cannot find the conversation', () => {
    */
   it('gives a locked signal along with the failure when another side holds the conversation', async () => {
     const { a, m, call } = setup()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     // Bring down only the process (the same state as a host restart)
     await m.tenure.disposeAll()
@@ -457,7 +458,7 @@ describe('when the tool cannot find the conversation', () => {
   /** An ACP tool that cannot list outside a session says it in the failed open (#1676): the same words, with no list asked */
   it('answers a conversation the tool itself says is gone as it answers one missing from the list', async () => {
     const { a, m, call } = setup()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     // The agent wrote into it: its conversation is something to lose (a session it never wrote into starts over, below)
     store.messages.appendMessages([{ sessionId: s.id, seq: 1, role: 'assistant', kind: 'text', payload: { text: 'Done.' }, ts: 1 }])
@@ -495,7 +496,7 @@ describe('when the tool cannot find the conversation', () => {
       const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
       const m = new SessionManager(store, adapters, (e) => events.push(e))
       const call = createRpcHandler(m, adapters)
-      const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+      const p = (await trustedProject(call, tmpdir())) as { id: string }
       const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', ...(imported ? { resumeExternalId: imported, importHistory: true } : {}) })) as { id: string }
       a.opened = []
       a.refuse = true
@@ -552,7 +553,7 @@ describe('when the tool cannot find the conversation', () => {
 
   it('forking to continue leaves the original alone and points at the copy', async () => {
     const { a, m, call } = setup()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     const before = m.listSessions().find((x) => x.id === s.id)!.externalId
     // Bring down only the process (the same state as a host restart)
@@ -568,7 +569,7 @@ describe('when the tool cannot find the conversation', () => {
 
   it('says so instead of silently ignoring it, when the tool cannot fork', async () => {
     const { a, m, call } = setup()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     // Capability is expressed by **whether the method exists**, not a flag (the rule in contract.ts).
     delete (a as { forkConversation?: unknown }).forkConversation
@@ -579,24 +580,42 @@ describe('when the tool cannot find the conversation', () => {
     expect(r.reason).toMatch(/cannot fork/)
   })
 
-  it("starts no fork where the session's tool would be refused: a project no longer trusted, for a tool that reads its files", async () => {
+  // The tool's fork runs before any start, so the start's own gate would come too late (#2643)
+  it('starts no fork in a project no longer trusted, whatever the tool (#2643)', async () => {
     const { a, m, call } = setup()
-    Object.assign(a.capabilities, { keepsRepoFilesOut: false })
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
-    await m.setProjectTrusted(p.id, true)
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
+    const before = m.listSessions().find((x) => x.id === s.id)!.externalId
     await m.tenure.disposeAll()
     await m.setProjectTrusted(p.id, false)
 
     const r = await m.processes.forkConversation(s.id)
 
-    expect(r).toMatchObject({ resumed: false, reason: expect.stringContaining('runs only in trusted projects') })
+    expect(r).toMatchObject({ resumed: false, reason: expect.stringContaining('is not trusted') })
     expect(a.forkedFrom).toBeNull()
+    expect(m.listSessions().find((x) => x.id === s.id)!.externalId).toBe(before)
+    // The other tools' list is not read either: listing starts the tool too
+    expect(await call('agents.listExternalSessions', { projectId: p.id, tool: 'claude' })).toMatchObject({ supported: false })
+  })
+
+  it('switches no tool in a project no longer trusted: the session keeps its tool and conversation (#2643)', async () => {
+    const other = new GoneAdapter()
+    const adapters = new Map<ToolName, AgentAdapter>([['claude', new GoneAdapter()], ['codex', other]])
+    const m = new SessionManager(store, adapters, (e) => events.push(e))
+    const call = createRpcHandler(m, adapters)
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
+    const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
+    const before = m.listSessions().find((x) => x.id === s.id)!
+    await m.setProjectTrusted(p.id, false)
+
+    await expect(call('agents.switchTool', { sessionId: s.id, tool: 'codex' })).rejects.toThrow(/is not trusted/)
+    expect(m.listSessions().find((x) => x.id === s.id)).toMatchObject({ tool: 'claude', externalId: before.externalId })
+    await m.tenure.disposeAll()
   })
 
   it('does not conclude deletion when the list cannot be fetched (the tool may just be briefly unavailable)', async () => {
     const { a, m, call } = setup()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     // Bring down only the process (the same state as a host restart)
     await m.tenure.disposeAll()
@@ -611,7 +630,7 @@ describe('when the tool cannot find the conversation', () => {
 
   it('does not treat it as deleted when the resumed original is still alive', async () => {
     const { a, m, call } = setup()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
     })) as { id: string }
@@ -647,7 +666,7 @@ describe('the same conversation is not opened by two at once', () => {
 
   it('says who is holding an already-open conversation when it is loaded again', async () => {
     const { m, call } = setup()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
     })
@@ -663,7 +682,7 @@ describe('the same conversation is not opened by two at once', () => {
 
   it('can be reopened once the session holding it goes to sleep', async () => {
     const { m, call } = setup()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
     })
@@ -707,7 +726,7 @@ describe('catching up on a conversation continued outside', () => {
 
   it('appends only the part that grew outside, without duplicating', async () => {
     const { a, m, call } = setup()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     a.toolHistory = [
       { role: 'user', text: 'First question' },
       { role: 'assistant', text: 'First answer' },
@@ -734,7 +753,7 @@ describe('catching up on a conversation continued outside', () => {
 
   it('appends nothing when nothing happened outside', async () => {
     const { a, m, call } = setup()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     a.toolHistory = [{ role: 'user', text: 'First question' }]
     const s = (await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
@@ -758,7 +777,7 @@ describe('catching up on a conversation continued outside', () => {
 
   it('stores a compaction in the tool\'s record as the marker a live compaction leaves (import)', async () => {
     const { a, call } = setup()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     a.toolHistory = [{ role: 'user', text: 'First question' }, { role: 'assistant', text: 'First answer' }, compaction, { role: 'user', text: 'after' }]
     const s = (await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
@@ -770,7 +789,7 @@ describe('catching up on a conversation continued outside', () => {
 
   it('a compaction seen live is not stored again when catching up, and one that ran outside is', async () => {
     const { a, m, call } = setup()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     a.toolHistory = [{ role: 'user', text: 'First question' }, { role: 'assistant', text: 'First answer' }]
     const s = (await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
@@ -798,7 +817,7 @@ describe('catching up on a conversation continued outside', () => {
 
   it("stores the tool calls in the tool's record as the rows live ones leave (import)", async () => {
     const { a, call } = setup()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     a.toolHistory = [
       { role: 'user', text: 'List the files' },
       recorded(toolCall('tu1', 'ls')),
@@ -822,7 +841,7 @@ describe('catching up on a conversation continued outside', () => {
 
   it('a tool call seen live is not stored again when catching up, and one made outside is', async () => {
     const { a, m, call } = setup()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     a.toolHistory = [{ role: 'user', text: 'List the files' }]
     const s = (await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
@@ -858,7 +877,7 @@ describe('catching up on a conversation continued outside', () => {
     r.kind === 'text' ? (r.payload as { text: string }).text : r.kind === 'marker' ? `[${(r.payload as { type: string }).type}]` : `${r.kind}:${(r.payload as { callId: string }).callId}`
   const catchUp = async (live: NormalizedEvent[], outside: HistoryMessage[]) => {
     const { a, m, call } = setup()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     a.toolHistory = [{ role: 'user', text: 'List the files' }]
     const s = (await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
@@ -922,7 +941,7 @@ describe('catching up on a conversation continued outside', () => {
    */
   const continuedTurn = async (note: HistoryMessage) => {
     const { a, m, call } = setup()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     a.toolHistory = [{ role: 'user', text: 'Make ten Bash calls', sent: true }]
     const s = (await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
@@ -962,7 +981,7 @@ describe('catching up on a conversation continued outside', () => {
 
   it('anchors on the last input Centralu wrote when its record holds no words at all (only mail went in)', async () => {
     const { a, m, call } = setup()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1' })) as { id: string }
     a.last!.emitEvent({ type: 'notice', sessionId: s.id, level: 'info', from: 'Centralu', label: 'mail', text: 'Mail went in' })
     a.last!.emitEvent({ ...toolCall('tc1', 'ls'), sessionId: s.id })
@@ -975,7 +994,7 @@ describe('catching up on a conversation continued outside', () => {
 
   it('does not append when the last message we know cannot be found (better than piling up a duplicate)', async () => {
     const { a, m, call } = setup()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     a.toolHistory = [{ role: 'user', text: 'First question' }]
     const s = (await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
@@ -1012,7 +1031,7 @@ describe('catches up a session even when its cwd differs from the project path (
     const projectDir = mkdtempSync(join(tmpdir(), 'cc-p6-project-'))
     const appDir = mkdtempSync(join(tmpdir(), 'cc-p6-app-'))
     try {
-      const p = (await call('projects.add', { path: projectDir })) as { id: string }
+      const p = (await trustedProject(call, projectDir)) as { id: string }
       const s = (await call('agents.createSession', { projectId: p.id, cwd: appDir, tool: 'claude' })) as { id: string }
       await m.tenure.disposeAll() // put to sleep (the same state as a host restart)
 
@@ -1101,7 +1120,7 @@ describe('when the resume identifier does not exist yet', () => {
 
   it('just starts fresh when nothing has been said yet (there is nothing to lose)', async () => {
     const { m, call } = setup()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as {
       id: string
     }
@@ -1113,7 +1132,7 @@ describe('when the resume identifier does not exist yet', () => {
 
   it('states the reason when there is a record but no identifier', async () => {
     const { m, call } = setup()
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as {
       id: string
     }
@@ -1153,7 +1172,7 @@ describe('resumes from the original it was imported from when there is no identi
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
     const m = new SessionManager(store, adapters, (e) => events.push(e))
     const call = createRpcHandler(m, adapters)
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
 
     const s = (await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude',
@@ -1197,7 +1216,7 @@ describe('resuming happens once even with simultaneous messages', () => {
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
     const m = new SessionManager(store, adapters, (e) => events.push(e))
     const call = createRpcHandler(m, adapters)
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     // Bring down only the process (the same state as a host restart)
     await m.tenure.disposeAll()
@@ -1235,7 +1254,7 @@ describe('catches up even from history accumulated as deltas', () => {
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
     const m = new SessionManager(store, adapters, (e) => events.push(e))
     const call = createRpcHandler(m, adapters)
-    const p = (await call('projects.add', { path: tmpdir() })) as { id: string }
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
     a.toolHistory = [{ role: 'user', text: 'Question' }]
     const s = (await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
@@ -1278,7 +1297,7 @@ describe('catches up even from history accumulated as deltas', () => {
 describe('resuming returns to where it was created', () => {
   it('launches in the directory the session started in, even if the project path changed', async () => {
     const startedIn = mkdtempSync(join(tmpdir(), 'cc-cwd-'))
-    const p = (await rpc('projects.add', { path: tmpdir() })) as { id: string; path: string }
+    const p = (await trustedProject(rpc, tmpdir())) as { id: string; path: string }
     // The session starts somewhere other than the project's path — which is what a rename
     // leaves behind: the derived answer and the real one stop agreeing.
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: startedIn, tool: 'claude' })) as SessionInfo
@@ -1303,7 +1322,7 @@ describe('resuming returns to where it was created', () => {
    * derive it once and write it down, so the next rename cannot move it either.
    */
   it('an old session is decided once the first time it is needed, and is a fact from then on', async () => {
-    const p = (await rpc('projects.add', { path: tmpdir() })) as { id: string; path: string }
+    const p = (await trustedProject(rpc, tmpdir())) as { id: string; path: string }
     // Exactly how every pre-v14 row was written: upsertSession does not carry a cwd, so the
     // column is NULL — the same state the migration leaves the Assistant in.
     store.sessions.upsertSession({

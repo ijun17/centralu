@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import type { SessionInfo } from '@cc/protocol'
 import type { HostMail } from '../mail/host-mail.js'
 import { managerWorld } from './manager.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 
 let world: ReturnType<typeof managerWorld>
@@ -20,7 +21,7 @@ beforeEach(() => {
   read = mailReader(world.store)
 })
 
-const create = async () => (await world.rpc('agents.createSession', { projectId: ((await world.rpc('projects.add', { path: tmpdir() })) as { id: string }).id, cwd: tmpdir(), tool: 'claude' })) as SessionInfo
+const create = async () => (await world.rpc('agents.createSession', { projectId: (await trustedProject(world.rpc, tmpdir())).id, cwd: tmpdir(), tool: 'claude' })) as SessionInfo
 /** A task from `giver` to `worker`, as a delegation writes it (delivered and read) */
 const task = (giver: SessionInfo, worker: SessionInfo, text: string) => m.service.task(addressOf(giver.id), addressOf(worker.id), { text, origin: 'agent_session', delivered: true })
 

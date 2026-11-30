@@ -10,6 +10,7 @@ import { createRpcHandler } from '../rpc.js'
 import { CENTRALU_TOOLS, RARE_COMMANDS, RARE_TIERS, profileAllows } from './centralu-tools.js'
 import { BROKER_TOOLS } from '../apps/external/broker.js'
 import { HOST_CAPABILITIES } from '../apps/external/capabilities.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * The session archive beyond one session (#204): deleting a project, restoring into a project that is gone, and who can
@@ -62,7 +63,7 @@ afterEach(() => {
 })
 
 const folder = (name: string) => mkdtempSync(join(root, `${name}-`))
-const addProject = async (path: string) => (await rpc('projects.add', { path })) as ProjectInfo
+const addProject = (path: string) => trustedProject(rpc, path)
 const newSession = async (p: ProjectInfo, text?: string) => {
   const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
   if (text) await rpc('agents.send', { sessionId: s.id, text })

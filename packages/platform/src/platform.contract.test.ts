@@ -34,6 +34,7 @@ import { APP_VERSION, DEFAULT_NOTIFY_POLICY, DEFAULT_UI_PREFERENCES as UI_DEFAUL
 const DEFAULT_UI_PREFERENCES = { ...UI_DEFAULTS, notifyPolicy: DEFAULT_NOTIFY_POLICY }
 import type { Platform } from './ports/index.js'
 import { createMockPlatform } from './mock/index.js'
+import { trustedProject } from './mock/trusted-project.test-helpers.js'
 import { createWebPlatform } from './web/index.js'
 import { createTauriPlatform } from './tauri/index.js'
 
@@ -271,8 +272,8 @@ describe.each([
   })
   afterEach(async () => h.cleanup())
 
-  /** A project for this case. The temp directory, since the host only registers a folder that is on disk */
-  const aProject = () => h.platform.projects.add(tmpdir())
+  /** A project for this case, trusted so sessions start in it. The temp directory, since the host only registers a folder that is on disk */
+  const aProject = () => trustedProject(h.platform.projects, tmpdir())
 
   it('registers a project and it shows up in the list', async () => {
     const p = await aProject()
@@ -394,7 +395,7 @@ describe.each([
    * draws three (#868). This image names a path and carries no bytes, so nothing is written.
    */
   it('text, an image, then text are three rows in that order', async () => {
-    const p = await h.platform.projects.add(tmpdir())
+    const p = await aProject()
     const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
     events.length = 0
     h.agentSays([
@@ -418,7 +419,7 @@ describe.each([
 
   // The same order when the image carries its bytes and the host writes them to a file (each test file has its own data folder)
   it('text, an image with its bytes, then text are three rows in that order, and the image row ends up with its picture', async () => {
-    const p = await h.platform.projects.add(tmpdir())
+    const p = await aProject()
     const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
     events.length = 0
     const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
@@ -604,6 +605,15 @@ describe.each([
       await expect(worktree(r, 'bad..name')).rejects.toThrow('Not a valid branch name: bad..name')
     })
 
+    it('no session starts in a project that is not trusted, in the same words, and none is listed (#2643)', async () => {
+      const p = await h.platform.projects.add(repo)
+      const start = () => h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+      await expect(start()).rejects.toThrow(/^Could not start claude session: Project "[^"]+" is not trusted, so starting sessions is refused — trust it from the project menu\.$/)
+      expect((await h.platform.agents.listSessions()).filter((s) => s.projectId === p.id)).toEqual([])
+      await h.platform.projects.setTrusted(p.id, true)
+      await expect(start()).resolves.toMatchObject({ projectId: p.id })
+    })
+
     it("an approval answer lets the agent go on, a second answer is ignored, and always keeps only the card's own key", async () => {
       const s = await session()
       const ask = async (requestId: string, command: string) => {
@@ -661,7 +671,7 @@ describe.each([
 
     it('a reorder that leaves ids out keeps them at the end, in the order they had', async () => {
       for (const name of ['one', 'two', 'three']) mkdirSync(join(parent, name))
-      const first = await h.platform.projects.add(join(parent, 'one'))
+      const first = await trustedProject(h.platform.projects, join(parent, 'one'))
       await h.platform.projects.add(join(parent, 'two'))
       await h.platform.projects.add(join(parent, 'three'))
       for (let i = 0; i < 3; i++) await session(first.id)
@@ -1459,7 +1469,7 @@ describe('Platform contract: an image a reply names (web + real host)', () => {
     const platform = createWebPlatform({ hostUrl: `ws://127.0.0.1:${port}`, token: 'contract', WebSocketImpl: WebSocket as unknown as typeof globalThis.WebSocket })
     try {
       await waitFor(() => platform.agents.listSessions().then(() => true).catch(() => false))
-      const p = await platform.projects.add(dir)
+      const p = await trustedProject(platform.projects, dir)
       const s = await platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
       // The echo agent repeats the message as its reply, so the reply names the path
       await platform.agents.send(s.id, `![shot](${join(dir, 'shot.png')})`)

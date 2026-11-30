@@ -615,7 +615,8 @@ describe('starting another agent in the same project', () => {
       await w.until(() => making)
       w.store.projects.setProjectTrusted(w.caller.id, false)
       release()
-      expect(await starting).toMatchObject({ ok: false, error: expect.stringContaining('is not trusted, so starting agents is refused') })
+      // The child's own start is refused (#2643): no session of an untrusted project starts
+      expect(await starting).toMatchObject({ ok: false, error: expect.stringContaining('is not trusted, so starting sessions is refused') })
       expect(childrenOf(s)).toEqual([])
       const reached = [...w.adapters.get('claude')!.handles.values()].filter((h) => h.sent.some((t) => t.includes('write the parser')))
       expect(reached).toEqual([])
@@ -636,7 +637,8 @@ describe('starting another agent in the same project', () => {
       vi.spyOn(w.mgr.trash, 'trashSession').mockRejectedValue(new Error('the folder is locked'))
       const starting = w.mgr.startAgent(s, { task: 'write the parser', wait: false })
       await w.until(() => vi.mocked(w.mgr.createSession).mock.calls.length > 0)
-      w.store.projects.setProjectTrusted(w.caller.id, false)
+      // A gate read once the child is made, which it then fails
+      await w.mgr.updateSettings(s, { permissionPreset: 'safe' })
       release()
       const r = await starting
       expect(!r.ok && r.error).toContain('could not be archived (the folder is locked)')
@@ -1959,8 +1961,8 @@ describe('starting another agent in the same project', () => {
   })
 
   it('a session of an untrusted project cannot start agents: no card, nothing started', async () => {
-    w.mgr.setProjectTrusted(w.caller.id, false)
     const s = await session()
+    await w.mgr.setProjectTrusted(w.caller.id, false)
     const r = await w.mgr.startAgent(s, { task: 'x' })
     expect(!r.ok && r.error).toContain('not trusted')
     expect(agentCard(s)).toBeUndefined()

@@ -16,6 +16,7 @@ import type { AgentAdapter } from '../adapters/contract.js'
 import { createRpcHandler } from '../rpc.js'
 import { SessionManager } from './manager.js'
 import { managerWorld } from './manager.test-helpers.js'
+import { trustedProject } from './trusted-project.test-helpers.js'
 
 let root = ''
 let repo = ''
@@ -46,7 +47,7 @@ beforeEach(async () => {
   const mgr = new SessionManager(world.store, adapters, (e) => world.events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
   rpc = createRpcHandler(mgr, adapters)
-  projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id
+  projectId = (await trustedProject(rpc, repo)).id
   // A worktree is only made in a trusted project (#407)
   await rpc('projects.setTrusted', { projectId, trusted: true })
 })
@@ -83,7 +84,7 @@ describe("a session's files (#1209)", () => {
   it("refuses a session that is not the project's, and one the host does not know", async () => {
     const otherPath = join(root, 'other')
     execFileSync('git', ['init', '-q', '-b', 'main', otherPath], { cwd: root })
-    const other = (await rpc('projects.add', { path: otherPath })) as { id: string }
+    const other = (await trustedProject(rpc, otherPath)) as { id: string }
     const s = await create(false, other.id)
     await expect(read('a.txt', s.id)).rejects.toThrow(/not a session of this project/)
     await expect(read('a.txt', 'no-such-session')).rejects.toMatchObject({ code: 'session_not_found' })

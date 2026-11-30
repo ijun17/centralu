@@ -1,9 +1,8 @@
 # The Assistant's commands: sessions, linked machines, proposals and the rare-commands tier
 
-**`create_session`** (#838) starts the session under the preset it names, or else under the default a new session
-gets (`defaultPresetFor`: `auto` in a trusted project, `normal` in an untrusted one, owner decision 2026-11-05), never
-above the Assistant's own preset and never above `normal` in an untrusted project, named or not: a default above a
-cap is held to it, and a preset named above one is refused with nothing made (`createdPreset`). A turn a session's
+**`create_session`** (#838) starts the session under the preset it names, or else under the Assistant's own (owner
+decision 2026-11-05), never above the Assistant's own: a preset named above it is refused with nothing made
+(`createdPreset`). No session starts in an untrusted project (#2643), so trust caps nothing here. A turn a session's
 request started is no different: the asking session's preset is no cap (#2411). There is no card for the caps, as there was none before:
 the cap is the rule. So an `auto` assistant may create `auto` sessions in trusted projects, and a `safe` one only
 `safe` ones. On a linked machine the request carries `normal` at most, and an `auto` one goes as the caller's preset

@@ -17,8 +17,8 @@ and "Send to builder".
   there through a dot-named sibling, then registered as a **trusted** project (Centralu made it, as
   an empty project folder, #655) whose root is the app. A folder that fails to register is removed.
   The builder works in that project, at its root. The Assistant's `create_app` without `project`
-  raises create_project's card for the folder first, since it is the one thing it makes outside a
-  project.
+  is asked about as create_project's folder is (security-boundaries/project-trust.md "Adding a
+  project"): no card in the default location, the card under every preset in a `parent` it names.
 - **New app** (the UI's door to the same function): "New app…" in each project's menu, and the app
   button beside Add project over the sidebar's project list, for an app that is a project
   of its own (#1141). The dialog asks for a name and the agent that builds it; without a project it
