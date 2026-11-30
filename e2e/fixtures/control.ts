@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { openSessionDialog, startSession } from './new-session.js'
+import { openSessionDialog, startSession, trustProjects } from './new-session.js'
 
 /**
  * Meets the M1 Phase 5 completion criteria. Drives the UI with the mock platform (?mock).
@@ -42,12 +42,8 @@ export async function setup(page: Page, opts: { projects?: string[]; trusted?: b
     }
     await expect(page.getByTestId(`project-${path.split('/').pop()}`)).toBeVisible()
   }
-  if (opts.trusted !== false) {
-    await page.evaluate(async () => {
-      const m = (window as any).__mock
-      for (const p of m.projectsList) await m.projects.setTrusted(p.id, true)
-    })
-  }
+  // Through the store, as the project menu's Trust does, so the window knows it too: no session starts otherwise (#2643)
+  if (opts.trusted !== false) await trustProjects(page)
 }
 
 /**

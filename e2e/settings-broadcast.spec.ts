@@ -12,18 +12,19 @@ test('a model and permission preset changed from outside show in the header and 
   await setup(page, ['/tmp/alpha'])
   const id = await newSession(page, 'alpha')
   const summary = page.getByTestId('settings-open')
-  await expect(summary).toContainText('Normal')
+  // A new session in a trusted project starts under Auto
+  await expect(summary).toContainText('Auto')
   await expect(summary).not.toContainText('Opus')
 
-  await page.evaluate((sid) => (window as any).__mock.agents.updateSettings(sid, { model: 'opus', permissionPreset: 'auto' }), id)
+  await page.evaluate((sid) => (window as any).__mock.agents.updateSettings(sid, { model: 'opus', permissionPreset: 'normal' }), id)
 
   await expect(summary).toContainText('Opus')
-  await expect(summary).toContainText('Auto')
-  await expect(summary).not.toContainText('Normal')
+  await expect(summary).toContainText('Normal')
+  await expect(summary).not.toContainText('Auto')
   await summary.click()
   await expect(page.getByTestId('settings-model-opus')).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByTestId('settings-preset-auto')).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByTestId('settings-preset-normal')).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByTestId('settings-preset-normal')).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByTestId('settings-preset-auto')).toHaveAttribute('aria-checked', 'false')
   // Nobody else's hand was involved on this screen, so nothing is announced as the Assistant's
   await expect(page.getByTestId('toast')).toHaveCount(0)
 })

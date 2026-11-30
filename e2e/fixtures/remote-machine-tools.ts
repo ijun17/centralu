@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { setup } from './control.js'
-import { openSessionDialog } from './new-session.js'
+import { openSessionDialog, trustProjects } from './new-session.js'
 
 /**
  * Phase 2 of linked machines on the mock platform (#82, docs/plans/remote-hub.md §6): usage gauges per machine, and
@@ -237,6 +237,8 @@ export function remoteMachineToolsTests(): void {
     }
 
     async function openSession(page: Page, project: string) {
+      // A session starts only in a trusted project (#2643)
+      await trustProjects(page, [project])
       await openSessionDialog(page, project)
       await page.getByTestId('tool-option-claude').click()
       await page.getByTestId('create-session-confirm').click()

@@ -140,6 +140,10 @@ test('First-run escape hatch: does not force a conversation — picking a folder
   // It does not stop at registration — the next step (creating a session) opens right there for
   // that project
   await expect(page.getByTestId('new-session-dialog')).toBeVisible()
+  // A folder picked is not trusted yet, and no session starts there until it is (#2643): the dialog offers it
+  await expect(page.getByTestId('create-session-confirm')).toBeDisabled()
+  await page.getByTestId('session-untrusted-trust').click()
+  await page.getByTestId('session-untrusted-trust-card-yes').click()
   await page.getByTestId('create-session-confirm').click()
   await expect(page.getByTestId('prompt-input')).toBeVisible()
 })
