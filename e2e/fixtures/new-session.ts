@@ -12,8 +12,9 @@ const sessionIds = (page: Page) =>
 /** Trusts every project, or those named, as the person does from the project menu: for a test about something else */
 export async function trustProjects(page: Page, names?: string[]): Promise<void> {
   await page.evaluate(async (only) => {
-    const st = (window as any).__store.getState()
-    for (const p of Object.values(st.projects) as { id: string; name: string; trusted: boolean }[]) {
+    type Project = { id: string; name: string; trusted: boolean }
+    const st: { projects: Record<string, Project>; setProjectTrusted(id: string, trusted: boolean): Promise<void> } = (window as any).__store.getState()
+    for (const p of Object.values(st.projects)) {
       if (!p.trusted && (!only || only.includes(p.name))) await st.setProjectTrusted(p.id, true)
     }
   }, names ?? null)
