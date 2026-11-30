@@ -218,6 +218,13 @@ describe('create_app (the Assistant)', () => {
     expect(existsSync(join(parent, 'clock'))).toBe(false)
     expect((await mgr.runCentraluTool(orch.id, 'create_app', { id: 'clock', name: 'Clock' })).isError).toBeFalsy()
     expect(existsSync(join(home, 'clock'))).toBe(true)
+    // The default location inside a project the person has not trusted asks too
+    await rpc('projects.add', { path: home })
+    const inside = mgr.runCentraluTool(orch.id, 'create_app', { id: 'clock3', name: 'Clock' })
+    await eventually(() => card()?.detail.kind === 'project_create')
+    mgr.inputs.respondApproval(orch.id, card()!.requestId, 'deny')
+    expect((await inside).text).toContain('The person did not approve it')
+    expect(existsSync(join(home, 'clock3'))).toBe(false)
   })
 
   it('only the Assistant uses it — it is absent from the coordinating session\'s and the builder\'s profiles', () => {

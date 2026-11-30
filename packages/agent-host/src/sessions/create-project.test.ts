@@ -174,6 +174,7 @@ describe('create_project (the Assistant)', () => {
     symlinkSync(home, link, 'junction')
     await rpc('projects.add', { path: link })
     const orc = await mgr.assistant()
+    await mgr.updateSettings(orc.id, { permissionPreset: 'auto' })
     const call = mgr.runCentraluTool(orc.id, 'create_project', { name: 'inner' })
     await eventually(() => !!card(orc.id))
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
