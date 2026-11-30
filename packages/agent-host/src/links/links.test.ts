@@ -2401,20 +2401,22 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     await eventually(() => hub.store.mailbox.reportsOn(task!.id).length === 1)
   })
 
-  it('makes a project on a machine once the person allows the card that names it (step 2)', async () => {
+  it('makes an empty project on a machine at once, trusted there; a clone asks on a card that names the machine (#2643)', async () => {
     const { tool, remote, hub } = await rig()
     const parent = folder()
-    const pending = tool('create_project', { name: 'fresh', parent, machine: 'Remote box' })
+    const r = await tool('create_project', { name: 'fresh', parent, machine: 'Remote box' })
+    expect(r.text).toMatch(/^Made the project "fresh" \[m1\.[^\]]+\], an empty folder at ".+" on Remote box\./)
+    expect((await remote.mgr.projectRegistry.listProjects()).find((p) => p.path === join(parent, 'fresh'))?.trusted).toBe(true)
+    expect(hub.store.projects.listProjects().some((p) => p.path === join(parent, 'fresh'))).toBe(false)
+
+    const git = 'https://127.0.0.1:1/game.git'
+    const pending = tool('create_project', { name: 'game', parent, git, machine: 'Remote box' })
     await eventually(() => !!hub.mgr.listSessions().find((s) => s.id === 'hub-orch')?.pendingApproval)
     const card = hub.mgr.listSessions().find((s) => s.id === 'hub-orch')!.pendingApproval!
-    expect(card.detail).toEqual({ kind: 'project_create', name: 'fresh', path: join(parent, 'fresh'), machine: 'Remote box' })
-    // Nothing is made before the answer
-    expect((await remote.mgr.projectRegistry.listProjects()).some((p) => p.path === join(parent, 'fresh'))).toBe(false)
-    await hub.mgr.inputs.respondApproval('hub-orch', card.requestId, 'allow')
-    const r = await pending
-    expect(r.text).toMatch(/^Made the project "fresh" \[m1\.[^\]]+\], an empty folder at ".+" on Remote box\./)
-    expect((await remote.mgr.projectRegistry.listProjects()).some((p) => p.path === join(parent, 'fresh'))).toBe(true)
-    expect(hub.store.projects.listProjects().some((p) => p.path === join(parent, 'fresh'))).toBe(false)
+    expect(card.detail).toEqual({ kind: 'project_create', name: 'game', path: join(parent, 'game'), machine: 'Remote box', source: { git } })
+    await hub.mgr.inputs.respondApproval('hub-orch', card.requestId, 'deny')
+    expect((await pending).text).toMatch(/did not approve/)
+    expect((await remote.mgr.projectRegistry.listProjects()).some((p) => p.path === join(parent, 'game'))).toBe(false)
 
     expect(await tool('create_project', { name: 'x', machine: 'Nowhere' })).toMatchObject({
       isError: true,

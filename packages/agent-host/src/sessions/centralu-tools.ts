@@ -294,9 +294,10 @@ const HANDLERS: ToolHandlers = {
 
   async create_project(args, { tools, signal }) {
     /*
-     * The card is the permission (#515): the manager raises it and makes nothing until the person approves, so an
-     * instruction carried in through read_session or recall reaches, at most, a card the person reads with the full
-     * path on it. The names come back JSON-quoted: the folder's name is whatever the model was given.
+     * A clone's card is the permission (#515): the manager makes nothing until the person approves, so an instruction
+     * carried in through read_session or recall reaches, at most, a card with the full path and repository on it. An
+     * empty folder holds nothing to run, so it is made at once (#2643). The names come back JSON-quoted: the folder's
+     * name is whatever the model was given.
      */
     const folder = args.name ?? ''
     const git = trimmed(args.git)

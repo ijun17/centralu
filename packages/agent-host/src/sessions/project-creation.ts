@@ -32,8 +32,8 @@ export type FolderAdded = { ok: true; projectId: string; name: string; path: str
 
 /**
  * A project registered or made on this machine (#515, #655): an existing folder added, a new folder made empty or
- * cloned, where it would go, and the Assistant's create_project behind the person's card, here or on a linked
- * machine (#82 phase 4). Moved out of the session manager as it was (#428); what it reaches of the manager is
+ * cloned, where it would go, and the Assistant's create_project (a clone behind the person's card), here or on a
+ * linked machine (#82 phase 4). Moved out of the session manager as it was (#428); what it reaches of the manager is
  * `ProjectCreationHost`.
  */
 export class ProjectCreation {
@@ -286,10 +286,10 @@ export class ProjectCreation {
   }
 
   /**
-   * create_project (#515): the Assistant's request becomes a card in its own approval slot, with the full path (and
-   * the repository, for a clone) on it, and the folder is made only when the person allows it. Checked before the card
-   * (a refusal costs the person nothing) and again after it (a folder of that name may have appeared while the card
-   * stood). A clone says so in the conversation while it runs, since it can take minutes.
+   * create_project (#515): a clone becomes a card in the Assistant's own approval slot, with the full path and the
+   * repository on it, and is made only when the person allows it. An empty folder needs no card (#2643): it holds
+   * nothing to trust, so it is made and trusted at once. Checked before the card (a refusal costs the person nothing)
+   * and again after it (a folder of that name may have appeared while the card stood).
    */
   async createProjectAsked(
     sessionId: string,
@@ -302,7 +302,7 @@ export class ProjectCreation {
     } catch (e) {
       return { ok: false, error: (e as Error).message }
     }
-    const refused = await this.askProjectCreate(sessionId, { name: target.name, path: target.path }, spec.source, target.path, signal)
+    const refused = spec.source ? await this.askProjectCreate(sessionId, { name: target.name, path: target.path }, spec.source, target.path, signal) : null
     if (refused) return { ok: false, error: refused }
     try {
       const info = await this.createProject(target.name, spec.parent, spec.source)
@@ -313,9 +313,9 @@ export class ProjectCreation {
   }
 
   /**
-   * The Assistant's create_project on a linked machine (#82 phase 4): the same card as here, naming the machine,
-   * with the path that machine would make (`projects.createPreview` there, in its own path terms); on Create, the
-   * machine makes and registers it (`projects.create` there). Nothing is made on either machine before the answer.
+   * The Assistant's create_project on a linked machine (#82 phase 4): as here, a clone's card names the machine and
+   * the path that machine would make (`projects.createPreview` there, in its own path terms), and nothing is made
+   * before the answer; the machine makes and registers it (`projects.create` there).
    */
   async createProjectOnMachine(
     sessionId: string,
@@ -326,7 +326,7 @@ export class ProjectCreation {
   ): Promise<{ ok: true; projectId: string; name: string; path: string; machine: string } | { ok: false; error: string }> {
     const preview = await reader.previewProject(machine.id, spec)
     if (!preview.ok) return preview
-    const refused = await this.askProjectCreate(sessionId, { name: preview.name, path: preview.path, machine: machine.name }, spec.source, `${preview.path} on ${machine.name}`, signal)
+    const refused = spec.source ? await this.askProjectCreate(sessionId, { name: preview.name, path: preview.path, machine: machine.name }, spec.source, `${preview.path} on ${machine.name}`, signal) : null
     if (refused) return { ok: false, error: refused }
     const made = await reader.createProject(machine.id, spec)
     return made.ok ? { ...made, machine: machine.name } : made
