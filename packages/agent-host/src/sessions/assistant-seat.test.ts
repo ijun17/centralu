@@ -503,28 +503,26 @@ describe('a session the Assistant creates', () => {
     expect(host.send).toHaveBeenCalledWith('new', 'do it', undefined, { sessionId: 'orch', name: 'Assistant' })
   })
 
-  it('names none: auto in a trusted project and normal in an untrusted one, never above the seat', async () => {
-    for (const [seat, project, expected] of [
-      ['auto', 'kept', 'auto'],
-      ['auto', 'site', 'normal'],
-      ['normal', 'kept', 'normal'],
-      ['safe', 'kept', 'safe'],
+  // Trust caps no preset here: the start itself refuses an untrusted project (#2643, `SessionStarts`)
+  it("names none: the seat's own preset, in any project (#2643)", async () => {
+    for (const [seat, project] of [
+      ['auto', 'kept'],
+      ['auto', 'site'],
+      ['normal', 'kept'],
+      ['safe', 'kept'],
     ] as const) {
       seatUnder(seat)
       expect(await centraluToolsFor(host, 'orch').createSession({ project })).toMatchObject({ ok: true })
-      expect(host.createSession, `${seat} seat in ${project}`).toHaveBeenLastCalledWith(expect.objectContaining({ permissionPreset: expected }))
+      expect(host.createSession, `${seat} seat in ${project}`).toHaveBeenLastCalledWith(expect.objectContaining({ permissionPreset: seat }))
     }
   })
 
-  it('an auto seat may name auto in a trusted project only; in an untrusted one, or above the seat, it is refused and nothing is made', async () => {
+  it('an auto seat may name auto in any project; above the seat it is refused and nothing is made (#2643)', async () => {
     seatUnder('auto')
-    expect(await centraluToolsFor(host, 'orch').createSession({ project: 'kept', preset: 'auto' })).toMatchObject({ ok: true })
-    expect(host.createSession).toHaveBeenLastCalledWith(expect.objectContaining({ permissionPreset: 'auto' }))
-    const before = vi.mocked(host.createSession).mock.calls.length
-    expect(await centraluToolsFor(host, 'orch').createSession({ project: 'site', preset: 'auto' })).toMatchObject({ ok: false, error: expect.stringContaining('is not trusted') })
-    expect(vi.mocked(host.createSession).mock.calls.length).toBe(before)
-    expect(await centraluToolsFor(host, 'orch').createSession({ project: 'site', preset: 'normal' })).toMatchObject({ ok: true })
-    expect(host.createSession).toHaveBeenLastCalledWith(expect.objectContaining({ permissionPreset: 'normal' }))
+    for (const project of ['kept', 'site']) {
+      expect(await centraluToolsFor(host, 'orch').createSession({ project, preset: 'auto' })).toMatchObject({ ok: true })
+      expect(host.createSession).toHaveBeenLastCalledWith(expect.objectContaining({ permissionPreset: 'auto' }))
+    }
     seatUnder('normal')
     const calls = vi.mocked(host.createSession).mock.calls.length
     expect(await centraluToolsFor(host, 'orch').createSession({ project: 'kept', preset: 'auto' })).toMatchObject({ ok: false, error: expect.stringContaining('runs under normal') })
@@ -555,14 +553,13 @@ describe('a session the Assistant creates', () => {
     expect(createSession).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ preset: 'normal', callerPreset: 'auto' }))
   })
 
-  it("an auto seat's session on an untrusted linked project carries no auto, and naming auto there is refused", async () => {
+  // That machine refuses the start (#2643); a build from before it holds an untrusted project to normal itself (`presetFromHub` there)
+  it("an auto seat's session on an untrusted linked project goes as on a trusted one, for that machine to decide (#2643)", async () => {
     seatUnder('auto')
     const createSession = vi.fn(async () => ({ ok: true as const, sessionId: 'm1/s', name: 's' }))
     linked = { projects: async () => ({ projects: [{ id: 'm1.p9', name: 'far', machine: 'Far', path: '/x', trusted: false }], away: [] }), createSession, send: vi.fn() } as unknown as LinkedSessions
-    expect(await centraluToolsFor(host, 'orch').createSession({ project: 'far' })).toMatchObject({ ok: true })
-    expect(createSession).toHaveBeenLastCalledWith(expect.anything(), { tool: undefined, name: undefined, preset: 'normal' })
-    expect(await centraluToolsFor(host, 'orch').createSession({ project: 'far', preset: 'auto' })).toMatchObject({ ok: false, error: expect.stringContaining('is not trusted') })
-    expect(createSession).toHaveBeenCalledTimes(1)
+    expect(await centraluToolsFor(host, 'orch').createSession({ project: 'far', preset: 'auto' })).toMatchObject({ ok: true })
+    expect(createSession).toHaveBeenLastCalledWith(expect.anything(), { tool: undefined, name: undefined, preset: 'normal', callerPreset: 'auto' })
   })
 })
 

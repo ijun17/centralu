@@ -654,8 +654,7 @@ export type CentraluTools = {
     /** The session name. If given, the automatic name does not override it */
     name?: string
     /**
-     * The preset it runs under. Absent: the default a new session gets (`defaultPresetFor`: `auto` in a trusted project,
-     * `normal` in an untrusted one), held to the Assistant's own preset. One named above that is refused (`createdPreset`)
+     * The preset it runs under. Absent: the Assistant's own preset. One named above that is refused (`createdPreset`)
      */
     preset?: PermissionPreset
     /**

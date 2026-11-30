@@ -39,7 +39,6 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `changedFileCount` | `(files: readonly Pick<GitFileStatus, 'path'>[]): number` | Every count of changed files (#850): a partly staged file is two rows, Staged and Changes, but one file, and counting rows in one place made the sidebar and … | git.ts |
 | `contextShare` | `(context: ContextReading): ContextShare \| null` | The one context share (#1553, docs/agent-host/context-compaction.md): used / the model's full window, so the compaction point is a mark on it. | session-state.ts |
 | `continuesStreamRow` | `(open: OpenStreamRow \| undefined, e: NormalizedEvent): boolean` | One row is one message. | transcript-rows.ts |
-| `defaultPresetFor` | `(project: { readonly trusted: boolean }): PermissionPreset` | The preset of a start that names none (docs/security-boundaries/presets.md): the start names it, so "Allow auto from a linked computer" does not apply | entities/ids.ts |
 | `endsStreamRow` | `(e: NormalizedEvent): boolean` | A recorded event or a turn's end splits the stream; an unrecorded one (activity, usage_update) blends in. | transcript-rows.ts |
 | `errorMessage` | `(e: unknown): string` | A caught value's text (docs/architecture.md §2): a thrown value need not be an Error, and one from another realm still has a string `message`. | error-message.ts |
 | `folderNameError` | `(name: string, windows: boolean): string \| null` | Why `name` cannot be a new project's folder name, or null; shared so the dialog and the mock refuse what the host does. | paths.ts |

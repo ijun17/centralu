@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { RelativeAge } from '../../components/RelativeAge.jsx'
 import { SkeletonLines } from '../../components/Skeleton.jsx'
-import { errorMessage, defaultPresetFor, type ExternalSession, type GitBranch } from '@cc/protocol/client'
+import { errorMessage, type ExternalSession, type GitBranch } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
@@ -54,7 +54,7 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
   const { tool, setTool, toolMeta, tools, info, usable, refusal, blocked, detectError, redetect } = useToolChoice(
     project?.defaultTool ?? allTools[0]?.name ?? '',
     machine,
-    { permissionPreset: defaultPresetFor({ trusted: !!project?.trusted }), projectTrusted: !!project?.trusted },
+    { permissionPreset: 'auto', projectTrusted: !!project?.trusted },
   )
   const [busy, setBusy] = useState(false)
   /**

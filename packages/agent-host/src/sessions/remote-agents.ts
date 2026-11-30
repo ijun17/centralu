@@ -241,7 +241,7 @@ export class RemoteAgents {
     const target = found.project
     /*
      * An auto caller's child runs auto there too where that machine takes it (#1273), and then no card is raised. Only in
-     * a project that machine trusts (owner decision 2026-11-05, `presetFromHub` there): in an untrusted one it is a
+     * a project that machine trusts: a build from before #2643 still starts sessions in an untrusted one, so there it is a
      * `normal` child behind the card, as a `normal` caller's
      */
     const asked = this.callerPreset(callerId) === 'auto' && target.trusted === true ? await this.autoThere(machine, reader) : null

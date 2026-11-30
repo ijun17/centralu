@@ -30,8 +30,3 @@ export type AppId = z.infer<typeof AppId>
 /** Per session, over the CLI's global setting; lowest first. `edits`: `normal` plus uncarded edits in the session's folder */
 export const PermissionPreset = z.enum(['safe', 'normal', 'edits', 'auto'])
 export type PermissionPreset = z.infer<typeof PermissionPreset>
-
-/** The preset of a start that names none (docs/security-boundaries/presets.md): the start names it, so "Allow auto from a linked computer" does not apply */
-export function defaultPresetFor(project: { readonly trusted: boolean }): PermissionPreset {
-  return project.trusted ? 'auto' : 'normal'
-}

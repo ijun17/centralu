@@ -16,6 +16,20 @@ earlier build is restarted the same way even when its launch settings read uncha
 untrusted target before any consent card. Text from an untrusted project's past sessions is marked
 untrusted where another session reads it.
 
+What stays for a session that lost trust: until its turn ends it still runs, so the reader rule for a session
+in an untrusted project (its own project's sessions only, `untrustedReader`) and the mail held from it still
+apply in that window. Presets carry no trust rule any more: a new session runs under `auto` unless it names
+another, and the Assistant's `create_session` under its own preset. One trust rule outside the gate remains for
+a linked machine: an `auto` caller's child there runs `auto` only in a project that machine trusts, because a
+build from before this gate still starts sessions in an untrusted one. `launchRefusal`'s trust clause stays
+because a session of no project launches as untrusted, and it keeps a tool that would read that folder's own
+instruction files from running the Assistant or a coordinator.
+
+**Adding a project.** An existing folder added as a project starts untrusted and asks for trust on its card. A
+new empty folder the Assistant makes with `create_project` is made and trusted at once, with no card: it holds
+nothing to run. A clone (`create_project` with `git`) holds someone else's files, so it keeps its card and stays
+untrusted until the person trusts it.
+
 Whatever a tool reads at launch is also kept out by trust, as below, so a project's files reach no session
 until it is trusted, whichever check would fail first.
 

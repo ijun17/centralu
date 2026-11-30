@@ -73,10 +73,9 @@ export class AgentStartGates {
 
 /**
  * What a child's start rests on in its caller, read once the person allowed it and again once its session exists, right before
- * its delegation is registered: the caller is still here, its project still registered and trusted (or the caller is `auto`),
- * and it is still above the agent depth (#867), which `auto` does not open. A child on a linked machine rests on the same,
- * after its card and before each send to it (`RemoteAgents`), where a caller with no project (`null`) has none registered.
- * Nothing is logged: an `auto` caller's crossing into an untrusted project was logged once, at the start's first gate.
+ * its delegation is registered: the caller is still here, its project still registered and trusted, and it is still above
+ * the agent depth (#867), which `auto` does not open. A child on a linked machine rests on the same, after its card and
+ * before each send to it (`RemoteAgents`), where a caller with no project (`null`) has none registered.
  */
 export function agentStartGateError(host: Pick<DelegationHost, 'meta' | 'store' | 'children' | 'uiPreferences' | 'trustGate'>, callerId: string, projectId: string | null): string | null {
   const caller = host.meta.get(callerId)
