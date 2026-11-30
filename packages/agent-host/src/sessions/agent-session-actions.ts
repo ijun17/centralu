@@ -116,7 +116,7 @@ export class AgentSessionActions {
     const mayWork = (c: SessionInfo, ch: SessionInfo) =>
       ownChild(c, ch) || (!!c.projectId && ch.projectId === c.projectId && (deletingWithoutWorktree ? ch.parentSessionId === callerId : this.host.autoBoundaryOpen(callerId, 'session ownership')))
     if (!caller || !child || !mayWork(caller, child)) {
-      return { ok: false, error: `${notStartedHere(opts.sessionId)}${child ? '' : staleSessionHint(this.host, opts.sessionId, (s) => s.projectId === caller?.projectId && s.id !== callerId && (!!caller?.projectId || s.askedBy === callerId), (id) => this.host.knowsArchived(callerId, id))}` }
+      return { ok: false, error: `${notStartedHere(opts.sessionId)}${child ? '' : staleSessionHint(this.host, opts.sessionId, (s) => s.projectId === caller?.projectId && s.id !== callerId && (!!caller?.projectId || s.askedBy === callerId), () => true)}` }
     }
     if (opts.sessionId === callerId) return this.flow.agentAtRest(child)
     if (opts.action === 'answer') return this.host.answerRoutedCard(callerId, child.id, opts.card, opts.text ?? '')

@@ -1,20 +1,15 @@
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk'
-import type { CentraluTools } from '../contract.js'
-import {
-  CENTRALU_MCP_NAME,
-  runCentraluTool,
-  toolDefsFor,
-} from '../../sessions/centralu-tools.js'
-import type { ToolProfile } from '../../apps/contract.js'
+import type { SessionToolCalls } from '../contract.js'
+import { CENTRALU_MCP_NAME } from '../../apps/contract.js'
+import { servedTools } from '../../tools/runner.js'
 import { DrainCut, drainToolResult, hostDrain } from '../../drain.js'
 
 /**
  * Attaches the Centralu tools to Claude (FR-11).
  *
- * **An in-process MCP**: no process, port or authentication. "Only the sessions this app manages" is structural:
- * the tools see only what `CentraluTools` was handed, which holds no files, projects or other tools.
- * Names, descriptions and execution live in sessions/centralu-tools.ts, which Codex reaches through a bridge too.
- * SDK types do not leave this file (anti-corruption).
+ * **An in-process MCP**: no process, port or authentication. Every call goes through the session's one door
+ * (`SessionToolCalls.run`), as a bridge's calls do; what each tool is comes from tools/runner.ts. SDK types do not leave
+ * this file (anti-corruption).
  */
 
 /** The approval exception and the check that blocks a proposed name look at this one string (#93) */
@@ -39,29 +34,21 @@ const isContentBlock = (c: unknown): c is ContentBlock => typeof c === 'object' 
 /** What Claude Code calls its own subagent tool: the name Centralu's instructions put `start_agent` before (#1587) */
 export const CLAUDE_SUBAGENT_TOOL = 'Agent'
 
-export function centraluMcp(
-  tools: CentraluTools,
-  profile: ToolProfile,
-  sessionId?: string,
-  /** The session's tool instructions (`agentTextOf`) */
-  instructions?: string,
-) {
-  const defs = toolDefsFor(profile)
-  return createSdkMcpServer({
+export function centraluMcp(tools: SessionToolCalls) {
+  const server = createSdkMcpServer({
     name: CENTRALU_MCP_NAME,
     version: '1',
-    instructions,
-    // Only expose what the profile allows (#69) — the execution side re-checks the same rule.
-    tools: defs.map((t) =>
-      tool(t.name, t.description, t.schema.shape, async (args: Record<string, unknown>, extra: unknown) =>
+    // How each tool is used is in its description and its answers; the session's system prompt says the rest
+    tools: servedTools(tools.role).map((t) =>
+      tool(t.name, t.description, t.shape, async (args: Record<string, unknown>, extra: unknown) =>
         // Served by the host itself, so a stop that drains first waits for it, within a bound (drain.ts)
         hostDrain
           .track(`tool ${CENTRALU_MCP_NAME}/${t.name}`, async () => {
-            // The call's own signal (MCP's request extra): the CLI cancelling the call stops what it started (ask_project, #371)
+            // The call's own signal (MCP's request extra): the CLI cancelling the call stops what it started
             const { signal, _meta } = (extra ?? {}) as { signal?: AbortSignal; _meta?: Record<string, unknown> }
             // The card's id, which Claude Code sends with the call: an app call's inline view settles under it (#2231, M4 B-1)
             const toolUseId = _meta?.[CLAUDE_TOOL_USE_META]
-            const r = await runCentraluTool(tools, t.name, args, { sessionId: sessionId ?? null, profile }, signal, typeof toolUseId === 'string' && toolUseId ? { callId: toolUseId } : {})
+            const r = await tools.run(t.name, args, { ...(signal ? { signal } : {}), ...(typeof toolUseId === 'string' && toolUseId ? { callId: toolUseId } : {}) })
             // An app's own result goes on as the app gave it (#2231): its blocks of MCP's kinds, which the app's server spoke
             if (!r.content) return { content: [{ type: 'text' as const, text: r.text }], isError: r.isError }
             const answer: ToolAnswer = { content: r.content.filter(isContentBlock), isError: r.isError, ...(r.structuredContent ? { structuredContent: r.structuredContent } : {}) }
@@ -71,14 +58,26 @@ export function centraluMcp(
             if (e instanceof DrainCut) return drainToolResult(e)
             throw e
           }),
-        /*
-         * **Load what is not marked deferred.** The SDK defers MCP tools behind ToolSearch by default; measured, the
-         * Assistant then called only `list_sessions`, never saw `send_to_session`, and ended the turn silently without
-         * handing out the work. In the reader set (#320) deferring the others left recall unused (measured); app_guide
-         * waits behind tool search, as it rides in every ordinary session and is rarely needed.
-         */
-        'deferred' in t && t.deferred ? undefined : { alwaysLoad: true },
+        // Loaded, never deferred behind tool search: four tools, each of which a session reaches for unprompted
+        { alwaysLoad: true },
       ),
     ),
+  })
+  withoutSchemaLine(server.instance)
+  return server
+}
+
+/**
+ * The SDK writes every tool's schema with a `$schema` line, about 50 characters a tool in every request for nothing: the list it
+ * serves is read through this, which drops it
+ */
+function withoutSchemaLine(instance: unknown): void {
+  const handlers = (instance as { server?: { _requestHandlers?: Map<string, (...a: unknown[]) => Promise<unknown>> } }).server?._requestHandlers
+  const list = handlers?.get('tools/list')
+  if (!handlers || !list) return
+  handlers.set('tools/list', async (...a: unknown[]) => {
+    const r = (await list(...a)) as { tools?: { inputSchema?: Record<string, unknown> }[] }
+    for (const t of r.tools ?? []) if (t.inputSchema) delete t.inputSchema.$schema
+    return r
   })
 }

@@ -1,5 +1,5 @@
 import { CLIENT_INFO, parseCliVersion } from '@cc/protocol'
-import { agentTextOf, joinedAgentText } from '../../sessions/agent-text.js'
+import { agentTextOf } from '../../sessions/agent-text.js'
 import { rpcError } from '../../rpc-error.js'
 import type { CreateSessionOpts, EventSink } from '../contract.js'
 import type { CodexClient } from './client.js'
@@ -190,12 +190,11 @@ export function networkAccessOf(res: Record<string, unknown>): boolean | undefin
 export const CODEX_SUBAGENT_TOOL = 'spawn_agent'
 
 /**
- * The thread's developer instructions: the session's whole agent text (`joinedAgentText`), as Codex shows a server's
- * `initialize` instructions to no model. Sent at thread/start only: `thread/resume` ignores the field. Both measured:
+ * The thread's developer instructions: the session's whole agent text (`agentTextOf`). Sent at thread/start only: `thread/resume` ignores the field. Both measured:
  * docs/agent-host/tool-profiles.md "What every tool is told".
  */
 function developerInstructions(opts: CreateSessionOpts): { developerInstructions?: string } {
-  const text = joinedAgentText(agentTextOf(opts, CODEX_SUBAGENT_TOOL, !!(opts.centraluTools && opts.centraluBridge)))
+  const text = agentTextOf(opts, !!(opts.centraluTools && opts.centraluBridge))
   return text ? { developerInstructions: text } : {}
 }
 

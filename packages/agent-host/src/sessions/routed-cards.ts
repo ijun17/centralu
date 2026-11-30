@@ -1,6 +1,6 @@
 import type { ApprovalDecision, ApprovalScope, QuestionAnswer, SessionInfo } from '@cc/protocol'
 import { errorMessage } from '@cc/protocol'
-import type { ToolProfile } from '../apps/contract.js'
+import type { RoleName } from '../apps/contract.js'
 import type { ChildRunResult, RoutedCard } from '../adapters/contract.js'
 import { answersFrom, cardCall, cardHandle, cardNotice, decisionFrom } from './delegated-cards.js'
 import type { DelegationHost } from './delegation-flow.js'
@@ -15,7 +15,7 @@ import type { SessionTrashHost } from './session-trash.js'
 export type RoutedCardsHost = Pick<DelegationHost, 'autoBoundaryOpen' | 'children' | 'deliver' | 'meta' | 'nameOf'> &
   Pick<SessionTrashHost, 'hostCards'> & {
     /** The tool bundle a session receives (tool-profiles.ts), null for none */
-    toolProfileOf: (sessionId: string) => ToolProfile | null
+    roleOf: (sessionId: string) => RoleName | null
     /** Whether a session is an agent an app stood up (M4 D-1) is asked of the app wiring (`SessionAppWiring.isAppAgentSession`) */
     readonly apps: { isAppAgentSession(m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>): boolean }
     /** The person's answer to an approval card, through the manager as a window's is */
@@ -88,7 +88,7 @@ export class RoutedCards {
         const card = this.routedCards(sessionId, giverId).find((c) => c.requestId === requestId)
         const wakers = [...(this.cardWakers.get(sessionId) ?? [])].filter((w) => w.callerId === giverId)
         const mailless = !this.host.mail.canReadMail(giverId)
-        const text = card && cardNotice(kind, sessionId, cardCall(this.host.toolProfileOf(giverId), sessionId), card.answerable)
+        const text = card && cardNotice(kind, sessionId, cardCall(this.host.roleOf(giverId), sessionId), card.answerable)
         if (!card || !text || !this.host.mail.cards.tell(giverId, { session: sessionId, requestId, handle: card.card, kind }, text, wakers.length > 0 || mailless)) continue
         for (const waker of wakers) waker.wake()
         // A seat that cannot read mail (an older build's coordinator, a builder) is told in its conversation, as before mail

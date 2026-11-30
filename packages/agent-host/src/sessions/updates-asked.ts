@@ -9,7 +9,7 @@ import { questionWithdrawn } from './tool-answers.js'
  * What an agent's update_centralu reaches of the session manager (#428), typed as the manager declares each member.
  * The manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type UpdatesAskedHost = Pick<DelegationHost, 'hostCards' | 'meta'> & Pick<RoutedCardsHost, 'apps' | 'toolProfileOf'>
+export type UpdatesAskedHost = Pick<DelegationHost, 'hostCards' | 'meta'> & Pick<RoutedCardsHost, 'apps' | 'roleOf'>
 
 /**
  * An agent's update_centralu (#665): check and install through the same service the window calls, and apply through a
@@ -21,8 +21,6 @@ export class UpdatesAsked {
   constructor(private readonly host: UpdatesAskedHost) {}
 
   updates: UpdateService | null = null
-  /** Sessions allowed to update once per host; an "always" answer adds this session only. */
-  readonly updateConsents = new Set<string>()
   /** Asking a window to apply the installed update (#665); null on a host with no windows to ask (tests) */
   updateApply: UpdateApplyBroker | null = null
   /**
@@ -47,11 +45,6 @@ export class UpdatesAsked {
     if (action === 'apply') return this.applyUpdateAsked(sessionId, signal)
     const updates = this.updates
     if (!updates) return { ok: false, error: 'Update checks are unavailable' }
-    if (this.host.toolProfileOf(sessionId) === 'reader' && !this.updateConsents.has(sessionId)) {
-      const decision = await this.host.hostCards.askHost(sessionId, { kind: 'centralu_update', action })
-      if (decision === 'always') this.updateConsents.add(sessionId)
-      else if (decision !== 'allow') return { ok: false, error: 'The person did not allow this Centralu update. Do not ask again unless they tell you to.' }
-    }
     return { ok: true, status: action === 'check' ? await updates.check(true) : await updates.apply() }
   }
 

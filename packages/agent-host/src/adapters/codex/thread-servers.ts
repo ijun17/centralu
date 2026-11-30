@@ -1,5 +1,5 @@
 import { bridgePath } from '../bridge-path.js'
-import { CENTRALU_MCP_NAME } from '../../sessions/centralu-tools.js'
+import { CENTRALU_MCP_NAME } from '../../apps/contract.js'
 import type { CreateSessionOpts } from '../contract.js'
 import { appCallOf } from '../tool-titles.js'
 import { CODEX_TOOL_TIMEOUT_SEC, repoFilesConfig } from './launch-config.js'

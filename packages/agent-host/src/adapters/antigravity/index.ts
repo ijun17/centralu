@@ -2,7 +2,7 @@ import { notSignedIn, type AdapterCapabilities, type ToolDescriptor, type UsageS
 import { dataRoot } from '../../data-dir.js'
 import type { Platform } from '../../os.js'
 import { rpcError } from '../../rpc-error.js'
-import { agentTextOf, joinedAgentText } from '../../sessions/agent-text.js'
+import { agentTextOf } from '../../sessions/agent-text.js'
 import type { AgentProcess, AgentSpawnSpec, DetectResult } from '../contract.js'
 import { AcpAdapter } from '../acp/adapter.js'
 import { ACP_CAPABILITIES, type AcpProfile } from '../acp/profile.js'
@@ -159,9 +159,9 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AgyProfile {
         const models = toModelOptions(options)
         if (models.length > 0) void saveAgyModels(setup.home, models).catch(() => {})
       },
-      // Sent on session/new, load and resume; the bridge sends no `initialize` instructions (centralu-bridge.mjs)
+      // Sent on session/new, load and resume
       sessionMeta: (opts) => {
-        const append = joinedAgentText(agentTextOf(opts, AGY_SUBAGENT_TOOL, !!(opts.centraluTools && opts.centraluBridge)))
+        const append = agentTextOf(opts, !!(opts.centraluTools && opts.centraluBridge))
         return append ? { antigravity: { systemPrompt: { append } } } : undefined
       },
     },

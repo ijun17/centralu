@@ -30,7 +30,7 @@ import { branchWasThereKey } from './worktree-sessions.js'
 import { attachmentBytes, clearAttachments } from '../dev-services/attachments.js'
 import { withHubMark } from './hub-preset.js'
 import { handoffNoteBytes } from '../dev-services/handoff-notes.js'
-import { codeIntelligenceKey } from './tool-profiles.js'
+import { codeIntelligenceKey } from './session-facts.js'
 import { type DelegationFlow, agentStartPersonText } from './delegation-flow.js'
 import type { RestartPolicy } from './restart-policy.js'
 import type { WorktreeSessions } from './worktree-sessions.js'
@@ -93,7 +93,6 @@ export type SessionTrashHost = {
   readonly turnObservers: Map<string, Set<AgentRunWait>>
   untilWakeWithdrawn: (sessionId: string, why: string) => Promise<void>
   readonly updateApplyConsents: Set<string>
-  readonly updateConsents: Set<string>
   readonly worktrees: WorktreeSessions
   readonly worktreeRoot: string
 }
@@ -380,7 +379,6 @@ export class SessionTrash {
       this.host.delegationFlow.starts.withdrawAgentStart(rec.req.requestId, 'The session that asked was deleted.', agentStartPersonText(rec.req, 'deleted'))
       this.host.children.dropAgentStart(rec.req.requestId)
     }
-    this.host.updateConsents.delete(sessionId)
     this.host.updateApplyConsents.delete(sessionId)
     // A capability question raised on this session has nowhere left to be answered (D-4) — it is ended with
     // no answer (the window does not remember it, just declines)

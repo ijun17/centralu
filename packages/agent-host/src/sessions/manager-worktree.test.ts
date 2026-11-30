@@ -356,12 +356,12 @@ describe('worktree sessions', () => {
     const isolated = await create(true)
     expect(isolated.parentSessionId).toBeNull()
     expect(wtMgr.listSessions().map((x) => x.name)).not.toContain('Worktree manager')
-    expect(wtMgr.tools.toolProfileOf(isolated.id)).toBe('reader')
+    expect(wtMgr.tools.roleOf(isolated.id)).toBe('reader')
     const parent = await create(false)
     const child = await wtMgr.createSession({ projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'normal', worktree: true, askedBy: parent.id })
     expect(child.parentSessionId).toBe(parent.id)
     // Having a worktree child no longer turns a session into anything else
-    expect(wtMgr.tools.toolProfileOf(parent.id)).toBe('reader')
+    expect(wtMgr.tools.roleOf(parent.id)).toBe('reader')
   })
 
   it('choosing a branch name makes it both the branch name and the session name (#69)', async () => {
@@ -1873,7 +1873,7 @@ describe('after the worktree manager (#561 part 3)', () => {
     store.sessions.upsertSession(wtRow('other', p.id, { worktree: null }))
     const m2 = boot()
 
-    expect(m2.tools.toolProfileOf('old-mgr')).toBe('reader')
+    expect(m2.tools.roleOf('old-mgr')).toBe('reader')
     // Its name stays what it was; nothing renames it now
     expect(m2.listSessions().find((s) => s.id === 'old-mgr')?.name).toBe('Worktree manager')
     // It reaches its child through agent_session, and nobody else's
@@ -1915,7 +1915,7 @@ describe('after the worktree manager (#561 part 3)', () => {
     store.sessions.upsertSession(wtRow('worker', p.id, { worktree: null }))
     const m2 = boot()
     const orc = await m2.assistant()
-    expect(m2.tools.toolProfileOf('worker')).toBe('reader')
+    expect(m2.tools.roleOf('worker')).toBe('reader')
 
     const directive = 'REVIEW_DIRECTIVE\nKeep the review order unchanged.'
     const result = await m2.runCentraluTool(orc.id, 'send_to_session', { sessionId: 'worker', text: directive })

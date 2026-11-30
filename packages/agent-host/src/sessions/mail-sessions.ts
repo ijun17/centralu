@@ -7,7 +7,6 @@ import type { CardHooks } from '../mail/card-notices.js'
 import type { HandedOverMessage } from '../mail/handoff.js'
 import type { StopTold, StopWhy, WaitEnd } from '../mail/stop-notices.js'
 import type { MailToolArgs, MailToolResult, NoteSent } from '../mail/tool.js'
-import type { Reads } from '../mail/session-refs.js'
 import type { TurnStart } from '../mail/turns.js'
 import { isQuietNote } from '../mail/rules.js'
 import type { TurnInputs } from '../mail/delivery.js'
@@ -19,9 +18,7 @@ import type { DelegationCall, DelegationTarget, SendOrigin } from './delegation-
 import type { SelfCompaction } from './self-compaction.js'
 import type { SessionEvents } from './session-events.js'
 import type { SessionTools } from './session-tools.js'
-import { seatHas } from './tool-seats.js'
 import { hubAskDepthKey } from './agent-depth.js'
-import { agentCallsFor } from './centralu-tools.js'
 import { agentRunText } from './tool-answers.js'
 
 /** What the mailbox hears from the manager (#1347): a session gone, a session that may now take mail, an event the guards count */
@@ -114,7 +111,7 @@ const NO_CARDS: CardHooks = { givers: () => ({ givers: [], answerer: null, sent:
  * What the mailbox's view of sessions reaches of the session manager (#1143), typed as the manager declares each member. The manager builds it
  * with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type MailSessionsHost = Pick<DelegationHost, 'adapters' | 'agentRuns' | 'children' | 'closing' | 'handles' | 'meta' | 'restartPolicy' | 'store'> & {
+export type MailSessionsHost = Pick<DelegationHost, 'adapters' | 'agentRuns' | 'children' | 'closing' | 'handles' | 'meta' | 'restartPolicy' | 'store' | 'projectTrusted'> & {
   /** What a session's tool says and what goes into its conversation: the mail's delivery and its notes */
   readonly events: SessionEvents
   /** What a session is told of work it gave: the report path the mailbox takes over, and the words a stop notice quotes */
@@ -331,10 +328,10 @@ export class MailSessionsView {
     return this.takesTurn(id) && !(run && !run.finished) && this.hooks?.waiting?.(id) !== true
   }
 
-  /** `MailToolHost.work` (#1948): the answer worded as agent_session's are for the caller's seat, or null for plain mail */
+  /** `MailToolHost.work` (#1948): the answer for work given to a session the caller started, or null for plain mail */
   async work(callerId: string, target: string, text: string, ifBusy: IfBusy | undefined, signal?: AbortSignal): Promise<MailToolResult | null> {
     const r = await this.host.delegationFlow.actions.sendWork(callerId, target, text, ifBusy, signal)
-    return r && agentCallsFor(this.host.tools.toolProfileOf(callerId) ?? 'human', agentRunText(r))
+    return r && agentRunText(r)
   }
 
   /** `MailToolHost.note` (#2493): a note for a session the caller started, or null for plain mail */
@@ -390,30 +387,17 @@ export class MailSessionsView {
   }
 
   /**
-   * Whether the session's seat has the mail tool (§9.1, `seatHas`). This is the receive rule (who may be written to, and who
-   * is woken by mail, and told of a child's report by mail), and it does not look at the process: a process the keeper handed over after a
-   * swap is still the session's, and mail is for the session
+   * Whether the session has the mail tool: every session here does (the role table gives it to every role). This is the receive rule (who may be
+   * written to, and who is woken by mail, and told of a child's report by mail), and it does not look at the process: a process the keeper handed
+   * over after a swap is still the session's, and mail is for the session
    */
   canReadMail(sessionId: string): boolean {
-    return seatHas(this.host.tools.toolProfileOf(sessionId), 'mail')
+    return this.host.tools.roleOf(sessionId) !== null
   }
 
-  /**
-   * The seat rules of the mailbox's policy (`mailRelations`): who has the mail tool, who has it as a command of the Assistant's `centralu_run`, and who
-   * writes only up: the helper, the seat `isAssistantChild` gives the Assistant's child (#2577); and who looks only within its read rule (`SessionTools.mailLooksWithin`)
-   */
-  mailSeats(assistantHasMailCommand: () => boolean): {
-    mailTool(id: string): boolean
-    mailCommand(id: string): boolean
-    writesUpOnly(id: string): boolean
-    looksWithin(id: string): Reads | null
-  } {
-    return {
-      mailTool: (id) => this.canReadMail(id),
-      writesUpOnly: (id) => this.host.tools.toolProfileOf(id) === 'helper',
-      looksWithin: (id) => this.host.tools.mailLooksWithin(id),
-      mailCommand: (id) => this.host.tools.toolProfileOf(id) === 'assistant' && assistantHasMailCommand(),
-    }
+  /** `canReadMail`, as host mail names it */
+  hasMail(sessionId: string): boolean {
+    return this.canReadMail(sessionId)
   }
 
   /** `ChildOwnership.latestTurnInputs`: who gave what may have entered the session's latest turn, which a stop notice quotes only to its one asker */
@@ -421,8 +405,13 @@ export class MailSessionsView {
     return this.host.children.latestTurnInputs(sessionId)
   }
 
-  /** `SessionTools.readsSession`: what a stop notice may quote of a session to another, and a read report show of its last response */
+  /**
+   * What a stop notice may quote of a session to another, and a read report show of its last response: only what the reader's role reads
+   * (`SessionTools.reads`), its lines marked when their project is not trusted
+   */
   readsSession(readerId: string, targetId: string): { untrusted: boolean } | null {
-    return this.host.tools.readsSession(readerId, targetId)
+    if (!this.host.tools.reads(readerId, targetId)) return null
+    const project = this.host.meta.get(targetId)?.projectId ?? null
+    return { untrusted: project !== null && !this.host.projectTrusted(project) }
   }
 }

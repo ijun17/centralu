@@ -120,8 +120,8 @@ describe('a start_agent card nobody has answered yet (#673)', () => {
     const b = host()
     wireHostMail(b.mgr, store)
     if (!reads) {
-      const real = b.mgr.tools.toolProfileOf.bind(b.mgr.tools)
-      vi.spyOn(b.mgr.tools, 'toolProfileOf').mockImplementation((id: string) => (id === parent ? 'scoped' : real(id)))
+      const real = b.mgr.tools.roleOf.bind(b.mgr.tools)
+      vi.spyOn(b.mgr.tools, 'roleOf').mockImplementation((id: string) => (id === parent ? 'scoped' : real(id)))
     }
     b.mgr.inputs.respondApproval(parent, requestId, 'deny')
     const said = `start_agent request ${requestId} did not start a session`

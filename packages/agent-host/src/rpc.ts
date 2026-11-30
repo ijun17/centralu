@@ -34,7 +34,7 @@ import { openHomeView } from './app-home-view.js'
 import { askBuilder, sendErrorToBuilder, type BuilderRequestDeps } from './builder-requests.js'
 import type { ScriptTextCall } from './links/routes.js'
 import { setPreferences } from './links/hub-settings.js'
-import { centraluToolSchemas } from './sessions/centralu-tools.js'
+import { servedTools } from './tools/runner.js'
 import type { AgentAdapter, ToolSetupControl } from './adapters/contract.js'
 import type { ViewHost } from './views/view-host.js'
 import type { MailPerson } from './mail/person.js'
@@ -194,15 +194,10 @@ export function createRpcHandler(
   { settleDeletedProjects, deleteOutlook, terminals, updates, commands, externalApps, views, inlineViews, themes, agentVersions, signIns, sleeper, machines, stopHost, stopGate, handover, systemEnding, devTabs, activity, updateApply, hubs, mailAcross, appsAcross, mail, watches, requests, serveCredentials }: RpcServices = {},
 ) {
   const reportUiCrash = createUiCrashLog((line) => console.error(line))
-  /**
-   * The Centralu tools the bridge offers a session (`assistant.tools`): the full list when no session is given
-   * (for compatibility), only that session's bundle when one is known (#69: the manager takes a subset), and nothing for a session
-   * with no bundle, since the full list would advertise tools its calls are refused
-   */
+  /** The Centralu tools the bridge offers a session (`assistant.tools`): its role's, nothing for a session that is not here */
   const sessionToolSchemas = (sessionId: string | undefined) => {
-    if (!sessionId) return centraluToolSchemas('assistant')
-    const profile = mgr.tools.toolProfileOf(sessionId)
-    return profile ? centraluToolSchemas(profile) : []
+    const role = sessionId ? mgr.tools.roleOf(sessionId) : null
+    return role ? servedTools(role).map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) : []
   }
   const requireThemes = (): ThemeFiles => {
     if (!themes) throw rpcError('Theme files are unavailable')

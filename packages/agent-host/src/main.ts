@@ -24,7 +24,6 @@ import { PERSON } from './mail/address.js'
 import { mailPeers } from './links/mail-peers.js'
 import { recordStartingHub } from './sessions/hub-preset.js'
 import { MemoryGate } from './sessions/memory-gate.js'
-import { commandsFor } from './sessions/centralu-tools.js'
 import { readAppFlag } from './sessions/app-access.js'
 import { Store, StoreTooNewError } from './dev-services/store.js'
 import { createAdapters } from './adapters/registry.js'
@@ -480,7 +479,7 @@ const userAppAdoption = new UserAppAdoption({
  * The mailbox (docs/plans/mailbox.md, M3a): messages addressed to parties, the reach and the one hold, the turns and guards, the delivery that
  * wakes a receiver with its mail and the version-1 tool mapped onto the message service. Delivery starts once the host is ready (below).
  */
-const hostMailbox = hostMail(store, mailSessionsOf(mgr, () => commandsFor('assistant').includes('mail')), { hostId: hubSelfId(store) })
+const hostMailbox = hostMail(store, mailSessionsOf(mgr), { hostId: hubSelfId(store) })
 const mailDelivery = hostMailbox.delivery
 mgr.mail.useMail(hostMailbox.hooks)
 // The person's side of the mailbox (§12, M3a-person): the window reads and writes the message tables through the host's one message service

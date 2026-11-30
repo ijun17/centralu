@@ -5,7 +5,7 @@ import type { TaskAcross } from './messages.js'
 import { durationText, withTimeout } from '../timing.js'
 import { bodyLimit, refusalReason, refuse, tooLongText } from './rules.js'
 import { answerKept, reportWords } from './last-response.js'
-import { mailCalls } from './frame.js'
+import { MAIL_CALLS } from './frame.js'
 import { LINK_HOLD_MS, older, sendOrDrop, unreachable, type AcrossMachine, type AcrossPeer, type AcrossSent, type Answer, type Kept, type Work } from './across-core.js'
 import { AcrossReceipts } from './across-receipts.js'
 import { MAILBOX_RETENTION, type MailRow, type PendingRow } from '../dev-services/store/mailbox.js'
@@ -351,11 +351,6 @@ export class MailAcross extends AcrossReceipts {
     }
   }
 
-  /** Whether `id` is the sender's mail held for its link: what `mail send` with it and no recipient sends (`sendHeld`) */
-  holds(sender: string, id: string): boolean {
-    return this.heldOf(sender, id).length > 0
-  }
-
   private heldOf(sender: string, id: string): PendingRow[] {
     return this.d.records.heldForLink(sender).filter((h) => h.message.id === id)
   }
@@ -371,20 +366,6 @@ export class MailAcross extends AcrossReceipts {
     if (this.mayHaveGone.has(id)) throw refuse('busy', `${id} may have arrived there already, so it can no longer be dropped: it is sent again under its id when the link is back, which never writes it twice.`)
     if (this.d.service.done(sender, id).settled === 0) this.d.records.deleteRows(held.map((h) => ({ messageId: id, recipient: h.row.recipient })))
     return true
-  }
-
-  /** `mail send` with the id of the sender's mail held for its link (`heldTooLong`): it goes now, whatever its age */
-  async sendHeld(sender: string, id: string): Promise<AcrossSent> {
-    const p = this.heldOf(sender, id)[0]
-    if (!p) return { ok: false, why: 'unknown_message', text: `${oneLineText(id, 200)} is no message of yours held for its link.` }
-    if (this.sending.has(id)) return { ok: false, why: 'busy', text: `${id} is being sent now.` }
-    if (this.side(p.row.recipient) === 'down') return { ok: false, why: 'link_down', text: `the computer of ${oneLineText(this.nameOf(p.row.recipient), 200)} is still not reachable, so ${id} stays held.` }
-    this.sending.add(id)
-    try {
-      return await this.resend(p)
-    } finally {
-      this.sending.delete(id)
-    }
   }
 
   /**
@@ -762,7 +743,7 @@ const writtenLate = (at: number, computer: string, body: string): string =>
  * (id, recipient, first line) with the two things it can do. Its rows are marked told, so none is named again
  */
 function heldTooLong(held: readonly { id: string; to: string; body: string }[]): { body: string; facts: Record<string, never>; dedupeKey: string } {
-  const calls = mailCalls('plain')
+  const calls = MAIL_CALLS
   const each = held.slice(0, NAMED_MAX).map((h) => `${h.id} to ${oneLineText(h.to, 200)}: ${JSON.stringify(oneLineText(h.body, 120))}`)
   const more = held.length > NAMED_MAX ? `, and ${held.length - NAMED_MAX} more, which your inbox lists` : ''
   const what = held.length === 1 ? 'Your message held while the link was down was' : `${held.length} of your messages held while the link was down were`

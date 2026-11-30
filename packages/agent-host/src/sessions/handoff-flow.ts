@@ -4,11 +4,11 @@ import type { HandoffResult } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { AgentRunWait } from './app-agents.js'
 import type { HostAsk, HostAskAnswer } from './host-cards.js'
-import { trustedJsonText } from './centralu-tools.js'
+import { trustedJsonText } from './tool-answers.js'
 import { cardWithdrawn } from './tool-answers.js'
 import { presetWithin } from './start-agent.js'
 import { raceBound, durationText } from '../timing.js'
-import { isOrdinary } from './tool-profiles.js'
+import { isOrdinary } from './session-facts.js'
 
 /**
  * What the handoff flow reaches of the session manager (#428), each member read when used: the manager builds it with

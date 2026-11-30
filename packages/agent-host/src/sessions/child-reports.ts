@@ -19,7 +19,7 @@ import type { ProjectRegistry } from './project-registry.js'
 import { labelOf, previewOf } from './transcript-view.js'
 import { lastResponse, lastResponseSeq } from './turn-answer.js'
 import { cleanUpLine } from './tool-answers.js'
-import { namedCall } from './tool-seats.js'
+import { call } from '../tools/answer.js'
 import type { RoutedCardsHost } from './routed-cards.js'
 import { agentState, cleanUpDue, ownAgents } from './own-agents.js'
 import { listedProject } from './listed-project.js'
@@ -45,7 +45,7 @@ function personPartLine(turn: ReportPart | undefined): string {
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
 export type ChildReportsHost = Pick<DelegationHost, 'children' | 'deliver' | 'disposing' | 'meta' | 'selfCompaction' | 'store' | 'trashing'> &
-  Pick<RoutedCardsHost, 'toolProfileOf'> & {
+  Pick<RoutedCardsHost, 'roleOf'> & {
     /** A session at rest answers its open tasks with its last response (`MailSessionsView.mailLastResponse`) */
     mailLastResponse(sessionId: string, last: SessionLastResponse): void
     /** A watch waits for the session's rest (`MailSessionsView.mailWatchedAtRest`): its settle tells it as it answers tasks */
@@ -343,18 +343,9 @@ export class ChildReports {
     // Counted as agent_session list counts them (own-agents.ts), so the number matches what list shows
     const others = ownAgents(this.host, parentId).filter((s) => s.id !== childId && agentState(this.host, s) === 'finished').length
     return (
-      `\n${cleanUpLine(childId, this.agentCall(parentId, { sessionId: childId, action: 'delete' }))}` +
-      (others ? `\n${others} other session${others === 1 ? '' : 's'} you started ${others === 1 ? 'has' : 'have'} ended ${others === 1 ? 'its turn' : 'their turns'} and remain${others === 1 ? 's' : ''}: ${this.agentCall(parentId, { action: 'list' })} shows them.` : '')
+      `\n${cleanUpLine(childId)}` +
+      (others ? `\n${others} other session${others === 1 ? '' : 's'} you started ${others === 1 ? 'has' : 'have'} ended ${others === 1 ? 'its turn' : 'their turns'} and remain${others === 1 ? 's' : ''}: ${call('sessions', 'find')} shows them.` : '')
     )
-  }
-
-  /**
-   * An agent_session call a report names, in the form its receiver calls it (#850): the Assistant reaches agent_session
-   * only through centralu_run in the `commands` tier, where the bare call it would copy from the report is refused. A
-   * seat without the tool keeps the bare form the reports always named.
-   */
-  private agentCall(receiverId: string, args: Record<string, string>): string {
-    return namedCall(this.host.toolProfileOf(receiverId), 'agent_session', args)
   }
 
   /**

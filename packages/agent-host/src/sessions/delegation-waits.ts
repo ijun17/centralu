@@ -8,7 +8,8 @@ import { errorKindWord } from './error-kind.js'
 import { cleanUpDue } from './own-agents.js'
 import { progressOf } from './transcript-view.js'
 import { turnAnswer } from './turn-answer.js'
-import { namedCall } from './tool-seats.js'
+import { call } from '../tools/answer.js'
+import { shortId } from '../tools/session-ref.js'
 import { raceBound } from '../timing.js'
 
 /** How a wait on a delegation's turn ended (`DelegationFlow.awaitTurn`), for each caller to word (#428) */
@@ -91,7 +92,7 @@ export class DelegationWaits {
     return (
       `Its own background work is still running (${taskList(running)}). If that work is a server or watcher it leaves running, ` +
       'this answer may be its final one; its last response answers your task only once that work ends. ' +
-      `${namedCall(this.host.toolProfileOf(callerId), 'agent_session', { action: 'stop' })} on it stops that work and ends the wait.`
+      `${call('sessions', 'stop', { id: shortId(childId) })} stops that work.`
     )
   }
 

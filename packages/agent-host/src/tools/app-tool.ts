@@ -1,0 +1,91 @@
+import { z } from 'zod'
+import type { ToolOutput } from '../apps/contract.js'
+import { appGuide } from '../sessions/app-guide.js'
+import { namedApp } from '../sessions/session-apps.js'
+import { appToolsText, toolOutputOf, trustedJsonText } from '../sessions/tool-answers.js'
+import type { ActionSpec, ToolSpec } from './action-tool.js'
+import { call, done, quote, refuse } from './answer.js'
+import type { ToolContext } from './context.js'
+import { find } from './find.js'
+
+const appCall = (action: string, args: Parameters<typeof call>[2] = {}) => call('app', action, args)
+
+/** app find: the session's apps and those it can use, by name and description; or one app's tools */
+async function findApps(args: { words?: string; app?: string }, ctx: ToolContext): Promise<ToolOutput> {
+  const live = ctx.ops.apps?.() ?? null
+  await live?.ready?.()
+  const own = live?.current() ?? []
+  if (args.app) {
+    const entry = namedApp(own, args.app) ?? (await attached(args.app, ctx))
+    if (!entry || !live) return refuse('found', `no app named ${trustedJsonText(args.app)} is one you can use.`, `${appCall('find')} lists them.`)
+    const tools = await live.tools(entry.server)
+    const help = tools.find((t) => t.name === 'help')
+    return done(`${trustedJsonText(entry.name)}, ${tools.length} tools.${help ? ' It has a help tool: call it first for which tool does what.' : ''}\n${appToolsText(entry.name, tools)}`, {
+      next: help ? appCall('call', { app: entry.name, tool: 'help', input: {} }) : appCall('call', { app: entry.name, tool: '…', input: {} }),
+    })
+  }
+  const more = await ctx.ops.findApps(args.words)
+  const others = more.ok ? more.apps.filter((a) => !own.some((o) => o.name === a.ref)) : []
+  const rows = [
+    ...own.map((a) => ({ name: a.name, what: [a.title, a.description].filter(Boolean).join(': '), where: 'yours' })),
+    ...others.map((a) => ({ name: a.ref, what: [a.name, a.description].filter(Boolean).join(': '), where: a.project === null ? "the person's own" : `project ${a.project}${a.machine ? ` on ${a.machine}` : ''}` })),
+  ]
+  const listed = find(args.words, rows, (r) => [r.name, r.what, r.where])
+  const away = more.ok ? (more.away ?? []).map((m) => `${trustedJsonText(m.name)} could not be asked for its apps: ${m.why}.`) : [more.error]
+  if (!listed.length) return done(['No app matches.', ...away].join('\n'), { next: `${appCall('guide')} says how to build one.` })
+  return done([...listed.map((r) => `- ${r.name} (${r.where}): ${trustedJsonText(r.what)}`), ...away].join('\n'), { next: `${appCall('find', { app: listed[0]!.name })} lists its tools.` })
+}
+
+/** An app the session can use but has not reached yet, reached now: nothing is attached or detached by hand */
+async function attached(app: string, ctx: ToolContext) {
+  const r = await ctx.ops.attachApp(app)
+  if (!r.ok) return undefined
+  return namedApp(ctx.ops.apps?.()?.current() ?? [], app) ?? ctx.ops.apps?.()?.current().find((a) => a.server === r.server)
+}
+
+async function callApp(args: { app: string; tool: string; input?: Record<string, unknown> }, ctx: ToolContext): Promise<ToolOutput> {
+  const live = ctx.ops.apps?.() ?? null
+  await live?.ready?.()
+  const entry = namedApp(live?.current() ?? [], args.app) ?? (await attached(args.app, ctx))
+  if (!entry || !live) return refuse('called', `no app named ${trustedJsonText(args.app)} is one you can use.`, `${appCall('find')} lists them.`)
+  const r = toolOutputOf(await live.call(entry.server, args.tool, args.input ?? {}, { ...(ctx.signal ? { signal: ctx.signal } : {}), ...(ctx.callId ? { callId: ctx.callId } : {}), ...(ctx.waitMs ? { waitMs: ctx.waitMs } : {}) }))
+  const from = quote(r.text, entry.name)
+  return { ...r, text: from, ...(r.content ? { content: [{ type: 'text', text: from.split('\n')[0] }, ...r.content] } : {}) }
+}
+
+const ACTIONS: readonly ActionSpec<ToolContext>[] = [
+  {
+    name: 'find',
+    summary: "the apps you can use, or one app's tools",
+    args: z.object({ words: z.string().optional().describe('several words; any one may match'), app: z.string().optional().describe("one app: its tools and their arguments") }),
+    run: (a, ctx) => findApps(a as { words?: string; app?: string }, ctx),
+  },
+  {
+    name: 'call',
+    summary: "one of an app's tools",
+    args: z.object({ app: z.string(), tool: z.string(), input: z.record(z.string(), z.unknown()).optional().describe("the tool's arguments") }),
+    example: { app: 'project-board', tool: 'help', input: {} },
+    run: (a, ctx) => callApp(a as { app: string; tool: string; input?: Record<string, unknown> }, ctx),
+  },
+  {
+    name: 'guide',
+    summary: 'how to build one, read before building',
+    args: z.object({ topic: z.string().optional().describe('one section; the overview and the list if left out') }),
+    run: (a, ctx) => appGuide((a as { topic?: string }).topic, ctx.guide()),
+  },
+  {
+    name: 'check',
+    summary: 'restart an app you can edit and report its problems',
+    args: z.object({ app: z.string().optional().describe('the app; the one you build if left out') }),
+    run: async (a, ctx) => {
+      const r = await ctx.ops.checkApp((a as { app?: string }).app)
+      return r.ok ? { text: r.text } : refuse('restarted', r.text, 'ask a session in its project.')
+    },
+  },
+]
+
+export const APP_TOOL: ToolSpec<ToolContext> = {
+  name: 'app',
+  purpose: 'Use this for Centralu apps: programs that run inside Centralu, with tools agents call and screens the person uses.',
+  actions: ACTIONS,
+}

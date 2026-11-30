@@ -6,7 +6,7 @@ import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '
 import type { ToolProfile } from '../apps/contract.js'
 import { Store } from '../dev-services/store.js'
 import { SessionManager } from './manager.js'
-import { codeIntelligenceOff, isAppAgent, isOrdinary, toolBundleFor, toolProfileFor, type CodeIntelligenceFacts, type ToolProfileFacts } from './tool-profiles.js'
+import { codeIntelligenceOff, isAppAgent, isOrdinary, toolBundleFor, toolProfileFor, type CodeIntelligenceFacts, type ToolProfileFacts } from './session-facts.js'
 
 /** An ordinary session in a project; each case overrides what makes it different */
 const facts = (over: Partial<ToolProfileFacts> = {}): ToolProfileFacts => ({
@@ -162,12 +162,12 @@ describe('through the manager: the same profile under either tool and any preset
     for (const permissionPreset of ['safe', 'normal', 'auto'] as const) {
       const s = await mgr.createSession({ projectId: project.id, cwd: project.path, tool, permissionPreset })
       expect(adapters[tool].handed.at(-1)?.toolProfile).toBe('reader')
-      expect(mgr.tools.toolProfileOf(s.id)).toBe('reader')
+      expect(mgr.tools.roleOf(s.id)).toBe('reader')
       // An app's agent (M4 D-1) runs under safe (app-agents.test.ts); the preset is not what takes its tools away
       const agent = await mgr.createSession({ projectId: project.id, cwd: project.path, tool, permissionPreset, appId: 'app-notes' })
       expect(adapters[tool].handed.at(-1)?.toolProfile).toBeUndefined()
       expect(adapters[tool].handed.at(-1)?.centraluTools).toBeUndefined()
-      expect(mgr.tools.toolProfileOf(agent.id)).toBeNull()
+      expect(mgr.tools.roleOf(agent.id)).toBeNull()
     }
   })
 
@@ -177,7 +177,7 @@ describe('through the manager: the same profile under either tool and any preset
       mgr.assistantSlot.configureAssistant(tool)
       const o = await mgr.assistant()
       expect(adapters[tool].handed.at(-1)?.toolProfile).toBe('assistant')
-      expect(mgr.tools.toolProfileOf(o.id)).toBe('assistant')
+      expect(mgr.tools.roleOf(o.id)).toBe('assistant')
     }
   })
 })

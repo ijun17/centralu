@@ -32,7 +32,7 @@ export const heldLine = (computer: string): string =>
   `${computer} is not reachable right now, so it is held here and goes when the link is back, saying when it was written. Held longer than ${durationText(LINK_HOLD_MS)}, it waits for you to send it or drop it.`
 
 /** What the sender of mail held for its link can do with it */
-export const sendOrDrop = (calls: MessageCalls, id: string): string => `send it with ${calls.send(id)}, or drop it with ${calls.done(id)}`
+export const sendOrDrop = (calls: MessageCalls, id: string): string => `read it with ${calls.read(id)} and send its words again if they still hold, or drop it with ${calls.done(id)}`
 
 /** One side of a link this host calls: a hub that offered on a connection here, or a machine this hub links */
 export type AcrossPeer = {

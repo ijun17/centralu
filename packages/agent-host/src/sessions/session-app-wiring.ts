@@ -4,7 +4,7 @@ import { USER_APP_SCOPE, appKeyOf, oneLineText, type AppReach, type LinkedAppNot
 import { LINKED_FRESH_MS } from '../links/linked-apps.js'
 import { qualify } from '../links/machine-ids.js'
 import type { SessionApps } from '../adapters/contract.js'
-import type { ToolProfile } from '../apps/contract.js'
+import type { RoleName } from '../apps/contract.js'
 import type { AppRef, BrokerHost, ExternalApps } from '../apps/external/runtime.js'
 import { rpcError } from '../rpc-error.js'
 import { AppAccess, writeAppFlag, type AppFlag } from './app-access.js'
@@ -17,8 +17,7 @@ import type { RoutedCardsHost } from './routed-cards.js'
 import { APP_NAMES_PREFIX, SessionAppsHub } from './session-apps.js'
 import type { SessionTrashHost } from './session-trash.js'
 import type { ToolQueriesHost } from './tool-queries.js'
-import { isAppAgent } from './tool-profiles.js'
-import { seatHas } from './tool-seats.js'
+import { isAppAgent } from './session-facts.js'
 
 /** `orchestrator_apps_notice:<session id>`: set once an Assistant's first turn by a build since #1205 has gone in (purged with the session) */
 export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
@@ -36,7 +35,7 @@ export type SessionAppWiringHost = Pick<DelegationHost, 'adapters' | 'autoBounda
   Pick<SessionTrashHost, 'restartPolicy'> &
   Pick<RestartHost, 'restartSession'> &
   Pick<ToolQueriesHost, 'cacheLedger'> &
-  Pick<RoutedCardsHost, 'toolProfileOf'> & {
+  Pick<RoutedCardsHost, 'roleOf'> & {
     /** A session's row, or `session_not_found` */
     sessionOf: (sessionId: string) => SessionInfo
     readonly appSessions: Pick<AppSessions, 'appHostData' | 'runAppAgent' | 'agentRunEnded' | 'callersPreset'>
@@ -66,7 +65,7 @@ export class SessionAppWiring {
    * What the app checks need of a session being started (`createSession`), by id, until its row is saved (#1638): the tool profile and the preset
    * are read from the host's record of sessions, which does not have it yet, and a handoff's copied apps are counted when the process starts
    */
-  readonly starting = new Map<string, { permissionPreset: PermissionPreset; profile: ToolProfile | null }>()
+  readonly starting = new Map<string, { permissionPreset: PermissionPreset; role: RoleName | null }>()
 
   /** The session's share of the broker's body (M4 D) — called only after the runtime's gate has verified the
    * declaration */
@@ -141,8 +140,8 @@ export class SessionAppWiring {
          * as commands (#1205), for the root apps it attaches.
          */
         allowed: (session, app) => {
-          const profile = this.host.toolProfileOf(session.id) ?? this.starting.get(session.id)?.profile ?? null
-          return seatHas(profile, 'apps') && (this.appAccess?.allowed(session, app) ?? false)
+          const role = this.host.roleOf(session.id) ?? this.starting.get(session.id)?.role ?? null
+          return role !== null && (this.appAccess?.allowed(session, app) ?? false)
         },
       },
     })

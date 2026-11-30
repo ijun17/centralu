@@ -103,7 +103,7 @@ describe('what a handoff gave away', () => {
 describe('the place a start holds', () => {
   it("a project's running children and its reserved starts count against the ceiling together", () => {
     // The store too: children on linked machines count under the ceiling (#1038), and none are recorded here
-    const flow = new DelegationFlow(hostWith({ meta, children, store, uiPreferences: () => ({ agentCeiling: 2 }) as never, toolProfileOf: () => 'scoped' }))
+    const flow = new DelegationFlow(hostWith({ meta, children, store, uiPreferences: () => ({ agentCeiling: 2 }) as never, roleOf: () => 'scoped' }))
     const ceiling = flow.starts.agentCeilingError.bind(flow.starts)
     const reserve = flow.starts.reservePlace.bind(flow.starts)
     expect(ceiling('caller', 'p1')).toBeNull()
@@ -124,7 +124,7 @@ describe('the place a start holds', () => {
     meta.set('orch', session('orch', { kind: 'orchestrator', projectId: null }))
     meta.set('kid', session('kid', { projectId: null }))
     children.setDelegation('orch>kid', { callerId: 'orch', sessionId: 'kid', agent: true, settled: false } as unknown as Delegation)
-    const flow = new DelegationFlow(hostWith({ meta, children, store, uiPreferences: () => ({ agentCeiling: 1 }) as never, toolProfileOf: () => 'assistant' }))
+    const flow = new DelegationFlow(hostWith({ meta, children, store, uiPreferences: () => ({ agentCeiling: 1 }) as never, roleOf: () => 'assistant' }))
     expect(flow.starts.agentCeilingError('orch', ASSISTANT_PLACE)).toBe(
       '1 agents you started are already working, the most at once. ' +
         'Wait for one (centralu_run(command="agent_session", args={sessionId: …, action: "wait"})) or stop one, then try again.',
@@ -132,7 +132,7 @@ describe('the place a start holds', () => {
   })
 
   it('releasing a place twice gives back one place, not two', () => {
-    const flow = new DelegationFlow(hostWith({ meta, children, store, uiPreferences: () => ({ agentCeiling: 3 }) as never, toolProfileOf: () => 'scoped' }))
+    const flow = new DelegationFlow(hostWith({ meta, children, store, uiPreferences: () => ({ agentCeiling: 3 }) as never, roleOf: () => 'scoped' }))
     const reserve = flow.starts.reservePlace.bind(flow.starts)
     children.setDelegation('caller>child', { callerId: 'caller', sessionId: 'child', agent: true, settled: false } as unknown as Delegation)
     const a = reserve('caller', 'p1')
@@ -208,7 +208,7 @@ describe("a child's turn and the call waiting on it", () => {
       routedCards: () => cards,
       untilCard: () => ({ asked: new Promise<'asked'>((resolve) => (raiseCard = () => resolve('asked'))), done: () => {} }),
       ownTasksRunning: () => running,
-      toolProfileOf: () => 'scoped',
+      roleOf: () => 'scoped',
       refusesDelegation: () => null,
       withdrawTasks: () => 0,
       // No compaction with a next step: a turn's end is the work's (#2164)
@@ -342,7 +342,7 @@ describe("a child's turn and the call waiting on it", () => {
 
   // #850: the stop it names is one the caller can make; the Assistant reaches agent_session only through centralu_run
   it('names the stop of the held work in the form the caller calls it', async () => {
-    const flow = flowWith({ toolProfileOf: () => 'assistant' })
+    const flow = flowWith({ roleOf: () => 'assistant' })
     const d = flow.startDelegation('caller>child', 'caller', 'child', target(), true)
     const waiting = flow.awaitAgent('caller>child', d)
     running = [{ id: 'bg-verify', kind: 'shell', description: 'pnpm verify', status: 'running' }]

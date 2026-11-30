@@ -1395,7 +1395,7 @@ describe('starting another agent in the same project', () => {
       expect(handleOf(c.id)!.sent[0]).toContain('Look up the release notes')
       // The helper's seat (#2577), and only the person's own settings: no project's trust to read the folder's by (#994)
       expect(handleOf(c.id)!.opts.toolProfile).toBe('helper')
-      expect(w.mgr.tools.toolProfileOf(c.id)).toBe('helper')
+      expect(w.mgr.tools.roleOf(c.id)).toBe('helper')
       // Recorded with that seat at its start, so the next host swap finds nothing changed and restarts nothing
       expect(w.store.settings.appSetting(w.mgr.launches.toolPrefixKey(c.id))).toBe(w.mgr.launches.toolPrefixHash(c.id))
       // For provenance it is an ordinary worker, as a reader is: it directs no one (#90)

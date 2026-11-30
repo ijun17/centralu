@@ -237,6 +237,8 @@ type Outcome<T = object> = ({ ok: true } & T) | { ok: false; error: string }
  * Assistant reaches through it: a manager, a lead and an ordinary session keep their own machine's view
  */
 export type LinkedSessions = {
+  /** The machines' sessions as their mirrors hold them, ids qualified `<machine>.<id>`: what a short id of another machine resolves among */
+  mirrored(): { id: string; name: string; project: string | null; state: string; machine: string; isAssistant: boolean; startedBy: string | null }[]
   /** A machine's session's model, effort or verbosity (`agents.updateSettings` there); the answer in the hub's terms */
   updateSettings(
     sessionId: string,
@@ -554,16 +556,6 @@ export type CentraluTools = {
     action: 'check' | 'install' | 'apply',
     signal?: AbortSignal,
   ): Promise<{ ok: boolean; error?: string; status?: UpdateStatus; relaunched?: { version?: string } }>
-  /**
-   * Whether `readSession` reads this session for the seat, this host's or a linked machine's, and whether its lines are marked as a project nobody
-   * trusted (#984); null when it does not. The one read rule (#984, #1941), which a stop notice's quote of a session's words and the last response
-   * a read report shows ask too (security-boundaries/inter-agent-content.md). Absent: it reads none
-   */
-  readsAs?(sessionId: string): { untrusted: boolean } | null
-  /** Whether a refusal may name what an archived or handed-off id was to this seat (#2594). Absent: never */
-  knowsArchived?(sessionId: string): boolean
-  /** Whether this is a project reader whose reads trust narrows to its own project (#984), read now: its mail looks only there too (#2601). Absent: no */
-  untrustedReader?(): boolean
   /** Sessions this app currently manages (excludes the Assistant itself and archived sessions); `project` narrows by name or id */
   listSessions(opts?: { project?: string }): Promise<OrchestratedSession[]>
   /**
@@ -699,11 +691,6 @@ export type CentraluTools = {
   /** The mailbox for the session that has these tools (#1347, mail): an ordinary session's alone; absent where there is none */
   mail?(args: MailToolArgs, signal?: AbortSignal): { text: string; isError?: boolean } | Promise<{ text: string; isError?: boolean }>
   /**
-   * The id read_session, send_to_session and agent_session take for the session their argument names: an id, `<machine>.<id>`, a name or a role word,
-   * read as mail reads `to` (`SessionRefs`). Absent: the argument is the id
-   */
-  session?(text: string): { ok: true; id: string } | { ok: false; error: string }
-  /**
    * This session's apps (#2231), what the `app` tool lists and calls: its live attachment, or null when the session has no
    * live agent (nothing calls then) or the host runs no apps. Absent on a bundle that has no session behind it
    */
@@ -818,7 +805,13 @@ export type CentraluTools = {
    * the calling session itself (the app it is creating): it takes no name, so there is no way to
    * probe someone else's app. `text` is the report meant for the agent to read.
    */
-  checkApp(): Promise<{ ok: boolean; text: string }>
+  checkApp(app?: string): Promise<{ ok: boolean; text: string }>
+  /** Stops a session's turn, as the person's Stop does: one here, or on a linked machine */
+  stopSession?(sessionId: string): Promise<{ ok: true } | { ok: false; error: string }>
+  /** The project a name or id names here */
+  projectId?(ref: string): Promise<{ ok: true; id: string } | { ok: false; error: string }>
+  /** The person's consent for a first start in another project, asked for each pair of projects (`ensureProjectAccess`) */
+  consentToStart?(projectId: string, task: string, signal?: AbortSignal): Promise<{ ok: true } | { ok: false; error: string }>
   /**
    * Creates a new app from a template (M4 C-1b) — assistant only. The same path as the "New
    * app" button (`apps.create`).

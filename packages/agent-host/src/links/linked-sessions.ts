@@ -1,7 +1,7 @@
 import { AGENT_INSTRUCTIONS_MAX, BackgroundTask, HostLastAnswerResult, HostReadSessionResult, PermissionPreset, RpcMethods, HostRecallHit, HostSessionRow, Interruption, oneLineText, SessionId, SessionInfo, ToolName, isAssistantKind } from '@cc/protocol'
 import { NOT_CONNECTED, NOT_CONNECTED_PHRASE, NOT_REACHABLE, type LinkedProject, type LinkedSessions, type OrchestratedSession, type ProjectNeed, type RecallHit, type RoutedCard } from '../adapters/contract.js'
-import { trustedJsonText } from '../sessions/centralu-tools.js'
-import { isOrdinary } from '../sessions/tool-profiles.js'
+import { trustedJsonText } from '../sessions/tool-answers.js'
+import { isOrdinary } from '../sessions/session-facts.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../sessions/session-lines.js'
 import { askHubAuto } from './hub-auto.js'
 import { findMachine, qualifiedMachine } from './machine-ids.js'
@@ -559,6 +559,16 @@ export function linkedSessions(
       if (projectId === null) return { trusted: true }
       const p = (m.lastKnown('projects') ?? []).find((x) => isObj(x) && x.id === projectId)
       return { trusted: isObj(p) && p.trusted === true }
+    },
+
+    mirrored() {
+      return [...machines()].flatMap((m) =>
+        (m.lastKnown('sessions') ?? []).flatMap((s) =>
+          isObj(s) && typeof s.id === 'string'
+            ? [{ id: m.q.id(s.id), name: oneLine(s.name), project: typeof s.projectId === 'string' ? s.projectId : null, state: oneLine(s.state, 40), machine: m.name, isAssistant: isAssistantKind(s.kind), startedBy: typeof s.askedBy === 'string' ? m.q.id(s.askedBy) : null }]
+            : [],
+        ),
+      )
     },
 
     describe(sessionId) {

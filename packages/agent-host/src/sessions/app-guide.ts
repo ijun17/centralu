@@ -18,16 +18,8 @@ type AppGuideTopic = (typeof APP_GUIDE_TOPICS)[number]
 /** One tool entry from the registry — the name and description (the same description given to the model) */
 export type GuideTool = { name: string; description: string }
 
-/**
- * The tools each of the three directing seats can call **right now**, and the light, read-only set
- * every other session gets (#320).
- *
- * The caller (centralu-tools.ts) fills this in from the registry's decisions
- * (profileAllows, toolDefsFor). Why this file does not import the registry: the registry
- * imports this file's topic list to draw the app_guide schema — wiring the import the other way
- * too would create a cycle.
- */
-export type GuideSeats = { assistant: GuideTool[]; scoped: GuideTool[]; reader: GuideTool[] }
+/** The tools each role is served **right now** (tools/runner.ts `servedTools`), handed in by the caller, so the guide never lists them by hand */
+export type GuideSeats = { assistant: GuideTool[]; session: GuideTool[] }
 
 const STATIC: Record<Exclude<AppGuideTopic, 'assistant'>, string> = {
   overview: `# Centralu overview
@@ -162,32 +154,22 @@ function toolLines(tools: readonly GuideTool[]): string {
 }
 
 function assistantTopic(seats: GuideSeats): string {
-  return `# The Assistant and directing seats
-There are two seats that direct sessions, and every other session directs the agents it starts.
-- The Assistant (this may be you): there is only one per app, and it watches and directs every
-  session across projects.
-- A coordinating session: it only watches and directs its assigned member sessions, and it cannot
-  create or delete sessions. Nothing in the app creates a new one right now; one created earlier
-  keeps working. It has no row in the sidebar; the person finds it by name in search or the command
-  palette, and in the inbox when it waits on them.
-None of them can approve on another session's behalf — the target session's approval settings stay
-exactly as they are.
+  return `# The Assistant and the other sessions
+Every session has one of two roles.
+- The Assistant (this may be you): there is only one per app. It reads every session, stops and archives
+  any, and manages Centralu itself.
+- Every other session: it reads every session but the Assistant's, archived ones too; it stops and archives
+  only the sessions it started; its first start in another project asks the person once for that pair.
+None of them can approve on another session's behalf: the target session's approval settings stay exactly as
+they are.
 
-The list below is generated directly from the app's tool registry.
+The lists below are generated from the role table.
 
 ## Tools the Assistant calls
 ${toolLines(seats.assistant)}
 
-## Tools a coordinating session calls
-${toolLines(seats.scoped)}
-
 ## Tools every other session calls
-It reads other sessions: from a trusted project any project's, here and on linked machines (not the
-Assistant's or an app's); from an untrusted one its own project's. It acts
-only in its own project: with the person's consent it starts other agents there (in its folder or a
-new worktree) and works with the ones it started; ask_project reaches another project. Settings →
-Assistant can turn them off.
-${toolLines(seats.reader)}`
+${toolLines(seats.session)}`
 }
 
 /**

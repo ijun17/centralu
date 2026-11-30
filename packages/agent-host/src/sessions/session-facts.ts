@@ -1,29 +1,15 @@
 import type { SessionKind } from '@cc/protocol'
 import { RESERVED_APP_IDS, isAssistantKind } from '@cc/protocol'
-import type { ToolProfile } from '../apps/contract.js'
 
-/**
- * Which bundle of Centralu's own tools a session gets (#69, #320), as a function of what the session
- * is. The manager asks the same question at creation, at every wake and on every bridge call
- * (`SessionTools.toolProfileOf`); the one rule lives here so those answers cannot drift apart.
- *
- * Everything the rule reads is a fact about the session's row or the person's settings. The tool
- * (Claude or Codex) and the permission preset are deliberately not inputs: the profile is the same
- * under either tool and any preset, and the adapters narrow by the profile they are handed.
- */
-export type ToolProfileFacts = {
+/** What tells a session apart from an ordinary one: its row's kind, project and app, and whether it builds that app */
+export type SessionFacts = {
   kind: SessionKind
   /** null for a session with no project (the Assistant, a user-folder app's builder) */
   projectId: string | null
   /** The app that created this session (#81): a builder's own app, or the app that asked for an agent (M4 D-1) */
   appId: string | null
-  /**
-   * This session is that app's builder session (M4 C-3): the app's builder slot points at it. Checked
-   * before anything else about an app, so the bundle the session received (`check`) matches the bundle
-   * the bridge asks about.
-   */
+  /** This session is that app's builder session (M4 C-3): the app's builder slot points at it */
   builder: boolean
-  assistantChild: boolean
 }
 
 /**
@@ -32,7 +18,7 @@ export type ToolProfileFacts = {
  * for this; ownership (`appId`) and the builder slot already say it. A row stamped with a reserved
  * id belongs to the removed control app (#372), never to an external app.
  */
-export function isAppAgent(f: Pick<ToolProfileFacts, 'kind' | 'appId' | 'builder'>): boolean {
+export function isAppAgent(f: Pick<SessionFacts, 'kind' | 'appId' | 'builder'>): boolean {
   return !!f.appId && f.kind === 'worker' && !RESERVED_APP_IDS.includes(f.appId) && !f.builder
 }
 
@@ -46,28 +32,15 @@ export function isAppAgent(f: Pick<ToolProfileFacts, 'kind' | 'appId' | 'builder
  * The builder rule: a builder is never ordinary. A caller that knows the builder slot says so (`builder`); a row alone says it
  * by its app id, which a builder always carries and which is never a reserved one (discovery refuses those, `newEntry`)
  */
-export function isOrdinary(f: { kind: unknown; builder?: boolean } & Pick<ToolProfileFacts, 'projectId' | 'appId'>): boolean {
+export function isOrdinary(f: { kind: unknown; builder?: boolean } & Pick<SessionFacts, 'projectId' | 'appId'>): boolean {
   const appOwned = !!f.appId && !RESERVED_APP_IDS.includes(f.appId)
   return f.kind === 'worker' && !!f.projectId && !appOwned && f.builder !== true
 }
 
 /**
- * The profile this session gets, or null for no tools. The Assistant and a coordinator (#80) are
- * told apart by their kind; among workers the builder is checked before the reader, the Assistant's child
- * gets the helper's seat, and an app's agent and any other session outside a project get nothing.
- */
-export function toolProfileFor(f: ToolProfileFacts): ToolProfile | null {
-  if (isAssistantKind(f.kind)) return 'assistant'
-  if (f.kind === 'coordinator') return 'scoped'
-  if (f.builder) return 'builder'
-  if (isOrdinary(f)) return 'reader'
-  return f.assistantChild ? 'helper' : null
-}
-
-/**
  * What decides a session's code intelligence (#686): whether it is a child, and the caller's choice for it.
  */
-export type CodeIntelligenceFacts = Pick<ToolProfileFacts, 'kind' | 'appId' | 'builder'> & {
+export type CodeIntelligenceFacts = Pick<SessionFacts, 'kind' | 'appId' | 'builder'> & {
   /** The session that started it with start_agent (#561), or the requester of a fork (#677) */
   askedBy: string | null
   /** The session whose conversation it copies (#677) */
@@ -107,42 +80,3 @@ export function codeIntelligenceOff(f: CodeIntelligenceFacts): boolean {
  * A setting rather than a column: it only matters to the adapter's launch, and needs no migration.
  */
 export const codeIntelligenceKey = (sessionId: string) => `code_intelligence:${sessionId}`
-
-/**
- * Where each bundle comes from. The Assistant and the builder share one object (the builder's
- * profile blocks everything but `check` through `profileAllows`); a coordinator's object sees only
- * its members; the reader's object refuses directing calls, and the helper's everything but reading its folder and mail.
- */
-export type ToolBundleSources<T> = {
-  assistant: () => T
-  scoped: (scopeSessionIds: string[]) => T
-  reader: () => T
-  helper: () => T
-}
-
-/** The tool bundle that goes with a profile; undefined when the session has no profile. */
-export function toolBundleFor<T>(profile: ToolProfile, scopeSessionIds: string[] | null | undefined, sources: ToolBundleSources<T>): T
-export function toolBundleFor<T>(
-  profile: ToolProfile | null | undefined,
-  scopeSessionIds: string[] | null | undefined,
-  sources: ToolBundleSources<T>,
-): T | undefined
-export function toolBundleFor<T>(
-  profile: ToolProfile | null | undefined,
-  scopeSessionIds: string[] | null | undefined,
-  sources: ToolBundleSources<T>,
-): T | undefined {
-  switch (profile) {
-    case 'assistant':
-    case 'builder':
-      return sources.assistant()
-    case 'scoped':
-      return sources.scoped(scopeSessionIds ?? [])
-    case 'reader':
-      return sources.reader()
-    case 'helper':
-      return sources.helper()
-    default:
-      return undefined
-  }
-}

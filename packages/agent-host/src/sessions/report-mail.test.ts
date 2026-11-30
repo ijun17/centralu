@@ -193,8 +193,8 @@ describe('a task its owner withdrew', () => {
 
 /** The owner's seat cannot read mail (an older build's coordinator, a builder): its tool profile is `scoped` */
 const scoped = (parent: string) => {
-  const real = w.mgr.tools.toolProfileOf.bind(w.mgr.tools)
-  vi.spyOn(w.mgr.tools, 'toolProfileOf').mockImplementation((id: string) => (id === parent ? 'scoped' : real(id)))
+  const real = w.mgr.tools.roleOf.bind(w.mgr.tools)
+  vi.spyOn(w.mgr.tools, 'roleOf').mockImplementation((id: string) => (id === parent ? 'scoped' : real(id)))
 }
 
 describe('an owner whose seat cannot read mail is told the old way (§10.6.3)', () => {
@@ -303,8 +303,8 @@ describe('the seats of the mailbox’s policy', () => {
     const { parent } = await parentAndChild()
     expect(w.mgr.mail.mailSeats(() => true).mailTool(parent)).toBe(true)
     expect(w.mgr.mail.mailSeats(() => true).mailCommand(parent)).toBe(false)
-    const real = w.mgr.tools.toolProfileOf.bind(w.mgr.tools)
-    vi.spyOn(w.mgr.tools, 'toolProfileOf').mockImplementation((id: string) => (id === parent ? 'assistant' : real(id)))
+    const real = w.mgr.tools.roleOf.bind(w.mgr.tools)
+    vi.spyOn(w.mgr.tools, 'roleOf').mockImplementation((id: string) => (id === parent ? 'assistant' : real(id)))
     expect(w.mgr.mail.mailSeats(() => true).mailCommand(parent)).toBe(true)
     expect(w.mgr.mail.mailSeats(() => false).mailCommand(parent)).toBe(false)
   })

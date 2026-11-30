@@ -8,7 +8,7 @@ import type { AskProjectResult, LinkedProject, LinkedSessions, RoutedCard } from
 import { frameField, liveBackgroundTasks } from '@cc/protocol'
 import type { DelegationFlow, DelegationHost } from './delegation-flow.js'
 import { agentDepthRefusal, depthOf } from './agent-depth.js'
-import { isOrdinary } from './tool-profiles.js'
+import { isOrdinary } from './session-facts.js'
 import { parseAddress, sessionAddress } from '../mail/address.js'
 import { heldLine } from '../mail/across-core.js'
 import { linkedWords, NOTHING_SENT_NO_MAIL, type RemoteAgents } from './remote-agents.js'

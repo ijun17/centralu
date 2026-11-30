@@ -73,20 +73,16 @@ export type AcpSessionDeps = {
   shape?: AcpToolShape
   /** The agent asking for a browser sign-in in this session's process (`AcpProfile.launch`), removed with the session */
   signInWanted?: SignInWanted
-  /** How the tool is told Centralu's tool instructions (`AcpProfile.capabilities`) */
+  /** How the tool is told Centralu's text (`AcpProfile.capabilities`): in its session meta (`developer`), else before the first prompt */
   capabilities: Pick<AdapterCapabilities, 'instructionChannel' | 'subagentTool'>
   /** Where the replay of this session's load is kept as the conversation's lines, and dropped at its end (`AcpAdapter.readExternalHistory`) */
   replays?: { keep(externalId: string, lines: HistoryMessage[]): void; drop(externalId: string, lines: HistoryMessage[]): void }
 }
 
-/**
- * Centralu's own tools, and the attached apps through its `app` tool (#2231), by the same stdio bridge Codex starts (§6).
- * The bridge answers `initialize` with the tool instructions only for a tool that shows a server's (`server`)
- */
-export function acpMcpServers(opts: CreateSessionOpts, capabilities: AcpSessionDeps['capabilities']): unknown[] {
+/** Centralu's own tools, and the attached apps through its `app` tool (#2231), by the same stdio bridge Codex starts (§6) */
+export function acpMcpServers(opts: CreateSessionOpts): unknown[] {
   const bridge = opts.centraluBridge
   if (!opts.centraluTools || !bridge) return []
-  const instructions = capabilities.instructionChannel === 'server' ? agentTextOf(opts, capabilities.subagentTool).tools : undefined
   return [
     {
       name: CENTRALU_MCP_NAME,
@@ -96,7 +92,6 @@ export function acpMcpServers(opts: CreateSessionOpts, capabilities: AcpSessionD
         { name: 'CC_HOST_URL', value: bridge.url },
         { name: 'CC_BRIDGE_TOKEN', value: bridge.token },
         { name: 'CC_SESSION_ID', value: opts.sessionId },
-        ...(instructions ? [{ name: 'CC_BRIDGE_INSTRUCTIONS', value: instructions }] : []),
       ],
     },
   ]
@@ -262,6 +257,8 @@ class AcpWire implements ToolWire {
   private replay: ReplayedHistory | null = null
   /** The lines this process kept of it: a later process of the session keeps its own, which this one's end leaves */
   private keptReplay: HistoryMessage[] | null = null
+  /** Centralu's text for a tool with no system prompt, sent before the first prompt of a new conversation, then null */
+  private lead: string | null = null
   private canClose = false
   /** The agent takes image content in a prompt (`initialize`'s `promptCapabilities.image`); without it every attachment goes by path */
   private imagesInPrompt = false
@@ -491,6 +488,8 @@ class AcpWire implements ToolWire {
         const opened = OpenedSession.parse(await this.conn.request('session/new', base, 120_000))
         if (!opened.sessionId) throw new Error(`${this.label} opened a session without an id`)
         this.conversation = opened.sessionId
+        // A tool that takes no system prompt reads Centralu's text before the conversation's first prompt
+        this.lead = this.deps.capabilities.instructionChannel === 'developer' ? null : (agentTextOf(this.opts) ?? null)
         if (opened.configOptions) {
           this.handleConfigOptions(opened.configOptions)
         }
@@ -551,7 +550,7 @@ class AcpWire implements ToolWire {
   }
 
   private mcpServers(): unknown[] {
-    return acpMcpServers(this.opts, this.deps.capabilities)
+    return acpMcpServers(this.opts)
   }
 
   startTurn(input: TurnInput, core: RunningTurn): void {
@@ -585,10 +584,12 @@ class AcpWire implements ToolWire {
     // Every pick made before the prompt goes is the turn's, one made while it waited included: the prompt would otherwise
     // overtake its `set_config_option`
     while (this.settingsPending > 0) await this.settingsQueue
-    const prompt: PromptBlock[] = attachments ? await promptContent(text, attachments, { cwd: this.opts.cwd, images: this.imagesInPrompt }) : [{ type: 'text', text }]
+    const given: PromptBlock[] = attachments ? await promptContent(text, attachments, { cwd: this.opts.cwd, images: this.imagesInPrompt }) : [{ type: 'text', text }]
+    const prompt: PromptBlock[] = this.lead ? [{ type: 'text', text: this.lead }, ...given] : given
     // A Stop pressed while those were awaited ended the turn (`interrupt`): its prompt is never sent
     if (turn.core.stopAsked) return
     turn.sent = true
+    this.lead = null
     let result: PromptResult
     try {
       result = PromptResult.parse(await this.conn.request('session/prompt', { sessionId: this.conversation, prompt }, NO_TIMEOUT_MS))

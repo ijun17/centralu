@@ -1,7 +1,7 @@
 import type { CentraluTools } from '../adapters/contract.js'
 import type { ExternalApps } from '../apps/external/runtime.js'
 import { listSetting, type SettingsRecords } from '../dev-services/store/settings.js'
-import { proposedMcpServerNameError } from './centralu-tools.js'
+import { proposedMcpServerNameError } from '../apps/contract.js'
 import { readJsonObjects } from '../dev-services/store/json.js'
 
 /** One line of app description — within the manifest's cap (2000 characters), so a long command

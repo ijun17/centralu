@@ -1,37 +1,23 @@
 import { createHash } from 'node:crypto'
-import type { AdapterCapabilities } from '@cc/protocol'
-import { z } from 'zod'
-import type { ToolProfile } from '../apps/contract.js'
-import { servedInstructions } from './agent-text.js'
-import { CENTRALU_MCP_NAME, toolDefsFor } from './centralu-tools.js'
+import { CENTRALU_MCP_NAME, type RoleName } from '../apps/contract.js'
+import { ROLE_NAMES } from '../tools/roles.js'
+import { servedTools } from '../tools/runner.js'
+import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../tools/system-prompt.js'
 
 /**
- * What a session's Centralu tools cost before a word is said (#513): the definitions as each CLI
- * is handed them, which of them ride in every request, and a fingerprint of that resident part.
- *
- * One function for the budget tests and the measurement script (`scripts/measure-tools.mts`), so the
- * number a test pins and the number a baseline records are the same number.
+ * What a session's Centralu tools cost before a word is said (#513): the definitions as every CLI is handed them, all loaded,
+ * the system prompt's Centralu lines, and a fingerprint of both. One function for the budget tests and the measurement script
+ * (`scripts/measure-tools.mts`), so the number a test pins and the number a baseline records are the same number.
  */
 
-/** The adapter properties that decide how Centralu's definitions are served. */
-export type ToolServingCapabilities = Pick<AdapterCapabilities, 'toolDeferral' | 'instructionChannel' | 'subagentTool'>
-
-/** Every profile, in the order tables list them */
-export const TOOL_PROFILES = ['assistant', 'scoped', 'builder', 'reader', 'helper'] as const satisfies readonly ToolProfile[]
+/** Every role, in the order tables list them */
+export const TOOL_ROLES = ROLE_NAMES
 
 export type ServedDefinition = {
-  /** The name the model sees: `mcp__<server>__<tool>` on both CLIs */
+  /** The name the model sees: `mcp__<server>__<tool>` */
   name: string
   description: string
   inputSchema: unknown
-  /**
-   * In every request (`true`) or a name behind tool search until the model loads it. Claude defers
-   * what the in-process server does not mark `alwaysLoad` (adapters/claude/centralu-mcp.ts).
-   * Centralu cannot mark anything for Codex, so here every Codex tool counts as resident: the most
-   * Codex could load. What it does load is Codex's own choice, and a live run measures it (codex-cli
-   * 0.160.0 kept MCP tools out of the first request and found them on demand: docs/tool-cost.md).
-   */
-  resident: boolean
   /** Characters of `{ name, description, input_schema }`, the shape the Messages API takes */
   chars: number
 }
@@ -40,47 +26,35 @@ export function definitionChars(name: string, description: string, inputSchema: 
   return JSON.stringify({ name, description, input_schema: inputSchema }).length
 }
 
-export function servedDefinitions(profile: ToolProfile, capabilities: ToolServingCapabilities): ServedDefinition[] {
-  return toolDefsFor(profile).map((t) => {
+export function servedDefinitions(role: RoleName): ServedDefinition[] {
+  return servedTools(role).map((t) => {
     const name = `mcp__${CENTRALU_MCP_NAME}__${t.name}`
-    const inputSchema = z.toJSONSchema(t.schema)
-    // The same rule as centraluMcp: every tool not marked deferred is loaded
-    const deferred = capabilities.toolDeferral === true && 'deferred' in t && t.deferred === true
-    return { name, description: t.description, inputSchema, resident: !deferred, chars: definitionChars(name, t.description, inputSchema) }
+    return { name, description: t.description, inputSchema: t.inputSchema, chars: definitionChars(name, t.description, t.inputSchema) }
   })
 }
 
+/** The Centralu lines of a role's system prompt (agent-text.ts), without the Assistant's skills and past conversation */
+export const promptOf = (role: RoleName): string => (role === 'assistant' ? `${SHARED_PROMPT}\n\n${ASSISTANT_PROMPT}` : SHARED_PROMPT)
+
 export type ResidentCost = {
-  profile: ToolProfile
-  /** `none`: the tool is given no instructions (`servedInstructions`) */
-  instructionChannel: NonNullable<ToolServingCapabilities['instructionChannel']> | 'none'
+  role: RoleName
   tools: number
-  residentTools: number
-  /** Characters of the resident definitions */
-  residentChars: number
-  /** Characters of the deferred definitions: not in a request until loaded, only their names are */
-  deferredChars: number
-  instructionsChars: number
-  /** sha256 (12 hex) of the resident definitions and instructions, in the order they are served */
+  /** Characters of the definitions, every one of which rides in every request */
+  definitionChars: number
+  /** Characters of the system prompt's Centralu lines */
+  promptChars: number
+  /** sha256 (12 hex) of the definitions and the prompt lines, in the order they are served */
   prefixHash: string
 }
 
-export function residentCost(profile: ToolProfile, capabilities: ToolServingCapabilities): ResidentCost {
-  const defs = servedDefinitions(profile, capabilities)
-  const resident = defs.filter((d) => d.resident)
-  const instructions = servedInstructions(profile, capabilities)
+export function residentCost(role: RoleName): ResidentCost {
+  const defs = servedDefinitions(role)
+  const prompt = promptOf(role)
   return {
-    profile,
-    instructionChannel: capabilities.instructionChannel ?? 'none',
+    role,
     tools: defs.length,
-    residentTools: resident.length,
-    residentChars: resident.reduce((n, d) => n + d.chars, 0),
-    deferredChars: defs.filter((d) => !d.resident).reduce((n, d) => n + d.chars, 0),
-    instructionsChars: instructions.length,
-    prefixHash: shortHash([resident.map((d) => ({ name: d.name, description: d.description, input_schema: d.inputSchema })), instructions]),
+    definitionChars: defs.reduce((n, d) => n + d.chars, 0),
+    promptChars: prompt.length,
+    prefixHash: createHash('sha256').update(JSON.stringify([defs.map(({ name, description, inputSchema }) => ({ name, description, input_schema: inputSchema })), prompt])).digest('hex').slice(0, 12),
   }
-}
-
-function shortHash(value: unknown): string {
-  return createHash('sha256').update(JSON.stringify(value ?? null)).digest('hex').slice(0, 12)
 }

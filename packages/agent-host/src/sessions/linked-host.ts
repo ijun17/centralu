@@ -168,7 +168,7 @@ export class LinkedHost {
     recall(query: string, limit?: number): Promise<RecallHit[]>
     lastAnswer(sessionId: string, maxChars?: number, turn?: boolean, since?: number): Promise<{ text: string; length: number; seq: number | null }>
   } {
-    const view = this.host.centraluToolsFor('', undefined, undefined, true)
+    const view = this.host.centraluToolsFor('', true)
     return {
       /*
        * A session's last response, whole (#1186): the hub read it from read's lines, which are cut at 2,000 characters,

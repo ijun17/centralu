@@ -103,153 +103,55 @@ export type AssistantSeatHost = Pick<DelegationForks, 'forkFor'> &
 /** The rows one read from an offset loads (#1186): a response's messages, merged into the one line it reads */
 const OFFSET_READ_ROWS = 200
 
-/** A reader's own view: `true` its own project (#320), `folder` the Assistant's child's own folder (#2577) */
-export type OwnView = boolean | 'folder'
-
 /**
- * The tools given to an Assistant (FR-11).
+ * The operations a session's actions run (FR-11), built over the manager for that session; `hubView`: what a hub's window reads of
+ * this host, with no calling session. Who may read and act on what is the role table's (tools/roles.ts), checked by the actions; the
+ * reads here follow the same rule (every session but an Assistant's), and what only the Assistant runs is its alone here too.
  *
- * **There is no way to reach outside the sessions this app manages.** Since it only ever looks at
- * the manager's own metadata, it never touches someone else's session made from a terminal, or
- * files, or a project directory — not because a blocking rule was written for it, but because that
- * is the entire extent of what it can see.
+ * **There is no way to reach outside the sessions this app manages.** Since it only ever looks at the manager's own metadata, it never
+ * touches someone else's session made from a terminal, or files, or a project directory.
  */
 /** What the read rule judges of a session: a live row, or an archived or handed-off one as it was */
 type SeatRow = Pick<SessionInfo, 'id' | 'kind' | 'projectId'>
 
-export function centraluToolsFor(
-  host: AssistantSeatHost,
-  assistantId: string,
-  scopeIds?: string[],
-  own?: OwnView,
-  /** A hub's view of this host (`hostReader`, #82 phase 4): what its window shows, with no calling session */
-  hubView?: boolean,
-): CentraluTools {
-  const ownProject = own === true
-  const ownFolder = own === 'folder'
+export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, hubView?: boolean): CentraluTools {
   const projects = () => new Map(host.store.projects.listProjects().map((p) => [p.id, p.name]))
-  /*
-   * The Assistant alone acts on the linked machines (#82 phase 4); an ordinary session of a trusted project
-   * reads them too (#984, `readLinks`), and a lead's view stays inside its members. Asked when the call runs, as the
-   * links are wired after a session may already have started.
-   */
-  const central = scopeIds === undefined && !own && !hubView
-  const linked = () => (central ? host.linkedReader() : null)
-  /** The links, when this id names a linked machine's session and this seat reaches the machines */
+  /** The caller is the Assistant: what only it runs (projects, machines, preferences, the archive, trust) is refused to every other seat */
+  const central = !hubView && isAssistantKind(host.meta.get(assistantId)?.kind)
+  /** The links an agent seat reads and acts through; a hub's view reads none. Asked when the call runs, as links are wired late */
+  const linked = () => (hubView ? null : host.linkedReader())
+  /** The links, when this id names a linked machine's session */
   const remoteOf = (id: string) => {
     const reader = linked()
     return reader?.machineOf(id) ? reader : null
   }
-  /*
-   * The reader's own project (#320), read when the call runs: what it acts in, and all it reads from an untrusted
-   * project (#984). A session with no project has none: `null === null` must not become "every session without a project".
-   */
   const ownProjectId = () => host.meta.get(assistantId)?.projectId ?? null
   /** Where the calling session's context last lost what came before (#974), or null; a hub's view has no caller */
   const ownCut = () => (assistantId && host.meta.has(assistantId) ? host.store.messages.lastContextCut(assistantId) : null)
-  /**
-   * The sessions this one took over from (#1487), nearest first, archived ones included: its handoff lineage, read when the
-   * call runs. These it reads and searches in the archive; it reads also the archived children of itself and of these (`archivedChild`).
-   * A hub's view has no caller, so no lineage.
-   */
+  /** The sessions this one took over from (#1487), nearest first, archived ones included: its handoff lineage, read when the call runs */
   const ownLineage = (): string[] => (assistantId && host.meta.has(assistantId) ? host.store.handoffs.lineage(assistantId) : [])
-  /*
-   * The Assistant's child's own folder (#2577), read when the call runs: the sessions of no project that work in it or under it.
-   * No folder is no view, as no project is above; a sibling child has a folder of its own, the Assistant its home
-   */
-  const inOwnFolder = (s: SeatRow): boolean => {
-    const folder = assistantId ? host.store.sessions.sessionCwd(assistantId) : null
-    const cwd = s.projectId ? null : host.store.sessions.sessionCwd(s.id)
-    return folder !== null && cwd !== null && isInside(folder, cwd)
-  }
-  const inScope = (s: SeatRow) =>
-    // Coordinator session (#80, #81): the allow list is its entire view
-    scopeIds !== undefined ? scopeIds.includes(s.id)
-    : ownProject ? (ownProjectId() !== null && s.projectId === ownProjectId())
-    : ownFolder ? inOwnFolder(s)
-    // What a hub reads of this host: every session but its Assistant (remote-hub.md §3.4, #1941); it acts on none through this view
-    : hubView ? !isAssistantKind(s.kind)
-    : true
-  /*
-   * What a seat may read (#984, owner decision 2026-10-17; #1941, 2026-11-04). An ordinary session of a **trusted** project
-   * reads every session but an Assistant's, on this computer and on the linked machines: a coordinator's, an app's (its
-   * builder, an agent an app asked for) and one with no project included, so it can find the session to talk to later and
-   * reads what the Assistant answering its request could pass back. No session reads an Assistant's conversation:
-   * it is the person's own talk with it. From an untrusted project it reads its own project only, as before: text planted
-   * in a clone nobody trusted could otherwise search every conversation (the reason #382 keeps ask_project and attach_app
-   * from there). Acting stays inside `inScope` and behind ask_project's consent; the reader object refuses it anyway.
-   */
-  /** This reader's view reaches past its own project: only from a trusted one */
-  const wide = () => !!ownProject && host.projectTrusted(ownProjectId())
-  /** An Assistant's row is never read, even one with a project (a project assistant restored from before #1941) */
-  const readable = (s: SeatRow) => !isAssistantKind(s.kind) && (inScope(s) || wide())
-  /**
-   * An archived session of its own project that it or one of its handoff lineage started (#2474), by the host's own `asked_by` record,
-   * never by anything the caller says: a successor reads what its predecessor's moved reports point at. The archive is read no further
-   */
-  const archivedChild = (sessionId: string): boolean => {
-    const project = ownProjectId()
-    return !!assistantId && project !== null && host.store.handoffs.projectOf(sessionId) === project && host.store.handoffs.archivedChildOf(sessionId, [assistantId, ...ownLineage()])
-  }
-  /** Another session of this host that `readSession` reads: one of its handoff lineage, an archived child of it or of them, or a readable one */
+  /** No session reads an Assistant's conversation: it is the person's own talk with it (the role table's read rule) */
+  const readable = (s: SeatRow) => !isAssistantKind(s.kind)
+  /** Another session that `readSession` reads: live or archived, never an Assistant's */
   const mayRead = (sessionId: string): boolean => {
     if (sessionId === assistantId) return false
-    const target = host.meta.get(sessionId)
-    return ownLineage().includes(sessionId) || (target ? readable(target) : archivedChild(sessionId))
+    const target = host.meta.get(sessionId) ?? host.store.trash.trashedSession(sessionId)?.session
+    return ownLineage().includes(sessionId) || (!!target && readable(target))
   }
-  /** The links a read reaches: the Assistant's, and a trusted reader's (#984); acting reaches them from the centre only */
-  const readLinks = () => (central || wide() ? host.linkedReader() : null)
-  /** A machine's session as a reader may see it: null when it may not, else whether to mark it untrusted */
+  /** A machine's session as a seat may see it: null for an Assistant's, else whether its project is untrusted there */
   const remoteReadable = (reader: LinkedSessions, id: string): { untrusted: boolean } | null => {
-    if (central) return { untrusted: false }
     const facts = reader.readerFacts(id)
     return facts && { untrusted: !facts.trusted }
   }
-  /** Said on every row a trusted reader sees of a project nobody trusted (#984): its text may be planted */
+  /** Said on every row of a project nobody trusted (#984): its text may be planted */
   const NOT_TRUSTED = ' (not trusted)'
-  const markedProject = (projectId: string | null, names: Map<string, string>, untrusted: (id: string) => boolean) =>
-    listedProject(projectId, (id) => names.get(id)) + (projectId && names.has(projectId) && untrusted(projectId) ? NOT_TRUSTED : '')
-  /** Which projects a row is marked untrusted for: only in a trusted reader's wide view, where its own is trusted */
-  const untrustedMark = () => (wide() ? (id: string) => !host.projectTrusted(id) : () => false)
-  /**
-   * The one read rule (`CentraluTools.readsAs`): whether `readSession` reads this session, a linked machine's there or this host's here, and whether
-   * its lines are marked as a project nobody trusted; null when it does not. Never the reader itself
-   */
-  const readsAs = (sessionId: string): { untrusted: boolean } | null => {
-    if (sessionId === assistantId) return null
-    const reader = readLinks()
-    if (reader?.machineOf(sessionId)) return remoteReadable(reader, sessionId)
-    if (!mayRead(sessionId)) return null
-    const project = host.meta.get(sessionId)?.projectId ?? host.store.handoffs.projectOf(sessionId)
-    return { untrusted: !!project && untrustedMark()(project) }
-  }
-  // A stale id (deleted, replaced) says what it was and which live session now carries its name (stale-session-id.ts)
-  // The helper's refusal carries no such hint (#2577): the hint would name an archived or replaced session it cannot read
-  /**
-   * The one rule for which archived or handed-off id a refusal may name to this seat (`CentraluTools.knowsArchived`, #2594): all of them from the
-   * centre; else one its read rule reads, judged on the old row as it was (its project, its kind) or on the live heir that took over from it
-   */
-  const knowsArchived = (id: string): boolean => {
-    if (central || mayRead(id)) return true
-    const archived = host.store.trash.trashedSession(id)
-    const was: SeatRow = archived ? { ...archived.session, projectId: archived.record.projectId } : { id, kind: 'worker', projectId: host.store.handoffs.projectOf(id) }
-    if (readable(was)) return true
-    return liveHeirOf(host.store, id, (h) => {
-      const heir = host.meta.get(h)
-      return !!heir && readable(heir)
-    }) !== null
-  }
+  const markedProject = (projectId: string | null, names: Map<string, string>) =>
+    listedProject(projectId, (id) => names.get(id)) + (projectId && names.has(projectId) && !host.projectTrusted(projectId) ? NOT_TRUSTED : '')
+  const untrustedMark = () => (id: string) => !host.projectTrusted(id)
+  const readError = (id: string) => hinted(`Not a session you can read: ${id}`, staleSessionHint(host, id, readable, () => true, 'read'))
+  const scopeError = (id: string, doing: 'send' | 'act' = 'act') => hinted(`No such session: ${id}`, staleSessionHint(host, id, readable, () => true, doing))
   /** A refusal ends on the id it names, so the hint's sentences need a period before them */
   const hinted = (refusal: string, hint: string) => (hint ? `${refusal}.${hint}` : refusal)
-  const readError = (id: string) =>
-    ownFolder ? scopeText(id) : hinted(ownProject && wide() ? `Not a session you can read: ${id}` : scopeText(id), staleSessionHint(host, id, readable, knowsArchived, 'read'))
-  const scopeError = (id: string, doing: 'send' | 'act' = 'act') => hinted(scopeText(id), staleSessionHint(host, id, inScope, knowsArchived, doing))
-  const scopeText = (id: string) =>
-    scopeIds !== undefined ? `Not a member of this coordinating session: ${id}`
-    : ownProject ? `Not a session in this project: ${id}`
-    : ownFolder ? `Not a session in this folder: ${id}`
-    : hubView ? `Not a session this machine shares: ${id}`
-    : `No such session: ${id}`
 
   /**
    * Work for a linked machine's session (#82 phase 4), send_to_session's and create_session's first message (#1233): a task across the link
@@ -269,18 +171,14 @@ export function centraluToolsFor(
   }
 
   const tools: CentraluTools = {
-    readsAs,
-    knowsArchived,
-    untrustedReader: () => !!ownProject && !wide(),
     updateCentralu: async (action, signal) => host.updateCentraluAsked(assistantId, action, signal),
     listSessions: async (opts) => {
       const byId = projects()
-      const untrusted = untrustedMark()
       /** The project asked for (#984): by name or id, here or as a machine's row names it */
       const wanted = opts?.project?.trim().toLowerCase()
       const inProject = (id: string | null, name: string) => !wanted || id?.toLowerCase() === wanted || name.toLowerCase() === wanted
       // Its own project's sessions first: the ones it most likely means (#984)
-      const own = ownProject ? ownProjectId() : undefined
+      const own = ownProjectId() ?? undefined
       const all = [...host.meta.values()]
       const ordered = own ? [...all.filter((s) => s.projectId === own), ...all.filter((s) => s.projectId !== own)] : all
       const mine: OrchestratedSession[] = ordered
@@ -289,7 +187,7 @@ export function centraluToolsFor(
         .map((s) => ({
           sessionId: s.id,
           name: labelOf(host.store.messages, s),
-          project: markedProject(s.projectId, byId, untrusted),
+          project: markedProject(s.projectId, byId),
           state: s.state,
           ...(blockedOnQuestion(s) ? { waitingOn: 'question' as const } : {}),
           ...(s.worktreeMerged ? { merged: true } : {}),
@@ -301,7 +199,7 @@ export function centraluToolsFor(
           lastActive: lastActiveOf(host.store.messages, s.id),
           ...(s.interruption ? { interruption: s.interruption } : {}),
         }))
-      const reader = readLinks()
+      const reader = linked()
       if (!reader) return mine
       const theirs: OrchestratedSession[] = []
       for (const row of await reader.list()) {
@@ -326,7 +224,7 @@ export function centraluToolsFor(
         return { ok: true, ...(r.info.applied === 'after_turn' ? { deferred: true } : {}) }
       }
       const target = host.meta.get(sessionId)
-      if (!target || !inScope(target)) return { ok: false, error: scopeError(sessionId) }
+      if (!target || !readable(target)) return { ok: false, error: scopeError(sessionId) }
       /*
        * A running turn is never blocked (#164) — applying a change used to mean an immediate
        * restart, which killed an in-progress turn, and that is why `working` was refused
@@ -469,7 +367,6 @@ export function centraluToolsFor(
 
     recall: async (query, limit = 12) => {
       const byId = projects()
-      const untrusted = untrustedMark()
       // Fetches generously, dedupes overlapping hits, then trims — trimming before dedupe would let `limit`
       // get eaten by duplicates
       const raw = host.store.messages.searchMessages(query, limit * 12)
@@ -482,7 +379,7 @@ export function centraluToolsFor(
         return s && readable(s)
       })
       // Its own project's hits first, each in its rank (#984): the ones it most likely means
-      const own = ownProject ? ownProjectId() : null
+      const own = ownProjectId()
       if (own) mine.sort((x, y) => Number(host.meta.get(y.sessionId)?.projectId === own) - Number(host.meta.get(x.sessionId)?.projectId === own))
       /*
        * Its handoff lineage, archived or not (#1487): the archive's index is dropped, so these are searched by their
@@ -497,7 +394,7 @@ export function centraluToolsFor(
       chosen.push(...earlier.slice(0, limit - chosen.length))
       const out: RecallHit[] = []
       // Asked at once, while this host's own search runs: each machine is a round trip
-      const remote = readLinks()?.recall(query, limit)
+      const remote = linked()?.recall(query, limit)
       for (const h of chosen) {
         const s = host.meta.get(h.sessionId)
         const predecessor = lineage.includes(h.sessionId)
@@ -509,7 +406,7 @@ export function centraluToolsFor(
           out.push({
             sessionId: stored.id,
             session: `${labelOf(host.store.messages, stored)} (your predecessor${s ? '' : ', archived'})`,
-            project: markedProject(projectId, byId, untrusted),
+            project: markedProject(projectId, byId),
             snippet: windowAroundLines(contextAt(host.store.messages, stored.id, h.seq, undefined, true), query, 160),
             seq: h.seq,
             at: timeOf(host.store.messages, h.sessionId, h.seq),
@@ -522,7 +419,7 @@ export function centraluToolsFor(
         out.push({
           sessionId: s.id,
           session: s.id === assistantId ? `${labelOf(host.store.messages, s)} (this session, before compaction)` : labelOf(host.store.messages, s),
-          project: markedProject(s.projectId, byId, untrusted),
+          project: markedProject(s.projectId, byId),
           // Cut from **the surrounding conversation**, not a single delta chunk (a chunk alone says
           // nothing); its own hit stops at its compaction (#974). Its lines are kept, so the mark of who wrote a message is
           // never one that a message's text wrote (#838)
@@ -537,7 +434,7 @@ export function centraluToolsFor(
        * do not compare, and appending would let the first source fill the limit before another is heard
        */
       const { hits, notSearched } = await remote
-      const links = readLinks()!
+      const links = linked()!
       const theirs = hits.map((list) =>
         list.flatMap((h) => {
           const seen = remoteReadable(links, h.sessionId)
@@ -564,9 +461,9 @@ export function centraluToolsFor(
         }
       }
       // A linked machine's session is read there, by the machine that holds it (#82 phase 4)
-      const reader = readLinks()
+      const reader = linked()
       if (!self && reader?.machineOf(sessionId)) {
-        const seen = readsAs(sessionId)
+        const seen = remoteReadable(reader, sessionId)
         if (!seen) return { ok: false, error: readError(sessionId) }
         const r = await reader.read(sessionId, limit, opts)
         return seen.untrusted && r.ok ? { ...r, untrusted: true } : r
@@ -656,7 +553,7 @@ export function centraluToolsFor(
     // A card of work this seat gave a session in its view (#676) — the directing seats' agent_session answer
     answerQuestion: async (opts) => {
       const target = host.meta.get(opts.sessionId)
-      if (!target || !inScope(target)) return { ok: false, error: scopeError(opts.sessionId) }
+      if (!target || !readable(target)) return { ok: false, error: scopeError(opts.sessionId) }
       return host.answerRoutedCard(assistantId, opts.sessionId, opts.card, opts.text)
     },
 
@@ -698,7 +595,7 @@ export function centraluToolsFor(
         return sendLinked(sessionId, text, reportBack, 'send_to_session', remote)
       }
       const target = host.meta.get(sessionId)
-      if (!target || !inScope(target)) return { ok: false, error: scopeError(sessionId, 'send') }
+      if (!target || !readable(target)) return { ok: false, error: scopeError(sessionId, 'send') }
       // §7.4: work given with a report asked is a delegation, the mailbox's to refuse before anything is sent, mailed or forked
       if (reportBack) {
         const refused = host.refusesDelegation(assistantId, { sessionId, projectId: target.projectId }, { tool: 'send_to_session', target: target.name || target.id, text })
@@ -829,7 +726,7 @@ export function centraluToolsFor(
       if (id === assistantId) return refuse('An Assistant does not hand itself off; the person does that.')
       if (remoteOf(id)) return refuse('That session runs on a linked machine; hand it off there.')
       const target = host.meta.get(id)
-      if (!target || !inScope(target)) return refuse(scopeError(id))
+      if (!target || !readable(target)) return refuse(scopeError(id))
       return host.handoff(assistantId, target, { ...(spec.tool ? { tool: spec.tool } : {}), ...(spec.mode ? { mode: spec.mode } : {}), ...(spec.instructions ? { instructions: spec.instructions } : {}) }, signal)
     },
 

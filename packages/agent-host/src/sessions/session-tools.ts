@@ -1,64 +1,51 @@
 import { isAssistantKind, type SessionInfo } from '@cc/protocol'
 import { isAssistantChild } from './assistant-home.js'
-import type { OwnView } from './assistant-seat.js'
 import type { MailToolArgs } from '../mail/tool.js'
-import type { Reads } from '../mail/session-refs.js'
-import type { CentraluTools } from '../adapters/contract.js'
-import type { ToolProfile } from '../apps/contract.js'
-import type { AskProjectFlow } from './ask-project-flow.js'
-import type { DelegationFlow, DelegationHost } from './delegation-flow.js'
-import type { AgentStartFlow } from './start-agent-flow.js'
+import type { CentraluTools, LinkedSessions, SessionToolCalls } from '../adapters/contract.js'
+import type { RoleName } from '../apps/contract.js'
+import type { DelegationHost } from './delegation-flow.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
-import { toolBundleFor, toolProfileFor, type ToolProfileFacts } from './tool-profiles.js'
-import { profileAllows, seatHas } from './tool-seats.js'
-import type { UpdatesAsked } from './updates-asked.js'
 import type { SelfCompaction } from './self-compaction.js'
-
-/** A seat's read rule (`CentraluTools.readsAs`) as the ids it reads: what its names and its mail look among */
-const readsOf =
-  (view: CentraluTools): Reads =>
-  (id) =>
-    (view.readsAs?.(id) ?? null) !== null
+import type { GuideSeats } from './app-guide.js'
+import { matchProjects } from './ask-project.js'
+import { ROLES, roleOf } from '../tools/roles.js'
+import type { ToolContext } from '../tools/context.js'
+import { runTool, servedTools } from '../tools/runner.js'
+import type { SessionDirectory, SessionRow } from '../tools/session-ref.js'
+import { labelOf } from './transcript-view.js'
 
 /**
- * What a session's tool choice reaches of the session manager (#428), typed as the manager declares each member. The
- * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What a session's tools reach of the session manager, typed as the manager declares each member. The manager builds it
+ * with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionToolsHost = Pick<DelegationHost, 'builderRefOf' | 'meta' | 'store'> & {
-  /** The tools given to an Assistant (FR-11), built over the manager (assistant-seat.ts) */
-  centraluToolsFor: (assistantId: string, scopeIds?: string[], own?: OwnView, hubView?: boolean) => CentraluTools
-  updateCentraluAsked: UpdatesAsked['updateCentraluAsked']
-  askProject: AskProjectFlow['askProject']
-  startAgent: AgentStartFlow['startAgent']
-  agentSession: DelegationFlow['agentSession']
-  readonly delegationFlow: Pick<DelegationFlow, 'listAgents'>
+export type SessionToolsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader'> & {
+  /** The operations a session's actions run, built over the manager for that session (assistant-seat.ts) */
+  centraluToolsFor: (sessionId: string, hubView?: boolean) => CentraluTools
   readonly apps: Pick<SessionAppWiring, 'requireAppAccess' | 'appsHub'>
-  /** The `mail` tool of a session (#1347): the mailbox answers, or says it is not there */
+  /** The `mail` tool of a session: the mailbox answers, or says it is not there */
   mailTool: (sessionId: string, args: MailToolArgs, signal?: AbortSignal) => Promise<{ text: string; isError?: boolean }>
-  /** The session a tool's argument names (`MailHooks.session`), among those `reads` allows when given; without a mailbox, the argument as it is */
-  sessionRef: (sessionId: string, text: string, reads?: (id: string) => boolean) => { ok: true; id: string } | { ok: false; error: string }
-  /** The `compact_self` tool of a session (#1451) */
   readonly selfCompaction: Pick<SelfCompaction, 'request'>
+  /** Stops a session's turn, as the person's Stop does */
+  interrupt: (sessionId: string) => void
 }
 
 /**
- * The tools a session receives (#69, #320, #428): its profile by the rule in tool-profiles.ts, the bundle that goes
- * with it, and the reader's light set over its own project. Moved out of the session manager as it was; what it
- * reaches of the manager is `SessionToolsHost`.
+ * The tools a session is served and what its calls run with: its role in the role table (tools/roles.ts), its operations,
+ * and the sessions its names resolve among. Every session has a role; the Assistant's is its own, every other session's
+ * is `session`.
  */
 export class SessionTools {
   constructor(private readonly host: SessionToolsHost) {}
 
-  /**
-   * What the profile rule (tool-profiles.ts) reads about this session: its row, and whether its app's builder slot points
-   * at it (looked up unless the caller just wrote it).
-   */
-  private profileFacts(
-    m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId' | 'askedBy'>,
-    builder: boolean = this.host.builderRefOf(m) !== null,
-    cwd?: string,
-  ): ToolProfileFacts {
-    return { kind: m.kind, projectId: m.projectId, appId: m.appId ?? null, builder, assistantChild: this.assistantChild(m, cwd) }
+  /** The role of a session here, or null when there is no such session */
+  roleOf(sessionId: string): RoleName | null {
+    const m = this.host.meta.get(sessionId)
+    return m ? roleOf(isAssistantKind(m.kind)) : null
+  }
+
+  /** The role of a session row that may not be stored yet */
+  roleOfRow(m: Pick<SessionInfo, 'kind'>): RoleName {
+    return roleOf(isAssistantKind(m.kind))
   }
 
   /**
@@ -72,200 +59,114 @@ export class SessionTools {
     )
   }
 
-  /**
-   * The tool bundle this session receives (#69). null means no tools. The rule is `toolProfileFor`
-   * (tool-profiles.ts); creation and every wake hand the adapter the same answer, and the bridge asks
-   * here on every call.
-   */
-  toolProfileOf(sessionId: string): ToolProfile | null {
-    const m = this.host.meta.get(sessionId)
-    return m ? this.toolChoice(m).profile : null
+  /** Whether a session directs others, for provenance (#90): the Assistant does */
+  directs(sessionId: string): boolean {
+    return this.roleOf(sessionId) === 'assistant'
   }
 
   /**
-   * The one place a session's tools are chosen (#428): its profile by `toolProfileFor`, and the bundle that goes with
-   * it, for creation, every wake, every bridge call and `toolProfileOf`. `builder` is passed by a caller that has just
-   * read or written the app's builder slot, and looked up otherwise. The bundle is built only when `tools` is called,
-   * where the adapter's options are put together. `cwd`: the folder of a session being made, not stored yet.
+   * Whether `readerId` reads `targetId` by its role's rule: what a stop notice may quote of a stopped session to it and what a read report shows
+   * of a last response (security-boundaries/inter-agent-content.md): nothing it could not read anyway
    */
-  toolChoice(
-    m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId' | 'scopeSessionIds' | 'askedBy'>,
-    builder?: boolean,
-    cwd?: string,
-  ): { profile: ToolProfile | null; tools: () => CentraluTools | undefined } {
-    const profile = toolProfileFor(this.profileFacts(m, builder, cwd))
-    return { profile, tools: () => this.toolBundleOf(m.id, profile, m) }
+  reads(readerId: string, targetId: string): boolean {
+    const role = this.roleOf(readerId)
+    const target = this.row(targetId)
+    return !!role && !!target && readerId !== targetId && ROLES[role].reads(this.seat(readerId), target)
   }
 
-  /**
-   * The object behind a profile's bundle: the full set, a coordinator's scope, or the reader's view of its own project; with
-   * the session's own apps in every one (#2231: every profile has apps under decision 4, and reaches them through `app`)
-   */
-  private toolBundleOf(sessionId: string, profile: ToolProfile | null, m: Pick<SessionInfo, 'scopeSessionIds'>): CentraluTools | undefined {
-    const bundle = toolBundleFor(profile, m.scopeSessionIds, {
-      assistant: () => this.centraluToolsFor(sessionId),
-      scoped: (ids) => this.withinView(sessionId, this.host.centraluToolsFor(sessionId, ids)),
-      reader: () => this.readerToolsFor(sessionId),
-      helper: () => this.helperToolsFor(sessionId),
-    })
-    if (!bundle) return undefined
-    // The live handle's attachment, read at each call: a session with no live agent makes no call
-    const hub = () => this.host.apps.appsHub
-    return { ...bundle, apps: () => hub()?.liveFor(sessionId) ?? null }
+  private seat(sessionId: string) {
+    return { id: sessionId, projectId: this.host.meta.get(sessionId)?.projectId ?? null }
   }
 
-  /**
-   * The Assistant's set, with the root apps it attaches on demand (#1205): `find_apps`, `attach_app` and
-   * `detach_app`, which it runs as commands. AppAccess holds it to the user folder's and trusted projects' root apps.
-   */
-  private centraluToolsFor(sessionId: string): CentraluTools {
+  /** A session as the role table judges it: live here, archived here, or on a linked machine */
+  private row(id: string): SessionRow | null {
+    const live = this.host.meta.get(id)
+    if (live) return this.liveRow(live)
+    const archived = this.host.store.trash.trashedSession(id)
+    if (archived) return { ...this.liveRow(archived.session), project: archived.record.projectId, archived: true }
+    return this.host.linkedReader?.machineOf(id) ? { id, name: id, project: null, state: 'idle', machine: this.host.linkedReader?.machineOf(id) ?? null, isAssistant: false, startedBy: null } : null
+  }
+
+  private liveRow(s: SessionInfo): SessionRow {
+    return { id: s.id, name: labelOf(this.host.store.messages, s), project: s.projectId, state: s.state, isAssistant: isAssistantKind(s.kind), startedBy: s.askedBy ?? null }
+  }
+
+  /** Where names and ids resolve: this host's sessions, its archive, the linked machines' mirror and the handoff record */
+  readonly directory: SessionDirectory = {
+    here: () => [...this.host.meta.values()].map((s) => this.liveRow(s)),
+    archived: (prefix) =>
+      this.host.store.trash
+        .listTrash()
+        .filter((t) => t.id.toLowerCase().startsWith(prefix))
+        .flatMap((t) => {
+          const r = this.row(t.id)
+          return r ? [r] : []
+        }),
+    remote: () => this.host.linkedReader?.mirrored() ?? [],
+    heir: (id) => {
+      const heirs = this.host.store.handoffs.handoffHeirs(id).filter((h) => !h.trashed && this.host.meta.has(h.sessionId))
+      return heirs[0]?.sessionId ?? null
+    },
+  }
+
+  /** A session's tools as an adapter serves them: its role, and the one door its calls go through, read at each call */
+  calls(m: Pick<SessionInfo, 'id' | 'kind'>): SessionToolCalls {
     return {
-      ...this.host.centraluToolsFor(sessionId),
-      ...this.appAndMailTools(sessionId),
-      session: (text) => this.host.sessionRef(sessionId, text),
+      role: this.roleOfRow(m),
+      run: async (name, input, call) => {
+        const ctx = this.context(m.id, call)
+        return ctx ? runTool(ctx, name, input) : { text: 'This session is gone.', isError: true }
+      },
     }
   }
 
-  /**
-   * A seat narrower than the host's with its `session`: a name or id is looked for only among what its read rule lets it read (#2594), so one
-   * out of view answers as no session at all, with no id, state or list of its own. Only the Assistant's seat looks among every session
-   */
-  private withinView(sessionId: string, view: CentraluTools): CentraluTools {
-    return { ...view, session: (text) => this.host.sessionRef(sessionId, text, readsOf(view)) }
+  /** What one call of a tool by this session runs with, or null when the session is gone */
+  context(sessionId: string, call: { signal?: AbortSignal; callId?: string; waitMs?: number } = {}): ToolContext | null {
+    const role = this.roleOf(sessionId)
+    if (!role) return null
+    return { sessionId, role, me: this.seat(sessionId), ops: this.ops(sessionId), dir: this.directory, guide: guideSeats, ...call }
   }
 
-  /**
-   * A profile that directs other sessions — every profile but the reader set's. The reader (#320) and the helper (#2577)
-   * cannot send, so for provenance (#90) each session is still an ordinary worker.
-   */
-  directs(sessionId: string): boolean {
-    const p = this.toolProfileOf(sessionId)
-    return p !== null && !seatHas(p, 'readerSet')
-  }
-
-  /** Whether a refusal may name what an archived or handed-off id was to this session's seat (`CentraluTools.knowsArchived`) */
-  knowsArchived(sessionId: string, id: string): boolean {
-    const m = this.host.meta.get(sessionId)
-    return !!m && (this.toolChoice(m).tools()?.knowsArchived?.(id) ?? false)
-  }
-
-  /**
-   * What mail looks among for a seat its own says is an untrusted reader (`CentraluTools.untrustedReader`, #2601): its `find` and a name it writes
-   * reach only what read_session reads, so text planted there cannot list every session through mail. null for every other seat: its mail looks
-   * everywhere. The seat's tools are built once here, for the one mail call that asks; its rule is still read live
-   */
-  mailLooksWithin(sessionId: string): Reads | null {
-    const m = this.host.meta.get(sessionId)
-    const view = m ? this.toolChoice(m).tools() : undefined
-    return view?.untrustedReader?.() ? readsOf(view) : null
-  }
-
-  /**
-   * Whether `readerId` can read `targetId` with read_session, this host's session or a linked machine's (`m1.<id>`), and whether its lines are marked
-   * untrusted; null when it cannot: its profile has the tool and its seat's read rule lets it (`CentraluTools.readsAs`). What a stop notice may quote
-   * of a stopped session to it and what a read report shows of a last response (security-boundaries/inter-agent-content.md): nothing it could not read anyway
-   */
-  readsSession(readerId: string, targetId: string): { untrusted: boolean } | null {
-    const m = this.host.meta.get(readerId)
-    if (!m) return null
-    const { profile, tools } = this.toolChoice(m)
-    return profile !== null && profileAllows(profile, 'read_session') ? (tools()?.readsAs?.(targetId) ?? null) : null
-  }
-
-  /**
-   * The light set an ordinary session gets (#320): other sessions, read-only — every project's and the linked
-   * machines' from a trusted project, its own project's from an untrusted one (#984).
-   *
-   * Only the three readers are taken from the reader view; everything that acts is a refusal
-   * here, not just a name the profile leaves out. profileAllows already stops both exposure and the
-   * bridge's calls, but a read-only seat should not be holding a working sendToSession behind one
-   * check — the object itself cannot act.
-   */
-  private readerToolsFor(sessionId: string): CentraluTools {
-    const view = this.host.centraluToolsFor(sessionId, undefined, true)
-    const error = 'This session can only read other sessions'
-    const refuse = async () => ({ ok: false, error })
-    return this.withinView(sessionId, {
-      updateCentralu: async (action, signal) => this.host.updateCentraluAsked(sessionId, action, signal),
-      readsAs: (id) => view.readsAs?.(id) ?? null,
-      knowsArchived: (id) => view.knowsArchived?.(id) ?? false,
-      untrustedReader: () => view.untrustedReader?.() ?? false,
-      listSessions: async (opts) => view.listSessions(opts),
-      readSession: async (...a) => view.readSession(...a),
-      recall: async (...a) => view.recall(...a),
-      // The one reach outside its project (#371 part B) — behind the person's consent for the pair, inside askProject
-      askProject: async (opts, signal) => this.host.askProject(sessionId, opts, signal),
-      // Other agents in its own project (#561) — behind the person's consent, never above this session's preset
-      startAgent: async (opts, signal) => this.host.startAgent(sessionId, opts, signal),
-      agentSession: async (opts, signal) => this.host.agentSession(sessionId, opts, signal),
-      listAgents: async () => ({ ok: true, agents: await this.host.delegationFlow.listAgents(sessionId) }),
-      // An ordinary session answers through agent_session (#676)
-      answerQuestion: async () => ({ ok: false, error: 'Answer it with agent_session, action "answer"' }),
-      sendToSession: refuse,
-      createSession: refuse,
-      updateSessionSettings: refuse,
-      proposeMcpServer: refuse,
-      proposeSkill: refuse,
-      createProject: async () => ({ ok: false as const, error }),
-      checkApp: async () => ({ ok: false, text: error }),
-      createApp: refuse,
-      ...this.appAndMailTools(sessionId),
-    })
-  }
-
-  /**
-   * The Assistant's child's set (#2577): the reader's read tools over its own folder (`OwnView`), mail and compact_self. As the reader's,
-   * the object refuses everything else itself, not only `profileAllows`: a seat that only reads holds nothing that acts
-   */
-  private helperToolsFor(sessionId: string): CentraluTools {
-    const view = this.host.centraluToolsFor(sessionId, undefined, 'folder')
-    const error = "This session can only read the sessions in its own folder, and write to the Assistant that started it and to the person"
-    const refuse = async () => ({ ok: false as const, error })
-    const { mail, compactSelf } = this.appAndMailTools(sessionId)
-    return this.withinView(sessionId, {
-      readsAs: (id) => view.readsAs?.(id) ?? null,
-      knowsArchived: (id) => view.knowsArchived?.(id) ?? false,
-      listSessions: async (opts) => view.listSessions(opts),
-      readSession: async (...a) => view.readSession(...a),
-      recall: async (...a) => view.recall(...a),
-      askProject: refuse,
-      startAgent: refuse,
-      agentSession: refuse,
-      listAgents: refuse,
-      answerQuestion: refuse,
-      sendToSession: refuse,
-      createSession: refuse,
-      updateSessionSettings: refuse,
-      proposeMcpServer: refuse,
-      proposeSkill: refuse,
-      createProject: refuse,
-      checkApp: async () => ({ ok: false, text: error }),
-      createApp: refuse,
-      findApps: refuse,
-      attachApp: refuse,
-      detachApp: refuse,
-      mail,
-      compactSelf,
-    })
-  }
-
-  /**
-   * What both seats share: another project's apps on demand (#371 part A, #1205), the one thing the reader seat may change and only
-   * for itself; the mailbox (#1347), whose tool runs as a command; and `compact_self` (#1451)
-   */
-  private appAndMailTools(sessionId: string): Pick<CentraluTools, 'findApps' | 'attachApp' | 'detachApp' | 'mail' | 'compactSelf'> {
+  /** The operations a session's actions run: the manager's for this session, with its mail, its apps and its own compaction */
+  ops(sessionId: string): CentraluTools {
+    const base = this.host.centraluToolsFor(sessionId)
+    const access = () => this.host.apps.requireAppAccess()
     return {
+      ...base,
+      apps: () => this.host.apps.appsHub?.liveFor(sessionId) ?? null,
       findApps: async (query) => {
-        const access = this.host.apps.requireAppAccess()
         // A linked machine's apps are asked for first (#1938): the list names them, and one that could not be asked is said
-        const away = await access.refreshLinked(sessionId)
-        const r = access.find(sessionId, query)
+        const away = await access().refreshLinked(sessionId)
+        const r = access().find(sessionId, query)
         return r.ok && away.length ? { ...r, away } : r
       },
-      attachApp: async (app) => this.host.apps.requireAppAccess().attach(sessionId, app),
-      detachApp: async (app) => this.host.apps.requireAppAccess().detach(sessionId, app),
+      attachApp: async (app) => access().attach(sessionId, app),
+      detachApp: async (app) => access().detach(sessionId, app),
       mail: (args, signal) => this.host.mailTool(sessionId, args, signal),
       compactSelf: (focus, then) => this.host.selfCompaction.request(sessionId, focus, then),
+      stopSession: async (id) => {
+        const linked = this.host.linkedReader
+        if (linked?.machineOf(id)) return linked.interrupt(id)
+        if (!this.host.meta.has(id)) return { ok: false, error: 'it is not running here.' }
+        this.host.interrupt(id)
+        return { ok: true }
+      },
+      projectId: async (ref) => {
+        const all = this.host.store.projects.listProjects()
+        const matched = matchProjects(ref.trim(), all.map((p) => ({ id: p.id, name: p.name, machine: null, machineId: null })), { everyOne: true })
+        if (matched.length > 1) return { ok: false, error: `more than one project is called ${JSON.stringify(ref)}: ${matched.map((p) => `${p.name} [${p.id}]`).join(', ')}.` }
+        const [only] = matched
+        return only ? { ok: true, id: only.id } : { ok: false, error: `no project is called ${JSON.stringify(ref)}.` }
+      },
+      consentToStart: (projectId, task, signal) => this.host.ensureProjectAccess(sessionId, projectId, 'delegate', { text: task }, signal),
     }
   }
+}
+
+export type { LinkedSessions }
+
+/** The tools each role is served, as the app guide lists them */
+const guideSeats = (): GuideSeats => {
+  const of = (role: RoleName) => servedTools(role).map((t) => ({ name: t.name, description: t.description }))
+  return { assistant: of('assistant'), session: of('session') }
 }

@@ -1,7 +1,7 @@
 import { ModelWindows, autoCompactPlan } from './auto-compact.js'
 import { repairWorktreeRecoveryRemovals } from '../dev-services/worktree-recovery.js'
 import { windowAround } from './snippet.js'
-import { centraluToolsFor, type AssistantSeatHost, type OwnView } from './assistant-seat.js'
+import { centraluToolsFor, type AssistantSeatHost } from './assistant-seat.js'
 import { MailNotAtRest } from '../mail/delivery.js'
 import { RoutedCards, type RoutedCardsHost } from './routed-cards.js'
 import { HandoffChildren, type HandoffChildrenHost } from './handoff-children.js'
@@ -814,9 +814,8 @@ export class SessionManager {
       get adapters() {
         return self.adapters
       },
-      agentSession: (...a) => self.agentSession(...a),
+      interrupt: (id) => self.inputs.interrupt(id),
       mailTool: async (id, args, signal) => (await self.mail.hooks?.tool?.(id, args, signal)) ?? { text: 'The mailbox is not available.', isError: true },
-      sessionRef: (id, text, reads) => self.mail.hooks?.session?.(id, text, reads) ?? { ok: true, id: text },
       refusesDelegation: (callerId, target, call) => self.mail.hooks?.refusesDelegation?.(callerId, target, call) ?? null,
       roleMoved: (toId) => self.mail.hooks?.roleMoved?.(toId),
       compactEvent: (e, ended) => {
@@ -839,7 +838,6 @@ export class SessionManager {
       appProjectTarget: (...a) => self.projectCreation.appProjectTarget(...a),
       registerMadeFolder: (...a) => self.projectCreation.registerMadeFolder(...a),
       applyStateHint: (...a) => self.events.applyStateHint(...a),
-      askProject: (...a) => self.askProject(...a),
       get appsHub() {
         return self.apps.appsHub
       },
@@ -1112,7 +1110,6 @@ export class SessionManager {
       linkedChild: (sessionId) => self.delegationFlow.remote.named(sessionId),
       skillsPrompt: () => self.launchInputs.skillsPrompt(),
       sleepSession: (...a) => self.processes.sleepSession(...a),
-      startAgent: (...a) => self.startAgent(...a),
       stopBackgroundTask: (...a) => self.sessionSettings.stopBackgroundTask(...a),
       stopWatchingReconnect: (...a) => self.interruptions.stopWatchingReconnect(...a),
       get store() {
@@ -1121,9 +1118,8 @@ export class SessionManager {
       sweepOrphanHandoffNotes: (...a) => self.handoffNotes.sweepOrphanHandoffNotes(...a),
       tellSession: (...a) => self.reports.tellSession(...a),
       tellFromCentralu: (...a) => self.reports.tellFromCentralu(...a),
-      toolProfileOf: (...a) => self.tools.toolProfileOf(...a),
+      roleOf: (...a) => self.tools.roleOf(...a),
       assistantChild: (...a) => self.tools.assistantChild(...a),
-      knowsArchived: (...a) => self.tools.knowsArchived(...a),
       toolLabel: (...a) => self.toolRegistry.toolLabel(...a),
       get tools() {
         return self.tools
@@ -1145,13 +1141,9 @@ export class SessionManager {
       },
       uiPreferences: (...a) => self.prefs.uiPreferences(...a),
       untilCard: (...a) => self.cards.untilCard(...a),
-      updateCentraluAsked: (...a) => self.updatesAsked.updateCentraluAsked(...a),
       untilWakeWithdrawn: (...a) => self.processes.untilWakeWithdrawn(...a),
       get updateApplyConsents() {
         return self.updatesAsked.updateApplyConsents
-      },
-      get updateConsents() {
-        return self.updatesAsked.updateConsents
       },
       get versionHint() {
         return self.versionHint
@@ -1193,7 +1185,7 @@ export class SessionManager {
       get proposals() {
         return proposals()
       },
-      agentSession: (...a) => parts.agentSession(...a),
+      agentSession: (...a) => this.agentSession(...a),
       answerRoutedCard: (...a) => parts.answerRoutedCard(...a),
       autoBoundaryOpen: (...a) => parts.autoBoundaryOpen(...a),
       builderRefOf: (...a) => parts.builderRefOf(...a),
@@ -1205,9 +1197,9 @@ export class SessionManager {
       rename: (...a) => parts.rename(...a),
       routedCards: (...a) => parts.routedCards(...a),
       send: (...a) => this.inputs.send(...a),
-      startAgent: (...a) => parts.startAgent(...a),
+      startAgent: (...a) => this.startAgent(...a),
       takesSendNow: (...a) => parts.takesSendNow(...a),
-      updateCentraluAsked: (...a) => parts.updateCentraluAsked(...a),
+      updateCentraluAsked: (...a) => this.updatesAsked.updateCentraluAsked(...a),
       linkedReader: () => this.linkedReader,
       updateSettings: (sessionId, settings, by) => this.updateSettings(sessionId, settings, by),
       forkFor: (callerId, target, text, readOnly, via, signal) => this.delegationFlow.forkFor(callerId, target, text, readOnly, via, signal),
@@ -1238,8 +1230,8 @@ export class SessionManager {
   }
 
   /** The tools given to an Assistant (FR-11), built over this manager (`assistant-seat.ts`) */
-  private centraluToolsFor(assistantId: string, scopeIds?: string[], own?: OwnView, hubView?: boolean): CentraluTools {
-    return centraluToolsFor(this.seat(), assistantId, scopeIds, own, hubView)
+  private centraluToolsFor(sessionId: string, hubView?: boolean): CentraluTools {
+    return centraluToolsFor(this.seat(), sessionId, hubView)
   }
 
   /** The caller's own preset, read at the boundary, never its project's or parent's; one still starting has its created one (#2159) */

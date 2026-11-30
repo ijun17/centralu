@@ -12,7 +12,7 @@ import type { AgentStartRecord, AgentStartRequest, LowMemory } from './agent-sta
 import type { DelegationHost } from './delegation-host.js'
 import { bytesText } from '../bytes-text.js'
 import type { MemoryShortfall } from './memory-gate.js'
-import { FILL, namedCall } from './tool-seats.js'
+import { call, FILL } from '../tools/answer.js'
 import { ASK_THE_PERSON, ASSISTANT_PLACE, agentStartPending, agentStartPersonText, assistantPlace, type StartProgress } from './start-agent-terms.js'
 
 /** Reads a stored request back; a row this build cannot read is dropped rather than raised half-formed */
@@ -199,7 +199,7 @@ export class AgentStartRequests {
       if (outcome === 'timeout') {
         const error =
           `Memory stayed below ${rec.lowMemory.floor} for ${rec.lowMemory.maxWaitMinutes} minutes, so no agent was started. ` +
-          `Close something or wait for other agents to finish, then call ${namedCall(this.host.toolProfileOf(req.callerId), 'start_agent', { task: FILL })} again. ${ASK_THE_PERSON}`
+          `Close something or wait for other agents to finish, then call ${call('sessions', 'start', { task: FILL })} again. ${ASK_THE_PERSON}`
         this.endAgentStart(req.requestId, { error, person: agentStartPersonText(req, 'failed', `memory stayed below ${rec.lowMemory.floor} for ${rec.lowMemory.maxWaitMinutes} minutes`) })
         return
       }

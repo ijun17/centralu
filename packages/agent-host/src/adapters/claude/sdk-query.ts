@@ -1,11 +1,9 @@
 import type { McpServerConfig, PermissionMode } from '@anthropic-ai/claude-agent-sdk'
-import { hostAccessEnv, toolProfileOf } from '../contract.js'
+import { hostAccessEnv } from '../contract.js'
 import type { randomUUID } from 'node:crypto'
 import type { AgentProcess, CreateSessionOpts, InputOrigin } from '../contract.js'
 import type { LocalSpawnSpec } from '../local-process.js'
 import { agentTextOf } from '../../sessions/agent-text.js'
-import { seatHas } from '../../sessions/tool-seats.js'
-import { CLAUDE_SUBAGENT_TOOL } from './centralu-mcp.js'
 import { withoutCrossSessionMessaging } from './cross-session.js'
 import { probeIds } from './live-queries.js'
 import type { ModelQuery } from './models.js'
@@ -116,7 +114,7 @@ export function flagSettings(opts: Pick<CreateSessionOpts, 'autoCompactTokens'>,
 
 /** The options a session's `query()` starts with */
 export function claudeQueryOptions({ sessionId, opts, userSettings, executablePath, servers, permissionOptions, codeIntelligence, spawn, canUseTool }: ClaudeQueryInputs) {
-  const { role } = agentTextOf(opts, CLAUDE_SUBAGENT_TOOL)
+  const role = agentTextOf(opts)
   return withoutCrossSessionMessaging({
     env: hostAccessEnv(opts.hostAccess),
     cwd: opts.cwd,
@@ -176,9 +174,8 @@ export function claudeQueryOptions({ sessionId, opts, userSettings, executablePa
     /*
      * A session with Centralu's mail asks the person through it (#1630): a question by mail does not hold the turn, lives past a host swap and a
      * dropped link, and is answered in the Inbox. The CLI's own choice tool is off for it.
-     * A session without mail (a builder, an app's agent) keeps the card
      */
-    ...(opts.centraluTools && seatHas(toolProfileOf(opts), 'mail') ? { disallowedTools: ['AskUserQuestion'] } : {}),
+    ...(opts.centraluTools ? { disallowedTools: ['AskUserQuestion'] } : {}),
     // allowedTools is never set (M0: it would shadow canUseTool).
     /*
      * **The callback is passed even in auto** (#171): without it AskUserQuestion never reaches the person. Measured with

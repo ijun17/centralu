@@ -5,7 +5,7 @@ import type { DelegationHost } from './delegation-host.js'
 import { lastResponse } from './turn-answer.js'
 import { unfinished } from '../mail/delegation.js'
 import { lastActiveOf } from './transcript-view.js'
-import { isOrdinary } from './tool-profiles.js'
+import { isOrdinary } from './session-facts.js'
 import { questionWithdrawn } from './tool-answers.js'
 
 /**

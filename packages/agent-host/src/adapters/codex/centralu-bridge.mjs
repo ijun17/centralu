@@ -11,14 +11,12 @@
  *                     of the same user can read this environment (`ps eww`), so it opens only the calls below,
  *                     and only for CC_SESSION_ID (#382)
  *   CC_SESSION_ID     this session's id (the host judges permission by this)
- *   CC_BRIDGE_INSTRUCTIONS  the tool instructions `initialize` answers with, when the session's tool shows them
  */
 import { WebSocket } from 'ws'
 
 const URL_ = process.env.CC_HOST_URL
 const TOKEN = process.env.CC_BRIDGE_TOKEN
 const SESSION_ID = process.env.CC_SESSION_ID
-const INSTRUCTIONS = process.env.CC_BRIDGE_INSTRUCTIONS
 /**
  * The ceiling for waiting on a single tool call. It must be shorter than Codex's own ceiling
  * (`tool_timeout_sec`, 300 seconds — set explicitly by the adapter) so the bridge is the one that
@@ -106,16 +104,11 @@ async function handle(msg) {
   const { id, method, params } = msg
 
   if (method === 'initialize') {
-    /*
-     * The tool instructions only where the session's tool shows a server's (`acpMcpServers` sets them: OpenCode). Codex
-     * shows them to no model and gets them in its developer instructions, so its bridge sends none (#525);
-     * docs/agent-host/tool-profiles.md "What every tool is told".
-     */
+    // No instructions: how each tool is used is in its description, and the session's system prompt says the rest
     return ok(id, {
       protocolVersion: params?.protocolVersion ?? '2025-06-18',
       capabilities: { tools: {} },
       serverInfo: { name: 'centralu', version: '1' },
-      ...(INSTRUCTIONS ? { instructions: INSTRUCTIONS } : {}),
     })
   }
   if (method === 'notifications/initialized') return

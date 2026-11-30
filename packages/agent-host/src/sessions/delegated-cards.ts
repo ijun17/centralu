@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import type { ApprovalDecision, Question, QuestionAnswer } from '@cc/protocol'
-import type { ToolProfile } from '../apps/contract.js'
-import { callForm, FILL } from './tool-seats.js'
+import type { RoleName } from '../apps/contract.js'
+import { call, FILL } from '../tools/answer.js'
+import { shortId } from '../tools/session-ref.js'
 import { tryParseJson } from '../json-value.js'
 
 /**
@@ -62,17 +63,13 @@ export function decisionFrom(text: string): ApprovalDecision | null {
 }
 
 /**
- * The call that reads and answers a card, as the caller's seat has it: an ordinary session through agent_session, the
- * assistant through answer_question (a rare command, so through centralu_run in that tier). A coordinator (#80),
- * which nothing makes any more, only reads it: `canAnswer` is false.
+ * The calls that read and answer a card, as the caller's role has them: the one place a giver is told how to answer a card of work it gave.
+ * The Assistant answers with its answer_question command; any other session reads it, and the person answers
  */
-export function cardCall(profile: ToolProfile | null, sessionId: string): { call: string; canAnswer: boolean } {
-  if (profile === 'reader') return { call: `agent_session(sessionId="${sessionId}", action="status") shows it; action="answer" answers it`, canAnswer: true }
-  const read = `read_session(sessionId="${sessionId}") shows it`
-  // The form the seat calls it in (#850): the tool, or centralu_run for a rare command in the commands tier
-  const answer = callForm(profile, 'answer_question', { sessionId, text: FILL })
-  if (!answer) return { call: read, canAnswer: false }
-  return { call: `${read}; ${answer} answers it`, canAnswer: true }
+export function cardCall(role: RoleName | null, sessionId: string): { call: string; canAnswer: boolean } {
+  const read = `${call('sessions', 'read', { id: shortId(sessionId) })} shows it`
+  if (role !== 'assistant') return { call: read, canAnswer: false }
+  return { call: `${read}; ${call('centralu', 'answer_question', { sessionId, text: FILL })} answers it`, canAnswer: true }
 }
 
 /**
