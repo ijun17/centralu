@@ -484,11 +484,11 @@ describe('cause and clarifications (D9, §9.7)', () => {
   it('a reply settles a task only marked as its answer: an early "On it" and a question back leave it open for the last response (§10.6.3)', () => {
     const w = world()
     const t = w.mail.task(A, B, { text: 'work', origin: 'start_agent', delivered: true })
-    expect(w.send(B, { replyTo: t.id, text: 'On it' })).toMatchObject({ answered: t.id, answers: false })
+    expect(w.send(B, { replyTo: t.id, text: 'On it' })).toMatchObject({ answered: t.id })
+    expect(w.rowOf(t.id, B)).toMatchObject({ settled: null, answerId: null })
     w.send(B, { replyTo: t.id, text: 'which branch?', needsReply: true, answer: true })
     expect(w.rowOf(t.id, B)).toMatchObject({ settled: null, answerId: null })
     const answer = w.send(B, { replyTo: t.id, text: 'done: 3 files changed', answer: true })
-    expect(answer.answers).toBe(true)
     expect(w.rowOf(t.id, B)).toMatchObject({ settled: 'answered', answerId: answer.message.id })
   })
 

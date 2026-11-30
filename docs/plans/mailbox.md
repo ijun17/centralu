@@ -89,7 +89,7 @@ Each line: what is decided, the alternative not taken, and why. Numbers are cons
   - *Not taken:* no groups. The owner asked for "many at once" (#1684 item 2).
   - *Not taken:* reply-all. A reply going to every recipient is how a fan-out turns into a loop.
 - **D7. `mail send` is not work.** It never makes Centralu report the receiver's turn. Only the delegation tools
-  (`sessions start`, `mail send` to a session the caller started (§10.6.6), and a script's first message) send a
+  (`sessions start` and a script's first message; `mail send` to a session the caller started too until #2633, §10.6.6) send a
   `task`; the stored `origin` keeps the delegation tool names of the build that wrote it (§5.2).
   - *Not taken:* today's rule, where `send` to a session is an `assign` (`tool.ts:251`), so its turn is reported back.
     A message would then get two answers, the receiver's reply and Centralu's report.
@@ -1939,7 +1939,7 @@ after the response was written (Q4). A reply to a task settles it `answered` fir
 a question back) is a message in the task's thread: the task stays open and the last response at rest answers it, so the final result reaches its
 sender (the reviewer's decision, #1948 step 3 review). One function decides it (`replyAnswers`), for a send, a reply from a linked machine and a reply held
 for an untrusted project that the person's trust lets go (`trustChanged`, which reads the mark the send left on the task's row, `answerHeld`). The
-reply's tool result says which it was ("Task … stays open: reply with kind: "answer" to answer it, or your last response will."). The mail tool's
+reply's tool result said which it was ("Task … stays open: …"); superseded by #2633's decision, it now says any reply's line ("It answers … from …"). The mail tool's
 definition is unchanged (1,231 characters before and after): `kind` was already a free word, and the result teaches it where it is needed.
 
 **No report to a giver the session waits on with a question** (#2348, the owner's decisions of 2026-11-18). A question a session asked a giver
@@ -2258,9 +2258,10 @@ record's caller (docs/plans/linked-mail.md §10).
 
 ### 10.6.6 More work is mail; agent_session keeps the rest (#1948)
 
-> **As built (#2633):** `agent_session` and `start_agent` are not tools. `sessions start` makes a session and never
-> waits (its report comes by mail), `sessions stop` and `sessions archive` act on sessions the caller started, and
-> `mail send` to such a session is the work this section describes ([tool-profiles.md](../agent-host/tool-profiles.md) "Roles").
+> **Superseded (#2633, owner decision):** all mail is plain mail, a send to a session the caller started included; only the task
+> `sessions start` gives reports back at its end, so mail as work, a note to one's own child, `ifBusy` on mail and their gates are gone.
+> `agent_session` and `start_agent` are not tools: `sessions start` makes a session and never waits (its report comes by mail), and
+> `sessions stop` and `sessions archive` act on sessions the caller started ([tool-profiles.md](../agent-host/tool-profiles.md) "Roles").
 > The rest of this section is the step as #1948 built it.
 
 `agent_session send` and `mail send` did the same thing: they gave words to a session. Two tools for one act cost every request and made

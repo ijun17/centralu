@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { PermissionPreset } from '@cc/protocol'
 import type { HistoryMessage } from '../adapters/contract.js'
-import { crossWorld, type CrossAdapter, type CrossWorld, sendWork } from './cross-project.test-helpers.js'
+import { crossWorld, type CrossAdapter, type CrossWorld } from './cross-project.test-helpers.js'
+import type { DelegationFlow } from './delegation-flow.js'
 import { MemoryGate } from './memory-gate.js'
 import { runTool } from '../tools/runner.js'
 import { PARENT, contextFor, ops, world } from '../tools/tools.test-helpers.js'
-import { agentRunText } from './tool-answers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 
 /**
@@ -102,7 +102,6 @@ describe('child sessions and the machine (#686)', () => {
       expect(text).toMatch(/^No session yet: memory is low \(1\.0 GB free, 2\.0 GB needed\); it starts when memory frees up/)
       expect(text).toContain(`(request ${handle})`)
       expect(await w.mgr.agentSession(s, { sessionId: handle, action: 'status' })).toMatchObject({ state: 'pending', lowMemory: { floor: '2.0 GB' } })
-      expect(await sendWork(w.mgr, s, handle, 'x')).toMatchObject({ ok: false, error: expect.stringContaining('waiting for memory') })
       // Stored as allowed: a host that takes it over waits for memory, never asks the person again
       expect(w.store.children.listAgentStartRequests()).toEqual([expect.objectContaining({ requestId: handle, request: expect.objectContaining({ allowed: true, lsp: true }) })])
 
@@ -179,17 +178,19 @@ describe('child sessions and the machine (#686)', () => {
       fake.forkConversation = async () => `fork-${++forks}`
       fake.readExternalHistory = async () => []
 
+      // The fork_read send_to_session's `ifBusy` asks for (`DelegationForks.forkFor`)
+      const forkRead = (text: string) =>
+        (w.mgr as unknown as { delegationFlow: DelegationFlow }).delegationFlow.forkFor(b, w.mgr.sessionInfo(a)!, text, true, 'send_to_session')
       free = 1 * GB
-      const r = await sendWork(w.mgr, b, a, 'review the schema', 'fork_read')
-      expect(r).toMatchObject({ ok: true, state: 'mailed', sessionId: a, messageId: expect.any(String), lowMemory: expect.stringContaining('1.0 GB free') })
-      expect(w.store.mailbox.newestTask(addressOf(b), addressOf(a))).toMatchObject({ body: 'review the schema', origin: 'agent_session' })
+      const r = await forkRead('review the schema')
+      expect(r).toMatchObject({ ok: true, mailed: { state: 'mailed', sessionId: a, messageId: expect.any(String), lowMemory: expect.stringContaining('1.0 GB free') } })
+      expect(w.store.mailbox.newestTask(addressOf(b), addressOf(a))).toMatchObject({ body: 'review the schema', origin: 'send_to_session' })
       expect(forks).toBe(0)
       expect(w.mgr.listSessions().filter((s) => s.forkedFrom)).toEqual([])
-      expect(agentRunText(r!).text).toMatch(/^Not forked: memory is low/)
 
       // With memory, the fork goes ahead, and the copy starts without code intelligence
       free = 8 * GB
-      const forked = sendWork(w.mgr, b, a, 'read the logs', 'fork_read')
+      const forked = forkRead('read the logs')
       await w.until(() => w.mgr.listSessions().some((s) => s.forkedFrom === a))
       const fork = w.mgr.listSessions().find((s) => s.forkedFrom === a)!
       expect(handleOf(fork.id).opts.noCodeIntelligence).toBe(true)

@@ -1,12 +1,10 @@
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { sendWork } from './cross-project.test-helpers.js'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { handoffNotePath, writeHandoffNote } from '../dev-services/handoff-notes.js'
-import { ASK_WAIT_MS } from './ask-project.js'
 import { Store } from '../dev-services/store.js'
 import { PERSON } from '../mail/address.js'
 import { openTaskParties } from '../mail/delegation.js'
@@ -300,28 +298,6 @@ describe("a handoff moves the original's mail to the session that took over (#15
     const heir = await handOff(h, project, parent, false)
     expect(h.mgr.listSessions().find((x) => x.id === second)!.askedBy).toBe(heir)
     expect(readFileSync(handoffNotePath(project, parent), 'utf8')).not.toContain('stays with the previous session')
-  })
-
-  it('case 5 (guard), a settled child given more work by the successor reports to the successor', async () => {
-    const h = host()
-    const { project, parent } = await parentOf(h)
-    const child = await startChild(h, parent, 'write notes')
-    const first = read.tasks(at(parent), child)[0]!
-    h.claude.handles.get(child)!.answer('notes done')
-    await eventually(() => read.reportsOn(first.id).length === 1)
-    const heir = await handOff(h, project, parent)
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const sent = sendWork(h.mgr, heir, child, 'now changelog')
-    for (let i = 0; i < 50 && !h.claude.handles.get(child)!.sent.some((q) => q.includes('changelog')); i++) await vi.advanceTimersByTimeAsync(0)
-    await vi.advanceTimersByTimeAsync(ASK_WAIT_MS)
-    expect(await sent).toMatchObject({ ok: true })
-    vi.useRealTimers()
-    h.claude.handles.get(child)!.answer('changelog done')
-    await eventually(() => {
-      const task = read.tasks(at(heir), child)[0]
-      return task !== undefined && read.reportsOn(task.id).length === 1 && read.row(read.reportsOn(task.id)[0]!.id, at(heir)) !== undefined
-    })
-    expect(read.taskRow(read.tasks(at(heir), child)[0]!.id, child)).toMatchObject({ settled: 'reported' })
   })
 })
 

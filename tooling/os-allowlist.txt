@@ -323,7 +323,6 @@ packages/agent-host/src/sessions/start-agent.test.ts
 packages/agent-host/src/sessions/state-rests.test.ts
 packages/agent-host/src/sessions/subagent-trash.test.ts
 packages/agent-host/src/sessions/swap-turn-lost.test.ts
-packages/agent-host/src/sessions/tool-matrix.test.ts
 packages/agent-host/src/sessions/tool-profiles.test.ts
 packages/agent-host/src/sessions/trash-commands.test.ts
 packages/agent-host/src/sessions/trash.test.ts

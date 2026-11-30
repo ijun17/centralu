@@ -14,9 +14,9 @@ roles ([tool-profiles.md](../tool-profiles.md) "Roles").
 **A start never waits on the child's turn.** The call answers once the session exists (or the request stands), and the
 report comes by mail ([start-agent-steps.md](start-agent-steps.md) step 6). A call that waited would hold the caller's
 turn and a bridge's bound (Codex cuts a call at 280 s) for work that can take an hour; mail wakes the caller when the
-report comes, and meanwhile it does other work or ends its turn. More work for a session is
-`mail(action="send", args={to: <its id>, text})` ([plans/mailbox.md](../../plans/mailbox.md) §10.6.6): it starts a turn
-there or waits as mail for the session to be free ([delegated-turns.md](delegated-turns.md#requests-to-a-busy-session-677)).
+report comes, and meanwhile it does other work or ends its turn. Only the start's task reports back: `mail(action="send",
+args={to: <its id>, text})` to the child is plain mail, as to any session (owner decision, #2633). Mail that needs a reply wakes a child at
+rest to reply, and the reply wakes the caller ([plans/mailbox.md](../../plans/mailbox.md) §10.6.6, superseded).
 The caller sees its children with `sessions find` (each as working, waiting, `paused (background work)` (its turn ended
 while its own background commands or the tool's background subagents run, #2146; `pausedOnBackground`, protocol
 session-state.ts; the screen shows such a session as waiting with the background dot), finished or stopped) and reads

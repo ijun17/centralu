@@ -16,8 +16,8 @@ apply to `safe` and `normal`; `auto` opens the consent card (#603), with a log l
   approval reads trust, depth and the caller's preset again: a preset raised above the one on the card starts
   nothing, so the person never approves one set of permissions and gets another. Trust and depth are read once
   more when the child's session exists, before it is given the task; a child that fails them gets none.
-- **Never above the caller**: the child gets the caller's preset; a child the person raised above it takes no
-  more work from the caller.
+- **Never above the caller**: the child gets the caller's preset. A child the person raised above it is the person's
+  choice: the caller's mail to it is plain mail (#2633), which gives it no work, so nothing more is checked.
 - **The agent depth** (#867): a setting, 1 to 3 and 1 by default ("How deep agents may start agents" in Settings →
   Assistant, `prefs.agentDepth`). A session the person started is depth 0; one started by another (`askedBy`), or
   working on a task another session gave it (an unsettled delegation: a start in another project, a fork, work sent
@@ -61,12 +61,8 @@ apply to `safe` and `normal`; `auto` opens the consent card (#603), with a log l
   explicitly removes the ceiling, and a positive integer limits all running children in each project.
 - **Visible**: each child is an ordinary session in the sidebar with its own approval cards and Stop, and outlives
   the caller's deletion. Its task is recorded as sent by the caller (`from`), not by the person.
-  Mid-turn follow-ups keep that provenance and are framed as the parent's words, through the same message path
-  the person uses. They do not interrupt the child or replace the turn a report follows; only a turn
-  delegated by this parent accepts them, and the preset check still applies on every send (#592). If a note runs
-  as a new turn after the earlier result, its completion receipt keeps that turn in the parent's delegation:
-  a `mail send` (more work, #1948) and `sessions stop` still apply. Intermediate results cannot answer the task; the last note's
-  answer is delivered once, in the report. Follow-ups use a note frame, not the initial task frame.
+  The parent's later mail to it is plain mail (#2633): it gives no work and no report follows it. Only the start's
+  task is answered, once, in the report.
 - **Not from an untrusted project** (#382's rule).
 
 **Worktree deletion** (#608, owner 2026-10-13) does not require a clean worktree or merge proof in any preset.

@@ -11,7 +11,6 @@ import type { AnswerGiven } from '../mail/delegation.js'
 import type { AgentRunWait } from './app-agents.js'
 import { ChildOwnership, type Delegation } from './child-ownership.js'
 import { DelegationFlow, type DelegationHost } from './delegation-flow.js'
-import { REMOTE_AGENTS_KEY } from './remote-agents.js'
 import { ASSISTANT_PLACE } from './start-agent-terms.js'
 
 /*
@@ -80,15 +79,6 @@ describe('what a handoff gave away', () => {
         'It answers to that session now: this session no longer follows it, and nothing was stopped.',
     })
     expect(handed(flow).handedOverAnswer('heir', 'child')).toBeUndefined()
-  })
-
-  // #1948: agent_session's send told it too; a mail send to that child must, rather than mail a session it no longer follows
-  it('a mail send or note by the original that stayed hears where the work went, as agent_session did', async () => {
-    children.recordHandedOver('child', 'caller', 'heir')
-    const flow = new DelegationFlow(hostWith({ meta, children }))
-    expect(await flow.actions.sendWork('caller', 'child', 'and the docs')).toMatchObject({ ok: false, error: expect.stringContaining('A handoff gave "Child" [child] to the session that took over from this one, "Heir" [heir].') })
-    // A note too (#2493): plain mail would reach a child the original no longer follows
-    expect(await flow.actions.sendNote('caller', 'child', 'fyi')).toMatchObject({ ok: false, error: expect.stringContaining('A handoff gave "Child" [child]') })
   })
 
   it('a wait the move ended always has an answer, even once the record is gone', () => {
@@ -351,24 +341,6 @@ describe("a child's turn and the call waiting on it", () => {
     })
   })
 
-  it('a send that fails leaves no wait, turn or delegation behind, and fails a wait that joined it (#839)', async () => {
-    let joined: AgentRunWait | undefined
-    const flow = flowWith({
-      takesSendNow: () => true,
-      uiPreferences: () => ({}) as never,
-      assistantChild: () => false,
-      deliver: async () => {
-        // A wait of the caller's joins the new turn while the child wakes
-        joined = agentRuns.get('child')
-        throw new Error('the CLI is gone')
-      },
-    })
-    expect(await flow.actions.sendWork('caller', 'child', 'and the tests')).toEqual({ ok: false, error: 'Could not send it: the CLI is gone' })
-    expect(joined?.finished).toBe(true)
-    expect(agentRuns.size).toBe(0)
-    expect(children.delegations.size).toBe(0)
-  })
-
   it('stop on the turn it gave interrupts it and lets the delegation go', async () => {
     const flow = flowWith()
     flow.startDelegation('caller>child', 'caller', 'child', target(), true)
@@ -404,26 +376,9 @@ describe("a child's turn and the call waiting on it", () => {
       error: expect.stringMatching(/^gone is not a session this session started: you can stop or archive only sessions you started\. That id was the session "Old work", deleted since/),
     })
   })
-
-  // #1948: another session's child on a linked machine was asked about and refused as work, not sent as mail
-  it("mail to another session's child on a linked machine is plain mail, asked about by nobody", async () => {
-    const asked: string[] = []
-    store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify([{ sessionId: 'm1.c1', callerId: 'someone', machineId: 'm1', machine: 'Box', name: 'Child', tool: 'claude', project: 'app', startedAt: 1, sent: 'TASK' }]))
-    const flow = flowWith({ refusesDelegation: (callerId: string) => (asked.push(callerId), null) })
-    expect(await flow.actions.sendWork('caller', 'm1.c1', 'and the tests')).toBeNull()
-    expect(asked).toEqual([])
-  })
-
-  // #2493: work and a note to the caller's own child share one check (`ownTarget`)
-  it("refuses work and a note to the caller's own child on a linked machine when §7.4 refuses, before anything goes over the link", async () => {
-    store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify([{ sessionId: 'm1.c1', callerId: 'caller', machineId: 'm1', machine: 'Box', name: 'Child', tool: 'claude', project: 'app', startedAt: 1, sent: 'TASK' }]))
-    const flow = flowWith({ refusesDelegation: () => 'your project is not trusted', linkedReader: undefined })
-    expect(await flow.actions.sendNote('caller', 'm1.c1', 'fyi')).toEqual({ ok: false, error: 'your project is not trusted' })
-    expect(await flow.actions.sendWork('caller', 'm1.c1', 'and the tests')).toEqual({ ok: false, error: 'your project is not trusted' })
-  })
 })
 
-// #1948: start_agent, ask_project, a fork and a mail send each gave work by a copy of their own; one way now, at its owner
+// #1948: start_agent, ask_project and a fork each gave work by a copy of their own; one way now, at its owner
 describe('work is given one way', () => {
   it('no source but the flow itself registers a delegated turn: every giver goes through delegate', () => {
     const src = fileURLToPath(new URL('..', import.meta.url))

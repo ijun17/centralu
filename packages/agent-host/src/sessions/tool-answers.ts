@@ -1,10 +1,8 @@
 import type { z } from 'zod'
-import type { AppToolResult, AppToolSpec, ChildRunResult, SessionAppEntry, TurnProgress } from '../adapters/contract.js'
+import type { AppToolResult, AppToolSpec, SessionAppEntry } from '../adapters/contract.js'
 import type { ToolOutput } from '../apps/contract.js'
-import { call, FILL } from '../tools/answer.js'
-import { label, shortId } from '../tools/session-ref.js'
-import { waitsOnPerson } from './delegated-cards.js'
-import { interruptionWords } from './interruptions.js'
+import { call } from '../tools/answer.js'
+import { shortId } from '../tools/session-ref.js'
 
 /**
  * Someone else's text as one JSON string on one line (#121). JSON.stringify escapes every control character but
@@ -28,22 +26,6 @@ export function plainQuoted(value: string, max = 60): string {
 }
 
 /**
- * Where a running turn is (#1186), said after "still working": how long it has recorded nothing, and its last step,
- * which can be the session's own words (a command it runs), so quoted as JSON
- */
-function progressText(p: TurnProgress | undefined): string {
-  if (!p) return ''
-  return ` It last recorded something ${p.quietFor} ago${p.lastStep ? `; its last step, as JSON: ${JSON.stringify(p.lastStep)}` : ''}.`
-}
-
-/**
- * Said wherever an answer names mailing a session more work (#747). The same parent gave two children it had started for read-only research
- * the editing work as well: their names, set from the first task, no longer said what they did in the person's list.
- */
-const NEW_ROLE_NEW_SESSION =
-  "For another kind of work (say, editing files after read-only research), start a new session instead, with the task written in full: it starts without this one's context, and this one's name and role came from its first task."
-
-/**
  * Said wherever a child's answer reaches its parent (#690). On 2026-10-14 a parent used fourteen children's answers and
  * left every one of them in the person's list until told it could archive them: asked why, it said it forgot the last
  * step, and nothing it read named it. In the answer rather than a description, which rides in every request; the
@@ -51,49 +33,6 @@ const NEW_ROLE_NEW_SESSION =
  */
 export function cleanUpLine(sessionId: string): string {
   return `Archive it once its answer is used: ${call('sessions', 'archive', { id: shortId(sessionId) })}. Keep it only if more work on the same thing is coming soon, and archive it when that is done. Work not on the trunk is kept in the session archive.`
-}
-
-/**
- * What a session reads back when it mails work to a session it started (#561, #1948). The child's answer is fenced (JSON-quoted, one line): it
- * is another session's words. Each state names the next call
- */
-export function agentRunText(r: ChildRunResult): ToolOutput {
-  if (!r.ok) return { text: r.error, isError: true }
-  const who = `${r.tool ? `the ${r.tool} session ` : ''}${label({ id: r.sessionId, name: r.sessionName })}` + (r.via === 'fork' ? `, a fork of ${shortId(r.forkedFrom ?? '')}` : '')
-  const stop = call('sessions', 'stop', { id: shortId(r.sessionId) })
-  switch (r.state) {
-    case 'pending':
-      return { text: `No session yet (request ${r.sessionId}): it waits for ${r.lowMemory ? `memory (${r.lowMemory.available} free, ${r.lowMemory.floor} needed)` : "the person's answer on a card"}. You are told when it starts or is refused; meanwhile do other work or end your turn. ${call('sessions', 'stop', { id: r.sessionId })} withdraws it.` }
-    case 'working':
-      return { text: `${who} is working on it${r.notice ? ` — ${r.notice}` : ''}.${progressText(r.progress)} ${r.reported ? 'Its report comes to you by mail; meanwhile do other work or end your turn. ' : ''}${stop} stops it.` }
-    case 'asking':
-      return { text: `${who} waits on the person: ${r.cards.length === 1 ? 'a card' : `${r.cards.length} cards`} in its window. ${waitsOnPerson(r.sessionId)}` }
-    case 'mailed':
-      return { text: `${r.lowMemory ? `Not forked: memory is low (${r.lowMemory}), so it was sent as mail instead. ` : ''}${who} is busy, so this went to it as mail ${r.messageId}: it reaches the session in its current turn, or as soon as it can take it, and its report comes to you by mail. ${stop} stops it.` }
-    case 'stopped':
-      // A request withdrawn before the person answered has no session to name (#673)
-      if (!r.sessionName) return { text: `Withdrew request ${r.sessionId}: its card is gone and no session was started.` }
-      return { text: `Stopped ${who}.${r.notice ? ` ${r.notice}` : ''}` }
-    case 'deleted':
-      return { text: `Archived ${who}.` }
-    case 'at_rest':
-      return {
-        text:
-          `${who} is not working on anything you gave it (${r.sessionState}${r.interruption ? `, ${interruptionWords(r.interruption)}` : ''}). Its last answer, as JSON:\n${trustedJsonText(r.answer || '(no final text)')}\n` +
-          (r.notice ? `${r.notice}\n` : '') +
-          `${call('mail', 'send', { to: shortId(r.sessionId), text: FILL })} gives it more. ${NEW_ROLE_NEW_SESSION}` +
-          (r.cleanUp ? `\n${cleanUpLine(r.sessionId)}` : ''),
-      }
-    case 'done': {
-      const lines = [`${who} answered, as JSON:`, trustedJsonText(r.answer || '(no final text)')]
-      if (r.notice) lines.push(r.notice)
-      if (r.readable.length) lines.push(`You can read these now: ${r.readable.join(', ')}`)
-      if (r.outside.length) lines.push(`Named outside its folder (not opened for you): ${r.outside.join(', ')}`)
-      lines.push(`${call('mail', 'send', { to: shortId(r.sessionId), text: FILL })} continues with it. ${NEW_ROLE_NEW_SESSION}`)
-      if (r.cleanUp) lines.push(cleanUpLine(r.sessionId))
-      return { text: lines.join('\n') }
-    }
-  }
 }
 
 /** A card that closed unanswered (its window went, or it was withdrawn), and what was therefore not done */

@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MailRow } from '../dev-services/store/mailbox.js'
 import { hostMail, mailSessionsOf, type HostMail } from '../mail/host-mail.js'
-import { crossWorld, type CrossHandle, type CrossWorld, sendWork } from './cross-project.test-helpers.js'
+import { crossWorld, giveTask, type CrossHandle, type CrossWorld } from './cross-project.test-helpers.js'
 import { addressOf as addr, MAIL_HOST, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 
 let w: CrossWorld
@@ -117,44 +117,19 @@ describe('a turn ends, the owner reads mail', () => {
     expect(report?.body).not.toContain('also use Chromium')
   })
 
-  it('a later instruction to the same child is a task of its own, and its turn is reported on it', async () => {
-    const { parent, child } = await parentAndChild()
-    await turnEnds(child, 'first')
-    // The first turn is told by mail: its report waits for the mailbox
-    const [t1] = tasksOf(parent, child)
-    const [first] = read.reportsOn(t1!.id)
-    expect(read.row(first!.id, addr(parent))).toMatchObject({ deliveredAt: null, readAt: null })
-    const again = sendWork(w.mgr, parent, child, 'and the linter')
-    await w.until(() => (handleOf(child)?.sent.length ?? 0) === 2)
-    expect(await again).toMatchObject({ ok: true, state: 'working', reported: true })
-    handleOf(child)!.answer('second')
-    expect(await w.mgr.agentSession(parent, { sessionId: child, action: 'wait' })).toMatchObject({ ok: true, state: 'done', answer: 'second' })
-    const [, t2] = tasksOf(parent, child)
-    expect(t2).toMatchObject({ body: 'and the linter' })
-    // The second was returned by the call that gave it, so it is recorded as told; the call read the reports on the caller's tasks, the first too
-    const [second] = read.reportsOn(t2!.id)
-    expect(read.row(second!.id, addr(parent))).toMatchObject({ readAt: expect.any(Number) })
-    expect(read.row(first!.id, addr(parent))).toMatchObject({ readAt: expect.any(Number) })
-    expect([read.taskRow(t1!.id, child)?.settled, read.taskRow(t2!.id, child)?.settled]).toEqual(['reported', 'reported'])
-  })
-
-  // #1948: more work is a mail send now; it returns at once, and the turn it gave is reported to the sender as a start's is
-  it('more work sent by mail is a task of its own, and the sender hears its end by mail', async () => {
+  // #2633: mail is never a task: only the start task reports back at its end
+  it("a parent's mail to its child after the start task is plain mail: no task, and the turn it wakes reports nothing", async () => {
     const { parent, child } = await parentAndChild()
     await turnEnds(child, 'first')
     const sent = await m.hooks.tool!(parent, { action: 'send', to: child, text: 'and the linter' })
-    expect(sent).toMatchObject({ text: expect.stringMatching(/^Sent as work for a session you started\. .* Its report comes to you by mail;/) })
     expect(sent.isError).toBeFalsy()
+    expect(sent.text).toMatch(/^Sent \S+ to .* It needs a reply/)
+    expect(tasksOf(parent, child)).toHaveLength(1)
+    await deliverDue(child)
     await w.until(() => (handleOf(child)?.sent.length ?? 0) === 2)
     expect(handleOf(child)!.sent[1]).toContain('and the linter')
-    const [, t2] = tasksOf(parent, child)
-    expect(t2).toMatchObject({ body: 'and the linter', origin: 'agent_session' })
-    handleOf(child)!.answer('second')
-    await w.until(() => read.reportsOn(t2!.id).length > 0)
-    const [report] = read.reportsOn(t2!.id)
-    expect(report!.facts.answer).toBe('second')
-    expect(read.row(report!.id, addr(parent))).toBeTruthy()
-    expect(read.taskRow(t2!.id, child)?.settled).toBe('reported')
+    await turnEnds(child, 'second')
+    expect(read.between('centralu', addr(parent), 'report').map((r) => r.facts.answer)).toEqual(['first'])
   })
 })
 
@@ -241,7 +216,7 @@ describe('an owner whose seat cannot read mail is told the old way (§10.6.3)', 
     const { parent, child } = await parentAndChild()
     scoped(parent)
     handleOf(child)!.acceptsAtOnce = true
-    expect(await sendWork(w.mgr, parent, child, 'and the docs')).toMatchObject({ ok: true, state: 'mailed' })
+    giveTask(w.mgr, parent, child, 'and the docs')
     await deliverDue(child)
     await w.until(() => (handleOf(child)?.sent.length ?? 0) >= 2)
     await turnEnds(child, 'code and docs done')
@@ -394,22 +369,19 @@ describe('work handed on', () => {
     expect(taskOf(child, helper)).toMatchObject({ causeId: null })
     await turnEnds(child, 'started it')
     await turnEnds(helper, 'a part done')
-    // The owner gives the session more work; in it, the session sends the helper more. The helper's report waits for the session, so the work
-    // goes as mail too, and the delivery gives it both in one turn
-    expect(await sendWork(w.mgr, parent, child, 'now this')).toMatchObject({ ok: true, state: 'mailed' })
+    // The owner gives the session a further task; in it, the session gives the helper one. The helper's report waits for the session, and the
+    // delivery gives it both in one turn
+    giveTask(w.mgr, parent, child, 'now this')
     await deliverDue(child)
     await w.until(() => (handleOf(child)?.sent.length ?? 0) >= 3)
     const now = tasksOf(parent, child)[1]!
     expect(now).toMatchObject({ body: 'now this' })
-    const sentMore = sendWork(w.mgr, child, helper, 'and a second part')
-    await w.until(() => (handleOf(helper)?.sent.length ?? 0) >= 2)
+    giveTask(w.mgr, child, helper, 'and a second part')
     expect(tasksOf(child, helper)[1]).toMatchObject({ body: 'and a second part', causeId: now.id })
     await turnEnds(child, 'handed the second part on')
     // Not finished: the helper works for this work
     expect(read.taskRow(now.id, child)).toMatchObject({ settled: null })
     expect(read.reportsOn(now.id).map((r) => r.facts.outcome)).not.toContain('finished')
-    handleOf(helper)!.answer('second part done')
-    await sentMore
   })
 
   it('its own background work ending while a helper still works is not the work’s end: the settle answers nothing either', async () => {
@@ -441,18 +413,6 @@ describe('work handed on', () => {
     expect(asReports(parent, child)).toEqual([])
   })
 
-  it('a call that returns the answer while the work handed on is open does not end the work either: still open, and no report', async () => {
-    const { parent, child } = await handOn()
-    await turnEnds(child, 'handed the tests on')
-    const again = sendWork(w.mgr, parent, child, 'status?')
-    await w.until(() => (handleOf(child)?.sent.length ?? 0) >= 2)
-    expect(await again).toMatchObject({ ok: true, state: 'working' })
-    handleOf(child)!.answer('still waiting on the tests')
-    expect(await w.mgr.agentSession(parent, { sessionId: child, action: 'wait' })).toMatchObject({ ok: true, answer: 'still waiting on the tests' })
-    expect(taskRow(parent, child)).toMatchObject({ settled: null })
-    expect(asReports(parent, child)).toEqual([])
-  })
-
   it('the turn that ends it, once the task handed on is reported, answers the work, once', async () => {
     const { parent, child, grandchild } = await handOn()
     await turnEnds(child, 'handed the tests on')
@@ -460,8 +420,8 @@ describe('work handed on', () => {
     // The grandchild is done: its turn is reported to the child
     await turnEnds(grandchild, 'tests written')
     await w.until(() => read.taskRow(taskOf(child, grandchild).id, grandchild)?.settled === 'reported')
-    // The grandchild's report waits for the session, so the owner's send goes as mail too, and the delivery gives it both in one turn
-    expect(await sendWork(w.mgr, parent, child, 'and then?')).toMatchObject({ ok: true, state: 'mailed' })
+    // The grandchild's report waits for the session; with the owner's further task the delivery gives it both in one turn
+    giveTask(w.mgr, parent, child, 'and then?')
     await deliverDue(child)
     await w.until(() => (handleOf(child)?.sent.length ?? 0) >= 2)
     await turnEnds(child, 'all done now')

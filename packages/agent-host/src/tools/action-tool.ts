@@ -15,7 +15,12 @@ export type ActionSpec<C> = {
   summary: string
   args: z.ZodObject<z.ZodRawShape>
   example?: CallArgs
-  run(args: Record<string, unknown>, ctx: C): Promise<ToolOutput> | ToolOutput
+  run(args: unknown, ctx: C): Promise<ToolOutput> | ToolOutput
+}
+
+/** One action, its `run` handed the arguments its own schema reads: the runner checked them already, so the parse only types them */
+export function action<S extends z.ZodRawShape, C>(spec: Omit<ActionSpec<C>, 'args' | 'run'> & { args: z.ZodObject<S>; run(args: z.output<z.ZodObject<S>>, ctx: C): Promise<ToolOutput> | ToolOutput }): ActionSpec<C> {
+  return { ...spec, run: (a, ctx) => spec.run(spec.args.parse(a), ctx) }
 }
 
 export type ToolSpec<C> = {
@@ -32,7 +37,7 @@ export const ACTION_ARGS = z.union([z.record(z.string(), z.unknown()), z.string(
 export function argLine(schema: z.ZodObject<z.ZodRawShape>): string {
   const keys = Object.entries(schema.shape)
   if (!keys.length) return ''
-  const optional = (f: unknown) => (f as z.ZodType).safeParse(undefined).success
+  const optional = (f: z.core.$ZodType) => z.safeParse(f, undefined).success
   const ordered = [...keys.filter(([, f]) => !optional(f)), ...keys.filter(([, f]) => optional(f))]
   return `{${ordered.map(([k, f]) => (optional(f) ? `${k}?` : k)).join(', ')}}`
 }
@@ -56,14 +61,18 @@ export function inputJsonSchema(shown: readonly ActionSpec<unknown>[]): Record<s
   return rest
 }
 
-type FieldJson = { type?: unknown; enum?: unknown[]; description?: string; items?: { type?: unknown } }
+/** The part of a field's JSON Schema `help` reads; zod writes it, and anything else is shown as `any` */
+const FieldJson = z.object({ type: z.union([z.string(), z.array(z.string())]).optional(), enum: z.array(z.unknown()).optional(), description: z.string().optional(), items: z.object({ type: z.string().optional() }).optional() })
+type FieldJson = z.infer<typeof FieldJson>
+const SchemaJson = z.object({ properties: z.record(z.string(), FieldJson).optional(), required: z.array(z.string()).optional() })
 
 /** One action's usage: its summary, its arguments with their types and descriptions, and an example call */
 function usage(tool: string, a: ActionSpec<unknown>): string {
-  const json = z.toJSONSchema(a.args, { io: 'input' }) as { properties?: Record<string, FieldJson>; required?: string[] }
+  const read = SchemaJson.safeParse(z.toJSONSchema(a.args, { io: 'input' }))
+  const json = read.success ? read.data : {}
   const required = new Set(json.required ?? [])
   const typeOf = (p: FieldJson) =>
-    p.enum ? p.enum.map((v) => JSON.stringify(v)).join(' | ') : p.type === 'array' ? `${String(p.items?.type ?? 'any')}[]` : Array.isArray(p.type) ? p.type.join(' | ') : String(p.type ?? 'any')
+    p.enum ? p.enum.map((v) => JSON.stringify(v)).join(' | ') : p.type === 'array' ? `${p.items?.type ?? 'any'}[]` : Array.isArray(p.type) ? p.type.join(' | ') : (p.type ?? 'any')
   const fields = Object.entries(json.properties ?? {}).map(
     ([k, p]) => `  - ${k} (${typeOf(p)}${required.has(k) ? ', required' : ''})${p.description ? `: ${p.description}` : ''}`,
   )
@@ -109,10 +118,10 @@ function distance(a: string, b: string): number {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i)
   for (let i = 1; i <= a.length; i++) {
     const next = [i]
-    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1))
+    for (let j = 1; j <= b.length; j++) next.push(Math.min((row[j] ?? 0) + 1, (next[j - 1] ?? 0) + 1, (row[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1)))
     row = next
   }
-  return row[b.length]!
+  return row[b.length] ?? 0
 }
 
 /** The refusal of an action this seat was not shown: the actions it has, and the nearest one when the name was close */

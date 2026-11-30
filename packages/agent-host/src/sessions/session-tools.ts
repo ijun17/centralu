@@ -26,7 +26,7 @@ export type SessionToolsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensurePr
   centraluToolsFor: (sessionId: string, hubView?: boolean) => CentraluTools
   readonly apps: Pick<SessionAppWiring, 'requireAppAccess' | 'appsHub'>
   /** The `mail` tool of a session: the mailbox answers, or says it is not there */
-  mailTool: (sessionId: string, args: MailToolArgs, signal?: AbortSignal) => Promise<{ text: string; isError?: boolean }>
+  mailTool: (sessionId: string, args: MailToolArgs) => Promise<{ text: string; isError?: boolean }>
   readonly selfCompaction: Pick<SelfCompaction, 'request'>
   /** Stops a session's turn, as the person's Stop does */
   interrupt: (sessionId: string) => void
@@ -148,7 +148,7 @@ export class SessionTools {
         return r.ok && away.length ? { ...r, away } : r
       },
       attachApp: async (app) => access().attach(sessionId, app),
-      mail: (args, signal) => this.host.mailTool(sessionId, args, signal),
+      mail: (args) => this.host.mailTool(sessionId, args),
       compactSelf: (focus, then) => this.host.selfCompaction.request(sessionId, focus, then),
       stopSession: async (id) => {
         const linked = this.host.linkedReader

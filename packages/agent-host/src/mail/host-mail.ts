@@ -16,8 +16,8 @@ import type { HandedOverMessage } from './handoff.js'
 import { MessageService } from './messages.js'
 import { mailReach, type DelegationTarget, type MailReach } from './reach.js'
 import { REFUSAL_TEXT, WARNING_TEXT, firstLineOf, hourlyKey } from './rules.js'
-import { MailTool, type MailToolHost } from './tool.js'
-import { SessionRefs, type Reads } from './session-refs.js'
+import { MailTool } from './tool.js'
+import { SessionRefs } from './session-refs.js'
 import { MailAcross } from './across.js'
 import { entryOf } from './find.js'
 import type { MailboxRecords } from '../dev-services/store/mailbox.js'
@@ -56,10 +56,6 @@ export type HostMailSessions = {
   questionSettled?(id: string): void
   /** Tells `receiverId`, whose seat cannot read mail, of `stoppedId`'s stop in the relayed report's words for that ending (`ChildReports.relayStop`); `told` once it went in */
   relayStop?(receiverId: string, stoppedId: string, why: StopWhy, told: () => void): void
-  /** A send to a session the caller gives work, answered (`MailSessionsView.work`, #1948), or null for plain mail */
-  work?: MailToolHost['work']
-  /** A note for a session the caller started (`MailToolHost.note`, #2493) */
-  note?: MailToolHost['note']
   /** A child this host started on a linked machine, with the name its mail shows (`MailSessionsView.onLinkedMachine`, #2067); none for any other id */
   onLinkedMachine?(id: string): { name: string } | undefined
   /** Whether the session's background work is known: false for an adopted process whose tool has not listed it yet (`RestartPolicy.backgroundKnown`); known when absent */
@@ -82,8 +78,6 @@ export function mailSessionsOf(
     readsSession: (readerId, targetId) => mgr.mail.readsSession(readerId, targetId),
     turnInputs: (id) => mgr.mail.turnInputs(id),
     onLinkedMachine: (id) => mgr.mail.onLinkedMachine(id),
-    work: (...a) => mgr.mail.work(...a),
-    note: (...a) => mgr.mail.note(...a),
     settleAtRest: (id) => mgr.mail.settleAtRest(id),
     questionSettled: (id) => mgr.mail.questionSettled(id),
     relayStop: (receiverId, stoppedId, why, told) => mgr.mail.relayStop(receiverId, stoppedId, why, told),
@@ -310,8 +304,6 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     },
     across,
     claim: (address, id) => delivery.claim(address, id),
-    ...(sessions.work ? { work: sessions.work } : {}),
-    ...(sessions.note ? { note: sessions.note } : {}),
   })
   /** Whether the card a notice names stands in its session still: the session holds that question or approval (mailbox.md §10.6.4) */
   const cardStands = (session: string, requestId: string): boolean => {
@@ -352,7 +344,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     // The person's warning, written as the mailbox writes its own (delivery.ts `warnIfRunning`): one a clock hour for the session, and nothing waits for it
     compactCycles: (id, count) => service.notice(PERSON, { body: WARNING_TEXT.compactCycles(service.labelOf(addressOf(id)), count), facts: { compactCycles: { session: addressOf(id), count } }, dedupeKey: hourlyKey(`compactcycles:${addressOf(id)}`, now()) }),
     sessionEvent: (e, ended) => mailTurns.observe(e, ended),
-    tool: (id, args, signal) => tool.call(id, args, signal),
+    tool: (id, args) => tool.call(id, args),
     session: (id, text, reads) => refs.sessionId({ id, askedBy: sessions.sessionInfo(id)?.askedBy ?? null }, text, reads),
     // Work a session gave another is a task, beside the old path that delivered it (§9.1)
     delegated: delegationRecorder(service, mailTurns),

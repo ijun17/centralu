@@ -44,6 +44,19 @@ describe('the unanswered reminder over the host (§10)', () => {
     expect(w.row(q.id, B)?.reminded).toBe(1)
   })
 
+  // #2633: mail that needs a reply, left unanswered while its receiver rests, wakes it to reply. The reminder starts a turn: quiet input would
+  // ride the session's next turn instead, and one whose process is asleep would get nothing until something else woke it
+  it('wakes the resting session with its reminder, live or asleep for less than 50 minutes', async () => {
+    const { w, reminders } = await asked()
+    await w.advance(3 * MINUTE_MS)
+    expect(reminders().map((d) => d.input.quiet)).toEqual([false])
+    w.endTurn('b')
+    // Its process ends while it rests: the second reminder resumes it, 20 minutes after the first one's turn ended
+    w.states.set('b', { kind: 'ready', live: false, quiet: false })
+    await w.advance(21 * MINUTE_MS)
+    expect(reminders().map((d) => d.input.quiet)).toEqual([false, false])
+  })
+
   it('holds the reminder while a background shell runs and reminds 2 minutes after it ends; a timer alone holds nothing', async () => {
     const { w, reminders } = await asked()
     w.more.set('b', { backgroundTasks: [shell, timer] })

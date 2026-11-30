@@ -1,33 +1,28 @@
 import { atRest, liveBackgroundTasks, isAssistantKind, type SessionInfo } from '@cc/protocol'
-import type { AgentListRow, AgentSessionOpts, ChildRunResult, IfBusy } from '../adapters/contract.js'
+import type { AgentListRow, AgentSessionOpts, ChildRunResult } from '../adapters/contract.js'
 import { inTurn } from '../idle.js'
 import { ASK_WAIT_MS } from './ask-project.js'
 import { taskList, type BackgroundStops } from './background-stops.js'
 import type { AgentStartRecord } from './agent-start-record.js'
-import type { DelegationForks } from './delegation-forks.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { DelegationWaits } from './delegation-waits.js'
 import type { ObservedTurns } from './observed-turns.js'
-import { notStartedHere, type RemoteAgent, type RemoteAgents } from './remote-agents.js'
-import type { NoteSent } from '../mail/tool.js'
+import { notStartedHere, type RemoteAgents } from './remote-agents.js'
 import { agentState, ownAgents } from './own-agents.js'
-import { aboveCallerError, agentFrame, canMailParent } from './start-agent.js'
 import { agentStartPending, agentStartPersonText, type AgentStartFlow, type StartAgentDelegations } from './start-agent-flow.js'
 import { labelOf, lastActiveOf } from './transcript-view.js'
 import { raceBound } from '../timing.js'
 import { staleSessionHint } from './stale-session-id.js'
 import { call, FILL } from '../tools/answer.js'
-import { starterOf } from './agent-depth.js'
 
 /**
  * What agent_session reaches of the rest of the delegation flow (`DelegationFlow`): the child's run and its wait, the
- * answers, the observed turns, the stops of background work, the fork and start_agent's requests
+ * answers, the observed turns, the stops of background work and start_agent's requests
  */
-export type AgentSessionDelegations = Pick<StartAgentDelegations, 'agentWorking' | 'awaitAgent' | 'handedOverAnswer' | 'delegate'> &
+export type AgentSessionDelegations = Pick<StartAgentDelegations, 'agentWorking' | 'awaitAgent' | 'handedOverAnswer'> &
   Pick<DelegationWaits, 'agentAsking' | 'agentAtRest' | 'handedOverReply' | 'untilHandedOver'> &
   Pick<ObservedTurns, 'observeTurn'> &
-  Pick<BackgroundStops, 'restingWork' | 'stopOwnWork'> &
-  Pick<DelegationForks, 'forkFor'> & { readonly starts: AgentStartFlow; readonly remote: RemoteAgents }
+  Pick<BackgroundStops, 'restingWork' | 'stopOwnWork'> & { readonly starts: AgentStartFlow; readonly remote: RemoteAgents }
 
 
 /**
@@ -191,88 +186,6 @@ export class AgentSessionActions {
   }
 
   /**
-   * The caller's own child that `target` names, for work or a note (docs/plans/mailbox.md §10.6.6): one on a linked machine, or one here (a pending
-   * start's handle read as the session it started). Refused as both are: a child a handoff gave away (#693), a start not answered yet (#673), one above
-   * its caller (#1273, here; a linked machine's is checked with its record), and §7.4's gate. Null for a session the caller did not start: plain mail
-   */
-  private ownTarget(callerId: string, target: string, text: string): { remote: RemoteAgent } | { caller: SessionInfo; child: SessionInfo } | { ok: false; error: string } | null {
-    const remote = target.includes('.') ? this.flow.remote.of(target) : undefined
-    if (remote) {
-      if (remote.callerId !== callerId) return null
-      // §7.4: asked before anything goes over the link
-      const machine = this.host.linkedReader?.machineOf(target)
-      const refused = this.host.refusesDelegation(callerId, { sessionId: target, linked: true }, { tool: 'mail', target: `a session on ${machine ?? 'a linked machine'}`, text })
-      return refused ? { ok: false, error: refused } : { remote }
-    }
-    // A child a handoff gave away is the heir's: the original that stayed is told where it went, as agent_session's send told it
-    const gone = this.flow.handedOverAnswer(callerId, target)
-    if (gone) return gone
-    // A start that answered "pending" (#673): its handle is the request's id until the person answers
-    const request = this.host.children.agentStarts.get(target)
-    if (request?.req.callerId === callerId) {
-      const ended = request.ended
-      if (!ended) return { ok: false, error: `No session yet: request ${target} is still waiting for ${request.lowMemory ? 'memory to start' : "the person's answer"}. Send once it has started.` }
-      if ('error' in ended) return { ok: false, error: `Request ${target} started no session: ${ended.error}` }
-      target = ended.childId
-    }
-    const caller = this.host.meta.get(callerId)
-    const child = this.host.meta.get(target)
-    // Only a session it started, in its project or from it in another (`starterOf`): mail to any other one (its parent too) stays mail
-    if (!caller || !child || !(ownChild(caller, child) || starterOf(this.host.store.settings, child) === caller.id)) return null
-    const above = aboveCallerError(child.name, child.permissionPreset, caller.permissionPreset)
-    if (above) return { ok: false, error: above }
-    // §7.4: before anything is sent, mailed or forked
-    const refused = this.host.refusesDelegation(callerId, { sessionId: child.id, projectId: child.projectId }, { tool: 'mail', target: child.name || child.id, text })
-    return refused ? { ok: false, error: refused } : { caller, child }
-  }
-
-  /**
-   * `mail` with `kind: "note"` to a session the caller started, here or on a linked machine (#2493): a message that needs no reply, given quietly at
-   * its next turn (`MessageService.task` with `note`), no task and no report. Null for any other target: the send is plain mail
-   */
-  async sendNote(callerId: string, target: string, text: string): Promise<NoteSent | null> {
-    const own = this.ownTarget(callerId, target, text)
-    if (own === null || 'ok' in own) return own
-    if ('remote' in own) return this.flow.remote.note(callerId, own.remote, text)
-    const mailed = this.host.mailTask(callerId, own.child, 'agent_session', text, true)
-    return 'error' in mailed ? { ok: false, error: mailed.error } : { ok: true, messageId: mailed.messageId, name: own.child.name || own.child.id }
-  }
-
-  /**
-   * `mail` to a session agent_session works on for the caller, its start request or its linked child: new work, answered at once, its end told
-   * (docs/plans/mailbox.md §10.6.6). Null for any other target: the send is plain mail
-   */
-  async sendWork(callerId: string, target: string, text: string, ifBusy?: IfBusy, signal?: AbortSignal): Promise<ChildRunResult | null> {
-    const own = this.ownTarget(callerId, target, text)
-    if (own === null || 'ok' in own) return own
-    if ('remote' in own) return this.flow.remote.send(callerId, own.remote, text)
-    const { caller, child } = own
-    // A session that cannot take it now is sent it as mail, which starts a turn of its own once it is free (docs/plans/mailbox.md §10.6.2); a fork if asked
-    if (!this.host.takesSendNow(child.id)) {
-      if (!ifBusy) {
-        const mailed = this.host.mailTask(callerId, child, 'agent_session', text)
-        return 'error' in mailed ? { ok: false, error: mailed.error } : { ok: true, tool: child.tool, ...mailed }
-      }
-      const f = await this.flow.forkFor(callerId, child, text, ifBusy === 'fork_read', 'agent_session', signal)
-      if (!f.ok) return f
-      if ('mailed' in f) return { ok: true, tool: child.tool, ...f.mailed }
-      const working = this.flow.agentWorking(f.d)
-      return working.ok ? { ...working, via: 'fork', forkedFrom: child.id } : working
-    }
-    const key = `${callerId}>${child.id}`
-    // An answer the caller never came back for gives way to the new message
-    if (this.host.children.delegations.has(key)) this.host.children.dropDelegation(key)
-    const full = this.flow.starts.agentCeilingError(callerId, child.projectId ?? '')
-    if (full) return { ok: false, error: full }
-    const project = this.host.store.projects.listProjects().find((p) => p.id === child.projectId)
-    const cwd = this.host.store.sessions.sessionCwd(child.id) ?? child.worktree?.path ?? project?.path ?? ''
-    const frame = agentFrame(labelOf(this.host.store.messages, caller), text, [], '', canMailParent(child, callerId, this.host.assistantChild(child, cwd)))
-    const { d, delivered } = this.flow.delegate({ key, callerId, sessionId: child.id, target: { id: child.projectId ?? '', name: project?.name ?? '', path: cwd }, agent: true, via: 'agent_session', task: text, frame })
-    const failed = await delivered
-    return failed ? { ok: false, error: `Could not send it: ${failed}` } : this.flow.agentWorking(d)
-  }
-
-  /**
    * agent_session on a start_agent request's handle (#673). While the card stands: status says so, wait waits for the
    * person's answer up to the bound, stop (or delete) withdraws the card. Once the child started, the
    * call goes on to that session (a wait that saw it start answers its status, so the call stays inside its bound);
@@ -309,8 +222,8 @@ export class AgentSessionActions {
 }
 
 /**
- * The caller's own child (#1948): started by it (`askedBy`) in its project, or for the Assistant outside any project (#853). What a `mail` send gives
- * work to, and what agent_session works on before #637's link and `auto` widen it
+ * The caller's own child (#1948): started by it (`askedBy`) in its project, or for the Assistant outside any project (#853). What agent_session works
+ * on before #637's link and `auto` widen it
  */
 function ownChild(caller: SessionInfo, child: SessionInfo): boolean {
   return child.askedBy === caller.id && child.projectId === caller.projectId && (!!caller.projectId || isAssistantKind(caller.kind))

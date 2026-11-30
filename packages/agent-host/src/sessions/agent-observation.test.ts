@@ -3,8 +3,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PermissionPreset } from '@cc/protocol'
 import { ASK_WAIT_MS } from './ask-project.js'
-import { crossWorld, type CrossWorld, sendWork } from './cross-project.test-helpers.js'
-import { agentRunText } from './tool-answers.js'
+import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 
 describe("auto observes another caller's delegation without consuming it", () => {
@@ -51,7 +50,6 @@ describe("auto observes another caller's delegation without consuming it", () =>
     handle(child).event({ type: 'tool_call', sessionId: child, callId: 'c1', summary: { tool: 'Bash', title: 'pnpm build', paths: [] } })
     const r = await w.mgr.agentSession(owner, { sessionId: child, action: 'status' })
     expect(r).toMatchObject({ ok: true, state: 'working', progress: { quietFor: expect.stringMatching(/^\d+ (?:milliseconds?|seconds?)$/), lastStep: 'Bash: pnpm build' } })
-    expect(agentRunText(r).text).toMatch(/is working on it\. It last recorded something \d+ (?:milliseconds?|seconds?) ago; its last step, as JSON: "Bash: pnpm build"\./)
   })
 
   it.each(['status', 'wait'] as const)(
@@ -235,10 +233,9 @@ describe("auto observes another caller's delegation without consuming it", () =>
   )
 
   it.each(['safe', 'normal', 'auto'] as const)(
-    '%s refuses self wait/stop/delete before changing the session, and its mail to itself is no work',
+    '%s refuses self wait/stop/delete before changing the session',
     async (preset) => {
       const id = await session(preset)
-      expect(await sendWork(w.mgr, id, id, 'self work')).toBeNull()
       for (const action of ['wait', 'stop', 'delete'] as const) {
         expect(await w.mgr.agentSession(id, { sessionId: id, action })).toMatchObject({
           ok: false,

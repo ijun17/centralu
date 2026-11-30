@@ -77,7 +77,8 @@ const find = (sessionId: string) => tool(sessionId, 'app', { action: 'find' })
 /** An app reached by name, as `app find` with `app` reaches it: attached to the session, behind the person's card when it asks */
 const attach = (sessionId: string, app: string) => tool(sessionId, 'app', { action: 'find', args: { app } })
 /** What `app find` or `app call` answers for an app the session cannot reach */
-const unusable = (app: string, verb = 'found') => `Not ${verb}: no app named ${JSON.stringify(app)} is one you can use.\nInstead: app(action="find") lists them.`
+/** The host's own reason, which says itself what may be done, so it stands alone */
+const refusedBy = (why: string, verb = 'found') => `Not ${verb}: ${why}`
 
 beforeEach(async () => {
   root = tempRoot('cc-app-access-')
@@ -138,7 +139,7 @@ describe('sharing an app (apps.setShared)', () => {
     rt.refresh()
     expect(rt.list().find((a) => a.appId === 'board')?.status).toBe('untrusted')
     expect((await find(s.id)).text).not.toContain('beta/board')
-    expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: unusable('beta/board') })
+    expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: expect.stringMatching(/^Not found: Project "alpha" is not trusted, so attaching apps is refused/) })
     expect(card(s.id)).toBeUndefined()
     expect(mgr.consents.projectConsents()).toEqual([])
     // Nor is it run for that session, by any name
@@ -163,7 +164,7 @@ describe('sharing an app (apps.setShared)', () => {
     await rpc('apps.setShared', { appId: 'board', projectId: beta, shared: true })
     await rpc('projects.setTrusted', { projectId: beta, trusted: false })
     rt.refresh()
-    expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: unusable('beta/board') })
+    expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: refusedBy('beta/board is in a project the person has not trusted, so it does not run.') })
     await rpc('projects.setTrusted', { projectId: alpha, trusted: false })
     // The caller's own project untrusted: find lists nothing and says why
     const listed = (await find(s.id)).text
@@ -203,8 +204,8 @@ describe('an app off on this computer (apps.setOff, #1938, docs/plans/remote-hub
     expect(await rpc('apps.reach', { sessionId: own.id, appId: 'board', projectId: beta })).toEqual({ reachable: false, reason: 'app-unusable', status: 'off' })
     // Not offered either, and asked for by name, it is refused, in its own project's session too
     expect((await find(other.id)).text).not.toContain('beta/board')
-    expect(await attach(other.id, 'beta/board')).toEqual({ isError: true, text: unusable('beta/board') })
-    expect(await attach(own.id, 'beta/board')).toEqual({ isError: true, text: unusable('beta/board') })
+    expect(await attach(other.id, 'beta/board')).toEqual({ isError: true, text: refusedBy("beta/board is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Apps).") })
+    expect(await attach(own.id, 'beta/board')).toEqual({ isError: true, text: refusedBy("beta/board is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Apps).") })
     // Nothing above started it again
     expect(rt.list().find((a) => a.appId === 'board')?.status).toBe('stopped')
 
@@ -223,7 +224,7 @@ describe('reaching an app from a session (app find, app call)', () => {
     const s = await create(alpha, cli)
     const o = adapter.last()
     expect((await find(s.id)).text).toContain('No app matches.')
-    expect(await call(s.id, 'beta/board', 'peek')).toEqual({ isError: true, text: unusable('beta/board', 'called') })
+    expect(await call(s.id, 'beta/board', 'peek')).toEqual({ isError: true, text: refusedBy('beta/board is not shared with other projects. Only the person can share it (Settings → Apps).', 'called') })
 
     await rpc('apps.setShared', { appId: 'board', projectId: beta, shared: true })
     expect((await find(s.id)).text).toContain('- beta/board (project beta): ')
@@ -257,12 +258,12 @@ describe('reaching an app from a session (app find, app call)', () => {
 
     await rpc('apps.setShared', { appId: 'board', projectId: beta, shared: false })
     await waitFor(() => !servers(claude.last())!.includes('app-board'))
-    expect(await call(s.id, 'board', 'peek')).toEqual({ isError: true, text: unusable('board', 'called') })
+    expect(await call(s.id, 'board', 'peek')).toEqual({ isError: true, text: refusedBy('No app named "board". Use a name app(action="find") gave (project/app, or app for your own apps).', 'called') })
 
     await rpc('apps.setShared', { appId: 'board', projectId: beta, shared: true })
     await rpc('projects.setTrusted', { projectId: alpha, trusted: false })
     expect((await find(s.id)).text).toContain('not trusted')
-    expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: unusable('beta/board') })
+    expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: expect.stringMatching(/^Not found: Project "alpha" is not trusted, so attaching apps is refused/) })
   })
 
   /*
@@ -327,11 +328,11 @@ describe('consent per pair of projects, through the card', () => {
     expect(servers(first)).toEqual([])
     expect(servers(claude.last())).toEqual([])
     // By the name it had, it is gone; by its ref, the person is asked again, and a denial runs nothing
-    expect(await call(s.id, 'board', 'peek')).toEqual({ isError: true, text: unusable('board', 'called') })
+    expect(await call(s.id, 'board', 'peek')).toEqual({ isError: true, text: refusedBy('No app named "board". Use a name app(action="find") gave (project/app, or app for your own apps).', 'called') })
     const again = call(s.id, 'beta/board', 'peek')
     await waitFor(() => !!card(s.id))
     mgr.inputs.respondApproval(s.id, card(s.id)!.requestId, 'deny')
-    expect(await again).toEqual({ isError: true, text: unusable('beta/board', 'called') })
+    expect(await again).toEqual({ isError: true, text: refusedBy('The person did not allow alpha to reach beta this way. Do not ask again unless they tell you to.', 'called') })
     expect(servers(first)).toEqual([])
   })
 
@@ -341,7 +342,7 @@ describe('consent per pair of projects, through the card', () => {
     const pending = attach(s.id, 'beta/board')
     await waitFor(() => !!card(s.id))
     mgr.inputs.respondApproval(s.id, card(s.id)!.requestId, 'deny')
-    expect(await pending).toEqual({ isError: true, text: unusable('beta/board') })
+    expect(await pending).toEqual({ isError: true, text: refusedBy('The person did not allow alpha to reach beta this way. Do not ask again unless they tell you to.') })
     expect(servers(claude.last())).toEqual([])
     expect(store.permissions.getProjectConsent(alpha, beta, 'apps')).toBeNull()
     void attach(s.id, 'beta/board')

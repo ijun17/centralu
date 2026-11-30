@@ -3,8 +3,8 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ModelOption, PermissionPreset } from '@cc/protocol'
-import { crossWorld, type CrossWorld, sendWork } from './cross-project.test-helpers.js'
-import { wireHostMail } from './host-mail.test-helpers.js'
+import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
+import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { ASK_THE_PERSON } from './start-agent-terms.js'
 
 const DEPTH_SETTING = 'How deep agents may start agents'
@@ -304,8 +304,6 @@ describe('auto Centralu boundaries (#603)', () => {
       ok: true,
       state: 'working',
     })
-    // Its mail to that child is mail: work by mail is only for a session the sender started (#1948)
-    expect(await sendWork(w.mgr, caller, child.sessionId, 'note')).toBeNull()
     const wait = w.mgr.agentSession(caller, { sessionId: child.sessionId, action: 'wait' })
     handle(child.sessionId).answer('done')
     expect(await wait).toMatchObject({ ok: true, state: 'done', answer: 'done' })
@@ -326,19 +324,37 @@ describe('auto Centralu boundaries (#603)', () => {
     )
   })
 
-  // #1948, #2133: under auto agent_session acts on any session of the project, but work by mail is only for one the sender started,
-  // so a child's question to its parent (or to any other session) is delivered as mail, never given to it as a task
+  // #2133: a child's question to its parent (or to any other session) is delivered as mail, never given to it as a task
   it("keeps a child's mail to its parent mail under auto, not work for the parent", async () => {
     const m = wireHostMail(w.mgr, w.store)
     w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
     const owner = await session()
     const child = await start(owner)
     if (!child.ok) throw new Error(child.error)
-    expect(await sendWork(w.mgr, child.sessionId, owner, 'which branch?')).toBeNull()
     const sent = await m.hooks.tool!(child.sessionId, { action: 'send', to: 'parent', text: 'which branch?' })
     expect(sent.isError).toBeFalsy()
     expect(sent.text).not.toContain('You will be told when it ends')
     expect(handle(owner).sent).toEqual([])
+  })
+
+  // #2633: all mail is plain mail, a parent's to a child it started too: only the start task reports back at its end
+  it("keeps a parent's mail to a child it started plain mail, as to any other session: no task, no report", async () => {
+    const m = wireHostMail(w.mgr, w.store)
+    w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
+    const owner = await session()
+    const child = await start(owner)
+    if (!child.ok) throw new Error(child.error)
+    handle(child.sessionId).answer('checked')
+    expect(await w.mgr.agentSession(owner, { sessionId: child.sessionId, action: 'wait' })).toMatchObject({ ok: true, state: 'done' })
+    for (const kind of [undefined, 'note'] as const) {
+      const sent = await m.hooks.tool!(owner, { action: 'send', to: child.sessionId, text: `and the docs ${kind ?? ''}`, ...(kind ? { kind } : {}) })
+      expect(sent.isError).toBeFalsy()
+      expect(sent.text).toMatch(/^Sent \S+ to /)
+    }
+    const read = mailReader(w.store)
+    // Only the start task: each send is a message, the first needing a reply, the note none
+    expect(read.tasks(addressOf(owner), child.sessionId)).toHaveLength(1)
+    expect(read.between(addressOf(owner), addressOf(child.sessionId), 'message').map((x) => x.needsReply)).toEqual([true, false])
   })
 
   it.each(['safe', 'normal'] as const)('%s refuses another owner and higher presets', async (preset) => {
@@ -347,13 +363,6 @@ describe('auto Centralu boundaries (#603)', () => {
     for (const action of ['status', 'wait', 'stop', 'delete'] as const) {
       expect((await w.mgr.agentSession(caller, { sessionId: other, action })).ok).toBe(false)
     }
-    // Its mail to that session is plain mail, not work
-    expect(await sendWork(w.mgr, caller, other, 'x')).toBeNull()
-    const own = await session('auto', caller)
-    expect(await sendWork(w.mgr, caller, own, 'x')).toMatchObject({
-      ok: false,
-      error: expect.stringContaining('more permissions'),
-    })
   })
 
   it('defaults to unlimited for auto; configured ceilings apply at every count and survive saving', async () => {

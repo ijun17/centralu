@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MailRow } from '../dev-services/store/mailbox.js'
 import type { HostMail } from '../mail/host-mail.js'
-import { crossWorld, type CrossHandle, type CrossWorld, sendWork } from './cross-project.test-helpers.js'
+import { crossWorld, type CrossHandle, type CrossWorld } from './cross-project.test-helpers.js'
 import { addressOf as addr, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { turnsOf } from '../dev-services/store/mailbox-turns.test-helpers.js'
 
@@ -32,7 +32,6 @@ const tasksFrom = (owner: string): MailRow[] =>
     .listSessions()
     .flatMap((s) => read.tasks(addr(owner), s.id))
     .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
-const bodies = (tasks: MailRow[]) => tasks.map((t) => t.body)
 const askAgents = () => w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
 
 describe('start_agent', () => {
@@ -48,25 +47,6 @@ describe('start_agent', () => {
     expect(handleOf(child)!.sent[0]).toContain('Write the export')
     expect(handleOf(child)!.sent[0]).not.toBe('Write the export\nand test it')
     expect(m.service.drain(addr(child), {}).messageIds).toEqual([])
-  })
-
-  it('a note into its running turn (agent_session send) is a task of its own; at rest, after its answer, so is the next', async () => {
-    askAgents()
-    const s = await w.callerSession()
-    const started = await w.mgr.startAgent(s, { task: 'long job', wait: false })
-    const child = started.ok ? started.sessionId : ''
-    expect((await sendWork(w.mgr, s, child, 'use Chromium'))?.ok).toBe(true)
-    handleOf(child)!.answer('done')
-    await w.until(() => w.mgr.sessionInfo(child)?.state !== 'working')
-    // At rest, with the task it was sent in its turn still to be given (delivery is not started here): this one is mail too
-    expect(await sendWork(w.mgr, s, child, 'and the linter')).toMatchObject({ ok: true, state: 'mailed' })
-    const tasks = read.tasks(addr(s), child)
-    expect(tasks.map((t) => [t.origin, t.body])).toEqual([
-      ['start_agent', 'long job'],
-      ['agent_session', 'use Chromium'],
-      ['agent_session', 'and the linter'],
-    ])
-    expect(new Set(tasks.map((t) => t.id)).size).toBe(3)
   })
 })
 
@@ -176,7 +156,7 @@ describe('a call that returns the answer reports the work', () => {
 })
 
 describe('the turns of a delegated child', () => {
-  it('each is recorded with who started it and its task: the task’s caller, the person, a later instruction, and how each ended', async () => {
+  it('each is recorded with who started it and its task: the task’s caller, the person, and how each ended', async () => {
     askAgents()
     const s = await w.callerSession()
     const started = await w.mgr.startAgent(s, { task: 'long job', wait: false })
@@ -191,48 +171,15 @@ describe('the turns of a delegated child', () => {
     await w.mgr.inputs.send(child, 'my own work')
     handleOf(child)!.answer('their answer')
     await w.until(() => turnsOfChild().length === 2 && turnsOfChild()[1]![2] !== null)
-    // The caller’s later instruction is a task of its own, and the turn it starts is that task's
-    const again = sendWork(w.mgr, s, child, 'and the linter')
-    await w.until(() => turnsOfChild().length === 3)
-    handleOf(child)!.answer('linted')
-    await again
-    const [, second] = read.tasks(addr(s), child)
-    expect(second).toMatchObject({ body: 'and the linter' })
     expect(turnsOfChild()).toEqual([
       ['caller', first!.id, 'acted'],
       ['person', null, 'empty'],
-      ['caller', second!.id, 'empty'],
     ])
   })
 })
 
 describe('a fork of a busy session', () => {
-  it('is given one task, the fork’s own instruction', async () => {
-    askAgents()
-    const requester = await w.callerSession()
-    const started = await w.mgr.startAgent(requester, { task: 'first job', wait: false })
-    const busy = started.ok ? started.sessionId : ''
-    handleOf(busy)!.externalId = 'ext-busy'
-    handleOf(busy)!.answer('first job done')
-    await w.mgr.agentSession(requester, { sessionId: busy, action: 'wait' })
-    await w.mgr.inputs.send(busy, "the person's own work")
-    const claude = w.adapters.get('claude') as unknown as { forkConversation?: (id: string) => Promise<string>; readExternalHistory?: () => Promise<unknown[]> }
-    claude.forkConversation = async (id) => `fork-of-${id}`
-    claude.readExternalHistory = async () => []
-    const forking = sendWork(w.mgr, requester, busy, 'read the logs', 'fork_read')
-    await w.until(() => w.mgr.listSessions().some((s) => s.forkedFrom === busy))
-    const fork = w.mgr.listSessions().find((s) => s.forkedFrom === busy)!
-    await w.until(() => (handleOf(fork.id)?.sent.length ?? 0) === 1)
-    handleOf(fork.id)!.answer('logs read')
-    expect(await forking).toMatchObject({ ok: true, via: 'fork' })
-    const tasks = read.tasks(addr(requester), fork.id)
-    expect(tasks.map((t) => [t.origin, t.body])).toEqual([['agent_session', 'read the logs']])
-    expect(read.taskRow(tasks[0]!.id, fork.id)).toMatchObject({ settled: 'reported' })
-    // The busy session was given nothing more
-    expect(bodies(read.tasks(addr(requester), busy))).toEqual(['first job'])
-  })
-
-  it('the Assistant’s fork, too: one task, once', async () => {
+  it('the Assistant’s fork is given one task, once: the fork’s own instruction', async () => {
     askAgents()
     const worker = await w.mgr.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: 'normal' })
     handleOf(worker.id)!.externalId = 'ext-worker'

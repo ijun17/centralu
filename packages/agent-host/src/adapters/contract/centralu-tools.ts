@@ -1,4 +1,4 @@
-import type { IfBusy, MailToolArgs } from '../../mail/tool.js'
+import type { MailToolArgs } from '../../mail/tool.js'
 import type { SessionAppTools } from './session-apps.js'
 import type {
   UsageHistory,
@@ -367,8 +367,12 @@ export type RoutedCard = {
   requestId: string
 } & ({ kind: 'question'; questions: Question[] } | { kind: 'approval'; detail: ApprovalDetail })
 
-/** A busy session's fork instead of a mail task (`IfBusy`, mail/tool.ts) */
-export type { IfBusy }
+/**
+ * A send_to_session to a session that cannot take it now (docs/plans/mailbox.md §10.6.2) goes as a mail task, which waits until the session is free.
+ * `fork` asks for something else instead: a sub-session started from a copy of the session's conversation now, linked to the requester, in a
+ * worktree of its own (`fork_read`: read-only work, in the session's folder, under at most `safe`)
+ */
+export type IfBusy = 'fork' | 'fork_read'
 export type BusyAnswer =
   /** `lowMemory` (#686): mailed instead of the fork asked for, since memory was low; what was read */
   | { state: 'mailed'; sessionId: string; sessionName: string; messageId: string; lowMemory?: string; /** A note that owes no answer (#2258): nobody is told when its turn ends */ note?: true }
@@ -444,10 +448,6 @@ export type ChildRunResult =
       sessionName: string
       tool: string
       notice?: string
-      /** A fork of the busy session ran (`IfBusy`): `sessionId` is the fork */
-      via?: 'fork'
-      /** For a fork: the session it was copied from */
-      forkedFrom?: string
       /** A session the caller gave ask_project work, as ask_project names its project (#2485): ask_project with no task waits on it, and agent_session neither waits nor stops it */
       askedOf?: string
     } & (
@@ -459,7 +459,6 @@ export type ChildRunResult =
       | { state: 'working'; reported: boolean; progress?: TurnProgress }
       | { state: 'at_rest'; answer: string; sessionState: string; interruption?: Interruption; cleanUp?: boolean }
       | { state: 'asking'; cards: RoutedCard[] }
-      | { state: 'mailed'; messageId: string; lowMemory?: string }
       | { state: 'stopped' }
       /**
        * No session yet (#673): the person has not answered the card; or, with `lowMemory`, the start is allowed and
@@ -680,7 +679,7 @@ export type CentraluTools = {
    */
   startAgent(opts: StartAgentOpts, signal?: AbortSignal): Promise<ChildRunResult>
   /** The mailbox for the session that has these tools (#1347, mail): an ordinary session's alone; absent where there is none */
-  mail?(args: MailToolArgs, signal?: AbortSignal): { text: string; isError?: boolean } | Promise<{ text: string; isError?: boolean }>
+  mail?(args: MailToolArgs): { text: string; isError?: boolean } | Promise<{ text: string; isError?: boolean }>
   /**
    * This session's apps (#2231), what the `app` tool lists and calls: its live attachment, or null when the session has no
    * live agent (nothing calls then) or the host runs no apps. Absent on a bundle that has no session behind it
@@ -688,7 +687,7 @@ export type CentraluTools = {
   apps?(): SessionAppTools | null
   /** compact_self (#1451): asks Centralu to compact this session when its turn ends, with an optional focus line and (#2024) the step to continue with after it. The answer says what will happen */
   compactSelf?(focus?: string, then?: string): { text: string; isError?: boolean }
-  /** Works with a session the caller started (#561, agent_session): status, wait, stop, delete; more work is mail (#1948) */
+  /** Works with a session the caller started (#561, agent_session): status, wait, stop, delete */
   agentSession(opts: AgentSessionOpts, signal?: AbortSignal): Promise<ChildRunResult>
   /** The sessions the caller started with start_agent that are still here (#690, agent_session list) */
   listAgents(): Promise<{ ok: true; agents: AgentListRow[] } | { ok: false; error: string }>

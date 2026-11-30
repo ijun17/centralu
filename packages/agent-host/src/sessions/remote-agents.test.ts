@@ -171,9 +171,8 @@ afterEach(() => store.close())
 const start = (ra: RemoteAgents, o: Record<string, unknown> = {}) => ra.startAgent('h1', { task: 'TASK-TEXT', machine: 'Box', wait: false, ...o })
 const act = (ra: RemoteAgents, action: string, o: Record<string, unknown> = {}, signal?: AbortSignal): Promise<ChildRunResult> =>
   ra.agentSession('h1', ra.of(CHILD)!, { sessionId: CHILD, action, ...o } as never, signal)
-const send = (ra: RemoteAgents, text: string) => ra.send('h1', ra.of(CHILD)!, text)
 
-describe('the work a start and a send give a child on a linked machine (#1948 step 6)', () => {
+describe('the work a start gives a child on a linked machine (#1948 step 6)', () => {
   it("gives the start's task, framed, as a task across the link from the caller", async () => {
     const ra = agents()
     expect(await start(ra)).toMatchObject({ ok: true, state: 'working', reported: true, sessionId: CHILD })
@@ -181,35 +180,16 @@ describe('the work a start and a send give a child on a linked machine (#1948 st
     expect(tasks.sent[0]!.text).toContain('"Parent", gives you this task through Centralu. Your final message goes back to it as the answer')
   })
 
-  it('gives more work as a task, busy there or not: the machine holds it', async () => {
-    const ra = agents()
-    await start(ra)
-    machine.state = 'working'
-    expect(await send(ra, 'and this')).toMatchObject({ ok: true, state: 'working', reported: true })
-    expect(tasks.sent.at(-1)).toEqual({ callerId: 'h1', childId: CHILD, text: 'and this', task: { origin: 'agent_session' } })
-  })
-
-  it('answers a start that waits, and a send, whose task is held for the link at once, saying so', async () => {
+  it('answers a start that waits, whose task is held for the link at once, saying so', async () => {
     const ra = agents()
     tasks.held = true
     expect(await start(ra, { wait: true })).toMatchObject({ ok: true, state: 'working', notice: expect.stringContaining('Box is not reachable right now, so it is held here') })
-    expect(await act(ra, 'send', { text: 'and this' })).toMatchObject({ ok: true, state: 'working', notice: expect.stringContaining('Box is not reachable right now, so it is held here') })
-  })
-
-  it("says the machine's refusal of a send in its words", async () => {
-    const ra = agents()
-    await start(ra)
-    tasks.refusal = 'Box runs an older Centralu, which takes no work from this computer. Update Centralu on Box.'
-    expect(await send(ra, 'and this')).toEqual({ ok: false, error: 'Could not send to "Child" on Box: Box runs an older Centralu, which takes no work from this computer. Update Centralu on Box.' })
   })
 
   it("says that this computer's mail is not running, not that the machine is older, when there is no mail to carry the work", async () => {
-    const ra = agents()
-    await start(ra)
     more = { linkedTasks: null }
     const without = agents()
     expect(await start(without)).toEqual({ ok: false, error: 'Nothing was made on Box: this computer gives work to another machine only by mail, and its mail is not running.' })
-    expect(await send(without, 'and this')).toEqual({ ok: false, error: 'Could not send to "Child" on Box: this computer gives work to another machine only by mail, and its mail is not running.' })
   })
 
   it('refuses a start on a machine that takes no tasks before its card, and makes nothing there', async () => {
@@ -260,7 +240,8 @@ describe('a call that waits on a child on a linked machine reads the report on i
     let waiting = act(ra, 'wait')
     tasks.report('hub.m_1', { state: 'reported', outcome: 'failed', error: 'network', owner: 'session:hub/h1' })
     expect(await waiting).toEqual({ ok: false, error: `"Child" [${CHILD}] on Box did not finish: network. Tell the person, or give it a clearer task.` })
-    await send(ra, 'again')
+    // A further task of the caller's there (an ask, an answer to its question)
+    await tasks.api().send('h1', CHILD, 'again', { origin: 'ask_project' })
     waiting = act(ra, 'wait')
     tasks.report('hub.m_2', { state: 'ended', why: 'gone' })
     expect(await waiting).toEqual({ ok: false, error: `"Child" [${CHILD}] on Box did not finish: its task there ended with no report (gone).` })
@@ -424,7 +405,7 @@ describe('a reader from before #1161, or one whose new calls fail', () => {
  * What a start and a send on a linked machine rest on in the caller (#1038, #2159): the checks of a local start, read again after the card
  * and before each send. An `auto` caller in an untrusted project is refused as any other (#2643)
  */
-describe('what a start and a send on a linked machine rest on in the caller', () => {
+describe('what a start on a linked machine rests on in the caller', () => {
   /** The session manager's `auto` boundary as it is: open for an `auto` caller, logged when it names what it opens */
   const autoBoundaryOpen = (id: string, boundary?: string) => {
     if (meta.get(id)?.permissionPreset !== 'auto') return false
@@ -453,7 +434,7 @@ describe('what a start and a send on a linked machine rest on in the caller', ()
     expect(log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('starting agents'))).toEqual([])
   })
 
-  // Who may start, and send, in which project (RV13): each condition, on each path that reads it, refused or let through
+  // Who may start in which project (RV13): each condition, on each path that reads it, refused or let through
   const CONDITIONS: Record<string, { set: () => void; refused: string | null }> = {
     'a trusted project, normal': { set: () => {}, refused: null },
     'an untrusted project, normal': { set: () => store.projects.setProjectTrusted('p1', false), refused: 'is not trusted, so starting agents is refused' },
@@ -467,12 +448,6 @@ describe('what a start and a send on a linked machine rest on in the caller', ()
       more = { autoBoundaryOpen, hostCards: { askHost: async () => (set(), 'allow') } }
       return start(agents())
     },
-    'more work': async (set) => {
-      const ra = agents()
-      await start(ra)
-      set()
-      return send(ra, 'more work')
-    },
   }
   describe.each(Object.keys(PATHS))('%s', (path) => {
     it.each(Object.keys(CONDITIONS))('%s', async (name) => {
@@ -484,20 +459,13 @@ describe('what a start and a send on a linked machine rest on in the caller', ()
   })
 
   // The Assistant's place is no project (`''`), and a caller of a linked machine's agent is a project's session: one that reads as the Assistant by
-  // the time its card is answered, or when it sends, has no project registered, not the Assistant's place to start from (`|| null`, not `?? null`)
+  // the time its card is answered has no project registered, not the Assistant's place to start from (`|| null`, not `?? null`)
   const turnsAssistant = () => meta.set(caller.id, { ...caller, kind: 'orchestrator', projectId: '' } as unknown as SessionInfo)
 
   it('does not read a caller that became the Assistant while its card stood as the Assistant starting an agent', async () => {
     more = { autoBoundaryOpen, hostCards: { askHost: async () => (turnsAssistant(), 'allow') } }
     expect(await start(agents())).toMatchObject({ ok: false, error: expect.stringContaining('no longer registered') })
     expect(tasks.sent).toEqual([])
-  })
-
-  it('does not send a caller that became the Assistant to its child as the Assistant', async () => {
-    const ra = agents()
-    await start(ra)
-    turnsAssistant()
-    expect(await send(ra, 'a note')).toMatchObject({ ok: false, error: expect.stringContaining('no longer registered') })
   })
 
   it('refuses a start whose caller is gone once its card is answered', async () => {

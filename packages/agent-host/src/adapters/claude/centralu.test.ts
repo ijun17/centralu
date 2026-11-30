@@ -72,8 +72,8 @@ describe(`Claude Code calling Centralu's tools through a host (${recordedVersion
     expect(of(events, 'approval_request')).toEqual([])
   })
 
-  // #1948: more work for the started agent is a mail send to its id, answered at once; agent_session waits for the answer
-  it('centralu-session: a mail send gives the started agent more work, and agent_session waits for its answer; the tools are looked up first as they are deferred', async () => {
+  // Recorded before #2633, when a mail send to a started agent gave it more work (#1948): the recording keeps that build's words
+  it('centralu-session: a mail send to the started agent, and agent_session waiting for its answer, as recorded; the tools are looked up first as they are deferred', async () => {
     const { events } = await replay('centralu-session')
     expect(of(events, 'tool_call').map((c) => c.summary.tool)).toEqual(expect.arrayContaining(['mcp__centralu__start_agent', 'ToolSearch', 'mcp__centralu__mail', 'mcp__centralu__agent_session']))
     const send = calls(events).find((c) => c.summary.centralu?.tool === 'mail')!

@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type { ToolOutput } from '../apps/contract.js'
 import { commandHelp, runCommand } from '../sessions/centralu-commands.js'
 import { argsObject } from './action-tool.js'
@@ -21,7 +22,8 @@ export function runCentralu(ctx: ToolContext, action: string, args: unknown): Pr
   }
   // A session is named as every tool names it (its id or short id): the commands take its whole id
   const raw = argsObject(args)
-  const given = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null
+  const read = z.object({ sessionId: z.unknown() }).loose().safeParse(raw)
+  const given = read.success ? read.data : null
   if (given && typeof given.sessionId === 'string' && given.sessionId.trim() && given.sessionId.trim() !== ctx.sessionId) {
     const named = sessionNamed(ctx, given.sessionId)
     if (!named.ok) return refuse('run', named.why)

@@ -1,16 +1,16 @@
 import { errorMessage, oneLineText } from '@cc/protocol'
 import { LINK_HOLD, ROLE_VIA, type MailRow, type MailboxRecords } from '../dev-services/store/mailbox.js'
 import { heldLine, sendOrDrop } from './across-core.js'
-import { CENTRALU, PERSON, ROLE_WORDS, isPerson, parseAddress } from './address.js'
+import { CENTRALU, PERSON, isPerson, parseAddress } from './address.js'
 import { call } from '../tools/answer.js'
 import { shortId } from '../tools/session-ref.js'
 import { MAIL_CALLS, NOT_AN_INSTRUCTION, UNTRUSTED_LINES, escapeFrameTags, quoted, type MessageCalls } from './frame.js'
 import { parseMailId } from './ids.js'
 import { OUTCOME_WORDS } from './last-response.js'
-import { CITE_MS, SUBJECT_CHARS, waitsForReply, type InboxView, type MessageService, type ReadItem, type SendResult } from './messages.js'
+import { CITE_MS, waitsForReply, type InboxView, type MessageService, type ReadItem, type SendResult } from './messages.js'
 import type { MailAcross } from './across.js'
 import { nameWithId, type MailReach } from './reach.js'
-import type { Reads, SessionRef, SessionRefs } from './session-refs.js'
+import type { SessionRef, SessionRefs } from './session-refs.js'
 import { refusalReason, refuse } from './rules.js'
 
 /** The answer's last words when a session's mail to the person stays here although hubs link this computer (`MailAcross.personTarget`) */
@@ -45,24 +45,12 @@ export type MailToolArgs = {
   cite?: boolean | undefined
   /** A question to the person: the answers it offers to pick from (#1630) */
   choices?: string[] | undefined
-  ifBusy?: IfBusy | undefined
 }
-
-/**
- * A send to a session that cannot take it now (docs/plans/mailbox.md §10.6.2): it goes as a mail task, which waits until the
- * session is free and reaches it as a turn of its own. `fork` asks for something else instead: a sub-session started from a
- * copy of the session's conversation now, linked to the requester, in a worktree of its own (`fork_read`: read-only
- * work, in the session's folder, under at most `safe`). Taken by mail's send to a session the caller gives work (#1948) and send_to_session
- */
-export type IfBusy = 'fork' | 'fork_read'
 
 export type MailToolResult = { text: string; isError?: boolean }
 
 /** What the host knows of a session that asked the Assistant (§7.6): the facts the person decides on, which the session cannot write */
 export type AskerFacts = { name: string; project: string | null; trusted: boolean }
-
-/** A note for a session the caller started, as `MailToolHost.note` answers it: written, or refused with why (#2493) */
-export type NoteSent = { ok: true; messageId: string; name: string } | { ok: false; error: string }
 
 /** The session calling the tool, as `MailToolHost.caller` gives it */
 export type MailCaller = { address: string; askedBy: string | null; fromHub?: boolean }
@@ -86,10 +74,6 @@ export type MailToolHost = {
    * computer writes or refuses with nothing written; whether an address is one; and the directory across machines
    */
   across?: Pick<MailAcross, 'send' | 'dropHeld' | 'foreign' | 'named' | 'personTarget' | 'parentHost'>
-  /** A send that is work for a session the caller started (`AgentSessionActions.sendWork`, #1948), or null for plain mail */
-  work?(callerId: string, target: string, text: string, ifBusy: IfBusy | undefined, signal?: AbortSignal): Promise<MailToolResult | null>
-  /** A note for a session the caller started (`AgentSessionActions.sendNote`, #2493), or null for plain mail */
-  note?(callerId: string, target: string, text: string): Promise<NoteSent | null>
   /** The receiver's running turn does task `id` (`MailDelivery.claim`, #2493) */
   claim?(address: string, id: string): boolean
   now?: () => number
@@ -135,7 +119,7 @@ export class MailTool {
    * session on another computer goes to that computer, which writes it or refuses it (#2067 items 2 and 3,
    * docs/plans/linked-mail.md §6 to §8). Nothing is written here unless it took the message
    */
-  async call(sessionId: string, args: MailToolArgs, signal?: AbortSignal): Promise<MailToolResult> {
+  async call(sessionId: string, args: MailToolArgs): Promise<MailToolResult> {
     const me = this.host.caller(sessionId)
     const across = this.host.across
     if (!me) return this.run(sessionId, args)
@@ -143,9 +127,6 @@ export class MailTool {
       const to = args.action === 'send' ? this.need(args.to, 'to') : null
       // Looked for as `party` looks: a name out of view here must not shorten the wait for other computers, nor stand in their refusal
       const ref = to !== null ? this.host.refs.ref(sessionId, to) : null
-      // Work first: a start request's handle or a linked child's id is no name to look for on other computers, one of which may be away
-      const work = ref ? await this.work(sessionId, ref, args, signal) : null
-      if (work) return work
       const far = across ? await this.acrossTarget(sessionId, me, args, ref, across) : null
       if (far && 'refused' in far) return { text: `Refused (${far.refused.why}): ${far.refused.text}`, isError: true }
       if (far && 'several' in far) {
@@ -225,30 +206,6 @@ export class MailTool {
     ]
     const n = shown.length
     throw refuse('ambiguous', `${n} sessions are named ${JSON.stringify(t)}: ${shown.slice(0, 8).join(', ')}${n > 8 ? ', and more' : ''}. Send to one of them by its id.`)
-  }
-
-  /**
-   * `MailToolHost.work` for the one session `to` names here, else for the word itself (a start request's handle, a linked child's id); a role is
-   * never work. The subject leads the words, so the child reads what the card shows, and the answer says it went as work
-   */
-  private async work(sessionId: string, ref: SessionRef, a: MailToolArgs, signal?: AbortSignal): Promise<MailToolResult | null> {
-    if (!this.host.work || 'role' in ref || !a.text?.trim()) return null
-    const target = 'address' in ref ? this.ownId(ref.address) : ref.here.length === 1 && ref.here[0] ? ref.here[0].id : ref.word
-    if (target === null) return null
-    const subject = a.subject?.trim() ? `${oneLineText(a.subject, SUBJECT_CHARS)}\n\n` : ''
-    if (a.kind === 'note' && this.host.note) {
-      const n = await this.host.note(sessionId, target, subject + a.text.trim())
-      if (n === null) return null
-      return n.ok ? { text: `Sent ${n.messageId} to ${n.name} as a note: it reaches it at its next turn and wakes nothing.` } : { text: n.error, isError: true }
-    }
-    const r = await this.host.work(sessionId, target, subject + a.text.trim(), a.ifBusy, signal)
-    return r && !r.isError ? { ...r, text: `Sent as work for a session you started${a.kind ? ` (kind: "${a.kind}" is for other mail)` : ''}. ${r.text}` } : r
-  }
-
-  /** The id of a session of this host's own an address names, a linked machine's child among them (`<machine>.<id>`); null for another host's */
-  private ownId(address: string): string | null {
-    const p = parseAddress(address)
-    return p?.kind === 'session' && this.service.sessionAddress(p.sessionId) === address ? p.sessionId : null
   }
 
   private dispatch(sessionId: string, me: MailCaller, a: MailToolArgs, calls: MessageCalls): string {
@@ -335,9 +292,7 @@ export class MailTool {
     const lines = [`Sent ${m.id} to ${nameWithId(name, this.reach.shownId(to))}.`]
     if (r.notCited) lines.push(`Centralu could not check the citation: ${r.notCited}, so the Assistant reads this request as your own words. Cite only a message of the person's, from the last ${CITE_MS / 60_000} minutes, that asked for this.`)
     if (r.cited) lines.push(`Centralu checked the citation: the Assistant reads the person's message ${r.cited.seq} of this session with your request.`)
-    // A reply to a task answers it only marked as its answer (`replyAnswers`); otherwise the task stays open and the last response answers it
-    if (answered?.kind === 'task' && !r.answers) lines.push(`Task ${answered.id} stays open: your last response answers it when this turn ends.`)
-    else if (answered) {
+    if (answered) {
       // A request its sender withdrew (the person closed the chain) is answered anyway, and the answer says so
       const withdrawn = this.records.recipient(answered.id, m.sender)?.settled === 'withdrawn'
       lines.push(`It answers ${answered.id} from ${this.reach.labelOf(answered.sender)}${withdrawn ? ` (${isPerson(answered.sender) ? 'the person' : 'its sender'} withdrew it)` : ''}.`)

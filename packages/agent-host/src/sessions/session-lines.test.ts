@@ -99,7 +99,7 @@ describe('the budget of one read (#1480)', () => {
     expect(total(out)).toBeLessThanOrEqual(3500)
     expect(out).toHaveLength(4)
     expect(JSON.parse(out[0]!).note).toContain('7 older lines of this read are not shown')
-    expect(JSON.parse(out[0]!).note).toContain('recall')
+    expect(JSON.parse(out[0]!).note).toContain('sessions(action="find"')
     expect(fitMachineLines(['a', 'b'], 3500, null)).toEqual(['a', 'b'])
   })
 

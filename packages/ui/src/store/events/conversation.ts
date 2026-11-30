@@ -69,9 +69,10 @@ export function conversationEvent(
   const chat = had === undefined && appended.length === 0 ? undefined : appended
   /*
    * For a host without `orchestrator_proposals_changed`: proposals are re-read on `tool_result`, which comes after the
-   * save, not `tool_call`, which comes before (#703). A `centralu` call may be either proposal (#512).
+   * save, not `tool_call`, which comes before (#703). A `centralu` call may be either proposal (#512); such a host names
+   * that tool `centralu_run`.
    */
-  if (e.type === 'tool_call' && /(propose_mcp_server|propose_skill|__centralu)$/.test(e.summary.tool)) {
+  if (e.type === 'tool_call' && /(propose_mcp_server|propose_skill|centralu_run|__centralu)$/.test(e.summary.tool)) {
     if (proposalCalls.size >= PROPOSAL_CALLS_MAX) proposalCalls.delete(proposalCalls.values().next().value!)
     proposalCalls.add(`${sessionId}:${e.callId}`)
   }

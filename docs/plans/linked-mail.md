@@ -122,7 +122,7 @@ machine, and only the resolution of the word `parent` (the hub's own record of w
 
 One send is not mail since #1948 ([mailbox.md](mailbox.md) §10.6.6): a hub session's `send` to a child it started on a machine (by its
 `<machine>.<id>` or address) is more work for it: a task across the link (§10), with the gates a send to a child has and its report. A send to any
-other session there is mail, as above.
+other session there is mail, as above. Superseded by #2633's decision: that send is mail too, as to any session there; only a start's task crosses as a task.
 
 The hold for untrusted projects (mailbox.md §7.4) cannot hold across a link, since nothing is held there. A session of
 an untrusted project that mails a session on another computer is refused `untrusted_project` at once, with words that

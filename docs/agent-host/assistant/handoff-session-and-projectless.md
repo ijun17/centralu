@@ -91,7 +91,7 @@ the Assistant's own lines say to do small things outside any project itself rath
 - **The rest is the same**: the per-place ceiling (`agentCeilingError`, counted over the Assistant's children that
   are still here, and worded as "agents you started"), the
   finish notice through the report path, a request kept across a swap (its `projectId` is the empty place id), and
-  `sessions` stop and archive, and more work by `mail` send.
+  and `sessions` stop and archive.
 
 Not measured live: whether the Assistant reaches for `sessions` start rather than its Agent tool. Not done: a read-only research
 preset for such a child (the issue's suggestion); it runs under the Assistant's preset as any child does.

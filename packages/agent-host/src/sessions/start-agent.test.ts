@@ -7,7 +7,7 @@ import { cursorProfile } from '../adapters/cursor-agent/index.js'
 import { openCodeProfile } from '../adapters/opencode/index.js'
 import { antigravityProfile } from '../adapters/antigravity/index.js'
 import { ANSWER_GROUNDS, ASK_WAIT_MS } from './ask-project.js'
-import { CrossAdapter, crossWorld, type CrossWorld, sendNote, sendWork } from './cross-project.test-helpers.js'
+import { CrossAdapter, crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { AGENT_CEILING, agentBranch, agentChoice, agentFrame, canMailParent, distinguishingText, givenAgentName, lowestPreset, presetWithin, remoteAgentFrame } from './start-agent.js'
 import { OWN_WORK_SETTLE_MS } from './child-ownership.js'
 import { SessionManager } from './manager.js'
@@ -517,8 +517,6 @@ describe('starting another agent in the same project', () => {
     expect(handleOf(s)!.sent.find((t) => t.includes(requestId))).toContain('did not allow')
     expect(childrenOf(s)).toEqual([])
     expect(await w.mgr.agentSession(s, { sessionId: requestId, action: 'status' })).toMatchObject({ ok: false, error: expect.stringContaining('did not allow') })
-    // Work by the handle is told why no session took it (#2497)
-    expect(await sendWork(w.mgr, s, requestId, 'x')).toMatchObject({ ok: false, error: expect.stringContaining(`Request ${requestId} started no session`) })
     expect(w.store.children.listAgentStartRequests()).toEqual([])
   })
 
@@ -535,12 +533,9 @@ describe('starting another agent in the same project', () => {
     await vi.advanceTimersByTimeAsync(ASK_WAIT_MS)
     expect(await waiting).toMatchObject({ ok: true, state: 'pending' })
     vi.useRealTimers()
-    expect(await sendWork(w.mgr, s, requestId, 'x')).toMatchObject({ ok: false, error: expect.stringContaining('No session yet') })
 
     // Answered during a wait, the wait returns with the child
     const second = await session('safe')
-    // Another session's handle is no child of this one: plain mail, not that request's state (#2497)
-    expect(await sendWork(w.mgr, second, requestId, 'x')).toBeNull()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const q = w.mgr.startAgent(second, { task: 'another', wait: false })
     for (let i = 0; i < 50 && !agentCard(second); i++) await vi.advanceTimersByTimeAsync(0)
@@ -551,11 +546,6 @@ describe('starting another agent in the same project', () => {
     const answered = w.mgr.agentSession(second, { sessionId: other, action: 'wait' })
     w.mgr.inputs.respondApproval(second, other, 'allow')
     expect(await answered).toMatchObject({ ok: true, state: 'working', sessionId: childrenOf(second)[0]?.id })
-    // A note by the request's handle reaches the session it started, as work does (#2493)
-    mailOn()
-    const note = await sendNote(w.mgr, second, other, 'fyi')
-    if (!note?.ok) throw new Error(`no note: ${JSON.stringify(note)}`)
-    expect(w.store.mailbox.recipients(note.messageId).map((r) => r.recipient)).toEqual([addr(childrenOf(second)[0]!.id)])
 
     const stopped = await w.mgr.agentSession(s, { sessionId: requestId, action: 'stop' })
     expect(stopped).toMatchObject({ ok: true, state: 'stopped', sessionId: requestId })
@@ -1010,7 +1000,7 @@ describe('starting another agent in the same project', () => {
     expect(childrenOf(fresh)).toHaveLength(before)
   })
 
-  it('the child gets the parent\'s preset, whatever it is, and the parent cannot use a child the person later raised above it', async () => {
+  it('the child gets the parent\'s preset, whatever it is', async () => {
     allowProject()
     for (const preset of ['safe', 'normal', 'auto'] as const) {
       const s = await session(preset)
@@ -1018,16 +1008,6 @@ describe('starting another agent in the same project', () => {
       expect(w.mgr.listSessions().find((x) => x.id === c)?.permissionPreset).toBe(preset)
       expect(handleOf(c)!.opts.permissionPreset).toBe(preset)
     }
-    const s = await session('normal')
-    const p = w.mgr.startAgent(s, { task: 'first' })
-    await w.until(() => !!childrenOf(s)[0] && !!handleOf(childrenOf(s)[0]!.id)?.sent.length)
-    const c = childrenOf(s)[0]!.id
-    handleOf(c)!.answer('ok')
-    await p
-    await w.mgr.updateSettings(c, { permissionPreset: 'auto' })
-    const r = await sendWork(w.mgr, s, c, 'now delete the build folder')
-    expect(r?.ok === false && r.error).toContain('more permissions (auto) than this session (normal)')
-    expect(handleOf(c)?.sent ?? []).toHaveLength(1)
   })
 
   it.each([false, true])('wait=%s: includes the adapter\'s network restriction in start_agent\'s answer', async (wait) => {
@@ -1068,8 +1048,6 @@ describe('starting another agent in the same project', () => {
       const r = await w.mgr.agentSession(other, { sessionId: c, action })
       expect(!r.ok && r.error).toContain('is not a session this session started')
     }
-    // Its mail to that child is plain mail, not work
-    expect(await sendWork(w.mgr, other, c, 'x')).toBeNull()
     // Nor on a session the person opened, even in the same project
     const r = await w.mgr.agentSession(s, { sessionId: other, action: 'stop' })
     expect(!r.ok && r.error).toContain('is not a session this session started')
@@ -1110,35 +1088,12 @@ describe('starting another agent in the same project', () => {
     expect(await w.mgr.agentSession(s, { sessionId: c, action: 'wait' })).toMatchObject({ ok: true, state: 'done', answer: 'long job done' })
   })
 
-  it('a send in the completion microtask gap starts a live delegation instead of attaching to an already-resolved wait', async () => {
+  // #1984: the started child is told how to reach the session that started it
+  it('the start task tells the child how to ask the session that started it', async () => {
     allowProject()
     const s = await session()
     const c = await startRunning(s)
-    const h = handleOf(c)!
-    h.answer('original done')
-    expect(await sendWork(w.mgr, s, c, 'arrived just after completion')).toMatchObject({ ok: true, state: 'working', reported: true })
-    expect(h.sent).toHaveLength(2)
-    expect(h.sent[1]).toContain('gives you this task')
-    expect(h.sent[1]).toContain('Your final message goes back to it as the answer')
-    // #1984: the started child is told how to reach the session that started it, in the task and in a later send
-    expect(h.sent[0]).toContain('ask it: mail(action="send", args={to: "parent"')
-    expect(h.sent[1]).toContain('ask it: mail(action="send", args={to: "parent"')
-    expect(h.sent[1]).not.toContain('A note from the parent session')
-    h.answer('new answer')
-    expect(await w.mgr.agentSession(s, { sessionId: c, action: 'wait' })).toMatchObject({ ok: true, state: 'done', answer: 'new answer' })
-  })
-
-  it('mid-turn send preserves the permission gate, without stopping or losing the wait', async () => {
-    allowProject()
-    const s = await session('normal')
-    const c = await startRunning(s)
-    const h = handleOf(c)!
-    await w.mgr.updateSettings(c, { permissionPreset: 'auto' })
-    expect(await sendWork(w.mgr, s, c, 'note')).toMatchObject({ ok: false, error: expect.stringContaining('more permissions') })
-    expect(h.sent).toHaveLength(1)
-    expect(h.interrupted).toBe(0)
-    h.answer('done')
-    expect(await w.mgr.agentSession(s, { sessionId: c, action: 'wait' })).toMatchObject({ ok: true, state: 'done', answer: 'done' })
+    expect(handleOf(c)!.sent[0]).toContain('ask it: mail(action="send", args={to: "parent"')
   })
 
   it('a wait in progress takes the answer, with no report on top of it', async () => {

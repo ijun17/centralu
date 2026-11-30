@@ -22,56 +22,16 @@ const world = () => {
   return { ...w, run: (id: string, args: Parameters<typeof w.tool.run>[1]) => w.tool.run(id, args) }
 }
 
-describe('a send that is work (#1948: agent_session send folded into mail)', () => {
-  it("goes to the sessions by the id its name resolves to, and their answer is the tool's; nothing is written as mail", async () => {
-    const asked: unknown[][] = []
-    const w = hostWorld({ work: async (callerId, target, text, ifBusy) => (asked.push([callerId, target, text, ifBusy]), target === 'w' ? { text: 'the work answer' } : null) })
-    expect(await w.tool.call('a', { action: 'send', to: 'worker', text: 'and the docs', ifBusy: 'fork' })).toEqual({ text: 'Sent as work for a session you started. the work answer' })
-    expect(await w.tool.call('a', { action: 'send', to: 'w', text: 'and the tests' })).toEqual({ text: 'Sent as work for a session you started. the work answer' })
-    // #1948: the subject the card shows leads the words the child reads, on one line; a kind, which work has none of, is said to be mail's
-    expect((await w.tool.call('a', { action: 'send', to: 'w', kind: 'note', subject: 'Docs\nnow', text: 'and the docs' })).text).toBe('Sent as work for a session you started (kind: "note" is for other mail). the work answer')
-    expect(asked).toEqual([['a', 'w', 'and the docs', 'fork'], ['a', 'w', 'and the tests', undefined], ['a', 'w', 'Docs now\n\nand the docs', undefined]])
-    expect(w.store.mailbox.feedOf(A, { limit: 5 })).toEqual([])
-  })
-
-  it('with kind note to a session the caller started is a note, given quietly with no task (#2493); to any other session it is plain mail', async () => {
-    const noted: string[] = []
-    const w = hostWorld({ work: async () => ({ text: 'work' }), note: async (_caller, target, text) => (noted.push(text), target === 'w' ? { ok: true, messageId: 'hub-aaaaaaaa.m_1', name: 'worker' } : null) })
-    expect(await w.tool.call('a', { action: 'send', to: 'w', kind: 'note', subject: 'Rule', text: 'rebase before review' })).toEqual({ text: 'Sent hub-aaaaaaaa.m_1 to worker as a note: it reaches it at its next turn and wakes nothing.' })
-    expect(noted).toEqual(['Rule\n\nrebase before review'])
-    // With no kind it is work, as before
-    expect((await w.tool.call('a', { action: 'send', to: 'w', text: 'and the tests' })).text).toBe('Sent as work for a session you started. work')
-    expect((await w.tool.call('a', { action: 'send', to: 'beta', kind: 'note', text: 'fyi' })).text).toMatch(/^Sent hub-aaaaaaaa\.m_/)
-    // A note the sessions refuse is said as refused
-    const refused = hostWorld({ work: async () => ({ text: 'work' }), note: async () => ({ ok: false, error: 'it has more permissions' }) })
-    expect(await refused.tool.call('a', { action: 'send', to: 'w', kind: 'note', text: 'x' })).toEqual({ text: 'it has more permissions', isError: true })
-  })
-
-  // #1948: a role is never work, whatever a session is named: a child named "parent" does not take its parent's mail
-  it('never asks for a role, even of a session named like it', async () => {
-    const asked: string[] = []
-    const w = hostWorld({ extra: { k: { name: 'parent', projectId: 'p1', askedBy: 'w' } }, work: async (_caller, target) => (asked.push(target), { text: 'work' }) })
-    for (const to of ['parent', 'Assistant', 'person', 'k']) await w.tool.call('w', { action: 'send', to, text: 'x' })
-    expect(asked).toEqual(['k'])
-  })
-
-  it('is plain mail when the sessions say it is no work, and a word no session has is theirs to read first (a start request, a linked child)', async () => {
-    const asked: string[] = []
-    const w = hostWorld({ work: async (_caller, target) => (asked.push(target), null) })
-    expect((await w.tool.call('a', { action: 'send', to: 'beta', text: 'hi' })).text).toMatch(/^Sent /)
-    expect((await w.tool.call('a', { action: 'send', to: 'ag-1234', text: 'x' })).text).toContain('Refused (unknown)')
-    // Never asked for the person, or for a read
-    await w.tool.call('a', { action: 'send', to: 'person', text: 'x' })
-    await w.tool.call('a', { action: 'inbox' })
-    expect(asked).toEqual(['b', 'ag-1234'])
-  })
-
-  // #1948: a handle or a linked child's id was looked for as a name on every computer first, and refused while one was away
-  it('reaches the sessions before a name is looked for on other computers, one of which is away', async () => {
-    const w = hostWorld({ work: async (_caller, target) => (target === 'ag-1234' ? { text: 'the work answer' } : null) })
-    w.across.usePeers({ selfName: () => 'here', machineDirectory: () => ({ entries: [], away: [{ name: 'studio', why: 'not reachable right now' }] }) })
-    expect(await w.tool.call('a', { action: 'send', to: 'ag-1234', text: 'and the docs' })).toEqual({ text: 'Sent as work for a session you started. the work answer' })
-    expect((await w.tool.call('a', { action: 'send', to: 'ag-9999', text: 'x' })).text).toContain('Not asked: studio')
+describe('a send to a session the caller started (#2633: all mail is plain mail)', () => {
+  it('is plain mail, as to any other session: it waits for a reply, and with kind "note" it needs none; no task is written', async () => {
+    const w = hostWorld()
+    expect((await w.tool.call('a', { action: 'send', to: 'worker', text: 'and the docs' })).text).toMatch(/^Sent hub-aaaaaaaa\.m_\S+ to worker \(w\)\. It needs a reply/)
+    expect((await w.tool.call('a', { action: 'send', to: 'w', kind: 'note', text: 'rebase before review' })).text).toMatch(/^Sent hub-aaaaaaaa\.m_/)
+    const sent = w.store.mailbox.feedOf(A, { limit: 5 }).reverse()
+    expect(sent.map((m) => [m.kind, m.needsReply, m.body])).toEqual([
+      ['message', true, 'and the docs'],
+      ['message', false, 'rebase before review'],
+    ])
   })
 })
 
@@ -232,12 +192,12 @@ describe('reply (§11.3: an answer, needsReply only with kind "question")', () =
     expect(w.store.mailbox.feedOf(A, { limit: 1 })[0]).toMatchObject({ needsReply: true })
   })
 
-  it('a reply to a task answers it only with kind "answer", and its result says whether it did (§10.6.3)', () => {
+  it('a reply to a task settles it only with kind "answer"; either reply is said as any reply is (§10.6.3, #2633)', () => {
     const w = world()
-    const task = w.mail.task(A, B, { text: 'fix #12', origin: 'agent_session', delivered: true })
+    const task = w.mail.task(A, B, { text: 'fix #12', origin: 'start_agent', delivered: true })
     const early = w.run('b', { action: 'reply', thread: task.id, text: 'On it' })
-    expect(early.text).toContain(`Task ${task.id} stays open: your last response answers it when this turn ends.`)
-    expect(early.text).not.toContain('It answers')
+    expect(early.text).toContain(`It answers ${task.id} from alpha.`)
+    expect(early.text).not.toContain('stays open')
     expect(w.row(task.id, B)!.settled).toBeNull()
     const done = w.run('b', { action: 'reply', thread: task.id, text: '#12 fixed', kind: 'answer' })
     expect(done.text).toContain(`It answers ${task.id} from alpha.`)

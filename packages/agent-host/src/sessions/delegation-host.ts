@@ -28,7 +28,7 @@ import type { LinkedTasks } from '../mail/delegation.js'
 import type { SelfCompaction } from './self-compaction.js'
 
 /** The tool a send to another session came through, the task's origin when it goes as mail */
-export type SendOrigin = 'agent_session' | 'ask_project' | 'send_to_session'
+export type SendOrigin = 'ask_project' | 'send_to_session'
 
 /** Work one session gives another through `DelegationFlow.delegate`: the words that go in (`frame`) and the caller's own (`task`, its thread) */
 export type DelegatedWork = { key: string; callerId: string; sessionId: string; target: { id: string; name: string; path: string }; agent: boolean; via: ThreadOrigin; task: string; frame: string; stillAllowed?: () => string | null }

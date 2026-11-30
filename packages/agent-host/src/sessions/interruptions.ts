@@ -1,4 +1,4 @@
-import { SHUTDOWN_WORDS, type Interruption, type NormalizedEvent } from '@cc/protocol'
+import { type Interruption, type NormalizedEvent } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL } from '../adapters/contract.js'
 import type { StopWhy } from '../mail/stop-notices.js'
 import { failureSentence, isNetworkFailure, isPlanLimit, planLimitResetAt } from './error-kind.js'
@@ -102,28 +102,6 @@ export function stopOf(e: NormalizedEvent, interruption: Interruption | null | u
       return e.reason === INTERRUPTED_BY_TOOL ? 'interrupted' : e.reason === 'interrupted' ? 'stopped' : null
     default:
       return null
-  }
-}
-
-/**
- * One line for an Assistant's list and agent_session (#698), in the words the model reads. A stop Centralu gave up continuing
- * says so here, as the conversation has no line of it (#2360)
- */
-export function interruptionWords(i: Interruption): string {
-  const gaveUp = i.gaveUpAfter !== undefined ? ` (Centralu gave up continuing it after ${i.gaveUpAfter} ${i.gaveUpAfter === 1 ? 'try' : 'tries'})` : ''
-  switch (i.reason) {
-    case 'network':
-      return `stopped: network error${gaveUp}`
-    case 'limit':
-      return `stopped: usage limit${gaveUp}`
-    case 'quit':
-      return 'stopped: Centralu quit during its turn'
-    case 'shutdown':
-      return `stopped: ${SHUTDOWN_WORDS} during its turn`
-    case 'interrupted':
-      return 'stopped: its tool interrupted the turn'
-    case 'reconnecting':
-      return `reconnecting to its API for ${Math.max(1, Math.round((Date.now() - i.at) / 60_000))} min`
   }
 }
 

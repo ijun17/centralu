@@ -32,8 +32,8 @@ export type MovedChild = {
   folded?: boolean
 }
 
-/** A moved child with nothing owed (#738): finished and reported, and often waiting for the next instruction */
-const SETTLED_CHILD = 'finished; waiting for more work'
+/** A moved child with nothing owed (#738): finished and reported */
+const SETTLED_CHILD = 'finished'
 /** An app of the original that the successor cannot use as it is (#1638): an "Allow once" answer, or a consent that does not apply to it */
 const NOT_ATTACHED = 'not attached to you'
 
@@ -52,12 +52,12 @@ export function movedChildrenNote(moved: readonly MovedChild[], commands = ''): 
       ? []
       : moved.some((c) => c.message)
         ? [
-            'The previous session started or asked for these, or held these mail messages. They are yours now as each line says',
-            '(a finished session waits for more work); use the handle with the tool it names.',
+            'The previous session started or asked for these, or held these mail messages. They are yours now as each line says;',
+            'use the handle with the tool it names.',
           ]
         : [
-            'The previous session started or asked for these. They now answer to you as each line says (a finished one waits',
-            'for more work); use the handle with the tool it names.',
+            'The previous session started or asked for these. They now answer to you as each line says; use the handle with',
+            'the tool it names.',
           ]),
     ...(moved.some((c) => c.app)
       ? [
@@ -71,7 +71,7 @@ export function movedChildrenNote(moved: readonly MovedChild[], commands = ''): 
     ...(folded > 0
       ? [
           `- ${folded} finished session${folded === 1 ? '' : 's'} — ${SETTLED_CHILD}. ${call('sessions', 'find')} lists ${folded === 1 ? 'it' : 'them'} with ${folded === 1 ? 'its' : 'their'} names, ids and states. ` +
-            `${folded === 1 ? 'It answers' : 'They answer'} to you as ${folded === 1 ? 'a session' : 'sessions'} you started: you can stop or archive ${folded === 1 ? 'it' : 'each'}, and mail to ${folded === 1 ? 'it' : 'one'} gives more work, whose report comes to you.` +
+            `${folded === 1 ? 'It answers' : 'They answer'} to you as ${folded === 1 ? 'a session' : 'sessions'} you started: you can stop or archive ${folded === 1 ? 'it' : 'each'}.` +
             (reports > 0 ? ` ${reports === 1 ? 'A report' : `${reports} reports`} the previous session had not read came with ${folded === 1 ? 'it' : 'them'} as mail: ${call('mail', 'read')} lists ${reports === 1 ? 'it' : 'them'}.` : ''),
         ]
       : []),
@@ -197,7 +197,7 @@ export class HandoffChildren {
       const can = project !== undefined
         ? `It is that project's session: ${call('sessions', 'read', { id: shortId(id) })} shows its answer${told ? ', and its report and its cards come to you' : ''}.`
         : s.askedBy === from
-          ? `${told ? 'Its report comes to you. ' : state === SETTLED_CHILD ? 'Give it more work by mail and its report comes to you. ' : ''}You can stop or archive it, as a session you started: ${call('sessions', 'stop', { id: shortId(id) })}.`
+          ? `${told ? 'Its report comes to you. ' : ''}You can stop or archive it, as a session you started: ${call('sessions', 'stop', { id: shortId(id) })}.`
           : `${told ? 'Its report and its cards come to you' : 'Nothing about it comes to you unless you ask'}. You did not start it, so you cannot stop or archive it.`
       const folded = state === SETTLED_CHILD && project === undefined && s.askedBy === from
       moved.push({ handle: id, name: this.host.nameOf(id), state, can, ...(project !== undefined ? { project } : {}), ...(folded ? { folded: true } : {}) })

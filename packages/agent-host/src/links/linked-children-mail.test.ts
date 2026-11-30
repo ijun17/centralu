@@ -2,15 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CentraluTools } from '../adapters/contract.js'
 import { writeHandoffNote } from '../dev-services/handoff-notes.js'
 import { sessionAddress } from '../mail/address.js'
-import { sendWork } from '../sessions/cross-project.test-helpers.js'
 import { REMOTE_AGENTS_KEY } from '../sessions/remote-agents.js'
 import { cleanups, runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost } from './reverse-link.test-helpers.js'
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 
 /**
- * Work a hub session gives a session on a linked machine goes as mail (#1948 step 6, docs/plans/mailbox.md §10.6): start_agent's task,
- * agent_session's (and `mail`'s) more work and the Assistant's send_to_session are tasks across the link, which the machine's own delivery gives
+ * Work a hub session gives a session on a linked machine goes as mail (#1948 step 6, docs/plans/mailbox.md §10.6): start_agent's task, an ask
+ * and the Assistant's send_to_session are tasks across the link, which the machine's own delivery gives
  * the session, held while it is busy, and whose end its own engine reports. That report comes back as Centralu's report answering the hub's copy of
  * the task, as a local child's does. Two real hosts in one process (links/reverse-link.test-helpers.ts), each delivering its own mail.
  */
@@ -126,37 +125,16 @@ describe('start_agent on a linked machine gives its task as mail, and its end co
   })
 })
 
-describe('more work for a child on a linked machine (#1948 step 6)', { timeout: 30_000 * SLOW }, () => {
-  it('is held on the machine while the child is busy, given once it is free, and reported back', async () => {
-    const { machine, hub, at, start, copyOf, delivered } = await tasksRig()
-    const { r, local } = await start('say hello')
-    const first = copyOf('h1', r.sessionId)!
-    await eventually(() => hub.store.mailbox.reportsOn(first.id).length === 1)
-    // The person works in it there: a turn that waits on their approval
-    await machine.mgr.inputs.send(local, 'please approve my command')
-    await eventually(() => machine.mgr.listSessions().find((s) => s.id === local)?.state === 'waiting_approval')
-    expect(await sendWork(hub.mgr, 'h1', r.sessionId, 'and one more thing')).toMatchObject({ ok: true, state: 'working', reported: true })
-    const more = copyOf('h1', r.sessionId)!
-    expect(more.id).not.toBe(first.id)
-    expect(machine.store.mailbox.message(more.id)).toMatchObject({ kind: 'task', origin: 'agent_session' })
-    // Held while the person's turn waits there
-    await machine.mail!.delivery.process(at.machine(local))
-    expect(machine.store.mailbox.recipient(more.id, at.machine(local))).toMatchObject({ deliveredAt: null })
-    const card = machine.mgr.listSessions().find((s) => s.id === local)!.pendingApproval!
-    machine.mgr.inputs.respondApproval(local, card.requestId, 'allow')
-    await delivered(local, more.id)
-    await eventually(() => hub.store.mailbox.reportsOn(more.id).length === 1)
-    expect(hub.store.mailbox.recipient(more.id, at.hub(r.sessionId))).toMatchObject({ settled: 'reported' })
-  })
-
+describe('further tasks for a child on a linked machine (#1948 step 6)', { timeout: 30_000 * SLOW }, () => {
   it('#2348: a report on the newest task that covers the other comes back covering it on the hub, which settles both and finds it on each', async () => {
     const { machine, hub, at, start, copyOf } = await tasksRig()
     // Its turn waits on the person's approval there, so the follow-ups stay open on both sides
     const { r, local } = await start('please approve my command')
     await eventually(() => machine.mgr.listSessions().find((s) => s.id === local)?.state === 'waiting_approval')
+    // Two more tasks from the same giver across the link, as `LinkedTasks.send` writes an ask's
     const more: string[] = []
     for (const text of ['and one more thing', 'and the last thing']) {
-      expect(await sendWork(hub.mgr, 'h1', r.sessionId, text)).toMatchObject({ ok: true })
+      expect(await hub.mgr.mail.linkedTasks!.send('h1', r.sessionId, text, { origin: 'ask_project' })).toMatchObject({ ok: true })
       more.push(copyOf('h1', r.sessionId)!.id)
     }
     await eventually(() => more.every((id) => machine.store.mailbox.message(id) !== undefined))

@@ -4,13 +4,14 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HistoryMessage, CentraluTools } from '../adapters/contract.js'
 import type { PermissionPreset } from '@cc/protocol'
-import { CrossAdapter, crossWorld, type CrossWorld, sendWork } from './cross-project.test-helpers.js'
+import { CrossAdapter, crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
+import type { DelegationFlow } from './delegation-flow.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { AgentRunWait } from './app-agents.js'
 
 /**
  * Requests to a busy session (#677): when B asks A for work while A runs a turn that is not B's, the request goes to A as
- * mail (docs/plans/mailbox.md §10.6.2), unless B passes `ifBusy` "fork" or "fork_read": a fork is a sub-session from a copy
+ * mail (docs/plans/mailbox.md §10.6.2), unless B passes `ifBusy` "fork" or "fork_read" (send_to_session): a fork is a sub-session from a copy
  * of A's conversation, linked to B, under A in the sidebar, in a worktree of its own when the work may edit files.
  */
 
@@ -28,6 +29,9 @@ describe('requests to a busy session (#677)', () => {
   const session = async (preset: PermissionPreset = 'normal') =>
     (await w.mgr.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: preset })).id
   const info = (id: string) => w.mgr.listSessions().find((s) => s.id === id)!
+  /** The fork `ifBusy` asks for (`DelegationForks.forkFor`), for B of its busy child A */
+  const askFork = (b: string, a: string, text: string, ifBusy: 'fork' | 'fork_read') =>
+    (w.mgr as unknown as { delegationFlow: DelegationFlow }).delegationFlow.forkFor(b, info(a), text, ifBusy === 'fork_read', 'send_to_session')
   /** B with a child A it started, which the person is now using for a turn of their own */
   const busyChild = async (preset: PermissionPreset = 'normal') => {
     w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
@@ -73,7 +77,7 @@ describe('requests to a busy session (#677)', () => {
     it('starts from a copy of the busy session\'s conversation, in a worktree of its own, linked to the requester', async () => {
       git(w.caller.path)
       const { a, b } = await busyChild()
-      const forking = sendWork(w.mgr, b, a, 'review the schema', 'fork')
+      const forking = askFork(b, a, 'review the schema', 'fork')
       await w.until(() => w.mgr.listSessions().some((s) => s.forkedFrom === a))
       const fork = w.mgr.listSessions().find((s) => s.forkedFrom === a)!
       // The copy is of A's conversation, taken from the folder A runs in; the original is left running
@@ -89,8 +93,8 @@ describe('requests to a busy session (#677)', () => {
       expect(fork).toMatchObject({ askedBy: b, forkedFrom: a, permissionPreset: 'normal' })
       await w.until(() => handleOf(fork.id).sent.length === 1)
       expect(handleOf(fork.id).sent[0]).toContain('review the schema')
-      // The mail does not wait (#1948): B is told the fork works on it, and owns the fork's turn, whose answer comes back to B
-      expect(await forking).toMatchObject({ ok: true, state: 'working', reported: true, sessionId: fork.id, via: 'fork', forkedFrom: a })
+      // The fork does not wait: B owns the fork's turn, whose answer comes back to B
+      expect(await forking).toMatchObject({ ok: true, fork: { id: fork.id } })
       handleOf(fork.id).answer('schema reviewed')
       expect(await w.mgr.agentSession(b, { sessionId: fork.id, action: 'wait' })).toMatchObject({ ok: true, state: 'done', sessionId: fork.id, answer: 'schema reviewed' })
     })
@@ -101,11 +105,10 @@ describe('requests to a busy session (#677)', () => {
       const { a, b } = await busyChild('auto')
       Object.assign(claude().capabilities, { keepsRepoFilesOut: false })
       await w.mgr.setProjectTrusted(w.caller.id, false)
-      expect(await sendWork(w.mgr, b, a, 'review the schema', 'fork')).toMatchObject({ ok: false, error: expect.stringContaining('runs only in trusted projects') })
+      expect(await askFork(b, a, 'review the schema', 'fork')).toMatchObject({ ok: false, error: expect.stringContaining('runs only in trusted projects') })
       expect(forks).toEqual([])
     })
 
-    // #1948: agent_session send is gone; a mail send to a session the caller started is the same work, ifBusy and all
     // A fork gives work through DelegationFlow.delegate, so its task is written before the words go in (§10.6.4), as every giver's
     it('a fork that does not take the request had its task written first; the task is withdrawn and the wait failed', async () => {
       git(w.caller.path)
@@ -123,32 +126,13 @@ describe('requests to a busy session (#677)', () => {
       })
       const fail = vi.spyOn(AgentRunWait.prototype, 'fail')
       try {
-        expect(await sendWork(w.mgr, b, a, 'review the schema', 'fork')).toMatchObject({ ok: false, error: expect.stringContaining('did not take the request: the fork did not start') })
+        expect(await askFork(b, a, 'review the schema', 'fork')).toMatchObject({ ok: false, error: expect.stringContaining('did not take the request: the fork did not start') })
         expect(openWhenGiven).toBe(1)
         expect(open(forkOf()!.id)).toEqual([])
         expect(fail).toHaveBeenCalledWith(expect.objectContaining({ message: 'the fork did not start' }))
       } finally {
         fail.mockRestore()
       }
-    })
-
-    it("a mail send with ifBusy forks the busy child, and the fork's end is reported to the sender", async () => {
-      git(w.caller.path)
-      wireHostMail(w.mgr, w.store)
-      const { a, b } = await busyChild()
-      const sent = await w.mgr.mail.hooks!.tool!(b, { action: 'send', to: a, text: 'review the schema', ifBusy: 'fork' })
-      const fork = w.mgr.listSessions().find((s) => s.forkedFrom === a)!
-      expect(fork).toMatchObject({ askedBy: b, forkedFrom: a })
-      expect(sent.isError).toBeFalsy()
-      expect(sent.text).toContain('Its report comes to you by mail')
-      await w.until(() => handleOf(fork.id).sent.length === 1)
-      expect(handleOf(fork.id).sent[0]).toContain('review the schema')
-      expect(info(a).state).toBe('working')
-      handleOf(fork.id).answer('schema reviewed')
-      const read = mailReader(w.store)
-      const answers = () => read.tasks(addressOf(b), fork.id).flatMap((t) => read.reportsOn(t.id)).map((x) => x.facts.answer)
-      await w.until(() => answers().length > 0)
-      expect(answers()).toEqual(['schema reviewed'])
     })
 
     it('fork_read shares the busy session\'s folder under at most safe, and its last response answers the requester', async () => {
@@ -179,20 +163,20 @@ describe('requests to a busy session (#677)', () => {
     it('is refused by a CLI that cannot fork', async () => {
       const { a, b } = await busyChild()
       delete (claude() as { forkConversation?: unknown }).forkConversation
-      expect(await sendWork(w.mgr, b, a, 'x', 'fork')).toMatchObject({ ok: false, error: expect.stringContaining('cannot fork') })
+      expect(await askFork(b, a, 'x', 'fork')).toMatchObject({ ok: false, error: expect.stringContaining('cannot fork') })
       expect(w.mgr.listSessions().filter((s) => s.forkedFrom)).toEqual([])
     })
 
     it('follows start_agent\'s gates: an untrusted project, or the per-project ceiling, refuses it', async () => {
       const { a, b } = await busyChild()
       w.mgr.setProjectTrusted(w.caller.id, false)
-      expect(await sendWork(w.mgr, b, a, 'x', 'fork_read')).toMatchObject({ ok: false, error: expect.stringContaining('not trusted') })
+      expect(await askFork(b, a, 'x', 'fork_read')).toMatchObject({ ok: false, error: expect.stringContaining('not trusted') })
       w.mgr.setProjectTrusted(w.caller.id, true)
       w.mgr.prefs.setUiPreferences({ agentCeiling: 1 })
       // B's earlier child is at rest; one running child fills a ceiling of one
       const runner = await w.mgr.startAgent(b, { task: 'keep busy', wait: false })
       expect(runner).toMatchObject({ ok: true })
-      expect(await sendWork(w.mgr, b, a, 'x', 'fork_read')).toMatchObject({ ok: false, error: expect.stringContaining('already working') })
+      expect(await askFork(b, a, 'x', 'fork_read')).toMatchObject({ ok: false, error: expect.stringContaining('already working') })
       expect(w.mgr.listSessions().filter((s) => s.forkedFrom)).toEqual([])
     })
 
@@ -218,7 +202,7 @@ describe('requests to a busy session (#677)', () => {
       w.mgr.prefs.setUiPreferences({ agentDepth: 1 })
       const setting = 'How deep agents may start agents'
       for (const ifBusy of ['fork', 'fork_read'] as const) {
-        expect(await sendWork(w.mgr, b, a, 'x', ifBusy)).toMatchObject({
+        expect(await askFork(b, a, 'x', ifBusy)).toMatchObject({
           ok: false,
           error: expect.stringContaining(`No fork of "${info(a).name}": this session is 1 level below a session the person started, and "${setting}"`),
         })
@@ -226,12 +210,12 @@ describe('requests to a busy session (#677)', () => {
       expect(w.mgr.listSessions().filter((s) => s.forkedFrom)).toEqual([])
 
       w.mgr.prefs.setUiPreferences({ agentDepth: 2 })
-      const forking = sendWork(w.mgr, b, a, 'read it', 'fork_read')
+      const forking = askFork(b, a, 'read it', 'fork_read')
       await w.until(() => w.mgr.listSessions().some((s) => s.forkedFrom === a))
       const fork = w.mgr.listSessions().find((s) => s.forkedFrom === a)!
       await w.until(() => handleOf(fork.id).sent.length === 1)
       handleOf(fork.id).answer('read')
-      expect(await forking).toMatchObject({ ok: true, via: 'fork', forkedFrom: a })
+      expect(await forking).toMatchObject({ ok: true, fork: { id: fork.id } })
       // The fork is two levels down, and keeps that when B is deleted
       w.mgr.prefs.setUiPreferences({ agentDepth: 3 })
       await w.mgr.trash.trashSession(b)
@@ -244,7 +228,7 @@ describe('requests to a busy session (#677)', () => {
       const { a, b } = await busyChild('safe')
       // A safe requester with no remembered consent gets the card
       w.mgr.consents.revokeProjectConsent(w.caller.id, w.caller.id, 'agents')
-      const forking = sendWork(w.mgr, b, a, 'x', 'fork_read')
+      const forking = askFork(b, a, 'x', 'fork_read')
       await w.until(() => info(b).pendingApproval?.detail.kind === 'agent_start')
       void w.mgr.setProjectTrusted(w.caller.id, false)
       expect(info(b).pendingApproval).toBeFalsy()
@@ -256,7 +240,7 @@ describe('requests to a busy session (#677)', () => {
     it("refuses an approval of a fork's card that comes after the project's trust is gone", async () => {
       const { a, b } = await busyChild('safe')
       w.mgr.consents.revokeProjectConsent(w.caller.id, w.caller.id, 'agents')
-      const forking = sendWork(w.mgr, b, a, 'x', 'fork_read')
+      const forking = askFork(b, a, 'x', 'fork_read')
       await w.until(() => info(b).pendingApproval?.detail.kind === 'agent_start')
       // Taken away at the store, so only the read after the answer can see it
       w.store.projects.setProjectTrusted(w.caller.id, false)
@@ -269,7 +253,7 @@ describe('requests to a busy session (#677)', () => {
     it("refuses an approval of a fork's card that comes after the busy session's tool would be refused, and starts no copy", async () => {
       const { a, b } = await busyChild('safe')
       w.mgr.consents.revokeProjectConsent(w.caller.id, w.caller.id, 'agents')
-      const forking = sendWork(w.mgr, b, a, 'x', 'fork_read')
+      const forking = askFork(b, a, 'x', 'fork_read')
       await w.until(() => info(b).pendingApproval?.detail.kind === 'agent_start')
       // The project stays trusted: only the tool's own refusal, read after the answer, can see this
       Object.assign(claude().capabilities, { presets: ['auto'] })
@@ -298,7 +282,7 @@ describe('requests to a busy session (#677)', () => {
       git(w.caller.path)
       const { a, b } = await busyChild()
       const copy = slowCopy()
-      const forking = sendWork(w.mgr, b, a, 'review it', 'fork')
+      const forking = askFork(b, a, 'review it', 'fork')
       await w.until(() => copy.started)
       // Asked for at normal, the lower of the two presets then; the requester is safe by the time the fork starts
       await w.mgr.updateSettings(b, { permissionPreset: 'safe' })
@@ -307,7 +291,7 @@ describe('requests to a busy session (#677)', () => {
       const fork = w.mgr.listSessions().find((s) => s.forkedFrom === a)!
       expect(fork.permissionPreset).toBe('safe')
       expect(handleOf(fork.id).opts.permissionPreset).toBe('safe')
-      expect(await forking).toMatchObject({ ok: true, state: 'working' })
+      expect(await forking).toMatchObject({ ok: true, fork: { id: fork.id } })
       handleOf(fork.id).answer('reviewed')
       expect(await w.mgr.agentSession(b, { sessionId: fork.id, action: 'wait' })).toMatchObject({ ok: true, answer: 'reviewed' })
     })
@@ -324,7 +308,7 @@ describe('requests to a busy session (#677)', () => {
         await gate
         return make(...args)
       })
-      const forking = sendWork(w.mgr, b, a, 'review it', 'fork')
+      const forking = askFork(b, a, 'review it', 'fork')
       await w.until(() => making)
       // The session is being made at normal; the requester is now safe
       await w.mgr.updateSettings(b, { permissionPreset: 'safe' })
@@ -338,7 +322,7 @@ describe('requests to a busy session (#677)', () => {
     it("gives no task to a fork whose project lost trust while it was being made", async () => {
       const { a, b } = await busyChild()
       const copy = slowCopy()
-      const forking = sendWork(w.mgr, b, a, 'read it', 'fork_read')
+      const forking = askFork(b, a, 'read it', 'fork_read')
       await w.until(() => copy.started)
       w.store.projects.setProjectTrusted(w.caller.id, false)
       copy.release()
@@ -351,8 +335,8 @@ describe('requests to a busy session (#677)', () => {
       const { a, b } = await busyChild()
       w.mgr.prefs.setUiPreferences({ agentCeiling: 1 })
       const calls = [
-        sendWork(w.mgr, b, a, 'one', 'fork_read'),
-        sendWork(w.mgr, b, a, 'two', 'fork_read'),
+        askFork(b, a, 'one', 'fork_read'),
+        askFork(b, a, 'two', 'fork_read'),
       ]
       // One call is refused at once; the other's fork takes its task
       const results = await Promise.all(calls)

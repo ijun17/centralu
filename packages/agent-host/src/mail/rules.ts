@@ -226,7 +226,7 @@ export function firstLineOf(text: string, max = Infinity): string {
 }
 
 /**
- * Whether a note a delegation gives is quiet: one a session gives a session it started (`mail` with kind "note", origin `agent_session`, #2493) wakes
+ * Whether a note a delegation gives is quiet: one with origin `agent_session` (#2493), which only a linked hub of an older build still sends across, wakes
  * nothing and rides that session's next turn. The Assistant's `send_to_session` note (#2258) is the person's request, and wakes
  */
 export function isQuietNote(t: { note?: boolean | undefined; origin: string }): boolean {

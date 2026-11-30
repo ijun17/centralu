@@ -4,7 +4,7 @@ import { shortId } from '../tools/session-ref.js'
 
 /**
  * Cards in a session another session gave work (docs/plans/mailbox.md §10.6.4): a session P has work open in session A (ask_project, start_agent,
- * mail to a child), and A raised a card. P is told once and can read the card, but only the person answers it (#2633): a child that needs P's
+ * an answer to A's question about its task), and A raised a card. P is told once and can read the card, but only the person answers it (#2633): a child that needs P's
  * decision asks it by mail, and P answers that mail or asks the person. The rules live in `RoutedCards` (routed-cards.ts); this module holds the
  * pure parts: a card's handle and the words P is told with.
  */

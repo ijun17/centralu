@@ -29,7 +29,7 @@ What one start in another project does:
    (`children.delegated`, origin `create_session`), so a card the first turn raises at once finds the caller's work
    open ([delegated-turns.md](delegated-turns.md)). `askedBy` names a starter in the same project only, so the caller is
    recorded as its starter apart (`started_by:<id>`, `starterOf` in sessions/agent-depth.ts): the role's `acts` lets the
-   caller stop or archive it, mail to it is more work reported back, as to a child, and it counts one level deeper.
+   caller stop or archive it, and it counts one level deeper. Mail to it is plain mail, as to a child (#2633).
 5. **The report.** The open task is answered by the session's reply marked as the answer, or by its last response once
    it is at rest, as a child's is ([start-agent-steps.md](start-agent-steps.md) step 6), including the pause on its own
    background work (step 7). Paths the report names are not granted: the caller reads the other project's session

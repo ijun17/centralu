@@ -4,7 +4,6 @@ import type { HostMail } from '../mail/host-mail.js'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { addressOf as addr, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { OWN_WORK_SETTLE_MS } from './child-ownership.js'
-import { agentRunText } from './tool-answers.js'
 
 /**
  * A started child that ends a turn while its own background work runs has not finished (#721). On 2026-10-15 six
@@ -116,12 +115,10 @@ describe('a child that waits on its own background work (#721)', () => {
       expect(r.ok && r.notice).toContain('this answer may be its final one; its last response answers your task only once that work ends')
     }
     expect(read.taskRow(taskOf(caller, child).id, child)).toMatchObject({ settled: null })
-    // What the caller's model reads, at rest too
-    const status = agentRunText(await w.mgr.agentSession(caller, { sessionId: child, action: 'status' }))
-    expect(status.text).toContain('is not working on anything you gave it')
-    expect(status.text).toContain('Its own background work is still running (pnpm verify)')
-    expect(status.text).not.toContain('action="archive"')
-    expect(status.text).not.toContain('Keep it only if')
+    // At rest too: the work still running is said, and no archive is due
+    const status = await w.mgr.agentSession(caller, { sessionId: child, action: 'status' })
+    expect(status).toMatchObject({ ok: true, state: 'at_rest', notice: expect.stringContaining('Its own background work is still running (pnpm verify)') })
+    expect(status.ok && 'cleanUp' in status && status.cleanUp).toBeFalsy()
     verifyEndsAndChildFinishes(child)
     await w.until(() => reportsOn(caller, child).length === 1)
     expect(reportsOn(caller, child)[0]!.facts.answer).toBe('PR #9 opened; verify passed.')

@@ -6,7 +6,6 @@ import { memoryUpdateFolder } from '../lifecycle/update-resume.test-helpers.js'
 import { CrossAdapter, crossWorld, type CrossHandle, type CrossWorld } from './cross-project.test-helpers.js'
 import { RoutedCards, type RoutedCardsHost } from './routed-cards.js'
 import { SessionManager } from './manager.js'
-import { agentRunText } from './tool-answers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { PERSON } from '../mail/address.js'
 import { HUB_SENDER } from './hub-sender.js'
@@ -131,10 +130,6 @@ describe('cards in work another session gave (#676, docs/plans/mailbox.md §10.6
     // Its status says the child waits on the person, with nothing to answer it by
     const status = await w.mgr.agentSession(parent, { sessionId: child, action: 'status' })
     expect(status).toMatchObject({ ok: true, state: 'asking', cards: [{ requestId: 'q-1', card: notice!.message.facts.card?.handle, kind: 'question', questions: [QUESTION] }] })
-    const shown = agentRunText(status).text
-    expect(shown).toContain('waits on the person: a card in its window')
-    expect(shown).not.toContain('Which database')
-    expect(shown).not.toMatch(/answer_question|action="answer"/)
     // The person answers it on the card
     w.mgr.inputs.answerQuestion(child, 'q-1', [{ question: QUESTION.question, answers: ['Postgres'] }])
     expect(cards.answered).toEqual([{ requestId: 'q-1', answers: [{ question: QUESTION.question, answers: ['Postgres'] }] }])

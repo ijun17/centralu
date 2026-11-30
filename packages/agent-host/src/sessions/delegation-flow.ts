@@ -34,7 +34,7 @@ export class DelegationFlow {
   /** Turns read by a session that does not own them, and an observer's note (observed-turns.ts) */
   private readonly observed: ObservedTurns
   /** agent_session's actions (agent-session-actions.ts) */
-  readonly actions: AgentSessionActions
+  private readonly actions: AgentSessionActions
   /** The children start_agent starts on linked machines, and agent_session on them (remote-agents.ts, #1038) */
   readonly remote: RemoteAgents
 

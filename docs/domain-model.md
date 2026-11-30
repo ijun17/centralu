@@ -414,7 +414,7 @@ Where it is stored:
   delivery started, whether and how it was settled (`answered`, `done`, `withdrawn`, `reported`, `gone`, `legacy`), its
   reminders, and when it was released and its sender told.
 - `mail_numbers`: the number the person's window gives each message of a chain, given once and never again (v67).
-- `mail_watches`: unused; kept until a later contract step drops it (#2633).
+- `mail_watches`: unused; kept until a later contract step drops it (#2656).
 
 An older build serving the same store during a swap never names these tables (steps v61, v65, v67 and v73 only add), and a session deleted for good
 from the session archive takes its rows in the message tables and its turn records with it. Retention (a message nothing waits on after 30 days,
@@ -635,7 +635,7 @@ sequenceDiagram
   D-->>C: its report by mail: a reply, or its last response when its turn ends
 ```
 
-The caller is recorded as the new session's starter (`starterOf`), so it may stop or archive it, and mail to it is more work. The Assistant starts in any project at once; another session asks the person once per pair of projects
+The caller is recorded as the new session's starter (`starterOf`), so it may stop or archive it; mail to it is plain mail (#2633). The Assistant starts in any project at once; another session asks the person once per pair of projects
 ([agent-host/tool-profiles.md](agent-host/tool-profiles.md) "Roles"). How deep started sessions may start others is the
 person's agent limits. A linked machine reaches an existing session of this machine's project through `hub.askProject`:
 [agent-host/delegation/ask-project.md](agent-host/delegation/ask-project.md).

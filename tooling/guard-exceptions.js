@@ -242,7 +242,6 @@ export const ARCHIVE_ALLOWED = [
  */
 export const COMMENTS_LEFT = [
   'packages/agent-host/src/adapters/claude/always-allow.test.ts',
-  'packages/agent-host/src/adapters/claude/apps.test.ts',
   'packages/agent-host/src/adapters/claude/auto-question.test.ts',
   'packages/agent-host/src/adapters/claude/claude-cli-fake.test-helpers.ts',
   'packages/agent-host/src/adapters/claude/index.test.ts',
@@ -302,7 +301,6 @@ export const COMMENTS_LEFT = [
   'packages/agent-host/src/sessions/manager.ts',
   'packages/agent-host/src/sessions/session-app-wiring.ts',
   'packages/agent-host/src/sessions/session-start.ts',
-  'packages/agent-host/src/sessions/tool-definitions.ts',
   'packages/agent-host/src/transport/limited-token.test.ts',
   'packages/agent-host/src/transport/link-proof.test.ts',
   'packages/agent-host/src/transport/server.test.ts',
@@ -418,7 +416,6 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/sessions/snippet.ts': 40,
     'packages/agent-host/src/sessions/start-agent-terms.ts': 48,
     'packages/agent-host/src/sessions/start-agent.ts': 43,
-    'packages/agent-host/src/sessions/tool-profiles.ts': 51,
     'packages/agent-host/src/sessions/tool-registry.ts': 41,
     'packages/agent-host/src/sessions/transcript-view.ts': 36,
     'packages/agent-host/src/sessions/turn-inputs.ts': 45,

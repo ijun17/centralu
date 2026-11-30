@@ -117,7 +117,7 @@ export class StepsV75 extends MigrationRange {
          *
          * **Not breaking.** The columns stay; every build the floor (75) admits writes them by name and reads null in both. Such a build, after
          * a rollback, reads a former coordinator as a session with no members (`worker`), and a builder's role from its app at every start,
-         * reading `role_append` only when the app cannot be read. The columns are dropped by a later contract step (#2633).
+         * reading `role_append` only when the app cannot be read. The columns are dropped by a later contract step (#2656).
          */
         run: () => {
           const cols = this.db.prepare<unknown[], { name: string }>(`PRAGMA table_info(sessions)`).all().map((c) => c.name)

@@ -6,8 +6,8 @@ its turn. Only the person answers a card (owner decision, #2633). The design, wh
 [plans/mailbox.md](../../plans/mailbox.md) §10.6.4.
 
 - **Who is told** (`RoutedCards.routeCard`). Every sender of a task to the session that is delivered, not settled and not released
-  (`openTaskParties`): a `sessions` start, here or in another project, and a `mail` send that is work (plans/mailbox.md §10.6.6), the person's
-  own work aside. Each is told once per card, by a Centralu notice (`facts.card`, `cardNotice`) that is its mail, shown in its conversation as
+  (`openTaskParties`): a `sessions` start, here or in another project, a linked machine's ask (`hub.askProject`), and an answer to the
+  session's question about its task (plans/mailbox.md §9.7), the person's own work aside. Mail is never a task (#2633), so a `mail` send to a session opens nothing here. Each is told once per card, by a Centralu notice (`facts.card`, `cardNotice`) that is its mail, shown in its conversation as
   from the session: the session waits on the person, `sessions` read shows the card, and only the person answers it (`waitsOnPerson`). Never
   the card's text: the question, its options and an approval's detail are the session's words. A notice not given yet goes when its card does
   (answered, or its turn ended or stopped). A wait on the session (`sessions` wait, `ask_project` with no task) returns `asking`, which says the
@@ -24,9 +24,9 @@ its turn. Only the person answers a card (owner decision, #2633). The design, wh
 
 ## Requests to a busy session (#677)
 
-A `mail` send that is work to a session that cannot take it now is a mail task that reaches the session as a turn of its own once it is
-free; the call answers `mailed` with the task's id, and the turn's end is reported to the caller by mail. A `kind: "note"` is a message
-that needs no reply, busy or at rest, and nobody is told when its turn ends (#2258). When it goes, the receiver's conversation shows it as the
+Work given a session that cannot take it now (a linked machine's ask) is a mail task that reaches the session as a turn of its own once it is
+free; the call answers `mailed` with the task's id, and the turn's end is reported to the caller by mail. A `mail` send is plain mail whatever
+its receiver, a session the sender started too (#2633): a message, never a task, and no turn's end is reported on it. When it goes, the receiver's conversation shows it as the
 sender's message, as a direct send does; the agent reads the mail frame. The rule, what it
 replaced (the `note` / `queue` choices and the request queue) and what a restart and an older build do with it are
 [plans/mailbox.md](../../plans/mailbox.md) §10.6.2 (#1948 step 2). A fork is the mailbox's other answer to a busy session (`MailTool`, `ifBusy`);

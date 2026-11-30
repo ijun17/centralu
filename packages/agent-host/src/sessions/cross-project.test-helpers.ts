@@ -5,8 +5,6 @@ import type { Attachment, NormalizedEvent, ToolName } from '@cc/protocol'
 import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type EventSink, type InputObserver, type SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { eventually } from '../../../../tooling/test-timing.js'
-import type { AgentSessionActions } from './agent-session-actions.js'
-import type { DelegationFlow } from './delegation-flow.js'
 import { SessionManager } from './manager.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -174,12 +172,12 @@ export async function crossWorld(): Promise<CrossWorld> {
   }
 }
 
-/** `AgentSessionActions.sendWork` of a manager, which only the mail tool reaches in the product (#1948): what a session's `mail` send to `target` does */
-export function sendWork(mgr: SessionManager, ...a: Parameters<AgentSessionActions['sendWork']>): ReturnType<AgentSessionActions['sendWork']> {
-  return (mgr as unknown as { delegationFlow: DelegationFlow }).delegationFlow.actions.sendWork(...a)
-}
-
-/** `AgentSessionActions.sendNote` of a manager: what a session's `mail` send with `kind: "note"` to `target` does (#2493) */
-export function sendNote(mgr: SessionManager, ...a: Parameters<AgentSessionActions['sendNote']>): ReturnType<AgentSessionActions['sendNote']> {
-  return (mgr as unknown as { delegationFlow: DelegationFlow }).delegationFlow.actions.sendNote(...a)
+/**
+ * A further task from `callerId` to `childId`, written as the mailbox writes one for a session that cannot take it now (`MailSessionsView.mailTask`), as an
+ * ask gives it: its message id. Mail between sessions is never a task (#2633), so this is how a session already given work is given more in a test
+ */
+export function giveTask(mgr: SessionManager, callerId: string, childId: string, text: string): string {
+  const r = mgr.mail.mailTask(callerId, mgr.sessionInfo(childId)!, 'ask_project', text)
+  if ('error' in r) throw new Error(r.error)
+  return r.messageId
 }

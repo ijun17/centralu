@@ -1,7 +1,8 @@
 # Delegation: asking and starting other sessions
 
 How a session gives work to another: `sessions` start starts an agent in its own project, on a linked machine or in
-another project, `sessions` stop and archive end it, and `mail` gives a session more work.
+another project, and `sessions` stop and archive end it. Only that start's task reports back at its end: `mail` to a session, one the
+sender started too, is plain mail (#2633).
 
 | File | What it holds |
 |---|---|

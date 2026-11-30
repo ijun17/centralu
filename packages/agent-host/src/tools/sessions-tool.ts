@@ -1,11 +1,10 @@
 import { z } from 'zod'
-import { AgentDifficulty, type Interruption } from '@cc/protocol'
-import { interruptionWords } from '../sessions/interruptions.js'
+import { AgentDifficulty, isInTurn } from '@cc/protocol'
 import type { ChildRunResult, RecallHit } from '../adapters/contract.js'
 import type { ToolOutput } from '../apps/contract.js'
 import { toolLinesOf } from '../sessions/session-lines.js'
 import { UNTRUSTED_LINES } from '../mail/frame.js'
-import type { ActionSpec, ToolSpec } from './action-tool.js'
+import { action, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { call, done, quote, refuse } from './answer.js'
 import { reads, roleOfCtx, sessionNamed, type ToolContext } from './context.js'
 import { find } from './find.js'
@@ -22,9 +21,8 @@ const sessionsCall = (action: string, args: Parameters<typeof call>[2] = {}) => 
 async function findSessions(args: { words?: string }, ctx: ToolContext): Promise<ToolOutput> {
   // Who each session is comes from the directory, so the role's read rule judges every row and hit, whatever the list holds
   const known = new Map(ctx.dir.here().map((s) => [s.id, s]))
-  // Why it waits or stopped rides on its state, as the session list says it (`waitingOn`, `interruption`)
-  const stateOf = (s: { state: string; waitingOn?: 'question'; interruption?: Interruption }) =>
-    `${s.waitingOn === 'question' ? 'waiting on a question' : s.state}${s.interruption ? `, ${interruptionWords(s.interruption)}` : ''}`
+  // Only working or resting (owner, #2633): why it rests is read with `read`
+  const stateOf = (s: { state: string }) => (isInTurn(s.state) ? 'working' : 'resting')
   const rows = (await ctx.ops.listSessions()).map((s): SessionRow => ({ isAssistant: false, startedBy: null, ...known.get(s.sessionId), id: s.sessionId, name: s.name, project: s.project, state: stateOf(s), machine: s.machine ?? null }))
   const listed = find(args.words, rows.filter(reads(ctx)), (s) => [s.name, s.project, s.state, s.machine], 20)
   const readable = (id: string) => {
@@ -127,7 +125,7 @@ async function actOn(action: 'stop' | 'archive', args: { id: string }, ctx: Tool
   const r = action === 'stop' ? await ctx.ops.stopSession?.(s.id) : await ctx.ops.trash?.({ action: 'delete_session', sessionId: s.id }, ctx.signal)
   if (!r) return refuse(verb, 'this session cannot do that here.')
   if (!r.ok) return refuse(verb, String(r.error))
-  return done('text' in r && typeof r.text === 'string' ? r.text : `${verb[0]!.toUpperCase()}${verb.slice(1)} ${label(s)}.`)
+  return done('text' in r && typeof r.text === 'string' ? r.text : `${verb.charAt(0).toUpperCase()}${verb.slice(1)} ${label(s)}.`)
 }
 
 function childOutcome(r: ChildRunResult, verb: string): ToolOutput {
@@ -144,14 +142,14 @@ function childOutcome(r: ChildRunResult, verb: string): ToolOutput {
 const n = () => z.number().int().min(0)
 
 const ACTIONS: readonly ActionSpec<ToolContext>[] = [
-  {
+  action({
     name: 'find',
     summary: 'sessions by name, project or state, and matches in past conversations',
     args: z.object({ words: z.string().optional().describe('several words, synonyms included; any one may match. None: every session') }),
     example: { words: 'release notes changelog' },
-    run: (a, ctx) => findSessions(a as { words?: string }, ctx),
-  },
-  {
+    run: (a, ctx) => findSessions(a, ctx),
+  }),
+  action({
     name: 'read',
     summary: "a session's turns, archived ones too",
     args: z.object({
@@ -163,9 +161,9 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
       offset: n().optional().describe('with around: from this character of that line, as a read named it'),
     }),
     example: { id: '9b3e10f2' },
-    run: (a, ctx) => readSession(a as Parameters<typeof readSession>[0], ctx),
-  },
-  {
+    run: (a, ctx) => readSession(a, ctx),
+  }),
+  action({
     name: 'start',
     summary: 'a new session, whose report comes to you by mail',
     args: z.object({
@@ -178,11 +176,11 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
       name: z.string().optional().describe('a short name for it'),
     }),
     example: { task: 'Summarize README.md in three lines.', difficulty: 'light' },
-    run: (a, ctx) => startSession(a as Parameters<typeof startSession>[0], ctx),
-  },
-  { name: 'stop', summary: 'stop its turn', args: z.object({ id: ID }), example: { id: '9b3e10f2' }, run: (a, ctx) => actOn('stop', a as { id: string }, ctx) },
-  { name: 'archive', summary: 'it stays readable', args: z.object({ id: ID }), example: { id: '9b3e10f2' }, run: (a, ctx) => actOn('archive', a as { id: string }, ctx) },
-  {
+    run: (a, ctx) => startSession(a, ctx),
+  }),
+  action({ name: 'stop', summary: 'stop its turn', args: z.object({ id: ID }), example: { id: '9b3e10f2' }, run: (a, ctx) => actOn('stop', a, ctx) }),
+  action({ name: 'archive', summary: 'it stays readable', args: z.object({ id: ID }), example: { id: '9b3e10f2' }, run: (a, ctx) => actOn('archive', a, ctx) }),
+  action({
     name: 'compact',
     summary: 'compact this conversation when the turn ends, when work is finished and reported or before unrelated work',
     args: z.object({
@@ -191,14 +189,14 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     }),
     example: { focus: 'the open review findings', then: 'fix the next finding' },
     run: (a, ctx) => {
-      const { focus, then } = a as { focus?: string; then?: string }
+      const { focus, then } = a
       return ctx.ops.compactSelf?.(focus, then) ?? refuse('compacted', 'compacting is not available in this session.')
     },
-  },
+  }),
 ]
 
 export const SESSIONS_TOOL: ToolSpec<ToolContext> = {
   name: 'sessions',
-  purpose: 'Use this to see and run sessions, across projects. To give an existing session more work, mail it. How many may run, and how deep they may start others, is set by the person.',
+  purpose: 'Use this to see and run sessions, across projects. Work goes to a new session through start: only its task reports back. How many may run, and how deep they may start others, is set by the person.',
   actions: ACTIONS,
 }

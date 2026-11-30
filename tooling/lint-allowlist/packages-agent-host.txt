@@ -288,8 +288,6 @@ packages/agent-host/src/sessions/assistant-slot.ts @typescript-eslint/no-non-nul
 packages/agent-host/src/sessions/auto-boundaries.test.ts @typescript-eslint/no-floating-promises 2
 packages/agent-host/src/sessions/busy-requests.test.ts @typescript-eslint/no-floating-promises 3
 packages/agent-host/src/sessions/cache-ledger.ts @typescript-eslint/no-non-null-assertion 6
-packages/agent-host/src/sessions/centralu-tools.ts @typescript-eslint/no-unnecessary-type-assertion 1
-packages/agent-host/src/sessions/centralu-tools.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/sessions/child-reports.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/sessions/codex-seats.test.ts @typescript-eslint/no-base-to-string 1
 packages/agent-host/src/sessions/cross-project.test-helpers.ts @typescript-eslint/no-floating-promises 1

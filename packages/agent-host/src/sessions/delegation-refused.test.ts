@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { LinkedSessions } from '../adapters/contract.js'
 import type { DelegationCall, DelegationTarget } from './delegation-host.js'
-import { crossWorld, type CrossHandle, type CrossWorld, sendWork } from './cross-project.test-helpers.js'
+import { crossWorld, type CrossHandle, type CrossWorld } from './cross-project.test-helpers.js'
 import { ASK_THE_PERSON } from './start-agent-terms.js'
 import type { LinkedTasks } from '../mail/delegation.js'
 
@@ -47,7 +47,6 @@ afterEach(async () => {
 
 const handleOf = (id: string): CrossHandle | undefined => w.adapters.get('claude')!.handles.get(id) ?? w.adapters.get('codex')!.handles.get(id)
 const sessionCount = () => w.mgr.listSessions().length
-const textOf = (r: unknown) => (r as { error?: string }).error ?? (r as { text?: string }).text ?? ''
 
 /** A linked machine "Box" with the project api and the session m1.w1, recording what goes over the link */
 function linkMachine(): void {
@@ -103,42 +102,6 @@ describe('start_agent', () => {
     expect(overLink).toEqual([])
     expect(asked[0]).toEqual({ callerId: s, target: { linked: true }, call: { tool: 'start_agent', target: 'a session on Box', text: 'build it there' } })
   })
-})
-
-describe('agent_session send', () => {
-  beforeEach(() => w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents'))
-
-  async function restingChild(): Promise<{ s: string; child: string }> {
-    const s = await w.callerSession()
-    const started = await w.mgr.startAgent(s, { task: 'first job', wait: false })
-    const child = started.ok ? started.sessionId : ''
-    handleOf(child)!.answer('done')
-    await w.until(() => w.mgr.sessionInfo(child)?.state !== 'working')
-    await w.mgr.agentSession(s, { sessionId: child, action: 'wait' })
-    asked = []
-    return { s, child }
-  }
-
-  it('refused: nothing reaches the child, and the answer is the refusal; status is no delegation and is not asked', async () => {
-    const { s, child } = await restingChild()
-    const sent = handleOf(child)!.sent.length
-    refusal = S15
-    expect(await w.mgr.agentSession(s, { sessionId: child, action: 'status' })).toMatchObject({ ok: true })
-    expect(await sendWork(w.mgr, s, child, 'and the linter')).toEqual({ ok: false, error: S15 })
-    expect(handleOf(child)!.sent).toHaveLength(sent)
-    const name = w.mgr.sessionInfo(child)!.name
-    expect(asked).toEqual([{ callerId: s, target: { sessionId: child, projectId: w.caller.id }, call: { tool: 'mail', target: name, text: 'and the linter' } }])
-  })
-
-  it('let go: the words reach the child as before', async () => {
-    const { s, child } = await restingChild()
-    const sending = sendWork(w.mgr, s, child, 'and the linter')
-    await w.until(() => handleOf(child)!.sent.some((t) => t.includes('and the linter')))
-    handleOf(child)!.answer('linted')
-    expect(await sending).toMatchObject({ ok: true })
-    expect(asked).toHaveLength(1)
-  })
-
 })
 
 describe('ask_project', () => {

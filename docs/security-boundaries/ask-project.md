@@ -34,8 +34,8 @@ named project, whose report comes back to the caller by mail ([tool-matrix.md](t
 - **The caller's start.** The new session is an ordinary session of the target project, visible in its sidebar
   with its own Stop. `askedBy` names a same-project starter only, so the caller is recorded as its starter apart
   (`started_by:<id>`): `sessions stop` and `sessions archive` are the caller's, as for a child it started
-  ([start-agent.md](start-agent.md) "Ownership"), and more work goes to it by `mail send` as work, reported to the
-  caller ([approvals.md](approvals.md)). Every check that would refuse the start (trust, depth) runs before the card.
+  ([start-agent.md](start-agent.md) "Ownership"); mail to it is plain mail, never a task, so only the start's task is
+  reported to the caller (#2633). Every check that would refuse the start (trust, depth) runs before the card.
 - **The report is someone else's words**, quoted for the caller like any session's.
 - **No file comes back with the report.** A path the report names opens nothing for the caller: reading outside its
   own folder goes through its CLI's own rules, as any path does (Claude asks the person first; Codex does not restrict

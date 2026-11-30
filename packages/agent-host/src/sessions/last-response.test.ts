@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HostMail } from '../mail/host-mail.js'
 import { PERSON } from '../mail/address.js'
 import { UNTRUSTED_LINES } from '../mail/frame.js'
-import { crossWorld, type CrossHandle, type CrossWorld, sendWork } from './cross-project.test-helpers.js'
+import { crossWorld, giveTask, type CrossHandle, type CrossWorld } from './cross-project.test-helpers.js'
 import { addressOf as addr, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 
 let w: CrossWorld
@@ -84,7 +84,7 @@ describe('a task is answered by its reply or by the last response at rest (§10.
   it('an early reply that is not marked as the answer leaves the task open: the last response at rest answers it, with the final result', async () => {
     const { parent, child, task } = await childInTurn()
     const sent = await m.tool.call(child, { action: 'reply', thread: task, text: 'On it.' })
-    expect(sent.text).toContain(`Task ${task} stays open`)
+    expect(sent.text).toContain(`It answers ${task} from`)
     expect(read.taskRow(task, child)).toMatchObject({ settled: null })
     await turnEnds(child, 'Done: 3 files changed.')
     await w.until(() => reports(task).length > 0)
@@ -97,12 +97,12 @@ describe('a task is answered by its reply or by the last response at rest (§10.
     const { parent, child, task } = await childInTurn()
     await turnEnds(child, 'First answer.')
     await w.until(() => reports(task).length > 0)
-    // A send to a child at rest starts its turn, and waits for it
-    const sent = sendWork(w.mgr, parent, child, 'and the docs')
-    await w.until(() => read.tasks(addr(parent), child).length === 2 && w.mgr.sessionInfo(child)?.state === 'working')
-    const later = read.tasks(addr(parent), child).find((t) => t.id !== task)
+    // A further task to a child at rest starts its turn
+    const laterId = giveTask(w.mgr, parent, child, 'and the docs')
+    await deliverDue(child)
+    await w.until(() => w.mgr.sessionInfo(child)?.state === 'working')
+    const later = read.tasks(addr(parent), child).find((t) => t.id === laterId)
     await turnEnds(child, '')
-    await sent
     await w.until(() => reports(later!.id).length > 0)
     const [report] = reports(later!.id)
     expect(report!.facts.answer).toBeUndefined()
@@ -167,8 +167,7 @@ describe('a task is answered by its reply or by the last response at rest (§10.
 
   it('M3: a follow-up the tool holds for a turn after is answered by that turn on its own request; the turn that never took it answers only its own task', async () => {
     const { child, task } = await childInTurn()
-    const r = await sendWork(w.mgr, w.mgr.sessionInfo(child)!.askedBy!, child, 'and the docs')
-    const follow = r?.ok && r.state === 'mailed' ? r.messageId : ''
+    const follow = giveTask(w.mgr, w.mgr.sessionInfo(child)!.askedBy!, child, 'and the docs')
     expect(follow).not.toBe('')
     await deliverDue(child)
     const input = handleOf(child).ids.at(-1)
@@ -196,8 +195,7 @@ describe('a task is answered by its reply or by the last response at rest (§10.
     // A line of Centralu's ends the response's row: it is written now
     handleOf(child).event({ type: 'notice', sessionId: child, level: 'info', from: 'Centralu', label: 'mail', text: 'a line' })
     // A follow-up joins the turn after its response is written, and the turn ends with nothing more
-    const r = await sendWork(w.mgr, parent, child, 'and the docs')
-    const follow = r?.ok && r.state === 'mailed' ? r.messageId : ''
+    const follow = giveTask(w.mgr, parent, child, 'and the docs')
     await deliverDue(child)
     expect(handleOf(child).sent.join(' ')).toContain(follow)
     handleOf(child).event({ type: 'turn_complete', sessionId: child })
@@ -227,8 +225,7 @@ describe('a task is answered by its reply or by the last response at rest (§10.
     const { parent, child, task } = await childInTurn()
     const follows: string[] = []
     for (const text of ['and the docs', 'and the changelog']) {
-      const r = await sendWork(w.mgr, parent, child, text)
-      follows.push(r?.ok && r.state === 'mailed' ? r.messageId : '')
+      follows.push(giveTask(w.mgr, parent, child, text))
       await deliverDue(child)
     }
     await turnEnds(child, 'Code, docs and changelog done.')
@@ -412,9 +409,8 @@ describe('a question to the giver holds its report until it is answered or handl
     const settled = read.between(addr(child), addr(parent), 'message').at(-1)!
     expect(settled).toMatchObject({ needsReply: true, facts: { clarifies: task, question: true } })
     expect(m.service.done(addr(parent), settled.id).how).toBe('done')
-    // More work joins the turn, and a question after it still waits at the end: that holds the report on both
-    const r = await sendWork(w.mgr, parent, child, 'and the docs')
-    const later = r?.ok && r.state === 'mailed' ? r.messageId : ''
+    // A further task joins the turn, and a question after it still waits at the end: that holds the report on both
+    const later = giveTask(w.mgr, parent, child, 'and the docs')
     await deliverDue(child)
     await asks(child, parent, 'Docs in English only?')
     await turnEnds(child, 'Done on main; asked about the docs.')
@@ -431,8 +427,7 @@ describe('a question to the giver holds its report until it is answered or handl
     const { parent, child, task } = await childInTurn()
     await asks(child, parent)
     clock.t += 1_000
-    const r = await sendWork(w.mgr, parent, child, 'and also the docs')
-    const follow = r?.ok && r.state === 'mailed' ? r.messageId : ''
+    const follow = giveTask(w.mgr, parent, child, 'and also the docs')
     await deliverDue(child)
     await turnEnds(child, 'Docs done; the design question stands.')
     await w.until(() => reports(follow).length > 0)

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import type { SessionInfo } from '@cc/protocol'
-import { agentRunText } from './tool-answers.js'
 import { agentState, cleanUpDue, ownAgents, type OwnAgentsHost } from './own-agents.js'
 import type { HostMail } from '../mail/host-mail.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
@@ -108,31 +107,17 @@ describe('a parent is told to clean up the children whose answers it used (#690)
     await w.until(() => reportOf(s, mine).length === 1)
     const persons = await session()
     await w.mgr.updateSettings(s, { permissionPreset: 'auto' })
-    expect(agentRunText(await w.mgr.agentSession(s, { sessionId: mine, action: 'status' })).text).toContain(archive(mine))
-    const other = agentRunText(await w.mgr.agentSession(s, { sessionId: persons, action: 'status' }))
-    expect(other.text).toContain('is not working on anything')
-    expect(other.text).not.toContain('action="archive"')
-    expect(agentRunText(await w.mgr.agentSession(s, { sessionId: s, action: 'status' })).text).not.toContain('action="archive"')
+    expect(await w.mgr.agentSession(s, { sessionId: mine, action: 'status' })).toMatchObject({ ok: true, cleanUp: true })
+    const other = await w.mgr.agentSession(s, { sessionId: persons, action: 'status' })
+    expect(other).toMatchObject({ ok: true, state: 'at_rest' })
+    expect(other.ok && 'cleanUp' in other && other.cleanUp).toBeFalsy()
+    const own = await w.mgr.agentSession(s, { sessionId: s, action: 'status' })
+    expect(own.ok && 'cleanUp' in own && own.cleanUp).toBeFalsy()
   })
 
 })
 
 describe('the answers that hand a child back (#690)', () => {
-  const base = { ok: true as const, sessionId: 'c1', sessionName: 'job', tool: 'claude' }
-  it('done and at_rest end with the archive only when it is due; working, stopped and deleted never', () => {
-    const del = 'sessions(action="archive", args={id: "c1"})'
-    expect(agentRunText({ ...base, state: 'done', answer: 'x', readable: [], outside: [], cleanUp: true }).text).toContain(del)
-    // The wait and status answer says when to keep the child instead (#1482)
-    expect(agentRunText({ ...base, state: 'done', answer: 'x', readable: [], outside: [], cleanUp: true }).text).toContain('Keep it only if more work on the same thing is coming soon')
-    expect(agentRunText({ ...base, state: 'done', answer: 'x', readable: [], outside: [] }).text).not.toContain('Keep it only if')
-    expect(agentRunText({ ...base, state: 'at_rest', answer: 'x', sessionState: 'idle', cleanUp: true }).text).toContain(del)
-    expect(agentRunText({ ...base, state: 'done', answer: 'x', readable: [], outside: [] }).text).not.toContain(del)
-    expect(agentRunText({ ...base, state: 'at_rest', answer: 'x', sessionState: 'idle' }).text).not.toContain(del)
-    expect(agentRunText({ ...base, state: 'working', reported: true }).text).not.toContain(del)
-    expect(agentRunText({ ...base, state: 'stopped' }).text).not.toContain(del)
-    expect(agentRunText({ ...base, state: 'deleted' }).text).not.toContain(del)
-  })
-
   it('is due only for its own child whose work is over: not cut short, limited, failed, or owing a report', () => {
     const child = (over: Partial<SessionInfo> = {}) => ({ id: 'c', askedBy: 'p', state: 'idle', interruption: null, ...over }) as unknown as SessionInfo
     expect(cleanUpDue(child(), 'p')).toBe(true)

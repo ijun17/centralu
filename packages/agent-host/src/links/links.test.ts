@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import WsSocket, { WebSocketServer } from 'ws'
-import { sendNote, sendWork } from '../sessions/cross-project.test-helpers.js'
 import { execFileSync } from 'node:child_process'
 import { connect, createServer, type AddressInfo, type Socket } from 'node:net'
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -2744,9 +2743,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     }
     const start = (opts: Partial<Parameters<SessionManager['startAgent']>[1]> = {}) =>
       hub.mgr.startAgent('h1', { task: 'say hello', machine: 'Remote box', ...opts })
-    // `send` is the parent's `mail` to its child: more work (#1948)
-    const agent = (sessionId: string, action: 'status' | 'send' | 'wait' | 'stop' | 'delete', text?: string) =>
-      action === 'send' ? sendWork(hub.mgr, 'h1', sessionId, text ?? '').then((r) => r ?? { ok: false as const, error: 'plain mail, not work' }) : hub.mgr.agentSession('h1', { sessionId, action })
+    const agent = (sessionId: string, action: 'status' | 'wait' | 'stop' | 'delete') => hub.mgr.agentSession('h1', { sessionId, action })
     const list = (id = 'h1') => (hub.mgr as unknown as { delegationFlow: { listAgents(id: string): Promise<unknown[]> } }).delegationFlow.listAgents(id)
     // As the machine names its projects (the folder's name), which is what the hub reads
     const nameOf = async (id: string) => (await remote.mgr.projectRegistry.listProjects()).find((p) => p.id === id)!.name
@@ -2920,27 +2917,6 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       expect(await u.call('machines.hubAuto', { machineId: 'm1', allowed: false })).toEqual({ state: 'older' })
     })
 
-    // #1273 review (RVIA 1): a caller that left auto kept giving its auto child work there
-    it('gives no work and no note to a child that runs above its caller, once the caller has less', async () => {
-      const { hub, card, agent, remoteStore } = await rig()
-      await hub.mgr.updateSettings('h1', { permissionPreset: 'auto' })
-      const r = await unasked(hub, card)
-      if (!r.ok) throw new Error(r.error)
-      await hub.mgr.updateSettings('h1', { permissionPreset: 'safe' })
-      expect(await agent(r.sessionId, 'send', 'now do more')).toMatchObject({
-        ok: false,
-        error: expect.stringContaining('now has more permissions (auto) than this session (safe), so this session cannot give it work'),
-      })
-      // A note is words the child reads too (#2493)
-      expect(await sendNote(hub.mgr, 'h1', r.sessionId, 'fyi')).toMatchObject({ ok: false, error: expect.stringContaining('now has more permissions (auto)') })
-      // Back under auto, the caller may again; its note is written quiet on the machine, as a message that needs no reply
-      await hub.mgr.updateSettings('h1', { permissionPreset: 'auto' })
-      expect(await agent(r.sessionId, 'send', 'now do more')).toMatchObject({ ok: true })
-      const note = await sendNote(hub.mgr, 'h1', r.sessionId, 'fyi: rebase before review')
-      if (!note?.ok) throw new Error(JSON.stringify(note))
-      expect(remoteStore.mailbox.message(note.messageId)).toMatchObject({ kind: 'message', needsReply: false, facts: { quiet: true } })
-    })
-
     // #1273 review (RVIA 2): the preset was decided from the caller as it was before the machine was asked
     it('decides from the caller as it is once the machine answered: one that left auto meanwhile gets its own card and child', async () => {
       // The caller leaves auto while the machine is asked whether it takes auto
@@ -3089,7 +3065,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
 
   // #1038: a child on another machine counted under no ceiling, so a project's sessions could set any number going there
   it("counts a working child on the machine under its parent's project ceiling, and frees the place when its turn ends", async () => {
-    const { remote, hub, answer, start, agent } = await rig()
+    const { remote, hub, answer, start } = await rig()
     hub.mgr.prefs.setUiPreferences({ agentCeiling: 1 })
     // A turn that waits on the person there keeps working
     const call = start({ task: 'please approve the command', wait: false })
@@ -3105,12 +3081,10 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     await eventually(() => !!remote.mgr.listSessions().find((s) => s.id === id)?.pendingApproval)
     await remote.mgr.inputs.respondApproval(id, remote.mgr.listSessions().find((s) => s.id === id)!.pendingApproval!.requestId, 'allow')
     await eventually(() => (hub.mgr as unknown as { delegationFlow: { remote: { workingIn(p: string): number } } }).delegationFlow.remote.workingIn('p-hub') === 0)
-    // New work for it counts again: a send at rest is refused while another child holds the one place
+    // The place is free: another start is allowed
     const again = start({ task: 'please approve this one too', wait: false })
     await answer('allow')
-    const second = await again
-    if (!second.ok) throw new Error(second.error)
-    expect(await agent(r.sessionId, 'send', 'more')).toMatchObject({ ok: false, error: full })
+    expect(await again).toMatchObject({ ok: true })
   })
 
   // #1038 review: a child deleted there while the link was down, or on a removed machine, kept its place for good

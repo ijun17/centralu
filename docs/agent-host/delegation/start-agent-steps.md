@@ -94,7 +94,7 @@ refusal/card rules below for `safe` and `normal`:
    `git stash`), written once in the dialog of the project's menu, "Instructions for agents…", and said in the frame
    to be the person's, from the project's settings on that computer. They are read when the task is delivered, so a
    card that stood a while or a start queued for memory carries what is set then; the Assistant's children (no
-   project) get none, and nothing else (more work by `mail` send, a start in another project, a fork, which carries the conversation)
+   project) get none, and nothing else (mail, a start in another project, a fork, which carries the conversation)
    carries them. They are kept as an app
    setting of the project (`agent_instructions:<projectId>`, at most 8,000 characters, gone with the project), not a
    column, so no store step: an older build serving the same store during a swap ignores the key, and its children

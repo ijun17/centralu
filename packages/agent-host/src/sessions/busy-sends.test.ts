@@ -1,12 +1,12 @@
 /**
  * A send to a session that cannot take it now is mail (docs/plans/mailbox.md §10.6.2, §10.6.3), over the real manager: no note / queue / fork
- * choice comes back, the call answers `mailed` at once, the task joins the running turn and each sender's task is answered on its own by that
+ * choice comes back, an ask answers `mailed` at once, the task joins the running turn and each sender's task is answered on its own by that
  * turn's last response (the reviewer's S3b, S4b), and a stop releases it through the stop notice.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HostMail } from '../mail/host-mail.js'
 import { PERSON } from '../mail/address.js'
-import { crossWorld, type CrossHandle, type CrossWorld, sendWork } from './cross-project.test-helpers.js'
+import { crossWorld, giveTask, type CrossHandle, type CrossWorld } from './cross-project.test-helpers.js'
 import { addressOf as addr, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { turnsOf } from '../dev-services/store/mailbox-turns.test-helpers.js'
 
@@ -52,13 +52,12 @@ async function childInTurn(): Promise<{ parent: string; child: string }> {
 }
 
 describe('a send to a busy session is mail (§10.6.2)', () => {
-  it('agent_session send to a child in a turn answers mailed at once, with no choice; the task joins the running turn (§10.6.3)', async () => {
+  it('a task mailed to a child in a turn joins the running turn (§10.6.3)', async () => {
     const { parent, child } = await childInTurn()
     const turns = turnsOf(w.store, child)
-    const r = await sendWork(w.mgr, parent, child, 'use Chromium')
-    expect(r).toMatchObject({ ok: true, state: 'mailed', sessionId: child, messageId: expect.any(String) })
+    const id = giveTask(w.mgr, parent, child, 'use Chromium')
     const task = read.tasks(addr(parent), child).find((t) => t.body === 'use Chromium')!
-    expect(task).toMatchObject({ id: r?.ok && r.state === 'mailed' ? r.messageId : '', origin: 'agent_session' })
+    expect(task).toMatchObject({ id, origin: 'ask_project' })
     // Into the running turn: no turn of its own
     await deliverDue(child)
     expect(handleOf(child).sent.at(-1)).toContain(task.id)
@@ -88,8 +87,7 @@ describe('a send to a busy session is mail (§10.6.2)', () => {
       // A second giver's task, as a linked machine's or an ask of another project's is written
       w.mgr.mail.hooks!.sendTask!(orc.id, child, 'ask_project', 'check the build')
       await deliverDue(child)
-      const r = await sendWork(w.mgr, parent, child, 'and the docs')
-      const follow = r?.ok && r.state === 'mailed' ? r.messageId : ''
+      const follow = giveTask(w.mgr, parent, child, 'and the docs')
       await deliverDue(child)
       const [asked] = read.tasks(addr(orc.id), child)
       expect(handleOf(child).sent.join(' ')).toContain(asked!.id)
@@ -134,8 +132,7 @@ describe('a send to a busy session is mail (§10.6.2)', () => {
 
   it("option B: a delegated task given as mail shows as its sender's message in the receiver's conversation, the agent reads the mail frame once, and other mail keeps the line", async () => {
     const { parent, child } = await childInTurn()
-    const r = await sendWork(w.mgr, parent, child, 'use Chromium')
-    const id = r?.ok && r.state === 'mailed' ? r.messageId : ''
+    const id = giveTask(w.mgr, parent, child, 'use Chromium')
     handleOf(child).answer('Started.')
     await w.until(() => w.mgr.sessionInfo(child)?.state !== 'working')
     const shown = (since: number) => w.store.messages.loadMessagesFrom(child, since, 50).map((row) => ({ role: row.role, payload: row.payload as { text?: string; from?: unknown } }))
@@ -174,8 +171,7 @@ describe('a send to a busy session is mail (§10.6.2)', () => {
   it('agent_session stop withdraws a mailed task that was not delivered yet', async () => {
     const { parent, child } = await childInTurn()
     w.mgr.sessionInfo(child)!.pendingApproval = { requestId: 'r1', detail: { kind: 'other', title: 'x' } } as never
-    const r = await sendWork(w.mgr, parent, child, 'later')
-    expect(r).toMatchObject({ state: 'mailed' })
+    giveTask(w.mgr, parent, child, 'later')
     const task = read.tasks(addr(parent), child).find((t) => t.body === 'later')!
     w.mgr.sessionInfo(child)!.pendingApproval = null
     // Its own delegation runs too: the stop withdraws what it sent and was not given yet, and stops the turn
@@ -186,8 +182,7 @@ describe('a send to a busy session is mail (§10.6.2)', () => {
 
   it('a session that stops in the turn the mailed task joined releases it through the stop notice, with no report, as for any task', async () => {
     const { parent, child } = await childInTurn()
-    const r = await sendWork(w.mgr, parent, child, 'and the docs')
-    const id = r?.ok && r.state === 'mailed' ? r.messageId : ''
+    const id = giveTask(w.mgr, parent, child, 'and the docs')
     await deliverDue(child)
     expect(read.taskRow(id, child)?.deliveredAt).not.toBeNull()
     handleOf(child).event({ type: 'error', sessionId: child, error: { code: 'internal', message: 'boom', retryable: false } })

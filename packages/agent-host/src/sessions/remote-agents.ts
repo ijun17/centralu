@@ -5,7 +5,6 @@ import { NOT_CONNECTED, NOT_CONNECTED_PHRASE, NOT_REACHABLE } from '../adapters/
 import { awayRefusal } from '../links/machine-reach.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
 import { readJsonObjects } from '../dev-services/store/json.js'
-import type { DelegationOrigin } from '../mail/messages.js'
 import { heldLine } from '../mail/across-core.js'
 import type { TaskStanding } from '../mail/delegation.js'
 import { inTurn } from '../idle.js'
@@ -14,12 +13,11 @@ import { agentStartGateError } from './agent-start-gates.js'
 import { ANSWER_READ_MAX_CHARS, ASK_WAIT_MS, clipAnswer, NO_WORDS, taskLine } from './ask-project.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { LinkedEvent } from './linked-reports.js'
-import { aboveCallerError, agentBranch, agentChoice, agentName, distinguishingText, givenAgentName, presetWithin, remoteAgentFrame } from './start-agent.js'
+import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName, presetWithin, remoteAgentFrame } from './start-agent.js'
 import { autoNotice, bare, carriedPreset, remotePreset, remoteWorktreeLine, shownRemote, type AutoThere } from './remote-agent-words.js'
 import { ASK_THE_PERSON, START_AGENT_CALL_MS, START_AGENT_SETUP_MS } from './start-agent-terms.js'
 import { labelOf } from './transcript-view.js'
 import { raceTimeout } from '../timing.js'
-import type { NoteSent } from '../mail/tool.js'
 import { call, FILL } from '../tools/answer.js'
 import { shortId } from '../tools/session-ref.js'
 
@@ -101,7 +99,7 @@ export type AgentPlaces = {
  * start_agent on a linked machine (#1038) and agent_session on what it starts there. The child is a session of the
  * machine's checkout of the caller's repository (the same `origin`, `gitRemoteKey`), made over the link under the
  * caller's preset and one level below it in the agent depth (`CreateSessionParams.agentDepth`), after a card that
- * names the machine. Its work goes as mail (#1948 step 6, docs/plans/mailbox.md §10.6): a start and each send are a task
+ * names the machine. Its work goes as mail (#1948 step 6, docs/plans/mailbox.md §10.6): the start's task is a task
  * across the link, which that machine's delivery gives the child (held while it is busy) and its engine reports; the
  * report comes back answering the task here, as a local child's does, and a call that waits reads it. Whose a turn there
  * is, is that machine's to say: nothing here reads the person's own turns on it (#1038, RV13).
@@ -389,7 +387,7 @@ export class RemoteAgents {
     this.save([...this.records(), rec])
     // Its row came to the windows before the hub knew whose it is: now it names the caller as its `askedBy`, and the caller points to it (#1038, #1416)
     this.owned(rec.sessionId, callerId)
-    const sent = await this.giveTask(rec, callerId, task, 'start_agent')
+    const sent = await this.giveTask(rec, callerId, task)
     if (!sent.ok) return { ok: false, error: `The session "${rec.name}" [${rec.sessionId}] was made on ${machine.name} but did not take the task: ${bare(sent.text)}. Send it again by mail, or archive it with ${call('sessions', 'archive', { id: shortId(rec.sessionId) })}.` }
     // It counts by itself now: its task is open (`workingIn`)
     counted()
@@ -410,10 +408,10 @@ export class RemoteAgents {
     return result.ok && unchecked ? { ...result, notice: [result.notice, unchecked].filter(Boolean).join('; ') } : result
   }
 
-  /** Work for the child, as a task from the caller across the link (#1948 step 6): the machine holds it while the child is busy, and reports it */
-  private giveTask(rec: RemoteAgent, callerId: string, text: string, origin: DelegationOrigin): Promise<{ ok: true; messageId: string; held?: true } | { ok: false; text: string }> {
+  /** The start task for the child, as a task from the caller across the link (#1948 step 6): the machine holds it while the child is busy, and reports it */
+  private giveTask(rec: RemoteAgent, callerId: string, text: string): Promise<{ ok: true; messageId: string; held?: true } | { ok: false; text: string }> {
     const tasks = this.host.linkedTasks
-    return tasks ? tasks.send(callerId, rec.sessionId, text, { origin }) : Promise.resolve({ ok: false, text: NO_MAIL })
+    return tasks ? tasks.send(callerId, rec.sessionId, text, { origin: 'start_agent' }) : Promise.resolve({ ok: false, text: NO_MAIL })
   }
 
   /**
@@ -429,26 +427,9 @@ export class RemoteAgents {
     return now?.ok ? now.text : listed
   }
 
-  /** agent_session on a child of a linked machine (#1038): status, wait, send, stop, delete, through the link and the mailbox */
+  /** agent_session on a child of a linked machine (#1038): status, wait, stop, delete, through the link and the mailbox */
   agentSession(callerId: string, rec: RemoteAgent, opts: AgentSessionOpts, signal?: AbortSignal): Promise<ChildRunResult> {
     return this.act(callerId, rec, opts, signal)
-  }
-
-  /** New work for a child of a linked machine (`AgentSessionActions.sendWork`, the caller's `mail` to it), through the link */
-  send(callerId: string, rec: RemoteAgent, text: string): Promise<ChildRunResult> {
-    return this.act(callerId, rec, { sessionId: rec.sessionId, action: 'send', text })
-  }
-
-  /**
-   * A note for the child across the link (the caller's `mail` with `kind: "note"`, #2493): a message that needs no reply, written quiet there, with
-   * no task and no report. Refused for a child above its caller, as new work is; the start gate is not read, since a note starts nothing
-   */
-  async note(callerId: string, rec: RemoteAgent, text: string): Promise<NoteSent> {
-    const above = aboveCallerError(rec.name, rec.preset ?? 'normal', this.callerPreset(callerId))
-    if (above) return { ok: false, error: above }
-    const tasks = this.host.linkedTasks
-    const sent = tasks ? await tasks.send(callerId, rec.sessionId, text, { origin: 'agent_session', note: true }) : { ok: false as const, text: NO_MAIL }
-    return sent.ok ? { ok: true, messageId: sent.messageId, name: `${rec.name} on ${rec.machine}` } : { ok: false, error: `Could not send to "${rec.name}" on ${rec.machine}: ${bare(sent.text)}.` }
   }
 
   /**
@@ -470,7 +451,7 @@ export class RemoteAgents {
     return cards.length ? this.asking(there, cards) : { ...this.working(there, false), askedOf }
   }
 
-  private async act(callerId: string, rec: RemoteAgent, opts: AgentSessionOpts | { sessionId: string; action: 'send'; text: string }, signal?: AbortSignal): Promise<ChildRunResult> {
+  private async act(callerId: string, rec: RemoteAgent, opts: AgentSessionOpts, signal?: AbortSignal): Promise<ChildRunResult> {
     if (rec.callerId !== callerId) return { ok: false, error: notStartedHere(rec.sessionId) }
     const reader = this.host.linkedReader
     if (!reader) return { ok: false, error: `${rec.sessionId} is on ${rec.machine}, and no machine is linked to this computer now.` }
@@ -493,20 +474,6 @@ export class RemoteAgents {
         // Reading where it stands reads the reports the caller holds of it, as a local child's status does
         this.host.children.answered(callerId, rec.sessionId)
         return { ok: true, state: 'at_rest', sessionId: rec.sessionId, sessionName: rec.name, tool: rec.tool, answer: this.host.linkedTasks?.lastAnswer(callerId, rec.sessionId) ?? NOTHING_REPORTED, sessionState: now.state }
-      }
-      case 'send': {
-        // Never work for a child above its caller (#1273), as a local child's send (agent-session-actions.ts)
-        const above = aboveCallerError(rec.name, rec.preset ?? 'normal', this.callerPreset(callerId))
-        if (above) return { ok: false, error: above }
-        const refused = this.gateError(callerId)
-        if (refused) return { ok: false, error: refused }
-        // New work counts under the caller's project as a local child's does (#1038); more for a child already working holds no new place
-        const full = this.openTask(rec) ? null : this.places.agentCeilingError(callerId, this.host.meta.get(callerId)?.projectId ?? '')
-        if (full) return { ok: false, error: full }
-        const sent = await this.giveTask(rec, callerId, opts.text, 'agent_session')
-        if (!sent.ok) return { ok: false, error: `Could not send to "${rec.name}" on ${rec.machine}: ${bare(sent.text)}.` }
-        // Its machine gives it the task once it is free (or once the link is back), and its report comes back as mail
-        return sent.held ? { ...this.working(rec, true), notice: heldLine(rec.machine) } : this.working(rec, true)
       }
       case 'stop': {
         const r = await this.stopThere(rec, callerId, reader)
@@ -734,7 +701,7 @@ export class RemoteAgents {
     if (releases && reader && !reader.machineLinked(rec.machineId)) this.host.linkedTasks?.gone(sessionId)
   }
 
-  /** What start_agent and a send rest on in the caller, read again after a card and before each send: a local start's (`agentStartGateError`) */
+  /** What start_agent rests on in the caller, read again after a card: a local start's (`agentStartGateError`) */
   private gateError(callerId: string): string | null {
     // Never the Assistant's place (`''`): a caller here is a project's session, and one with none has none registered
     return agentStartGateError(this.host, callerId, this.host.meta.get(callerId)?.projectId || null)

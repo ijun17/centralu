@@ -6,9 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { handoffNotePath, writeHandoffNote } from '../dev-services/handoff-notes.js'
-import { ASK_WAIT_MS } from './ask-project.js'
 import { Store } from '../dev-services/store.js'
-import { crossWorld, sendWork } from './cross-project.test-helpers.js'
+import { crossWorld } from './cross-project.test-helpers.js'
 import { MemoryGate } from './memory-gate.js'
 import { SessionManager } from './manager.js'
 import { Adapter } from './fake-claude.test-helpers.js'
@@ -187,7 +186,7 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     expect(note).toContain(`"Port the parser" — working — handle: ${live}. Its report comes to you. You can stop or archive it, as a session you started: sessions(action="stop", args={id: "${shortId(live)}"}).`)
     // A finished child has no line of its own: the count, and sessions find lists it with its id
     expect(note).not.toContain(settled)
-    expect(note).toContain('- 1 finished session — finished; waiting for more work. sessions(action="find") lists it with its names, ids and states. It answers to you as a session you started')
+    expect(note).toContain('- 1 finished session — finished. sessions(action="find") lists it with its names, ids and states. It answers to you as a session you started')
     // The note the person wrote follows, whole; the marker keeps the same text
     expect(note.endsWith('NOTE BODY: where things stand')).toBe(true)
     expect(marker(heir)?.note).toBe(note)
@@ -265,7 +264,7 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     await eventually(() => reports(parent, settled).length === 1)
     const heir = await handOff(h, project, parent, false)
     expect(owner(settled)).toBe(heir)
-    expect(readFileSync(handoffNotePath(project, parent), 'utf8')).toContain('- 1 finished session — finished; waiting for more work.')
+    expect(readFileSync(handoffNotePath(project, parent), 'utf8')).toContain('- 1 finished session — finished.')
     expect(events.filter((e) => e.type === 'notice' && e.sessionId === parent)).toEqual([expect.objectContaining({ text: expect.stringMatching(/^1 finished session moved to /) })])
     expect(marker(heir)?.note).toContain('- 1 finished session')
     expect(events.filter((e) => e.type === 'session_owner')).toEqual([expect.objectContaining({ sessionId: settled, askedBy: heir })])
@@ -511,24 +510,7 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     return child
   }
 
-  /**
-   * agent_session send as an Assistant makes it: the call waits up to its bound and answers "working", and the
-   * child's report comes later, to the session the child now belongs to
-   */
-  async function sendPastBound(h: ReturnType<typeof host>, caller: string, child: string, text: string) {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      const sent = sendWork(h.mgr, caller, child, text)
-      for (let i = 0; i < 50 && !h.claude.handles.get(child)!.sent.some((t) => t.includes(text)); i++) await vi.advanceTimersByTimeAsync(0)
-      await vi.advanceTimersByTimeAsync(ASK_WAIT_MS)
-      expect(await sent).toMatchObject({ ok: true, state: 'working', reported: true })
-    } finally {
-      vi.useRealTimers()
-    }
-    expect(owedTo(child)).toEqual([addressOf(caller)])
-  }
-
-  it('gives a settled child to the new session, which can status, send and delete it without auto', async () => {
+  it('gives a settled child to the new session, which can status and delete it without auto', async () => {
     const h = host()
     const { project, parent } = await parentOf(h)
     const child = await settledChild(h, parent)
@@ -540,13 +522,8 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     expect(events).toContainEqual(expect.objectContaining({ type: 'session_owner', sessionId: child, askedBy: heir }))
     expect(await h.mgr.agentSession(heir, { sessionId: child, action: 'status' })).toMatchObject({ ok: true, sessionId: child })
 
-    // Its next report, after the new session gives it more work, reaches the new session
-    await sendPastBound(h, heir, child, 'now the changelog')
-    h.claude.handles.get(child)!.answer('changelog written')
-    // The report of its first work moved with the original's mail; this one answers the new session's task
-    await eventually(() => reports(heir, child).length === 2)
-    expect(reports(heir, child).map((r) => r.facts.answer)).toEqual(['notes written, PR opened', 'changelog written'])
-    expect(await h.mgr.agentSession(heir, { sessionId: child, action: 'status' })).toMatchObject({ ok: true, answer: 'changelog written' })
+    // The report of its work moved with the original's mail
+    expect(reports(heir, child).map((r) => r.facts.answer)).toEqual(['notes written, PR opened'])
 
     expect(await h.mgr.agentSession(heir, { sessionId: child, action: 'delete' })).toMatchObject({ ok: true, state: 'deleted' })
     expect(h.mgr.listSessions().some((s) => s.id === child)).toBe(false)
@@ -574,7 +551,7 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
 
     const note = readFileSync(handoffNotePath(project, parent), 'utf8')
     expect(note).not.toContain('"Release notes"')
-    expect(note).toContain('- 1 finished session — finished; waiting for more work. sessions(action="find") lists it')
+    expect(note).toContain('- 1 finished session — finished. sessions(action="find") lists it')
     expect(note).toContain(`"Port the parser" — working — handle: ${live}. Its report comes to you.`)
     // The list gives what the folded line does not: its name, its id and its state
     expect((await h.mgr.runCentraluTool(heir, 'sessions', { action: 'find' })).text).toContain(`- "Release notes" (${shortId(settled)}) · `)
@@ -682,12 +659,8 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     // The new session is told in its conversation; its note was read long ago
     const notice = store.messages.loadMessages(heir, 20).map((m) => m.payload as { type?: string; text?: string }).find((p) => p.type === 'notice' && p.text?.includes('was archived'))
     expect(notice?.text).toContain(`[${parent}]`)
-    expect(notice?.text).toContain('"Release notes" (finished; waiting for more work)')
-
-    await sendPastBound(h, heir, child, 'one more')
-    h.claude.handles.get(child)!.answer('one more done')
-    await eventually(() => reports(heir, child).length === 2)
-    expect(reports(heir, child).map((r) => r.facts.answer)).toEqual(['notes written, PR opened', 'one more done'])
+    expect(notice?.text).toContain('"Release notes" (finished)')
+    expect(reports(heir, child).map((r) => r.facts.answer)).toEqual(['notes written, PR opened'])
   })
 
   it('gives the settled children to the new session when a window that does not say so deletes the original', async () => {

@@ -1043,7 +1043,7 @@ describe('worktree sessions', () => {
       g(repo, ['merge', '-q', '--no-ff', 'feat/merged'])
       const r = await remove(s, managerId)
       expect(r.isError).not.toBe(true)
-      expect(r.text).toContain('(0 commits, 0 changed files)')
+      expect(r.text).not.toContain('kept')
       const { recovery, dir } = saved(s)
       expect(recovery).toMatchObject({ changedFiles: 0, commits: 0 })
       expect(readdirSync(dir)).toEqual(['snapshot.json'])

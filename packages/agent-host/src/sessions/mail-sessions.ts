@@ -1,25 +1,23 @@
 import type { NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
-import type { BusyAnswer, IfBusy } from '../adapters/contract.js'
+import type { BusyAnswer } from '../adapters/contract.js'
 import { cardOrTurn, errorMessage } from '@cc/protocol'
 import type { MailSessions, ReceiverState } from '../mail/delivery.js'
 import type { AnswerGiven, GivenTask, LinkedTasks } from '../mail/delegation.js'
 import type { CardHooks } from '../mail/card-notices.js'
 import type { HandedOverMessage } from '../mail/handoff.js'
 import type { StopTold, StopWhy, WaitEnd } from '../mail/stop-notices.js'
-import type { MailToolArgs, MailToolResult, NoteSent } from '../mail/tool.js'
+import type { MailToolArgs } from '../mail/tool.js'
 import type { TurnStart } from '../mail/turns.js'
-import { isQuietNote } from '../mail/rules.js'
 import type { TurnInputs } from '../mail/delivery.js'
 import type { HandOverScope } from '../dev-services/store/mailbox.js'
 import type { ThreadOrigin } from '../dev-services/store/mail-types.js'
 import type { ChildReports, SessionLastResponse } from './child-reports.js'
-import type { DelegationFlow, DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-flow.js'
 import type { DelegationCall, DelegationTarget, SendOrigin } from './delegation-host.js'
 import type { SelfCompaction } from './self-compaction.js'
 import type { SessionEvents } from './session-events.js'
 import type { SessionTools } from './session-tools.js'
 import { hubAskDepthKey } from './agent-depth.js'
-import { agentRunText } from './tool-answers.js'
 
 /** What the mailbox hears from the manager (#1347): a session gone, a session that may now take mail, an event the guards count */
 export type MailHooks = {
@@ -51,7 +49,7 @@ export type MailHooks = {
   notice?(sessionId: string, body: string, dedupeKey: string): void
   sessionEvent?(e: NormalizedEvent, endedTurn: boolean): void
   /** The `mail` tool of a session */
-  tool?(sessionId: string, args: MailToolArgs, signal?: AbortSignal): Promise<{ text: string; isError?: boolean }>
+  tool?(sessionId: string, args: MailToolArgs): Promise<{ text: string; isError?: boolean }>
   /**
    * The id `sessions` read, send_to_session and agent_session take for the session a caller's argument names, as mail reads it (`SessionRefs.sessionId`); with `reads`,
    * looked for only among the sessions the caller's seat reads
@@ -116,8 +114,6 @@ export type MailSessionsHost = Pick<DelegationHost, 'adapters' | 'agentRuns' | '
   readonly reports: ChildReports
   /** The tools a session receives: its profile, and what it may read */
   readonly tools: SessionTools
-  /** A send to a session the caller gives work (`AgentSessionActions.sendWork`), or null for plain mail */
-  readonly delegationFlow: Pick<DelegationFlow, 'actions'>
   /** A child this host started on a linked machine (`RemoteAgents.of`), with its name and machine as one name */
   linkedChild(sessionId: string): { name: string } | undefined
   /** Whether the session's tool takes a message into the turn it is running, rather than holding it for the next (`midTurnInput`) */
@@ -317,25 +313,13 @@ export class MailSessionsView {
     return this.takesTurn(id) && !(run && !run.finished) && this.hooks?.waiting?.(id) !== true
   }
 
-  /** `MailToolHost.work` (#1948): the answer for work given to a session the caller started, or null for plain mail */
-  async work(callerId: string, target: string, text: string, ifBusy: IfBusy | undefined, signal?: AbortSignal): Promise<MailToolResult | null> {
-    const r = await this.host.delegationFlow.actions.sendWork(callerId, target, text, ifBusy, signal)
-    return r && agentRunText(r)
-  }
-
-  /** `MailToolHost.note` (#2493): a note for a session the caller started, or null for plain mail */
-  note(callerId: string, target: string, text: string): Promise<NoteSent | null> {
-    return this.host.delegationFlow.actions.sendNote(callerId, target, text)
-  }
-
   /**
    * A send to a session that cannot take it now: a task from the caller, which the delivery gives it as a turn of its own once it is free (§10.6.2).
    * A `note` (send_to_session without reportBack, #2258) is a message that needs no reply, given the same way, busy or not
    */
   mailTask(callerId: string, target: SessionInfo, origin: SendOrigin, text: string, note = false, depth?: number): Extract<BusyAnswer, { state: 'mailed' }> | { error: string } {
     const hooks = this.hooks
-    // A quiet note goes only as mail (#2493): a session that reads none is not busy, it takes no note
-    if (!hooks?.sendTask || !this.canReadMail(target.id)) return { error: isQuietNote({ note, origin }) ? `"${target.name}" takes no mail, so a note cannot reach it: send it work instead, with no kind.` : `"${target.name}" is busy and takes no mail: send to it once it is at rest.` }
+    if (!hooks?.sendTask || !this.canReadMail(target.id)) return { error: `"${target.name}" is busy and takes no mail: send to it once it is at rest.` }
     try {
       return { state: 'mailed', sessionId: target.id, sessionName: target.name, messageId: hooks.sendTask(callerId, target.id, origin, text, note, depth), ...(note ? { note: true as const } : {}) }
     } catch (e) {

@@ -1,6 +1,5 @@
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { sendWork } from './cross-project.test-helpers.js'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { AdapterCapabilities, Interruption, NormalizedEvent, ToolName } from '@cc/protocol'
@@ -15,9 +14,10 @@ import { memoryUpdateFolder } from '../lifecycle/update-resume.test-helpers.js'
 import { HOST_FAMILY } from '../os/real.js'
 import { OWN_WORK_SETTLE_MS } from './child-ownership.js'
 import { isNetworkFailure } from './error-kind.js'
-import { RECONNECTING_FLAG_MS, interruptionAfter, interruptionWords, stopOf } from './interruptions.js'
+import { RECONNECTING_FLAG_MS, interruptionAfter, stopOf } from './interruptions.js'
 import { SessionManager } from './manager.js'
 import { eventually } from '../../../../tooling/test-timing.js'
+import { giveTask } from './cross-project.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
@@ -582,14 +582,6 @@ describe("the person's own turn a quit cut (#1946)", () => {
  * #1946 (2026-11-03): the notice for a turn a quit cut quoted the turn before's last answer as its "Last response", though the
  * cut turn had written nothing. A cut turn's words are those it said, or none (#1604)
  */
-describe('the words an Assistant reads of a stop (#698)', () => {
-  it('say a stop Centralu gave up continuing, which the conversation has no line of (#2360)', () => {
-    expect(interruptionWords({ reason: 'limit', at: 1, gaveUpAfter: 3 })).toBe('stopped: usage limit (Centralu gave up continuing it after 3 tries)')
-    expect(interruptionWords({ reason: 'network', at: 1, gaveUpAfter: 1 })).toBe('stopped: network error (Centralu gave up continuing it after 1 try)')
-    expect(interruptionWords({ reason: 'limit', at: 1 })).toBe('stopped: usage limit')
-  })
-})
-
 describe('the words of a turn a quit cut (#1946)', () => {
   it("are that turn's own: none, never the turn before's answer", async () => {
     const a = host()
@@ -984,7 +976,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     await stopForUpdate(a)
     const b = host({ updateResume: f })
     ;(b.claude.capabilities as { backgroundTasks: boolean }).backgroundTasks = true
-    wireHostMail(b.mgr, store)
+    const mail = wireHostMail(b.mgr, store)
     await eventually(() => sentTo(b, child).length === 1)
     const h = b.claude.handles.get(child)!
     const verify = { id: 'b1', kind: 'shell' as const, description: 'pnpm verify', status: 'running' as const }
@@ -996,12 +988,19 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     await b.mgr.inputs.send(child, 'check the logs')
     h.emit({ type: 'error', sessionId: child, error: { code: 'internal', message: 'boom', retryable: true } })
     await eventually(() => info(b, child).state === 'error')
-    // New work from the parent: the turn that runs it answers, and it was not cut
-    const sent = sendWork(b.mgr, parent, child, 'and the docs')
-    await eventually(() => info(b, child).state === 'working')
-    h.answer('Docs done.')
-    await sent
-    await eventually(() => answersTo(parent, child).some((r) => r.facts.answer === 'Docs done.'))
+    // A further task from the parent (an ask, an answer to its question): the turn that runs it answers, and it was not cut
+    const task = giveTask(b.mgr, parent, child, 'and the docs')
+    mail.delivery.start()
+    try {
+      await eventually(async () => (await mail.delivery.process(addressOf(child)), store.mailbox.recipient(task, addressOf(child))?.deliveredAt != null))
+      await eventually(() => info(b, child).state === 'working')
+      h.answer('Docs done.')
+      await eventually(() => answersTo(parent, child).some((r) => r.facts.answer === 'Docs done.'))
+    } finally {
+      mail.delivery.stop()
+      // A look a poke started finishes before the store closes
+      await eventually(() => (mail.delivery as unknown as { inFlight: Set<string> }).inFlight.size === 0)
+    }
     expect(answersTo(parent, child).filter((r) => r.body.includes('An update of Centralu cut this turn'))).toEqual([])
   })
 

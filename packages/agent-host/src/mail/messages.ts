@@ -98,7 +98,7 @@ export function waitsForReply(m: { question: boolean; note: boolean; reply: bool
 }
 
 /**
- * `answered`: the message the send replies to. `answers`: whether it answers it (`replyAnswers`).
+ * `answered`: the message the send replies to.
  * `asWork`: an answer to a clarification, stored as a task (§9.7). `cited`: the person's message a request to the Assistant cites, checked.
  * `notCited`: why a citation the request asked for did not pass the check, so the Assistant reads the request as the session's own words
  */
@@ -106,7 +106,6 @@ export type SendResult = {
   message: MailRow
   held: { recipient: string; why: HoldReason }[]
   answered: string | null
-  answers: boolean
   quiet: boolean
   asWork: boolean
   cited?: { seq: number; at: number }
@@ -361,7 +360,7 @@ export class MessageService {
         if (held.length === 0) this.records.settle(target.id, sender, 'answered', now, stored.id)
         else this.answerHeld(target, stored)
       }
-      return { message: stored, held, answered: target?.id ?? null, answers, quiet, asWork, ...(cited ? { cited } : {}), ...(typeof word === 'string' ? { notCited: word } : {}) }
+      return { message: stored, held, answered: target?.id ?? null, quiet, asWork, ...(cited ? { cited } : {}), ...(typeof word === 'string' ? { notCited: word } : {}) }
     })
   }
 
@@ -432,7 +431,7 @@ export class MessageService {
 
   /**
    * Work a delegation tool gave: a task from `sender` to `recipient`, whose turn Centralu reports (D2, D7). Written delivered when the old path delivered its words.
-   * A `note` is a message that needs no reply: no report and no last response answers it; one from `agent_session` (a session's `mail` to one it started) is quiet
+   * A `note` is a message that needs no reply: no report and no last response answers it; one from `agent_session` is quiet (`isQuietNote`)
    */
   task(sender: string, recipient: string, input: TaskInput): MailRow {
     const from = parseAddress(sender)
