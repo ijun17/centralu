@@ -20,6 +20,7 @@ import { labelOf, previewOf } from './transcript-view.js'
 import { lastResponse, lastResponseSeq } from './turn-answer.js'
 import { cleanUpLine } from './tool-answers.js'
 import { call } from '../tools/answer.js'
+import { shortId } from '../tools/session-ref.js'
 import type { RoutedCardsHost } from './routed-cards.js'
 import { agentState, cleanUpDue, ownAgents } from './own-agents.js'
 import { listedProject } from './listed-project.js'
@@ -119,7 +120,7 @@ export class ChildReports {
   /**
    * The session's own background work changed, or this host started: once that work is over and no turn runs, the turn its end may start (Claude starts
    * one within a second) answers; if none starts within `OWN_WORK_SETTLE_MS`, its last response answers the tasks no stop released (#721), the
-   * person's own work's too, and a watch on it hears its turn ended (docs/plans/mailbox.md §18.3). Only for a session with something to answer or tell
+   * person's own work's too. Only for a session with something to answer or tell
    */
   settleAtRest(sessionId: string): void {
     this.stopSettling(sessionId)
@@ -200,7 +201,7 @@ export class ChildReports {
    */
   private lastResponseWords(receiverId: string | null, childId: string, answered: AnswerKept, seq: number | undefined, cut: boolean): string {
     if (receiverId === null) return cut ? `${PERSON_TURN_ENDED}\n${CUT_CONTINUED.trimEnd()}` : PERSON_TURN_ENDED
-    const read = `read_session(sessionId="${childId}"${seq !== undefined ? `, around=${seq}` : ''})`
+    const read = call('sessions', 'read', { id: shortId(childId), ...(seq !== undefined ? { around: seq } : {}) })
     return (
       `${TURN_ENDED}\nid: ${childId}\n${cut ? CUT_CONTINUED : ''}\n` +
       lastResponseLine(read, answered) +
@@ -219,7 +220,7 @@ export class ChildReports {
   }
 
   /**
-   * How a report names the session it is about, and its project: as read_session lists it (`labelOf`), so a resumed
+   * How a report names the session it is about, and its project: as sessions find lists it (`labelOf`), so a resumed
    * conversation is not named by its compaction summary's first line
    */
   reportedAs(m: SessionInfo): { name: string; project: string } {
@@ -290,12 +291,12 @@ export class ChildReports {
       ? `It keeps its conversation: send it a message to go on${stop?.reason === 'network' ? ', once the network is back' : ''}, the same one the person's Continue sends: "Continue where you stopped. Check what already happened before repeating a step."\n`
       : ''
     const cleanUp = !stop && ending.type === 'turn_complete' ? this.cleanUpWords(assistantId, sessionId) : ''
-    const read = `read_session(sessionId="${sessionId}"${answerSeq !== undefined ? `, around=${answerSeq}` : ''})`
+    const read = call('sessions', 'read', { id: shortId(sessionId), ...(answerSeq !== undefined ? { around: answerSeq } : {}) })
     const kind = message ? (stop?.reason === 'network' ? 'network' : errorKind(message)) : undefined
     /*
      * What the model reads (#1186): how the work ended, the session's id, the kind of its tool's error, how to go on, and the read that shows
      * its last response and that error. Nothing the reported session, its tool, its machine or a name could have written goes in (#120): not
-     * its last response, its error's words, its name, its project's or its tasks' descriptions; read_session lists the names by id.
+     * its last response, its error's words, its name, its project's or its tasks' descriptions; sessions find lists the names by id.
      * Without them a failed run, a usage limit and the way to continue would reach the store and the screen and never the model. The thread's
      * report is these words too: the mailbox shows it under Centralu's name
      */
@@ -314,7 +315,7 @@ export class ChildReports {
       failure +
       resume +
       `Last response:\n${preview || '(no content)'}\n\n` +
-      `If you need more, you can read that session's recent conversation with read_session.` +
+      `If you need more, ${call('sessions', 'read', { id: shortId(sessionId) })} reads that session's recent conversation.` +
       cleanUp
     // A seat without the mail tool reads no mail: the relayed message is how it is told
     return this.tellSession(
@@ -332,13 +333,13 @@ export class ChildReports {
   /**
    * A finished child's report to the session that started it (#690): the line that names deleting it once its answer is
    * used, and how many of its other children have finished too. Asked why fourteen finished children were left, a parent
-   * said it had forgotten the last step. Only for its own start_agent child: a report on another session (a
-   * send_to_session, an ask_project) is of a session it does not delete.
+   * said it had forgotten the last step. Only for a session it started: a report on another session (one it mailed
+   * work) is of a session it does not archive.
    */
   private cleanUpWords(parentId: string, childId: string): string {
     const child = this.host.meta.get(childId)
     if (!child || !cleanUpDue(child, parentId)) return ''
-    // Counted as agent_session list counts them (own-agents.ts), so the number matches what list shows
+    // Counted as own-agents.ts counts them
     const others = ownAgents(this.host, parentId).filter((s) => s.id !== childId && agentState(this.host, s) === 'finished').length
     return (
       `\n${cleanUpLine(childId)}` +

@@ -92,7 +92,7 @@ export class CodexServers {
            * 0.160.0, #320). An `app` call is asked about by the host, at the call, with its arguments (#2231).
            */
           default_tools_approval_mode: 'approve',
-          // Said, not assumed: the host answers a long call (ask_project, an app's call) at 240 s, before this cuts it (#371)
+          // Said, not assumed: the host answers a long call (an app's call) at 240 s, before this cuts it (#371)
           tool_timeout_sec: CODEX_TOOL_TIMEOUT_SEC,
         },
       },

@@ -45,7 +45,6 @@ export type DelegationCall = { tool: 'start_agent' | 'create_session' | 'mail' |
 export type DelegationHost = {
   readonly adapters: Map<string, AgentAdapter>
   readonly agentRuns: Map<string, AgentRunWait>
-  answerRoutedCard: (callerId: string, sessionId: string, card: string | undefined, text: string) => Promise<ChildRunResult>
   readonly restartPolicy: Pick<RestartPolicy, 'applyDeferredRestart' | 'backgroundKnown'>
   readonly hostCards: Pick<HostCards, 'askHost' | 'withdrawHostAsk'>
   autoBoundaryOpen: (sessionId: string, boundary?: string) => boolean
@@ -66,7 +65,7 @@ export type DelegationHost = {
   readonly worktrees: Pick<WorktreeSessions, 'cleanUpWorktreeChild'>
   createSession: (params: Omit<CreateSessionParams, "projectId" | "tool"> & { projectId: string | null; tool: ToolName | null; kind?: Exclude<SessionInfo["kind"], "coordinator">; roleAppend?: string; appId?: string | null; builderOf?: AppRef; appAgent?: { outputSchema?: Record<string, unknown>; }; askedBy?: string; forkedFrom?: string; lsp?: boolean; onSetupProblems?: (problems: string[]) => void; onWorktreeBase?: (note: string) => void; }) => Promise<SessionInfo>
   cwdFor: (m: SessionInfo) => string
-  /** A session as Centralu's word names it to another: as read_session lists it, or its id once it is gone */
+  /** A session as Centralu's word names it to another: as `sessions` read lists it, or its id once it is gone */
   nameOf: (sessionId: string) => string
   /** Tells a session something in its conversation, never while the host leaves, never throwing (`ChildReports.tellSession`, #428) */
   tellSession: (sessionId: string, text: string, from: { sessionId: string; name: string }, relayed: boolean, forModel?: string) => Promise<boolean>

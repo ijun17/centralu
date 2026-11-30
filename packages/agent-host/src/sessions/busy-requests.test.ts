@@ -132,7 +132,7 @@ describe('requests to a busy session (#677)', () => {
       }
     })
 
-    it("a mail send with ifBusy forks the busy child as agent_session send did, and the fork's end is reported to the sender", async () => {
+    it("a mail send with ifBusy forks the busy child, and the fork's end is reported to the sender", async () => {
       git(w.caller.path)
       wireHostMail(w.mgr, w.store)
       const { a, b } = await busyChild()
@@ -140,7 +140,7 @@ describe('requests to a busy session (#677)', () => {
       const fork = w.mgr.listSessions().find((s) => s.forkedFrom === a)!
       expect(fork).toMatchObject({ askedBy: b, forkedFrom: a })
       expect(sent.isError).toBeFalsy()
-      expect(sent.text).toContain('You will be told when it ends.')
+      expect(sent.text).toContain('Its report comes to you by mail')
       await w.until(() => handleOf(fork.id).sent.length === 1)
       expect(handleOf(fork.id).sent[0]).toContain('review the schema')
       expect(info(a).state).toBe('working')

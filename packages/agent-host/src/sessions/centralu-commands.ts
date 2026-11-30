@@ -4,6 +4,7 @@ import type { ToolOutput } from '../apps/contract.js'
 import { trimmed } from '../json-value.js'
 import { argsObject } from '../tools/action-tool.js'
 import { call, FILL } from '../tools/answer.js'
+import { label, shortId } from '../tools/session-ref.js'
 import { machineLine, type MachineRequest } from './machine-flow.js'
 import { usageHistoryText } from './usage-history.js'
 import type { PreferencesRequest } from './preferences-flow.js'
@@ -11,7 +12,7 @@ import type { TrashRequest } from './trash-flow.js'
 import type { TrustRequest } from './trust-flow.js'
 import type { AppUpkeepRequest } from './app-upkeep-flow.js'
 import type { HousekeepingRequest } from './housekeeping-flow.js'
-import { answeredCard, issuesText, trustedJsonText } from './tool-answers.js'
+import { issuesText, trustedJsonText } from './tool-answers.js'
 import { CENTRALU_TOOLS, COMMAND_ARGS, type CentraluToolName } from './centralu-command-defs.js'
 
 /*
@@ -103,20 +104,10 @@ const HANDLERS: CommandHandlers = {
     return { text: usageHistoryText(await tools.usageHistory({ days, by: args.by ?? 'session' }), days) }
   },
 
-  async answer_question(args, { tools }) {
-    const sessionId = args.sessionId.trim()
-    const text = args.text.trim()
-    if (!sessionId || !text) return { text: 'Give sessionId and text: the session and your answer.', isError: true }
-    const card = trimmed(args.card)
-    const r = await tools.answerQuestion({ sessionId, text, ...(card ? { card } : {}) })
-    if (!r.ok) return { text: r.error, isError: true }
-    return { text: answeredCard(r.state === 'answered' ? r.card : '', `"${r.sessionName}" [${r.sessionId}]`) }
-  },
-
   async create_project(args, { tools, signal }) {
     /*
      * The card is the permission (#515): the manager makes nothing until the person approves, so an instruction carried
-     * in through read_session or recall reaches, at most, a card with the full path on it. An empty folder in the default
+     * in through a session read or search reaches, at most, a card with the full path on it. An empty folder in the default
      * location holds nothing to run and sits in no one's repository, so it is made at once (#2643, `cardFor`). The
      * names come back JSON-quoted: the folder's name is whatever the model was given.
      */
@@ -133,7 +124,7 @@ const HANDLERS: CommandHandlers = {
       text:
         `Made the project ${trustedJsonText(r.name)} [${r.projectId}], ${git ? `a clone of ${trustedJsonText(git)}` : 'an empty folder'} at ${trustedJsonText(r.path)}` +
         `${r.machine ? ` on ${r.machine}` : ''}. ` +
-        'Start work in it with create_session (project = that id).',
+        `Start work in it with ${call('sessions', 'start', { project: r.projectId, task: FILL })}.`,
     }
   },
 
@@ -151,7 +142,7 @@ const HANDLERS: CommandHandlers = {
     return {
       text:
         `Added the folder ${trustedJsonText(r.path)}${r.machine ? ` on ${r.machine}` : ''} as the project ${trustedJsonText(r.name)} [${r.projectId}]. ` +
-        'Start work in it with create_session (project = that id).',
+        `Start work in it with ${call('sessions', 'start', { project: r.projectId, task: FILL })}.`,
     }
   },
 
@@ -222,7 +213,7 @@ const HANDLERS: CommandHandlers = {
   async handoff_session(args, { tools, signal }) {
     const sessionId = args.sessionId?.trim() ?? ''
     const waitFor = trimmed(args.waitFor)
-    if (!sessionId && !waitFor) return { text: 'Give sessionId: the session to hand off, from list_sessions.', isError: true }
+    if (!sessionId && !waitFor) return { text: `Give sessionId: the session to hand off, as ${call('sessions', 'find')} gives it.`, isError: true }
     const { tool, mode } = args
     const instructions = args.instructions?.trim() ? args.instructions : undefined
     if (!tools.handoffSession) return { text: 'This session cannot hand sessions off.', isError: true }
@@ -288,7 +279,7 @@ const HANDLERS: CommandHandlers = {
      * session failed to start, the reason is carried through as-is.
      */
     const next = r.builder
-      ? `Building session: ${r.builder.name} [${r.builder.sessionId}] — send_to_session it what to build (the person's request, exactly as given).`
+      ? `Building session: ${label({ id: r.builder.sessionId, name: r.builder.name })}. Mail it what to build, the person's request exactly as given: ${call('mail', 'send', { to: shortId(r.builder.sessionId), text: FILL })}.`
       : `The building session did not start: ${r.builderError ?? 'no reason was given'} — let the person know.`
     return {
       text:

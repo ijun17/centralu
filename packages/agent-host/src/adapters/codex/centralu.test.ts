@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
-import type { CentraluTools } from '../contract.js'
 import { callOrder, codexCodec, loadRecording, of, recordedFolders, replaySpawner, temporaryFolder } from '../frames/replay.test-helpers.js'
 import { centraluInputId } from '../input-receipts.js'
 import { drive, type Driver, type Scenario } from '../frames/scenarios.test-helpers.js'
@@ -85,7 +84,7 @@ async function replay(name: string) {
     session: {
       ...CODEX_REPLAY_SESSION,
       processSource: { spawn },
-      centraluTools: {} as CentraluTools,
+      centraluTools: { role: 'session', run: async () => ({ text: '' }) },
       centraluBridge: { url: 'ws://127.0.0.1:1', token: 'replay' },
     },
     replay: state,
@@ -114,6 +113,8 @@ describe(`Codex calling Centralu's tools (${recordedVersion()})`, () => {
   })
 
   const calls = (events: NormalizedEvent[]) => of(events, 'tool_call').map((c) => c.summary)
+  // These runs were recorded with the tools before #2633: a call of a tool that is gone is still drawn as Centralu's, by its
+  // name and titled by its arguments, with no label of its own
 
   // What the model chooses to call varies between recordings (it also listed its own children once); these hold for any of them
   it('centralu-read: the project’s sessions are listed and one is read, each call drawn as what it did with the host’s words as its result', async () => {
@@ -121,7 +122,8 @@ describe(`Codex calling Centralu's tools (${recordedVersion()})`, () => {
     const summaries = calls(events)
     expect(summaries.length).toBeGreaterThanOrEqual(2)
     expect(summaries.every((c) => c.centralu?.tool === c.tool)).toBe(true)
-    expect(summaries.some((c) => c.tool === 'read_session' && c.title === 'Listed sessions')).toBe(true)
+    expect(summaries.some((c) => c.tool === 'read_session' && c.title.startsWith('centralu: read_session'))).toBe(true)
+    expect(summaries.map((c) => c.centralu?.label)).toEqual(summaries.map(() => undefined))
     const results = of(events, 'tool_result')
     expect(results.every((r) => r.ok)).toBe(true)
     expect(results.map((r) => r.summary).join('\n')).toContain('marker')
@@ -209,7 +211,7 @@ describe(`Codex calling Centralu's tools (${recordedVersion()})`, () => {
   it('centralu-agent-session: guards the child-session cards — start, send and wait are three calls of Centralu’s, and the wait returns the answer to both messages', async () => {
     const { events } = await replay('centralu-agent-session')
     expect(calls(events).map((c) => c.tool)).toEqual(['start_agent', 'agent_session', 'agent_session'])
-    expect(calls(events).map((c) => c.centralu?.label)).toEqual(['Started an agent', 'Sent more to an agent', 'Waited for an agent'])
+    expect(calls(events).map((c) => c.centralu?.label)).toEqual([undefined, undefined, undefined])
     expect(calls(events)[2]!.centralu?.sessionId).toBe(calls(events)[1]!.centralu?.sessionId)
     const results = of(events, 'tool_result')
     expect(results.every((r) => r.ok)).toBe(true)
@@ -220,7 +222,7 @@ describe(`Codex calling Centralu's tools (${recordedVersion()})`, () => {
   // The adapter's part is the card each call is drawn as (its label and the session it names, `centraluMark`) and that the calls end ok; the words of the results are the host's, passed through
   it('centralu-agent-stop: guards how the calls that end a child are drawn — start, stop and delete are three cards of Centralu’s, the last two naming the session the model gave, and each ends ok', async () => {
     const { events } = await replay('centralu-agent-stop')
-    expect(calls(events).map((c) => c.centralu?.label)).toEqual(['Started an agent', 'Stopped an agent', 'Deleted an agent'])
+    expect(calls(events).map((c) => c.centralu?.label)).toEqual([undefined, undefined, undefined])
     const [start, stop, del] = calls(events)
     expect(start!.tool).toBe('start_agent')
     expect([stop!.tool, del!.tool]).toEqual(['agent_session', 'agent_session'])
@@ -238,7 +240,7 @@ describe(`Codex calling Centralu's tools (${recordedVersion()})`, () => {
 
   it('centralu-ask-project: guards ask_project’s card and its answer — the other project’s session answers and the answer is the result', async () => {
     const { events } = await replay('centralu-ask-project')
-    expect(calls(events)).toMatchObject([{ tool: 'ask_project', title: 'frames-record-other', centralu: { tool: 'ask_project', label: 'Asked a project' } }])
+    expect(calls(events)).toEqual([{ tool: 'ask_project', title: 'centralu: ask_project {project: frames-record-other, task: Reply with exactly: pong}', paths: [], centralu: { tool: 'ask_project' } }])
     expect(of(events, 'tool_result')).toMatchObject([{ ok: true, summary: expect.stringContaining('pong') }])
   })
 

@@ -74,8 +74,8 @@ describe('run_agent — a fresh session per assignment, owned by that app', () =
     const name = (events.filter((e) => e.type === 'session_title' && e.sessionId === agent!.id).at(-1) as { title: string } | undefined)?.title
     expect(name).toMatch(/^App notes · agent \d\d:\d\d$/)
     const opts = claude.opened.find((o) => o.sessionId === agent!.id)!
-    // At the project root, with no tool profile and no apps — an app's agent only works through the one piece of text the app assigned it
-    expect([opts.cwd, opts.permissionPreset, opts.apps, opts.centraluTools, opts.outputSchema]).toEqual([repo, 'auto', undefined, undefined, undefined])
+    // At the project root, with no apps and an ordinary session's tools: an app's agent is a session like any other
+    expect([opts.cwd, opts.permissionPreset, opts.apps, opts.centraluTools?.role, opts.outputSchema]).toEqual([repo, 'auto', undefined, 'session', undefined])
     // The text the agent received = the text left in the conversation. It is recorded as the app's request, not as something the person said
     const h = claude.handles.get(agent!.id)!
     expect(h.sent).toHaveLength(1)

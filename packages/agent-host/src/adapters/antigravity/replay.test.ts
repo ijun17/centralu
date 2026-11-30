@@ -327,7 +327,7 @@ describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', (
 
   it("centralu-mail: Centralu's own calls (`_meta.mcp.server`) are answered without a card, and end with their result", async () => {
     const w = world(recording152('centralu-mail'))
-    const handle = await open(w, 'normal', undefined, { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' }, toolProfile: 'reader' })
+    const handle = await open(w, 'normal', undefined, { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' } })
     await turn(w, handle, 'Use the mail tool', 'deny')
     await handle.dispose()
     expect(w.state.problems).toEqual([])
@@ -342,9 +342,10 @@ describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', (
     expect(answers.filter((a) => a.includes('"optionId":"allow"'))).toHaveLength(2)
   })
 
+  // Recorded with the tools before #2633, which the agent called by these names
   it('centralu-agents: recall, read_session and start_agent, each answered without a card and ended ok', async () => {
     const w = world(recording152('centralu-agents'))
-    const handle = await open(w, 'normal', undefined, { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' }, toolProfile: 'reader' })
+    const handle = await open(w, 'normal', undefined, { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' } })
     await turn(w, handle, 'Use the recall tool, then read_session, then start_agent', 'deny')
     await handle.dispose()
     expect(w.state.problems).toEqual([])

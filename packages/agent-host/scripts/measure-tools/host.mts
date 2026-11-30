@@ -28,11 +28,6 @@ export class MeasuredHost {
   /** Who answers approval cards: the driver sets it per step */
   approvals: ApprovalPolicy = () => 'deny'
   readonly answered: { kind: string; tool?: string; decision: string }[] = []
-  /**
-   * The host's `[commands]` lines (#512): which command each centralu_run ran, and whether it got past the
-   * schema. A Codex call from inside `exec` carries no arguments on its event, so this is where its command is.
-   */
-  readonly commandRuns: { sessionId: string; command: string; outcome: string }[] = []
 
   constructor(
     private dataDir: string,
@@ -48,10 +43,6 @@ export class MeasuredHost {
     // The host's own log stays out of the table; the last lines are kept for a failure
     const tail: string[] = []
     proc.stderr!.on('data', (d) => {
-      for (const line of String(d).split('\n')) {
-        const m = /^\[commands\] (\S+) centralu_run ("[^"]*"): (.+)$/.exec(line)
-        if (m) this.commandRuns.push({ sessionId: m[1]!, command: JSON.parse(m[2]!) as string, outcome: m[3]! })
-      }
       tail.push(...String(d).split('\n').filter(Boolean))
       tail.splice(0, Math.max(0, tail.length - 40))
     })
@@ -161,7 +152,7 @@ export function toolResults(events: Json[]): Map<string, boolean> {
 
 /**
  * The tool calls in a turn's events, with their arguments. Codex's carry them whole; a Claude call's
- * event can go out while its arguments are still streaming (measured: `{}` for a `recall` whose query
+ * event can go out while its arguments are still streaming (measured: `{}` for a search whose words
  * the API had), so for Claude the driver reads the arguments from the recorded answer instead.
  */
 export function toolCalls(events: Json[]): Call[] {
@@ -172,7 +163,7 @@ export function toolCalls(events: Json[]): Call[] {
       const input = (e.input ?? {}) as Json
       /*
        * Codex carries the MCP call's own fields (server, tool, arguments), and no arguments at all for a
-       * call the model made from inside its `exec` tool (codex-cli 0.160.0: `tools.mcp__centralu__recall({…})`
+       * call the model made from inside its `exec` tool (codex-cli 0.160.0: `tools.mcp__centralu__sessions({…})`
        * in JavaScript), where they are code, not a record: undefined, and the call's result says whether it worked
        */
       let args: unknown = 'tool' in input && 'server' in input ? input.arguments : input
@@ -187,7 +178,7 @@ export function toolCalls(events: Json[]): Call[] {
     })
 }
 
-/** A tool's own name, whichever CLI named it: `mcp__centralu__recall` and Codex's `recall` are both `recall` */
+/** A tool's own name, whichever CLI named it: `mcp__centralu__sessions` and Codex's `sessions` are both `sessions` */
 export function bareName(name: string): string {
   const m = /^mcp__([^_]+(?:[-_][^_]+)*?)__(.+)$/.exec(name)
   return m ? m[2]! : name

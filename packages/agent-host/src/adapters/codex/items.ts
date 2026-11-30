@@ -99,22 +99,15 @@ export function itemSummary(item: Record<string, unknown>): ToolSummary {
     const tool = str(item.tool) || str(asObj(item.invocation).tool)
     const server = str(item.server)
     /*
-     * A command run through centralu_run (#512) is summarized as the command, the same rule as toolSummary on
+     * A command run through the centralu tool (#512) is summarized as the command, the same rule as toolSummary on
      * the claude side, when its arguments are on the item. A call made from inside `exec` carries none and
-     * stays centralu_run; the screen re-reads both proposal lists for such a call.
+     * stays the centralu call; the screen re-reads both proposal lists for such a call.
      */
-    if (isCentraluTool({ server, tool }, 'centralu_run')) {
+    if (isCentraluTool({ server, tool }, 'centralu')) {
       const run = centraluRunCommand(jsonObject(item.arguments ?? asObj(item.invocation).arguments))
       if (run) {
         return itemSummary({ ...item, tool: run.command, arguments: run.args, invocation: { ...asObj(item.invocation), tool: run.command, arguments: run.args } })
       }
-    }
-    // ask_project (#371) — the project asked is the title, the same rule as toolSummary on the claude side
-    if (isCentraluTool({ server, tool }, 'ask_project')) {
-      // Arguments that are not JSON name no project: the card still finds the session it asked
-      const project = str(jsonObject(item.arguments ?? asObj(item.invocation).arguments).project)
-      const mark = centraluMark(server, tool, {})
-      return { tool, title: project || tool, paths: [], ...(mark ? { centralu: mark.centralu } : {}) }
     }
     /*
      * **The arguments go on the title too** (dogfooding 2026-09-08): two calls of one tool can differ only in an

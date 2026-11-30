@@ -238,15 +238,14 @@ the one that asks first.
 
 The callers' own project trust is not read again here. #673's rule is "`normal` or `edits` **in a trusted
 project**", and the app's side of that is already enforced: an untrusted project's apps never run, and a session
-in an untrusted project attaches no app (`app-access.ts:24-26`, `gate` at `:306`) unless the boundary is open
-for it, which happens only under `auto`, where #673 opens the `start_agent` card too. So every session caller
+in an untrusted project reaches no app (`AppAccess.gate`, which no preset opens, #2643). So every session caller
 that reaches `permit` is one that could start an agent itself without a card, or is under `safe`.
 
 The desk still knows nothing about sessions or presets. `BrokerHost` gains one member,
 `asksPerson(callers: AgentCaller[]): boolean`, and `permit` calls it with `this.apps.agentCallers(app.ref)`.
 
 Why `safe` keeps the card (the issue marks it optional; decided below, "Decided" 1): under `safe`
-`start_agent` asks (approvals.md, the `start_agent` rows) and every boundary stays closed (#606). After
+`sessions start` asks (approvals.md, the `sessions start` rows) and every boundary stays closed (#606). After
 PR #2235 a `safe` session runs an app's read-only (or `local`, or own-project `routine`) tool unasked; if that tool's `run_agent` then needed no card,
 the session would start an agent through the app that it may not start itself. `normal`, `edits` and `auto`
 lose nothing: there the session starts agents without a card already.
@@ -257,7 +256,7 @@ All three follow the rule. None keeps a card outside `safe`.
 
 | Capability | Why trust is enough | What still holds it |
 |---|---|---|
-| `run_agent` (`agent:<tool>`) | The same act as `start_agent`, which trust already covers (#673) | Declared in `uses.agent`; the agent runs in a new visible session under the lowest caller's preset, with no apps and no Centralu tools; one agent per app at a time, 5 a minute; every request is a run record; the Runs panel shows the app's agent use |
+| `run_agent` (`agent:<tool>`) | The same act as `sessions start`, which trust already covers (#673) | Declared in `uses.agent`; the agent runs in a new visible session under the lowest caller's preset, with no apps of its own and the `session` role's tools, never the Assistant's; one agent per app at a time, 5 a minute; every request is a run record; the Runs panel shows the app's agent use |
 | `call_app` (`app:<key>`) | A session attaches a user-folder app or a trusted project's root app with no card too (#1141) | Declared in `uses.apps`; the target is reached through `ExternalApps.call` (trusted, enabled, `model` tools only); no loop, depth 3 |
 | `host_data` (`host:<name>`) | Read-only, a closed list (`sessions.list`, `git.status`), scoped to the app's own project; a user-folder app is the person's own. The app's process can read more than this from disk | Declared in `uses.host`; deny by default for an unknown name |
 
@@ -470,7 +469,7 @@ temporary folder, with the real CLI:
    own rule (`safe` keeps the card, #606) and the 2026-11-05 decision: a `safe` session cannot start an agent
    through an app without the person. Not taken: no card under any preset (about 300 lines less on the host, "What
    goes away"), because a `safe` session would then start agents through an app's read-only tool with no question,
-   which `start_agent` under `safe` does not allow.
+   which `sessions start` under `safe` does not allow.
 2. **No new place on screen shows what a trusted app can do** (owner, 2026-11-13, recorded on #2237). The trust
    card, the "New app" notice and the import review say it when trust is given; Runs → Permissions lists only
    remembered answers, as before, and is empty for most apps. When the person asks how an app is used, the agent
@@ -488,5 +487,5 @@ temporary folder, with the real CLI:
 ### Not in this change
 
 The capability card that remains under `safe` still closes as a refusal after 5 minutes. #673's decisions 2 to 4
-(keep the request pending instead of withdrawing it, say so visibly) were made for `start_agent` and are not
+(keep the request pending instead of withdrawing it, say so visibly) were made for `sessions start`'s card and are not
 applied to it here; that is a follow-up if `safe` cards on apps turn out to be missed.

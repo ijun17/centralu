@@ -261,7 +261,7 @@ type ToolName2 =
   | 'TodoWrite'
   | 'WebFetch'
   | 'Agent'
-  | 'mcp__centralu__read_session'
+  | 'mcp__centralu__sessions'
 
 // Roughly how often each tool is called in a Claude Code session
 const TOOL_MIX: (readonly [ToolName2, number])[] = [
@@ -273,7 +273,7 @@ const TOOL_MIX: (readonly [ToolName2, number])[] = [
   ['Write', 3],
   ['TodoWrite', 4],
   ['WebFetch', 1],
-  ['mcp__centralu__read_session', 1],
+  ['mcp__centralu__sessions', 1],
 ]
 
 /** One block of pseudo-prose made once, sliced for every text — generating every text word by word is too slow */
@@ -436,10 +436,10 @@ function makeCall(g: Gen, m: Material, tool: ToolName2, cwd: string): Call {
         ok: true,
       }
     }
-    case 'mcp__centralu__read_session': {
+    case 'mcp__centralu__sessions': {
       return {
         tool,
-        input: { sessionId: `s-${g.int(1, 30)}` },
+        input: { action: 'read', args: { id: `s-${g.int(1, 30)}` } },
         output: m.markdown(g.size(3_000, 0.8, 200, 30_000)),
         ok: true,
       }

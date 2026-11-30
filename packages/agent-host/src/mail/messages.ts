@@ -592,7 +592,7 @@ export class MessageService {
     })
   }
 
-  /** Whether `reader` may read the session at `session` with read_session, and whether its lines are marked untrusted (`StopNoticeOptions.readsAs`); null when not */
+  /** Whether `reader` may read the session at `session` with `sessions` read, and whether its lines are marked untrusted (`StopNoticeOptions.readsAs`); null when not */
   readsSession(reader: string, session: string): { untrusted: boolean } | null {
     return this.opts.readsAs?.(reader, session) ?? null
   }

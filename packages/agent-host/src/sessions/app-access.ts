@@ -6,16 +6,17 @@ import { withTimeout } from '../timing.js'
 import { listSetting } from '../dev-services/store/settings.js'
 import { LinkedApps } from '../links/linked-apps.js'
 import { matchProjects, projectChoice } from './ask-project.js'
+import { call, FILL } from '../tools/answer.js'
 
 /**
- * Another project's app tools, on demand (#371 part A): `find_apps`, `attach_app` and `detach_app`. A session reaches further
+ * Another project's app tools, on demand (#371 part A): `app` find and an `app` call. A session reaches further
  * than its own project's apps only while it needs to: it searches the apps it could attach, attaches one (its tools join this
- * session) and detaches it (they leave); an app not attached costs no context. Which app goes to which session (project, share
+ * session); an app not attached costs no context. Which app goes to which session (project, share
  * switch, consent, trust): apps/attaching.md "Which session gets which apps"; an untrusted project's apps attach nowhere, as
  * its repository's text could be the one asking. Decided here and asked again on every count of a session's apps; `auto` opens
  * project trust and pair consent through the caller-preset policy (#603), never sharing or remembered grants. The attachment is
  * kept per session in the store's settings table (a JSON list under one key), so it survives a host restart and the session's
- * resume, and lasts until `detach_app` or the session is deleted. The app is unchanged: it runs where it lives, and every call
+ * resume, and lasts until the session is deleted. The app is unchanged: it runs where it lives, and every call
  * goes through the runtime's one path with the calling session recorded (§5). This module knows the runtime only through the
  * hub (`host-core-blind-to-apps`).
  */
@@ -65,9 +66,9 @@ export type AppAccessDeps = {
   toolListWaitMs?: number
 }
 
-/** One app `find_apps` offers */
+/** One app `app` find offers */
 export type FoundApp = {
-  /** What `attach_app` takes: `<project name>/<app id>` for a project app, `<app id>` for a user-folder app */
+  /** What an `app` call takes: `<project name>/<app id>` for a project app, `<app id>` for a user-folder app */
   ref: string
   name: string
   /** The project it lives in, or null for the person's own folder */
@@ -83,7 +84,6 @@ export type AttachOutcome =
   | { ok: true; server: string; tools: string[]; already?: boolean }
   | { ok: false; error: string }
 
-export type DetachOutcome = { ok: true; server: string } | { ok: false; error: string }
 
 const KEY = (sessionId: string) => `session_apps:${sessionId}`
 /**
@@ -139,7 +139,7 @@ export class AppAccess implements OnDemandApps {
     return !!this.deps.boundaryOpen?.(session.id) || r.consent === 'once' || !!this.deps.store.permissions.getProjectConsent(from, app.projectId, 'apps')
   }
 
-  // ── The three tools ──
+  // ── Find and attach ──
 
   /**
    * Asks the session's linked hosts for the apps it may reach there (#1938), so `find` and `attach` name them: the hosts
@@ -208,26 +208,6 @@ export class AppAccess implements OnDemandApps {
     return { ok: true, server, tools: await this.toolNames(sessionId, target) }
   }
 
-  detach(sessionId: string, ref: string): DetachOutcome {
-    const mine = this.records(sessionId)
-    const r = this.match(mine, ref.trim())
-    if (!r) {
-      const given = this.deps.session(sessionId)
-      const own = given ? this.deps.hub.refsFor(given).find((h) => h.server === ref.trim() || h.ref.appId === ref.trim()) : undefined
-      return {
-        ok: false,
-        error: own
-          ? `${ref} is one of this session's own apps (its project's or given to it), not one attach_app added — it stays.`
-          : `No app attached with attach_app matches ${JSON.stringify(ref)}. Attached: ${mine.map((x) => this.refOf(x)).join(', ') || 'none'}.`,
-      }
-    }
-    this.save(
-      sessionId,
-      mine.filter((x) => x !== r),
-    )
-    return { ok: true, server: r.server }
-  }
-
   /**
    * Forgets the attachments allowed with "Allow once" (owner decision 2026-10-11, #382). Turning the session tools off
    * takes every attachment away; when they come back, an "always" (still listed in Settings), a user-folder app (no
@@ -258,7 +238,7 @@ export class AppAccess implements OnDemandApps {
     return left.map((r) => this.refOf(r))
   }
 
-  /** What this session attached itself and may use now, as `find_apps` names it and the server its tools come under — the handoff note lists them */
+  /** What this session attached itself and may use now, as `app` find names it and the server its tools come under — the handoff note lists them */
   held(sessionId: string): { ref: string; server: string }[] {
     return this.seen(sessionId).filter((x) => x.usable).map((x) => ({ ref: x.ref, server: x.server }))
   }
@@ -274,7 +254,7 @@ export class AppAccess implements OnDemandApps {
     return this.records(sessionId).map((r) => ({ ref: this.refOf(r), server: r.server, usable: have.some((h) => h.server === r.server) }))
   }
 
-  /** The apps this session attached itself, as `find_apps` names them — for the tool texts */
+  /** The apps this session attached itself, as `app` find names them — for the tool texts */
   attachedRefs(sessionId: string): string[] {
     return this.records(sessionId).map((r) => this.refOf(r))
   }
@@ -324,7 +304,7 @@ export class AppAccess implements OnDemandApps {
     if (app.projectId !== null && app.projectId === session.projectId) return `${this.refOf(app)} is this project's own app; it is attached already when the project is trusted.`
     if (app.status === 'untrusted') return `${this.refOf(app)} is in a project the person has not trusted, so it does not run.`
     if (unusableAs(app) !== null) return `${this.refOf(app)} cannot run now (${app.status}${app.error ? `: ${app.error.split('\n')[0]}` : ''}).`
-    if (isAssistantKind(session.kind) && app.projectId !== null && app.root !== true) return `${this.refOf(app)} is an app inside its project, which only that project's sessions use: hand the work to one of them with send_to_session.`
+    if (isAssistantKind(session.kind) && app.projectId !== null && app.root !== true) return `${this.refOf(app)} is an app inside its project, which only that project's sessions use: mail the work to one of them, ${call('mail', 'send', { to: FILL, text: FILL })}.`
     if (app.projectId !== null && app.shared !== true && app.root !== true) return `${this.refOf(app)} is not shared with other projects. Only the person can share it (Settings → Apps).`
     return `${this.refOf(app)} cannot be attached to this session.`
   }
@@ -354,7 +334,7 @@ export class AppAccess implements OnDemandApps {
       const projectId = p?.id ?? there[0]?.id
       app = projectId ? all.find((a) => a.projectId === projectId && a.appId === id) : undefined
     }
-    if (!app) return { ok: false, error: `No app named ${JSON.stringify(want)}. Use a name find_apps gave (project/app, or app for your own apps).` }
+    if (!app) return { ok: false, error: `No app named ${JSON.stringify(want)}. Use a name ${call('app', 'find')} gave (project/app, or app for your own apps).` }
     return { ok: true, app }
   }
 

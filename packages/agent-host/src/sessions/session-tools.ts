@@ -7,6 +7,8 @@ import type { DelegationHost } from './delegation-flow.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
 import type { SelfCompaction } from './self-compaction.js'
 import type { GuideSeats } from './app-guide.js'
+import type { AppSessions } from './app-sessions.js'
+import { agentDepthRefusal, recordAgentDepth, startedByKey, starterOf } from './agent-depth.js'
 import { matchProjects } from './ask-project.js'
 import { ROLES, roleOf } from '../tools/roles.js'
 import type { ToolContext } from '../tools/context.js'
@@ -18,7 +20,8 @@ import { labelOf } from './transcript-view.js'
  * What a session's tools reach of the session manager, typed as the manager declares each member. The manager builds it
  * with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionToolsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader'> & {
+export type SessionToolsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader' | 'cwdFor' | 'projectTrusted' | 'uiPreferences' | 'children' | 'refusesDelegation'> & {
+  readonly appSessions: Pick<AppSessions, 'buildingTextOf'>
   /** The operations a session's actions run, built over the manager for that session (assistant-seat.ts) */
   centraluToolsFor: (sessionId: string, hubView?: boolean) => CentraluTools
   readonly apps: Pick<SessionAppWiring, 'requireAppAccess' | 'appsHub'>
@@ -88,7 +91,7 @@ export class SessionTools {
   }
 
   private liveRow(s: SessionInfo): SessionRow {
-    return { id: s.id, name: labelOf(this.host.store.messages, s), project: s.projectId, state: s.state, isAssistant: isAssistantKind(s.kind), startedBy: s.askedBy ?? null }
+    return { id: s.id, name: labelOf(this.host.store.messages, s), project: s.projectId, state: s.state, isAssistant: isAssistantKind(s.kind), startedBy: starterOf(this.host.store.settings, s) }
   }
 
   /** Where names and ids resolve: this host's sessions, its archive, the linked machines' mirror and the handoff record */
@@ -124,7 +127,11 @@ export class SessionTools {
   context(sessionId: string, call: { signal?: AbortSignal; callId?: string; waitMs?: number } = {}): ToolContext | null {
     const role = this.roleOf(sessionId)
     if (!role) return null
-    return { sessionId, role, me: this.seat(sessionId), ops: this.ops(sessionId), dir: this.directory, guide: guideSeats, ...call }
+    const building = () => {
+      const m = this.host.meta.get(sessionId)
+      return m ? this.host.appSessions.buildingTextOf(m, this.host.cwdFor(m)) : null
+    }
+    return { sessionId, role, me: this.seat(sessionId), ops: this.ops(sessionId), dir: this.directory, guide: guideSeats, building, ...call }
   }
 
   /** The operations a session's actions run: the manager's for this session, with its mail, its apps and its own compaction */
@@ -141,7 +148,6 @@ export class SessionTools {
         return r.ok && away.length ? { ...r, away } : r
       },
       attachApp: async (app) => access().attach(sessionId, app),
-      detachApp: async (app) => access().detach(sessionId, app),
       mail: (args, signal) => this.host.mailTool(sessionId, args, signal),
       compactSelf: (focus, then) => this.host.selfCompaction.request(sessionId, focus, then),
       stopSession: async (id) => {
@@ -158,7 +164,26 @@ export class SessionTools {
         const [only] = matched
         return only ? { ok: true, id: only.id } : { ok: false, error: `no project is called ${JSON.stringify(ref)}.` }
       },
-      consentToStart: (projectId, task, signal) => this.host.ensureProjectAccess(sessionId, projectId, 'delegate', { text: task }, signal),
+      startIn: async ({ projectId, task, consent, tool, name }, signal) => {
+        const project = this.host.store.projects.listProjects().find((p) => p.id === projectId)
+        if (!project) return { ok: false, error: 'that project is not on this computer.' }
+        // Everything that would refuse the start is said before the person is asked: a card for a start that cannot happen asks for nothing
+        if (!this.host.projectTrusted(projectId)) return { ok: false, error: `the project ${JSON.stringify(project.name)} is not trusted, and no session starts in an untrusted project. The person can trust it in Centralu.` }
+        const deep = agentDepthRefusal(this.host, sessionId, 'start sessions')
+        if (deep) return { ok: false, error: deep }
+        const refused = this.host.refusesDelegation(sessionId, { projectId }, { tool: 'create_session', target: project.name, text: task })
+        if (refused) return { ok: false, error: refused }
+        if (consent) {
+          const asked = await this.host.ensureProjectAccess(sessionId, projectId, 'delegate', { text: task }, signal)
+          if (!asked.ok) return asked
+        }
+        const r = await base.createSession({ project: projectId, firstMessage: task, reportBack: true, ...(tool ? { tool } : {}), ...(name ? { name } : {}) })
+        if (!r.ok || !r.sessionId) return { ok: false, error: r.error ?? 'the session could not be made.' }
+        // Its starter, which `askedBy` names only within one project: the role table's `acts` reads it, and it counts one deeper
+        this.host.store.settings.setAppSetting(startedByKey(r.sessionId), sessionId)
+        recordAgentDepth(this.host, r.sessionId, sessionId)
+        return { ok: true, sessionId: r.sessionId, name: r.name ?? name ?? '' }
+      },
     }
   }
 }

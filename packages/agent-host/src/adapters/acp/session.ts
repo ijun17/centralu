@@ -208,7 +208,7 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
 
   /**
    * `/compact` when this agent compacts on it, else null: Centralu then neither compacts the session at a break nor takes
-   * `compact_self` (§5.6). A bare `/compact` sent to an agent without the command is an ordinary prompt to its model, which
+   * `sessions` compact (§5.6). A bare `/compact` sent to an agent without the command is an ordinary prompt to its model, which
    * compacts nothing (Antigravity 1.4.3 advertises only plan, logout and usage; Cursor's model answered it with a summary).
    * The focus line is not passed: no ACP agent measured takes one.
    */

@@ -3,6 +3,7 @@ import type { NormalizedEvent, PermissionPreset } from '@cc/protocol'
 import { FakeAcpPeer, type PeerScript } from '../acp/fake-peer.test-helpers.js'
 import { logToolStderr, redactLines, startToolProcess } from '../core/tool-process.js'
 import { fakeCentraluTools } from '../frames/fakes.test-helpers.js'
+import { SHARED_PROMPT } from '../../tools/system-prompt.js'
 import { AntigravityAdapter, antigravityProfile } from './index.js'
 import { agyStderrLine, readAgyCall } from './shape.js'
 import { driven, fakeInstall, HOST_TEST_ARCHIVE, HOST_TEST_PLATFORM, fakeSignIn, pathIn, sessionOpts, tempData, tokenPath } from './agent-files.test-helpers.js'
@@ -297,20 +298,18 @@ describe('system prompt injection (_meta.antigravity.systemPrompt.append)', () =
     return { hold: true }
   }
 
-  it('sends Centralu tool instructions and role text via _meta.antigravity.systemPrompt.append on session/new, session/load, and session/resume', async () => {
+  it('sends Centralu’s system prompt and role text via _meta.antigravity.systemPrompt.append on session/new, session/load, and session/resume', async () => {
     const w = world(capture, 'normal')
     const opts = sessionOpts('agy-meta', 'normal', {
       centraluTools: fakeCentraluTools(),
       centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' },
-      toolProfile: 'reader',
       systemPromptAppend: 'You are a focused reviewer.',
     })
     const handle = await w.adapter.createSession(opts, w.emit)
     const created = w.peers[0]!.received.find((m) => m.method === 'session/new')
     const meta = (created?.params as { _meta?: { antigravity?: { systemPrompt?: { append?: string } } } } | undefined)?._meta
-    expect(meta?.antigravity?.systemPrompt?.append).toContain('You are a focused reviewer.')
-    expect(meta?.antigravity?.systemPrompt?.append).toContain('You are running inside Centralu.')
-    expect(meta?.antigravity?.systemPrompt?.append).toContain('invoke_subagent')
+    // Centralu's text, then the role's (#2633)
+    expect(meta?.antigravity?.systemPrompt?.append).toBe(`${SHARED_PROMPT}\n\nYou are a focused reviewer.`)
     await handle.dispose()
 
     // Also sent on session/load (resume)
@@ -342,12 +341,11 @@ describe('system prompt injection (_meta.antigravity.systemPrompt.append)', () =
       sessionOpts('agy-tools', 'normal', {
         centraluTools: fakeCentraluTools(),
         centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' },
-        toolProfile: 'reader',
       }),
       wTools.emit,
     )
     const toolsMeta = (wTools.peers[0]!.received.find((m) => m.method === 'session/new')?.params as { _meta?: { antigravity?: { systemPrompt?: { append?: string } } } } | undefined)?._meta
-    expect(toolsMeta?.antigravity?.systemPrompt?.append).toContain('You are running inside Centralu.')
+    expect(toolsMeta?.antigravity?.systemPrompt?.append).toBe(SHARED_PROMPT)
     await hTools.dispose()
 
     const wPlain = world(capture, 'normal')

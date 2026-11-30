@@ -8,10 +8,10 @@ A standalone Node process. In dev the developer starts it directly (`pnpm host`)
 |---|---|
 | [host-process.md](host-process.md) | The host's internal structure; stdout carries the handshake only; how processes start on Windows, and Claude's and Codex's processes |
 | [os-layer-in-tests.md](os-layer-in-tests.md) | The OS layer in tests: which fake to use (the in-memory OS, a fake tool, a fake program), where the fakes are, what `local/os-imports` and `local/platform-checks` allow in a test |
-| [tool-profiles.md](tool-profiles.md) | Who gets Centralu's own tools: the profiles, their size, the Assistant's rare commands, Centralu's features first |
-| [delegation/](delegation/README.md) | `ask_project`, `start_agent` and `agent_session`: asking another project, starting agents, their workspaces, reports and deletion |
+| [tool-profiles.md](tool-profiles.md) | Centralu's own tools (`mail`, `sessions`, `app`, `centralu`): the two roles, naming a session, the answers, the one system prompt |
+| [delegation/](delegation/README.md) | `sessions start`, `stop` and `archive`: starting a session here or in another project, its workspace, its report, archiving it |
 | [assistant/](assistant/README.md) | The Assistant's own commands: handoff, sessions outside a project, making a project, what the window does |
-| [context-compaction.md](context-compaction.md) | When agents compact: one context share, compacting at a break, `compact_self`, telling a growing session |
+| [context-compaction.md](context-compaction.md) | When agents compact: one context share, compacting at a break, `sessions compact`, telling a growing session |
 | [adapters/](adapters/README.md) | The AgentAdapter contract, Claude's query options, adding a tool, the vendor drift checks |
 | [lifecycle/](lifecycle/README.md) | Session lifecycle and reconnection: how the host starts, the keeper, the front door, updates, a new agent CLI, turn endings and mail |
 | [remote/](remote/README.md) | Remote mode: `centralu serve`, the hub's links, installing and updating a machine, the link's states |

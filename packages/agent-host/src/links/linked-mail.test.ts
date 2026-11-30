@@ -127,7 +127,7 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
     const childId = r.sessionId.replace(/^m1\./, '')
     // Its task came as mail from the hub, which the machine takes (#1948 step 6): it says to mail its parent (#2067 item 2)
     const task = machine.store.mailbox.feedOf(at(machine, childId), { limit: 5 }).find((m) => m.kind === 'task')
-    expect(task?.body).toContain('call mail with `to: "parent"`')
+    expect(task?.body).toContain('call mail(action="send", args={to: "parent", text: "…", kind: "question"})')
     // The machine recorded the hub from the connection the start came in on, and the hub recorded its parent
     expect(startingHub(machine.store.settings, childId)).toEqual({ id: hub.id, name: 'Hub mac', apps: false })
     expect(await send(machine, 'done: hello said', { from: childId })).toEqual({ text: expect.stringMatching(/^Sent \S+ to your parent "h1" on Hub mac\. /) })

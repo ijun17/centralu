@@ -240,9 +240,9 @@ describe("auto observes another caller's delegation without consuming it", () =>
       const id = await session(preset)
       expect(await sendWork(w.mgr, id, id, 'self work')).toBeNull()
       for (const action of ['wait', 'stop', 'delete'] as const) {
-        expect(await w.mgr.agentSession(id, { sessionId: id, action, text: 'self work' })).toMatchObject({
+        expect(await w.mgr.agentSession(id, { sessionId: id, action })).toMatchObject({
           ok: false,
-          error: expect.stringContaining('own calling session'),
+          error: 'A session cannot stop or archive itself this way.',
         })
       }
       expect(handle(id).sent).toEqual([])

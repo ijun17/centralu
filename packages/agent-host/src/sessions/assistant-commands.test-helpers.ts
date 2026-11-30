@@ -1,10 +1,11 @@
 import { expect } from 'vitest'
 import { eventually } from '../../../../tooling/test-timing.js'
 import type { SessionManager } from './manager.js'
-import { commandsFor, profileAllows, RARE_TIERS } from './centralu-tools.js'
+import { COMMAND_NAMES } from './centralu-commands.js'
+import { ROLES } from '../tools/roles.js'
 
 /**
- * The calls the `*-commands.test.ts` files share: the Assistant runs a command through `centralu_run`, the card it
+ * The calls the `*-commands.test.ts` files share: the Assistant runs a command through its `centralu` tool, the card it
  * raises (the one whose `about` is given) stands in its session until the person answers
  */
 export function commandRig<C extends string>(mgr: () => SessionManager, about: string) {
@@ -16,7 +17,7 @@ export function commandRig<C extends string>(mgr: () => SessionManager, about: s
   }
 
   function run(orcId: string, command: C, args: Record<string, unknown> = {}) {
-    return mgr().runCentraluTool(orcId, 'centralu_run', { command, args })
+    return mgr().runCentraluTool(orcId, 'centralu', { action: command, args })
   }
 
   /** Runs a command whose card the person answers with `decision`; the card's question and the answer */
@@ -32,14 +33,9 @@ export function commandRig<C extends string>(mgr: () => SessionManager, about: s
   return { card, run, answered }
 }
 
-/** Only the Assistant runs these, as rare commands in the default tier; no other seat in any tier */
+/** These are commands of the `centralu` tool, which only the Assistant's role is shown */
 export function expectOnlyAssistantRuns(commands: readonly string[]) {
-  for (const name of commands) {
-    expect(commandsFor('assistant', 'commands')).toContain(name)
-    for (const tier of RARE_TIERS) {
-      for (const profile of ['scoped', 'builder', 'reader'] as const) {
-        expect(profileAllows(profile, name, tier), `${profile} ${tier} ${name}`).toBe(false)
-      }
-    }
-  }
+  for (const name of commands) expect(COMMAND_NAMES).toContain(name)
+  expect(ROLES.assistant.tools.centralu).toBe('all')
+  expect(ROLES.session.tools.centralu).toBeUndefined()
 }

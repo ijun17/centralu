@@ -150,7 +150,7 @@ describe('restore_archived and archive_subagent_steps', () => {
     await expect(rpc('trash.restore', { sessionId: live1.id })).rejects.toThrow()
     const badId = await run(orc.id, 'restore_archived', { sessionId: 'not an id' })
     expect(badId.isError).toBe(true)
-    expect(badId.text).toContain('Not a session id')
+    expect(badId.text).toBe('Not run: a session is named by its id, and no session you can see matches "not an id".')
     await expect(rpc('trash.restore', { sessionId: 'not an id' })).rejects.toThrow(/Not a session id/)
   })
 })
@@ -353,7 +353,8 @@ describe('delete_session', () => {
     const orc = await mgr.assistant()
     const own = await run(orc.id, 'delete_session', { sessionId: orc.id })
     expect(own.text).toBe('Nothing changed: This session cannot delete itself.')
-    expect((await run(orc.id, 'delete_session', { sessionId: 's-nothing' })).text).toMatch(/No session \[s-nothing\] is listed/)
+    const nobody = 'deadbeef-0000-4000-8000-000000000000'
+    expect((await run(orc.id, 'delete_session', { sessionId: nobody })).text).toBe(`Not run: no session you can see has the id "${nobody}".`)
     expect((await run(orc.id, 'delete_session', { sessionId: '../x' })).isError).toBe(true)
     const busy = await newSession('Busy')
     await mgr.inputs.send(busy.id, 'work on it')
@@ -404,14 +405,14 @@ describe('delete_session', () => {
     expect(await listed()).toEqual(expect.arrayContaining([lead.id, far.id]))
   })
 
-  it("leaves the caller's own children to agent_session", async () => {
+  it("leaves the caller's own children to sessions archive", async () => {
     const orc = await mgr.assistant()
     const child = await newSession('Child')
-    // As start_agent leaves it: the Assistant asked for it
+    // As sessions start leaves it: the Assistant asked for it
     ;(mgr as unknown as { meta: Map<string, { askedBy?: string | null }> }).meta.get(child.id)!.askedBy = orc.id
     const r = await run(orc.id, 'delete_session', { sessionId: child.id })
     expect(r.isError).toBe(true)
-    expect(r.text).toContain('is a child you started; delete it with agent_session (action delete)')
+    expect(r.text).toContain(`"Child" is a session you started; sessions(action="archive", args={id: "${child.id.slice(0, 8)}"}) archives it`)
     expect(await listed()).toContain(child.id)
   })
 })
@@ -612,16 +613,16 @@ describe('delete_all_archived', () => {
 })
 
 describe('who may run them', () => {
-  it('only the Assistant, as rare commands in the default tier; no other seat in any tier', () => {
+  it('only the Assistant: commands of its centralu tool, which no other role is shown', () => {
     expectOnlyAssistantRuns(COMMANDS)
   })
 
-  it("refuses an ordinary session's calls by name and through centralu_run, and deletes nothing", async () => {
+  it("refuses an ordinary session's calls by name and through the centralu tool, and deletes nothing", async () => {
     const gone = await trashed('Safe in the session archive')
     const caller = await newSession('Ordinary')
     for (const name of COMMANDS) {
-      await expect(mgr.runCentraluTool(caller.id, name, { sessionId: gone.id }), name).rejects.toThrow(`Not a tool of this session: ${name}`)
-      await expect(mgr.runCentraluTool(caller.id, 'centralu_run', { command: name, args: { sessionId: gone.id } }), name).rejects.toThrow(/Not a tool of this session/)
+      expect(await mgr.runCentraluTool(caller.id, 'centralu', { action: name, args: { sessionId: gone.id } }), name).toMatchObject({ isError: true, text: expect.stringContaining('No tool "centralu" in Centralu') })
+      expect(await mgr.runCentraluTool(caller.id, name, { sessionId: gone.id }), name).toMatchObject({ isError: true, text: expect.stringContaining(`No tool "${name}" in Centralu`) })
     }
     expect((await trash()).sessions.map((s) => s.id)).toEqual([gone.id])
     expect(card(caller.id)).toBeUndefined()

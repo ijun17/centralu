@@ -4,8 +4,8 @@ import { newSession, setup } from './project-screen.js'
 
 /**
  * One project asking another (#371 part B) on screen, driven through the mock platform with the events the host
- * sends: the consent card in the caller's session, the caller's compact card linking to the session doing the work,
- * that session's "asked by" mark linking back, and the remembered pairs in Settings.
+ * sends: the consent card in the caller's session, the caller's card linking to the session it started there, that
+ * session's "asked by" mark linking back, and the remembered pairs in Settings.
  *
  * A function because it runs in Chromium and in WebKit (ask-project-webkit.spec.ts) — the desktop app is WKWebView,
  * and the card answers by keyboard.
@@ -115,11 +115,16 @@ export function askProjectTests(): void {
         .toEqual([{ sessionId: caller, requestId: 'xp-m', decision: 'allow' }])
     })
 
-    test('the caller\'s card opens the existing session and the task shows its caller', async ({ page }) => {
+    // #2633: a session starts work in another project with the sessions tool; its card opens the session its answer names
+    test('the caller\'s card opens the session it started, and the task shows its caller', async ({ page }) => {
       const { caller, toolkit } = await start(page)
+      const asked = 'd1e9a0b2-7c4f-4e1a-9b3d-5a6c7e8f9012'
       await emit(page, caller, { type: 'state_change', state: 'working' })
-      await emit(page, caller, { type: 'tool_call', callId: 'ask-1', summary: { tool: 'mcp__centralu__ask_project', title: 'toolkit', paths: [] } })
-      // An existing ordinary session receives a task with visible caller provenance
+      await emit(page, caller, {
+        type: 'tool_call',
+        callId: 'ask-1',
+        summary: { tool: 'mcp__centralu__sessions', title: 'Export sprites', paths: [], centralu: { tool: 'sessions', label: 'Started a session' } },
+      })
       await page.evaluate(
         ([d, p]) =>
           (window as any).__mock.emit({
@@ -127,38 +132,34 @@ export function askProjectTests(): void {
             sessionId: d,
             session: { id: d, projectId: p, tool: 'claude', externalId: null, name: 'Sprites', autoNamed: false, state: 'working', createdAt: Date.now() },
           }),
-        ['delegated-1', toolkit] as const,
+        [asked, toolkit] as const,
       )
+      await emit(page, asked, { type: 'user_message', seq: 1, text: 'Export sprites', from: { sessionId: caller, name: 'consumer session' } })
 
-      await emit(page, 'delegated-1', { type: 'user_message', seq: 1, text: "[A session asks through Centralu's ask_project.] Export sprites", from: { sessionId: caller, name: 'consumer session' } })
+      // Running, the card says so and names no session yet
+      await openFolds(page)
+      const card = page.getByTestId('tool-card').first()
+      await expect(card.getByTestId('centralu-call-label')).toHaveText('Started a session')
+      await expect(card.getByTestId('tool-card-title')).toHaveText('Export sprites')
+      await expect(card.getByTestId('centralu-call-running')).toBeVisible()
+      await expect(card.getByTestId('centralu-call-open')).toHaveCount(0)
 
-      // A call still waiting for its answer is not folded (#2007), so the card is on the page as it stands
-      const card = page.getByTestId('ask-project-card')
-      await expect(card).toBeVisible()
-      await expect(card.getByTestId('ask-project-toggle')).toContainText('Asked toolkit')
-      await expect(card.getByTestId('ask-project-status')).toContainText('working…')
-
-      await card.getByTestId('ask-project-open').click()
-      await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe('delegated-1')
-      await expect(page.getByText('Export sprites', { exact: false })).toBeVisible()
-      await expect(page.getByTestId('msg-user-from')).toHaveText('consumer session')
-      await expect(page.getByTestId('session-more')).toHaveCount(0)
-      await page.evaluate((id) => (window as any).__store.getState().focusSession(id), caller)
-
-      // The answer lands: the card says so, and the model's text is one click away
+      // The answer names the session by its short id: the card opens it, and its words are one click away
       await emit(page, caller, {
         type: 'tool_result',
         callId: 'ask-1',
         ok: true,
-        summary: 'toolkit answered (from the session "Sprites" [delegated-1] in toolkit), as JSON:\n"Exported 12 sprites"',
+        summary: 'Started "Sprites" (d1e9a0b2) in toolkit. Its report comes to you by mail; meanwhile do other work or end your turn.',
       })
-      // Answered, the call is no longer waiting on anyone and folds with the run it is in (#2007)
-      await openFolds(page)
-      await expect(card.getByTestId('ask-project-status')).toContainText('answered')
-      await expect(card.getByTestId('ask-project-result')).toHaveCount(0)
-      await card.getByTestId('ask-project-toggle').click()
-      await expect(card.getByTestId('ask-project-result')).toContainText('Exported 12 sprites')
-      await expect(card.getByTestId('ask-project-open')).toBeVisible()
+      await expect(card.getByTestId('centralu-call-running')).toHaveCount(0)
+      await expect(card.getByTestId('tool-card-output')).toHaveCount(0)
+      await card.getByTestId('tool-card-toggle').click()
+      await expect(card.getByTestId('tool-card-output')).toContainText('Started "Sprites"')
+      await card.getByTestId('centralu-call-open').click()
+      await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(asked)
+      await expect(page.getByText('Export sprites', { exact: false })).toBeVisible()
+      await expect(page.getByTestId('msg-user-from')).toHaveText('consumer session')
+      await expect(page.getByTestId('session-more')).toHaveCount(0)
     })
 
     test('Settings lists the pairs allowed always, and revoking one takes it off', async ({ page }) => {
@@ -183,7 +184,7 @@ export function askProjectTests(): void {
   })
 
   /*
-   * start_agent (#561): a session starts another agent in its own project. The card says the agent, the
+   * A session starting another agent in its own project (#561). The card says the agent, the
    * permissions and the job; "a" allows it for this session, ⌥a (or the button) for the whole project.
    */
   test.describe('starting another agent in the same project (#561)', () => {

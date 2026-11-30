@@ -416,7 +416,7 @@ shell call. **(live)** That a Stop under Centralu ends a `sleep` the agent start
 - Resume: `session/load` (replays, dropped by the core); `session/resume` is not used. Replayed. The commands the agent
   advertises during the replay are kept (they are the process's, not the conversation's).
 - **No compaction.** The agent advertises `plan`, `logout` and `usage`, no `compact`; a bare `/compact` would only be a
-  prompt to its model. So Centralu never compacts an Antigravity session at a break and `compact_self` answers that it
+  prompt to its model. So Centralu never compacts an Antigravity session at a break and `sessions compact` answers that it
   cannot (`AcpSession.compactCommand` is null, [acp-adapter.md](acp-adapter.md) §5.6). What the agent does near the end
   of its window (1,048,576 tokens) is its own, not measured.
 - **An exhausted quota is plain text.** The turn ends `end_turn` with the agent's message "Usage Limit Reached … Your
@@ -495,7 +495,7 @@ Measured after the deep review's fixes (macOS arm64, agent 1.4.3, a temporary da
   `file://` address to that file failed in the harness ("unsupported protocol scheme"). Not measured again since.
 - 4: a Stop during `sleep 97` (its own process group, a child of the harness) ended it within a second.
 - Edits: two edits of one file, each allowed, each card ended as its edit did, with no stray failed call (§5.3).
-- Centralu's tools: `compact_self` was called through the bridge without a card and answered that the tool has no
+- Centralu's tools: `compact_self` (now `sessions compact`) was called through the bridge without a card and answered that the tool has no
   compact command. Before calling it the agent asked to `cat` the tool's schema file, which the harness keeps under
   `GEMINI_HOME/antigravity-acp/brain/<conversation>/mcp/`: under Normal that is a command card; under Auto it runs.
 - Under Normal a shell command asked (kind `command`), as in the spike.
@@ -538,7 +538,7 @@ one by one on Windows):
 | Owner 2026-10-28: a subagent's request and an edit naming the agent's folder answered as any other (a card, or at once under Auto) | `shape.test.ts` |
 | Re-review: a zip bomb stopped before more than its declared size reaches the disk | `agent-files.test.ts` |
 | Deep review: a sign-in timeout is `timed_out`, an ineligible answer carries its page, no address in the message | `sign-in.test.ts` (the agent's real frames) |
-| Deep review: no compaction for an agent that advertises none; `compact_self` says so; the commands of a load's replay kept | `acp/session.test.ts`, `sessions/self-compaction.test.ts` |
+| Deep review: no compaction for an agent that advertises none; `sessions compact` says so; the commands of a load's replay kept | `acp/session.test.ts`, `sessions/self-compaction.test.ts` |
 
 ### 10.1 1.5, recorded through the adapter (2026-11-06)
 

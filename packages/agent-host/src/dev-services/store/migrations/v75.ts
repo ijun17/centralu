@@ -105,6 +105,26 @@ export class StepsV75 extends MigrationRange {
           if (has('mail_recipients')) this.db.exec(`UPDATE mail_recipients SET via = 'assistant' WHERE via = 'orchestrator'`)
         },
       },
+      {
+        to: 80,
+        breaksOlderReaders: false,
+        /**
+         * Two roles (#2633, docs/agent-host/tool-profiles.md "Roles"): the Assistant and every other session. The row facts the old tool
+         * profiles were read from go: `scope_session_ids` (a coordinator's members, its `scoped` profile) and `role_append` (a coordinator's
+         * or an app builder's role text), set to null on every row that has them. Which app a builder builds stays in the app's builder slot,
+         * and its text is the top of `app guide`. A helper's and a worker's profile were read from `asked_by_session_id` and the project,
+         * which keep their meaning, so nothing of theirs changes.
+         *
+         * **Not breaking.** The columns stay; every build the floor (75) admits writes them by name and reads null in both. Such a build, after
+         * a rollback, reads a former coordinator as a session with no members (`worker`), and a builder's role from its app at every start,
+         * reading `role_append` only when the app cannot be read. The columns are dropped by a later contract step (#2633).
+         */
+        run: () => {
+          const cols = this.db.prepare<unknown[], { name: string }>(`PRAGMA table_info(sessions)`).all().map((c) => c.name)
+          if (cols.includes('scope_session_ids')) this.db.exec(`UPDATE sessions SET scope_session_ids = NULL WHERE scope_session_ids IS NOT NULL`)
+          if (cols.includes('role_append')) this.db.exec(`UPDATE sessions SET role_append = NULL WHERE role_append IS NOT NULL`)
+        },
+      },
     ]
   }
 

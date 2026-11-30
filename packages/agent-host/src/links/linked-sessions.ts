@@ -443,31 +443,24 @@ export function linkedSessions(
     cards(sessionId, callerId) {
       return viaSession(sessionId, async (m) => {
         const id = m.q.strip(sessionId, 'The session')
-        // The machine says which cards are the caller's and whether it may answer each; what each asks is read off its row
+        // The machine says which cards are the caller's; what each asks is read off its row
         const mine = RpcMethods['host.cards'].result.safeParse(await m.call('host.cards', { sessionId: id, caller: callerId }).catch((e: unknown) => rethrowOlder(m, e)))
         if (!mine.success) throw new Error(`${m.name} gave no readable answer about the cards`)
         if (!mine.data.cards.length) return { cards: [] }
         const raw = await rowOf(m, id)
         if (!isObj(raw)) throw new Error(`${m.name} no longer has this session`)
-        // Read as the window reads them, in the hub's terms: what does not parse is no card the hub can show or answer.
+        // Read as the window reads them, in the hub's terms: what does not parse is no card the hub can show.
         // The ids an approval's detail names are the machine's, so they are qualified as the window's event has them
         const pending = isObj(raw.pendingApproval) ? { ...raw.pendingApproval, detail: m.q.approvalDetail(raw.pendingApproval.detail) } : null
         const approval = SessionInfo.shape.pendingApproval.safeParse(pending)
         const questions = SessionInfo.shape.pendingQuestions.safeParse(raw.pendingQuestions ?? [])
         const cards = mine.data.cards.flatMap((c): RoutedCard[] => {
           const q = c.kind === 'question' && questions.success ? questions.data.find((x) => x.requestId === c.requestId) : undefined
-          if (q) return [{ ...c, kind: 'question', questions: q.questions }]
+          if (q) return [{ card: c.card, requestId: c.requestId, kind: 'question', questions: q.questions }]
           const a = c.kind === 'approval' && approval.success && approval.data?.requestId === c.requestId ? approval.data : undefined
-          return a ? [{ ...c, kind: 'approval', detail: a.detail }] : []
+          return a ? [{ card: c.card, requestId: c.requestId, kind: 'approval', detail: a.detail }] : []
         })
         return { cards }
-      })
-    },
-
-    answerCard(sessionId, callerId, card, text) {
-      return viaSession(sessionId, async (m) => {
-        await m.call('host.answerCard', { sessionId: m.q.strip(sessionId, 'The session'), caller: callerId, card, text }).catch((e: unknown) => rethrowOlder(m, e))
-        return {}
       })
     },
 

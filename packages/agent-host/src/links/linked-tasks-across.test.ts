@@ -204,7 +204,7 @@ describe('a task across a link (#1948 step 6)', () => {
     expect(String(facts.answer)).toHaveLength(2_000)
   })
 
-  it('crosses a finished turn\'s answer longer than a report across takes cut, and its words say read_session reads the rest (#2358)', async () => {
+  it('crosses a finished turn\'s answer longer than a report across takes cut, and its words say sessions read reads the rest (#2358)', async () => {
     const { machine, hub, across } = await rig()
     const sent = await across.sendTask('h1', at(hub, 'm1.w1'), 'review the branch', { origin: 'start_agent' })
     const id = sent.ok ? sent.messageId : ''
@@ -213,7 +213,7 @@ describe('a task across a link (#1948 step 6)', () => {
     const [report] = hub.store.mailbox.reportsOn(id)
     expect(report!.facts.answer).toBe(`${'a'.repeat(1_999)}…`)
     expect(report!.body).toBe(reportWords('m1.w1', { outcome: 'finished', answer: 'cut' }))
-    expect(report!.body).toContain(`read_session(sessionId="m1.w1") reads the rest`)
+    expect(report!.body).toContain(`sessions(action="read", args={id: "m1.w1"}) reads the rest`)
   })
 
   it("acts for the person on the machine only when the hub says its Assistant's send_to_session gave it", async () => {
@@ -452,8 +452,8 @@ describe("a hub's copy of a task across (#1948 step 6)", () => {
     expect(again.openTasksTo('m1')).toEqual([id])
   })
 
-  it('held longer than LINK_HOLD_MS does not go by itself: its sender is told once, and sends each now or drops it (#2354)', async () => {
-    const { w, across, answers, sent, machine, child } = hubWorld({ tasks: true, clock: true })
+  it('held longer than LINK_HOLD_MS does not go by itself: its sender is told once, to read each and send its words again, or drop it (#2354)', async () => {
+    const { w, across, sent, machine, child } = hubWorld({ tasks: true, clock: true })
     machine.reachable = false
     const ids: string[] = []
     for (const text of ['review the branch', 'and the tests']) {
@@ -465,18 +465,16 @@ describe("a hub's copy of a task across (#1948 step 6)", () => {
     across.changed()
     await vi.waitFor(() => expect(noticesTo(w)).toHaveLength(1))
     expect(noticesTo(w)[0]).toContain(`${ids[0]} to `)
-    expect(noticesTo(w)[0]).toContain(`mail(action="send", thread="<id>")`)
+    expect(noticesTo(w)[0]).toContain(`read it with mail(action="read", args={thread: "<id>"}) and send its words again if they still hold, or drop it with mail(action="handled", args={thread: "<id>"})`)
     expect(sent).toEqual([])
-    const sending = across.sendHeld(addr('orc'), ids[0]!)
-    await vi.waitFor(() => expect(answers).toHaveLength(1))
-    answers[0]!({ ok: true, messageId: ids[0], to: 'w1' })
-    expect(await sending).toMatchObject({ ok: true, messageId: ids[0] })
-    // What is still held was told already: not told again
+    // What is still held was told already: not told again, and still not sent
     across.changed()
     expect(noticesTo(w)).toHaveLength(1)
-    expect(across.dropHeld(addr('orc'), ids[1]!)).toBe(true)
-    expect(w.records.recipients(ids[1]!)).toMatchObject([{ settled: 'withdrawn', held: null }])
-    expect(sent).toHaveLength(1)
+    for (const id of ids) {
+      expect(across.dropHeld(addr('orc'), id)).toBe(true)
+      expect(w.records.recipients(id)).toMatchObject([{ settled: 'withdrawn', held: null }])
+    }
+    expect(sent).toEqual([])
   })
 
   it('held mail the machine refuses once the link is back is deleted here, and its sender told why (#2354)', async () => {

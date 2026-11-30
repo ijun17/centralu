@@ -29,7 +29,7 @@ export const MailFacts = z.looseObject({
   folderMove: z.boolean().optional(),
   /** On Centralu's warning to the person (#2014): the pair of sessions whose mail started more turns in the hour than it warns at, and how many */
   pairTurns: z.object({ sessions: z.array(z.string()), turns: z.number() }).optional(),
-  /** On Centralu's warning to the person (#2024): the session that went through more compaction cycles (`compact_self` with `then`) in the hour than it warns at, and how many */
+  /** On Centralu's warning to the person (#2024): the session that went through more compaction cycles (`sessions` compact with `then`) in the hour than it warns at, and how many */
   compactCycles: z.object({ session: z.string(), count: z.number() }).optional(),
   /** On Centralu's warning to the person (#1684): a send a guard refused (`repeat`, `rate_limited`, `ask_rate`), and whose */
   guardRefused: z.object({ sender: z.string(), reason: z.string() }).optional(),

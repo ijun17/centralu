@@ -100,7 +100,7 @@ const refs = (sessionId: string) => {
   return r.apps.map((a) => a.ref)
 }
 
-describe('finding apps (find_apps)', () => {
+describe('finding apps (app find)', () => {
   it("lists another project's app only while it is shared, the person's own apps always, and never this project's own", () => {
     session('w1', 'p1')
     expect(refs('w1')).toEqual(['Beta/board', 'helper'])
@@ -131,8 +131,8 @@ describe('finding apps (find_apps)', () => {
   })
 })
 
-describe('attaching and detaching', () => {
-  it("attaching makes the app's tools appear on the session, under its own server, and detaching takes them away", async () => {
+describe('attaching', () => {
+  it("attaching makes the app's tools appear on the session, under its own server, once", async () => {
     const key = session('w1', 'p1')
     const a = hub.attach(key)
     expect(a.current().map((x) => x.server)).toEqual(['app-notes'])
@@ -147,12 +147,6 @@ describe('attaching and detaching', () => {
     // Already attached is said, not attached twice
     expect(await access.attach('w1', 'Beta/board')).toMatchObject({ ok: true, already: true, server: 'app-board' })
     expect(refs('w1')).toEqual(['helper'])
-
-    expect(access.detach('w1', 'Beta/board')).toEqual({ ok: true, server: 'app-board' })
-    expect(a.current().map((x) => x.server)).toEqual(['app-notes'])
-    expect((await a.call('app-board', 'peek', {})).isError).toBe(true)
-    // Its own project's app is not one detach_app can take away
-    expect(access.detach('w1', 'notes')).toMatchObject({ ok: false, error: expect.stringContaining("this session's own apps") })
   })
 
   it("records a call with the calling session and the app's own project, and runs the app in its own place", async () => {
@@ -196,9 +190,8 @@ describe('attaching and detaching', () => {
     writeFileSync(manifest, good)
     w.rt.refresh()
     expect(names()).toEqual([['app-board', 'p1'], ['app-notes', 'p1'], ['app-board-2', 'p2']])
-    // Detached and attached again, Beta's board gets the name it had
-    expect(access.detach('w1', 'Beta/board')).toMatchObject({ ok: true })
-    expect(await access.attach('w1', 'Beta/board')).toMatchObject({ ok: true, server: 'app-board-2' })
+    // Asked for again, Beta's board keeps the name it had
+    expect(await access.attach('w1', 'Beta/board')).toMatchObject({ ok: true, already: true, server: 'app-board-2' })
   })
 
   it("a user-folder app attaches without a card or a share switch", async () => {
@@ -233,8 +226,6 @@ describe('consent per pair of projects', () => {
     session('v1', 'p2')
     await access.attach('w1', 'Beta/board')
     expect(asks).toEqual([{ sessionId: 'w1', to: 'p2', text: expect.stringMatching(/^use its app /) }])
-    access.detach('w1', 'Beta/board')
-    await access.attach('w1', 'Beta/board')
     await access.attach('w2', 'Beta/secret')
     expect(asks).toHaveLength(1)
     // p1 → p2 says nothing about p2 → p1
@@ -276,10 +267,9 @@ describe('consent per pair of projects', () => {
 describe('how long an attachment lasts', () => {
   /*
    * The row is read and written by more than one build (#384). An attachment a newer build stored with a consent this one does
-   * not know is not used (a consent that cannot be read grants nothing), and the next attach or detach, which rewrites the
-   * list, keeps it.
+   * not know is not used (a consent that cannot be read grants nothing), and the next attach, which rewrites the list, keeps it.
    */
-  it('an attachment stored with a consent this build does not know grants nothing, and is kept through an attach and a detach', async () => {
+  it('an attachment stored with a consent this build does not know grants nothing, and is kept through an attach', async () => {
     session('w1', 'p1')
     const newer = { projectId: 'p2', appId: 'secret', server: 'app-secret', consent: 'standing' }
     w.store.settings.setAppSetting('session_apps:w1', JSON.stringify([newer]))
@@ -290,8 +280,6 @@ describe('how long an attachment lasts', () => {
     await access.attach('w1', 'Beta/board')
     expect(access.attached('w1')).toEqual([{ ref: { projectId: 'p2', appId: 'board' }, server: 'app-board' }])
     expect(JSON.parse(w.store.settings.appSetting('session_apps:w1')!)).toContainEqual(newer)
-    access.detach('w1', 'Beta/board')
-    expect(JSON.parse(w.store.settings.appSetting('session_apps:w1')!)).toEqual([newer])
   })
 
   it('outlives the host process (kept in the store) and goes when the session is deleted', async () => {
@@ -322,8 +310,7 @@ describe('a project that is an app (#1141)', () => {
     expect(asks).toEqual([])
     expect((await a.call('app-kanban', 'poke', { to: 1 })).isError).toBe(false)
     // By its bare id too, as when it was a user-folder app
-    expect(access.detach('w1', 'Beta/kanban')).toMatchObject({ ok: true })
-    expect(await access.attach('w1', 'kanban')).toMatchObject({ ok: true, server: 'app-kanban' })
+    expect(await access.attach('w1', 'kanban')).toMatchObject({ ok: true, already: true, server: 'app-kanban' })
     expect(asks).toEqual([])
   })
 
@@ -378,7 +365,7 @@ describe('a project that is an app (#1141)', () => {
       ['app-kit-3', 'p2'],
     ])
     // A project's inner app, shared or not, is that project's
-    expect(await access.attach('o', 'Beta/board')).toMatchObject({ ok: false, error: expect.stringContaining('send_to_session') })
+    expect(await access.attach('o', 'Beta/board')).toMatchObject({ ok: false, error: expect.stringContaining(`only that project's sessions use: mail the work to one of them, mail(action="send", args={to: "…", text: "…"}).`) })
     // A session of p1 gets its project's apps, its root app among them, under their own names
     expect(hub.refsFor(session('w1', 'p1')).map((h) => h.server)).toEqual(['app-kit', 'app-notes'])
   })
@@ -409,8 +396,10 @@ describe('stable app names (#1141)', () => {
     w.plantRoot('p2', 'kit')
     w.rt.refresh()
     expect(await access.attach('o', 'Beta/kit')).toMatchObject({ ok: true, server: 'app-kit' })
-    // Detached for a while, the name stays with it: the user folder's own kit, given by the rule and sorting first, is named apart
-    expect(access.detach('o', 'Beta/kit')).toMatchObject({ ok: true })
+    // Gone from the session for a while, the name stays with it: the user folder's own kit, given by the rule and sorting first, is named apart
+    w.store.settings.setAppSetting('session_apps:o', '[]')
+    access.dispose()
+    access = newAccess()
     w.plant('user', 'kit')
     w.rt.refresh()
     expect(Object.fromEntries(hub.refsFor(assistant).map((h) => [h.server, h.ref.projectId]))).toEqual({ 'app-helper': null, 'app-kit-user': null })

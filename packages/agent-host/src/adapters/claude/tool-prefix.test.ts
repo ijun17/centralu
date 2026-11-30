@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as kit from '../../apps/external/test-helpers.js'
 import { SessionAppsHub, type AppSessionKey } from '../../sessions/session-apps.js'
 import { attachWorld, type AttachWorld } from '../../sessions/session-apps.test-helpers.js'
-import type { CentraluTools, SessionHandle } from '../contract.js'
+import type { SessionHandle } from '../contract.js'
 
 /**
  * The tool prefix of a Claude session does not move while the session lives (#513).
@@ -65,8 +65,7 @@ async function start(): Promise<void> {
       permissionPreset: 'normal',
       projectTrusted: true,
       apps: hub.attach(READER),
-      centraluTools: {} as CentraluTools,
-      toolProfile: 'reader',
+      centraluTools: { role: 'session', run: async () => ({ text: '' }) },
     },
     () => {},
   )
@@ -144,17 +143,12 @@ afterEach(async () => {
 })
 
 describe('the resident tool prefix of a Claude session', () => {
-  it('holds the reader set\'s loaded tools and no app tool', async () => {
+  it("holds an ordinary session's tools, every one loaded, and no app's", async () => {
     await start()
     const prefix = JSON.parse(await residentPrefix(initial())) as { name: string }[]
-    // find_apps joined the loaded tools in #522: deferred, it lost to ask_project
-    // The guide and update tool stay behind tool search; neither belongs in this resident prefix.
-    expect(prefix.map((t) => t.name)).toEqual(['mcp__centralu__read_session', 'mcp__centralu__recall', 'mcp__centralu__ask_project', 'mcp__centralu__start_agent', 'mcp__centralu__find_apps', 'mcp__centralu__compact_self'])
-    const offered = await listTools(initial()['centralu'] as ServerConfig)
-    for (const name of ['app_guide', 'update_centralu']) {
-      expect(offered.find((t) => t.name === name), name).toBeDefined()
-      expect(offered.find((t) => t.name === name)?._meta?.['anthropic/alwaysLoad'], name).not.toBe(true)
-    }
+    // Nothing waits behind tool search (#2633): the resident prefix is every tool the session is served
+    expect(prefix.map((t) => t.name)).toEqual(['mcp__centralu__mail', 'mcp__centralu__sessions', 'mcp__centralu__app'])
+    expect((await listTools(initial()['centralu'] as ServerConfig)).map((t) => t.name)).toEqual(['mail', 'sessions', 'app'])
   })
 
   it('has no app server, and every tool it offers stays byte-identical when an app is attached and detached', async () => {

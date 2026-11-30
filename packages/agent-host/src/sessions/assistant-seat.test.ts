@@ -13,7 +13,7 @@ import { trustedProject } from './trusted-project.test-helpers.js'
 
 /*
  * The Centralu tools over a host of fakes (#428): the scope each seat sees, and the ownership a send leaves. The
- * session manager's tests (assistant, coordinator, linked hub) run the same tools over the real manager.
+ * session manager's tests (assistant, linked hub) run the same tools over the real manager.
  */
 
 let store: Store
@@ -49,7 +49,6 @@ beforeEach(() => {
     rename: vi.fn(),
     send: vi.fn(async () => {}),
     routedCards: vi.fn(() => []),
-    answerRoutedCard: vi.fn(),
     takesSendNow: vi.fn(() => true),
     mailTask: vi.fn(),
     forkFor: vi.fn(),
@@ -87,12 +86,6 @@ describe('the scope of a seat', () => {
     expect((await tools.listSessions()).map((s) => s.sessionId)).toEqual(['a', 'b'])
   })
 
-  it('a coordinator sees only its members, and is told so for anyone else', async () => {
-    const tools = centraluToolsFor(host, 'orch', ['b'])
-    expect((await tools.listSessions()).map((s) => s.sessionId)).toEqual(['b'])
-    expect(await tools.sendToSession('a', 'hi')).toEqual({ ok: false, error: 'Not a member of this coordinating session: a' })
-  })
-
   /** p1 trusted ("shop"), p2 not ("clone"), and a linked machine with a session of each kind a reader may meet there */
   const wideWorld = () => {
     store.projects.addProject({ id: 'p1', path: join(tmpdir(), 'p1'), name: 'shop', trusted: true })
@@ -121,9 +114,9 @@ describe('the scope of a seat', () => {
     return { read }
   }
 
-  it("a reader of a trusted project reads every session but an Assistant's, here and on the linked machines, marking the untrusted (#984, #1941)", async () => {
+  it("a session reads every session but an Assistant's, here and on the linked machines, marking the untrusted (#984, #1941)", async () => {
     const { read } = wideWorld()
-    const reader = centraluToolsFor(host, 'a', undefined, true)
+    const reader = centraluToolsFor(host, 'a')
     // Its own project's sessions first, then the other projects' and those with none, then the machines'. A coordinator, an
     // app's agent and its builder included; never an Assistant, nor a machine's session the hub holds no row of
     expect((await reader.listSessions()).map((s) => [s.sessionId, s.project])).toEqual([
@@ -152,27 +145,6 @@ describe('the scope of a seat', () => {
       ['m1.u', 'site (not trusted)'],
       ['m1.app', 'site'],
     ])
-    // Acting stays inside its own project: another project's session, or a machine's, is out of reach
-    expect(await reader.sendToSession('b', 'do it')).toEqual({ ok: false, error: 'Not a session in this project: b' })
-    expect(await reader.sendToSession('m1.x', 'do it')).toEqual({ ok: false, error: 'Not a session in this project: m1.x' })
-    expect(host.send).not.toHaveBeenCalled()
-  })
-
-  it('a reader of an untrusted project reads its own project only, and no linked machine (#984, the #382 rule)', async () => {
-    const { read } = wideWorld()
-    meta.set('c2', session('c2', { projectId: 'p2' }))
-    const reader = centraluToolsFor(host, 'c2', undefined, true)
-    // Its own project as before (#320), the coordinator and the app's agent there included; nothing marked
-    expect((await reader.listSessions()).map((s) => [s.sessionId, s.project])).toEqual([
-      ['b', 'clone'],
-      ['coord', 'clone'],
-      ['agent', 'clone'],
-    ])
-    expect(await reader.readSession('a2')).toEqual({ ok: false, error: 'Not a session in this project: a2' })
-    expect(await reader.readSession('m1.x')).toEqual({ ok: false, error: 'Not a session in this project: m1.x' })
-    expect(await reader.readSession('b')).not.toHaveProperty('untrusted')
-    expect((await reader.recall('plan')).hits).toEqual([])
-    expect(read).not.toHaveBeenCalled()
   })
 
   it("an Assistant's row with a project is read by none of that project's sessions, trusted or not (#1941)", async () => {
@@ -182,7 +154,7 @@ describe('the scope of a seat', () => {
     meta.set('old2', session('old2', { kind: 'orchestrator', projectId: 'p2' }))
     meta.set('c2', session('c2', { projectId: 'p2' }))
     for (const [readerId, own] of [['a', 'old1'], ['c2', 'old2']] as const) {
-      const reader = centraluToolsFor(host, readerId, undefined, true)
+      const reader = centraluToolsFor(host, readerId)
       const listed = (await reader.listSessions()).map((s) => s.sessionId)
       expect(listed, readerId).not.toContain('old1')
       expect(listed, readerId).not.toContain('old2')
@@ -190,22 +162,12 @@ describe('the scope of a seat', () => {
     }
   })
 
-  it('a coordinator reads its members only, and never a linked machine', async () => {
-    const { read } = wideWorld()
-    const lead = centraluToolsFor(host, 'orch', ['a2'])
-    expect((await lead.listSessions()).map((s) => s.sessionId)).toEqual(['a2'])
-    expect(await lead.readSession('b')).toEqual({ ok: false, error: 'Not a member of this coordinating session: b' })
-    expect(await lead.readSession('m1.x')).toEqual({ ok: false, error: 'Not a member of this coordinating session: m1.x' })
-    expect((await lead.recall('plan')).hits).toEqual([])
-    expect(read).not.toHaveBeenCalled()
-  })
-
   it('only the Assistant reaches a handoff, of a session on this computer in its view (#694)', async () => {
     const central = centraluToolsFor(host, 'orch')
     expect(await central.handoffSession!({ sessionId: 'orch' })).toEqual({ ok: false, error: 'An Assistant does not hand itself off; the person does that.' })
     expect(await central.handoffSession!({ sessionId: 'nobody' })).toEqual({ ok: false, error: 'No such session: nobody' })
-    // A lead, a project's reader view and a hub's view of this host never reach the flow, even for a session they see
-    for (const seat of [centraluToolsFor(host, 'orch', ['a']), centraluToolsFor(host, 'b', undefined, true), centraluToolsFor(host, 'orch', undefined, false, true)]) {
+    // Another session and a hub's view of this host never reach the flow, even for a session they see
+    for (const seat of [centraluToolsFor(host, 'b'), centraluToolsFor(host, 'orch', true)]) {
       expect(await seat.handoffSession!({ sessionId: 'a' })).toEqual({ ok: false, error: 'Only the Assistant hands sessions off' })
     }
     // A linked machine's session is handed off there
@@ -216,9 +178,9 @@ describe('the scope of a seat', () => {
     expect(host.handoff).toHaveBeenCalledWith('orch', meta.get('a'), { mode: 'agent', instructions: 'go on' }, undefined)
   })
 
-  it('only the Assistant reaches the trust commands (#1219): a lead, a reader view and a hub view never do', async () => {
+  it('only the Assistant reaches the trust commands (#1219): another session and a hub view never do', async () => {
     host.trustRequest = vi.fn(async () => ({ ok: true as const, text: 'reached the flow' }))
-    for (const seat of [centraluToolsFor(host, 'orch', ['a']), centraluToolsFor(host, 'b', undefined, true), centraluToolsFor(host, 'orch', undefined, false, true)]) {
+    for (const seat of [centraluToolsFor(host, 'b'), centraluToolsFor(host, 'orch', true)]) {
       expect(await seat.trust!({ action: 'project_trust', project: 'p', trusted: true })).toEqual({ ok: false, error: 'Only the Assistant changes trust' })
     }
     expect(host.trustRequest).not.toHaveBeenCalled()
@@ -226,9 +188,9 @@ describe('the scope of a seat', () => {
     expect(host.trustRequest).toHaveBeenCalledWith('orch', { action: 'list_projects' }, undefined)
   })
 
-  it('only the Assistant reaches the app upkeep commands (#1219): a lead, a reader view and a hub view never do', async () => {
+  it('only the Assistant reaches the app upkeep commands (#1219): another session and a hub view never do', async () => {
     host.appUpkeepRequest = vi.fn(async () => ({ ok: true as const, text: 'reached the flow' }))
-    for (const seat of [centraluToolsFor(host, 'orch', ['a']), centraluToolsFor(host, 'b', undefined, true), centraluToolsFor(host, 'orch', undefined, false, true)]) {
+    for (const seat of [centraluToolsFor(host, 'b'), centraluToolsFor(host, 'orch', true)]) {
       expect(await seat.appUpkeep!({ action: 'remove', app: 'notes' })).toEqual({ ok: false, error: 'Only the Assistant looks after apps' })
     }
     expect(host.appUpkeepRequest).not.toHaveBeenCalled()
@@ -236,9 +198,9 @@ describe('the scope of a seat', () => {
     expect(host.appUpkeepRequest).toHaveBeenCalledWith('orch', { action: 'usage', app: 'notes' }, undefined)
   })
 
-  it('only the Assistant reaches the housekeeping commands (#1219): a lead, a reader view and a hub view never do', async () => {
+  it('only the Assistant reaches the housekeeping commands (#1219): another session and a hub view never do', async () => {
     host.housekeepingRequest = vi.fn(async () => ({ ok: true as const, text: 'reached the flow' }))
-    for (const seat of [centraluToolsFor(host, 'orch', ['a']), centraluToolsFor(host, 'b', undefined, true), centraluToolsFor(host, 'orch', undefined, false, true)]) {
+    for (const seat of [centraluToolsFor(host, 'b'), centraluToolsFor(host, 'orch', true)]) {
       expect(await seat.housekeeping!({ action: 'rename_session', sessionId: 'a', name: 'x' })).toEqual({ ok: false, error: 'Only the Assistant does this housekeeping' })
     }
     expect(host.housekeepingRequest).not.toHaveBeenCalled()
@@ -289,13 +251,12 @@ describe('a session recalls its own conversation from before its compaction (#97
   const ownHits = async (tools: CentraluTools, own: string) =>
     (await tools.recall('zebracorn')).hits.filter((h) => h.sessionId === own)
 
-  it('recall finds its own words from before the compaction, marked as its own, in every seat with recall', async () => {
+  it('recall finds its own words from before the compaction, marked as its own, for the Assistant and any other session', async () => {
     put('orch', compacted)
     put('a', compacted)
     const seats: [CentraluTools, string][] = [
       [centraluToolsFor(host, 'orch'), 'orch'],
-      [centraluToolsFor(host, 'orch', ['b']), 'orch'],
-      [centraluToolsFor(host, 'a', undefined, true), 'a'],
+      [centraluToolsFor(host, 'a'), 'a'],
     ]
     for (const [tools, own] of seats) {
       const hits = await ownHits(tools, own)
@@ -307,7 +268,7 @@ describe('a session recalls its own conversation from before its compaction (#97
 
   it('its own words after the compaction, or with none that folded anything, stay out', async () => {
     put('a', [['user', 'the zebracorn plan'], ...filler(8), ['user', 'the zebracorn plan again']])
-    const reader = centraluToolsFor(host, 'a', undefined, true)
+    const reader = centraluToolsFor(host, 'a')
     expect(await ownHits(reader, 'a')).toEqual([])
     put('a', [['user', 'the zebracorn plan'], ...filler(8), ['failed'], ...filler(8), ['user', 'the zebracorn plan again']])
     expect(await ownHits(reader, 'a')).toEqual([])
@@ -337,7 +298,7 @@ describe('a session recalls its own conversation from before its compaction (#97
   it("only its own hits carry the label; another session's, in any project, read as that session's (#984)", async () => {
     put('a', compacted)
     put('b', compacted)
-    const hits = (await centraluToolsFor(host, 'a', undefined, true).recall('zebracorn')).hits
+    const hits = (await centraluToolsFor(host, 'a').recall('zebracorn')).hits
     expect(hits.map((h) => [h.sessionId, h.session])).toEqual(
       expect.arrayContaining([
         ['a', 'a (this session, before compaction)'],
@@ -350,7 +311,7 @@ describe('a session recalls its own conversation from before its compaction (#97
 
   it("its own hit's snippet stops at the compaction: what follows is still in its context", async () => {
     put('a', [['assistant', 'step one went fine'], ['user', 'zebracorn deploy uses --keep-42'], ['compaction'], ['assistant', 'after the cut secret-77']])
-    const hits = await ownHits(centraluToolsFor(host, 'a', undefined, true), 'a')
+    const hits = await ownHits(centraluToolsFor(host, 'a'), 'a')
     expect(hits.map((h) => h.seq)).toEqual([2])
     expect(hits[0]!.snippet).toContain('--keep-42')
     expect(hits[0]!.snippet).not.toContain('secret-77')
@@ -360,13 +321,13 @@ describe('a session recalls its own conversation from before its compaction (#97
     meta.set('a2', session('a2'))
     put('b', [['user', 'zebracorn']])
     put('a2', [['user', 'a long line about many other things, and somewhere near its end the zebracorn too']])
-    const hits = (await centraluToolsFor(host, 'a', undefined, true).recall('zebracorn')).hits
+    const hits = (await centraluToolsFor(host, 'a').recall('zebracorn')).hits
     expect(hits.map((h) => h.sessionId)).toEqual(['a2', 'b'])
   })
 
-  it('read_session reads itself only around a hit from before the cut, and only up to the cut', async () => {
+  it('sessions read reads itself only around a hit from before the cut, and only up to the cut', async () => {
     put('a', compacted)
-    const reader = centraluToolsFor(host, 'a', undefined, true)
+    const reader = centraluToolsFor(host, 'a')
     const r = await reader.readSession('a', 40, { around: 1 })
     if (!r.ok) throw new Error(r.error)
     const lines = r.lines ?? []
@@ -437,8 +398,6 @@ describe('what a send leaves', () => {
     send.mockResolvedValueOnce({ ok: true, messageId: 'hub.m_3', to: 'X', address: 'session:hub/m1.x', computer: 'Far', held: true })
     expect(await centraluToolsFor(host, 'orch').sendToSession('m1/x', 'hi', true)).toEqual({ ok: true, held: expect.stringMatching(/^Held hub\.m_3: Far is not reachable right now, so it is held here/) })
     expect(host.send).not.toHaveBeenCalled()
-    // A coordinator does not reach the machines: the same id is just not one of its sessions
-    expect(await centraluToolsFor(host, 'orch', ['a']).sendToSession('m1/x', 'hi')).toEqual({ ok: false, error: 'Not a member of this coordinating session: m1/x' })
   })
 })
 
@@ -689,7 +648,7 @@ describe('a long line in read_session', () => {
     let text = line.text
     let reads = 1
     while (line.readOn) {
-      const m = /around=(\d+) and offset=(\d+)/.exec(line.readOn)
+      const m = /around: (\d+), offset: (\d+)\}\) reads on/.exec(line.readOn)
       if (!m) throw new Error(`no read in ${line.readOn}`)
       const next = await tools.readSession('a', 40, { around: Number(m[1]), offset: Number(m[2]) })
       if (!next.ok) throw new Error(next.error)
@@ -717,7 +676,7 @@ describe('a long line in read_session', () => {
     const tools = centraluToolsFor(host, 'orch')
     const plain = await tools.readSession('a')
     const last = JSON.parse((plain as { lines: string[] }).lines.at(-1)!) as Record<string, unknown>
-    expect(last).toMatchObject({ role: 'assistant', shown: 'characters 0-2000 of 4504', readOn: 'read_session with around=3 and offset=2000 reads on from here' })
+    expect(last).toMatchObject({ role: 'assistant', shown: 'characters 0-2000 of 4504', readOn: 'sessions(action="read", args={id: "…", around: 3, offset: 2000}) reads on from here' })
     expect((await readWhole(tools)).text).toBe(['x'.repeat(1500), 'y'.repeat(1500), 'z'.repeat(1500)].join('\n\n'))
   })
 
@@ -762,7 +721,7 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
   })
 
   it('reads the archived predecessor and its predecessor, every line marked as the predecessor’s', async () => {
-    const reader = centraluToolsFor(host, 'a', undefined, true)
+    const reader = centraluToolsFor(host, 'a')
     const one = await reader.readSession('old1')
     expect(one).toMatchObject({ ok: true, state: 'archived', predecessor: 'old1' })
     const lines = (one.lines ?? []).map((l) => JSON.parse(l) as Record<string, unknown>)
@@ -779,22 +738,22 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
     expect(JSON.parse(long.lines![0]!)).toMatchObject({ role: 'user', predecessor: 'old0', shown: expect.stringContaining('characters 6-') })
   })
 
-  it('refuses an archived session that is not in its lineage, as it does a missing one', async () => {
-    const reader = centraluToolsFor(host, 'a', undefined, true)
-    // The lineage opens the archive to its own members only: one of them is read, the neighbour in the archive is not
-    expect(await reader.readSession('old1')).toMatchObject({ ok: true })
-    // Refused with the archive's help (its row is one this trusted reader read while it lived, #2594); nothing of its conversation comes back
-    const refused = await reader.readSession('stranger')
-    expect(refused.ok).toBe(false)
-    expect(refused.error).toMatch(/^Not a session you can read: stranger\. That id was the session/)
+  it('reads any other archived session as it is, unmarked, and refuses an id nobody has', async () => {
+    const reader = centraluToolsFor(host, 'a')
+    // Only its lineage is marked as the predecessor's: a neighbour in the archive is read as itself
+    const stranger = await reader.readSession('stranger')
+    expect(stranger).toMatchObject({ ok: true, state: 'archived' })
+    expect(stranger).not.toHaveProperty('predecessor')
+    expect(stranger.lines?.join(' ')).toContain('the quokkaline of someone else')
     expect(await reader.readSession('nowhere')).toEqual({ ok: false, error: 'Not a session you can read: nowhere' })
-    // Another session’s lineage is its own: `old1`'s chain does not make `a`'s reader of `stranger`
-    expect(await centraluToolsFor(host, 'b', undefined, true).readSession('old0')).toMatchObject({ ok: false })
+    // Another session's lineage is its own: `a`'s chain is read by `b` as plain archived sessions
+    expect(await centraluToolsFor(host, 'b').readSession('old0')).toMatchObject({ ok: true, state: 'archived' })
+    expect(await centraluToolsFor(host, 'b').readSession('old0')).not.toHaveProperty('predecessor')
     // A hub's view has no caller, so no lineage
-    expect(await centraluToolsFor(host, '', undefined, false, true).readSession('old1')).toMatchObject({ ok: false })
+    expect(await centraluToolsFor(host, '', true).readSession('old1')).not.toHaveProperty('predecessor')
   })
 
-  it('reads the archived children of itself and of its lineage, by who the host recorded started them, and nothing else of the archive (#2474)', async () => {
+  it('the store knows an archived child by who the host recorded started it (#2474)', async () => {
     /** An archived session of `project` that `askedBy` started (with `viaParent`, one whose `parent` alone names it: the person's) */
     const child = async (id: string, by: string, viaParent = false, project = 'p1', more: Partial<SessionInfo> = {}) => {
       put(id, [['assistant', `${id} finished the gecko step`]], undefined, project)
@@ -802,32 +761,16 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
       await store.trash.trashSession(id, { projectId: project, projectName: null, projectPath: null, removeExternal: false, removeWorktree: false })
     }
     await child('kid1', 'old1')
-    await child('kid0', 'old0')
     await child('personal', 'old0', true)
     await child('helper', 'a', false, 'p1', { kind: 'assistant' })
-    await child('mine', 'a')
-    await child('theirs', 'stranger')
-    await child('elsewhere', 'old1', false, 'p2')
-    const reader = centraluToolsFor(host, 'a', undefined, true)
-    for (const id of ['kid1', 'kid0', 'mine']) {
-      const read = await reader.readSession(id)
-      expect(read).toMatchObject({ ok: true, state: 'archived' })
-      expect(read.lines?.join('\n')).toContain(`${id} finished the gecko step`)
-      // The child's own words, not the predecessor's
-      expect(read).not.toHaveProperty('predecessor')
-      expect(read.lines?.some((l) => JSON.parse(l).role === 'assistant')).toBe(true)
-    }
-    // Started by no one of its lineage, archived in another project, or the person's (a parent alone): refused as a missing one is
-    for (const id of ['theirs', 'elsewhere', 'personal']) expect(await reader.readSession(id)).toMatchObject({ ok: false })
-    // Another session's lineage is its own, and a hub's view has no caller
-    expect(await centraluToolsFor(host, 'b', undefined, true).readSession('kid1')).toMatchObject({ ok: false })
-    expect(await centraluToolsFor(host, '', undefined, false, true).readSession('kid1')).toMatchObject({ ok: false })
-    // The store's answer, by its own record: an archived child of that starter; nothing for an id it does not hold
     expect(store.handoffs.archivedChildOf('kid1', ['old1'])).toBe(true)
+    expect(store.handoffs.archivedChildOf('kid1', ['old0'])).toBe(false)
+    // The person's (a parent alone) is no one's child; nothing for an id it does not hold
+    expect(store.handoffs.archivedChildOf('personal', ['old0'])).toBe(false)
     expect(store.handoffs.archivedChildOf('nobody', ['old1'])).toBe(false)
     // An Assistant's row is never one, whoever it names
     expect(store.handoffs.archivedChildOf('helper', ['a'])).toBe(false)
-    // A live session it started is read by the live rule, not as an archived one
+    // A live session it started is not an archived one
     put('livekid', [['assistant', 'still going']])
     store.sessions.upsertSession({ ...store.sessions.listSessions().find((x) => x.id === 'livekid')!, askedBy: 'old1' })
     expect(store.handoffs.archivedChildOf('livekid', ['old1'])).toBe(false)
@@ -835,15 +778,18 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
 
   it('deleting a session for good ends its part of the chain', async () => {
     await store.trash.purgeSession('old1')
-    const reader = centraluToolsFor(host, 'a', undefined, true)
+    const reader = centraluToolsFor(host, 'a')
     expect(await reader.readSession('old1')).toMatchObject({ ok: false })
-    // Its predecessor is no longer reachable through it
-    expect(await reader.readSession('old0')).toMatchObject({ ok: false })
+    // Its predecessor is no longer its lineage: still in the archive, it reads as any archived session, unmarked
     expect(store.handoffs.lineage('a')).toEqual([])
+    const old0 = await reader.readSession('old0')
+    expect(old0).toMatchObject({ ok: true, state: 'archived' })
+    expect(old0).not.toHaveProperty('predecessor')
+    expect((await reader.recall('quokkaline')).hits).toEqual([])
   })
 
   it('recall finds a word only an archived predecessor said, marked as the predecessor’s', async () => {
-    const reader = centraluToolsFor(host, 'a', undefined, true)
+    const reader = centraluToolsFor(host, 'a')
     const hits = (await reader.recall('marmalade')).hits
     expect(hits).toHaveLength(1)
     expect(hits[0]).toMatchObject({ sessionId: 'old1', predecessor: true, seq: 3 })
@@ -854,26 +800,27 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
     // The generation before it too; the unrelated archived session stays out
     expect((await reader.recall('quokkaline')).hits.map((h) => h.sessionId)).toEqual(['old0'])
     // A session with no lineage finds none of it, and neither does the archive's index
-    expect((await centraluToolsFor(host, 'b', undefined, true).recall('marmalade')).hits).toEqual([])
+    expect((await centraluToolsFor(host, 'b').recall('marmalade')).hits).toEqual([])
   })
 
-  it('a note’s call repeats the tools and maxChars given, and tells a reader behind a hub it may be too old for it', async () => {
+  it('a note names the read that goes on back, and tells a reader behind a hub it may be too old for it', async () => {
     put('big', Array.from({ length: 24 }, (_, i): ['user' | 'assistant', string] => (i % 2 ? ['assistant', `${i}`.padEnd(900, 'z')] : ['user', `q${i}`])))
     meta.set('big', session('big'))
-    const direct = await centraluToolsFor(host, 'orch').readSession('big', 40, { tools: 'full', maxChars: 2000 })
-    expect(JSON.parse(direct.lines![0]!).note).toMatch(/before=\d+ tools=full maxChars=2000 reads on/)
+    const direct = await centraluToolsFor(host, 'orch').readSession('big', 40, { maxChars: 2000 })
+    expect(JSON.parse(direct.lines![0]!).note).toMatch(/sessions\(action="read", args=\{id: "…", before: \d+\}\) reads on, back from the oldest line shown\.$/)
     expect(JSON.parse(direct.lines![0]!).note).not.toContain('hub')
-    const viaHub = await centraluToolsFor(host, '', undefined, false, true).readSession('big', 40, { maxChars: 2000 })
-    expect(JSON.parse(viaHub.lines![0]!).note).toMatch(/before=\d+ maxChars=2000 reads on.*the hub needs an update to read on; until then around=\d+ reads near the same spot/)
+    const viaHub = await centraluToolsFor(host, '', true).readSession('big', 40, { maxChars: 2000 })
+    expect(JSON.parse(viaHub.lines![0]!).note).toMatch(/before: \d+\}\) reads on.*the hub needs an update to read on; until then around=\d+ reads near the same spot/)
   })
 
-  it('stops at a marker that names a session of another project, so a forged one reads nothing of the archive (#1487 review)', async () => {
+  it('stops at a marker that names a session of another project, so a forged one makes no lineage (#1487 review)', async () => {
     // `e` is a live session of p2 whose marker names the archived `old1` of p1: a handoff never crosses projects
     put('e', [['user', 'hello']], 'old1', 'p2')
     meta.set('e', session('e', { projectId: 'p2' }))
     expect(store.handoffs.lineage('e')).toEqual([])
-    const forger = centraluToolsFor(host, 'e', undefined, true)
-    expect(await forger.readSession('old1')).toMatchObject({ ok: false })
+    const forger = centraluToolsFor(host, 'e')
+    // Read as any archived session, never as its predecessor, and not found by its words
+    expect(await forger.readSession('old1')).not.toHaveProperty('predecessor')
     expect((await forger.recall('marmalade')).hits).toEqual([])
     // And one whose own session has no project at all
     put('f', [['user', 'hello']], 'old1', null)
@@ -883,7 +830,7 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
   })
 
   it('shows the archived predecessor’s project from its trash record', async () => {
-    const [hit] = (await centraluToolsFor(host, 'a', undefined, true).recall('marmalade')).hits
+    const [hit] = (await centraluToolsFor(host, 'a').recall('marmalade')).hits
     expect(hit!.project).toBe('project p1')
     expect(store.handoffs.projectOf('old1')).toBe('p1')
     expect(store.handoffs.projectOf('nobody')).toBeNull()
@@ -895,7 +842,7 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
       put(`live${i}`, [['assistant', `a quokkaline ${i}`]])
       meta.set(`live${i}`, session(`live${i}`))
     }
-    const hits = (await centraluToolsFor(host, 'a', undefined, true).recall('quokkaline', 12)).hits
+    const hits = (await centraluToolsFor(host, 'a').recall('quokkaline', 12)).hits
     expect(hits).toHaveLength(12)
     const predecessors = hits.filter((h) => h.predecessor).map((h) => h.sessionId)
     // old0 is the only one of the chain that said it so far
@@ -903,76 +850,17 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
     // The farther one's newest word has the higher seq; the nearer one says it too, at a lower seq. The nearer comes first
     store.messages.appendMessages([{ sessionId: 'old0', seq: 10, ts: 1_700_000_998_000, role: 'assistant', kind: 'text', payload: { text: 'quokkaline again, the farther one' } }])
     store.messages.appendMessages([{ sessionId: 'old1', seq: 4, ts: 1_700_000_999_000, role: 'assistant', kind: 'text', payload: { text: 'quokkaline from the nearer one' } }])
-    const both = (await centraluToolsFor(host, 'a', undefined, true).recall('quokkaline', 12)).hits.filter((h) => h.predecessor).map((h) => h.sessionId)
+    const both = (await centraluToolsFor(host, 'a').recall('quokkaline', 12)).hits.filter((h) => h.predecessor).map((h) => h.sessionId)
     expect(both).toEqual(['old1', 'old0'])
     // A limit of one is a live hit's: the share is kept for a limit of two or more
-    const one = (await centraluToolsFor(host, 'a', undefined, true).recall('quokkaline', 1)).hits
+    const one = (await centraluToolsFor(host, 'a').recall('quokkaline', 1)).hits
     expect(one.map((h) => h.predecessor ?? false)).toEqual([false])
   })
 
   it('a live session outside the lineage found by the same word is not marked as a predecessor', async () => {
     put('c', [['assistant', 'the marmalade of c']])
     meta.set('c', session('c'))
-    const hits = (await centraluToolsFor(host, 'a', undefined, true).recall('marmalade')).hits
+    const hits = (await centraluToolsFor(host, 'a').recall('marmalade')).hits
     expect(hits.map((h) => [h.sessionId, h.predecessor ?? false])).toEqual([['c', false], ['old1', true]])
-  })
-})
-
-/*
- * #2577: the Assistant's child reads only its own folder: the sessions of no project working in it or under it. Never a sibling child,
- * the Assistant, a project's session (even one working in that folder) or another computer's, and a refusal names nothing it cannot read
- */
-describe("the Assistant's child reads its own folder (#2577)", () => {
-  const folder = join(tmpdir(), 'orchestrator-agents', '0f8fad5b-d9cb-469f-a165-70867728950e')
-  const stored = (id: string, cwd: string | null, extra: Partial<SessionInfo> = {}) => {
-    const s = session(id, { projectId: null, ...extra })
-    meta.set(id, s)
-    store.sessions.upsertSession({
-      ...s, tool: 'claude', externalId: null, autoNamed: false, lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
-      verbosity: null, serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null,
-      appId: null, ...sessionLiveDefaults(),
-    })
-    if (cwd) store.sessions.setSessionCwd(id, cwd)
-    store.messages.appendMessages([{ sessionId: id, seq: 1, ts: 1_700_000_000_000, role: 'user', kind: 'text', payload: { text: `the zebracorn of ${id}` } }])
-  }
-
-  beforeEach(() => {
-    store.projects.addProject({ id: 'p1', path: join(tmpdir(), 'p1'), name: 'shop', trusted: true })
-    stored('kid', folder, { askedBy: 'orch' })
-    stored('kid-sub', join(folder, 'sub'))
-    stored('sib', join(tmpdir(), 'orchestrator-agents', '1f8fad5b-d9cb-469f-a165-70867728950e'), { askedBy: 'orch' })
-    stored('a', folder, { projectId: 'p1' })
-    stored('orch', join(tmpdir(), 'orchestrator'), { kind: 'orchestrator' })
-  })
-
-  it('lists, reads and recalls only the sessions in its folder', async () => {
-    const helper = centraluToolsFor(host, 'kid', undefined, 'folder')
-    expect((await helper.listSessions()).map((s) => s.sessionId)).toEqual(['kid-sub'])
-    expect(await helper.readSession('kid-sub')).toMatchObject({ ok: true })
-    expect((await helper.recall('zebracorn')).hits.map((h) => h.sessionId)).toEqual(['kid-sub'])
-    for (const id of ['sib', 'orch', 'a']) {
-      expect(helper.readsAs?.(id), id).toBeNull()
-      expect(await helper.readSession(id), id).toEqual({ ok: false, error: `Not a session in this folder: ${id}` })
-    }
-  })
-
-  it('answers a session in the archive, or a replaced one, as it answers a word that names nothing', async () => {
-    stored('old', join(tmpdir(), 'elsewhere'))
-    await store.trash.trashSession('old', { projectId: null, projectName: null, projectPath: null, removeExternal: false, removeWorktree: false })
-    meta.delete('old')
-    const helper = centraluToolsFor(host, 'kid', undefined, 'folder')
-    expect(await helper.readSession('old')).toEqual({ ok: false, error: 'Not a session in this folder: old' })
-    expect(await helper.readSession('nothing-here')).toEqual({ ok: false, error: 'Not a session in this folder: nothing-here' })
-  })
-
-  it('reads no linked machine, and nothing at all with no folder of its own', async () => {
-    linked = { machineOf: (id: string) => (id.startsWith('m1.') ? 'Far' : null), readerFacts: () => ({ trusted: true }), read: vi.fn() } as unknown as LinkedSessions
-    const helper = centraluToolsFor(host, 'kid', undefined, 'folder')
-    expect(helper.readsAs?.('m1.x')).toBeNull()
-    expect(await helper.readSession('m1.x')).toEqual({ ok: false, error: 'Not a session in this folder: m1.x' })
-    // No folder is no view: two sessions with none are not each other's
-    stored('lost', null)
-    stored('lost2', null)
-    expect((await centraluToolsFor(host, 'lost', undefined, 'folder').listSessions()).map((s) => s.sessionId)).toEqual([])
   })
 })

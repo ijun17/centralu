@@ -128,15 +128,16 @@ async function world(preset: 'safe' | 'normal' | 'auto' = 'normal', targetPreset
   return { project: project.id, target, orch }
 }
 
-/** handoff_session as the Assistant calls it by default: through centralu_run (the commands tier, #512) */
-const handoff = (orch: string, args: Record<string, unknown>) => mgr.runCentraluTool(orch, 'centralu_run', { command: 'handoff_session', args })
+/** handoff_session as the Assistant calls it: a command of its centralu tool */
+const handoff = (orch: string, args: Record<string, unknown>) => mgr.runCentraluTool(orch, 'centralu', { action: 'handoff_session', args })
 
 describe('handoff_session (#694)', () => {
-  it('called by its bare name, as the bridge can, is refused with the call that runs it (#850)', async () => {
+  it('called by its bare name, as the bridge can, is refused with the tools there are (#850)', async () => {
     const { target, orch } = await world('auto')
-    await expect(mgr.runCentraluTool(orch, 'handoff_session', { sessionId: target })).rejects.toThrow(
-      'Not a tool of this session: handoff_session. It is one of this session\'s commands: centralu_run(command="handoff_session", args={…}) runs it',
-    )
+    expect(await mgr.runCentraluTool(orch, 'handoff_session', { sessionId: target })).toEqual({
+      text: 'No tool "handoff_session" in Centralu. The tools you have: mail, sessions, app, centralu.',
+      isError: true,
+    })
     expect(named('Long run')).toHaveLength(1)
   })
 
@@ -287,16 +288,16 @@ describe('handoff_session (#694)', () => {
     for (const id of [app, builder]) {
       expect((await handoff(orch, { sessionId: id })).text).toContain("is not a project's ordinary session (an app's builder and its agents are not)")
     }
-    expect((await handoff(orch, { sessionId: 'nobody' })).text).toContain('No such session: nobody')
+    expect((await handoff(orch, { sessionId: 'nobody' })).text).toBe('Not run: a session is named by its id, and no session you can see matches "nobody".')
     expect(mgr.listSessions()).toHaveLength(4)
   })
 
   it('is not a tool of an ordinary session: it cannot hand off itself or a neighbour', async () => {
     const { project, target } = await world('auto')
     const other = (await mgr.createSession({ projectId: project, cwd: root, tool: 'claude', permissionPreset: 'auto' })).id
-    for (const name of ['handoff_session', 'centralu_run']) {
-      await expect(mgr.runCentraluTool(other, name, { sessionId: target, command: 'handoff_session' })).rejects.toThrow('Not a tool of this session')
-    }
+    expect(await mgr.runCentraluTool(other, 'centralu', { action: 'handoff_session', args: { sessionId: target } })).toMatchObject({ isError: true, text: expect.stringContaining('No tool "centralu" in Centralu') })
+    expect(await mgr.runCentraluTool(other, 'handoff_session', { sessionId: target })).toMatchObject({ isError: true, text: expect.stringContaining('No tool "handoff_session" in Centralu') })
+    expect(named('Long run')).toHaveLength(1)
   })
 
   it('mode agent: the session is asked, by the Assistant, and its reply is the note', async () => {
@@ -336,8 +337,8 @@ describe('handoff_session (#694)', () => {
     const { target, orch } = await world('auto')
     const first = await pastTheBound(() => handoff(orch, { sessionId: target, mode: 'agent' }))
     expect(first.text).toContain('is still running')
-    // Named the way this seat calls it (#850): handoff_session is a rare command, reached through centralu_run
-    const handle = /Call centralu_run\(command="handoff_session", args=\{waitFor: "(ho-[^"]+)"\}\) to keep waiting/.exec(first.text)![1]!
+    // Named the way the Assistant calls it (#850): a command of its centralu tool
+    const handle = /Call centralu\(action="handoff_session", args=\{waitFor: "(ho-[^"]+)"\}\) to keep waiting/.exec(first.text)![1]!
     // Another call meanwhile does not start a second handoff
     const h = claude.handles.get(target)!
     expect(h.sent).toHaveLength(2)

@@ -127,9 +127,9 @@ async function handle(msg) {
   if (method === 'tools/call') {
     try {
       /*
-       * The long call's ceiling, not the 60-second default: ask_project (#371) waits for another project's turn, and an
-       * app's call (#2231) for its run or the person's card; the host answers either at 240 seconds — the default would
-       * cut that call first and the model would read a timeout instead. Every other tool here answers in well under a
+       * The long call's ceiling, not the 60-second default: an app's call (#2231) waits for its run or the person's card,
+       * and the host answers it at 240 seconds — the default would cut that call first and the model would read a timeout
+       * instead. Every other tool here answers in well under a
        * second, so the longer bound costs them nothing.
        */
       const r = await rpc(
@@ -150,7 +150,8 @@ async function handle(msg) {
       const timedOut = /timed out/.test(e.message)
       const after = timedOut
         ? ' The host may have finished it anyway, so whether anything was created is not known here.' +
-          (params?.name === 'start_agent' ? ' Call read_session without a sessionId to see whether a new session exists before starting another.' : '') +
+          // Written as the host's call form (tools/answer.ts), which this standalone script cannot import
+          (params?.name === 'sessions' && params?.arguments?.action === 'start' ? ' Call sessions(action="find") to see whether a new session exists before starting another.' : '') +
           ' Do not do the work with your own subagents instead: tell the person and let them decide.'
         : ''
       return ok(id, { content: [{ type: 'text', text: `Could not run the tool — ${e.message}.${after}` }], isError: true })

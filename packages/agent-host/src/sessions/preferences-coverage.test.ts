@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { UiPreferences, UiPreferencesPatch } from '@cc/protocol'
 import type { z } from 'zod'
-import { CENTRALU_TOOLS } from './tool-definitions.js'
+import { CENTRALU_TOOLS } from './centralu-command-defs.js'
 import { NOTIFY_SWITCHES_RETIRED, PREFERENCE_COVERAGE } from './preferences-coverage.js'
 
 const fieldsOf = (tool: string): z.ZodObject<Record<string, z.ZodTypeAny>> => {

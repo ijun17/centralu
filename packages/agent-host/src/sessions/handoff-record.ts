@@ -2,6 +2,7 @@ import { bytesText } from '../bytes-text.js'
 import { scriptLabel } from '../mail/script-label.js'
 import type { AgentLook, StoredMessage } from '@cc/protocol'
 import { trustedJsonText } from './tool-answers.js'
+import { call, FILL } from '../tools/answer.js'
 
 /**
  * The handoff record (#78): **a handoff with no summarizer**, and its result **is a file** (#102). The agent mode (the
@@ -114,7 +115,7 @@ function toEntries(rows: StoredMessage[]): Entry[] {
 /**
  * A user row as the successor reads it (#694). Only the person's own words are `[user]`: a row another session
  * sent (`from`: a child's report, an Assistant's or parent's instruction, a Centralu notice) or an app sent
- * (`fromApp`) says whose it is and carries its text as one JSON string, as read_session does (#120, #121), so a line in
+ * (`fromApp`) says whose it is and carries its text as one JSON string, as `sessions` read does (#120, #121), so a line in
  * it cannot pose as the person or as a line of this record.
  */
 function userLine(p: { from?: { sessionId?: string; name?: string }; fromApp?: { appId?: string; name?: string }; fromScript?: { credential?: string } }, text: string): string {
@@ -270,13 +271,13 @@ function contentsSection(c: {
 
 /**
  * The note's line naming the handoff lineage (#1487): the session that wrote it and the ones it took over from, nearest
- * first. The successor reads them with read_session and recall, archived or not; the note stays the only thing handed
+ * first. The successor reads them with `sessions` read and find, archived or not; the note stays the only thing handed
  * over. Only ids the host itself made are written; '' when there are none.
  */
 export function lineageLine(ids: readonly string[]): string {
   const real = ids.filter((id) => /^[\w-]+$/.test(id))
   return real.length
-    ? `handoff lineage (the sessions before you, nearest first; read_session and recall read them even when archived, and a deleted one ends the list): ${real.join(', ')}\n`
+    ? `handoff lineage (the sessions before you, nearest first; ${call('sessions', 'read', { id: FILL })} reads them even when archived, and a deleted one ends the list): ${real.join(', ')}\n`
     : ''
 }
 

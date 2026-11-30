@@ -510,7 +510,7 @@ export function sidebarMachinesTests(): void {
 
   test.describe("a linked machine's child stands in that machine's project (#1416)", () => {
     /**
-     * Alpha (this computer) with a session that started two agents on Box, as `start_agent(machine: 'box')` does: the
+     * Alpha (this computer) with a session that started two agents on Box, as a `sessions` start with `machine: 'box'` does: the
      * hub lists them as sessions of Box's project `cc`, with `askedBy` naming the session here. Beta is given enough
      * sessions that `cc`, below it, is off screen. Sessions are emitted with fixed ids: the mock keeps them in memory.
      */

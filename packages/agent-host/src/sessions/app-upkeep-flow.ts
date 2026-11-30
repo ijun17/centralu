@@ -5,6 +5,7 @@ import type { HostCards } from './host-cards.js'
 import { appLabel, awayLine, findApp, onMachine, readProjects, shown, type Projects } from './app-lookup.js'
 import { cardWithdrawn, goneWhileCardStood, plainQuoted, plural } from './tool-answers.js'
 import { callWindow, type WindowRpc } from './window-rpc.js'
+import { call } from '../tools/answer.js'
 
 export type { AppUpkeepRequest }
 
@@ -54,7 +55,7 @@ export class AppUpkeepFlow {
     if (!rpc) return { ok: false, error: 'This host has no window calls to make.' }
     try {
       const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), readProjects(rpc)])
-      const found = findApp(apps, all, req.app, req.project, 'find_apps or list_app_grants')
+      const found = findApp(apps, all, req.app, req.project, `${call('app', 'find')} or ${call('centralu', 'list_app_grants')}`)
       if ('error' in found) return { ok: false, error: found.error }
       const app = found.app
       const label = appLabel(app, all)

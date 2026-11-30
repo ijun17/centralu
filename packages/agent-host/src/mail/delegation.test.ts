@@ -177,7 +177,7 @@ describe('a call that returned the answer (§9.6)', () => {
     answerRecorder(w.mail, w.store.mailbox)('a', 'w', { ok: true, text: 'y'.repeat(ANSWER_KEPT_CHARS + 50) })
     const [cut] = w.store.mailbox.reportsOn(t3.id)
     expect(cut!.facts.answer).toBe(`${'y'.repeat(ANSWER_KEPT_CHARS - 1)}…`)
-    expect(cut!.body).toContain('reading this report shows its start, and read_session(sessionId="w") reads the rest.')
+    expect(cut!.body).toContain('reading this report shows its start, and sessions(action="read", args={id: "w"}) reads the rest.')
   })
 })
 

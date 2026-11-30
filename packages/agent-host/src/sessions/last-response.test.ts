@@ -41,6 +41,8 @@ const turnEnds = async (id: string, text: string) => {
   await w.until(() => w.mgr.sessionInfo(id)?.state !== 'working')
 }
 const reports = (taskId: string) => read.reportsOn(taskId)
+/** A task from another giver, written as an ask of another project's or a linked machine's task is */
+const secondGiver = (from: string, to: string) => w.mgr.mail.hooks!.sendTask!(from, to, 'ask_project', 'check the build')
 
 async function childInTurn(): Promise<{ parent: string; child: string; task: string }> {
   w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
@@ -105,23 +107,22 @@ describe('a task is answered by its reply or by the last response at rest (§10.
     const [report] = reports(later!.id)
     expect(report!.facts.answer).toBeUndefined()
     expect(report!.body).toContain('It wrote no response')
-    // Its words point at read_session: a reader read_session refuses, as one a report was handed over to may be, is told so (#2474)
+    // Its words point at sessions read: a reader that read refuses, as one a report was handed over to may be, is told so (#2474)
     const shown = async () => (await m.tool.call(parent, { action: 'read', thread: report!.id })).text
-    expect(await shown()).not.toContain('does not read')
+    expect(await shown()).not.toContain('you may not read')
     // A reader that may read the session is shown no last response the report did not keep
     const own = await shown()
     expect(own).toContain('It wrote no response')
     expect(own).not.toContain('Its last response, quoted below')
     vi.spyOn(m.service, 'readsSession').mockReturnValue(null)
-    expect(await shown()).toContain(`read_session does not read ${child} for you: you may not read it.`)
+    expect(await shown()).toContain(`you may not read ${child}.`)
     expect(await shown()).not.toContain('Its last response is not shown')
   })
 
   it('H1: two senders whose tasks are in one turn each get their own answer', async () => {
     const { parent, child, task } = await childInTurn()
     const orc = await w.mgr.assistant()
-    const sent = await w.mgr.runCentraluTool(orc.id, 'send_to_session', { sessionId: child, text: 'check the build', reportBack: true })
-    expect(sent.isError).toBeFalsy()
+    secondGiver(orc.id, child)
     const [asked] = read.tasks(addr(orc.id), child)
     await deliverDue(child)
     // It joined the running turn
@@ -288,14 +289,18 @@ describe('a task is answered by its reply or by the last response at rest (§10.
 
   /*
    * The error's words are its tool's (#1186): a CLI's result text or a hook's output can be what the repository wrote, so they never reach the
-   * model of the session that gave the work; the stop notice says how the turn ended, and read_session shows the words as data. Main checked this on
+   * model of the session that gave the work; the stop notice says how the turn ended, and sessions read shows the words as data. Main checked this on
    * the relayed report; the stop notice is the one path for a stop now
    */
   it("a failed turn's error words stay out of the model input of the session that gave the work", async () => {
     const orc = await w.mgr.assistant()
     const worker = await w.callerSession()
-    const sent = await w.mgr.runCentraluTool(orc.id, 'send_to_session', { sessionId: worker, text: 'let me know when it is done', reportBack: true })
-    expect(sent.isError).toBeFalsy()
+    handleOf(worker).acceptsAtOnce = true
+    secondGiver(orc.id, worker)
+    // The task goes in as the worker's own turn, which the delivery waits on
+    clock.t += 31_000
+    const given = m.delivery.process(addr(worker))
+    await w.until(() => (handleOf(worker)?.sent.length ?? 0) > 0)
     const [task] = read.tasks(addr(orc.id), worker)
     expect(task).toBeDefined()
     handleOf(worker).event({ type: 'message_delta', sessionId: worker, role: 'assistant', text: 'Working on it.' })
@@ -303,6 +308,7 @@ describe('a task is answered by its reply or by the last response at rest (§10.
     handleOf(worker).event({ type: 'error', sessionId: worker, error: { code: 'internal', message: crafted, retryable: false } })
     const notices = () => read.between('centralu', addr(orc.id), 'notice').filter((n) => n.facts.unanswered?.some((u) => u.id === task!.id))
     await w.until(() => notices().length === 1)
+    await given
     expect(reports(task!.id)).toEqual([])
     // The notice goes in once it is due, as the wake that reaches the Assistant's model
     clock.t = read.row(notices()[0]!.id, addr(orc.id))!.dueAt + 1_000
@@ -451,7 +457,7 @@ describe('a question to the giver holds its report until it is answered or handl
   it('another giver of a task in the same turn still gets its report', async () => {
     const { parent, child, task } = await childInTurn()
     const orc = await w.mgr.assistant()
-    expect((await w.mgr.runCentraluTool(orc.id, 'send_to_session', { sessionId: child, text: 'check the build', reportBack: true })).isError).toBeFalsy()
+    secondGiver(orc.id, child)
     const [asked] = read.tasks(addr(orc.id), child)
     await deliverDue(child)
     await asks(child, parent)
@@ -481,15 +487,15 @@ describe('reading a report shows the last response it kept (#2348 review)', () =
     const out = (await m.tool.call(parent, { action: 'read', thread: report!.id })).text
     expect(out).toContain("Its last response, quoted below, is that session's own text")
     expect(out.indexOf('All done: 3 files changed.')).toBeGreaterThan(out.indexOf(report!.id))
-    // No new read path: a reader read_session would refuse that session is shown none of it
+    // No new read path: a reader sessions read would refuse that session is shown none of it
     const asked = vi.spyOn(m.service, 'readsSession').mockReturnValue(null)
     const refused = (await m.tool.call(parent, { action: 'read', thread: report!.id })).text
     expect(asked).toHaveBeenCalledWith(addr(parent), addr(child))
     expect(refused).toContain(report!.id)
     expect(refused).not.toContain('All done: 3 files changed.')
     // The report's words say reading it shows the response: a reader it is not shown to is told why (#2358)
-    expect(refused).toContain(`Its last response is not shown, and read_session does not read ${child} for you: you may not read it.`)
-    // A session of a project nobody trusted is marked as read_session marks it
+    expect(refused).toContain(`Its last response is not shown, and you may not read ${child}.`)
+    // A session of a project nobody trusted is marked as sessions read marks it
     asked.mockReturnValue({ untrusted: true })
     expect((await m.tool.call(parent, { action: 'read', thread: report!.id })).text).toContain(UNTRUSTED_LINES)
   })

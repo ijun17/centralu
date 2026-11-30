@@ -12,6 +12,7 @@ import { readUpdate, RequestPermission } from './wire.js'
 import type { AcpProfile } from './profile.js'
 import { callOrder, loadRecording, of, replaySpawner, temporaryFolder } from '../frames/replay.test-helpers.js'
 import { drive, scenariosFor } from '../frames/scenarios.test-helpers.js'
+import { SHARED_PROMPT } from '../../tools/system-prompt.js'
 
 /**
  * The adapter against recordings of the real tools (docs/plans/acp-adapter.md §10, #1498). Each recording was made by
@@ -319,14 +320,16 @@ for (const dir of readdirSync(RECORDINGS)) {
         const { events, sent } = await replay(dir, name)
         const created = sent.find((f) => f.method === 'session/new') as { params: { mcpServers: { name: string; env: { name: string; value: string }[] }[] } }
         expect(created.params.mcpServers.map((m) => m.name)).toEqual(['centralu'])
-        // The tool instructions ride along only to a tool that shows a server's (OpenCode: `instructionChannel: 'server'`)
-        const told = dir.startsWith('opencode') ? ['CC_BRIDGE_INSTRUCTIONS'] : []
-        expect(created.params.mcpServers[0]!.env.map((e) => e.name).sort()).toEqual([...told, 'CC_BRIDGE_TOKEN', 'CC_HOST_URL', 'CC_SESSION_ID'])
+        expect(created.params.mcpServers[0]!.env.map((e) => e.name).sort()).toEqual(['CC_BRIDGE_TOKEN', 'CC_HOST_URL', 'CC_SESSION_ID'])
+        // An ACP tool takes no system prompt: Centralu's text leads the first prompt (#2633), which a replay does not compare (it matches a request by its method)
+        const [prompt] = sent.filter((f) => f.method === 'session/prompt') as { params: { prompt: { text?: string }[] } }[]
+        expect(prompt!.params.prompt[0]!.text).toBe(SHARED_PROMPT)
         // The agent asked no permission for them under Normal: the recording holds no request
         expect(of(events, 'approval_request')).toEqual([])
         const calls = of(events, 'tool_call')
+        // The run was recorded with the tools before #2633, which the agent called by these names
         expect(calls.map((c) => c.summary.tool.replace(/^centralu[_-]/, ''))).toEqual(name === 'centralu-mail' ? ['mail', 'mail'] : ['recall', 'read_session', 'start_agent'])
-        // The answers are the fixed ones of `frames/fakes.test-helpers.ts`, as the real bridge relayed them
+        // The answers are the fixed ones `frames/fakes.test-helpers.ts` gave when it was recorded, as the real bridge relayed them
         const results = of(events, 'tool_result')
         expect(results.map((r) => r.ok)).toEqual(calls.map(() => true))
         expect(results[0]!.output).toContain(name === 'centralu-mail' ? 'Docs worker' : 'naming question')

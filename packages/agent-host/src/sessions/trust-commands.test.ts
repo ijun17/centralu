@@ -13,7 +13,7 @@ import { readAppFlag } from './app-access.js'
 import { SessionManager } from './manager.js'
 import { commandRig, expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
-import { commandsFor, COMMANDS_INSTRUCTION } from './centralu-tools.js'
+import { COMMAND_NAMES } from './centralu-commands.js'
 
 /**
  * The Assistant's trust commands (#1219, third slice). Each makes the window's own call through the real RPC handler
@@ -433,7 +433,7 @@ describe('approval rules', () => {
   })
 
   it('has no command that adds or widens a rule', () => {
-    expect(commandsFor('assistant', 'commands').filter((n) => /rule/.test(n))).toEqual(['list_approval_rules', 'remove_approval_rule'])
+    expect(COMMAND_NAMES.filter((n) => /rule/.test(n))).toEqual(['list_approval_rules', 'remove_approval_rule'])
   })
 })
 
@@ -683,28 +683,25 @@ describe('set_agent_limits', () => {
 
   it('is the one way: set_preferences still has no field for them, and get_preferences names this command', async () => {
     const orc = await mgr.assistant()
-    const r = await mgr.runCentraluTool(orc.id, 'centralu_run', { command: 'set_preferences', args: { agentDepth: 3 } })
+    const r = await mgr.runCentraluTool(orc.id, 'centralu', { action: 'set_preferences', args: { agentDepth: 3 } })
     expect(r.isError).toBe(true)
     expect((await prefs()).agentDepth ?? 1).toBe(1)
-    expect((await mgr.runCentraluTool(orc.id, 'centralu_run', { command: 'get_preferences', args: {} })).text).toContain('set_agent_limits changes them')
+    expect((await mgr.runCentraluTool(orc.id, 'centralu', { action: 'get_preferences', args: {} })).text).toContain('set_agent_limits changes them')
   })
 })
 
 describe('who may run them', () => {
-  it('are found through centralu_commands with the words the instructions give', async () => {
+  it("are listed by the centralu tool's help", async () => {
     const orc = await mgr.assistant()
-    const query = /centralu_commands "([^"]+)"/.exec(COMMANDS_INSTRUCTION)![1]
-    const found = (await mgr.runCentraluTool(orc.id, 'centralu_commands', { query })).text
+    const found = (await mgr.runCentraluTool(orc.id, 'centralu', { action: 'help' })).text
     for (const name of COMMANDS) expect(found, name).toContain(`- ${name}:`)
-    // The machine commands are found by the same words
-    expect(found).toContain('- add_machine:')
   })
 
-  it('only the Assistant, as rare commands in the default tier; no other seat in any tier', () => {
+  it('only the Assistant: they are commands of its centralu tool', () => {
     expectOnlyAssistantRuns(COMMANDS)
   })
 
-  it("refuses an ordinary session's calls by name and through centralu_run, and trusts nothing", async () => {
+  it("refuses an ordinary session's calls through the centralu tool, and trusts nothing", async () => {
     const p = await project('Safe')
     await rpc('projects.setTrusted', { projectId: p.id, trusted: true })
     const caller = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
@@ -723,8 +720,10 @@ describe('who may run them', () => {
               : name === 'revoke_project_consent'
               ? { from: target.id, to: p.id, kind: 'apps' }
               : { project: target.id, trusted: true }
-      await expect(mgr.runCentraluTool(caller.id, name, args), name).rejects.toThrow(`Not a tool of this session: ${name}`)
-      await expect(mgr.runCentraluTool(caller.id, 'centralu_run', { command: name, args }), name).rejects.toThrow(/Not a tool of this session/)
+      expect(await mgr.runCentraluTool(caller.id, 'centralu', { action: name, args }), name).toMatchObject({
+        isError: true,
+        text: expect.stringMatching(/^No tool "centralu" in Centralu/),
+      })
     }
     expect(await trusted(target.id)).toBe(false)
     expect((await rpc('approvals.rules', {})) as unknown[]).toHaveLength(1)

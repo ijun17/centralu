@@ -3,71 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { RESERVED_APP_IDS, type AdapterCapabilities, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
-import type { ToolProfile } from '../apps/contract.js'
 import { Store } from '../dev-services/store.js'
 import { SessionManager } from './manager.js'
-import { codeIntelligenceOff, isAppAgent, isOrdinary, toolBundleFor, toolProfileFor, type CodeIntelligenceFacts, type ToolProfileFacts } from './session-facts.js'
+import { codeIntelligenceOff, isAppAgent, isOrdinary, type CodeIntelligenceFacts, type SessionFacts } from './session-facts.js'
 
 /** An ordinary session in a project; each case overrides what makes it different */
-const facts = (over: Partial<ToolProfileFacts> = {}): ToolProfileFacts => ({
-  kind: 'worker', projectId: 'p1', appId: null, builder: false, assistantChild: false, ...over,
-})
-
-describe('toolProfileFor — which bundle a session gets (#69, #320)', () => {
-  it('the Assistant gets everything, whatever else its row says', () => {
-    expect(toolProfileFor(facts({ kind: 'orchestrator', projectId: null }))).toBe('assistant')
-    // Its kind decides; an app stamp, a builder slot or the Settings switch change nothing
-    expect(toolProfileFor(facts({ kind: 'orchestrator', projectId: null, appId: 'a', builder: true }))).toBe('assistant')
-  })
-
-  it('a coordinator an older build left (#372) still wakes with the scoped bundle', () => {
-    expect(toolProfileFor(facts({ kind: 'coordinator' }))).toBe('scoped')
-    expect(toolProfileFor(facts({ kind: 'coordinator', appId: 'control', builder: true }))).toBe('scoped')
-  })
-
-  it("a builder session gets its app's check, in a project or in the user folder, even with the reader set off (M4 C-3)", () => {
-    expect(toolProfileFor(facts({ appId: 'app-notes', builder: true }))).toBe('builder')
-    expect(toolProfileFor(facts({ projectId: null, appId: 'app-notes', builder: true }))).toBe('builder')
-    expect(toolProfileFor(facts({ appId: 'app-notes', builder: true }))).toBe('builder')
-  })
-
-  it('an ordinary session in a project gets the reader set (#320), including a worktree or delegated one that carries no app', () => {
-    expect(toolProfileFor(facts())).toBe('reader')
-  })
-
-  it('a worker outside any project gets nothing', () => {
-    expect(toolProfileFor(facts({ projectId: null }))).toBeNull()
-  })
-
-  it("the Assistant's child gets the helper's seat (#2577), and only it", () => {
-    expect(toolProfileFor(facts({ projectId: null, assistantChild: true }))).toBe('helper')
-    // A project's session, the Assistant and a builder keep their own whatever the fact says
-    expect(toolProfileFor(facts({ assistantChild: true }))).toBe('reader')
-    expect(toolProfileFor(facts({ kind: 'orchestrator', projectId: null, assistantChild: true }))).toBe('assistant')
-    expect(toolProfileFor(facts({ projectId: null, appId: 'app-notes', builder: true, assistantChild: true }))).toBe('builder')
-  })
-
-  it("an app's agent (M4 D-1) gets nothing: its answer goes back to the app, so it may not read the project's conversations", () => {
-    expect(toolProfileFor(facts({ appId: 'app-notes' }))).toBeNull()
-  })
-
-  it('a row stamped by the removed control app (#372) is an ordinary session, not an app agent', () => {
-    for (const reserved of RESERVED_APP_IDS) expect(toolProfileFor(facts({ appId: reserved }))).toBe('reader')
-  })
-
-  /*
-   * Nor any setting (owner decision 2026-10-20): "Let sessions look at other sessions" is always on, so the reader set
-   * depends on what the session is, never on a switch a stored record could still hold off
-   */
-  it('reads nothing about the tool, the preset or a setting: Claude and Codex under safe, normal or auto share one answer', () => {
-    const keys = Object.keys(facts()).sort()
-    expect(keys).toEqual(['appId', 'assistantChild', 'builder', 'kind', 'projectId'])
-    // A caller still handing the old switch in, off, changes nothing: the rule does not read it
-    const withOldSwitch = { ...facts(), sessionTools: false } as ToolProfileFacts
-    expect(toolProfileFor(withOldSwitch)).toBe('reader')
-    expect(isOrdinary(withOldSwitch)).toBe(true)
-  })
-})
+const facts = (over: Partial<SessionFacts> = {}): SessionFacts => ({ kind: 'worker', projectId: 'p1', appId: null, builder: false, ...over })
 
 describe('isAppAgent and isOrdinary', () => {
   it('an app agent is a worker with an app stamp that is not the builder', () => {
@@ -92,46 +33,11 @@ describe('isAppAgent and isOrdinary', () => {
   })
 })
 
-describe('toolBundleFor — the object behind each profile', () => {
-  const calls: string[] = []
-  const sources = {
-    assistant: () => (calls.push('assistant'), 'full' as const),
-    scoped: (ids: string[]) => (calls.push(`scoped:${ids.join(',')}`), 'members' as const),
-    reader: () => (calls.push('reader'), 'own-project' as const),
-    helper: () => (calls.push('helper'), 'own-folder' as const),
-  }
-
-  it.each<[ToolProfile, string, string]>([
-    ['assistant', 'full', 'assistant'],
-    ['builder', 'full', 'assistant'],
-    ['scoped', 'members', 'scoped:s1,s2'],
-    ['reader', 'own-project', 'reader'],
-    ['helper', 'own-folder', 'helper'],
-  ])('%s takes %s', (profile, bundle, source) => {
-    calls.length = 0
-    expect(toolBundleFor(profile, ['s1', 's2'], sources)).toBe(bundle)
-    expect(calls).toEqual([source])
-  })
-
-  it('a coordinator with no members recorded sees an empty scope, not everything', () => {
-    calls.length = 0
-    toolBundleFor('scoped', null, sources)
-    expect(calls).toEqual(['scoped:'])
-  })
-
-  it('no profile means no bundle, and no source is built', () => {
-    calls.length = 0
-    expect(toolBundleFor(null, null, sources)).toBeUndefined()
-    expect(toolBundleFor(undefined, ['s1'], sources)).toBeUndefined()
-    expect(calls).toEqual([])
-  })
-})
-
 /**
- * The manager hands the adapter the answer this module gives, whichever tool runs the session and whichever
- * preset it runs under. A fake adapter per tool records what it was handed.
+ * The manager hands the adapter the session's tools under its role (tools/roles.ts), whichever tool runs the session and
+ * whichever preset it runs under. A fake adapter per tool records what it was handed.
  */
-describe('through the manager: the same profile under either tool and any preset', () => {
+describe('through the manager: the same role under either tool and any preset', () => {
   class Adapter implements AgentAdapter {
     readonly descriptor: AgentAdapter['descriptor']
     readonly capabilities: AdapterCapabilities = {
@@ -156,18 +62,17 @@ describe('through the manager: the same profile under either tool and any preset
     return { mgr, adapters: { claude, codex } }
   }
 
-  it.each(['claude', 'codex'] as const)('%s: an ordinary session is a reader and an app agent gets nothing, under safe, normal and auto', async (tool) => {
+  it.each(['claude', 'codex'] as const)("%s: an ordinary session and an app's agent are both sessions, under safe, normal and auto", async (tool) => {
     const { mgr, adapters } = world()
     const project = await trustedProject(mgr, tmpdir())
     for (const permissionPreset of ['safe', 'normal', 'auto'] as const) {
       const s = await mgr.createSession({ projectId: project.id, cwd: project.path, tool, permissionPreset })
-      expect(adapters[tool].handed.at(-1)?.toolProfile).toBe('reader')
-      expect(mgr.tools.roleOf(s.id)).toBe('reader')
-      // An app's agent (M4 D-1) runs under safe (app-agents.test.ts); the preset is not what takes its tools away
+      expect(adapters[tool].handed.at(-1)?.centraluTools?.role).toBe('session')
+      expect(mgr.tools.roleOf(s.id)).toBe('session')
+      // An app's agent (M4 D-1) runs under safe (app-agents.test.ts) and is an ordinary session to the role table
       const agent = await mgr.createSession({ projectId: project.id, cwd: project.path, tool, permissionPreset, appId: 'app-notes' })
-      expect(adapters[tool].handed.at(-1)?.toolProfile).toBeUndefined()
-      expect(adapters[tool].handed.at(-1)?.centraluTools).toBeUndefined()
-      expect(mgr.tools.roleOf(agent.id)).toBeNull()
+      expect(adapters[tool].handed.at(-1)?.centraluTools?.role).toBe('session')
+      expect(mgr.tools.roleOf(agent.id)).toBe('session')
     }
   })
 
@@ -176,16 +81,20 @@ describe('through the manager: the same profile under either tool and any preset
       const { mgr, adapters } = world()
       mgr.assistantSlot.configureAssistant(tool)
       const o = await mgr.assistant()
-      expect(adapters[tool].handed.at(-1)?.toolProfile).toBe('assistant')
+      expect(adapters[tool].handed.at(-1)?.centraluTools?.role).toBe('assistant')
       expect(mgr.tools.roleOf(o.id)).toBe('assistant')
     }
+  })
+
+  it('a session that is not here has no role', () => {
+    expect(world().mgr.tools.roleOf('no-such-session')).toBeNull()
   })
 })
 
 describe('codeIntelligenceOff — which sessions start without a language server (#686)', () => {
   const ci = (over: Partial<CodeIntelligenceFacts> = {}): CodeIntelligenceFacts => ({ kind: 'worker', appId: null, builder: false, askedBy: null, forkedFrom: null, ...over })
 
-  it('a child starts without it: one start_agent started, a fork, an agent an app asked for', () => {
+  it('a child starts without it: one sessions start started, a fork, an agent an app asked for', () => {
     expect(codeIntelligenceOff(ci({ askedBy: 'parent' }))).toBe(true)
     expect(codeIntelligenceOff(ci({ forkedFrom: 'busy', askedBy: 'requester' }))).toBe(true)
     // The Assistant's fork has no askedBy (no project of its own): the copy alone makes it a child
@@ -193,7 +102,7 @@ describe('codeIntelligenceOff — which sessions start without a language server
     expect(codeIntelligenceOff(ci({ appId: 'app-notes' }))).toBe(true)
   })
 
-  it("its caller can keep it on for the task (start_agent's lsp: true); false is the default said aloud", () => {
+  it("its caller can keep it on for the task (lsp: true); false is the default said aloud", () => {
     expect(codeIntelligenceOff(ci({ askedBy: 'parent', lsp: true }))).toBe(false)
     expect(codeIntelligenceOff(ci({ askedBy: 'parent', lsp: false }))).toBe(true)
   })

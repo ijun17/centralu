@@ -5,7 +5,7 @@
  */
 import { afterEach } from 'vitest'
 import type { AdapterCapabilities, ApprovalDecision, Attachment, NormalizedEvent, ToolName } from '@cc/protocol'
-import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type EventSink, type InputOrigin, type CentraluTools, type SessionHandle } from '../adapters/contract.js'
+import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type EventSink, type InputOrigin, type SessionToolCalls, type SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { SessionManager } from './manager.js'
@@ -122,7 +122,7 @@ export class FakeAdapter implements AgentAdapter {
   }
   last: FakeHandle | null = null
   /** Tools that come only to the Assistant — the test checks whether they are attached or not. */
-  lastCentraluTools: CentraluTools | undefined
+  lastCentraluTools: SessionToolCalls | undefined
   private handles = new Map<string, FakeHandle>()
   handleOf(id: string) { return this.handles.get(id) }
   /** Creates a situation where the tool fails to start (the resurrection-failure path). */

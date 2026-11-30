@@ -141,7 +141,9 @@ const worker = async (permissionPreset: 'normal' | 'auto' = 'normal', tool: Tool
   (await mgr.createSession({ projectId, cwd: root, tool, permissionPreset })) as SessionInfo
 
 /** An `app` call as Codex sends it through the bridge */
-const appCall = (app: string, tool: string, args: Record<string, unknown> = {}) => ({ name: 'app', arguments: { action: 'call', app, tool, args } })
+const appCall = (app: string, tool: string, input: Record<string, unknown> = {}) => ({ name: 'app', arguments: { action: 'call', args: { app, tool, input } } })
+/** An app's answer as the `app` tool gives it: a line naming the app, then the app's own blocks */
+const fromApp = (app: string, text: string) => [{ type: 'text', text: `From the app "${app}":` }, { type: 'text', text }]
 
 describe("the bridge — apps through Centralu's app tool, end to end, seen from Codex's own spot (#2231)", () => {
   it("the bridge's tool list has the app tool, and listing one app gives its agent tools with the read-only mark", async () => {
@@ -151,7 +153,7 @@ describe("the bridge — apps through Centralu's app tool, end to end, seen from
     expect(init.result).toMatchObject({ serverInfo: { name: 'centralu' }, capabilities: { tools: {} } })
     const list = await request('tools/list')
     expect((list.result as { tools: { name: string }[] }).tools.map((t) => t.name)).toContain('app')
-    const notes = await request('tools/call', { name: 'app', arguments: { action: 'list', app: 'notes' } })
+    const notes = await request('tools/call', { name: 'app', arguments: { action: 'find', args: { app: 'notes' } } })
     const text = JSON.stringify(notes.result)
     expect(text).toContain('peek (reads)')
     expect(text).not.toContain('app_only')
@@ -162,19 +164,21 @@ describe("the bridge — apps through Centralu's app tool, end to end, seen from
     const { request } = bridge(s.id)
     await request('initialize', {})
     const out = await request('tools/call', appCall('notes', 'poke', { to: 5 }))
-    expect(out.result).toMatchObject({ content: [{ type: 'text', text: 'poked 5' }], isError: false })
+    expect(out.result).toMatchObject({ content: fromApp('notes', 'poked 5'), isError: false })
     expect(rt.runs({ projectId, appId: 'notes' }).map((r) => [r.tool, r.callerKind, r.callerSessionId])).toEqual([['poke', 'session', s.id]])
   })
 
-  it("an app the session does not have cannot be called — the host decides this, not the bridge", async () => {
+  it("an app the session cannot use cannot be called — the host decides this, not the bridge; a user-folder app it has not reached yet is reached by the call", async () => {
     const s = await worker('auto')
     const { request } = bridge(s.id)
     await request('initialize', {})
-    // A user-folder app is only the Assistant's
-    const out = await request('tools/call', appCall('helper', 'peek'))
+    const out = await request('tools/call', appCall('nosuch', 'peek'))
     expect(out.result).toMatchObject({ isError: true })
-    expect(JSON.stringify(out.result)).toContain('This session has no app named \\"helper\\"')
+    expect(JSON.stringify(out.result)).toContain('no app named \\"nosuch\\" is one you can use.')
+    // A user-folder app asks no consent (#1141): nothing is attached by hand, so the first call reaches it (#2633)
     expect(rt.runs({ projectId: null, appId: 'helper' })).toEqual([])
+    expect((await request('tools/call', appCall('helper', 'peek'))).result).toMatchObject({ isError: false })
+    expect(rt.runs({ projectId: null, appId: 'helper' }).map((r) => [r.tool, r.callerSessionId])).toEqual([['peek', s.id]])
   })
 
   it('cannot call under the name of a session the host does not have', async () => {
@@ -195,7 +199,7 @@ describe("the bridge — apps through Centralu's app tool, end to end, seen from
     expect(card!.detail).toMatchObject({ kind: 'other', raw: expect.stringContaining('notes: poke {"to":4}'), about: 'app_call' })
     expect(rt.runs({ projectId, appId: 'notes' }).map((r) => r.tool)).toEqual(['peek'])
     await call('agents.respondApproval', { sessionId: s.id, requestId: card!.requestId, decision: 'allow' })
-    expect((await pending).result).toMatchObject({ content: [{ type: 'text', text: 'poked 4' }], isError: false })
+    expect((await pending).result).toMatchObject({ content: fromApp('notes', 'poked 4'), isError: false })
   })
 })
 
@@ -213,7 +217,8 @@ describe('the bridge — an ACP agent reaches apps through the same host gate an
     const denied = request('tools/call', appCall('notes', 'poke', { to: 6 }))
     const card = await until(() => mgr.listSessions().find((x) => x.id === s.id)?.pendingApproval, (c) => c !== undefined && c !== null, 10_000)
     await call('agents.respondApproval', { sessionId: s.id, requestId: card!.requestId, decision: 'deny' })
-    expect((await denied).result).toMatchObject({ isError: true, content: [{ type: 'text', text: 'The person denied this call. Nothing ran.' }] })
+    expect((await denied).result).toMatchObject({ isError: true })
+    expect(JSON.stringify((await denied).result)).toContain('The person denied this call. Nothing ran.')
     expect(rt.runs({ projectId, appId: 'notes' })).toEqual([])
   })
 })
@@ -249,7 +254,7 @@ describe("the bridge — its credential opens only its own session's bridge call
     const { request } = bridge(s.id)
     await request('initialize', {})
     const out = await request('tools/call', appCall('notes', 'poke', { to: 3 }))
-    expect(out.result).toMatchObject({ content: [{ type: 'text', text: 'poked 3' }], isError: false })
+    expect(out.result).toMatchObject({ content: fromApp('notes', 'poked 3'), isError: false })
   })
 
   it("a bridge holding one session's credential cannot call as another session", async () => {

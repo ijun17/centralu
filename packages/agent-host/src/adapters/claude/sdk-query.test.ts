@@ -2,8 +2,9 @@ import { query } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it } from 'vitest'
 import { claudeAutoCompactWindow, claudeCompactAt, claudeQueryOptions, compactPointOff, flagSettings } from './sdk-query.js'
 import type { CreateSessionOpts } from '../contract.js'
-import { TOOL_PROFILES } from '../../sessions/tool-cost.js'
-import { toolDefsFor } from '../../sessions/tool-seats.js'
+import { ROLE_NAMES } from '../../tools/roles.js'
+import { servedTools } from '../../tools/runner.js'
+import { SHARED_PROMPT } from '../../tools/system-prompt.js'
 
 /**
  * What Claude Code is told in the flag layer (#1376): where it compacts by itself, per session and without touching a file,
@@ -36,6 +37,9 @@ describe('flagSettings', () => {
   })
 })
 
+/** A role's tools; they are never called here */
+const tools = (role: (typeof ROLE_NAMES)[number]): NonNullable<CreateSessionOpts['centraluTools']> => ({ role, run: async () => ({ text: '' }) })
+
 describe('the options of a session\'s query', () => {
   const options = (autoCompactTokens?: number, more: Partial<CreateSessionOpts> = {}) =>
     claudeQueryOptions({
@@ -58,35 +62,21 @@ describe('the options of a session\'s query', () => {
   })
 
   it("turn the CLI's own choice tool off for a session that asks the person by mail, and only for one (#1630)", () => {
-    const tools = {} as NonNullable<CreateSessionOpts['centraluTools']>
-    expect(options(undefined, { centraluTools: tools, toolProfile: 'reader' }).disallowedTools).toContain('AskUserQuestion')
-    expect(options(undefined, { centraluTools: tools }).disallowedTools).toContain('AskUserQuestion')
-    // A builder has no mail, nor has a session without Centralu's tools: the card stays theirs
-    expect(options(undefined, { centraluTools: tools, toolProfile: 'builder' }).disallowedTools).not.toContain('AskUserQuestion')
+    for (const role of ROLE_NAMES) expect(options(undefined, { centraluTools: tools(role) }).disallowedTools, role).toContain('AskUserQuestion')
+    // A session without Centralu's tools has no mail: the card stays its own
     expect(options().disallowedTools).not.toContain('AskUserQuestion')
+  })
+
+  it("append Centralu's system prompt for a session given its tools, before its role's lines, and nothing for one without (#2633)", () => {
+    expect(options(undefined, { centraluTools: tools('session') }).systemPrompt).toEqual({ type: 'preset', preset: 'claude_code', append: SHARED_PROMPT })
+    expect(options(undefined, { centraluTools: tools('session'), systemPromptAppend: 'Build the app.' }).systemPrompt).toMatchObject({ append: `${SHARED_PROMPT}\n\nBuild the app.` })
+    expect(options()).not.toHaveProperty('systemPrompt')
   })
 })
 
 describe('a session whose choice tool is off is told how to ask (#1630)', () => {
-  const off = (toolProfile: (typeof TOOL_PROFILES)[number]) =>
-    claudeQueryOptions({
-      sessionId: 's1',
-      userSettings: true,
-      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal', centraluTools: {} as NonNullable<CreateSessionOpts['centraluTools']>, toolProfile },
-      executablePath: undefined,
-      servers: {},
-      permissionOptions: { permissionMode: 'default' },
-      codeIntelligence: {},
-      spawn: () => {
-        throw new Error('not started')
-      },
-      canUseTool: () => Promise.resolve({ behavior: 'deny' as const, message: '' }),
-    }).disallowedTools?.includes('AskUserQuestion') === true
-
-  it('says it in the mail tool, for every seat that is served the tool', () => {
-    const served = TOOL_PROFILES.filter((p) => off(p) && toolDefsFor(p).some((t) => t.name === 'mail'))
-    expect(served).toContain('reader')
-    for (const p of served) expect(toolDefsFor(p).find((t) => t.name === 'mail')?.description).toContain('Ask the person with kind: "question"')
+  it('says it in the mail tool, for every role, each of which is served the tool', () => {
+    for (const role of ROLE_NAMES) expect(servedTools(role).find((t) => t.name === 'mail')?.description, role).toContain('send kind "question" with choices')
   })
 })
 

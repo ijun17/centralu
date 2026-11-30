@@ -44,7 +44,7 @@ export type HostMailSessions = {
   /** The words of the turn a stop cut, which the stop notice quotes as that session's own (`MailSessionsView.stoppedWords`) */
   stoppedWords?(id: string): string | null
   /**
-   * Whether `readerId` can read `targetId` (this host's session, or a linked machine's as `m1.<id>`) with read_session, and whether its lines are marked
+   * Whether `readerId` can read `targetId` (this host's session, or a linked machine's as `m1.<id>`) with `sessions` read, and whether its lines are marked
    * untrusted; null when it cannot (`MailSessionsView.readsSession`): only then is a session's text quoted to it
    */
   readsSession?(readerId: string, targetId: string): { untrusted: boolean } | null
@@ -123,7 +123,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
   const now = opts.now ?? Date.now
   const addressOf = (id: string) => sessionAddress(hostId, id)
   /**
-   * Whether the session at `reader` reads the one at `target` with read_session, and whether its lines are marked untrusted; null when it does not
+   * Whether the session at `reader` reads the one at `target` with `sessions` read, and whether its lines are marked untrusted; null when it does not
    * (`HostMailSessions.readsSession`). Both are addresses of this host: a session here, or a linked machine's as this host names it (`m1.<id>`); a
    * session another host names is none of this host's to read
    */
@@ -151,7 +151,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     hostId,
     session: (id) => {
       const s = sessions.sessionInfo(id)
-      // Named as read_session lists it: a conversation compaction renamed goes by its first instruction
+      // Named as `sessions` read lists it: a conversation compaction renamed goes by its first instruction
       if (s) return { projectId: s.projectId ?? null, askedBy: s.askedBy ?? null, here: true, canReadMail: sessions.canReadMail(id), host: 'here', name: labelOf(store.messages, s) }
       // A child started on a linked machine (#2067): alive there, so not gone, and refused as elsewhere until mail crosses a link. Its
       // mail to its parent here (item 1) shows it by its name on that machine
@@ -393,11 +393,9 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     },
     requestTurnEnded: requestTurnRecorder(service, mailTurns, addressOf),
     openTasks: (id, side) => openTaskParties(store.mailbox, addressOf(id), side),
-    // A card a session raised is told to the givers of its open work, and answered by one of them only as the gate allows (§10.6.4)
+    // A card a session raised is told to the givers of its open work; only the person answers it (§10.6.4, #2633)
     cards: {
-      // Every giver hears of it; the one giver answers only in a turn its work alone started: a question in one its send or its task the mailbox
-      // delivered started, an approval only in one its own send started (`gaveIt`, §10.6.4). A giver on another computer is named by its address
-      givers: (id) => cardGivers(store.mailbox, addressOf(id), (giver, gaveIt) => giver !== PERSON && service.stops.alone(addressOf(id), parseAddress(giver) ? giver : addressOf(giver), { gaveIt })),
+      givers: (id) => cardGivers(store.mailbox, addressOf(id)),
       // The person has the card itself: nothing is written for them. A giver on another computer (an address) reads it through that computer's call
       tell: (giverId, card, body, delivered) => (giverId === PERSON || parseAddress(giverId) ? null : tellCard(service, addressOf(giverId), { ...card, session: addressOf(card.session) }, body, delivered)),
       turn: (id) => store.mailbox.nextTurnSeq(id) - 1,

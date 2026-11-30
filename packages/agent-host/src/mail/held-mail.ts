@@ -8,6 +8,9 @@ import { CENTRALU, PERSON, parseAddress } from './address.js'
 import { droppedText, trustedText, type MailReach } from './reach.js'
 import { replyAnswers } from './rules.js'
 
+/** What a refused delegation's stored tool word reads as in the notice: the words, not a tool that no longer exists */
+const REFUSED_CALL: Record<string, string> = { start_agent: 'a start', create_session: 'a start', ask_project: 'work given', send_to_session: 'work sent', agent_session: 'work sent' }
+
 /** What it writes with: the service's records, reach, clock, transaction, Centralu notices and change listeners */
 type HeldMailDeps = {
   records: MailboxRecords
@@ -68,7 +71,7 @@ export class HeldMail {
       const byCaller = new Map<string, MailRow[]>()
       for (const p of refused) byCaller.set(p.row.recipient, [...(byCaller.get(p.row.recipient) ?? []), p.message])
       for (const [caller, records] of byCaller) {
-        const calls = records.flatMap((m) => (m.facts.refused ? [`${m.facts.refused.tool} to ${m.facts.refused.target} ("${m.facts.refused.firstLine}")`] : []))
+        const calls = records.flatMap((m) => (m.facts.refused ? [`${REFUSED_CALL[m.facts.refused.tool] ?? 'work given'} to ${m.facts.refused.target} ("${m.facts.refused.firstLine}")`] : []))
         this.d.notice(caller, {
           kind: 'notice',
           body: trustedText(this.d.reach.projectLabel(projectId), calls),

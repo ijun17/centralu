@@ -53,6 +53,8 @@ import { recordedAgentDepth } from './agent-depth.js'
 import { durationText, sleep } from '../timing.js'
 import { realOs } from '../os/real.js'
 import { isUuid } from '../uuid.js'
+import { call } from '../tools/answer.js'
+import { shortId } from '../tools/session-ref.js'
 
 /** How long a project's setup command may run in a new worktree, within what its provisioning has left */
 const SETUP_TIMEOUT_MS = 90_000
@@ -599,7 +601,7 @@ export class WorktreeSessions {
           ok: false,
           error: [
             `"${target.name}" has finished its turn, but its background work is still running: ${names(work)}.`,
-            stoppable.length ? `agent_session(action="stop") stops ${names(stoppable)}.` : '',
+            stoppable.length ? `${call('sessions', 'stop', { id: shortId(target.id) })} stops ${names(stoppable)}.` : '',
             other.length ? `${names(other)} cannot be stopped from here: wait for it, or ask the child or the person to stop it.` : '',
           ].filter(Boolean).join(' '),
         }

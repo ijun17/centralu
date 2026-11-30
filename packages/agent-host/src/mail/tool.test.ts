@@ -138,7 +138,7 @@ describe('send (§11.3: needsReply unless kind "note")', () => {
 
 describe('"to" as a name (#2039)', () => {
   const sentTo = (w: ReturnType<typeof world>, from: string) => w.store.mailbox.recipients(w.store.mailbox.feedOf(at(from), { limit: 1 })[0]!.id)[0]!.recipient
-  const TEXT = 'a session in the archive or deleted cannot be written to). Write to a session by its exact name or its id (<computer>.<id> on another computer), or to "assistant", "parent" or "person". Find one on any computer with mail(action="find", to="<words>").'
+  const TEXT = 'a session in the archive or deleted cannot be written to). Write to a session by its id (<computer>.<id> on another computer), or to "assistant", "parent" or "person". Find one with sessions(action="find", args={words: "…"}).'
 
   it("a session's name, in any case, reaches it as its id does; its address, which no tool prints, is refused with the id to write", () => {
     const w = world()
@@ -194,8 +194,7 @@ describe('"to" as a name (#2039)', () => {
       const r = child.tool.run('b', { action: 'send', to, text: 'checkpoint' })
       expect(r.isError).toBe(true)
       expect(r.text).toMatch(/^Refused \(unknown\): no session on this computer has the id or name/)
-      // A name of another computer's session is found across machines by `call` (linked-mail-across.test.ts); `run` reads this one
-      expect(r.text).toContain('Find one on any computer with mail(action="find", to="<words>").')
+      expect(r.text).toContain('Find one with sessions(action="find", args={words: "…"}).')
       expect(r.text).not.toMatch(/gone|Not a mail address|bad_address/)
     }
     expect(child.tool.run('b', { action: 'send', to: `session:${HOST}/hubparent`, text: 'checkpoint' }).text).toMatch(/^Refused \(bad_address\): "session:\S+" is a mail address/)
@@ -237,7 +236,7 @@ describe('reply (§11.3: an answer, needsReply only with kind "question")', () =
     const w = world()
     const task = w.mail.task(A, B, { text: 'fix #12', origin: 'agent_session', delivered: true })
     const early = w.run('b', { action: 'reply', thread: task.id, text: 'On it' })
-    expect(early.text).toContain(`Task ${task.id} stays open: reply with kind: "answer" to answer it, or your last response will.`)
+    expect(early.text).toContain(`Task ${task.id} stays open: your last response answers it when this turn ends.`)
     expect(early.text).not.toContain('It answers')
     expect(w.row(task.id, B)!.settled).toBeNull()
     const done = w.run('b', { action: 'reply', thread: task.id, text: '#12 fixed', kind: 'answer' })
@@ -340,35 +339,6 @@ describe('handled, read and inbox', () => {
   })
 })
 
-describe('watch, and close with its id (docs/plans/mailbox.md §18.2)', () => {
-  it('takes to and text only, answers the usage line without to, and lists the watches in the inbox', () => {
-    const w = world()
-    w.delivery.start()
-    stops.push(() => w.stop())
-    expect(w.run('a', { action: 'watch', to: 'beta', kind: 'note' })).toEqual({ text: 'Refused (field_not_allowed): a watch takes to and text only, not kind.', isError: true })
-    expect(w.run('a', { action: 'watch' }).text).toBe(
-      `A watch needs to: a session by name or id, "in 30m", "at 16:30" (this computer's time), "every 30m" (at least 10 minutes) or "#123" (a pull request's checks); text is your note, at most 300 characters.`,
-    )
-    const id = /id (\S+)\./.exec(w.run('a', { action: 'watch', to: 'beta', text: 'its review' }).text)?.[1] ?? ''
-    expect(w.run('a', { action: 'inbox' }).text.split('\n')).toEqual(['Your mailbox is empty.', `Watching: ${id} beta (b) until ${w.watches.clock(w.clock.t + 24 * 3_600_000)}: its review`])
-    expect(w.run('a', { action: 'close', thread: id })).toEqual({ text: `Cancelled watch ${id}.` })
-    expect(w.run('a', { action: 'inbox' }).text).toBe('Your mailbox is empty.')
-  })
-
-  it('close refuses any id but a watch of the caller’s, as threads are gone (S9)', () => {
-    const w = world()
-    const id = /id (\S+)\./.exec(w.run('b', { action: 'watch', to: 'in 1h' }).text)?.[1] ?? ''
-    for (const thread of ['hub-aaaaaaaa.t_01', id]) {
-      expect(w.run('a', { action: 'close', thread })).toEqual({
-        text: `Refused (removed): Centralu's mail has no threads any more, so "close" closes only a watch of yours. Answer a message with mail(action="reply", thread="<message id>", text="…"), and mark one that needs nothing with mail(action="handled", thread="<message id>").`,
-        isError: true,
-      })
-    }
-    expect(w.watches.read(id)?.state).toBe('active')
-  })
-})
-
-void stops
 
 describe('a session named the way no tool takes', () => {
   it('a half address is refused as one, with the id to write, never as a name a computer that is away may have', async () => {
@@ -379,43 +349,5 @@ describe('a session named the way no tool takes', () => {
       isError: true,
     })
     expect(w.store.mailbox.feedOf(A, { limit: 5 })).toEqual([])
-  })
-})
-
-// #2577: the Assistant's child writes only up: to its parent (the Assistant, also "assistant") and the person
-describe('a caller that writes only up', () => {
-  const K = at('k')
-  const helperWorld = () => {
-    const w = hostWorld({ extra: { k: { name: 'kid', projectId: null, askedBy: 'orc' } }, upOnly: ['k'] })
-    return { ...w, run: (id: string, args: Parameters<typeof w.tool.run>[1]) => w.tool.run(id, args) }
-  }
-  const only = 'Refused (not_allowed): this session writes only to "parent"'
-
-  it('sends to "parent", "assistant" and "person", and is refused a session by id or name, find, a watch of a session and a computer, with whom it may write to', async () => {
-    const w = helperWorld()
-    w.across.usePeers({ selfName: () => 'here', machineDirectory: () => ({ entries: [], away: [] }) })
-    for (const to of ['b', 'beta', 'm1.x', 'hub-0000000b.s1']) expect((await w.tool.call('k', { action: 'send', to, text: 'hi' })).text, to).toContain(only)
-    expect((await w.tool.call('k', { action: 'find', to: 'beta' })).text).toContain(only)
-    expect((await w.tool.call('k', { action: 'watch', to: 'beta' })).text).toContain(only)
-    expect(w.run('k', { action: 'send', to: 'b', text: 'hi' }).text).toContain(only)
-    // Nothing refused was written; the three it may write to were
-    expect(w.store.mailbox.feedOf(K, { limit: 5 })).toEqual([])
-    for (const to of ['parent', 'assistant', 'person']) expect((await w.tool.call('k', { action: 'send', to, text: `found it, for ${to}`, kind: 'note' })).text, to).toMatch(/^Sent /)
-    expect(w.store.mailbox.feedOf(K, { limit: 5 }).flatMap((m) => w.store.mailbox.recipients(m.id).map((r) => r.recipient)).sort()).toEqual([ORC, ORC, PERSON].sort())
-    // A session that does not write only up is not narrowed
-    expect((await w.tool.call('a', { action: 'send', to: 'b', text: 'hi' })).text).toMatch(/^Sent /)
-  })
-
-  it('replies to its parent and the person, never to another session that wrote to it; reads and marks its inbox as any session', async () => {
-    const w = helperWorld()
-    const fromB = w.run('b', { action: 'send', to: 'k', text: 'what did you find?' })
-    const fromParent = w.run('orc', { action: 'send', to: 'k', text: 'and the docs?' })
-    const idOf = (text: string) => /Sent (\S+) /.exec(text)![1]!
-    expect((await w.tool.call('k', { action: 'reply', thread: idOf(fromB.text), text: 'x' })).text).toContain(only)
-    expect((await w.tool.call('k', { action: 'reply', thread: idOf(fromParent.text), text: 'yes' })).text).toMatch(/^Sent /)
-    expect(w.run('k', { action: 'inbox' }).isError).toBeUndefined()
-    expect(w.run('k', { action: 'handled', thread: idOf(fromB.text) }).isError).toBeUndefined()
-    // A time watch is its own
-    expect((await w.tool.call('k', { action: 'watch', to: 'in 30m', text: 'check again' })).isError).toBeUndefined()
   })
 })

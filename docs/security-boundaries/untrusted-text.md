@@ -14,19 +14,19 @@ one session reaching another session's prompt is the privilege path it closed. S
 
 - **Readers get the card unless they ask for the record by name.** `Store.loadMessages` and `loadMessagesFrom` drop
   `input` and `output` in SQLite (`json_remove`) unless called with `{ full: true }`, and nothing calls them that way
-  yet. Every reader that hands stored messages to someone else goes through them: `read_session`, `recall`'s context,
-  `list_sessions`' preview and the report-back, the handoff record and handoff note, the Assistant's memory, an app
+  yet. Every reader that hands stored messages to someone else goes through them: `sessions read`, a `sessions find` match's
+  context and the report-back, the handoff record and handoff note, the Assistant's memory, an app
   agent's final answer, the UI's history pages (`messages.load`, `trash.read`). Each of these also names the fields it
   copies (`summary.title`, the string `summary`, `text`), so a leak would take both layers failing.
 - **Events leave the host as their card.** `withoutToolRecord` is applied where every event leaves `SessionManager`,
   before the WebSocket broadcast, its reconnect buffer and the in-process app observers.
 - **The search index holds none of it.** Only what the person and the agents said, and the agents' reasoning, are
-  indexed (`INDEXED_KINDS` in `dev-services/store/search-index.ts`) — not tool calls, and not their output — so neither `recall` nor the palette
+  indexed (`INDEXED_KINDS` in `dev-services/store/search-index.ts`) — not tool calls, and not their output — so neither `sessions find` nor the palette
   can find a session by what a command printed, or by the command.
 
 Tests: `manager-messages.test.ts` ("a tool call is kept whole in the store and leaves it only as its card") puts secrets where
-the card does not reach and looks for them in the broadcast, the history and archive pages, `read_session`, `recall`,
-search, `list_sessions`, the handoff record and file, and the Assistant's memory; `store-tool-record.test.ts` holds
+the card does not reach and looks for them in the broadcast, the history and archive pages, `sessions read`, `sessions find`,
+search, the handoff record and file, and the Assistant's memory; `store-tool-record.test.ts` holds
 the store's default read and the index.
 
 ### A subagent's steps
@@ -45,7 +45,7 @@ with one more layer:
   `subagent_event` is stripped by the same `withoutToolRecord`. The subagent's text and reasoning do go to the screen
   that opens its card: they are what it said, as the parent's text is.
 - **Not indexed, text included.** The parent's own report on what its subagent found is in the conversation, and is
-  what search and `recall` find.
+  what search and `sessions find` find.
 - **They go when the session goes.** The rows belong to the session, so the session archive keeps them and a purge deletes them
   (FR-22).
 

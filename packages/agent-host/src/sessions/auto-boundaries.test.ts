@@ -58,11 +58,13 @@ describe('auto Centralu boundaries (#603)', () => {
     async (preset) => {
       const id = await session(preset)
       if (preset === 'safe') {
-        const pending = start(id)
-        await w.until(() => !!w.mgr.listSessions().find((s) => s.id === id)?.pendingApproval)
+        // A start that does not wait answers at once that it waits on the person's card, which stays
+        expect(await start(id)).toMatchObject({ ok: true, state: 'pending' })
         const card = w.mgr.listSessions().find((s) => s.id === id)!.pendingApproval!
+        expect(card).toBeDefined()
         w.mgr.inputs.respondApproval(id, card.requestId, 'deny')
-        expect((await pending).ok).toBe(false)
+        await w.until(() => !w.mgr.listSessions().find((s) => s.id === id)?.pendingApproval)
+        expect(w.mgr.listSessions().filter((s) => s.askedBy === id)).toEqual([])
       } else {
         expect(await start(id)).toMatchObject({ ok: true })
         expect(w.mgr.listSessions().find((s) => s.id === id)?.pendingApproval).toBeFalsy()
@@ -142,7 +144,7 @@ describe('auto Centralu boundaries (#603)', () => {
   it("does not open the project-trust gate under auto: trust is the person's alone (#2643)", async () => {
     await w.mgr.setProjectTrusted(w.caller.id, false)
     // Until its row is saved, a new session's preset is only in `starting` (#1638)
-    w.mgr.apps.starting.set('unborn-auto', { permissionPreset: 'auto', profile: 'reader' })
+    w.mgr.apps.starting.set('unborn-auto', { permissionPreset: 'auto', role: 'session' })
     const refusal = `Project "${w.caller.name}" is not trusted, so attaching apps is refused — the person can trust it from the project menu. ${ASK_THE_PERSON}`
     expect(w.mgr.projectRegistry.trustGate('unborn-auto', w.caller.id, 'attaching apps')).toBe(refusal)
     await w.mgr.setProjectTrusted(w.caller.id, true)
@@ -343,7 +345,7 @@ describe('auto Centralu boundaries (#603)', () => {
     const caller = await session(preset)
     const other = await session()
     for (const action of ['status', 'wait', 'stop', 'delete'] as const) {
-      expect((await w.mgr.agentSession(caller, { sessionId: other, action, text: 'x' })).ok).toBe(false)
+      expect((await w.mgr.agentSession(caller, { sessionId: other, action })).ok).toBe(false)
     }
     // Its mail to that session is plain mail, not work
     expect(await sendWork(w.mgr, caller, other, 'x')).toBeNull()

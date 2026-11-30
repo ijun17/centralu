@@ -19,14 +19,20 @@ const sessionsCall = (action: string, args: Parameters<typeof call>[2] = {}) => 
 
 /** sessions find: the sessions the caller reads, by name, project or state, and the places past conversations matched */
 async function findSessions(args: { words?: string }, ctx: ToolContext): Promise<ToolOutput> {
-  const rows = (await ctx.ops.listSessions()).map((s): SessionRow => ({ id: s.sessionId, name: s.name, project: s.project, state: s.state, machine: s.machine ?? null, isAssistant: false, startedBy: null }))
+  // Who each session is comes from the directory, so the role's read rule judges every row and hit, whatever the list holds
+  const known = new Map(ctx.dir.here().map((s) => [s.id, s]))
+  const rows = (await ctx.ops.listSessions()).map((s): SessionRow => ({ isAssistant: false, startedBy: null, ...known.get(s.sessionId), id: s.sessionId, name: s.name, project: s.project, state: s.state, machine: s.machine ?? null }))
   const listed = find(args.words, rows.filter(reads(ctx)), (s) => [s.name, s.project, s.state, s.machine], 20)
+  const readable = (id: string) => {
+    const s = known.get(id) ?? ctx.dir.archived(id).find((a) => a.id === id)
+    return !s || reads(ctx)(s)
+  }
   const lines = [listed.length ? `Sessions:\n${listed.map((s) => `- ${sessionLine(s)}`).join('\n')}` : 'No session matches.']
   const words = (args.words ?? '').split(/[\s,;]+/).filter(Boolean).slice(0, RECALL_WORDS)
   if (words.length) {
     const found = await Promise.all(words.map((w) => ctx.ops.recall(w, 8)))
     const byPlace = new Map<string, { hit: RecallHit; words: number }>()
-    for (const r of found) for (const h of r.hits) {
+    for (const r of found) for (const h of r.hits.filter((x) => readable(x.sessionId))) {
       const key = `${h.sessionId}:${h.seq}`
       byPlace.set(key, { hit: h, words: (byPlace.get(key)?.words ?? 0) + 1 })
     }
@@ -93,13 +99,11 @@ async function startSession(
     return startedText(r, args.worktree ? ', in a new worktree' : '')
   }
   if (args.worktree || args.machine) return refuse('started', 'worktree and machine are for a session in your own project.', 'start it without them.')
-  if (roleOfCtx(ctx).startsIn(ctx.me, projectId) === 'consent') {
-    const consent = await ctx.ops.consentToStart?.(projectId, task, ctx.signal)
-    if (consent && !consent.ok) return refuse('started', consent.error)
-  }
-  const r = await ctx.ops.createSession({ project: projectId, firstMessage: task, reportBack: true, ...(args.tool ? { tool: args.tool } : {}), ...(args.name ? { name: args.name } : {}) })
-  if (!r.ok) return refuse('started', r.error ?? 'the session could not be made.')
-  return startedText({ ok: true, state: 'working', reported: true, sessionId: r.sessionId ?? '', sessionName: r.name ?? args.name ?? '', tool: args.tool ?? '' }, ` in ${args.project}`)
+  const consent = roleOfCtx(ctx).startsIn(ctx.me, projectId) === 'consent'
+  const r = await ctx.ops.startIn?.({ projectId, task, consent, ...(args.tool ? { tool: args.tool } : {}), ...(args.name ? { name: args.name } : {}) }, ctx.signal)
+  if (!r) return refuse('started', 'this session cannot start one in another project.')
+  if (!r.ok) return refuse('started', r.error)
+  return startedText({ ok: true, state: 'working', reported: true, sessionId: r.sessionId, sessionName: r.name, tool: args.tool ?? '' }, ` in ${args.project}`)
 }
 
 /** stop and archive: a session the caller's role may act on, by its own path when the caller started it */
@@ -113,7 +117,8 @@ async function actOn(action: 'stop' | 'archive', args: { id: string }, ctx: Tool
   if (!roleOfCtx(ctx).acts(ctx.me, s)) {
     return refuse(verb, `${label(s)} was not started by you. You can ${action} only sessions you started.`, `mail it, ${call('mail', 'send', { to: shortId(s.id), text: '…' })}, or ask the person.`)
   }
-  if (s.startedBy === ctx.sessionId) return childOutcome(await ctx.ops.agentSession({ sessionId: s.id, action: action === 'stop' ? 'stop' : 'delete' }, ctx.signal), verb)
+  // Its own child in its own project goes the child's way (a worktree's branch is set aside); one it started in another project, the general way
+  if (s.startedBy === ctx.sessionId && s.project === ctx.me.projectId) return childOutcome(await ctx.ops.agentSession({ sessionId: s.id, action: action === 'stop' ? 'stop' : 'delete' }, ctx.signal), verb)
   const r = action === 'stop' ? await ctx.ops.stopSession?.(s.id) : await ctx.ops.trash?.({ action: 'delete_session', sessionId: s.id }, ctx.signal)
   if (!r) return refuse(verb, 'this session cannot do that here.')
   if (!r.ok) return refuse(verb, String(r.error))

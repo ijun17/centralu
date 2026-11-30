@@ -2,6 +2,7 @@ import { SessionId, errorMessage, type SessionInfo, type UsageWindow, isAssistan
 import type { HousekeepingRequest } from '../adapters/contract.js'
 import { findProject, readProjects, shown, whereText } from './app-lookup.js'
 import { plainQuoted, plural } from './tool-answers.js'
+import { call } from '../tools/answer.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 
 export type { HousekeepingRequest }
@@ -69,7 +70,7 @@ export class HousekeepingFlow {
     if (!checked.success) return { error: issuesOf(checked.error) }
     if (checked.data === caller) return { error: 'This session is the one asking; it does not change itself.' }
     const row = (await callWindow(rpc, 'sessions.list', {})).find((s) => s.id === checked.data)
-    if (!row) return { error: `No session [${checked.data}] is listed; list_sessions shows them.` }
+    if (!row) return { error: `No session [${checked.data}] is listed; ${call('sessions', 'find')} shows them.` }
     if (row.kind !== 'worker') return { error: `${shown(row.name)} is ${isAssistantKind(row.kind) ? 'an Assistant' : 'a coordinator'}; only the person changes those.` }
     if (row.unreachable) return { error: `${shown(row.name)} is on a machine that cannot be reached just now; try again when it answers.` }
     return { row }
@@ -128,7 +129,7 @@ export class HousekeepingFlow {
     if (!r.supported) return { ok: true, text: `${shown(name)} does not list its models${r.reason ? `: ${plainQuoted(r.reason, 200)}` : ''}.` }
     if (!r.models.length) return { ok: true, text: `${shown(name)} lists no model.` }
     const rows = r.models.slice(0, 40).map((m) => `- ${shown(m.id)}: ${plainQuoted(m.label, 80)}${m.efforts.length ? `; efforts ${m.efforts.map((e) => plainQuoted(e, 40)).join(', ')}` : ''}`)
-    return { ok: true, text: [`The models ${shown(name)} offers (create_session and update_session_settings take an id):`, ...rows, ...(r.models.length > 40 ? [`- and ${r.models.length - 40} more`] : [])].join('\n') }
+    return { ok: true, text: [`The models ${shown(name)} offers (update_session_settings takes an id):`, ...rows, ...(r.models.length > 40 ? [`- and ${r.models.length - 40} more`] : [])].join('\n') }
   }
 
   private async gitStatus(rpc: WindowRpc, named: string): Promise<HousekeepingAnswer> {

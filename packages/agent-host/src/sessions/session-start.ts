@@ -163,12 +163,6 @@ export class SessionStarts {
        * start that moves the project's default tool. Not in the RPC contract: the host sets it from the connection
        */
       personsPick?: true
-      /**
-       * Role text pinned on the row and reapplied on every wake — filled only by `createAppBuilder`. A coordinator's
-       * role rode here too; nothing creates a coordinator since the control app went (#372), and one already in a
-       * store wakes through `resumeSession` with its own row.
-       */
-      roleAppend?: string
       /** The app that created this session (#81). Filled by the host's own paths for an app (builder, `run_agent`),
        * never by the app itself */
       appId?: string | null
@@ -265,7 +259,7 @@ export class SessionStarts {
     const namedByBranch = worktree && params.worktreeBranch ? worktree.branch : null
     const info: SessionInfo = {
       id, projectId: params.projectId, kind: params.kind ?? 'worker', tool: params.tool, externalId: null,
-      scopeSessionIds: null, roleAppend: params.roleAppend ?? null,
+      scopeSessionIds: null, roleAppend: null,
       appId: params.appId ?? null,
       ...(params.askedBy ? { askedBy: params.askedBy } : {}),
       name:

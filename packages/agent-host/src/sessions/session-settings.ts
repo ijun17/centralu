@@ -200,7 +200,7 @@ export class SessionSettings {
    */
   rename(sessionId: string, name: string): void {
     const m = this.host.sessionOf(sessionId)
-    // One line (#838): a name goes into the model's text (list_sessions, cards, reports), where a line break started a line of its own
+    // One line (#838): a name goes into the model's text (`sessions` find, cards, reports), where a line break started a line of its own
     const next = oneLineText(name)
     // An empty name becomes a row in the list that points at nothing at all — accepting it would create a
     // nameless session

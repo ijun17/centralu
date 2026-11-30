@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { applyBackgroundTasks, pausedOnBackground, PermissionPreset, type BackgroundTask, type NormalizedEvent } from '@cc/protocol'
 import type { AgentSpawnSpec } from '../contract.js'
-import { callOrder, loadRecording, of, recordedFolders, replaySpawner, streamJsonCodec, temporaryFolder, type Recording } from '../frames/replay.test-helpers.js'
+import { callOrder, loadRecording, of, recordedFolders, replaySpawner, temporaryFolder, type Recording } from '../frames/replay.test-helpers.js'
 import { drive, scenariosFor } from '../frames/scenarios.test-helpers.js'
-import { centraluAnswers } from './own-answers.test-helpers.js'
+import { centraluAnswers, claudeCodec } from './own-answers.test-helpers.js'
+import { fakeCentraluTools } from '../frames/fakes.test-helpers.js'
+import { servedTools } from '../../tools/runner.js'
 import { CLAUDE_RECORDINGS, CLAUDE_REPLAY_SESSION, recordedMessages, recordedVersion, replayedClaudeAdapter } from './recorded.test-helpers.js'
 
 /**
@@ -25,7 +27,7 @@ async function replay(dir: string, name: string, edit?: (recording: Recording) =
   const scenario = preset.success ? { ...named, preset: preset.data } : named
   const folder = temporaryFolder('claude-replay-')
   const cwd = folder.path
-  const { spawn: replayed, state, peers } = replaySpawner(recording, streamJsonCodec(cwd, { own: centraluAnswers(scenario.session?.() ?? {}) }))
+  const { spawn: replayed, state, peers } = replaySpawner(recording, claudeCodec(cwd, recording, scenario.session?.() ?? {}))
   const started: AgentSpawnSpec[] = []
   const spawn = (spec: AgentSpawnSpec) => (started.push(spec), replayed(spec))
   const adapter = replayedClaudeAdapter()
@@ -60,12 +62,22 @@ describe('what a replay notices', () => {
     return recording.frames.find((f) => f.dir === 'out' && (f.msg?.response as { request_id?: unknown } | undefined)?.request_id === asked)!.msg as { response: { response: { mcp_response: { result: unknown } } } }
   }
 
-  it('a change to a Centralu tool’s words needs no new recording: the recorded tools and instructions can be anything', async () => {
+  it('a recording served the tools before #2633 still replays: what Centralu’s server answered in it can be anything', async () => {
     const r = await replay(own, 'centralu-mail', (recording) => {
-      answerTo(recording, 'tools/list').response.response.mcp_response.result = 'not even a list'
+      answerTo(recording, 'tools/list').response.response.mcp_response.result = { tools: [{ name: 'recall', description: 'words from long ago' }] }
       Object.assign(answerTo(recording, 'initialize').response.response.mcp_response.result as object, { instructions: 'words from long ago' })
     })
     expect(r.problems).toEqual([])
+  })
+
+  it('in a recording of the tools there are, Centralu’s own answers are checked against the code, not the recorded copy', () => {
+    const own = centraluAnswers({ centraluTools: fakeCentraluTools() })
+    const listed = servedTools('session').map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }))
+    expect(own.check('tools/list', { tools: listed })).toBeNull()
+    expect(own.check('initialize', {})).toBeNull()
+    expect(own.check('tools/list', { tools: listed.map((t, i) => (i ? t : { ...t, description: 'words from long ago' })) })).toContain('description')
+    expect(own.check('tools/list', { tools: servedTools('assistant').map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })) })).not.toBeNull()
+    expect(own.check('initialize', { instructions: 'words from long ago' })).toContain('instructions')
   })
 
   it('a line the real CLI was sent that the adapter no longer sends fails at once, naming the recording, the line and the path', async () => {
@@ -298,28 +310,28 @@ describe(`what the adapter makes of the CLI's real turns, the tools Centralu's s
     expect(results(events).filter((r) => mail.some((c) => c.callId === r.callId)).map((r) => r.ok)).toEqual([true, true])
   })
 
-  it("centralu-agents: recall, read_session and start_agent are Centralu calls with their own labels, and start_agent's answer carries the child's", async () => {
+  it('centralu-agents: recall, read_session and start_agent, tools before #2633, are still Centralu calls by their names, with no label of their own', async () => {
     const { events } = await run('centralu-agents')
-    expect(calls(events).map((c) => c.summary.centralu?.tool)).toEqual(['recall', 'read_session', 'start_agent'])
-    expect(calls(events).map((c) => c.summary.centralu?.label)).toEqual(['Searched past conversations', 'Read a session', 'Started an agent'])
+    expect(calls(events).map((c) => c.summary.centralu)).toEqual([{ tool: 'recall' }, { tool: 'read_session', sessionId: 'ses-1' }, { tool: 'start_agent' }])
     expect(results(events).map((r) => r.ok)).toEqual([true, true, true])
     expect(results(events)[2]!.summary).toContain('answered')
     expect(of(events, 'approval_request')).toEqual([])
   })
 
-  it('centralu-compact: compact_self is a Centralu call whose answer names what will happen; the adapter itself compacts nothing', async () => {
+  it('centralu-compact: compact_self, a tool before #2633, is a Centralu call by its name whose answer names what will happen; the adapter itself compacts nothing', async () => {
     const { events } = await run('centralu-compact')
-    expect(calls(events)).toMatchObject([{ summary: { centralu: { tool: 'compact_self', label: 'Asked to compact' } }, input: { focus: 'the naming decision' } }])
+    expect(calls(events)).toMatchObject([{ summary: { centralu: { tool: 'compact_self' } }, input: { focus: 'the naming decision' } }])
+    expect(calls(events)[0]!.summary.centralu?.label).toBeUndefined()
     expect(results(events)).toMatchObject([{ ok: true, summary: expect.stringContaining('Compacting after this turn') }])
     expect(of(events, 'compaction')).toEqual([])
   })
 
-  it("mcp-app: an app's tool, called through Centralu's app tool, is named by its app and tool, asks nothing as a read tool, and returns the app's words (#2231)", async () => {
+  it("mcp-app: an app call in the `app` tool's shape before #2633 (app and tool beside the action) is a Centralu call of an app it cannot name, asks nothing as a read tool, and returns the app's words (#2231)", async () => {
     const { events } = await run('mcp-app')
-    // The CLI sees one tool, `app`; the card is drawn as the app's tool was (no app is an MCP server of the session)
+    // The CLI sees one tool, `app`; no app is an MCP server of the session
     expect(calls(events).filter((c) => c.summary.tool.startsWith('mcp__app-'))).toEqual([])
-    const call = calls(events).find((c) => c.summary.tool === 'mcp__centralu__app' && c.summary.centralu?.app)
-    expect(call?.summary.centralu).toEqual({ tool: 'forecast', app: 'weather' })
+    const call = calls(events).find((c) => c.summary.tool === 'mcp__centralu__app' && (c.input as { action?: string }).action === 'call')
+    expect(call?.summary.centralu).toEqual({ tool: 'app', label: 'Called an app' })
     expect(of(events, 'approval_request')).toEqual([])
     expect(results(events).find((r) => r.callId === call?.callId)).toMatchObject({ ok: true, summary: 'Forecast for Paris: sunny, 21 degrees.' })
   })

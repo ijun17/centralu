@@ -3,7 +3,7 @@ import { formatElapsed } from '../elapsed.js'
 
 /**
  * Folding what the agent did between its words into one line per run (#2007; what never folds: docs/design-system.md §7,
- * plus an `ask_project` call until answered). One virtual row per chat row stays, so the indexes the scroller, the banner
+ *). One virtual row per chat row stays, so the indexes the scroller, the banner
  * and a search hit speak in do not move: a run's first row draws the line, the rest stand at no height.
  */
 
@@ -36,8 +36,6 @@ function foldable(item: ChatItem, hasView: (callId: string) => boolean): boolean
   if (item.kind !== 'tool') return false
   // A manager's worktree proposal waits on the person to take it (ChatRow `WorktreeProposalRow`)
   if (/propose_worktree_session$/.test(item.tool)) return false
-  // An ask_project call says, on its card, that the session it asked waits on the person: it stays until it is answered
-  if (/ask_project$/.test(item.tool) && item.result === undefined && item.ok === undefined) return false
   return !(item.callId && hasView(item.callId))
 }
 

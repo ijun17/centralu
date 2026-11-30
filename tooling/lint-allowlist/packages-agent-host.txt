@@ -38,9 +38,6 @@ packages/agent-host/scripts/probe-cross-session.mts @typescript-eslint/only-thro
 packages/agent-host/scripts/probe-project-trust.mts @typescript-eslint/consistent-type-assertions 1
 packages/agent-host/scripts/probe-project-trust.mts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/scripts/probe-project-trust.mts @typescript-eslint/no-unsafe-type-assertion 4
-packages/agent-host/scripts/probe-reader-tools.mts @typescript-eslint/consistent-type-assertions 1
-packages/agent-host/scripts/probe-reader-tools.mts @typescript-eslint/no-non-null-assertion 1
-packages/agent-host/scripts/probe-reader-tools.mts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/scripts/probe-subagent-stream.mts @typescript-eslint/no-base-to-string 1
 packages/agent-host/scripts/probe-subagent-stream.mts @typescript-eslint/no-unsafe-type-assertion 6
 packages/agent-host/scripts/smoke-assistant.mts @typescript-eslint/no-unsafe-assignment 5

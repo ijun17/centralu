@@ -4,7 +4,7 @@ import type { AgentRunRequest, AgentRunResult, AppCheckReport, AppRef, HostCapab
 import { lowestPreset } from './start-agent.js'
 import { AgentRunWait } from './app-agents.js'
 import { turnAnswer } from './turn-answer.js'
-import { builderRole } from './app-builder.js'
+import { buildingText } from './app-builder.js'
 import type {
   Attachment,
   CreateSessionParams,
@@ -250,9 +250,6 @@ export class AppSessions {
       tool: tool ?? fallback,
       // The default a new session gets (owner decision 2026-11-05): a builder exists only in a trusted project or the user folder
       permissionPreset: BUILDER_DEMANDS.permissionPreset,
-      // Read at launch only when the app cannot be (`builderRoleOf`), and by builds that read no other; it also marks the
-      // row as one that demands role text (`sessionDemands`)
-      roleAppend: builderRole(app, cwd),
       appId: ref.appId,
       builderOf: ref,
     })
@@ -280,11 +277,11 @@ export class AppSessions {
     return this.builderMap()[builderKey(ref)] === m.id ? ref : null
   }
 
-  /** A builder's role for its app as it is now (`sessionRole`); null for another session, or an app not listed or unreadable */
-  builderRoleOf(m: Pick<SessionInfo, 'id' | 'appId' | 'projectId'>, cwd: string): string | null {
+  /** Which app a builder builds, as `app guide` opens for it (`buildingText`); null for another session, or an app not listed or unreadable */
+  buildingTextOf(m: Pick<SessionInfo, 'id' | 'appId' | 'projectId'>, cwd: string): string | null {
     const ref = this.builderRefOf(m)
     const app = ref ? this.host.appsHub?.rt?.list().find((a) => sameApp(a, ref)) : undefined
-    return app && app.status !== 'invalid' ? builderRole(app, cwd) : null
+    return app && app.status !== 'invalid' ? buildingText(app, cwd) : null
   }
 
   /**

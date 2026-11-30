@@ -20,6 +20,8 @@ import { ASK_THE_PERSON, START_AGENT_CALL_MS, START_AGENT_SETUP_MS } from './sta
 import { labelOf } from './transcript-view.js'
 import { raceTimeout } from '../timing.js'
 import type { NoteSent } from '../mail/tool.js'
+import { call, FILL } from '../tools/answer.js'
+import { shortId } from '../tools/session-ref.js'
 
 /**
  * A child start_agent started on a linked machine (#1038), as the hub keeps it: the machine's session (its qualified
@@ -72,8 +74,8 @@ const stillConnecting = (machine: string) => `${machine} is still connecting to 
 const olderThere = (machine: string) => `${machine} runs an older Centralu, which takes no work from this computer. Update Centralu on ${machine}, or start the session here.`
 /** What a child on a machine says when this computer's own mail, which carries its work, is not running */
 const NO_MAIL = 'this computer gives work to another machine only by mail, and its mail is not running'
-/** agent_session's refusal of a session the caller did not start, here or on a machine */
-export const notStartedHere = (id: string): string => `${id} is not a session this session started. agent_session works only on sessions start_agent started from here.`
+/** The refusal to stop or archive a session the caller did not start, here or on a machine */
+export const notStartedHere = (id: string): string => `${id} is not a session this session started: you can stop or archive only sessions you started.`
 /** The same, as the answer to a send to another machine (ask_project, the Assistant's tasks) */
 export const NOTHING_SENT_NO_MAIL = `Nothing was sent: ${NO_MAIL}.`
 
@@ -132,7 +134,7 @@ export class RemoteAgents {
       const held = Array.isArray(r.queued) ? r.queued.length : 0
       if ((r.owed === undefined && !held) || !this.host.meta.has(r.callerId)) continue
       const text = [
-        r.owed === undefined ? '' : `[Centralu] Centralu was updated while "${r.name}" on ${r.machine} was working on a task from this session, so its report will not arrive. read_session(sessionId="${r.sessionId}") shows where it stands.`,
+        r.owed === undefined ? '' : `[Centralu] Centralu was updated while "${r.name}" on ${r.machine} was working on a task from this session, so its report will not arrive. ${call('sessions', 'read', { id: shortId(r.sessionId) })} shows where it stands.`,
         held ? `[Centralu] Centralu was updated while ${held === 1 ? 'a message' : `${held} messages`} from this session waited for "${r.name}" on ${r.machine} to be free. ${held === 1 ? 'It was' : 'They were'} not sent; send again what still matters.` : '',
       ].filter(Boolean)
       const notice = notices.get(r.callerId)
@@ -219,7 +221,7 @@ export class RemoteAgents {
     const caller = this.host.meta.get(callerId)
     if (!caller?.projectId) {
       return { ok: false, error: isAssistantKind(caller?.kind)
-        ? 'The Assistant starts a session on a linked machine with create_session; start_agent with a machine is for a project\'s session.'
+        ? `The Assistant starts a session on a linked machine in a project there: ${call('sessions', 'start', { project: FILL, task: FILL })}. machine is for a project's session.`
         : 'This session belongs to no project, so it cannot start agents.' }
     }
     // Said, and an `auto` caller's crossing logged, before anything is asked, as by a local start's first gate
@@ -235,7 +237,7 @@ export class RemoteAgents {
     const reader = this.host.linkedReader
     if (!reader) return { ok: false, error: 'No machine is linked to this computer, so no session can be started on one. Start it here, without machine.' }
     const machine = reader.machineNamed(opts.machine)
-    if (!machine) return { ok: false, error: `No linked machine is called "${opts.machine}". read_session lists the linked machines' sessions, each with its machine.` }
+    if (!machine) return { ok: false, error: `No linked machine is called "${opts.machine}". ${call('sessions', 'find')} lists the linked machines' sessions, each with its machine.` }
     const found = await this.checkoutOn(machine, project, reader)
     if ('error' in found) return { ok: false, error: found.error }
     const target = found.project
@@ -388,7 +390,7 @@ export class RemoteAgents {
     // Its row came to the windows before the hub knew whose it is: now it names the caller as its `askedBy`, and the caller points to it (#1038, #1416)
     this.owned(rec.sessionId, callerId)
     const sent = await this.giveTask(rec, callerId, task, 'start_agent')
-    if (!sent.ok) return { ok: false, error: `The session "${rec.name}" [${rec.sessionId}] was made on ${machine.name} but did not take the task: ${bare(sent.text)}. Send it again by mail, or delete it with agent_session.` }
+    if (!sent.ok) return { ok: false, error: `The session "${rec.name}" [${rec.sessionId}] was made on ${machine.name} but did not take the task: ${bare(sent.text)}. Send it again by mail, or archive it with ${call('sessions', 'archive', { id: shortId(rec.sessionId) })}.` }
     // It counts by itself now: its task is open (`workingIn`)
     counted()
     const unchecked = [
@@ -427,7 +429,7 @@ export class RemoteAgents {
     return now?.ok ? now.text : listed
   }
 
-  /** agent_session on a child of a linked machine (#1038): status, wait, send, answer, stop, delete, through the link and the mailbox */
+  /** agent_session on a child of a linked machine (#1038): status, wait, send, stop, delete, through the link and the mailbox */
   agentSession(callerId: string, rec: RemoteAgent, opts: AgentSessionOpts, signal?: AbortSignal): Promise<ChildRunResult> {
     return this.act(callerId, rec, opts, signal)
   }
@@ -451,8 +453,7 @@ export class RemoteAgents {
 
   /**
    * agent_session on a machine's session the caller gave an ask_project task that is not settled (#2485), as on one here (docs/plans/mailbox.md
-   * §10.6.4): its cards are the caller's to read and to answer as that machine's rule lets it; nothing else of that session is, and ask_project
-   * with no task waits on it
+   * §10.6.4): whether it waits on the person is the caller's to read; nothing else of that session is, and ask_project with no task waits on it
    */
   async askedThere(callerId: string, sessionId: string, opts: AgentSessionOpts): Promise<ChildRunResult> {
     const reader = this.host.linkedReader
@@ -460,14 +461,10 @@ export class RemoteAgents {
     if (!reader || !machine) return { ok: false, error: `${sessionId} is on a linked machine, and no machine is linked to this computer now.` }
     const seen = reader.describe(sessionId)
     const there: CardHolder = { sessionId, callerId, name: seen?.name ?? sessionId, machine, tool: '' }
-    // ask_project's name for its project, `<machine id>/<name>`, which its wait takes
+    // Its project's name, `<machine id>/<name>`
     const askedOf = seen ? `${sessionId.slice(0, sessionId.indexOf('.'))}/${seen.projectName}` : ''
-    if (opts.action === 'answer') {
-      const r = await this.answer(there, opts.card, opts.text ?? '', reader)
-      return r.ok ? { ...r, askedOf } : r
-    }
     if (opts.action !== 'status') {
-      return { ok: false, error: `"${there.name}" is another project's session: you can read and answer the cards of the work you gave it (status, answer). To wait on it, call ask_project with ${askedOf ? `project "${askedOf}"` : 'its project'}, session "${sessionId}" and no task.` }
+      return { ok: false, error: `"${there.name}" is another project's session: you did not start it, so you cannot stop or archive it. Its report on the work you gave it comes to you by mail.` }
     }
     const cards = await this.cardsOf(there, reader)
     return cards.length ? this.asking(there, cards) : { ...this.working(there, false), askedOf }
@@ -483,8 +480,6 @@ export class RemoteAgents {
       return { ok: true, state: (r.state ?? 'idle') as SessionState }
     }
     switch (opts.action) {
-      case 'answer':
-        return this.answer(rec, opts.card, opts.text ?? '', reader)
       case 'status':
       case 'wait': {
         // The task it is on for the caller: a wait reads its report, status says it runs (`openTask`)
@@ -677,8 +672,8 @@ export class RemoteAgents {
   }
 
   /**
-   * The cards standing in the child that its machine shows the caller as a giver of work there, each with whether it may answer (#676, #1948 step 6):
-   * that machine alone judges, by its own rule, so none is the caller's from what it gave and none of a turn the person had a part in
+   * The cards standing in the child that its machine shows the caller as a giver of work there (#676, #1948 step 6), which only the person answers:
+   * that machine alone judges which, by its own rule
    */
   private async cardsOf(rec: CardHolder, reader: LinkedSessions): Promise<RoutedCard[]> {
     const r = await reader.cards(rec.sessionId, rec.callerId)
@@ -687,32 +682,6 @@ export class RemoteAgents {
 
   private asking(rec: CardHolder, cards: RoutedCard[]): ChildRunResult {
     return { ok: true, state: 'asking', sessionId: rec.sessionId, sessionName: rec.name, tool: rec.tool, cards }
-  }
-
-  /**
-   * agent_session answer on a child of a linked machine (#1038), as on a local child's delegated turn (#676): its machine decides whether the caller may,
-   * by its own rule for a giver of work there (`host.answerCard`), and the card must still stand as it read it. An approval stays the person's on that
-   * computer, whatever the child runs under there: a caller's `auto` (which alone lets a caller answer a local child's approval) may give the child
-   * `auto` there (#1273), but never answers that computer's cards, so what runs there is allowed there, by the person
-   */
-  private async answer(rec: CardHolder, card: string | undefined, text: string, reader: LinkedSessions): Promise<ChildRunResult> {
-    const cards = await this.cardsOf(rec, reader)
-    const chosen = card ? cards.find((c) => c.card === card) : undefined
-    if (!chosen) {
-      return {
-        ok: false,
-        error: !card
-          ? cards.length ? `Name the card you read: ${cards.map((c) => c.card).join(', ')}.` : `"${rec.name}" has no card waiting.`
-          : `Card ${card} no longer stands in "${rec.name}" as you read it: it was answered (the person may have answered first), withdrawn, or replaced by another card. ` +
-            (cards.length ? `Read it again: ${cards.map((c) => c.card).join(', ')} stands now.` : 'Nothing is waiting now.'),
-      }
-    }
-    if (chosen.kind === 'approval') {
-      return { ok: false, error: `Only the person can answer this approval in "${rec.name}": it runs on ${rec.machine}, and only that computer decides what runs there, whatever preset the session runs under. Tell them if it matters.` }
-    }
-    const r = await reader.answerCard(rec.sessionId, rec.callerId, chosen.card, text)
-    if (!r.ok) return { ok: false, error: `The question was not answered: ${bare(r.error)}.` }
-    return { ok: true, state: 'answered', card: chosen.card, sessionId: rec.sessionId, sessionName: rec.name, tool: rec.tool }
   }
 
   // ── The link ────────────────────────────────────────────────────────────────────────────
@@ -835,5 +804,5 @@ export async function linkedWords(reader: LinkedSessions | null, sessionId: stri
   // The report keeps the head of the answer, cut with an ellipsis (`clipPreview`)
   const head = kept.endsWith('…') ? kept.slice(0, -1) : kept
   if (words?.ok && words.text.startsWith(head)) return clipAnswer(words.text, name, words.seq !== null ? { sessionId, seq: words.seq } : undefined)
-  return kept === head ? clipAnswer(kept, name) : `${kept}[the rest is cut here; read_session(sessionId="${sessionId}") reads it whole]`
+  return kept === head ? clipAnswer(kept, name) : `${kept}[the rest is cut here; ${call('sessions', 'read', { id: shortId(sessionId) })} reads it whole]`
 }

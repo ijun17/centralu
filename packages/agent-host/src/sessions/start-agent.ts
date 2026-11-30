@@ -55,14 +55,14 @@ export function canMailParent(child: { askedBy?: string | null; projectId?: stri
 }
 
 /**
- * The message a child receives. It says who asks and how the answer travels back, as ask_project's frame does: the
+ * The message a child receives. It says who asks and how the answer travels back, as `askFrame` does: the
  * child cannot see its parent, and its final text is all the parent reads; so the answer waits for the child's own
  * background work rather than ending the turn on "waiting for it" (#729). It directs nothing else (product-spec.md
  * §1.2): the task is the parent's words, and the child works under its own approvals.
  */
 export function agentFrame(parentName: string, task: string, setupProblems: readonly string[] = [], instructions = '', mailParent: false | 'parent' | 'assistant' = false): string {
   return [
-    `[Another session in this project, "${frameField(parentName)}", gives you this task through Centralu's start_agent. ` +
+    `[Another session in this project, "${frameField(parentName)}", gives you this task through Centralu. ` +
       'Your final message goes back to it as the answer: keep it short, and name the files it should read by their absolute paths. ' +
       `${ANSWER_GROUNDS} ` +
       (mailParent === 'parent' ? PARENT_MAIL : mailParent === 'assistant' ? ASSISTANT_PARENT_MAIL : '') +
@@ -130,7 +130,7 @@ export function agentChoice(
  */
 export function remoteAgentFrame(parentName: string, task: string, instructions = ''): string {
   return [
-    `[A session working on this repository on another computer, "${frameField(parentName)}", gives you this task through Centralu's start_agent. ` +
+    `[A session working on this repository on another computer, "${frameField(parentName)}", gives you this task through Centralu. ` +
       "Your final message goes back to it as the answer: keep it short. It cannot read this computer's files, so put what it needs in the answer itself, and commit and push what it should get. " +
       `${ANSWER_GROUNDS} ` +
       PARENT_MAIL +

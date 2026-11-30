@@ -341,7 +341,7 @@ export interface SessionHandle {
   nudge?(text: string): boolean | Promise<boolean>
   /**
    * How many inputs the host handed to the tool that no turn has answered yet and that are not the turn that just ended: queued behind a running turn, or
-   * written and not yet started. Asked when a turn ends, to send a note of the host's own (`compact_self`'s `then`) after them and not beside them, and to
+   * written and not yet started. Asked when a turn ends, to send a note of the host's own (`sessions` compact's `then`) after them and not beside them, and to
    * tell a turn the tool ran on its own while one of them waits from the work's end (#2318). Absent: the tool cannot say
    */
   queuedInputs?(): number
@@ -384,7 +384,7 @@ export interface SessionHandle {
   /**
    * The input that makes this session's tool compact (#1451), for a tool that can only say so per process (ACP: from the
    * commands its agent advertised, docs/plans/acp-adapter.md §5.6). `null`: the tool has no compact command, so Centralu never
-   * compacts the session and `compact_self` answers that it cannot. Absent: `AgentAdapter.compactCommand` decides.
+   * compacts the session and `sessions` compact answers that it cannot. Absent: `AgentAdapter.compactCommand` decides.
    */
   compactCommand?(focus: string | null): string | null
   /**

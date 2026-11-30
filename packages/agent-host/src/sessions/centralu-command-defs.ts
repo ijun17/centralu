@@ -1,17 +1,9 @@
 import { z } from 'zod'
-import { AgentDifficulty, PermissionPreset, ToolName } from '@cc/protocol'
-import type { IfBusy } from '../adapters/contract.js'
-import { APP_GUIDE_TOPICS } from './app-guide.js'
+import { ToolName } from '@cc/protocol'
+import { call, FILL } from '../tools/answer.js'
 
-/** read_session's `tools` (#1480): three words, and the `true`/`false` it was before, which stay since the server strips what a schema does not list */
-const READ_TOOLS = z.union([z.enum(['none', 'titles', 'full']), z.boolean()])
-/** A fork instead of mail for a session that cannot take a send now: the contract's IfBusy, as the one schema every tool takes */
-const IF_BUSY = z.enum(['fork', 'fork_read'] as const satisfies readonly IfBusy[])
-// …and every one of them: a value the contract adds and this schema lacks would be refused before the manager saw it
-const _ifBusyComplete: IfBusy extends z.infer<typeof IF_BUSY> ? true : never = true
-
-/** What agent_session answers a `send`, which #1948 folded into mail (owner 2026-11-12): in no seat's call form, as the Assistant reads it too (centralu_run) */
-const SEND_IS_MAIL = 'agent_session has no "send": more work for a session you started is a mail send to its id'
+/** Where a command's session id comes from */
+const SESSION_ID = `The session's id, as ${call('sessions', 'find')} gives it.`
 
 /** update_centralu's actions: one enum for the Assistant's definition and the reader's */
 const UPDATE_ACTION = z.enum(['check', 'install', 'apply'])
@@ -36,21 +28,11 @@ export const CENTRALU_TOOLS = [
     schema: z.object({ action: UPDATE_ACTION }),
   },
   {
-    /*
-     * #676: a card raised in a session this seat has work open in (send_to_session with reportBack) comes to this
-     * seat too; read_session shows it, and this answers it. The directing seats' form of agent_session's "answer",
-     * which an ordinary session has. Rare for the Assistant (RARE_COMMANDS): the notice of a card names the call.
-     */
-    name: 'answer_question',
-    description: 'Answers a card a session raised in work you gave it (read_session shows it). One line per question; allow/deny for an approval.',
-    schema: z.object({ sessionId: z.string(), card: z.string().optional(), text: z.string() }),
-  },
-  {
     name: 'update_session_settings',
     description:
       "Changes a session's model, reasoning effort, or response length (#30). Permission (approval) settings are not here — only the person changes those. A working session is refused (applying the change needs a restart, which would kill the turn in progress).",
     schema: z.object({
-      sessionId: z.string().describe('The session id from list_sessions.'),
+      sessionId: z.string().describe(SESSION_ID),
       model: z.string().nullable().optional().describe("Model id. If null, the tool's default."),
       effort: z.string().nullable().optional().describe('Reasoning effort. If null, the default.'),
       verbosity: z.string().nullable().optional().describe('Response length (Codex only). If null, the default.'),
@@ -72,7 +54,7 @@ export const CENTRALU_TOOLS = [
       parent: z.string().optional().describe('Full path of the folder to make it in.'),
       git: z.string().optional().describe('Repository to clone: https, ssh or user@host:path.'),
       branch: z.string().optional(),
-      // A linked machine (#82 phase 4), by the name list_sessions shows after "on"
+      // A linked machine (#82 phase 4), by the name sessions find shows after "on"
       machine: z.string().optional().describe('A linked machine to make it on; this computer if omitted.'),
     }),
   },
@@ -219,7 +201,7 @@ export const CENTRALU_TOOLS = [
             }).strict(),
           )
           .optional()
-          .describe('The model (and effort) start_agent runs when a caller names a difficulty, per tool then light, standard or heavy; null clears one. The rest stay.'),
+          .describe(`The model (and effort) ${call('sessions', 'start', { difficulty: FILL })} runs, per tool then light, standard or heavy; null clears one. The rest stay.`),
         themeFile: z
           .object({
             id: z.string().optional().describe('An existing theme file to replace; leave out to make a new file named after the theme.'),
@@ -246,7 +228,7 @@ export const CENTRALU_TOOLS = [
             controlled: z.boolean().optional().describe("Whether Centralu sets when agents compact (default on); off, each agent's own settings decide."),
             share: z.number().optional().describe("Share of the model's window to compact at, 0.2 to 0.95 (default 0.65)."),
             idleShare: z.number().optional().describe('Share over which a session at rest for 10 minutes is compacted by Centralu, 0.1 to 0.95 (default 0.4).'),
-            nudge: z.boolean().optional().describe('Whether Centralu quietly tells a session to call compact_self as its context grows (default on).'),
+            nudge: z.boolean().optional().describe(`Whether Centralu quietly tells a session to call ${call('sessions', 'compact')} as its context grows (default on).`),
             nudgeFirst: z.number().optional().describe('Share of the window for the first notice, 0.1 to 0.9 (default 0.45).'),
             nudgeSecond: z.number().nullable().optional().describe('Share for the second notice, 0.15 to 0.9 and 5+ points below share; null for the default, 10 points below share.'),
           })
@@ -283,8 +265,8 @@ export const CENTRALU_TOOLS = [
   {
     name: 'delete_session',
     description:
-      "Archives a session, as the window's delete does; restore_archived brings it back. Its worktree and the tool's own conversation file stay. For sessions that are not yours: a child you started is deleted with agent_session. The person approves a card first when moving it drops something restoring does not bring back (a caller waiting for its report, reports it owes, unfinished mail threads it is assigned or owns), and always under the safe preset; an idle session nobody waits on is moved with no card, so tell the person what you archived. Refused while the session is working, waiting on the person or has a background job running.",
-    schema: z.object({ sessionId: z.string().describe('The id list_sessions gives.') }),
+      `Archives a session, as the window's delete does; restore_archived brings it back. Its worktree and the tool's own conversation file stay. A session you started is archived with ${call('sessions', 'archive', { id: FILL })}, which settles its report too. The person approves a card first when moving it drops something restoring does not bring back (a caller waiting for its report, reports it owes, unfinished mail threads it is assigned or owns), and always under the safe preset; an idle session nobody waits on is moved with no card, so tell the person what you archived. Refused while the session is working, waiting on the person or has a background job running.`,
+    schema: z.object({ sessionId: z.string().describe(SESSION_ID) }),
   },
   {
     name: 'delete_archived',
@@ -351,12 +333,12 @@ export const CENTRALU_TOOLS = [
   {
     name: 'rename_session',
     description: "Renames a worker session, as the window's rename does; renaming it back sets the old name. Acts at once.",
-    schema: z.object({ sessionId: z.string().describe('The id list_sessions gives.'), name: z.string().describe('The new name, one line.') }).strict(),
+    schema: z.object({ sessionId: z.string().describe(SESSION_ID), name: z.string().describe('The new name, one line.') }).strict(),
   },
   {
     name: 'clear_background_tasks',
     description: "Takes the ended background jobs off a session's list. Jobs still running stay. Acts at once.",
-    schema: z.object({ sessionId: z.string().describe('The id list_sessions gives.') }).strict(),
+    schema: z.object({ sessionId: z.string().describe(SESSION_ID) }).strict(),
   },
   {
     name: 'agent_status',
@@ -365,7 +347,7 @@ export const CENTRALU_TOOLS = [
   },
   {
     name: 'agent_models',
-    description: "Lists the models an agent CLI offers, with the efforts each takes (the ids create_session and update_session_settings accept). Reads only.",
+    description: "Lists the models an agent CLI offers, with the efforts each takes (the ids update_session_settings accepts). Reads only.",
     schema: z.object({ tool: z.string().describe('The tool, as agent_status names it.') }).strict(),
   },
   {
@@ -438,7 +420,7 @@ export const CENTRALU_TOOLS = [
       'Hands a session off to a fresh one that starts from a note: built from its stored conversation by default, or written by the session (mode "agent"). ' +
       'Its children move to the new session and its attached apps are copied to it (one it was allowed only once is not); the original stays. Refused while it is mid-turn; asks the person unless you are auto or the session runs under a preset no higher than yours.',
     schema: z.object({
-      sessionId: z.string().optional().describe('The session id from list_sessions.'),
+      sessionId: z.string().optional().describe(SESSION_ID),
       tool: ToolName.optional().describe("The new session's tool. If omitted, the same tool."),
       mode: z.enum(['record', 'agent']).optional().describe('Where the note comes from. record (default) asks the session nothing.'),
       instructions: z.string().optional().describe('Extra words for the new session, read after the note.'),

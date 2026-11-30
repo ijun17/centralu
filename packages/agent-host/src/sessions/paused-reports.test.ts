@@ -1,14 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BackgroundTask } from '@cc/protocol'
-import type { CentraluTools } from '../adapters/contract.js'
 import type { HostMail } from '../mail/host-mail.js'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { addressOf as addr, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { OWN_WORK_SETTLE_MS } from './child-ownership.js'
-import { runCentraluTool } from './centralu-tools.js'
+import { agentRunText } from './tool-answers.js'
 
 /**
- * A start_agent child that ends a turn while its own background work runs has not finished (#721). On 2026-10-15 six
+ * A started child that ends a turn while its own background work runs has not finished (#721). On 2026-10-15 six
  * children ended a turn "waiting for verify to finish" on a backgrounded `pnpm verify`; that turn used up the report
  * their caller was owed, the turn the verify's completion started finished the work and told no one, and the caller,
  * asleep, heard nothing for an hour. Now such a child is not at rest (docs/plans/mailbox.md §10.6.3): its task stays
@@ -108,7 +107,7 @@ describe('a child that waits on its own background work (#721)', () => {
     expect(reportsOn(caller, child).map((r) => r.facts.answer)).toEqual(['Done after a long turn.'])
   })
 
-  it('agent_session status and wait on a child whose own work runs read its answer, and leave its task open for its last response', async () => {
+  it('status and wait on a child whose own work runs read its answer, and leave its task open for its last response', async () => {
     const { caller, child } = await started()
     await pauseOnVerify(child)
     for (const action of ['status', 'wait'] as const) {
@@ -118,11 +117,10 @@ describe('a child that waits on its own background work (#721)', () => {
     }
     expect(read.taskRow(taskOf(caller, child).id, child)).toMatchObject({ settled: null })
     // What the caller's model reads, at rest too
-    const agentSession = (opts: Parameters<typeof w.mgr.agentSession>[1]) => w.mgr.agentSession(caller, opts)
-    const status = await runCentraluTool({ agentSession } as unknown as CentraluTools, 'agent_session', { sessionId: child, action: 'status' }, { sessionId: caller, profile: 'reader' })
+    const status = agentRunText(await w.mgr.agentSession(caller, { sessionId: child, action: 'status' }))
     expect(status.text).toContain('is not working on anything you gave it')
     expect(status.text).toContain('Its own background work is still running (pnpm verify)')
-    expect(status.text).not.toContain('action="delete"')
+    expect(status.text).not.toContain('action="archive"')
     expect(status.text).not.toContain('Keep it only if')
     verifyEndsAndChildFinishes(child)
     await w.until(() => reportsOn(caller, child).length === 1)

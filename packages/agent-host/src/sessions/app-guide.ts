@@ -1,3 +1,5 @@
+import { BUILD_RULES } from './app-builder.js'
+
 /**
  * The app guide given to the Assistant (#30). **It is code, not a file:** a guide read from docs/ at runtime could be edited by any
  * session with write access to that folder, one step from the attack that succeeded before by planting an AGENTS.md (confirmed
@@ -176,10 +178,11 @@ ${toolLines(seats.session)}`
  * Given a topic, returns that section; given none, returns the overview and the topic list.
  * An unknown topic is rejected along with the list — better than a quiet, empty answer.
  */
-export function appGuide(topic: string | undefined, seats: GuideSeats): { text: string; isError?: boolean } {
+export function appGuide(topic: string | undefined, seats: GuideSeats, building: string | null = null): { text: string; isError?: boolean } {
+  // With no topic, how an app is built comes first (docs/agent-host/tool-profiles.md "One system prompt"), and for an app's builder which app
   if (!topic) {
     return {
-      text: STATIC.overview + '\n\nOther topics: ' + APP_GUIDE_TOPICS.filter((t) => t !== 'overview').join(', '),
+      text: [building, BUILD_RULES, STATIC.overview, `Other topics: ${APP_GUIDE_TOPICS.filter((t) => t !== 'overview').join(', ')}`].filter(Boolean).join('\n\n'),
     }
   }
   const t = topic.trim().toLowerCase()

@@ -91,7 +91,7 @@ export type SessionAppCall = {
 type Hit = { ref: AppRef; server: string; withheld?: string }
 
 /**
- * Apps a session attached **itself**, outside decision 4's scope (#371 part A, `attach_app`): a
+ * Apps a session attached **itself**, outside decision 4's scope (#371 part A, an `app` call): a
  * project app another project shares, or a user-folder app attached to a project's session. The
  * hub does not keep them or judge them; it asks this port (sessions/app-access.ts) every time it
  * counts a session's apps, so the answer is never a copy that outlives the person's choice.
@@ -115,7 +115,7 @@ export type OnDemandApps = {
  *
  * Not the root apps for the Assistant (#1205): each one was its own MCP server in every Assistant
  * request, so the list grew with every project the person trusted (#1141 had given them all). It finds and
- * attaches the one it needs (`find_apps` / `attach_app`, sessions/app-access.ts), as a project's session does.
+ * attaches the one it needs (`app` find, sessions/app-access.ts), as a project's session does.
  * The user-folder apps stay: an MCP server the person approved for the Assistant is one (A-7), and it is
  * promised from the start.
  */
@@ -395,7 +395,7 @@ export class SessionAppsHub {
   }
 
   /**
-   * The server name `attach_app` gives an app (#1141, third review): the one this session saw it under before, if no other
+   * The server name an `app` call gives an app (#1141, third review): the one this session saw it under before, if no other
    * app of the session holds it now, else the first free `app-<id>`, `app-<id>-2`, …. Never a name the session's book
    * gives another app, so an app gone for a moment (its manifest broken while it is edited) finds its name free when it
    * returns, and the name is written in the book, so it stays with this app too. `inUse` is what the session holds now.
@@ -420,7 +420,7 @@ export class SessionAppsHub {
    * (trust, then the app's own state). `session` is null for a session that gets no apps at all (one stood
    * up by an app, manager `appsFor`). Every agent reaches its apps through Centralu's `app` tool (#2231), so
    * what the rule gives is what the agent can call, at once. A root app the Assistant may attach and has not
-   * is reachable (#1205): its agent attaches it with `attach_app`, and the person has nothing to do.
+   * is reachable (#1205): its agent attaches it with an `app` call, and the person has nothing to do.
    */
   reach(session: AppSessionKey | null, ref: AppRef): AppReach {
     const app = this.rt.list().find((a) => sameApp(a, ref))
@@ -775,7 +775,7 @@ class Attachment implements SessionAppAttachment {
     /*
      * "Own" is read from the session, not from the app: the app is a project's own when the session belongs to that
      * project (`givesApp`), and `find` only finds an app whose project is trusted. The Assistant has no project,
-     * and an app the session attached itself (`attach_app`) belongs to another project or to the user: neither is
+     * and an app the session attached itself (an `app` call) belongs to another project or to the user: neither is
      * covered by this project's trust, so their tools keep asking.
      */
     const own = !isAssistantKind(this.session.kind) && hit.ref.projectId !== null && (hit.ref.projectId === this.session.projectId || this.hub.gives(this.session, hit.ref))

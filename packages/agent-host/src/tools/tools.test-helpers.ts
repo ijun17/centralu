@@ -1,0 +1,73 @@
+import type { CentraluTools } from '../adapters/contract.js'
+import type { ToolContext } from './context.js'
+import { roleOf } from './roles.js'
+import type { SessionDirectory, SessionRow } from './session-ref.js'
+
+/*
+ * A small world for the tools' own tests: sessions as the directory holds them and operations that record what they were
+ * asked. An operation the test did not give fails the test when called, so "nothing ran" is checked, not assumed.
+ */
+
+export const ASSISTANT = 'a0000000-0000-4000-8000-000000000001'
+export const PARENT = 'b1000000-0000-4000-8000-000000000002'
+export const CHILD = 'c2000000-0000-4000-8000-000000000003'
+export const SIBLING = 'c3000000-0000-4000-8000-000000000004'
+export const OTHER = 'd4000000-0000-4000-8000-000000000005'
+export const ARCHIVED = 'e5000000-0000-4000-8000-000000000006'
+export const HEIR = 'f6000000-0000-4000-8000-000000000007'
+
+const row = (id: string, name: string, o: Partial<SessionRow> = {}): SessionRow => ({ id, name, project: 'p1', state: 'idle', isAssistant: false, startedBy: null, ...o })
+
+/** The Assistant; a parent with two children; another session of the same name as a child; an archived one handed off to its heir */
+export function world(o: { remote?: SessionRow[] } = {}) {
+  const here = [
+    row(ASSISTANT, 'Assistant', { isAssistant: true, project: null }),
+    row(PARENT, 'parent'),
+    row(CHILD, 'fix tests', { startedBy: PARENT }),
+    row(SIBLING, 'docs', { startedBy: PARENT }),
+    row(OTHER, 'fix tests', { project: 'p2' }),
+    row(HEIR, 'release notes'),
+  ]
+  const archived = [row(ARCHIVED, 'release notes', { archived: true })]
+  const dir: SessionDirectory = {
+    here: () => here,
+    archived: (prefix) => archived.filter((s) => s.id.startsWith(prefix)),
+    remote: () => o.remote ?? [],
+    heir: (id) => (id === ARCHIVED ? HEIR : null),
+  }
+  return { here, archived, dir }
+}
+
+export type Calls = { name: string; args: unknown[] }[]
+
+/** The operations given, each recording its calls in `calls`; any other one throws */
+export function ops(given: Partial<Record<keyof CentraluTools, (...a: never[]) => unknown>>, calls: Calls): CentraluTools {
+  return new Proxy({} as CentraluTools, {
+    get(_t, key) {
+      if (typeof key !== 'string') return undefined
+      const f = (given as Record<string, ((...a: unknown[]) => unknown) | undefined>)[key]
+      if (!f) return (...args: unknown[]) => {
+        throw new Error(`unexpected call: ${key}(${JSON.stringify(args)})`)
+      }
+      return (...args: unknown[]) => {
+        calls.push({ name: key, args })
+        return f(...(args as never[]))
+      }
+    },
+    has: (_t, key) => typeof key === 'string' && key in given,
+  })
+}
+
+/** A call's context for `sessionId`, its role read from the world's row */
+export function contextFor(sessionId: string, w: ReturnType<typeof world>, o: CentraluTools, projectId: string | null = 'p1'): ToolContext {
+  const me = w.here.find((s) => s.id === sessionId)
+  return {
+    sessionId,
+    role: roleOf(me?.isAssistant === true),
+    me: { id: sessionId, projectId },
+    ops: o,
+    dir: w.dir,
+    guide: () => ({ assistant: [], session: [] }),
+    building: () => null,
+  }
+}

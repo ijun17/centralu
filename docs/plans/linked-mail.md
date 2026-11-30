@@ -32,7 +32,7 @@ answered with the stored message's id or with a refusal. Nothing is written on t
 refused or cannot be made, which is what makes a resend after a refusal pass the `repeat` guard.
 
 **How the other side's session is named on each host.** The hub already names a session it started on a linked machine
-`session:<hub host>/<machine id>.<session id>` (its qualified id, the one `agent_session` uses), and slice 1 made that
+`session:<hub host>/<machine id>.<session id>` (its qualified id), and slice 1 made that
 address known to the hub's mail as a session that is alive and `elsewhere`. A message from such a child is stored on
 the hub with that address as its sender: the hub's own rules see an ordinary session of this host as sender
 (`mayWrite`, the `repeat` guard by sender, the hold with no project), and a reply to it is addressed back to it.
@@ -211,7 +211,7 @@ A push that fails is tried again on the next change and at the next connect: a m
 on a connection, a hub when a machine takes its offer. What every linked side was last told in full is kept in the store
 as a time (`mail.acrossToldAt`), which a side that is away holds back and one no longer linked does not: a host that
 starts again reads every crossing row settled since 10 minutes before then (a row's time can be the other side's,
-whose clock may run behind), so a row settled while the link was down is told after a restart however long ago it was. The sender's `inbox` (`waiting`), its
+whose clock may run behind), so a row settled while the link was down is told after a restart however long ago it was. The sender's `mail read` (`waiting`), its
 `handled`, and the person's view of the copy read the copy as they read any row.
 
 **Notices.** A Centralu notice the recipient's host writes to a foreign address (the "no longer watched" notice when a
@@ -311,6 +311,12 @@ End your turn with the answer: that is how your parent hears from you.`
 
 ## 8. Item 3: finding the recipient across machines
 
+> **As built (#2633):** finding a session is `sessions find`, whose words match a session's name, project, state and
+> machine, linked machines' sessions included; `mail send`'s `to` takes a session's id (`<machine>.<short id>` for another
+> machine's), and a name sends nothing: it is answered with the sessions it may mean
+> ([tool-profiles.md](../agent-host/tool-profiles.md) "Naming a session"). `mail find` and the names in `to` below are item 3
+> as #2067 built it.
+
 With every agent reachable, the candidates grow with every linked machine. A session finds one by a search, and the
 answer is cut for a model to read in few tokens.
 
@@ -375,6 +381,10 @@ characters, projects and machines of 80, 30 computers with long names and reason
    of item 1's review, and `mail find` with names resolved across machines.
 
 ## 10. Work across a link (#1948 step 6)
+
+> **As built (#2633):** a session gives this work with `sessions start` (on a machine: `machine`) and with `mail send` to a
+> session it started; a first start in another project raises the project-pair card `ask_project` raised. The tool names
+> below are those of #1948 step 6. `hub.askProject`, a machine's session asking its hub, remains.
 
 Since #1948 step 6, the work a hub session gives a session on a linked machine is mail too, as it is between two sessions
 of one host ([mailbox.md](mailbox.md) §10.6): `start_agent`'s task to the child it made there, `agent_session send` and a
@@ -512,14 +522,14 @@ outbox it already has for Centralu's own notices and reports (§6).
   what goes later: a task's depth and whether the Assistant gave it for the person (`agentDepth`, `hubAssistant`), a
   question's subject and choices. What a held reply answers is settled when it goes (`heldWent`), not before. The answer
   is ok and says the mail is held and goes when the link is back (`heldLine`, one wording for the mail tool, a
-  delegation's notice, the Assistant's send_to_session and create_session, and the inbox); ask_project answers
+  delegation's notice, `sessions start` and the unread mail); ask_project answers
   `working` at once, as there is nothing to wait for yet. Still refused: mail from the person (they write in the
   Inbox, and a held message waits on its sender's mail tool), a computer no longer linked, an older build, a machine still
   connecting, a body that is too long with the line it goes with, and `parent` from a hub's child, whose address only
   the hub names, so there is no recipient to hold a copy for (§3).
 - **Who acts on it.** The sender, never the person: the person's held list (`heldRows`) leaves `link` out, and a task
-  held so is not in a machine's offer (`openTasksToward`), which would read it as lost there (§10). The sender's `inbox`
-  lists it as held. However it ends before it goes, it ends one way: settled, a row is held no more and never goes
+  held so is not in a machine's offer (`openTasksToward`), which would read it as lost there (§10). The sender's unread mail
+  (`mail read`) lists it as held. However it ends before it goes, it ends one way: settled, a row is held no more and never goes
   (`linkHoldEnds`, in every store write that settles a row, also one the other side's receipts settle). So `handled` on it (`MailAcross.dropHeld`) withdraws a question or task as `mail done`
   withdraws one sent, and so do a stop or deletion of the child a held task is for and the sender going to the trash;
   a message no one watches is deleted, as nothing went. A withdrawal is told across as any is; a side that never got

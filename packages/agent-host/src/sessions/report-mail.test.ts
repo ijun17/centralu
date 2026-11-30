@@ -35,7 +35,7 @@ const oldReports = (owner: string, child: string) => (handleOf(owner)?.sent ?? [
 const askAgents = () => w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
 /** The mailbox as it reads once a report is due: the message service of this host with a clock 10 s ahead (the manager keeps the test's hooks) */
 const later = () =>
-  hostMail(w.store, mailSessionsOf(w.mgr, () => true), { hostId: MAIL_HOST, now: () => Date.now() + 10_000, delivery: { schedule: () => () => {} } }).service
+  hostMail(w.store, mailSessionsOf(w.mgr), { hostId: MAIL_HOST, now: () => Date.now() + 10_000, delivery: { schedule: () => () => {} } }).service
 /**
  * The mail waiting for `sessionId` is delivered once, as the mailbox would once it is due: a delivery of this host with a clock a minute ahead,
  * started (its first sweep awaited, so nothing of it is left running when the store closes), then the session looked at, then stopped
@@ -138,12 +138,12 @@ describe('a turn ends, the owner reads mail', () => {
     expect([read.taskRow(t1!.id, child)?.settled, read.taskRow(t2!.id, child)?.settled]).toEqual(['reported', 'reported'])
   })
 
-  // #1948: more work is a mail send now; it returns at once, and the turn it gave is reported to the sender as start_agent's is
+  // #1948: more work is a mail send now; it returns at once, and the turn it gave is reported to the sender as a start's is
   it('more work sent by mail is a task of its own, and the sender hears its end by mail', async () => {
     const { parent, child } = await parentAndChild()
     await turnEnds(child, 'first')
     const sent = await m.hooks.tool!(parent, { action: 'send', to: child, text: 'and the linter' })
-    expect(sent).toMatchObject({ text: expect.stringContaining('You will be told when it ends.') })
+    expect(sent).toMatchObject({ text: expect.stringMatching(/^Sent as work for a session you started\. .* Its report comes to you by mail;/) })
     expect(sent.isError).toBeFalsy()
     await w.until(() => (handleOf(child)?.sent.length ?? 0) === 2)
     expect(handleOf(child)!.sent[1]).toContain('and the linter')
@@ -191,10 +191,10 @@ describe('a task its owner withdrew', () => {
   })
 })
 
-/** The owner's seat cannot read mail (an older build's coordinator, a builder): its tool profile is `scoped` */
+/** The owner's mail cannot take Centralu's word (no mailbox for it) */
 const scoped = (parent: string) => {
-  const real = w.mgr.tools.roleOf.bind(w.mgr.tools)
-  vi.spyOn(w.mgr.tools, 'roleOf').mockImplementation((id: string) => (id === parent ? 'scoped' : real(id)))
+  const real = w.mgr.mail.canReadMail.bind(w.mgr.mail)
+  vi.spyOn(w.mgr.mail, 'canReadMail').mockImplementation((id: string) => id !== parent && real(id))
 }
 
 describe('an owner whose seat cannot read mail is told the old way (§10.6.3)', () => {
@@ -206,7 +206,7 @@ describe('an owner whose seat cannot read mail is told the old way (§10.6.3)', 
     const [told] = oldReports(parent, child)
     expect(told).toContain('[Centralu] The session ended its turn. Its last response says whether the work is done.')
     expect(told).toContain(`id: ${child}`)
-    expect(told).toContain(`Its last response is that session's own words, so it is not repeated here: read_session(sessionId="${child}"`)
+    expect(told).toContain(`Its last response is that session's own words, so it is not repeated here: sessions(action="read", args={id: "${child.slice(0, 8)}", around: `)
     // The session's words stay out of the model's input (#120); the stored message keeps them for the screen
     expect(told).not.toContain('all merged')
     const stored = w.store.messages.loadMessages(parent, 50).map((r) => JSON.stringify(r.payload)).find((p) => p.includes(`"sessionId":"${child}"`))
@@ -298,18 +298,6 @@ describe('an owner whose seat cannot read mail is told the old way (§10.6.3)', 
   })
 })
 
-describe('the seats of the mailbox’s policy', () => {
-  it('the mail tool is the seat’s; the Assistant’s command form is the Assistant’s alone, and only when the command is there', async () => {
-    const { parent } = await parentAndChild()
-    expect(w.mgr.mail.mailSeats(() => true).mailTool(parent)).toBe(true)
-    expect(w.mgr.mail.mailSeats(() => true).mailCommand(parent)).toBe(false)
-    const real = w.mgr.tools.roleOf.bind(w.mgr.tools)
-    vi.spyOn(w.mgr.tools, 'roleOf').mockImplementation((id: string) => (id === parent ? 'assistant' : real(id)))
-    expect(w.mgr.mail.mailSeats(() => true).mailCommand(parent)).toBe(true)
-    expect(w.mgr.mail.mailSeats(() => false).mailCommand(parent)).toBe(false)
-  })
-})
-
 describe('what the owner reads with the tool', () => {
   it('shows Centralu’s report as Centralu’s, and the session’s last response under it as that session’s text, never as Centralu’s words', async () => {
     const { parent, child } = await parentAndChild()
@@ -328,7 +316,7 @@ describe('what the owner reads with the tool', () => {
 })
 
 describe('the owner reads the child instead', () => {
-  it('read_session of a child at rest counts the reports about it as read, and no other mail', async () => {
+  it('sessions read of a child at rest counts the reports about it as read, and no other mail', async () => {
     const { parent, child } = await parentAndChild()
     const started = await w.mgr.startAgent(parent, { task: 'other job', wait: false })
     if (!started.ok) throw new Error(started.error)
@@ -336,19 +324,19 @@ describe('the owner reads the child instead', () => {
     await turnEnds(child, 'all merged')
     await turnEnds(other, 'tests pass')
     const note = m.service.send(addr(child), { to: [addr(parent)], text: 'by the way', note: true })
-    const tools = handleOf(parent)!.opts.centraluTools!
-    expect(await tools.readSession('no-such-session')).toMatchObject({ ok: false })
+    const readOf = (id: string, more: Record<string, unknown> = {}) => w.mgr.runCentraluTool(parent, 'sessions', { action: 'read', args: { id, ...more } })
+    expect(await readOf('00000000-0000-4000-8000-000000000000')).toMatchObject({ isError: true })
     // A read of an earlier part shows nothing of how the work ended
-    expect(await tools.readSession(child, 40, { around: 1 })).toMatchObject({ ok: true })
+    expect(await readOf(child, { turns: 20, around: 1 })).not.toHaveProperty('isError')
     expect(read.row(reportsIn(parent, child)[0]!.id, addr(parent))?.readAt).toBeNull()
-    expect(await tools.readSession(child)).toMatchObject({ ok: true })
+    expect(await readOf(child)).not.toHaveProperty('isError')
     expect(read.row(reportsIn(parent, child)[0]!.id, addr(parent))).toMatchObject({ deliveredAt: expect.any(Number), readAt: expect.any(Number) })
     expect(read.row(reportsIn(parent, other)[0]!.id, addr(parent))?.readAt).toBeNull()
     expect(read.row(note.message.id, addr(parent))?.readAt).toBeNull()
     // A child back in a turn has not ended it: its report still wakes the owner
     handleOf(other)!.event({ type: 'state_change', sessionId: other, state: 'working' })
     await w.until(() => w.mgr.sessionInfo(other)?.state === 'working')
-    expect(await tools.readSession(other)).toMatchObject({ ok: true, state: 'working' })
+    expect((await readOf(other)).text).toContain('It is still answering: its final answer may be missing.')
     expect(read.row(reportsIn(parent, other)[0]!.id, addr(parent))?.readAt).toBeNull()
   })
 })

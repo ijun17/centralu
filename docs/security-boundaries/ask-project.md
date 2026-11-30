@@ -1,58 +1,45 @@
-# Asking another project (#371 part B)
+# Starting a session in another project (#371 part B)
 
-`ask_project` is the one way an ordinary session acts outside its own project. Under `auto`,
-consent and trust refusals are open and logged; the agent depth is not (#867), it refuses under every preset. The existing target session keeps its own
-preset; session creation in another project is forbidden under every preset (#614). Under `safe`
-and `normal` it has these controls ([agent-host/delegation/ask-project.md](../agent-host/delegation/ask-project.md)):
+`sessions start` with `project` is the one way a session acts outside its own project: it starts a new session in the
+named project, whose report comes back to the caller by mail ([tool-matrix.md](tool-matrix.md), the role table's
+`startsIn`). The Assistant starts in any project at once; every other session goes through the controls below. Under
+`auto` the consent card is open and logged; the agent depth is not (#867), it binds under every preset.
 
 - **The person's consent per pair of projects**, asked as a card in the caller's session the first
-  time X asks Y; only "always" is remembered (store `project_consents`), and Settings revokes it.
-  The card names the selected session as well as its project. Without consent no task is delivered.
+  time a session of X starts one in Y (`ensureProjectAccess`, kind `delegate`); only "always" is remembered (store
+  `project_consents`), and Settings revokes it. Without consent nothing starts and no task is delivered.
   The card is the boundary, not the tool's description: a caller steered by injected text can at most raise a card.
-  The card's names (projects, the session, the machine, an app) are JSON-quoted on one line, as the handoff card's
+  The card's names (projects, the machine, an app) are JSON-quoted on one line, as the handoff card's
   are, and the task is one line that says how many characters it has in all when it is cut at 160 (#838): a name
-  could otherwise read as the card's own words, and a cut task looked like the whole of it. start_agent's card quotes
-  its project and branch the same way.
-- **What the delegated session runs is gated by its own project's permissions.** The existing session keeps its own
-  preset and project trust; its approvals stand as cards in that session. Under a person's global bypass it runs as freely as that person's
-  own sessions there — the owner's decision is that the delegated session may change code in its own
-  project. The task arrives framed as sent by another session, never as the person.
-- **The agent depth** (#867). A session handling an active cross-project task is one level deeper than its asker, so
-  at the default depth of 1 it cannot ask a third project, and two projects that consented to each other cannot pass a
-  task back and forth without a person. No preset opens it. The same holds across machines (#838 item 12): the asking
-  side sends the depth the asked session works at, the caller's depth plus one, with the task (`host.mail`'s `task.depth`
-  from a hub, `hub.askProject`'s `depth` from a machine, #1948 step 6; `host.send`'s `ask` from a hub before it); the
-  task keeps it (`facts.agentDepth`, written by the receiving host), and the session counts it from the delivery that
-  gives it the task until that turn ends (`hubAskDepthKey`), so it refuses start_agent and ask_project as one asked on its
-  own machine would. A machine or hub from before #838 neither sends nor reads it: there, a linked ask still counts the
-  asked session as one the person started.
-- **Trust** (owner decision 2026-10-11, #382). A session in a project the person has not trusted cannot
-  ask at all, the rule `attach_app` follows: text in that repository could be the one asking, and the
-  card would then be the only thing between a planted instruction and another project. An untrusted
-  project *can* be asked, and the card says so ("Let X ask Y (not trusted) to …", and a line on what
-  that means): the selected session there reads none of its settings or instruction files and runs none
-  of its apps, but works on its files under the person's own permission settings. A remembered
-  "always" for the pair still skips the card, also after the target loses trust. Trust and depth are read
-  again once the card is answered.
-- **Existing sessions only** (#614). Selection by name or id is confined to ordinary sessions in the
-  named target project. Without a selector, exactly one is required; ambiguity lists names, states
-  and last activity, and no session refuses until the person opens one. Builders, app agents and
-  assistants cannot be targets. No preset permits cross-project child creation. Old ask-created
-  sessions remain ordinary sessions without cross-project ownership. A session that cannot take it now
-  is sent the task as mail (#1948 step 2, [approvals.md](approvals.md)): a turn of its own once it is free, reported to
-  the caller; never a fork, which would create a session in another project. Another delegation's watcher cannot be
-  overwritten. Delivered input is visible in conversation with the
-  asking session's `from`; waits follow its completion receipt, including queued turns. Caller Stop
-  reaches a target only during an active wait. A bounded call that already returned does not confer a right to stop the target.
-- **The answer is someone else's words**, JSON-quoted for the caller like a worker's preview.
-- **Files come back by name, and only from inside the target project.** A named path is granted
-  to the caller only if it exists inside the target project's folder after resolving symlinks
-  (`canonicalPath`, so the grant and a later read compare in one spelling; the grant is kept as it
-  was made and never resolved again, so a link swapped in for a granted folder opens nothing new), and
-  never the project root itself; a file opens that file, a folder what is under it. A path outside
-  is listed and not opened (Claude then asks the person before reading it; Codex does not restrict
-  reads at all, so for a Codex caller the grant changes nothing and the residual is the same as any
-  Codex read).
+  could otherwise read as the card's own words, and a cut task looked like the whole of it. A same-project start's
+  card quotes its project and branch the same way. A session of no project (an Assistant's child) has no pair to
+  consent for, and is refused.
+- **Never above the caller.** The new session runs under the caller's own preset, never a higher one
+  (`createdPreset`), so no session gains in another project what its own preset withholds. Its approvals stand as
+  cards in that session, and it works under the target project's own settings and trust. The task arrives framed as
+  sent by another session, never as the person.
+- **The agent depth** (#867). The new session works one level deeper than its caller while its task is open (the
+  delegation the start records), so at the default depth of 1 it cannot start agents of its own, and two projects
+  that consented to each other cannot pass work back and forth through new sessions without a person. No preset opens
+  it. The same holds across machines (#838 item 12): the asking side sends the depth the asked session works at, the
+  caller's depth plus one, with the task (`host.mail`'s `task.depth` from a hub, `hub.askProject`'s `depth` from a
+  machine, #1948 step 6); the task keeps it (`facts.agentDepth`, written by the receiving host), and the session counts
+  it from the delivery that gives it the task until that turn ends (`hubAskDepthKey`), so it refuses to start agents
+  as one started on its own machine would. A machine or hub from before #838 neither sends nor reads it: there, a
+  linked ask still counts the asked session as one the person started.
+- **Trust** (owner decision 2026-10-11, #382; #2643). No session starts in a project the person has not trusted
+  ([project-trust.md](project-trust.md)), so an untrusted project is never a target, and a session of one cannot be
+  the caller either. A delegation out of a project that lost trust mid-turn is refused (`refusesDelegation`,
+  [mailbox-and-requests.md](mailbox-and-requests.md)).
+- **The caller's start.** The new session is an ordinary session of the target project, visible in its sidebar
+  with its own Stop. `askedBy` names a same-project starter only, so the caller is recorded as its starter apart
+  (`started_by:<id>`): `sessions stop` and `sessions archive` are the caller's, as for a child it started
+  ([start-agent.md](start-agent.md) "Ownership"), and more work goes to it by `mail send` as work, reported to the
+  caller ([approvals.md](approvals.md)). Every check that would refuse the start (trust, depth) runs before the card.
+- **The report is someone else's words**, quoted for the caller like any session's.
+- **No file comes back with the report.** A path the report names opens nothing for the caller: reading outside its
+  own folder goes through its CLI's own rules, as any path does (Claude asks the person first; Codex does not restrict
+  reads at all, so for a Codex caller the residual is the same as any Codex read).
 - **Residual:** within an allowed pair, the task text comes from the calling model, so injected text
   in the caller's context can reach the target project as a task. The target's approvals, the
   visible session and Stop are the controls left; revoking the pair ends it.
@@ -80,8 +67,8 @@ machine as the less trusted side: a compromised server must not reach the person
   offered on, and only from that hub's addresses. Mail out of an untrusted project is refused across rather than held.
 - **Work across a link is mail too** (#1948 step 6, [plans/linked-mail.md](../plans/linked-mail.md) §10): a hub session's
   task to a machine's session comes by `host.mail` with `task`, on a connection that hub offered on and from its own
-  addresses, and the machine gives it and reports it as its own mail. `forPerson`, the hub's word that its own Assistant's
-  `send_to_session` gave the work, is read only from the hub of that link and only with that origin: the task then reads
+  addresses, and the machine gives it and reports it as its own mail. `forPerson`, the hub's word that its own Assistant
+  gave the work, is read only from the hub of that link and only with that origin: the task then reads
   there as the person's request, as the Assistant's own does here. A task handed over in a handoff never carries it, plain
   mail never does, and a machine has no way to send it to a hub. The Assistant is this host's own session only, never a
   session of another computer with the same id (#2274). A report comes back by `hub.mail` with `report`, taken only from
@@ -97,9 +84,9 @@ machine as the less trusted side: a compromised server must not reach the person
   It names the machine and the asking session there, quoted on one line;
   turning the switch off closes it. Approving it is remembered for the
   pair until withdrawn (owner decision 2026-10-18): the person approves each session of the machine once per project.
-- **The same rules as an ask here** for what runs: an existing ordinary session only, never created; a busy one gets
+- **The rules of a start here** for what runs, but on an existing session: an existing ordinary session only, never created; a busy one gets
   the task as mail, held until it can take it (#1948 step 6), as one here does; the task from that session on that machine
-  (its address here, `<machine>.<id>`), never as the person or an Assistant (so a seat that directs would get it as
+  (its address here, `<machine>.<id>`), never as the person or an Assistant (so a session that directs would get it as
   someone else's words); the agent depth counted across the link; the switch going off withdraws its tasks not given
   yet; once the pair is approved, the
   target session works under its own preset, trust and approvals (its `auto`, if it has it, then applies to its tool
@@ -109,7 +96,7 @@ machine as the less trusted side: a compromised server must not reach the person
   what the switch and each approval consent to, and withdrawing a pair or turning the switch off ends it. While the
   switch is on, it can also raise this computer's card as often as its calls allow (16 at once), under names it chose;
   the card says which machine asks, and turning the switch off refuses every call from then on. The task text
-  is the machine's agent's words, as for any ask (the residual above). The machine reads its own trust and depth gates
+  is the machine's agent's words, as for any start in another project (the residual above). The machine reads its own trust and depth gates
   before it asks; a caller there losing trust while this computer's card stands does not withdraw the card.
 
 JSON framing prevents ambiguous transcript-line assembly; it does **not** make text safe

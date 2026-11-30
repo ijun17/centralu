@@ -86,4 +86,6 @@ export type StartProgress = {
   d?: Delegation
   /** Said when the model or effort asked for could not be checked, or a difficulty named had no model set (#2350) */
   unchecked?: string
+  /** Told the moment the card stands: a start that does not wait answers "pending" then (#2633) */
+  onAsking?: () => void
 }

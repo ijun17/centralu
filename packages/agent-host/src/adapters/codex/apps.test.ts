@@ -3,7 +3,7 @@ import type { NormalizedEvent, PermissionPreset } from '@cc/protocol'
 import * as kit from '../../apps/external/test-helpers.js'
 import { SessionAppsHub, type AppSessionKey } from '../../sessions/session-apps.js'
 import { attachWorld, type AttachWorld } from '../../sessions/session-apps.test-helpers.js'
-import type { CreateSessionOpts, CentraluTools, SessionHandle } from '../contract.js'
+import type { CreateSessionOpts, SessionHandle, SessionToolCalls } from '../contract.js'
 
 /**
  * External apps of a Codex session (#2231): reached through Centralu's bridge and its `app` tool, never a bridge per app, so
@@ -100,11 +100,12 @@ afterEach(async () => {
   await w.dispose()
 })
 
-const tools = { apps: () => null } as unknown as CentraluTools
+/** An ordinary session's tools; the bridge runs them, never this adapter */
+const tools: SessionToolCalls = { role: 'session', run: async () => ({ text: '' }) }
 
 describe("thread/start — Centralu's bridge alone, whatever apps the session has (#2231)", () => {
   it('a session with apps loads only the centralu bridge: the apps are reached through its app tool', async () => {
-    const c = await start(WORKER, { centraluTools: tools, toolProfile: 'reader' })
+    const c = await start(WORKER, { centraluTools: tools })
     expect(Object.keys(mcpServers(c) ?? {})).toEqual(['centralu'])
     expect(mcpServers(c)!.centralu).toMatchObject({ default_tools_approval_mode: 'approve', tool_timeout_sec: 300 })
   })
@@ -121,7 +122,7 @@ describe("thread/start — Centralu's bridge alone, whatever apps the session ha
 
   for (const preset of ['safe', 'normal', 'auto'] as PermissionPreset[]) {
     it(`Centralu's own tools are approved up front under ${preset}: Codex never asks about an app call itself`, async () => {
-      const c = await start(WORKER, { centraluTools: tools, toolProfile: 'reader', permissionPreset: preset })
+      const c = await start(WORKER, { centraluTools: tools, permissionPreset: preset })
       expect(mcpServers(c)!.centralu!.default_tools_approval_mode).toBe('approve')
     })
   }
@@ -168,14 +169,14 @@ describe('elicitation — only our own server is accepted; no app stands behind 
   })
 
   it("declines a tool approval for an app- server: one of those is the repository's or the person's, never ours", async () => {
-    const c = await start(WORKER, { centraluTools: tools, toolProfile: 'reader' })
+    const c = await start(WORKER, { centraluTools: tools })
     c.trigger(elicit('app-notes'))
     expect(c.responses).toEqual([{ id: 'e1', payload: { action: 'decline', content: null, _meta: null } }])
     expect(events.some((e) => e.type === 'approval_request')).toBe(false)
   })
 
   it("accepts centralu's own elicitation as before", async () => {
-    const c = await start(WORKER, { centraluTools: tools, toolProfile: 'reader' })
+    const c = await start(WORKER, { centraluTools: tools })
     c.trigger(elicit('centralu'))
     expect(c.responses).toEqual([{ id: 'e1', payload: { action: 'accept', content: null, _meta: null } }])
   })
@@ -218,7 +219,7 @@ describe('the in-conversation screen card id — Codex', () => {
     threadId: 'thread-1',
     item: { type: 'mcpToolCall', id, server, tool: 'app', arguments: args, status },
   })
-  const poke = (to: number, app = 'notes') => ({ action: 'call', app, tool: 'poke', args: { to } })
+  const poke = (to: number, app = 'notes') => ({ action: 'call', args: { app, tool: 'poke', input: { to } } })
 
   it("item/started's app call becomes the card for the call that came in through the bridge", async () => {
     const ids: Promise<string | null>[] = []

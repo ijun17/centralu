@@ -51,6 +51,16 @@ type DepthStore = { appSetting(key: string): string | null; setAppSetting(key: s
 export const hubAskDepthKey = (sessionId: string) => `hub_ask_depth:${sessionId}`
 
 /**
+ * Which session started one in another project (#2633), whose `askedBy` names only a same-project starter: what the role
+ * table's `acts` reads as its starter, so the session that started it may stop or archive it. An app setting, as
+ * `agentDepthKey`: an older build leaves it alone, and the purge takes it with the session
+ */
+export const startedByKey = (sessionId: string) => `started_by:${sessionId}`
+
+/** The session that started this one: its same-project parent, else the one that started it in this project from another */
+export const starterOf = (store: Pick<DepthStore, 'appSetting'>, s: Pick<SessionInfo, 'id' | 'askedBy'>): string | null => s.askedBy ?? store.appSetting(startedByKey(s.id))
+
+/**
  * The depth a session was started at, or 0 when none was recorded (one the person started, or made before #867); at
  * least the depth a hub's task gives it while that task's turn runs (#838)
  */

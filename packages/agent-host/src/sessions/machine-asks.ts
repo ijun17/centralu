@@ -92,7 +92,7 @@ export class MachineAsks {
     const pending = mine.find((g) => g.session.id === chosen.id)
     if (pending && !p.task) return this.answer(pending.taskId, chosen, target.name, signal)
     if (pending && tasks.open(caller, chosen.id) === pending.taskId) {
-      return { ok: false, error: `${label} is still working on your last task in the session "${chosen.name}". Call ask_project again with that session and no task to wait for it.` }
+      return { ok: false, error: `${label} is still working on your last task in the session "${chosen.name}". Its answer comes to you when it ends.` }
     }
     if (!p.task) return { ok: false, error: `Give a task: what ${label} / ${chosen.name} should do.` }
 

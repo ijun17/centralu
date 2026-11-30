@@ -49,13 +49,6 @@ describe('foldRuns: which rows fold', () => {
     expect(runOf[1]).toBe(-1)
   })
 
-  it('never folds an ask_project call until it is answered: its card says the session it asked waits on the person', () => {
-    const asking = tool({ tool: 'mcp__centralu__ask_project', result: undefined, ok: undefined })
-    expect(foldRuns([tool(), asking, tool()], none).runs).toHaveLength(2)
-    const answered = tool({ tool: 'mcp__centralu__ask_project', result: 'done', ok: true })
-    expect(foldRuns([tool(), answered, tool()], none).runs).toHaveLength(1)
-  })
-
   it("never folds a manager's worktree proposal, which waits on the person to take it", () => {
     const chat = [tool(), tool({ tool: 'mcp__centralu__propose_worktree_session' }), tool()]
     expect(foldRuns(chat, none).runs).toHaveLength(2)

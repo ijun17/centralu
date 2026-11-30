@@ -3,7 +3,6 @@ import type { BackgroundTask } from '@cc/protocol'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { ASK_WAIT_MS } from './ask-project.js'
 import { OWN_WORK_SETTLE_MS } from './child-ownership.js'
-import { askProjectText } from './tool-answers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 
 /**
@@ -70,8 +69,7 @@ describe('ask_project into a session that waits on its own background work (#146
     if (!r.ok || r.state !== 'done') throw new Error(JSON.stringify(r))
     expect(r.answer).toBe('Started verify; I will summarize when it ends.')
     expect(r.paused).toContain('background work is still running (pnpm verify)')
-    expect(r.paused).toContain(`read_session(sessionId="${target}")`)
-    expect(askProjectText(r).text).toContain('has not finished')
+    expect(r.paused).toContain(`sessions(action="read", args={id: "${target.slice(0, 8)}"}) reads the session.`)
     // The task stays open: the session is not at rest while its own work runs, so no last response answers it yet
     await settle()
     expect(tasks().map((t) => read().taskRow(t.id, target)?.settled)).toEqual([null])

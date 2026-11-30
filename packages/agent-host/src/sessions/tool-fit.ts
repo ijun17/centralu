@@ -5,12 +5,12 @@ import { rpcError } from '../rpc-error.js'
 
 /**
  * What a session asks of its tool (`launchRefusal`'s demands), as its next launch will: its preset, the setting files its
- * kind gets (`LaunchInputs.settingFilesFor`), and whether it carries role text (the Assistant's, or a coordinator's or
- * builder's fixed `roleAppend`). The one reading of a session for every path that puts a tool and a preset on it: a
+ * kind gets (`LaunchInputs.settingFilesFor`), and whether it carries role text (the Assistant's lines; every other
+ * session has the shared prompt alone). The one reading of a session for every path that puts a tool and a preset on it: a
  * start or wake (from the launch options themselves, `startFit`), a tool switch, a preset change (#1562).
  */
 export function sessionDemands(
-  m: Pick<SessionInfo, 'kind' | 'roleAppend' | 'permissionPreset'>,
+  m: Pick<SessionInfo, 'kind' | 'permissionPreset'>,
   files: Pick<CreateSessionOpts, 'projectTrusted' | 'noSettingFiles'>,
   preset: PermissionPreset = m.permissionPreset,
 ): LaunchDemands {
@@ -18,7 +18,7 @@ export function sessionDemands(
     permissionPreset: preset,
     ...(files.projectTrusted === undefined ? {} : { projectTrusted: files.projectTrusted }),
     ...(files.noSettingFiles ? { noSettingFiles: true } : {}),
-    roleText: isAssistantKind(m.kind) || !!m.roleAppend,
+    roleText: isAssistantKind(m.kind),
   }
 }
 

@@ -3,11 +3,21 @@
 Every word of a tool definition or a server's instructions rides in every request. Raising a
 `*_BUDGET_CHARS` ceiling is the owner's decision, not headroom.
 
-Decisions about how Centralu exposes its tools (#419, #512) are made on numbers. This is the one
-repeatable measurement of those numbers (#513): how to run it, how to read it, and the first baseline.
-It is a record of measurement, like [runtime-lessons/](runtime-lessons/README.md), so it is not mirrored in
-Korean. The design it measures is in [agent-host/tool-profiles.md](agent-host/tool-profiles.md) (who gets which tools) and
-[apps/other-projects-apps.md](apps/other-projects-apps.md) (attaching apps to a session).
+Decisions about how Centralu exposes its tools (#419, #512, #2633) are made on numbers. This is the one
+repeatable measurement of those numbers (#513): how to run it, how to read it, and what it found.
+It is a record of measurement, like [runtime-lessons/](runtime-lessons/README.md). The design it measures is in
+[agent-host/tool-profiles.md](agent-host/tool-profiles.md): four tools of `{action, args}`, two roles, one system prompt.
+
+**Now** (#2633): a session is served `mail`, `sessions` and `app`, 3,134 characters with its prompt lines (2,563 of
+generated definitions + 571 of prompt); the Assistant those and `centralu`, 4,514 (3,163 + 1,351). The experiment that chose
+this shape measured, per request, 1,429 → 923 tokens for a session and 3,431 → 2,932 for the Assistant, with the same
+success on the same tasks. The ceilings are in [§17 "Budgets"](#17-budgets).
+
+**Older measurements.** §4 and §6 to §16 measured the shape before #2633: one tool per operation, five profiles, the
+server's instructions and the per-set ceilings. Their numbers and findings stand as measurements and as the reasons
+behind the current shape (why tools merge rather than trim, why a deferred tool can lose to a loaded one, why a
+free-string argument fails first try); the tools, profiles and ceilings they name are not current
+([agent-host/tool-profiles.md](agent-host/tool-profiles.md) "What was removed").
 
 ## 1. Running it
 
@@ -28,7 +38,7 @@ pnpm measure:tools --compare before.json after.json
 | `--prompts` | `scripts/measure-tools/prompts.json` | The fixed prompt set |
 | `--out` | a file in the system temp folder | Where the JSON goes (meta, summary, and the raw records) |
 | `--keep` | off | Keep the scratch folder (projects, data folder, `host.log`) |
-| `--kinds` | all five | The session kinds the resident phase starts |
+| `--kinds` | `none,session,assistant,builder` | The session kinds the resident phase starts |
 | `--only` | every prompt | Run only these prompt ids of the set |
 
 A prompt file may set `preset` (the permission preset of every selection session) and, per assistant
@@ -39,7 +49,7 @@ What a run starts: per CLI, one host on a fresh temporary data folder (`CC_DATA_
 inside it, never `~/.centralu`), two trusted scratch git projects, `website` and `ops`, and in `ops` a
 counter app (the runtime's test fixture) shared with other projects. Live runs use the person's own CLI
 logins, as every earlier probe did. A live run asks for nothing to be carried out beyond a tool call:
-selection turns decline consent cards and approvals, so `ask_project` starts no session.
+selection turns decline consent cards and approvals, so a `sessions` start in the other project starts no session.
 
 What a live run costs: the baseline below spent about $0.74 of Claude usage at list prices (187 haiku
 requests and 3 sonnet ones, mostly cache reads) and a few minutes of Codex usage on the account's plan.
@@ -49,10 +59,9 @@ The baselines are kept next to the script, meta and summary only, so a later run
 
 ## 2. How it measures
 
-**Definitions** (both modes, no CLI). `sessions/tool-cost.ts` serializes each profile's tools as the
-model is handed them (`{ name, description, input_schema }`, the name as `mcp__centralu__<tool>`), splits
-what is resident from what waits behind tool search, adds the server instructions the model is sent, and
-hashes the resident part. The budget test reads the same function (§5).
+**Definitions** (both modes, no CLI). `sessions/tool-cost.ts` serializes each role's tools as the
+model is handed them (`{ name, description, input_schema }`, the name as `mcp__centralu__<tool>`), adds the
+system prompt's Centralu lines, and hashes both. The budget test reads the same function (§5).
 
 **The recorder** (Claude). The host's Claude sessions are started with `ANTHROPIC_BASE_URL` pointing at a
 local server (`scripts/measure-tools/recorder.mts`), so every request the CLI makes passes through it.
@@ -75,7 +84,7 @@ key (dry); nothing about them is written down. Three things the recorder changes
 ordinary session (the Assistant on Claude Code's preset with its role, the builder with its role), so
 the difference from a session with no tools mixes the two. The recorder therefore counts each session's
 first request twice with `count_tokens`, which costs nothing: as sent, and with every trace of Centralu
-taken out (its definitions, its names in the deferred list, its server instructions). The difference is
+taken out (its definitions, its names in the deferred list, its lines of the system prompt). The difference is
 Centralu's alone. `count_tokens` comes out 146 tokens under the usage of the same request (it is sent
 without the thinking and context parameters), the same for every kind, so the difference holds.
 
@@ -90,27 +99,27 @@ when their prefixes match: the account's cache is shared, which is why the basel
 17,322 tokens of a sonnet prefix written by an earlier run within Claude Code's one-hour cache.
 
 **Tool selection.** Each prompt runs in a fresh ordinary session (the Assistant's in the one
-assistant, which keeps its conversation across repetitions). The verdict is from the first Centralu or
-app tool the model calls: one of the expected tools is *right*, another is *wrong*, none is *none*; for
-the prompt that expects no tool, any call is *wrong*. *Steps* is the position of the first expected call
-among all the turn's tool calls, tool search and Codex's `exec` included. *Args ok* is that call's
-arguments against the tool's schema (Claude only: Codex calls MCP tools from inside `exec`, as code, and
-the host's event carries no arguments). *1st ok* is whether that call's result was not an error; a
-declined consent card makes `ask_project`'s an error by design.
+assistant, which keeps its conversation across repetitions). A prompt expects calls as `<tool>.<action>`
+(`sessions.read`, `centralu.<command>`), and the script refuses a prompt file that names one the role cannot
+call. The verdict is from the first Centralu call the model makes that is not a `help`: one of the expected
+calls is *right*, another is *wrong*, none is *none*; for the prompt that expects no tool, any call is *wrong*.
+A Codex call made from inside `exec` carries no arguments, so its action is unknown and it counts by its tool.
+*Steps* is the position of the first expected call among all the turn's tool calls, tool search, `help` and
+Codex's `exec` included. *Args ok* is that call's arguments against its action's schema (Claude only: the
+host's event of a Codex call made from `exec` carries no arguments). *1st ok* is whether that call's result
+was not an error; a declined consent card makes a `sessions` start in another project an error by design.
 
-**Result growth.** A scripted session lists sessions, reads one, recalls twice and reads the guide.
+**Result growth.** A scripted session lists sessions, reads one, searches conversations twice and reads the app guide.
 `added` is what a request's input grew by beyond the previous request's input and output, which is what
 the previous tool result (and the next user message) added to every later request.
 
-**What it cannot script.** A CLI update (compare two runs across the update instead); a coordinator
-(the RPC that made one was removed in #372; its definitions are measured); an app's agent session, which
-gets no Centralu tools, the same as the `none` row.
+**What it cannot script.** A CLI update (compare two runs across the update instead).
 
 ## 3. Reading the output
 
 | Table | Read it for |
 |---|---|
-| Resident definitions per profile | Characters each profile carries: resident tools, deferred tools, instructions, and a hash of the resident part. A hash that changes between two runs is a prefix that changed with the release |
+| Resident definitions per role | Characters each role carries: its definitions, its prompt lines, and a hash of both. A hash that changes between two runs is a prefix that changed with the release |
 | Claude request prefix (dry) | Per request of a scripted session: whether the tool list (`tools`), the entries tool search added (`deferred entries`), the system prompt and the history were reused. `rewritten@n` is the first message that differs. `results` is the characters of Centralu's tool results in that request's history |
 | Resident context per session kind (live) | The first request's input tokens; `Δ none` against a session with no Centralu tools; `Centralu` from `count_tokens` (Claude) |
 | Cache per request (live) | Uncached input, cache read, cache write and output per request, the event before it, and `lost` |
@@ -201,17 +210,15 @@ Over the scripted session Claude's request grew from 16,467 to 19,094 tokens, Co
 
 ## 5. What guards the numbers without a model
 
-- `sessions/centralu-tools.test.ts`, *the resident cost of each profile*: each profile's resident
-  definitions plus instructions stay within `RESIDENT_BUDGET_CHARS` on Claude and Codex (the reader's is the sum
-  of its four sets' ceilings). It reuses the reader set's own budget tests rather than repeating them.
-- `sessions/agent-text.test.ts`: on every tool, with the capabilities its adapter declares, the instructions the
-  measure counts are the ones that tool's transport sends, and each profile stays within `RESIDENT_BUDGET_CHARS`.
+- `tools/runner.test.ts`: each role's generated definitions plus its prompt lines (`residentCost` in
+  `sessions/tool-cost.ts`) stay within `RESIDENT_BUDGET_CHARS` (§17), and no definition carries a `$schema` line.
+- `sessions/agent-text.test.ts`: on every tool, with the capabilities its adapter declares, the text the measure counts
+  is the one that tool's transport sends.
 - `adapters/claude/tool-prefix.test.ts`: the resident tool prefix of a Claude session, read the way the
   CLI reads it (`tools/list` on every server, the tools marked `anthropic/alwaysLoad`), is byte-identical
-  before and after an app is attached and detached, even an app that declares `anthropic/alwaysLoad`
-  itself: since #2231 no app is a server of the session (§16). Loading a deferred tool is the CLI's own doing;
-  dry mode runs it against the real CLI.
-- `sessions/assistant-app-cost.test.ts`: every profile's served list is the same with 0, 3 and 10 apps, on both CLIs (§16).
+  before and after an app is reached, even an app that declares `anthropic/alwaysLoad` itself: no app is a server of
+  the session (§16). Dry mode runs it against the real CLI.
+- `sessions/assistant-app-cost.test.ts`: every role's served list is the same with 0, 3 and 10 apps (§16).
 
 ## 6. What the baseline found
 
@@ -252,7 +259,7 @@ asks the model for a phrase from each. In four runs (in two of them the model fi
 rollout held the developer text as a developer message and the server's nowhere. So the bridge still sends none,
 and the adapter appends `instructionsFor(profile)`, the text Claude's in-process server sends, to the thread's
 developer instructions, after the seat's role, under a header (then `# How to use the centralu tools
-(mcp__centralu__*)`; now the one heading every single-text tool gets, agent-host/tool-profiles.md "What every tool is told").
+(mcp__centralu__*)`). Today every tool gets one system prompt (agent-host/tool-profiles.md "One system prompt").
 
 The same probe resumed the thread with other developer instructions, then the same again, then none, a turn after
 each: the model kept naming the first phrase and the rollout gained no developer message. Codex reads developer
@@ -959,7 +966,7 @@ of every seat with mail, and would need per-session tool definitions, which do n
 no longer says `parent` is for "a question or checkpoint": a checkpoint is the progress report the frame says is not needed. Not
 measured live.
 
-**#1324 (watches, [plans/mailbox.md](plans/mailbox.md) §18.2; owner Q1 (b), no resident phrase).** The six thread-era fields no code
+**#1324 (watches, since removed by #2633; owner Q1 (b), no resident phrase).** The six thread-era fields no code
 read (`state`, `outcome`, `next`, `blocker`, `unblock`, `follows`) and the action `update` go; the action `watch` comes, and `to` gains
 `. For watch: a session, "in 30m", "at 16:30" or "every 30m"` (59). The definition is 1,350 → 1,170, `MAIL_BUDGET_CHARS` 1,355 → 1,175,
 and the reader's resident ceiling (the sum) falls by 180. A session learns of watches from this definition only: nothing resident names
@@ -1122,67 +1129,32 @@ first, optional with `?`). The misses after are `gh` run by hand for `read_discu
 sessions that looked the item up and stopped; neither is a choice between two tools, so a second tool would not meet
 them. The samples are small (24 sessions an arm): the drop in reach is possible, not shown.
 
-## 17. The ceilings, how each moved, and which commands are rare
+## 17. Budgets
 
-The `*_BUDGET_CHARS` ceilings in `sessions/tool-definitions.ts` and the rare commands in `sessions/tool-seats.ts` carried their history in
-comments; it is kept here, where the numbers and the decisions already are. Every ceiling counts characters, not tokens (§4 and §11 have
-the tokens): each tool's full name, description and JSON schema, the deferred ones included since Codex loads them. The reader's and the
-profiles' ceilings count the instructions too. Raising one is a decision about that seat's every request (the top of this document).
+One ceiling per role, `RESIDENT_BUDGET_CHARS` in `sessions/tool-cost.ts`, over what that role carries in every request:
+its generated definitions (each tool's full name `mcp__centralu__<tool>`, description and JSON schema, the shape the
+Messages API takes) plus its system prompt's Centralu lines (`promptOf`: `SHARED_PROMPT`, and for the Assistant
+`ASSISTANT_PROMPT`, without its skills and past conversation). It counts characters, not tokens. `tools/runner.test.ts`
+fails when a role passes its ceiling.
 
-### Ceilings
-
-| Ceiling | Counts | Now | How it moved |
+| Role | Ceiling | Measured (definitions + prompt) | Tools |
 |---|---|---|---|
-| `READER_BUDGET_CHARS` | the reader set, the deferred guide and update definitions included; a line added to `READER_FIRST` counts, `REPO_WORK_FIRST` (#957) does not (it rides only where an app is attached, whose own tools cost more) | 1,960 | 1,400 → 1,750 for #581 (measured 1,709 = 983 existing + 298 `update_centralu` + 428 instructions; 392 before the 36-character pointer; on Claude the update definition is deferred, only the pointer rides) → 1,950 for #1480 (`read_session`'s `tools` (three words or a boolean), `maxChars`, `before`, `from`, `offset`: +204, the set 1,913) → 1,960 for #1487 (`.int().min(0)` on `offset`, lost in #1489: +12) |
-| `HELPER_READ_BUDGET_CHARS` | the helper's read tools (#2577): `read_session`, `recall` and the deferred `app_guide`, the reader set without `update_centralu`, and the instructions it is told, as Codex gets them under the heading | 1,461 | Set at its measured size: 1,231 definitions + 230 instructions on Codex (Claude: 184 instructions, `app_guide` deferred). The reader set's same three cost 1,231 and its `update_centralu` 306 more, deferred on Claude (only its name rides there) and loaded on Codex; its line in the instructions ("update_centralu to update Centralu") is 36 more |
-| `DELEGATE_BUDGET_CHARS` | `DELEGATE_TOOLS`, measured in [agent-host/delegation/start-agent.md](agent-host/delegation/start-agent.md) | 450 | 400 → 450 for #677's `ifBusy` (a bare string: a busy session's answer names the argument and its values); #1948 step 2 took `ifBusy` out again (a busy session is sent the task as mail) and left the ceiling |
-| `AGENT_BUDGET_CHARS` | `AGENT_TOOLS`, both tools, since Codex loads them | 1,330 | 1,000 → 1,100 for #676/#677 (`answer`, `card`, `ifBusy`: 1,060 with them, no words added, the answers that need them name them; Claude defers `agent_session`) → 1,350 for #729 (`start_agent`'s `difficulty` and its words and those on `worktree`: 551 → 798, the set 1,085 → 1,332, loaded on Claude, so every ordinary Claude request carries the 247: 68 tokens, §10; guidance a caller needs before its first call has no answer to ride in; #690's `list` made the set 1,333, `agent_session` 534 → 535, deferred on Claude) → 1,375 for #861's `name` (a bare string, 25 characters: the set 1,333 → 1,358) → 1,400 for #1038's `machine` (a bare string, as `name`; the 1,400 is worked out from #1948's fall of 70 to 1,330) → 1,330 for #1948's fold of `send` into mail (owner 2026-11-12): `agent_session` loses `send`, `ifBusy` and "messages," (521 → 449, the set 1,372 → 1,300), the ceiling lowered by what that saves so the reader's sum rises only by the mail tool's net raise |
-| `MAIL_BUDGET_CHARS` | `MAIL_TOOLS`; deferred on Claude, loaded on Codex | 1,229 | 800 → 820 for #1447 (the description names the address; measured 811) → 910 for #1739 (`cite` and when to set it; 907) → 1,110 for #1984 (`to` names `parent`, `assistant`, `person`; 1,109) → 1,170 for #2039 (a name for `to`: a name or id, and what a shared name gets; 1,160) → 1,240 for `find` and its words in `to` (#2067 item 3; 1,231) → 1,355 for #1948 (owner 2026-11-12; 1,350: `ifBusy` moved here from `agent_session` (+55), the sentence on reports (+72, every report an agent writes is mail), and #2133 took " or checkpoint" from `parent` (-14); in the same step `AGENT_BUDGET_CHARS` fell by 70) → 1,175 for watches (#1324, [plans/mailbox.md](plans/mailbox.md) §18.2; 1,170): the six thread-era fields no code read and `update` went, `watch` and its words in `to` came → 1,229 for #2477 (owner 2026-11-23; 1,229: `choices` and when to offer them, +56) |
-| `COMPACT_BUDGET_CHARS` | `COMPACT_TOOLS`; loaded on both tools, so in every request of the two seats | 610 | 460 → 610 for `then` (#2024; 606) |
-| `APP_ACCESS_BUDGET_CHARS` | the app-access set | 900 | The set is 874, about 210 per tool of it the name and schema envelope rather than words: why it is three short tools and not three explained ones. Claude loads `find_apps` (294 characters, 75 tokens) and defers the other two, which cost their names in tool search only |
-| `APP_BUDGET_CHARS` | `APP_TOOLS`, the `app` tool (#2231) | 500 | Measured 467 (§16 gives 462 for the definition). It rides in every profile and each profile's ceiling rises by it: the per-app tools it replaces rode outside every ceiling |
+| `session` | 3,300 | 3,134 = 2,563 + 571 | `mail`, `sessions`, `app` |
+| `assistant` | 4,700 | 4,514 = 3,163 + 1,351 | those and `centralu` |
 
-### What each profile carries in every request (`RESIDENT_BUDGET_CHARS`)
+The ceilings sit near the design's estimates (about 1,060 tokens for a session, 1,600 for the Assistant with today's
+`centralu` commands) and below what the tools before #2633 carried on Claude: an ordinary session 3,431 characters
+(measured 2026-11-29; 6,871 on Codex, which loaded every tool) under the Assistant's ceiling of 9,000. The `centralu` tool's per-command `find` and specs
+(#2633, PR B) are measured against the Assistant's ceiling.
 
-The characters of its resident definitions plus the server instructions the model is sent (`residentCost` in `tool-cost.ts`), in the
-default rare-commands tier (#513). Codex and Antigravity carry the same plus the 46-character heading their one text puts over
-them (`TOOLS_HEADING` in `sessions/agent-text.ts`; it was a 52-character Codex header until the one text replaced it); OpenCode carries
-them as Claude does, and Cursor none (agent-host/tool-profiles.md "What every tool is told"). Each ceiling below, since #2231, has `APP_BUDGET_CHARS` added, and the Assistant's has
-`COMPACT_BUDGET_CHARS` too. The reader's is the sum of its sets' ceilings (#561 added the agent set). The helper's (#2577) is
-`HELPER_READ_BUDGET_CHARS` + `MAIL_BUDGET_CHARS` + `COMPACT_BUDGET_CHARS`, with no `APP_BUDGET_CHARS`: it is given no apps and attaches none, so
-it has no `app` tool. The worktree manager's seat went with the role (#561 part 3).
+**Why one ceiling per role.** Every tool's text is generated from its spec, so a ceiling per tool would pin the same
+characters twice; what costs a request is the whole served list, which is what the role's ceiling holds. The prompt lines
+count with it because a rule moved from a description into the prompt costs the same request.
 
-| Profile | Now (without the added ceilings) | How it moved |
-|---|---|---|
-| assistant | 9,000 | Measured 2026-10-12 on Claude: 9,317 in the commands tier (7,323 + 1,994); 11,862 with every command resident, against a ceiling of 12,000, before the tier became the default (#512) → 9,500 for #565 → 9,700 for #1480 (Codex 9,663) → 9,710 for #1487 → 9,910 for #1447 (the instructions say a session's request is not the person's word and is answered in its thread; measured 9,906 with the commands tier) → 10,030 for #1739 (how to judge a request and its citation, which steps still ask; measured 10,480 with compaction's 460, so 10,020) → 10,180 for #1988 (owner decision 2026-11-05: `create_session` takes `preset`, the default a new session gets, held to the seat and an untrusted project's `normal`, and the asker's until #2411; its enum and one line, with words cut from its description) → 9,970 for #2411 (owner decision 2026-11-21: how to judge a request moved from the instructions into the request's header, read once per request; the role line lost 193 characters and `create_session`'s `preset` description 15 with the asker's cap; measured 11,044 on Codex and 10,524 on Claude with the added ceilings' 1,110, so 9,934 against main's 10,142) → 9,000 for the fold of rules said twice (2026-11-29; each kept where the rule below this table puts it): 11,042 → 10,094 on Codex and 10,528 → 9,580 on Claude |
-| scoped | 2,330 | Measured 2026-10-12 on Claude: 2,267; Codex's 52-character header moved it from 2,300 (#525) → 2,350 → 2,400 for `send_to_session`'s `ifBusy` (#677, an enum with no words: 2,330 on Claude, 2,382 on Codex) → 2,600 for #1480 (Codex 2,560) → 2,330 for the fold (3,054 → 2,804 on Codex, 2,546 → 2,296 on Claude). Nothing makes a new coordinator since #372 |
-| builder | 1,430 | Measured 2026-10-12 on Claude: 1,432; Codex's header moved it from 1,450 (#525) → 1,430 for the fold (1,970 → 1,899 on Codex, 1,462 → 1,391 on Claude) |
-| reader | the sum of the Ceilings table's rows | It moves with each. Its own measurement: 3,700 → 4,050 for #581 (Claude 2,295 resident = 1,867 definitions + 428 instructions, with 1,673 deferred; Codex's possible loaded set 4,020 = 3,540 + 480, none marked deferred; the ceiling covers the loaded set including Codex's header) → 4,200 for #676/#677 (DELEGATE +50, AGENT +100) → 4,450 for #729 (AGENT +250; Claude 2,313 → 2,560, Codex 4,150 → 4,397); the net 45 for #1948 (measured +41 on Codex; Claude defers both) |
-| helper | 3,300, the sum of its sets' ceilings | The Assistant's child (#2577), measured 2026-11-29: Claude 1,659 (1,475 resident + 184 instructions, 1,591 deferred), Codex 3,296 (3,066 + 230). The reader on the same day: Claude 3,431, Codex 6,871, so the helper carries 1,772 fewer characters on Claude and 3,575 fewer on Codex in every request |
+**A rule is said once per request, where it belongs**: about one action's argument or result, in that action's summary,
+its argument's description or its answer; about choosing between tools or crossing them, in the system prompt; who the
+session is, in its role's lines. Detail an action needs only once it is chosen goes in `help` and in a wrong call's
+answer, which cost nothing until asked for.
 
-A rule is said once per request, where it belongs: a rule about one tool's parameter or result is that tool's description or
-parameter; a rule that chooses between tools or crosses them is the instructions'; the role says only who the seat is. The fold
-that set the three ceilings above took out each second copy by this rule (the reader's lost 29 characters, inside its sets' ceilings).
-Those three ceilings sit close to what they hold (Antigravity's Assistant 10,098 of 10,110, Codex's coordinator 2,804 of 2,830,
-Codex's builder 1,899 of 1,930): the next word added to one of those seats needs a cut elsewhere or the owner's raise.
-
-### The Assistant's rare commands
-
-A command is rare when it is asked for a few times in a seat's life and its definition is a large share of the every-request cost. It
-leaves the tool list and runs behind `centralu_run` (§9), and the instructions name each and say when (or give the words to look for with
-`centralu_commands`), which is what a model that cannot see it goes looking with. The Assistant's alone: the other directing seats
-carry a few tools each, all of them their reason to exist.
-
-| Commands | In or out | Why |
-|---|---|---|
-| `create_app`, `propose_skill`, `propose_mcp_server` | in | 1,462, 1,144 and 1,098 characters, a third of the Assistant's every request |
-| `propose_worktree_session` | out (a tool) until it went with the worktree manager (#561 part 3) | Asked for a branch, the assistant reached it 3 of 3 times as a tool and 0 of 3 deferred or behind `centralu_run` (§9) |
-| `start_agent`, `agent_session` | in, #853 | The Assistant hands light work outside any project (a web search, a lookup) to a child the person can watch rather than its CLI's own subagent; their 1,357 characters would put its every request over its ceiling; the instructions name `start_agent` |
-| `add_project`, `list_machines` | in, #1220 | Asked for when the person names a folder or a machine; the first of the Assistant's window functions to come as commands (#1219) |
-| the six machine commands | in, #1219 second slice | The instructions name them in one line |
-| `get_preferences`, `set_preferences` | in, #1219 | The machine commands are found by their name (`centralu_commands "machine"`) and the line names three more (30 characters less) |
-| the trust commands: `list_projects`, `set_project_trust`, `list_approval_rules`, `remove_approval_rule`, `list_app_grants`, `forget_app_answer`, `revoke_project_consent`, `share_app`, `set_agent_limits` | in, #1219 third slice | Found with the machine commands by the words the line gives (`centralu_commands "machine trust rule grant limits app session agent project preferences archive"`); the line replaced the three that named the machine, trust, settings and trash commands, and is shorter than they were |
-| the remaining machine calls, `delete_session`, the app upkeep commands, `apply_agent_versions`, the housekeeping and reads | in, #1219 fourth slice | Found by the same words |
-| `find_apps`, `attach_app`, `detach_app` | in, #1205 | For the root apps it attaches when it needs one rather than carrying each as a server (`session-apps.ts` `givesApp`); as tools they would put its every request over its ceiling (`find_apps` alone is 294 characters, and the seat had 219 to spare); the instructions name `find_apps` |
-| `app_guide` | out | It answers the person's own questions about the app, which come often and without warning; deferred, a reader found it 4 of 5 times and never for a question about a setting (§8) |
-| list, read, recall, send, create a session or a project | out | The instructions tell the Assistant to reach for these first |
+**Raising a ceiling is the owner's decision**, made on the issue with the measured numbers; lowering one is anyone's
+change. A ceiling within a few dozen characters of what it holds means the next word added needs a cut elsewhere.

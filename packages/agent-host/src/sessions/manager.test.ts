@@ -237,15 +237,15 @@ describe('deleting a session', () => {
       sessions: ((await rpc('sessions.list', {})) as SessionInfo[]).some((x) => x.id === s.id),
       grid: ((await rpc('grid.get', { tagged: true })) as GridPanel[]).some((x) => x.kind === 'session' && x.sessionId === s.id),
       search: ((await rpc('messages.search', { query: 'BLUEBIRD' })) as unknown[]).length > 0,
-      listTool: JSON.stringify(await mgr.runCentraluTool(orch.id, 'list_sessions', {})).includes(s.id),
-      recall: JSON.stringify(await mgr.runCentraluTool(orch.id, 'recall', { query: 'BLUEBIRD' })).includes(s.id),
-      // The refusal for a deleted session names it (the id's help), so the body is what must not come back
-      read: !JSON.stringify(await mgr.runCentraluTool(orch.id, 'read_session', { sessionId: s.id })).includes('No such session'),
+      listTool: (await mgr.runCentraluTool(orch.id, 'sessions', { action: 'find' })).text.includes(`(${s.id.slice(0, 8)})`),
+      recall: /In past conversations, \d+ matches:\n- .*\(/.test((await mgr.runCentraluTool(orch.id, 'sessions', { action: 'find', args: { words: 'BLUEBIRD' } })).text),
+      // An archived session stays readable, and says it is archived
+      read: ((r) => (r.isError ? 'refused' : r.text.includes(`(${s.id.slice(0, 8)}), archived:`) ? 'archived' : 'live'))(await mgr.runCentraluTool(orch.id, 'sessions', { action: 'read', args: { id: s.id } })),
     })
-    expect(await reach()).toEqual({ sessions: true, grid: true, search: true, listTool: true, recall: true, read: true })
+    expect(await reach()).toEqual({ sessions: true, grid: true, search: true, listTool: true, recall: true, read: 'live' })
 
     await rpc('agents.deleteSession', { sessionId: s.id })
-    expect(await reach()).toEqual({ sessions: false, grid: false, search: false, listTool: false, recall: false, read: false })
+    expect(await reach()).toEqual({ sessions: false, grid: false, search: false, listTool: false, recall: false, read: 'archived' })
 
     // The way back: listed with what it holds, readable, restorable
     const trash = (await rpc('trash.list', {})) as { sessions: TrashedSession[]; bytes: number }
@@ -254,7 +254,7 @@ describe('deleting a session', () => {
     expect(said(await rpc('trash.read', { sessionId: s.id }))).toEqual(before)
     await rpc('trash.restore', { sessionId: s.id })
     // Back in its lists and in search; the grid is layout and is not put back
-    expect(await reach()).toEqual({ sessions: true, grid: false, search: true, listTool: true, recall: true, read: true })
+    expect(await reach()).toEqual({ sessions: true, grid: false, search: true, listTool: true, recall: true, read: 'live' })
     expect(said(await rpc('messages.load', { sessionId: s.id, limit: 100 }))).toEqual(before)
     expect(events.some((e) => e.type === 'session_created' && e.sessionId === s.id)).toBe(true)
 

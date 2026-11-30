@@ -178,10 +178,10 @@ describe('the work a start and a send give a child on a linked machine (#1948 st
     const ra = agents()
     expect(await start(ra)).toMatchObject({ ok: true, state: 'working', reported: true, sessionId: CHILD })
     expect(tasks.sent).toEqual([{ callerId: 'h1', childId: CHILD, text: expect.stringContaining('TASK-TEXT'), task: { origin: 'start_agent' } }])
-    expect(tasks.sent[0]!.text).toContain('gives you this task through Centralu\'s start_agent')
+    expect(tasks.sent[0]!.text).toContain('"Parent", gives you this task through Centralu. Your final message goes back to it as the answer')
   })
 
-  it('gives more work as a task of agent_session, busy there or not: the machine holds it', async () => {
+  it('gives more work as a task, busy there or not: the machine holds it', async () => {
     const ra = agents()
     await start(ra)
     machine.state = 'working'
@@ -225,7 +225,7 @@ describe('the work a start and a send give a child on a linked machine (#1948 st
   it('keeps the child it made and says so when the machine did not take its task', async () => {
     const ra = agents()
     tasks.refusal = 'the link dropped'
-    expect(await start(ra)).toEqual({ ok: false, error: `The session "Child" [${CHILD}] was made on Box but did not take the task: the link dropped. Send it again by mail, or delete it with agent_session.` })
+    expect(await start(ra)).toEqual({ ok: false, error: `The session "Child" [${CHILD}] was made on Box but did not take the task: the link dropped. Send it again by mail, or archive it with sessions(action="archive", args={id: "${CHILD}"}).` })
     expect(ra.of(CHILD)).toBeTruthy()
   })
 
@@ -300,7 +300,7 @@ describe('a call that waits on a child on a linked machine reads the report on i
   })
 })
 
-describe('a child on a linked machine, as agent_session list shows it (#1038 review)', () => {
+describe('a child on a linked machine, as its list shows it (#1038 review)', () => {
   beforeEach(() => {
     machine.listed = true
     store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify([{ sessionId: CHILD, callerId: 'h1', machineId: 'm1', machine: 'Box', name: 'Child', tool: 'claude', project: 'app', startedAt: 1 }]))
@@ -345,7 +345,7 @@ describe('a record an older build kept', () => {
     store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify([{ ...legacy, owed: {}, whose: 'caller', sent: 'TASK', turn: 't1', given: [3], queued: [{ id: 'q', text: 'x' }] }]))
     agents()
     expect(told).toEqual([
-      `[Centralu] Centralu was updated while "Child" on Box was working on a task from this session, so its report will not arrive. read_session(sessionId="${CHILD}") shows where it stands.\n` +
+      `[Centralu] Centralu was updated while "Child" on Box was working on a task from this session, so its report will not arrive. sessions(action="read", args={id: "${CHILD}"}) shows where it stands.\n` +
         '[Centralu] Centralu was updated while a message from this session waited for "Child" on Box to be free. It was not sent; send again what still matters.',
     ])
     expect(JSON.parse(store.settings.appSetting(REMOTE_AGENTS_KEY)!)).toEqual([legacy])
@@ -357,8 +357,8 @@ describe('a record an older build kept', () => {
     store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify([{ ...legacy, owed: {} }, { ...legacy, sessionId: 'm1.c2', name: 'Other', owed: {} }]))
     agents()
     expect(told).toEqual([
-      `[Centralu] Centralu was updated while "Child" on Box was working on a task from this session, so its report will not arrive. read_session(sessionId="${CHILD}") shows where it stands.\n` +
-        '[Centralu] Centralu was updated while "Other" on Box was working on a task from this session, so its report will not arrive. read_session(sessionId="m1.c2") shows where it stands.',
+      `[Centralu] Centralu was updated while "Child" on Box was working on a task from this session, so its report will not arrive. sessions(action="read", args={id: "${CHILD}"}) shows where it stands.\n` +
+        '[Centralu] Centralu was updated while "Other" on Box was working on a task from this session, so its report will not arrive. sessions(action="read", args={id: "m1.c2"}) shows where it stands.',
     ])
   })
 
@@ -524,7 +524,7 @@ describe("the answer of a task on a linked machine (`linkedWords`, #1812)", () =
   })
 
   it('names the read that shows the rest of a cut answer it cannot read there', async () => {
-    expect(await words(reading(new Error('Box is not reachable right now')), 'the branch builds…')).toBe(`the branch builds…[the rest is cut here; read_session(sessionId="${CHILD}") reads it whole]`)
+    expect(await words(reading(new Error('Box is not reachable right now')), 'the branch builds…')).toBe(`the branch builds…[the rest is cut here; sessions(action="read", args={id: "${CHILD}"}) reads it whole]`)
     expect(await words(null, 'the branch builds')).toBe('the branch builds')
   })
 })

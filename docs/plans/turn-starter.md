@@ -90,7 +90,7 @@ From the review on #1639, and which way each errs:
 
 | Case | Now |
 |---|---|
-| A compact, a mail wake, a queued request or a `start_agent` prompt is credited to a person's message still held | The queued request and the first prompt are entries now. A compact and a mail wake have none: until the tool names their id the turn is the held message's; Claude 2.1.289+, Codex and ACP correct it to `cli` at once. An older CLI keeps it: the turn reads as the person's, so its report is held back |
+| A compact, a mail wake, a queued request or a `sessions start` prompt is credited to a person's message still held | The queued request and the first prompt are entries now. A compact and a mail wake have none: until the tool names their id the turn is the held message's; Claude 2.1.289+, Codex and ACP correct it to `cli` at once. An older CLI keeps it: the turn reads as the person's, so its report is held back |
 | A Codex turn from a person's `send` | Named (`clientUserMessageId`): right |
 | An older CLI's own turn after a note was taken in mid-turn goes to that note's sender | Gone: an end that cannot name spends every entry. The cost: a note an older CLI really runs as a turn of its own after is read as the CLI's own turn, the work's, so a person's answer there is reported to the caller |
 | The person then a caller at rest, folded into one turn | The work's with `wrote`, from every entry up to the one named |

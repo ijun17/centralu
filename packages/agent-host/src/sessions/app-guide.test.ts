@@ -1,21 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { CentraluTools } from '../adapters/contract.js'
-import type { ToolProfile } from '../apps/contract.js'
-import { APP_GUIDE_TOPICS } from './app-guide.js'
-import {
-  APP_ACCESS_TOOLS,
-  COMMAND_TOOLS,
-  COMMANDS_INSTRUCTION,
-  assistantInstructions,
-  CENTRALU_TOOLS,
-  COMPACT_TOOLS,
-  AGENT_TOOLS,
-  DELEGATE_TOOLS,
-  SCOPED_INSTRUCTIONS,
-  centraluToolSchemas,
-  profileAllows,
-  runCentraluTool,
-} from './centralu-tools.js'
+import { ROLE_NAMES, TOOL_NAMES, type RoleName } from '../tools/roles.js'
+import { servedTools } from '../tools/runner.js'
+import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../tools/system-prompt.js'
+import { APP_GUIDE_TOPICS, appGuide, type GuideSeats } from './app-guide.js'
+import { BUILD_RULES } from './app-builder.js'
+import { COMMAND_NAMES } from './centralu-commands.js'
 
 /**
  * The guide does not speak of a tool that does not exist (M4 P-4).
@@ -27,28 +16,27 @@ import {
  * told about a feature that does not exist. The control-rail app's (#81, removed in #97) tools had
  * the opposite problem: it knew about none of them.
  *
- * The per-seat tool list is now generated from the registry, so that side cannot go wrong anymore.
- * What remains at risk is a tool name inside a hand-written sentence. So every word shaped like a
- * tool name (snake_case) is pulled out of the whole text and checked against the registry.
+ * The per-role tool list is generated from the role table, so that side cannot go wrong anymore.
+ * What remains at risk is a command name inside a hand-written sentence. So every word shaped like
+ * one (snake_case) is pulled out of the whole text and checked against the tools and commands.
  */
 
-/** app_guide never calls the manager — an empty stub is enough */
-const noTools = {} as CentraluTools
+/** The tools each role is served, as the host hands them to the guide */
+const SEATS: GuideSeats = {
+  assistant: servedTools('assistant').map((t) => ({ name: t.name, description: t.description })),
+  session: servedTools('session').map((t) => ({ name: t.name, description: t.description })),
+}
 
-async function guide(topic?: string): Promise<string> {
-  const r = await runCentraluTool(noTools, 'app_guide', topic ? { topic } : {})
+function guide(topic?: string, building: string | null = null): string {
+  const r = appGuide(topic, SEATS, building)
   expect(r.isError).toBeFalsy()
   return r.text
 }
 
-async function wholeGuide(): Promise<string> {
-  const parts = [await guide()]
-  for (const t of APP_GUIDE_TOPICS) parts.push(await guide(t))
-  return parts.join('\n')
-}
+const wholeGuide = () => [guide(), ...APP_GUIDE_TOPICS.map((t) => guide(t))].join('\n')
 
-/** Every tool name in the registry, and the sets beside the reader set (#371: ask_project, and the app-access tools; #561: start_agent) */
-const KNOWN = new Set<string>([...CENTRALU_TOOLS.map((t) => t.name), ...COMMAND_TOOLS.map((t) => t.name), ...DELEGATE_TOOLS.map((t) => t.name), ...AGENT_TOOLS.map((t) => t.name), ...APP_ACCESS_TOOLS.map((t) => t.name), ...COMPACT_TOOLS.map((t) => t.name)])
+/** Every tool and every command of the `centralu` tool */
+const KNOWN = new Set<string>([...TOOL_NAMES, ...COMMAND_NAMES])
 
 function toolLikeWords(text: string): string[] {
   return [...new Set(text.match(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g) ?? [])]
@@ -62,70 +50,59 @@ function seatSection(text: string, heading: string): string {
   return text.slice(start, next < 0 ? undefined : next)
 }
 
-const SEATS: { profile: ToolProfile; heading: string }[] = [
-  { profile: 'assistant', heading: 'Tools the Assistant calls' },
-  { profile: 'scoped', heading: 'Tools a coordinating session calls' },
-  { profile: 'reader', heading: 'Tools every other session calls' },
-]
+const HEADINGS: Record<RoleName, string> = { assistant: 'Tools the Assistant calls', session: 'Tools every other session calls' }
 
-describe('the app guide speaks only of tools that exist in the registry', () => {
-  it('no topic contains a tool name that is not in the registry', async () => {
-    const unknown = toolLikeWords(await wholeGuide()).filter((w) => !KNOWN.has(w))
+describe('the app guide speaks only of tools that exist', () => {
+  it('no topic contains a command name that is not one', () => {
+    const unknown = toolLikeWords(wholeGuide()).filter((w) => !KNOWN.has(w))
     expect(unknown).toEqual([])
   })
 
-  it('the same holds for the instructions given to the model', () => {
-    const text = [assistantInstructions(), COMMANDS_INSTRUCTION, SCOPED_INSTRUCTIONS].join('\n')
+  it('the same holds for the system prompt every session is told', () => {
+    const text = [SHARED_PROMPT, ASSISTANT_PROMPT, BUILD_RULES].join('\n')
     expect(toolLikeWords(text).filter((w) => !KNOWN.has(w))).toEqual([])
   })
 
-  it('every seat lists, without omission, every tool it can call', async () => {
-    const text = await guide('assistant')
-    for (const { profile, heading } of SEATS) {
-      const section = seatSection(text, heading)
-      const allowed = CENTRALU_TOOLS.filter((t) => profileAllows(profile, t.name)).map((t) => t.name)
-      expect(allowed.length).toBeGreaterThan(0)
-      expect(allowed.filter((n) => !section.includes(`- ${n}:`))).toEqual([])
+  it('every role lists, without omission, every tool it is served, and no other', () => {
+    const text = guide('assistant')
+    for (const role of ROLE_NAMES) {
+      const section = seatSection(text, HEADINGS[role])
+      const served = servedTools(role).map((t) => t.name)
+      expect(served.length).toBeGreaterThan(0)
+      expect(served.filter((n) => !section.includes(`- ${n}:`)), role).toEqual([])
+      expect(TOOL_NAMES.filter((n) => !served.includes(n) && section.includes(`- ${n}:`)), role).toEqual([])
     }
   })
 
-  it('says nothing of the removed control rail, its tasks or their foremen (#97)', async () => {
-    const text = await wholeGuide()
-    expect(text).not.toMatch(/control rail|control_|board_read|board_update|foreman|\btasks?\b/i)
+  it('says nothing of the removed control rail, its tasks or their foremen (#97)', () => {
+    expect(wholeGuide()).not.toMatch(/control rail|control_|board_read|board_update|foreman|\btasks?\b/i)
   })
 })
 
-/**
- * The topic is an enum in the schema the model is handed (#523). As a free string, with the topics
- * named only in prose (or not at all, in the reader set), the model asked in its own words ("sharing
- * apps between projects") and the first call failed in 4 of 4 measured runs (docs/tool-cost.md §8).
- */
-describe("app_guide's topic", () => {
-  it("is offered as exactly the guide's topics, on every seat that has the guide", () => {
-    const seats = (['assistant', 'scoped', 'reader'] as const).filter((p) => centraluToolSchemas(p).some((t) => t.name === 'app_guide'))
-    expect(seats).toContain('reader')
-    expect(seats).toContain('assistant')
-    for (const profile of seats) {
-      const schema = centraluToolSchemas(profile).find((t) => t.name === 'app_guide')!.inputSchema as {
-        properties: { topic: { enum?: string[] } }
-        required?: string[]
-      }
-      expect(schema.properties.topic.enum, profile).toEqual([...APP_GUIDE_TOPICS])
-      // Still optional: no topic is the overview and the list
-      expect(schema.required ?? [], profile).not.toContain('topic')
-    }
+describe('the guide with no topic', () => {
+  it('starts with how an app is built, after which app a builder builds, then the overview and the topics', () => {
+    const plain = guide()
+    expect(plain.startsWith(BUILD_RULES)).toBe(true)
+    expect(plain).toContain('# Centralu overview')
+    expect(plain).toContain(`Other topics: ${APP_GUIDE_TOPICS.filter((t) => t !== 'overview').join(', ')}`)
+    const builder = guide(undefined, 'You are the session that builds the Centralu app "Timer" (id timer).')
+    expect(builder).toBe(`You are the session that builds the Centralu app "Timer" (id timer).\n\n${plain}`)
+    // A topic is that section alone, without the building rules
+    expect(guide('settings')).not.toContain(BUILD_RULES)
   })
+})
 
-  it('reads a topic named in other words as that topic, with the list, and refuses one that names none', async () => {
-    const settings = await guide('settings')
+describe("the guide's topic", () => {
+  it('reads a topic named in other words as that topic, with the list, and refuses one that names none', () => {
+    const settings = guide('settings')
     for (const [asked, topic] of [['Session settings', 'settings'], ['approval', 'approvals'], ['sharing apps between projects', 'apps']] as const) {
-      const r = await runCentraluTool(noTools, 'app_guide', { topic: asked })
+      const r = appGuide(asked, SEATS)
       expect(r.isError, asked).toBeFalsy()
       expect(r.text, asked).toContain(`Read as "${topic}"`)
       expect(r.text, asked).toContain(APP_GUIDE_TOPICS.join(', '))
     }
-    expect((await runCentraluTool(noTools, 'app_guide', { topic: 'Session settings' })).text).toContain(settings)
-    const none = await runCentraluTool(noTools, 'app_guide', { topic: 'keyboard' })
+    expect(appGuide('Session settings', SEATS).text).toContain(settings)
+    const none = appGuide('keyboard', SEATS)
     expect(none.isError).toBe(true)
     expect(none.text).toContain(APP_GUIDE_TOPICS.join(', '))
   })

@@ -18,13 +18,14 @@ import { APP_NAMES_PREFIX, SessionAppsHub } from './session-apps.js'
 import type { SessionTrashHost } from './session-trash.js'
 import type { ToolQueriesHost } from './tool-queries.js'
 import { isAppAgent } from './session-facts.js'
+import { call } from '../tools/answer.js'
 
 /** `orchestrator_apps_notice:<session id>`: set once an Assistant's first turn by a build since #1205 has gone in (purged with the session) */
 export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
 
 /** The line an Assistant that had root apps attached reads once, on its first turn since #1205 */
 export const ROOT_APPS_NOTICE =
-  'Project apps are no longer attached by default: find them with the find_apps command (centralu_run) and attach the one you need.'
+  `Project apps are no longer attached by default: ${call('app', 'find')} finds them, and calling one reaches it.`
 
 /**
  * What the app wiring reaches of the session manager (#428), typed as the manager declares each member. The manager
@@ -134,7 +135,7 @@ export class SessionAppWiring {
       onDemand: {
         attached: (id) => this.appAccess?.attached(id) ?? [],
         /*
-         * Only while the session holds the reader set (#382): attach_app and detach_app are part of it, so a
+         * Only while the session holds the reader set (#382): an `app` call and detach_app are part of it, so a
          * session the person turned the set off for (or that became a manager) would keep tools it can no
          * longer detach. The records stay; they count again once the set is back. The Assistant holds them
          * as commands (#1205), for the root apps it attaches.

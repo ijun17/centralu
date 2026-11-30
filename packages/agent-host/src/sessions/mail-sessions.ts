@@ -40,9 +40,9 @@ export type MailHooks = {
   handOverPreview?(fromSessionId: string, toSessionId: string): HandedOverMessage[]
   /** The first lines of the messages waiting for the session's answer and of the tasks it owes a report of, which `sessionGone` settles (#1512) */
   openWork?(sessionId: string): { unanswered: string[]; owed: string[] }
-  /** A session went through `count` compaction cycles in the hour (`compact_self` with `then`, #2024): the person gets one warning, the mailbox's, once per clock hour */
+  /** A session went through `count` compaction cycles in the hour (`sessions` compact with `then`, #2024): the person gets one warning, the mailbox's, once per clock hour */
   compactCycles?(sessionId: string, count: number): void
-  /** Mail that wakes the session waits for it (due or not yet): its turn is coming, and a note of the host's (`compact_self`'s `then`) follows it */
+  /** Mail that wakes the session waits for it (due or not yet): its turn is coming, and a note of the host's (`sessions` compact's `then`) follows it */
   waiting?(sessionId: string): boolean
   /** Any mail waits for the session, quiet or not, due or not yet: what a tool's sign-in holds (#2445) */
   undelivered?(sessionId: string): boolean
@@ -53,7 +53,7 @@ export type MailHooks = {
   /** The `mail` tool of a session */
   tool?(sessionId: string, args: MailToolArgs, signal?: AbortSignal): Promise<{ text: string; isError?: boolean }>
   /**
-   * The id read_session, send_to_session and agent_session take for the session a caller's argument names, as mail reads it (`SessionRefs.sessionId`); with `reads`,
+   * The id `sessions` read, send_to_session and agent_session take for the session a caller's argument names, as mail reads it (`SessionRefs.sessionId`); with `reads`,
    * looked for only among the sessions the caller's seat reads
    */
   session?(sessionId: string, text: string, reads?: (id: string) => boolean): { ok: true; id: string } | { ok: false; error: string }
@@ -103,7 +103,7 @@ export type MailHooks = {
   refusesDelegation?(callerId: string, target: DelegationTarget, call: DelegationCall): string | null
 }
 
-const NO_CARDS: CardHooks = { givers: () => ({ givers: [], answerer: null, sent: false }), turn: () => 0, tell: () => null, ended: () => {} }
+const NO_CARDS: CardHooks = { givers: () => [], turn: () => 0, tell: () => null, ended: () => {} }
 
 /**
  * What the mailbox's view of sessions reaches of the session manager (#1143), typed as the manager declares each member. The manager builds it

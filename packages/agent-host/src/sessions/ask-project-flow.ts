@@ -14,6 +14,8 @@ import { heldLine } from '../mail/across-core.js'
 import { linkedWords, NOTHING_SENT_NO_MAIL, type RemoteAgents } from './remote-agents.js'
 import { unfinished } from '../mail/delegation.js'
 import { questionWithdrawn } from './tool-answers.js'
+import { call } from '../tools/answer.js'
+import { shortId } from '../tools/session-ref.js'
 
 /**
  * The hubs that let this host's sessions ask their projects (#550, the reverse direction; `LinkedHubs` in
@@ -67,7 +69,7 @@ export class AskProjectFlow {
     const deep = agentDepthRefusal(this.host, callerId, 'ask a project')
     if (deep) return deep
     /*
-     * Not from an untrusted project (owner decision 2026-10-11, #382), the rule attach_app already follows
+     * Not from an untrusted project (owner decision 2026-10-11, #382), the rule an `app` call already follows
      * (`AppAccess.gate`): text in a repository the person has not trusted could be what is asking, and the consent card
      * alone would then be the only thing between a planted instruction and another project's session.
      */
@@ -213,7 +215,7 @@ export class AskProjectFlow {
     const key = `${callerId}>${target.id}>${chosen.id}`
     const pending = this.host.children.delegations.get(key)
     if (pending && !opts.task) return this.awaitDelegation(key, pending, signal)
-    const stillWorking = { ok: false as const, error: `${target.name} is still working on your last task in the session "${chosen.name}". Call ask_project with project "${target.name}", session "${chosen.id}" and no task to wait for it.` }
+    const stillWorking = { ok: false as const, error: `${target.name} is still working on your last task in the session "${chosen.name}". Its answer comes to you when it ends.` }
     if (pending && !pending.settled) return stillWorking
     if (!opts.task) return { ok: false, error: `Give a task: what ${target.name} / ${chosen.name} should do.` }
 
@@ -307,7 +309,7 @@ export class AskProjectFlow {
     const pending = mine.find((g) => g.sessionId === chosen.id)
     if (pending && !opts.task) return this.awaitAsk(callerId, pending, reader, signal)
     if (pending && tasks?.open(callerId, chosen.id) === pending.taskId) {
-      return { ok: false, error: `${label} is still working on your last task in the session "${chosen.name}". Call ask_project with project "${project}", session "${chosen.id}" and no task to wait for it.` }
+      return { ok: false, error: `${label} is still working on your last task in the session "${chosen.name}". Its answer comes to you when it ends.` }
     }
     if (!opts.task) return { ok: false, error: `Give a task: what ${label} / ${chosen.name} should do.` }
     if (!tasks) return { ok: false, error: NOTHING_SENT_NO_MAIL }
@@ -506,13 +508,13 @@ export class AskProjectFlow {
 
 /**
  * What the caller reads of a turn that ended with the session's own background work still running (#721, #1457): the
- * words of `DelegationWaits.pausedNotice` without the `agent_session stop`, which an ask_project target does not have.
+ * words of `DelegationWaits.pausedNotice` without the stop, which the caller cannot give another project's session.
  * The work may be a server that never ends, and the report comes only if it does. A hub's work is not listed on a machine (`tasks` empty)
  */
 function pausedWords(tasks: readonly { description: string }[], sessionId: string, there = ''): string {
   return (
     `its turn ended while its own background work is still running${there}${tasks.length ? ` (${tasks.map((t) => frameField(t.description)).join(', ')})` : ''}, so the answer is what it said so far. ` +
     'A final report follows when that work ends and a turn ends it. If that work is a server or watcher it leaves running, ' +
-    `this answer may be its final one. Read the session with read_session(sessionId="${sessionId}").`
+    `this answer may be its final one. ${call('sessions', 'read', { id: shortId(sessionId) })} reads the session.`
   )
 }

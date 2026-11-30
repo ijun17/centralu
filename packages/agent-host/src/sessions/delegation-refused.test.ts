@@ -194,69 +194,34 @@ describe('ask_project', () => {
   })
 })
 
-describe("the Assistant's send_to_session and create_session", () => {
-  async function setup(): Promise<{ worker: string; assistant: string }> {
-    const worker = (await w.mgr.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: 'normal' })).id
-    return { worker, assistant: (await w.mgr.assistant()).id }
+// The Assistant's mail to a session it did not start is plain mail, not a delegation; its start in a project is one
+describe("the Assistant's sessions start in a project", () => {
+  const start = async (task: string) => {
+    const assistant = (await w.mgr.assistant()).id
+    return { assistant, r: await w.mgr.runCentraluTool(assistant, 'sessions', { action: 'start', args: { project: w.target.name, task } }) }
   }
 
-  it('send_to_session with reportBack, refused: nothing reaches the session, and the answer carries the refusal', async () => {
-    const { worker, assistant } = await setup()
-    refusal = S15
-    const r = await w.mgr.runCentraluTool(assistant, 'send_to_session', { sessionId: worker, text: 'fix the test', reportBack: true })
-    expect(textOf(r)).toContain(S15)
-    expect(handleOf(worker)?.sent ?? []).toEqual([])
-    const name = w.mgr.sessionInfo(worker)!.name
-    expect(asked).toEqual([{ callerId: assistant, target: { sessionId: worker, projectId: w.caller.id }, call: { tool: 'send_to_session', target: name, text: 'fix the test' } }])
-  })
-
-  it('send_to_session let go, or without reportBack (not a delegation, never asked): delivered as before', async () => {
-    const { worker, assistant } = await setup()
-    await w.mgr.runCentraluTool(assistant, 'send_to_session', { sessionId: worker, text: 'fix the test', reportBack: true })
-    expect(handleOf(worker)!.sent).toHaveLength(1)
-    expect(asked).toHaveLength(1)
-    handleOf(worker)!.answer('fixed')
-    await w.until(() => w.mgr.sessionInfo(worker)?.state !== 'working')
-    refusal = S15
-    await w.mgr.runCentraluTool(assistant, 'send_to_session', { sessionId: worker, text: 'just a note' })
-    expect(handleOf(worker)!.sent).toHaveLength(2)
-    expect(asked).toHaveLength(1)
-  })
-
-  it('create_session with a first message, refused: no session is made, and the answer carries the refusal', async () => {
-    const { assistant } = await setup()
+  it('refused: no session is made, and the answer carries the refusal', async () => {
+    await w.mgr.assistant()
     const before = sessionCount()
     refusal = S15
-    const r = await w.mgr.runCentraluTool(assistant, 'create_session', { project: w.target.id, firstMessage: 'start on the docs' })
-    expect(textOf(r)).toContain(S15)
+    const { assistant, r } = await start('start on the docs')
+    expect(r).toMatchObject({ isError: true, text: expect.stringContaining(S15) })
     expect(sessionCount()).toBe(before)
     expect(asked).toEqual([{ callerId: assistant, target: { projectId: w.target.id }, call: { tool: 'create_session', target: w.target.name, text: 'start on the docs' } }])
   })
 
-  it('create_session let go, or with no first message (never asked): made as before', async () => {
-    const { assistant } = await setup()
+  it('let go: made as before, with its task', async () => {
+    await w.mgr.assistant()
     const before = sessionCount()
-    await w.mgr.runCentraluTool(assistant, 'create_session', { project: w.target.id, firstMessage: 'start on the docs' })
+    const { assistant, r } = await start('start on the docs')
+    expect(r.isError).toBeFalsy()
     expect(sessionCount()).toBe(before + 1)
-    refusal = S15
-    await w.mgr.runCentraluTool(assistant, 'create_session', { project: w.target.id })
-    expect(sessionCount()).toBe(before + 2)
-    expect(asked).toHaveLength(1)
-  })
-
-  it('on a linked machine (sendLinked): refused before anything goes over the link; let go, it goes', async () => {
-    linkMachine()
-    const { assistant } = await setup()
-    refusal = S15
-    expect(textOf(await w.mgr.runCentraluTool(assistant, 'send_to_session', { sessionId: 'm1.w1', text: 'build it' }))).toContain(S15)
-    expect(textOf(await w.mgr.runCentraluTool(assistant, 'create_session', { project: 'm1/api', firstMessage: 'start there' }))).toContain(S15)
-    expect(overLink).toEqual([])
-    expect(asked.map((a) => [a.target, a.call])).toEqual([
-      [{ sessionId: 'm1.w1', linked: true }, { tool: 'send_to_session', target: 'a session on Box', text: 'build it' }],
-      [{ linked: true }, { tool: 'create_session', target: 'a session on Box', text: 'start there' }],
-    ])
-    refusal = null
-    await w.mgr.runCentraluTool(assistant, 'send_to_session', { sessionId: 'm1.w1', text: 'build it' })
-    expect(overLink).toEqual(['send m1.w1: build it'])
+    const made = w.mgr.listSessions().find((x) => x.projectId === w.target.id)!
+    await w.until(() => (handleOf(made.id)?.sent.length ?? 0) > 0)
+    expect(handleOf(made.id)!.sent[0]).toContain('start on the docs')
+    // Asked before the consent card and again where the session is made: one decision, on the same call
+    expect(asked.length).toBeGreaterThan(0)
+    for (const a of asked) expect(a).toEqual({ callerId: assistant, target: { projectId: w.target.id }, call: { tool: 'create_session', target: w.target.name, text: 'start on the docs' } })
   })
 })

@@ -4,22 +4,22 @@
 
 No session of any tool starts or wakes in a project the person has not trusted. The check is one place,
 `startFit` in `session-start.ts`, which every start and wake passes through: a new session, a wake or
-resume, a fork, a handoff's successor, a `start_agent` child, the session an `ask_project` wakes in its
-target, an app's builder and agent, a worktree child, and the host's own restarts. It refuses in the trust
+resume, a fork, a handoff's successor, a session `sessions start` starts in its caller's project or in
+another, an app's builder and agent, a worktree child, and the host's own restarts. It refuses in the trust
 sentence (`ProjectRegistry.trustGate`, boundary "starting sessions"), before any process starts. The
 Assistant, coordinators and user-folder app sessions belong to no project and are not gated. The `auto`
 preset does not open this gate, nor any other trust gate: it waives approval cards, not the person's trust.
 
 A project that loses trust stops its sessions: an idle one at once, a busy one when its turn ends
 (`LaunchRecords.refreshLaunchSettings` restarts each, and the gate refuses the restart). A process kept from an
-earlier build is restarted the same way even when its launch settings read unchanged. `ask_project` refuses an
-untrusted target before any consent card. Text from an untrusted project's past sessions is marked
+earlier build is restarted the same way even when its launch settings read unchanged. `sessions start` into an
+untrusted project starts nothing. Text from an untrusted project's past sessions is marked
 untrusted where another session reads it.
 
-What stays for a session that lost trust: until its turn ends it still runs, so the reader rule for a session
-in an untrusted project (its own project's sessions only, `untrustedReader`) and the mail held from it still
-apply in that window. Presets carry no trust rule any more: a new session runs under `auto` unless it names
-another, and the Assistant's `create_session` under its own preset. One trust rule outside the gate remains for
+What stays for a session that lost trust: until its turn ends it still runs, so the mail held from it (the one hold) and the
+refusal of work out of its project (`refusesDelegation`) still apply in that window. Presets carry no trust rule: a
+new session runs under `auto` unless it names another, and a session the Assistant starts in a project under its
+own preset. One trust rule outside the gate remains for
 a linked machine: an `auto` caller's child there runs `auto` only in a project that machine trusts, because a
 build from before this gate still starts sessions in an untrusted one. `launchRefusal`'s trust clause stays
 because a session of no project launches as untrusted, and it keeps a tool that would read that folder's own

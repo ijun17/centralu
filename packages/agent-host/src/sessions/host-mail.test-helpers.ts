@@ -21,9 +21,9 @@ export const addressOf = (sessionId: string): string => sessionAddress(MAIL_HOST
 export function wireHostMail(
   mgr: SessionManager,
   store: Store,
-  opts: { now?: () => number; delivery?: MailDeliveryOptions; assistantHasMailCommand?: () => boolean; hooks?: Partial<MailHooks>; hostId?: string } = {},
+  opts: { now?: () => number; delivery?: MailDeliveryOptions; hooks?: Partial<MailHooks>; hostId?: string } = {},
 ): HostMail {
-  const m = hostMail(store, mailSessionsOf(mgr, opts.assistantHasMailCommand ?? (() => true)), {
+  const m = hostMail(store, mailSessionsOf(mgr), {
     // Two linked hosts each have their own (`hubSelfId`), as main.ts gives it
     hostId: opts.hostId ?? MAIL_HOST,
     ...(opts.now ? { now: opts.now } : {}),

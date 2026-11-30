@@ -56,22 +56,24 @@ and "Send to builder".
 - **Builder session**: every app gets one when it is made (`apps.builder`, `apps.createBuilder`;
   failing to make it does not undo the app). A project app's builder works in the **project root**,
   because file links and history catch-up assume it; a user-folder app's builder
-  works in the app folder. The app's rules come as the session's role text, fixed when it is made.
-  Preset `auto`, the default every new session gets (owner decision 2026-11-05; `normal` before). Tool: the project's default, or the Assistant's for a user-folder app. It is
-  attached to its own app's tools, and gets one more tool, `check`. Carrying Centralu's own tools
+  works in the app folder. The app's rules are the top of `app guide`, which for a builder first says which app it
+  builds; nothing about them is stored with the session
+  ([agent-host/tool-profiles.md](../agent-host/tool-profiles.md) "One system prompt").
+  Preset `auto`, the default every new session gets (owner decision 2026-11-05; `normal` before). Tool: the project's default, or the Assistant's for a user-folder app. It reaches
+  its own app's tools through `app`, and `app check` restarts and checks the app it builds. Carrying Centralu's own tools
   does not change which files it reads (#152): like any other session of its project, a Claude
   builder in a trusted project loads the project's `.claude/` and `CLAUDE.md` and the person's
   `~/.claude`, a global bypass included, and a Codex builder reads `AGENTS.md`. Once the project's
   trust is withdrawn, it reads only the person's own settings from its next start. A user-folder
   app's builder counts as trusted, since that folder is the person's own (decision 3). Only the
-  assistant and coordinators read no settings files; under `normal` they still follow the person's
+  Assistant reads no settings files; under `normal` they still follow the person's
   own default mode, a global bypass included (#382).
-- **`check`**: reads the manifest again; restarts the app **from the files on disk** (waiting up to
+- **`app check`**: reads the manifest again; restarts the app **from the files on disk** (waiting up to
   30 s for calls in progress; past that it inspects the running process and says so); calls
   `tools/list` for real; reads every `ui://` screen the tools point at (MIME type, not empty, bridge
   tag replaced); then judges names, visibility, annotations and `home`. A missing `readOnlyHint` is
   a problem, not a warning: that tool would be asked about on every call, and Codex's `auto` preset
-  would refuse it. `check` also clears a stopped app's failure count, so checking again and again
+  would refuse it. `app check` also clears a stopped app's failure count, so checking again and again
   never pushes an app into `failed`. It writes no run records.
 - **Reload at the builder's turn end**: the app is not restarted on every file change, because in
   the middle of a turn the code is half edited. When the builder's turn ends (after 300 ms of

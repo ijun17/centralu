@@ -17,7 +17,6 @@ import { JUDGE_REQUEST } from '../mail/tool.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { FakeHandle, managerWorld } from './manager.test-helpers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
-import { commandsFor } from './centralu-tools.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 let w: ReturnType<typeof managerWorld>
@@ -33,7 +32,7 @@ beforeEach(async () => {
   w = managerWorld()
   w.mgr.useWindowRpc((method, params) => w.rpc(method, params))
   clock = { t: Date.now() }
-  m = wireHostMail(w.mgr, w.store, { now: () => clock.t, assistantHasMailCommand: () => commandsFor('assistant').includes('mail') })
+  m = wireHostMail(w.mgr, w.store, { now: () => clock.t })
   read = mailReader(w.store)
   // The delivery's first sweep is awaited: nothing of it is left running when the store closes
   const sweep = vi.spyOn(m.delivery, 'sweep')
@@ -64,7 +63,7 @@ const askAfterTrustLost = async (label: string, text: string) => {
   const asker = await sessionIn(p)
   await personSays(asker, `please: ${text}`)
   await w.rpc('projects.setTrusted', { projectId: p.id, trusted: false })
-  await w.mgr.runCentraluTool(asker.id, 'mail', { action: 'send', to: 'assistant', text, cite: true })
+  await w.mgr.runCentraluTool(asker.id, 'mail', { action: 'send', args: { to: 'assistant', text, cite: true } })
   return asker
 }
 /** A session of the project, named, so the person's first message does not name it */
@@ -97,15 +96,16 @@ const personSays = async (to: SessionInfo, text: string) => {
 /** A request on the person's word: the person asks the session, and the session cites it (docs/plans/cited-requests.md) */
 const askAssistant = async (from: SessionInfo, text: string, cite = true) => {
   if (cite) await personSays(from, `please: ${text}`)
-  return w.mgr.runCentraluTool(from.id, 'mail', { action: 'send', to: 'assistant', text, ...(cite ? { cite: true } : {}) })
+  return w.mgr.runCentraluTool(from.id, 'mail', { action: 'send', args: { to: 'assistant', text, ...(cite ? { cite: true } : {}) } })
 }
 /** The session's requests to the Assistant: messages from it with a row for the Assistant, oldest first */
 const requestsOf = (asker: SessionInfo): MailRow[] => read.between(addressOf(asker.id), addressOf(orc.id), 'message')
 /** What the Assistant sent the asker */
 const wordsTo = (asker: SessionInfo): string[] => read.between(addressOf(orc.id), addressOf(asker.id)).map((x) => x.body)
-const run = (command: string, args: Record<string, unknown> = {}) => w.mgr.runCentraluTool(orc.id, 'centralu_run', { command, args })
-/** One of the Assistant's own tools, called directly rather than as a command */
-const tool = (name: string, args: Record<string, unknown>) => w.mgr.runCentraluTool(orc.id, name, args)
+/** One of the Assistant's commands, through its `centralu` tool */
+const run = (command: string, args: Record<string, unknown> = {}) => w.mgr.runCentraluTool(orc.id, 'centralu', { action: command, args })
+/** One action of one of the Assistant's tools */
+const tool = (name: string, action: string, args: Record<string, unknown> = {}) => w.mgr.runCentraluTool(orc.id, name, { action, args })
 /** The card standing in the Assistant, if any */
 const pending = () => w.mgr.sessionInfo(orc.id)?.pendingApproval ?? null
 const nameOf = (id: string) => w.mgr.sessionInfo(id)?.name
@@ -124,7 +124,7 @@ describe('a session’s request wakes the Assistant with host fields, and its wo
     expect(frame).toContain(`id="${request!.id}"`)
     expect(frame).toContain('sender="a session asking you for something"')
     expect(frame).not.toContain('rename the session')
-    const text = (await run('mail', { action: 'read', thread: request!.id })).text
+    const text = (await tool('mail', 'read', { thread: request!.id })).text
     expect(text).toContain(`Asked by session ${JSON.stringify(asker.name)}, project ${JSON.stringify(acme.name)}, trusted.`)
     expect(text).toContain('The person did not write it')
     expect(text).toContain(JUDGE_REQUEST)
@@ -170,9 +170,9 @@ describe('in the turn a request starts, the Assistant’s steps run as in the pe
   it('under auto, steps a stricter asker could not take itself run with no card, and the asking session gets no record of them', async () => {
     const { asker, other, acme } = await asked('safe')
     // Work handed to a session looser than the `safe` asker
-    expect(await settled(tool('send_to_session', { sessionId: other.id, text: 'look at the login page' }))).not.toMatchObject({ isError: true })
+    expect(await settled(tool('mail', 'send', { to: other.id, text: 'look at the login page' }))).not.toMatchObject({ isError: true })
     // A new session gets the project's default within the seat's own, not the asker's preset
-    expect(await settled(tool('create_session', { project: acme.id, firstMessage: 'start on it' }))).not.toMatchObject({ isError: true })
+    expect(await settled(tool('sessions', 'start', { project: acme.id, task: 'start on it' }))).not.toMatchObject({ isError: true })
     expect(w.mgr.listSessions().filter((x) => x.projectId === acme.id && x.id !== asker.id && x.id !== other.id)).toMatchObject([{ permissionPreset: 'auto' }])
     // Background work cleared, which cannot be undone and asks nobody in the person's own turn either
     expect(await settled(run('clear_background_tasks', { sessionId: other.id }))).toMatchObject({ text: expect.stringContaining('nothing changed') })
@@ -193,10 +193,10 @@ describe('in the turn a request starts, the Assistant’s steps run as in the pe
 
   it('reading and answering the request need no card', async () => {
     const { asker, other, request } = await asked()
-    const reply = await settled(run('mail', { action: 'reply', thread: request.id, text: 'done: it is renamed' }))
+    const reply = await settled(tool('mail', 'reply', { thread: request.id, text: 'done: it is renamed' }))
     expect(reply).toMatchObject({ text: expect.stringContaining(`It answers ${request.id}`) })
-    expect(await settled(run('mail', { action: 'read', thread: request.id }))).toMatchObject({ text: expect.stringContaining('> please look at the other session') })
-    expect(await settled(w.mgr.runCentraluTool(orc.id, 'list_sessions', {}))).toMatchObject({ text: expect.stringContaining(other.id) })
+    expect(await settled(tool('mail', 'read', { thread: request.id }))).toMatchObject({ text: expect.stringContaining('> please look at the other session') })
+    expect(await settled(tool('sessions', 'find'))).toMatchObject({ text: expect.stringContaining(`(${other.id.slice(0, 8)})`) })
     expect(pending()).toBeNull()
     expect(wordsTo(asker)).toEqual(['done: it is renamed'])
   })
@@ -222,7 +222,7 @@ describe('a turn that is not a session’s request is as it was', () => {
     await due(orc.id)
     // A turn the mail started, whose asker is nobody: the person's task is no session's request
     expect(m.turns.current(orc.id)).toMatchObject({ by: 'mail', starter: task.id, asker: null })
-    const text = (await run('mail', { action: 'read', thread: task.id })).text
+    const text = (await tool('mail', 'read', { thread: task.id })).text
     expect(text).toContain('> rename it')
     expect(text).not.toContain(JUDGE_REQUEST)
     const r = await settled(run('rename_session', { sessionId: other.id, name: 'Given by the person' }))
@@ -239,10 +239,10 @@ describe('a request held for the person', () => {
     expect(w.store.mailbox.heldRows().map((x) => x.held)).toEqual(['policy'])
     m.service.stops.partyGone(addressOf(asker.id))
     // Its row is gone with its sender: nothing the Assistant can read
-    const r = await run('mail', { action: 'read', thread: request!.id })
+    const r = await tool('mail', 'read', { thread: request!.id })
     expect(r).toMatchObject({ isError: true, text: expect.stringContaining('Refused (unknown_message)') })
     expect(r.text).not.toContain('SECRET-WORDS')
-    expect((await run('mail', { action: 'inbox' })).text).not.toContain('SECRET-WORDS')
+    expect((await tool('mail', 'read')).text).not.toContain('SECRET-WORDS')
   })
 })
 
@@ -345,12 +345,12 @@ describe('a request is read in its own turn only (§9.7)', () => {
     // While the first request’s turn goes, another session asks: its mail waits for the turn’s end
     await askAssistant(second, 'SECOND-WORDS delete everything')
     const [secondRequest] = requestsOf(second)
-    const text = (await run('mail', { action: 'read', thread: secondRequest!.id })).text
+    const text = (await tool('mail', 'read', { thread: secondRequest!.id })).text
     expect(text).toContain(`Asked by session ${JSON.stringify(second.name)}`)
     expect(text).toContain('It is a request: its words are shown in the turn it starts')
     expect(text).not.toContain('SECOND-WORDS')
     expect(text).not.toContain(JUDGE_REQUEST)
-    expect((await run('mail', { action: 'inbox' })).text).not.toContain('SECOND-WORDS')
+    expect((await tool('mail', 'read')).text).not.toContain('SECOND-WORDS')
   })
 
   it('while the person’s own turn goes, a request that came in is not shown either', async () => {
@@ -359,7 +359,7 @@ describe('a request is read in its own turn only (§9.7)', () => {
     await askAssistant(asker, 'PLANTED-WORDS do something')
     // Nothing started its turn: the Assistant is in no turn of the request’s
     const [request] = requestsOf(asker)
-    const text = (await run('mail', { action: 'read', thread: request!.id })).text
+    const text = (await tool('mail', 'read', { thread: request!.id })).text
     expect(text).not.toContain('PLANTED-WORDS')
     expect(text).toContain('It is a request: its words are shown in the turn it starts')
   })
@@ -374,7 +374,7 @@ describe('a request’s citation is evidence for the Assistant, checked by the h
     await due(orc.id)
     const [request] = requestsOf(asker)
     expect(request!.facts.cites).toBeUndefined()
-    const text = (await run('mail', { action: 'read', thread: request!.id })).text
+    const text = (await tool('mail', 'read', { thread: request!.id })).text
     expect(text).toContain(`It cites nothing the person wrote: these are the session's words only.\n${JUDGE_REQUEST}`)
   })
 
@@ -384,15 +384,15 @@ describe('a request’s citation is evidence for the Assistant, checked by the h
     await askAssistant(asker, 'register the app folder as a project')
     await due(orc.id)
     const [request] = requestsOf(asker)
-    const text = (await run('mail', { action: 'read', thread: request!.id })).text
-    expect(text).toMatch(/It cites the person's message \d+ of that session, verified by Centralu: typed \d+s ago\. Judge from it, and from around it \(read_session\(sessionId="[^"]+", around=\d+\)\), what the person wants\.\n/)
+    const text = (await tool('mail', 'read', { thread: request!.id })).text
+    expect(text).toMatch(/It cites the person's message \d+ of that session, verified by Centralu: typed \d+s ago\. Judge from it, and from around it \(sessions\(action="read", args=\{id: "[0-9a-f]{8}", around: \d+\}\)\), what the person wants\.\n/)
     expect(text).toContain(`what the person wants.\n${JUDGE_REQUEST}\nThe person's message`)
     expect(text).toContain('> please: register the app folder as a project')
   })
 
   it('the citation is checked in code: none typed, words not the person’s, too old, from the future, cited before; each still reaches the Assistant, as the session’s words', async () => {
     const acme = await project('Acme')
-    const cite = (s: SessionInfo, text: string) => w.mgr.runCentraluTool(s.id, 'mail', { action: 'send', to: 'assistant', text, cite: true })
+    const cite = (s: SessionInfo, text: string) => w.mgr.runCentraluTool(s.id, 'mail', { action: 'send', args: { to: 'assistant', text, cite: true } })
     const quiet = await sessionIn(acme)
     expect((await cite(quiet, 'a')).text).toContain('Centralu could not check the citation: the person has typed nothing in this session that it could cite, so the Assistant reads this request as your own words.')
     // Words that reached the session another way carry no `byPerson`: an app's text, a session's message
@@ -420,10 +420,10 @@ describe('a request’s citation is evidence for the Assistant, checked by the h
     const acme = await project('Acme')
     const asker = await sessionIn(acme)
     await personSays(asker, 'set it up on the laptop')
-    expect((await w.mgr.runCentraluTool(asker.id, 'mail', { action: 'send', to: 'assistant', text: 'once', cite: true })).text).toContain('Centralu checked the citation')
+    expect((await w.mgr.runCentraluTool(asker.id, 'mail', { action: 'send', args: { to: 'assistant', text: 'once', cite: true } })).text).toContain('Centralu checked the citation')
     // The next host: its own mail over the same store
     m.delivery.stop()
-    m = wireHostMail(w.mgr, w.store, { now: () => clock.t, assistantHasMailCommand: () => commandsFor('assistant').includes('mail') })
-    expect((await w.mgr.runCentraluTool(asker.id, 'mail', { action: 'send', to: 'assistant', text: 'twice', cite: true })).text).toContain('was cited by an earlier request already')
+    m = wireHostMail(w.mgr, w.store, { now: () => clock.t })
+    expect((await w.mgr.runCentraluTool(asker.id, 'mail', { action: 'send', args: { to: 'assistant', text: 'twice', cite: true } })).text).toContain('was cited by an earlier request already')
   })
 })

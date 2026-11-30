@@ -4,7 +4,7 @@ import type { HostMail } from '../mail/host-mail.js'
 import { addressOf as addr, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 
 /**
- * #2164: a child that calls compact_self with a next step ends its turn, Centralu compacts the conversation, and the step goes in as a
+ * #2164: a child that calls sessions compact with a next step ends its turn, Centralu compacts the conversation, and the step goes in as a
  * turn of the child's own. That turn goes on with the work its caller gave: its last response answers the caller's task (docs/plans/mailbox.md §10.6.3)
  */
 describe("the turn a compaction's next step opens in a child (#2164)", () => {
@@ -37,7 +37,7 @@ describe("the turn a compaction's next step opens in a child (#2164)", () => {
     const child = r.sessionId
     const h = w.adapters.get('claude')!.handles.get(child)!
     h.event({ type: 'context_update', sessionId: child, used: 150_000, window: 200_000, exactness: 'exact' })
-    h.opts.centraluTools!.compactSelf!(undefined, 'Go on with step 3')
+    await h.opts.centraluTools!.run('sessions', { action: 'compact', args: { then: 'Go on with step 3' } })
     h.answer('Compacting first.')
     await w.until(() => h.sent.includes('/compact'))
     return { caller, child, h }
@@ -63,7 +63,7 @@ describe("the turn a compaction's next step opens in a child (#2164)", () => {
     const h = handle()!
     const child = h.sessionId
     h.event({ type: 'context_update', sessionId: child, used: 150_000, window: 200_000, exactness: 'exact' })
-    h.opts.centraluTools!.compactSelf!(undefined, 'Go on with step 3')
+    await h.opts.centraluTools!.run('sessions', { action: 'compact', args: { then: 'Go on with step 3' } })
     h.answer('Compacting first.')
     expect(await call).toMatchObject({ ok: true, state: 'working', sessionId: child })
     expect(reportsTo(caller, child)).toEqual([])

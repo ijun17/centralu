@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as kit from '../../apps/external/test-helpers.js'
 import { SessionAppsHub, type AppSessionKey } from '../../sessions/session-apps.js'
 import { attachWorld, type AttachWorld } from '../../sessions/session-apps.test-helpers.js'
-import type { CreateSessionOpts, CentraluTools, SessionHandle } from '../contract.js'
-import { REPO_WORK_FIRST } from '../../sessions/centralu-tools.js'
+import type { CreateSessionOpts, SessionHandle } from '../contract.js'
+import { toolCallsOver } from '../frames/fakes.test-helpers.js'
 
 /**
  * A Claude session's apps (#2231): reached through Centralu's in-process server and its `app` tool, never a server per app.
@@ -64,11 +64,14 @@ let toolCalls: string[] = []
 async function start(key: AppSessionKey, over: Partial<CreateSessionOpts> = {}) {
   notices = []
   toolCalls = []
-  // The bundle's one member the `app` tool reads: the session's live attachment, as SessionTools hands it (#2231)
-  const centraluTools = { apps: () => hub.liveFor(key.id) } as unknown as CentraluTools
+  // The operations the `app` tool reads: the session's live attachment, as SessionTools hands it (#2231), and nothing more to attach
+  const centraluTools = toolCallsOver(
+    { apps: () => hub.liveFor(key.id), findApps: async () => ({ ok: true, apps: [] }), attachApp: async () => ({ ok: false, error: 'nothing to attach' }) },
+    { sessionId: key.id },
+  )
   handle = await new ClaudeAdapter().createSession(
     // A project's apps attach only in a trusted project (decision 4) — this session belongs to a trusted project, matching what the manager passes.
-    { sessionId: key.id, cwd: '/tmp', permissionPreset: 'normal', projectTrusted: key.projectId !== null, apps: hub.attach(key), centraluTools, toolProfile: 'reader', ...over },
+    { sessionId: key.id, cwd: '/tmp', permissionPreset: 'normal', projectTrusted: key.projectId !== null, apps: hub.attach(key), centraluTools, ...over },
     (e) => {
       if (e.type === 'notice') notices.push(e.text)
       if (e.type === 'tool_call') toolCalls.push(e.callId)
@@ -128,7 +131,7 @@ afterEach(async () => {
 /** An `app` call as the CLI sends it to Centralu's server */
 const appCall = (app: string, tool: string, args: Record<string, unknown> = {}, meta?: Record<string, unknown>) => ({
   name: 'app',
-  arguments: { action: 'call', app, tool, args },
+  arguments: { action: 'call', args: { app, tool, input: args } },
   ...(meta ? { _meta: meta } : {}),
 })
 
@@ -146,31 +149,32 @@ describe("apps through Centralu's one server (#2231)", () => {
   it("lists the session's apps, and one app's tools with the read-only mark and the schema the app declared", async () => {
     await start(WORKER)
     const { request } = await connect()
-    const apps = (await request('tools/call', { name: 'app', arguments: { action: 'list' } })) as { content: { text: string }[] }
-    expect(apps.content[0]!.text).toMatch(/^- notes: /m)
-    expect(apps.content[0]!.text).toMatch(/^- tasks: /m)
-    const notes = (await request('tools/call', { name: 'app', arguments: { action: 'list', app: 'notes' } })) as { content: { text: string }[] }
+    const apps = (await request('tools/call', { name: 'app', arguments: { action: 'find' } })) as { content: { text: string }[] }
+    expect(apps.content[0]!.text).toMatch(/^- notes \(yours\): /m)
+    expect(apps.content[0]!.text).toMatch(/^- tasks \(yours\): /m)
+    const notes = (await request('tools/call', { name: 'app', arguments: { action: 'find', args: { app: 'notes' } } })) as { content: { text: string }[] }
     const text = notes.content[0]!.text
     expect(text).toContain('- peek (reads): "Reads the value without changing anything"')
     expect(text).toContain('"to":{"type":"number","description":"the new value"}')
     expect(text).not.toContain('app_only')
   })
 
-  it("an app call travels the runtime's one path as a session caller and is recorded; the app's result comes back as the app gave it", async () => {
+  it("an app call travels the runtime's one path as a session caller and is recorded; the app's result comes back as the app gave it, named as the app's", async () => {
     await start(WORKER)
     const { request } = await connect()
     const out = await request('tools/call', appCall('notes', 'poke', { to: 7 }))
-    expect(out).toMatchObject({ content: [{ type: 'text', text: 'poked 7' }], isError: false })
+    // The app's blocks as it gave them, after one line that says whose words they are
+    expect(out).toMatchObject({ content: [{ type: 'text', text: 'From the app "notes":' }, { type: 'text', text: 'poked 7' }], isError: false })
     const runs = w.rt.runs({ projectId: 'p1', appId: 'notes' })
     expect(runs.map((r) => [r.tool, r.callerKind, r.callerSessionId, r.status])).toEqual([['poke', 'session', 'claude-s1', 'ok']])
     // A UI-only tool is not one of the session's: refused, never run, naming the tools it has
     const refused = (await request('tools/call', appCall('notes', 'app_only'))) as { isError?: boolean; content: { text: string }[] }
     expect(refused.isError).toBe(true)
-    expect(refused.content[0]!.text).toContain('notes has no tool "app_only"')
+    expect(refused.content.map((c) => c.text).join('\n')).toContain('notes has no tool "app_only"')
     // Refused by the runtime and kept as its row, as every refused call is
     expect(w.rt.runs({ projectId: 'p1', appId: 'notes' }).map((r) => `${r.tool} ${r.status}`)).toContain('app_only rejected')
     // The server name a session's earlier turns used reaches the same app
-    expect(await request('tools/call', appCall('app-notes', 'poke', { to: 8 }))).toMatchObject({ content: [{ type: 'text', text: 'poked 8' }] })
+    expect(await request('tools/call', appCall('app-notes', 'poke', { to: 8 }))).toMatchObject({ content: [{}, { type: 'text', text: 'poked 8' }] })
   })
 })
 
@@ -201,7 +205,7 @@ describe('the conversation-view card id — Claude', () => {
     const { request } = await connect()
     const toolUse = (id: string, to: number) => ({
       type: 'assistant',
-      message: { role: 'assistant', content: [{ type: 'tool_use', id, name: 'mcp__centralu__app', input: { action: 'call', app: 'notes', tool: 'poke', args: { to } } }] },
+      message: { role: 'assistant', content: [{ type: 'tool_use', id, name: 'mcp__centralu__app', input: { action: 'call', args: { app: 'notes', tool: 'poke', input: { to } } } }] },
     })
     // A call refused before it ran: its result arrives right after the tool_use.
     captured.feed.push(toolUse('toolu_denied', 2), {
@@ -214,22 +218,6 @@ describe('the conversation-view card id — Claude', () => {
     await kit.until(() => toolCalls, (ids) => ids.includes('toolu_ok'))
     await request('tools/call', appCall('notes', 'poke', { to: 2 }))
     expect(await ids[0]).toBe('toolu_ok')
-  })
-})
-
-// #957, #992 review: the line on repository work rides only where an app is attached as the session starts
-describe("Centralu's instructions name an app's help only with an app attached", () => {
-  const instructions = () => (servers()['centralu'] as unknown as { instance: { server: { _instructions?: string } } }).instance.server._instructions ?? ''
-  it('an ordinary session that starts with apps gets the line; one that starts with none does not', async () => {
-    await start(WORKER)
-    expect(instructions()).toContain(REPO_WORK_FIRST)
-    await handle?.dispose()
-    // An untrusted project's apps do not attach (decision 4): this session starts with none
-    w.trust.p1 = false
-    w.rt.refresh()
-    await start(WORKER)
-    expect(Object.keys(servers())).toEqual(['centralu'])
-    expect(instructions()).not.toContain(REPO_WORK_FIRST)
   })
 })
 
@@ -262,7 +250,7 @@ describe('a slow call — Claude waits', () => {
     const { writeFileSync } = await import('node:fs')
     writeFileSync(w.gate('notes'), '')
     const answer = await kit.until(() => sent.find((m) => m.id === 900), (m) => m !== undefined, 10_000)
-    expect(answer!.result).toMatchObject({ content: [{ type: 'text', text: 'released' }], isError: false })
+    expect(answer!.result).toMatchObject({ content: [{ type: 'text', text: 'From the app "notes":' }, { type: 'text', text: 'released' }], isError: false })
   })
 })
 

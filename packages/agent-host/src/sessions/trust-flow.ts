@@ -401,7 +401,7 @@ export class TrustFlow {
     const home = all.projects.find((x) => x.id === a.projectId)
     const question = [
       `Share the app ${label} with your other projects?`,
-      'A session in another project can then find it and attach it (find_apps, attach_app), after you allow that pair of projects once.',
+      'A session in another project can then find and use it, after you allow that pair of projects once.',
       ...(home && !home.trusted ? [`Its project is untrusted, so it attaches nowhere until you trust ${shown(home.name)}.`] : []),
       ...canLines(a, ''),
     ].join('\n')

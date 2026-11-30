@@ -130,7 +130,7 @@ host. It changes where a client connects, not what it must prove:
   it reaches the handler (`server.test.ts`, `bridge-apps.test.ts`). Because it is derived from the front door's token,
   the next host after a swap accepts it with nothing handed over or stored, and a running bridge keeps working
   (`scripts/keeper-integration.mjs`, the swap scenario). What it still opens is that session's own Centralu tools and
-  attached apps as that session, gated by the session's profile like the session's own calls; a process that reads
+  attached apps as that session, gated by the session's role like the session's own calls; a process that reads
   an Assistant's bridge gets the Assistant's set. It is valid for the keeper's lifetime. This takes the token
   out of the one process that held it for a session; per the bullet above, the token itself stays within reach of
   the same user.

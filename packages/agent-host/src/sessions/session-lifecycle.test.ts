@@ -384,8 +384,9 @@ describe('a report goes exactly once, however the turn ends (#166)', () => {
     // The host's mail, as main.ts wires it
     wireHostMail(mgr, store)
     const read = mailReader(store)
-    const worker = await newSession()
     const orc = await mgr.assistant()
+    // A session the Assistant started, in its own home: mail to it is work, as mail to a session the sender did not start is not
+    const worker = (await mgr.createSession({ projectId: null, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal', askedBy: orc.id })).id
     const tools = claude.asked.find((o) => o.sessionId === orc.id)!.centraluTools!
     /** Centralu's reports to the Assistant on the tasks it gave the worker: Centralu's words, which the UI and the record read */
     const reports = () =>
@@ -396,12 +397,17 @@ describe('a report goes exactly once, however the turn ends (#166)', () => {
     /** The Assistant's tasks to the worker that a stop notice told it went unanswered */
     const unanswered = () =>
       read.between('centralu', addressOf(orc.id), 'notice').flatMap((n) => (n.facts.unanswered ?? []).filter((u) => u.recipient === addressOf(worker)).map((u) => [u.id, u.why]))
-    return { worker, tools, w: handleOf(worker), reports, unanswered, tasks: () => read.tasks(addressOf(orc.id), worker) }
+    /** The Assistant mails the worker: work it is told the end of, or with `note`, a note that asks for nothing back */
+    const send = async (text: string, note = false) => {
+      const r = await tools.run('mail', { action: 'send', args: { to: worker, text, ...(note ? { kind: 'note' } : {}) } })
+      expect(r.isError, r.text).toBeFalsy()
+    }
+    return { worker, send, w: handleOf(worker), reports, unanswered, tasks: () => read.tasks(addressOf(orc.id), worker) }
   }
 
   it('a failed turn is told once, by the stop notice; the next turn that ends at rest answers that task, and none after it does again', async () => {
-    const { worker, tools, w, reports, unanswered, tasks } = await setup()
-    await tools.sendToSession(worker, 'fix the build', true)
+    const { worker, send, w, reports, unanswered, tasks } = await setup()
+    await send('fix the build')
     w.emit({ type: 'error', sessionId: worker, error: { code: 'internal', message: 'API Error: 400 bad model', retryable: true } })
     await tick()
 
@@ -415,7 +421,7 @@ describe('a report goes exactly once, however the turn ends (#166)', () => {
     await tick()
     expect(reports()).toHaveLength(1)
     // A turn assigned without asking for a report is not reported, nor is the answered task answered again
-    await tools.sendToSession(worker, 'keep it quiet', false)
+    await send('keep it quiet', true)
     w.emit({ type: 'turn_complete', sessionId: worker })
     await tick()
     expect(reports()).toHaveLength(1)
@@ -427,17 +433,17 @@ describe('a report goes exactly once, however the turn ends (#166)', () => {
    * clear it, or the Assistant never hears the end of work it asked to hear of.
    */
   it('keeps the task asked for when more words go into the running turn without one: its answer comes once', async () => {
-    const { worker, tools, w, reports } = await setup()
-    await tools.sendToSession(worker, 'let me know when it is done', true)
-    await tools.sendToSession(worker, 'no, do this instead', false)
+    const { worker, send, w, reports } = await setup()
+    await send('let me know when it is done')
+    await send('no, do this instead', true)
     w.emit({ type: 'turn_complete', sessionId: worker })
     await tick()
     expect(reports()).toHaveLength(1)
   })
 
   it('reports a completed turn as ended, not as a finished piece of work (#1902)', async () => {
-    const { worker, tools, w, reports } = await setup()
-    await tools.sendToSession(worker, 'let me know when it is done', true)
+    const { worker, send, w, reports } = await setup()
+    await send('let me know when it is done')
     w.emit({ type: 'turn_complete', sessionId: worker })
     await tick()
     expect(reports()).toHaveLength(1)

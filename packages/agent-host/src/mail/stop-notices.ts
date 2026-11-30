@@ -9,6 +9,8 @@ import { quoted } from './frame.js'
 import { PREVIEW_CHARS, clipped } from './last-response.js'
 import { nameWithId, type MailReach } from './reach.js'
 import { hash16 } from './rules.js'
+import { call } from '../tools/answer.js'
+import { shortId } from '../tools/session-ref.js'
 
 /** What the stop notice reads of the host (`MessageService`'s options) */
 export type StopNoticeOptions = {
@@ -26,7 +28,7 @@ export type StopNoticeOptions = {
   /** The words of the turn a session's stop cut, which its stop notice to a session quotes as that session's own text; none quoted when absent */
   stoppedWords?: (sessionAddress: string) => string | null
   /**
-   * Whether `reader` can read the session `sessionAddress` with read_session, and whether its lines are marked untrusted; null when it cannot
+   * Whether `reader` can read the session `sessionAddress` with sessions read, and whether its lines are marked untrusted; null when it cannot
    * (`SessionTools.readsSession`): a stop notice quotes only to such a reader, and a read report shows a last response only to it; none when absent
    */
   readsAs?: (reader: string, sessionAddress: string) => { untrusted: boolean } | null
@@ -163,7 +165,7 @@ export class StopNotices {
 
   /**
    * Whether a stop notice to `sender` may quote the words of `stopped`'s turn `turnSeq` (its latest when absent): the one rule every stop notice
-   * to a session quotes by (security-boundaries/inter-agent-content.md). `sender` is a session that can read `stopped` with read_session
+   * to a session quotes by (security-boundaries/inter-agent-content.md). `sender` is a session that can read `stopped` with sessions read
    * (`mayRead`, that tool's own rule), and the turn is `sender`'s alone (`alone`)
    */
   quotes(stopped: string, sender: string, turnSeq?: number): boolean {
@@ -171,17 +173,17 @@ export class StopNotices {
   }
 
   /**
-   * Whether `session`'s turn `turnSeq` (its latest when absent) is `sender`'s alone: what a stop notice may quote to it (`quotes`), whether it may
-   * answer the session's cards as its work's giver (docs/plans/mailbox.md §10.6.4), and whether its cancelled ask stops the turn (`starter`, #2485).
+   * Whether `session`'s turn `turnSeq` (its latest when absent) is `sender`'s alone: what a stop notice may quote to it (`quotes`), and whether its
+   * cancelled ask stops the turn (`starter`, #2485).
    * All of it must hold: the turn is the session's latest and `sender`'s own message started it (a mail the mailbox delivered, or work `sender` gave
    * it); a turn the CLI started by itself (`cli`), or the person's, is never `sender`'s alone, even when it goes on with a task's work; every message
    * the mailbox gave into it is from `sender`; and everything else that may have entered it (`turnInputs`: each user row stored since the turn before
    * began, and a question card answered since) was sent by `sender`, none from the person, an app, a script, a relayed report or another session.
    * A turn anyone else had a part in, or one these records cannot tell, is no one's alone. `gaveIt`: only work `sender` gave it started the turn:
-   * `send`, its send (a `caller` turn); `work`, that or its task the mailbox delivered to start one (the session was busy at the send, or the task
-   * came from another computer), never a mail of another kind, nor a task that joined a turn already running. `starter`: that message alone did.
+   * its send (a `caller` turn), or its task the mailbox delivered to start one (the session was busy at the send, or the task came from another
+   * computer), never a mail of another kind, nor a task that joined a turn already running. `starter`: that message alone did.
    */
-  alone(session: string, sender: string, { turnSeq, gaveIt, starter: only }: { turnSeq?: number; gaveIt?: 'send' | 'work'; starter?: string } = {}): boolean {
+  alone(session: string, sender: string, { turnSeq, gaveIt, starter: only }: { turnSeq?: number; gaveIt?: 'work'; starter?: string } = {}): boolean {
     const [party, from] = [parseAddress(session), parseAddress(sender)]
     if (party?.kind !== 'session' || from?.kind !== 'session') return false
     const seq = turnSeq ?? this.d.records.nextTurnSeq(party.sessionId) - 1
@@ -189,7 +191,7 @@ export class StopNotices {
     const turn = this.d.records.turn(party.sessionId, seq)
     const starter = turn?.starterId == null ? undefined : this.d.records.message(turn.starterId)
     if (!turn || starter?.sender !== sender || (only !== undefined && starter.id !== only)) return false
-    if (turn.startedBy !== 'caller' && (turn.startedBy !== 'mail' || gaveIt === 'send' || (gaveIt === 'work' && starter.kind !== 'task'))) return false
+    if (turn.startedBy !== 'caller' && (turn.startedBy !== 'mail' || (gaveIt === 'work' && starter.kind !== 'task'))) return false
     if (this.d.records.inTurn(session, seq).some((r) => r.message.sender !== sender)) return false
     const given = this.d.turnInputs?.(party.sessionId)
     // A row names a session of this host by its id: one from another computer is never it, whatever its id there
@@ -337,7 +339,7 @@ export class StopNotices {
     const name = this.d.reach.labelOf(stopped, starter)
     const written = this.d.notice(starter, {
       kind: 'notice',
-      body: `${name}, which you started, stopped: ${STARTER_WORDS[why]}. It owed you no answer. read_session shows where it stopped; send it a message if it should go on.${said ? `
+      body: `${name}, which you started, stopped: ${STARTER_WORDS[why]}. It owed you no answer. ${call('sessions', 'read', { id: shortId(this.d.reach.shownId(stopped, starter)) })} shows where it stopped; mail it if it should go on.${said ? `
 ${lastWordsText(name, said)}` : ''}`,
       facts: { about: { session: stopped }, reason: why, ...(this.wakes(starter, false) ? {} : { quiet: true }) },
       // One per stop: its cause and the turn it cut, else the session's latest turn (a stop with no turn on record names none of its own)

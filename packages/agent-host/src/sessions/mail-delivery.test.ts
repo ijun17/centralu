@@ -149,29 +149,28 @@ describe('a session at rest is woken by mail', () => {
 describe('the mail tool of an ordinary session', () => {
   it('answers through the real tool bundle the host gives the session, not a fake: its inbox, and a task it was given', async () => {
     const worker = await create()
-    const empty = await w.mgr.runCentraluTool(worker.id, 'mail', { action: 'inbox' })
+    const empty = await w.mgr.runCentraluTool(worker.id, 'mail', { action: 'read' })
     expect(empty).toEqual({ text: 'Your mailbox is empty.' })
     // In a turn, so the task waits for its end and the inbox lists it: at rest it goes in at once, and read
     handleOf(worker.id).send('working')
     const task = personTask(worker.id, 'please')
-    const listed = await w.mgr.runCentraluTool(worker.id, 'mail', { action: 'inbox' })
+    const listed = await w.mgr.runCentraluTool(worker.id, 'mail', { action: 'read' })
     expect(listed.isError).toBeUndefined()
     expect(listed.text).toContain(task.id)
-    const opened = await w.mgr.runCentraluTool(worker.id, 'mail', { action: 'read', thread: task.id })
+    const opened = await w.mgr.runCentraluTool(worker.id, 'mail', { action: 'read', args: { thread: task.id } })
     expect(opened.text).toContain('> please')
   })
 })
 
 describe('the mail tool of the Assistant', () => {
-  it('is a command behind centralu_run, answered by the real tool bundle; called bare it is refused naming centralu_run', async () => {
+  it("is its own tool, as every session's, answered by the real tool bundle", async () => {
     const orc = await w.mgr.createSession({ projectId: null, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal', kind: 'orchestrator' })
     // In a turn, so the task waits for its end and the inbox lists it
     handleOf(orc.id).send('working')
     const task = personTask(orc.id, 'tell me when it lands')
-    const run = (args: Record<string, unknown>) => w.mgr.runCentraluTool(orc.id, 'centralu_run', { command: 'mail', args })
-    expect((await run({ action: 'inbox' })).text).toContain(task.id)
-    expect((await run({ action: 'read', thread: task.id })).text).toContain('> tell me when it lands')
-    await expect(w.mgr.runCentraluTool(orc.id, 'mail', { action: 'inbox' })).rejects.toThrow('centralu_run(command="mail"')
+    const run = (args?: Record<string, unknown>) => w.mgr.runCentraluTool(orc.id, 'mail', { action: 'read', ...(args ? { args } : {}) })
+    expect((await run()).text).toContain(task.id)
+    expect((await run({ thread: task.id })).text).toContain('> tell me when it lands')
   })
 })
 

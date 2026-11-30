@@ -16,6 +16,8 @@ import { agentStartPending, agentStartPersonText, type AgentStartFlow, type Star
 import { labelOf, lastActiveOf } from './transcript-view.js'
 import { raceBound } from '../timing.js'
 import { staleSessionHint } from './stale-session-id.js'
+import { call, FILL } from '../tools/answer.js'
+import { starterOf } from './agent-depth.js'
 
 /**
  * What agent_session reaches of the rest of the delegation flow (`DelegationFlow`): the child's run and its wait, the
@@ -72,7 +74,7 @@ export class AgentSessionActions {
    */
   async agentSession(callerId: string, opts: AgentSessionOpts, signal?: AbortSignal): Promise<ChildRunResult> {
     if (opts.sessionId === callerId && opts.action !== 'status') {
-      return { ok: false, error: 'agent_session cannot wait on, stop or delete its own calling session.' }
+      return { ok: false, error: 'A session cannot stop or archive itself this way.' }
     }
     // A child start_agent started on a linked machine (#1038): followed through the link. Its id is a linked machine's,
     // `<machine>.<id>`, which no session of this host has
@@ -94,18 +96,17 @@ export class AgentSessionActions {
     } else if (opts.sessionId.startsWith('ag-') && !this.host.meta.has(opts.sessionId)) {
       return {
         ok: false,
-        error: `No start_agent request ${opts.sessionId} of this session is open here: it ended before Centralu restarted, or it is not this session's. read_session (without a sessionId) lists the sessions.`,
+        error: `No start request ${opts.sessionId} of this session is open here: it ended before Centralu restarted, or it is not this session's. ${call('sessions', 'find')} lists the sessions.`,
       }
     }
     const caller = this.host.meta.get(callerId)
     const child = this.host.meta.get(opts.sessionId)
     /*
-     * A session of another project this caller has work open in (#676, ask_project; docs/plans/mailbox.md §10.6.4): its cards are the caller's to
-     * read, and to answer as the gate allows. Nothing else of that session is; ask_project with no task waits on it.
+     * A session of another project this caller has work open in (#676, ask_project; docs/plans/mailbox.md §10.6.4): whether it waits on the
+     * person is the caller's to read. Nothing else of that session is; its report comes by mail.
      */
     if (caller && child && child.projectId !== caller.projectId && this.host.children.openTasks(child.id, 'to').includes(callerId)) {
-      if (opts.action === 'answer') return this.host.answerRoutedCard(callerId, child.id, opts.card, opts.text ?? '')
-      if (opts.action !== 'status' && opts.action !== 'wait') return { ok: false, error: `"${child.name}" is another project's session: you can read and answer the cards of the work you gave it (status, answer), and wait on it with ask_project.` }
+      if (opts.action !== 'status' && opts.action !== 'wait') return { ok: false, error: `"${child.name}" is another project's session: you did not start it, so you cannot stop or archive it. Its report on the work you gave it comes to you by mail; ${call('mail', 'send', { to: FILL, text: FILL })} asks it something.` }
       const cards = this.host.routedCards(child.id, callerId)
       return cards.length
         ? { ok: true, state: 'asking', sessionId: child.id, sessionName: child.name, tool: child.tool, cards }
@@ -119,7 +120,6 @@ export class AgentSessionActions {
       return { ok: false, error: `${notStartedHere(opts.sessionId)}${child ? '' : staleSessionHint(this.host, opts.sessionId, (s) => s.projectId === caller?.projectId && s.id !== callerId && (!!caller?.projectId || s.askedBy === callerId), () => true)}` }
     }
     if (opts.sessionId === callerId) return this.flow.agentAtRest(child)
-    if (opts.action === 'answer') return this.host.answerRoutedCard(callerId, child.id, opts.card, opts.text ?? '')
     const key = `${callerId}>${child.id}`
     let d = this.host.children.delegations.get(key)
     // The cards of work it gave are what the caller reads first (#676, docs/plans/mailbox.md §10.6.4), whatever delegation runs there or ran before
@@ -163,7 +163,7 @@ export class AgentSessionActions {
           if (!child.worktree) {
             const busy = !atRest(child) || (this.host.agentRuns.has(child.id) && !this.host.agentRuns.get(child.id)!.finished)
             if (!this.host.trashing.has(child.id) && busy && (!d || d.settled || d.callerId !== callerId)) {
-              return { ok: false, error: `"${child.name}" is busy with something else; the person may be using it. Wait for that turn, its pending approval or question, and its background work to finish before deleting it (agent_session stop ends background work you started).` }
+              return { ok: false, error: `"${child.name}" is busy with something else; the person may be using it. Wait for that turn, its pending approval or question, and its background work to finish before archiving it (${call('sessions', 'stop', { id: FILL })} ends background work you started).` }
             }
             // The caller is done with the work: a thread whose work was reported is closed, before the session goes
             if (!observing) this.host.children.finishedWith(callerId, child.id)
@@ -183,7 +183,7 @@ export class AgentSessionActions {
           return { ok: true, state: 'deleted', sessionId: child.id, sessionName: child.name, tool: child.tool, branch: r.branch, setAside: r.setAside, ...(r.warning ? { warning: r.warning } : {}), ...(note ? { note } : {}) }
         }
         default:
-          return { ok: false, error: 'Unknown agent_session action.' }
+          return { ok: false, error: 'Unknown action.' }
       }
     } finally {
       releaseObservation?.()
@@ -217,8 +217,8 @@ export class AgentSessionActions {
     }
     const caller = this.host.meta.get(callerId)
     const child = this.host.meta.get(target)
-    // Only a session it started: under auto any session of the project is agent_session's, but mail to one (its parent too) stays mail
-    if (!caller || !child || !ownChild(caller, child)) return null
+    // Only a session it started, in its project or from it in another (`starterOf`): mail to any other one (its parent too) stays mail
+    if (!caller || !child || !(ownChild(caller, child) || starterOf(this.host.store.settings, child) === caller.id)) return null
     const above = aboveCallerError(child.name, child.permissionPreset, caller.permissionPreset)
     if (above) return { ok: false, error: above }
     // §7.4: before anything is sent, mailed or forked

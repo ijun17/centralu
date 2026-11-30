@@ -16,7 +16,7 @@ export type ToolOutput = { text: string; isError?: boolean; content?: unknown[];
 
 /**
  * The name of the Assistant MCP server: both the name shown on screen and the key trust is checked against (a tool call card
- * shows `mcp__centralu__list_sessions`; the claude adapter's approval exception and codex's elicitation acceptance judge trust
+ * shows `mcp__centralu__sessions`; the claude adapter's approval exception and codex's elicitation acceptance judge trust
  * by this same name). It lives once, here, because the manager has to validate a proposed server name and cannot import an
  * adapter (that drags its SDK along), and a fix to one of two copies of the key would be an accident waiting to happen (#93).
  * It sits in the app contract because an external app's id follows the same rule (the server attached to a session is

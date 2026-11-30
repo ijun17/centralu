@@ -14,6 +14,7 @@ import type { HostMail } from '../mail/host-mail.js'
 import { crossWorld, type CrossHandle, type CrossWorld } from './cross-project.test-helpers.js'
 import { addressOf as addr, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { HUB_SENDER } from './hub-sender.js'
+import { shortId } from '../tools/session-ref.js'
 
 let w: CrossWorld
 let m: HostMail
@@ -82,7 +83,7 @@ const working = (child: string) => handleOf(child).event({ type: 'state_change',
 const stopNotices = (who: string) => read.to(addr(who)).filter((x) => x.message.kind === 'notice' && x.message.facts.unanswered)
 /** The notices Centralu wrote to `who` of a session it started and is owed nothing by (`tellStarter`) */
 const starterNotices = (who: string) => read.to(addr(who)).filter((x) => x.message.kind === 'notice' && x.message.facts.about !== undefined && x.message.facts.reason !== undefined)
-const STARTER_TAIL = 'It owed you no answer. read_session shows where it stopped; send it a message if it should go on.'
+const starterTail = (child: string) => `It owed you no answer. sessions(action="read", args={id: "${shortId(child)}"}) shows where it stopped; mail it if it should go on.`
 const stopNoticesToPerson = () => w.store.mailbox.pendingFor('person', Date.now() + 60_000).filter((p) => p.message.kind === 'notice' && p.message.facts.unanswered)
 
 /** `starter` starts a child by start_agent and the child finishes that task and reports it: the child owes the starter nothing, and is at rest */
@@ -218,15 +219,15 @@ describe('a turn ends without finishing', () => {
     expect(stopNotices(third.asker)[0]!.message.body).not.toContain('Using the token')
   })
 
-  it('quotes nothing to an asker that cannot read the stopped session with read_session: the same rule as that tool', async () => {
-    // A session of another project, which the asker reads only while its own project is trusted (#984)
-    const other = (await w.mgr.createSession({ projectId: w.target.id, cwd: w.target.path, tool: 'claude', permissionPreset: 'normal' })).id
-    const { asker, child } = await askedOwnTurn(other)
-    type Seat = { tools: { toolChoice(m: unknown): { tools(): { readSession(id: string): Promise<{ ok: boolean }> } } } }
-    const reads = async () => (await (w.mgr as unknown as Seat).tools.toolChoice(w.mgr.sessionInfo(asker)).tools().readSession(child)).ok
-    expect([w.mgr.mail.readsSession(asker, child) !== null, await reads()]).toEqual([true, true])
-    await w.mgr.setProjectTrusted(w.caller.id, false)
-    expect([w.mgr.mail.readsSession(asker, child) !== null, await reads()]).toEqual([false, false])
+  it('quotes nothing to an asker that cannot read the stopped session with sessions read: the same rule as that tool', async () => {
+    // The Assistant's conversation, which no other session reads: it is the person's own talk with it
+    const assistant = (await w.mgr.assistant()).id
+    const { asker, child } = await askedOwnTurn(assistant)
+    const reads = async (target: string) => !(await w.mgr.runCentraluTool(asker, 'sessions', { action: 'read', args: { id: target } })).isError
+    expect([w.mgr.mail.readsSession(asker, child) !== null, await reads(child)]).toEqual([false, false])
+    // A session of its own project it reads, by both
+    const readable = await w.callerSession()
+    expect([w.mgr.mail.readsSession(asker, readable) !== null, await reads(readable)]).toEqual([true, true])
     says(child, 'The release branch is release/2026-11.')
     handleOf(child).event({ type: 'limit_reached', sessionId: child })
     await w.until(() => stopNotices(asker).length === 1)
@@ -301,7 +302,7 @@ describe('a turn ends without finishing', () => {
 
     const message = starterNotices(starter)[0]!.message
     expect(message.facts).toEqual({ about: { session: addr(child) }, reason: 'network', quiet: true })
-    expect(message.body.startsWith(`short job, which you started, stopped: it lost the network. ${STARTER_TAIL}`)).toBe(true)
+    expect(message.body.startsWith(`short job, which you started, stopped: it lost the network. ${starterTail(child)}`)).toBe(true)
     if (typed) {
       expect(message.body).not.toContain('Using the key')
       expect(message.body).not.toContain(QUOTE_INTRO)
@@ -565,7 +566,7 @@ describe('the owner’s cases (mailbox.md §10.6.1): who is told, woken, or left
 
     const message = starterNotices(starter)[0]!.message
     expect(message.facts).toEqual({ about: { session: addr(child) }, reason: 'limit', quiet: true })
-    expect(message.body).toBe(`short job, which you started, stopped: it reached its usage limit. ${STARTER_TAIL}`)
+    expect(message.body).toBe(`short job, which you started, stopped: it reached its usage limit. ${starterTail(child)}`)
     expect(wakesMessage(message)).toBe(false)
     expect(stopNotices(starter)).toEqual([])
   })

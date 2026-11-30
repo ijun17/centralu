@@ -168,7 +168,7 @@ export const MailThreadView = z.object({
 export type MailThreadView = z.infer<typeof MailThreadView>
 
 /**
- * One watch a session keeps (docs/plans/mailbox.md §18.8); the window words the row, the host sends no sentence.
+ * One watch a session kept (#1324), for a window of an older build: sessions keep none since #2633, so a host lists none.
  * `source`: `session` (a session's turn end, question or stop; `what` its name), `time` (`at` the next firing,
  * `everyMinutes` when it repeats), `pr` (a pull request's checks; `what` `#123`), or `other` for a newer host's source.
  */

@@ -1,15 +1,16 @@
 import type { StoredMessage } from '@cc/protocol'
 import { authorOf } from './transcript-view.js'
+import { call, FILL } from '../tools/answer.js'
 
 /**
- * A session's conversation as read_session shows it: one JSON line per message, a response's several messages as one
+ * A session's conversation as sessions read shows it: one JSON line per message, a response's several messages as one
  * line, a tool call folded to its title, and every line marked with who wrote it (#838). Moved out of the seat's
  * `readSession` (#1186) so a line can be read from an offset with the very same merging the plain read uses.
  */
 
 /**
  * The longest text one line shows in a plain read. Past it the line is cut, and says where and how to read on (#1186): cut
- * silently at 2,000 characters of its JSON, the middle of a long answer, which ask_project's cut sends the caller here to find,
+ * silently at 2,000 characters of its JSON, the middle of a long answer, which a cut report sends the caller here to find,
  * could not be read at all.
  */
 const LINE_MAX_CHARS = 2000
@@ -17,7 +18,7 @@ const LINE_MAX_CHARS = 2000
 export const LINE_WINDOW_CHARS = 8000
 
 /**
- * The most characters one read_session call returns for its lines when `maxChars` is not given (#1480). Without a total, 40
+ * The most characters one read returns for its lines when `maxChars` is not given (#1480). Without a total, 40
  * lines of up to 2,000 characters each come back as about 80,000 characters, all of it read again on every later request of the
  * reader. Large enough that the common read is one call: each further call re-reads the reader's own context
  */
@@ -84,7 +85,7 @@ export function sessionLines(rows: readonly StoredMessage[], opts: { tools?: boo
 }
 
 /**
- * One line as read_session gives it, from character `from` of its text (or a tool call's title) for at most `max`
+ * One line as a read gives it, from character `from` of its text (or a tool call's title) for at most `max`
  * characters. A line cut says so on itself, still one JSON object: which characters it shows of how many, and the
  * read that goes on (#1186). The call is named without the session's id, which the reader already used and which a
  * linked machine writes in its own, unqualified, form.
@@ -105,7 +106,7 @@ export function lineText(line: SessionLine, from = 0, max = LINE_MAX_CHARS, offs
     ...line.fields,
     [key]: whole.slice(start, end),
     shown: `characters ${start}-${end} of ${whole.length}`,
-    ...(more ? { readOn: `read_session with around=${line.seq} and offset=${end} reads on from here` } : {}),
+    ...(more ? { readOn: `${call('sessions', 'read', { id: FILL, around: line.seq, offset: end })} reads on from here` } : {}),
   })
 }
 
@@ -155,17 +156,8 @@ function fitWith(texts: readonly string[], start: number, sides: 'older' | 'both
 /** Which way a read fills: back from the newest line, forward from the oldest, or outward from a spot (`around`, an index) */
 export type Fill = 'back' | 'forward' | { around: number }
 
-/**
- * What the call that reads on repeats of this one (#1487): the `tools` and `maxChars` the reader gave, so following a
- * note reads the same way and not with the defaults; and whether this read is answered to a hub, whose own
- * read_session may be older than the `before` and `from` the notes name
- */
-export type ReadOn = { tools?: ToolLines; maxChars?: number; viaHub?: boolean }
-
-/** The arguments a note's call repeats: `tools` when it is not the default, `maxChars` when it was given */
-function repeated(readOn: ReadOn): string {
-  return `${readOn.tools && readOn.tools !== 'titles' ? ` tools=${readOn.tools}` : ''}${readOn.maxChars !== undefined ? ` maxChars=${budgetOf(readOn.maxChars)}` : ''}`
-}
+/** Whether this read is answered to a hub, whose own read may be older than the `before` and `from` the notes name (#1487) */
+export type ReadOn = { viaHub?: boolean }
 
 /**
  * The lines of one read, as many as fit `maxChars` in all, **notes included** (#1480). A plain read fills from the newest
@@ -177,19 +169,18 @@ function repeated(readOn: ReadOn): string {
 export function fitLines(lines: readonly SessionLine[], fill: Fill, maxChars: number, readOn: ReadOn = {}): string[] {
   const cut = lineCutOf(maxChars)
   const texts = lines.map((l) => lineText(l, 0, cut))
-  const stopped = `Stopped at the ${maxChars}-character budget (maxChars, up to ${READ_BUDGET_MAX}, shows more in one call)`
-  const again = repeated(readOn)
+  const stopped = `Stopped at the ${maxChars}-character budget`
   /*
    * A hub from before `before` and `from` strips them from the call (its schema lacks them) and the machine answers the
    * newest lines again: said here, with the call every hub takes (#1487)
    */
-  const hubNote = (seq: number | undefined) => (readOn.viaHub ? ` If your read_session takes no before or from, the hub needs an update to read on; until then around=${seq} reads near the same spot.` : '')
+  const hubNote = (seq: number | undefined) => (readOn.viaHub ? ` If your read takes no before or from, the hub needs an update to read on; until then around=${seq} reads near the same spot.` : '')
   const many = (n: number, which: string) => `${n} ${which} ${n === 1 ? 'line' : 'lines'} of this read ${n === 1 ? 'is' : 'are'}`
   const start = fill === 'back' ? lines.length - 1 : fill === 'forward' ? 0 : fill.around
   const sides = fill === 'back' ? 'older' : fill === 'forward' ? 'newer' : 'both'
   return fitWith(texts, start, sides, maxChars, (w) => ({
-    ...(w.lo > 0 ? { older: JSON.stringify({ note: `${stopped}: ${many(w.lo, 'older')} not shown. read_session with before=${lines[w.lo]?.seq}${again} reads on, back from the oldest line shown.${hubNote(lines[w.lo]?.seq)}` }) } : {}),
-    ...(w.hi < lines.length - 1 ? { newer: JSON.stringify({ note: `${stopped}: ${many(lines.length - 1 - w.hi, 'newer')} not shown. read_session with from=${lines[w.hi + 1]?.seq}${again} reads on, forward from the first line not shown.${hubNote(lines[w.hi + 1]?.seq)}` }) } : {}),
+    ...(w.lo > 0 ? { older: JSON.stringify({ note: `${stopped}: ${many(w.lo, 'older')} not shown. ${call('sessions', 'read', { id: FILL, before: lines[w.lo]?.seq ?? 0 })} reads on, back from the oldest line shown.${hubNote(lines[w.lo]?.seq)}` }) } : {}),
+    ...(w.hi < lines.length - 1 ? { newer: JSON.stringify({ note: `${stopped}: ${many(lines.length - 1 - w.hi, 'newer')} not shown. ${call('sessions', 'read', { id: FILL, from: lines[w.hi + 1]?.seq ?? 0 })} reads on, forward from the first line not shown.${hubNote(lines[w.hi + 1]?.seq)}` }) } : {}),
   }))
 }
 

@@ -4,6 +4,8 @@ import type { HostCards } from './host-cards.js'
 import { bytesText } from '../bytes-text.js'
 import { cardWithdrawn, goneWhileCardStood, plainQuoted, plural } from './tool-answers.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
+import { call } from '../tools/answer.js'
+import { shortId } from '../tools/session-ref.js'
 
 export type { TrashRequest }
 
@@ -153,9 +155,9 @@ export class TrashFlow {
    * delete_session (#1219): moves a session that is not the caller's child to the session archive. It **asks** unless moving it
    * loses nothing and the caller does not run under `safe` (#1512): `restore_archived` brings back the conversation, the
    * worktree and the tool's file, but the host lets go of what the session held (a caller's wait for its report, delegations,
-   * its children's reports, the start_agent cards it raised, what the person allowed it), and the card names it
+   * its children's reports, the start cards it raised, what the person allowed it), and the card names it
    * (`SessionTrash.lossesOf`). A worker the person started themselves is named as theirs. Refused before the card: the caller
-   * itself, a session that is not a worker, a child the caller started (that is `agent_session delete`), one on a machine that
+   * itself, a session that is not a worker, a child the caller started (that is `sessions` archive), one on a machine that
    * cannot be reached, one busy now (a turn, a card, a background job: moving it ends its process). After Allow the host
    * decides at the last moment, in one step with nothing awaited (`SessionTrash.trashIfQuiet`): a message the person sent
    * meanwhile, a card, a job, or a change in what is lost since the card keeps the session where it is. A linked machine's
@@ -164,10 +166,10 @@ export class TrashFlow {
   private async deleteSession(rpc: WindowRpc, caller: string, id: string, signal?: AbortSignal): Promise<TrashAnswer> {
     if (id === caller) return { ok: false, error: 'This session cannot delete itself.' }
     const row = (await callWindow(rpc, 'sessions.list', {})).find((s) => s.id === id)
-    if (!row) return { ok: false, error: `No session [${id}] is listed; list_sessions shows them. Nothing was deleted.` }
+    if (!row) return { ok: false, error: `No session [${id}] is listed; ${call('sessions', 'find')} shows them. Nothing was deleted.` }
     const name = shown(row.name)
     if (row.kind !== 'worker') return { ok: false, error: `${name} is ${isAssistantKind(row.kind) ? 'an Assistant' : 'a coordinator'}; only the person deletes those.` }
-    if (row.askedBy === caller) return { ok: false, error: `${name} is a child you started; delete it with agent_session (action delete), which also settles its report and its worktree.` }
+    if (row.askedBy === caller) return { ok: false, error: `${name} is a session you started; ${call('sessions', 'archive', { id: shortId(id) })} archives it and settles its report and its worktree.` }
     if (row.unreachable) return { ok: false, error: `${name} is on a machine that cannot be reached just now; try again when it answers.` }
     const busy = busyWith(row)
     if (busy !== null) {

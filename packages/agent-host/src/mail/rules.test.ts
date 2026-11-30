@@ -83,7 +83,7 @@ describe('mail without threads: the rules that need no store (docs/plans/mailbox
   })
 
   describe('flowsDownTo (§8.2 step 4)', () => {
-    const f = (over: Partial<Parameters<typeof flowsDownTo>[0]> = {}) => flowsDownTo({ fromPerson: false, fromSession: true, kind: 'message', toAssistant: false, fromParent: false, watch: false, ...over })
+    const f = (over: Partial<Parameters<typeof flowsDownTo>[0]> = {}) => flowsDownTo({ fromPerson: false, fromSession: true, kind: 'message', toAssistant: false, fromParent: false, reminder: false, ...over })
 
     it('is the person’s words, a task from a session, and a parent’s message; never a session’s words to the Assistant', () => {
       expect(f({ fromPerson: true, fromSession: false })).toBe(true)
@@ -112,8 +112,8 @@ describe('mail without threads: the rules that need no store (docs/plans/mailbox
       expect(f({ forPerson: true, toAssistant: true })).toBe(false)
     })
 
-    it('carries a watch’s notice to the session that set it (§18.5); every other Centralu notice is pulled', () => {
-      expect(f({ kind: 'notice', fromSession: false, watch: true })).toBe(true)
+    it('carries the unanswered reminder (S2) to the session it reminds; every other Centralu notice is pulled', () => {
+      expect(f({ kind: 'notice', fromSession: false, reminder: true })).toBe(true)
       expect(f({ kind: 'notice', fromSession: false })).toBe(false)
     })
   })

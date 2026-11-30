@@ -226,9 +226,9 @@ Counts, percentages and names only: no content.
 is read-only (routed as `machine`, like `agents.usage`) and answers `{ by, readings, rows, recordedSince? }`: the readings in the
 range (and for each series the last one before it, since a reading is stored only when it changes) as one series per tool, account and window, and rows of tokens per period and key (`UsageHistoryRow`: the sums above and
 `rebuildCauses`). `recordedSince` is the oldest hour kept, so a screen can say that earlier days are not known. The same answer
-reaches the Assistant as the rare command `usage_history { days?, by? }` (behind `centralu_run`, so it costs nothing in every
-request; the Assistant's alone; it answers the top 15 keys and each window's movement in a few lines), which is how an agent
-checks what its work cost. An ordinary session does not get it: its resident tools are budgeted per request ([tool-profiles.md](tool-profiles.md)).
+reaches the Assistant as the command `usage_history { days?, by? }` of its `centralu` tool (one tool for all its rare commands, so
+this one costs nothing in every request; it answers the top 15 keys and each window's movement in a few lines), which is how an agent
+checks what its work cost. An ordinary session does not get it: its resident tools are budgeted per request ([tool-profiles.md "The centralu tool"](tool-profiles.md)).
 
 **The screen.** The usage dropdown ends with "Last 7 days" (`features/usage/HistorySection.tsx`): the weekly window's percent as a
 step line (drawn from a day of readings on; less is a dot at the edge, so only the figure shows) from the readings (the window `weeklyWindow` would draw, of the account read last) and the five sessions or projects (a

@@ -204,7 +204,7 @@ export class LinkedApps {
     return [...seen.values()]
   }
 
-  /** How an app's project there is named to an agent: `<host>/<project>`, which `attach_app` reads back; undefined if never listed */
+  /** How an app's project there is named to an agent: `<host>/<project>`, which an `app` call reads back; undefined if never listed */
   label(qualifiedProjectId: string): string | undefined {
     return this.labels.get(qualifiedProjectId)
   }

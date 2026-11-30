@@ -408,7 +408,7 @@ awake.
 | Auto-continue after a network failure or a limit reset (#2239, `sessions/turn-continue.ts`) | The continue is a non-quiet `deliverMail` (`SessionManager`'s `send`), which resumes a session with no process | Nobody; `STAGGER_MS` (5 s per tool) spaces several |
 | An update's continue of a cut turn, or its note about ended background work | `deliverMail` (`lifecycle/update-resume.ts`, [continue-after-update.md](../agent-host/lifecycle/continue-after-update.md)) | Nobody |
 
-[checked: the code paths named; whether watches and scheduled deliveries all go through `deliverMail`: unchecked]
+[checked: the code paths named; whether scheduled deliveries all go through `deliverMail`: unchecked]
 
 **Auto-continue (#2239).** An overloaded wait keeps the turn `working`, so the session is never idle and never slept.
 After a network failure or a usage limit the turn has ended, the session is idle and may sleep through a wait of hours;
@@ -480,4 +480,4 @@ After the 2026-11-13 Mac run (§3a):
   runs of 3 (OpenCode one run per cell); Windows not run (this pass was the Mac only).
 - The numbers use `gpt-5.6-luna` at low effort and the 15-minute-like idle times 2 and 16 min; other models, and the
   heavier load of the owner's real `config.toml` (its own MCP servers), were not used (the temp `CODEX_HOME` had a minimal config).
-- Still unchecked from before: that every scheduled delivery and watch reaches a session through `deliverMail`.
+- Still unchecked from before: that every scheduled delivery reaches a session through `deliverMail`.

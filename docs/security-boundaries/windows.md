@@ -40,9 +40,9 @@ tests. What differs from macOS and Linux, and what holds it:
   keeps its links on that one share: they are followed, and a link to another host or share is refused. Windows paths ignore case; containment folds case as NTFS does (`foldCase`). Every
   "inside" test in the host is `isInside` in `os/rules.ts` (`path-guard.ts` `isInside` is that rule for a given path style: NTFS's case folding, which keeps the Kelvin sign apart from `k`), and every comparison that must see one
   place in two spellings canonicalizes with `canonicalPath` there (`realpathSync.native`: the long name
-  for a short one, the case on disk, a link resolved, through the nearest folder that exists; #428). The
-  copies had drifted: ask_project's read grants compared with case and the JS `realpath`, so a short
-  name or another case was refused, and a touched file under a project kept through a link was dropped.
+  for a short one, the case on disk, a link resolved, through the nearest folder that exists; #428). Copies of
+  this rule drift: read grants compared with case and the JS `realpath` would refuse a short name or another
+  case, and drop a touched file under a project kept through a link.
 - **Names that are not file names.** A file dragged into the tree (`importFile`) is refused on
   Windows when Windows would not make a file of that name, by the rules a new project folder's
   name follows (`folderNameError`). Node writes through `\\?\` paths, so a device name (`nul`,

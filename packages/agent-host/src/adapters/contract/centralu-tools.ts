@@ -150,13 +150,13 @@ export type OrchestratedSession = {
   waitingOn?: 'question'
 }
 
-/** One `recall` hit: where it was said, and the seq that opens it with read_session */
+/** One `recall` hit: where it was said, and the seq that opens it with `sessions` read */
 export type RecallHit = {
   sessionId: string
   session: string
   project: string
   snippet: string
-  /** Pass this as read_session's around to jump straight to that passage */
+  /** Pass this as `sessions` read's around to jump straight to that passage */
   seq: number
   at?: string
   /** The linked machine it was said on (#82 phase 4); absent for this computer's own */
@@ -295,12 +295,10 @@ export type LinkedSessions = {
    */
   deleteAgentChild?(sessionId: string, branch: string): Promise<Outcome<{ worktree: 'removed' | 'kept' | 'none'; path?: string; branch?: string; why?: string; note?: string }>>
   /**
-   * The cards a machine's session shows `callerId` (a session here) as a giver of work there, each with whether it may answer (`host.cards`, #1948
-   * step 6): that machine alone judges, by its own rule (docs/plans/mailbox.md §10.6.4)
+   * The cards a machine's session shows `callerId` (a session here) as a giver of work there (`host.cards`, #1948 step 6), which only the person
+   * answers there: that machine alone judges which, by its own rule (docs/plans/mailbox.md §10.6.4)
    */
   cards(sessionId: string, callerId: string): Promise<Outcome<{ cards: RoutedCard[] }>>
-  /** Answers a card of a machine's session by the handle `callerId` read (`host.answerCard`): refused there unless that machine's rule lets that giver */
-  answerCard(sessionId: string, callerId: string, card: string, text: string): Promise<Outcome>
   /**
    * The call of `callerId` that gave task `taskId` to a machine's session was cancelled (`host.stopTask`, #2485): that machine stops the session's turn
    * only when the task alone started it. Optional, as `agentInstructions` is: a stand-in has none
@@ -335,7 +333,7 @@ export type LinkedSessions = {
   describe(sessionId: string): { name: string; project: string; projectName: string } | null
   /**
    * The last thing a machine's session said (`host.lastAnswer` there, #1186): its head up to `maxChars` (an ellipsis
-   * past it), its length in all, and the seq its first message has there (`around` for read_session), or null when
+   * past it), its length in all, and the seq its first message has there (`around` for `sessions` read), or null when
    * the machine does not say (an older one, read from its lines). A read that failed says why: it used to be an empty
    * answer, which read as "it said nothing". `turn` (#1604): the answer of the turn it last ran, not the last response of the
    * record (which a note stored in the turn before, run by this one, joins to that turn's); a machine that does not say where a
@@ -358,17 +356,15 @@ export type LinkedSessions = {
 }
 
 /**
- * A card standing in a session the caller has work open in (#676, docs/plans/mailbox.md §10.6.4), as the caller reads it: a question or an
- * approval it may answer as the gate allows (the person may too, and the first answer wins), or is only told of. The questions and the approval's
- * detail are the target's text: rendered fenced, never as an instruction.
+ * A card standing in a session the caller has work open in (#676, docs/plans/mailbox.md §10.6.4), as the caller is told of it: a question or an
+ * approval that only the person answers (#2633). The questions and the approval's detail are the target's text: rendered fenced, never as an
+ * instruction.
  */
 export type RoutedCard = {
-  /** The handle the caller answers with (`cardHandle`): the request id bound to the turn and to what the card asks */
+  /** The card's handle (`cardHandle`): the request id bound to the turn and to what the card asks */
   card: string
   /** The adapter's own id for the card, which a new process may reuse */
   requestId: string
-  /** Whether the caller may answer it (docs/plans/mailbox.md §10.6.4): otherwise it is only told, and the card is the person's */
-  answerable: boolean
 } & ({ kind: 'question'; questions: Question[] } | { kind: 'approval'; detail: ApprovalDetail })
 
 /** A busy session's fork instead of a mail task (`IfBusy`, mail/tool.ts) */
@@ -418,7 +414,7 @@ export type AskProjectResult =
     }
   | {
       ok: true
-      /** The delegated turn stopped on a card the caller may read and answer (#676): agent_session answers it */
+      /** The delegated turn stopped on a card, which only the person answers (#2633) */
       state: 'asking'
       project: string
       sessionId: string
@@ -434,8 +430,7 @@ export type AskProjectResult =
  *   done      the turn the caller gave it ended; `answer` is its final text, cut in the middle when long
  *   working   still running past the wait's bound (or not waited on); `reported` says the caller will be told when it ends
  *   at_rest   nothing the caller gave it is running (agent_session status/wait); `answer` is its last final text
- *   asking    the turn the caller gave it waits on a card the caller reads here and answers with agent_session (#676)
- *   answered  agent_session answer reached the card
+ *   asking    the turn the caller gave it waits on a card, which only the person answers (#2633)
  *   busy      the session is busy with a turn that is not the caller's: nothing was sent, the choices are listed (#677)
  *   stopped   agent_session stop ended the turn
  *   deleted   agent_session delete put a child in the session archive; worktree children also report branch cleanup
@@ -464,7 +459,6 @@ export type ChildRunResult =
       | { state: 'working'; reported: boolean; progress?: TurnProgress }
       | { state: 'at_rest'; answer: string; sessionState: string; interruption?: Interruption; cleanUp?: boolean }
       | { state: 'asking'; cards: RoutedCard[] }
-      | { state: 'answered'; card: string }
       | { state: 'mailed'; messageId: string; lowMemory?: string }
       | { state: 'stopped' }
       /**
@@ -520,10 +514,7 @@ export type AgentListRow = {
 /** agent_session's arguments (#561) */
 export type AgentSessionOpts = {
   sessionId: string
-  action: 'status' | 'wait' | 'stop' | 'delete' | 'answer'
-  text?: string
-  /** answer (#676): which card, when more than one stands */
-  card?: string
+  action: 'status' | 'wait' | 'stop' | 'delete'
 }
 
 /**
@@ -580,7 +571,7 @@ export type CentraluTools = {
    * Reads a session's recent conversation.
    *
    * Without this, the Assistant had **no way at all to check** when a report seemed thin — the
-   * one-line summary from list_sessions and the report itself came from the same source, so there
+   * one-line summary from `sessions` find and the report itself came from the same source, so there
    * was no way around it either. This tool has been in the spec (FR-11) from the start.
    */
   readSession(
@@ -697,16 +688,10 @@ export type CentraluTools = {
   apps?(): SessionAppTools | null
   /** compact_self (#1451): asks Centralu to compact this session when its turn ends, with an optional focus line and (#2024) the step to continue with after it. The answer says what will happen */
   compactSelf?(focus?: string, then?: string): { text: string; isError?: boolean }
-  /** Works with a session the caller started (#561, agent_session): status, wait, stop, delete, answer; more work is mail (#1948) */
+  /** Works with a session the caller started (#561, agent_session): status, wait, stop, delete; more work is mail (#1948) */
   agentSession(opts: AgentSessionOpts, signal?: AbortSignal): Promise<ChildRunResult>
   /** The sessions the caller started with start_agent that are still here (#690, agent_session list) */
   listAgents(): Promise<{ ok: true; agents: AgentListRow[] } | { ok: false; error: string }>
-  /**
-   * Answers a card standing in a session this seat has work open in (#676, answer_question): the directing seats
-   * way, as agent_session's `answer` is an ordinary session's. Same rules (`RoutedCards.answerRoutedCard`,
-   * sessions/routed-cards.ts).
-   */
-  answerQuestion(opts: { sessionId: string; card?: string; text: string }): Promise<ChildRunResult>
   recall(
     query: string,
     limit?: number,
@@ -810,8 +795,14 @@ export type CentraluTools = {
   stopSession?(sessionId: string): Promise<{ ok: true } | { ok: false; error: string }>
   /** The project a name or id names here */
   projectId?(ref: string): Promise<{ ok: true; id: string } | { ok: false; error: string }>
-  /** The person's consent for a first start in another project, asked for each pair of projects (`ensureProjectAccess`) */
-  consentToStart?(projectId: string, task: string, signal?: AbortSignal): Promise<{ ok: true } | { ok: false; error: string }>
+  /**
+   * A session started on `task` in another project of this computer, recorded as the caller's start. What would refuse it (an
+   * untrusted project, the agent depth, an untrusted caller) is said first; `consent` then asks the person, once per pair of projects
+   */
+  startIn?(
+    opts: { projectId: string; task: string; consent: boolean; tool?: ToolName; name?: string },
+    signal?: AbortSignal,
+  ): Promise<{ ok: true; sessionId: string; name: string } | { ok: false; error: string }>
   /**
    * Creates a new app from a template (M4 C-1b) — assistant only. The same path as the "New
    * app" button (`apps.create`).
@@ -847,7 +838,7 @@ export type CentraluTools = {
    * Another project's app tools, on demand (#371 part A, sessions/app-access.ts) — for a project's
    * ordinary session. `findApps` lists what it could attach (apps other projects share, and the
    * person's own user-folder apps), `attachApp` attaches one (asking the person once per pair of
-   * projects for another project's app), `detachApp` takes it away again. The `app` tool reaches it
+   * projects for another project's app). The `app` tool reaches it
    * from the next call, on every CLI (#2231). Every other seat answers with a refusal.
    */
   findApps(query?: string): Promise<
@@ -857,5 +848,4 @@ export type CentraluTools = {
   attachApp(app: string): Promise<
     { ok: true; server: string; tools: string[]; already?: boolean } | { ok: false; error: string }
   >
-  detachApp(app: string): Promise<{ ok: true; server: string } | { ok: false; error: string }>
 }

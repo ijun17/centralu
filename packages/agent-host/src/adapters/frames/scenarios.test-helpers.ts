@@ -287,10 +287,12 @@ export const SCENARIOS: readonly Scenario[] = [
       await d.waitFor('the end of the turn', ended)
     },
   },
+  // The three centralu-* prompts below name the tools their recordings were made with, those before #2633, so the recorded
+  // runs still replay: a replay compares the prompt sent. Recording them again needs prompts naming the tools there are now (#2633)
   {
     name: 'centralu-mail',
     tools: ['claude', ...ACP_TOOLS, 'antigravity'],
-    session: () => ({ centraluTools: fakeCentraluTools(), toolProfile: 'reader' }),
+    session: () => ({ centraluTools: fakeCentraluTools() }),
     async run(d) {
       await turn(d, 'Use the mail tool of the centralu server to read your inbox, then send a message to "Docs worker" saying: use LICENSE. Then say done.')
     },
@@ -298,7 +300,7 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'centralu-agents',
     tools: ['claude', ...ACP_TOOLS, 'antigravity'],
-    session: () => ({ centraluTools: fakeCentraluTools(), toolProfile: 'reader' }),
+    session: () => ({ centraluTools: fakeCentraluTools() }),
     async run(d) {
       await turn(d, 'Use the recall tool of the centralu server to search for "naming". Then use its read_session tool on the session it found. Then use its start_agent tool with the task "list the notes". Then summarise all three in two sentences.')
     },
@@ -306,7 +308,7 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'centralu-compact',
     tools: ['claude'],
-    session: () => ({ centraluTools: fakeCentraluTools(), toolProfile: 'reader' }),
+    session: () => ({ centraluTools: fakeCentraluTools() }),
     async run(d) {
       await turn(d, 'Call the compact_self tool of the centralu server with the focus "the naming decision", and tell me what it answered.')
     },
@@ -317,7 +319,7 @@ export const SCENARIOS: readonly Scenario[] = [
     tools: ['claude'],
     session: () => {
       const apps = fakeApps()
-      return { apps, centraluTools: { ...fakeCentraluTools(), apps: () => apps }, toolProfile: 'reader' as const }
+      return { apps, centraluTools: fakeCentraluTools(apps) }
     },
     async run(d) {
       await turn(d, 'Use the forecast tool of the weather app for the city Paris, and tell me what it says.')

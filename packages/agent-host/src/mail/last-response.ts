@@ -2,6 +2,8 @@ import type { MailboxRecords, RecipientRow } from '../dev-services/store/mailbox
 import { senderKind } from './address.js'
 import { bodyLimit } from './rules.js'
 import type { TurnReport } from './turn-report.js'
+import { call } from '../tools/answer.js'
+import { shortId } from '../tools/session-ref.js'
 
 /**
  * The most of a session's last response a report keeps as its answer: as long as a message a session may send, so reading the
@@ -139,7 +141,7 @@ export const PERSON_TURN_ENDED = `[Centralu] The session you started ${OUTCOME_W
  * brings
  */
 export function reportWords(childId: string, r: { outcome: TurnReport['outcome']; kind?: string; personSince?: boolean; after?: boolean; answer?: AnswerKept }): string {
-  const read = `read_session(sessionId="${childId}")`
+  const read = call('sessions', 'read', { id: shortId(childId) })
   const lines =
     r.outcome === 'finished'
       ? [`${TURN_ENDED}\nid: ${childId}\n\n${lastResponseLine(read, r.answer ?? 'none')}`]
@@ -156,9 +158,9 @@ const PERSON_SINCE = 'The person also wrote in this session after your task was 
 const AFTER = 'Your task arrived after this response was written.'
 
 /**
- * The line of a turn-ended report on where the session's last response is (`read`: the read_session call that shows its turn):
- * its answer is the report's fact, which reading the report shows (`MailTool`), never these words (#120); cut, read_session
- * reads the rest; or that it wrote none
+ * The line of a turn-ended report on where the session's last response is (`read`: the sessions read call that shows its turn):
+ * its answer is the report's fact, which reading the report shows (`MailTool`), never these words (#120); cut, that read
+ * shows the rest; or that it wrote none
  */
 export function lastResponseLine(read: string, answer: AnswerKept): string {
   if (answer === 'none') return `It wrote no response: ${read} shows its turn.`

@@ -5,6 +5,7 @@ import { asObj } from '../json-value.js'
 import { rpcError, type RpcError } from '../rpc-error.js'
 import type { MailKind, MailRow } from '../dev-services/store/mailbox.js'
 import { isPerson, senderKind } from './address.js'
+import { call, FILL } from '../tools/answer.js'
 
 /**
  * The rules of the mailbox that need no store (docs/plans/mailbox.md §3.2, §3.3, §9.4): who may send which kind, who may
@@ -175,7 +176,7 @@ export const REFUSAL_TEXT = {
   // The mailbox here never writes to another computer's session: a session's mail tool sends it there (#2067 item 2), and this is what any other way of sending reads
   elsewhere: (id: string) => `${id} is on another computer, and only a session's mail tool sends mail there: nothing was written.`,
   answered: (id: string) => `${id} is answered already: a question is answered once. Write to say more.`,
-  unknown_message: (id: string) => `there is no message ${id} you can read; check the id with mail(action="inbox").`,
+  unknown_message: (id: string) => `there is no message ${id} you can read; check the id with ${call('mail', 'read')}.`,
   own_message: (id: string) => `${id} is your own message; say who it is for with to="…".`,
   recipients: () => `at most ${MAX_RECIPIENTS} recipients.`,
   not_allowed: () => 'that is not a party that takes mail',
@@ -211,7 +212,7 @@ export const WARNING_TEXT = {
 
 
 /** The line an over-long task ends with once cut: the full text stays in the session's conversation */
-export const TASK_CUT = "\n[Centralu: cut here. The full task is in the session's conversation (read_session).]"
+export const TASK_CUT = `\n[Centralu: cut here. The full task is in the conversation of the session it was given to: ${call('sessions', 'read', { id: FILL })}.]`
 
 /** A task's text as the record keeps it (trimmed, and cut at `limit` with `TASK_CUT`): a delegation tool has started the child already, so it is never refused for its length */
 export function cutTask(text: string, limit: number): string {

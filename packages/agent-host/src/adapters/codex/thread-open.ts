@@ -186,12 +186,12 @@ export function networkAccessOf(res: Record<string, unknown>): boolean | undefin
     : typeof sandbox?.networkAccess === 'boolean' ? sandbox.networkAccess : undefined
 }
 
-/** What Codex calls its own subagent tool (the `multi_agent` feature): the name Centralu's instructions put `start_agent` before (#1587) */
+/** What Codex calls its own subagent tool (the `multi_agent` feature): the name Centralu's instructions put its `sessions` start before (#1587) */
 export const CODEX_SUBAGENT_TOOL = 'spawn_agent'
 
 /**
  * The thread's developer instructions: the session's whole agent text (`agentTextOf`). Sent at thread/start only: `thread/resume` ignores the field. Both measured:
- * docs/agent-host/tool-profiles.md "What every tool is told".
+ * docs/agent-host/tool-profiles.md "One system prompt".
  */
 function developerInstructions(opts: CreateSessionOpts): { developerInstructions?: string } {
   const text = agentTextOf(opts, !!(opts.centraluTools && opts.centraluBridge))

@@ -100,8 +100,10 @@ describe("a hub session's ask_project of a machine's project (#1948 step 6)", { 
     await hub.answer('allow')
     const w1 = () => machine.mgr.listSessions().find((s) => s.id === 'w1')!
     await eventually(() => inTurn(w1().state))
-    // While it works, the caller reads it with agent_session and is told to wait with ask_project
-    expect(agentRunText(await hub.mgr.agentSession('h1', { sessionId: 'm1.w1', action: 'status' })).text).toContain(`To wait for its answer, call ask_project with project "m1/${project}", session "m1.w1" and no task.`)
+    // While it works, the caller reads it as working, with no wait call of a tool it does not have: its report comes by mail
+    const working = agentRunText(await hub.mgr.agentSession('h1', { sessionId: 'm1.w1', action: 'status' })).text
+    expect(working).toContain('is working on it')
+    expect(working).not.toContain('ask_project')
     ctl.abort()
     expect(await call).toEqual({ ok: false, error: `The call was cancelled, so m1/${project}'s session "${w1().name}" was stopped.` })
     await eventually(() => !inTurn(w1().state))
@@ -186,27 +188,25 @@ describe("a hub session's ask_project of a machine's project (#1948 step 6)", { 
     expect(await reader.stopTask!('m1.w1', 'h1', 'hub-0000000b.m_01JX000000000000000000000T')).toEqual({ ok: true, stopped: false })
   })
 
-  it('a question its task raised there ends the wait as asking, and the caller answers it with agent_session as that machine lets it', async () => {
+  it('a question its task raised there ends the wait as asking, which the caller reads as waiting on the person there', async () => {
     const { machine, hub, project } = await asksRig()
     const call = hub.mgr.askProject('h1', { project, task: 'a question for the hub' })
     await hub.answer('allow')
     const r = await call
-    expect(r).toMatchObject({ ok: true, state: 'asking', sessionId: 'm1.w1', cards: [expect.objectContaining({ kind: 'question', answerable: true })] })
+    expect(r).toMatchObject({ ok: true, state: 'asking', sessionId: 'm1.w1', cards: [expect.objectContaining({ kind: 'question' })] })
     const card = r.ok && r.state === 'asking' ? r.cards[0]!.card : ''
     // Asked again, the standing card is read before any wait: a cancelled one stops nothing
     expect(await hub.mgr.askProject('h1', { project, session: 'm1.w1' }, AbortSignal.abort())).toMatchObject({ ok: true, state: 'asking', cards: [expect.objectContaining({ card })] })
     expect(await hub.mgr.agentSession('h1', { sessionId: 'm1.w1', action: 'status' })).toMatchObject({ ok: true, state: 'asking', cards: [expect.objectContaining({ card })] })
     for (const action of ['stop', 'wait'] as const) {
-      expect(await hub.mgr.agentSession('h1', { sessionId: 'm1.w1', action })).toMatchObject({ ok: false, error: expect.stringContaining(`call ask_project with project "m1/${project}", session "m1.w1" and no task`) })
+      expect(await hub.mgr.agentSession('h1', { sessionId: 'm1.w1', action })).toMatchObject({ ok: false, error: expect.stringContaining('you did not start it, so you cannot stop or archive it') })
     }
-    const answered = await hub.mgr.agentSession('h1', { sessionId: 'm1.w1', action: 'answer', card, text: 'Yes' })
-    expect(answered).toMatchObject({ ok: true, state: 'answered', card })
-    // Its words name ask_project's wait, not agent_session's, and no tool it does not know
-    const words = agentRunText(answered).text
-    expect(words).toContain(`To wait for its answer, call ask_project with project "m1/${project}", session "m1.w1" and no task.`)
-    expect(words).not.toContain('action="wait"')
+    // Its words say it waits on the person, name no tool it does not have, and give no way to answer the card
+    const words = agentRunText(r).text
+    expect(words).toContain('waits on the person: a card in its window')
+    expect(words).not.toMatch(/ask_project|agent_session|answer_question|action="answer"/)
     expect(words).not.toContain('the  session')
-    await eventually(() => machine.mgr.listSessions().find((s) => s.id === 'w1')!.pendingQuestions.length === 0)
+    expect(machine.mgr.listSessions().find((s) => s.id === 'w1')!.pendingQuestions).toHaveLength(1)
     // Another session of the hub gave it nothing: none of it is its to read
     expect(await hub.mgr.agentSession('h2', { sessionId: 'm1.w1', action: 'status' })).toMatchObject({ ok: false })
   })

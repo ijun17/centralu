@@ -52,11 +52,11 @@ beforeEach(() => {
 afterEach(() => store.close())
 
 describe('the gates read before anything is started', () => {
-  it('agent_session never acts on its own calling session', async () => {
+  it('a session never stops or archives itself', async () => {
     const flow = new DelegationFlow(hostWith({}))
     expect(await flow.agentSession('caller', { sessionId: 'caller', action: 'stop' })).toEqual({
       ok: false,
-      error: 'agent_session cannot wait on, stop or delete its own calling session.',
+      error: 'A session cannot stop or archive itself this way.',
     })
   })
 
@@ -64,7 +64,7 @@ describe('the gates read before anything is started', () => {
     const flow = new DelegationFlow(hostWith({ meta, children }))
     const r = await flow.agentSession('caller', { sessionId: 'ag-gone', action: 'status' })
     expect(r).toMatchObject({ ok: false })
-    expect(r.ok === false && r.error).toMatch(/^No start_agent request ag-gone of this session is open here/)
+    expect(r.ok === false && r.error).toMatch(/^No start request ag-gone of this session is open here/)
   })
 })
 
@@ -103,7 +103,7 @@ describe('what a handoff gave away', () => {
 describe('the place a start holds', () => {
   it("a project's running children and its reserved starts count against the ceiling together", () => {
     // The store too: children on linked machines count under the ceiling (#1038), and none are recorded here
-    const flow = new DelegationFlow(hostWith({ meta, children, store, uiPreferences: () => ({ agentCeiling: 2 }) as never, roleOf: () => 'scoped' }))
+    const flow = new DelegationFlow(hostWith({ meta, children, store, uiPreferences: () => ({ agentCeiling: 2 }) as never, roleOf: () => 'session' }))
     const ceiling = flow.starts.agentCeilingError.bind(flow.starts)
     const reserve = flow.starts.reservePlace.bind(flow.starts)
     expect(ceiling('caller', 'p1')).toBeNull()
@@ -111,7 +111,7 @@ describe('the place a start holds', () => {
     const place = reserve('caller', 'p1')
     if (!('release' in place)) throw new Error('no place')
     const full =
-      '2 agents started by this project\'s sessions are already working, the most at once. Wait for one (agent_session(sessionId=…, action="wait")) or stop one, then try again.'
+      '2 agents started by this project\'s sessions are already working, the most at once. Wait for one\'s report, or stop one with sessions(action="stop", args={id: "…"}), then try again.'
     expect(ceiling('caller', 'p1')).toBe(full)
     expect(reserve('caller', 'p1')).toEqual({ error: full })
     place.release()
@@ -119,20 +119,19 @@ describe('the place a start holds', () => {
     expect(ceiling('caller', 'p1')).toBeNull()
   })
 
-  // #850: the Assistant reaches agent_session only through centralu_run, and a bare call it copied from here was refused
-  it('names the wait in the form the Assistant calls it', () => {
+  // #853: the Assistant's children outside any project count in a place of their own, said as its own
+  it("counts the Assistant's children as the ones it started", () => {
     meta.set('orch', session('orch', { kind: 'orchestrator', projectId: null }))
     meta.set('kid', session('kid', { projectId: null }))
     children.setDelegation('orch>kid', { callerId: 'orch', sessionId: 'kid', agent: true, settled: false } as unknown as Delegation)
     const flow = new DelegationFlow(hostWith({ meta, children, store, uiPreferences: () => ({ agentCeiling: 1 }) as never, roleOf: () => 'assistant' }))
     expect(flow.starts.agentCeilingError('orch', ASSISTANT_PLACE)).toBe(
-      '1 agents you started are already working, the most at once. ' +
-        'Wait for one (centralu_run(command="agent_session", args={sessionId: …, action: "wait"})) or stop one, then try again.',
+      '1 agents you started are already working, the most at once. Wait for one\'s report, or stop one with sessions(action="stop", args={id: "…"}), then try again.',
     )
   })
 
   it('releasing a place twice gives back one place, not two', () => {
-    const flow = new DelegationFlow(hostWith({ meta, children, store, uiPreferences: () => ({ agentCeiling: 3 }) as never, roleOf: () => 'scoped' }))
+    const flow = new DelegationFlow(hostWith({ meta, children, store, uiPreferences: () => ({ agentCeiling: 3 }) as never, roleOf: () => 'session' }))
     const reserve = flow.starts.reservePlace.bind(flow.starts)
     children.setDelegation('caller>child', { callerId: 'caller', sessionId: 'child', agent: true, settled: false } as unknown as Delegation)
     const a = reserve('caller', 'p1')
@@ -208,7 +207,7 @@ describe("a child's turn and the call waiting on it", () => {
       routedCards: () => cards,
       untilCard: () => ({ asked: new Promise<'asked'>((resolve) => (raiseCard = () => resolve('asked'))), done: () => {} }),
       ownTasksRunning: () => running,
-      roleOf: () => 'scoped',
+      roleOf: () => 'session',
       refusesDelegation: () => null,
       withdrawTasks: () => 0,
       // No compaction with a next step: a turn's end is the work's (#2164)
@@ -297,7 +296,7 @@ describe("a child's turn and the call waiting on it", () => {
     const flow = flowWith()
     const d = flow.startDelegation('caller>child', 'caller', 'child', target(), true)
     const waiting = flow.awaitAgent('caller>child', d)
-    const card = { card: 'c-1', requestId: 'r-1', kind: 'approval', detail: { kind: 'command', command: 'rm -rf build' }, answerable: true } as unknown as RoutedCard
+    const card = { card: 'c-1', requestId: 'r-1', kind: 'approval', detail: { kind: 'command', command: 'rm -rf build' } } as unknown as RoutedCard
     cards = [card]
     raiseCard()
     expect(await waiting).toMatchObject({ ok: true, state: 'asking', sessionId: 'child', cards: [card] })
@@ -340,15 +339,15 @@ describe("a child's turn and the call waiting on it", () => {
     expect(answered).toEqual([{ callerId: 'caller', childId: 'child' }])
   })
 
-  // #850: the stop it names is one the caller can make; the Assistant reaches agent_session only through centralu_run
-  it('names the stop of the held work in the form the caller calls it', async () => {
+  // #850: the stop it names is one the caller can make
+  it('names the stop of the held work as the caller calls it', async () => {
     const flow = flowWith({ roleOf: () => 'assistant' })
     const d = flow.startDelegation('caller>child', 'caller', 'child', target(), true)
     const waiting = flow.awaitAgent('caller>child', d)
     running = [{ id: 'bg-verify', kind: 'shell', description: 'pnpm verify', status: 'running' }]
     finishes('verify is running in the background')
     expect(await waiting).toMatchObject({
-      notice: expect.stringContaining('centralu_run(command="agent_session", args={action: "stop"}) on it stops that work and ends the wait.'),
+      notice: expect.stringContaining('sessions(action="stop", args={id: "child"}) stops that work.'),
     })
   })
 
@@ -391,18 +390,19 @@ describe("a child's turn and the call waiting on it", () => {
     for (const id of ['theirs', 'far']) {
       expect(await flow.agentSession('caller', { sessionId: id, action: 'stop' })).toEqual({
         ok: false,
-        error: `${id} is not a session this session started. agent_session works only on sessions start_agent started from here.`,
+        error: `${id} is not a session this session started: you can stop or archive only sessions you started.`,
       })
     }
   })
 
-  // #2594: the session an archived id names is said only to a seat whose one archive rule (`knowsArchived`) allows it
-  it("names an archived session only where the caller's seat may know of it", async () => {
+  // #2594: an archived id is answered with the session it named
+  it('names the archived session an id was', async () => {
     const trash = { trashedSession: (id: string) => (id === 'gone' ? { session: session('gone', { name: 'Old work' }), record: { projectId: 'p1' }, deletedAt: 1 } : null) }
     const archive = Object.assign(Object.create(store) as Store, { trash })
-    const said = async (knows: boolean) => flowWith({ store: archive, knowsArchived: () => knows }).agentSession('caller', { sessionId: 'gone', action: 'status' })
-    expect(await said(false)).toEqual({ ok: false, error: 'gone is not a session this session started. agent_session works only on sessions start_agent started from here.' })
-    expect(await said(true)).toEqual({ ok: false, error: expect.stringContaining('That id was the session "Old work", deleted since') })
+    expect(await flowWith({ store: archive }).agentSession('caller', { sessionId: 'gone', action: 'status' })).toEqual({
+      ok: false,
+      error: expect.stringMatching(/^gone is not a session this session started: you can stop or archive only sessions you started\. That id was the session "Old work", deleted since/),
+    })
   })
 
   // #1948: another session's child on a linked machine was asked about and refused as work, not sent as mail

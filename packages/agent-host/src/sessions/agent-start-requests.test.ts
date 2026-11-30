@@ -14,7 +14,7 @@ import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 import type { ChildReports } from './child-reports.js'
 
 /**
- * A start_agent card the person has not answered outlives the call and the host (#673): the leaving host keeps the
+ * A start card the person has not answered outlives the call and the host (#673): the leaving host keeps the
  * request in the store's `agent_start_requests`, the next one raises the card again, and an approval there starts the
  * child with the caller's task, which its reply or last response answers. A card hidden by the caller's own turn comes back when that turn ends.
  */
@@ -51,7 +51,7 @@ const card = (mgr: SessionManager, id: string) => {
 }
 const children = (mgr: SessionManager, id: string) => mgr.listSessions().filter((s) => s.askedBy === id)
 
-/** A `safe` session (which still asks in a trusted project) whose start_agent card stands */
+/** A `safe` session (which still asks in a trusted project) whose start card stands */
 async function asking(h: ReturnType<typeof host>) {
   const project = await h.mgr.projectCreation.addProject(root)
   h.mgr.setProjectTrusted(project.id, true)
@@ -61,13 +61,15 @@ async function asking(h: ReturnType<typeof host>) {
   return { parent, call, requestId: card(h.mgr, parent)!.requestId }
 }
 
-describe('a start_agent card nobody has answered yet (#673)', () => {
+describe('a start card nobody has answered yet (#673)', () => {
   it('is kept in the store while it stands, and gone once answered', async () => {
     const a = host()
     const { parent, call, requestId } = await asking(a)
     expect(store.children.listAgentStartRequests()).toEqual([expect.objectContaining({ requestId, callerSessionId: parent })])
+    // The call answered once the card stood: the start never waits
+    expect(await call).toMatchObject({ ok: true, state: 'pending', sessionId: requestId })
     a.mgr.inputs.respondApproval(parent, requestId, 'allow')
-    expect(await call).toMatchObject({ ok: true, state: 'working' })
+    await eventually(() => children(a.mgr, parent).length === 1)
     expect(store.children.listAgentStartRequests()).toEqual([])
   })
 
@@ -104,12 +106,12 @@ describe('a start_agent card nobody has answered yet (#673)', () => {
     await a.mgr.tenure.disposeAll()
     const b = host()
     b.mgr.inputs.respondApproval(parent, requestId, 'deny')
-    await eventually(() => !!b.claude.handles.get(parent)?.sent.some((t) => t.includes(`start_agent request ${requestId} did not start a session`)))
+    await eventually(() => !!b.claude.handles.get(parent)?.sent.some((t) => t.includes(`start request ${requestId} did not start a session`)))
     expect(children(b.mgr, parent)).toEqual([])
     expect(store.children.listAgentStartRequests()).toEqual([])
   })
 
-  // #2478: Centralu's word goes as mail to a seat that reads mail, and in the conversation only to one that cannot (turn-owned-by-no-one.md P10)
+  // #2478: Centralu's word goes as mail to a session that reads mail, and in the conversation only when its mail cannot take it (turn-owned-by-no-one.md P10)
   it.each([
     ['reads mail', true],
     ['cannot read mail', false],
@@ -120,18 +122,18 @@ describe('a start_agent card nobody has answered yet (#673)', () => {
     const b = host()
     wireHostMail(b.mgr, store)
     if (!reads) {
-      const real = b.mgr.tools.roleOf.bind(b.mgr.tools)
-      vi.spyOn(b.mgr.tools, 'roleOf').mockImplementation((id: string) => (id === parent ? 'scoped' : real(id)))
+      const real = b.mgr.mail.canReadMail.bind(b.mgr.mail)
+      vi.spyOn(b.mgr.mail, 'canReadMail').mockImplementation((id: string) => id !== parent && real(id))
     }
     b.mgr.inputs.respondApproval(parent, requestId, 'deny')
-    const said = `start_agent request ${requestId} did not start a session`
+    const said = `start request ${requestId} did not start a session`
     const mailed = () => store.mailbox.feedOf(addressOf(parent), { limit: 50 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice' && m.body.includes(said))
-    // In the conversation as stored: a seat without the mail tool reads Centralu's message there (its model gets a pointer to it)
+    // In the conversation as stored: a session whose mail cannot take it reads Centralu's message there (its model gets a pointer to it)
     const told = () => store.messages.loadMessages(parent, 50).filter((m) => JSON.stringify(m.payload).includes(said))
     await eventually(() => (reads ? mailed() : told()).length === 1)
     expect((reads ? told : mailed)()).toEqual([])
     // Its key names the request: told again, it is not written twice
-    await (b.mgr as unknown as { reports: ChildReports }).reports.tellFromCentralu(parent, `[Centralu] Your start_agent request ${requestId} did not start a session.`, `agent-start-ended:${requestId}`, false)
+    await (b.mgr as unknown as { reports: ChildReports }).reports.tellFromCentralu(parent, `[Centralu] Your start request ${requestId} did not start a session.`, `agent-start-ended:${requestId}`, false)
     if (reads) expect(mailed()).toHaveLength(1)
   })
 
@@ -197,9 +199,14 @@ describe('a start allowed on the card that then fails (#2360)', () => {
     }
   }
 
-  it('while the call waits, its card says Failed with the reason: no line repeats it', async () => {
+  it('while a call that waits waits, its card says Failed with the reason: no line repeats it', async () => {
     const a = host()
-    const { parent, call, requestId } = await asking(a)
+    const project = await a.mgr.projectCreation.addProject(root)
+    a.mgr.setProjectTrusted(project.id, true)
+    const parent = (await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'safe' })).id
+    const call = a.mgr.startAgent(parent, { task: 'long work' })
+    await eventually(() => !!card(a.mgr, parent))
+    const requestId = card(a.mgr, parent)!.requestId
     failNextStart(a.claude)
     a.mgr.inputs.respondApproval(parent, requestId, 'allow')
     expect(await call).toMatchObject({ ok: false, error: expect.stringContaining('the CLI did not come up') })
@@ -244,9 +251,12 @@ describe('a start allowed but waiting for memory (#686)', () => {
     const a = host()
     a.mgr.useMemoryGate(gate())
     const { parent, call, requestId } = await asking(a)
+    expect(await call).toMatchObject({ ok: true, state: 'pending', sessionId: requestId })
     a.mgr.inputs.respondApproval(parent, requestId, 'allow')
     // Allowed on the card, then queued: the same handle, now waiting for memory
-    expect(await call).toMatchObject({ ok: true, state: 'pending', sessionId: requestId, lowMemory: { floor: '2.0 GB' } })
+    const status = () => a.mgr.agentSession(parent, { sessionId: requestId, action: 'status' })
+    await eventually(async () => { const r = await status(); return r.ok && r.state === 'pending' && !!r.lowMemory })
+    expect(await status()).toMatchObject({ ok: true, state: 'pending', sessionId: requestId, lowMemory: { floor: '2.0 GB' } })
     expect(store.children.listAgentStartRequests()).toEqual([expect.objectContaining({ requestId, request: expect.objectContaining({ allowed: true }) })])
     await a.mgr.tenure.disposeAll()
     // Quitting ends the wait without starting anything, and keeps the request for the next host

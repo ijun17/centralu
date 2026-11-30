@@ -154,7 +154,7 @@ describe('a call that returns the answer reports the work', () => {
     handleOf(target.id)!.event({ type: 'error', sessionId: target.id, error: { code: 'internal', message: 'You have hit your usage limit', retryable: false } })
     expect(await call).toMatchObject({ ok: false })
     const failed = read.reportsOn(read.tasks(addr(caller), target.id)[0]!.id)[0]
-    // The kind of the error, not its words: they are its tool's, and the owner reads them with read_session
+    // The kind of the error, not its words: they are its tool's, and the owner reads them with a session read
     expect(failed).toMatchObject({ facts: expect.objectContaining({ outcome: 'failed', error: 'usage_limit' }) })
     expect(failed?.body).not.toContain('usage limit')
   })
@@ -278,8 +278,8 @@ describe('the turn a child’s report starts in its caller', () => {
     const parent = await w.callerSession()
     const started = await w.mgr.startAgent(parent, { task: 'long job', wait: false })
     const child = started.ok ? started.sessionId : ''
-    const real = w.mgr.tools.roleOf.bind(w.mgr.tools)
-    vi.spyOn(w.mgr.tools, 'roleOf').mockImplementation((id: string) => (id === parent ? 'scoped' : real(id)))
+    const real = w.mgr.mail.canReadMail.bind(w.mgr.mail)
+    vi.spyOn(w.mgr.mail, 'canReadMail').mockImplementation((id: string) => id !== parent && real(id))
     handleOf(child)!.answer('done')
     await w.until(() => (handleOf(parent)?.sent.length ?? 0) === 1)
     expect(turnsOf(w.store, parent).map((t) => [t.startedBy, t.messageId])).toEqual([['report', null]])
@@ -320,28 +320,30 @@ describe('ask_project', () => {
   })
 })
 
-describe('the Assistant’s send_to_session and create_session', () => {
+describe('the Assistant’s mail send and sessions start in a project', () => {
   const setup = async () => {
     const p = { id: w.caller.id, path: w.caller.path }
     const worker = await w.mgr.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
     const assistant = (await w.mgr.assistant()).id
     return { worker, assistant }
   }
+  const run = (assistant: string, name: string, action: string, args: Record<string, unknown>) => w.mgr.runCentraluTool(assistant, name, { action, args })
 
-  it('with reportBack the instruction is a task from the Assistant; without it nothing is owed and nothing is written', async () => {
+  it('its mail to a session is a message that owes a reply, a note one that owes none: neither is a delegated task', async () => {
     const { worker, assistant } = await setup()
-    await w.mgr.runCentraluTool(assistant, 'send_to_session', { sessionId: worker.id, text: 'just a note' })
+    expect(await run(assistant, 'mail', 'send', { to: worker.id, text: 'just a note', kind: 'note' })).not.toHaveProperty('isError')
+    expect(await run(assistant, 'mail', 'send', { to: worker.id, text: 'fix the test and tell me' })).not.toHaveProperty('isError')
+    const mail = w.store.mailbox.feedOf(addr(worker.id), { limit: 10 }).filter((r) => r.sender === addr(assistant))
+    expect(mail.map((r) => [r.origin, r.body, r.needsReply]).sort()).toEqual([
+      ['mail', 'fix the test and tell me', true],
+      ['mail', 'just a note', false],
+    ])
     expect(tasksFrom(assistant)).toEqual([])
-    handleOf(worker.id)!.answer('ok')
-    await w.mgr.runCentraluTool(assistant, 'send_to_session', { sessionId: worker.id, text: 'fix the test and tell me', reportBack: true })
-    const tasks = read.tasks(addr(assistant), worker.id)
-    expect(tasks.map((t) => [t.origin, t.sender, t.body])).toEqual([['send_to_session', addr(assistant), 'fix the test and tell me']])
-    expect(read.taskRow(tasks[0]!.id, worker.id)).toMatchObject({ settled: null })
   })
 
-  it('create_session with a first message and reportBack, too', async () => {
+  it('sessions start in a project writes its task down from the Assistant, owed a report', async () => {
     const { assistant } = await setup()
-    const made = await w.mgr.runCentraluTool(assistant, 'create_session', { project: w.caller.id, firstMessage: 'start on the docs', reportBack: true })
+    const made = await run(assistant, 'sessions', 'start', { task: 'start on the docs', project: w.caller.id })
     expect(made.isError).not.toBe(true)
     const tasks = tasksFrom(assistant)
     expect(tasks.map((t) => [t.origin, t.sender, t.body])).toEqual([['create_session', addr(assistant), 'start on the docs']])

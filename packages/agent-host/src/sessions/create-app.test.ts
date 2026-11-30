@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExternalAppInfo, NormalizedEvent, ProjectInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { ExternalApps } from '../apps/external/runtime.js'
@@ -10,7 +10,7 @@ import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { SessionManager } from './manager.js'
-import { DEFAULT_RARE_TIER, profileAllows, setRareTier } from './centralu-tools.js'
+import { expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { CapturingAdapter } from './session-apps.test-helpers.js'
 import { linkDir } from '../link.test-helpers.js'
@@ -68,12 +68,8 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-/*
- * These call the Assistant's rare commands by their own names, as tools: the `resident` tier (#512). The
- * default tier serves them through centralu_run, to the same runners; command-tier.test.ts covers that door.
- */
-beforeAll(() => setRareTier('resident'))
-afterAll(() => setRareTier(DEFAULT_RARE_TIER))
+/** The Assistant's create_app, a command of its `centralu` tool */
+const createApp = (orcId: string, args: Record<string, unknown>) => mgr.runCentraluTool(orcId, 'centralu', { action: 'create_app', args })
 
 describe('apps.create', () => {
   it('unpacks a template app into a trusted project, creates its data folder, and lists it — without starting it', async () => {
@@ -170,7 +166,7 @@ describe('create_app (the Assistant)', () => {
   it('names a project by its name to create through the same door, and a refusal returns its reason', async () => {
     const orch = await mgr.assistant()
     const name = store.projects.listProjects()[0]!.name
-    const made = await mgr.runCentraluTool(orch.id, 'create_app', { id: 'board', name: 'Board', project: name })
+    const made = await createApp(orch.id, { id: 'board', name: 'Board', project: name })
     expect(made.isError).toBeFalsy()
     expect(made.text).toContain(`Created the "Board" app (project, id board): ${join(appsDir(), 'board')}`)
     expect(existsSync(join(appsDir(), 'board', 'server.mjs'))).toBe(true)
@@ -180,27 +176,27 @@ describe('create_app (the Assistant)', () => {
       const pending = mgr.listSessions().find((s) => s.id === orch.id)?.pendingApproval
       return pending?.detail.kind === 'project_create' ? pending : undefined
     }
-    const user = await mgr.runCentraluTool(orch.id, 'create_app', { id: 'clock', name: 'Clock' })
+    const user = await createApp(orch.id, { id: 'clock', name: 'Clock' })
     expect(card()).toBeUndefined()
     expect(user.text).toContain(`Created the "Clock" app (a new project of its own, id clock): ${join(home, 'clock')}`)
     expect(store.projects.projectRoots().find((p) => p.path === join(home, 'clock'))?.trusted).toBe(true)
     const parent = join(root, 'chosen')
     mkdirSync(parent)
-    const refused = mgr.runCentraluTool(orch.id, 'create_app', { id: 'clock2', name: 'Clock', parent })
+    const refused = createApp(orch.id, { id: 'clock2', name: 'Clock', parent })
     await eventually(() => !!card())
     expect(card()!.detail).toEqual({ kind: 'project_create', name: 'clock2', path: join(parent, 'clock2') })
     mgr.inputs.respondApproval(orch.id, card()!.requestId, 'deny')
     expect((await refused).text).toContain('The person did not approve it')
     expect(existsSync(join(parent, 'clock2'))).toBe(false)
 
-    const again = await mgr.runCentraluTool(orch.id, 'create_app', { id: 'board', name: 'Board', project: name })
+    const again = await createApp(orch.id, { id: 'board', name: 'Board', project: name })
     expect(again).toMatchObject({ isError: true })
     expect(again.text).toContain('Could not create it — An app "board" already exists')
-    const nowhere = await mgr.runCentraluTool(orch.id, 'create_app', { id: 'x', name: 'X', project: 'no-such-project' })
+    const nowhere = await createApp(orch.id, { id: 'x', name: 'X', project: 'no-such-project' })
     expect(nowhere.text).toBe('Could not create it — No such project: no-such-project')
 
     await rpc('projects.setTrusted', { projectId, trusted: false })
-    const untrusted = await mgr.runCentraluTool(orch.id, 'create_app', { id: 'later', name: 'Later', project: projectId })
+    const untrusted = await createApp(orch.id, { id: 'later', name: 'Later', project: projectId })
     expect(untrusted.text).toContain('does not make apps in a project it does not trust')
   })
 
@@ -211,25 +207,23 @@ describe('create_app (the Assistant)', () => {
     const card = () => mgr.listSessions().find((s) => s.id === orch.id)?.pendingApproval
     const parent = join(root, 'elsewhere')
     mkdirSync(parent)
-    const asked = mgr.runCentraluTool(orch.id, 'create_app', { id: 'clock', name: 'Clock', parent })
+    const asked = createApp(orch.id, { id: 'clock', name: 'Clock', parent })
     await eventually(() => card()?.detail.kind === 'project_create')
     mgr.inputs.respondApproval(orch.id, card()!.requestId, 'deny')
     expect((await asked).text).toContain('The person did not approve it')
     expect(existsSync(join(parent, 'clock'))).toBe(false)
-    expect((await mgr.runCentraluTool(orch.id, 'create_app', { id: 'clock', name: 'Clock' })).isError).toBeFalsy()
+    expect((await createApp(orch.id, { id: 'clock', name: 'Clock' })).isError).toBeFalsy()
     expect(existsSync(join(home, 'clock'))).toBe(true)
     // The default location inside a project the person has not trusted asks too
     await rpc('projects.add', { path: home })
-    const inside = mgr.runCentraluTool(orch.id, 'create_app', { id: 'clock3', name: 'Clock' })
+    const inside = createApp(orch.id, { id: 'clock3', name: 'Clock' })
     await eventually(() => card()?.detail.kind === 'project_create')
     mgr.inputs.respondApproval(orch.id, card()!.requestId, 'deny')
     expect((await inside).text).toContain('The person did not approve it')
     expect(existsSync(join(home, 'clock3'))).toBe(false)
   })
 
-  it('only the Assistant uses it — it is absent from the coordinating session\'s and the builder\'s profiles', () => {
-    expect(profileAllows('assistant', 'create_app')).toBe(true)
-    expect(profileAllows('builder', 'create_app')).toBe(false)
-    expect(profileAllows('scoped', 'create_app')).toBe(false)
+  it('only the Assistant uses it: a command of its centralu tool, which no other session is shown', () => {
+    expectOnlyAssistantRuns(['create_app'])
   })
 })

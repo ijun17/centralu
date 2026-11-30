@@ -71,7 +71,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     name: 'guide',
     summary: 'how to build one, read before building',
     args: z.object({ topic: z.string().optional().describe('one section; the overview and the list if left out') }),
-    run: (a, ctx) => appGuide((a as { topic?: string }).topic, ctx.guide()),
+    run: (a, ctx) => appGuide((a as { topic?: string }).topic, ctx.guide(), ctx.building()),
   },
   {
     name: 'check',

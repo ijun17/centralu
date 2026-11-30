@@ -31,6 +31,8 @@ import {
   type StartProgress,
 } from './start-agent-terms.js'
 import { realOs } from '../os/real.js'
+import { call, FILL } from '../tools/answer.js'
+import { shortId } from '../tools/session-ref.js'
 
 // Moved to the terms start_agent's modules share (#428); still importable from here
 export { ASK_THE_PERSON, agentStartPending, agentStartPersonText } from './start-agent-terms.js'
@@ -45,14 +47,14 @@ function startAgentLate(progress: StartProgress): ChildRunResult {
         ok: false,
         error:
           `The session [${progress.childId}] was created, but handing it the task took longer than ${seconds} seconds. ` +
-          `Do not start another: agent_session(sessionId="${progress.childId}", action="status") shows where it stands. ${ASK_THE_PERSON}${note}`,
+          `Do not start another: ${call('sessions', 'read', { id: shortId(progress.childId ?? '') })} shows where it stands. ${ASK_THE_PERSON}${note}`,
       }
     case 'creating':
       return {
         ok: false,
         error:
           `Starting the session took longer than ${seconds} seconds and had not finished, so a session may or may not exist. ` +
-          `Do not call start_agent again until read_session (without a sessionId) shows whether a new session is there; if one starts, you will be told when it ends. ${ASK_THE_PERSON}${note}`,
+          `Do not start another until ${call('sessions', 'find')} shows whether a new session is there; if one starts, its report comes to you by mail. ${ASK_THE_PERSON}${note}`,
       }
     case 'asking':
       return {
@@ -115,8 +117,8 @@ export class AgentStartFlow {
    *      once, always for this session, or always for this project.
    *   4. The child: a visible session in the caller's folder, marked `askedBy` the caller, on the tool, model and effort asked
    *      for (or the project's own), under **the caller's own permission preset** (never more, nothing it can change later).
-   *   5. The task goes in a frame sent as the caller; the call waits on the turn as ask_project does (`ASK_WAIT_MS`). With
-   *      `wait: false`, or past the bound, it answers "working", the caller is told when the turn ends, agent_session waits again.
+   *   5. The task goes in a frame sent as the caller; the call waits on the turn (`ASK_WAIT_MS`). With
+   *      `wait: false`, as `sessions` start asks, or past the bound, it answers "working", and the caller is told when the turn ends.
    */
   async startAgent(callerId: string, opts: StartAgentOpts, signal?: AbortSignal): Promise<ChildRunResult> {
     // A child on a linked machine (#1038) is made over the link, behind its own card that names the machine
@@ -165,10 +167,20 @@ export class AgentStartFlow {
         } else resolve(startAgentLate(progress))
       }, START_AGENT_SETUP_MS)
     })
+    // A start that does not wait answers "pending" as soon as the card stands, which stays for the person (#2633: `sessions start` never waits)
+    const asked = new Promise<ChildRunResult>((resolve) => {
+      if (opts.wait !== false) return
+      progress.onAsking = () => {
+        const standing = progress.requestId ? this.host.children.agentStarts.get(progress.requestId) : undefined
+        if (!standing || standing.ended) return
+        standing.detached = true
+        resolve(agentStartPending(standing.req, standing.lowMemory))
+      }
+    })
     let set: Awaited<ReturnType<AgentStartFlow['setUpAgent']>>
     const setup = this.setUpAgent(callerId, opts, ctl.signal, progress)
     try {
-      set = await Promise.race([setup, late.then((r) => ({ done: r }))])
+      set = await Promise.race([setup, late.then((r) => ({ done: r })), asked.then((r) => ({ done: r }))])
     } finally {
       clearTimeout(timer)
       signal?.removeEventListener('abort', onAbort)
@@ -203,7 +215,7 @@ export class AgentStartFlow {
     const refused = this.host.refusesDelegation(callerId, { projectId: fromAssistant ? null : project.id }, { tool: 'start_agent', target: project.name, text: opts.task })
     if (refused) return done({ ok: false, error: refused })
     if (fromAssistant && (opts.worktree || opts.branch)) {
-      return done({ ok: false, error: 'A session the Assistant starts works outside any project, so it has no worktree. Start it without one, or hand the work to a project\'s session with send_to_session.' })
+      return done({ ok: false, error: `A session the Assistant starts works outside any project, so it has no worktree. Start it without one, or mail the work to a project's session: ${call('mail', 'send', { to: FILL, text: FILL })}.` })
     }
     const untrusted = fromAssistant ? null : this.host.trustGate(callerId, project.id, 'starting agents')
     if (untrusted) return done({ ok: false, error: untrusted })
@@ -290,6 +302,7 @@ export class AgentStartFlow {
       request = { requestId, callerId, projectId: project.id, ...choice, detail }
       this.openAgentStart(request)
       progress.requestId = requestId
+      progress.onAsking?.()
     })
     if (!consent.ok) {
       // The host is leaving (a swap or a quit), not the person answering: the request stays stored, and the next host
@@ -370,7 +383,7 @@ export class AgentStartFlow {
         ok: false,
         error:
           `This session's permissions were raised to ${caller.permissionPreset} after the person allowed a session with ${approvedPreset}, ` +
-          `so none was started. Call start_agent again if it is still needed: the person decides on the new permissions. ${ASK_THE_PERSON}`,
+          `so none was started. Start it again if it is still needed, ${call('sessions', 'start', { task: FILL })}: the person decides on the new permissions. ${ASK_THE_PERSON}`,
       })
     }
     const { tool, model, effort, unchecked } = choice

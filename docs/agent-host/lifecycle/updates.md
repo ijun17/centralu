@@ -84,17 +84,16 @@ tarball's 404 is read anywhere in npm's output, since the last line under it nev
 the cap fails as “npm did not serve <version> within 10 minutes: <npm's line>”, so the person sees that a wait ran out;
 for the platform package the line is “npm installed centralu <version> without @centralu/<os>-<arch>@<version>”.
 
-**Agent updates (#581).** `update_centralu(action: "check" | "install")` reaches the same `UpdateService`
-methods as the window. In the commands tier it is discovered and run through `centralu_commands`, `centralu_help`
-and `centralu_run`; an ordinary session gets a minimal definition, deferred behind Claude's tool search
-like `app_guide` because updates are rare (Codex is offered it without a deferral flag). Its first call raises a consent card:
-allow once, or always for that session until the host restarts. It never calls `updates.setAutoApply`, so an agent
+**Agent updates (#581).** The Assistant's `centralu` tool runs the command `update_centralu` (`action`: `check`, `install`
+or `apply`), which reaches the same `UpdateService` methods as the window. An ordinary session has no update tool: updates
+are rare and the person's, and every tool a session is served rides in each of its requests
+([../tool-profiles.md "The centralu tool"](../tool-profiles.md)). It never calls `updates.setAutoApply`, so an agent
 cannot change the person's automatic-apply preference with it. A failed install answers a check or an install with its
-error and the call that tries again (`install`, in the form the caller's seat makes it, #2282). (The Assistant's `set_preferences` can turn it on, behind a
+error and the call that tries again (`install`, #2282). (The Assistant's `set_preferences` can turn it on, behind a
 card in every preset, [../assistant/window-parity.md](../assistant/window-parity.md#the-inventory-behind-1219-what-the-window-calls-and-what-the-assistant-reaches).) An install starts the normal host install; the window still
 performs its own safe relaunch step.
 
-**Applying for an agent (#665).** `update_centralu(action: "apply")` is the window's "Apply now" asked for by an agent.
+**Applying for an agent (#665).** `update_centralu` with `action: "apply"` is the window's "Apply now" asked for by an agent.
 Only a window can relaunch, so the host asks over the event stream (`update-apply.ts`, `UpdateApplyBroker`): an
 `update_apply_request` that every window answers with the checks its button makes (`agentApplyVerdict`: a relaunch
 port, an installed build newer than the window, and a bundle on disk whose own version, read by the shell from its
@@ -170,9 +169,9 @@ unreadable list ends nothing). It signals each child's process group through the
 
 The automatic mode ("Automatic updates", on unless the person turned it off) still waits for the keeper to report nothing busy. An
 update stops the host (by the keeper), and that stop is what a busy host can
-lose: a Centralu tool call still running (a `start_agent` or `agent_session` wait, an `ask_project`, an app tool) is cut and has to be
-tried again, and running turns are cut and continued. An Assistant with working children is almost always inside such a wait, so
-dropping the busy rule would cut those waits on every automatic apply. An agent's explicit apply makes that choice for
+lose: a Centralu tool call still running (an app tool, a `sessions start` waiting on its consent card) is cut and has to be
+tried again, and running turns are cut and continued. An Assistant with working children has their turns running, so
+dropping the busy rule would cut work on every automatic apply. An agent's explicit apply makes that choice for
 itself, as a person pressing the button does, and its own call is answered before the stop begins.
 
 **On Windows**, measured on Windows 11 on 2026-10-08 with a temporary npm prefix and a stand-in holding the same

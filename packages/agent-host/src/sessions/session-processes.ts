@@ -292,7 +292,7 @@ export class SessionProcesses {
     this.host.store.settings.setAppSetting(freshStartKey(m.id), String(this.host.store.messages.loadMessages(m.id, 1)[0]?.seq ?? 0))
     /*
      * The broadcast state is also written into meta (#163). Broadcasting idle while saving meta as working would show an
-     * interrupted turn as "still working" to a screen that reconnected and to the Assistant's list_sessions (the settings tool
+     * interrupted turn as "still working" to a screen that reconnected and to the Assistant's `sessions` find (the settings tool
      * would refuse that session outright).
      */
     this.host.events.settleState(m, { type: 'state_change', sessionId, state: 'idle', reason: 'tool_changed' })

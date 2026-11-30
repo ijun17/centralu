@@ -7,7 +7,11 @@ import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '
 import { Store } from '../dev-services/store.js'
 import { SessionManager } from './manager.js'
 import { createRpcHandler } from '../rpc.js'
-import { CENTRALU_TOOLS, RARE_COMMANDS, RARE_TIERS, profileAllows } from './centralu-tools.js'
+import { COMMAND_NAMES } from './centralu-commands.js'
+import { expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
+import { APP_TOOL } from '../tools/app-tool.js'
+import { MAIL_TOOL } from '../tools/mail-tool.js'
+import { SESSIONS_TOOL } from '../tools/sessions-tool.js'
 import { BROKER_TOOLS } from '../apps/external/broker.js'
 import { HOST_CAPABILITIES } from '../apps/external/capabilities.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
@@ -149,9 +153,9 @@ describe('deleting all archived sessions', () => {
  * Nobody but the person decides to delete for good (#204, carried from #96; #1219). The session archive is reached through the RPC,
  * which is the UI's socket, and by the Assistant's six trash commands, which make the same calls and delete
  * for good only after the person's card (trash-commands.test.ts); the sixth, `delete_session`, only moves a session to the
- * trash, and nothing in it is destroyed. This holds it three ways: no other agent tool, broker tool or host capability is
- * named for it, those six are rare commands of the Assistant's seat alone, and no code outside the RPC handler calls
- * the manager's purge.
+ * trash, and nothing in it is destroyed, as `sessions archive` does. This holds it three ways: no other agent tool's action,
+ * broker tool or host capability is named for it, those six are commands of the Assistant's `centralu` tool alone, and no
+ * code outside the RPC handler calls the manager's purge.
  */
 const ASSISTANT_TRASH_COMMANDS = ['list_archive', 'restore_archived', 'archive_subagent_steps', 'delete_session', 'delete_archived', 'delete_all_archived']
 const TRASH_VERB = /archive|trash|purge|delete_session|restore_session|empty/i
@@ -159,7 +163,7 @@ const TRASH_VERB = /archive|trash|purge|delete_session|restore_session|empty/i
 describe('who can delete for good', () => {
   it("agents and apps have no verb for the session archive, but the Assistant's six commands", () => {
     const names = [
-      ...CENTRALU_TOOLS.map((t) => t.name),
+      ...COMMAND_NAMES,
       ...BROKER_TOOLS,
       ...HOST_CAPABILITIES,
     ]
@@ -167,17 +171,13 @@ describe('who can delete for good', () => {
     // A new verb for the session archive has to be named in this list, with the card that guards its delete
     expect(names.filter((n) => TRASH_VERB.test(n)).sort()).toEqual([...ASSISTANT_TRASH_COMMANDS].sort())
     expect([...BROKER_TOOLS, ...HOST_CAPABILITIES].filter((n) => TRASH_VERB.test(n))).toEqual([])
+    // Of every session's tools, only `sessions archive`, which moves a session to the archive and destroys nothing
+    const actions = [MAIL_TOOL, SESSIONS_TOOL, APP_TOOL].flatMap((t) => t.actions.map((a) => `${t.name} ${a.name}`))
+    expect(actions.filter((n) => TRASH_VERB.test(n))).toEqual(['sessions archive'])
   })
 
-  it("the Assistant's session archive commands are its own rare commands: no other seat has them in any tier", () => {
-    for (const name of ASSISTANT_TRASH_COMMANDS) {
-      expect(RARE_COMMANDS.assistant, name).toContain(name)
-      for (const tier of RARE_TIERS) {
-        for (const profile of ['scoped', 'builder', 'reader'] as const) {
-          expect(profileAllows(profile, name, tier), `${profile} ${tier} ${name}`).toBe(false)
-        }
-      }
-    }
+  it("the Assistant's session archive commands are commands of its centralu tool, which no other session is shown", () => {
+    expectOnlyAssistantRuns(ASSISTANT_TRASH_COMMANDS)
   })
 
   // That only the RPC handler calls the purge is the lint rule `guard/purge-callers` (tooling/eslint-guards.js, #1606)

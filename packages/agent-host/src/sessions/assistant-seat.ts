@@ -24,8 +24,9 @@ import { staleSessionHint } from './stale-session-id.js'
 import { NOTHING_SENT_NO_MAIL } from './remote-agents.js'
 import { liveHeirOf } from './handoff-heirs.js'
 import { dedupeNearbyHits, takeInTurns, windowAround, windowAroundLines } from './snippet.js'
-import { LINE_WINDOW_CHARS, asPredecessor, budgetOf, fitLines, lineText, sessionLines, toolLinesOf, type SessionLine } from './session-lines.js'
+import { LINE_WINDOW_CHARS, asPredecessor, budgetOf, fitLines, lineText, sessionLines, type SessionLine } from './session-lines.js'
 import { contextAt, labelOf, lastActiveOf, previewOf, timeOf } from './transcript-view.js'
+import { call } from '../tools/answer.js'
 
 /**
  * The preset of a session create_session makes (owner decision 2026-11-05): the one named, else the seat's own. Never
@@ -67,7 +68,6 @@ export type AssistantSeatHost = Pick<DelegationForks, 'forkFor'> &
   rename(sessionId: string, name: string): void
   send(sessionId: string, text: string, attachments?: Attachment[], from?: { sessionId: string; name: string }): Promise<void>
   routedCards(sessionId: string, callerId: string): RoutedCard[]
-  answerRoutedCard(callerId: string, sessionId: string, card: string | undefined, text: string): Promise<ChildRunResult>
   autoBoundaryOpen(sessionId: string, boundary?: string): boolean
   /** The linked machines as `machines.list` answers them (#1220), once wired (`useMachineList`); empty without links */
   machineList(): MachineInfo[]
@@ -424,7 +424,7 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
           // nothing); its own hit stops at its compaction (#974). Its lines are kept, so the mark of who wrote a message is
           // never one that a message's text wrote (#838)
           snippet: context ? windowAroundLines(context, query, 160) : windowAround(h.body, query, 160),
-          seq: h.seq, // Passed as `around` to read_session, it jumps straight to that spot
+          seq: h.seq, // Passed as `around` to sessions read, it jumps straight to that spot
           at: timeOf(host.store.messages, h.sessionId, h.seq),
         })
       }
@@ -479,12 +479,12 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
       // An archived session's project is in its trash record (the row's own is cleared)
       const targetProject = target ? target.projectId : host.store.handoffs.projectOf(sessionId)
       const mark = (ls: SessionLine[]): SessionLine[] => (inLineage ? asPredecessor(ls, sessionId) : ls)
-      const readOn = { tools: toolLinesOf(opts?.tools), ...(opts?.maxChars !== undefined ? { maxChars: opts.maxChars } : {}), ...(hubView ? { viaHub: true } : {}) }
+      const readOn = hubView ? { viaHub: true } : {}
 
       /*
        * If `around` is given, reads near that point — the seq recall gave can just be passed
        * straight through. Without this, the state was "found it but cannot get there": recall only
-       * gave a session id, read_session only read the very end, and in the end the whole session had
+       * gave a session id, `sessions` read only read the very end, and in the end the whole session had
        * to be pulled up and searched by eye.
        */
       /*
@@ -550,33 +550,18 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
       }
     },
 
-    // A card of work this seat gave a session in its view (#676) — the directing seats' agent_session answer
-    answerQuestion: async (opts) => {
-      const target = host.meta.get(opts.sessionId)
-      if (!target || !readable(target)) return { ok: false, error: scopeError(opts.sessionId) }
-      return host.answerRoutedCard(assistantId, opts.sessionId, opts.card, opts.text)
-    },
-
     // Only an ordinary session asks another project (#371): the Assistant, managers and coordinators already
     // direct sessions with send_to_session, inside their own view
     askProject: async () => ({ ok: false, error: 'Only an ordinary project session can ask another project' }),
     /*
-     * Starting agents (#561): an ordinary session's, and the Assistant's (#853), which hands light work
-     * outside any project (a web search, a lookup) to a child the person can watch, where it used to reach for its
-     * CLI's own subagent, which Centralu never shows. A coordinator and a hub's view direct sessions with their own tools
+     * Starting agents (#561): every session's (the role table says where it starts at once), the Assistant's too (#853), which hands
+     * light work outside any project to a child the person can watch. A hub's view of a machine's session starts none here
      */
     startAgent: async (opts, signal) =>
-      central && isAssistantKind(host.meta.get(assistantId)?.kind)
-        ? host.startAgent(assistantId, opts, signal)
-        : { ok: false, error: 'Only an ordinary project session or the Assistant can start agents this way' },
+      !hubView ? host.startAgent(assistantId, opts, signal) : { ok: false, error: "a hub's view starts no session here" },
     agentSession: async (opts, signal) =>
-      central && isAssistantKind(host.meta.get(assistantId)?.kind)
-        ? host.agentSession(assistantId, opts, signal)
-        : { ok: false, error: 'Only an ordinary project session or the Assistant can start agents this way' },
-    listAgents: async () =>
-      central && isAssistantKind(host.meta.get(assistantId)?.kind)
-        ? { ok: true, agents: await host.listAgents(assistantId) }
-        : { ok: false, error: 'Only an ordinary project session or the Assistant can start agents this way' },
+      !hubView ? host.agentSession(assistantId, opts, signal) : { ok: false, error: "a hub's view acts on no session here" },
+    listAgents: async () => (!hubView ? { ok: true, agents: await host.listAgents(assistantId) } : { ok: false, error: "a hub's view lists no session here" }),
 
     sendToSession: async (sessionId, text, reportBack, ifBusy) => {
       /*
@@ -640,7 +625,7 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
      * Only proposes (propose-not-power). Installing and restarting only happen when the person's
      * approval click drives them through resolveMcpProposal — registering an MCP server is
      * registering arbitrary command execution, so installing it right here would turn a single
-     * injected line that came in through read_session into a running process.
+     * injected line that came in through a session read into a running process.
      */
     proposeMcpServer: async (spec) => host.proposals.proposeMcpServer(spec),
 
@@ -716,7 +701,7 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
       }
       // Waiting on a run a "still running" answer named: its own runs only (`HandoffFlow.wait`)
       if (spec.waitFor) return host.handoffWait(assistantId, spec.waitFor, signal)
-      if (!spec.sessionId) return { ok: false, error: 'Give sessionId: the session to hand off, from list_sessions.' }
+      if (!spec.sessionId) return { ok: false, error: `Give sessionId: the session to hand off, as ${call('sessions', 'find')} gives it.` }
       const id = spec.sessionId
       // Every refusal is logged with who asked and for which session, as the flow's are (#694 review)
       const refuse = (error: string) => {
@@ -779,7 +764,6 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
     // SessionTools.centraluToolsFor); a coordinator's scope has none
     findApps: async () => ({ ok: false, error: 'Only a session in a project attaches apps this way' }),
     attachApp: async () => ({ ok: false, error: 'Only a session in a project attaches apps this way' }),
-    detachApp: async () => ({ ok: false, error: 'Only a session in a project attaches apps this way' }),
   }
   /*
    * Reading a child's end at rest is how its parent learns what became of the work it gave: the reports about that child count as read.

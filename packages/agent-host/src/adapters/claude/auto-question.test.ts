@@ -18,7 +18,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
     sdk.options = options
   }),
   // Centralu's own in-process server, for the session that is given it (#382) — only its slot matters here
-  createSdkMcpServer: (cfg: { name: string }) => ({ type: 'sdk' as const, name: cfg.name }),
+  createSdkMcpServer: (cfg: { name: string }) => ({ type: 'sdk' as const, name: cfg.name, instance: {} }),
   tool: (name: string) => ({ name }),
 }))
 
@@ -59,11 +59,11 @@ describe("Centralu's own tools in auto sessions (#382)", () => {
   it('are allowed when an ask rule sends them to the callback, as under the other presets; anything else is still denied', async () => {
     const events: NormalizedEvent[] = []
     const handle = await new ClaudeAdapter().createSession(
-      // A session given the reader set; the tools themselves are never run here
-      { sessionId: 's3', cwd: '/x', permissionPreset: 'auto', centraluTools: {} as never, toolProfile: 'reader' },
+      // An ordinary session's tools; they are never run here
+      { sessionId: 's3', cwd: '/x', permissionPreset: 'auto', centraluTools: { role: 'session', run: async () => ({ text: '' }) } },
       (e) => events.push(e),
     )
-    expect((await sdk.options!.canUseTool!('mcp__centralu__read_session', {})).behavior).toBe('allow')
+    expect((await sdk.options!.canUseTool!('mcp__centralu__sessions', {})).behavior).toBe('allow')
     // The exemption is the full server name, not a prefix (#93)
     expect((await sdk.options!.canUseTool!('mcp__centralu__pw__navigate', {})).behavior).toBe('deny')
     expect((await sdk.options!.canUseTool!('mcp__app-notes__write', {})).behavior).toBe('deny')

@@ -1,17 +1,17 @@
 import type { ExternalAppInfo } from '@cc/protocol'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AttachedApp } from '../adapters/contract.js'
-import type { ToolProfile } from '../apps/contract.js'
+import type { RoleName } from '../apps/contract.js'
 import type { AppRef, ExternalApps } from '../apps/external/runtime.js'
 import { AppAccess } from './app-access.js'
 import { SessionAppsHub, type AppSessionKey } from './session-apps.js'
-import { servedDefinitions, type ToolServingCapabilities } from './tool-cost.js'
+import { servedDefinitions } from './tool-cost.js'
 
 /**
  * What a session's tool list costs as it gets more apps (#1205, #2231). Since #1141 every trusted project's root app was its
  * own MCP server in the Assistant, so the list grew with each one, used or not; #1205 made the Assistant attach the one it
  * needs. Since #2231 no session carries an app's tools at all: it reaches every app through Centralu's one `app` tool, so
- * its list is Centralu's definitions whatever the number of apps it has, attached or given, on Claude and on Codex.
+ * its list is Centralu's definitions whatever the number of apps it has, attached or given; every CLI is handed the same list.
  *
  * Each root app here is the one create_app makes (packages/agent-host/app-template/server.mjs): the agent sees `show`
  * and `increment` (`reset` is the screen's alone), and the host adds `run_status`. Counted as the model is sent them
@@ -57,8 +57,6 @@ const rootApp = (n: number, status: FakeApp['status'] = 'stopped'): FakeApp => (
 })
 
 const ORCH: AppSessionKey = { id: 'orc', kind: 'orchestrator', projectId: null }
-const CLAUDE: ToolServingCapabilities = { toolDeferral: true, instructionChannel: 'server' }
-const CODEX: ToolServingCapabilities = { toolDeferral: false, instructionChannel: 'developer' }
 
 type World = { hub: SessionAppsHub; access: AppAccess; apps: FakeApp[]; projects: { id: string; name: string; trusted: boolean }[] }
 let worlds: World[] = []
@@ -100,33 +98,27 @@ afterEach(() => {
 })
 
 /**
- * A seat's whole served tool list on one CLI: Centralu's definitions, which are what the adapter sends since #2231 (no app is a
- * server of the session). `apps` is what the seat has, counted to show it adds nothing.
+ * A role's whole served tool list: Centralu's definitions, which are what the adapter sends since #2231 (no app is a server
+ * of the session). `apps` is what the session has, counted to show it adds nothing.
  */
-function cost(profile: ToolProfile, apps: readonly AttachedApp[], capabilities: ToolServingCapabilities) {
-  const served = servedDefinitions(profile, capabilities)
-  return {
-    apps: apps.length,
-    tools: served.length,
-    chars: served.filter((d) => d.resident).reduce((n, d) => n + d.chars, 0) + served.filter((d) => !d.resident).reduce((n, d) => n + d.name.length, 0),
-  }
+function cost(role: RoleName, apps: readonly AttachedApp[]) {
+  const served = servedDefinitions(role)
+  return { apps: apps.length, tools: served.length, chars: served.reduce((n, d) => n + d.chars, 0) }
 }
 
 describe("the Assistant's tool list as root apps are trusted (#1205)", () => {
-  it('stays the same size with 0, 3 and 10 apps it has, on Claude and on Codex, for the Assistant and a project session alike (#2231)', async () => {
-    for (const capabilities of [CLAUDE, CODEX]) {
-      const sizes: { assistant: ReturnType<typeof cost>; reader: ReturnType<typeof cost> }[] = []
-      for (const n of [0, 3, 10]) {
-        const { hub, access } = world(n)
-        const live = hub.attach(ORCH)
-        for (let i = 1; i <= n; i++) expect(await access.attach(ORCH.id, `Project p${i}/app${i}`)).toMatchObject({ ok: true })
-        sizes.push({ assistant: cost('assistant', live.current(), capabilities), reader: cost('reader', live.current(), capabilities) })
-      }
-      expect(sizes.map((s) => s.assistant.apps)).toEqual([0, 3, 10])
-      const strip = ({ apps: _a, ...rest }: ReturnType<typeof cost>) => rest
-      expect(sizes.map((s) => [strip(s.assistant), strip(s.reader)]), capabilities.instructionChannel).toEqual([0, 1, 2].map(() => [strip(sizes[0]!.assistant), strip(sizes[0]!.reader)]))
-      expect(servedDefinitions('assistant', capabilities).map((d) => d.name).filter((n) => n.startsWith('mcp__app-'))).toEqual([])
+  it('stays the same size with 0, 3 and 10 apps it has, for the Assistant and a project session alike (#2231)', async () => {
+    const sizes: { assistant: ReturnType<typeof cost>; session: ReturnType<typeof cost> }[] = []
+    for (const n of [0, 3, 10]) {
+      const { hub, access } = world(n)
+      const live = hub.attach(ORCH)
+      for (let i = 1; i <= n; i++) expect(await access.attach(ORCH.id, `Project p${i}/app${i}`)).toMatchObject({ ok: true })
+      sizes.push({ assistant: cost('assistant', live.current()), session: cost('session', live.current()) })
     }
+    expect(sizes.map((s) => s.assistant.apps)).toEqual([0, 3, 10])
+    const strip = ({ apps: _a, ...rest }: ReturnType<typeof cost>) => rest
+    expect(sizes.map((s) => [strip(s.assistant), strip(s.session)])).toEqual([0, 1, 2].map(() => [strip(sizes[0]!.assistant), strip(sizes[0]!.session)]))
+    expect(servedDefinitions('assistant').map((d) => d.name).filter((n) => n.startsWith('mcp__app-'))).toEqual([])
   })
 
   it('keeps the user-folder apps attached as before: an MCP server the person approved for the Assistant is one (A-7)', () => {
@@ -144,10 +136,8 @@ describe("the Assistant's tool list as root apps are trusted (#1205)", () => {
     expect(live.current().map((a) => a.server)).toEqual(['app-app3'])
     expect((await live.tools('app-app3')).map((t) => t.name)).toEqual(['show', 'increment', 'run_status'])
     expect(hub.reach(ORCH, { projectId: 'p3', appId: 'app3' })).toEqual({ reachable: true })
-    // Detached, it costs nothing again, and the same name comes back when it is attached again
-    expect(access.detach(ORCH.id, 'Project p3/app3')).toMatchObject({ ok: true, server: 'app-app3' })
-    expect(live.current()).toEqual([])
-    expect(await access.attach(ORCH.id, 'app3')).toMatchObject({ ok: true, server: 'app-app3' })
+    // Asked for again by its bare id, it is the same app under the same name
+    expect(await access.attach(ORCH.id, 'app3')).toMatchObject({ ok: true, already: true, server: 'app-app3' })
   })
 
   it("is refused an untrusted project's root app: not listed, not attached, not callable", async () => {

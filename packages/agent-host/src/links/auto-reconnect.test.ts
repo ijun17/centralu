@@ -1205,10 +1205,10 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
     expect(hub.row().status).toBe('connected')
   })
 
-  it('create_session by the bare name tries it too', async () => {
+  it('sessions start by the bare name tries it too', async () => {
     const { hub, opens, remote } = await rig()
-    const r = await hub.mgr.runCentraluTool('orch', 'create_session', { project: 'newproj' })
-    expect(r).toMatchObject({ isError: false })
+    const r = await hub.mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'newproj', task: 'say hello' } })
+    expect(r).toMatchObject({ text: expect.stringMatching(/^Started /) })
     expect(hub.tunnel().opens).toBe(opens + 1)
     expect(remote.mgr.listSessions().filter((s) => s.projectId === 'p-new')).toHaveLength(1)
   })
@@ -1229,7 +1229,7 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
     expect(waited).toBeGreaterThan(0)
     const r = await hub.mgr.askProject('h1', { project: 'typo2', task: 'say hello' })
     expect(r).toMatchObject({ ok: false, error: expect.stringContaining('Dead') })
-    expect(await hub.mgr.runCentraluTool('orch', 'create_session', { project: 'typo3' })).toMatchObject({ isError: true, text: expect.stringContaining('Dead') })
+    expect(await hub.mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'typo3', task: 'say hello' } })).toMatchObject({ isError: true, text: expect.stringContaining('Dead') })
     expect(deadWaits()).toBe(waited)
   })
 
@@ -1238,23 +1238,23 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
     await hub.mgr.askProject('h1', { project: 'typo', task: 'say hello' })
     expect(deskLists.count).toBe(1)
     deskLists.count = 0
-    await hub.mgr.runCentraluTool('orch', 'create_session', { project: 'typo' })
+    await hub.mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'typo', task: 'say hello' } })
     expect(deskLists.count).toBe(1)
   })
 
-  it('create_session names the machine it could not ask, as ask_project does', async () => {
+  it('sessions start names the machine it could not ask, as ask_project does', async () => {
     const { hub } = await rig()
     hub.tunnel().unreachable = true
-    const r = await hub.mgr.runCentraluTool('orch', 'create_session', { project: 'newproj' })
+    const r = await hub.mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'newproj', task: 'say hello' } })
     expect(r).toMatchObject({ isError: true, text: expect.stringMatching(/Laptop.*not reachable right now/) })
     expect(r.text).toContain('may be missing')
   })
 
-  it('create_session takes a project of this computer by its name in another case, trying no machine', async () => {
+  it('sessions start takes a project of this computer by its name in another case, trying no machine', async () => {
     const { hub, opens } = await rig()
     hub.tunnel().openMs = 5_000 * SLOW
     const at = Date.now()
-    expect(await hub.mgr.runCentraluTool('orch', 'create_session', { project: 'Site' })).toMatchObject({ isError: false })
+    expect(await hub.mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'Site', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })
     expect(Date.now() - at).toBeLessThan(2_000 * SLOW)
     expect(hub.tunnel().opens).toBe(opens)
   })
@@ -1273,7 +1273,7 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
     const { hub, opens } = await rig()
     hub.tunnel().openMs = 5_000 * SLOW
     const at = Date.now()
-    expect(await hub.mgr.runCentraluTool('orch', 'create_session', { project: 'site' })).toMatchObject({ isError: false })
+    expect(await hub.mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'site', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })
     expect(Date.now() - at).toBeLessThan(2_000 * SLOW)
     expect(hub.tunnel().opens).toBe(opens)
   })

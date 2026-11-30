@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { PermissionPreset } from '@cc/protocol'
-import type { HistoryMessage, CentraluTools } from '../adapters/contract.js'
+import type { HistoryMessage } from '../adapters/contract.js'
 import { crossWorld, type CrossAdapter, type CrossWorld, sendWork } from './cross-project.test-helpers.js'
 import { MemoryGate } from './memory-gate.js'
-import { runCentraluTool } from './centralu-tools.js'
+import { runTool } from '../tools/runner.js'
+import { PARENT, contextFor, ops, world } from '../tools/tools.test-helpers.js'
 import { agentRunText } from './tool-answers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 
@@ -11,7 +12,7 @@ import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js
  * What a child session costs the machine (#686, owner decision 2026-10-15):
  *   - a child starts without code intelligence (its CLI's language servers) unless its caller asks for it, and keeps
  *     that through every wake; sessions the person starts keep the person's own setting;
- *   - a new child is started only while the machine has memory for it: below the floor, start_agent queues the start
+ *   - a new child is started only while the machine has memory for it: below the floor, a start queues
  *     and answers with a handle, a fork becomes a place in the busy session's queue, and an app's agent waits inside
  *     the app's call.
  */
@@ -43,7 +44,7 @@ describe('child sessions and the machine (#686)', () => {
   const said = (id: string, what: string) => w.store.messages.loadMessages(id, 50).some((m) => JSON.stringify(m.payload).includes(what))
 
   describe('code intelligence', () => {
-    it("a start_agent child starts without it and keeps that through a wake; the person's session keeps their setting", async () => {
+    it("a started child starts without it and keeps that through a wake; the person's session keeps their setting", async () => {
       allowProject()
       const s = await session()
       expect(handleOf(s).opts.noCodeIntelligence).toBeUndefined()
@@ -61,12 +62,10 @@ describe('child sessions and the machine (#686)', () => {
       expect(handleOf(r.sessionId).opts.noCodeIntelligence).toBe(true)
     })
 
-    it('keeps it for a child whose caller asks (lsp: true), through the tool call', async () => {
+    it('keeps it for a child whose caller asks (lsp: true)', async () => {
       allowProject()
       const s = await session()
-      const startAgent = (opts: Parameters<typeof w.mgr.startAgent>[1]) => w.mgr.startAgent(s, opts)
-      const out = await runCentraluTool({ startAgent } as CentraluTools, 'start_agent', { task: 'rename the store API', wait: false, lsp: true }, { sessionId: s, profile: 'reader' })
-      expect(out.isError).not.toBe(true)
+      expect(await w.mgr.startAgent(s, { task: 'rename the store API', wait: false, lsp: true })).toMatchObject({ ok: true })
       const [child] = childrenOf(s)
       expect(handleOf(child!.id).opts.noCodeIntelligence).toBeUndefined()
     })
@@ -85,7 +84,7 @@ describe('child sessions and the machine (#686)', () => {
   })
 
   describe('memory', () => {
-    it('queues a start_agent start below the floor, with a handle and a notice, and starts it when memory recovers', async () => {
+    it('queues a start below the floor, with a handle and a notice, and starts it when memory recovers', async () => {
       gate()
       allowProject()
       wireHostMail(w.mgr, w.store)
@@ -97,9 +96,11 @@ describe('child sessions and the machine (#686)', () => {
       expect(childrenOf(s)).toEqual([])
       // The person reads why in the caller's session; the model reads "queued: low memory" and the handle
       expect(w.events).toContainEqual(expect.objectContaining({ type: 'notice', sessionId: s, label: 'waiting for memory' }))
-      const text = (await runCentraluTool({ startAgent: async () => r } as unknown as CentraluTools, 'start_agent', { task: 'x' }, { sessionId: s, profile: 'reader' })).text
-      expect(text).toMatch(/^queued: low memory/)
-      expect(text).toContain(handle)
+      // `sessions start` answers it so: the handle, and that it starts when memory frees up
+      const tw = world()
+      const text = (await runTool(contextFor(PARENT, tw, ops({ startAgent: async () => r }, [])), 'sessions', { action: 'start', args: { task: 'x' } })).text
+      expect(text).toMatch(/^No session yet: memory is low \(1\.0 GB free, 2\.0 GB needed\); it starts when memory frees up/)
+      expect(text).toContain(`(request ${handle})`)
       expect(await w.mgr.agentSession(s, { sessionId: handle, action: 'status' })).toMatchObject({ state: 'pending', lowMemory: { floor: '2.0 GB' } })
       expect(await sendWork(w.mgr, s, handle, 'x')).toMatchObject({ ok: false, error: expect.stringContaining('waiting for memory') })
       // Stored as allowed: a host that takes it over waits for memory, never asks the person again
@@ -140,7 +141,7 @@ describe('child sessions and the machine (#686)', () => {
       free = 0.5 * GB
       const r = await w.mgr.startAgent(s, { task: 'long job', wait: false })
       const handle = r.ok ? r.sessionId : ''
-      await w.until(() => handleOf(s).sent.some((t) => t.includes(`start_agent request ${handle} did not start a session`)), 3000)
+      await w.until(() => handleOf(s).sent.some((t) => t.includes(`start request ${handle} did not start a session`)), 3000)
       expect(handleOf(s).sent.at(-1)).toContain('Memory stayed below 2.0 GB')
       expect(said(s, 'memory stayed below 2.0 GB')).toBe(true)
       expect(childrenOf(s)).toEqual([])

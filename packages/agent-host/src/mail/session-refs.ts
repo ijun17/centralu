@@ -55,7 +55,7 @@ export function isShownId(v: string, computers = 2): boolean {
 }
 
 /**
- * How every tool that takes a session reads it (mail's `to`, read_session, send_to_session, agent_session): one set of forms, so what one tool
+ * How every tool that takes a session reads it (mail's `to`, `sessions` read, send_to_session, agent_session): one set of forms, so what one tool
  * prints another takes (remote-hub.md §3.3). A session's address, whole or cut short, is refused with the id to write, never looked up as a name
  */
 export class SessionRefs {
@@ -86,7 +86,7 @@ export class SessionRefs {
   }
 
   /**
-   * The id read_session, send_to_session and agent_session take for `text`: a role's session, a session here, or one of a machine this hub links
+   * The id `sessions` read, send_to_session and agent_session take for `text`: a role's session, a session here, or one of a machine this hub links
    * (`<machine>.<id>`). A word that names no session goes on as it is (an archived session's id, a start request's handle), for
    * the tool to judge. `reads`: the one read rule of a seat whose view is narrower than the host's (#2594); every lookup is made among
    * those sessions alone, so one out of view answers as a word that names nothing, with no id, state, computer or list of its own

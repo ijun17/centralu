@@ -843,19 +843,19 @@ describe('machine_activity and list_ssh_hosts', () => {
 })
 
 describe('who may run them', () => {
-  it('only the Assistant, as rare commands in the default tier; no other seat in any tier', () => {
+  it('only the Assistant: commands of its centralu tool, which no other role is shown', () => {
     expectOnlyAssistantRuns(COMMANDS)
   })
 
-  it("refuses an ordinary session's calls by name and through centralu_run, and changes nothing", async () => {
+  it("refuses an ordinary session's calls by name and through the centralu tool, and changes nothing", async () => {
     const dir = join(root, 'proj')
     mkdirSync(dir)
     const project = (await rpc('projects.add', { path: dir })) as { id: string }
     await rpc('projects.setTrusted', { projectId: project.id, trusted: true })
     const s = (await rpc('agents.createSession', { projectId: project.id, cwd: dir, tool: 'claude' })) as { id: string }
     for (const name of COMMANDS) {
-      await expect(mgr.runCentraluTool(s.id, name, { machine: 'laptop' }), name).rejects.toThrow(`Not a tool of this session: ${name}`)
-      await expect(mgr.runCentraluTool(s.id, 'centralu_run', { command: name, args: { machine: 'laptop' } }), name).rejects.toThrow(/Not a tool of this session/)
+      expect(await mgr.runCentraluTool(s.id, 'centralu', { action: name, args: { machine: 'laptop' } }), name).toMatchObject({ isError: true, text: expect.stringContaining('No tool "centralu" in Centralu') })
+      expect(await mgr.runCentraluTool(s.id, name, { machine: 'laptop' }), name).toMatchObject({ isError: true, text: expect.stringContaining(`No tool "${name}" in Centralu`) })
     }
     expect(ops.calls).toEqual([])
   })

@@ -239,7 +239,7 @@ export class SessionTrash {
     const asked = [...c.delegations.values()].filter((d) => d.callerId === sessionId && !d.settled)
     if (asked.length) out.push(`It waits on ${asked.length === 1 ? 'a session' : `${asked.length} sessions`} of other projects it asked; the wait and what the person allowed for it are dropped.`)
     const starts = [...c.agentStarts.values()].filter((r) => r.req.callerId === sessionId).length
-    if (starts) out.push(`${starts === 1 ? 'A start_agent card it raised is' : `${starts} start_agent cards it raised are`} withdrawn.`)
+    if (starts) out.push(`${starts === 1 ? 'A start card it raised is' : `${starts} start cards it raised are`} withdrawn.`)
     const run = this.host.agentRuns.get(sessionId)
     if (run && !run.finished) out.push('An app is waiting for its answer; that wait ends with an error.')
     if (this.host.readGrants.get(sessionId)?.size || this.host.delegationFlow.starts.agentConsents.has(sessionId)) {

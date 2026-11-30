@@ -130,7 +130,7 @@ export function appAccessTests(): void {
   })
 
   /*
-   * The card attach_app raises the first time a project uses another project's app (the card is part B's,
+   * The card an app call raises the first time a project uses another project's app (the card is part B's,
    * `project_access`; here with `access: 'apps'`). The host side — that "always" is kept per pair and the
    * app then attaches — is app-access-manager.test.ts.
    */

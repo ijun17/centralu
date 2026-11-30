@@ -70,7 +70,7 @@ function payloadText(payload: unknown): string {
 /**
  * A name a person can actually **tell sessions apart by.** A session that has gone through compaction ends up with the same
  * name every time: "This session is being continued from a previous…" (the compaction summary becomes the first user message,
- * and the auto-name just picks that up). Four sessions in list_sessions once shared the same title: the project name barely
+ * and the auto-name just picks that up). Four sessions in `sessions` find once shared the same title: the project name barely
  * disambiguates, but **two sessions in the same project cannot be told apart,** and the Assistant must never guess, so it would
  * have to ask the person every time. In that case, **the first real instruction** is used as the name instead of the title.
  */
@@ -201,7 +201,7 @@ export function previewOf(reader: MessageReader, sessionId: string, maxChars = 1
  * **handoff**, which cannot restore it word for word but hands over what was being talked about. **Only the person's own words
  * and its own answers go in.** Not a message another session or an app sent (#838), and each message's own line breaks are
  * indented, so its text cannot start a line that reads as the person's. Tool results (the body of another session pulled in
- * through read_session or recall) are excluded: opening a path where text a worker wrote gets promoted into a system prompt
+ * through `sessions` read or recall) are excluded: opening a path where text a worker wrote gets promoted into a system prompt
  * would recreate exactly the channel from lower privilege to higher privilege (the same reason assistant-home.ts turns off
  * folder documents).
  */

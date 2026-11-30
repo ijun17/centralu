@@ -1,6 +1,6 @@
 /**
  * Recognises a mail wake in a read-back conversation (docs/plans/mailbox.md §9.2): the host writes no user row for it, so
- * `read_session` and `recall` must not credit it to the person. Matched by text only Centralu writes: the reminder head and the
+ * `sessions` read and `recall` must not credit it to the person. Matched by text only Centralu writes: the reminder head and the
  * message header. Apart from `frame.ts` so adapters need not the store; `wake-text.test.ts` reads this and an older frame.
  */
 

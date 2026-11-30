@@ -20,8 +20,7 @@ the absolute path, that something is there and is a folder, and whether it is in
 that is missing, a file, or a folder already a project is refused before the card, with the reason. On Allow the facts
 are read again and the folder is registered by the sidebar's own steps (`addProject`, on a linked machine its
 `projects.add`): untrusted when new, and the window asks about trust as when the person adds a folder. Deny or a
-withdrawn card registers nothing. Only the Assistant has it, as a rare command behind `centralu_run`
-(`RARE_COMMANDS`); `list_machines`, beside it, only reads the hub's `machines.list`.
+withdrawn card registers nothing. Only the Assistant has it, as a command of its `centralu` tool; `list_machines`, beside it, only reads the hub's `machines.list`.
 
 **Linked machines from the Assistant** (#1219). Linking a machine lets this computer, and the agents on it, reach
 that machine over the person's own ssh; installing or updating runs Centralu's installer there and, for an update, stops
@@ -42,8 +41,8 @@ what runs), a name already linked, and an install this computer cannot make.
 window's Settings changes, through the window's own calls, so the same schemas and handlers decide. The reversible
 settings (theme, text size, fonts, line height, idle sleep, update checking, moving idle sessions to a new agent CLI) act
 at once. What widens what agents may do (the agent ceiling and depth), trust, approval rules and app
-grants have no field: an unknown field is refused by name, and so is `sessionTools`, which is not a setting any more (the
-reader set is always on, owner decision 2026-10-20); the trust commands below handle trust, rules, grants and the limits,
+grants have no field: an unknown field is refused by name, and so is `sessionTools`, which is not a setting (sessions
+always read each other, owner decision 2026-10-20); the trust commands below handle trust, rules, grants and the limits,
 each behind its own card where it widens. "Automatic updates" turned on (`autoUpdate`) is a
 setting that asks (as is turning off the approval notification, below): with both on, code arrives and the window relaunches without a later question, which is what
 `update_centralu` is kept from doing. The card offers allow and deny only (`assistant_change`; an older window's "always"

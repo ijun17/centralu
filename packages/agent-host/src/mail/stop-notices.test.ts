@@ -105,7 +105,7 @@ describe('a session stops without answering a question', () => {
     const [told, ...rest] = w.startersNotices(A)
     expect(rest).toEqual([])
     expect(told?.message).toMatchObject({ sender: 'centralu', kind: 'notice', facts: { about: { session: B }, reason: 'network', quiet: true } })
-    expect(told?.message.body).toBe('beta, which you started, stopped: it lost the network. It owed you no answer. read_session shows where it stopped; send it a message if it should go on.')
+    expect(told?.message.body).toBe('beta, which you started, stopped: it lost the network. It owed you no answer. sessions(action="read", args={id: "b"}) shows where it stopped; mail it if it should go on.')
     expect(wakesMessage(told!.message)).toBe(false)
     // The same stop again tells nothing more
     w.stops.sessionStopped(B, 'network', { starter: A })

@@ -229,7 +229,7 @@ const failed: { m: string; why: string }[] = []
 // assistant.tool can only be called by the Assistant itself — get its id first
 try {
   const orc = (await rpc('assistant.get', {})) as { id: string }
-  CASES['assistant.tool'] = { sessionId: orc.id, name: 'list_sessions', args: {} }
+  CASES['assistant.tool'] = { sessionId: orc.id, name: 'sessions', args: { action: 'find' } }
 } catch {
   SKIP['assistant.tool'] = 'could not create the Assistant'
 }

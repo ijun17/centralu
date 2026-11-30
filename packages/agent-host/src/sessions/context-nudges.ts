@@ -1,10 +1,14 @@
 import { nudgeShares, type AutoCompact, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
 import { COMPACT_FLOOR_TOKENS, COMPACT_LABELS } from './self-compaction.js'
+import { call, FILL } from '../tools/answer.js'
+
+/** The call every notice here names: compacting with the next step set */
+const COMPACT_CALL = call('sessions', 'compact', { then: FILL })
 
 /**
  * Telling a session its context is growing (#1492, docs/agent-host/context-compaction.md). An agent cannot see how full its
- * context is (`compact_self`, #1478, only works when the agent thinks of it), so when the context passes a first share (45% of
- * the model's window by default) Centralu tells it, once, its size and to call `compact_self` with `then` set to what it does
+ * context is (`sessions` compact, #1478, only works when the agent thinks of it), so when the context passes a first share (45% of
+ * the model's window by default) Centralu tells it, once, its size and to call `sessions` compact with `then` set to what it does
  * next when this step is done (#2024), and once more at a second share below the share the tool compacts at by itself
  * (`nudgeShares`: 10 points below it by default, never at or above it), where that compaction would come in the middle of work.
  * The note rides in with the session's next input or tool result (`SessionHandle.nudge`) and never starts or interrupts a turn
@@ -19,7 +23,7 @@ export type ContextNudgesHost = {
   /** The model's own context window when Centralu has read it, else null (`ModelWindows.of`, #1553): the record for this tool and model, which a floor is never written to */
   window(session: SessionInfo): number | null
   setting(): AutoCompact
-  /** Whether `compact_self` is one of the session's tools */
+  /** Whether the session can call `sessions` compact */
   hasCompactTool(sessionId: string): boolean
   /** `SessionHandle.nudge`: whether the tool took the note (a promise when it knows later). False for a session with no process */
   nudge(sessionId: string, text: string): boolean | Promise<boolean>
@@ -110,7 +114,7 @@ export class ContextNudges {
   }
 
   /**
-   * Only where the nudge can be acted on: a session that has `compact_self` (an ordinary session and the Assistant), with
+   * Only where the nudge can be acted on: a session that has `sessions` compact (an ordinary session and the Assistant), with
    * Centralu's control on (`autoCompact.controlled`) and the notices on, over the compaction floor (a smaller context would be
    * refused) and under the tool's own share (a share at or above it is never told). A request that crosses both shares at once
    * says it once. A note the tool does not take now (Codex between turns, or in a compact turn) waits and goes with a later
@@ -144,8 +148,8 @@ export class ContextNudges {
     const used = `${Math.round(c.size / 1000)}k of ${Math.round(window / 1000)}k tokens`
     const text =
       which === 'second' && c.point !== null
-        ? `[Centralu] Your context is now about ${percent}% full (${used}), and the tool compacts it by itself in the middle of work at ${Math.round(c.point * 100)}%. When the current step is done, at the latest, call compact_self with "then" set to what you do next, and end your turn; do not stop what you are doing for it.`
-        : `[Centralu] Your context is now about ${percent}% full (${used}). When this step of the work is done, call compact_self with "then" set to what you do next, and end your turn, so the next step starts from a summary; do not stop what you are doing for it.`
+        ? `[Centralu] Your context is now about ${percent}% full (${used}), and the tool compacts it by itself in the middle of work at ${Math.round(c.point * 100)}%. When the current step is done, at the latest, call ${COMPACT_CALL} with then set to what you do next, and end your turn; do not stop what you are doing for it.`
+        : `[Centralu] Your context is now about ${percent}% full (${used}). When this step of the work is done, call ${COMPACT_CALL} with then set to what you do next, and end your turn, so the next step starts from a summary; do not stop what you are doing for it.`
     const failed = (err: unknown) => {
       // Not told: the share stays told, so a failing send is not repeated with every request
       c.waiting = null
@@ -155,7 +159,7 @@ export class ContextNudges {
       // Not taken (a turn that has ended, or none that can be steered): it waits for a later request of a running turn
       if (!took) return
       c.waiting = null
-      this.host.notice(id, `Centralu told it its context is ${percent}% full: call compact_self with then set to its next step`, COMPACT_LABELS.contextFilling)
+      this.host.notice(id, `Centralu told it its context is ${percent}% full: call ${COMPACT_CALL} with then set to its next step`, COMPACT_LABELS.contextFilling)
     }
     let took: boolean | Promise<boolean>
     try {

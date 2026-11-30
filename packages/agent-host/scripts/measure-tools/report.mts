@@ -35,7 +35,7 @@ export type RequestRow = {
 }
 
 export type SelectionRun = {
-  /** The Centralu and app tools called, in order (bare names), and every call's count */
+  /** Centralu's calls, in order (`<tool>.<action>`), and every call's count */
   called: string[]
   calls: number
   verdict: 'right' | 'none' | 'wrong'
@@ -47,12 +47,10 @@ export type SelectionRun = {
   firstArgs: unknown
   firstOk: boolean | null
   /**
-   * #512: whether an expected tool was called anywhere in the turn (a directing seat often looks at the sessions
-   * first, which `verdict` counts as wrong), whether that call went through centralu_run, and how many calls
-   * looked for a tool (tool search, centralu_commands, centralu_help)
+   * #512: whether an expected call was made anywhere in the turn (a directing seat often looks at the sessions first,
+   * which `verdict` counts as wrong), and how many calls looked for a tool (tool search, any tool's help)
    */
   reached?: boolean
-  viaRun?: boolean | null
   discovery?: number
   /** #512: the turn's requests, their input tokens summed (cache included), output, cache writes, uncached input, and rebuilds within the turn */
   requests?: number
@@ -65,13 +63,35 @@ export type SelectionRun = {
 
 type CacheRows = (RequestRow & { total: number; lost: number | null })[]
 
+/**
+ * A role's definitions as a run's file holds them: this build's `ResidentCost`, or an older build's per-profile shape
+ * (resident and deferred definitions, and the server's instructions), which `--compare` still reads
+ */
+type OlderCost = { profile: string; tools: number; residentTools: number; residentChars: number; deferredChars: number; instructionsChars: number; prefixHash: string }
+export type DefinitionCost = ResidentCost | OlderCost
+
+/** One reading of either shape: what rides in every request is the definitions loaded and the text that comes with them */
+function costOf(c: DefinitionCost): { name: string; tools: number; chars: number; prompt: number; hash: string } {
+  if ('role' in c) return { name: c.role, tools: c.tools, chars: c.definitionChars, prompt: c.promptChars, hash: c.prefixHash }
+  return { name: c.profile, tools: c.residentTools, chars: c.residentChars, prompt: c.instructionsChars, hash: c.prefixHash }
+}
+
+/** An older build's name for a seat this build calls otherwise: its ordinary session was the `reader` profile and kind */
+const SAME_SEAT: Record<string, string> = { reader: 'session' }
+const seat = (name: string) => SAME_SEAT[name] ?? name
+
+/** A record's entries under this build's seat names, so the two runs' rows line up */
+function bySeat<T>(r: Record<string, T> | undefined): Record<string, T> {
+  return Object.fromEntries(Object.entries(r ?? {}).map(([k, v]) => [seat(k), v]))
+}
+
 export type Summary = {
-  definitions: Record<Cli, Record<string, ResidentCost>>
+  definitions: Record<Cli, Record<string, DefinitionCost>>
   prefixWalk?: Record<string, RequestRow[]>
   resident?: Partial<Record<Cli, Record<string, { runs: number[]; median: number; delta: number | null; ours?: number; centraluChars?: number; toolsChars?: number; systemChars?: number }>>>
   cache?: Partial<Record<Cli, CacheRows[]>>
   results?: Partial<Record<Cli, (RequestRow & { total: number; added: number | null })[]>>
-  selection?: Partial<Record<Cli, Record<string, { profile: string; expect: string[]; runs: SelectionRun[] }>>>
+  selection?: Partial<Record<Cli, Record<string, { role: string; expect: string[]; runs: SelectionRun[] }>>>
 }
 
 export const total = (u: Usage | null) => (u ? u.input + u.cacheRead + u.cacheWrite : 0)
@@ -113,11 +133,11 @@ function part(r: RequestRow): string {
 }
 
 export function printSummary(s: Summary, log: (line: string) => void = console.log): void {
-  log('\n== Resident definitions per profile (characters; tokens come from a live run) ==')
-  log(`${pad('cli', 7)}${pad('profile', 14)}${lpad('tools', 6)}${lpad('resident', 9)}${lpad('chars', 8)}${lpad('deferred', 10)}${lpad('instr.', 8)}  prefix`)
+  log('\n== Resident definitions per role (characters; tokens come from a live run) ==')
+  log(`${pad('cli', 7)}${pad('role', 14)}${lpad('tools', 6)}${lpad('chars', 8)}${lpad('prompt', 8)}  prefix`)
   for (const cli of ['claude', 'codex'] as const) {
-    for (const c of Object.values(s.definitions[cli] ?? {})) {
-      log(`${pad(cli, 7)}${pad(c.profile, 14)}${lpad(c.tools, 6)}${lpad(c.residentTools, 9)}${lpad(k(c.residentChars), 8)}${lpad(k(c.deferredChars), 10)}${lpad(k(c.instructionsChars), 8)}  ${c.prefixHash}`)
+    for (const c of Object.values(s.definitions[cli] ?? {}).map(costOf)) {
+      log(`${pad(cli, 7)}${pad(c.name, 14)}${lpad(c.tools, 6)}${lpad(k(c.chars), 8)}${lpad(k(c.prompt), 8)}  ${c.hash}`)
     }
   }
 
@@ -201,14 +221,15 @@ export function compare(a: Summary, b: Summary, log: (line: string) => void = co
     x === null || x === undefined || y === null || y === undefined ? '' : ` (${y - x >= 0 ? '+' : ''}${k(y - x)})`
   const row = (label: string, x: number | null | undefined, y: number | null | undefined) => log(`${pad(label, 48)}${lpad(k(x), 10)} → ${lpad(k(y), 10)}${delta(x, y)}`)
 
-  log('\n== Resident definitions (characters: resident + instructions) ==')
+  log('\n== Resident definitions (characters: definitions loaded + their prompt or instructions) ==')
   for (const cli of ['claude', 'codex'] as const) {
-    const names = new Set([...Object.keys(a.definitions[cli] ?? {}), ...Object.keys(b.definitions[cli] ?? {})])
-    for (const p of names) {
-      const x = a.definitions[cli]?.[p]
-      const y = b.definitions[cli]?.[p]
-      row(`${cli} ${p}`, x && x.residentChars + x.instructionsChars, y && y.residentChars + y.instructionsChars)
-      if (x && y && x.prefixHash !== y.prefixHash) log(`${pad('', 48)}prefix ${x.prefixHash} → ${y.prefixHash}`)
+    const da = bySeat(a.definitions[cli])
+    const db = bySeat(b.definitions[cli])
+    for (const p of new Set([...Object.keys(da), ...Object.keys(db)])) {
+      const x = da[p] && costOf(da[p])
+      const y = db[p] && costOf(db[p])
+      row(`${cli} ${p}`, x && x.chars + x.prompt, y && y.chars + y.prompt)
+      if (x && y && x.hash !== y.hash) log(`${pad('', 48)}prefix ${x.hash} → ${y.hash}`)
     }
   }
 
@@ -222,8 +243,8 @@ export function compare(a: Summary, b: Summary, log: (line: string) => void = co
   }
 
   for (const cli of ['claude', 'codex'] as const) {
-    const ra = a.resident?.[cli]
-    const rb = b.resident?.[cli]
+    const ra = a.resident?.[cli] && bySeat(a.resident[cli])
+    const rb = b.resident?.[cli] && bySeat(b.resident[cli])
     if (ra || rb) {
       log(`\n== Resident context, ${cli} (first request input tokens, median) ==`)
       for (const kind of new Set([...Object.keys(ra ?? {}), ...Object.keys(rb ?? {})])) {

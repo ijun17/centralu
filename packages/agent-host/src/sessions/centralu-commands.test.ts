@@ -1,0 +1,153 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { UpdateStatus } from '@cc/protocol'
+import type { CentraluTools } from '../adapters/contract.js'
+import { COMMAND_NAMES, commandHelp, runCommand } from './centralu-commands.js'
+
+/*
+ * The Assistant's commands (the `centralu` tool, docs/agent-host/tool-profiles.md "The centralu tool"): how one is listed,
+ * described and run, a wrong call answered with its schema, and the answers of the commands whose text is pinned here.
+ * Which role is shown the tool is the role table's (tools/roles.ts); the commands that raise cards have their own
+ * `*-commands.test.ts` through the manager.
+ */
+
+function fakeTools() {
+  return {
+    createApp: vi.fn(async () => ({ ok: true as const, appId: 'list', projectId: null, dir: '/apps/list' })),
+    proposeMcpServer: vi.fn(async () => ({ ok: true })),
+  } as unknown as CentraluTools & Record<'createApp' | 'proposeMcpServer', ReturnType<typeof vi.fn>>
+}
+
+const toolsWith = (partial: Partial<CentraluTools>) => partial as CentraluTools
+const run = (tools: CentraluTools, name: string, args: unknown = {}) => runCommand(tools, name, args, 'orc')
+
+describe('help', () => {
+  it('lists every command in one line, its first sentence without issue numbers or bold', () => {
+    const all = commandHelp().text
+    expect(all.split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2, l.indexOf(':')))).toEqual([...COMMAND_NAMES])
+    expect(all).not.toMatch(/\*\*|#\d+/)
+    expect(all).toContain('- usage_history: Tokens and cache hit rate per session')
+    expect(all).toContain(`One's arguments: centralu(action="help", args={command: "…"}).`)
+  })
+
+  it('describes one command with its schema and the call that runs it', () => {
+    const help = commandHelp('create_app')
+    expect(help.isError).toBeFalsy()
+    expect(help.text).toMatch(/^create_app: Creates a new app/)
+    expect(help.text).toContain('"required":["id","name"]')
+    expect(help.text).toContain('"additionalProperties":false')
+    expect(help.text).not.toContain('$schema')
+    expect(help.text).toContain('Run it with centralu(action="create_app", args={')
+  })
+
+  it('answers a name that is no command with the list, as an error', async () => {
+    const r = await run(fakeTools(), 'start_agent')
+    expect(r.isError).toBe(true)
+    expect(r.text).toMatch(/^No command "start_agent"\. The commands:\n- /)
+  })
+})
+
+describe('a run', () => {
+  it("answers wrong arguments with the command's schema and runs nothing", async () => {
+    const tools = fakeTools()
+    const missing = await run(tools, 'create_app', { name: 'Shopping list' })
+    expect(missing.isError).toBe(true)
+    expect(missing.text).toMatch(/^Wrong arguments for create_app: id: /)
+    expect(missing.text).toContain('Arguments (JSON schema): {')
+    expect(missing.text).toContain('"required":["id","name"]')
+    // A key the command does not take is wrong, not dropped: propose_mcp_server would otherwise propose a server with no arguments
+    const extra = await run(tools, 'propose_mcp_server', { name: 'pw', command: 'npx', arguments: ['-y', '@playwright/mcp'] })
+    expect(extra.isError).toBe(true)
+    expect(extra.text).toMatch(/^Wrong arguments for propose_mcp_server: \(args\): Unrecognized key/)
+    expect(tools.createApp).not.toHaveBeenCalled()
+    expect(tools.proposeMcpServer).not.toHaveBeenCalled()
+  })
+
+  it('runs arguments sent as JSON text exactly as an object', async () => {
+    const asText = fakeTools()
+    const asObject = fakeTools()
+    const args = { name: 'pw', command: 'npx', args: ['-y', '@playwright/mcp@latest'], why: 'browser' }
+    const a = await run(asText, 'propose_mcp_server', JSON.stringify(args))
+    const b = await run(asObject, 'propose_mcp_server', args)
+    expect(a.isError).toBeFalsy()
+    expect(a).toEqual(b)
+    expect(asText.proposeMcpServer.mock.calls).toEqual([[{ name: 'pw', command: 'npx', args: ['-y', '@playwright/mcp@latest'], why: 'browser' }]])
+    expect(asText.proposeMcpServer.mock.calls).toEqual(asObject.proposeMcpServer.mock.calls)
+  })
+
+  it('takes null and a blank for an optional field as left out, as a Codex model means it', async () => {
+    const usageHistory = vi.fn(async () => ({ by: 'session' as const, readings: [], rows: [] }))
+    const r = await run(toolsWith({ usageHistory }), 'usage_history', { days: null, by: '' })
+    expect(r.isError).toBeFalsy()
+    expect(usageHistory).toHaveBeenCalledWith({ days: 7, by: 'session' })
+  })
+})
+
+describe('update_centralu', () => {
+  const settled = (status: Partial<UpdateStatus>) => async () => ({
+    ok: true,
+    status: { current: '0.1.0', latest: '0.1.0', newer: false, auto: true, autoApply: false, phase: 'idle' as const, error: null, checkedAt: null, ...status },
+  })
+  const update = (u: CentraluTools['updateCentralu'], action: string) => run(toolsWith({ updateCentralu: u }), 'update_centralu', { action })
+  const applies = 'The person applies the installed build from Centralu, or centralu(action="update_centralu", args={action: "apply"}) does; their automatic-update setting was not changed.'
+
+  it('checks and installs through the shared update method, and has no action that changes a setting', async () => {
+    const asked: string[] = []
+    const u = async (action: 'check' | 'install' | 'apply') => (asked.push(action), { ok: true, status: { current: '0.1.0', latest: '0.1.1', newer: true, auto: true, autoApply: false, phase: action === 'check' ? ('idle' as const) : ('updating' as const), error: null, checkedAt: null } })
+    expect((await update(u, 'check')).text).toBe('Centralu 0.1.1 is available.')
+    expect((await update(u, 'install')).text).toBe(`Installing Centralu 0.1.1. ${applies}`)
+    expect((await update(u, 'auto')).isError).toBe(true)
+    expect(asked).toEqual(['check', 'install'])
+  })
+
+  it('answers a settled install as a result, not a failure (#645), and a failed one with how to try again (#2279, #2282)', async () => {
+    expect(await update(settled({}), 'install')).toEqual({ text: 'Centralu is up to date.' })
+    expect(await update(settled({ latest: null, error: 'Could not reach the registry' }), 'install')).toEqual({ text: 'Could not reach the registry' })
+    expect((await update(settled({ latest: '0.1.1', newer: true, phase: 'restart_required' }), 'install')).text).toBe(`Centralu 0.1.1 is installed. ${applies}`)
+    const failed = settled({ latest: '0.1.1', newer: true, phase: 'failed', error: 'npm did not serve 0.1.1 within 10 minutes.' })
+    for (const action of ['check', 'install']) {
+      expect((await update(failed, action)).text, action).toBe('Centralu update failed: npm did not serve 0.1.1 within 10 minutes. centralu(action="update_centralu", args={action: "install"}) tries again.')
+    }
+  })
+
+  it('says a check during the install is installing, and one waiting for a restart does not offer it again (#2279, #2130)', async () => {
+    for (const phase of ['updating', 'waiting_for_npm'] as const) {
+      expect((await update(settled({ latest: '0.1.1', newer: true, phase }), 'check')).text, phase).toBe(`Installing Centralu 0.1.1. ${applies}`)
+    }
+    expect((await update(settled({ latest: '0.1.1', newer: true, phase: 'restart_required' }), 'check')).text).toBe(`Centralu 0.1.1 is installed and waits for a restart. ${applies}`)
+  })
+
+  it('apply (#665): says a relaunch started and that agents keep going, or passes on why not', async () => {
+    const asked: string[] = []
+    const started = async (action: 'check' | 'install' | 'apply') => (asked.push(action), { ok: true, relaunched: { version: '0.1.1' } })
+    const out = await update(started, 'apply')
+    expect(asked).toEqual(['apply'])
+    expect(out.isError).toBeUndefined()
+    expect(out.text).toContain('relaunching into 0.1.1')
+    expect(out.text).toContain('keep going')
+    const no = await update(async () => ({ ok: false, error: 'No update is installed to apply.' }), 'apply')
+    expect(no).toEqual({ isError: true, text: 'Centralu update was not applied: No update is installed to apply.' })
+  })
+})
+
+describe('usage_history (docs/agent-host/usage.md "Usage over time")', () => {
+  it('asks the host for the last days by what was asked, within 1 to 90 days, and answers in words', async () => {
+    const usageHistory = vi.fn(async (_spec: { days: number; by: string }) => ({ by: 'session' as const, readings: [], rows: [] }))
+    const tools = toolsWith({ usageHistory } as Partial<CentraluTools>)
+    expect((await run(tools, 'usage_history', {})).text).toContain('Usage over the last 7 days on this computer, by session')
+    await run(tools, 'usage_history', { days: 30, by: 'model' })
+    await run(tools, 'usage_history', { days: 500 })
+    // An unknown grouping does not match the command's schema and never reaches the host
+    expect((await run(tools, 'usage_history', { by: 'nonsense' })).isError).toBe(true)
+    await run(tools, 'usage_history', { days: -3 })
+    expect(usageHistory.mock.calls.map((c) => c[0])).toEqual([
+      { days: 7, by: 'session' },
+      { days: 30, by: 'model' },
+      { days: 90, by: 'session' },
+      { days: 1, by: 'session' },
+    ])
+  })
+
+  it('says so when the session cannot read the history', async () => {
+    expect(await run(toolsWith({}), 'usage_history', {})).toEqual({ text: 'This session cannot read the usage history.', isError: true })
+  })
+})

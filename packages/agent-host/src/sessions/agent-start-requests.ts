@@ -85,7 +85,7 @@ export class AgentStartRequests {
   private async tellAgentStartEnded(req: AgentStartRequest, why: string): Promise<void> {
     await this.host.tellFromCentralu(
       req.callerId,
-      `[Centralu] Your start_agent request ${req.requestId} did not start a session.\n` +
+      `[Centralu] Your start request ${req.requestId} did not start a session.\n` +
         `Agent: ${frameField(req.detail.tool)}\n` +
         `Task: ${frameField(req.detail.text)}\n\n` +
         `Reason: ${why.slice(0, 600)}`,

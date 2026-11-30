@@ -46,8 +46,8 @@ gate happens in one place, the broker desk (`desk.ts`).
   undeclared is refused before anything runs. What is declared runs once the app may run at all (#2237;
   "The declaration is the consent" below).
 - **`run_agent { prompt, tool?, schema? }`.** Each request starts a new, visible session under the
-  app: a project app's in its project (working folder: the project root), a user-folder app's like
-  a coordinator (no project, the Assistant's empty folder). The preset is `auto`, the default
+  app: a project app's in its project (working folder: the project root), a user-folder app's with
+  no project, in the Assistant's empty folder. The preset is `auto`, the default
   every new session gets, never above the lowest preset among the sessions with a call open into
   the app now, whatever run id the app cites: while a `safe` session's call is open (directly, through
   `call_app`, or from a view inline in its conversation) every agent the app starts is `safe`. Only a

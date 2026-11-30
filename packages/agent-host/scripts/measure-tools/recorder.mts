@@ -72,7 +72,7 @@ export type RecordedRequest = {
    * Forward mode, a session's first request: what Centralu adds to it, from the API's own token
    * counter. The same request is counted twice (`count_tokens`, which costs nothing): as sent, and
    * with every trace of Centralu's and apps' tools taken out (their definitions, their names in the
-   * deferred list, the server's instructions). The difference is theirs alone, which a comparison of
+   * deferred list, the system prompt's Centralu lines). The difference is theirs alone, which a comparison of
    * two sessions cannot give: a directing seat also runs on another system prompt.
    */
   counted: { sent: number; withoutOurs: number } | null
@@ -117,23 +117,30 @@ const INSTRUCTIONS_HEAD = '# MCP Server Instructions'
 const INSTRUCTIONS_FRAME_RE = /\s*# MCP Server Instructions\n\nThe following MCP servers have provided instructions for how to use their tools and resources:\n(?!\n## )/
 
 /**
- * The instructions Centralu's server can send, set by the driver (every profile's `instructionsFor`). Claude Code
- * can put the servers' instructions in the same block as the agent list, the skill list and the date (#564: seen
- * on Sonnet), so our section is taken out by its exact text rather than up to the block's end.
+ * The Centralu lines a session's system prompt can carry, set by the driver (tools/system-prompt.ts): taken out of the
+ * system prompt by their exact text, since the session's own text sits in the same block.
  */
-let ourInstructions: string[] = []
-export function setOurInstructions(texts: string[]): void {
-  ourInstructions = [...texts].sort((a, b) => b.length - a.length)
+let ourPrompt: string[] = []
+export function setOurPrompt(texts: string[]): void {
+  ourPrompt = [...texts].sort((a, b) => b.length - a.length)
 }
+
+/** A system prompt's text with Centralu's lines taken out */
+function stripSystem(text: string): string {
+  let t = text
+  for (const x of ourPrompt) t = t.replace(`\n\n${x}`, '').replace(`${x}\n\n`, '').replace(x, '')
+  return t
+}
+
+const isTextBlock = (b: unknown): b is { type: 'text'; text: string } => typeof b === 'object' && b !== null && 'type' in b && b.type === 'text' && 'text' in b && typeof b.text === 'string'
 
 /** A text block with Centralu's traces taken out, or null when nothing of it is left but its frame */
 function stripText(text: string): string | null {
   let t = text
   if (t.includes(DEFERRED_HEAD)) t = t.split('\n').filter((l) => !ours(l.trim())).join('\n')
+  // Centralu's server sends no instructions (its tools' descriptions say it all); a section of them is taken out whole
   if (t.includes(INSTRUCTIONS_HEAD)) {
-    const known = ourInstructions.find((x) => t.includes(`\n## centralu\n${x}`))
-    if (known !== undefined) t = t.replace(`\n## centralu\n${known}`, '')
-    else t = t.replace(/\n## centralu\n[\s\S]*?(?=\n## |\n<\/system-reminder>|$)/, '')
+    t = t.replace(/\n## centralu\n[\s\S]*?(?=\n## |\n<\/system-reminder>|$)/, '')
     // The frame goes when no other server's section is left under it, and so does a block left with nothing in it
     t = t.replace(INSTRUCTIONS_FRAME_RE, '')
     if (!t.replace(/<\/?system-reminder>/g, '').trim()) return null
@@ -155,7 +162,9 @@ function withoutOurs(j: Record<string, any>): Record<string, any> {
         }
       : m,
   )
-  return { ...j, tools: (j.tools as Record<string, any>[]).filter((t) => !ours(String(t.name))), messages }
+  const sent: unknown = j.system
+  const system = typeof sent === 'string' ? stripSystem(sent) : Array.isArray(sent) ? sent.map((b: unknown) => (isTextBlock(b) ? { ...b, text: stripSystem(b.text) } : b)) : sent
+  return { ...j, system, tools: (j.tools as Record<string, any>[]).filter((t) => !ours(String(t.name))), messages }
 }
 
 function resultChars(messages: unknown[]): Record<string, number> {

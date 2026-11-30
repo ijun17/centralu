@@ -17,7 +17,7 @@ this one is the newer: the later sections are the design as proposed, kept for i
 
 | Question (§14) | Answer | What PR 1 does |
 |---|---|---|
-| Role text | Left out | An ACP tool declares `roleText: false`: it cannot be the orchestrator, a coordinator or an app's agent yet. Later: measure whether a leading prompt block marked as Centralu's carries it |
+| Role text | Left out | An ACP tool declares `roleText: false`: it cannot be the Assistant. Every other session gets Centralu's shared prompt prepended to the first prompt of a new conversation ([tool-profiles.md "One system prompt"](../agent-host/tool-profiles.md#one-system-prompt)) |
 | Untrusted projects | Not offered (fail safe) | `keepsRepoFilesOut: false`: refused in an untrusted project. Cursor and Antigravity have no switch for the project's files; OpenCode's keeps out all but its plugins (§0.7, #2592) |
 | OpenCode's `/compact` | Accepted for PR 3 only | Not in PR 1: only inside the compact turn Centralu started, ended `end_turn`, next reading smaller; `trigger: manual`, no summary |
 | `safe` on Cursor | Not offered | Not mapped to Cursor's `ask` mode, which is a different promise. Since the review of #1562, Normal and Edits are not offered either (§0.6): `presets: ['auto']`, and whether Cursor stays offered under Auto only is the owner's to decide |
@@ -27,7 +27,7 @@ this one is the newer: the later sections are the design as proposed, kept for i
 The three limits are new optional capabilities (`AdapterCapabilities.presets`, `keepsRepoFilesOut`, `roleText`;
 absent means what Claude and Codex always did) with one rule over them, `launchRefusal` in `@cc/protocol`. **The
 host is the gate**: every start and wake passes `startFit` (`sessions/session-start.ts`) and is refused before any
-process starts, whatever path asked (a picker, `start_agent`, an app's agent, a fork, a handoff). Every other path that puts a tool
+process starts, whatever path asked (a picker, `sessions start`, an app's agent, a fork, a handoff). Every other path that puts a tool
 or a preset on a session is held to the same rule, read the one way (`sessionDemands` in `sessions/tool-fit.ts`, through
 `ToolRegistry.refusal`) and refused before anything changes: a tool switch (`agents.switchTool`), a preset changed on
 a running session (`updateSettings`), and the orchestrator's tool (`orchestrator.configure`, `ORCHESTRATOR_DEMANDS`).
@@ -77,7 +77,7 @@ Recorded through the adapter itself (`scripts/frames-record.mts`, §10.5) in eig
   before a change cannot be kept: Cursor runs under Auto only (§0.6).
 - **Results.** A command's output comes in `rawOutput {exitCode, stdout, stderr}` with no `content`; a refused call
   ends `completed` with nothing else; an MCP call's ends `rawOutput {success}`. A call to Centralu's bridge is asked
-  about as `<server>-<tool>: <tool>` (`centralu-recall: recall`, kind `other`); its `tool_call` says `MCP: tool`.
+  about as `<server>-<tool>: <tool>` (recorded as `centralu-recall: recall`, kind `other`); its `tool_call` says `MCP: tool`.
 - **macOS layout** (the review of #1562): `~/.local/bin/{agent,cursor-agent}` link to
   `versions/<version>/cursor-agent`, a script that runs the bundled Node; `findCursor` resolves it, also from a bare
   PATH once the host's PATH is filled in.
@@ -626,7 +626,7 @@ exactly as Codex's readings do. ACP's `usage_update.used` is the context in toke
   the above, only text and a drop in `usage_update.used`.
 - Asking for one: the session decides (`AcpSession.compactCommand`): `/compact` when the agent advertised a `compact`
   command (`available_commands_update`, also the one said during a load's replay) or the profile measured that it
-  compacts on it without advertising it (`infersCompaction`, OpenCode 1.19.4), else null, and then `compact_self` answers
+  compacts on it without advertising it (`infersCompaction`, OpenCode 1.19.4), else null, and then `sessions compact` answers
   that it cannot and the break-time compaction leaves the session alone (Antigravity 1.4.3 advertises plan, logout and
   usage; Cursor's `/compact` is answered with ordinary text). For a tool whose `/compact` leaves no protocol marker
   (OpenCode 1.19.4), the compact turn Centralu itself started is the one known boundary: the adapter marks it when that
@@ -675,9 +675,9 @@ session; an HTTP endpoint would be a second way in to secure. `bridge-path.ts` m
 `appAttachment: 'restart'`, as for Codex. Superseded by #2231: no app is a server of the session any more; apps are
 reached through the one `app` tool of Centralu's bridge (apps/attaching.md "Apps through one Centralu tool (#2231)").
 
-Tool approvals inside our own bridge are the host's, as now. The bridge sends MCP instructions only to a tool measured
-to show them (OpenCode; agent-host/tool-profiles.md "What every tool is told"); ACP has no system-prompt field, so
-`systemPromptAppend` has no standard path (open question 2).
+Tool approvals inside our own bridge are the host's, as now. The bridge's MCP instructions are empty; ACP has no
+system-prompt field, so Centralu's prompt is prepended to the first prompt of a new conversation
+(agent-host/tool-profiles.md "One system prompt").
 
 ## 7. Capabilities
 
@@ -823,7 +823,7 @@ frames stay here and say so, as #1498 asks.
 | a command whose output the tool cuts (`long-output`) | recorded (the tool keeps the whole output in a file and says so in the card) | not recorded: out of quota |
 | a long Markdown answer (`markdown`) | recorded | not recorded: out of quota |
 | a Stop while a command runs (`interrupt-tool`) | recorded (an update came after the first cancel, so the adapter sent it once more; the recording cannot say which one stopped the command) | not recorded: out of quota |
-| Centralu's tools through the stdio bridge (`centralu-mail`, `centralu-agents`: `mail`, `recall`, `read_session`, `start_agent`) | recorded, with the real bridge process and `scripts/frames-bridge-host.mts` answering as the host | earlier hand-run recording of `recall` only (`centralu-tool`) |
+| Centralu's tools through the stdio bridge (`centralu-mail`, `centralu-agents`: recorded with the tool set of then, `mail`, `recall`, `read_session`, `start_agent`) | recorded, with the real bridge process and `scripts/frames-bridge-host.mts` answering as the host | earlier hand-run recording of `recall` only (`centralu-tool`) |
 | the plan out of quota (`out-of-quota`) | — | recorded |
 | a tool of another MCP server | not attached: the adapter gives an ACP agent Centralu's bridge alone (`AcpSession.mcpServers`) | not attached |
 | sub-agents | — | PR 2 |

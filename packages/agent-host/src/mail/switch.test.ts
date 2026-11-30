@@ -164,7 +164,7 @@ describe('the one hold and a refused delegation (§7.4, S15, S16)', () => {
     expect(w.to('a')[0]!.input.text).toContain(held.message.id)
     const s16 = w.store.mailbox.feedOf(X, { limit: 10 }).filter((m) => m.facts.trusted)
     expect(s16).toHaveLength(1)
-    expect(s16[0]!.body).toBe('Pex is trusted now. The calls refused for it can be given again: start_agent to p1 ("build the thing")')
+    expect(s16[0]!.body).toBe('Pex is trusted now. The calls refused for it can be given again: a start to p1 ("build the thing")')
     // Given again now, it is not refused
     expect(w.hooks.refusesDelegation!('x', { projectId: 'p1' }, { tool: 'start_agent', target: 'p1', text: 'build the thing' })).toBeNull()
   })

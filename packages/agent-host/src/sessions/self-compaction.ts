@@ -6,7 +6,7 @@ import { thenTurn, type StoredThen, type ThenKeep, type ThenStage } from './then
 /**
  * Compacting at the turn's end (#1451; rules and measured runs: docs/agent-host/context-compaction.md). The CLI's own auto
  * compact (`auto-compact.ts`, #1376) fires in the middle of work, so a session compacts at breaks that cost nothing: on
- * **`compact_self`** (once its current turn ends; the floor is checked then, not at the call, as the size known during a turn
+ * **`sessions` compact** (once its current turn ends; the floor is checked then, not at the call, as the size known during a turn
  * is the one from the turn before) or **at rest** for `IDLE_COMPACT_MINUTES` over `AutoCompact.idleShare` (`sweep`). **The
  * person's turn first:** a message they sent into the turn is part of it, one queued behind it is ahead of the compact in the
  * tool's queue; a turn they interrupt drops the request. A tool with no compact command (`SelfCompactionHost.command` null) is
@@ -129,7 +129,7 @@ type Compacting = {
 }
 
 /**
- * A request from `compact_self`. `endedAt` is set once its turn ended and the size of the context is awaited (a timer decides it after
+ * A request from `sessions` compact. `endedAt` is set once its turn ended and the size of the context is awaited (a timer decides it after
  * `READING_WAIT_MS`). `held`: a card the host raised was open at the turn's end, so the request waits for it to close at rest, and goes
  * if a turn starts first (the person's answer is theirs: the request is never carried into it); `size` is what the turn grew to.
  */
@@ -173,7 +173,7 @@ export class SelfCompaction {
     return this.host.command(id, tool, 'focus') !== this.host.command(id, tool, null)
   }
 
-  /** The `compact_self` tool's answer. Says what will happen */
+  /** The answer to `sessions` compact. Says what will happen */
   request(sessionId: string, focus?: string, then?: string): { text: string; isError?: boolean } {
     const m = this.host.session(sessionId)
     if (!m) return { text: 'This session is not known to Centralu.', isError: true }
@@ -635,13 +635,13 @@ export class SelfCompaction {
       return
     }
     this.host.notice(id, `The compaction did not happen (${why}): the next step the agent set was not sent`, COMPACT_LABELS.refusedStepLost)
-    this.deliver(id, `[Centralu] Your compact_self request did not compact (${why}), so your \`then\` was not sent. It was: ${then}`)
+    this.deliver(id, `[Centralu] Your request to compact did not compact (${why}), so your \`then\` was not sent. It was: ${then}`)
   }
 
   /** The step could not be given to the session: said as it was, for what it did (a compaction that happened is not said to have not) */
   private notTaken(id: string, rec: StoredThen): void {
     this.erase(id)
-    const what = rec.why === null ? 'The compaction you asked for is done' : `Your compact_self request did not compact (${rec.why})`
+    const what = rec.why === null ? 'The compaction you asked for is done' : `Your request to compact did not compact (${rec.why})`
     this.host.notice(id, `${rec.why === null ? 'The compaction is done' : 'The compaction did not happen'}, but the next step the agent set could not be sent`, rec.why === null ? COMPACT_LABELS.stepNotSent : COMPACT_LABELS.refusedStepLost)
     this.deliver(id, `[Centralu] ${what}, but the session could not take your \`then\`. If you were not continued, go on with it yourself. It was: ${rec.then}`)
   }
@@ -652,7 +652,7 @@ export class SelfCompaction {
    */
   private async unknown(id: string, then: string, how: string): Promise<void> {
     this.erase(id)
-    const text = `[Centralu] Centralu changed hosts while your compact_self request was pending (${how}), so it cannot tell whether the conversation was compacted or your \`then\` was sent. If you were not continued, go on with it yourself. It was: ${then}`
+    const text = `[Centralu] Centralu changed hosts while your request to compact was pending (${how}), so it cannot tell whether the conversation was compacted or your \`then\` was sent. If you were not continued, go on with it yourself. It was: ${then}`
     const reached = await this.reach(id, text)
     const outcome = { turn: 'the agent was woken with its next step', note: 'the agent was told its next step', held: 'the agent is told its next step at its next input' }[reached]
     this.host.notice(id, `Centralu restarted while a compaction was asked for (${how}): ${outcome}`, COMPACT_LABELS.restarted)
@@ -852,7 +852,7 @@ export class SelfCompaction {
     return ctx.used >= COMPACT_FLOOR_TOKENS && ctx.used >= window * setting.idleShare
   }
 
-  /** Starts the sweep. A host that never calls it still serves `compact_self` */
+  /** Starts the sweep. A host that never calls it still serves `sessions` compact */
   start(): void {
     if (this.timer) return
     this.stopped = false

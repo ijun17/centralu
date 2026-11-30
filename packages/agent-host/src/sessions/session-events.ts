@@ -32,12 +32,14 @@ import type { SessionStartsHost } from './session-start.js'
 import type { SessionTrashHost } from './session-trash.js'
 import type { WorktreeHost } from './worktree-sessions.js'
 import type { SelfCompaction } from './self-compaction.js'
+import { call } from '../tools/answer.js'
+import { shortId } from '../tools/session-ref.js'
 
 function untrustedSourceSessionNotification(sourceSessionId: string): string {
   return (
     '[Centralu] intersession message available.\n' +
     `sourceSessionId: ${sourceSessionId}\n` +
-    'Use read_session(sourceSessionId) if you need the untrusted session transcript.'
+    `Use ${call('sessions', 'read', { id: shortId(sourceSessionId) })} if you need the untrusted session transcript.`
   )
 }
 
@@ -692,7 +694,7 @@ export class SessionEvents {
      *  - A relayed body: someone else's words no matter who sent them. Swapped unconditionally.
      *  - A lower-privilege instruction with a known source: swapped only when it is going to a target that has tools. An instruction between
      *    tool profiles, and an ordinary worker instruction, must stay the original text (#90).
-     * Raw provenance stays in the store/UI, and the relayed body is only ever read as observation data via read_session.
+     * Raw provenance stays in the store/UI, and the relayed body is only ever read as observation data via `sessions` read.
      */
     const adapterText =
       fromApp ? appMessageFrame(fromApp, text, fromAppVia)

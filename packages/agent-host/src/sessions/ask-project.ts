@@ -4,6 +4,8 @@ import { resolve } from 'node:path'
 import { canonicalPath, isInside } from '../dev-services/path-guard.js'
 import type { MessageReader } from './transcript-view.js'
 import { turnAnswer, turnAnswerSeq } from './turn-answer.js'
+import { call, FILL } from '../tools/answer.js'
+import { shortId } from '../tools/session-ref.js'
 
 /**
  * ask_project (#371 part B): what a session in one project gets back when it asks another project to do something. Selecting
@@ -48,10 +50,10 @@ export const ANSWER_GROUNDS =
 
 /**
  * How a session asks whoever gave it its task something before it finishes (#1984, #2357): that one's address, and the mark that makes the message a
- * question, the only message to it that waits for a reply. One sentence for start_agent's and ask_project's frames
+ * question, the only message to it that waits for a reply. One sentence for every frame a task is given in
  */
 export function askBeforeFinish(to: string): string {
-  return `To ask it something before you finish, call mail with \`to: "${to}"\` and \`kind: "question"\``
+  return `If anything in the task is unclear, ask it: ${call('mail', 'send', { to, text: FILL, kind: 'question' })}`
 }
 
 /**
@@ -66,7 +68,7 @@ export function askFrame(callerProject: string, task: string, asker?: { name: st
   // #1984: this session is not the asker's child, so `parent` does not resolve for it; the asker is reached by its session id (a bare id `mail` accepts)
   const reach = asker?.sessionId && asker.mailable !== false ? ` ${askBeforeFinish(asker.sessionId)}.` : ''
   return [
-    `[A session in the project "${frameField(callerProject)}" asks this project, through Centralu's ask_project.${who} ` +
+    `[A session in the project "${frameField(callerProject)}" asks this project, through Centralu.${who} ` +
       `Your final message goes back to it as the answer: keep it short, and name every file it should read by its absolute path. ${ANSWER_GROUNDS}${reach}]`,
     '',
     task,
@@ -128,19 +130,19 @@ export function matchProjects(asked: string, projects: readonly AskableProject[]
 export type AnswerAt = { sessionId: string; seq: number }
 
 /** What a caller reads of a child's turn that ended with nothing to say (#1604): not an empty answer, which reads as one that was not read */
-export const NO_WORDS = '(its turn ended without saying anything: read_session shows what it did)'
+export const NO_WORDS = '(its turn ended without saying anything: reading the session shows what it did)'
 
 /**
  * A long answer cut in the middle, with where the whole of it is. With `at`, the cut names the read that shows what it left out
- * (#1186): read_session from the answer's first message, at the character the cut starts. Naming the session alone would leave
- * the middle unreadable, as read_session cuts the same answer again at 2,000 characters. Without `at` (a session this caller
+ * (#1186): a read from the answer's first message, at the character the cut starts. Naming the session alone would leave
+ * the middle unreadable, as a plain read cuts the same answer again at 2,000 characters. Without `at` (a session this caller
  * cannot read, such as a hub's), the session is named alone.
  */
 export function clipAnswer(answer: string, sessionName: string, at?: AnswerAt): string {
   if (answer.length <= ANSWER_MAX_CHARS) return answer
   const cut = answer.length - ANSWER_HEAD_CHARS - ANSWER_TAIL_CHARS
   const where = at
-    ? `read them with read_session(sessionId="${at.sessionId}", around=${at.seq}, offset=${ANSWER_HEAD_CHARS})`
+    ? `read them with ${call('sessions', 'read', { id: shortId(at.sessionId), around: at.seq, offset: ANSWER_HEAD_CHARS })}`
     : `the whole answer is in the session "${sessionName}"`
   return answer.slice(0, ANSWER_HEAD_CHARS) + `
 …[${cut} characters cut here; ${where}]…

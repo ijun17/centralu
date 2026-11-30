@@ -5,10 +5,12 @@ import type { SessionTrashHost } from './session-trash.js'
 import type { HandOverScope } from '../dev-services/store/mailbox.js'
 import type { HandedOverMessage } from '../mail/handoff.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
+import { call } from '../tools/answer.js'
+import { shortId } from '../tools/session-ref.js'
 
 /**
  * One piece of the original's work a handoff moved to the session that took over (#693), as the handoff note
- * lists it: a session (started with start_agent, forked, or asked in another project, finished or not), a start_agent request still
+ * lists it: a session (started with `sessions` start, forked, or given work in another project, finished or not), a start request still
  * waiting for the person, whose handle is the request id, a mail message, or an app. `can` is what the new session can actually do with it, which
  * depends on what moved: a child it now started, work it now gave a session it did not start, another project's
  * session, a standing card.
@@ -18,14 +20,14 @@ export type MovedChild = {
   /** A message the original held (#1574, mailbox §7.7): the handle is the message's id */
   message?: boolean
   /**
-   * An app the original attached itself (#1638): the name is its `find_apps` ref; the handle is its server name when it is attached to the
-   * successor too, else the ref `attach_app` takes, for one that did not carry over
+   * An app the original attached itself (#1638): the name is its `app` find ref; the handle is its server name when it is attached to the
+   * successor too, else that ref, for one that did not carry over
    */
   app?: boolean
   /**
    * A finished child of the original's own project that it started (#1475), or an unread report of one (a mail message about it): the note and
-   * the original's notice say how many there are, not each of them, since `agent_session` with `list` shows each child with its name, handle and
-   * state and the mail tool's inbox shows each report. Any other piece keeps its line
+   * the original's notice say how many there are, not each of them, since `sessions` find shows each child with its name, id and
+   * state and `mail` read shows each report. Any other piece keeps its line
    */
   folded?: boolean
 }
@@ -60,7 +62,7 @@ export function movedChildrenNote(moved: readonly MovedChild[], commands = ''): 
     ...(moved.some((c) => c.app)
       ? [
           (work ? 'The apps the previous session had attached are listed too.' : 'The previous session had these apps attached.') +
-            (moved.some((c) => c.app && c.state === NOT_ATTACHED) ? ' One marked "not attached to you" does not carry over: attach it again with attach_app, where the person is asked.' : ''),
+            (moved.some((c) => c.app && c.state === NOT_ATTACHED) ? ' One marked "not attached to you" does not carry over: using it again may ask the person.' : ''),
         ]
       : []),
     ...(commands ? [commands] : []),
@@ -68,9 +70,9 @@ export function movedChildrenNote(moved: readonly MovedChild[], commands = ''): 
     ...moved.filter((c) => !c.folded).map((c) => `- ${movedLabel(c)} — ${c.state} — handle: ${c.handle}. ${c.can}`),
     ...(folded > 0
       ? [
-          `- ${folded} finished session${folded === 1 ? '' : 's'} — ${SETTLED_CHILD}. agent_session(action="list") lists ${folded === 1 ? 'it' : 'them'} with ${folded === 1 ? 'its' : 'their'} names, handles and states. ` +
-            `${folded === 1 ? 'It answers' : 'They answer'} to you as ${folded === 1 ? 'a session' : 'sessions'} you started: agent_session works on ${folded === 1 ? 'it' : 'each'} (status, wait, stop, delete), and mail to ${folded === 1 ? 'it' : 'one'} gives more work, whose report comes to you.` +
-            (reports > 0 ? ` ${reports === 1 ? 'A report' : `${reports} reports`} the previous session had not read came with ${folded === 1 ? 'it' : 'them'} as mail: the mail tool's inbox lists ${reports === 1 ? 'it' : 'them'}.` : ''),
+          `- ${folded} finished session${folded === 1 ? '' : 's'} — ${SETTLED_CHILD}. ${call('sessions', 'find')} lists ${folded === 1 ? 'it' : 'them'} with ${folded === 1 ? 'its' : 'their'} names, ids and states. ` +
+            `${folded === 1 ? 'It answers' : 'They answer'} to you as ${folded === 1 ? 'a session' : 'sessions'} you started: you can stop or archive ${folded === 1 ? 'it' : 'each'}, and mail to ${folded === 1 ? 'it' : 'one'} gives more work, whose report comes to you.` +
+            (reports > 0 ? ` ${reports === 1 ? 'A report' : `${reports} reports`} the previous session had not read came with ${folded === 1 ? 'it' : 'them'} as mail: ${call('mail', 'read')} lists ${reports === 1 ? 'it' : 'them'}.` : ''),
         ]
       : []),
     '',
@@ -81,7 +83,7 @@ export function movedChildrenNote(moved: readonly MovedChild[], commands = ''): 
 }
 
 function movedLabel(c: Pick<MovedChild, 'name' | 'project' | 'request' | 'message' | 'app'>): string {
-  if (c.request) return 'start_agent request'
+  if (c.request) return 'start request'
   if (c.app) return `app "${oneLineText(c.name, 120)}"`
   if (c.message) return `mail message "${oneLineText(c.name, 120)}"`
   return `"${oneLineText(c.name, 120)}"${c.project ? ` (project ${c.project})` : ''}`
@@ -112,9 +114,9 @@ export class HandoffChildren {
 
   /**
    * A handoff moves the original's children to the session that took over (#693, #738, #1475): left with the original, their
-   * reports would wake a session the person no longer works in, the new session could not reach them with agent_session (only
+   * reports would wake a session the person no longer works in, the new session could not stop or archive them (only
    * the starter can), and once the original was deleted they would have nobody. Every child moves, the settled ones too (often
-   * still in use), with what else is owed: a report not yet delivered, an ask_project answer not yet read, a start_agent
+   * still in use), with what else is owed: a report not yet delivered, another project's answer not yet read, a start
    * request whose card still stands. `scope` is whether the original goes, and so what of its mail moves: `kept` (the original
    * stays: the mail those children sent it moves, the rest stays with it to read and answer), `goes` (the window removes it
    * next: all its unsettled mail moves too), `removed` (it is being removed now, see below). Everything stored moves in one
@@ -148,7 +150,7 @@ export class HandoffChildren {
       // Work the original gave it is open (docs/plans/mailbox.md §10.6.3): while its own background work runs (#721) its last response waits for that work's end
       if (owing.has(s.id) && pausedOnBackground(s)) return 'paused on its own background work; its report comes when that work ends'
       if (owing.has(s.id)) return 'finished; its report has not been delivered yet'
-      // ask_project tells nobody when it ends: an answer the original never came back for is still owed
+      // Work given another project (a delegation that is not an agent) tells nobody when it ends: an answer the original never read is still owed
       if (delegated.some((d) => d.sessionId === s.id && d.settled && !d.agent)) return 'finished; its answer has not been read yet'
       // Settled: nothing is owed, and it is often still in use, so it moves with the rest (#738, #1475)
       return SETTLED_CHILD
@@ -193,10 +195,10 @@ export class HandoffChildren {
       // What the new session can actually do with it, by what moved (#693)
       const told = owing.has(id)
       const can = project !== undefined
-        ? `Call ask_project with project "${project}" and no task to wait for its answer${told ? '; you are told of its cards and answer them with agent_session (answer) as far as you may' : ''}. It is that project's session: agent_session does nothing else with it.`
+        ? `It is that project's session: ${call('sessions', 'read', { id: shortId(id) })} shows its answer${told ? ', and its report and its cards come to you' : ''}.`
         : s.askedBy === from
-          ? `${told ? 'Its report comes to you. ' : state === SETTLED_CHILD ? 'Give it more work by mail and its report comes to you. ' : ''}agent_session works on it as on a session you started (status, wait, stop, delete).`
-          : `${told ? 'Its report and its cards come to you' : 'Nothing about it comes to you unless you ask'}. You did not start it, so agent_session works on it only with the auto preset.`
+          ? `${told ? 'Its report comes to you. ' : state === SETTLED_CHILD ? 'Give it more work by mail and its report comes to you. ' : ''}You can stop or archive it, as a session you started: ${call('sessions', 'stop', { id: shortId(id) })}.`
+          : `${told ? 'Its report and its cards come to you' : 'Nothing about it comes to you unless you ask'}. You did not start it, so you cannot stop or archive it.`
       const folded = state === SETTLED_CHILD && project === undefined && s.askedBy === from
       moved.push({ handle: id, name: this.host.nameOf(id), state, can, ...(project !== undefined ? { project } : {}), ...(folded ? { folded: true } : {}) })
     }
@@ -208,12 +210,12 @@ export class HandoffChildren {
         ? {
             handle: r.req.requestId, name: r.req.detail.text, request: true,
             state: `allowed, queued until memory frees up, to start ${r.req.detail.tool}: “${r.req.detail.text}”`,
-            can: 'It starts on its own when memory allows; the session it starts is yours and its report comes to you. agent_session (status, wait, stop) works on the handle meanwhile.',
+            can: `It starts on its own when memory allows; the session it starts is yours and its report comes to you. ${call('sessions', 'stop', { id: r.req.requestId })} withdraws it meanwhile.`,
           }
         : {
             handle: r.req.requestId, name: r.req.detail.text, request: true,
             state: `waiting for the person to allow starting ${r.req.detail.tool}: “${r.req.detail.text}”`,
-            can: 'The card stands in your session; if the person allows it, the session it starts is yours and its report comes to you. agent_session (status, wait, stop) works on the handle meanwhile.',
+            can: `The card stands in your session; if the person allows it, the session it starts is yours and its report comes to you. ${call('sessions', 'stop', { id: r.req.requestId })} withdraws it meanwhile.`,
           })
     }
     /*
@@ -268,7 +270,7 @@ export class HandoffChildren {
     }
     if (childCount) this.host.children.moveOwner(from, to, { sessions, starts }, () => {
       /*
-       * A start_agent card still standing (#673) moves with its request: the request object is the one the waiting setup
+       * A start card still standing (#673) moves with its request: the request object is the one the waiting setup
        * holds, so an approval starts the child for the new session. The card closes in the original and stands in the
        * new session as a card raised between turns, back again after any turn that clears it.
        */
@@ -283,7 +285,7 @@ export class HandoffChildren {
     // `removed`: the original is being removed now (`trashSessionOnce`). Its children go to the session that inherited its handoff
     // (`askedBy`/`parentSessionId`, with the tasks, reports and delegations that are theirs), since an orphan is worse; that session
     // is told in its conversation (its note was read long ago), and the original, about to go, is told nothing. What the original
-    // asked for and the person never answered stays behind: its start_agent requests are withdrawn and dropped by the session
+    // asked for and the person never answered stays behind: its start requests are withdrawn and dropped by the session
     // archive, so no card appears in another session because this one was deleted, and nothing is delivered where it was not asked.
     if (scope === 'removed') {
       const items = moved.map((c) => `${movedLabel(c)} (${c.state})`)
@@ -319,11 +321,11 @@ export class HandoffChildren {
     return [
       ...(access?.held(to) ?? []).map((a): MovedChild => ({
         handle: a.server, name: a.ref, app: true, state: 'attached to you too',
-        can: 'Its tools are yours under that server name. detach_app removes it from this session only.',
+        can: `Its tools are yours: ${call('app', 'find', { app: a.ref })} lists them.`,
       })),
       ...[...leftBehind, ...(access?.notHeld(to) ?? [])].map((ref): MovedChild => ({
         handle: ref, name: ref, app: true, state: NOT_ATTACHED,
-        can: 'It does not carry over (a one-time "Allow once" answer, or a consent that does not apply to you). Call attach_app with this handle if you need it.',
+        can: `It does not carry over (a one-time "Allow once" answer, or a consent that does not apply to you). If you need it, ${call('app', 'find', { app: ref })} reaches it again.`,
       })),
     ]
   }

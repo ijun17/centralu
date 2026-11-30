@@ -181,7 +181,7 @@ describe('auto compact (#1376)', () => {
 
     const share = await run(orc.id, 'set_preferences', { autoCompact: { share: 0.5 } })
     expect(share.isError).toBeFalsy()
-    expect(share.text).toBe("Now: agents compact at 50% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call compact_self at 35% and 40%. It reaches a running session when its process next starts.")
+    expect(share.text).toBe(`Now: agents compact at 50% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 35% and 40%. It reaches a running session when its process next starts.`)
     expect(await prefs()).toMatchObject({ autoCompact: { controlled: true, share: 0.5 } })
 
     const off = await run(orc.id, 'set_preferences', { autoCompact: { controlled: false } })
@@ -191,9 +191,9 @@ describe('auto compact (#1376)', () => {
     expect(card(orc.id)).toBeUndefined()
   })
 
-  it('sets the notices that tell a growing session to call compact_self, and refuses a second share at or above the share agents compact at (#1492)', async () => {
+  it('sets the notices that tell a growing session to compact itself, and refuses a second share at or above the share agents compact at (#1492)', async () => {
     const orc = await mgr.assistant()
-    expect((await run(orc.id, 'get_preferences')).text).toContain('a session is told quietly to call compact_self at 45% and 55%')
+    expect((await run(orc.id, 'get_preferences')).text).toContain('a session is told quietly to call sessions(action="compact") at 45% and 55%')
     const set = await run(orc.id, 'set_preferences', { autoCompact: { nudgeFirst: 0.4, nudgeSecond: 0.55 } })
     expect(set.isError).toBeFalsy()
     expect(set.text).toContain('at 40% and 55%')
@@ -204,7 +204,7 @@ describe('auto compact (#1376)', () => {
     }
     expect(await prefs()).toMatchObject({ autoCompact: { nudgeSecond: 0.55 } })
     expect((await run(orc.id, 'set_preferences', { autoCompact: { nudgeSecond: null } })).text).toContain('at 40% and 55%')
-    expect((await run(orc.id, 'set_preferences', { autoCompact: { nudge: false } })).text).toContain('a session is not told to call compact_self')
+    expect((await run(orc.id, 'set_preferences', { autoCompact: { nudge: false } })).text).toContain('a session is not told to compact itself')
   })
 
   it('refuses a share outside what the setting takes, and changes nothing', async () => {
@@ -671,7 +671,7 @@ describe('set_preferences: the way of typing and the folded groups (#1219, fourt
     await rpc('prefs.set', { patch: { foldedGroups: ['session:s-person'] } })
     const r = await run(orc.id, 'set_preferences', { foldedGroups: { fold: ['s-ok', '../x'] }, sendWithModifierEnter: true })
     expect(r.isError).toBe(true)
-    expect(r.text).toContain('"../x" is not a session id; list_sessions names them.')
+    expect(r.text).toContain('"../x" is not a session id; sessions(action="find") names them.')
     expect((await prefs()).foldedGroups).toEqual(['session:s-person'])
     expect((await prefs()).sendWithModifierEnter).toBe(false)
   })
@@ -714,22 +714,22 @@ describe('what set_preferences does not reach', () => {
 })
 
 describe('who may run them', () => {
-  it('are found through centralu_commands, as the instructions say: "machine" lists the machine commands, and the settings and archive ones are named', async () => {
+  it("are listed by the centralu tool's help, as its description says: the machine, archive and preferences commands are named", async () => {
     const orc = await mgr.assistant()
-    const machines = (await mgr.runCentraluTool(orc.id, 'centralu_commands', { query: 'machine' })).text
-    for (const name of ['add_machine', 'install_machine', 'remove_machine', 'reconnect_machine', 'set_machine_auto_reconnect', 'set_machine_autostart']) expect(machines, name).toContain(`- ${name}:`)
-    const trash = (await mgr.runCentraluTool(orc.id, 'centralu_commands', { query: 'archive' })).text
-    for (const name of ['list_archive', 'restore_archived', 'archive_subagent_steps', 'delete_archived', 'delete_all_archived']) expect(trash, name).toContain(`- ${name}:`)
-    const prefs = (await mgr.runCentraluTool(orc.id, 'centralu_commands', { query: 'preferences' })).text
-    expect(prefs).toContain('- get_preferences:')
-    expect(prefs).toContain('- set_preferences:')
+    const help = (await mgr.runCentraluTool(orc.id, 'centralu', { action: 'help' })).text
+    for (const name of ['add_machine', 'install_machine', 'remove_machine', 'reconnect_machine', 'set_machine_auto_reconnect', 'set_machine_autostart', 'list_archive', 'restore_archived', 'archive_subagent_steps', 'delete_archived', 'delete_all_archived', 'get_preferences', 'set_preferences']) {
+      expect(help, name).toContain(`- ${name}:`)
+    }
+    const one = (await mgr.runCentraluTool(orc.id, 'centralu', { action: 'help', args: { command: 'set_preferences' } })).text
+    expect(one).toMatch(/^set_preferences: /)
+    expect(one).toContain('Arguments (JSON schema):')
   })
 
-  it('only the Assistant, as rare commands in the default tier; no other seat in any tier', () => {
+  it('only the Assistant: commands of its centralu tool, which no other role is shown', () => {
     expectOnlyAssistantRuns(COMMANDS)
   })
 
-  it("refuses an ordinary session's calls by name and through centralu_run, and changes nothing", async () => {
+  it("refuses an ordinary session's calls by name and through the centralu tool, and changes nothing", async () => {
     const dir = join(root, 'proj')
     mkdirSync(dir)
     const project = (await rpc('projects.add', { path: dir })) as { id: string }
@@ -737,8 +737,8 @@ describe('who may run them', () => {
     const s = (await rpc('agents.createSession', { projectId: project.id, cwd: dir, tool: 'claude' })) as { id: string }
     const before = await prefs()
     for (const name of COMMANDS) {
-      await expect(mgr.runCentraluTool(s.id, name, { textSize: 1.25 }), name).rejects.toThrow(`Not a tool of this session: ${name}`)
-      await expect(mgr.runCentraluTool(s.id, 'centralu_run', { command: name, args: { textSize: 1.25 } }), name).rejects.toThrow(/Not a tool of this session/)
+      expect(await mgr.runCentraluTool(s.id, 'centralu', { action: name, args: { textSize: 1.25 } }), name).toMatchObject({ isError: true, text: expect.stringContaining('No tool "centralu" in Centralu') })
+      expect(await mgr.runCentraluTool(s.id, name, { textSize: 1.25 }), name).toMatchObject({ isError: true, text: expect.stringContaining(`No tool "${name}" in Centralu`) })
     }
     expect(await prefs()).toEqual(before)
     expect(updates.calls).toEqual([])

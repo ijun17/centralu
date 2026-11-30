@@ -10,7 +10,7 @@ import { SessionManager } from './manager.js'
 import { THEN_SETTLE_MS } from './self-compaction.js'
 
 /**
- * A `compact_self` with a `then` across a restart (#2024). Two session managers over one store: the leaving host ends its processes
+ * A `sessions compact` with a `then` across a restart (#2024). Two session managers over one store: the leaving host ends its processes
  * (`disposeAll`), the next one comes up with none. The step goes exactly once, and when the new host cannot tell whether the compaction
  * happened the session is told.
  */
@@ -54,7 +54,7 @@ async function asking(a: ReturnType<typeof host>, until: 'asked' | 'sent' | 'com
   await a.mgr.inputs.send(s.id, 'hello')
   h.emitContext(150_000, 200_000)
   h.emitEvent({ type: 'state_change', sessionId: s.id, state: 'working' })
-  expect(tools.compactSelf!(undefined, STEP).text).toMatch(/with your `then`/)
+  expect((await tools.run('sessions', { action: 'compact', args: { then: STEP } })).text).toMatch(/with your `then`/)
   if (until !== 'asked') {
     h.finishTurn()
     expect(h.sent).toEqual(['hello', '/compact'])
@@ -74,7 +74,7 @@ const lastHandle = (h: ReturnType<typeof host>): FakeHandle => {
 }
 const stepsSentTo = (h: FakeHandle) => h.sent.filter((t) => t.includes(STEP))
 
-describe('compact_self then across a restart (#2024)', () => {
+describe('sessions compact with then across a restart (#2024)', () => {
   it('wakes a session with no process for the step after a restart, when the compaction was reported, and the leaving host sends nothing', async () => {
     const a = host()
     const { id, h } = await asking(a, 'compacted')

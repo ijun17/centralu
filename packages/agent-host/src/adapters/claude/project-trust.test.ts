@@ -4,7 +4,10 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { NormalizedEvent, PermissionPreset } from '@cc/protocol'
-import type { CentraluTools } from '../contract.js'
+import type { SessionToolCalls } from '../contract.js'
+
+/** A role's tools; they are never called here */
+const tools = (role: SessionToolCalls['role']): SessionToolCalls => ({ role, run: async () => ({ text: '' }) })
 
 /**
  * Files from an untrusted project must not be able to decide approvals (M4 decision 3, #92).
@@ -238,7 +241,7 @@ describe('settings files and permissions the adapter passes to the CLI (#92)', (
     it(`${preset}: a session that reads no files at all (noSettingFiles — assistant/coordination sessions) always gets [] regardless of trust — the permission options stay the same`, async () => {
       for (const projectTrusted of [true, false, undefined]) {
         const h = await new ClaudeAdapter().createSession(
-          { sessionId: 'o', cwd: root, permissionPreset: preset, projectTrusted, noSettingFiles: true, centraluTools: {} as CentraluTools, toolProfile: 'assistant' },
+          { sessionId: 'o', cwd: root, permissionPreset: preset, projectTrusted, noSettingFiles: true, centraluTools: tools('assistant') },
           () => {},
         )
         await h.dispose()
@@ -258,7 +261,7 @@ describe('settings files and permissions the adapter passes to the CLI (#92)', (
   it('without user settings: a trusted project reads its own files only, an untrusted one and the assistant read none', async () => {
     const adapter = new ClaudeAdapter({ userSettings: false })
     for (const projectTrusted of [true, false, undefined]) await (await adapter.createSession({ sessionId: 'w', cwd: root, permissionPreset: 'normal', projectTrusted }, () => {})).dispose()
-    await (await adapter.createSession({ sessionId: 'w', cwd: root, permissionPreset: 'normal', projectTrusted: true, noSettingFiles: true, centraluTools: {} as CentraluTools, toolProfile: 'assistant' }, () => {})).dispose()
+    await (await adapter.createSession({ sessionId: 'w', cwd: root, permissionPreset: 'normal', projectTrusted: true, noSettingFiles: true, centraluTools: tools('assistant') }, () => {})).dispose()
     expect(state.options.map((o) => o.settingSources)).toEqual([['project', 'local'], [], [], []])
     // Nor the servers of the person's ~/.claude.json, which would add tools to what a measurement counts
     expect(state.options.map((o) => o.strictMcpConfig)).toEqual([true, true, true, true])
@@ -281,17 +284,12 @@ describe('settings files and permissions the adapter passes to the CLI (#92)', (
    * in a trusted project could not read CLAUDE.md, nor the user's own ~/.claude (the global
    * bypass).
    */
-  it('a project session that receives tools (the reader set of an ordinary session, a builder) follows trust the same as a tool-less worker', async () => {
-    for (const toolProfile of ['reader', 'builder'] as const) {
-      for (const projectTrusted of [true, false]) {
-        const h = await new ClaudeAdapter().createSession(
-          { sessionId: 'b', cwd: root, permissionPreset: 'normal', projectTrusted, centraluTools: {} as CentraluTools, toolProfile },
-          () => {},
-        )
-        await h.dispose()
-      }
+  it("a project session that receives tools (an ordinary session's, a builder's) follows trust the same as a tool-less worker", async () => {
+    for (const projectTrusted of [true, false]) {
+      const h = await new ClaudeAdapter().createSession({ sessionId: 'b', cwd: root, permissionPreset: 'normal', projectTrusted, centraluTools: tools('session') }, () => {})
+      await h.dispose()
     }
-    expect(state.options.map((o) => ('settingSources' in o ? o.settingSources : 'all'))).toEqual(['all', ['user'], 'all', ['user']])
+    expect(state.options.map((o) => ('settingSources' in o ? o.settingSources : 'all'))).toEqual(['all', ['user']])
   })
 })
 

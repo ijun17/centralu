@@ -2,6 +2,7 @@ import { ASSISTANT_CHANGE, autoContinueOf, notifyPolicyOf, errorMessage, Session
 import type { PreferenceChanges, PreferencesRequest } from '../adapters/contract.js'
 import type { HostCards } from './host-cards.js'
 import { cardWithdrawn, plainQuoted } from './tool-answers.js'
+import { call } from '../tools/answer.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 
 export type { PreferencesRequest }
@@ -34,7 +35,7 @@ const SLEEP_CHOICES = 'a whole number of minutes, or "never"'
 function autoCompactText(c: AutoCompact): string {
   if (!c.controlled) return "Centralu does not set when agents compact; each agent's own settings decide"
   const n = nudgeShares(c)
-  const nudge = c.nudge ? `a session is told quietly to call compact_self at ${Math.round(n.first * 100)}% and ${Math.round(n.second * 100)}%` : 'a session is not told to call compact_self'
+  const nudge = c.nudge ? `a session is told quietly to call ${call('sessions', 'compact')} at ${Math.round(n.first * 100)}% and ${Math.round(n.second * 100)}%` : 'a session is not told to compact itself'
   return `agents compact at ${Math.round(c.share * 100)}% of the model's window, set by Centralu; a session at rest is compacted over ${Math.round(c.idleShare * 100)}%; ${nudge}`
 }
 
@@ -370,7 +371,7 @@ export class PreferencesFlow {
     const fold = (change.fold ?? []).map((id) => [id, keyOf(id)] as const)
     const unfold = (change.unfold ?? []).map((id) => [id, keyOf(id)] as const)
     const bad = [...fold, ...unfold].find(([, key]) => key === null)
-    if (bad) return `${plainQuoted(bad[0])} is not a session id; list_sessions names them.`
+    if (bad) return `${plainQuoted(bad[0])} is not a session id; ${call('sessions', 'find')} names them.`
     const drop = new Set(unfold.map(([, key]) => key))
     const add = fold.flatMap(([, key]) => (key === null ? [] : [key]))
     const now = (await callWindow(rpc, 'prefs.get', {})).foldedGroups
@@ -380,7 +381,7 @@ export class PreferencesFlow {
 
   /**
    * The saved models with this call's changes merged in (the patch carries the whole map), or the sentence that says what is
-   * wrong. The map steers every difficulty-based start_agent in every project, so the tool must be an agent CLI on this
+   * wrong. The map steers every start with a difficulty in every project, so the tool must be an agent CLI on this
    * computer. A model or effort is free text, as Settings' picker takes with "Other…", also when the tool lists its models
    * (a newer id may not be in the list yet); one the list lacks is saved as typed and said so in a warning. Clearing a
    * difficulty that was never set changes nothing and leaves no empty entry.

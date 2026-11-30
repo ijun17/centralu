@@ -18,7 +18,7 @@ const OUT_OF_TRASH = `session_id NOT IN (SELECT id FROM sessions WHERE deleted_a
  *
  * Without `full` a tool message reads as its card: `summary` and nothing more. That is the default because every
  * reader today hands what it reads to someone else: the UI (a history page), another session's prompt
- * (`read_session`, `recall`, the Assistant's memory), a successor (the handoff record). Full tool output reaching
+ * (`sessions` read, `recall`, the Assistant's memory), a successor (the handoff record). Full tool output reaching
  * another session's prompt is the privilege path #73 closed, and an agent `cat`-ing a large file must not ride every
  * page load. A reader that needs the record asks for it by name here, where the question gets asked.
  */

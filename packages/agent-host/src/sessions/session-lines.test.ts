@@ -4,7 +4,7 @@ import { budgetOf, fitLines, fitMachineLines, lineCutOf, sessionLines } from './
 
 const row = (seq: number, payload: Record<string, unknown>): StoredMessage => ({ sessionId: 's1', seq, role: 'user', kind: 'text', payload, ts: Date.UTC(2026, 9, 21, 9, 30) })
 
-describe('a user line in read_session says who wrote it', () => {
+describe('a user line in a sessions read says who wrote it', () => {
   it('a script’s first message carries the script’s label, and is not the person’s (§8.1)', () => {
     const lines = sessionLines([row(1, { text: 'Triage the build', fromScript: { credential: 'ci runner' } }), row(2, { text: 'my own words' })])
     expect(lines[0]!.fields).toMatchObject({ role: 'user', fromScript: 'ci runner', text: 'Triage the build' })
@@ -34,7 +34,7 @@ describe('the budget of one read (#1480)', () => {
     const note = parsed(out)[0]!.note!
     expect(note).toContain('7 older lines of this read are not shown')
     // Not around: that centres on a line and shows half of what was shown. `before` reads only what is older
-    expect(note).toContain('before=8 reads on')
+    expect(note).toContain('sessions(action="read", args={id: "…", before: 8}) reads on, back from the oldest line shown')
     expect(fitLines(lines(3, 100), 'back', 3500)).toHaveLength(3)
   })
 
@@ -46,7 +46,7 @@ describe('the budget of one read (#1480)', () => {
       const out = fitLines(all.slice(0, upto), 'back', 3500)
       shownBack.unshift(...numbers(out))
       const note = parsed(out)[0]!.note
-      upto = note === undefined || !parsed(out)[0]!.note!.includes('before=') ? 0 : Number(/before=(\d+)/.exec(note)![1]) - 1
+      upto = note === undefined || !parsed(out)[0]!.note!.includes('before: ') ? 0 : Number(/before: (\d+)/.exec(note)![1]) - 1
     }
     expect(shownBack).toEqual(Array.from({ length: 20 }, (_, i) => i + 1))
     const shownForward: number[] = []
@@ -55,7 +55,7 @@ describe('the budget of one read (#1480)', () => {
       const out = fitLines(all.slice(at), 'forward', 3500)
       shownForward.push(...numbers(out))
       const note = parsed(out).at(-1)!.note
-      at = note === undefined ? all.length : Number(/from=(\d+)/.exec(note)![1]) - 1
+      at = note === undefined ? all.length : Number(/from: (\d+)/.exec(note)![1]) - 1
     }
     expect(shownForward).toEqual(Array.from({ length: 20 }, (_, i) => i + 1))
   })
@@ -73,17 +73,13 @@ describe('the budget of one read (#1480)', () => {
     expect(numbers(out)).toEqual([...numbers(out)].sort((a, b) => a - b))
     const first = numbers(out)[0]!
     const last = numbers(out).at(-1)!
-    expect(texts[0]!.note).toContain(`before=${first} `)
-    expect(texts.at(-1)!.note).toContain(`from=${last + 1} `)
+    expect(texts[0]!.note).toContain(`before: ${first}}`)
+    expect(texts.at(-1)!.note).toContain(`from: ${last + 1}}`)
   })
 
-  it('repeats the tools and maxChars a reader gave in the call of a note, and no default (#1487)', () => {
-    const plain = parsed(fitLines(lines(10, 1000), 'back', 3500, { tools: 'titles' }))[0]!.note!
-    expect(plain).toContain('before=8 reads on')
-    const given = fitLines(lines(10, 1000), 'back', 3500, { tools: 'full', maxChars: 3500 })
-    expect(parsed(given)[0]!.note).toContain('before=8 tools=full maxChars=3500 reads on')
-    const forward = parsed(fitLines(lines(10, 1000), 'forward', 3500, { tools: 'none', maxChars: 3500 }))
-    expect(forward.at(-1)!.note).toContain('from=4 tools=none maxChars=3500 reads on')
+  it('names the read that goes on forward from the first line not shown', () => {
+    const forward = parsed(fitLines(lines(10, 1000), 'forward', 3500))
+    expect(forward.at(-1)!.note).toContain('sessions(action="read", args={id: "…", from: 4}) reads on, forward from the first line not shown')
   })
 
   it('tells a reader behind a hub what to do when the hub is too old for before and from (#1487)', () => {

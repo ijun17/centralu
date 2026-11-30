@@ -2,7 +2,7 @@
  * The wake frame of mail without threads (docs/plans/mailbox.md §8.3, §11.3, §15 S1): its header, escaping and budget.
  */
 import { describe, expect, it } from 'vitest'
-import { MAIL_FRAME_BUDGET, buildMessageFrame, mailCalls, type MessageFrameItem } from './frame.js'
+import { MAIL_FRAME_BUDGET, buildMessageFrame, MAIL_CALLS, type MessageFrameItem } from './frame.js'
 
 const M = (n: number) => `hub-aaaaaaaa.m_01J${String(n).padStart(23, '0')}`
 const S2 = 'session:hub-aaaaaaaa/s2'
@@ -86,7 +86,7 @@ describe('the frame of mail without threads', () => {
     expect(none).toContain(`</centralu-mail>\n${READ}\n</system-reminder>`)
     const some = buildMessageFrame([item(1, { needsReply: true }), item(2), item(3, { needsReply: true })]).text
     expect(some).toContain(
-      `${READ}\n2 of these wait for your answer (needsReply="1"): answer each with mail(action="reply", thread="<id>", text="…"), or close it with mail(action="handled", thread="<id>") if it needs nothing from you. Centralu reminds you of those left open. An answer needs no reply unless you send it with kind: "question".\n</system-reminder>`,
+      `${READ}\n2 of these wait for your answer (needsReply="1"): answer each with mail(action="reply", args={thread: "<id>", text: "…"}), or close it with mail(action="handled", args={thread: "<id>"}) if it needs nothing from you. Centralu reminds you of those left open. An answer needs no reply unless you send it with kind: "question".\n</system-reminder>`,
     )
   })
 
@@ -122,7 +122,7 @@ describe('the frame of mail without threads', () => {
     const out = buildMessageFrame(many, undefined, 4_000)
     expect(out.text.length).toBeLessThanOrEqual(4_000)
     expect(out.text).toContain('and ')
-    expect(out.text).toMatch(/and \d+ more: mail\(action="inbox"\)/)
+    expect(out.text).toMatch(/and \d+ more: mail\(action="read"\)/)
     expect(out.shown.length).toBeLessThan(60)
     expect(out.shown.at(-1)).toBe(M(60))
     expect(out.inline).toEqual(out.shown)
@@ -142,35 +142,16 @@ describe('the frame of mail without threads', () => {
 })
 
 describe('the calls a wake names', () => {
-  it('writes the tool’s calls as reply, handled, read and close by thread', () => {
-    const c = mailCalls('plain')
-    expect([c.read(), c.read('X'), c.answer('X'), c.done('X'), c.inbox(), c.close('X')]).toEqual([
+  it('writes the tool’s calls as reply, handled and read by thread, in the one call form', () => {
+    const c = MAIL_CALLS
+    expect([c.read(), c.read('X'), c.answer('X'), c.done('X')]).toEqual([
       'mail(action="read")',
-      'mail(action="read", thread="X")',
-      'mail(action="reply", thread="X", text="…")',
-      'mail(action="handled", thread="X")',
-      'mail(action="inbox")',
-      'mail(action="close", thread="X")',
+      'mail(action="read", args={thread: "X"})',
+      'mail(action="reply", args={thread: "X", text: "…"})',
+      'mail(action="handled", args={thread: "X"})',
     ])
-    const frame = buildMessageFrame([item(1, { needsReply: true })], c).text
-    expect(frame).toContain('answer each with mail(action="reply", thread="<id>", text="…")')
-    expect(frame).toContain('close it with mail(action="handled", thread="<id>")')
-  })
-
-  it('writes the Assistant’s calls as the command behind centralu_run, which cannot be called bare (#850)', () => {
-    const c = mailCalls('command')
-    expect([c.read(), c.read('X'), c.answer('X'), c.done('X'), c.inbox(), c.close('X')]).toEqual([
-      'centralu_run(command="mail", args={action: "read"})',
-      'centralu_run(command="mail", args={action: "read", thread: "X"})',
-      'centralu_run(command="mail", args={action: "reply", thread: "X", text: "…"})',
-      'centralu_run(command="mail", args={action: "handled", thread: "X"})',
-      'centralu_run(command="mail", args={action: "inbox"})',
-      'centralu_run(command="mail", args={action: "close", thread: "X"})',
-    ])
-    const frame = buildMessageFrame([item(1, { needsReply: true })], c).text
-    expect(frame).toContain('Read it with centralu_run(command="mail", args={action: "read"}).')
-    expect(frame).toContain('answer each with centralu_run(command="mail", args={action: "reply", thread: "<id>", text: "…"})')
-    expect(frame).toContain('close it with centralu_run(command="mail", args={action: "handled", thread: "<id>"})')
-    expect(frame).not.toContain('mail(action=')
+    const frame = buildMessageFrame([item(1, { needsReply: true })]).text
+    expect(frame).toContain('answer each with mail(action="reply", args={thread: "<id>", text: "…"})')
+    expect(frame).toContain('close it with mail(action="handled", args={thread: "<id>"})')
   })
 })

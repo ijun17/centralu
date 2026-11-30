@@ -166,9 +166,9 @@ export class SessionManager {
   private readonly housekeepingFlow = new HousekeepingFlow()
   /** An agent's update_centralu: check, install and apply, behind its preset and the person's card (updates-asked.ts) */
   private readonly updatesAsked: UpdatesAsked
-  /** Compacting at a turn's end: the agent's `compact_self` and a session at rest over the lower share (#1451, self-compaction.ts) */
+  /** Compacting at a turn's end: the agent's `sessions` compact and a session at rest over the lower share (#1451, self-compaction.ts) */
   private readonly selfCompaction: SelfCompaction
-  /** The quiet notices that tell a growing session to call `compact_self` (#1492, context-nudges.ts) */
+  /** The quiet notices that tell a growing session to call `sessions` compact (#1492, context-nudges.ts) */
   private readonly contextNudges: ContextNudges
   /** Whether a session of one project may reach another, and the consents remembered for it (project-consents.ts) */
   readonly consents: ProjectConsents
@@ -651,7 +651,7 @@ export class SessionManager {
   /** Starts compacting the sessions at rest over the lower share (#1451); the shutdown plan stops it before the sessions are let go of */
   startSelfCompaction(): void {
     this.selfCompaction.start()
-    // What the last host left of a `compact_self` (#2024)
+    // What the last host left of a `sessions` compact (#2024)
     this.selfCompaction.recover()
   }
 
@@ -833,8 +833,6 @@ export class SessionManager {
       get agentRuns() {
         return self.inputs.agentRuns
       },
-      answerRoutedCard: (...a) => self.cards.answerRoutedCard(...a),
-      giverAnswer: (...a) => self.inputs.giverAnswer(...a),
       appProjectTarget: (...a) => self.projectCreation.appProjectTarget(...a),
       registerMadeFolder: (...a) => self.projectCreation.registerMadeFolder(...a),
       applyStateHint: (...a) => self.events.applyStateHint(...a),
@@ -1087,7 +1085,6 @@ export class SessionManager {
       rememberBackgroundTasks: (...a) => self.launches.rememberBackgroundTasks(...a),
       rename: (...a) => self.rename(...a),
       requireHandle: (...a) => self.requireHandle(...a),
-      respondApproval: (...a) => self.inputs.respondApproval(...a),
       appNotice: (...a) => self.inputs.appNotice(...a),
       get restartPolicy() {
         return self.restartPolicy
@@ -1185,7 +1182,6 @@ export class SessionManager {
         return proposals()
       },
       agentSession: (...a) => this.agentSession(...a),
-      answerRoutedCard: (...a) => parts.answerRoutedCard(...a),
       autoBoundaryOpen: (...a) => parts.autoBoundaryOpen(...a),
       builderRefOf: (...a) => parts.builderRefOf(...a),
       createSession: (...a) => parts.createSession(...a),

@@ -41,7 +41,7 @@ export const mailParams = {
     ),
   /** "N sessions have mail from while Centralu was off": wake them, or leave them for their next turn */
   'mail.wake': z.object({ wake: z.boolean() }),
-  /** What a session's header badge lists (docs/plans/mailbox.md §18.8). An older host answers "Unknown method": no badge */
+  /** A session's watches, which sessions no longer keep (#2633): a host answers none, for a window of an older build */
   'watches.list': z.object({ sessionId: z.string() }),
   /** Its firing not given yet is taken back, and its session gets one quiet notice */
   'watches.cancel': z.object({ id: z.string() }),

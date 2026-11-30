@@ -186,8 +186,8 @@ const starterNotices = (starter: string) =>
 /** Centralu's reports in `parent`'s mailbox: with mail wired, a child's report is mail */
 const mailReportsTo = (parent: string) => store.mailbox.feedOf(addressOf(parent), { limit: 500 }).filter((m) => m.sender === 'centralu' && m.kind === 'report')
 /** The starter notice's words, for the stopped session's name and the cause */
-const starterBody = (name: string, cause: string) =>
-  `${name}, which you started, stopped: ${cause}. It owed you no answer. read_session shows where it stopped; send it a message if it should go on.`
+const starterBody = (child: string, name: string, cause: string) =>
+  `${name}, which you started, stopped: ${cause}. It owed you no answer. sessions(action="read", args={id: "${child.slice(0, 8)}"}) shows where it stopped; mail it if it should go on.`
 const info = (h: ReturnType<typeof host>, id: string) => h.mgr.listSessions().find((s) => s.id === id)!
 const interruptions = (id: string) => events.filter((e) => e.type === 'interruption' && e.sessionId === id)
 
@@ -213,7 +213,7 @@ describe('a turn the network stopped (#698)', () => {
     const [told, ...more] = starterNotices(parent)
     expect(more).toEqual([])
     expect(told).toMatchObject({ sender: 'centralu', kind: 'notice', facts: { about: { session: addressOf(child) }, reason: 'network', quiet: true } })
-    expect(told!.body).toBe(starterBody(info(a, child).name, 'it lost the network'))
+    expect(told!.body).toBe(starterBody(child, info(a, child).name, 'it lost the network'))
     // Never the tool's own words (#120), and no report: nobody was owed one
     expect(told!.body).not.toContain('ECONNREFUSED')
     expect(mailReportsTo(parent)).toHaveLength(1)
@@ -280,7 +280,7 @@ describe('a turn the network stopped (#698)', () => {
     const [told, ...more] = starterNotices(parent)
     expect(more).toEqual([])
     expect(told).toMatchObject({ facts: { about: { session: addressOf(child) }, reason: 'error', quiet: true } })
-    expect(told!.body).toBe(starterBody(info(a, child).name, 'an error ended its turn'))
+    expect(told!.body).toBe(starterBody(child, info(a, child).name, 'an error ended its turn'))
     expect(mailReportsTo(parent)).toHaveLength(1)
   })
 })
@@ -403,7 +403,7 @@ describe('a turn a quit stopped (#698)', () => {
     const project = await trustedProject(a.mgr, root)
     const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })
     // The person's task is written as the RPC writes it, before the first message goes in; this host's mail is not wired
-    hostMail(store, mailSessionsOf(a.mgr, () => true), { hostId: MAIL_HOST }).hooks.personWork!.started(s.id, 'a long job')
+    hostMail(store, mailSessionsOf(a.mgr), { hostId: MAIL_HOST }).hooks.personWork!.started(s.id, 'a long job')
     await a.mgr.inputs.send(s.id, 'a long job')
     const task = store.mailbox.newestTask(PERSON, addressOf(s.id))!
     expect(task).toBeDefined()
@@ -475,7 +475,7 @@ describe('a turn a quit stopped (#698)', () => {
     expect(more).toEqual([])
     // Owed nothing, at rest: told quietly, not woken
     expect(told).toMatchObject({ sender: 'centralu', kind: 'notice', facts: { about: { session: addressOf(child) }, reason: 'quit', quiet: true } })
-    expect(told!.body).toBe(starterBody(info(b, child).name, 'Centralu quit during its turn'))
+    expect(told!.body).toBe(starterBody(child, info(b, child).name, 'Centralu quit during its turn'))
     // No report besides: the old report path that told the requester of a quit is gone
     expect(reportsTo(parent, child)).toEqual([])
     expect(info(b, orphan.sessionId).interruption).toMatchObject({ reason: 'quit' })
@@ -509,14 +509,13 @@ describe('a turn a quit stopped (#698)', () => {
     expect(info(b, child).interruption).toMatchObject({ reason: 'quit' })
   })
 
-  it("the Assistant's list says which children stopped and why", async () => {
+  it("the list of sessions a session's tools read says which children stopped and why", async () => {
     const a = host()
     const { parent, child } = await parentAndChild(a)
     const b = host()
     expect(info(b, child).interruption).toMatchObject({ reason: 'quit' })
-    const r = await b.mgr.runCentraluTool(parent, 'read_session', {})
-    const row = r.text.split('\n').find((l) => l.includes(child))!
-    expect(row).toContain('stopped: Centralu quit during its turn')
+    const row = (await b.mgr.tools.ops(parent).listSessions()).find((r) => r.sessionId === child)
+    expect(row?.interruption).toMatchObject({ reason: 'quit' })
   })
 })
 
@@ -607,7 +606,7 @@ describe('the words of a turn a quit cut (#1946)', () => {
     expect(more).toEqual([])
     expect(told).toMatchObject({ facts: { about: { session: addressOf(child) }, reason: 'quit', quiet: true } })
     // The cut turn wrote nothing, and a turn the CLI opened is never quoted: the notice is Centralu's words alone
-    expect(told!.body).toBe(starterBody(info(b, child).name, 'Centralu quit during its turn'))
+    expect(told!.body).toBe(starterBody(child, info(b, child).name, 'Centralu quit during its turn'))
     expect(told!.body).not.toContain('indent fixed in the sidebar')
   })
 })
@@ -1035,7 +1034,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     const a = host({ updateResume: f })
     const project = await trustedProject(a.mgr, root)
     const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })
-    hostMail(store, mailSessionsOf(a.mgr, () => true), { hostId: MAIL_HOST }).hooks.personWork!.started(s.id, 'a long job')
+    hostMail(store, mailSessionsOf(a.mgr), { hostId: MAIL_HOST }).hooks.personWork!.started(s.id, 'a long job')
     await a.mgr.inputs.send(s.id, 'a long job')
     const task = store.mailbox.newestTask(PERSON, addressOf(s.id))!
     await stopForUpdate(a)
@@ -1331,13 +1330,13 @@ describe("what an update's stop ends besides a turn (#1902)", () => {
 })
 
 describe('the session a report names', () => {
-  it('is named as read_session lists it, whichever way the turn ended', async () => {
+  it('is named as sessions find lists it, whichever way the turn ended', async () => {
     const a = host()
     wireHostMail(a.mgr, store)
     const { parent, child } = await parentAndChild(a)
     // A resumed conversation's name is its compaction summary's first line, which the Assistant's list never shows
     a.mgr.rename(child, 'This session is being continued from a previous conversation that ran out of context.')
-    const listed = (await a.mgr.runCentraluTool(parent, 'read_session', {})).text
+    const listed = (await a.mgr.runCentraluTool(parent, 'sessions', { action: 'find' })).text
     expect(listed).toContain('(resumed session)')
     const kid = a.claude.handles.get(child)!
     kid.answer('done')

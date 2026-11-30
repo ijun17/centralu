@@ -204,13 +204,13 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     })
   })
 
-  it('send with the id of held mail sends it as written, refusing new words; with any other id it is a send missing its recipient; handled drops it', async () => {
+  it('send with the id of held mail is a send missing its recipient, as with any other id; handled drops it', async () => {
     const { hub } = await rig()
     await hub.router.handle('machines.disconnect', { machineId: 'm1' })
     await eventually(() => !hub.links.get('m1')!.reachable)
     const id = /^Held (\S+) /.exec((await tool(hub, 'h1', { action: 'send', to: 'm1.w1', text: 'ping', kind: 'note' })).text)?.[1] ?? ''
-    expect(await tool(hub, 'h1', { action: 'send', thread: id, text: 'pong' })).toMatchObject({ isError: true, text: expect.stringContaining(`Refused (field_not_allowed): ${id} goes with the words it was written with`) })
-    expect(await tool(hub, 'h1', { action: 'send', thread: `${id}x`, text: 'hi' })).toMatchObject({ isError: true, text: expect.stringContaining('to is needed') })
+    for (const thread of [id, `${id}x`]) expect(await tool(hub, 'h1', { action: 'send', thread, text: 'pong' }), thread).toMatchObject({ isError: true, text: expect.stringContaining('to is needed') })
+    expect(hub.store.mailbox.heldForLink(at(hub, 'h1')).map((p) => p.message.id)).toEqual([id])
     expect((await tool(hub, 'h1', { action: 'handled', thread: id })).text).toBe(`Dropped: ${id} was held for its link and is not sent.`)
     expect(hub.store.mailbox.message(id)).toBeUndefined()
   })
@@ -263,52 +263,9 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     })
     expect(hub.store.mailbox.feedOf(at(hub, 'h1'), { limit: 10 })).toEqual([])
   })
-
-  // #2601: it reads no session on another computer, so its mail finds none there and a name names none; an id it knows is judged as above
-  it('a session of an untrusted project finds no session on another computer and names none there', async () => {
-    const { machine } = await rig()
-    await machine.mgr.setProjectTrusted('p-remote', false)
-    expect((await tool(machine, 'w1', { action: 'find', to: 'hub' })).text).not.toContain('hub-mac.h1')
-    expect((await tool(machine, 'w1', { action: 'send', to: 'h1', text: 'hello' })).text).toMatch(/^Refused \(unknown\): no session on this computer has the id or name "h1"/)
-    expect((await tool(machine, 'w1', { action: 'send', to: 'hub-mac.h1', text: 'hello' })).text).toMatch(/^Refused \(untrusted_project\)/)
-  })
-
-  it('a session of an untrusted project writes to an id here it knows, in either form, and a name only one out of view has is one nobody has', async () => {
-    const { machine, hub } = await rig({ elsewhere: ['o1'] })
-    machine.mgr.rename('o1', 'hidden')
-    await machine.mgr.setProjectTrusted('p-remote', false)
-    // Its id bare, or as the hub prints it
-    for (const to of ['o1', 'm1.o1']) expect((await tool(machine, 'w1', { action: 'send', to, text: `hello ${to}` })).text, to).toMatch(/^Sent /)
-    expect((await tool(machine, 'w1', { action: 'watch', to: 'hidden' })).text).toMatch(/no session on this computer has the id or name "hidden"/)
-    // With the hub away, the refusal names it as not asked, as for a name nobody has: no shorter answer says one is here
-    await hub.stop()
-    await eventually(() => machine.hubs.mailHubs().every((h) => !h.reachable))
-    const nobody = await tool(machine, 'w1', { action: 'send', to: 'nobody', text: 'hello' })
-    expect(nobody.text).toContain('Not asked: Hub mac')
-    expect((await tool(machine, 'w1', { action: 'send', to: 'hidden', text: 'hello' })).text).toBe(nobody.text.replace('"nobody"', '"hidden"'))
-  })
 })
 
 describe('finding the recipient across machines (#2067 item 3)', () => {
-  it('a machine finds a hub session and the hub finds a machine session, each with the id to mail', async () => {
-    const { machine, hub } = await rig()
-    const fromMachine = await tool(machine, 'w1', { action: 'find', to: 'hub' })
-    expect(fromMachine.text.split('\n')).toEqual([`1 of 2 sessions match "hub". Mail one by its id.`, `hub-mac.h1 "h1" · hub-project · on Hub mac · session · finished`])
-    const fromHub = await tool(hub, 'h1', { action: 'find', to: 'remote w1' })
-    // (the project by the name the machine lists it under to the hub: its folder's)
-    expect(fromHub.text.split('\n')).toEqual([`1 of 2 sessions match "remote w1". Mail one by its id.`, `m1.w1 "w1" · remote-project · on Remote box · session · finished`])
-    // The id found is the one to mail
-    expect((await tool(hub, 'h1', { action: 'send', to: 'm1.w1', text: 'found you' })).text).toMatch(/^Sent /)
-  })
-
-  it('a hub that is down is named in a machine\'s search, which lists the sessions here', async () => {
-    const { machine, hub } = await rig()
-    await hub.stop()
-    await eventually(() => machine.hubs.mailHubs().every((h) => !h.reachable))
-    const r = await tool(machine, 'w1', { action: 'find', to: '' })
-    expect(r.text.split('\n')).toEqual(['The 1 most recently active of 1 sessions. Mail one by its id.', `c1 "c1" · remote-project · child · finished`, 'Not searched: Hub mac (not reachable right now).'])
-  })
-
   it('a name found nowhere while a hub is down is refused with the computer that could not be asked (§8)', async () => {
     const { machine, hub } = await rig()
     await hub.stop()
