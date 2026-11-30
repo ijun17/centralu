@@ -28,7 +28,7 @@ export type SessionProcessesHost = Pick<DelegationHost, 'adapters' | 'children' 
   Pick<AssistantSlotHost, 'refusal'> &
   Pick<WorktreeHost, 'projectTrusted'> & {
     /** A session's process brought up, for a new session or a wake (session-start.ts) */
-    readonly starts: Pick<SessionStarts, 'doResumeSession'>
+    readonly starts: Pick<SessionStarts, 'doResumeSession' | 'untrusted'>
     /** Refuses a process swap while the host lets its sessions go (#839) */
     refuseWhileLettingGo: () => void
   }
@@ -141,7 +141,7 @@ export class SessionProcesses {
       return { session: m, resumed: false, reason: `${m.tool} cannot fork a conversation` }
     }
     // A fork starts the tool: never where its session would be refused
-    const refused = this.toolRefusal(m)
+    const refused = this.startRefusal(m)
     if (refused) return { session: m, resumed: false, reason: refused }
 
     const tool = m.tool
@@ -195,6 +195,14 @@ export class SessionProcesses {
   }
 
   /**
+   * Why running `m`'s tool now is refused: its project's trust (#2643), then what the tool cannot keep. For a path that
+   * runs the tool before the session's start (a fork, a tool switch, the tool's own list or history)
+   */
+  startRefusal(m: SessionInfo, tool: ToolName = m.tool): string | null {
+    return this.host.starts.untrusted(m.projectId) ?? this.toolRefusal(m, tool)
+  }
+
+  /**
    * Switches a session's agent (claude <-> codex).
    *
    * **Context does not carry over.** externalId is the tool's own conversation id (Claude's
@@ -217,7 +225,7 @@ export class SessionProcesses {
     const adapter = this.host.adapters.get(tool)
     if (!adapter) throw rpcError(`Unknown tool: ${tool}`, 'tool_not_installed')
     // Before anything is let go: a session switched to a tool that cannot run it would refuse every send after
-    const refused = this.toolRefusal(m, tool)
+    const refused = this.startRefusal(m, tool)
     if (refused) throw unfitError(refused)
 
     /*

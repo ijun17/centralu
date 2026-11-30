@@ -580,19 +580,37 @@ describe('when the tool cannot find the conversation', () => {
     expect(r.reason).toMatch(/cannot fork/)
   })
 
-  it("starts no fork where the session's tool would be refused: a project no longer trusted, for a tool that reads its files", async () => {
+  // The tool's fork runs before any start, so the start's own gate would come too late (#2643)
+  it('starts no fork in a project no longer trusted, whatever the tool (#2643)', async () => {
     const { a, m, call } = setup()
-    Object.assign(a.capabilities, { keepsRepoFilesOut: false })
     const p = (await trustedProject(call, tmpdir())) as { id: string }
-    await m.setProjectTrusted(p.id, true)
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
+    const before = m.listSessions().find((x) => x.id === s.id)!.externalId
     await m.tenure.disposeAll()
     await m.setProjectTrusted(p.id, false)
 
     const r = await m.processes.forkConversation(s.id)
 
-    expect(r).toMatchObject({ resumed: false, reason: expect.stringContaining('runs only in trusted projects') })
+    expect(r).toMatchObject({ resumed: false, reason: expect.stringContaining('is not trusted') })
     expect(a.forkedFrom).toBeNull()
+    expect(m.listSessions().find((x) => x.id === s.id)!.externalId).toBe(before)
+    // The other tools' list is not read either: listing starts the tool too
+    expect(await call('agents.listExternalSessions', { projectId: p.id, tool: 'claude' })).toMatchObject({ supported: false })
+  })
+
+  it('switches no tool in a project no longer trusted: the session keeps its tool and conversation (#2643)', async () => {
+    const other = new GoneAdapter()
+    const adapters = new Map<ToolName, AgentAdapter>([['claude', new GoneAdapter()], ['codex', other]])
+    const m = new SessionManager(store, adapters, (e) => events.push(e))
+    const call = createRpcHandler(m, adapters)
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
+    const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
+    const before = m.listSessions().find((x) => x.id === s.id)!
+    await m.setProjectTrusted(p.id, false)
+
+    await expect(call('agents.switchTool', { sessionId: s.id, tool: 'codex' })).rejects.toThrow(/is not trusted/)
+    expect(m.listSessions().find((x) => x.id === s.id)).toMatchObject({ tool: 'claude', externalId: before.externalId })
+    await m.tenure.disposeAll()
   })
 
   it('does not conclude deletion when the list cannot be fetched (the tool may just be briefly unavailable)', async () => {
