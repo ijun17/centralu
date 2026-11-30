@@ -155,19 +155,6 @@ describe('create_project (the Assistant)', () => {
     }
   })
 
-  it('under auto: a blank parent is the default location, with no card; a clone in a parent runs as before, with none (#2643)', async () => {
-    const orc = await mgr.assistant()
-    await mgr.updateSettings(orc.id, { permissionPreset: 'auto' })
-    const blank = await mgr.runCentraluTool(orc.id, 'create_project', { name: 'blank', parent: '  ' })
-    expect(blank.isError).toBeFalsy()
-    expect(existsSync(join(centralu, 'blank'))).toBe(true)
-    const parent = join(root, 'code')
-    mkdirSync(parent)
-    // Nothing answers at that address, so the clone fails: what matters is that no card stood
-    expect((await mgr.runCentraluTool(orc.id, 'create_project', { name: 'cl', parent, git: away })).text).toMatch(/No project was made/)
-    expect(card(orc.id)).toBeUndefined()
-  })
-
   it('the default location inside an untrusted project asks first, auto included; trusted, it does not (#2643)', async () => {
     const held = (await rpc('projects.add', { path: home })) as { id: string }
     const orc = await mgr.assistant()
@@ -185,7 +172,8 @@ describe('create_project (the Assistant)', () => {
     const orc = await mgr.assistant()
     for (const preset of ['auto', 'safe', 'normal'] as const) {
       await mgr.updateSettings(orc.id, { permissionPreset: preset })
-      const r = await mgr.runCentraluTool(orc.id, 'create_project', { name: preset })
+      // A blank parent is the default location
+      const r = await mgr.runCentraluTool(orc.id, 'create_project', { name: preset, ...(preset === 'normal' ? { parent: '  ' } : {}) })
       expect(r.isError, preset).toBeFalsy()
       expect(r.text).toContain(JSON.stringify(join(centralu, preset)))
       expect(card(orc.id)).toBeUndefined()
@@ -201,7 +189,8 @@ describe('create_project (the Assistant)', () => {
     const orc = await mgr.assistant()
     await mgr.updateSettings(orc.id, { permissionPreset: preset })
     for (const name of ['first', 'second']) {
-      const call = mgr.runCentraluTool(orc.id, 'create_project', { name, git: away })
+      // A clone in a parent given is asked as any clone: it is registered untrusted, wherever it is
+      const call = mgr.runCentraluTool(orc.id, 'create_project', { name, git: away, ...(name === 'second' ? { parent: root } : {}) })
       if (preset !== 'auto') {
         await eventually(() => !!card(orc.id))
         expect(existsSync(join(centralu, name))).toBe(false)
