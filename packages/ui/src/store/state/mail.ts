@@ -1,4 +1,4 @@
-import type { MailDelivered, MailHeldRow, MailMessage, MailTaskRow, MailThreadRow, MailThreadView, UnreachedMachine, WatchView } from '@cc/protocol/client'
+import type { MailDelivered, MailHeldRow, MailMessage, MailTaskRow, MailThreadRow, MailThreadView, UnreachedMachine } from '@cc/protocol/client'
 
 /** A mail line folded open (#2333): the delivered messages still kept, with their chain's subject, and how many are gone */
 export type DeliveredMail = { messages: { message: MailMessage; subject: string; threadId: string }[]; gone: number }
@@ -45,10 +45,4 @@ export type MailSlice = {
   resumeMail: (target: { threadId: string }) => Promise<boolean>
   /** Answers "N sessions have mail from while Centralu was off" */
   wakeMail: (wake: boolean) => Promise<boolean>
-  /** Each session's watches for its header (#1324), read again on `watches_changed`; unlisted: no entry, no badge. */
-  watches: Record<string, WatchView[]>
-  /** Quiet on failure, keeping what it had */
-  loadWatches: (sessionId: string) => Promise<void>
-  /** false, with the host's words toasted, when it could not */
-  cancelWatch: (sessionId: string, id: string) => Promise<boolean>
 }

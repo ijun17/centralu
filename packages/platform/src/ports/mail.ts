@@ -1,4 +1,4 @@
-import type { MailHeldRow, MailTaskRow, MailThreadRow, MailThreadView, UnreachedMachine, WatchView } from '@cc/protocol/client'
+import type { MailHeldRow, MailTaskRow, MailThreadRow, MailThreadView, UnreachedMachine } from '@cc/protocol/client'
 
 /** The person's side of the mailbox (#1347, docs/plans/mailbox.md §12.2, docs/protocol.md §3, §5) */
 export interface MailPort {
@@ -14,8 +14,4 @@ export interface MailPort {
   held(action: 'release' | 'dismiss', recipient: string, messageIds: string[]): Promise<{ changed: number }>
   resume(target: { threadId: string }): Promise<void>
   wake(wake: boolean): Promise<void>
-  /** For the session's header (#1324, docs/plans/mailbox.md §18.8); changes: `watches_changed`. Older hosts reject */
-  watches(sessionId: string): Promise<WatchView[]>
-  /** false when it had ended already */
-  cancelWatch(id: string): Promise<boolean>
 }

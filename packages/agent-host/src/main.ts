@@ -501,8 +501,6 @@ const mailPerson = new MailPerson(hostMailbox.service, store.mailbox, mailDelive
   across: hostMailbox.across,
 })
 hostMailbox.service.onChange((c) => events.push(mailPerson.changeEvent(c)))
-// A session's watches changed (#1324): its header lists them again
-hostMailbox.watches.onChange((sessionId) => events.push({ type: 'watches_changed', sessionId }))
 // Terminal and command output can arrive before the server exists: a restarted one writes as it starts (HO11, lifecycle/gate.ts)
 const terminals = new TerminalService(screens.push, ptyBroker ? brokerPtyModule(ptyBroker) : undefined)
 // Runner for frequently used commands (#60) — its output rides the same frame lane as the terminal
@@ -875,7 +873,6 @@ const router: Router = new Router({
     // This machine's project apps used by its hub's sessions (#1938)
     appsAcross: { calls: machineAppCalls(externalApps, { projectName: projectNameHere }), notice: (hub, p) => mgr.apps.linkedNoticeIn(hub.id, p) },
     mail: mailPerson,
-    watches: hostMailbox.watches,
     requests,
   }),
   machines: () => links.all(),

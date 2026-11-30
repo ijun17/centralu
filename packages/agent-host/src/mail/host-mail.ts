@@ -1,8 +1,7 @@
-import { prChecks } from '../dev-services/git-pr.js'
 import { errorMessage, type SessionInfo, inboxListing, isAssistantKind, turnStop, workTasks } from '@cc/protocol'
 import { bytesText } from '../bytes-text.js'
 import { inTurn } from '../idle.js'
-import { heldToContinue, wentWithItsProcess } from '../sessions/interruptions.js'
+import { wentWithItsProcess } from '../sessions/interruptions.js'
 import { labelOf } from '../sessions/transcript-view.js'
 import { liveHeirOf } from '../sessions/handoff-heirs.js'
 import type { Store } from '../dev-services/store.js'
@@ -24,7 +23,6 @@ import { entryOf } from './find.js'
 import type { MailboxRecords } from '../dev-services/store/mailbox.js'
 import { MailTurns } from './turns.js'
 import type { StopWhy } from './stop-notices.js'
-import { Watches } from './watches.js'
 import { MailReminders } from './reminders.js'
 import type { RestFacts } from './rest.js'
 
@@ -102,8 +100,6 @@ export type HostMail = {
   reach: MailReach
   turns: MailTurns
   delivery: MailDelivery
-  /** The watches sessions keep (docs/plans/mailbox.md §18): the person's list and cancel, and `watches_changed` */
-  watches: Watches
   tool: MailTool
   /** What the manager hears through `mgr.mail.useMail` */
   hooks: MailHooks
@@ -256,32 +252,6 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
   service.onChange((c) => {
     if (c.recipients.some((r) => across.foreign(r))) void across.passOn(c.messageId)
   })
-  const watches = new Watches({
-    hostId,
-    service,
-    records,
-    now,
-    session: (address) => {
-      const party = parseAddress(address)
-      const s = party?.kind === 'session' ? sessions.sessionInfo(party.sessionId) : undefined
-      const cards = s ? [...s.pendingQuestions.map((q) => q.requestId), ...(s.pendingApproval ? [s.pendingApproval.requestId] : [])] : []
-      return s && { working: inTurn(s.state), cards, interrupted: (s.interruption ?? null) !== null, held: heldToContinue(s.interruption) }
-    },
-    mayRead: (reader, target) => readsAs(reader, target) !== null,
-    elsewhere: (address) => {
-      const party = parseAddress(address)
-      return party?.kind !== 'session' || party.host !== hostId || reach.elsewhere(address)
-    },
-    archived: (address) => {
-      const party = parseAddress(address)
-      return party?.kind === 'session' && party.host === hostId && store.trash.isTrashed(party.sessionId)
-    },
-    projectOf: (address) => reach.projectOf(address),
-    prChecks: async (project, number, signal) => {
-      const path = projects().find((p) => p.id === project)?.path
-      return path ? prChecks(path, number, signal) : null
-    },
-  })
   const mailSessions = sessions.mailSessions()
   /**
    * A session of this host as the unanswered reminder's rest rule reads it (docs/plans/mailbox.md §10.1); null for an address another host decides
@@ -303,7 +273,6 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
   }
   const reminders = new MailReminders(service, records, restFacts, { now })
   const delivery = new MailDelivery(service, records, mailSessions, {
-    watches,
     reminders,
     turns: mailTurns,
     ...(opts.now ? { now: opts.now } : {}),
@@ -354,7 +323,6 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     address: addressOf,
     sessionGone: (id) => {
       service.stops.partyGone(addressOf(id))
-      watches.gone(addressOf(id))
     },
     // The turn that was cut is the session's latest: the questions delivered in it are the ones it left unanswered
     stopped: (id, why, o) => {
@@ -362,13 +330,8 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       const cut = mailTurns.latest(id)
       if (cut) records.setTurnEndedHow(id, cut.seq, why)
       void service.stops.sessionStopped(addressOf(id), why, { turnSeq: cut?.seq ?? null, ...(o?.told ? { told: o.told.map(addressOf) } : {}), ...(o?.starter ? { starter: addressOf(o.starter) } : {}), ...(o?.held ? { held: true } : {}) })
-      // A stop Centralu holds to continue (#1415) is a stop only if its wait ends without going on, as its senders are told (`waitEnded`)
-      if (!o?.held) watches.changed(addressOf(id), 'stopped')
     },
-    waitEnded: (id, why, starter, end) => {
-      service.stops.stopWaitEnded(addressOf(id), why, starter ? addressOf(starter) : null, end)
-      if (!end.continued) watches.changed(addressOf(id), 'stopped')
-    },
+    waitEnded: (id, why, starter, end) => service.stops.stopWaitEnded(addressOf(id), why, starter ? addressOf(starter) : null, end),
     handOver: (from, to, which, children) => {
       const moveMail = () => {
         const moved = service.handoffs.handOver(addressOf(from), addressOf(to), which === 'all' ? 'all' : { senders: which.senders.map(addressOf) }, children.map(addressOf))
@@ -376,7 +339,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
         void across.movedAcross(service.handoffs.takeMoves())
         return moved
       }
-      return aboutSessions(which === 'all' ? watches.handOver(addressOf(from), addressOf(to), moveMail) : moveMail())
+      return aboutSessions(moveMail())
     },
     handOverPreview: (from, to) => aboutSessions(service.handoffs.handOverPreview(addressOf(from), addressOf(to))),
     openWork: (id) => openWork(service, store, addressOf(id)),
@@ -388,10 +351,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     undelivered: (id) => records.pendingFor(addressOf(id), Number.MAX_SAFE_INTEGER).length > 0,
     // The person's warning, written as the mailbox writes its own (delivery.ts `warnIfRunning`): one a clock hour for the session, and nothing waits for it
     compactCycles: (id, count) => service.notice(PERSON, { body: WARNING_TEXT.compactCycles(service.labelOf(addressOf(id)), count), facts: { compactCycles: { session: addressOf(id), count } }, dedupeKey: hourlyKey(`compactcycles:${addressOf(id)}`, now()) }),
-    sessionEvent: (e, ended) => {
-      mailTurns.observe(e, ended)
-      if ((e.type === 'question_request' || e.type === 'approval_request') && e.sessionId) watches.changed(addressOf(e.sessionId), 'asked', e.requestId)
-    },
+    sessionEvent: (e, ended) => mailTurns.observe(e, ended),
     tool: (id, args, signal) => tool.call(id, args, signal),
     session: (id, text, reads) => refs.sessionId({ id, askedBy: sessions.sessionInfo(id)?.askedBy ?? null }, text, reads),
     // Work a session gave another is a task, beside the old path that delivered it (§9.1)
@@ -419,26 +379,20 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       })
       // A sender whose seat cannot read mail (an older build's coordinator, a builder) is refused it (`no_mailbox`): it is told in its conversation, as
       // it was before step 3, and the report is marked delivered and read once that went in, so the Inbox reads it as told
-      try {
-        for (const taskId of answered) {
-          const owner = records.message(taskId)?.sender ?? ''
-          const party = parseAddress(owner)
-          const report = records.reportsOn(taskId).at(-1)
-          if (party?.kind !== 'session' || sessions.canReadMail(party.sessionId) || !report) continue
-          relay(party.sessionId, () => {
-            const at = now()
-            records.markDelivered(owner, [report.id], at, null)
-            records.markRead(owner, [report.id], at)
-          })
-        }
-      } finally {
-        // The watches on it hear the end whatever became of the relay, and theirs never stops it (`Watches.changed` keeps each apart)
-        watches.changed(addressOf(id), 'turn_ended')
+      for (const taskId of answered) {
+        const owner = records.message(taskId)?.sender ?? ''
+        const party = parseAddress(owner)
+        const report = records.reportsOn(taskId).at(-1)
+        if (party?.kind !== 'session' || sessions.canReadMail(party.sessionId) || !report) continue
+        relay(party.sessionId, () => {
+          const at = now()
+          records.markDelivered(owner, [report.id], at, null)
+          records.markRead(owner, [report.id], at)
+        })
       }
     },
     requestTurnEnded: requestTurnRecorder(service, mailTurns, addressOf),
     openTasks: (id, side) => openTaskParties(store.mailbox, addressOf(id), side),
-    watchedAtRest: (id) => watches.waitsForRest(addressOf(id)),
     // A card a session raised is told to the givers of its open work, and answered by one of them only as the gate allows (§10.6.4)
     cards: {
       // Every giver hears of it; the one giver answers only in a turn its work alone started: a question in one its send or its task the mailbox
@@ -471,7 +425,6 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     reach,
     turns: mailTurns,
     delivery,
-    watches,
     tool,
     hooks,
     afterReady: () => {

@@ -227,7 +227,7 @@ export class StepsV65 extends MigrationRange {
         to: 73,
         breaksOlderReaders: false,
         /**
-         * The watches sessions keep (#1324, docs/plans/mailbox.md §18.4): `mail_watches`, one row per watch. `source` and `target` say what it
+         * The watches sessions kept (#1324; removed with #2633, the table left for a later contract step): `mail_watches`, one row per watch. `source` and `target` say what it
          * waits for (`session` and an address, `time` and the words given), `spec` the rest as JSON (a slot and period, or a session's baseline),
          * `state` one of `active`, `fired`, `expired`, `cancelled`, `gone`. No CHECK on a word, as v58: a newer build may write one this build
          * does not know.

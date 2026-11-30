@@ -48,8 +48,6 @@ export type ChildReportsHost = Pick<DelegationHost, 'children' | 'deliver' | 'di
   Pick<RoutedCardsHost, 'roleOf'> & {
     /** A session at rest answers its open tasks with its last response (`MailSessionsView.mailLastResponse`) */
     mailLastResponse(sessionId: string, last: SessionLastResponse): void
-    /** A watch waits for the session's rest (`MailSessionsView.mailWatchedAtRest`): its settle tells it as it answers tasks */
-    mailWatchedAtRest(sessionId: string): boolean
     /** Centralu's own word as a notice in the session's mail (`MailSessionsView.mailNotice`): false when its seat cannot read mail */
     mailNotice(sessionId: string, body: string, dedupeKey: string): boolean
   } &
@@ -127,7 +125,7 @@ export class ChildReports {
     this.stopSettling(sessionId)
     const m = this.host.meta.get(sessionId)
     if (this.host.disposing || !m || inTurn(m.state) || this.ownTasksRunning(sessionId).length > 0) return
-    if (this.host.children.openTasks(sessionId, 'to').length === 0 && !this.host.mailWatchedAtRest(sessionId)) return
+    if (this.host.children.openTasks(sessionId, 'to').length === 0) return
     const timer = setTimeout(() => {
       this.settles.delete(sessionId)
       const now = this.host.meta.get(sessionId)

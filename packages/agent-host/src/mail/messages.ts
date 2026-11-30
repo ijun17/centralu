@@ -726,7 +726,7 @@ export class MessageService {
         row,
         message,
         request,
-        down: flowsDownTo({ fromPerson: sender === 'person', fromSession: sender === 'session', kind: message.kind, toAssistant, fromParent: parent === message.sender, watch: sender === 'centralu' && (message.facts.watch !== undefined || message.facts.reminder !== undefined), forPerson: this.forPerson(message) !== undefined }),
+        down: flowsDownTo({ fromPerson: sender === 'person', fromSession: sender === 'session', kind: message.kind, toAssistant, fromParent: parent === message.sender, reminder: sender === 'centralu' && message.facts.reminder !== undefined, forPerson: this.forPerson(message) !== undefined }),
       })
     }
 

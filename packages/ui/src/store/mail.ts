@@ -1,5 +1,5 @@
 import { errorMessage, notifyPolicyOf, ProtocolErrorCode } from '@cc/protocol/client'
-import type { MailThreadRow, MailThreadView, NormalizedEvent, WatchView } from '@cc/protocol/client'
+import type { MailThreadRow, MailThreadView, NormalizedEvent } from '@cc/protocol/client'
 import { mailNotification } from '@cc/core'
 import type { Platform } from '@cc/platform/ports'
 import type { AppState, StoreGet, StoreSet } from './state.js'
@@ -15,7 +15,7 @@ const hostAnswered = (e: unknown): boolean => e instanceof Error && 'code' in e 
 
 type MailActions = Pick<
   AppState,
-  'loadMail' | 'loadTasks' | 'openMailThread' | 'readDeliveredMail' | 'loadOlderMail' | 'closeMailThread' | 'replyMail' | 'closeMail' | 'heldMail' | 'resumeMail' | 'wakeMail' | 'loadWatches' | 'cancelWatch'
+  'loadMail' | 'loadTasks' | 'openMailThread' | 'readDeliveredMail' | 'loadOlderMail' | 'closeMailThread' | 'replyMail' | 'closeMail' | 'heldMail' | 'resumeMail' | 'wakeMail'
 >
 
 const MAIL_PAGE = 100
@@ -171,23 +171,6 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
         await get().loadMail()
       })
     },
-
-    // Only a listed session's: an answer after it was deleted keeps nothing (`forgetSessions` took its rows)
-    loadWatches(sessionId) {
-      if (!get().sessions[sessionId]) return Promise.resolve()
-      return coalescedRead(`watches:${sessionId}`, get, (platform) => platform.mail.watches(sessionId), (rows) => {
-        set((s) => (s.sessions[sessionId] ? { watches: { ...s.watches, [sessionId]: rows } } : {}))
-      })
-    },
-
-    async cancelWatch(sessionId, id) {
-      const platform = get().platform
-      if (!platform) return false
-      return act('cancel that watch', async () => {
-        await platform.mail.cancelWatch(id)
-        await get().loadWatches(sessionId)
-      })
-    },
   }
 }
 
@@ -214,14 +197,7 @@ export function mailAsksYou(mail: AppState['mail']): number {
   return mail ? mail.threads.filter((t) => t.ask !== null).length : 0
 }
 
-// A selector, never kept (docs/state-management.md §3)
-export const watchCount = (rows: readonly WatchView[] | undefined): number => rows?.length ?? 0
-
 export function mailEvent(e: NormalizedEvent, set: StoreSet, get: StoreGet): boolean {
-  if (e.type === 'watches_changed') {
-    void get().loadWatches(e.sessionId)
-    return true
-  }
   if (e.type !== 'mail_changed') return false
   // A new message the person can read: one notification each, of any kind (#1630)
   const notice = e.arrived ? mailNotification(e.arrived, { appFocused: get().appFocused, policy: notifyPolicyOf(get().prefs) }) : null

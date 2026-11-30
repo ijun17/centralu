@@ -7,7 +7,6 @@ import { PERSON, isPerson, parseAddress, senderKind } from './address.js'
 import { WARNING_TEXT, WARN_HOST_TURNS_PER_HOUR, WARN_PAIR_TURNS_PER_HOUR, hourlyKey, isSendNote, needsReceiver, wakesMessage } from './rules.js'
 import type { MailTurns } from './turns.js'
 import type { DrainResult, MessageService } from './messages.js'
-import type { Watches } from './watches.js'
 
 /**
  * Waking is the mailbox's job (docs/plans/mailbox.md §5): a sender only posts, and `MailDelivery` hands each receiver its mail.
@@ -144,8 +143,6 @@ export type MailDeliveryOptions = {
    * tries it (a notice there is passed on by `MailAcross`, a sent copy is written delivered)
    */
   across?: (address: string) => boolean
-  /** The watches sessions keep (docs/plans/mailbox.md §18.5): they start and stop with the delivery, their timer is its `schedule`, and its sweep runs what is due */
-  watches?: Pick<Watches, 'start' | 'stop' | 'due'>
   /** The unanswered reminder (`MailReminders`, docs/plans/mailbox.md §10): its sweep runs with this one */
   reminders?: { sweep(): void }
 }
@@ -155,9 +152,8 @@ const DEFAULTS = { sweepEveryMs: 60_000, minWakeGapMs: 30_000, retryBaseMs: 5_00
 export class MailDelivery {
   private readonly now: () => number
   private readonly schedule: (ms: number, fn: () => void) => () => void
-  private readonly o: Required<Omit<MailDeliveryOptions, 'now' | 'schedule' | 'heartbeat' | 'turns' | 'across' | 'watches' | 'reminders'>>
+  private readonly o: Required<Omit<MailDeliveryOptions, 'now' | 'schedule' | 'heartbeat' | 'turns' | 'across' | 'reminders'>>
   private readonly across: ((address: string) => boolean) | undefined
-  private readonly watches: MailDeliveryOptions['watches']
   private readonly reminders: MailDeliveryOptions['reminders']
   private readonly heartbeat: MailDeliveryOptions['heartbeat']
   private readonly turns: MailTurns | undefined
@@ -217,9 +213,8 @@ export class MailDelivery {
       })
     this.heartbeat = opts.heartbeat
     this.turns = opts.turns
-    this.o = { ...DEFAULTS, ...Object.fromEntries(Object.entries(opts).filter(([k]) => k !== 'now' && k !== 'schedule' && k !== 'heartbeat' && k !== 'turns' && k !== 'across' && k !== 'watches' && k !== 'reminders')) }
+    this.o = { ...DEFAULTS, ...Object.fromEntries(Object.entries(opts).filter(([k]) => k !== 'now' && k !== 'schedule' && k !== 'heartbeat' && k !== 'turns' && k !== 'across' && k !== 'reminders')) }
     this.across = opts.across
-    this.watches = opts.watches
     this.reminders = opts.reminders
   }
 
@@ -254,7 +249,6 @@ export class MailDelivery {
       })
     }
     loop()
-    this.watches?.start(this.schedule)
     void this.sweep()
   }
 
@@ -262,7 +256,6 @@ export class MailDelivery {
     // While the person has not answered for the crowd, the host is still as it was when it started: a restart asks again
     if (!this.crowd) this.heartbeat?.write(this.now())
     this.running = false
-    this.watches?.stop()
     this.stopListening?.()
     this.stopSweep?.()
     for (const cancel of this.timers.values()) cancel()
@@ -301,11 +294,6 @@ export class MailDelivery {
       this.catchUpPending = true
     }
     this.lastSweepAt = now
-    try {
-      this.watches?.due(now)
-    } catch (e) {
-      console.error(`[mail] the watches' sweep failed; it runs again at the next one: ${errorMessage(e)}`)
-    }
     try {
       this.reminders?.sweep()
     } catch (e) {

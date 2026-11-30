@@ -38,7 +38,6 @@ import { servedTools } from './tools/runner.js'
 import type { AgentAdapter, ToolSetupControl } from './adapters/contract.js'
 import type { ViewHost } from './views/view-host.js'
 import type { MailPerson } from './mail/person.js'
-import type { Watches } from './mail/watches.js'
 import { sessionAddress } from './mail/address.js'
 import type { MailAcross } from './mail/across.js'
 import type { LinkedAppCalls } from './links/linked-app-calls.js'
@@ -142,8 +141,6 @@ export type RpcServices = {
   appsAcross?: { calls: Pick<LinkedAppCalls, 'list' | 'call' | 'cancel'>; notice(hub: { id: string; name: string }, p: LinkedAppNoticeParams): Promise<void> }
   /** The person's side of the mailbox (#1347, mail/person.ts); without it this host has no Inbox mail */
   mail?: MailPerson
-  /** The watches sessions keep (#1324, mail/watches.ts): the person lists and cancels them where they look at the session */
-  watches?: Pick<Watches, 'views' | 'cancel'>
   /** The calls of the limited credential waiting for the person (#1405, host-requests.ts) */
   requests?: Pick<HostRequests, 'list' | 'answer'>
   /** A `centralu serve` host's full credentials as the launcher lists them (#1405, `host.credentials`); absent or null: none */
@@ -191,7 +188,7 @@ export type MachinesPort = {
 export function createRpcHandler(
   mgr: SessionManager,
   adapters: Map<ToolName, AgentAdapter>,
-  { settleDeletedProjects, deleteOutlook, terminals, updates, commands, externalApps, views, inlineViews, themes, agentVersions, signIns, sleeper, machines, stopHost, stopGate, handover, systemEnding, devTabs, activity, updateApply, hubs, mailAcross, appsAcross, mail, watches, requests, serveCredentials }: RpcServices = {},
+  { settleDeletedProjects, deleteOutlook, terminals, updates, commands, externalApps, views, inlineViews, themes, agentVersions, signIns, sleeper, machines, stopHost, stopGate, handover, systemEnding, devTabs, activity, updateApply, hubs, mailAcross, appsAcross, mail, requests, serveCredentials }: RpcServices = {},
 ) {
   const reportUiCrash = createUiCrashLog((line) => console.error(line))
   /** The Centralu tools the bridge offers a session (`assistant.tools`): its role's, nothing for a session that is not here */
@@ -290,9 +287,9 @@ export function createRpcHandler(
       requireMail().wake(RpcMethods['mail.wake'].params.parse(p).wake)
       return { ok: true as const }
     },
-    // A host without watches (a test's) lists none and cancels nothing
-    'watches.list': async (p: unknown) => ({ watches: watches?.views(RpcMethods['watches.list'].params.parse(p).sessionId) ?? [] }),
-    'watches.cancel': async (p: unknown) => ({ cancelled: (watches?.cancel(RpcMethods['watches.cancel'].params.parse(p).id, 'person') ?? 'ended') !== 'ended' }),
+    // Sessions keep no watches (docs/agent-host/tool-profiles.md "What was removed"): a window of an older build still asks
+    'watches.list': async () => ({ watches: [] }),
+    'watches.cancel': async () => ({ cancelled: false }),
     'apps.inlineViews': async (p: unknown) => inlineViews?.list(RpcMethods['apps.inlineViews'].params.parse(p).sessionId) ?? [],
     'apps.importPrepare': async (p: unknown) => requireExternalApps().prepareImport(RpcMethods['apps.importPrepare'].params.parse(p).source),
     'apps.importCancel': async (p: unknown) => {

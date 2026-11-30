@@ -1,4 +1,4 @@
-import { mailAsk, type MailHeldRow, type MailMessage, type MailParty, type MailTaskRow, type MailThreadRow, type MailThreadView, type UnreachedMachine, type WatchView } from '@cc/protocol/client'
+import { mailAsk, type MailHeldRow, type MailMessage, type MailParty, type MailTaskRow, type MailThreadRow, type MailThreadView, type UnreachedMachine } from '@cc/protocol/client'
 import type { MailPort } from '../ports/index.js'
 import type { MockClock } from './clock.js'
 import type { Emit } from './event-bus.js'
@@ -32,10 +32,6 @@ export class MailMock {
   /** Sleeping sessions waiting for the person's word (`mail.wake`); a test sets it */
   waiting = 0
   readonly calls: string[] = []
-  /** By session id (#1324) */
-  private readonly watchRows = new Map<string, WatchView[]>()
-  /** False stands in for an older host: both watch methods are unknown to it */
-  knowsWatches = true
   /** As `mail.tasks` lists it (#1577) */
   private taskRows: MailTaskRow[] = []
   /** How many a host with more open work listed (#1577) */
@@ -128,18 +124,6 @@ export class MailMock {
     this.taskRows.push({ id: t.messages[0]?.id ?? root, root, subject: spec.subject, kind, owner: spec.owner, assignee: spec.assignee, state: spec.state ?? (spec.held === undefined ? 'open' : 'held'), outcome: spec.outcome ?? null, createdAt: now, updatedAt: now })
     this.emit({ type: 'mail_changed', threadId: root, toPerson: false })
     return root
-  }
-
-  /** Puts a watch on a session, as its `mail` tool would: the header lists it */
-  seedWatch(sessionId: string, spec: Omit<WatchView, 'id' | 'createdAt'>): string {
-    const id = `mock.w_${this.clock.next()}`
-    this.watchRows.set(sessionId, [...(this.watchRows.get(sessionId) ?? []), { ...spec, id, createdAt: this.clock.now() }])
-    this.emit({ type: 'watches_changed', sessionId })
-    return id
-  }
-
-  private olderHost(method: string): void {
-    if (!this.knowsWatches) throw mockError(`Unknown method: ${method}. This Centralu host does not have it; the window may be from another build.`)
   }
 
   private must(threadId: string): Thread {
@@ -273,21 +257,6 @@ export class MailMock {
     wake: async (wake) => {
       this.calls.push(`wake:${wake}`)
       this.waiting = 0
-    },
-    watches: async (sessionId) => {
-      this.olderHost('watches.list')
-      return (this.watchRows.get(sessionId) ?? []).map((w) => ({ ...w }))
-    },
-    cancelWatch: async (id) => {
-      this.olderHost('watches.cancel')
-      this.calls.push(`cancelWatch:${id}`)
-      for (const [sessionId, rows] of this.watchRows) {
-        if (!rows.some((w) => w.id === id)) continue
-        this.watchRows.set(sessionId, rows.filter((w) => w.id !== id))
-        this.emit({ type: 'watches_changed', sessionId })
-        return true
-      }
-      return false
     },
   }
 }

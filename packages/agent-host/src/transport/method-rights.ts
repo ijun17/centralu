@@ -332,7 +332,7 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   'mail.held': 'window',
   'mail.resume': 'window',
   'mail.wake': 'window',
-  // The person's list and cancel of the watches sessions keep (#1324): an agent cancels its own through the `mail` tool
+  // Sessions keep no watches (#2633): a window of an older build still asks, and is answered with none
   'watches.list': 'window',
   'watches.cancel': 'window',
 
