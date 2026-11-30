@@ -155,6 +155,32 @@ describe('create_project (the Assistant)', () => {
     }
   })
 
+  it('under auto: a blank parent is the default location, with no card; a clone in a parent runs as before, with none (#2643)', async () => {
+    const orc = await mgr.assistant()
+    await mgr.updateSettings(orc.id, { permissionPreset: 'auto' })
+    const blank = await mgr.runCentraluTool(orc.id, 'create_project', { name: 'blank', parent: '  ' })
+    expect(blank.isError).toBeFalsy()
+    expect(existsSync(join(centralu, 'blank'))).toBe(true)
+    const parent = join(root, 'code')
+    mkdirSync(parent)
+    // Nothing answers at that address, so the clone fails: what matters is that no card stood
+    expect((await mgr.runCentraluTool(orc.id, 'create_project', { name: 'cl', parent, git: away })).text).toMatch(/No project was made/)
+    expect(card(orc.id)).toBeUndefined()
+  })
+
+  it('the default location inside an untrusted project asks first, auto included; trusted, it does not (#2643)', async () => {
+    const held = (await rpc('projects.add', { path: home })) as { id: string }
+    const orc = await mgr.assistant()
+    await mgr.updateSettings(orc.id, { permissionPreset: 'auto' })
+    const call = mgr.runCentraluTool(orc.id, 'create_project', { name: 'inner' })
+    await eventually(() => !!card(orc.id))
+    mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
+    expect((await call).text).toMatch(/did not approve/)
+    expect(existsSync(join(centralu, 'inner'))).toBe(false)
+    await rpc('projects.setTrusted', { projectId: held.id, trusted: true })
+    expect((await mgr.runCentraluTool(orc.id, 'create_project', { name: 'inner' })).isError).toBeFalsy()
+  })
+
   it('an empty folder is made and trusted at once, with no card, under every preset (#2643)', async () => {
     const orc = await mgr.assistant()
     for (const preset of ['auto', 'safe', 'normal'] as const) {

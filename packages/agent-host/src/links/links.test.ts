@@ -2421,6 +2421,23 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     expect((await pending).text).toMatch(/did not approve/)
     expect((await remote.mgr.projectRegistry.listProjects()).some((p) => p.path === join(parent, 'inside'))).toBe(false)
 
+    // Under auto too: the folder would be trusted there, in a place the model chose
+    await hub.mgr.updateSettings('hub-orch', { permissionPreset: 'auto' })
+    const underAuto = tool('create_project', { name: 'auto-inside', parent, machine: 'Remote box' })
+    await eventually(() => !!hub.mgr.listSessions().find((s) => s.id === 'hub-orch')?.pendingApproval)
+    await hub.mgr.inputs.respondApproval('hub-orch', hub.mgr.listSessions().find((s) => s.id === 'hub-orch')!.pendingApproval!.requestId, 'deny')
+    expect((await underAuto).text).toMatch(/did not approve/)
+
+    // A clone there asks as here, naming its repository
+    await hub.mgr.updateSettings('hub-orch', { permissionPreset: 'normal' })
+    const git = 'https://127.0.0.1:1/game.git'
+    const clone = tool('create_project', { name: 'game', git, machine: 'Remote box' })
+    await eventually(() => !!hub.mgr.listSessions().find((s) => s.id === 'hub-orch')?.pendingApproval)
+    const cloneCard = hub.mgr.listSessions().find((s) => s.id === 'hub-orch')!.pendingApproval!
+    expect(cloneCard.detail).toEqual({ kind: 'project_create', name: 'game', path: join(home, 'game'), machine: 'Remote box', source: { git } })
+    await hub.mgr.inputs.respondApproval('hub-orch', cloneCard.requestId, 'deny')
+    expect((await clone).text).toMatch(/did not approve/)
+
     expect(await tool('create_project', { name: 'x', machine: 'Nowhere' })).toMatchObject({
       isError: true,
       text: expect.stringContaining('No linked machine is called Nowhere'),

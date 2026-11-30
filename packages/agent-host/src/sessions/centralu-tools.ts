@@ -296,7 +296,7 @@ const HANDLERS: ToolHandlers = {
     /*
      * The card is the permission (#515): the manager makes nothing until the person approves, so an instruction carried
      * in through read_session or recall reaches, at most, a card with the full path on it. An empty folder in the default
-     * location holds nothing to run and sits in no one's repository, so it is made at once (#2643, `asksFirst`). The
+     * location holds nothing to run and sits in no one's repository, so it is made at once (#2643, `cardFor`). The
      * names come back JSON-quoted: the folder's name is whatever the model was given.
      */
     const folder = args.name ?? ''
