@@ -589,7 +589,7 @@ export const CENTRALU_TOOLS = [
       'Creates a new app (a Centralu app) from a template (M4) — use it when the person says "make me a tool/screen that does…". An app is a small MCP server that ' +
       'the person clicks as a screen and an agent calls as the same tools, as functions. If project is given, it is created inside that project ' +
       '(`.centralu/apps/<id>/`, committed to the repository and shared with the team); if not, it becomes a new project of its own, a folder <parent>/<id> ' +
-      '(~/Centralu unless parent is given) whose root is the app, after the person allows it on a card. It can only be created in a trusted project, and an id that already exists is ' +
+      '(~/Centralu unless parent is given, which the person allows on a card first) whose root is the app. It can only be created in a trusted project, and an id that already exists is ' +
       "not overwritten. Deleting it is the person's job.",
     schema: z.object({
       /*

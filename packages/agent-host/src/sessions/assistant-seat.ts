@@ -852,7 +852,7 @@ export function centraluToolsFor(
         if (!project) return { ok: false, error: `No such project: ${spec.project}` }
         projectId = project.id
       } else {
-        // Without a project it makes a folder and a project (#1141): the person allows that on create_project's card
+        // Without a project it makes a folder and a project (#1141), asked about as create_project's folder is
         const refused = await host.askAppProject(assistantId, { id: spec.id, ...(spec.parent ? { parent: spec.parent } : {}) }, signal)
         if (refused) return { ok: false, error: refused }
       }

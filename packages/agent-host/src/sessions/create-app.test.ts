@@ -175,23 +175,23 @@ describe('create_app (the Assistant)', () => {
     expect(made.text).toContain(`Created the "Board" app (project, id board): ${join(appsDir(), 'board')}`)
     expect(existsSync(join(appsDir(), 'board', 'server.mjs'))).toBe(true)
 
-    // Without a project it makes a folder and a project (#1141): only once the person allows create_project's card
+    // Without a project it makes a folder and a project (#1141), asked about as create_project's: none in the default location (#2643)
     const card = () => {
       const pending = mgr.listSessions().find((s) => s.id === orch.id)?.pendingApproval
       return pending?.detail.kind === 'project_create' ? pending : undefined
     }
-    const asked = mgr.runCentraluTool(orch.id, 'create_app', { id: 'clock', name: 'Clock' })
-    await eventually(() => !!card())
-    expect(card()!.detail).toEqual({ kind: 'project_create', name: 'clock', path: join(home, 'clock') })
-    expect(existsSync(join(home, 'clock'))).toBe(false)
-    mgr.inputs.respondApproval(orch.id, card()!.requestId, 'allow')
-    const user = await asked
+    const user = await mgr.runCentraluTool(orch.id, 'create_app', { id: 'clock', name: 'Clock' })
+    expect(card()).toBeUndefined()
     expect(user.text).toContain(`Created the "Clock" app (a new project of its own, id clock): ${join(home, 'clock')}`)
-    const refused = mgr.runCentraluTool(orch.id, 'create_app', { id: 'clock2', name: 'Clock' })
+    expect(store.projects.projectRoots().find((p) => p.path === join(home, 'clock'))?.trusted).toBe(true)
+    const parent = join(root, 'chosen')
+    mkdirSync(parent)
+    const refused = mgr.runCentraluTool(orch.id, 'create_app', { id: 'clock2', name: 'Clock', parent })
     await eventually(() => !!card())
+    expect(card()!.detail).toEqual({ kind: 'project_create', name: 'clock2', path: join(parent, 'clock2') })
     mgr.inputs.respondApproval(orch.id, card()!.requestId, 'deny')
     expect((await refused).text).toContain('The person did not approve it')
-    expect(existsSync(join(home, 'clock2'))).toBe(false)
+    expect(existsSync(join(parent, 'clock2'))).toBe(false)
 
     const again = await mgr.runCentraluTool(orch.id, 'create_app', { id: 'board', name: 'Board', project: name })
     expect(again).toMatchObject({ isError: true })

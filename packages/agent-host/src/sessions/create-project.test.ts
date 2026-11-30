@@ -168,6 +168,18 @@ describe('create_project (the Assistant)', () => {
     expect((await mgr.runCentraluTool(orc.id, 'create_project', { name: 'inner' })).isError).toBeFalsy()
   })
 
+  // The project kept under a link names the same folder: compared as the OS layer compares paths (`isInside`, `canonicalPath`)
+  itSymlink('the default location inside an untrusted project kept through a link to it asks first too (#2643)', async () => {
+    const link = join(root, 'home-link')
+    symlinkSync(home, link, 'junction')
+    await rpc('projects.add', { path: link })
+    const orc = await mgr.assistant()
+    const call = mgr.runCentraluTool(orc.id, 'create_project', { name: 'inner' })
+    await eventually(() => !!card(orc.id))
+    mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
+    expect((await call).text).toMatch(/did not approve/)
+  })
+
   it('an empty folder is made and trusted at once, with no card, under every preset (#2643)', async () => {
     const orc = await mgr.assistant()
     for (const preset of ['auto', 'safe', 'normal'] as const) {

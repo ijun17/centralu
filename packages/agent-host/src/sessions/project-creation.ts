@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, isAbsolute, resolve, sep } from 'node:path'
+import { basename, isAbsolute, resolve } from 'node:path'
 import type { GitSource, ProjectInfo, RpcResult } from '@cc/protocol'
 import { gitSourceError, projectAddQuestion, repoNameOf } from '@cc/protocol'
 import type { LinkedSessions } from '../adapters/contract.js'
 import { gitOriginUrl, isRepo } from '../dev-services/git.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
 import { cloneInto } from '../dev-services/project-clone.js'
-import { canonicalPath } from '../dev-services/path-guard.js'
+import { canonicalPath, isInside } from '../dev-services/path-guard.js'
 import { makeProjectFolder, projectFolderTarget, type ProjectFolderTarget } from '../dev-services/project-folder.js'
 import { familyOf, traitsFor } from '../os.js'
 import { expandHome } from '../os/rules.js'
@@ -179,12 +179,10 @@ export class ProjectCreation {
     })
   }
 
-  /** Whether `path` lies inside a project here that the person has not trusted, in whatever spelling it was kept */
+  /** Whether `path` lies inside a project here that the person has not trusted, by the OS layer's rule (links, short names, case) */
   private insideUntrusted(path: string): boolean {
-    const fold = (p: string) => (traitsFor().foldsPathCase ? p.toLowerCase() : p)
-    const at = fold(resolve(path))
-    // A drive's or the file system's root keeps its separator when resolved: one separator either way
-    return this.host.store.projects.projectRoots().some((p) => !p.trusted && at.startsWith(fold(resolve(p.path)).replace(/[\\/]+$/, '') + sep))
+    const at = canonicalPath(path)
+    return this.host.store.projects.projectRoots().some((p) => !p.trusted && isInside(canonicalPath(p.path), at))
   }
 
   /**
@@ -280,8 +278,9 @@ export class ProjectCreation {
   }
 
   /**
-   * The Assistant's create_app without a project (#1141) makes a folder and a project, so it asks on create_project's
-   * card first, naming the folder; null once allowed, else why not (a refusal, a withdrawn card, a name taken).
+   * The Assistant's create_app without a project (#1141) makes a folder and a project, so it is asked about as
+   * create_project's folder is (`askToMake`); null once allowed or with no card, else why not (a refusal, a withdrawn
+   * card, a name taken).
    */
   async askAppProject(sessionId: string, spec: { id: string; parent?: string }, signal?: AbortSignal): Promise<string | null> {
     let target: ProjectFolderTarget
@@ -290,9 +289,7 @@ export class ProjectCreation {
     } catch (e) {
       return (e as Error).message
     }
-    // Asked even in the default location, as before; `auto` answers it only where `cardFor` would make no card at all
-    const alwaysAsk = cardFor(spec, this.insideUntrusted(target.path))?.alwaysAsk ?? false
-    return this.askProjectCreate(sessionId, { name: target.name, path: target.path }, undefined, target.path, signal, { alwaysAsk })
+    return this.askToMake(sessionId, { name: target.name, path: target.path }, { parent: spec.parent }, target.path, signal)
   }
 
   /**
@@ -312,8 +309,7 @@ export class ProjectCreation {
     } catch (e) {
       return { ok: false, error: (e as Error).message }
     }
-    const ask = cardFor(spec, this.insideUntrusted(target.path))
-    const refused = ask ? await this.askProjectCreate(sessionId, { name: target.name, path: target.path }, spec.source, target.path, signal, ask) : null
+    const refused = await this.askToMake(sessionId, { name: target.name, path: target.path }, spec, target.path, signal)
     if (refused) return { ok: false, error: refused }
     try {
       const info = await this.createProject(target.name, spec.parent, spec.source)
@@ -337,28 +333,29 @@ export class ProjectCreation {
   ): Promise<{ ok: true; projectId: string; name: string; path: string; machine: string } | { ok: false; error: string }> {
     const preview = await reader.previewProject(machine.id, spec)
     if (!preview.ok) return preview
-    // That machine's projects are not read here: its default location is taken as in none of them
-    const ask = cardFor(spec, false)
-    const refused = ask ? await this.askProjectCreate(sessionId, { name: preview.name, path: preview.path, machine: machine.name }, spec.source, `${preview.path} on ${machine.name}`, signal, ask) : null
+    const refused = await this.askToMake(sessionId, { name: preview.name, path: preview.path, machine: machine.name }, spec, `${preview.path} on ${machine.name}`, signal)
     if (refused) return { ok: false, error: refused }
     const made = await reader.createProject(machine.id, spec)
     return made.ok ? { ...made, machine: machine.name } : made
   }
 
   /**
-   * create_project's card (#515), here or for a linked machine: the person's refusal or a withdrawn card as the error
-   * the Assistant reads, or null once allowed. A clone says so in the conversation while it runs (into `where`),
-   * since it can take minutes. `alwaysAsk` is a card `auto` does not answer (`cardFor`).
+   * The card for a folder the Assistant makes as a project (#515: create_project, create_app without a project), here or
+   * for a linked machine, when it needs one (`cardFor`): the person's refusal or a withdrawn card as the error the
+   * Assistant reads, or null once allowed or with no card. A linked machine's projects are not read here, so its default
+   * location is taken as inside none. A clone says so in the conversation while it runs (into `where`).
    */
-  private async askProjectCreate(
+  private async askToMake(
     sessionId: string,
     card: { name: string; path: string; machine?: string },
-    source: GitSource | undefined,
+    spec: { parent?: string; source?: GitSource },
     where: string,
     signal?: AbortSignal,
-    { alwaysAsk }: { alwaysAsk: boolean } = { alwaysAsk: false },
   ): Promise<string | null> {
-    const decision = await this.host.hostCards.askHost(sessionId, { kind: 'project_create', name: card.name, path: card.path, ...(source ? { source } : {}), ...(card.machine ? { machine: card.machine } : {}) }, signal, { alwaysAsk })
+    const ask = cardFor(spec, !card.machine && this.insideUntrusted(card.path))
+    if (!ask) return null
+    const { source } = spec
+    const decision = await this.host.hostCards.askHost(sessionId, { kind: 'project_create', name: card.name, path: card.path, ...(source ? { source } : {}), ...(card.machine ? { machine: card.machine } : {}) }, signal, ask)
     if (decision === 'deny') return 'The person did not approve it. Do not ask again unless they tell you to.'
     if (decision === null) return cardWithdrawn('nothing was made')
     if (source) this.host.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: 'cloning', text: `Cloning ${source.git} into ${where}…` })
