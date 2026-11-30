@@ -204,6 +204,22 @@ describe('create_app (the Assistant)', () => {
     expect(untrusted.text).toContain('does not make apps in a project it does not trust')
   })
 
+  // Its folder is trusted, and a parent the model names may sit inside someone's repository (#2643)
+  it('an auto Assistant still asks before making an app project in a parent it names; in the default location it does not', async () => {
+    const orch = await mgr.assistant()
+    await mgr.updateSettings(orch.id, { permissionPreset: 'auto' })
+    const card = () => mgr.listSessions().find((s) => s.id === orch.id)?.pendingApproval
+    const parent = join(root, 'elsewhere')
+    mkdirSync(parent)
+    const asked = mgr.runCentraluTool(orch.id, 'create_app', { id: 'clock', name: 'Clock', parent })
+    await eventually(() => card()?.detail.kind === 'project_create')
+    mgr.inputs.respondApproval(orch.id, card()!.requestId, 'deny')
+    expect((await asked).text).toContain('The person did not approve it')
+    expect(existsSync(join(parent, 'clock'))).toBe(false)
+    expect((await mgr.runCentraluTool(orch.id, 'create_app', { id: 'clock', name: 'Clock' })).isError).toBeFalsy()
+    expect(existsSync(join(home, 'clock'))).toBe(true)
+  })
+
   it('only the Assistant uses it — it is absent from the coordinating session\'s and the builder\'s profiles', () => {
     expect(profileAllows('assistant', 'create_app')).toBe(true)
     expect(profileAllows('builder', 'create_app')).toBe(false)

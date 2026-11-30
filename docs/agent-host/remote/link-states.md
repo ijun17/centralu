@@ -122,7 +122,7 @@ refused, with a line to update it there.
 `update_session_settings` and `create_session` go through the router (`agents.updateSettings`,
 `agents.createSession`), a project found by name or qualified id on any reachable machine, a name two machines share
 refused with the ids. `create_session`'s first message goes as a task across the link too (origin `create_session`), its turn's end
-reported the same way unless `reportBack` is false, when it is a note (#1233). `create_project { machine }` of a clone raises the same card, naming the machine (an empty folder is made with none, #2643) (`project_create`'s
+reported the same way unless `reportBack` is false, when it is a note (#1233). `create_project { machine }` raises the same card, naming the machine, except for an empty folder in that machine's default location (#2643) (`project_create`'s
 `machine`, additive), with the path that machine's `projects.createPreview` gives, and has that machine make it.
 
 **Measured through the hub** (probe 3, 2026-10-05; a MacBook on Wi-Fi, the remote a Windows 11 laptop on the same

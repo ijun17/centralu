@@ -751,7 +751,7 @@ export function centraluToolsFor(
     // effect until approved
     proposeSkill: async (spec) => host.proposals.proposeSkill(spec),
 
-    // A new project (#515): a clone only once the person approves its card in the Assistant's own slot
+    // A new project (#515): once the person approves its card in the Assistant's own slot, but for an empty folder in the default location
     createProject: async (spec, signal) => {
       const reader = linked()
       if (spec.machine && reader) {

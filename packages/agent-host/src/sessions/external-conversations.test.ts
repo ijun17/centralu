@@ -258,6 +258,18 @@ describe("an ACP tool's conversations, where each list or read is a process of t
   })
 })
 
+describe('catching up in a project that is not trusted (#2643)', () => {
+  it("reads no tool's history there, even one that keeps the project's files out", async () => {
+    const h = host()
+    const claude = h.adapters.get('claude')!
+    const ext = new ExternalConversations(h)
+    expect(await ext.syncImportedHistory(session('u', { projectId: 'p2', externalId: 'x1' }), claude)).toBe(0)
+    expect(reads).toBe(0)
+    await ext.syncImportedHistory(session('t', { projectId: 'p1', externalId: 'x1' }), claude)
+    expect(reads).toBe(1)
+  })
+})
+
 describe('the catch-up marker (#162)', () => {
   it('stamped for a tool that writes alone, for a session with a conversation of its own', () => {
     meta.set('a', session('a', { externalId: 'x1' }))

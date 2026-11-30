@@ -32,8 +32,8 @@ export type FolderAdded = { ok: true; projectId: string; name: string; path: str
 
 /**
  * A project registered or made on this machine (#515, #655): an existing folder added, a new folder made empty or
- * cloned, where it would go, and the Assistant's create_project (a clone behind the person's card), here or on a
- * linked machine (#82 phase 4). Moved out of the session manager as it was (#428); what it reaches of the manager is
+ * cloned, where it would go, and the Assistant's create_project (behind the person's card but for an empty folder in
+ * the default location), here or on a linked machine (#82 phase 4). Moved out of the session manager as it was (#428); what it reaches of the manager is
  * `ProjectCreationHost`.
  */
 export class ProjectCreation {
@@ -282,14 +282,14 @@ export class ProjectCreation {
     } catch (e) {
       return (e as Error).message
     }
-    return this.askProjectCreate(sessionId, { name: target.name, path: target.path }, undefined, target.path, signal)
+    return this.askProjectCreate(sessionId, { name: target.name, path: target.path }, spec, target.path, signal)
   }
 
   /**
-   * create_project (#515): a clone becomes a card in the Assistant's own approval slot, with the full path and the
-   * repository on it, and is made only when the person allows it. An empty folder needs no card (#2643): it holds
-   * nothing to trust, so it is made and trusted at once. Checked before the card (a refusal costs the person nothing)
-   * and again after it (a folder of that name may have appeared while the card stood).
+   * create_project (#515): a card in the Assistant's own approval slot, with the full path (and the repository, for a
+   * clone) on it, and the folder is made only when the person allows it, unless it is an empty folder in the default
+   * location (`asksFirst`), which is made and trusted at once. Checked before the card (a refusal costs the person
+   * nothing) and again after it (a folder of that name may have appeared while the card stood).
    */
   async createProjectAsked(
     sessionId: string,
@@ -302,7 +302,7 @@ export class ProjectCreation {
     } catch (e) {
       return { ok: false, error: (e as Error).message }
     }
-    const refused = spec.source ? await this.askProjectCreate(sessionId, { name: target.name, path: target.path }, spec.source, target.path, signal) : null
+    const refused = asksFirst(spec) ? await this.askProjectCreate(sessionId, { name: target.name, path: target.path }, spec, target.path, signal) : null
     if (refused) return { ok: false, error: refused }
     try {
       const info = await this.createProject(target.name, spec.parent, spec.source)
@@ -313,7 +313,7 @@ export class ProjectCreation {
   }
 
   /**
-   * The Assistant's create_project on a linked machine (#82 phase 4): as here, a clone's card names the machine and
+   * The Assistant's create_project on a linked machine (#82 phase 4): as here (`asksFirst`), the card names the machine and
    * the path that machine would make (`projects.createPreview` there, in its own path terms), and nothing is made
    * before the answer; the machine makes and registers it (`projects.create` there).
    */
@@ -326,7 +326,7 @@ export class ProjectCreation {
   ): Promise<{ ok: true; projectId: string; name: string; path: string; machine: string } | { ok: false; error: string }> {
     const preview = await reader.previewProject(machine.id, spec)
     if (!preview.ok) return preview
-    const refused = spec.source ? await this.askProjectCreate(sessionId, { name: preview.name, path: preview.path, machine: machine.name }, spec.source, `${preview.path} on ${machine.name}`, signal) : null
+    const refused = asksFirst(spec) ? await this.askProjectCreate(sessionId, { name: preview.name, path: preview.path, machine: machine.name }, spec, `${preview.path} on ${machine.name}`, signal) : null
     if (refused) return { ok: false, error: refused }
     const made = await reader.createProject(machine.id, spec)
     return made.ok ? { ...made, machine: machine.name } : made
@@ -335,21 +335,32 @@ export class ProjectCreation {
   /**
    * create_project's card (#515), here or for a linked machine: the person's refusal or a withdrawn card as the error
    * the Assistant reads, or null once allowed. A clone says so in the conversation while it runs (into `where`),
-   * since it can take minutes.
+   * since it can take minutes. A folder made trusted in a parent the model named is asked under every preset, `auto`
+   * included (`alwaysAsk`): trusting a place is the person's choice, as add_project's card is.
    */
   private async askProjectCreate(
     sessionId: string,
     card: { name: string; path: string; machine?: string },
-    source: GitSource | undefined,
+    { source, parent }: { source?: GitSource; parent?: string },
     where: string,
     signal?: AbortSignal,
   ): Promise<string | null> {
-    const decision = await this.host.hostCards.askHost(sessionId, { kind: 'project_create', name: card.name, path: card.path, ...(source ? { source } : {}), ...(card.machine ? { machine: card.machine } : {}) }, signal)
+    const alwaysAsk = !source && !!parent?.trim()
+    const decision = await this.host.hostCards.askHost(sessionId, { kind: 'project_create', name: card.name, path: card.path, ...(source ? { source } : {}), ...(card.machine ? { machine: card.machine } : {}) }, signal, { alwaysAsk })
     if (decision === 'deny') return 'The person did not approve it. Do not ask again unless they tell you to.'
     if (decision === null) return cardWithdrawn('nothing was made')
     if (source) this.host.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: 'cloning', text: `Cloning ${source.git} into ${where}…` })
     return null
   }
+}
+
+/**
+ * Whether create_project asks the person first (#2643): a clone, whose files are someone else's, and a folder in a parent
+ * the model chose, which may sit inside an untrusted project or repository whose files (its git config and hooks, an
+ * ancestor CLAUDE.md) a trusted session there would read. An empty folder in the default location needs no card.
+ */
+function asksFirst(spec: { parent?: string; source?: GitSource }): boolean {
+  return !!spec.source || !!spec.parent?.trim()
 }
 
 /** A folder's name, from a path in either machine's terms */

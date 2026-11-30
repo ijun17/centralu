@@ -137,6 +137,24 @@ describe('create_project (the Assistant)', () => {
   // Never served: a clone here stops at the card, or fails at once when it runs
   const away = 'https://127.0.0.1:1/shop.git'
 
+  // A parent the model names may sit inside an untrusted project or repository, whose files a trusted session there would read
+  it('an empty folder in a parent given asks first, under every preset: one inside an untrusted project is not trusted unasked (#2643)', async () => {
+    const outer = join(root, 'cloned')
+    mkdirSync(outer)
+    const kept = (await rpc('projects.add', { path: outer })) as { id: string; trusted: boolean }
+    expect(kept.trusted).toBe(false)
+    const orc = await mgr.assistant()
+    for (const preset of ['auto', 'safe', 'normal'] as const) {
+      await mgr.updateSettings(orc.id, { permissionPreset: preset })
+      const call = mgr.runCentraluTool(orc.id, 'create_project', { name: preset, parent: outer })
+      await eventually(() => !!card(orc.id))
+      expect(card(orc.id)!.detail, preset).toEqual({ kind: 'project_create', name: preset, path: join(outer, preset) })
+      mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
+      expect((await call).text).toMatch(/did not approve/)
+      expect(existsSync(join(outer, preset))).toBe(false)
+    }
+  })
+
   it('an empty folder is made and trusted at once, with no card, under every preset (#2643)', async () => {
     const orc = await mgr.assistant()
     for (const preset of ['auto', 'safe', 'normal'] as const) {

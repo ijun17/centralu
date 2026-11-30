@@ -26,9 +26,12 @@ because a session of no project launches as untrusted, and it keeps a tool that 
 instruction files from running the Assistant or a coordinator.
 
 **Adding a project.** An existing folder added as a project starts untrusted and asks for trust on its card. A
-new empty folder the Assistant makes with `create_project` is made and trusted at once, with no card: it holds
-nothing to run. A clone (`create_project` with `git`) holds someone else's files, so it keeps its card and stays
-untrusted until the person trusts it.
+new empty folder the Assistant makes with `create_project` in the default location (`~/Centralu`, no `parent`)
+is made and trusted at once, with no card: it holds nothing to run. Given a `parent`, the folder may sit inside
+an untrusted project or repository whose files (its git config and hooks, an ancestor `CLAUDE.md`) a trusted
+session there would read, so the card stays, under every preset (`asksFirst`, `alwaysAsk`); `create_app`
+without a project follows the same rule. A clone (`create_project` with `git`) holds someone else's files, so
+it keeps its card and stays untrusted until the person trusts it.
 
 Whatever a tool reads at launch is also kept out by trust, as below, so a project's files reach no session
 until it is trusted, whichever check would fail first.

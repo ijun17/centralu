@@ -30,3 +30,6 @@ export type AppId = z.infer<typeof AppId>
 /** Per session, over the CLI's global setting; lowest first. `edits`: `normal` plus uncarded edits in the session's folder */
 export const PermissionPreset = z.enum(['safe', 'normal', 'edits', 'auto'])
 export type PermissionPreset = z.infer<typeof PermissionPreset>
+
+/** The preset the window names for a new session started without one (docs/security-boundaries/presets.md): only a trusted project starts any */
+export const NEW_SESSION_PRESET: PermissionPreset = 'auto'

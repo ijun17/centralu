@@ -127,7 +127,7 @@ export const CENTRALU_TOOLS = [
      */
     name: 'create_project',
     description:
-      "Makes a new project: an empty folder, or a clone of git, in ~/Centralu or in parent. The person approves a clone on a card first; " +
+      "Makes a new project: an empty folder, or a clone of git, in ~/Centralu or in parent. The person approves a clone, or any folder in parent, on a card first; " +
       'the call waits for the answer.',
     schema: z.object({
       name: z.string().optional().describe("Folder and project name; with git, the repository's if omitted."),

@@ -10,8 +10,8 @@ would. `normal` keeps its meaning (the person approves each step).
   on the picker that is not true of the session, and an explicit `normal` could not be told from the default. So the
   picker lists `edits` ("No card in project"). The **default** moved on since (owner decision 2026-11-05): the window
   names the preset when the person starts a session without choosing one: `auto`, on this computer or a linked one
-  (`createSession` of the store; #1525 made it `edits` in a trusted local project). Only a trusted project starts
-  sessions (#2643). A preset named in the start, the settings menu, a handoff
+  (`NEW_SESSION_PRESET`, `@cc/protocol`, read in `createSession` of the store and the New session dialog). Only a
+  trusted project starts sessions (#2643). A preset named in the start, the settings menu, a handoff
   or a fork always wins and is never raised, and a session that exists keeps its preset. The host's own default for a
   client that names none stays `normal` (`CreateSessionParams`): the window and a hub always name one, and a script's
   start with the limited credential runs unasked (owner, 2026-10-21), so it must not get `auto` from a default; naming
