@@ -57,7 +57,8 @@ export async function newSession(
   opts: { tool?: 'claude' | 'codex' } = {},
 ): Promise<string> {
   if (opts.tool) {
-    // A chosen tool goes through the dialog (FR-7: pick the tool, model and permission)
+    // A chosen tool goes through the dialog (FR-7: pick the tool, model and permission), in a trusted project (#2643)
+    await trustProjects(page, [projectName])
     await openSessionDialog(page, projectName)
     await page.getByTestId(`tool-option-${opts.tool}`).click()
     await page.getByTestId('create-session-confirm').click()
