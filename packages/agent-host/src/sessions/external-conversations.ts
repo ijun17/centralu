@@ -88,7 +88,6 @@ export type ExternalConversationsHost = {
   readonly handles: Map<string, SessionHandle>
   readonly meta: Map<string, SessionInfo>
   readonly store: Store
-  /** The project-trust gate (`ProjectRegistry.trustGate`) */
   trustGate: (callerId: string | null, projectId: string | null, boundary: string) => string | null
   refusal: (tool: ToolName, demands: LaunchDemands) => string | null
   /** Why running a session's tool now is refused (`SessionProcesses.startRefusal`) */
@@ -180,10 +179,7 @@ export class ExternalConversations {
     return turn?.ts ?? Number.NEGATIVE_INFINITY
   }
 
-  /**
-   * Why a session of this tool in this project would be refused (its trust, #2643, then `ToolRegistry.refusal`): no list
-   * starts the tool there either. A list runs no turn, so a preset the tool keeps stands
-   */
+  /** Why a session of this tool here would be refused (trust, then `ToolRegistry.refusal`): no list starts it there. A list runs no turn, so a preset the tool keeps stands */
   private listRefusal(tool: ToolName, adapter: AgentAdapter, projectId: string): string | null {
     return this.host.trustGate(null, projectId, 'starting sessions') ?? this.host.refusal(tool, { permissionPreset: adapter.capabilities.presets?.[0] ?? 'normal', projectTrusted: true })
   }
