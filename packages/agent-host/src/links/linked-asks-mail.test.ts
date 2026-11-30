@@ -202,7 +202,7 @@ describe("a hub session's ask_project of a machine's project (#1948 step 6)", { 
       expect(await hub.mgr.agentSession('h1', { sessionId: 'm1.w1', action })).toMatchObject({ ok: false, error: expect.stringContaining('you did not start it, so you cannot stop or archive it') })
     }
     // Its words say it waits on the person, name no tool it does not have, and give no way to answer the card
-    const words = agentRunText(r).text
+    const words = r.ok && r.state === 'asking' ? agentRunText({ ok: true, state: 'asking', sessionId: r.sessionId, sessionName: r.sessionName, tool: '', cards: r.cards }).text : ''
     expect(words).toContain('waits on the person: a card in its window')
     expect(words).not.toMatch(/ask_project|agent_session|answer_question|action="answer"/)
     expect(words).not.toContain('the  session')

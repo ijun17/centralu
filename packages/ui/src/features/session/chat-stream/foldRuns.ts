@@ -2,8 +2,8 @@ import type { ChatItem } from '../../../store/store.js'
 import { formatElapsed } from '../elapsed.js'
 
 /**
- * Folding what the agent did between its words into one line per run (#2007; what never folds: docs/design-system.md §7,
- *). One virtual row per chat row stays, so the indexes the scroller, the banner
+ * Folding what the agent did between its words into one line per run (#2007; what never folds: docs/design-system.md §7).
+ * One virtual row per chat row stays, so the indexes the scroller, the banner
  * and a search hit speak in do not move: a run's first row draws the line, the rest stand at no height.
  */
 

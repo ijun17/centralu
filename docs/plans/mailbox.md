@@ -2138,23 +2138,23 @@ and still feeds the pair's warning count and its reset. Since tasks join a runni
 (`pairTurnsSince`) is the turns a session's mail started plus each task of the pair that joined a turn it did not start, the person's too, and a join
 is checked against it as a wake is (`MailDelivery.warnIfRunning`): two busy sessions trading tasks are warned of as before.
 
-### 10.6.4 Cards: every giver of open work is told; the answer gate stays (#1948 step 4)
+### 10.6.4 Cards: every giver of open work is told; only the person answers (#1948 step 4, #2633)
 
 A turn belongs to no one (§10.6.3), so a card no longer goes to "the turn's owner". The owner's decision of 2026-11-06 (P11, B9) holds: an
-approval card is not mail. It stays a live card in the session, bound to its request, answered only by its buttons (or, for a giver the gate
-allows, by the gate's tool), and void once its turn ends or stops. What is mail is the message that tells the givers a card waits.
+approval card is not mail. It stays a live card in the session, bound to its request, answered only by its buttons, and void once its turn ends
+or stops. What is mail is the message that tells the givers a card waits on the person.
 
 **Who is told.** Every party with work open in the session: the sender of each task to it that is delivered, not settled and not released
 (`openTaskParties`, `mail/delegation.ts`, the one definition `MailHooks.openTasks` gives the handoff, the trash and the at-rest answer too). Each is
 told once per card by a Centralu notice (`mail/card-notices.ts`: `kind: notice`, `facts.card` = `{ session, requestId, handle, kind }`,
 `facts.about`, dedupe key `card:<giver>:<session>:<handle>`), so a card a kept CLI raises again under the next host is not told twice. The
-notice never carries the card's text: the giver reads the card as a tool result (`sessions read`).
-A giver's call that waits on the session returns the card itself, and its notice is
-written delivered and read. Otherwise the notice is mail: it wakes a giver at rest and joins its running turn (§10.6.2). A giver that
+notice never carries the card's text, and says only that the session waits on the person, that `sessions read` shows the card and that the
+person alone answers it (`cardNotice`, `waitsOnPerson`). A giver's call that waits on the session returns `asking`, which says the same, and
+its notice is written delivered and read. Otherwise the notice is mail: it wakes a giver at rest and joins its running turn (§10.6.2). A giver that
 cannot read mail is told in its conversation as before, the notice written read. The person is sent nothing: their copy is the card,
 unchanged. Two senders whose tasks are in one turn are both told (on main only the last delegation's caller was).
 
-Why a notice and not a needs-reply message (a departure from the #1948 issue body, which says "cards as needs-reply messages"; the orchestrator agreed, 2026-11-11): the card's only answers are its buttons and the gate's tool. A needs-reply row would ask the giver
+Why a notice and not a needs-reply message (a departure from the #1948 issue body, which says "cards as needs-reply messages"; the orchestrator agreed, 2026-11-11): the card's only answers are its buttons. A needs-reply row would ask the giver
 for a `mail reply` that answers nothing, and the reminder (§10.4) and the stop notice (§10.6.1) would watch a row whose answer is not mail. So
 the notice is unwatched, and what leaves nothing open behind is that it goes with its card:
 
@@ -2165,31 +2165,23 @@ card then says it no longer stands. Which notices a card has is read from the st
 whose card it no longer holds), so a restart, a swap or a quit that took the card with it leaves none behind (deep review: a memory-only list
 lost them at a restart).
 
-**Who may answer (floor b), re-keyed on the request.** A giver may answer a card only when all hold, read at the answer:
-1. it is the one party with work open in the session (the person's own work counts as a party);
-2. the running turn is its work alone (`StopNotices.alone`, the rule a stop notice quotes by, with `gaveIt: 'work'`): work it gave started the turn
-   (a `caller` turn: `start_agent`, an `agent_session` send, `ask_project`, the Assistant's sends; or, since #1948 step 6, a turn the mailbox
-   started by delivering its task, as when the session was busy at the send or the task came from another computer; never a task that joined a
-   turn already running, a note, or a plain message), it is still open and its own (a handoff makes it the heir's), every message
-   the mailbox gave into it is its, and nothing else entered it (no message or card answer of the person's, no app's, no other session's).
-   Its own answer to a question card keeps the turn its alone (`TurnInputs.answerQuestion(…, 'giver')`);
-3. for an approval, its own send started the turn (`gaveIt: 'send'`, `CardGivers.sent`): in a turn the mailbox started for its task an approval
-   stays the person's; and #603/#606's rule as before (`RoutedCards.refusal`): the giver is `auto` and not an app's agent, the session is `normal`
-   or `auto` and not an app's agent, and Centralu did not raise the card there; allow or deny, never "always".
-
-Otherwise the giver is told and reads the card, and only the person answers; the refusal says why. A handle still names the card it was read
-by (`cardHandle`, now over the session's latest stored turn, `mail_turns.turn_seq`, which the gate reads too, instead of the delegated turn's
-random id: two turns differ though no row was stored between them). Never looser than the
-turn owner was:
+**Who answers: the person alone (owner decision, #2633).** No giver answers a card, whatever its role, preset or the work it gave; there is no
+tool, command or link call that does (`host.answerCard` stays in the protocol for an older hub and is refused). A child that needs its giver's
+decision asks it by mail (`kind: "question"`); the giver answers that mail, or asks the person itself. Irreversible actions stay approval
+cards for the person. Why: the gate this replaced (floor b of [turn-owned-by-no-one.md](turn-owned-by-no-one.md) §3.5: the one party with work
+open, a turn its work alone started, for an approval its own send and an `auto` preset over a `normal` or `auto` session) put a second party in
+the person's seat, and every new kind of delegation (the Assistant's sends, a task delivered by mail, a hub across a link, a handoff's heir) had
+to be fitted into that frame by rules of its own. Mail is already the channel between sessions, and leaves the giver free to decide whether a
+child's question is its to settle or the person's; a fixed routing frame for cards made that design rigid. A handle still names the card
+(`cardHandle`, over the session's latest stored turn, `mail_turns.turn_seq`): the notice's dedupe key carries it, so a new card under a request
+id a new process reuses is told anew.
 
 | Case | Before (turn owner) | Now |
 |---|---|---|
-| One giver's task opened the turn, nothing else entered it | the owner answers | the giver answers |
-| A second sender's task joined that turn | the owner answers; the other is never told | both told; neither answers |
-| A task joined the person's turn | not told; nobody answers | told; nobody answers |
-| The person wrote into the giver's turn, or answered a card in it | the owner answers | nobody but the person |
-| The giver's task reached a busy session as mail and started a turn of its own | not told; nobody answers | told; the giver answers a question, an approval is the person's (#1948 step 6; before it: nobody answers) |
-| The Assistant's `send_to_session` without `reportBack` | told, answers as the owner | not told: it asked for nothing back, so the card is the person's |
+| One giver's task opened the turn, nothing else entered it | the owner answers | the giver is told; the person answers |
+| A second sender's task joined that turn | the owner answers; the other is never told | both told; the person answers |
+| A task joined the person's turn | not told; nobody answers | told; the person answers |
+| The Assistant's `send_to_session` without `reportBack` | told, answers as the owner | not told: it asked for nothing back |
 | A turn the person started after the work was answered | not told | not told: no work is open |
 
 **Re-keyed readers of the turn owner.**
@@ -2199,7 +2191,7 @@ turn owner was:
   turn is recorded as a caller's turn of no task, and such a row names no giver among a turn's inputs, so its cards stay the person's (#2290).
 - The stop notice's starter for a cut turn not continued, and for a quit found at the start: the session that started the stopped one
   (`askedBy`). "The session that gave the turn" goes with the owner; a giver of open work is owed and told by its own rows.
-- `agent_session` on another project's session reads and answers its cards while the caller has work open there (`openTasks`).
+- `agent_session` on another project's session reads its cards while the caller has work open there (`openTasks`).
 - A task is written before its words go in for `agent_session` send, `ask_project`, `send_to_session` and `create_session` (as `start_agent`'s
   since §10.6.3), so a card the turn raises at once finds the work open; a send that fails withdraws it.
 
@@ -2208,7 +2200,7 @@ turn owner was:
 | `ChildOwnership.turnOwners`, `TurnOwner`, `ownTurn`, `releaseTurn`, `adoptTurn`, `markTurnTold`, `restoreTurns` | the open tasks (`openTaskParties`) |
 | `delegated_turns` reads and writes (`listDelegatedTurns`, `setDelegatedTurn`, `setDelegatedTurnTold`, `clearDelegatedTurn`, the handoff's and the trash's updates) | nothing; store step 74 deletes the rows (#2258) |
 | The relayed notice to the owner (`tellCardRaised`) and `told_cards` | the mail notice and its dedupe key; the relay only for a session that cannot read mail |
-| `answersApproval` as the whole answer rule | the gate above (`cardGivers`' `answerer`, then `refusal`) |
+| `answersApproval` as the whole answer rule | nothing: only the person answers (#2633) |
 
 **What the person sees.** Nothing changes on screen. The person's card is the same card. In a giver's conversation the notice shows as from
 the session that raised the card, as the relayed notice did (`MailInput.shown`, `SessionEvents.deliverMail`, the same row a delegated task
@@ -2219,14 +2211,14 @@ gets), and its first line drops "in that turn". The giver's agent reads the noti
 and does not read. This build neither reads nor writes `delegated_turns`, and every start deleted its rows until store step 74 did it once (#2258), so an older build after a rollback
 adopts no stale link; beta.57, which restores that table only for a turn it continues after an update, then tells a card in such a turn to the
 person alone. The notices this build wrote are Centralu notices that build delivers as any. A kept or continued turn keeps its giver's task
-open, so a card in it is told and answered as above.
+open, so a card in it is told as above.
 
 **Linked machines** (#1948 step 6). The hub's own card path for a linked child (`RemoteAgents.cardRaised`) is deleted, and so is its own judgement
 of whose a card is: it let a hub caller answer a question the person's own turn raised on the machine while the caller's task only waited there
 (deep review). The machine alone judges, by this rule, with the hub's session that gave the task as a giver named by its address (`openTaskParties`
-with `across`): the hub reads its cards with `host.cards` and answers one with `host.answerCard`, which the machine takes only from the hub that
-offered on that connection, the giver read as that hub's session. Its task always starts its turn by the mailbox, so it answers a question and never
-an approval. Telling a hub's giver of a card across the link is not built: it reads them by `agent_session`.
+with `across`): the hub reads its cards with `host.cards`, which the machine answers only to the hub that offered on that connection, the giver
+read as that hub's session; the result's `answerable` is always false (the field stays for an older hub). `host.answerCard` is refused (#2633).
+Telling a hub's giver of a card across the link is not built: it reads them by `agent_session`.
 
 ### 10.6.5 A handoff is the mail's one move (#1948 step 5)
 

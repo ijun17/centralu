@@ -556,7 +556,7 @@ export function linkedSessions(
 
     mirrored() {
       return [...machines()].flatMap((m) =>
-        (m.lastKnown('sessions') ?? []).flatMap((s) =>
+        [...(m.lastKnown('sessions') ?? []), ...(m.allUnshown?.() ?? [])].flatMap((s) =>
           isObj(s) && typeof s.id === 'string'
             ? [{ id: m.q.id(s.id), name: oneLine(s.name), project: typeof s.projectId === 'string' ? s.projectId : null, state: oneLine(s.state, 40), machine: m.name, isAssistant: isAssistantKind(s.kind), startedBy: typeof s.askedBy === 'string' ? m.q.id(s.askedBy) : null }]
             : [],

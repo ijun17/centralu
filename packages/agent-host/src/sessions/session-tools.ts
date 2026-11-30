@@ -9,7 +9,7 @@ import type { SelfCompaction } from './self-compaction.js'
 import type { GuideSeats } from './app-guide.js'
 import type { AppSessions } from './app-sessions.js'
 import { agentDepthRefusal, recordAgentDepth, startedByKey, starterOf } from './agent-depth.js'
-import { matchProjects } from './ask-project.js'
+import { projectNamed } from './project-lookup.js'
 import { ROLES, roleOf } from '../tools/roles.js'
 import type { ToolContext } from '../tools/context.js'
 import { runTool, servedTools } from '../tools/runner.js'
@@ -158,13 +158,24 @@ export class SessionTools {
         return { ok: true }
       },
       projectId: async (ref) => {
-        const all = this.host.store.projects.listProjects()
-        const matched = matchProjects(ref.trim(), all.map((p) => ({ id: p.id, name: p.name, machine: null, machineId: null })), { everyOne: true })
-        if (matched.length > 1) return { ok: false, error: `more than one project is called ${JSON.stringify(ref)}: ${matched.map((p) => `${p.name} [${p.id}]`).join(', ')}.` }
-        const [only] = matched
-        return only ? { ok: true, id: only.id } : { ok: false, error: `no project is called ${JSON.stringify(ref)}.` }
+        const r = await projectNamed(ref.trim(), this.host.store.projects.listProjects(), this.host.linkedReader)
+        if (!r.ok) return r
+        return 'here' in r ? { ok: true, id: r.here.id } : { ok: true, id: r.there.id, machine: { name: r.there.machine, project: r.there.name } }
       },
-      startIn: async ({ projectId, task, consent, tool, name }, signal) => {
+      startIn: async ({ projectId, task, consent, tool, name, machine }, signal) => {
+        if (machine) {
+          // On a linked machine: its host judges the project's trust and its own cards; here, the depth, the caller's trust and the pair's consent
+          const deep = agentDepthRefusal(this.host, sessionId, 'start sessions')
+          if (deep) return { ok: false, error: deep }
+          const refused = this.host.refusesDelegation(sessionId, { linked: true }, { tool: 'create_session', target: `${machine.project} on ${machine.name}`, text: task })
+          if (refused) return { ok: false, error: refused }
+          if (consent) {
+            const asked = await this.host.ensureProjectAccess(sessionId, projectId, 'delegate', { text: task, machine }, signal)
+            if (!asked.ok) return asked
+          }
+          const r = await base.createSession({ project: projectId, firstMessage: task, reportBack: true, ...(tool ? { tool } : {}), ...(name ? { name } : {}) })
+          return r.ok && r.sessionId ? { ok: true, sessionId: r.sessionId, name: r.name ?? name ?? '' } : { ok: false, error: r.error ?? 'the session could not be made there.' }
+        }
         const project = this.host.store.projects.listProjects().find((p) => p.id === projectId)
         if (!project) return { ok: false, error: 'that project is not on this computer.' }
         // Everything that would refuse the start is said before the person is asked: a card for a start that cannot happen asks for nothing

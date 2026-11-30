@@ -1,6 +1,6 @@
 import { HostMailParams, HubFindResult, HubMailResult, TASK_REPORT_ANSWER_MAX, errorMessage, oneLineText, type HubFindParams, type HubMailParams, type TaskReport } from '@cc/protocol'
 import { CENTRALU, PERSON, PERSON_ID, isPerson, parseAddress, sessionAddress } from './address.js'
-import { FIND_LIMIT, findAnswer, named, ranked, type FoundEntry } from './find.js'
+import { FIND_LIMIT, named, ranked, type FoundEntry } from './find.js'
 import type { TaskAcross } from './messages.js'
 import { durationText, withTimeout } from '../timing.js'
 import { bodyLimit, refusalReason, refuse, tooLongText } from './rules.js'
@@ -634,19 +634,6 @@ export class MailAcross extends AcrossReceipts {
   }
 
   // ── Finding ──
-
-  /**
-   * `mail find` (§8): this host's sessions and those it reaches, ranked, at most `FIND_LIMIT`. `self`: the caller, left out.
-   * On a machine each hub is asked, bounded; a hub that does not answer is named, and its side is not listed. `within`: the sessions the caller
-   * may find (#2601), when not all; then the total counts only those, as a hub's count of what it did not send cannot be checked
-   */
-  async find(query: string, self: string, within?: (address: string) => boolean): Promise<string> {
-    const { entries: all, away, total: every } = await this.directory(query, false)
-    const entries = within ? all.filter((e) => within(e.address)) : all
-    const total = within ? entries.length : every
-    const found = ranked(entries.filter((e) => e.address !== self), query)
-    return findAnswer({ query, found, matched: found.length, total: total - (entries.some((e) => e.address === self) ? 1 : 0), away, shown: (a) => this.d.reach.shownId(a) })
-  }
 
   /**
    * The sessions on other computers named `name` exactly, and the computers that could not be asked. `here`: a session on this

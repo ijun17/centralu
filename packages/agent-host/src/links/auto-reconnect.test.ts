@@ -1207,8 +1207,9 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
 
   it('sessions start by the bare name tries it too', async () => {
     const { hub, opens, remote } = await rig()
+    // The project is found on the machine and the session made there; this rig runs no mail across, so the task itself does not go
     const r = await hub.mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'newproj', task: 'say hello' } })
-    expect(r).toMatchObject({ text: expect.stringMatching(/^Started /) })
+    expect(r).toMatchObject({ text: expect.stringMatching(/Created m1\.[0-9a-f-]+ on /) })
     expect(hub.tunnel().opens).toBe(opens + 1)
     expect(remote.mgr.listSessions().filter((s) => s.projectId === 'p-new')).toHaveLength(1)
   })

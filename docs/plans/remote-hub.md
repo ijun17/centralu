@@ -1475,8 +1475,7 @@ that existed on a linked machine and listed only this computer's.
 - **Cards and cancel (#2485).** A card the machine shows the caller as its task's giver (`host.cards`, that machine's rule,
   mailbox.md §10.6.4) ends the call's wait as `asking`, as one here does: read before the wait, and again when the
   machine's relayed `question_request` or `approval_request` for that session arrives or the bound passes. The caller
-  reads it with `sessions read` while its task there is open; the Assistant answers it with its `centralu` command
-  `answer_question` as that machine's rule lets it, and an approval stays the person's there. A cancelled call
+  reads it with `sessions read` while its task there is open, and only the person there answers it (#2633). A cancelled call
   asks the machine to stop (`host.stopTask`): it withdraws the task, so the stop tells the caller nothing more, and
   stops the session's turn only while it runs or waits to be continued (a usage limit's wait, a retry, an update's cut
   turn) and only when that task alone started it (`StopNotices.alone`); a turn

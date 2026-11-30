@@ -2,7 +2,7 @@ import { blockedOnQuestion, isInTurn, type Attachment, type MachineInfo, type No
 import { awayPhrase } from '../adapters/contract.js'
 import { isInside } from '../dev-services/path-guard.js'
 import { awayRefusal, tryAgainAfter } from '../links/machine-reach.js'
-import { awayFor, matchProjects } from './ask-project.js'
+import { projectNamed } from './project-lookup.js'
 import type { AgentListRow, AgentSessionOpts, BusyAnswer, ChildRunResult, HandoffResult, LinkedProject, LinkedSessions, OrchestratedSession, CentraluTools, RecallHit, RoutedCard, StartAgentOpts } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { listedProject } from './listed-project.js'
@@ -245,50 +245,12 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
     },
 
     createSession: async (opts) => {
-      const all = host.store.projects.listProjects()
-      // A linked machine's project, by its name or qualified id (#82 phase 4). Asked only when links exist, and not for
-      // this computer's own id, which is exact (as ask_project's rule is)
+      // A linked machine's project too, by its name or qualified id (#82 phase 4): one reading for every start (`projectNamed`)
       const reader = linked()
-      const wanted = (opts.project ?? '').trim()
-      const exactHere = all.some((p) => p.id === wanted)
-      // The same match as ask_project's: the id, the exact name, `<machine>/<name>`, then the name in any case; two of one name on this computer are still refused
-      const found = (machineProjects: readonly LinkedProject[]) =>
-        matchProjects(
-          wanted,
-          [
-            ...all.map((p) => ({ id: p.id, name: p.name, machine: null, machineId: null })),
-            ...machineProjects.map((p) => ({ id: p.id, name: p.name, machine: p.machine, machineId: p.machineId })),
-          ],
-          { everyOne: true },
-        )
-      let there = reader && wanted && !exactHere ? await reader.projects({ ref: wanted }) : null
-      let matched = found(there?.projects ?? [])
-      // Named nowhere (#1547): a machine that is down may hold a project its mirror lacks, so those are tried now (once per window)
-      if (reader && there && !matched.length) {
-        there = await reader.projects({ ref: wanted, anyDown: true, prior: there })
-        matched = found(there.projects)
-      }
-      const local = matched.flatMap((m) => all.filter((p) => m.machineId === null && p.id === m.id))
-      const remote = matched.flatMap((m) => (there?.projects ?? []).filter((p) => m.machineId !== null && p.id === m.id))
-      const missing = there && !matched.length ? awayFor(wanted, there.away, there.machines.map((m) => m.machineId)) : []
-      // Named with its machine, which is down: refused as ask_project refuses it
-      const [down] = missing
-      if (down && missing.length === 1 && (wanted.includes('/') || wanted.startsWith(`${down.machineId}.`))) return { ok: false, error: awayRefusal(down.machine, down.why, `"${wanted}" cannot be created there`) }
-      if (missing.length) {
-        return { ok: false, error: `No such project: ${wanted}. Not asked, and its projects may be missing: ${missing.map((a) => `${a.machine} (${a.why})`).join(', ')}.` }
-      }
-      if (local.length + remote.length > 1) {
-        // One name on two machines: guessing would start the work on the wrong disk. A machine that cannot be asked just
-        // now counts too (`away`): its project may be the one meant, and dropping it used to start the work here instead
-        const named = [
-          ...local.map((p) => `${p.name} [${p.id}] on this computer`),
-          ...remote.map((p) => `${p.name} [${p.id}] on ${p.machine}${p.away ? ` (which ${awayPhrase(p.away)})` : ''}`),
-        ]
-        return { ok: false, error: `More than one project is called that; give its id: ${named.join('; ')}` }
-      }
-      // Found only from the mirror: refused now, rather than a create sent over a link that did not answer a list
-      const away = remote[0]?.away
-      if (away) return { ok: false, error: `${remote[0]!.name} [${remote[0]!.id}] is on ${remote[0]!.machine}, which ${awayPhrase(away)}. ${tryAgainAfter(away)}` }
+      const named = await projectNamed((opts.project ?? '').trim(), host.store.projects.listProjects(), reader)
+      if (!named.ok) return named
+      const remote = 'there' in named ? [named.there] : []
+      const local = 'here' in named ? [named.here] : []
       /*
        * The new session never runs with more than this seat's own permissions, and its first message is this seat's,
        * not the person's (#838). It used to be `normal` whatever the seat ran under and stored as if the person had
@@ -335,12 +297,7 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
         return { ok: true, sessionId: r.sessionId, name: r.name }
       }
       const project = local[0]
-      if (!project) {
-        return {
-          ok: false,
-          error: opts.project ? `No such project: ${opts.project}` : 'Specify a project (name or id)',
-        }
-      }
+      if (!project) return { ok: false, error: opts.project ? `No such project: ${opts.project}` : 'Specify a project (name or id)' }
       try {
         const info = await host.createSession({
           projectId: project.id,

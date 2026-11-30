@@ -42,6 +42,7 @@ export interface RoutedMachine {
   hides(session: unknown): boolean
   /** A coordinator of the remote, which the hub does not show but a reader reads (#1941): its row as the remote last gave it. Absent: none kept */
   unshown?(sessionId: string): unknown
+  allUnshown?(): unknown[]
   /**
    * Not connected, and nothing here will connect it until the person presses Connect (#1341): they disconnected it, or
    * its Auto reconnect is off and the attempt at the hub's start is over. Absent: a machine the hub keeps trying

@@ -2318,7 +2318,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     ]
     for (const [label, id] of readable) {
       const r = await as('read', { id })
-      expect(r.isError, id).toBeFalsy()
+      expect(r.isError, `${id} ${r.text}`).toBeFalsy()
       expect(r.text.startsWith(`${label}:`), id).toBe(true)
     }
     for (const id of [HUB_ORCH.slice(0, 8), onM1(ORCH)]) {

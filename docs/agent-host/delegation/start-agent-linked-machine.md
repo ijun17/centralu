@@ -77,9 +77,8 @@ is said in the cleanup's own words (#715: its branch kept when it holds commits 
 unpushed"; an archive asked again finds the session gone and says so. A turn the hub just
 stopped is waited out for up to 10 s first (`STOPPING_WAIT_MS`), as the cleanup refuses a session still in its turn. A
 machine whose build lacks it answers "Unknown method": the hub archives the session there without the cleanup and says the
-worktree stays because of that build. A local child's worktree goes with its archive (#608). The Assistant's `answer_question` takes a
-question card's answer to the machine (`agents.answerQuestion` there) while a task of its own is open there; the card's handle names that task. An approval card stays the person's on that machine, whatever the caller's preset: a caller's `auto`, which
-alone lets it answer a local child's approval, never answers one on another computer, even when its child runs under `auto` there. A card raised
+worktree stays because of that build. A local child's worktree goes with its archive (#608). A card on that machine is the person's
+there, as every card is (#2633): no caller answers it, whatever its preset, even when its child runs under `auto` there. A card raised
 in the turn of a task is told to that task's giver by the machine's own mail, as for any task (§10.6.4).
 
 The person may use the same session on that machine (#1038 review, RV13). Whose a turn there is, is that machine's to say: its delivery gives

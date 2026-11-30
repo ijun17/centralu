@@ -16,8 +16,9 @@ async function findApps(args: { words?: string; app?: string }, ctx: ToolContext
   await live?.ready?.()
   const own = live?.current() ?? []
   if (args.app) {
-    const entry = namedApp(own, args.app) ?? (await attached(args.app, ctx))
-    if (!entry || !live) return refuse('found', `no app named ${trustedJsonText(args.app)} is one you can use.`, `${appCall('find')} lists them.`)
+    const reached = namedApp(own, args.app) ?? (await attached(args.app, ctx))
+    const entry = reached && !('error' in reached) ? reached : undefined
+    if (!entry || !live) return refuse('found', unusable(args.app, reached), `${appCall('find')} lists them.`)
     const tools = await live.tools(entry.server)
     const help = tools.find((t) => t.name === 'help')
     return done(`${trustedJsonText(entry.name)}, ${tools.length} tools.${help ? ' It has a help tool: call it first for which tool does what.' : ''}\n${appToolsText(entry.name, tools)}`, {
@@ -39,15 +40,22 @@ async function findApps(args: { words?: string; app?: string }, ctx: ToolContext
 /** An app the session can use but has not reached yet, reached now: nothing is attached or detached by hand */
 async function attached(app: string, ctx: ToolContext) {
   const r = await ctx.ops.attachApp(app)
-  if (!r.ok) return undefined
+  // The host's reason (not trusted, not shared, refused by the person) is the one the caller is told
+  if (!r.ok) return { error: r.error }
   return namedApp(ctx.ops.apps?.()?.current() ?? [], app) ?? ctx.ops.apps?.()?.current().find((a) => a.server === r.server)
+}
+
+/** Why `app` is not one the caller can use: the host's reason when it gave one */
+function unusable(app: string, reached: { error: string } | object | undefined): string {
+  return reached && 'error' in reached && typeof reached.error === 'string' ? reached.error : `no app named ${trustedJsonText(app)} is one you can use.`
 }
 
 async function callApp(args: { app: string; tool: string; input?: Record<string, unknown> }, ctx: ToolContext): Promise<ToolOutput> {
   const live = ctx.ops.apps?.() ?? null
   await live?.ready?.()
-  const entry = namedApp(live?.current() ?? [], args.app) ?? (await attached(args.app, ctx))
-  if (!entry || !live) return refuse('called', `no app named ${trustedJsonText(args.app)} is one you can use.`, `${appCall('find')} lists them.`)
+  const reached = namedApp(live?.current() ?? [], args.app) ?? (await attached(args.app, ctx))
+  const entry = reached && !('error' in reached) ? reached : undefined
+  if (!entry || !live) return refuse('called', unusable(args.app, reached), `${appCall('find')} lists them.`)
   const r = toolOutputOf(await live.call(entry.server, args.tool, args.input ?? {}, { ...(ctx.signal ? { signal: ctx.signal } : {}), ...(ctx.callId ? { callId: ctx.callId } : {}), ...(ctx.waitMs ? { waitMs: ctx.waitMs } : {}) }))
   const from = quote(r.text, entry.name)
   return { ...r, text: from, ...(r.content ? { content: [{ type: 'text', text: from.split('\n')[0] }, ...r.content] } : {}) }

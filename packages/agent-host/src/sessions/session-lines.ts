@@ -191,7 +191,7 @@ const isNote = (line: string | undefined): boolean => line?.startsWith('{"note":
  * budget, it answers every line it has) or answered more than it was asked for. A plain read keeps the newest lines
  * that fit; one around a spot (`center`, the index the spot has in a machine's window) the lines nearest it, as the
  * machine's own reads do. The machine's notes at the ends stay and are counted. These lines carry no seq, so a note of
- * ours cannot name the read that goes on: it says to find the passage with recall and read around its seq
+ * ours cannot name the read that goes on: it says to find the passage with `sessions find` and read around its seq
  */
 export function fitMachineLines(lines: readonly string[], maxChars: number, center: number | null): string[] {
   if (lines.reduce((sum, l) => sum + l.length + 1, 0) <= maxChars) return [...lines]
@@ -200,7 +200,7 @@ export function fitMachineLines(lines: readonly string[], maxChars: number, cent
   const body = lines.slice(head.length, lines.length - tail.length)
   const room = maxChars - [...head, ...tail].reduce((sum, l) => sum + l.length + 1, 0)
   const start = center === null ? body.length - 1 : Math.max(0, Math.min(center - head.length, body.length - 1))
-  const how = 'That machine runs a Centralu from before the budget, so it cannot name the read that goes on: find the passage with recall and read around its seq, or update that machine'
+  const how = `That machine runs a Centralu from before the budget, so it cannot name the read that goes on: find the passage with ${call('sessions', 'find', { words: FILL })} and read around it, or update that machine`
   const note = (n: number, which: string) => JSON.stringify({ note: `Stopped at the ${maxChars}-character budget: ${n} ${which} ${n === 1 ? 'line' : 'lines'} of this read ${n === 1 ? 'is' : 'are'} not shown. ${how}` })
   const out = fitWith(body, start, center === null ? 'older' : 'both', Math.max(room, 1), (w) => ({
     ...(w.lo > 0 ? { older: note(w.lo, 'older') } : {}),

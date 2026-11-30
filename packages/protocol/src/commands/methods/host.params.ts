@@ -235,10 +235,11 @@ export const hostParams = {
   /** A handoff on the hub moved the tasks its session gave here to another of its sessions */
   'host.mailMove': MailMoveParams,
   /**
-   * docs/plans/mailbox.md §10.6.4: this host alone judges which cards, and whether that giver may answer, by its own rule.
-   * Only on a connection a hub offered on, the giver read as that hub's session
+   * docs/plans/mailbox.md §10.6.4: this host alone judges which cards, by its own rule. Only on a connection a hub offered on,
+   * the giver read as that hub's session
    */
   'host.cards': z.object({ sessionId: SessionId, caller: HubCaller }),
+  /** Refused: only the person answers a card (#2633). Kept, since an older hub may call it */
   'host.answerCard': z.object({ sessionId: SessionId, caller: HubCaller, card: z.string().min(1).max(200), text: z.string().max(20_000) }),
   /** The call of the hub's session `caller` that gave task `task` was cancelled: this host stops the turn that task alone started (#2485) */
   'host.stopTask': z.object({ sessionId: SessionId, caller: HubCaller, task: z.string().min(1).max(200) }),

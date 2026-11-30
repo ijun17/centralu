@@ -177,6 +177,9 @@ Today a card goes to "the turn's owner" (`RoutedCards.routeCard`, `sessions/rout
   open task to the target; **no `byPerson` row was written there after that task's `delivered_at`**; and
   `answersApproval` holds as today. Otherwise only the person answers. §4.2 shows this is never looser than today.
 
+> **Superseded (owner decision, #2633):** no agent answers a card; only the person does. A child that needs its giver's decision
+> asks it by mail. The rule and its reason are [mailbox.md §10.6.4](mailbox.md).
+
 ## 4. The floor
 
 ### 4.1 Stop notices

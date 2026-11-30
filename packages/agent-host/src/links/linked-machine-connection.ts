@@ -901,6 +901,11 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
     return this.coordinators.get(sessionId)
   }
 
+  /** Every session it does not show that a reader still reads: the remote's coordinators, sessions to the tools (#2633) */
+  allUnshown(): unknown[] {
+    return [...this.coordinators.values()]
+  }
+
   // ── Lifecycle ───────────────────────────────────────────────────────────────────────────
 
   start(): void {

@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { AgentDifficulty } from '@cc/protocol'
+import { AgentDifficulty, type Interruption } from '@cc/protocol'
+import { interruptionWords } from '../sessions/interruptions.js'
 import type { ChildRunResult, RecallHit } from '../adapters/contract.js'
 import type { ToolOutput } from '../apps/contract.js'
 import { toolLinesOf } from '../sessions/session-lines.js'
@@ -21,7 +22,10 @@ const sessionsCall = (action: string, args: Parameters<typeof call>[2] = {}) => 
 async function findSessions(args: { words?: string }, ctx: ToolContext): Promise<ToolOutput> {
   // Who each session is comes from the directory, so the role's read rule judges every row and hit, whatever the list holds
   const known = new Map(ctx.dir.here().map((s) => [s.id, s]))
-  const rows = (await ctx.ops.listSessions()).map((s): SessionRow => ({ isAssistant: false, startedBy: null, ...known.get(s.sessionId), id: s.sessionId, name: s.name, project: s.project, state: s.state, machine: s.machine ?? null }))
+  // Why it waits or stopped rides on its state, as the session list says it (`waitingOn`, `interruption`)
+  const stateOf = (s: { state: string; waitingOn?: 'question'; interruption?: Interruption }) =>
+    `${s.waitingOn === 'question' ? 'waiting on a question' : s.state}${s.interruption ? `, ${interruptionWords(s.interruption)}` : ''}`
+  const rows = (await ctx.ops.listSessions()).map((s): SessionRow => ({ isAssistant: false, startedBy: null, ...known.get(s.sessionId), id: s.sessionId, name: s.name, project: s.project, state: stateOf(s), machine: s.machine ?? null }))
   const listed = find(args.words, rows.filter(reads(ctx)), (s) => [s.name, s.project, s.state, s.machine], 20)
   const readable = (id: string) => {
     const s = known.get(id) ?? ctx.dir.archived(id).find((a) => a.id === id)
@@ -100,7 +104,8 @@ async function startSession(
   }
   if (args.worktree || args.machine) return refuse('started', 'worktree and machine are for a session in your own project.', 'start it without them.')
   const consent = roleOfCtx(ctx).startsIn(ctx.me, projectId) === 'consent'
-  const r = await ctx.ops.startIn?.({ projectId, task, consent, ...(args.tool ? { tool: args.tool } : {}), ...(args.name ? { name: args.name } : {}) }, ctx.signal)
+  const machine = project?.ok ? project.machine : undefined
+  const r = await ctx.ops.startIn?.({ projectId, task, consent, ...(machine ? { machine } : {}), ...(args.tool ? { tool: args.tool } : {}), ...(args.name ? { name: args.name } : {}) }, ctx.signal)
   if (!r) return refuse('started', 'this session cannot start one in another project.')
   if (!r.ok) return refuse('started', r.error)
   return startedText({ ok: true, state: 'working', reported: true, sessionId: r.sessionId, sessionName: r.name, tool: args.tool ?? '' }, ` in ${args.project}`)
@@ -129,7 +134,7 @@ function childOutcome(r: ChildRunResult, verb: string): ToolOutput {
   if (!r.ok) return refuse(verb, r.error)
   const who = label({ id: r.sessionId, name: r.sessionName })
   if (r.state === 'deleted') {
-    const kept = r.setAside ? ` Its branch ${r.branch} (${r.setAside.commits} commits, ${r.setAside.changedFiles} changed files) is kept in the session archive.` : ''
+    const kept = r.setAside && r.setAside.commits + r.setAside.changedFiles > 0 ? ` Its branch ${r.branch} (${r.setAside.commits} commits, ${r.setAside.changedFiles} changed files) is kept in the session archive.` : ''
     return done(`Archived ${who}; it stays readable.${kept}${r.warning ? ` ${r.warning}` : ''}${r.note ? ` ${r.note}` : ''}`, { next: `${sessionsCall('read', { id: shortId(r.sessionId) })} still reads it.` })
   }
   if (r.state === 'stopped') return done(`Stopped ${who}.`, { next: `${sessionsCall('archive', { id: shortId(r.sessionId) })} once you no longer need it.` })

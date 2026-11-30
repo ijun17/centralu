@@ -1,30 +1,26 @@
 # Cards in a session another session gave work (#676)
 
-A card a session raises (a question, an approval) goes to the sessions whose work it has open as well as to the person (owner decision
+A card a session raises (a question, an approval) is told to the sessions whose work it has open as well as shown to the person (owner decision
 2026-10-14, the child-question rule of #561 option B). A turn belongs to no one (#1948): the rule reads the session's open tasks, not who started
-its turn. The design, what it replaced and what a restart and an older build do are [plans/mailbox.md](../../plans/mailbox.md) §10.6.4.
+its turn. Only the person answers a card (owner decision, #2633). The design, what a restart and an older build do are
+[plans/mailbox.md](../../plans/mailbox.md) §10.6.4.
 
 - **Who is told** (`RoutedCards.routeCard`). Every sender of a task to the session that is delivered, not settled and not released
   (`openTaskParties`): a `sessions` start, here or in another project, and a `mail` send that is work (plans/mailbox.md §10.6.6), the person's
   own work aside. Each is told once per card, by a Centralu notice (`facts.card`, `cardNotice`) that is its mail, shown in its conversation as
-  from the session. Never the card's text: the question, its options and an approval's detail are the session's words, so the giver reads
-  them as a **tool result** (`sessions` read, `cardCall`), fenced as JSON (`cardsText`), not in the person's seat. A notice not given yet goes when its card does (answered, or its turn ended or stopped).
-- **Answering** (`answerRoutedCard`). A question: the Assistant answers with its `answer_question` command (the `centralu` tool,
-  [tool-profiles.md](../tool-profiles.md) "The centralu tool"); any other session reads the card and the person answers it (`cardCall`:
-  the session role has no answering action). `text` is the answer, one line per question, `;` between a multi-select's choices, or a JSON array; a choice naming
-  an option is that option's label (`answersFrom`). The card stays in the session for the person; the first answer lands, a later one finds
-  the card gone. A giver may answer only when it is the one party with work open there and the running turn is its work alone
-  (`StopNotices.alone`: work it gave started the turn, not mail the mailbox delivered, and nothing of the person's, an app's or another
-  session's entered it); otherwise it is told and only the person answers.
-  An approval needs more, read at the answer (`refusal`, the rule of #603/#606): the giver's own preset is `auto` and it is not an app's
-  agent, and the session is `normal` or `auto` and not an app's agent (owner decision: an `auto` assistant may approve for a `normal` session).
-  A `safe` session's approvals stay the person's whoever gave it the work: the giver's `auto` never raises the session's permissions. Never a
-  card the host raised in that session; "always" stays the person's.
-- **Which card** (#679 review). The giver reads each card by a handle, `<request id>.<digest>`, the digest over the session's turn (the record
-  row it began after) and what the card asks (`cardHandle`), and its answer must name that handle. An adapter numbers its requests again in a
-  new process (`req-1`, …), so a request id alone could carry an answer meant for an earlier card onto a new one in the same session, or into
-  a later turn; a handle that matches no standing card is refused, and the giver reads the card again. The notice's dedupe key carries the
-  handle too, so a new card under a reused id is told.
+  from the session: the session waits on the person, `sessions` read shows the card, and only the person answers it (`waitsOnPerson`). Never
+  the card's text: the question, its options and an approval's detail are the session's words. A notice not given yet goes when its card does
+  (answered, or its turn ended or stopped). A wait on the session (`sessions` wait, `ask_project` with no task) returns `asking`, which says the
+  same.
+- **Who answers: the person alone** (#2633). No session answers another session's card, whatever its role, preset or the work it gave: no tool
+  or command answers one, and a linked hub's `host.answerCard` is refused (the method stays for an older hub, [protocol.md](../../protocol.md)
+  §4). A child that needs its parent's decision asks it by mail (`kind: "question"`); the parent answers that mail, or asks the person itself.
+  Why: a card is the person's own control, and a giver answering it put a second party in the person's seat with rules of its own (which giver,
+  which turn, which preset) that every new kind of delegation had to fit. Mail is the one channel between sessions; a fixed routing frame for
+  cards made that design rigid. Irreversible actions stay approval cards for the person, as they were.
+- **Which card** (#679 review). A card is named by a handle, `<request id>.<digest>`, the digest over the session's turn (the record row it
+  began after) and what the card asks (`cardHandle`). An adapter numbers its requests again in a new process (`req-1`, …), so the notice's
+  dedupe key carries the handle: a new card under a reused id is told anew.
 
 ## Requests to a busy session (#677)
 

@@ -54,13 +54,12 @@ The machine keeps the child one level below the caller in the agent
 depth (`agentDepth`); a machine whose build would drop it (it has no `projects.origin`) is refused, so two machines
 linked both ways cannot start each other's sessions past the setting. The checkout is matched by its origin's
 repository (`gitRemoteKey`): a local-path remote never matches across machines, and answers show the repository,
-never the address as written, which can carry a token. A caller that is the Assistant may answer a question card of the turn it gave it
-(its command `answer_question`), never an approval card there, `auto` or not: what that computer runs is allowed there;
-any other caller is told of the card only. A
+never the address as written, which can carry a token. No caller answers a card there, the Assistant included: what that
+computer runs is allowed there, by the person (#2633); a caller is told of the card only. A
 turn is the one it gave only on evidence: the machine's record of this hub's own instruction, taken while no other
 turn ran there, with no other message since and not since the hub last lost sight of the child (a link drop, a
-restart). One gate (`RemoteAgents.gate`) stands between the child and every path to its caller (status, answer,
-send, a card's notice, the linked report's text and preview), so the person's own turn there is never read, answered
+restart). One gate (`RemoteAgents.gate`) stands between the child and every path to its caller (status,
+send, a card's notice, the linked report's text and preview), so the person's own turn there is never read
 or reported as the caller's: the caller gets only the fact and the state word.
 
 **Proposals** (`propose_mcp_server`, `propose_skill`, #838) are approved by name, and approval installs or saves what

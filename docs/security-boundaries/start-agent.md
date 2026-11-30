@@ -35,14 +35,10 @@ apply to `safe` and `normal`; `auto` opens the consent card (#603), with a log l
   A session never names itself: its own id resolves to no session it reads.
 - **Cards in a session the caller gave work** (#676, plans/mailbox.md §10.6.4): every session with a task open there (also
   one started in another project, and one given work by `mail send`) is told of a card by a Centralu notice and reads it
-  with `sessions read`, as a tool result it asks for, never as a user message carrying the target's text. Only the
-  Assistant answers it from a session (its `centralu` command `answer_question`); any other giver is told only, and the
-  person answers. The Assistant may answer it only as the one party with work open
-  there whose work started the running turn and is alone in it (nothing of the person's, an app's or another session's entered it), as the person may, and
-  the first answer counts; otherwise it is told only. An approval needs more: its own preset `auto` and the target `normal` or
-  `auto`; never for a `safe` target, never as or for an app's agent, never a card the host raised, never "always". An answer names
-  the handle of the card the caller read (request id, turn, content), so an id an adapter reuses after a restart cannot carry it onto
-  another card. Once its work is answered, nothing of the session's later turns is the caller's.
+  with `sessions read`, as a tool result it asks for, never as a user message carrying the target's text. Only the person
+  answers it (#2633): no session does, whatever its role or preset, so a giver's `auto` never answers a card for the person.
+  A child that needs its giver's decision asks it by mail, and the giver answers that mail or asks the person. Once its
+  work is answered, nothing of the session's later turns is the caller's.
 - **Work for a busy session** (#677, #1948 step 2): a turn that is not the requester's is never joined. Work sent by
   `mail send` to a session in a turn, on a card or at a limit waits as mail until the session is free and reaches it
   as a turn of its own, reported to the sender ([approvals.md](approvals.md)).

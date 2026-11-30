@@ -794,13 +794,13 @@ export type CentraluTools = {
   /** Stops a session's turn, as the person's Stop does: one here, or on a linked machine */
   stopSession?(sessionId: string): Promise<{ ok: true } | { ok: false; error: string }>
   /** The project a name or id names here */
-  projectId?(ref: string): Promise<{ ok: true; id: string } | { ok: false; error: string }>
+  projectId?(ref: string): Promise<{ ok: true; id: string; machine?: { name: string; project: string } } | { ok: false; error: string }>
   /**
    * A session started on `task` in another project of this computer, recorded as the caller's start. What would refuse it (an
    * untrusted project, the agent depth, an untrusted caller) is said first; `consent` then asks the person, once per pair of projects
    */
   startIn?(
-    opts: { projectId: string; task: string; consent: boolean; tool?: ToolName; name?: string },
+    opts: { projectId: string; task: string; consent: boolean; tool?: ToolName; name?: string; machine?: { name: string; project: string } },
     signal?: AbortSignal,
   ): Promise<{ ok: true; sessionId: string; name: string } | { ok: false; error: string }>
   /**

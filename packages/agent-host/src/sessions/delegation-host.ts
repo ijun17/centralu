@@ -16,7 +16,7 @@ import type {
   ToolName,
   UiPreferences,
 } from '@cc/protocol'
-import type { AgentAdapter, BusyAnswer, ChildRunResult, RoutedCard, LinkedSessions, SessionHandle } from '../adapters/contract.js'
+import type { AgentAdapter, BusyAnswer, RoutedCard, LinkedSessions, SessionHandle } from '../adapters/contract.js'
 import type { MemoryGate } from './memory-gate.js'
 import type { Store } from '../dev-services/store.js'
 import type { HostCards } from './host-cards.js'
@@ -78,7 +78,7 @@ export type DelegationHost = {
   deliver: (sessionId: string, text: string, attachments: Attachment[] | undefined, from: { sessionId: string; name: string } | undefined, relayed: boolean, fromApp?: undefined, fromAppVia?: 'inline', sendInput?: (handle: SessionHandle, text: string, inputId?: string) => void, stillAllowed?: () => string | null, relayedText?: string) => Promise<void>
   readonly disposing: boolean
   readonly emit: (e: NormalizedEvent) => void
-  ensureProjectAccess: (callerSessionId: string, toProjectId: string, access: ProjectConsentKind, what: { text: string; app?: { appId: string; name: string; }; session?: { id: string; name: string; }; }, signal?: AbortSignal) => Promise<{ ok: true; } | { ok: false; error: string; }>
+  ensureProjectAccess: (callerSessionId: string, toProjectId: string, access: ProjectConsentKind, what: { text: string; app?: { appId: string; name: string; }; session?: { id: string; name: string; }; machine?: { name: string; project: string }; }, signal?: AbortSignal) => Promise<{ ok: true; } | { ok: false; error: string; }>
   firstTool: (preferred?: ToolName | null) => ToolName | null
   gitTrust: (projectId: string | null) => { trusted: boolean; }
   /** The host is quitting (`disposing`) */
