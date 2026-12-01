@@ -106,7 +106,7 @@ packages/ui/src/features/session/chat-stream/OlderSentinel.tsx @typescript-eslin
 packages/ui/src/features/session/chat-stream/answerBubble.ts @typescript-eslint/no-non-null-assertion 1
 packages/ui/src/features/session/chat-stream/useChatScroll.ts @typescript-eslint/unbound-method 3
 packages/ui/src/features/session/elapsed.ts @typescript-eslint/no-non-null-assertion 1
-packages/ui/src/features/session/filePath.ts @typescript-eslint/no-non-null-assertion 2
+packages/ui/src/features/session/filePath.ts @typescript-eslint/no-non-null-assertion 1
 packages/ui/src/features/session/history.ts @typescript-eslint/no-non-null-assertion 2
 packages/ui/src/features/session/markdownBlocks.ts @typescript-eslint/no-non-null-assertion 2
 packages/ui/src/features/session/markdownBlocks.ts @typescript-eslint/no-unsafe-type-assertion 2
