@@ -118,10 +118,7 @@ export function flagSettings(opts: Pick<CreateSessionOpts, 'autoCompactTokens'>,
 export function claudeQueryOptions({ sessionId, opts, userSettings, executablePath, servers, permissionOptions, codeIntelligence, spawn, canUseTool }: ClaudeQueryInputs) {
   const { role } = agentTextOf(opts, CLAUDE_SUBAGENT_TOOL)
   return withoutCrossSessionMessaging({
-    /*
-     * The task-list tools, whose calls are the session's plan (task-plan.ts; owner, #2063). A non-interactive CLI offers them only
-     * with this variable (measured, CLI 2.1.296: TaskCreate, TaskGet, TaskList, TaskUpdate); their cost: docs/tool-cost.md §18.
-     */
+    // The task-list tools, whose calls are the session's plan (task-plan.ts, #2063): docs/tool-cost.md §18
     env: { ...hostAccessEnv(opts.hostAccess), CLAUDE_CODE_ENABLE_TODO_TOOLS: '1' },
     cwd: opts.cwd,
     model: opts.model,
