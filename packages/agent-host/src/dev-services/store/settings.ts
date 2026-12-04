@@ -33,6 +33,12 @@ export function flagSetting(settings: SettingAccess, key: string, byDefault: boo
   }
 }
 
+/** A whole number from 0 up stored as its text (a seq, a count); null for nothing stored and for anything else */
+export function storedWholeNumber(raw: string | null): number | null {
+  const n = Number(raw)
+  return raw !== null && raw.trim() !== '' && Number.isSafeInteger(n) && n >= 0 ? n : null
+}
+
 /** What a list setting reaches of the store */
 export type ListSettingAccess = SettingAccess & { deleteAppSetting(key: string): void }
 
