@@ -1,3 +1,4 @@
+import type { AttachRefused } from './app-access.js'
 import type { AgentDifficulty, SessionInfo } from '@cc/protocol'
 import type { RecallHit, SessionAppTools, SessionReads, SessionToolCalls } from '../adapters/contract.js'
 import type { RoleName } from '../apps/contract.js'
@@ -60,7 +61,7 @@ export type AppsPort = {
   find(caller: string, words?: readonly string[]): Promise<AppsFound>
   /** Reaches one of those, so it is among its live apps from then on */
   /** `unknown`: no app has that name, so the caller is shown the names like it */
-  reach(caller: string, app: string): Promise<{ ok: true; server: string } | { ok: false; error: string; unknown?: true }>
+  reach(caller: string, app: string): Promise<{ ok: true; server: string } | AttachRefused>
   check(caller: string, app?: string): Promise<{ ok: true; checked: AppChecked } | { ok: false; text: string; notEditable?: true }>
 }
 

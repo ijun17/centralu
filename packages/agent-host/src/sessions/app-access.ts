@@ -1,13 +1,12 @@
 import { find } from '../find.js'
 import { APP_SERVER_PREFIX, appKeyOf, type ExternalAppInfo, isAssistantKind, sameApp } from '@cc/protocol'
-import { offRefusal, unusableAs, type AppRef } from '../apps/external/runtime.js'
+import { unusableAs, type AppRef } from '../apps/external/runtime.js'
 import { TOOL_LIST_WAIT_MS } from './app-call-bounds.js'
 import type { AppSessionKey, OnDemandApps, SessionAppsHub } from './session-apps.js'
 import { withTimeout } from '../timing.js'
 import { listSetting } from '../dev-services/store/settings.js'
 import { LinkedApps } from '../links/linked-apps.js'
 import { matchProjects, projectChoice } from './ask-project.js'
-import { call, FILL } from '../call-shape.js'
 
 /**
  * Another project's app tools, on demand (#371 part A): `app` find and an `app` call. A session reaches further
@@ -81,9 +80,18 @@ export type FoundApp = {
   tools: string[] | null
 }
 
-export type AttachOutcome =
-  | { ok: true; server: string; tools: string[]; already?: boolean }
-  | { ok: false; error: string; unknown?: true }
+/**
+ * Why an app cannot be attached to a session, which the app tool words: turned off here, the caller's project's own, in an
+ * untrusted project, unable to run now (its status and the first line of its error), inside a project (to an Assistant), not shared
+ */
+export type NotAttachable =
+  | { ref: string; why: 'off' | 'own' | 'untrusted' | 'insideProject' | 'notShared' | 'other' }
+  | { ref: string; why: 'cannotRun'; status: string; error: string | null }
+
+/** A refused attach: in words, no app of that name (the app tool says which are named like it), or one that cannot be attached */
+export type AttachRefused = { ok: false; error: string } | { ok: false; unknown: true } | { ok: false; notAttachable: NotAttachable }
+
+export type AttachOutcome = { ok: true; server: string; tools: string[]; already?: boolean } | AttachRefused
 
 
 const KEY = (sessionId: string) => `session_apps:${sessionId}`
@@ -172,7 +180,7 @@ export class AppAccess implements OnDemandApps {
     const has = already.find((h) => sameApp(h.ref, target))
     if (has) return { ok: true, server: has.server, tools: await this.toolNames(sessionId, target), already: true }
     if (!this.candidates(session).some((a) => sameApp(a, app))) {
-      return { ok: false, error: this.whyNot(session, app) }
+      return { ok: false, notAttachable: this.whyNot(session, app) }
     }
 
     let consent: Record_['consent'] = 'none'
@@ -192,7 +200,7 @@ export class AppAccess implements OnDemandApps {
       const again = this.gate(sessionId)
       if (!again.ok) return again
       if (!this.candidates(again.session).some((a) => sameApp(a, app))) {
-        return { ok: false, error: this.whyNot(again.session, app) }
+        return { ok: false, notAttachable: this.whyNot(again.session, app) }
       }
     }
 
@@ -296,17 +304,18 @@ export class AppAccess implements OnDemandApps {
       .sort((x, y) => this.refOf(x).localeCompare(this.refOf(y)))
   }
 
-  private whyNot(session: AppSessionKey, app: ExternalAppInfo): string {
-    if (app.off === true) return offRefusal(this.refOf(app))
-    if (app.projectId !== null && app.projectId === session.projectId) return `${this.refOf(app)} is this project's own app; it is attached already when the project is trusted.`
-    if (app.status === 'untrusted') return `${this.refOf(app)} is in a project the person has not trusted, so it does not run.`
-    if (unusableAs(app) !== null) return `${this.refOf(app)} cannot run now (${app.status}${app.error ? `: ${app.error.split('\n')[0]}` : ''}).`
-    if (isAssistantKind(session.kind) && app.projectId !== null && app.root !== true) return `${this.refOf(app)} is an app inside its project, which only that project's sessions use: mail the work to one of them, ${call('mail', 'send', { to: FILL, text: FILL })}.`
-    if (app.projectId !== null && app.shared !== true && app.root !== true) return `${this.refOf(app)} is not shared with other projects. Only the person can share it (Settings → Apps).`
-    return `${this.refOf(app)} cannot be attached to this session.`
+  private whyNot(session: AppSessionKey, app: ExternalAppInfo): NotAttachable {
+    const ref = this.refOf(app)
+    if (app.off === true) return { ref, why: 'off' }
+    if (app.projectId !== null && app.projectId === session.projectId) return { ref, why: 'own' }
+    if (app.status === 'untrusted') return { ref, why: 'untrusted' }
+    if (unusableAs(app) !== null) return { ref, why: 'cannotRun', status: app.status, error: app.error ? (app.error.split('\n')[0] ?? '') : null }
+    if (isAssistantKind(session.kind) && app.projectId !== null && app.root !== true) return { ref, why: 'insideProject' }
+    if (app.projectId !== null && app.shared !== true && app.root !== true) return { ref, why: 'notShared' }
+    return { ref, why: 'other' }
   }
 
-  private resolve(session: AppSessionKey, ref: string): { ok: true; app: ExternalAppInfo } | { ok: false; error: string; unknown?: true } {
+  private resolve(session: AppSessionKey, ref: string): { ok: true; app: ExternalAppInfo } | AttachRefused {
     const sessionId = session.id
     const want = ref.trim()
     const all = this.deps.hub.appsOf(sessionId)
@@ -341,7 +350,7 @@ export class AppAccess implements OnDemandApps {
       const projectId = p?.id ?? there[0]?.id
       app = projectId ? all.find((a) => a.projectId === projectId && a.appId === id) : undefined
     }
-    if (!app) return { ok: false, error: `No app named ${JSON.stringify(want)}. Use a name ${call('app', 'find')} gave (project/app, or app for your own apps).`, unknown: true }
+    if (!app) return { ok: false, unknown: true }
     return { ok: true, app }
   }
 

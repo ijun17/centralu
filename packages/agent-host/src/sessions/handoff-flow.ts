@@ -1,5 +1,5 @@
 import { busyWith, handoffOpening, handoffPrompt, SESSION_HANDOFF, type SessionInfo, type ToolName } from '@cc/protocol'
-import type { HandoffResult } from '../adapters/contract.js'
+import type { HandoffMidTurn, HandoffResult } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { AgentRunWait } from './app-agents.js'
 import type { HostAsk, HostAskAnswer } from './host-cards.js'
@@ -8,8 +8,6 @@ import { cardWithdrawn } from './tool-answers.js'
 import { presetWithin } from './start-agent.js'
 import { raceBound, durationText } from '../timing.js'
 import { isOrdinary } from './session-facts.js'
-import { call } from '../call-shape.js'
-import { shortId } from '../session-ref.js'
 
 /**
  * What the handoff flow reaches of the session manager (#428), each member read when used: the manager builds it with
@@ -62,6 +60,9 @@ const TIMINGS: HandoffTimings = { callMs: 240_000, noteMs: 10 * 60_000 }
  * One handoff the tool started. `done` is the whole of it (the record or the agent's note, then the successor), so a
  * second call that finds it waits on the same work and never starts another successor.
  */
+/** Why a handoff is refused: in words, or a turn running in the session, which the tool words */
+type Refusal = string | { midTurn: HandoffMidTurn }
+
 type Run = {
   callerId: string
   targetId: string
@@ -92,7 +93,7 @@ export class HandoffFlow {
   ) {}
 
   /** Why `target` cannot be handed off by `callerId` now, or null */
-  private refusal(callerId: string, target: SessionInfo, mode: 'record' | 'agent'): string | null {
+  private refusal(callerId: string, target: SessionInfo, mode: 'record' | 'agent'): Refusal | null {
     const name = trustedJsonText(target.name)
     if (target.id === callerId) return 'An Assistant does not hand itself off; the person does that.'
     if (this.running.has(target.id)) return `${name} is already being handed off.`
@@ -103,7 +104,7 @@ export class HandoffFlow {
     if (busy === 'background') return `${name} has background work still running, so nothing was handed off. Wait for it to end, or ask the person to stop it.`
     if (busy !== null) {
       const why = busy === 'question' ? 'waiting on a question' : busy === 'approval' ? 'waiting for an approval' : target.state
-      return `${name} is mid-turn (${why}), so nothing was handed off. Wait for the turn to end (${call('sessions', 'read', { sessionId: shortId(target.id) })} shows it), or ask the person.`
+      return { midTurn: { sessionId: target.id, name: target.name, why } }
     }
     if (mode === 'agent' && target.state === 'error') return `${name} is in an error state and cannot write a note. Hand it off from the record (mode "record").`
     return null
@@ -120,9 +121,10 @@ export class HandoffFlow {
   }
 
   /** A refusal, logged with who asked and for which session */
-  private refuse(callerId: string, targetId: string, error: string): HandoffResult {
-    console.error(`[agent-host] handoff_session by ${callerId.slice(0, 8)} of ${targetId.slice(0, 8)} refused: ${error}`)
-    return { ok: false, error }
+  private refuse(callerId: string, targetId: string, why: Refusal): HandoffResult {
+    const said = typeof why === 'string' ? why : `mid-turn (${why.midTurn.why})`
+    console.error(`[agent-host] handoff_session by ${callerId.slice(0, 8)} of ${targetId.slice(0, 8)} refused: ${said}`)
+    return typeof why === 'string' ? { ok: false, error: why } : { ok: false, ...why }
   }
 
   async handoff(

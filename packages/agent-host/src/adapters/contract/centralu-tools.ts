@@ -436,6 +436,9 @@ export type AgentSessionOpts = {
   action: 'delete'
 }
 
+/** A session refused a handoff because a turn runs in it: `why` is what it waits on, or its state */
+export type HandoffMidTurn = { sessionId: string; name: string; why: string }
+
 /**
  * What handoff_session answers (#694): refused, done (the successor is `sessionId`, named as the original `from`), or
  * still running past the call's bound (agent mode's note, most often): calling again with `waitFor: handle` waits on
@@ -443,6 +446,7 @@ export type AgentSessionOpts = {
  */
 export type HandoffResult =
   | { ok: false; error: string }
+  | { ok: false; midTurn: HandoffMidTurn }
   | { ok: true; state: 'done'; sessionId: string; sessionName: string; tool: ToolName; mode: 'record' | 'agent'; from: string; path: string }
   | { ok: true; state: 'writing'; sessionId: string; sessionName: string }
 

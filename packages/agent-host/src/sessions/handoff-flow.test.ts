@@ -191,10 +191,10 @@ describe('no card when the handoff guards nothing', () => {
     quiet()
     callerWith('normal')
     meta.set('t1', target({ state: 'working' }))
-    expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: false, error: expect.stringContaining('is mid-turn') })
+    expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: false, midTurn: { sessionId: 't1' } })
     // A card is named in words, as the busy rule names it: the state's own word for one included
     meta.set('t1', target({ state: 'waiting_approval' }))
-    expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: false, error: expect.stringContaining('is mid-turn (waiting for an approval)') })
+    expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: false, midTurn: { sessionId: 't1', why: 'waiting for an approval' } })
     expect(steps).toEqual([])
   })
 
@@ -281,7 +281,7 @@ describe('the checks and the card', () => {
       meta.set('t1', target({ state: 'working' }))
       return 'allow'
     }
-    expect(await flow.handoff('orch', t, {})).toMatchObject({ ok: false, error: expect.stringContaining('"Long run" is mid-turn (working), so nothing was handed off.') })
+    expect(await flow.handoff('orch', t, {})).toMatchObject({ ok: false, midTurn: { name: 'Long run', why: 'working' } })
     expect(created).toEqual([])
   })
 

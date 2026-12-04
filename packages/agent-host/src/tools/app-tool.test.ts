@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { runTool } from './runner.js'
 import { PARENT, contextFor, world } from './tools.test-helpers.js'
 import type { AppsPort } from '../sessions/ports.js'
+import type { NotAttachable } from '../sessions/app-access.js'
 
 /** app check's refusals (design §13 W24): only an app the caller cannot edit is pointed to a session of its project */
 
@@ -37,9 +38,31 @@ describe('an app named by a name no app has', () => {
     const apps = {
       live: () => ({ ready: async () => {}, current: () => [{ name: 'project-board', server: 's1' }], tools: async () => [], call: async () => ({ content: [] }) }),
       find: async () => ({ ok: true, apps: [{ ref: 'board-notes', name: 'Board notes', project: null, description: '', tools: null }] }),
-      reach: async () => ({ ok: false, error: 'not found', unknown: true }),
+      reach: async () => ({ ok: false as const, unknown: true as const }),
     }
     const r = await runTool(contextFor(PARENT, world(), { apps }), 'app', { action: 'call', args: { app: 'board', tool: 'help' } })
     expect(r).toEqual({ isError: true, text: 'Not called: no app is named "board". Apps with similar names:\n- project-board\n- board-notes\nInstead: app(action="find") lists them.' })
+  })
+})
+
+/** Why an app cannot be attached, as the app tool words what the sessions module found */
+describe('an app the caller cannot attach', () => {
+  const callWith = (notAttachable: NotAttachable) => {
+    const apps = {
+      live: () => ({ ready: async () => {}, current: () => [], tools: async () => [], call: async () => ({ content: [] }) }),
+      reach: async () => ({ ok: false as const, notAttachable }),
+    }
+    return runTool(contextFor(PARENT, world(), { apps }), 'app', { action: 'call', args: { app: notAttachable.ref, tool: 'help' } })
+  }
+
+  it("points an Assistant at mail for a project's inner app", async () => {
+    expect(await callWith({ ref: 'Beta/board', why: 'insideProject' })).toEqual({
+      isError: true,
+      text: 'Not called: Beta/board is an app inside its project, which only that project\'s sessions use: mail the work to one of them, mail(action="send", args={to: "…", text: "…"}).',
+    })
+  })
+
+  it('names the status and the first line of the error of an app that cannot run', async () => {
+    expect((await callWith({ ref: 'Beta/board', why: 'cannotRun', status: 'error', error: 'boom' })).text).toBe('Not called: Beta/board cannot run now (error: boom).')
   })
 })

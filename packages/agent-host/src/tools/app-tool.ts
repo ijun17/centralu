@@ -6,7 +6,9 @@ import { appToolsText, plural, toolOutputOf } from '../sessions/tool-answers.js'
 import { trustedJsonText } from '../json-value.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { done, quote, refuse, wordsRefused } from './answer.js'
-import { call } from '../call-shape.js'
+import { call, FILL } from '../call-shape.js'
+import { offRefusal } from '../apps/external/unusable.js'
+import type { NotAttachable } from '../sessions/app-access.js'
 import type { ToolContext } from './context.js'
 import type { AppChecked } from '../sessions/ports.js'
 import { find, wordsOf, wordsTooLong } from '../find.js'
@@ -44,11 +46,31 @@ async function findApps(args: { words?: string | string[]; app?: string }, ctx: 
   return done([...listed.map((r) => `- ${r.name} (${r.where}): ${trustedJsonText(r.what)}`), ...away].join('\n'), { next: `${appCall('find', { app: first.name })} lists its tools.` })
 }
 
+/** Why an app cannot be attached to the caller */
+function notAttachableText(n: NotAttachable): string {
+  switch (n.why) {
+    case 'off':
+      return offRefusal(n.ref)
+    case 'own':
+      return `${n.ref} is this project's own app; it is attached already when the project is trusted.`
+    case 'untrusted':
+      return `${n.ref} is in a project the person has not trusted, so it does not run.`
+    case 'cannotRun':
+      return `${n.ref} cannot run now (${n.status}${n.error !== null ? `: ${n.error}` : ''}).`
+    case 'insideProject':
+      return `${n.ref} is an app inside its project, which only that project's sessions use: mail the work to one of them, ${call('mail', 'send', { to: FILL, text: FILL })}.`
+    case 'notShared':
+      return `${n.ref} is not shared with other projects. Only the person can share it (Settings → Apps).`
+    case 'other':
+      return `${n.ref} cannot be attached to this session.`
+  }
+}
+
 /** An app the session can use but has not reached yet, reached now: nothing is attached or detached by hand */
 async function attached(app: string, ctx: ToolContext) {
   const r = await ctx.apps.reach(ctx.sessionId, app)
   // The host's reason (not trusted, not shared, refused by the person) is the one the caller is told
-  if (!r.ok) return r.unknown ? undefined : { error: r.error }
+  if (!r.ok) return 'unknown' in r ? undefined : { error: 'notAttachable' in r ? notAttachableText(r.notAttachable) : r.error }
   const now = ctx.apps.live(ctx.sessionId)?.current() ?? []
   return namedApp(now, app) ?? now.find((a) => a.server === r.server)
 }

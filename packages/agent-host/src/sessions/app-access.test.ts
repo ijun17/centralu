@@ -217,7 +217,7 @@ describe('attaching', () => {
 
   it('refuses an app that is not shared, and says only the person can share it', async () => {
     session('w1', 'p1')
-    expect(await access.attach('w1', 'Beta/secret')).toMatchObject({ ok: false, error: expect.stringContaining('not shared') })
+    expect(await access.attach('w1', 'Beta/secret')).toEqual({ ok: false, notAttachable: { ref: 'Beta/secret', why: 'notShared' } })
     expect(asks).toEqual([])
   })
 })
@@ -334,11 +334,11 @@ describe('a project that is an app (#1141)', () => {
     access = newAccess(() => true)
     session('w1', 'p1')
     expect(refs('w1')).toEqual(['helper'])
-    expect(await access.attach('w1', 'Beta/kanban')).toMatchObject({ ok: false, error: expect.stringContaining('not trusted') })
+    expect(await access.attach('w1', 'Beta/kanban')).toEqual({ ok: false, notAttachable: { ref: 'Beta/kanban', why: 'untrusted' } })
     const assistant: AppSessionKey = { id: 'o', kind: 'orchestrator', projectId: null }
     sessions.set('o', assistant)
     expect(refs('o')).toEqual([])
-    expect(await access.attach('o', 'Beta/kanban')).toMatchObject({ ok: false, error: expect.stringContaining('not trusted') })
+    expect(await access.attach('o', 'Beta/kanban')).toEqual({ ok: false, notAttachable: { ref: 'Beta/kanban', why: 'untrusted' } })
     expect(hub.refsFor(assistant).map((h) => h.server)).toEqual(['app-helper'])
     expect(hub.reach(assistant, { projectId: 'p2', appId: 'kanban' })).toMatchObject({ reachable: false, reason: 'untrusted' })
     expect(hub.refsFor(session('w2', 'p2')).map((h) => h.server)).toEqual([])
@@ -372,7 +372,7 @@ describe('a project that is an app (#1141)', () => {
       ['app-kit-3', 'p2'],
     ])
     // A project's inner app, shared or not, is that project's
-    expect(await access.attach('o', 'Beta/board')).toMatchObject({ ok: false, error: expect.stringContaining(`only that project's sessions use: mail the work to one of them, mail(action="send", args={to: "…", text: "…"}).`) })
+    expect(await access.attach('o', 'Beta/board')).toEqual({ ok: false, notAttachable: { ref: 'Beta/board', why: 'insideProject' } })
     // A session of p1 gets its project's apps, its root app among them, under their own names
     expect(hub.refsFor(session('w1', 'p1')).map((h) => h.server)).toEqual(['app-kit', 'app-notes'])
   })

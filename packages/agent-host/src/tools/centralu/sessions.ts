@@ -8,6 +8,11 @@ import { call } from '../../call-shape.js'
 import { sessionNamed, type ToolContext } from '../context.js'
 import { label, shortId } from '../../session-ref.js'
 import { answered, command } from './command.js'
+import type { HandoffMidTurn } from '../../adapters/contract.js'
+
+/** A handoff refused while a turn runs in the session */
+const midTurnText = (t: HandoffMidTurn) =>
+  `${trustedJsonText(t.name)} is mid-turn (${t.why}), so nothing was handed off. Wait for the turn to end (${call('sessions', 'read', { sessionId: shortId(t.sessionId) })} shows it), or ask the person.`
 
 /*
  * Sessions as only the Assistant changes them: their settings, names and background lists, and handing one off. The
@@ -83,7 +88,7 @@ export const SESSIONS = [
       const { tool, mode } = args
       const instructions = args.instructions?.trim() ? args.instructions : undefined
       const r = await ctx.ops.handoffSession({ sessionId: args.sessionId, ...(tool ? { tool } : {}), ...(mode ? { mode } : {}), ...(instructions ? { instructions } : {}) }, ctx.signal)
-      if (!r.ok) return { text: r.error, isError: true }
+      if (!r.ok) return { text: 'midTurn' in r ? midTurnText(r.midTurn) : r.error, isError: true }
       if (r.state === 'writing') {
         return {
           text:
