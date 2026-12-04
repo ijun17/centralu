@@ -1,4 +1,6 @@
+import { z } from 'zod'
 import type { PermissionPreset } from '@cc/protocol'
+import { isObj } from '../json-value.js'
 import {
   // The frame's single-line field (#120) — lives in protocol (app-frames.ts) because the mock
   // also needs to put words into a session built with the same frame.
@@ -15,13 +17,33 @@ import type { MemoryShortfall } from './memory-gate.js'
 import { FILL, namedCall } from './tool-seats.js'
 import { ASK_THE_PERSON, ASSISTANT_PLACE, agentStartPending, agentStartPersonText, assistantPlace, type StartProgress } from './start-agent-terms.js'
 
+const optionalText = z.string().optional().catch(undefined)
+
+/**
+ * A stored request (docs/stored-shapes.md "The rules"): a value of an optional field this build cannot read is absent,
+ * alone, and an `allowed` that is not `true` asks the person again, never starts without a card. Fields a newer build
+ * added are kept, since an open request is written back.
+ */
+const StoredAgentStartRequest = z.looseObject({
+  requestId: z.string(),
+  callerId: z.string(),
+  projectId: z.string(),
+  tool: z.string(),
+  task: z.string(),
+  model: optionalText,
+  effort: optionalText,
+  worktreeBranch: optionalText,
+  unchecked: optionalText,
+  name: optionalText,
+  lsp: z.boolean().optional().catch(undefined),
+  allowed: z.literal(true).optional().catch(undefined),
+  detail: z.custom<AgentStartRequest['detail']>((d) => isObj(d) && d.kind === 'agent_start'),
+})
+
 /** Reads a stored request back; a row this build cannot read is dropped rather than raised half-formed */
 function readAgentStartRequest(raw: unknown): AgentStartRequest | null {
-  const r = raw as Partial<AgentStartRequest> | null
-  if (!r || typeof r !== 'object') return null
-  if (typeof r.requestId !== 'string' || typeof r.callerId !== 'string' || typeof r.projectId !== 'string') return null
-  if (typeof r.tool !== 'string' || typeof r.task !== 'string' || r.detail?.kind !== 'agent_start') return null
-  return r as AgentStartRequest
+  const r = StoredAgentStartRequest.safeParse(raw)
+  return r.success ? r.data : null
 }
 
 /** What a standing request reaches of the rest of start_agent (`AgentStartFlow`): the child's start, the card read as consent */

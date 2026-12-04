@@ -146,6 +146,22 @@ describe('a start_agent card nobody has answered yet (#673)', () => {
     expect(card(hosts[1]!, parent)).toBeUndefined()
   })
 
+  // docs/stored-shapes.md "The rules": an approval that cannot be read is a refusal, never a grant
+  it.each([['false'], [1], [{}]])('a stored approval that is not `true` (%j) raises the card again and starts nothing', async (allowed) => {
+    const a = host()
+    const { parent, requestId } = await asking(a)
+    await a.mgr.tenure.disposeAll()
+    const kept = store.children.listAgentStartRequests()[0]!.request
+    store.children.putAgentStartRequest(requestId, parent, { ...(kept as object), allowed, model: 7, newer: 'kept' })
+    const b = host()
+    expect(card(b.mgr, parent)?.requestId).toBe(requestId)
+    expect(children(b.mgr, parent)).toEqual([])
+    // The unreadable values are left out alone; a field a newer build added stays in the store
+    expect(store.children.listAgentStartRequests()[0]!.request).toEqual(expect.objectContaining({ requestId, newer: 'kept' }))
+    expect(store.children.listAgentStartRequests()[0]!.request).not.toHaveProperty('allowed')
+    expect(store.children.listAgentStartRequests()[0]!.request).not.toHaveProperty('model')
+  })
+
   it('hidden by the caller\'s own turn after the call answered "pending", comes back when that turn ends', async () => {
     const a = host()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
