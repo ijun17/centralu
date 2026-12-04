@@ -37,7 +37,6 @@ export const LIMITS = [
   command('limits', {
     name: 'remove_approval_rule',
     about: 'Removes an approval rule, so that action asks again. Acts at once. No command adds a rule: only the person\'s "always" on a card does.',
-    asks: (a) => `to remove approval rule ${a.id}`,
     args: z.object({ id: z.number().int().describe('The id list_approval_rules gives.') }),
     run: ({ id }, ctx) => trust({ action: 'remove_rule', id }, ctx),
   }),

@@ -82,7 +82,6 @@ export const MACHINES = [
   command('machines', {
     name: 'disconnect_machine',
     about: 'Closes the link to a machine and tries none until the person connects it again. Acts at once; the machine and its sessions stay listed.',
-    asks: (a) => `to disconnect ${trustedJsonText(a.machine)}`,
     args: z.object({ machine: MACHINE }),
     run: ({ machine }, ctx) => flow({ action: 'disconnect', machine }, ctx),
   }),

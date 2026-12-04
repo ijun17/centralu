@@ -5,7 +5,7 @@ import { bytesText } from '../../bytes-text.js'
 import { goesWith, shown, where, type ArchiveTexts, type EmptyFailure, type TrashRequest } from '../../sessions/trash-flow.js'
 import { cardWithdrawn, plural } from '../../sessions/tool-answers.js'
 import { shortId } from '../../session-ref.js'
-import { call, FILL } from '../../call-shape.js'
+import { call } from '../../call-shape.js'
 import type { ToolContext } from '../context.js'
 import { answered, command } from './command.js'
 
@@ -36,18 +36,8 @@ export const ARCHIVE = [
   command('archive', {
     name: 'archive_subagent_steps',
     about: "Archives a live session's subagent steps (its conversation stays); restore_archived brings them back. No card.",
-    asks: (a) => `to archive the subagent steps of ${trustedJsonText(a.sessionId)}`,
     args: z.object({ sessionId: ARCHIVED_ID }),
     run: ({ sessionId }, ctx) => flow({ action: 'archive_steps', sessionId: sessionId.trim() }, ctx),
-  }),
-  command('archive', {
-    name: 'delete_session',
-    about:
-      `Archives a session at once, with no card, as ${call('sessions', 'archive', { sessionId: FILL })} does; restore_archived brings it back. Its worktree and the tool's own conversation file stay. ` +
-      'A starred session is refused until it is unstarred.',
-    asks: (a) => `to delete ${trustedJsonText(a.sessionId)}`,
-    args: z.object({ sessionId: z.string().describe(`The session's id, as ${call('sessions', 'find')} gives it.`) }),
-    run: ({ sessionId }, ctx) => flow({ action: 'delete_session', sessionId: sessionId.trim() }, ctx),
   }),
   command('archive', {
     name: 'delete_archived',

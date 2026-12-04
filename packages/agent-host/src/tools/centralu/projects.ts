@@ -96,7 +96,6 @@ export const PROJECTS = [
   command('projects', {
     name: 'revoke_project_consent',
     about: 'Revokes a grant of one project reaching another (a remembered consent), so the next reach asks again. Acts at once.',
-    asks: (a) => `to take back what ${trustedJsonText(a.from)} may do in ${trustedJsonText(a.to)}`,
     args: z.object({ from: z.string().describe('Project name or id.'), to: z.string().describe('Project name or id.'), kind: z.enum(['delegate', 'apps', 'agents']) }),
     run: ({ from, to, kind }, ctx) => trust({ action: 'revoke_consent', from, to, kind }, ctx),
   }),

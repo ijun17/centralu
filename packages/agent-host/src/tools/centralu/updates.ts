@@ -54,7 +54,6 @@ export const UPDATES = [
     name: 'apply_agent_versions',
     about:
       'Restarts the idle sessions that run an older agent CLI than the one installed, on the installed one. A session that is busy, or said something within the last minute, is left as it is. Acts at once.',
-    asks: () => 'to restart idle sessions on the installed agent CLI',
     args: z.object({}),
     run: (_a, ctx) => answered(ctx.ops.preferences?.({ action: 'apply_agent_versions' }, ctx.signal), 'This session cannot change preferences.'),
   }),

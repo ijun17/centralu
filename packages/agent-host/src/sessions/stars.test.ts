@@ -76,12 +76,10 @@ describe('the star', () => {
 })
 
 describe('a starred session is not archived until its star is off', () => {
-  it("refuses the window's archive and delete, and the Assistant's delete_session, then lets them through once unstarred", async () => {
+  it("refuses the window's archive and delete, then lets them through once unstarred", async () => {
     const s = await create(true)
     await expect(rpc('agents.deleteSession', { sessionId: s.id })).rejects.toThrow('This session is starred. Unstar it to archive it.')
     await expect(rpc('agents.archiveIfAtRest', { sessionId: s.id })).rejects.toThrow('This session is starred')
-    const r = await centralu('delete_session', { sessionId: shortId(s.id) })
-    expect(r).toMatchObject({ isError: true, text: expect.stringContaining(`is starred. To archive it, unstar it first: centralu(action="unstar", args={sessionId: "${shortId(s.id)}"}).`) })
     expect(store.trash.isTrashed(s.id)).toBe(false)
     await rpc('sessions.setStarred', { sessionId: s.id, starred: false })
     await rpc('agents.deleteSession', { sessionId: s.id })

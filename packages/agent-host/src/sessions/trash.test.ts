@@ -151,17 +151,17 @@ describe('deleting all archived sessions', () => {
 
 /*
  * Nobody but the person decides to delete for good (#204, carried from #96; #1219). The session archive is reached through the RPC,
- * which is the UI's socket, and by the Assistant's six trash commands, which make the same calls and delete
- * for good only after the person's card (trash-commands.test.ts); the sixth, `delete_session`, only moves a session to the
- * trash, and nothing in it is destroyed, as `sessions archive` does. This holds it three ways: no other agent tool's action,
- * broker tool or host capability is named for it, those six are commands of the Assistant's `centralu` tool alone, and no
+ * which is the UI's socket, and by the Assistant's five trash commands, which make the same calls and delete
+ * for good only after the person's card (trash-commands.test.ts); `sessions archive` only moves a session to the archive,
+ * and nothing in it is destroyed. This holds it three ways: no other agent tool's action,
+ * broker tool or host capability is named for it, those five are commands of the Assistant's `centralu` tool alone, and no
  * code outside the RPC handler calls the manager's purge.
  */
-const ASSISTANT_TRASH_COMMANDS = ['list_archive', 'restore_archived', 'archive_subagent_steps', 'delete_session', 'delete_archived', 'delete_all_archived']
+const ASSISTANT_TRASH_COMMANDS = ['list_archive', 'restore_archived', 'archive_subagent_steps', 'delete_archived', 'delete_all_archived']
 const TRASH_VERB = /archive|trash|purge|delete_session|restore_session|empty/i
 
 describe('who can delete for good', () => {
-  it("agents and apps have no verb for the session archive, but the Assistant's six commands", () => {
+  it("agents and apps have no verb for the session archive, but the Assistant's five commands", () => {
     const names = [
       ...COMMAND_NAMES,
       ...BROKER_TOOLS,

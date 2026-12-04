@@ -36,14 +36,12 @@ export const APPS = [
   command('apps', {
     name: 'restore_app_version',
     about: 'Restores a user-folder app to a kept version; the code it replaces is kept as a version first, so it can be undone. Acts at once.',
-    asks: (a) => `to restore an earlier version of ${trustedJsonText(a.app)}`,
     args: z.object({ app: APP, project: PROJECT, id: z.string().describe('The id list_app_versions gives.') }),
     run: ({ app, project, id }, ctx) => upkeep({ action: 'restore_version', app, id, ...inProject(project) }, ctx),
   }),
   command('apps', {
     name: 'restart_app',
     about: 'Stops an app (a call in progress ends) and clears its failures; it starts again the first time something calls it. Acts at once.',
-    asks: (a) => `to restart ${trustedJsonText(a.app)}`,
     args: z.object({ app: APP, project: PROJECT }),
     run: ({ app, project }, ctx) => upkeep({ action: 'restart', app, ...inProject(project) }, ctx),
   }),

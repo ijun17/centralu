@@ -18,7 +18,7 @@ import { trustedProject } from './trusted-project.test-helpers.js'
  * name. Each makes the window's own call (here the real RPC handler on a real store), so a session id is checked as the
  * window checks it.
  */
-const COMMANDS = ['list_archive', 'restore_archived', 'archive_subagent_steps', 'delete_session', 'delete_archived', 'delete_all_archived'] as const
+const COMMANDS = ['list_archive', 'restore_archived', 'archive_subagent_steps', 'delete_archived', 'delete_all_archived'] as const
 
 let root: string
 let store: Store
@@ -199,17 +199,18 @@ describe('restore_archived of a session whose project was deleted', () => {
   })
 })
 
-describe('delete_session', () => {
+// The one archive is `sessions` archive (design §3, §6): the Assistant archives any session with it
+describe("the Assistant's sessions archive", () => {
   const listed = async () => ((await rpc('sessions.list', {})) as SessionInfo[]).map((s) => s.id)
+  const archive = (caller: string, sessionId: string) => mgr.runCentraluTool(caller, 'sessions', { action: 'archive', args: { sessionId } })
 
-  it("moves an idle session that nobody waits on with no card, keeping what the window's delete keeps, and restore_archived brings it back (#1512)", async () => {
+  it("moves an idle session with no card, keeping what the window's delete keeps, and restore_archived brings it back (#1512)", async () => {
     const orc = await mgr.assistant()
     const s = await newSession('Old work')
-    const r = await run(orc.id, 'delete_session', { sessionId: s.id })
+    const r = await archive(orc.id, s.id)
     expect(card(orc.id)).toBeUndefined()
     expect(r.isError).toBeFalsy()
-    expect(r.text).toContain(`Moved "Old work" [${s.id}] to the session archive.`)
-    expect(r.text).toContain('restore_archived brings it back')
+    expect(r.text).toContain('Archived "Old work"')
     expect(await listed()).not.toContain(s.id)
     const inTrash = (await trash()).sessions.find((x) => x.id === s.id)!
     // The two boxes of the window's delete stay unchecked: nothing goes for good with it
@@ -222,11 +223,11 @@ describe('delete_session', () => {
 
   it('refuses before moving anything: itself, an id no session has, a bad id', async () => {
     const orc = await mgr.assistant()
-    const own = await run(orc.id, 'delete_session', { sessionId: orc.id })
-    expect(own.text).toBe('Nothing changed: This session cannot archive itself.')
+    // Its own id names no session it sees
+    expect((await archive(orc.id, orc.id)).text).toMatch(/^Not archived: no session you can see has the id/)
     const nobody = 'deadbeef-0000-4000-8000-000000000000'
-    expect((await run(orc.id, 'delete_session', { sessionId: nobody })).text).toBe(`Not run: no session you can see has the id "${nobody}".`)
-    expect((await run(orc.id, 'delete_session', { sessionId: '../x' })).isError).toBe(true)
+    expect((await archive(orc.id, nobody)).text).toContain(`no session you can see has the id "${nobody}"`)
+    expect((await archive(orc.id, '../x')).isError).toBe(true)
   })
 
   // Design §6 "세션 보관은 카드 없이": no card, no refusal by kind, and a busy session is archived too, its process stopped
@@ -240,15 +241,14 @@ describe('delete_session', () => {
     const child = await newSession('Child')
     ;(mgr as unknown as { meta: Map<string, { askedBy?: string | null }> }).meta.get(child.id)!.askedBy = orc.id
     for (const s of [busy, lead, child]) {
-      const r = await run(orc.id, 'delete_session', { sessionId: s.id })
-      expect(r.isError).toBeFalsy()
-      expect(r.text).toContain('to the session archive')
+      const r = await archive(orc.id, s.id)
+      expect(r.isError, s.name).toBeFalsy()
+      expect(r.text).toContain('Archived')
     }
     expect(card(orc.id)).toBeUndefined()
     expect(await listed()).not.toEqual(expect.arrayContaining([busy.id]))
     expect((await trash()).sessions.map((t) => t.id)).toEqual(expect.arrayContaining([busy.id, lead.id, child.id]))
   })
-
 })
 
 describe('delete_archived', () => {

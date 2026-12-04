@@ -99,7 +99,7 @@ export class TrashFlow {
     if (!rpc) return { ok: false, error: this.texts.noWindow }
     try {
       // The window's own check of an id, said before the session archive is read to look for it
-      if (req.action === 'restore' || req.action === 'delete' || req.action === 'delete_session') {
+      if (req.action === 'restore' || req.action === 'delete') {
         const id = SessionId.safeParse(req.sessionId)
         if (!id.success) return { ok: false, error: issuesOf(id.error) }
       }
@@ -112,8 +112,6 @@ export class TrashFlow {
           const r = await callWindow(rpc, 'subagents.trash', { sessionId: req.sessionId })
           return { ok: true, text: this.texts.stepsArchived({ sessionId: req.sessionId, steps: r.steps, bytes: r.bytes }) }
         }
-        case 'delete_session':
-          return await this.archive(sessionId, req.sessionId)
         case 'delete':
           return await this.delete(rpc, sessionId, req.sessionId, req.what, signal)
         case 'empty':
@@ -135,7 +133,7 @@ export class TrashFlow {
   }
 
   /**
-   * The one archive (design §6 "세션 보관은 카드 없이"): `sessions` archive and delete_session both come here. No card, no refusal by
+   * The one archive (design §6 "세션 보관은 카드 없이"): `sessions` archive comes here. No card, no refusal by
    * kind, and a busy session is archived too: its process stops, and W19 tells the senders of the mail it owed (§5.7). Who may archive
    * whom is the role table's, checked before (tools/roles.ts); the person's star is checked once, where every archive passes
    * (`SessionTrash`, `Starred`). A linked machine's session is moved by its own `agents.deleteSession`

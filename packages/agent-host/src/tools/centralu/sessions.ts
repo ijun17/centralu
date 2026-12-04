@@ -23,7 +23,6 @@ export const SESSIONS = [
     name: 'update_session_settings',
     about:
       "Changes a session's model, reasoning effort, or response length. Permission (approval) settings are not here: only the person changes those. A working session's change applies once its turn ends.",
-    asks: (a) => `to change the settings of ${trustedJsonText(a.sessionId)}`,
     args: z.object({
       sessionId: SESSION_ID,
       model: z.string().nullable().optional().describe(`Model id, as ${call('centralu', 'agent_models')} lists them. If null, the tool's default.`),
@@ -45,7 +44,6 @@ export const SESSIONS = [
   command('sessions', {
     name: 'rename_session',
     about: "Renames a session, as the window's rename does; renaming it back sets the old name. Acts at once.",
-    asks: (a) => `to rename ${trustedJsonText(a.sessionId)}`,
     args: z.object({ sessionId: SESSION_ID, name: z.string().describe('The new name, one line.') }),
     run: ({ sessionId, name }, ctx) => housekeeping({ action: 'rename_session', sessionId, name }, ctx),
   }),
@@ -64,7 +62,6 @@ export const SESSIONS = [
   command('sessions', {
     name: 'clear_background_tasks',
     about: "Takes the ended background jobs off a session's list. Jobs still running stay. Acts at once.",
-    asks: (a) => `to clear the background tasks of ${trustedJsonText(a.sessionId)}`,
     args: z.object({ sessionId: SESSION_ID }),
     run: ({ sessionId }, ctx) => housekeeping({ action: 'clear_background_tasks', sessionId }, ctx),
   }),
