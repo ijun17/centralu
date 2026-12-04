@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { centraluOutcome } from '../sessions/assistant-commands.test-helpers.js'
 import WsSocket, { WebSocketServer } from 'ws'
 import { execFileSync } from 'node:child_process'
 import { connect, createServer, type AddressInfo, type Socket } from 'node:net'
@@ -2255,7 +2256,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     await eventually(() => status(hub) === 'connected' && hub.links.get('m1')?.takesTasks === true)
     /** A call of one of the hub's Assistant's tools, as the model makes it */
     const tool = async (name: string, action: string, args: Record<string, unknown> = {}) =>
-      (await hub.mgr.runCentraluTool(HUB_ORCH, name, { action, args })) as { text: string; isError?: boolean }
+      (name === 'centralu' ? await centraluOutcome(hub.mgr, HUB_ORCH, { action, args }) : await hub.mgr.runCentraluTool(HUB_ORCH, name, { action, args })) as { text: string; isError?: boolean }
     /** What the machine's session `id` was given from the hub, newest first, as its mailbox there has it */
     const given = (id: string) => remoteStore.mailbox.feedOf(sessionAddress(hubSelfId(remoteStore), id), { limit: 10 }).filter((m) => m.sender !== 'centralu')
     /** Whether the machine's session `id` answered a delivery whose text holds `words` (the scripted agent echoes what it is given) */
@@ -2267,7 +2268,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     const { tool } = await rig()
     const text = (await tool('sessions', 'find')).text
     // Each under its project's heading, the machine's with the machine's name
-    expect(text).toContain(`hub-project (p-hub) · this machine · not trusted\n  ${here('h1', H1)} · resting\n`)
+    expect(text).toContain(`hub-project (p_p-hub) · this machine · not trusted\n  ${here('h1', H1)} · resting\n`)
     expect(text).toContain(`· Remote box\n  ${there('w1', W1)} · resting\n  ${there('coord', COORD)} · resting\n`)
     expect(text).not.toContain(ORCH.slice(0, 8))
   })
@@ -2408,7 +2409,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     const home = folder()
     remote.mgr.projectCreation.useProjectsHome(() => home)
     const r = await tool('centralu', 'create_project', { name: 'fresh', machine: 'Remote box' })
-    expect(r.text).toMatch(/^Made the project "fresh" \[m1\.[^\]]+\], an empty folder at ".+" on Remote box\./)
+    expect(r.text).toMatch(/^Made the project fresh \(p_[0-9a-f]{8}\) on Remote box, an empty folder at ".+"\./)
     expect((await remote.mgr.projectRegistry.listProjects()).find((p) => p.path === join(home, 'fresh'))?.trusted).toBe(true)
     expect(hub.store.projects.listProjects().some((p) => p.path === join(home, 'fresh'))).toBe(false)
 
@@ -2434,7 +2435,12 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     await hub.mgr.updateSettings(HUB_ORCH, { permissionPreset: 'normal' })
     const git = 'https://127.0.0.1:1/game.git'
     const clone = tool('centralu', 'create_project', { name: 'game', git, machine: 'Remote box' })
-    await eventually(() => !!hub.mgr.listSessions().find((s) => s.id === HUB_ORCH)?.pendingApproval)
+    // The notices of the denied cards go in as typing would and start a turn, whose own card may stand first
+    await eventually(() => {
+      const p = hub.mgr.listSessions().find((s) => s.id === HUB_ORCH)?.pendingApproval
+      if (p && p.detail.kind !== 'project_create') void hub.mgr.inputs.respondApproval(HUB_ORCH, p.requestId, 'deny')
+      return p?.detail.kind === 'project_create'
+    })
     const cloneCard = hub.mgr.listSessions().find((s) => s.id === HUB_ORCH)!.pendingApproval!
     expect(cloneCard.detail).toEqual({ kind: 'project_create', name: 'game', path: join(home, 'game'), machine: 'Remote box', source: { git } })
     await hub.mgr.inputs.respondApproval(HUB_ORCH, cloneCard.requestId, 'deny')
@@ -2942,7 +2948,7 @@ describe('add_project and list_machines on a linked machine (#1220)', () => {
     const pending = hub.mgr.listSessions().find((s) => s.id === orcId)?.pendingApproval
     return pending?.detail.kind === 'project_add' ? { requestId: pending.requestId, detail: pending.detail } : undefined
   }
-  const addProject = (hub: Hub, orcId: string, args: Record<string, unknown>) => hub.mgr.runCentraluTool(orcId, 'centralu', { action: 'add_project', args })
+  const addProject = (hub: Hub, orcId: string, args: Record<string, unknown>) => centraluOutcome(hub.mgr, orcId, { action: 'add_project', args })
 
   async function linked(o: { without?: readonly string[] } = {}) {
     const remote = await remoteHost(0, new Store(), o.without ? { without: o.without } : {})
@@ -2981,7 +2987,7 @@ describe('add_project and list_machines on a linked machine (#1220)', () => {
     const [kept] = remote.store.projects.listProjects()
     expect(kept).toMatchObject({ path: site, name: 'site', trusted: false })
     expect(hub.store.projects.listProjects()).toEqual([])
-    expect(r.text).toContain(`[m1.${kept!.id}]`)
+    expect(r.text).toContain(`the project site (p_${kept!.id.slice(0, 8)}) on Remote box.`)
     expect(r.text).toContain('on Remote box')
     // The hub's windows hear it under the id they list it by, to ask about its trust
     await eventually(() => u.events().some((e) => e.type === 'projects_changed' && e.added === `m1.${kept!.id}`))
@@ -3053,7 +3059,7 @@ describe('the machine commands on a real hub (#1219)', () => {
     const pending = hub.mgr.listSessions().find((s) => s.id === orcId)?.pendingApproval
     return pending?.detail.kind === 'other' && pending.detail.about === 'machine_change' ? pending : undefined
   }
-  const run = (hub: Hub, orcId: string, command: string, args: Record<string, unknown>) => hub.mgr.runCentraluTool(orcId, 'centralu', { action: command, args })
+  const run = (hub: Hub, orcId: string, command: string, args: Record<string, unknown>) => centraluOutcome(hub.mgr, orcId, { action: command, args })
 
   it('reconnects a machine whose switch is on, and turns the switch off, with no card, as the row does', async () => {
     const remote = await remoteHost()
