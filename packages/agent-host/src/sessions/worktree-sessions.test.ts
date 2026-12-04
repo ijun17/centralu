@@ -77,7 +77,7 @@ describe('before anything is checked out', () => {
   })
 
   it('a session with no worktree of its own has nothing to clean up', async () => {
-    const wt = new WorktreeSessions(hostWith({}))
+    const wt = new WorktreeSessions(hostWith({ keptByStar: () => false }))
     expect(await wt.cleanUpWorktreeChild({ id: 'c', name: 'Child', projectId: 'p1', worktree: null } as SessionInfo)).toEqual({
       ok: false,
       error: '"Child" works in no worktree of its own, so there is nothing to clean up — the person deletes a session',

@@ -155,7 +155,7 @@ describe("the bridge — apps through Centralu's app tool, end to end, seen from
     expect((list.result as { tools: { name: string }[] }).tools.map((t) => t.name)).toContain('app')
     const notes = await request('tools/call', { name: 'app', arguments: { action: 'find', args: { app: 'notes' } } })
     const text = JSON.stringify(notes.result)
-    expect(text).toContain('peek (reads)')
+    expect(text).toContain('- peek: Reads the value without changing anything')
     expect(text).not.toContain('app_only')
   })
 

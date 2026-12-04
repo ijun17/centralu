@@ -252,15 +252,12 @@ packages/agent-host/src/sessions/app-builder.ts
 packages/agent-host/src/sessions/app-capabilities.test.ts
 packages/agent-host/src/sessions/app-host-data.test.ts
 packages/agent-host/src/sessions/app-upkeep-commands.test.ts
-packages/agent-host/src/sessions/ask-project.test.ts
-packages/agent-host/src/sessions/ask-project.ts
 packages/agent-host/src/sessions/assistant-home.ts
 packages/agent-host/src/sessions/assistant-seat.test.ts
 packages/agent-host/src/sessions/auto-boundaries.test.ts
 packages/agent-host/src/sessions/auto-compact.test.ts
 packages/agent-host/src/sessions/background-tasks-swap.test.ts
 packages/agent-host/src/sessions/background-tasks.test.ts
-packages/agent-host/src/sessions/child-reports-held.test.ts
 packages/agent-host/src/sessions/clone-project.test.ts
 packages/agent-host/src/sessions/codex-seats.test.ts
 packages/agent-host/src/sessions/create-app.test.ts

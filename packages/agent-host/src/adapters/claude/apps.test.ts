@@ -154,8 +154,8 @@ describe("apps through Centralu's one server (#2231)", () => {
     expect(apps.content[0]!.text).toMatch(/^- tasks \(yours\): /m)
     const notes = (await request('tools/call', { name: 'app', arguments: { action: 'find', args: { app: 'notes' } } })) as { content: { text: string }[] }
     const text = notes.content[0]!.text
-    expect(text).toContain('- peek (reads): "Reads the value without changing anything"')
-    expect(text).toContain('"to":{"type":"number","description":"the new value"}')
+    expect(text).toContain('- peek: Reads the value without changing anything')
+    expect(text).toContain('- poke {to}: Changes the value')
     expect(text).not.toContain('app_only')
   })
 

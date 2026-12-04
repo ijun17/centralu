@@ -231,7 +231,7 @@ describe('reaching an app from a session (app find, app call)', () => {
 
     const attached = await attach(s.id, 'beta/board')
     expect(attached.isError).toBeFalsy()
-    expect(attached.text).toMatch(/^"board", \d+ tools\./)
+    expect(attached.text).toMatch(/^board, \d+ tools\./)
     expect(attached.text).toContain('poke')
     expect(servers(o)).toEqual(['app-board'])
     expect((await find(s.id)).text).toContain('- board (yours): ')
@@ -276,7 +276,7 @@ describe('reaching an app from a session (app find, app call)', () => {
     const pending = attach(once.id, 'beta/board')
     await waitFor(() => !!card(once.id))
     mgr.inputs.respondApproval(once.id, card(once.id)!.requestId, 'allow')
-    expect((await pending).text).toMatch(/^"board", \d+ tools/)
+    expect((await pending).text).toMatch(/^board, \d+ tools/)
     const onceOpts = claude.last()
     // The person says "always" for the pair afterwards, in another session of the same project
     const always = await create(alpha, 'claude')
@@ -313,13 +313,13 @@ describe('consent per pair of projects, through the card', () => {
     // Not attached while the person has not answered
     expect(servers(claude.last())).toEqual([])
     mgr.inputs.respondApproval(s.id, card(s.id)!.requestId, 'always')
-    expect((await pending).text).toMatch(/^"board", \d+ tools/)
+    expect((await pending).text).toMatch(/^board, \d+ tools/)
     const first = claude.last()
     expect(servers(first)).toEqual(['app-board'])
 
     // Another session of the same project: no card
     const t = await create(alpha, 'claude')
-    expect((await attach(t.id, 'beta/board')).text).toMatch(/^"board", \d+ tools/)
+    expect((await attach(t.id, 'beta/board')).text).toMatch(/^board, \d+ tools/)
     expect(card(t.id)).toBeUndefined()
 
     // Revoked in Settings: both sessions lose the app — at once, not at the app's next change of state
@@ -411,7 +411,7 @@ describe('a handoff carries the attached apps (#1638)', () => {
     const pending = attach(s.id, 'beta/board')
     await waitFor(() => !!card(s.id))
     mgr.inputs.respondApproval(s.id, card(s.id)!.requestId, 'allow')
-    expect((await pending).text).toMatch(/^"board", \d+ tools/)
+    expect((await pending).text).toMatch(/^board, \d+ tools/)
     return s
   }
 
