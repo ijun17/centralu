@@ -283,9 +283,10 @@ export class SessionStarts {
       // Started from what is installed now, until the process says (#297)
       agentVersion: this.host.versionHint?.(params.tool) ?? null,
     }
-    // Fixed now and never after (levels.ts); a session the person makes in their window is starred, the Assistant never
+    // Fixed now and never after (levels.ts); a session the person makes in their window is starred, and a handoff's heir has its
+    // original's star (owner 12-05 Q3); the Assistant never is
     info.level = from ? (from.level ?? null) : levelAtStart(info, this.host.meta)
-    if (params.personsPick && !isAssistantKind(info.kind)) info.starred = true
+    if ((params.personsPick || from?.starred) && !isAssistantKind(info.kind)) info.starred = true
     /*
      * The directory this session starts in. Remembered below, not derived again later —
      * the tool files the conversation under this exact path, so this is the only path that

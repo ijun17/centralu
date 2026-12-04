@@ -120,6 +120,15 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     expect(row(top)?.askedBy ?? null).toBeNull()
   })
 
+  it("gives the heir its original's star, and an unstarred original's heir none (owner 12-05 Q3)", async () => {
+    const h = host()
+    const { project, parent } = await parentOf(h)
+    const starred = (id: string) => store.sessions.listSessions().find((s) => s.id === id)?.starred === true
+    expect(starred(await handOff(h, project, parent, false))).toBe(false)
+    h.mgr.setStarred(parent, true)
+    expect(starred(await handOff(h, project, parent, false))).toBe(true)
+  })
+
   it("keeps the record's table of parts pointing at the right lines once the moved-children block is above it (#1481)", async () => {
     const h = host()
     const { project, parent } = await parentOf(h)
