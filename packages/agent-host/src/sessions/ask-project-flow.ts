@@ -515,6 +515,6 @@ function pausedWords(tasks: readonly { description: string }[], sessionId: strin
   return (
     `its turn ended while its own background work is still running${there}${tasks.length ? ` (${tasks.map((t) => frameField(t.description)).join(', ')})` : ''}, so the answer is what it said so far. ` +
     'A final report follows when that work ends and a turn ends it. If that work is a server or watcher it leaves running, ' +
-    `this answer may be its final one. ${call('sessions', 'read', { id: shortId(sessionId) })} reads the session.`
+    `this answer may be its final one. ${call('sessions', 'read', { sessionId: shortId(sessionId) })} reads the session.`
   )
 }

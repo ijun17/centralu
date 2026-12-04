@@ -676,7 +676,7 @@ describe('a long line in read_session', () => {
     const tools = centraluToolsFor(host, 'orch')
     const plain = await tools.readSession('a')
     const last = JSON.parse((plain as { lines: string[] }).lines.at(-1)!) as Record<string, unknown>
-    expect(last).toMatchObject({ role: 'assistant', shown: 'characters 0-2000 of 4504', readOn: 'sessions(action="read", args={id: "…", around: 3, offset: 2000}) reads on from here' })
+    expect(last).toMatchObject({ role: 'assistant', shown: 'characters 0-2000 of 4504', readOn: 'sessions(action="read", args={sessionId: "…", around: 3, offset: 2000}) reads on from here' })
     expect((await readWhole(tools)).text).toBe(['x'.repeat(1500), 'y'.repeat(1500), 'z'.repeat(1500)].join('\n\n'))
   })
 

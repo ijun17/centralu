@@ -214,7 +214,7 @@ describe("the Centralu tools see only this app's sessions", () => {
       const { old, now, tools } = await staleWorld()
       const sentBefore = adapter.handleOf(now)?.sent.length ?? 0
       expect(await act(tools, 'mail', 'send', { to: old, text: 'hi' })).toEqual({
-        text: `Not sent: "Fix login" (${shortId(old)}) is archived and reads no mail.\nInstead: read what it did with sessions(action="read", args={id: "${shortId(old)}"}).`,
+        text: `Not sent: "Fix login" (${shortId(old)}) is archived and reads no mail.\nInstead: read what it did with sessions(action="read", args={sessionId: "${shortId(old)}"}).`,
         isError: true,
       })
       expect(adapter.handleOf(now)?.sent.length ?? 0).toBe(sentBefore)

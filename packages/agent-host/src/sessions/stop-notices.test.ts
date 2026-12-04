@@ -83,7 +83,7 @@ const working = (child: string) => handleOf(child).event({ type: 'state_change',
 const stopNotices = (who: string) => read.to(addr(who)).filter((x) => x.message.kind === 'notice' && x.message.facts.unanswered)
 /** The notices Centralu wrote to `who` of a session it started and is owed nothing by (`tellStarter`) */
 const starterNotices = (who: string) => read.to(addr(who)).filter((x) => x.message.kind === 'notice' && x.message.facts.about !== undefined && x.message.facts.reason !== undefined)
-const starterTail = (child: string) => `It owed you no answer. sessions(action="read", args={id: "${shortId(child)}"}) shows where it stopped; mail it if it should go on.`
+const starterTail = (child: string) => `It owed you no answer. sessions(action="read", args={sessionId: "${shortId(child)}"}) shows where it stopped; mail it if it should go on.`
 const stopNoticesToPerson = () => w.store.mailbox.pendingFor('person', Date.now() + 60_000).filter((p) => p.message.kind === 'notice' && p.message.facts.unanswered)
 
 /** `starter` starts a child by start_agent and the child finishes that task and reports it: the child owes the starter nothing, and is at rest */

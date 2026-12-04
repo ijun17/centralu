@@ -601,7 +601,7 @@ export class WorktreeSessions {
           ok: false,
           error: [
             `"${target.name}" has finished its turn, but its background work is still running: ${names(work)}.`,
-            stoppable.length ? `${call('sessions', 'stop', { id: shortId(target.id) })} stops ${names(stoppable)}.` : '',
+            stoppable.length ? `${call('sessions', 'stop', { sessionId: shortId(target.id) })} stops ${names(stoppable)}.` : '',
             other.length ? `${names(other)} cannot be stopped from here: wait for it, or ask the child or the person to stop it.` : '',
           ].filter(Boolean).join(' '),
         }

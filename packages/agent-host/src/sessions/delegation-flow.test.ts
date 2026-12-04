@@ -101,7 +101,7 @@ describe('the place a start holds', () => {
     const place = reserve('caller', 'p1')
     if (!('release' in place)) throw new Error('no place')
     const full =
-      '2 agents started by this project\'s sessions are already working, the most at once. Wait for one\'s report, or stop one with sessions(action="stop", args={id: "…"}), then try again.'
+      '2 agents started by this project\'s sessions are already working, the most at once. Wait for one\'s report, or stop one with sessions(action="stop", args={sessionId: "…"}), then try again.'
     expect(ceiling('caller', 'p1')).toBe(full)
     expect(reserve('caller', 'p1')).toEqual({ error: full })
     place.release()
@@ -116,7 +116,7 @@ describe('the place a start holds', () => {
     children.setDelegation('orch>kid', { callerId: 'orch', sessionId: 'kid', agent: true, settled: false } as unknown as Delegation)
     const flow = new DelegationFlow(hostWith({ meta, children, store, uiPreferences: () => ({ agentCeiling: 1 }) as never, roleOf: () => 'assistant' }))
     expect(flow.starts.agentCeilingError('orch', ASSISTANT_PLACE)).toBe(
-      '1 agents you started are already working, the most at once. Wait for one\'s report, or stop one with sessions(action="stop", args={id: "…"}), then try again.',
+      '1 agents you started are already working, the most at once. Wait for one\'s report, or stop one with sessions(action="stop", args={sessionId: "…"}), then try again.',
     )
   })
 
@@ -337,7 +337,7 @@ describe("a child's turn and the call waiting on it", () => {
     running = [{ id: 'bg-verify', kind: 'shell', description: 'pnpm verify', status: 'running' }]
     finishes('verify is running in the background')
     expect(await waiting).toMatchObject({
-      notice: expect.stringContaining('sessions(action="stop", args={id: "child"}) stops that work.'),
+      notice: expect.stringContaining('sessions(action="stop", args={sessionId: "child"}) stops that work.'),
     })
   })
 

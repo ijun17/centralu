@@ -339,7 +339,7 @@ export class StopNotices {
     const name = this.d.reach.labelOf(stopped, starter)
     const written = this.d.notice(starter, {
       kind: 'notice',
-      body: `${name}, which you started, stopped: ${STARTER_WORDS[why]}. It owed you no answer. ${call('sessions', 'read', { id: shortId(this.d.reach.shownId(stopped, starter)) })} shows where it stopped; mail it if it should go on.${said ? `
+      body: `${name}, which you started, stopped: ${STARTER_WORDS[why]}. It owed you no answer. ${call('sessions', 'read', { sessionId: shortId(this.d.reach.shownId(stopped, starter)) })} shows where it stopped; mail it if it should go on.${said ? `
 ${lastWordsText(name, said)}` : ''}`,
       facts: { about: { session: stopped }, reason: why, ...(this.wakes(starter, false) ? {} : { quiet: true }) },
       // One per stop: its cause and the turn it cut, else the session's latest turn (a stop with no turn on record names none of its own)

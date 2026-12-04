@@ -69,7 +69,7 @@ describe('ask_project into a session that waits on its own background work (#146
     if (!r.ok || r.state !== 'done') throw new Error(JSON.stringify(r))
     expect(r.answer).toBe('Started verify; I will summarize when it ends.')
     expect(r.paused).toContain('background work is still running (pnpm verify)')
-    expect(r.paused).toContain(`sessions(action="read", args={id: "${target.slice(0, 8)}"}) reads the session.`)
+    expect(r.paused).toContain(`sessions(action="read", args={sessionId: "${target.slice(0, 8)}"}) reads the session.`)
     // The task stays open: the session is not at rest while its own work runs, so no last response answers it yet
     await settle()
     expect(tasks().map((t) => read().taskRow(t.id, target)?.settled)).toEqual([null])

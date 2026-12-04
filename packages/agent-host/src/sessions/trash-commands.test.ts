@@ -412,7 +412,7 @@ describe('delete_session', () => {
     ;(mgr as unknown as { meta: Map<string, { askedBy?: string | null }> }).meta.get(child.id)!.askedBy = orc.id
     const r = await run(orc.id, 'delete_session', { sessionId: child.id })
     expect(r.isError).toBe(true)
-    expect(r.text).toContain(`"Child" is a session you started; sessions(action="archive", args={id: "${child.id.slice(0, 8)}"}) archives it`)
+    expect(r.text).toContain(`"Child" is a session you started; sessions(action="archive", args={sessionId: "${child.id.slice(0, 8)}"}) archives it`)
     expect(await listed()).toContain(child.id)
   })
 })

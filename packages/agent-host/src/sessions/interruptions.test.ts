@@ -187,7 +187,7 @@ const starterNotices = (starter: string) =>
 const mailReportsTo = (parent: string) => store.mailbox.feedOf(addressOf(parent), { limit: 500 }).filter((m) => m.sender === 'centralu' && m.kind === 'report')
 /** The starter notice's words, for the stopped session's name and the cause */
 const starterBody = (child: string, name: string, cause: string) =>
-  `${name}, which you started, stopped: ${cause}. It owed you no answer. sessions(action="read", args={id: "${child.slice(0, 8)}"}) shows where it stopped; mail it if it should go on.`
+  `${name}, which you started, stopped: ${cause}. It owed you no answer. sessions(action="read", args={sessionId: "${child.slice(0, 8)}"}) shows where it stopped; mail it if it should go on.`
 const info = (h: ReturnType<typeof host>, id: string) => h.mgr.listSessions().find((s) => s.id === id)!
 const interruptions = (id: string) => events.filter((e) => e.type === 'interruption' && e.sessionId === id)
 

@@ -201,7 +201,7 @@ export class ChildReports {
    */
   private lastResponseWords(receiverId: string | null, childId: string, answered: AnswerKept, seq: number | undefined, cut: boolean): string {
     if (receiverId === null) return cut ? `${PERSON_TURN_ENDED}\n${CUT_CONTINUED.trimEnd()}` : PERSON_TURN_ENDED
-    const read = call('sessions', 'read', { id: shortId(childId), ...(seq !== undefined ? { around: seq } : {}) })
+    const read = call('sessions', 'read', { sessionId: shortId(childId), ...(seq !== undefined ? { around: seq } : {}) })
     return (
       `${TURN_ENDED}\nid: ${childId}\n${cut ? CUT_CONTINUED : ''}\n` +
       lastResponseLine(read, answered) +
@@ -291,7 +291,7 @@ export class ChildReports {
       ? `It keeps its conversation: send it a message to go on${stop?.reason === 'network' ? ', once the network is back' : ''}, the same one the person's Continue sends: "Continue where you stopped. Check what already happened before repeating a step."\n`
       : ''
     const cleanUp = !stop && ending.type === 'turn_complete' ? this.cleanUpWords(assistantId, sessionId) : ''
-    const read = call('sessions', 'read', { id: shortId(sessionId), ...(answerSeq !== undefined ? { around: answerSeq } : {}) })
+    const read = call('sessions', 'read', { sessionId: shortId(sessionId), ...(answerSeq !== undefined ? { around: answerSeq } : {}) })
     const kind = message ? (stop?.reason === 'network' ? 'network' : errorKind(message)) : undefined
     /*
      * What the model reads (#1186): how the work ended, the session's id, the kind of its tool's error, how to go on, and the read that shows
@@ -315,7 +315,7 @@ export class ChildReports {
       failure +
       resume +
       `Last response:\n${preview || '(no content)'}\n\n` +
-      `If you need more, ${call('sessions', 'read', { id: shortId(sessionId) })} reads that session's recent conversation.` +
+      `If you need more, ${call('sessions', 'read', { sessionId: shortId(sessionId) })} reads that session's recent conversation.` +
       cleanUp
     // A seat without the mail tool reads no mail: the relayed message is how it is told
     return this.tellSession(

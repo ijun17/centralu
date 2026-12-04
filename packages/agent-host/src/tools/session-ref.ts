@@ -1,6 +1,7 @@
 import { oneLineText } from '@cc/protocol'
 import { trustedJsonText } from '../sessions/tool-answers.js'
 import { find } from './find.js'
+import type { ListedSession, ProjectRow } from './sidebar-list.js'
 
 /*
  * How every tool names a session (docs/agent-host/tool-profiles.md "Naming a session"): by its id, whole or as its short
@@ -31,6 +32,8 @@ export type SessionDirectory = {
   remote(): readonly SessionRow[]
   /** The live session a handed-off one went to, or null */
   heir(id: string): string | null
+  /** The projects here and on linked machines, and the live sessions placed as the sidebar places them: what `sessions find` lists */
+  sidebar(): Promise<{ projects: ProjectRow[]; sessions: ListedSession[] }>
 }
 
 /** Characters of a session's UUID its short id keeps */

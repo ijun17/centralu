@@ -184,7 +184,7 @@ describe('what the caller may read', () => {
     expect(cut).toContain('the whole answer is in the session "Asked by consumer"')
     // Where it is known, the cut names the read that shows what it left out (#1186)
     expect(clipAnswer(long, 'Asked by consumer', { sessionId: 's-1', seq: 12 })).toContain(
-      '[2312 characters cut here; read them with sessions(action="read", args={id: "s-1", around: 12, offset: 4500})]',
+      '[2312 characters cut here; read them with sessions(action="read", args={sessionId: "s-1", around: 12, offset: 4500})]',
     )
   })
 })

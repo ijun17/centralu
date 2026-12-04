@@ -213,7 +213,7 @@ describe('a task across a link (#1948 step 6)', () => {
     const [report] = hub.store.mailbox.reportsOn(id)
     expect(report!.facts.answer).toBe(`${'a'.repeat(1_999)}…`)
     expect(report!.body).toBe(reportWords('m1.w1', { outcome: 'finished', answer: 'cut' }))
-    expect(report!.body).toContain(`sessions(action="read", args={id: "m1.w1"}) reads the rest`)
+    expect(report!.body).toContain(`sessions(action="read", args={sessionId: "m1.w1"}) reads the rest`)
   })
 
   it("acts for the person on the machine only when the hub says its Assistant's send_to_session gave it", async () => {

@@ -45,7 +45,7 @@ describe('foldGroupsHiding (#666)', () => {
     expect(foldGroupsHiding(kid, all(parent, kid), keyOf, listed)).toEqual([])
   })
 
-  // The tree draws a fork under its asker when its source is gone (`treeParentOf`); the reveal follows the tree, not forkedFrom
+  // The tree draws a fork under its asker when its source is gone (`sidebarParentOf`); the reveal follows the tree, not forkedFrom
   it('names the asker’s group for a fork whose source is gone', () => {
     const asker = s('asker')
     const fork = s('fork', { askedBy: 'asker', parentSessionId: 'asker', forkedFrom: 'deleted' })

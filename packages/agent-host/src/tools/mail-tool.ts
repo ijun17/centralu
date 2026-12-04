@@ -23,7 +23,7 @@ function recipient(ctx: ToolContext, to: string): { to: string } | { refused: To
   const r = resolve(ctx.dir, t, reads(ctx))
   if (!r.ok) return { refused: refuse('sent', unresolvedText(r), r.candidates.length ? 'send to one of them by its id.' : undefined) }
   if (r.heir) return { refused: refuse('sent', `${label(r.session)} was handed off and is archived.`, `send to the session that took over, ${label(r.heir)}.`) }
-  if (r.session.archived) return { refused: refuse('sent', `${label(r.session)} is archived and reads no mail.`, `read what it did with ${call('sessions', 'read', { id: shortId(r.session.id) })}.`) }
+  if (r.session.archived) return { refused: refuse('sent', `${label(r.session)} is archived and reads no mail.`, `read what it did with ${call('sessions', 'read', { sessionId: shortId(r.session.id) })}.`) }
   return { to: r.session.id }
 }
 

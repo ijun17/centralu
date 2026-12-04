@@ -48,6 +48,10 @@ const directory: SessionDirectory = {
   archived: () => [],
   remote: () => [],
   heir: () => null,
+  sidebar: async () => ({
+    projects: [{ id: 'demo', name: 'demo', machine: null, trusted: true }],
+    sessions: directory.here().map((s) => ({ ...s, parent: null, lastActive: 0, starred: false })),
+  }),
 }
 
 /**

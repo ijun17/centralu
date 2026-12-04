@@ -15,7 +15,7 @@ export type CallArgs = Record<string, string | number | boolean | typeof FILL | 
 const value = (v: CallArgs[string]): string =>
   v === FILL ? '"…"' : typeof v === 'string' ? trustedJsonText(v) : JSON.stringify(v)
 
-/** The one form of a call in any text: `sessions(action="read", args={id: "9b3e10f2"})` */
+/** The one form of a call in any text: `sessions(action="read", args={sessionId: "9b3e10f2"})` */
 export function call(tool: string, action: string, args: CallArgs = {}): string {
   const pairs = Object.entries(args).map(([k, v]) => `${k}: ${value(v)}`)
   return `${tool}(action="${action}"${pairs.length ? `, args={${pairs.join(', ')}}` : ''})`

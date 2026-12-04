@@ -23,7 +23,7 @@ export function world(o: { remote?: SessionRow[] } = {}) {
   const here = [
     row(ASSISTANT, 'Assistant', { isAssistant: true, project: null }),
     row(PARENT, 'parent'),
-    row(CHILD, 'fix tests', { startedBy: PARENT }),
+    row(CHILD, 'fix tests', { startedBy: PARENT, state: 'working' }),
     row(SIBLING, 'docs', { startedBy: PARENT }),
     row(OTHER, 'fix tests', { project: 'p2' }),
     row(HEIR, 'release notes'),
@@ -34,6 +34,13 @@ export function world(o: { remote?: SessionRow[] } = {}) {
     archived: (prefix) => archived.filter((s) => s.id.startsWith(prefix)),
     remote: () => o.remote ?? [],
     heir: (id) => (id === ARCHIVED ? HEIR : null),
+    sidebar: async () => ({
+      projects: [
+        { id: 'p1', name: 'web-shop', machine: null, trusted: true },
+        { id: 'p2', name: 'notes', machine: null, trusted: true },
+      ],
+      sessions: here.map((s, at) => ({ ...s, parent: s.startedBy, lastActive: at, starred: false })),
+    }),
   }
   return { here, archived, dir }
 }

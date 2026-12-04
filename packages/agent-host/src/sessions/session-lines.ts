@@ -106,7 +106,7 @@ export function lineText(line: SessionLine, from = 0, max = LINE_MAX_CHARS, offs
     ...line.fields,
     [key]: whole.slice(start, end),
     shown: `characters ${start}-${end} of ${whole.length}`,
-    ...(more ? { readOn: `${call('sessions', 'read', { id: FILL, around: line.seq, offset: end })} reads on from here` } : {}),
+    ...(more ? { readOn: `${call('sessions', 'read', { sessionId: FILL, around: line.seq, offset: end })} reads on from here` } : {}),
   })
 }
 
@@ -179,8 +179,8 @@ export function fitLines(lines: readonly SessionLine[], fill: Fill, maxChars: nu
   const start = fill === 'back' ? lines.length - 1 : fill === 'forward' ? 0 : fill.around
   const sides = fill === 'back' ? 'older' : fill === 'forward' ? 'newer' : 'both'
   return fitWith(texts, start, sides, maxChars, (w) => ({
-    ...(w.lo > 0 ? { older: JSON.stringify({ note: `${stopped}: ${many(w.lo, 'older')} not shown. ${call('sessions', 'read', { id: FILL, before: lines[w.lo]?.seq ?? 0 })} reads on, back from the oldest line shown.${hubNote(lines[w.lo]?.seq)}` }) } : {}),
-    ...(w.hi < lines.length - 1 ? { newer: JSON.stringify({ note: `${stopped}: ${many(lines.length - 1 - w.hi, 'newer')} not shown. ${call('sessions', 'read', { id: FILL, from: lines[w.hi + 1]?.seq ?? 0 })} reads on, forward from the first line not shown.${hubNote(lines[w.hi + 1]?.seq)}` }) } : {}),
+    ...(w.lo > 0 ? { older: JSON.stringify({ note: `${stopped}: ${many(w.lo, 'older')} not shown. ${call('sessions', 'read', { sessionId: FILL, before: lines[w.lo]?.seq ?? 0 })} reads on, back from the oldest line shown.${hubNote(lines[w.lo]?.seq)}` }) } : {}),
+    ...(w.hi < lines.length - 1 ? { newer: JSON.stringify({ note: `${stopped}: ${many(lines.length - 1 - w.hi, 'newer')} not shown. ${call('sessions', 'read', { sessionId: FILL, from: lines[w.hi + 1]?.seq ?? 0 })} reads on, forward from the first line not shown.${hubNote(lines[w.hi + 1]?.seq)}` }) } : {}),
   }))
 }
 

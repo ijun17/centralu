@@ -132,7 +132,7 @@ export class RemoteAgents {
       const held = Array.isArray(r.queued) ? r.queued.length : 0
       if ((r.owed === undefined && !held) || !this.host.meta.has(r.callerId)) continue
       const text = [
-        r.owed === undefined ? '' : `[Centralu] Centralu was updated while "${r.name}" on ${r.machine} was working on a task from this session, so its report will not arrive. ${call('sessions', 'read', { id: shortId(r.sessionId) })} shows where it stands.`,
+        r.owed === undefined ? '' : `[Centralu] Centralu was updated while "${r.name}" on ${r.machine} was working on a task from this session, so its report will not arrive. ${call('sessions', 'read', { sessionId: shortId(r.sessionId) })} shows where it stands.`,
         held ? `[Centralu] Centralu was updated while ${held === 1 ? 'a message' : `${held} messages`} from this session waited for "${r.name}" on ${r.machine} to be free. ${held === 1 ? 'It was' : 'They were'} not sent; send again what still matters.` : '',
       ].filter(Boolean)
       const notice = notices.get(r.callerId)
@@ -388,7 +388,7 @@ export class RemoteAgents {
     // Its row came to the windows before the hub knew whose it is: now it names the caller as its `askedBy`, and the caller points to it (#1038, #1416)
     this.owned(rec.sessionId, callerId)
     const sent = await this.giveTask(rec, callerId, task)
-    if (!sent.ok) return { ok: false, error: `The session "${rec.name}" [${rec.sessionId}] was made on ${machine.name} but did not take the task: ${bare(sent.text)}. Send it again by mail, or archive it with ${call('sessions', 'archive', { id: shortId(rec.sessionId) })}.` }
+    if (!sent.ok) return { ok: false, error: `The session "${rec.name}" [${rec.sessionId}] was made on ${machine.name} but did not take the task: ${bare(sent.text)}. Send it again by mail, or archive it with ${call('sessions', 'archive', { sessionId: shortId(rec.sessionId) })}.` }
     // It counts by itself now: its task is open (`workingIn`)
     counted()
     const unchecked = [
@@ -771,5 +771,5 @@ export async function linkedWords(reader: LinkedSessions | null, sessionId: stri
   // The report keeps the head of the answer, cut with an ellipsis (`clipPreview`)
   const head = kept.endsWith('…') ? kept.slice(0, -1) : kept
   if (words?.ok && words.text.startsWith(head)) return clipAnswer(words.text, name, words.seq !== null ? { sessionId, seq: words.seq } : undefined)
-  return kept === head ? clipAnswer(kept, name) : `${kept}[the rest is cut here; ${call('sessions', 'read', { id: shortId(sessionId) })} reads it whole]`
+  return kept === head ? clipAnswer(kept, name) : `${kept}[the rest is cut here; ${call('sessions', 'read', { sessionId: shortId(sessionId) })} reads it whole]`
 }

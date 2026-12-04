@@ -141,7 +141,7 @@ export const PERSON_TURN_ENDED = `[Centralu] The session you started ${OUTCOME_W
  * brings
  */
 export function reportWords(childId: string, r: { outcome: TurnReport['outcome']; kind?: string; personSince?: boolean; after?: boolean; answer?: AnswerKept }): string {
-  const read = call('sessions', 'read', { id: shortId(childId) })
+  const read = call('sessions', 'read', { sessionId: shortId(childId) })
   const lines =
     r.outcome === 'finished'
       ? [`${TURN_ENDED}\nid: ${childId}\n\n${lastResponseLine(read, r.answer ?? 'none')}`]

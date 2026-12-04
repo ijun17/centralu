@@ -151,7 +151,7 @@ Every answer has one of four shapes (`tools/answer.ts`):
 | `asked` | "Asked the person … (a card in their window). You are told when they answer; end your turn." | a card the person answers |
 
 **Every call an answer, notice or `help` names is written by `call()`**:
-`sessions(action="read", args={id: "9b3e10f2"})`. No text names a tool by hand, so renaming a tool or an action changes
+`sessions(action="read", args={sessionId: "9b3e10f2"})`. No text names a tool by hand, so renaming a tool or an action changes
 one function, and a refusal never points at a tool that is gone.
 
 ## Finding

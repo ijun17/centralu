@@ -111,7 +111,7 @@ export class HandoffFlow {
     if (busy === 'background') return `${name} has background work still running, so nothing was handed off. Wait for it to end, or ask the person to stop it.`
     if (busy !== null) {
       const why = busy === 'question' ? 'waiting on a question' : busy === 'approval' ? 'waiting for an approval' : target.state
-      return `${name} is mid-turn (${why}), so nothing was handed off. Wait for the turn to end (${call('sessions', 'read', { id: shortId(target.id) })} shows it), or ask the person.`
+      return `${name} is mid-turn (${why}), so nothing was handed off. Wait for the turn to end (${call('sessions', 'read', { sessionId: shortId(target.id) })} shows it), or ask the person.`
     }
     if (mode === 'agent' && target.state === 'error') return `${name} is in an error state and cannot write a note. Hand it off from the record (mode "record").`
     return null

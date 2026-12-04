@@ -770,7 +770,7 @@ describe('tasks, notices and the feed', () => {
     // The child is running already: a text over the limit is cut as the old record cut it, never refused (Q-M2-13)
     const long = w.mail.task(A, B, { text: `  ${'x'.repeat(16_001)}  `, origin: 'start_agent', delivered: true })
     expect(long.body).toHaveLength(16_000)
-    expect(long.body.endsWith('sessions(action="read", args={id: "…"}).]')).toBe(true)
+    expect(long.body.endsWith('sessions(action="read", args={sessionId: "…"}).]')).toBe(true)
     expect(w.mail.task(A, B, { text: '  trimmed  ', origin: 'start_agent', delivered: true }).body).toBe('trimmed')
     expect(refusedFor(() => w.mail.task('centralu', B, { text: 'x', origin: 'script', delivered: true }))).toBe('not_allowed')
   })

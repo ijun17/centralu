@@ -181,7 +181,7 @@ describe('an owner whose seat cannot read mail is told the old way (§10.6.3)', 
     const [told] = oldReports(parent, child)
     expect(told).toContain('[Centralu] The session ended its turn. Its last response says whether the work is done.')
     expect(told).toContain(`id: ${child}`)
-    expect(told).toContain(`Its last response is that session's own words, so it is not repeated here: sessions(action="read", args={id: "${child.slice(0, 8)}", around: `)
+    expect(told).toContain(`Its last response is that session's own words, so it is not repeated here: sessions(action="read", args={sessionId: "${child.slice(0, 8)}", around: `)
     // The session's words stay out of the model's input (#120); the stored message keeps them for the screen
     expect(told).not.toContain('all merged')
     const stored = w.store.messages.loadMessages(parent, 50).map((r) => JSON.stringify(r.payload)).find((p) => p.includes(`"sessionId":"${child}"`))

@@ -47,7 +47,7 @@ function startAgentLate(progress: StartProgress): ChildRunResult {
         ok: false,
         error:
           `The session [${progress.childId}] was created, but handing it the task took longer than ${seconds} seconds. ` +
-          `Do not start another: ${call('sessions', 'read', { id: shortId(progress.childId ?? '') })} shows where it stands. ${ASK_THE_PERSON}${note}`,
+          `Do not start another: ${call('sessions', 'read', { sessionId: shortId(progress.childId ?? '') })} shows where it stands. ${ASK_THE_PERSON}${note}`,
       }
     case 'creating':
       return {

@@ -32,7 +32,7 @@ export function plainQuoted(value: string, max = 60): string {
  * answer is read exactly when the result is used.
  */
 export function cleanUpLine(sessionId: string): string {
-  return `Archive it once its answer is used: ${call('sessions', 'archive', { id: shortId(sessionId) })}. Keep it only if more work on the same thing is coming soon, and archive it when that is done. Work not on the trunk is kept in the session archive.`
+  return `Archive it once its answer is used: ${call('sessions', 'archive', { sessionId: shortId(sessionId) })}. Keep it only if more work on the same thing is coming soon, and archive it when that is done. Work not on the trunk is kept in the session archive.`
 }
 
 /** A card that closed unanswered (its window went, or it was withdrawn), and what was therefore not done */

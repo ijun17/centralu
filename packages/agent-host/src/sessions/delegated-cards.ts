@@ -21,7 +21,7 @@ export function cardHandle(turnId: string, requestId: string, content: unknown):
 
 /** What a giver is told of a card in work it gave, wherever it reads one: it waits on the person, who alone answers it, and where it shows */
 export function waitsOnPerson(sessionId: string): string {
-  return `${call('sessions', 'read', { id: shortId(sessionId) })} shows it. Only the person answers a card; tell them if it matters for your work.`
+  return `${call('sessions', 'read', { sessionId: shortId(sessionId) })} shows it. Only the person answers a card; tell them if it matters for your work.`
 }
 
 /**

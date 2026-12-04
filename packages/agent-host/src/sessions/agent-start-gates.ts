@@ -66,7 +66,7 @@ export class AgentStartGates {
       this.remoteWorking(projectId)
     if (running < ceiling) return null
     const whose = projectId === ASSISTANT_PLACE ? 'you started' : "started by this project's sessions"
-    return `${running} agents ${whose} are already working, the most at once. Wait for one's report, or stop one with ${call('sessions', 'stop', { id: '…' })}, then try again.`
+    return `${running} agents ${whose} are already working, the most at once. Wait for one's report, or stop one with ${call('sessions', 'stop', { sessionId: '…' })}, then try again.`
   }
 }
 

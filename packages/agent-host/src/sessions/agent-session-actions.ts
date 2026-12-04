@@ -158,7 +158,7 @@ export class AgentSessionActions {
           if (!child.worktree) {
             const busy = !atRest(child) || (this.host.agentRuns.has(child.id) && !this.host.agentRuns.get(child.id)!.finished)
             if (!this.host.trashing.has(child.id) && busy && (!d || d.settled || d.callerId !== callerId)) {
-              return { ok: false, error: `"${child.name}" is busy with something else; the person may be using it. Wait for that turn, its pending approval or question, and its background work to finish before archiving it (${call('sessions', 'stop', { id: FILL })} ends background work you started).` }
+              return { ok: false, error: `"${child.name}" is busy with something else; the person may be using it. Wait for that turn, its pending approval or question, and its background work to finish before archiving it (${call('sessions', 'stop', { sessionId: FILL })} ends background work you started).` }
             }
             // The caller is done with the work: a thread whose work was reported is closed, before the session goes
             if (!observing) this.host.children.finishedWith(callerId, child.id)

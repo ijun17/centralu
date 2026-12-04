@@ -212,7 +212,7 @@ export const WARNING_TEXT = {
 
 
 /** The line an over-long task ends with once cut: the full text stays in the session's conversation */
-export const TASK_CUT = `\n[Centralu: cut here. The full task is in the conversation of the session it was given to: ${call('sessions', 'read', { id: FILL })}.]`
+export const TASK_CUT = `\n[Centralu: cut here. The full task is in the conversation of the session it was given to: ${call('sessions', 'read', { sessionId: FILL })}.]`
 
 /** A task's text as the record keeps it (trimmed, and cut at `limit` with `TASK_CUT`): a delegation tool has started the child already, so it is never refused for its length */
 export function cutTask(text: string, limit: number): string {

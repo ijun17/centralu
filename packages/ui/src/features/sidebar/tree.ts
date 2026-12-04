@@ -1,5 +1,5 @@
 import { needsAnswer, type SessionSummary } from '@cc/core'
-import { treeParentOf } from '../../store/sidebarTree.js'
+import { sidebarParentOf } from '@cc/protocol'
 
 export type ProjectAppSessions = {
   project: SessionSummary[]
@@ -31,14 +31,14 @@ export function appSessionsNeedAttention(sessions: SessionSummary[]): boolean {
 }
 
 /**
- * The session list in tree order (#561): each session followed by those it started (`treeParentOf`: a fork under its
+ * The session list in tree order (#561): each session followed by those it started (`sidebarParentOf`: a fork under its
  * source, #677; a worktree session under the one that held it, #69), and theirs one step further in (#862). Only the
  * sidebar nests; the grid, inbox and palette stay flat. A child whose parent is not listed (archived, or another
  * project's asker) stands at the top level. A loop, which the host never makes, is cut where it closes.
  */
 export function orderAsTree(sessions: SessionSummary[]): { s: SessionSummary; nested: boolean; depth: number }[] {
   const here = new Set(sessions.map((x) => x.id))
-  const parentOf = (s: SessionSummary): string | null => treeParentOf(s, (id) => here.has(id))
+  const parentOf = (s: SessionSummary): string | null => sidebarParentOf(s, (id) => here.has(id))
   const kids = new Map<string, SessionSummary[]>()
   for (const s of sessions) {
     const parent = parentOf(s)

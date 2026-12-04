@@ -195,9 +195,9 @@ export class HandoffChildren {
       // What the new session can actually do with it, by what moved (#693)
       const told = owing.has(id)
       const can = project !== undefined
-        ? `It is that project's session: ${call('sessions', 'read', { id: shortId(id) })} shows its answer${told ? ', and its report and its cards come to you' : ''}.`
+        ? `It is that project's session: ${call('sessions', 'read', { sessionId: shortId(id) })} shows its answer${told ? ', and its report and its cards come to you' : ''}.`
         : s.askedBy === from
-          ? `${told ? 'Its report comes to you. ' : ''}You can stop or archive it, as a session you started: ${call('sessions', 'stop', { id: shortId(id) })}.`
+          ? `${told ? 'Its report comes to you. ' : ''}You can stop or archive it, as a session you started: ${call('sessions', 'stop', { sessionId: shortId(id) })}.`
           : `${told ? 'Its report and its cards come to you' : 'Nothing about it comes to you unless you ask'}. You did not start it, so you cannot stop or archive it.`
       const folded = state === SETTLED_CHILD && project === undefined && s.askedBy === from
       moved.push({ handle: id, name: this.host.nameOf(id), state, can, ...(project !== undefined ? { project } : {}), ...(folded ? { folded: true } : {}) })
@@ -210,12 +210,12 @@ export class HandoffChildren {
         ? {
             handle: r.req.requestId, name: r.req.detail.text, request: true,
             state: `allowed, queued until memory frees up, to start ${r.req.detail.tool}: “${r.req.detail.text}”`,
-            can: `It starts on its own when memory allows; the session it starts is yours and its report comes to you. ${call('sessions', 'stop', { id: r.req.requestId })} withdraws it meanwhile.`,
+            can: `It starts on its own when memory allows; the session it starts is yours and its report comes to you. ${call('sessions', 'stop', { sessionId: r.req.requestId })} withdraws it meanwhile.`,
           }
         : {
             handle: r.req.requestId, name: r.req.detail.text, request: true,
             state: `waiting for the person to allow starting ${r.req.detail.tool}: “${r.req.detail.text}”`,
-            can: `The card stands in your session; if the person allows it, the session it starts is yours and its report comes to you. ${call('sessions', 'stop', { id: r.req.requestId })} withdraws it meanwhile.`,
+            can: `The card stands in your session; if the person allows it, the session it starts is yours and its report comes to you. ${call('sessions', 'stop', { sessionId: r.req.requestId })} withdraws it meanwhile.`,
           })
     }
     /*

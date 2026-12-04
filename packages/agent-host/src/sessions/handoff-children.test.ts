@@ -183,7 +183,7 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     expect(owner(live)).toBe(heir)
     const note = readFileSync(handoffNotePath(project, parent), 'utf8')
     expect(note).toContain('Work handed over with this note')
-    expect(note).toContain(`"Port the parser" — working — handle: ${live}. Its report comes to you. You can stop or archive it, as a session you started: sessions(action="stop", args={id: "${shortId(live)}"}).`)
+    expect(note).toContain(`"Port the parser" — working — handle: ${live}. Its report comes to you. You can stop or archive it, as a session you started: sessions(action="stop", args={sessionId: "${shortId(live)}"}).`)
     // A finished child has no line of its own: the count, and sessions find lists it with its id
     expect(note).not.toContain(settled)
     expect(note).toContain('- 1 finished session — finished. sessions(action="find") lists it with its names, ids and states. It answers to you as a session you started')
@@ -478,7 +478,7 @@ describe("a handoff moves the original's ask_project delegations (#693)", () => 
       })).id
       const note = readFileSync(handoffNotePath(w.caller.id, caller), 'utf8')
       // Another project's session: the new session reads its answer, and has no stop or archive of it (#693)
-      expect(note).toContain(`"Sprites" (project ${w.target.name}) — working — handle: ${target}. It is that project's session: sessions(action="read", args={id: "${shortId(target)}"}) shows its answer.`)
+      expect(note).toContain(`"Sprites" (project ${w.target.name}) — working — handle: ${target}. It is that project's session: sessions(action="read", args={sessionId: "${shortId(target)}"}) shows its answer.`)
       expect(note).not.toContain('as on a session you started')
       // The other project's session is not the new session's child: its owner on the row stays as it was
       expect(w.store.sessions.listSessions().find((s) => s.id === target)?.askedBy ?? null).toBeNull()

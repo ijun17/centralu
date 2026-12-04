@@ -422,7 +422,7 @@ ${quoted(escapeFrameTags(answer))}`
     if (!cites || party?.kind !== 'session') return judged("It cites nothing the person wrote: these are the session's words only.")
     const said = this.host.personMessage(party.sessionId, cites.seq)
     return judged(
-      `It cites the person's message ${cites.seq} of that session, verified by Centralu: typed ${this.age(cites.at)} ago. Judge from it, and from around it (${call('sessions', 'read', { id: shortId(party.sessionId), around: cites.seq })}), what the person wants.`,
+      `It cites the person's message ${cites.seq} of that session, verified by Centralu: typed ${this.age(cites.at)} ago. Judge from it, and from around it (${call('sessions', 'read', { sessionId: shortId(party.sessionId), around: cites.seq })}), what the person wants.`,
       said === null ? '' : `\nThe person's message ${cites.seq}:\n${quoted(escapeFrameTags(said))}\nThe request:`,
     )
   }

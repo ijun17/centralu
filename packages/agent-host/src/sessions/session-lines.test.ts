@@ -34,7 +34,7 @@ describe('the budget of one read (#1480)', () => {
     const note = parsed(out)[0]!.note!
     expect(note).toContain('7 older lines of this read are not shown')
     // Not around: that centres on a line and shows half of what was shown. `before` reads only what is older
-    expect(note).toContain('sessions(action="read", args={id: "…", before: 8}) reads on, back from the oldest line shown')
+    expect(note).toContain('sessions(action="read", args={sessionId: "…", before: 8}) reads on, back from the oldest line shown')
     expect(fitLines(lines(3, 100), 'back', 3500)).toHaveLength(3)
   })
 
@@ -79,7 +79,7 @@ describe('the budget of one read (#1480)', () => {
 
   it('names the read that goes on forward from the first line not shown', () => {
     const forward = parsed(fitLines(lines(10, 1000), 'forward', 3500))
-    expect(forward.at(-1)!.note).toContain('sessions(action="read", args={id: "…", from: 4}) reads on, forward from the first line not shown')
+    expect(forward.at(-1)!.note).toContain('sessions(action="read", args={sessionId: "…", from: 4}) reads on, forward from the first line not shown')
   })
 
   it('tells a reader behind a hub what to do when the hub is too old for before and from (#1487)', () => {

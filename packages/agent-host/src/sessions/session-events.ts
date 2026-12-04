@@ -39,7 +39,7 @@ function untrustedSourceSessionNotification(sourceSessionId: string): string {
   return (
     '[Centralu] intersession message available.\n' +
     `sourceSessionId: ${sourceSessionId}\n` +
-    `Use ${call('sessions', 'read', { id: shortId(sourceSessionId) })} if you need the untrusted session transcript.`
+    `Use ${call('sessions', 'read', { sessionId: shortId(sourceSessionId) })} if you need the untrusted session transcript.`
   )
 }
 

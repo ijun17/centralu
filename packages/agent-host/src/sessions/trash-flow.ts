@@ -169,7 +169,7 @@ export class TrashFlow {
     if (!row) return { ok: false, error: `No session [${id}] is listed; ${call('sessions', 'find')} shows them. Nothing was deleted.` }
     const name = shown(row.name)
     if (row.kind !== 'worker') return { ok: false, error: `${name} is ${isAssistantKind(row.kind) ? 'an Assistant' : 'a coordinator'}; only the person deletes those.` }
-    if (row.askedBy === caller) return { ok: false, error: `${name} is a session you started; ${call('sessions', 'archive', { id: shortId(id) })} archives it and settles its report and its worktree.` }
+    if (row.askedBy === caller) return { ok: false, error: `${name} is a session you started; ${call('sessions', 'archive', { sessionId: shortId(id) })} archives it and settles its report and its worktree.` }
     if (row.unreachable) return { ok: false, error: `${name} is on a machine that cannot be reached just now; try again when it answers.` }
     const busy = busyWith(row)
     if (busy !== null) {

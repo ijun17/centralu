@@ -205,7 +205,7 @@ describe('the work a start gives a child on a linked machine (#1948 step 6)', ()
   it('keeps the child it made and says so when the machine did not take its task', async () => {
     const ra = agents()
     tasks.refusal = 'the link dropped'
-    expect(await start(ra)).toEqual({ ok: false, error: `The session "Child" [${CHILD}] was made on Box but did not take the task: the link dropped. Send it again by mail, or archive it with sessions(action="archive", args={id: "${CHILD}"}).` })
+    expect(await start(ra)).toEqual({ ok: false, error: `The session "Child" [${CHILD}] was made on Box but did not take the task: the link dropped. Send it again by mail, or archive it with sessions(action="archive", args={sessionId: "${CHILD}"}).` })
     expect(ra.of(CHILD)).toBeTruthy()
   })
 
@@ -326,7 +326,7 @@ describe('a record an older build kept', () => {
     store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify([{ ...legacy, owed: {}, whose: 'caller', sent: 'TASK', turn: 't1', given: [3], queued: [{ id: 'q', text: 'x' }] }]))
     agents()
     expect(told).toEqual([
-      `[Centralu] Centralu was updated while "Child" on Box was working on a task from this session, so its report will not arrive. sessions(action="read", args={id: "${CHILD}"}) shows where it stands.\n` +
+      `[Centralu] Centralu was updated while "Child" on Box was working on a task from this session, so its report will not arrive. sessions(action="read", args={sessionId: "${CHILD}"}) shows where it stands.\n` +
         '[Centralu] Centralu was updated while a message from this session waited for "Child" on Box to be free. It was not sent; send again what still matters.',
     ])
     expect(JSON.parse(store.settings.appSetting(REMOTE_AGENTS_KEY)!)).toEqual([legacy])
@@ -338,8 +338,8 @@ describe('a record an older build kept', () => {
     store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify([{ ...legacy, owed: {} }, { ...legacy, sessionId: 'm1.c2', name: 'Other', owed: {} }]))
     agents()
     expect(told).toEqual([
-      `[Centralu] Centralu was updated while "Child" on Box was working on a task from this session, so its report will not arrive. sessions(action="read", args={id: "${CHILD}"}) shows where it stands.\n` +
-        '[Centralu] Centralu was updated while "Other" on Box was working on a task from this session, so its report will not arrive. sessions(action="read", args={id: "m1.c2"}) shows where it stands.',
+      `[Centralu] Centralu was updated while "Child" on Box was working on a task from this session, so its report will not arrive. sessions(action="read", args={sessionId: "${CHILD}"}) shows where it stands.\n` +
+        '[Centralu] Centralu was updated while "Other" on Box was working on a task from this session, so its report will not arrive. sessions(action="read", args={sessionId: "m1.c2"}) shows where it stands.',
     ])
   })
 
@@ -492,7 +492,7 @@ describe("the answer of a task on a linked machine (`linkedWords`, #1812)", () =
   })
 
   it('names the read that shows the rest of a cut answer it cannot read there', async () => {
-    expect(await words(reading(new Error('Box is not reachable right now')), 'the branch builds…')).toBe(`the branch builds…[the rest is cut here; sessions(action="read", args={id: "${CHILD}"}) reads it whole]`)
+    expect(await words(reading(new Error('Box is not reachable right now')), 'the branch builds…')).toBe(`the branch builds…[the rest is cut here; sessions(action="read", args={sessionId: "${CHILD}"}) reads it whole]`)
     expect(await words(null, 'the branch builds')).toBe('the branch builds')
   })
 })

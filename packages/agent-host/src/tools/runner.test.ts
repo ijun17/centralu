@@ -58,8 +58,8 @@ describe('a call', () => {
   it('answers wrong arguments with the action’s usage, and runs nothing', async () => {
     const r = await call(PARENT, 'sessions', { action: 'read', args: { session: 'x' } })
     expect(r.isError).toBe(true)
-    expect(r.text).toContain('It takes: read {id, turns?, before?, around?, from?, offset?}')
-    expect(r.text).toContain('Example: sessions(action="read", args={id: "9b3e10f2"})')
+    expect(r.text).toContain('It takes: read {sessionId, turns?, before?, around?, from?, offset?, full?}')
+    expect(r.text).toContain('Example: sessions(action="read", args={sessionId: "9b3e10f2"})')
     expect(r.calls).toEqual([])
   })
 

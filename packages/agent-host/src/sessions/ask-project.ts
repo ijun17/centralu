@@ -142,7 +142,7 @@ export function clipAnswer(answer: string, sessionName: string, at?: AnswerAt): 
   if (answer.length <= ANSWER_MAX_CHARS) return answer
   const cut = answer.length - ANSWER_HEAD_CHARS - ANSWER_TAIL_CHARS
   const where = at
-    ? `read them with ${call('sessions', 'read', { id: shortId(at.sessionId), around: at.seq, offset: ANSWER_HEAD_CHARS })}`
+    ? `read them with ${call('sessions', 'read', { sessionId: shortId(at.sessionId), around: at.seq, offset: ANSWER_HEAD_CHARS })}`
     : `the whole answer is in the session "${sessionName}"`
   return answer.slice(0, ANSWER_HEAD_CHARS) + `
 …[${cut} characters cut here; ${where}]…

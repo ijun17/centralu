@@ -1,4 +1,4 @@
-import { isAssistantKind, type SessionInfo } from '@cc/protocol'
+import { isAssistantKind, sidebarParentOf, type SessionInfo } from '@cc/protocol'
 import { isAssistantChild } from './assistant-home.js'
 import type { MailToolArgs } from '../mail/tool.js'
 import type { CentraluTools, LinkedSessions, SessionToolCalls } from '../adapters/contract.js'
@@ -14,6 +14,7 @@ import { ROLES, roleOf } from '../tools/roles.js'
 import type { ToolContext } from '../tools/context.js'
 import { runTool, servedTools } from '../tools/runner.js'
 import type { SessionDirectory, SessionRow } from '../tools/session-ref.js'
+import type { ListedSession, ProjectRow } from '../tools/sidebar-list.js'
 import { labelOf } from './transcript-view.js'
 
 /**
@@ -110,6 +111,27 @@ export class SessionTools {
       const heirs = this.host.store.handoffs.handoffHeirs(id).filter((h) => !h.trashed && this.host.meta.has(h.sessionId))
       return heirs[0]?.sessionId ?? null
     },
+    sidebar: async () => {
+      const linked = await this.host.linkedReader?.projects()
+      const projects: ProjectRow[] = [
+        ...this.host.store.projects.listProjects().map((p) => ({ id: p.id, name: p.name, machine: null, trusted: p.trusted })),
+        ...(linked?.projects ?? []).map((p) => ({ id: p.id, name: p.name, machine: p.machine, trusted: p.trusted ?? null, ...(p.away ? { away: p.away } : {}) })),
+      ]
+      const live = [...this.host.meta.values()]
+      // The window's tree, among the sessions of the same project
+      const inProjectOf = (s: SessionInfo) => (id: string) => this.host.meta.get(id)?.projectId === s.projectId
+      const sessions: ListedSession[] = [
+        ...live.map((s) => ({ ...this.liveRow(s), parent: sidebarParentOf(s, inProjectOf(s)), lastActive: this.lastActive(s.id), starred: false })),
+        ...(this.host.linkedReader?.mirrored() ?? []).map((r) => ({ ...r, parent: r.startedBy, lastActive: 0, starred: false })),
+      ]
+      return { projects, sessions }
+    },
+  }
+
+  /** When a session last said or did something, in ms; 0 when it has said nothing */
+  private lastActive(sessionId: string): number {
+    const ts = this.host.store.messages.loadMessages(sessionId, 1).at(-1)?.ts
+    return ts ? new Date(ts).getTime() || 0 : 0
   }
 
   /** A session's tools as an adapter serves them: its role, and the one door its calls go through, read at each call */

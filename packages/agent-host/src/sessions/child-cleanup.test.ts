@@ -40,7 +40,7 @@ describe('a parent is told to clean up the children whose answers it used (#690)
       .filter((r) => r.facts.about?.session === addressOf(child))
       .map((r) => r.body)
   /** The line that names archiving `id`, as every report and answer writes it */
-  const archive = (id: string) => `sessions(action="archive", args={id: "${id.slice(0, 8)}"})`
+  const archive = (id: string) => `sessions(action="archive", args={sessionId: "${id.slice(0, 8)}"})`
 
   it("a finished child's report names its archive, and how many of the parent's other children are at rest", async () => {
     const s = await session()

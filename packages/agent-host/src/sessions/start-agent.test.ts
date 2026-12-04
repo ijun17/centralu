@@ -1623,7 +1623,7 @@ describe('starting another agent in the same project', () => {
 
       const refused = await w.mgr.agentSession(s, { sessionId: c.id, action: 'delete' })
       expect(refused).toMatchObject({ ok: false, error: expect.stringContaining('background work is still running: until gh run view 7; do sleep 15; done.') })
-      expect(!refused.ok && refused.error).toContain(`sessions(action="stop", args={id: "${c.id.slice(0, 8)}"}) stops until gh run view 7; do sleep 15; done.`)
+      expect(!refused.ok && refused.error).toContain(`sessions(action="stop", args={sessionId: "${c.id.slice(0, 8)}"}) stops until gh run view 7; do sleep 15; done.`)
       expect(!refused.ok && refused.error).not.toContain('Wakes itself')
 
       const r = await w.mgr.agentSession(s, { sessionId: c.id, action: 'stop' })

@@ -92,7 +92,7 @@ export class DelegationWaits {
     return (
       `Its own background work is still running (${taskList(running)}). If that work is a server or watcher it leaves running, ` +
       'this answer may be its final one; its last response answers your task only once that work ends. ' +
-      `${call('sessions', 'stop', { id: shortId(childId) })} stops that work.`
+      `${call('sessions', 'stop', { sessionId: shortId(childId) })} stops that work.`
     )
   }
 

@@ -277,7 +277,7 @@ function contentsSection(c: {
 export function lineageLine(ids: readonly string[]): string {
   const real = ids.filter((id) => /^[\w-]+$/.test(id))
   return real.length
-    ? `handoff lineage (the sessions before you, nearest first; ${call('sessions', 'read', { id: FILL })} reads them even when archived, and a deleted one ends the list): ${real.join(', ')}\n`
+    ? `handoff lineage (the sessions before you, nearest first; ${call('sessions', 'read', { sessionId: FILL })} reads them even when archived, and a deleted one ends the list): ${real.join(', ')}\n`
     : ''
 }
 
