@@ -242,8 +242,6 @@ export type LinkedSessions = {
    * machine it needs that is down is tried to connect, bounded, before it is listed; one it does not need is never waited for
    */
   projects(need?: ProjectNeed): Promise<ProjectLookup>
-  /** A machine project's ordinary sessions (its workers, not an app's) as that machine reports them now; ids qualified */
-  projectSessions(project: LinkedProject): Promise<Outcome<{ sessions: { id: string; name: string; state: string }[] }>>
   /**
    * When each of that project's sessions last moved, by qualified id, for the refusal that lists them. A separate read, since
    * the machine builds it for all its sessions: asked for only once a refusal is built. Never fails; none known: empty. Absent: none
@@ -274,16 +272,6 @@ export type LinkedSessions = {
   interrupt(sessionId: string, by?: string): Promise<Outcome>
   /** Moves a machine's session to that machine's session archive, its worktree left in place (`agents.deleteSession` there, #1038); `starred`: the person's star there kept it */
   deleteSession(sessionId: string): Promise<Outcome | { ok: false; starred: true }>
-  /**
-   * A start_agent child deleted there with the worktree made for it on `branch`, when nothing would be lost
-   * (`agents.deleteAgentChild` there, #1161 item 3)
-   */
-  deleteAgentChild?(sessionId: string, branch: string): Promise<Outcome<{ worktree: 'removed' | 'kept' | 'none'; path?: string; branch?: string; why?: string; note?: string }>>
-  /**
-   * The call of `callerId` that gave task `taskId` to a machine's session was cancelled (`host.stopTask`, #2485): that machine stops the session's turn
-   * only when the task alone started it. Optional: a stand-in has none
-   */
-  stopTask?(sessionId: string, callerId: string, taskId: string): Promise<Outcome<{ stopped: boolean }>>
   /** A linked machine by its id or the name the person gave it, case aside */
   machineNamed(ref: string): { id: string; name: string } | null
   /** Whether the machine with this id is still linked: a removed machine is not (#723) */
@@ -311,17 +299,6 @@ export type LinkedSessions = {
   readerFacts(sessionId: string): { trusted: boolean } | null
   /** A machine's session as the hub last knew it (the headers mirror): its name, its project's as shown (`<name> on <machine>`), and its project's own (`projectName`) */
   describe(sessionId: string): { name: string; project: string; projectName: string } | null
-  /**
-   * The last thing a machine's session said (`host.lastAnswer` there, #1186): its head up to `maxChars` (an ellipsis
-   * past it), its length in all, and the seq its first message has there (`around` for `sessions` read), or null when
-   * the machine does not say (an older one, read from its lines). A read that failed says why: it used to be an empty
-   * answer, which read as "it said nothing". `turn` (#1604): the answer of the turn it last ran, not the last response of the
-   * record (which a note stored in the turn before, run by this one, joins to that turn's); a machine that does not say where a
-   * turn began reads it as the last response. `since` (#1812): that turn's, the one that began after the row (`TurnWho.since`)
-   */
-  lastWords(sessionId: string, maxChars: number, opts?: { turn?: boolean; since?: number }): Promise<Outcome<{ text: string; length: number; seq: number | null }>>
-  /** Every linked machine's sessions, the hub's view of each (its Assistant and coordinators left out) */
-  list(): Promise<OrchestratedSession[]>
   /** Every linked machine's sessions, the hub's view of each (its Assistant and coordinators left out) */
   list(): Promise<OrchestratedSession[]>
   /** The name of the linked machine a qualified id names, or null for an id of this host */

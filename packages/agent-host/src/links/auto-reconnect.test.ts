@@ -814,11 +814,9 @@ describe("an agent's call on a machine nothing here will connect is answered at 
     expect(hub.tunnel().opens).toBe(opens)
   })
 
-  it('reading a session there and its last words say so too', async () => {
+  it('reading a session there says so too', async () => {
     const { hub, opens, reader } = await rig()
-    for (const r of [await reader.read('m1.w1', 1), await reader.lastWords('m1.w1', 100)]) {
-      expect(r).toMatchObject({ ok: false, error: askThePerson })
-    }
+    expect(await reader.read('m1.w1', 1)).toMatchObject({ ok: false, error: askThePerson })
     expect(hub.tunnel().opens).toBe(opens)
   })
 

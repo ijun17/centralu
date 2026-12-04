@@ -41,7 +41,6 @@ class Machine {
       list: async () => (this.made || this.listed ? [{ sessionId: CHILD, name: 'Child', project: 'app', state: this.state, tool: 'claude', preview: '', machine: 'Box', ...(this.cut ? { interruption: this.cut } : {}) }] : []),
       machineLinked: () => true,
       machineNamed: (n: string) => (n === 'Box' ? { id: 'm1', name: 'Box' } : null),
-      lastWords: async () => ({ ok: true as const, text: 'the answer there', length: 0, seq: null }),
       cards: async () => ({ ok: true, cards: [] }),
       createSession: async () => {
         this.made++

@@ -178,68 +178,10 @@ describe('reading a linked machine for the hub’s assistant', () => {
     expect(hits).toEqual([[expect.objectContaining({ sessionId: 'm1.w1', seq: 7, machine: 'Box' })]])
   })
 
-  it("reads a session's last words from their head, as this host cuts its own preview (#428)", async () => {
-    const answer = `Done: ${'x'.repeat(50)} the tail`
-    const reader = linkedSessions(() => [machine({ 'host.lastAnswer': { text: answer, length: answer.length, seq: 3 } })])
-    expect(await reader.lastWords('m1.w1', 20)).toMatchObject({ ok: true, text: `${answer.slice(0, 20)}…` })
-    expect(await reader.lastWords('m1.w1', 600)).toMatchObject({ ok: true, text: answer })
-  })
-
-  /*
-   * #1186: the hub read a machine's last words from read_session's lines, which the machine cut at 2,000 characters of
-   * JSON, so a long answer did not parse and an older line, or nothing, came back as the answer; a failed read came
-   * back as an empty answer. A machine of this build answers host.lastAnswer with the whole text and where it starts.
-   */
-  it('reads the whole last answer from a machine that answers host.lastAnswer, with its seq there', async () => {
-    const answer = `${'x'.repeat(30_000)} the tail`
-    const asked: unknown[] = []
-    const m = machine({})
-    m.call = async (method, params) => {
-      asked.push({ method, params })
-      if (method === 'host.lastAnswer') return { text: answer.slice(0, (params as { maxChars: number }).maxChars), length: answer.length, seq: 41 }
-      throw new Error(`Unknown method: ${method}`)
-    }
-    const reader = linkedSessions(() => [m])
-    expect(await reader.lastWords('m1.w1', 100_000)).toEqual({ ok: true, text: answer, length: answer.length, seq: 41 })
-    expect(asked[0]).toEqual({ method: 'host.lastAnswer', params: { sessionId: 'w1', maxChars: 100_000 } })
-    expect(await reader.lastWords('m1.w1', 600)).toEqual({ ok: true, text: `${answer.slice(0, 600)}…`, length: answer.length, seq: 41 })
-  })
-
-  // #1604: asked for the turn's own words, the machine is told so; asked for the last response, it is not (an older machine ignores the field)
-  it('asks a machine for the words of the turn that ended only when the caller asks for the turn', async () => {
-    const asked: unknown[] = []
-    const m = machine({})
-    m.call = async (method, params) => {
-      asked.push(params)
-      return { text: 'the words', length: 9, seq: 3 }
-    }
-    const reader = linkedSessions(() => [m])
-    await reader.lastWords('m1.w1', 600, { turn: true })
-    await reader.lastWords('m1.w1', 600)
-    await reader.lastWords('m1.w1', 600, {})
-    expect(asked).toEqual([
-      { sessionId: 'w1', maxChars: 600, turn: true },
-      { sessionId: 'w1', maxChars: 600 },
-      { sessionId: 'w1', maxChars: 600 },
-    ])
-  })
-
-  it('says why a last answer could not be read, rather than answering empty', async () => {
-    const away = machine({}, { reachable: false })
-    expect(await linkedSessions(() => [away]).lastWords('m1.w1', 600)).toEqual({ ok: false, error: 'Box is not reachable right now' })
-    const failing = machine({ 'host.lastAnswer': new Error('the link closed') })
-    expect(await linkedSessions(() => [failing]).lastWords('m1.w1', 600)).toEqual({ ok: false, error: 'the link closed' })
-    // A machine without host.lastAnswer is said as it answered, not read from its lines instead (#1143)
-    const without = machine({ 'host.readSession': { state: 'idle', lines: [JSON.stringify({ ts: '2026-10-21 09:30', role: 'assistant', text: 'done' })] } })
-    expect(await linkedSessions(() => [without]).lastWords('m1.w1', 600)).toEqual({ ok: false, error: expect.stringMatching(/^Unknown method: host\.lastAnswer/) })
-  })
-
   it('tells a call on a machine only the person connects to ask the person, at once, and never connects it (#1341)', async () => {
     const m = machine({}, { reachable: false, waitsForPerson: true })
     const reader = linkedSessions(() => [m])
-    for (const r of [await reader.read('m1.w1'), await reader.lastWords('m1.w1', 600)]) {
-      expect(r).toMatchObject({ ok: false, error: expect.stringContaining('Box is not connected, and nothing here connects it by itself; ask the person to connect it') })
-    }
+    expect(await reader.read('m1.w1')).toMatchObject({ ok: false, error: expect.stringContaining('Box is not connected, and nothing here connects it by itself; ask the person to connect it') })
   })
 
   it('quotes a conversation line that is not one line, and keeps one that is', async () => {
@@ -445,11 +387,9 @@ describe('the projects of linked machines, for ask_project (#700)', () => {
       expect(await linkedSessions(() => [m]).sessionsMoved!(project)).toEqual({ 'm1.w1': '2026-01-02 03:04' })
     })
 
-    it('is none when the machine cannot say (an older build), and listing the sessions does not read it', async () => {
+    it('is none when the machine cannot say (an older build)', async () => {
       const m = machine({ 'sessions.list': [{ id: 'w1', projectId: 'p1', kind: 'worker', name: 'Worker', state: 'idle' }] })
-      const reader = linkedSessions(() => [m])
-      expect(await reader.sessionsMoved!(project)).toEqual({})
-      expect(await reader.projectSessions(project)).toEqual({ ok: true, sessions: [{ id: 'm1.w1', name: 'Worker', state: 'idle' }] })
+      expect(await linkedSessions(() => [m]).sessionsMoved!(project)).toEqual({})
     })
   })
 

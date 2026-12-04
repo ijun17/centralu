@@ -1,11 +1,10 @@
-import { BackgroundTask, HostLastAnswerResult, HostReadSessionResult, PermissionPreset, RpcMethods, HostRecallHit, HostSessionRow, Interruption, oneLineText, SessionId, SessionInfo, ToolName, isAssistantKind } from '@cc/protocol'
+import { BackgroundTask, HostReadSessionResult, PermissionPreset, RpcMethods, HostRecallHit, HostSessionRow, Interruption, oneLineText, SessionId, SessionInfo, ToolName, isAssistantKind } from '@cc/protocol'
 import { NOT_CONNECTED, NOT_CONNECTED_PHRASE, NOT_REACHABLE, type LinkedProject, type LinkedSessions, type OrchestratedSession, type ProjectNeed, type RecallHit } from '../adapters/contract.js'
 import { isOrdinary } from '../sessions/session-facts.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../sessions/session-lines.js'
 import { SESSION_TEXTS } from '../tools/session-texts.js'
 import { askHubAuto } from './hub-auto.js'
 import { findMachine, qualifiedMachine } from './machine-ids.js'
-import { older } from '../mail/across-core.js'
 import { listedProject } from '../sessions/listed-project.js'
 import { awaySentence, LOOKUP_MS, notReachable, settleForCall, TAIL, type Tail } from './machine-reach.js'
 import type { RoutedMachine, RpcHandler } from './router.js'
@@ -59,9 +58,6 @@ function onePath(value: unknown): string {
   const text = String(value ?? '').replace(/[\p{Cc}\u2028\u2029]+/gu, ' ')
   return text.length > PATH_MAX ? `${text.slice(0, PATH_MAX)}…` : text
 }
-
-/** The most of a last response a hub reads in one call (`host.lastAnswer`'s ceiling) */
-const ANSWER_MAX_CHARS = 100_000
 
 /** Whether a line of a conversation is a tool call's (#1480): left out of a `none` read whatever the machine sent */
 function isToolLine(line: string): boolean {
@@ -327,22 +323,6 @@ export function linkedSessions(
 
     projects: everyProject,
 
-    async projectSessions(project) {
-      const [m, refusal] = findProject(project.id)
-      if (!m) return refusal
-      const projectId = m.q.strip(project.id, 'The project')
-      return attempt(m, async () => {
-        const sessions: { id: string; name: string; state: string }[] = []
-        for (const raw of await listOf(m, 'sessions.list')) {
-          // Ordinary sessions only, as on this computer: not an app's or a builder's, not the machine's assistant or a lead
-          if (!isObj(raw) || m.hides(raw) || raw.projectId !== projectId || !isOrdinary({ kind: raw.kind, projectId, appId: typeof raw.appId === 'string' ? raw.appId : null })) continue
-          if (typeof raw.id !== 'string' || !SessionId.safeParse(raw.id).success) continue
-          sessions.push({ id: m.q.id(raw.id), name: oneLine(raw.name), state: oneLine(raw.state, 40) })
-        }
-        return { sessions }
-      })
-    },
-
     async sessionsMoved(project) {
       const [m] = findProject(project.id)
       if (!m || !m.reachable) return {}
@@ -416,32 +396,6 @@ export function linkedSessions(
         return {}
       })
       return starred ? { ok: false, starred: true } : r
-    },
-
-    deleteAgentChild(sessionId, branch) {
-      return viaSession(sessionId, async () => {
-        const answer = RpcMethods['agents.deleteAgentChild'].result.safeParse(await route('agents.deleteAgentChild', { sessionId, worktreeBranch: branch }))
-        if (!answer.success) throw new Error('its answer to agents.deleteAgentChild did not parse')
-        const { worktree, path, branch: on, why, note } = answer.data
-        // The machine's words, each on one line, as every text from it the hub puts in an answer
-        return {
-          worktree,
-          ...(path ? { path: onePath(path) } : {}),
-          ...(on ? { branch: oneLine(on) } : {}),
-          // A sentence, not a label: longer, and still one line
-          ...(why ? { why: oneLine(why, 1_000) } : {}),
-          ...(note ? { note: oneLine(note, 1_000) } : {}),
-        }
-      })
-    },
-
-    stopTask(sessionId, callerId, taskId) {
-      return viaSession(sessionId, async (m) => {
-        const r: unknown = await m.call('host.stopTask', { sessionId: m.q.strip(sessionId, 'The session'), caller: callerId, task: taskId }).catch((e: unknown) => {
-          throw older(e) ? new Error(`${m.name} runs an older Centralu, which cannot stop work from this computer. Update Centralu on ${m.name}`) : e
-        })
-        return { stopped: isObj(r) && r.stopped === true }
-      })
     },
 
     machineLinked(machineId) {
@@ -546,21 +500,6 @@ export function linkedSessions(
         return isObj(p) ? oneLine(p.name) : undefined
       })
       return { name: oneLine(s.name), project: `${projectName} on ${m.name}`, projectName }
-    },
-
-    lastWords(sessionId, maxChars, opts) {
-      return viaSession(
-        sessionId,
-        async (m) => {
-          const answer = await m.call('host.lastAnswer', { sessionId: m.q.strip(sessionId, 'The session'), maxChars: Math.min(maxChars, ANSWER_MAX_CHARS), ...(opts?.turn ? { turn: true } : {}), ...(opts?.since !== undefined ? { since: opts.since } : {}) })
-          const r = HostLastAnswerResult.safeParse(answer)
-          if (!r.success) throw new Error(`${m.name} answered in a shape this Centralu does not read`)
-          // Its head, cut as this host cuts its own preview (`clipPreview`, #428): an answer says first what it did
-          const text = r.data.text.length > maxChars || r.data.length > r.data.text.length ? `${r.data.text.slice(0, maxChars)}…` : r.data.text
-          return { text, length: r.data.length, seq: r.data.seq }
-        },
-        TAIL.none,
-      )
     },
 
     async list() {
