@@ -148,26 +148,7 @@ export const HOLD_UNTRUSTED_OUT = true
  * and across the host. Mail is never held or deferred for them
  */
 export const WARN_PAIR_TURNS_PER_HOUR = 20
-export const WARN_HOST_TURNS_PER_HOUR = 60
-/** The unanswered reminder's limits (§10.4), counted from the store so a swap or restart does not reset them */
-export const REMINDER = {
-  /** After a session came to rest, before the first reminder */
-  graceMs: 2 * 60_000,
-  /** After a turn the person started */
-  personQuietMs: 10 * 60_000,
-  /** After the first reminder's turn ended; also the wait after the second before the row is released */
-  againMs: 20 * 60_000,
-  perRow: 2,
-  /** The rows one reminder names, the oldest first (the most `facts.of` holds): the rest wait for the next */
-  rowsAtMost: 10,
-  /** Between two follow-up wakes of one session (reminders and notices to a sender together) */
-  gapMs: 20 * 60_000,
-  perDay: 6,
-  /** A session asleep longer than this since its last turn is not woken for a follow-up (its prompt cache has expired) */
-  warmMs: 50 * 60_000,
-  /** After delivery a needsReply row is released: the one 2-hour constant, which also bounds a cover (D23, D25) */
-  unansweredAfterMs: 2 * HOUR_MS,
-} as const
+export const WARN_HOST_TURNS_PER_HOUR = 120
 
 /** The words of the refusals mail itself raises (§15, S9 and S15), without the `Refused (<reason>): ` the tool puts in front. A session is named by its shown id (`MailReach.shownId`) */
 export const REFUSAL_TEXT = {

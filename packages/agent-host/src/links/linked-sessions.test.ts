@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { wireHostMail } from '../sessions/host-mail.test-helpers.js'
 import { tmpdir } from 'node:os'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { sessionLiveDefaults } from '@cc/protocol'
@@ -514,6 +515,8 @@ describe('the projects of linked machines, for ask_project (#700)', () => {
         },
       }
       const mgr = new SessionManager(store, scriptedAdapters(), () => {})
+      // sessions start gives its task as mail
+      wireHostMail(mgr, store)
       mgr.useLinkedReader(linkedSessions(() => [stalled], undefined, { lookupMs: 30 }))
       cleanupSeat.push(() => mgr.tenure.disposeAll())
       return { mgr, asked }
@@ -775,6 +778,8 @@ describe('a project lookup connects only the machine the act needs (#1532)', () 
       store.projects.addProject({ id: 'p-here', path: tmpdir(), name: 'site', trusted: true })
       const { m: far, tried } = downMachine('far', 'Far box', 600 * SLOW)
       const mgr = new SessionManager(store, scriptedAdapters(), () => {})
+      // sessions start gives its task as mail
+      wireHostMail(mgr, store)
       mgr.useLinkedReader(linkedSessions(() => [far]))
       try {
         const t0 = Date.now()

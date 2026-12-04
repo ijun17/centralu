@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { wireHostMail } from '../sessions/host-mail.test-helpers.js'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -1154,6 +1155,8 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
       deps: { retryMs: [60_000, 300_000] },
     })
     await hub.mgr.setProjectTrusted('p-hub', true)
+    // sessions start gives its task as mail
+    wireHostMail(hub.mgr, hubStore)
     await eventually(() => hub.row().status === 'away')
     hub.tunnel().unreachable = false
     const deskLists = { count: 0 }

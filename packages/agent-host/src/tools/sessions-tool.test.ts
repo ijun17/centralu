@@ -75,8 +75,8 @@ describe('sessions start', () => {
     const r = await run(PARENT, { action: 'start', args: '{"task":"Summarize README.md"}' }, {
       startAgent: async () => ({ ok: true, state: 'working', reported: true, sessionId: CHILD, sessionName: 'summary', tool: 'claude' }),
     })
-    expect(r.text).toContain('Started "summary" (c2000000). Its reply comes to you by mail')
-    expect(r.text).toContain('Next: When it has finished, archive it: sessions(action="archive", args={sessionId: "c2000000"}).')
+    expect(r.text).toContain('Started "summary" (c2000000), as your child. Its reply comes to you by mail')
+    expect(r.text).toContain(' When it has finished, archive it: sessions(action="archive", args={sessionId: "c2000000"}).')
     expect(r.calls[0]?.args[0]).toMatchObject({ task: 'Summarize README.md', wait: false })
   })
 
