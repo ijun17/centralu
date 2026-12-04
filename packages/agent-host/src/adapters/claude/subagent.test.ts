@@ -261,15 +261,16 @@ describe('a subagent\'s work attaches to the Agent card that launched it (#98)',
   })
 
   /*
-   * On the storage side, the tool_result that closes a card marks a chunk boundary (manager
-   * persistMessage) — emitting it while the parent is mid-write splits the parent's paragraph
-   * into two rows. In a dogfooding session that ran three agents side by side, the parent was
-   * writing an update about a different agent at the exact moment one of the agents finished.
+   * In a dogfooding session that ran three agents side by side, the parent was writing an update about a different
+   * agent at the exact moment one of the agents finished. The card closes then, and the parent's paragraph stays one
+   * row because each of its chunks names its model call (protocol transcript-rows.ts `setsAsideStreamRow`, #2657).
    */
-  it('does not cut the parent\'s text even when an agent finishes mid-write — the card closes only after the chunk closes', async () => {
+  it('closes the card when an agent finishes mid-write, between chunks that name the parent\'s message', async () => {
     const notification = backgroundRun.find((m) => (m as { subtype?: string }).subtype === 'task_notification')
     const events = await run([
       ...backgroundRun.slice(0, 4), // init, the Agent call, task_started, the launch result
+      { type: 'stream_event', parent_tool_use_id: null, event: { type: 'message_start', message: { id: 'msg_parent' } } },
+      { type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'Two are back.' } } },
       delta('The local investigation is back too. A Codex'),
       notification,
       delta(' session quietly refuses when an app tool is called.'),
@@ -277,10 +278,10 @@ describe('a subagent\'s work attaches to the Agent card that launched it (#98)',
       result,
     ])
     const kinds = events.map((e) => (e.type === 'tool_result' ? `result:${e.callId}` : e.type))
-    const lastDelta = kinds.lastIndexOf('message_delta')
-    const closed = kinds.indexOf(`result:${AGENT}`)
-    expect(closed).toBeGreaterThan(lastDelta)
+    expect(kinds.indexOf(`result:${AGENT}`)).toBeLessThan(kinds.lastIndexOf('message_delta'))
     expect(events.filter((e) => e.type === 'tool_result')).toHaveLength(1)
+    const chunks = events.flatMap((e) => (e.type === 'message_delta' || e.type === 'reasoning_delta' ? [e.messageId] : []))
+    expect(chunks).toEqual(['msg_parent', 'msg_parent', 'msg_parent'])
   })
 
   it('does not leave a card open if the session closes before the agent reports back — the agent vanished along with the process', async () => {

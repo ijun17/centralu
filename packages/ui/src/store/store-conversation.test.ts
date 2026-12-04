@@ -191,6 +191,25 @@ describe('a tool row finds its pair by callId — beside an open agent card (#98
     })
   })
 
+  it('a message the parent writes while its tools run is one bubble live and read back (#2657)', async () => {
+    const s = 'cid-interleaved'
+    const mock = new MockPlatform()
+    mock.sessions.set(s, sessionInfo(s))
+    await useStore.getState().attach(mock)
+    const say = (text: string) => ({ sessionId: s, type: 'message_delta', role: 'assistant', text, messageId: 'msg_1' }) as NormalizedEvent
+    mock.emit(say('Checking'))
+    mock.emit({ sessionId: s, ...bashCall } as NormalizedEvent)
+    mock.emit(say(' the tree,'))
+    mock.emit({ sessionId: s, ...bashDone } as NormalizedEvent)
+    mock.emit(say(' then the tests.'))
+    const drawn = (items: ChatItem[]) => items.map((i) => (i.kind === 'tool' ? i.tool : `${i.kind}: ${(i as { text: string }).text}`))
+    const live = drawn(useStore.getState().chat[s] ?? [])
+    expect(live).toEqual(['assistant: Checking the tree, then the tests.', 'Bash'])
+    expect(drawn(messagesToChat(mock.messages.get(s) ?? []))).toEqual(live)
+    // The last row is the result's, below the message
+    expect(mock.sessions.get(s)!.lastSeq).toBe(3)
+  })
+
   it('restoration: finds its own pair even when the stored order differs from the call order', () => {
     const row = (seq: number, kind: 'tool_call' | 'tool_result', payload: object) =>
       ({ sessionId: 's', seq, role: 'system' as const, kind, payload, ts: 0 })
