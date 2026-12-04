@@ -160,9 +160,12 @@ export function windowsRemote() {
       throw err
     }
   }
-  /** Ends the switcher (its pid in switch.json, a process this test's fakes started) if there is one, then what it held */
+  /**
+   * Ends the switcher (its pid in switch.json, a process this test's fakes started) while its switch has no outcome, then what
+   * it held. One with an outcome has exited, and its pid may be another process's by now
+   */
   const endSwitcher = async () => {
-    const pid = existsSync(remote('switch.json')) ? switchNow().pid : null
+    const pid = existsSync(remote('switch.json')) && !switchNow().outcome ? switchNow().pid : null
     if (pid !== null) {
       try {
         process.kill(pid)

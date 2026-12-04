@@ -21,7 +21,7 @@ import { clockOf } from './serve-switch.mjs'
  * does not inherit this environment: it gets the account's default one. Everything else it needs
  * (the token, the port) is in the data folder. Never a secret. `CC_UPDATES_OFFLINE`: a host a test started this way reaches
  * neither the registry nor npm (#2301). Not `CI`: what it decides in a host (installing by itself, following the hub) is
- * already off for a `serve` host from source.
+ * already off for this one, which neither the app nor the keeper started and which does not run from a hub's install.
  */
 export const CARRIED_ENV = ['CC_DATA_DIR', 'CENTRALU_HOST_ENTRY', 'CENTRALU_MANAGED', 'CENTRALU_STARTED_FROM', 'CC_UPDATES_OFFLINE']
 
