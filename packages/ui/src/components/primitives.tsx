@@ -32,7 +32,7 @@ export function interruptionLabel(i: Pick<Interruption, 'reason'>): string {
     case 'interrupted':
       return 'Stopped: interrupted'
     case 'reconnecting':
-      return 'Reconnecting for 5+ min'
+      return 'Retrying for 5+ min'
   }
 }
 
