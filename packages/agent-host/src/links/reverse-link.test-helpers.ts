@@ -55,7 +55,7 @@ function delivering(mail: HostMail, live: boolean): HostMail {
 
 /** The person's side of a host's mailbox (`mail.*` of the window), as main.ts wires it, for a host whose sessions run no turn */
 function personOf(mgr: SessionManager, mail: HostMail): MailPerson {
-  return new MailPerson(mail.service, mail.records, mail, {
+  return new MailPerson(mail.mailbox, mail.records, mail, {
     session: personSessions((id) => {
       const s = mgr.sessionInfo(id)
       return s ? { name: s.name, state: s.state } : undefined
@@ -120,7 +120,7 @@ export async function machineHost(
     const mail: HostMail | null = o.mail ? delivering(wireHostMail(mgr, store, { hostId: id, ...(o.mail === 'delivered' ? { delivery: LIVE } : {}) }), o.mail === 'delivered') : null
     mail?.across.usePeers(mailPeers({ hostId: id, selfName: () => 'Remote box', hubs, settings: store.settings }))
     const apps = o.apps ? hostApps(store, mgr) : null
-    apps?.linked.usePeers(appsPeers({ hubs, settings: store.settings }), mail ? appsBackNotice(mail.service, id) : undefined)
+    apps?.linked.usePeers(appsPeers({ hubs, settings: store.settings }), mail ? appsBackNotice(mail.mailbox, id) : undefined)
     if (apps) appsBackOn(apps.linked, { hubs })
     if (apps) mgr.apps.useLinkedNotices(linkedNotices({ hubs }))
     const appsAcross =
@@ -294,7 +294,7 @@ export async function hubHost(
     ...o.deps,
   })
   const router = new Router({ local: createRpcHandler(mgr, adapters, { machines: links, ...(mail ? { mail: personOf(mgr, mail) } : {}) }), machines: () => links.all() })
-  apps?.linked.usePeers(appsPeers({ machines: links }), mail ? appsBackNotice(mail.service, hubSelfId(store)) : undefined)
+  apps?.linked.usePeers(appsPeers({ machines: links }), mail ? appsBackNotice(mail.mailbox, hubSelfId(store)) : undefined)
   if (apps) mgr.apps.useLinkedNotices(linkedNotices({ machines: links }))
   // Mail across linked machines (#2067 items 2 and 3), as main.ts wires it
   across?.usePeers(mailPeers({ hostId: hubSelfId(store), selfName: () => name, machines: links, parentOf: (id) => mgr.linkedHost.remoteAgentParent(id) }))

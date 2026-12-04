@@ -57,8 +57,8 @@ describe("a machine's cards, as a hub's giver of work there reads them (#1948 st
     // The machine's own answer still has the field an older hub reads, and it says no
     expect(await direct(hub, 'host.cards', { sessionId: 'w1', caller: 'h1' })).toEqual({ cards: [{ card: card!.card, requestId: card!.requestId, kind: 'question', answerable: false }] })
     // Handed over on the hub: the heir reads it, the old giver no longer does
-    hub.mail!.service.handoffs.handOver(sessionAddress(hub.id, 'h1'), sessionAddress(hub.id, 'h2'), 'all', [sessionAddress(hub.id, 'm1.w1')])
-    await hub.mail!.across.movedAcross(hub.mail!.service.handoffs.takeMoves())
+    hub.mail!.mailbox.handoffs.handOver(sessionAddress(hub.id, 'h1'), sessionAddress(hub.id, 'h2'), 'all', [sessionAddress(hub.id, 'm1.w1')])
+    await hub.mail!.across.movedAcross(hub.mail!.mailbox.handoffs.takeMoves())
     await eventually(() => machine.store.mailbox.message(id)?.sender === sessionAddress(hub.id, 'h2'))
     expect(await cards('h1')).toEqual([])
     const [heirs] = await cards('h2')

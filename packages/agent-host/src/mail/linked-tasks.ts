@@ -2,8 +2,7 @@ import type { MailboxRecords } from '../dev-services/store/mailbox.js'
 import { parseAddress } from './address.js'
 import type { AcrossSent } from './across-core.js'
 import type { MailAcross } from './across.js'
-import type { Mailbox } from './mailbox.js'
-import type { MessageService, TaskAcross } from './messages.js'
+import type { Mailbox, TaskAcross } from './mailbox.js'
 import { raceBound } from '../timing.js'
 
 /*
@@ -63,7 +62,7 @@ export type LinkedTasks = {
 /** How many of the latest messages to or from a linked child `lastAnswer` reads for the caller's newest task */
 const LAST_ANSWER_SCAN = 50
 
-export function linkedTasksOf(mail: MessageService, mailbox: Pick<Mailbox, 'stopped'>, records: MailboxRecords, across: Pick<MailAcross, 'sendTask' | 'taskRefusal' | 'keepAsk' | 'holdReports'>, changes: (listener: () => void) => () => void): LinkedTasks {
+export function linkedTasksOf(mail: Mailbox, mailbox: Pick<Mailbox, 'stopped'>, records: MailboxRecords, across: Pick<MailAcross, 'sendTask' | 'taskRefusal' | 'keepAsk' | 'holdReports'>, changes: (listener: () => void) => () => void): LinkedTasks {
   const tasksTo = (caller: string, child: string) => records.watchedFrom(caller).filter((r) => r.recipient === child && records.message(r.messageId)?.kind === 'task')
   const standing = (taskId: string): TaskStanding => {
     const report = records.reportsOn(taskId).at(-1)

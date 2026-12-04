@@ -73,7 +73,7 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
     const id = /^Sent (\S+) /.exec(r.text)![1]!
     expect(hub.store.mailbox.message(id)).toMatchObject({ sender: at(hub, 'm1.c1'), body: 'the build is green' })
     // The parent reads the child by its name on its machine, not by an address
-    expect(hub.mail!.service.labelOf(at(hub, 'm1.c1'))).toBe('c1 on Remote box')
+    expect(hub.mail!.mailbox.labelOf(at(hub, 'm1.c1'))).toBe('c1 on Remote box')
     // The machine keeps its copy, under the hub's id, to the parent's address there
     expect(machine.store.mailbox.message(id)).toMatchObject({ sender: at(machine, 'c1'), body: 'the build is green' })
     expect(machine.store.mailbox.recipient(id, at(hub, 'h1'))).toBeDefined()

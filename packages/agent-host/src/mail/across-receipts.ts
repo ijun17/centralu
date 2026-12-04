@@ -108,7 +108,7 @@ export class AcrossReceipts extends AcrossCore {
       this.d.log?.(`[mail] ${hub.name} asked to move tasks from ${oneLineText(p.from, 200)} to ${oneLineText(p.to, 200)}, which are not both its sessions: refused`)
       return { ok: false, why: 'not_allowed', text: `${hub.name} may move only work its own sessions gave here.` }
     }
-    const moved = this.d.service.handoffs.moveAcross(from, to, p.ids)
+    const moved = this.d.mailbox.handoffs.moveAcross(from, to, p.ids)
     if (moved < p.ids.length) this.d.log?.(`[mail] ${hub.name} moved ${moved} of ${p.ids.length} message(s) from ${from}: the rest are no open task it gave here, nor unread or open mail a session here sent it`)
     return { ok: true, moved }
   }
@@ -363,7 +363,7 @@ export class AcrossReceipts extends AcrossCore {
     const known = r?.kind === 'hub' ? this.computers.get(r.hubId) : r?.kind === 'machine' ? this.computers.get(r.machineId) : undefined
     const computer = known === undefined ? undefined : oneLineText(known, 120)
     const sender = this.names.get(recipient) ?? `a session on ${computer ?? 'another computer'}`
-    this.d.service.notice(PERSON, {
+    this.d.mailbox.notice(PERSON, {
       body: `[Centralu] ${child} finished work that ${oneLineText(sender, 200)} gave it, but ${computer ?? 'that computer'} is no longer linked to this computer, so its report cannot be delivered. The answer is in ${child}.`,
       facts: { uncrossed: { message: m.id } },
       dedupeKey: `uncrossed:${m.id}`,

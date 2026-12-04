@@ -2,9 +2,8 @@ import { mailAsk, plainLine, type MailHeldRow, type NormalizedEvent, type MailMe
 import type { MailboxRecords, MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import { PERSON, parseAddress } from './address.js'
 import type { MailDelivery } from './delivery.js'
-import type { Mailbox } from './mailbox.js'
 import type { MailReach } from './reach.js'
-import { SUBJECT_CHARS, type MailChange, type MessageService } from './messages.js'
+import { SUBJECT_CHARS, type Mailbox, type MailChange } from './mailbox.js'
 import type { MailAcross } from './across.js'
 import { REFUSAL_TEXT, refuse, refuseAcross } from './rules.js'
 
@@ -31,12 +30,12 @@ export type PersonHost = {
  */
 export function personSessions(
   local: (sessionId: string) => { name: string; state: string } | undefined,
-  mail: { service: Pick<MessageService, 'sessionAddress'>; reach: Pick<MailReach, 'elsewhere' | 'labelOf'>; across: Pick<MailAcross, 'foreignState'> },
+  mail: { mailbox: Pick<Mailbox, 'sessionAddress'>; reach: Pick<MailReach, 'elsewhere' | 'labelOf'>; across: Pick<MailAcross, 'foreignState'> },
 ): PersonHost['session'] {
   return (id) => {
     const here = local(id)
     if (here) return here
-    const address = mail.service.sessionAddress(id)
+    const address = mail.mailbox.sessionAddress(id)
     return mail.reach.elsewhere(address) ? { name: mail.reach.labelOf(address), state: mail.across.foreignState(address) ?? null } : undefined
   }
 }
@@ -80,7 +79,7 @@ function subjectLine(m: Pick<MailRow, 'body' | 'facts' | 'subject'>): string {
  */
 export class MailPerson {
   constructor(
-    private readonly service: MessageService,
+    private readonly service: Mailbox,
     private readonly records: MailboxRecords,
     private readonly mail: { delivery: Pick<MailDelivery, 'poke'>; mailbox: Pick<Mailbox, 'reply'> },
     private readonly host: PersonHost,

@@ -69,5 +69,5 @@ export function hostWorld(opts: { store?: Store; clock?: { t: number }; fromHub?
     () => Object.entries(table).map(([id, s]) => ({ id, name: s.name, projectId: s.projectId, askedBy: s.askedBy ?? null, assistant: s.kind === 'assistant' })),
     (id) => m.hooks.mailbox?.(id),
   )
-  return { tool, store, clock, states, delivered, behaviour, advance, endTurn: (id: string) => m.hooks.turnEnded?.(id), to, row, table, cards, more, workUnknown, ...m, mail: m.service, stop: () => m.delivery.stop() }
+  return { tool, store, clock, states, delivered, behaviour, advance, endTurn: (id: string) => m.hooks.turnEnded?.(id), to, row, table, cards, more, workUnknown, ...m, mail: m.mailbox, stop: () => m.delivery.stop() }
 }

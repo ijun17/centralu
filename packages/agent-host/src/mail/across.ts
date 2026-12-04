@@ -1,7 +1,7 @@
 import { HostMailParams, HubFindResult, HubMailResult, errorMessage, oneLineText, type HubFindParams, type HubMailParams } from '@cc/protocol'
 import { CENTRALU, PERSON, PERSON_ID, isPerson, parseAddress, sessionAddress } from './address.js'
 import { FIND_LIMIT, named, ranked, type FoundEntry } from './find.js'
-import type { TaskAcross } from './messages.js'
+import type { TaskAcross } from './mailbox.js'
 import { durationText, withTimeout } from '../timing.js'
 import { bodyLimit, refusalReason, refuse, tooLongText } from './rules.js'
 import { MailRefused, type Refusal } from './mailbox.js'
@@ -77,7 +77,7 @@ export class MailAcross extends AcrossReceipts {
    * The other host writes it or refuses it; only then is the copy written here. Nothing is written when it is refused
    */
   async send(sessionId: string, input: SendInput): Promise<AcrossSent> {
-    return this.sendFrom(this.d.service.sessionAddress(sessionId), input)
+    return this.sendFrom(this.d.mailbox.sessionAddress(sessionId), input)
   }
 
   /**
@@ -87,7 +87,7 @@ export class MailAcross extends AcrossReceipts {
    * said only for this host's Assistant's `send_to_session`; `depth`, the agent depth the session there works at on it
    */
   async sendTask(senderId: string, to: string, text: string, task: TaskAcross): Promise<AcrossSent> {
-    const sender = this.d.service.sessionAddress(senderId)
+    const sender = this.d.mailbox.sessionAddress(senderId)
     // As an agent's other calls on a machine (#1532): one that is down is tried now, and one just connected has answered this hub's offer, which says
     // whether it takes tasks, before it is read
     const route = this.route(to)
@@ -108,7 +108,7 @@ export class MailAcross extends AcrossReceipts {
     // of the send is remembered. A send again of an unsure one has its copy already
     if (!this.d.records.message(id)) {
       try {
-        this.d.service.sentAcross(sender, { id, to, ...fields, task: given })
+        this.d.mailbox.sentAcross(sender, { id, to, ...fields, task: given })
       } catch (e) {
         this.unsure.delete(id)
         return { ok: false, why: 'failed', text: `this computer could not keep its copy of the task, so nothing was sent: ${oneLineText(errorMessage(e), 500)}` }
@@ -161,7 +161,7 @@ export class MailAcross extends AcrossReceipts {
       lost.set(m.sender, [...(lost.get(m.sender) ?? []), { id, name: oneLineText(name, 200) }])
       this.d.log?.(`[mail] ${id} never reached ${r.machineId}: its copy is deleted, and its sender told`)
     }
-    for (const [sender, tasks] of lost) this.d.service.notice(sender, notArrived(tasks))
+    for (const [sender, tasks] of lost) this.d.mailbox.notice(sender, notArrived(tasks))
     this.changed()
   }
 
@@ -207,7 +207,7 @@ export class MailAcross extends AcrossReceipts {
   keepAsk(sender: string, to: string, id: string, text: string): void {
     if (!FOREIGN_ID.test(id) || id.startsWith(`${this.d.hostId}.`) || this.d.records.message(id)) return
     try {
-      this.d.service.sentAcross(sender, { id, to, text, needsReply: false, task: { origin: 'ask_project' } })
+      this.d.mailbox.sentAcross(sender, { id, to, text, needsReply: false, task: { origin: 'ask_project' } })
     } catch (e) {
       this.d.log?.(`[mail] the copy of the ask ${id}, which ${this.foreignName(to)?.name ?? to} took, could not be kept here: ${errorMessage(e)}`)
     }
@@ -311,7 +311,7 @@ export class MailAcross extends AcrossReceipts {
     // Kept, so not unsure: a send again of the same words is another message, held or sent on its own
     this.unsure.delete(id)
     try {
-      this.d.service.sentAcross(sender, { id, to, ...copy, held: true })
+      this.d.mailbox.sentAcross(sender, { id, to, ...copy, held: true })
     } catch (e) {
       return { ok: false, why: 'failed', text: `${peer.name} is not reachable right now, and this computer could not keep the message to send it later, so nothing was sent: ${oneLineText(errorMessage(e), 500)}` }
     }
@@ -346,7 +346,7 @@ export class MailAcross extends AcrossReceipts {
       }
     })()
     for (const [sender, rows] of late) {
-      this.d.service.notice(sender, heldTooLong(rows.map((p) => ({ id: p.message.id, to: this.nameOf(p.row.recipient), body: p.message.body }))))
+      this.d.mailbox.notice(sender, heldTooLong(rows.map((p) => ({ id: p.message.id, to: this.nameOf(p.row.recipient), body: p.message.body }))))
       this.d.records.markTold(rows.map((p) => p.row), this.now())
     }
   }
@@ -407,7 +407,7 @@ export class MailAcross extends AcrossReceipts {
     }
     if (!r.ok) return this.refusedHeld(m, to, r)
     this.mayHaveGone.delete(m.id)
-    this.d.service.heldWent(m, to)
+    this.d.mailbox.heldWent(m, to)
     this.names.set(to, `${r.to} on ${peer.name}`)
     return { ok: true, messageId: m.id, to: r.to, address: to, computer: peer.name }
   }
@@ -417,7 +417,7 @@ export class MailAcross extends AcrossReceipts {
     const fate = this.mayHaveGone.delete(m.id) ? 'may have arrived there, from a send whose answer was lost, and is not sent again' : 'was not sent'
     this.d.records.deleteRows([{ messageId: m.id, recipient: to }])
     const name = oneLineText(this.nameOf(to), 200)
-    this.d.service.notice(m.sender, { body: `[Centralu] ${m.id} to ${name}, held while the link was down, ${fate}: ${r.text}`, facts: {}, dedupeKey: `held-refused:${m.id}` })
+    this.d.mailbox.notice(m.sender, { body: `[Centralu] ${m.id} to ${name}, held while the link was down, ${fate}: ${r.text}`, facts: {}, dedupeKey: `held-refused:${m.id}` })
     return { ok: false, why: r.why, text: r.text }
   }
 
@@ -463,7 +463,7 @@ export class MailAcross extends AcrossReceipts {
       // Kept already: the other side's row of it came while the answer was on its way
       if (!this.d.records.message(r.messageId)) {
         try {
-          this.d.service.sentAcross(sender, { id: r.messageId, to: address, ...fields })
+          this.d.mailbox.sentAcross(sender, { id: r.messageId, to: address, ...fields })
         } catch (e) {
           // It arrived there: the copy is what this side lacks, said in the log, never as a failed send
           this.d.log?.(`[mail] the copy of ${r.messageId}, which ${computer} took, could not be kept here: ${errorMessage(e)}`)
@@ -483,7 +483,7 @@ export class MailAcross extends AcrossReceipts {
   async fromMachine(machine: { id: string; name: string }, p: HubMailParams): Promise<HubMailResult & { address?: string }> {
     this.computers.set(machine.id, machine.name)
     if (p.report) return this.reportFrom(machine.name)
-    const sender = this.d.service.sessionAddress(`${machine.id}.${p.sessionId}`)
+    const sender = this.d.mailbox.sessionAddress(`${machine.id}.${p.sessionId}`)
     if (p.name) this.names.set(sender, `${oneLineText(p.name, 120)} on ${machine.name}`)
     // A machine's notice is its Centralu's, read as that computer's words (`write`)
     else if (p.notice && p.sessionId === CENTRALU) this.names.set(sender, `Centralu on ${machine.name}`)
@@ -492,7 +492,7 @@ export class MailAcross extends AcrossReceipts {
       const parentId = this.peers?.parentOf?.(`${machine.id}.${p.sessionId}`)
       // Another hub may have started it
       if (!parentId) return { ok: false, why: 'not_yours', text: `${this.selfName()} did not start this session.` }
-      to = this.d.service.sessionAddress(parentId)
+      to = this.d.mailbox.sessionAddress(parentId)
     } else to = p.to
     // To the person, who works in this hub's window (#1987)
     if (to === PERSON) return this.write(sender, PERSON, p)
@@ -521,7 +521,7 @@ export class MailAcross extends AcrossReceipts {
     if (from !== CENTRALU && (party?.kind !== 'session' || party.host !== hub.id)) return { ok: false, why: 'not_allowed', text: `${hub.name} may send mail only from its own side.` }
     // The hub names the sender with its computer (`<name> on <computer>`)
     if (from !== CENTRALU) this.names.set(from, p.name ? oneLineText(p.name, 200) : `a session on ${hub.name}`)
-    const to = this.d.service.sessionAddress(p.to)
+    const to = this.d.mailbox.sessionAddress(p.to)
     if (p.task) return this.taskFrom(hub, from, to, { ...p, task: p.task })
     return this.write(from, to, p)
   }
@@ -576,7 +576,7 @@ export class MailAcross extends AcrossReceipts {
     try {
       if (from === CENTRALU) {
         // A notice passed again after its answer was lost is the one written then (its id, `pass`)
-        const m = this.d.service.notice(to, { body: p.text, facts: {}, dedupeKey: p.id ? `across:${p.id}` : `across:${this.now()}:${Math.random().toString(36).slice(2, 10)}` })
+        const m = this.d.mailbox.notice(to, { body: p.text, facts: {}, dedupeKey: p.id ? `across:${p.id}` : `across:${this.now()}:${Math.random().toString(36).slice(2, 10)}` })
         return { ok: true, messageId: m?.id ?? 'notice', to: this.d.reach.labelOf(to), address: to }
       }
       if (p.notice && !this.d.records.sentToward(to, sideOf(from))) {

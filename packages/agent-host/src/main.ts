@@ -483,7 +483,7 @@ const userAppAdoption = new UserAppAdoption({
 const hostMailbox = hostMail(store, mailSessionsOf(mgr), { hostId: hubSelfId(store), texts: MAIL_TEXTS })
 mgr.mail.useMail(hostMailbox.hooks)
 // The person's side of the mailbox (§12, M3a-person): the window reads and writes the message tables through the host's one message service
-const mailPerson = new MailPerson(hostMailbox.service, store.mailbox, hostMailbox, {
+const mailPerson = new MailPerson(hostMailbox.mailbox, store.mailbox, hostMailbox, {
   session: personSessions((id) => {
     const s = mgr.sessionInfo(id)
     return s ? { name: s.name, state: s.state } : undefined
@@ -496,7 +496,7 @@ const mailPerson = new MailPerson(hostMailbox.service, store.mailbox, hostMailbo
   tell: (id, text) => mgr.mail.tellMailNow(id, text),
   across: hostMailbox.across,
 })
-hostMailbox.service.onChange((c) => events.push(mailPerson.changeEvent(c)))
+hostMailbox.mailbox.onChange((c) => events.push(mailPerson.changeEvent(c)))
 // Terminal and command output can arrive before the server exists: a restarted one writes as it starts (HO11, lifecycle/gate.ts)
 const terminals = new TerminalService(screens.push, ptyBroker ? brokerPtyModule(ptyBroker) : undefined)
 // Runner for frequently used commands (#60) — its output rides the same frame lane as the terminal
@@ -738,7 +738,7 @@ const links = new Links(linkDepsFor(store, {
   onOfferAnswered: appsBackOn(linkedApps, { hubs, answered: (machineId, lacks) => hostMailbox.across.offerAnswered(machineId, lacks) }),
   openTasks: (machineId) => hostMailbox.across.openTasksTo(machineId),
   // What the person asked for here and a machine did not do (#2330) reaches them as Centralu's notice in the Inbox
-  tellPerson: (body, dedupeKey) => void hostMailbox.service.notice(PERSON, { body, facts: {}, dedupeKey }),
+  tellPerson: (body, dedupeKey) => void hostMailbox.mailbox.notice(PERSON, { body, facts: {}, dedupeKey }),
   // When agents compact, how deep and how many: this hub's settings govern the machines it links (#1376, #2621)
   hubSettings: () => hubOffer(mgr.prefs),
   // Automatic updates cover the linked machines too (#1508): one on an older release follows this hub's version; none starts while this host drains to stop
@@ -771,7 +771,7 @@ hostMailbox.across.usePeers(
 // Work for a linked machine's sessions goes as tasks when it takes them (#1948 step 6)
 mgr.useMachineTasks((id) => links.get(id)?.takesTasks)
 // The hosts whose apps a session here uses (#1938): this hub's machines, and the hub that started a session here
-linkedApps.usePeers(appsPeers({ machines: links, hubs, settings: store.settings }), appsBackNotice(hostMailbox.service, hubSelfId(store)))
+linkedApps.usePeers(appsPeers({ machines: links, hubs, settings: store.settings }), appsBackNotice(hostMailbox.mailbox, hubSelfId(store)))
 mgr.apps.useLinkedNotices(linkedNotices({ machines: links, hubs }))
 mgr.useHubName(hubName)
 mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
@@ -1052,9 +1052,9 @@ setTimeout(() => {
   // What an older build left (§6.3, §9.5): its pending thread mail moves, its report marks and tasks come in step, then delivery starts
   hostMailbox.afterReady()
   // What the folder move could not do, or kept both copies of, reaches the person once; its waits are taken back once it finishes
-  if (folderMove.kind === 'moved') withdrawFolderMoveNotices(store.mailbox, () => hostMailbox.service.announce())
+  if (folderMove.kind === 'moved') withdrawFolderMoveNotices(store.mailbox, () => hostMailbox.mailbox.announce())
   if (folderMove.kind === 'moved' || folderMove.kind === 'blocked') {
-    for (const n of folderMove.notices) hostMailbox.service.notice(PERSON, { body: n.body, facts: n.untilMoved ? { folderMove: true } : {}, dedupeKey: n.key })
+    for (const n of folderMove.notices) hostMailbox.mailbox.notice(PERSON, { body: n.body, facts: n.untilMoved ? { folderMove: true } : {}, dedupeKey: n.key })
   }
 }, 0)
 /*

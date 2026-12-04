@@ -2,7 +2,8 @@ import type Database from 'better-sqlite3'
 import { Store } from '../dev-services/store.js'
 import type { MailRow } from '../dev-services/store/mailbox.js'
 import { sessionAddress } from './address.js'
-import { MessageService } from './messages.js'
+import { Mailbox } from './mailbox.js'
+import { MAIL_TEXTS } from '../tools/mail-tool.js'
 import { mailReach, type ReachHost } from './reach.js'
 import { refusalReason } from './rules.js'
 import { SessionRefs } from './session-refs.js'
@@ -55,7 +56,7 @@ export function world() {
   const refs = new SessionRefs({ hostId: HOST, sessions: () => [], assistantId: () => 'orc', computers: () => ({ machine: () => false, label: () => null, hubs: () => hubs, mirrored: () => [] }) })
   const clock = { t: NOW }
   const reach = mailReach(host)
-  const mail = new MessageService(store.mailbox, reach, { hostId: HOST, now: () => clock.t })
+  const mail = new Mailbox(store.mailbox, reach, { hostId: HOST, texts: MAIL_TEXTS, now: () => clock.t, assistant: () => sessionAddress(HOST, 'orc') })
 
   const message = (id: string): MailRow => {
     const m = store.mailbox.message(id)

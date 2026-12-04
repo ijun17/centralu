@@ -5,9 +5,8 @@ import { durationText } from '../timing.js'
 import { PERSON, PERSON_ID, inHubTerms, parseAddress, sessionAddress } from './address.js'
 import { named, type FoundEntry } from './find.js'
 import type { MessageCalls } from './frame.js'
-import type { DelegationOrigin, MessageService } from './messages.js'
 import type { MailReach } from './reach.js'
-import type { Mailbox } from './mailbox.js'
+import type { DelegationOrigin, Mailbox } from './mailbox.js'
 import type { RefComputers } from './session-refs.js'
 
 /**
@@ -82,9 +81,8 @@ export type AcrossPeers = {
 
 export type MailAcrossDeps = {
   hostId: string
-  service: MessageService
   /** Mail from the other side is written here as the mailbox writes any: a send, or a reply to the mail it names */
-  mailbox: Pick<Mailbox, 'send' | 'reply'>
+  mailbox: Mailbox
   records: MailboxRecords
   reach: Pick<MailReach, 'labelOf' | 'projectOf' | 'untrusted' | 'projectLabel' | 'mayWrite' | 'isAssistant' | 'gone' | 'shownId'>
   /** This host's own sessions as the directory lists them */
@@ -222,7 +220,7 @@ export class AcrossCore {
     const you = this.peers?.hub?.(hubId)?.you
     const p = parseAddress(address)
     if (!you || p?.kind !== 'session' || p.host !== hubId || !p.sessionId.startsWith(`${you}.`)) return address
-    return this.d.service.sessionAddress(p.sessionId.slice(you.length + 1))
+    return this.d.mailbox.sessionAddress(p.sessionId.slice(you.length + 1))
   }
 
   /**
@@ -237,7 +235,7 @@ export class AcrossCore {
       if (now - u.at > UNSURE_MS) this.unsure.delete(id)
       else if (u.sender === sender && u.to === to && sameMessage(u.fields, fields) && u.task?.origin === task?.origin && u.task?.note === task?.note) return id
     }
-    const id = this.d.service.mintId()
+    const id = this.d.mailbox.mintId()
     this.unsure.set(id, { sender, to, fields, computer, at: now, ...(task ? { task } : {}) })
     for (const old of this.unsure.keys()) {
       if (this.unsure.size <= UNSURE_MAX) break
@@ -260,7 +258,7 @@ export class AcrossCore {
     const u = this.unsure.get(messageId)
     if (!u || u.to !== recipient || this.d.records.message(messageId)) return
     try {
-      this.d.service.sentAcross(u.sender, { id: messageId, to: u.to, ...u.fields })
+      this.d.mailbox.sentAcross(u.sender, { id: messageId, to: u.to, ...u.fields })
     } catch (e) {
       this.d.log?.(`[mail] the copy of ${messageId}, which ${u.computer} took, could not be kept here: ${errorMessage(e)}`)
     }

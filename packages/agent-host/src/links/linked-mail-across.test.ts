@@ -415,7 +415,6 @@ describe('what became of crossing mail is told after the link or the host was aw
     const later = new MailAcross({
       mailbox: {} as never,
       hostId: machine.id,
-      service: mail.service,
       records: mail.records,
       reach: mail.reach,
       ownEntries: () => [],
@@ -441,7 +440,6 @@ describe('what became of crossing mail is told after the link or the host was aw
     const later = new MailAcross({
       mailbox: {} as never,
       hostId: machine.id,
-      service: mail.service,
       records: mail.records,
       reach: mail.reach,
       ownEntries: () => [],

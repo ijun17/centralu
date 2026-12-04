@@ -262,7 +262,7 @@ describe('the handoff mail move in the situations around it (#1574)', () => {
     const { project, parent } = await parentOf(h)
     const child = await startChild(h, parent, 'long work')
     const fromChild = ask(h, child, [parent], 'Which branch?')
-    vi.spyOn(h.m.service.handoffs, 'handOver').mockImplementation(() => {
+    vi.spyOn(h.m.mailbox.handoffs, 'handOver').mockImplementation(() => {
       throw new Error('crash in the mail step')
     })
     const heir = await handOff(h, project, parent, false)

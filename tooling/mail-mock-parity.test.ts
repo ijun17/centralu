@@ -44,7 +44,7 @@ function hostDriver(): Driver {
   const w = hostWorld()
   w.afterReady()
   stops.push(w.stop)
-  const person = new MailPerson(w.service, w.store.mailbox, { delivery: w.delivery, mailbox: w.mailbox }, {
+  const person = new MailPerson(w.mailbox, w.store.mailbox, { delivery: w.delivery, mailbox: w.mailbox }, {
     session: (id) => ({ name: id, state: 'idle' }),
     projectLabel: (projectId) => w.reach.projectLabel(projectId),
     untrusted: (projectId) => w.reach.untrusted(projectId),

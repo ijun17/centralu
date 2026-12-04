@@ -143,11 +143,11 @@ describe('a reader that stops owing replies (W19)', () => {
     expect(notices(w, A).map((n) => n.body)).toEqual([`[Centralu] Notice: "beta" (b) stopped (the person stopped it) without answering your ${m.id} "Which branch?", so Centralu marked it handled. Needs no reply.`])
   })
 
-  it('tells each sender when the reader is archived, and its mail is not given it again', async () => {
+  it('marks its mail handled and tells each sender when the reader is archived', async () => {
     const w = world()
     const m = send(w, 'Which branch?', true)
     w.hooks.sessionGone('b')
-    expect(w.row(m.id, B)).toMatchObject({ settled: 'gone' })
+    expect(w.row(m.id, B)).toMatchObject({ settled: 'done' })
     expect(notices(w, A).map((n) => n.body)).toEqual([expect.stringContaining('(it was archived) without answering your')])
   })
 

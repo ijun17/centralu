@@ -1,7 +1,7 @@
 import type { LinkedAppNoticeParams } from '@cc/protocol'
 import type { ExternalApps } from '../apps/external/runtime.js'
 import { sessionAddress } from '../mail/address.js'
-import type { MessageService } from '../mail/messages.js'
+import type { Mailbox } from '../mail/mailbox.js'
 import { startingHub } from '../sessions/hub-preset.js'
 import { LinkedAppCalls } from './linked-app-calls.js'
 import type { AppsPeers, LinkedApps, TellSession } from './linked-apps.js'
@@ -101,6 +101,6 @@ export function appsBackOn(
 }
 
 /** How a session here hears that a linked host which refused its app call is back (`LinkedApps.back`): Centralu's notice in its mail */
-export function appsBackNotice(service: Pick<MessageService, 'notice'>, hostId: string): TellSession {
+export function appsBackNotice(service: Pick<Mailbox, 'notice'>, hostId: string): TellSession {
   return (sessionId, body, dedupeKey) => void service.notice(sessionAddress(hostId, sessionId), { body, facts: {}, dedupeKey })
 }

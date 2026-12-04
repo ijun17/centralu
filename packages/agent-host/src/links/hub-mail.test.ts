@@ -38,7 +38,7 @@ describe('the hub takes mail from a session it started on a linked machine (#206
     expect(hub.store.mailbox.message(r.messageId)).toMatchObject({ sender: addressOf('m1.c1'), body: 'the build is green', needsReply: true })
     expect(hub.store.mailbox.recipient(r.messageId, addressOf('h1'))).toBeTruthy()
     // The parent reads it from the child by its name on its machine
-    expect(hub.mail!.service.labelOf(addressOf('m1.c1'))).toBe('c1 on Remote box')
+    expect(hub.mail!.mailbox.labelOf(addressOf('m1.c1'))).toBe('c1 on Remote box')
     expect(await call({ sessionId: 'c1', text: 'fyi', needsReply: false })).toMatchObject({ ok: true })
   })
 

@@ -10,7 +10,6 @@ import type { MailHooks } from '../sessions/mail-sessions.js'
 import { PERSON, parseAddress, sessionAddress } from './address.js'
 import { MailDelivery, type MailDeliveryOptions, type MailSessions } from './delivery.js'
 import type { HandedOverMessage } from './handoff.js'
-import { MessageService } from './messages.js'
 import { mailReach, type MailReach } from './reach.js'
 import { WARNING_TEXT, firstLineOf, hourlyKey } from './rules.js'
 import { Mailbox, type MailTexts, type StopReason } from './mailbox.js'
@@ -56,7 +55,6 @@ export function mailSessionsOf(mgr: Pick<SessionManager, 'sessionInfo' | 'listSe
 }
 
 export type HostMail = {
-  service: MessageService
   /** The mailbox's records as the mail reads and writes them: a change to one tells `across` (#2067 item 2) */
   records: MailboxRecords
   /** Mail across linked machines (#2067 items 2 and 3): its links are given once they exist (`usePeers`) */
@@ -128,7 +126,6 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       return p && { trusted: sessions.projectTrusted(projectId), name: p.name }
     },
   })
-  const service = new MessageService(records, reach, { hostId, ...(opts.now ? { now: opts.now } : {}) })
   const refs = new SessionRefs({
     hostId,
     sessions: () => sessions.listSessions().map((s) => ({ id: s.id, name: s.name, project: s.projectId ?? null, state: s.state })),
@@ -139,10 +136,9 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     const id = sessions.assistantId()
     return id ? addressOf(id) : null
   }
-  const mailbox = new Mailbox(records, reach, service.writes, { texts: opts.texts, now, heirOf: heirAddress, assistant: assistantAddress })
+  const mailbox = new Mailbox(records, reach, { hostId, texts: opts.texts, ...(opts.now ? { now: opts.now } : {}), heirOf: heirAddress, assistant: assistantAddress })
   const across = new MailAcross({
     hostId,
-    service,
     mailbox,
     records,
     reach,
@@ -158,7 +154,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
   })
   far.across = across
   // A Centralu notice to a session on the other side is passed on there (§6)
-  service.onChange((c) => {
+  mailbox.onChange((c) => {
     if (c.recipients.some((r) => across.foreign(r))) void across.passOn(c.messageId)
   })
   const mailSessions = sessions.mailSessions()
@@ -167,10 +163,10 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     mailbox,
     mailSessions,
     {
-      onChange: (listener) => service.onChange((c) => listener(c.recipients)),
+      onChange: (listener) => mailbox.onChange((c) => listener(c.recipients)),
       address: addressOf,
-      sweepStore: () => service.sweep(),
-      warn: (body, dedupeKey) => void service.notice(PERSON, { body, facts: {}, dedupeKey }),
+      sweepStore: () => mailbox.sweep(),
+      warn: (body, dedupeKey) => void mailbox.notice(PERSON, { body, facts: {}, dedupeKey }),
     },
     { ...(opts.now ? { now: opts.now } : {}), across: (address) => across.foreign(address), reminders: { sweep: () => reminders.sweep() }, ...opts.delivery },
   )
@@ -213,21 +209,21 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       if (reason) mailbox.stopped(addressOf(id), reason)
     },
     handOver: (from, to, which, children) => {
-      const moved = service.handoffs.handOver(addressOf(from), addressOf(to), which === 'all' ? 'all' : { senders: which.senders.map(addressOf) }, children.map(addressOf))
+      const moved = mailbox.handoffs.handOver(addressOf(from), addressOf(to), which === 'all' ? 'all' : { senders: which.senders.map(addressOf) }, children.map(addressOf))
       // Tasks given across a link keep their id there: the machines are told whose they are now (#1948 step 6)
-      void across.movedAcross(service.handoffs.takeMoves())
+      void across.movedAcross(mailbox.handoffs.takeMoves())
       return aboutSessions(moved)
     },
-    handOverPreview: (from, to) => aboutSessions(service.handoffs.handOverPreview(addressOf(from), addressOf(to))),
+    handOverPreview: (from, to) => aboutSessions(mailbox.handoffs.handOverPreview(addressOf(from), addressOf(to))),
     openWork: (id) => ({ unanswered: records.owedBy(addressOf(id)).flatMap((r) => records.message(r.messageId)?.body ?? []).map((b) => firstLineOf(b, 160)), owed: [] }),
     sessionChanged: (id) => delivery.poke(id),
     notice: (id, body, dedupeKey) => {
-      service.notice(addressOf(id), { body, facts: {}, dedupeKey })
+      mailbox.notice(addressOf(id), { body, facts: {}, dedupeKey })
     },
     waiting: (id) => records.pendingFor(addressOf(id), Number.MAX_SAFE_INTEGER).length > 0,
     undelivered: (id) => records.pendingFor(addressOf(id), Number.MAX_SAFE_INTEGER).length > 0,
     // The person's warning, once a clock hour for the session, and nothing waits for it
-    compactCycles: (id, count) => service.notice(PERSON, { body: WARNING_TEXT.compactCycles(service.labelOf(addressOf(id)), count), facts: { compactCycles: { session: addressOf(id), count } }, dedupeKey: hourlyKey(`compactcycles:${addressOf(id)}`, now()) }),
+    compactCycles: (id, count) => mailbox.notice(PERSON, { body: WARNING_TEXT.compactCycles(mailbox.labelOf(addressOf(id)), count), facts: { compactCycles: { session: addressOf(id), count } }, dedupeKey: hourlyKey(`compactcycles:${addressOf(id)}`, now()) }),
     turnEnded: (id) => reminders.rested(addressOf(id)),
     mailbox: (id) => sessionMail(id, mailbox, records, reach, mailHost),
     session: (id, text, reads) => refs.sessionId({ id, askedBy: sessions.sessionInfo(id)?.askedBy ?? null }, text, reads),
@@ -237,13 +233,12 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     },
     task: (fromId, toId, text) => mailbox.send(addressOf(fromId), { to: addressOf(toId), text, needsReply: true }).id,
     roleMoved: (to) => {
-      if (service.handoffs.roleMoved(addressOf(to)) > 0) delivery.poke(to)
+      if (mailbox.handoffs.roleMoved(addressOf(to)) > 0) delivery.poke(to)
     },
-    linkedTasks: linkedTasksOf(service, mailbox, records, across, (listener) => service.onChange(() => listener())),
+    linkedTasks: linkedTasksOf(mailbox, mailbox, records, across, (listener) => mailbox.onChange(() => listener())),
   }
 
   return {
-    service,
     records,
     across,
     reach,
@@ -256,7 +251,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
         const skipped = store.copySkipped
         if (skipped) {
           const short = skipped.reason === 'low_disk' ? { free: bytesText(skipped.free), needed: bytesText(skipped.needed) } : null
-          service.notice(PERSON, { body: WARNING_TEXT.noStoreCopy(short), facts: { storeCopySkipped: { step: skipped.step, reason: skipped.reason } }, dedupeKey: `storecopy:${skipped.step}` })
+          mailbox.notice(PERSON, { body: WARNING_TEXT.noStoreCopy(short), facts: { storeCopySkipped: { step: skipped.step, reason: skipped.reason } }, dedupeKey: `storecopy:${skipped.step}` })
         }
       } catch (e) {
         console.error(`[mail] telling the person that the store was changed without a copy failed: ${errorMessage(e)}`)
