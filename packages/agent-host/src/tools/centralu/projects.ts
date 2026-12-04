@@ -4,7 +4,7 @@ import type { HousekeepingRequest, HousekeepingTexts } from '../../sessions/hous
 import { shown } from '../../sessions/app-lookup.js'
 import { plainQuoted, plural } from '../../sessions/tool-answers.js'
 import { consentWords, type TrustRequest, type TrustTexts } from '../../sessions/trust-flow.js'
-import { awayLine, projectLabel as projectPlace } from '../../sessions/app-lookup.js'
+import { awayLine, projectPlace } from '../../sessions/app-lookup.js'
 import { call, FILL } from '../../call-shape.js'
 import { projectLabel } from '../../session-ref.js'
 import type { ToolContext } from '../context.js'

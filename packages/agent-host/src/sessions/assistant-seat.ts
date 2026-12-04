@@ -79,6 +79,14 @@ export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'as
 export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): CentraluTools {
   /** The links it reads and acts through, asked when the call runs, as links are wired late */
   const linked = () => host.linkedReader()
+  /** The linked machine a create_project or add_project names, null for this computer (none named, or "this computer"), or why neither */
+  const machineNamed = (named: string | undefined): { reader: LinkedSessions; machine: { id: string; name: string } } | { error: string } | null => {
+    if (!named?.trim() || /^this computer$/i.test(named.trim())) return null
+    const reader = linked()
+    if (!reader) return { error: 'No machine is linked to this computer; leave machine out' }
+    const machine = reader.machineNamed(named)
+    return machine ? { reader, machine } : { error: `No linked machine is called ${named}; list_machines names them, and leaving machine out means this computer` }
+  }
   /** The links, when this id names a linked machine's session */
   const remoteOf = (id: string) => {
     const reader = linked()
@@ -139,14 +147,9 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
 
     // A new project (#515), behind a card in the Assistant's own slot where one is needed (`ProjectCreation.createProjectAsked`)
     createProject: async (spec, signal) => {
-      const reader = linked()
-      if (spec.machine && reader) {
-        const machine = reader.machineNamed(spec.machine)
-        if (machine) return host.createProjectOnMachine(assistantId, reader, machine, { name: spec.name, parent: spec.parent, source: spec.source }, signal)
-        if (!/^this computer$/i.test(spec.machine.trim())) return { ok: false, error: `No linked machine is called ${spec.machine}; leave machine out for this computer` }
-      } else if (spec.machine && !/^this computer$/i.test(spec.machine.trim())) {
-        return { ok: false, error: 'No machine is linked to this computer; leave machine out' }
-      }
+      const there = machineNamed(spec.machine)
+      if (there && 'error' in there) return { ok: false, error: there.error }
+      if (there) return host.createProjectOnMachine(assistantId, there.reader, there.machine, { name: spec.name, parent: spec.parent, source: spec.source }, signal)
       return host.createProjectAsked(assistantId, { name: spec.name, parent: spec.parent, source: spec.source }, signal)
     },
 
@@ -155,14 +158,9 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
      * Assistant's own slot; `machine` is resolved as create_project resolves it.
      */
     addProject: async (spec, signal) => {
-      const reader = linked()
-      if (spec.machine && reader) {
-        const machine = reader.machineNamed(spec.machine)
-        if (machine) return host.addFolderOnMachine(assistantId, reader, machine, spec.path, signal)
-        if (!/^this computer$/i.test(spec.machine.trim())) return { ok: false, error: `No linked machine is called ${spec.machine}; list_machines names them, and leaving machine out means this computer` }
-      } else if (spec.machine && !/^this computer$/i.test(spec.machine.trim())) {
-        return { ok: false, error: 'No machine is linked to this computer; leave machine out' }
-      }
+      const there = machineNamed(spec.machine)
+      if (there && 'error' in there) return { ok: false, error: there.error }
+      if (there) return host.addFolderOnMachine(assistantId, there.reader, there.machine, spec.path, signal)
       return host.addFolderAsked(assistantId, spec.path, signal)
     },
 

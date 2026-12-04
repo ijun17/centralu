@@ -1,5 +1,5 @@
 import type { ExternalAppInfo, MachineInfo, ProjectInfo } from '@cc/protocol'
-import { projectLabel as projectRef, projectShortId } from '../session-ref.js'
+import { projectLabel, projectShortId } from '../session-ref.js'
 import { plainQuoted } from './tool-answers.js'
 import { callWindow, type WindowRpc } from './window-rpc.js'
 
@@ -37,8 +37,8 @@ export function whereText(p: { machine?: string | null }, machines: Map<string, 
 }
 
 /** `web-shop (p_3f2a91c0)` and where it is: how every answer shows a project, with the short id `findProject` takes back */
-export function projectLabel(p: Pick<ProjectInfo, 'id' | 'name' | 'machine'>, machines: Map<string, string>): string {
-  return `${projectRef(p)}${whereText(p, machines)}`
+export function projectPlace(p: Pick<ProjectInfo, 'id' | 'name' | 'machine'>, machines: Map<string, string>): string {
+  return `${projectLabel(p)}${whereText(p, machines)}`
 }
 
 /** The project an argument names: its id, or its name when exactly one project has it */
@@ -51,7 +51,7 @@ export function findProject(all: Projects, named: string): { project: ProjectInf
   const only = byName[0]
   if (byName.length === 1 && only) return { project: only }
   if (byName.length > 1) {
-    return { error: `${byName.length} projects are called ${shown(want)}: ${byName.map((p) => projectLabel(p, all.machines)).join(', ')}. Give its id.` }
+    return { error: `${byName.length} projects are called ${shown(want)}: ${byName.map((p) => projectPlace(p, all.machines)).join(', ')}. Give its id.` }
   }
   return { error: `No project is called ${shown(want)}; list_projects names them.` }
 }

@@ -2,9 +2,9 @@ import { z } from 'zod'
 import { trustedJsonText } from '../../json-value.js'
 import type { TrashedRun, TrashedSession, TrashedSubagentSteps } from '@cc/protocol'
 import { bytesText } from '../../bytes-text.js'
-import { goesWith, shown, where, type ArchiveTexts, type EmptyFailure, type TrashRequest } from '../../sessions/trash-flow.js'
+import { shown } from '../../sessions/app-lookup.js'
+import { goesWith, where, type ArchiveTexts, type EmptyFailure, type TrashRequest } from '../../sessions/trash-flow.js'
 import { cardWithdrawn, plural } from '../../sessions/tool-answers.js'
-import { shortId } from '../../session-ref.js'
 import { call } from '../../call-shape.js'
 import type { ToolContext } from '../context.js'
 import { answered, command } from './command.js'
@@ -112,7 +112,6 @@ export const ARCHIVE_TEXTS: ArchiveTexts = {
   notListed: (id) => `No session [${id}] is listed; ${call('sessions', 'find')} shows them. Nothing was archived.`,
   unreachable: (name) => `${shown(name)} is on a machine that cannot be reached just now; try again when it answers.`,
   cannotArchive: 'This host cannot archive a session from here.',
-  starred: ({ name, id }) => `${shown(name)} is starred. To archive it, unstar it first: ${call('centralu', 'unstar', { sessionId: shortId(id) })}.`,
   archived: ({ name, id, machine, worktree }) =>
     `Moved ${shown(name)} [${id}]${machine ? ` on ${shown(machine)}` : ''} to the session archive. Nothing was destroyed: ${worktree ? 'its worktree stays, ' : ''}the tool's own conversation file stays, ` +
     "and restore_archived brings it back; delete_archived deletes it for good, after the person's card.",

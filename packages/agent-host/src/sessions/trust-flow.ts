@@ -1,7 +1,7 @@
 import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences } from '@cc/protocol'
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
 import type { HostCards } from './host-cards.js'
-import { appLabel, findApp, findProject, onMachine, projectLabel, readProjects, shown, whereText, type Projects } from './app-lookup.js'
+import { appLabel, findApp, findProject, onMachine, projectPlace, readProjects, shown, whereText, type Projects } from './app-lookup.js'
 import { plainQuoted } from './tool-answers.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 import { levelsAllowed } from './levels.js'
@@ -200,7 +200,7 @@ export class TrustFlow {
     const found = findProject(all, named)
     if ('error' in found) return { ok: false, error: found.error }
     const p = found.project
-    const label = projectLabel(p, all.machines)
+    const label = projectPlace(p, all.machines)
     // A machine not reachable: its row is what the hub last knew, and nothing there can be changed or listed now
     if (p.unreachable) return { ok: false, error: this.texts.projectUnreachable(label) }
     if (p.trusted === trusted) return { ok: true, text: this.texts.alreadyTrusted(label, trusted) }

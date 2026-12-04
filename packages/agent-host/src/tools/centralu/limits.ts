@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { trimmed } from '../../json-value.js'
 import type { ApprovalRuleRow, RuleOwners, TrustRequest, TrustTexts } from '../../sessions/trust-flow.js'
 import { awayLine, shown } from '../../sessions/app-lookup.js'
-import { label, projectLabel as projectRef, projectShortId, shortId } from '../../session-ref.js'
+import { label, projectLabel, projectShortId, shortId } from '../../session-ref.js'
 import { rows } from './projects.js'
 import { usageHistoryText } from '../../sessions/usage-history.js'
 import type { ToolContext } from '../context.js'
@@ -62,7 +62,7 @@ function ruleLine(r: ApprovalRuleRow, o: RuleOwners): string {
   const owner = r.sessionId
     ? `the session ${sessionName !== undefined ? label({ id: r.sessionId, name: sessionName }) : `(${shortId(r.sessionId)})`}`
     : project
-      ? `the project ${projectRef(project)}`
+      ? `the project ${projectLabel(project)}`
       : r.projectId
         ? `a project no longer registered (${projectShortId({ id: r.projectId })})`
         : 'nothing (it applies to no session)'

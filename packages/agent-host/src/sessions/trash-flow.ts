@@ -2,7 +2,8 @@ import { ASSISTANT_CHANGE, SessionId, type TrashedRun, type TrashedSession, type
 import type { TrashRequest } from '../adapters/contract.js'
 import type { HostCards } from './host-cards.js'
 import { bytesText } from '../bytes-text.js'
-import { plainQuoted, plural } from './tool-answers.js'
+import { plural } from './tool-answers.js'
+import { shown } from './app-lookup.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 import { Starred } from './starred.js'
 import type { SessionTrash } from './session-trash.js'
@@ -30,7 +31,6 @@ export type ArchiveTexts = {
   notListed(id: string): string
   unreachable(name: string): string
   cannotArchive: string
-  starred(f: { name: string; id: string }): string
   archived(f: { name: string; id: string; machine: string | null; worktree: boolean }): string
   stepsRestored(id: string): string
   notToRestore(id: string): string
@@ -50,9 +50,6 @@ export type TrashFlowHost = { readonly hostCards: Pick<HostCards, 'askHost'>; re
   /** The move to the session archive, which refuses a starred session (`Starred`): the one star check. None in the window's purge-only flow */
   readonly trash?: Pick<SessionTrash, 'trashSession'>
 }
-
-/** A name as one quoted line the person or the model reads (`plainQuoted`) */
-export const shown = (name: string): string => plainQuoted(name)
 
 /** What deleting an archived session for good takes with it besides its conversation, as the window's row says it */
 export function goesWith(s: TrashedSession): string[] {
@@ -138,7 +135,7 @@ export class TrashFlow {
    * whom is the role table's, checked before (tools/roles.ts); the person's star is checked once, where every archive passes
    * (`SessionTrash`, `Starred`). A linked machine's session is moved by its own `agents.deleteSession`
    */
-  async archive(caller: string, id: string): Promise<TrashAnswer & { starred?: true }> {
+  async archive(caller: string, id: string): Promise<TrashAnswer | { ok: false; starred: true }> {
     if (id === caller) return { ok: false, error: this.texts.archiveSelf }
     // This host's own session is read here; a linked machine's from the window's list, which mirrors it
     const here = this.host.meta.get(id)
@@ -154,7 +151,7 @@ export class TrashFlow {
       try {
         await trash.trashSession(id)
       } catch (e) {
-        if (e instanceof Starred) return { ok: false, starred: true, error: this.texts.starred({ name: row.name, id }) }
+        if (e instanceof Starred) return { ok: false, starred: true }
         throw e
       }
     }

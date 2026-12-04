@@ -125,7 +125,7 @@ async function act(host: LocalPortsHost, caller: string, sessionId: string, acti
   if (action === 'delete') {
     const r = await host.archive(caller, sessionId)
     if (r.ok) return { state: 'done', session: named }
-    return 'starred' in r && r.starred ? { state: 'starred' } : { state: 'refused', text: r.error }
+    return 'starred' in r ? { state: 'starred' } : { state: 'refused', text: r.error }
   }
   const linked = host.linkedReader
   if (linked?.machineOf(sessionId)) {
