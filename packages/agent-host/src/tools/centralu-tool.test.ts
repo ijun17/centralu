@@ -41,6 +41,13 @@ describe('find and help', () => {
   })
 
   // owner 12-05 Q5: a string is matched whole, and all of them together hold at most 200 characters
+  it('lists every command a find matches, however many (owner 12-05 Q5: no count cap)', async () => {
+    const all = (await run(toolsWith({}), 'find', { words: '_' })).text
+    const named = COMMANDS.filter((c) => c.name.includes('_'))
+    expect(named.length).toBeGreaterThan(20)
+    for (const c of named) expect(all).toContain(c.name)
+  })
+
   it('matches a string whole, and refuses words longer than 200 characters in all with nothing searched', async () => {
     expect((await run(toolsWith({}), 'find', { words: 'link machine' })).text).toMatch(/^No command matches "link machine"\./)
     const long = await run(toolsWith({}), 'find', { words: ['x'.repeat(150), 'y'.repeat(51)] })

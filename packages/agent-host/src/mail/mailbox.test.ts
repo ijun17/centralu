@@ -180,6 +180,14 @@ describe('find and read', () => {
     expect((await w.tool(A, 'find', { words: 'nothing like it' })).text).toBe('No mail matches.')
   })
 
+  it('finds every mail that matches, however many (owner 12-05 Q5: no count cap)', async () => {
+    const w = world()
+    const ids: string[] = []
+    for (let n = 0; n < 30; n++) ids.push(sentId((await w.tool(A, 'send', { to: B, text: `parser note ${n}`, needsReply: false })).text))
+    const found = (await w.tool(B, 'find', { words: 'parser note' })).text
+    for (const id of ids) expect(found).toContain(`- ${id} from`)
+  })
+
   it('matches a string whole and a list by any item, and refuses words over 200 characters (owner 12-05 Q5)', async () => {
     const w = world()
     const q = sentId((await w.tool(A, 'send', { to: B, text: 'Which branch ships the parser?', needsReply: true })).text)

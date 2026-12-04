@@ -243,6 +243,13 @@ describe('compact_self (#1451)', () => {
     expect(w.sent).toEqual([['s1', '/compact keep the PR number']])
   })
 
+  it('takes a then of 4,000 characters and refuses a longer one with nothing asked (B-12)', () => {
+    const w = world()
+    w.startTurn()
+    expect(w.c.request('s1', undefined, 'x'.repeat(4_001))).toEqual({ text: COMPACT_TEXTS.thenTooLong(4_001, 4_000), isError: true })
+    expect(w.c.request('s1', undefined, 'x'.repeat(4_000)).isError).toBeFalsy()
+  })
+
   it('keeps one request per session: a second one only replaces the focus', () => {
     const w = world()
     w.startTurn()

@@ -191,6 +191,14 @@ describe('sessions find', () => {
     )
   })
 
+  it('lists every session a find matches, however many (owner 12-05 Q5: no count cap)', async () => {
+    const ids = Array.from({ length: 30 }, (_, n) => `e${String(n).padStart(7, '0')}`)
+    const w = world({ more: ids.map((id, n) => ({ id, name: `batch ${n}`, project: 'p1', state: 'idle', isAssistant: false, startedBy: null })) })
+    const given = { recall: async () => ({ hits: [] }) }
+    const text = (await runTool(contextFor(PARENT, w, { sessions: given }, []), 'sessions', { action: 'find', args: { words: 'batch' } })).text
+    for (const id of ids) expect(text).toContain(`(${id})`)
+  })
+
   it('matches a string whole and a list by any item, and refuses words over 200 characters with nothing searched (owner 12-05 Q5)', async () => {
     const searched: unknown[] = []
     const given = { recall: async (_c: string, text: string) => (searched.push(text), { hits: [] }) }
