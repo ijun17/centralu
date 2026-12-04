@@ -84,10 +84,7 @@ export function sessionLines(rows: readonly StoredMessage[], opts: { tools?: boo
   return lines
 }
 
-/**
- * One line as a read gives it, its text (or a tool call's title) for at most `max` characters. A line cut says so on
- * itself, still one JSON object: which characters it shows of how many (design §3 read has no offset to read on from)
- */
+/** One line as a read gives it, its text (or a tool call's title) cut at `max` characters, saying on itself what it shows of how many */
 export function lineText(line: SessionLine, texts: ReadTexts, max = LINE_MAX_CHARS): string {
   const key = typeof line.fields.text === 'string' ? 'text' : typeof line.fields.title === 'string' ? 'title' : null
   if (!key) return JSON.stringify(line.fields)
