@@ -151,8 +151,35 @@ export function windowsRemote() {
   }
   /** The machine's switcher, after `handover`, at the step a fake version holds it at (`FAKE_HOLD`); 60 s × SLOW is for the switch alone */
   const held = async (handover: Promise<void>) => {
-    await handover
-    await eventually(() => existsSync(data('holding')), 60_000)
+    try {
+      await handover
+      await eventually(() => existsSync(data('holding')), 60_000)
+    } catch (err) {
+      // A switcher left running would hold the next test's folder and ports: one failure became ten
+      await endSwitcher()
+      throw err
+    }
+  }
+  /** Ends the switcher (its pid in switch.json, a process this test's fakes started) if there is one, then what it held */
+  const endSwitcher = async () => {
+    const pid = existsSync(remote('switch.json')) ? switchNow().pid : null
+    if (pid !== null) {
+      try {
+        process.kill(pid)
+      } catch {
+        // gone already
+      }
+      await eventually(() => {
+        try {
+          process.kill(pid, 0)
+          return false
+        } catch {
+          return true
+        }
+      })
+    }
+    // What it held ends having done nothing, if it outlived it
+    writeFileSync(data('release'), 'quit')
   }
   /** `serve --detach` through the link's lookup, as a reconnecting hub runs it */
   const startThere = async (spec?: RemoteSpec) => {
@@ -183,18 +210,7 @@ export function windowsRemote() {
   const killSwitcher = async (step: string, { handover }: { handover: Promise<void> }) => {
     await held(handover)
     expect(switchNow().step).toBe(step)
-    const pid = switchNow().pid
-    process.kill(pid)
-    await eventually(() => {
-      try {
-        process.kill(pid, 0)
-        return false
-      } catch {
-        return true
-      }
-    })
-    // What it held ends having done nothing, if it outlived it
-    writeFileSync(data('release'), 'quit')
+    await endSwitcher()
   }
   return {
     get root() {

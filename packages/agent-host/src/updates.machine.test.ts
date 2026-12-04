@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTree, tempRoot } from './temp-dir.test-helpers.js'
-import { hostUpdateService, OFFLINE_UPDATES_ENV, UpdateService } from './updates.js'
+import { hostUpdateService, UpdateService } from './updates.js'
+import { OFFLINE_UPDATES_ENV } from './updates-machine.js'
+import { TEST_HOST_ENV } from './updates.test-helpers.js'
+import { SCRIPT_HOST_ENV } from '../scripts/host-client.mjs'
 
 /** What reached the machine through the process runner (a process the service started), the folder the installed copy is taken to be in, and the version a program that reads it prints */
 const reached = vi.hoisted(() => ({ calls: [] as string[], copy: '', version: '' }))
@@ -82,12 +85,17 @@ describe('the machine of the update service (#2299)', () => {
 
   it('hostUpdateService of a host a test started (CC_UPDATES_OFFLINE=1) reaches neither the registry nor npm, a check and an install included (#2301)', async () => {
     const updates = hostUpdateService(() => {}, { [OFFLINE_UPDATES_ENV]: '1' }, { current: '0.1.0' })
-    expect(await updates.check(true)).toMatchObject({ latest: null, error: expect.stringMatching(/registry/) })
+    expect(await updates.check(true)).toMatchObject({ latest: null, error: 'Updates are off for this host: CC_UPDATES_OFFLINE is set' })
     await updates.apply()
     await updates.followHost()
     updates.stop()
     expect(fetched).not.toHaveBeenCalled()
     expect(reached.calls).toEqual([])
+  })
+
+  it('is what every test and script host is started with: the tests’ TEST_HOST_ENV and the scripts’ own copy name the same variable', () => {
+    expect(TEST_HOST_ENV).toMatchObject({ [OFFLINE_UPDATES_ENV]: '1' })
+    expect(SCRIPT_HOST_ENV).toEqual({ [OFFLINE_UPDATES_ENV]: '1' })
   })
 
   it('hostUpdateService with CC_UPDATES_OFFLINE set to anything but 1 is the real one', async () => {

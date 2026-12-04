@@ -1,5 +1,6 @@
 import type { UpdateStatus } from '@cc/protocol'
-import { OFFLINE_UPDATES_ENV, offlineUpdateMachine, UpdateService, type UpdateMachine, type UpdateServiceOptions } from './updates.js'
+import { UpdateService, type UpdateServiceOptions } from './updates.js'
+import { OFFLINE_UPDATES_ENV, offlineUpdateMachine, type UpdateMachine } from './updates-machine.js'
 
 /**
  * What every host process a test starts runs with, whatever its stored settings: `CI` keeps it from installing by itself
