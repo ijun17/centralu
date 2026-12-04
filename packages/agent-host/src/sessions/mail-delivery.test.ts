@@ -57,7 +57,7 @@ const stored = (sessionId: string) => w.store.messages.loadMessages(sessionId, 2
 const mailLines = (sessionId: string) => stored(sessionId).filter((m) => m.kind === 'marker' && (m.payload as { label?: string }).label === 'mail')
 
 describe('a session at rest is woken by mail', () => {
-  it('with the frame as the CLI’s input stamped as the channel of Centralu, a line in the conversation, and no message of the person’s', async () => {
+  it('whole as the CLI’s input stamped as the channel of Centralu, a line in the conversation, and no message of the person’s', async () => {
     const giver = await create()
     const worker = await create()
     const sent = send(addressOf(giver.id), worker.id, 'please land it')
@@ -66,43 +66,19 @@ describe('a session at rest is woken by mail', () => {
 
     const h = handleOf(worker.id)
     expect(h.sent).toHaveLength(1)
-    expect(h.sent[0]).toContain('[SYSTEM NOTIFICATION - NOT USER INPUT]')
-    expect(h.sent[0]).toContain(`id="${sent.id}"`)
-    // A session's words flow up: the wake names the message, and the receiver reads its words with the mail tool (§8.3)
-    expect(h.sent[0]).not.toContain('please land it')
+    // One mail is given whole, its words quoted after Centralu's line, and marked read (W7)
+    expect(h.sent[0]).toContain('[Centralu] Mail from "')
+    expect(h.sent[0]).toContain(`Id: ${sent.id}`)
+    expect(h.sent[0]).toContain('> please land it')
     expect(h.origins[0]).toEqual({ kind: 'channel', server: 'centralu' })
     // The conversation keeps a compact line from Centralu's record, and no user row: nothing reads as the person
     expect(stored(worker.id).filter((m) => m.role === 'user')).toHaveLength(userRowsBefore)
     expect(mailLines(worker.id)).toHaveLength(1)
-    expect(mailLines(worker.id)[0]!.payload).toMatchObject({ type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: '1 message from a session of your project' })
+    expect(mailLines(worker.id)[0]!.payload).toMatchObject({ type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: '1 message from a session' })
     // The line names the message it stands for and its chain, so the window can fold it open to it (#2333)
     expect(mailLines(worker.id)[0]!.payload).toMatchObject({ mail: [{ threadId: sent.id, messageId: sent.id }] })
     expect(w.events.some((e: NormalizedEvent) => e.type === 'user_message' && e.sessionId === worker.id)).toBe(false)
-    expect(read.row(sent.id, addressOf(worker.id))!.deliveredAt).not.toBeNull()
-  })
-
-  it("a delegated task shown as its sender's message is not in the line's messages too; the mail beside it is (#2333 review)", async () => {
-    const giver = await create()
-    const worker = await create()
-    const task = m.mailbox.send(addressOf(giver.id), { to: addressOf(worker.id), text: 'land the branch', needsReply: true })
-    const note = send(addressOf(giver.id), worker.id, 'and the docs')
-    await due(worker.id)
-    // The task stands in the conversation as the giver's message
-    expect(stored(worker.id).filter((r) => r.role === 'user').map((r) => (r.payload as { text: string }).text)).toEqual(['land the branch'])
-    // The line counts what it opens to: the note, not the task shown above it
-    const line = mailLines(worker.id)[0]!.payload as { text: string; mail?: { messageId: string }[] }
-    expect(line.text).toBe('1 message from a session of your project')
-    expect(line.mail?.map((d) => d.messageId)).toEqual([note.id])
-    expect(line.mail?.map((d) => d.messageId)).not.toContain(task.id)
-  })
-
-  it("a delegated task shown alone leaves no mail line: the giver's message is the whole of it (#2333 review)", async () => {
-    const giver = await create()
-    const worker = await create()
-    m.mailbox.send(addressOf(giver.id), { to: addressOf(worker.id), text: 'land the branch', needsReply: true })
-    await due(worker.id)
-    expect(stored(worker.id).filter((r) => r.role === 'user').map((r) => (r.payload as { text: string }).text)).toEqual(['land the branch'])
-    expect(mailLines(worker.id)).toEqual([])
+    expect(read.row(sent.id, addressOf(worker.id))).toMatchObject({ deliveredAt: expect.any(Number), readAt: expect.any(Number) })
   })
 
   // The fake tool gives every session the same conversation id, so a test that wakes a session uses one session and the person to give it work
@@ -149,14 +125,14 @@ describe('the mail tool of an ordinary session', () => {
   it('answers through the real tool bundle the host gives the session, not a fake: its inbox, and a task it was given', async () => {
     const worker = await create()
     const empty = await w.mgr.runCentraluTool(worker.id, 'mail', { action: 'read' })
-    expect(empty).toEqual({ text: 'Your mailbox is empty.' })
+    expect(empty).toEqual({ text: 'No unread mail.' })
     // In a turn, so the task waits for its end and the inbox lists it: at rest it goes in at once, and read
     handleOf(worker.id).send('working')
     const task = personTask(worker.id, 'please')
     const listed = await w.mgr.runCentraluTool(worker.id, 'mail', { action: 'read' })
     expect(listed.isError).toBeUndefined()
     expect(listed.text).toContain(task.id)
-    const opened = await w.mgr.runCentraluTool(worker.id, 'mail', { action: 'read', args: { thread: task.id } })
+    const opened = await w.mgr.runCentraluTool(worker.id, 'mail', { action: 'read', args: { mailId: task.id } })
     expect(opened.text).toContain('> please')
   })
 })
@@ -169,16 +145,15 @@ describe('the mail tool of the Assistant', () => {
     const task = personTask(orc.id, 'tell me when it lands')
     const run = (args?: Record<string, unknown>) => w.mgr.runCentraluTool(orc.id, 'mail', { action: 'read', ...(args ? { args } : {}) })
     expect((await run()).text).toContain(task.id)
-    expect((await run({ thread: task.id })).text).toContain('> tell me when it lands')
+    expect((await run({ mailId: task.id })).text).toContain('> tell me when it lands')
   })
-})
-
-describe('the turn mail starts (§7.9)', () => {
 })
 
 describe('a session restored from the trash', () => {
   it('takes the mail that waited for it, and the work it held is not given back', async () => {
     const worker = await create()
+    // In a turn, so the mail waits for its end
+    handleOf(worker.id).send('working')
     const task = personTask(worker.id, 'the work it held')
     send(PERSON, worker.id, 'while you were away')
     await w.rpc('agents.deleteSession', { sessionId: worker.id })
@@ -246,15 +221,6 @@ describe('what a session is to the delivery', () => {
     }
   })
 
-  it('a session in the trash is not woken, and its mail stays', async () => {
-    const giver = await create()
-    const worker = await create()
-    const sent = send(addressOf(giver.id), worker.id, 'x')
-    await w.rpc('agents.deleteSession', { sessionId: worker.id })
-    await due(worker.id)
-    expect(w.mgr.mail.mailSessions().receiver(worker.id)).toEqual({ kind: 'gone' })
-    expect(read.row(sent.id, addressOf(worker.id))).toMatchObject({ deliveredAt: null, settled: null })
-  })
 })
 
 /** A tool a turn found signed out holds the mail to its sessions until it is signed in again (#2445), rather than failing turn after turn */

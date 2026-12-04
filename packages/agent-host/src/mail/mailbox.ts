@@ -277,7 +277,8 @@ export class Mailbox {
     this.writes.run(() => {
       for (const row of this.records.owedBy(session)) {
         const m = this.records.message(row.messageId)
-        if (!m || this.records.settle(m.id, session, 'done', this.now()) === 0) continue
+        // An archived reader's mail that waits for it is not given it if it comes back: `gone`, as the store holds back
+        if (!m || this.records.settle(m.id, session, reason.why === 'archived' ? 'gone' : 'done', this.now()) === 0) continue
         this.writes.changed(m, [session])
         this.notice(m.sender, `stopped:${m.id}:${hash16([session])}`, (by) => this.opts.texts.stoppedWithout(m, by, reason), session)
       }
