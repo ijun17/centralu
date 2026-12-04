@@ -175,8 +175,11 @@ const likePrefix = (prefix: string) => `${prefix.replace(/[\\%_]/g, (c) => `\\${
 
 /** A row watched for an answer: of a needsReply message or a task (§4). `m` is the message, `r` the row */
 const WATCHED = `(m.needs_reply = 1 OR m.kind = 'task')`
-/** A row that may be delivered: not read, not held (or let go by the person), and not withdrawn or gone (§8.2 step 1) */
-const WAITING = `r.read_at IS NULL AND (r.held IS NULL OR r.held = 'released') AND COALESCE(r.settled, '') NOT IN ('withdrawn', 'gone')`
+/**
+ * A row that may be delivered: not read, not held (or let go by the person), and its recipient not gone (§8.2 step 1). A withdrawn or handled
+ * mail is still delivered: either takes only its needs-reply mark down (design §5.4)
+ */
+const WAITING = `r.read_at IS NULL AND (r.held IS NULL OR r.held = 'released') AND COALESCE(r.settled, '') <> 'gone'`
 /** Held for a reason the person acts on */
 const HELD = `r.held IS NOT NULL AND r.held NOT IN ('released', 'dismissed')`
 /** A row the unanswered reminder watches (`awaitingAnswer`, docs/plans/mailbox.md §10.2) */
@@ -508,11 +511,11 @@ export class MailboxRecords {
     )
   }
 
-  /** What `recipient` may read and has not, due or not and delivered or not, with its message, oldest first: not what is held out (a phantom, §5.5), withdrawn or gone (`mail read` with no id, the Inbox; §8.4) */
+  /** What `recipient` may read and has not, due or not and delivered or not, with its message, oldest first: not what is held out (a phantom, §5.5) or gone (`mail read` with no id, the Inbox; §8.4) */
   unreadFor(recipient: string): PendingRow[] {
     return this.withMessages(
       this.rows(
-        `r.recipient = ? AND r.read_at IS NULL AND COALESCE(r.settled, '') NOT IN ('withdrawn', 'gone') AND COALESCE(r.held, '') NOT IN (${HIDDEN_SQL}, 'dismissed') ORDER BY m.created_at, m.id`,
+        `r.recipient = ? AND r.read_at IS NULL AND COALESCE(r.settled, '') <> 'gone' AND COALESCE(r.held, '') NOT IN (${HIDDEN_SQL}, 'dismissed') ORDER BY m.created_at, m.id`,
         recipient,
       ),
     )
@@ -651,7 +654,7 @@ export class MailboxRecords {
 
   /** The rows held for the person to act on, the earliest due first: not one held for its link, which is its sender's */
   heldRows(): RecipientRow[] {
-    return this.rows(`${HELD} AND r.held <> '${LINK_HOLD}' AND r.read_at IS NULL AND COALESCE(r.settled, '') NOT IN ('withdrawn', 'gone') ORDER BY r.due_at, r.message_id, r.recipient`)
+    return this.rows(`${HELD} AND r.held <> '${LINK_HOLD}' AND r.read_at IS NULL AND COALESCE(r.settled, '') <> 'gone' ORDER BY r.due_at, r.message_id, r.recipient`)
   }
 
   /** The rows held for their link (`LINK_HOLD`), of `sender`'s mail or everyone's, with their messages, oldest first */

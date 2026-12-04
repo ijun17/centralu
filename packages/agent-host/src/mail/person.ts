@@ -672,7 +672,7 @@ function isPersonHold(held: string | null): boolean {
   return PERSON_HOLDS.some((h) => h === held)
 }
 
-/** A row to the person kept from them: held out (§5.5), withdrawn by its sender, or dismissed */
+/** A row to the person kept from them: held out (§5.5) or dismissed. A withdrawn one stays: withdrawing takes only its needs-reply mark down (design §5.4) */
 function hiddenFromPerson(r: RecipientRow): boolean {
-  return r.held === 'policy' || r.held === 'loop' || r.held === 'dismissed' || r.settled === 'withdrawn' || r.settled === 'gone'
+  return r.held === 'policy' || r.held === 'loop' || r.held === 'dismissed' || r.settled === 'gone'
 }

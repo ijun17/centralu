@@ -156,14 +156,15 @@ describe('reading', () => {
 })
 
 describe('delivery', () => {
-  it('pendingFor lists what may be delivered, oldest first; due, held, read, withdrawn and gone rows are not', () => {
+  // A withdrawn mail is still delivered: withdrawing takes only its needs-reply mark down (design §5.4)
+  it('pendingFor lists what may be delivered, oldest first, withdrawn too; due, held, read and gone rows are not', () => {
     const { box, send } = world()
     const ids = [send({ sender: A }, B), send({ sender: A }, to(B, { dueAt: NOW + 1000 })), send({ sender: A }, to(B, { held: 'policy' })), send({ sender: A }, B), send({ sender: A, needsReply: true }, B), send({ sender: A, needsReply: true }, B)]
     box.markRead(B, [ids[3] ?? ''], NOW)
     box.settle(ids[4] ?? '', B, 'withdrawn', NOW)
     box.settle(ids[5] ?? '', B, 'gone', NOW)
-    expect(box.pendingFor(B, NOW).map((p) => p.message.id)).toEqual([ids[0]])
-    expect(box.pendingFor(B, NOW + 1000).map((p) => p.message.id)).toEqual([ids[0], ids[1]])
+    expect(box.pendingFor(B, NOW).map((p) => p.message.id)).toEqual([ids[0], ids[4]])
+    expect(box.pendingFor(B, NOW + 1000).map((p) => p.message.id)).toEqual([ids[0], ids[1], ids[4]])
     expect(box.dueRecipients()).toEqual([B])
     expect(box.hasDue(B, NOW)).toBe(true)
 
@@ -171,8 +172,8 @@ describe('delivery', () => {
     expect(box.interrupted().map((r) => r.messageId)).toEqual([ids[0]])
     box.markDelivered(B, [ids[0] ?? ''], NOW, 7)
     expect(box.recipient(ids[0] ?? '', B)).toMatchObject({ deliveredAt: NOW, turnSeq: 7, attempts: 1 })
-    expect(box.pendingFor(B, NOW).map((p) => p.message.id)).toEqual([])
-    expect(box.pendingFor(B, NOW, true).map((p) => p.message.id)).toEqual([ids[0]])
+    expect(box.pendingFor(B, NOW).map((p) => p.message.id)).toEqual([ids[4]])
+    expect(box.pendingFor(B, NOW, true).map((p) => p.message.id)).toEqual([ids[0], ids[4]])
     expect(box.undeliver(B, [ids[0] ?? ''], NOW)).toEqual([ids[0]])
     expect(box.recipient(ids[0] ?? '', B)).toMatchObject({ deliveredAt: null, turnSeq: null })
   })
@@ -605,7 +606,7 @@ describe('what a store must not trust', () => {
 })
 
 describe('what the message service reads (M2)', () => {
-  it('unreadFor lists what a recipient may read and has not, delivered or not, and leaves out what is held out, withdrawn, gone or read', () => {
+  it('unreadFor lists what a recipient may read and has not, delivered or not and withdrawn or not, and leaves out what is held out, gone or read', () => {
     const { box, send } = world()
     const plain = send({ sender: A }, B)
     const delivered = send({ sender: C }, B)
@@ -623,7 +624,7 @@ describe('what the message service reads (M2)', () => {
     box.markUncertain(B, [uncertain])
     box.settle(withdrawn, B, 'withdrawn', NOW)
     box.settle(gone, B, 'gone', NOW)
-    expect(box.unreadFor(B).map((p) => p.row.messageId)).toEqual([plain, delivered, uncertain])
+    expect(box.unreadFor(B).map((p) => p.row.messageId)).toEqual([plain, delivered, uncertain, withdrawn])
     expect(box.unreadFor(B)[0]?.message.id).toBe(plain)
     expect(box.unreadFor(C).map((p) => p.row.messageId)).toEqual([elsewhere])
     expect(box.unreadFor('session:h1/nobody')).toEqual([])
