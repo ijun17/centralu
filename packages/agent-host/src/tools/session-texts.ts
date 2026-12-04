@@ -2,8 +2,10 @@ import { oneLineText } from '@cc/protocol'
 import { call, FILL } from '../call-shape.js'
 import { notice } from '../notice.js'
 import { label, shortId } from '../session-ref.js'
-import type { ForkNote, HandedOffBy, MovedChild, MovedState, ReadStopped, RetryEnded, SessionTexts, StaleId } from '../sessions/session-texts.js'
+import type { ForkNote, ForkRefused, HandedOffBy, MovedChild, MovedState, ReadStopped, RetryEnded, SessionTexts, StaleId, WakeRefused } from '../sessions/session-texts.js'
 import { RATE_LIMITED, SERVER_OVERLOADED } from '../adapters/overloaded.js'
+import { appMessageFrame } from './app-messages.js'
+import { scriptMessageFrame } from './script-messages.js'
 import { plainQuoted } from '../tool-answers.js'
 
 /*
@@ -175,6 +177,32 @@ function retryEnded(f: RetryEnded): string {
   }
 }
 
+function wakeRefused(f: WakeRefused): string {
+  switch (f.why) {
+    case 'noAdapter':
+      return `No adapter for ${f.tool}`
+    case 'noResume':
+      return `${f.tool} does not support resume`
+    case 'lostId':
+      return 'Lost this session\'s resume id — the history is still readable, and you can continue in a new session'
+    case 'noProject':
+      return 'Project not found'
+    case 'held':
+      return `The "${f.by}" session already has this conversation open (two sessions cannot share one conversation)`
+    case 'deleted':
+      return 'The session was deleted while waking'
+    case 'switched':
+      return 'The session switched tools while waking'
+    case 'quitting':
+      return 'Centralu is restarting or quitting'
+  }
+}
+
+function forkRefused(f: ForkRefused): string {
+  if (f.why === 'cannotFork') return `${f.tool} cannot fork a conversation`
+  return f.why === 'noConversation' ? 'This session has no conversation to fork from' : 'The session was deleted or switched tools while its conversation was forked'
+}
+
 export const SESSION_TEXTS: SessionTexts = {
   lineReadOn: (seq, offset) => `${call('sessions', 'read', { sessionId: FILL, around: seq, offset })} reads on from here`,
   lineShown: (start, end, total) => `characters ${start}-${end} of ${total}`,
@@ -220,4 +248,8 @@ export const SESSION_TEXTS: SessionTexts = {
   predecessor: (label, archived) => `${label} (your predecessor${archived ? ', archived' : ''})`,
   beforeCompaction: (label) => `${label} (this session, before compaction)`,
   retryEnded,
+  wakeRefused,
+  forkRefused,
+  appMessageFrame,
+  scriptMessageFrame,
 }

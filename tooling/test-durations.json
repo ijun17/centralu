@@ -472,7 +472,7 @@
     "packages/agent-host/src/sessions/restart-policy.test.ts": 0.2,
     "packages/agent-host/src/sessions/rules.test.ts": 4.7,
     "packages/agent-host/src/sessions/running-cost.test.ts": 0.2,
-    "packages/agent-host/src/sessions/script-messages.test.ts": 0,
+    "packages/agent-host/src/tools/script-messages.test.ts": 0,
     "packages/agent-host/src/sessions/self-compaction-swap.test.ts": 0.8,
     "packages/agent-host/src/sessions/self-compaction.test.ts": 1.4,
     "packages/agent-host/src/sessions/session-apps-manager.test.ts": 3.8,

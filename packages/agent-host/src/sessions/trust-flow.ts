@@ -20,8 +20,8 @@ export type AppGrants = { app: ExternalAppInfo; answers: RpcResult<'apps.permiss
 type Answer = RpcResult<'apps.permissions'>[number]
 /** A remembered consent of one project reaching another */
 export type Consent = RpcResult<'projectConsents.list'>[number]
-/** A limit as it reads: its name and its value in words */
-export type LimitValue = { name: string; value: string }
+/** A limit as it reads: which one, and its value in words */
+export type LimitValue = { key: 'agentDepth'; value: string }
 
 /**
  * The words of the trust commands' answers, which the MCP module writes (design §10: the projects, apps and limits areas of
@@ -379,7 +379,7 @@ export class TrustFlow {
     if (!checked.success) return { ok: false, error: issuesOf(checked.error) }
     const before = await callWindow(rpc, 'prefs.get', {})
     const changed = LIMITS.filter((l) => l.key in patch && l.value(before) !== l.value(patch as Partial<UiPreferences>))
-    if (!changed.length) return { ok: true, text: this.texts.limitsAsAsked(LIMITS.map((l) => ({ name: l.name, value: l.words(l.value(before)) }))) }
+    if (!changed.length) return { ok: true, text: this.texts.limitsAsAsked(LIMITS.map((l) => ({ key: l.key, value: l.words(l.value(before)) }))) }
     const question = [
       'Change the limits on what agents may do?',
       ...changed.map((l) => `- ${l.name}: ${l.words(l.value(before))} → ${l.words(l.value(patch as Partial<UiPreferences>))}. ${l.means}`),
@@ -388,7 +388,7 @@ export class TrustFlow {
     const refused = await this.ask(caller, question, signal, 'changed')
     if (refused) return { ok: false, error: refused }
     const after = await callWindow(rpc, 'prefs.set', { patch: Object.fromEntries(changed.map((l) => [l.key, patch[l.key]])) as UiPreferencesPatch })
-    return { ok: true, text: this.texts.limitsChanged(changed.map((l) => ({ name: l.name, value: l.words(l.value(after)) }))) }
+    return { ok: true, text: this.texts.limitsChanged(changed.map((l) => ({ key: l.key, value: l.words(l.value(after)) }))) }
   }
 
   // ── The card ──

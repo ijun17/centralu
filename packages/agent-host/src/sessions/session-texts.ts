@@ -44,6 +44,25 @@ export type StaleId = { doing: 'send' | 'read' | 'act'; trashed: string | null; 
 /** How a held retry of a turn ended without the turn going on (turn-continue.ts): tries spent, a message or a restart first, or the send failed */
 export type RetryEnded = { how: 'spent'; tries: number; reason: RetryLaterReason } | { how: 'preempted' | 'restarted' } | { how: 'failed'; error: string }
 
+/** Why a session did not wake (session-start.ts): its tool, a lost resume id, its project, another session holding the conversation, or a delete, a tool switch or a quit while it woke */
+export type WakeRefused =
+  | { why: 'noAdapter' | 'noResume'; tool: string }
+  | { why: 'lostId' | 'noProject' | 'deleted' | 'switched' | 'quitting' }
+  | { why: 'held'; by: string }
+
+/** Why a session's conversation was not forked (session-processes.ts) */
+export type ForkRefused = { why: 'noConversation' | 'changed' } | { why: 'cannotFork'; tool: string }
+
+/** The source of a message an app sent (M4 B-1, B-4, D-1) — the name comes from its manifest */
+export type AppMessageSource = { appId: string; projectId: string | null; name: string }
+
+/**
+ * The route an app's text took (docs/security-boundaries/untrusted-text.md): a view's message the person sent from this conversation
+ * (`inline`, B-1) or from a pinned view (`pinned`, B-4), work the app asked for (`request`, D-1), or its notice (`notice`, #1161 item 1)
+ */
+export type AppMessageVia = AppViewPlace | 'request' | 'notice'
+export type AppViewPlace = 'inline' | 'pinned'
+
 export type SessionTexts = {
   lineReadOn(seq: number, offset: number): string
   lineShown(start: number, end: number, total: number): string
@@ -71,4 +90,8 @@ export type SessionTexts = {
   beforeCompaction(label: string): string
   /** The line added to the turn's error */
   retryEnded(fact: RetryEnded): string
+  wakeRefused(fact: WakeRefused): string
+  forkRefused(fact: ForkRefused): string
+  appMessageFrame(app: AppMessageSource, text: string, via?: AppMessageVia): string
+  scriptMessageFrame(credential: string, text: string): string
 }

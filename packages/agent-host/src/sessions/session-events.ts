@@ -14,8 +14,7 @@ import { mailLine } from '../mail/frame.js'
 import { takeInput } from './mail-accept.js'
 import { stopOf, type StopWhy } from './interruptions.js'
 import { ContextMeter } from './context-meter.js'
-import { scriptMessageFrame } from './script-messages.js'
-import { appMessageFrame, type AppMessageSource, type AppMessageVia } from './app-messages.js'
+import type { AppMessageSource, AppMessageVia } from './session-texts.js'
 import type { DelegationHost } from './delegation-host.js'
 import { isHubSender } from './hub-sender.js'
 import { truncate } from './external-conversations.js'
@@ -586,9 +585,9 @@ export class SessionEvents {
      * Raw provenance stays in the store/UI, and the relayed body is only ever read as observation data via `sessions` read.
      */
     const adapterText =
-      fromApp ? appMessageFrame(fromApp, text, fromAppVia)
+      fromApp ? this.host.sessionTexts.appMessageFrame(fromApp, text, fromAppVia)
       // A script's text reaches the session as the script's, quoted under Centralu's header (§8.1)
-      : fromScript ? scriptMessageFrame(fromScript.credential, text)
+      : fromScript ? this.host.sessionTexts.scriptMessageFrame(fromScript.credential, text)
       // A hub's Assistant directs as this host's own does (`sendFromHub`)
       : relayed && from && relayedText !== undefined ? relayedText
       : from && (relayed || (this.host.tools.directs(sessionId) && !this.host.tools.directs(from.sessionId) && !isHubSender(from.sessionId)))

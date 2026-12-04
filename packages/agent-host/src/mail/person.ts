@@ -3,7 +3,7 @@ import type { MailboxRecords, MailRow, RecipientRow } from '../dev-services/stor
 import { PERSON, parseAddress } from './address.js'
 import type { MailDelivery } from './delivery.js'
 import type { MailReach } from './reach.js'
-import { SUBJECT_CHARS, type Mailbox, type MailChange } from './mailbox.js'
+import { SUBJECT_CHARS, type CloseOutcome, type Mailbox, type MailChange } from './mailbox.js'
 import type { MailAcross } from './across.js'
 import { REFUSAL_TEXT, refuse, refuseAcross } from './rules.js'
 
@@ -40,8 +40,6 @@ export function personSessions(
   }
 }
 
-/** How the person closes a chain: Mark done is `finished`, Drop is `dropped` */
-export type CloseOutcome = 'finished' | 'failed' | 'stopped' | 'dropped'
 
 /** How many messages one `mail.thread` returns; `more` says there are further ones */
 const THREAD_PAGE = 100
@@ -273,7 +271,7 @@ export class MailPerson {
    * in it waits for them any more, and what they asked in it is withdrawn (their tasks and the questions they put that are still open, settled `withdrawn`:
    * undelivered ones are never delivered, and no report of them is written). Nothing is stopped: the turn may carry other requests, and the
    * person's Stop is the way to stop one. The session whose turn is on the chain, and each one that was asked something there and was delivered it, is told
-   * once, in a notice from Centralu that wakes nobody (`closedWords`), so it can stop that work itself; it reads it in the turn it is in when its tool takes
+   * once, in a notice from Centralu that wakes nobody (`MailTexts.chainClosed`), so it can stop that work itself; it reads it in the turn it is in when its tool takes
    * input there, else with its next mail. What it sends in the chain after that is mail to the person like any: it reaches them in the same chain, which
    * is listed again as open and unread
    */
@@ -345,7 +343,7 @@ export class MailPerson {
    * mail. A process that fails to take it leaves the notice as undelivered mail, which goes again with the session's next mail
    */
   private tellClosed(outcome: CloseOutcome, sessionId: string, t: { address: string; root: string; ids: string[]; ends: string[] }): void {
-    const text = closedWords(t.root, outcome, t.ids)
+    const text = this.service.texts.chainClosed(t.root, outcome, t.ids)
     const now = this.host.tellsNow(sessionId)
     const stored = this.service.notice(t.address, {
       body: text,
@@ -623,14 +621,6 @@ export class MailPerson {
         : {}),
     }
   }
-}
-
-/** What a session whose work the person closed is told, in Centralu's words: what the person did, what of its was withdrawn, and that its turn goes on unless it stops it */
-function closedWords(root: string, outcome: CloseOutcome, ids: readonly string[]): string {
-  const what = outcome === 'dropped' ? 'dropped' : outcome === 'finished' ? 'marked done' : 'closed'
-  const shown = ids.slice(0, 10).join(', ') + (ids.length > 10 ? `, and ${ids.length - 10} more` : '')
-  const withdrew = ids.length === 0 ? '' : ` and withdrew what they asked of you in it (${shown})`
-  return `The person ${what} the mail that began with ${root}${withdrew}. Do not continue that work. Centralu did not stop your turn: if you are still working on it, stop it yourself. What you send in it still reaches the person.`
 }
 
 /** The thread word the window shows for a message: a moved one's own (`legacyKind`), else what the message is in the thread words */

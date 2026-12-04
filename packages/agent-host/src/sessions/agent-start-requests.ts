@@ -22,9 +22,9 @@ export class AgentStartRequests {
   /**
    * How a start_agent request ended (#673), once: the record goes, and unless a session started, the person is shown why in the caller's session.
    * The call answered "pending" (design §3: a start never waits), so the caller hears how it ended by a notice (design §12).
-   * `onCard`: the card says how it ended, and no line repeats it (#2360).
+   * `onCard`: the card says how it ended, and no line repeats it (#2360). `error` null: the caller was deleted, so nobody is told.
    */
-  endAgentStart(requestId: string | undefined, ended: { childId: string; taskMail: string; note?: string } | { error: string; person: string; onCard?: boolean }): void {
+  endAgentStart(requestId: string | undefined, ended: { childId: string; taskMail: string; note?: string } | { error: string | null; person: string; onCard?: boolean }): void {
     const rec = requestId ? this.host.children.agentStarts.get(requestId) : undefined
     if (!rec) return
     this.host.children.dropAgentStart(rec.req.requestId)
@@ -38,14 +38,14 @@ export class AgentStartRequests {
     if (!ended.onCard) {
       this.host.onEvent({ type: 'notice', sessionId: callerId, level: 'warning', from: 'Centralu', label: 'agent request', audience: 'you', text: ended.person })
     }
-    this.host.tellStart(callerId, { notStarted: { task: rec.req.task, why: ended.error } })
+    if (ended.error !== null) this.host.tellStart(callerId, { notStarted: { task: rec.req.task, why: ended.error } })
   }
 
   /**
    * Withdraws a request's card, when the session that asked withdraws it or is deleted (#673): the card closes, the
    * request ends with `person` shown, and whatever waits on the card hears no answer.
    */
-  withdrawAgentStart(requestId: string, error: string, person: string): void {
+  withdrawAgentStart(requestId: string, error: string | null, person: string): void {
     if (!this.host.children.agentStarts.has(requestId)) return
     this.endAgentStart(requestId, { error, person })
     this.host.hostCards.withdrawHostAsk(requestId)

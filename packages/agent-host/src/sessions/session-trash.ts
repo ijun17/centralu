@@ -44,6 +44,7 @@ import type { HandedOverMessage } from '../mail/handoff.js'
 import type { CardRests } from './card-rest.js'
 import { realOs } from '../os/real.js'
 import type { TurnContinue } from './turn-continue.js'
+import type { WakeRefused } from './session-texts.js'
 
 /**
  * What the session archive reaches of the session manager (#428), typed as the manager declares each member. The manager builds
@@ -91,7 +92,7 @@ export type SessionTrashHost = {
   /** The purged session's usage counts not yet written are dropped (the store deleted the written ones, §6.2) */
   forgetUsage: (sessionId: string) => void
   readonly turnObservers: Map<string, Set<AgentRunWait>>
-  untilWakeWithdrawn: (sessionId: string, why: string) => Promise<void>
+  untilWakeWithdrawn: (sessionId: string, why: WakeRefused) => Promise<void>
   readonly updateApplyConsents: Set<string>
   readonly worktrees: WorktreeSessions
   readonly worktreeRoot: string
@@ -347,7 +348,7 @@ export class SessionTrash {
      * handle on the deleted session and rewrite the row, the deleted session would come back on the next startup, and if the
      * wake had started from a send, the agent would go on to execute the message that had just been sent.
      */
-    if (!onlyIf) await this.host.untilWakeWithdrawn(sessionId, 'The session was deleted while waking')
+    if (!onlyIf) await this.host.untilWakeWithdrawn(sessionId, { why: 'deleted' })
     /*
      * The host's own delete (#378) is decided here, with nothing awaited from this line until the session has left
      * `meta` below (a handle to dispose is one `onlyIf` refuses): a person's message, a wake or a card either came before
@@ -380,7 +381,7 @@ export class SessionTrash {
     // Its start_agent requests (#673): a standing card is withdrawn, with a line saying so if the session is restored
     for (const rec of [...this.host.children.agentStarts.values()]) {
       if (rec.req.callerId !== sessionId) continue
-      this.host.delegationFlow.starts.withdrawAgentStart(rec.req.requestId, 'The session that asked was deleted.', agentStartPersonText(rec.req, 'deleted'))
+      this.host.delegationFlow.starts.withdrawAgentStart(rec.req.requestId, null, agentStartPersonText(rec.req, 'deleted'))
     }
     this.host.updateApplyConsents.delete(sessionId)
     // A capability question raised on this session has nowhere left to be answered (D-4) — it is ended with

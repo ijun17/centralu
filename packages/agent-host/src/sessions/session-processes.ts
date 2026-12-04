@@ -11,6 +11,7 @@ import type { SessionEventsHost } from './session-events.js'
 import type { SessionRecordHost } from './session-record.js'
 import { freshStartKey, type SessionStarts, type SessionStartsHost } from './session-start.js'
 import type { SessionTrashHost } from './session-trash.js'
+import type { WakeRefused } from './session-texts.js'
 import { sessionDemands, unfitError } from './tool-fit.js'
 import type { WorktreeHost } from './worktree-sessions.js'
 
@@ -18,7 +19,7 @@ import type { WorktreeHost } from './worktree-sessions.js'
  * What a session's processes reach of the session manager (#1143), typed as the manager declares each member. The manager builds it with
  * getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionProcessesHost = Pick<DelegationHost, 'adapters' | 'children' | 'cwdFor' | 'emit' | 'handles' | 'meta' | 'store'> &
+export type SessionProcessesHost = Pick<DelegationHost, 'adapters' | 'children' | 'cwdFor' | 'emit' | 'handles' | 'meta' | 'sessionTexts' | 'store'> &
   Pick<SessionStartsHost, 'externals' | 'openSession' | 'worktrees'> &
   Pick<SessionTrashHost, 'record' | 'restartPolicy'> &
   Pick<SessionRecordHost, 'modelWindows' | 'sessionOf'> &
@@ -72,7 +73,7 @@ export class SessionProcesses {
    * (#163). That wake steps back without placing a handle — the waiting request came first. A send
    * that had joined the wake and was waiting is also not sent.
    */
-  readonly leaving = new Map<string, string>()
+  readonly leaving = new Map<string, WakeRefused>()
   /**
    * Resumes an existing session (FR-10). The path for continuing a conversation after the host is
    * turned off and back on.
@@ -132,13 +133,13 @@ export class SessionProcesses {
 
     const source = m.externalId ?? m.importedFrom
     if (!source) {
-      return { session: m, resumed: false, reason: 'This session has no conversation to fork from' }
+      return { session: m, resumed: false, reason: this.host.sessionTexts.forkRefused({ why: 'noConversation' }) }
     }
 
     const adapter = this.host.adapters.get(m.tool)
     if (!adapter?.forkConversation) {
       // If it cannot do this, say so — quietly doing nothing is far worse
-      return { session: m, resumed: false, reason: `${m.tool} cannot fork a conversation` }
+      return { session: m, resumed: false, reason: this.host.sessionTexts.forkRefused({ why: 'cannotFork', tool: m.tool }) }
     }
     // A fork starts the tool: never where its session would be refused
     const refused = this.startRefusal(m)
@@ -148,7 +149,7 @@ export class SessionProcesses {
     try {
       const forked = await adapter.forkConversation(source, this.host.cwdFor(m))
       // Deleted or switched while the tool forked (#839): the copy read before is not written back
-      if (this.host.meta.get(sessionId) !== m || m.tool !== tool) return { session: m, resumed: false, reason: 'The session was deleted or switched tools while its conversation was forked' }
+      if (this.host.meta.get(sessionId) !== m || m.tool !== tool) return { session: m, resumed: false, reason: this.host.sessionTexts.forkRefused({ why: 'changed' }) }
       m.externalId = forked
       this.host.store.sessions.upsertSession(m)
     } catch (err) {
@@ -160,7 +161,7 @@ export class SessionProcesses {
 
   /** Withdraws an in-progress wake and waits for it to finish (leaving) — called first by delete and
    * tool-switch (#163) */
-  async untilWakeWithdrawn(sessionId: string, why: string): Promise<void> {
+  async untilWakeWithdrawn(sessionId: string, why: WakeRefused): Promise<void> {
     const waking = this.resuming.get(sessionId)
     if (!waking) return
     this.leaving.set(sessionId, why)

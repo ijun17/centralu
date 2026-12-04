@@ -1,7 +1,7 @@
 import { AGENT_DEPTH_MAX } from '@cc/protocol'
 import { z } from 'zod'
 import { trimmed } from '../../json-value.js'
-import type { ApprovalRuleRow, RuleOwners, TrustRequest, TrustTexts } from '../../sessions/trust-flow.js'
+import type { ApprovalRuleRow, LimitValue, RuleOwners, TrustRequest, TrustTexts } from '../../sessions/trust-flow.js'
 import { shown } from '../../sessions/app-lookup.js'
 import { awayLine } from './words.js'
 import { label, projectLabel, projectShortId, shortId } from '../../session-ref.js'
@@ -74,6 +74,10 @@ function ruleLine(r: ApprovalRuleRow, o: RuleOwners): string {
 }
 
 /** The trust answers of the limits area: the approval rules and the limits on agents */
+/** The limits by name, as the answers say them */
+const LIMIT_NAMES: Record<LimitValue['key'], string> = { agentDepth: 'Levels of sessions in a project' }
+const limitWords = (limits: readonly LimitValue[]): string => limits.map((l) => `${LIMIT_NAMES[l.key]} ${l.value}`).join('; ')
+
 export const LIMIT_TRUST_TEXTS = {
   rules: ({ rules, owners, of }) => {
     const ofText = of === null ? '' : ` of ${shown(of)}`
@@ -87,8 +91,8 @@ export const LIMIT_TRUST_TEXTS = {
   },
   noRule: (id) => `No approval rule has the id ${id}; list_approval_rules shows them.`,
   ruleRemoved: (rule, owners) => `Removed the approval rule ${ruleLine(rule, owners).slice(2)}. That action asks again from now on (a running session takes it at its next start).`,
-  limitsAsAsked: (limits) => `The limits already are as asked: ${limits.map((l) => `${l.name} ${l.value}`).join('; ')}. Nothing changed.`,
-  limitsChanged: (limits) => `Changed: ${limits.map((l) => `${l.name} ${l.value}`).join('; ')}. A session reads them when it starts or calls a tool.`,
+  limitsAsAsked: (limits) => `The limits already are as asked: ${limitWords(limits)}. Nothing changed.`,
+  limitsChanged: (limits) => `Changed: ${limitWords(limits)}. A session reads them when it starts or calls a tool.`,
 } satisfies Partial<TrustTexts>
 
 const num = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n))

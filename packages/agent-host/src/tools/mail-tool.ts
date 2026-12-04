@@ -357,6 +357,12 @@ function deliveredLine(i: MailItem, view: MailView): string {
 
 /** The words Centralu gives an agent about mail (W7 to W11, W16 to W19) */
 export const MAIL_TEXTS: MailTexts = {
+  chainClosed: (root, outcome, ids) => {
+    const what = outcome === 'dropped' ? 'dropped' : outcome === 'finished' ? 'marked done' : 'closed'
+    const shown = ids.slice(0, 10).join(', ') + (ids.length > 10 ? `, and ${ids.length - 10} more` : '')
+    const withdrew = ids.length === 0 ? '' : ` and withdrew what they asked of you in it (${shown})`
+    return `The person ${what} the mail that began with ${root}${withdrew}. Do not continue that work. Centralu did not stop your turn: if you are still working on it, stop it yourself. What you send in it still reaches the person.`
+  },
   handledWithoutReply: (m, by) => notice(`${by ? label(by) : 'The person'} marked your ${m.id} ${firstLine(m)} handled without replying. Needs no reply.`),
   delivered: (items, view) => {
     const [only] = items

@@ -5,6 +5,7 @@ import type { MailTexts } from './mailbox.js'
  * fact and the ids it was given, so a test asserts what the mailbox decided, not how tools/mail-tool.ts words it
  */
 export const FAKE_MAIL_TEXTS: MailTexts = {
+  chainClosed: (root, outcome, ids) => `chain-closed ${root} ${outcome}: ${ids.join(', ')}`,
   handledWithoutReply: (m, by) => `handled-without-reply ${m.id} by ${by?.id ?? 'person'}`,
   delivered: (items) => `delivered ${items.map((i) => `${i.message.id}: ${i.message.body}`).join(' | ')}`,
   reminder: (items) => `reminder ${items.map((i) => i.message.id).join(', ')}`,

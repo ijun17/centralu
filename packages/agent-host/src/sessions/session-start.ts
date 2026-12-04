@@ -1,4 +1,3 @@
-import { scriptMessageFrame } from './script-messages.js'
 import { unfitError } from './tool-fit.js'
 import { randomUUID } from 'node:crypto'
 import type { CreateSessionParams, SessionInfo, ToolName } from '@cc/protocol'
@@ -15,7 +14,7 @@ import { adoptOpenedSettings } from './opened-settings.js'
 import type { AppSessions } from './app-sessions.js'
 import type { CardRests } from './card-rest.js'
 import type { DelegationHost } from './delegation-host.js'
-import type { HandedOffBy } from './session-texts.js'
+import type { HandedOffBy, WakeRefused } from './session-texts.js'
 import { truncate, type ExternalConversations } from './external-conversations.js'
 import type { HandoffChildren } from './handoff-children.js'
 import { shiftPartLines } from './handoff-record.js'
@@ -89,7 +88,7 @@ export type SessionStartsHost = Pick<DelegationHost, 'adapters' | 'children' | '
     readonly handoffNotes: HandoffNotes
     readonly launches: LaunchRecords
     /** Session waiting for a wake to finish so it can be deleted or switched -> the reason (#163) */
-    readonly leaving: Map<string, string>
+    readonly leaving: Map<string, WakeRefused>
     listCommands: ToolQueries['listCommands']
     /** A session's row that is not being removed, or `session_not_found` */
     openSession: (sessionId: string) => SessionInfo
@@ -543,7 +542,7 @@ export class SessionStarts {
       this.host.cardRests.turnAsked(id)
       // Never stamped: its only producer is a handoff, whose opening quotes a note written by an agent, not the person's typing
       // A script's message reaches the session framed as the script's, never stamped as the person's
-      handle.send(params.fromScript ? scriptMessageFrame(params.fromScript.credential, params.initialPrompt) : params.initialPrompt)
+      handle.send(params.fromScript ? this.host.sessionTexts.scriptMessageFrame(params.fromScript.credential, params.initialPrompt) : params.initialPrompt)
     }
     return info
   }
@@ -681,8 +680,8 @@ export class SessionStarts {
 
     const tool = m.tool
     const adapter = this.host.adapters.get(tool)
-    if (!adapter) return { session: m, resumed: false, reason: `No adapter for ${m.tool}` }
-    if (!adapter.capabilities.resume) return { session: m, resumed: false, reason: `${m.tool} does not support resume` }
+    if (!adapter) return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused({ why: 'noAdapter', tool: m.tool }) }
+    if (!adapter.capabilities.resume) return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused({ why: 'noResume', tool: m.tool }) }
     /*
      * Picks the identifier to resume from.
      *
@@ -711,7 +710,7 @@ export class SessionStarts {
         return {
           session: m,
           resumed: false,
-          reason: 'Lost this session\'s resume id — the history is still readable, and you can continue in a new session',
+          reason: this.host.sessionTexts.wakeRefused({ why: 'lostId' }),
         }
       }
       // No messages were exchanged = launching a new one loses nothing
@@ -725,7 +724,7 @@ export class SessionStarts {
      * session that could only be created but never resumed.
      */
     const project = m.projectId === null ? null : this.host.projectRow(m.projectId)
-    if (m.projectId !== null && !project) return { session: m, resumed: false, reason: 'Project not found' }
+    if (m.projectId !== null && !project) return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused({ why: 'noProject' }) }
     const cwd = this.host.cwdFor(m)
 
     /*
@@ -743,7 +742,7 @@ export class SessionStarts {
         return {
           session: m,
           resumed: false,
-          reason: `The "${holder.name}" session already has this conversation open (two sessions cannot share one conversation)`,
+          reason: this.host.sessionTexts.wakeRefused({ why: 'held', by: holder.name }),
           lockedElsewhere: true,
         }
       }
@@ -845,16 +844,16 @@ export class SessionStarts {
        */
       const leaving =
         this.host.leaving.get(sessionId) ??
-        (!this.host.meta.has(sessionId) ? 'The session was deleted while waking'
-        : m.tool !== tool ? 'The session switched tools while waking'
+        (!this.host.meta.has(sessionId) ? { why: 'deleted' as const }
+        : m.tool !== tool ? { why: 'switched' as const }
         // The host is leaving (#839): its handles are let go of, so one registered now would be nobody's
-        : this.host.lettingGo ? 'Centralu is restarting or quitting'
+        : this.host.lettingGo ? { why: 'quitting' as const }
         : null)
       if (leaving) {
         // Waits for it to close — whichever side is deleting it goes on to delete the tool-side conversation
         // too (Codex holds its lock the whole time it runs)
         await handle.dispose().catch(() => {})
-        return { session: m, resumed: false, reason: leaving }
+        return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused(leaving) }
       }
       /*
        * What the tool's conversation turned out to run with, taken into the record before anything reads it (#1369):

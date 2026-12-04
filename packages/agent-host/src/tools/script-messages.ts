@@ -1,4 +1,5 @@
-import { notThePersonsTask, quoted } from '../mail/frame.js'
+import { quoted } from '../mail/frame.js'
+import { notThePersonsTask } from './app-messages.js'
 import { scriptLabel } from '../mail/script-label.js'
 import { notice } from '../notice.js'
 

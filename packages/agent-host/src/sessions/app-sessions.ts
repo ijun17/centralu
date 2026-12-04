@@ -27,7 +27,7 @@ import {
 } from '../dev-services/git.js'
 import type { DelegationFlow } from './delegation-flow.js'
 import type { SessionRecord } from './session-record.js'
-import type { AppMessageSource, AppMessageVia } from './app-messages.js'
+import type { AppMessageSource, AppMessageVia } from './session-texts.js'
 import { parseJson } from '../dev-services/store/json.js'
 import { isInside } from '../dev-services/path-guard.js'
 import { asObj } from '../json-value.js'
