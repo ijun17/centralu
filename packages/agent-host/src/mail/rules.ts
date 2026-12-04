@@ -148,7 +148,7 @@ export const HOLD_UNTRUSTED_OUT = true
  * and across the host. Mail is never held or deferred for them
  */
 export const WARN_PAIR_TURNS_PER_HOUR = 20
-export const WARN_HOST_TURNS_PER_HOUR = 120
+export const WARN_HOST_TURNS_PER_HOUR = 60
 
 /** The words of the refusals mail itself raises (§15, S9 and S15), without the `Refused (<reason>): ` the tool puts in front. A session is named by its shown id (`MailReach.shownId`) */
 export const REFUSAL_TEXT = {

@@ -203,12 +203,12 @@ export class HandoffChildren {
         ? {
             handle: r.req.requestId, name: r.req.detail.text, request: true,
             state: `allowed, queued until memory frees up, to start ${r.req.detail.tool}: “${r.req.detail.text}”`,
-            can: `It starts on its own when memory allows; the session it starts is yours and its report comes to you. ${call('sessions', 'stop', { sessionId: r.req.requestId })} withdraws it meanwhile.`,
+            can: `It starts on its own when memory allows; the session it starts is yours. ${call('sessions', 'stop', { sessionId: r.req.requestId })} withdraws it meanwhile.`,
           }
         : {
             handle: r.req.requestId, name: r.req.detail.text, request: true,
             state: `waiting for the person to allow starting ${r.req.detail.tool}: “${r.req.detail.text}”`,
-            can: `The card stands in your session; if the person allows it, the session it starts is yours and its report comes to you. ${call('sessions', 'stop', { sessionId: r.req.requestId })} withdraws it meanwhile.`,
+            can: `The card stands in your session; if the person allows it, the session it starts is yours. ${call('sessions', 'stop', { sessionId: r.req.requestId })} withdraws it meanwhile.`,
           })
     }
     /*

@@ -41,7 +41,7 @@ describe('mail without threads: the rules that need no store (docs/plans/mailbox
   })
 
   it('keeps every constant of the design in one place', () => {
-    expect([MAX_RECIPIENTS, HOLD_UNTRUSTED_OUT, WARN_PAIR_TURNS_PER_HOUR, WARN_HOST_TURNS_PER_HOUR]).toEqual([10, true, 20, 120])
+    expect([MAX_RECIPIENTS, HOLD_UNTRUSTED_OUT, WARN_PAIR_TURNS_PER_HOUR, WARN_HOST_TURNS_PER_HOUR]).toEqual([10, true, 20, 60])
   })
 
   describe('quietAnswer (D3)', () => {

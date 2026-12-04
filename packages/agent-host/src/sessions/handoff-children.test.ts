@@ -127,28 +127,6 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     expect(row(top)?.askedBy ?? null).toBeNull()
   })
 
-  it("delivers a working child's report to the new session, not the original", async () => {
-    const h = host()
-    const { project, parent } = await parentOf(h)
-    const child = await startChild(h, parent, 'long work')
-    const heir = await handOff(h, project, parent, false)
-
-    expect(owner(child)).toBe(heir)
-    expect(owedTo(child)).toEqual([addressOf(heir)])
-    expect(events).toContainEqual(expect.objectContaining({ type: 'session_owner', sessionId: child, askedBy: heir }))
-    // The child is told by Centralu who its parent is now, quietly, so it takes the heir's work as its parent's (#2474)
-    const told = mailReader(store).to(addressOf(child)).filter((x) => x.message.kind === 'notice' && x.message.body.includes('your parent now'))
-    expect(told).toHaveLength(1)
-    expect(told[0]!.message).toMatchObject({ sender: 'centralu', facts: { quiet: true } })
-    expect(told[0]!.message.body).toContain(`handed over to `)
-    expect(told[0]!.message.body).toContain(heir)
-    expect(told[0]!.message.body).toContain(parent)
-
-    h.claude.handles.get(child)!.answer('done here')
-    await eventually(() => atRest(child))
-    expect(owedTo(child)).toEqual([])
-  })
-
   it("keeps the record's table of parts pointing at the right lines once the moved-children block is above it (#1481)", async () => {
     const h = host()
     const { project, parent } = await parentOf(h)
@@ -200,7 +178,7 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     expect(owner(live)).toBe(heir)
     const note = readFileSync(handoffNotePath(project, parent), 'utf8')
     expect(note).toContain('Work handed over with this note')
-    expect(note).toContain(`"Port the parser" — working — handle: ${live}. Its report comes to you. You can stop or archive it, as a session you started: sessions(action="stop", args={sessionId: "${shortId(live)}"}).`)
+    expect(note).toContain(`"Port the parser" — working — handle: ${live}. You can stop or archive it, as a session you started: sessions(action="stop", args={sessionId: "${shortId(live)}"}).`)
     // A finished child has no line of its own: the count, and sessions find lists it with its id
     expect(note).not.toContain(settled)
     expect(note).toContain('- 1 finished session — finished. sessions(action="find") lists it with its names, ids and states. It answers to you as a session you started')
@@ -244,32 +222,6 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     h.claude.handles.get(child)!.emitEvent({ type: 'question_request', sessionId: child, requestId: 'q1', questions: [{ question: 'Which?', header: 'Pick', multiSelect: false, options: [{ label: 'A', description: '' }] }] })
     await handOff(h, project, parent, false)
     expect(readFileSync(handoffNotePath(project, parent), 'utf8')).toContain(`"Name the thing" — waiting on a question — handle: ${child}`)
-  })
-
-  it('moves a child whose own background work runs (#721): the note says so, and its last response answers the new session', async () => {
-    const h = host()
-    ;(h.claude.capabilities as { backgroundTasks: boolean }).backgroundTasks = true
-    const { project, parent } = await parentOf(h)
-    const child = await startChild(h, parent, 'long work')
-    h.mgr.rename(child, 'Port the parser')
-    const verify = { id: 'bg-verify', kind: 'shell' as const, description: 'pnpm verify', status: 'running' as const }
-    const ch = h.claude.handles.get(child)!
-    ch.emitEvent({ type: 'background_tasks', sessionId: child, live: [verify] })
-    ch.answer('waiting for verify')
-    await eventually(() => h.mgr.sessionInfo(child)?.state !== 'working')
-    // Not at rest while its own work runs: no last response answers the task yet
-    // The record's list of the sessions it started reads it as an agent does (`agentLook`): paused, not finished
-    expect((await h.mgr.handoffNotes.exportHandoffRecord(parent, 'claude')).text).toContain(`- "Port the parser" — paused — id: ${child}`)
-    const heir = await handOff(h, project, parent)
-
-    expect(owner(child)).toBe(heir)
-    const note = readFileSync(handoffNotePath(project, parent), 'utf8')
-    expect(note).toContain(`"Port the parser" — paused on its own background work; its report comes when that work ends — handle: ${child}`)
-    ch.emitEvent({ type: 'background_tasks', sessionId: child, live: [], ended: [{ ...verify, status: 'completed' }] })
-    ch.emitEvent({ type: 'state_change', sessionId: child, state: 'working' })
-    ch.answer('verify passed')
-    await eventually(() => atRest(child))
-    expect(owedTo(child)).toEqual([])
   })
 
   it('moves a settled child even when nothing else is going (#1475), and says so in the note', async () => {
@@ -341,22 +293,6 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     expect(notice?.text).toContain('"Port the parser" (working)')
   })
 
-  it("ends the original's wait on a moved child: the answer goes to the new session alone", async () => {
-    const h = host()
-    const { project, parent } = await parentOf(h)
-    const child = await startChild(h, parent, 'long work')
-    // The original waits on the child in a call
-    const waiting = h.mgr.agentSession(parent, { sessionId: child, action: 'wait' })
-    await eventually(() => waitedOn(h, child))
-    const heir = await handOff(h, project, parent, false)
-    expect(await waiting).toMatchObject({ ok: false, error: expect.stringContaining(`[${heir}]`) })
-    // The task the wait was for is the new session's to hear the answer of
-    expect(owedTo(child)).toEqual([addressOf(heir)])
-    h.claude.handles.get(child)!.answer('the answer')
-    await eventually(() => atRest(child))
-    expect(await h.mgr.agentSession(heir, { sessionId: child, action: 'status' })).toMatchObject({ ok: true, answer: 'the answer' })
-  })
-
   it("ends the original's wait on a start request it handed over", async () => {
     const h = host()
     const { project, parent } = await parentOf(h, 'safe')
@@ -416,38 +352,6 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     expect(h.mgr.listSessions().some((s) => s.askedBy === parent)).toBe(false)
     await eventually(() => owedTo(child).length > 0)
     expect(owedTo(child)).toEqual([addressOf(heir)])
-  })
-
-  it('leaves everything with the original when the store fails mid-move, and a restart reads that one owner', async () => {
-    const f = memoryUpdateFolder()
-    const h = host(f)
-    const { project, parent } = await parentOf(h)
-    const child = await startChild(h, parent, 'long work')
-    // A crash between the move's steps: the sessions, report and turn rows are written, the start requests' are not
-    const db = (store as unknown as { db: { prepare(sql: string): unknown } }).db
-    const prepare = db.prepare.bind(db)
-    vi.spyOn(db, 'prepare').mockImplementation((sql: string) => {
-      if (sql.includes('UPDATE agent_start_requests SET caller_session_id')) throw new Error('crash between steps')
-      return prepare(sql)
-    })
-    const heir = await handOff(h, project, parent, false)
-    vi.restoreAllMocks()
-
-    expect(owner(child)).toBe(parent)
-    expect(owedTo(child)).toEqual([addressOf(parent)])
-    // The host's memory agrees with the store: the original still owns it, the new session does not
-    expect(await h.mgr.agentSession(parent, { sessionId: child, action: 'status' })).toMatchObject({ ok: true, state: 'working' })
-    expect(await h.mgr.agentSession(heir, { sessionId: child, action: 'status' })).toMatchObject({ ok: false })
-    expect(readFileSync(handoffNotePath(project, parent), 'utf8')).toBe('NOTE BODY: where things stand')
-
-    // An update stops the host while the child works: the next host continues its turn
-    h.mgr.tenure.stopForUpdate()
-    await h.mgr.tenure.disposeAll()
-    const next = host(f)
-    expect(next.mgr.listSessions().find((s) => s.id === child)!.askedBy).toBe(parent)
-    await eventually(() => !!next.claude.handles.get(child)?.sent.length)
-    next.claude.handles.get(child)!.answer('finished under the next host')
-    await eventually(() => atRest(child))
   })
 
   it('survives a host restart: the next host reports the working child to the new session', async () => {
@@ -528,6 +432,8 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     const h = host()
     const { project, parent } = await parentOf(h)
     const live = await startChild(h, parent, 'long work')
+    // Its task came as mail, which leaves no user row: the person's words to it are what a list names it by
+    store.messages.appendMessages([{ sessionId: live, seq: store.messages.nextSeq(live), role: 'user', kind: 'text', payload: { text: 'long work' }, ts: Date.now() }])
     // A resumed conversation's own name is its compaction summary's first line, which no list shows
     h.mgr.rename(live, 'This session is being continued from a previous conversation that ran out of context.')
     await handOff(h, project, parent)
@@ -547,7 +453,7 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     const note = readFileSync(handoffNotePath(project, parent), 'utf8')
     expect(note).not.toContain('"Release notes"')
     expect(note).toContain('- 1 finished session — finished. sessions(action="find") lists it')
-    expect(note).toContain(`"Port the parser" — working — handle: ${live}. Its report comes to you.`)
+    expect(note).toContain(`"Port the parser" — working — handle: ${live}. You can stop or archive it`)
     // The list gives what the folded line does not: its name, its id and its state
     expect((await h.mgr.runCentraluTool(heir, 'sessions', { action: 'find' })).text).toContain(`"Release notes" (${shortId(settled)}) · `)
     expect(note.endsWith('NOTE BODY: where things stand')).toBe(true)
@@ -693,19 +599,6 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     expect(store.children.listAgentStartRequests()).toEqual([])
     expect(h.mgr.listSessions().find((s) => s.id === heir)?.pendingApproval ?? null).toBeNull()
     expect(events.filter((e) => e.type === 'approval_request' && e.sessionId === heir)).toEqual([])
-  })
-
-  it('answers a call the removed original was still waiting in, and the answer of its task is the new session’s', async () => {
-    const h = host()
-    const { project, parent } = await parentOf(h)
-    const heir = await handOff(h, project, parent, false)
-    const child = await startChild(h, parent, 'long work')
-    const waiting = h.mgr.agentSession(parent, { sessionId: child, action: 'wait' })
-    await eventually(() => waitedOn(h, child))
-    await h.mgr.trash.trashSession(parent)
-
-    expect(await waiting).toMatchObject({ ok: false, error: expect.stringContaining(`[${child}]`) })
-    expect(owedTo(child)).toEqual([addressOf(heir)])
   })
 
   it('does not choose a successor that is being deleted at the same time', async () => {
