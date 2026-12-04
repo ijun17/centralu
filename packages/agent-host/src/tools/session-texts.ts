@@ -2,7 +2,8 @@ import { oneLineText } from '@cc/protocol'
 import { call, FILL } from '../call-shape.js'
 import { notice } from '../notice.js'
 import { label, shortId } from '../session-ref.js'
-import type { ForkNote, HandedOffBy, MovedChild, MovedState, ReadStopped, SessionTexts } from '../sessions/session-texts.js'
+import type { ForkNote, HandedOffBy, MovedChild, MovedState, ReadStopped, SessionTexts, StaleId } from '../sessions/session-texts.js'
+import { plainQuoted } from '../tool-answers.js'
 
 /*
  * The sessions module's notes and notices that are no tool's answer, worded here from the facts it passes
@@ -137,6 +138,22 @@ function originalTold({ handedOffBy, heir, moved }: { handedOffBy: HandedOffBy |
   return [opens, moves, closes].filter(Boolean).join(' ')
 }
 
+/** Names are another session's text, so they are quoted as plain text */
+function staleId({ doing, trashed, heir, named }: StaleId): string {
+  const label = (s: { name: string; id: string }) => `${plainQuoted(s.name, 80)} (id ${s.id})`
+  const parts: string[] = []
+  if (trashed !== null) parts.push(`That id was the session ${plainQuoted(trashed, 80)}, deleted since (it is in the archive).`)
+  else parts.push('That id was a session that has been replaced by a handoff.')
+  if (heir) parts.push(`The live session that took over from it: ${label(heir)}.`)
+  if (named.length) parts.push(`Live in the same project with the same name: ${named.map(label).join(', ')}.`)
+  const then =
+    doing === 'send' ? 'Nothing was sent; send to the one you meant, by its id.'
+    : doing === 'read' ? 'Nothing was read; read the one you meant, by its id.'
+    : 'Nothing was done; retry the same call with the id of the live session you meant.'
+  parts.push(heir || named.length ? then : 'No live session carries its name; list the sessions to find the one you meant.')
+  return ' ' + parts.join(' ')
+}
+
 export const SESSION_TEXTS: SessionTexts = {
   lineReadOn: (seq, offset) => `${call('sessions', 'read', { sessionId: FILL, around: seq, offset })} reads on from here`,
   lineShown: (start, end, total) => `characters ${start}-${end} of ${total}`,
@@ -174,4 +191,11 @@ export const SESSION_TEXTS: SessionTexts = {
       other ? `${other} cannot be stopped from here: wait for it, or ask the child or the person to stop it.` : '',
     ].filter(Boolean).join(' '),
   forkNote,
+  staleId,
+  notReadable: (id) => `Not a session you can read: ${id}`,
+  selfNotCompacted: 'Does not read itself: your conversation has not been compacted, so all of it is still in your context.',
+  selfBeforeCut: 'Reads itself only before its last compaction, from a recall hit: search with recall, then pass that hit\'s seq as around.',
+  notTrusted: ' (not trusted)',
+  predecessor: (label, archived) => `${label} (your predecessor${archived ? ', archived' : ''})`,
+  beforeCompaction: (label) => `${label} (this session, before compaction)`,
 }

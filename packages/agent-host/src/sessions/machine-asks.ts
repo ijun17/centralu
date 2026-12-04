@@ -1,6 +1,6 @@
 import type { HubAskParams, HubAskResult, HubProject, SessionState } from '@cc/protocol'
 import { oneLineText } from '@cc/protocol'
-import { ASK_WAIT_MS, askFrame, clipAnswer, pickAskedSession, taskLine } from './ask-project.js'
+import { ASK_WAIT_MS, clipAnswer, pickAskedSession, taskLine } from './ask-project.js'
 import type { DelegationHost } from './delegation-host.js'
 import { lastResponse } from './turn-answer.js'
 import { unfinished } from '../mail/linked-tasks.js'
@@ -72,7 +72,6 @@ export class MachineAsks {
     const target =
       projects.find((x) => x.id === wanted) ?? projects.find((x) => x.name === wanted) ?? projects.find((x) => x.name.toLowerCase() === wanted.toLowerCase())
     if (!target) return { ok: false, error: this.host.flowTexts.noProjectHere({ wanted, here, projects: projects.map((x) => x.name) }) }
-    const label = `${target.name} on ${here}`
     const to = { project: target.name, here }
     // The asking session as this host names it, and its asks of the project's sessions not answered yet
     const caller = `${machine.id}.${p.caller.sessionId}`
@@ -84,7 +83,7 @@ export class MachineAsks {
     const wantedSession = p.session?.trim()
     const [only] = mine
     if (!p.task && !wantedSession && only && mine.length === 1) return this.answer(only.taskId, only.session, target.name, signal)
-    const picked = pickAskedSession(sessions, wantedSession, label, (s) => lastActiveOf(this.host.store.messages, s.id))
+    const picked = pickAskedSession(sessions, wantedSession, to, this.host.flowTexts, (s) => lastActiveOf(this.host.store.messages, s.id))
     if ('error' in picked) return { ok: false, error: picked.error }
     const chosen = picked.chosen
     const pending = mine.find((g) => g.session.id === chosen.id)
@@ -143,8 +142,7 @@ export class MachineAsks {
     if (signal?.aborted) return { ok: false, error: this.host.flowTexts.cancelled }
     const now = this.ordinary(target.id).some((s) => s.id === chosen.id) ? this.host.meta.get(chosen.id) : undefined
     if (!now) return { ok: false, error: this.host.flowTexts.askSessionGone(to, chosen.name) }
-    const from = `${oneLineText(p.caller.name, 120) || 'A session'} on ${machine.name}`
-    const mailed = this.host.mailTask(caller, now, askFrame(`${oneLineText(p.caller.project, 120) || 'a project'} on ${machine.name}`, p.task, { name: from }))
+    const mailed = this.host.mailTask(caller, now, this.host.flowTexts.askFrame({ project: p.caller.project, name: p.caller.name, machine: machine.name }, p.task))
     if ('error' in mailed) return { ok: false, error: this.host.flowTexts.askNotHanded(to, mailed.error) }
     return this.answer(mailed.messageId, chosen, target.name, signal)
   }

@@ -2,7 +2,7 @@ import { awayPhrase } from '../adapters/contract.js'
 import { trustedJsonText } from '../json-value.js'
 import { awayRefusal, tryAgainAfter } from '../links/machine-reach.js'
 import type { AskedHere, FlowTexts, FolderRefused, ProjectChoice } from '../sessions/flow-texts.js'
-import { oneLineText } from '@cc/protocol'
+import { frameField, oneLineText } from '@cc/protocol'
 import { ASK_THE_PERSON } from '../sessions/start-agent-terms.js'
 import { cardWithdrawn, questionWithdrawn } from '../tool-answers.js'
 
@@ -30,6 +30,29 @@ function worktreeSetup(problems: readonly string[]): string {
     `${more > 0 ? `; ${more} more are in host.log` : ''}. Needs no reply.
 ${quoted}`
   )
+}
+
+/**
+ * Said in every frame whose final message goes back as the answer (#2183): the asker can tell a checked claim from an assumed
+ * one, and a part of the task left undone from a done one (#2488: planned work lost when no answer named it)
+ */
+const ANSWER_GROUNDS =
+  "In your answer, say what each claim rests on (a file, a command's output, a message) and mark what you did not check as unchecked. " +
+  'Name each part of the task you did not do, with the issue that carries it or why it was dropped.'
+
+/**
+ * The asked session cannot see the caller: its final text is all the caller reads, and a file it does not name by its absolute path
+ * is one the caller cannot find. Names are one line (`frameField`) as JSON strings, so a `"` or `\` cannot close the quote (#1186)
+ */
+function askFrame(from: { project: string; name: string; machine: string }, task: string): string {
+  const project = `${oneLineText(from.project, 120) || 'a project'} on ${from.machine}`
+  const who = ` It is the session ${JSON.stringify(frameField(`${oneLineText(from.name, 120) || 'A session'} on ${from.machine}`))}.`
+  return [
+    `[A session in the project "${frameField(project)}" asks this project, through Centralu.${who} ` +
+      `Your final message goes back to it as the answer: keep it short, and name every file it should read by its absolute path. ${ANSWER_GROUNDS}]`,
+    '',
+    task,
+  ].join('\n')
 }
 
 function folderRefused(f: FolderRefused): string {
@@ -117,5 +140,13 @@ export const FLOW_TEXTS: FlowTexts = {
   attachNeedsProject: 'Only a session in a project can attach apps from other projects.',
   appAmbiguous: (id, refs) => `More than one app is called ${JSON.stringify(id)}: ${refs.join(', ')}. Name it as project/app.`,
   appProjectAmbiguous: (project, choices) => `More than one machine has a project named ${JSON.stringify(project)}: ${choices.map(choice).join('; ')}. Name it as machine/project/app.`,
+  askNoSession: (to, wanted, sessions) => {
+    // The name is the caller's own text, so it goes into the refusal on one line (#120)
+    const list = sessions.map((s) => JSON.stringify({ id: s.id, name: oneLineText(s.name, 200), state: s.state, lastActive: s.lastActive })).join('\n')
+    return sessions.length
+      ? `${wanted ? `No unique ordinary session named "${oneLineText(wanted, 120)}" in ${asked(to)}. ` : ''}Name a session with the session argument. Sessions (name, state, last active):\n${list}`
+      : `${asked(to)} has no ordinary session. The person has to open one there; this call cannot create one.`
+  },
+  askFrame,
   askDidNotFinish: (to, session, failed) => `${to.project}'s session "${session}" on ${to.here} did not finish: ${failed}. Tell the person, or ask again with a clearer task.`,
 }

@@ -48,11 +48,11 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
     return facts && { untrusted: !facts.trusted }
   }
   /** Said on every row of a project nobody trusted (#984): its text may be planted */
-  const NOT_TRUSTED = ' (not trusted)'
+  const NOT_TRUSTED = host.sessionTexts.notTrusted
   const markedProject = (projectId: string | null, names: Map<string, string>) =>
     listedProject(projectId, (id) => names.get(id)) + (projectId && names.has(projectId) && !host.projectTrusted(projectId) ? NOT_TRUSTED : '')
   const untrustedMark = () => (id: string) => !host.projectTrusted(id)
-  const readError = (id: string) => hinted(`Not a session you can read: ${id}`, staleSessionHint(host, id, readable, () => true, 'read'))
+  const readError = (id: string) => hinted(host.sessionTexts.notReadable(id), staleSessionHint(host, id, readable, () => true, 'read'))
 
   return {
     listSessions: async (opts) => {
@@ -137,7 +137,7 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
           const projectId = s ? s.projectId : host.store.handoffs.projectOf(stored.id)
           out.push({
             sessionId: stored.id,
-            session: `${labelOf(host.store.messages, stored)} (your predecessor${s ? '' : ', archived'})`,
+            session: host.sessionTexts.predecessor(labelOf(host.store.messages, stored), !s),
             project: markedProject(projectId, byId),
             snippet: windowAroundLines(contextAt(host.store.messages, stored.id, h.seq, undefined, true), query, 160),
             seq: h.seq,
@@ -150,7 +150,7 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
         const context = contextAt(host.store.messages, s.id, h.seq, s.id === assistantId && cut !== null ? cut : undefined)
         out.push({
           sessionId: s.id,
-          session: s.id === assistantId ? `${labelOf(host.store.messages, s)} (this session, before compaction)` : labelOf(host.store.messages, s),
+          session: s.id === assistantId ? host.sessionTexts.beforeCompaction(labelOf(host.store.messages, s)) : labelOf(host.store.messages, s),
           project: markedProject(s.projectId, byId),
           // Cut from **the surrounding conversation**, not a single delta chunk (a chunk alone says
           // nothing); its own hit stops at its compaction (#974). Its lines are kept, so the mark of who wrote a message is
@@ -187,8 +187,7 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
         return {
           ok: false,
           error:
-            cut === null ? 'Does not read itself: your conversation has not been compacted, so all of it is still in your context.'
-            : 'Reads itself only before its last compaction, from a recall hit: search with recall, then pass that hit\'s seq as around.',
+            cut === null ? host.sessionTexts.selfNotCompacted : host.sessionTexts.selfBeforeCut,
         }
       }
       // A linked machine's session is read there, by the machine that holds it (#82 phase 4)

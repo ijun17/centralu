@@ -1,7 +1,8 @@
-import { frameField, oneLineText } from '@cc/protocol'
+import { oneLineText } from '@cc/protocol'
+import type { AskedHere, FlowTexts } from './flow-texts.js'
 import { projectShortId } from '../session-ref.js'
 
-/** The task line a card shows, the frame a machine's task travels in, the cut of a long answer, and project names matched */
+/** The task line a card shows, the cut of a long answer, and project names matched */
 
 /** How long a machine's ask waits for its turn before it answers "still working": under Codex's 300 s ceiling for an MCP call */
 export const ASK_WAIT_MS = 240_000
@@ -18,31 +19,6 @@ const ANSWER_TAIL_CHARS = 1200
 export function taskLine(task: string, max = 160): string {
   const flat = oneLineText(task)
   return flat.length > max ? `${flat.slice(0, max)}… (cut here; ${flat.length} characters in all)` : flat
-}
-
-/**
- * Said in every frame whose final message goes back as the answer (#2183): the asker can tell a checked claim from an assumed
- * one, and a part of the task left undone from a done one (#2488: planned work lost when no answer named it)
- */
-export const ANSWER_GROUNDS =
-  "In your answer, say what each claim rests on (a file, a command's output, a message) and mark what you did not check as unchecked. " +
-  'Name each part of the task you did not do, with the issue that carries it or why it was dropped.'
-
-/**
- * The message the delegated session receives. It says who asks and how the answer travels back, because the delegated session
- * cannot see the caller: its final text is all the caller will read, and a file it does not name by its absolute path is a file
- * the caller cannot find. `asker` (#1186): which session asks, by its name, so the receiver can tell two asks from one
- * project apart and name the asker to the person. A name is one line (`frameField`) written as a JSON string, so a `"` or a `\`
- * in it cannot close the quote and go on as Centralu's words on the frame's line.
- */
-export function askFrame(callerProject: string, task: string, asker?: { name: string }): string {
-  const who = asker ? ` It is the session ${JSON.stringify(frameField(asker.name))}.` : ''
-  return [
-    `[A session in the project "${frameField(callerProject)}" asks this project, through Centralu.${who} ` +
-      `Your final message goes back to it as the answer: keep it short, and name every file it should read by its absolute path. ${ANSWER_GROUNDS}]`,
-    '',
-    task,
-  ].join('\n')
 }
 
 /**
@@ -123,23 +99,18 @@ export function awayFor<A extends { machine: string; machineId: string }>(wanted
 
 /**
  * The ordinary session an ask names: by id, or by name (any case) when exactly one has it, and when none is named the only one there
- * is. Otherwise the refusal that lists them with when each last moved, the one wording for an ask here, on a linked machine and by
- * a linked machine. The name is the caller's own text, so it goes into the refusal on one line (#120). `lastActive` reads a session's
- * time lazily (only a refusal lists it); absent, the session's own `lastActive`
+ * is. Otherwise the refusal that lists them with when each last moved (`FlowTexts.askNoSession`). `lastActive` reads a session's time
+ * lazily (only a refusal lists it); absent, the session's own `lastActive`
  */
 export function pickAskedSession<S extends { id: string; name: string; state: string; lastActive?: string }>(
   sessions: readonly S[],
   wanted: string | undefined,
-  label: string,
+  to: AskedHere,
+  texts: Pick<FlowTexts, 'askNoSession'>,
   lastActive: (s: S) => string | undefined = (s) => s.lastActive,
 ): { chosen: S } | { error: string } {
   const named = wanted ? sessions.filter((s) => s.name.toLowerCase() === wanted.toLowerCase()) : sessions
   const chosen = sessions.find((s) => s.id === wanted) ?? (named.length === 1 ? named[0] : undefined)
   if (chosen) return { chosen }
-  const list = sessions.map((s) => JSON.stringify({ id: s.id, name: oneLineText(s.name, 200), state: s.state, lastActive: lastActive(s) ?? null })).join('\n')
-  return {
-    error: sessions.length
-      ? `${wanted ? `No unique ordinary session named "${oneLineText(wanted, 120)}" in ${label}. ` : ''}Name a session with the session argument. Sessions (name, state, last active):\n${list}`
-      : `${label} has no ordinary session. The person has to open one there; this call cannot create one.`,
-  }
+  return { error: texts.askNoSession(to, wanted, sessions.map((s) => ({ id: s.id, name: s.name, state: s.state, lastActive: lastActive(s) ?? null }))) }
 }

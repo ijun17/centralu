@@ -48,6 +48,10 @@ export type FlowTexts = {
   askSessionGone(to: AskedHere, session: string): string
   askNotHanded(to: AskedHere, error: string): string
   askDidNotFinish(to: AskedHere, session: string, failed: string): string
+  /** No one ordinary session of the asked project is named by `wanted` (or none is named and there are several, or none) */
+  askNoSession(to: AskedHere, wanted: string | undefined, sessions: readonly { id: string; name: string; state: string; lastActive: string | null }[]): string
+  /** The message an asked session receives from a linked machine's session (#1186): who asks, and how the answer travels back */
+  askFrame(from: { project: string; name: string; machine: string }, task: string): string
   /** The project-trust gate's refusal of `boundary`; `toAgent`: a session asked, not the person */
   untrusted(project: string | null, boundary: string, toAgent: boolean): string
   startDenied: string

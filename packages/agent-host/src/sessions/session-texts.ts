@@ -34,6 +34,12 @@ export type ForkNote =
   | { how: 'local'; branch: string; sha: string; why: string | null }
   | { how: 'asRemote'; branch: string; there: string; sha: string }
 
+/**
+ * What is known of an id that is no live session (stale-session-id.ts): the archived session's name, the live heir of a handoff,
+ * and live sessions of its project with its name; `doing`: what the caller tried
+ */
+export type StaleId = { doing: 'send' | 'read' | 'act'; trashed: string | null; heir: { name: string; id: string } | null; named: { name: string; id: string }[] }
+
 export type SessionTexts = {
   lineReadOn(seq: number, offset: number): string
   lineShown(start: number, end: number, total: number): string
@@ -50,4 +56,13 @@ export type SessionTexts = {
   rootApps: string
   workRunning(fact: WorkRunning): string
   forkNote(fact: ForkNote): string
+  /** Added to a "not a session" refusal, with its leading space */
+  staleId(fact: StaleId): string
+  notReadable(id: string): string
+  selfNotCompacted: string
+  selfBeforeCut: string
+  /** Marks a listed project nobody trusted (#984) */
+  notTrusted: string
+  predecessor(label: string, archived: boolean): string
+  beforeCompaction(label: string): string
 }
