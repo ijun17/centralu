@@ -297,7 +297,7 @@ function refusal(r: Refusal, verb: Verb, ops: MailOps): ToolOutput {
     case 'choice_zero_text':
       return refuse(what, 'choice 0 means none of these, so say what in text.')
     case 'too_long':
-      return refuse(what, `mail holds at most ${r.limit.toLocaleString('en-US')} characters as it is read: each line counts 2 more for its "> ", each choice 5 more.`, 'shorten it, or write the rest to a file and give its path.')
+      return refuse(what, `mail holds at most ${r.limit.toLocaleString('en-US')} characters.`, 'shorten it, or write the rest to a file and give its path.')
     case 'untrusted':
       return refuse(what, `${partyText(r.to, ops)} is in ${r.projectName}, which the person does not trust now. It can still be read: ${call('sessions', 'read', { sessionId: ops.party(r.to)?.id ?? r.to })}.`)
     case 'no_parent':

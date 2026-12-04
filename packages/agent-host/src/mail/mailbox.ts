@@ -39,16 +39,8 @@ export type TaskAcross = { origin: DelegationOrigin; note?: true; forPerson?: tr
 /** How long a chain's subject is, stored (`mail.subject`) or made from its words (`MailPerson`) */
 export const SUBJECT_CHARS = 80
 
-/** The words a mail's body may have, as a read delivers them (`deliveredChars`): the read limit (20,000) less what Centralu adds around it */
+/** The words a mail's body may have, counted as written (design §5.3, the body limit): the read limit (20,000) less what Centralu adds around it */
 export const BODY_CHARS = 19_000
-
-/**
- * How long the sender's words are as a read delivers them (design §5.3 "크기 상한"): each line quoted under "> " (tools/answer.ts
- * `quote`), and each choice on a numbered line of its own, so a body of many short lines cannot pass the read limit
- */
-export function deliveredChars(text: string, choices?: readonly string[] | null): number {
-  return text.length + 2 * text.split('\n').length + (choices ?? []).reduce((n, c) => n + c.length + 5, 0)
-}
 
 /** How a reader names parties: its address, each party's name and the id it writes it with (null for the person), and the mail a reply answers (W8 quotes its first line) */
 export type MailView = { me: string; party(address: string): { name: string; id: string } | null; message(id: string): MailRow | null }
@@ -307,7 +299,7 @@ export class Mailbox {
   /** A new mail from `from` (a session, the person writing from a hub, or an app) to one party */
   send(from: string, input: { to: string; text: string; needsReply: boolean; choices?: readonly string[]; id?: string; via?: string }): StoredMail {
     const choices = input.choices && input.choices.length > 0 ? [...input.choices] : null
-    const text = checkedText(input.text, choices)
+    const text = checkedText(input.text)
     const to = this.writable(from, input.to)
     return this.run(() => {
       const now = this.now()
@@ -565,8 +557,8 @@ export class Mailbox {
   }
 }
 
-function checkedText(text: string, choices?: readonly string[] | null): string {
-  if (deliveredChars(text, choices) > BODY_CHARS) throw refused({ why: 'too_long', limit: BODY_CHARS })
+function checkedText(text: string): string {
+  if (text.length > BODY_CHARS) throw refused({ why: 'too_long', limit: BODY_CHARS })
   return text
 }
 
