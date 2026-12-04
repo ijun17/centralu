@@ -60,22 +60,15 @@ function appLines(a: ExternalAppInfo): string[] {
 
 /** One of the limits on agents (`UiPreferences`): how it reads, as the card and the answer name it */
 type Limit = {
-  key: 'agentCeiling' | 'agentDepth'
+  key: 'agentDepth'
   name: string
-  /** The value as compared: an absent ceiling and a null one are the same (the preset's own); an absent depth is the default */
+  /** The value as compared: an absent depth is the default */
   value: (p: Partial<UiPreferences>) => string
   words: (v: string) => string
   means: string
 }
 
 const LIMITS: Limit[] = [
-  {
-    key: 'agentCeiling',
-    name: 'Running agents per project',
-    value: (p) => (p.agentCeiling === undefined || p.agentCeiling === null ? 'preset' : String(p.agentCeiling)),
-    words: (v) => (v === 'preset' ? 'by preset (auto unlimited, otherwise 4)' : v === '0' ? 'unlimited' : v),
-    means: 'How many started agents may run at once in one project.',
-  },
   {
     key: 'agentDepth',
     name: 'Levels of sessions in a project',
@@ -421,16 +414,13 @@ export class TrustFlow {
 
   // ── The limits on agents ──
   //
-  // How many agents may run per project, and how many levels of sessions may start agents. ("Let sessions look at other
-  // sessions" is not a setting any more, owner decision 2026-10-20: always on, so this has no field for it.) They bound what agents do and cost, the Assistant's own children included, so every
+  // How many levels of sessions may start agents. No limit counts sessions running at once (design §6: a warning only).
+  // It bounds what agents do and cost, the Assistant's own children included, so every
   // change asks, either way: the card names each limit with what it is and what it becomes, and after Allow the host
   // reads them again and changes nothing when one moved while the card stood.
 
   private async setLimits(rpc: WindowRpc, caller: string, changes: AgentLimitChanges, signal?: AbortSignal): Promise<TrustAnswer> {
-    const patch: Record<string, unknown> = {}
-    if (changes.agentCeiling !== undefined) patch.agentCeiling = changes.agentCeiling === 'preset' ? null : changes.agentCeiling
-    if (changes.agentDepth !== undefined) patch.agentDepth = changes.agentDepth
-    if (!Object.keys(patch).length) return { ok: false, error: 'Give at least one of agentCeiling, levels.' }
+    const patch: Record<string, unknown> = { agentDepth: changes.agentDepth }
     // The window's own check of the values, before any card
     const checked = UiPreferencesPatch.safeParse(patch)
     if (!checked.success) return { ok: false, error: issuesOf(checked.error) }

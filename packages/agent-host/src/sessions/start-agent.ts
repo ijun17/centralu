@@ -1,15 +1,6 @@
 import { APP_SLUG, oneLineText, type AgentDifficulty, type AgentModels, type PermissionPreset, type ToolDefaults } from '@cc/protocol'
 
-/** The pure part of starting an agent (#561): the ceiling, the preset rule and the names */
-
-/**
- * The default ceiling under safe/normal (auto has none; prefs.agentCeiling overrides either).
- * How many children started with start_agent may run at once in one project, counted over every session of the
- * project. A child counts while a turn the parent gave it is running; one the person took over, or one at rest, does
- * not. Four: enough for a parent to fan work out to Claude and Codex side by side, few enough that one runaway
- * parent (or a planted instruction it read) cannot fill the machine and the person's usage before they notice.
- */
-export const AGENT_CEILING = 4
+/** The pure part of starting an agent (#561): the preset rule and the names */
 
 /** The presets, lowest first (#1525 put `edits` between `normal` and `auto`) */
 const PRESET_RANK: Record<PermissionPreset, number> = { safe: 0, normal: 1, edits: 2, auto: 3 }

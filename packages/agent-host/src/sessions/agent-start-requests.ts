@@ -9,7 +9,7 @@ import { bytesText } from '../bytes-text.js'
 import { notStartedLine, startedLine } from '../start-texts.js'
 import type { MemoryShortfall } from './memory-gate.js'
 import { call, FILL } from '../call-shape.js'
-import { ASK_THE_PERSON, ASSISTANT_PLACE, agentStartPending, agentStartPersonText, assistantPlace, type StartProgress } from './start-agent-terms.js'
+import { ASK_THE_PERSON, ASSISTANT_PLACE, agentStartPending, agentStartPersonText, assistantPlace } from './start-agent-terms.js'
 
 /** Reads a stored request back; a row this build cannot read is dropped rather than raised half-formed */
 function readAgentStartRequest(raw: unknown): AgentStartRequest | null {
@@ -26,7 +26,6 @@ export type StandingRequestSteps = Pick<AgentConsents, 'agentConsentFrom'> & {
     callerId: string,
     project: { id: string; name: string; path: string },
     choice: Pick<AgentStartRequest, 'tool' | 'model' | 'effort' | 'worktreeBranch' | 'task' | 'unchecked' | 'lsp' | 'name'>,
-    progress: StartProgress,
     approvedPreset?: PermissionPreset,
     requestId?: string,
   ): Promise<{ done: ChildRunResult } | { key: string; d: Delegation; notice: string | undefined; taskMail?: string }>
@@ -188,7 +187,7 @@ export class AgentStartRequests {
     const caller = this.host.meta.get(req.callerId)
     const project = req.projectId === ASSISTANT_PLACE && caller && isAssistantKind(caller.kind) ? assistantPlace(caller) : this.host.store.projects.listProjects().find((p) => p.id === req.projectId)
     const r = project
-      ? await this.starts.createAgentChild(req.callerId, { id: project.id, name: project.name, path: project.path }, req, {}, req.detail.preset, req.requestId)
+      ? await this.starts.createAgentChild(req.callerId, { id: project.id, name: project.name, path: project.path }, req, req.detail.preset, req.requestId)
       : { done: { ok: false as const, error: "This session's project is no longer registered." } }
     if ('key' in r) this.endAgentStart(req.requestId, { childId: r.d.sessionId, ...(r.taskMail ? { taskMail: r.taskMail } : {}), ...(r.notice ? { note: r.notice } : {}) })
     else {

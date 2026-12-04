@@ -116,12 +116,10 @@ export type HousekeepingRequest =
   | { action: 'git_status'; project: string }
   | { action: 'search_files'; project: string; query: string; limit?: number }
 
-/** What `set_agent_limits` changes (#1219): the person's limits on agents; absent means leave it */
+/** What `set_agent_limits` changes (#1219): the person's limit on how deep sessions start agents */
 export type AgentLimitChanges = {
-  /** Running agents per project: a number (0 is unlimited), or 'preset' for the preset's own */
-  agentCeiling?: number | 'preset'
   /** The levels of sessions below the first, 1 to `AGENT_DEPTH_MAX` (levels.ts) */
-  agentDepth?: number
+  agentDepth: number
 }
 
 export type OrchestratedSession = {

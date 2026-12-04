@@ -119,7 +119,7 @@ export class PreferencesFlow {
       `- Send with Ctrl+Enter instead of Enter: ${onOff(p.sendWithModifierEnter)} (set_preferences sendWithModifierEnter)`,
       `- Sidebar groups folded: ${p.foldedGroups.length} (set_preferences foldedGroups folds or unfolds a session's children)`,
       'Limits on agents (set_agent_limits changes them, behind the person\'s card)',
-      `- Agents: running per project ${p.agentCeiling === undefined || p.agentCeiling === null ? 'by preset' : p.agentCeiling === 0 ? 'unlimited' : p.agentCeiling}; levels of sessions in a project ${levelsAllowed(p)}`,
+      `- Levels of sessions in a project: ${levelsAllowed(p)}`,
     ]
     return { ok: true, text: lines.join('\n') }
   }

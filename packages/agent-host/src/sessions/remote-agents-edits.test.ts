@@ -31,10 +31,9 @@ async function sentFor(preset: PermissionPreset): Promise<{ preset?: string; cal
   const reader = new Proxy(known, { get: (t, k) => (k in t ? t[k as keyof typeof t] : async () => ({ ok: true })) }) as unknown as LinkedSessions
   const agents = new RemoteAgents(
     { children: new ChildOwnership(store), store, linkedReader: reader, meta: new Map([[caller.id, caller]]), emit: () => {}, uiPreferences: () => ({}), adapters: new Map() } as unknown as RemoteAgentsHost,
-    { agentCeilingError: () => null, reservePlace: () => ({ release: () => {} }) },
   )
   const makeChild = (agents as unknown as { makeChild: (...a: unknown[]) => Promise<unknown> }).makeChild.bind(agents)
-  await makeChild('h1', caller, { task: 'T', machine: 'Box' }, { machine: { id: 'm1', name: 'Box' }, target: { id: 'm1.p', name: 'app' }, tool: 'claude', startedAt: 0, preset, there: null, unasked: false }, reader, () => {})
+  await makeChild('h1', caller, { task: 'T', machine: 'Box' }, { machine: { id: 'm1', name: 'Box' }, target: { id: 'm1.p', name: 'app' }, tool: 'claude', startedAt: 0, preset, there: null, unasked: false }, reader)
   expect(calls).toHaveLength(1)
   return calls[0]!
 }

@@ -609,20 +609,20 @@ describe('app grants', () => {
 })
 
 describe('set_agent_limits', () => {
-  type Prefs = { agentCeiling?: number | null; agentDepth?: number }
+  type Prefs = { agentDepth?: number }
   const prefs = async () => (await rpc('prefs.get', {})) as Prefs
 
-  it('asks before any change, naming each limit as it is and as it becomes, and changes them once allowed', async () => {
+  it('asks before any change, naming the limit as it is and as it becomes, and changes it once allowed', async () => {
     const orc = await mgr.assistant()
-    const { question, r } = await answered(orc.id, 'set_agent_limits', { agentCeiling: 8, levels: 3 }, 'allow')
+    const { question, r } = await answered(orc.id, 'set_agent_limits', { levels: 3 }, 'allow')
     expect(question).toContain('Change the limits on what agents may do?')
-    expect(question).toContain('- Running agents per project: by preset (auto unlimited, otherwise 4) → 8.')
+    expect(question).not.toContain('Running agents')
     expect(question).toContain('- Levels of sessions in a project: 2 → 3.')
     expect(question).not.toContain('look at other sessions')
     expect(question).not.toContain('read-only tools')
     expect(r.isError).toBeFalsy()
-    expect(r.text).toBe('Changed: Running agents per project 8; Levels of sessions in a project 3. A session reads them when it starts or calls a tool.')
-    expect(await prefs()).toMatchObject({ agentCeiling: 8, agentDepth: 2 })
+    expect(r.text).toBe('Changed: Levels of sessions in a project 3. A session reads them when it starts or calls a tool.')
+    expect(await prefs()).toMatchObject({ agentDepth: 2 })
   })
 
   it('asks for a change that narrows too, and changes nothing when the person denies it', async () => {
@@ -635,27 +635,19 @@ describe('set_agent_limits', () => {
     expect((await prefs()).agentDepth).toBe(2)
   })
 
-  it('has no field for "let sessions look at other sessions", which is not a setting any more (2026-10-20): refused by name', async () => {
+  // Design §6: no limit counts the sessions running at once, so there is none to set
+  it.each([{ sessionTools: false }, { agentCeiling: 8, levels: 3 }])('has no field but levels: %j is refused by name, before any card', async (args) => {
     const orc = await mgr.assistant()
-    const r = await run(orc.id, 'set_agent_limits', { sessionTools: false })
+    const r = await run(orc.id, 'set_agent_limits', args)
     expect(r.isError).toBe(true)
-    expect(r.text).toContain('sessionTools')
+    expect(r.text).toContain(Object.keys(args)[0])
     expect(card(orc.id)).toBeUndefined()
     expect(((await rpc('prefs.get', {})) as { sessionTools: boolean }).sessionTools).toBe(true)
   })
 
-  it('puts the ceiling back to the preset\'s own with "preset"', async () => {
-    await rpc('prefs.set', { patch: { agentCeiling: 0 } })
-    const orc = await mgr.assistant()
-    const { question, r } = await answered(orc.id, 'set_agent_limits', { agentCeiling: 'preset' }, 'allow')
-    expect(question).toContain('- Running agents per project: unlimited → by preset (auto unlimited, otherwise 4).')
-    expect(r.isError).toBeFalsy()
-    expect((await prefs()).agentCeiling ?? null).toBeNull()
-  })
-
   it('asks nothing when the limits already are as asked', async () => {
     const orc = await mgr.assistant()
-    const r = await run(orc.id, 'set_agent_limits', { agentCeiling: 'preset', levels: 2 })
+    const r = await run(orc.id, 'set_agent_limits', { levels: 2 })
     expect(card(orc.id)).toBeUndefined()
     expect(r.isError).toBeFalsy()
     expect(r.text).toContain('The limits already are as asked')

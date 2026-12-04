@@ -9,7 +9,7 @@ import { openCodeProfile } from '../adapters/opencode/index.js'
 import { antigravityProfile } from '../adapters/antigravity/index.js'
 import { CrossAdapter, crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { worktreeSetupFrame } from './worktree-sessions.js'
-import { AGENT_CEILING, agentBranch, agentChoice, distinguishingText, givenAgentName, lowestPreset, presetWithin } from './start-agent.js'
+import { agentBranch, agentChoice, distinguishingText, givenAgentName, lowestPreset, presetWithin } from './start-agent.js'
 import { SessionManager } from './manager.js'
 import { createRpcHandler } from '../rpc.js'
 import { START_AGENT_MODEL_CHECK_MS } from './start-agent-terms.js'
@@ -500,34 +500,6 @@ describe('starting another agent in the same project', () => {
     })
   })
 
-  it('starts at once cannot pass the ceiling together: the place is taken at the check (#673 review)', async () => {
-    const s = await session('normal')
-    const adapter = w.adapters.get('codex')!
-    const create = adapter.createSession.bind(adapter)
-    let release!: () => void
-    const gate = new Promise<void>((r) => (release = r))
-    let reached = 0
-    vi.spyOn(adapter, 'createSession').mockImplementation(async (opts, emit) => {
-      reached++
-      await gate
-      return create(opts, emit)
-    })
-    const calls = Array.from({ length: 2 * AGENT_CEILING }, (_, i) => w.mgr.startAgent(s, { task: `job ${i}`, tool: 'codex' }))
-    await w.until(() => reached >= AGENT_CEILING)
-    // Give any call that slipped past the ceiling the time to reach the start too
-    await new Promise((r) => setTimeout(r, 50))
-    expect(reached).toBe(AGENT_CEILING)
-    release()
-    const results = await Promise.all(calls)
-    expect(results.filter((r) => r.ok)).toHaveLength(AGENT_CEILING)
-    expect(results.filter((r) => !r.ok).every((r) => !r.ok && r.error.includes('the most at once'))).toBe(true)
-    expect(childrenOf(s)).toHaveLength(AGENT_CEILING)
-    // A failed start gives its place back
-    for (const c of childrenOf(s)) handleOf(c.id)!.answer('done')
-    await new Promise((r) => setTimeout(r, 0))
-    expect(await w.mgr.startAgent(s, { task: 'after', tool: 'codex' })).toMatchObject({ ok: true })
-  })
-
   it('deleting the session that asked withdraws its card, with a line in that session (#673)', async () => {
     const s = await session('safe')
     // The call answered "pending" when the card stood (design §3)
@@ -620,9 +592,6 @@ describe('starting another agent in the same project', () => {
     const fresh = await session('safe')
     expect(await w.mgr.startAgent(fresh, { task: 'four' })).toMatchObject({ ok: true })
 
-    // Four children run now, the ceiling: two of them finish, so the next start reaches the card
-    for (const c of [...childrenOf(s), ...childrenOf(other)]) handleOf(c.id)!.answer('done')
-    await new Promise((r) => setTimeout(r, 0))
     w.mgr.consents.revokeProjectConsent(w.caller.id, w.caller.id, 'agents')
     const fifth = w.mgr.startAgent(fresh, { task: 'five' })
     await w.until(() => !!agentCard(fresh))
@@ -653,20 +622,14 @@ describe('starting another agent in the same project', () => {
     expect(childrenOf(c)).toEqual([])
   })
 
-  it(`at most ${AGENT_CEILING} children run at once in a project, counted over all its sessions; a finished one frees a place`, async () => {
+  // Design §6: no limit counts the sessions running at once, a warning only; the stored setting of the window holds none
+  it('no limit counts the children running at once in a project, whatever the stored setting says', async () => {
     allowProject()
+    w.mgr.prefs.setUiPreferences({ agentCeiling: 1 })
     const a = await session()
     const b = await session()
-    const ids: string[] = []
-    for (let i = 0; i < AGENT_CEILING; i++) ids.push(await startRunning(i % 2 ? a : b, `task ${i}`))
-    const over = await w.mgr.startAgent(a, { task: 'one too many' })
-    expect(!over.ok && over.error).toContain('already working')
-    expect(childrenOf(a).length + childrenOf(b).length).toBe(AGENT_CEILING)
-    handleOf(ids[0]!)!.answer('done')
-    await w.until(() => w.mgr.listSessions().find((x) => x.id === ids[0])?.state === 'waiting_input')
-    // The wait settles a few microtasks after the turn's last event
-    await new Promise((r) => setTimeout(r, 0))
-    expect(await w.mgr.startAgent(a, { task: 'now there is room' })).toMatchObject({ ok: true })
+    for (let i = 0; i < 6; i++) await startRunning(i % 2 ? a : b, `task ${i}`)
+    expect(childrenOf(a).length + childrenOf(b).length).toBe(6)
   })
 
   // #1984, #2633: the task is mail from the session that started the child, which says how to ask its sender and how to answer
@@ -902,14 +865,6 @@ describe('starting another agent in the same project', () => {
       await w.mgr.trash.purgeSession(first)
       expect(existsSync(a!)).toBe(false)
       expect(existsSync(b!)).toBe(true)
-    })
-
-    it('counts its own children against the ceiling and says so in its words', async () => {
-      const { orch, tools } = await centraluTools()
-      await w.mgr.updateSettings(orch.id, { permissionPreset: 'auto' }, 'person')
-      w.mgr.prefs.setUiPreferences({ agentCeiling: 1 })
-      await tools.startAgent({ task: 'first lookup' })
-      expect(await tools.startAgent({ task: 'second lookup' })).toMatchObject({ ok: false, error: expect.stringContaining('1 agents you started are already working') })
     })
 
     it('"always for the project" on its card is always for the Assistant, remembered for no project', async () => {

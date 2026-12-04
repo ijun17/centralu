@@ -141,7 +141,7 @@ function agents(): RemoteAgents {
   } as unknown as RemoteAgentsHost
   // The manager's project-trust gate over this host's store and its `auto` (#2159)
   const registry = new ProjectRegistry(host as unknown as ProjectRegistryHost)
-  const ra = new RemoteAgents(Object.assign(host, { trustGate: (...a: Parameters<typeof registry.trustGate>) => registry.trustGate(...a) }), { agentCeilingError: () => null, reservePlace: () => ({ release: () => {} }) })
+  const ra = new RemoteAgents(Object.assign(host, { trustGate: (...a: Parameters<typeof registry.trustGate>) => registry.trustGate(...a) }))
   ra.machineTasks = () => true
   ra.restore()
   return ra

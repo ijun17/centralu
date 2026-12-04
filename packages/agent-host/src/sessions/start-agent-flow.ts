@@ -13,7 +13,7 @@ import type {
 import type { ChildRunResult, StartAgentOpts } from '../adapters/contract.js'
 import type { DelegatedWork, DelegationHost } from './delegation-host.js'
 import { newAssistantAgentFolder } from './assistant-home.js'
-import { AgentStartGates, agentStartGateError } from './agent-start-gates.js'
+import { agentStartGateError } from './agent-start-gates.js'
 import { AgentConsents } from './agent-consents.js'
 import { AgentChoices } from './agent-choices.js'
 import { AgentStartRequests } from './agent-start-requests.js'
@@ -39,17 +39,15 @@ export type StartAgentDelegations = {
   delegate(w: DelegatedWork): Delegation
   agentWorking(d: Delegation): ChildRunResult
   /** start_agent on a linked machine (#1038) */
-  readonly remote: Pick<RemoteAgents, 'startAgent' | 'workingIn'>
+  readonly remote: Pick<RemoteAgents, 'startAgent'>
 }
 
 /**
- * start_agent (#561) and its requests (#673, #686): the setup, the person's consent, the per-project ceiling, the
+ * start_agent (#561) and its requests (#673, #686): the setup, the person's consent, the
  * request a card or low memory keeps standing, and the child's start. Moved out of `DelegationFlow` as it was (#850);
  * what it reaches of the rest of the flow is `StartAgentDelegations`, of the manager `DelegationHost`.
  */
 export class AgentStartFlow {
-  /** Whether a session may start an agent now: its caller's standing and the ceiling (agent-start-gates.ts) */
-  private readonly gates: AgentStartGates
   /** The person's consent for a session to start agents (agent-consents.ts) */
   private readonly consents: AgentConsents
   /** A child's worktree branch, and its model and effort checked (agent-choices.ts) */
@@ -61,8 +59,6 @@ export class AgentStartFlow {
     private readonly host: DelegationHost,
     private readonly flow: StartAgentDelegations,
   ) {
-    // Read when counted: the flow makes its children on linked machines after this
-    this.gates = new AgentStartGates(host, (projectId) => flow.remote.workingIn(projectId))
     this.consents = new AgentConsents(host)
     this.choices = new AgentChoices(host)
     this.requests = new AgentStartRequests(host, this)
@@ -76,10 +72,9 @@ export class AgentStartFlow {
   /**
    * A start (#561; design §3, §6): an ordinary session starts another agent in its own project on a task.
    *   1. Who may: an ordinary session of a trusted project (#382), not one deeper than the levels allow (levels.ts).
-   *   2. How many: at most `AGENT_CEILING` children run at once in a project, over all its sessions.
-   *   3. The person's consent (`ensureAgentConsent`): the project's trust for a `normal` caller (#673), else a card.
-   *   4. The child: a visible session in the caller's folder, marked `askedBy` the caller, under the caller's own permission preset.
-   *   5. The task goes as mail that needs the child's reply. The call never waits (design §3): once a card stands it answers "pending",
+   *   2. The person's consent (`ensureAgentConsent`): the project's trust for a `normal` caller (#673), else a card.
+   *   3. The child: a visible session in the caller's folder, marked `askedBy` the caller, under the caller's own permission preset.
+   *   4. The task goes as mail that needs the child's reply. The call never waits (design §3): once a card stands it answers "pending",
    *      the setup goes on, and the caller hears how it ended by a notice (agent-start-requests.ts).
    */
   async startAgent(callerId: string, opts: StartAgentOpts): Promise<ChildRunResult> {
@@ -143,8 +138,6 @@ export class AgentStartFlow {
         return done({ ok: false, error: `${adapter.descriptor.label} cannot run a session outside any project${can.length ? `; start it with tool ${can.map((n) => `"${n}"`).join(' or ')}` : ''}.` })
       }
     }
-    const full = this.agentCeilingError(callerId, project.id)
-    if (full) return done({ ok: false, error: full })
     // The model named, else the person's for the difficulty named (#729), else the project's remembered one (#107)
     const { model, effort, difficulty, fellBack } = agentChoice(
       opts, outside ? undefined : this.host.store.projects.projectToolDefaults(project.id)[tool], this.host.uiPreferences().agentModels?.[tool], adapter.descriptor.label,
@@ -248,7 +241,7 @@ export class AgentStartFlow {
       progress.onAsking?.()
     }
     // A handoff while the card stood moved the request to the session that took over (#693): the child is that session's
-    const r = await this.createAgentChild(request?.callerId ?? callerId, { id: project.id, name: project.name, path: project.path }, choice, progress, request?.detail.preset, request?.requestId)
+    const r = await this.createAgentChild(request?.callerId ?? callerId, { id: project.id, name: project.name, path: project.path }, choice, request?.detail.preset, request?.requestId)
     if (request) {
       if ('key' in r) this.endAgentStart(request.requestId, { childId: r.d.sessionId, ...(r.taskMail ? { taskMail: r.taskMail } : {}), ...(r.notice ? { note: r.notice } : {}) })
       else {
@@ -260,20 +253,15 @@ export class AgentStartFlow {
   }
 
   /**
-   * The child itself, once the person (or the project's trust) allowed it (#561, #673): counted again, made in the
+   * The child itself, once the person (or the project's trust) allowed it (#561, #673): made in the
    * caller's folder or a new worktree, named, and given the task. A card may have stood for hours, so what the start
    * rests on is read again first (#673): the caller is still here, its project still trusted, it is still above
    * the agent depth (#867), and its preset is no higher than the one the person read on the card (`approvedPreset`).
-   *
-   * **The place is taken before the first wait** (#673): the ceiling is checked and a place reserved in one
-   * synchronous step (`agentStartReserved`), held until the child's delegation counts it or the start fails. Checked
-   * and counted on either side of `createSession`, eight calls at once all passed a ceiling of four.
    */
   async createAgentChild(
     callerId: string,
     project: { id: string; name: string; path: string },
     choice: Pick<AgentStartRequest, 'tool' | 'model' | 'effort' | 'worktreeBranch' | 'task' | 'unchecked' | 'lsp' | 'name'>,
-    progress: StartProgress,
     approvedPreset?: PermissionPreset,
     /** The start request this child is made for, if one stood: withdrawn while the child is made, it gets no task (#839) */
     requestId?: string,
@@ -292,74 +280,6 @@ export class AgentStartFlow {
     }
     const { tool, model, effort, unchecked } = choice
     const worktree = choice.worktreeBranch ? { branch: choice.worktreeBranch } : null
-    // The card may have stood a while: counted again, and the place taken now
-    const place = this.reservePlace(callerId, project.id)
-    if ('error' in place) return done({ ok: false, error: place.error })
-    const { release } = place
-    try {
-      return await this.createReservedChild(
-        callerId,
-        caller,
-        project,
-        { tool, model, effort, unchecked, task: choice.task, ...(choice.lsp !== undefined ? { lsp: choice.lsp } : {}), ...(choice.name ? { name: choice.name } : {}) },
-        worktree,
-        progress,
-        release,
-        requestId,
-      )
-    } finally {
-      release()
-    }
-  }
-
-  /** `AgentStartGates.reservePlace` (agent-start-gates.ts), kept on the flow for its callers */
-  reservePlace(...a: Parameters<AgentStartGates['reservePlace']>): ReturnType<AgentStartGates['reservePlace']> {
-    return this.gates.reservePlace(...a)
-  }
-
-  /**
-   * A session made for a child or a fork whose gates no longer pass once it exists: it gets no task, named for what it
-   * was made for, and goes to the session archive (a worktree stays, as for any archived session); the call reads why. A session
-   * the session archive refuses has its process stopped instead, and the call says so.
-   */
-  async abandonChild(child: SessionInfo, why: string, name?: string): Promise<{ ok: false; error: string }> {
-    if (name) this.host.rename(child.id, name)
-    const called = this.host.meta.get(child.id)?.name ?? child.name
-    try {
-      await this.host.trashSession(child.id)
-      return { ok: false, error: `${why} The session "${called}" made for it got no task and was archived.` }
-    } catch (e) {
-      const running = this.host.handles.has(child.id)
-      let stopped = running && (await this.host.sleepSession(child.id).catch(() => false))
-      // A fresh session has no turn to wait out: one sleep refuses is stopped all the same
-      const h = this.host.handles.get(child.id)
-      if (running && !stopped && h) {
-        this.host.handles.delete(child.id)
-        this.host.running.delete(child.id)
-        this.host.emit({ type: 'session_live', sessionId: child.id, live: false, reason: 'asleep' })
-        stopped = await h.dispose().then(() => true, () => false)
-      }
-      const left = !running ? 'no process of its was running' : stopped ? 'its process was stopped' : 'its process could not be stopped'
-      return {
-        ok: false,
-        error: `${why} The session "${called}" [${child.id}] made for it got no task, but could not be archived (${(e as Error).message}); ${left}. Tell the person.`,
-      }
-    }
-  }
-
-  /** The rest of `createAgentChild`, with its place reserved; `release` once the delegation counts the child */
-  private async createReservedChild(
-    callerId: string,
-    caller: SessionInfo,
-    project: { id: string; name: string; path: string },
-    choice: { tool: string; model?: string; effort?: string; unchecked?: string; task: string; lsp?: boolean; name?: string },
-    worktree: { branch: string } | null,
-    progress: StartProgress,
-    release: () => void,
-    requestId?: string,
-  ): Promise<{ done: ChildRunResult } | { key: string; d: Delegation; notice: string | undefined; taskMail?: string }> {
-    const done = (r: ChildRunResult) => ({ done: r })
-    const { tool, model, effort, unchecked } = choice
 
     // The caller's own folder (a worktree session's is its worktree), so the two work on the same files; or a new
     // worktree of the project's repository (part 2), which createSession makes in the worktree root
@@ -418,10 +338,38 @@ export class AgentStartFlow {
     const mailed = this.host.mailTask(callerId, child, choice.task)
     if ('error' in mailed) return done(await this.abandonChild(child, `Could not give the task to the new session: ${mailed.error}.`))
     const d = this.flow.delegate({ key, callerId, sessionId: child.id, target, agent: true, via: 'start_agent', task: choice.task })
-    // The delegation counts the child now
-    release()
     const notice = this.host.handles.get(child.id)?.delegationNotice?.()
     return { key, d, notice: [unchecked, forkNote, notice].filter(Boolean).join('; ') || undefined, taskMail: mailed.messageId }
+  }
+
+  /**
+   * A session made for a child or a fork whose gates no longer pass once it exists: it gets no task, named for what it
+   * was made for, and goes to the session archive (a worktree stays, as for any archived session); the call reads why. A session
+   * the session archive refuses has its process stopped instead, and the call says so.
+   */
+  async abandonChild(child: SessionInfo, why: string, name?: string): Promise<{ ok: false; error: string }> {
+    if (name) this.host.rename(child.id, name)
+    const called = this.host.meta.get(child.id)?.name ?? child.name
+    try {
+      await this.host.trashSession(child.id)
+      return { ok: false, error: `${why} The session "${called}" made for it got no task and was archived.` }
+    } catch (e) {
+      const running = this.host.handles.has(child.id)
+      let stopped = running && (await this.host.sleepSession(child.id).catch(() => false))
+      // A fresh session has no turn to wait out: one sleep refuses is stopped all the same
+      const h = this.host.handles.get(child.id)
+      if (running && !stopped && h) {
+        this.host.handles.delete(child.id)
+        this.host.running.delete(child.id)
+        this.host.emit({ type: 'session_live', sessionId: child.id, live: false, reason: 'asleep' })
+        stopped = await h.dispose().then(() => true, () => false)
+      }
+      const left = !running ? 'no process of its was running' : stopped ? 'its process was stopped' : 'its process could not be stopped'
+      return {
+        ok: false,
+        error: `${why} The session "${called}" [${child.id}] made for it got no task, but could not be archived (${(e as Error).message}); ${left}. Tell the person.`,
+      }
+    }
   }
 
   /** How a start that answered while its pair card stood ended, as Centralu's notice to the caller (W20, or why none started) */
@@ -439,11 +387,6 @@ export class AgentStartFlow {
   /** `AgentChoices.agentWorktreeBranch` (agent-choices.ts), kept on the flow for its callers */
   agentWorktreeBranch(...a: Parameters<AgentChoices['agentWorktreeBranch']>): ReturnType<AgentChoices['agentWorktreeBranch']> {
     return this.choices.agentWorktreeBranch(...a)
-  }
-
-  /** `AgentStartGates.agentCeilingError` (agent-start-gates.ts), kept on the flow for its callers */
-  agentCeilingError(...a: Parameters<AgentStartGates['agentCeilingError']>): ReturnType<AgentStartGates['agentCeilingError']> {
-    return this.gates.agentCeilingError(...a)
   }
 
   /** `AgentChoices.agentChoiceError` (agent-choices.ts), kept on the flow for its callers */

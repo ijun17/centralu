@@ -219,36 +219,6 @@ describe('auto Centralu boundaries (#603)', () => {
     }
   })
 
-  it('defaults to unlimited for auto; configured ceilings apply at every count and survive saving', async () => {
-    const id = await session()
-    w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
-    // Sweep zero through twice the old ceiling, including its immediate neighbours.
-    for (let n = 0; n < 9; n++) expect((await start(id)).ok).toBe(true)
-    for (let ceiling = 1; ceiling <= 9; ceiling++) {
-      w.mgr.prefs.setUiPreferences({ agentCeiling: ceiling })
-      expect(w.mgr.prefs.uiPreferences().agentCeiling).toBe(ceiling)
-      expect(await start(id)).toMatchObject({ ok: false, error: expect.stringContaining('9 agents') })
-    }
-    w.mgr.prefs.setUiPreferences({ agentCeiling: 10 })
-    expect((await start(id)).ok).toBe(true)
-    w.mgr.prefs.setUiPreferences({ agentCeiling: 0 })
-    expect((await start(id)).ok).toBe(true)
-    w.mgr.prefs.setUiPreferences({ agentCeiling: null })
-    expect((await start(id)).ok).toBe(true)
-  })
-
-  it.each(['safe', 'normal'] as const)(
-    '%s defaults to four and can use an explicit unlimited setting',
-    async (preset) => {
-      const id = await session(preset)
-      w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
-      for (let n = 0; n < 4; n++) expect((await start(id)).ok).toBe(true)
-      expect((await start(id)).ok).toBe(false)
-      w.mgr.prefs.setUiPreferences({ agentCeiling: 0 })
-      expect((await start(id)).ok).toBe(true)
-    },
-  )
-
   /*
    * One worktree per test (#368). Creating a worktree session and deleting it with its work kept is about fifty git
    * processes, and on windows-2022 each takes 100 ms or more: with both states in one test, the safe preset's ran past

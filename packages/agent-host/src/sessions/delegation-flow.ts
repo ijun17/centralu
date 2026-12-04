@@ -27,7 +27,7 @@ export class DelegationFlow {
   constructor(private readonly host: DelegationHost) {
     this.starts = new AgentStartFlow(host, this)
     this.actions = new AgentSessionActions(host, this)
-    this.remote = new RemoteAgents(host, this.starts)
+    this.remote = new RemoteAgents(host)
   }
 
   /**

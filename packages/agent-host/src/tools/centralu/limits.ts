@@ -7,7 +7,7 @@ import type { ToolContext } from '../context.js'
 import { answered, command } from './command.js'
 
 /*
- * Limits: on agents (how many run, how deep sessions start others), the standing approval rules, and the usage history a
+ * Limits: on agents (how deep sessions start others), the standing approval rules, and the usage history a
  * pace is weighed against. Changing a limit waits for the person's card; removing a rule acts at once.
  */
 
@@ -16,14 +16,13 @@ const trust = (req: TrustRequest, ctx: ToolContext) => answered(ctx.ops.trust?.(
 export const LIMITS = [
   command('limits', {
     name: 'set_agent_limits',
-    about: "Changes the limits on agents: running agents per project, and how many levels of sessions a project may have. Waits for the person's card.",
+    about: "Changes how many levels of sessions a project may have. Waits for the person's card.",
     args: z.object({
-      agentCeiling: z.union([z.number().int().min(0), z.literal('preset')]).optional().describe('0 is unlimited; "preset" uses the preset\'s own.'),
       // The first level and at least one below it, up to the deepest the setting allows
-      levels: z.number().int().min(2).max(AGENT_DEPTH_MAX + 1).optional().describe("2 to 4: a session the person starts is level 1, its children 2, and none starts a child past the last level."),
+      levels: z.number().int().min(2).max(AGENT_DEPTH_MAX + 1).describe("2 to 4: a session the person starts is level 1, its children 2, and none starts a child past the last level."),
     }),
     // The setting is stored as the levels below the first, as the window sets it
-    run: ({ agentCeiling, levels }, ctx) => trust({ action: 'set_limits', changes: { ...(agentCeiling !== undefined ? { agentCeiling } : {}), ...(levels !== undefined ? { agentDepth: levels - 1 } : {}) } }, ctx),
+    run: ({ levels }, ctx) => trust({ action: 'set_limits', changes: { agentDepth: levels - 1 } }, ctx),
   }),
   command('limits', {
     name: 'list_approval_rules',

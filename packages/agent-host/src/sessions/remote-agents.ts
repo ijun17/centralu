@@ -77,15 +77,6 @@ export type RemoteAgentsHost = Pick<
 >
 
 /**
- * The project's ceiling on agents working at once (`AgentStartGates`, reached through the start flow): a child on a
- * linked machine counts under its parent's project (#1038), and its start holds a place from its check, as a local one
- */
-export type AgentPlaces = {
-  agentCeilingError(callerId: string, projectId: string): string | null
-  reservePlace(callerId: string, projectId: string): { release: () => void } | { error: string }
-}
-
-/**
  * start_agent on a linked machine (#1038) and agent_session on what it starts there. The child is a session of the
  * machine's checkout of the caller's repository (the same `origin`, `gitRemoteKey`), made over the link under the
  * caller's preset and one level below it in the agent depth (`CreateSessionParams.agentDepth`), after a card that
@@ -100,10 +91,7 @@ export class RemoteAgents {
 
   private loaded: StoredRemoteAgent[] | null = null
 
-  constructor(
-    private readonly host: RemoteAgentsHost,
-    private readonly places: AgentPlaces,
-  ) {}
+  constructor(private readonly host: RemoteAgentsHost) {}
 
   /**
    * At startup: a record a build before #1948 step 6 kept owed its caller the end of the child's turn by the relayed report, which is gone. Its
@@ -136,17 +124,6 @@ export class RemoteAgents {
   named(sessionId: string): { name: string } | undefined {
     const r = this.of(sessionId)
     return r && { name: oneLineText(`${r.name} on ${r.machine}`, 120) }
-  }
-
-  /**
-   * How many children the project's sessions started on linked machines are working now (#1038): a task their caller gave is open (not reported,
-   * withdrawn or released). A removed machine's child is out of reach for good, and holds no place (#1038)
-   */
-  workingIn(projectId: string): number {
-    const mine = this.records().filter((r) => this.host.meta.get(r.callerId)?.projectId === projectId)
-    if (!mine.length) return 0
-    const reader = this.host.linkedReader
-    return mine.filter((r) => reader?.machineLinked(r.machineId) === true && this.openTask(r) !== undefined).length
   }
 
   /**
@@ -186,9 +163,6 @@ export class RemoteAgents {
     if (untrusted) return { ok: false, error: untrusted }
     const refused = this.gateError(callerId)
     if (refused) return { ok: false, error: refused }
-    // Counted under the caller's project, as a local child is (#1038); checked before anything is asked
-    const full = this.places.agentCeilingError(callerId, project.id)
-    if (full) return { ok: false, error: full }
     const reader = this.host.linkedReader
     if (!reader) return { ok: false, error: 'No machine is linked to this computer, so no session can be started on one. Start it here, without machine.' }
     const machine = reader.machineNamed(opts.machine)
@@ -260,14 +234,7 @@ export class RemoteAgents {
       // The caller's preset may have changed while the card stood: never a child above it (#1273)
       const lowered = this.loweredError(callerId, preset, `so nothing was started on ${machine.name}`)
       if (lowered) return { ok: false, error: lowered }
-      // A place is held from here until the child counts (its task open), so starts at once cannot pass the ceiling together
-      const place = this.places.reservePlace(callerId, project.id)
-      if ('error' in place) return { ok: false, error: place.error }
-      try {
-        return await this.makeChild(callerId, caller, opts, { machine, target, tool, name, model, effort, fellBack, branch, preset, there, unasked }, reader, place.release)
-      } finally {
-        place.release()
-      }
+      return this.makeChild(callerId, caller, opts, { machine, target, tool, name, model, effort, fellBack, branch, preset, there, unasked }, reader)
     })()
     if (unasked) return decided
     // The card stands for the person: the call answers at once (design §3), and the caller hears how it ended by a notice (design §12)
@@ -293,7 +260,6 @@ export class RemoteAgents {
       preset: PermissionPreset; there: AutoThere | null; unasked: boolean
     },
     reader: LinkedSessions,
-    counted: () => void,
   ): Promise<ChildRunResult> {
     const { machine, target, tool, name, model, effort, fellBack, branch, there, unasked } = c
     const made = await reader.createSession(target, {
@@ -333,8 +299,6 @@ export class RemoteAgents {
     this.owned(rec.sessionId, callerId)
     const sent = await this.giveTask(rec, callerId, opts.task)
     if (!sent.ok) return { ok: false, error: `The session "${rec.name}" [${rec.sessionId}] was made on ${machine.name} but did not take the task: ${bare(sent.text)}. Send it again by mail, or archive it with ${call('sessions', 'archive', { sessionId: shortId(rec.sessionId) })}.` }
-    // It counts by itself now: its task is open (`workingIn`)
-    counted()
     const unchecked = [
       // The link dropped since the session was made: the task waits here for it
       sent.held ? heldLine(machine.name) : '',
@@ -432,11 +396,6 @@ export class RemoteAgents {
   }
 
   // ── What the caller gets ────────────────────────────────────────────────────────────────
-
-  /** The caller's newest task to the child that is not settled: the work it is on for the caller (`LinkedTasks.open`) */
-  private openTask(rec: RemoteAgent): string | undefined {
-    return this.host.linkedTasks?.open(rec.callerId, rec.sessionId)
-  }
 
   /**
    * Whether the child is no longer anywhere (#1038): its machine removed from Centralu, or the machine's sessions

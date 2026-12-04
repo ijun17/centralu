@@ -152,7 +152,8 @@ describe('get_preferences', () => {
     // Always on (2026-10-20): not a setting, so the inventory does not list it
     expect(r.text).not.toContain('read-only tools')
     expect(r.text).not.toMatch(/sessionTools/)
-    expect(r.text).toContain('levels of sessions in a project 2')
+    expect(r.text).toContain('- Levels of sessions in a project: 2')
+    expect(r.text).not.toContain('running per project')
     expect(r.text).not.toContain('the window keeps these switches')
   })
 

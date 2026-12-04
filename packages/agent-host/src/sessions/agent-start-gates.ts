@@ -1,70 +1,7 @@
 import { isAssistantKind } from '@cc/protocol'
 import { levelRefusal } from './levels.js'
 import type { DelegationHost } from './delegation-host.js'
-import { AGENT_CEILING } from './start-agent.js'
 import { ASSISTANT_PLACE } from './start-agent-terms.js'
-import { call } from '../call-shape.js'
-
-/**
- * Whether a session may start an agent now (#561, #673, #867): what the start rests on in its caller, and the per-project
- * ceiling with the places starts under way hold. It reaches the manager only through `DelegationHost`.
- */
-export class AgentStartGates {
-  constructor(
-    private readonly host: DelegationHost,
-    /** The children started on linked machines that are working now (#1038): they count under the ceiling like local ones */
-    private readonly remoteWorking: (projectId: string) => number = () => 0,
-  ) {}
-
-  /**
-   * Places taken by starts between their ceiling check and the child's delegation: project id -> how many. Counted by
-   * `agentCeilingError` with the running children, so starts at once cannot pass the ceiling together.
-   */
-  private readonly agentStartReserved = new Map<string, number>()
-
-  /**
-   * A place under the per-project ceiling, checked and taken in one synchronous step (`agentStartReserved`), for a start
-   * (`createAgentChild`) or a fork (`forkFor`) that waits on something before its delegation counts the child.
-   * `release` once the delegation counts it, or when the start fails; a second call does nothing.
-   */
-  reservePlace(callerId: string, projectId: string): { release: () => void } | { error: string } {
-    const full = this.agentCeilingError(callerId, projectId)
-    if (full) return { error: full }
-    this.agentStartReserved.set(projectId, (this.agentStartReserved.get(projectId) ?? 0) + 1)
-    let reserved = true
-    return {
-      release: () => {
-        if (!reserved) return
-        reserved = false
-        const left = (this.agentStartReserved.get(projectId) ?? 1) - 1
-        if (left > 0) this.agentStartReserved.set(projectId, left)
-        else this.agentStartReserved.delete(projectId)
-      },
-    }
-  }
-
-  /**
-   * A saved ceiling overrides the caller's preset default: auto unlimited, otherwise AGENT_CEILING. A child on a linked
-   * machine counts under its parent's project (#1038): the ceiling bounds one project's sessions wherever they run
-   */
-  agentCeilingError(callerId: string, projectId: string): string | null {
-    const configured = this.host.uiPreferences().agentCeiling
-    const ceiling = configured ?? (this.host.autoBoundaryOpen(callerId) ? 0 : AGENT_CEILING)
-    if (ceiling === 0) return null
-    // A start under way holds its place from its check; a request still waiting on the person holds none
-    const running =
-      [...this.host.children.delegations.values()].filter((d) => {
-        const child = this.host.meta.get(d.sessionId)
-        // A session gone is no one's; one with no project is the Assistant's place (#853)
-        return d.agent && !d.settled && !!child && (child.projectId ?? ASSISTANT_PLACE) === projectId
-      }).length +
-      (this.agentStartReserved.get(projectId) ?? 0) +
-      this.remoteWorking(projectId)
-    if (running < ceiling) return null
-    const whose = projectId === ASSISTANT_PLACE ? 'you started' : "started by this project's sessions"
-    return `${running} agents ${whose} are already working, the most at once. Wait for one's report, or stop one with ${call('sessions', 'stop', { sessionId: '…' })}, then try again.`
-  }
-}
 
 /**
  * What a child's start rests on in its caller, read once the person allowed it and again once its session exists, right before
