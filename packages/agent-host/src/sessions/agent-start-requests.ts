@@ -1,6 +1,4 @@
-import { z } from 'zod'
 import type { PermissionPreset } from '@cc/protocol'
-import { isObj } from '../json-value.js'
 import {
   // The frame's single-line field (#120) — lives in protocol (app-frames.ts) because the mock
   // also needs to put words into a session built with the same frame.
@@ -10,39 +8,16 @@ import {
 import type { ChildRunResult } from '../adapters/contract.js'
 import type { AgentConsents } from './agent-consents.js'
 import type { Delegation } from './child-ownership.js'
-import type { AgentStartRecord, AgentStartRequest, LowMemory } from './agent-start-record.js'
+import { AgentStartRequest, type AgentStartRecord, type LowMemory } from './agent-start-record.js'
 import type { DelegationHost } from './delegation-host.js'
 import { bytesText } from '../bytes-text.js'
 import type { MemoryShortfall } from './memory-gate.js'
 import { FILL, namedCall } from './tool-seats.js'
 import { ASK_THE_PERSON, ASSISTANT_PLACE, agentStartPending, agentStartPersonText, assistantPlace, type StartProgress } from './start-agent-terms.js'
 
-const optionalText = z.string().optional().catch(undefined)
-
-/**
- * A stored request (docs/stored-shapes.md "The rules"): a value of an optional field this build cannot read is absent,
- * alone, and an `allowed` that is not `true` asks the person again, never starts without a card. Fields a newer build
- * added are kept, since an open request is written back.
- */
-const StoredAgentStartRequest = z.looseObject({
-  requestId: z.string(),
-  callerId: z.string(),
-  projectId: z.string(),
-  tool: z.string(),
-  task: z.string(),
-  model: optionalText,
-  effort: optionalText,
-  worktreeBranch: optionalText,
-  unchecked: optionalText,
-  name: optionalText,
-  lsp: z.boolean().optional().catch(undefined),
-  allowed: z.literal(true).optional().catch(undefined),
-  detail: z.custom<AgentStartRequest['detail']>((d) => isObj(d) && d.kind === 'agent_start'),
-})
-
 /** Reads a stored request back; a row this build cannot read is dropped rather than raised half-formed */
 function readAgentStartRequest(raw: unknown): AgentStartRequest | null {
-  const r = StoredAgentStartRequest.safeParse(raw)
+  const r = AgentStartRequest.safeParse(raw)
   return r.success ? r.data : null
 }
 

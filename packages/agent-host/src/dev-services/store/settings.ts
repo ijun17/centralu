@@ -89,11 +89,14 @@ function keptRow<V>(settings: ListSettingAccess, key: string, shape: (v: unknown
  */
 export function textMapSetting(settings: ListSettingAccess, key: string): { read(): Record<string, string>; write(map: Readonly<Record<string, string>>): void } {
   const row = keptRow(settings, key, isObj, 'a JSON object')
-  const texts = (o: Obj | null, text: boolean) => Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => (typeof v === 'string') === text))
   return {
-    read: () => texts(row.read(), true),
+    read: () => {
+      const texts: Record<string, string> = {}
+      for (const [k, v] of Object.entries(row.read() ?? {})) if (typeof v === 'string') texts[k] = v
+      return texts
+    },
     write: (map) => {
-      const next = { ...texts(row.aside(), false), ...map }
+      const next = { ...Object.fromEntries(Object.entries(row.aside() ?? {}).filter(([, v]) => typeof v !== 'string')), ...map }
       if (Object.keys(next).length === 0) settings.deleteAppSetting(key)
       else settings.setAppSetting(key, JSON.stringify(next))
     },
