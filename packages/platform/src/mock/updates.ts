@@ -1,5 +1,5 @@
 import type { UpdateStatus } from '@cc/protocol/client'
-import { APP_VERSION, isNewerVersion } from '@cc/protocol/client'
+import { APP_VERSION, isNewerVersion, REGISTRY_UNREACHABLE } from '@cc/protocol/client'
 import type { UpdatePort } from '../ports/index.js'
 import type { MockClock } from './clock.js'
 import type { Emit } from './event-bus.js'
@@ -112,7 +112,7 @@ export class UpdatesMock {
       const fresh = this.registryVersion
       if (fresh === null) {
         if (known === null) {
-          this.setUpdateStatus({ phase: 'idle', error: 'Could not reach the registry — check the network' })
+          this.setUpdateStatus({ phase: 'idle', error: REGISTRY_UNREACHABLE })
           return { ...this.updateStatus }
         }
         error = `Could not refresh latest; using previously checked ${known}.`

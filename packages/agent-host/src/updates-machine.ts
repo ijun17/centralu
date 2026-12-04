@@ -3,7 +3,7 @@
  * installed app copy, as the host's real ones and as a host a test started has them (#2299, #2301)
  */
 import { createRequire } from 'node:module'
-import { APP_SLUG, errorMessage, isNewerVersion } from '@cc/protocol'
+import { APP_SLUG, errorMessage, isNewerVersion, REGISTRY_UNREACHABLE } from '@cc/protocol'
 import { HOST_PLATFORM, installedCopyPath, installedCopyVersionSource, npmMachine, type Platform } from './os.js'
 import { resolveCommand, type ToolLaunch } from './tool-launch.js'
 import { execText, execTextSync } from './os/exec.js'
@@ -152,7 +152,7 @@ async function fetchLatestFromRegistry(timeoutMs: number): Promise<LatestResult>
       ? { ok: true, version }
       : { ok: false, reason: 'The registry answered in an unexpected shape' }
   } catch {
-    return { ok: false, reason: 'Could not reach the registry — check the network' }
+    return { ok: false, reason: REGISTRY_UNREACHABLE }
   }
 }
 
