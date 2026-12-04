@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { MachineInfo } from '@cc/protocol'
 import { osOf, type MachineRequest, type MachineTexts } from '../../sessions/machine-flow.js'
-import { cardWithdrawn, plainQuoted, removedWhileCardStood } from '../../sessions/tool-answers.js'
+import { cardWithdrawn, plainQuoted } from '../../sessions/tool-answers.js'
 import { trimmed, trustedJsonText } from '../../json-value.js'
 import type { ToolContext } from '../context.js'
 import { answered, command } from './command.js'
@@ -208,13 +208,8 @@ export const MACHINE_TEXTS: MachineTexts = {
   noWsl: (target) => `${target} runs a Unix shell, not Windows, so it has no WSL distro; nothing was linked.`,
   noDistro: (target, distro, has) => `${target} has no WSL distro ${distro}${has.length ? `; it has ${has.join(', ')}` : ''}. Nothing was linked.`,
   alreadyLinked: (target, name) => `${target} is already linked that way, as ${name}, so nothing more was linked.`,
-  linkedWhileCard: (name) => `${name} was linked while the card stood, so nothing more was linked.`,
   linked: (target, name, os) => `Linked ${target} as ${name} (${os}).`,
   denied: 'The person did not approve it, so nothing changed. Do not ask again unless they tell you to.',
   withdrawn: cardWithdrawn('nothing changed'),
   busy: (m) => `${nm(m)} is busy with ${m.operation?.kind} (${m.operation?.step}); try again once that is done.`,
-  busyNow: (busy) => `${busy} Nothing was changed.`,
-  removedWhileCard: (m) => removedWhileCardStood(nm(m), 'changed'),
-  versionsMoved: (m) => `The versions Centralu keeps on ${nm(m)} changed while the card stood, so it is not what the card named and nothing was changed. Ask again to show the person what it holds now.`,
-  closedWhileCard: (m) => `${nm(m)} was disconnected, or lost its connection with Auto reconnect off, while the card stood. This would connect it again, which the card did not say, so nothing was changed. Ask again.`,
 }

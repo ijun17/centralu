@@ -293,31 +293,6 @@ describe('delete_archived', () => {
     expect(await live()).toContain(liveOne.id)
   })
 
-  it('does not delete a session the person restored while the card stood', async () => {
-    const gone = await trashed('Changed my mind')
-    const orc = await mgr.assistant()
-    const { r } = await answered(orc.id, 'delete_archived', { sessionId: gone.id }, 'allow', async () => {
-      await rpc('trash.restore', { sessionId: gone.id })
-    })
-    expect(r.isError).toBe(true)
-    expect(r.text).toMatch(/is no longer in the session archive \(restored or deleted while the card stood\), so nothing was deleted/)
-    expect(await live()).toContain(gone.id)
-  })
-
-  it('does not delete a session that was restored and trashed again while the card stood: it is not what the card named', async () => {
-    const gone = await trashed('Round trip')
-    const orc = await mgr.assistant()
-    const { r } = await answered(orc.id, 'delete_archived', { sessionId: gone.id }, 'allow', async () => {
-      await rpc('trash.restore', { sessionId: gone.id })
-      // A later moment, so the second deletion is stamped later than the first
-      await new Promise((resolve) => setTimeout(resolve, 5))
-      await rpc('agents.deleteSession', { sessionId: gone.id })
-    })
-    expect(r.isError).toBe(true)
-    expect(r.text).toMatch(/was restored and deleted again while the card stood, so it is not what the card named and nothing was deleted/)
-    expect((await trash()).sessions.map((x) => x.id)).toEqual([gone.id])
-  })
-
   it('deletes the archived subagent steps the card named, and keeps those archived after it', async () => {
     const s = await newSession('Stepped')
     addSteps(s.id, 2)

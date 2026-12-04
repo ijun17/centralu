@@ -311,16 +311,6 @@ describe('remove_app', () => {
     expect(card(orc.id)).toBeUndefined()
     expect(await listed()).toContain(`${p.id}/inner`)
   })
-
-  it('does nothing more when the app was removed while the card stood', async () => {
-    userApp('notes')
-    const orc = await mgr.assistant()
-    const { r } = await answered(orc.id, 'remove_app', { app: 'notes' }, 'allow', async () => {
-      await rpc('apps.remove', ref('notes'))
-    })
-    expect(r.isError).toBeFalsy()
-    expect(r.text).toContain('was already gone while the card stood; nothing more was done.')
-  })
 })
 
 describe('who may run them', () => {

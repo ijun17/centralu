@@ -677,39 +677,6 @@ describe('rollback_machine', () => {
     expect(plain.question).not.toContain('connects it for the change')
   })
 
-  it('reads the machine again after Allow: it rolls back nothing from a version the card did not name', async () => {
-    ops.patch({ install: installed })
-    const orc = await mgr.assistant()
-    const moved = { managed: true, current: { version: '1.3.0', node: '22.12.0' }, previous: { version: '1.2.0', node: '22.12.0' } }
-    const { r } = await answered(orc.id, 'rollback_machine', { machine: 'laptop' }, 'allow', async () => void ops.patch({ install: moved }))
-    expect(r.isError).toBe(true)
-    expect(r.text).toContain('The versions Centralu keeps on "Laptop" changed while the card stood, so it is not what the card named and nothing was changed.')
-    expect(ops.changes()).toEqual([])
-  })
-
-  it('does not connect again a machine the person disconnected, or lost its link with Auto reconnect off, while the card stood', async () => {
-    ops.patch({ install: installed })
-    const orc = await mgr.assistant()
-    const disconnected = await answered(orc.id, 'rollback_machine', { machine: 'laptop' }, 'allow', async () => void ops.patch({ status: 'disconnected' }))
-    expect(disconnected.r.isError).toBe(true)
-    expect(disconnected.r.text).toContain('was disconnected, or lost its connection with Auto reconnect off, while the card stood. This would connect it again, which the card did not say, so nothing was changed.')
-    ops.patch({ status: 'connected' })
-    const lost = await answered(orc.id, 'rollback_machine', { machine: 'laptop' }, 'allow', async () => void ops.patch({ status: 'unreachable', autoReconnect: false }))
-    expect(lost.r.isError).toBe(true)
-    expect(ops.changes()).toEqual([])
-  })
-
-  it('refuses after Allow a machine busy with another change meanwhile, or removed', async () => {
-    ops.patch({ install: installed })
-    const orc = await mgr.assistant()
-    const busy = await answered(orc.id, 'rollback_machine', { machine: 'laptop' }, 'allow', async () => void ops.patch({ operation: { kind: 'update', step: 'installing', target: '1.3.0', at: 1 } }))
-    expect(busy.r.text).toContain('is busy with update (installing); try again once that is done. Nothing was changed.')
-    ops.patch({ operation: null })
-    const gone = await answered(orc.id, 'rollback_machine', { machine: 'laptop' }, 'allow', async () => void (await ops.ops.remove('laptop')))
-    expect(gone.r.text).toContain('was removed while the card stood, so nothing was changed.')
-    expect(ops.changes().filter((c) => c[0] === 'rollback')).toEqual([])
-  })
-
   it('refuses a machine busy with another change before any card', async () => {
     ops.patch({ install: installed, operation: { kind: 'update', step: 'installing', target: '1.3.0', at: 1 } })
     const orc = await mgr.assistant()
@@ -779,20 +746,6 @@ describe('uninstall_machine', () => {
     const allowed = await answered(orc.id, 'uninstall_machine', { machine: 'laptop' }, 'allow')
     expect(allowed.r.text).toContain('Removed what this computer installed on "Laptop" and stopped the Centralu running there. Its data stays.')
     expect(ops.changes()).toEqual([['uninstall', 'laptop']])
-  })
-
-  it('reads the machine again after Allow: nothing is uninstalled when it changed or was disconnected while the card stood', async () => {
-    ops.patch({ install: installed })
-    const orc = await mgr.assistant()
-    const moved = { managed: true, current: { version: '1.3.0', node: '22.12.0' }, previous: installed.current }
-    const changed = await answered(orc.id, 'uninstall_machine', { machine: 'laptop' }, 'allow', async () => void ops.patch({ install: moved }))
-    expect(changed.r.isError).toBe(true)
-    expect(changed.r.text).toContain('changed while the card stood')
-    ops.patch({ install: installed })
-    const cut = await answered(orc.id, 'uninstall_machine', { machine: 'laptop' }, 'allow', async () => void ops.patch({ status: 'disconnected' }))
-    expect(cut.r.isError).toBe(true)
-    expect(cut.r.text).toContain('This would connect it again, which the card did not say')
-    expect(ops.changes()).toEqual([])
   })
 
   it('refuses before any card when this computer installed nothing there, or cannot uninstall', async () => {

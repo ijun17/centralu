@@ -1,4 +1,4 @@
-import { ASSISTANT_CHANGE, errorMessage, sameApp, type ExternalAppInfo, type RpcResult } from '@cc/protocol'
+import { ASSISTANT_CHANGE, errorMessage, type ExternalAppInfo, type RpcResult } from '@cc/protocol'
 import type { AppUpkeepRequest } from '../adapters/contract.js'
 import type { HostCards } from './host-cards.js'
 import { appLabel, findApp, onMachine, readProjects, shown, type Projects } from './app-lookup.js'
@@ -35,7 +35,6 @@ export type AppUpkeepTexts = {
   removeProject(label: string): string
   removeDenied: string
   removeWithdrawn: string
-  goneWhileCard(label: string): string
   removed(label: string, machine: string | null): string
 }
 
@@ -167,9 +166,6 @@ export class AppUpkeepFlow {
     const decision = await this.host.hostCards.askHost(caller, { kind: 'other', about: ASSISTANT_CHANGE, raw: question }, signal, { alwaysAsk: true })
     if (decision === 'deny') return { ok: false, error: this.texts.removeDenied }
     if (decision === null) return { ok: false, error: this.texts.removeWithdrawn }
-    // Still the app the card named, and still a user-folder app
-    const now = (await callWindow(rpc, 'apps.list', {})).find((x) => sameApp(x, { ...app, projectId: null }))
-    if (!now) return { ok: true, text: this.texts.goneWhileCard(label) }
     await callWindow(rpc, 'apps.remove', { appId: app.appId, projectId: null, ...onMachine(app) })
     return { ok: true, text: this.texts.removed(label, app.machine ? (all.machines.get(app.machine) ?? app.machine) : null) }
   }

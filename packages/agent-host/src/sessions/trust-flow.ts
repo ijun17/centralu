@@ -1,4 +1,4 @@
-import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences, sameApp } from '@cc/protocol'
+import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences } from '@cc/protocol'
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
 import type { HostCards } from './host-cards.js'
 import { appLabel, findApp, findProject, onMachine, projectLabel, readProjects, shown, whereText, type Projects } from './app-lookup.js'
@@ -31,19 +31,11 @@ export type TrustTexts = {
   noWindow: string
   denied(notDone: string): string
   withdrawn(notDone: string): string
-  removedWhileCard(label: string, notDone: string): string
   projects(all: Projects): string
   projectUnreachable(label: string): string
   alreadyTrusted(label: string, trusted: boolean): string
   appsNotListed(label: string): string
-  movedTrust(label: string): string
-  movedUntrust(label: string): string
-  unreachableAfter(label: string, notDone: string): string
-  trustedWhileCard(label: string): string
-  appsNotListedAgain(label: string): string
-  appsChanged(label: string): string
   trusted(label: string): string
-  untrustedWhileCard(label: string): string
   untrusted(label: string): string
   rules(f: { rules: readonly ApprovalRuleRow[]; owners: RuleOwners; of: string | null }): string
   noRule(id: number): string
@@ -59,11 +51,8 @@ export type TrustTexts = {
   shareRoot(label: string): string
   alreadyShared(label: string, shared: boolean): string
   unshared(label: string): string
-  sharedWhileCard(label: string): string
-  canChanged(label: string): string
   shared(label: string): string
   limitsAsAsked(limits: readonly LimitValue[]): string
-  limitsMoved(names: readonly string[]): string
   limitsChanged(limits: readonly LimitValue[]): string
 }
 
@@ -131,10 +120,6 @@ export function consentWords(kind: 'delegate' | 'apps' | 'agents'): string {
 
 /** How many apps `list_app_grants` reads the answers of; the rest are counted */
 const GRANT_ROWS = 50
-
-/** What a trust card covered of a project's apps: each one's id, whether it is the root, and what it can do */
-const appsKey = (apps: readonly ExternalAppInfo[]): string =>
-  JSON.stringify(apps.map((a) => [a.appId, !!a.root, a.uses ?? null]).sort((x, y) => String(x[0]).localeCompare(String(y[0]))))
 
 /**
  * The Assistant's trust commands (#1219, third slice): what changes what agents and apps may do. Each is the window's
@@ -233,15 +218,6 @@ export class TrustFlow {
     ].join('\n')
     const refused = await this.ask(caller, question, signal, 'trusted')
     if (refused) return { ok: false, error: refused }
-    // What the card named, still? The project may have gone, been trusted, or gained or changed an app while it stood
-    const now = (await readProjects(rpc)).projects.find((x) => x.id === p.id)
-    if (!now) return { ok: false, error: this.texts.removedWhileCard(label, 'trusted') }
-    if (now.path !== p.path || (now.machine ?? null) !== (p.machine ?? null)) return { ok: false, error: this.texts.movedTrust(label) }
-    if (now.unreachable) return { ok: false, error: this.texts.unreachableAfter(label, 'trusted') }
-    if (now.trusted) return { ok: true, text: this.texts.trustedWhileCard(label) }
-    const appsNow = await this.appsOf(rpc, now)
-    if (!appsNow) return { ok: false, error: this.texts.appsNotListedAgain(label) }
-    if (appsKey(appsNow) !== appsKey(apps)) return { ok: false, error: this.texts.appsChanged(label) }
     await callWindow(rpc, 'projects.setTrusted', { projectId: p.id, trusted: true })
     return { ok: true, text: this.texts.trusted(label) }
   }
@@ -259,12 +235,6 @@ export class TrustFlow {
     ].join('\n')
     const refused = await this.ask(caller, question, signal, 'changed')
     if (refused) return { ok: false, error: refused }
-    // Still what the card named: the same project, in the same folder, trusted, reachable
-    const now = (await readProjects(rpc)).projects.find((x) => x.id === p.id)
-    if (!now) return { ok: false, error: this.texts.removedWhileCard(label, 'changed') }
-    if (now.path !== p.path || (now.machine ?? null) !== (p.machine ?? null)) return { ok: false, error: this.texts.movedUntrust(label) }
-    if (now.unreachable) return { ok: false, error: this.texts.unreachableAfter(label, 'changed') }
-    if (!now.trusted) return { ok: true, text: this.texts.untrustedWhileCard(label) }
     await callWindow(rpc, 'projects.setTrusted', { projectId: p.id, trusted: false })
     return { ok: true, text: this.texts.untrusted(label) }
   }
@@ -395,11 +365,6 @@ export class TrustFlow {
     ].join('\n')
     const refused = await this.ask(caller, question, signal, 'shared')
     if (refused) return { ok: false, error: refused }
-    // Still what the card named: the same app in the same project, not shared yet, asking for the same things
-    const now = (await callWindow(rpc, 'apps.list', {})).find((x) => sameApp(x, a))
-    if (!now) return { ok: false, error: this.texts.removedWhileCard(label, 'shared') }
-    if (now.shared) return { ok: true, text: this.texts.sharedWhileCard(label) }
-    if (appsKey([now]) !== appsKey([a])) return { ok: false, error: this.texts.canChanged(label) }
     await callWindow(rpc, 'apps.setShared', { ...ref, shared: true })
     return { ok: true, text: this.texts.shared(label) }
   }
@@ -426,10 +391,6 @@ export class TrustFlow {
     ].join('\n')
     const refused = await this.ask(caller, question, signal, 'changed')
     if (refused) return { ok: false, error: refused }
-    // Still what the card named "from": a limit the person changed in Settings meanwhile is not overwritten
-    const now = await callWindow(rpc, 'prefs.get', {})
-    const moved = changed.filter((l) => l.value(now) !== l.value(before))
-    if (moved.length) return { ok: false, error: this.texts.limitsMoved(moved.map((l) => l.name)) }
     const after = await callWindow(rpc, 'prefs.set', { patch: Object.fromEntries(changed.map((l) => [l.key, patch[l.key]])) as UiPreferencesPatch })
     return { ok: true, text: this.texts.limitsChanged(changed.map((l) => ({ name: l.name, value: l.words(l.value(after)) }))) }
   }

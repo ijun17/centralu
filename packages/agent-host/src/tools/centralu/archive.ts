@@ -132,8 +132,6 @@ export const ARCHIVE_TEXTS: ArchiveTexts = {
   noStepsToDelete: (id) => `${id} has no subagent steps in the session archive; list_archive shows what is there. Nothing was deleted.`,
   stepsDeleted: (name) => `Deleted the archived subagent steps of ${shown(name)} for good.`,
   notToDelete: (id) => `${id} is not in the session archive (only a session in the session archive can be deleted for good); list_archive shows what is. Nothing was deleted.`,
-  goneWhileCard: (name) => `${shown(name)} is no longer in the session archive (restored or deleted while the card stood), so nothing was deleted.`,
-  changedWhileCard: (name) => `${shown(name)} was restored and deleted again while the card stood, so it is not what the card named and nothing was deleted; list_archive shows it as it is now.`,
   deleted: ({ name, id }) => `Deleted ${shown(name)} [${id}] for good.`,
   alreadyEmpty: (unreached) => `The session archive is already empty.${unreached.length ? ` The session archive on ${unreached.map((m) => shown(m.name)).join(', ')} could not be reached and was not looked at.` : ''}`,
   emptied: ({ sessions, runs, steps, gone, failed, left }) => {

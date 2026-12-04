@@ -87,6 +87,5 @@ export const LIMIT_TRUST_TEXTS = {
   noRule: (id) => `No approval rule has the id ${id}; list_approval_rules shows them.`,
   ruleRemoved: (rule, owners) => `Removed the approval rule ${ruleLine(rule, owners).slice(2)}. That action asks again from now on (a running session takes it at its next start).`,
   limitsAsAsked: (limits) => `The limits already are as asked: ${limits.map((l) => `${l.name} ${l.value}`).join('; ')}. Nothing changed.`,
-  limitsMoved: (names) => `${names.join(' and ')} changed while the card stood, so the card's "from" is not what is set and nothing was changed. Ask again to show the person the limits as they are now.`,
   limitsChanged: (limits) => `Changed: ${limits.map((l) => `${l.name} ${l.value}`).join('; ')}. A session reads them when it starts or calls a tool.`,
 } satisfies Partial<TrustTexts>

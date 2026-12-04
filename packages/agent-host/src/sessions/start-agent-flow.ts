@@ -2,7 +2,7 @@ import { isAssistantKind, launchRefusal } from '@cc/protocol'
 import { randomUUID } from 'node:crypto'
 import type { AgentStartRequest } from './agent-start-record.js'
 import { taskLine } from './ask-project.js'
-import { agentChoice, agentName, distinguishingText, givenAgentName, presetWithin } from './start-agent.js'
+import { agentChoice, agentName, distinguishingText, givenAgentName, lowestPreset } from './start-agent.js'
 import { worktreeSetupFrame } from './worktree-sessions.js'
 import type {
   ApprovalDetail,
@@ -26,7 +26,6 @@ import {
   type StartProgress,
 } from './start-agent-terms.js'
 import { realOs } from '../os/real.js'
-import { call, FILL } from '../call-shape.js'
 
 // Moved to the terms start_agent's modules share (#428); still importable from here
 export { ASK_THE_PERSON, agentStartPending, agentStartPersonText } from './start-agent-terms.js'
@@ -119,7 +118,7 @@ export class AgentStartFlow {
     const outside = fromAssistant && !elsewhere
     // A session outside any project has no repository to make a worktree of: it starts without one, and the answer says so
     const noWorktree = outside && (opts.worktree || opts.branch) ? 'a session outside any project has no worktree, so it started without one' : undefined
-    // Trust and level, the gate a card answered later reads again (`agentStartGateError`)
+    // Trust and level, checked once before any card
     const gated = agentStartGateError(this.host, callerId, project.id)
     if (gated) return done({ ok: false, error: gated })
     const tool = opts.tool ?? this.host.firstTool(project.defaultTool)
@@ -237,9 +236,9 @@ export class AgentStartFlow {
 
   /**
    * The child itself, once the person (or the project's trust) allowed it (#561, #673): made in the
-   * caller's folder or a new worktree, named, and given the task. A card may have stood for hours, so what the start
-   * rests on is read again first (#673): the caller is still here, its project still trusted, it is still above
-   * the agent depth (#867), and its preset is no higher than the one the person read on the card (`approvedPreset`).
+   * caller's folder or a new worktree, named, and given the task. What the start rests on was checked once, before any
+   * card; a target that changed meanwhile fails with its own error. The child runs under no more than the caller's preset
+   * and the one the person read on the card (`approvedPreset`).
    */
   async createAgentChild(
     callerId: string,
@@ -248,17 +247,7 @@ export class AgentStartFlow {
     approvedPreset?: PermissionPreset,
   ): Promise<{ done: ChildRunResult } | AgentChildMade> {
     const done = (r: ChildRunResult) => ({ done: r })
-    const refused = agentStartGateError(this.host, callerId, project.id)
-    if (refused) return done({ ok: false, error: refused })
     const caller = this.host.meta.get(callerId)!
-    if (approvedPreset && !presetWithin(caller.permissionPreset, approvedPreset)) {
-      return done({
-        ok: false,
-        error:
-          `This session's permissions were raised to ${caller.permissionPreset} after the person allowed a session with ${approvedPreset}, ` +
-          `so none was started. Start it again if it is still needed, ${call('sessions', 'start', { task: FILL })}: the person decides on the new permissions. ${ASK_THE_PERSON}`,
-      })
-    }
     const { tool, model, effort, unchecked } = choice
     const worktree = choice.worktreeBranch ? { branch: choice.worktreeBranch } : null
 
@@ -282,8 +271,8 @@ export class AgentStartFlow {
         tool,
         ...(model ? { model } : {}),
         ...(effort ? { effort } : {}),
-        // Never above the caller (#561): the caller's own preset, which the caller cannot change for it afterwards
-        permissionPreset: caller.permissionPreset,
+        // Never above the caller (#561) nor the card the person allowed: a preset the caller cannot change for it afterwards
+        permissionPreset: approvedPreset ? lowestPreset(caller.permissionPreset, approvedPreset) : caller.permissionPreset,
         askedBy: callerId,
         // Code intelligence (#686): off for a child unless its caller asked for it
         ...(choice.lsp !== undefined ? { lsp: choice.lsp } : {}),

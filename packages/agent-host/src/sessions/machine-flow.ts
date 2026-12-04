@@ -92,15 +92,10 @@ export type MachineTexts = {
   noWsl(target: string): string
   noDistro(target: string, distro: string, has: readonly string[]): string
   alreadyLinked(target: string, name: string): string
-  linkedWhileCard(name: string): string
   linked(target: string, name: string, os: string): string
   denied: string
   withdrawn: string
   busy(m: MachineInfo): string
-  busyNow(busy: string): string
-  removedWhileCard(m: MachineInfo): string
-  versionsMoved(m: MachineInfo): string
-  closedWhileCard(m: MachineInfo): string
 }
 
 /** What the machine commands reach of the session manager: its cards, its notices, and the words of their answers */
@@ -292,9 +287,6 @@ export class MachineFlow {
             signal,
           )
           if (refused) return { ok: false, error: refused }
-          // The card named this machine as it was: versions, no other change under way, and what connecting it would do
-          const now = this.stillAsCardSaid(ops, m)
-          if (typeof now === 'string') return { ok: false, error: now }
           const r = await ops.rollback(m.id)
           return this.done(this.texts.rolledBack(m, r.current.version, r.note), r.machine)
         }
@@ -312,8 +304,6 @@ export class MachineFlow {
             signal,
           )
           if (refused) return { ok: false, error: refused }
-          const now = this.stillAsCardSaid(ops, m)
-          if (typeof now === 'string') return { ok: false, error: now }
           const r = await ops.uninstall(m.id)
           return this.done(this.texts.uninstalled(m, r.stopped), r.machine)
         }
@@ -406,12 +396,9 @@ export class MachineFlow {
     } else {
       shell = 'powershell'
     }
-    // Read again: the same machine may have been linked, or the name taken, while the card stood
-    const now = ops.list()
-    const same = now.find((m) => m.sshTarget === target && m.shell === shell && (shell !== 'wsl' || (m.wslDistro ?? '').toLowerCase() === (wslDistro ?? '').toLowerCase()))
+    // The same machine is known once its shell is
+    const same = ops.list().find((m) => m.sshTarget === target && m.shell === shell && (shell !== 'wsl' || (m.wslDistro ?? '').toLowerCase() === (wslDistro ?? '').toLowerCase()))
     if (same) return { ok: false, error: this.texts.alreadyLinked(target, same.name) }
-    const taken = sameName(now)
-    if (taken) return { ok: false, error: this.texts.linkedWhileCard(taken.name) }
     return this.done(this.texts.linked(target, name, osOf({ shell, wslDistro, autostart: null })), ops.add({ name, sshTarget: target, shell, wslDistro }))
   }
 
@@ -423,20 +410,6 @@ export class MachineFlow {
     return null
   }
 
-  /**
-   * After Allow, the machine as it is now, or why it is no longer the one the card named (nothing is changed then): gone, its
-   * installed versions moved (a rollback would go from a version the card did not name), another change under way, or a link
-   * the person closed meanwhile that this would open again without the card having said so
-   */
-  private stillAsCardSaid(ops: MachineOps, before: MachineInfo): MachineInfo | string {
-    const now = ops.list().find((x) => x.id === before.id)
-    if (!now) return this.texts.removedWhileCard(before)
-    const held = (m: MachineInfo) => `${m.install?.current?.version ?? ''}|${m.install?.previous?.version ?? ''}`
-    if (held(now) !== held(before)) return this.texts.versionsMoved(before)
-    if (now.operation) return this.texts.busyNow(this.texts.busy(now))
-    if (reconnects(now) && !reconnects(before)) return this.texts.closedWhileCard(before)
-    return now
-  }
 }
 
 /** A version a machine reported, as one quoted line: it is the machine's own text, and a card or an answer must not read as something it does not say */

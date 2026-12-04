@@ -33,12 +33,6 @@ export const cardWithdrawn = (notDone: string, card = 'The card'): string => `${
 /** The same for a question to the person that closed unanswered (a consent to reach, to start, to relaunch) */
 export const questionWithdrawn = (notDone: string): string => `The question to the person was withdrawn before they answered, so ${notDone}.`
 
-/** A card allowed after what it would change was removed: nothing done, `notDone` saying what */
-export const removedWhileCardStood = (what: string, notDone: string): string => `${what} was removed while the card stood, so nothing was ${notDone}.`
-
-/** A card answered after what it named went away by other means */
-export const goneWhileCardStood = (what: string): string => `${what} was already gone while the card stood; nothing more was done.`
-
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** A schema's complaints, one per argument, the same way for a tool, a command run through centralu_run and an app's tool (#2231) */

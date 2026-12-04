@@ -109,7 +109,6 @@ export const SESSION_HOUSEKEEPING_TEXTS = {
   noWindow: 'This host has no window calls to make.',
   askingSelf: 'This session is the one asking; it does not change itself.',
   notListed: (id) => `No session ${shortId(id)} is listed; ${call('sessions', 'find')} shows them.`,
-  notWorker: (row, assistant) => `${label(row)} is ${assistant ? 'an Assistant' : 'a coordinator'}; only the person changes those.`,
   unreachable: (row) => `${label(row)} is on a machine that cannot be reached just now; try again when it answers.`,
   nameMissing: 'Give name: the new name of the session.',
   nameHidden: 'name has a control or formatting character in it; give it as plain text.',

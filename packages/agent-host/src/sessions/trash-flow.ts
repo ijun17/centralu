@@ -38,8 +38,6 @@ export type ArchiveTexts = {
   noStepsToDelete(id: string): string
   stepsDeleted(name: string): string
   notToDelete(id: string): string
-  goneWhileCard(name: string): string
-  changedWhileCard(name: string): string
   deleted(f: { name: string; id: string }): string
   alreadyEmpty(unreached: readonly { name: string }[]): string
   emptied(f: { sessions: number; runs: number; steps: number; gone: readonly string[]; failed: readonly EmptyFailure[]; left: Trash | null }): string
@@ -213,11 +211,6 @@ export class TrashFlow {
       signal,
     )
     if (refused) return { ok: false, error: refused }
-    // Still in the session archive? It may have been restored while the card stood, and a restored session is not to be deleted; gone is gone
-    const again = await this.read(rpc)
-    const now = again.sessions.find((x) => x.id === id)
-    if (!now) return { ok: false, error: this.texts.goneWhileCard(s.name) }
-    if (!sameRow(s, now)) return { ok: false, error: this.texts.changedWhileCard(s.name) }
     await callWindow(rpc, 'trash.purge', { sessionId: id })
     return { ok: true, text: this.texts.deleted({ name: s.name, id }) }
   }

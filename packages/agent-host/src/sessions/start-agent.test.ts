@@ -384,7 +384,7 @@ describe('starting another agent in the same project', () => {
     })
   })
 
-  describe('what an approval rests on, read again when the person answers (#673 review)', () => {
+  describe('what an approval rests on, checked once before the card (#673 review)', () => {
     /** A safe session whose card stands, its call already answered "pending" */
     const pendingCard = async () => {
       mailOn()
@@ -408,12 +408,12 @@ describe('starting another agent in the same project', () => {
       expect(w.store.messages.loadMessages(s, 30).map((m) => JSON.stringify(m.payload)).some((t) => t.includes('no longer trusted'))).toBe(true)
     })
 
-    it('trust taken away elsewhere (another host): an approval starts nothing, and the session is told', async () => {
+    it('trust taken away elsewhere (another host): an approval fails with the session start\'s own refusal, and the session is told', async () => {
       const { s, requestId } = await pendingCard()
       w.store.projects.setProjectTrusted(w.caller.id, false)
       w.mgr.inputs.respondApproval(s, requestId, 'allow')
       await w.until(() => !!told(s, requestId))
-      expect(told(s, requestId)).toContain('is not trusted, so starting agents is refused')
+      expect(told(s, requestId)).toContain('is not trusted, so starting sessions is refused')
       expect(childrenOf(s)).toEqual([])
     })
 
@@ -441,14 +441,13 @@ describe('starting another agent in the same project', () => {
 
 
 
-    it('a preset raised while the card stood: the approval for the lower one starts nothing', async () => {
+    it('a preset raised while the card stood: the child runs under the one the person allowed', async () => {
       const { s, requestId } = await pendingCard()
       expect(agentCard(s)!.detail).toMatchObject({ preset: 'safe' })
       await w.mgr.updateSettings(s, { permissionPreset: 'auto' })
       w.mgr.inputs.respondApproval(s, requestId, 'allow')
-      await w.until(() => !!told(s, requestId))
-      expect(told(s, requestId)).toContain('raised to auto')
-      expect(childrenOf(s)).toEqual([])
+      await w.until(() => childrenOf(s).length === 1)
+      expect(childrenOf(s)[0]!.permissionPreset).toBe('safe')
     })
   })
 

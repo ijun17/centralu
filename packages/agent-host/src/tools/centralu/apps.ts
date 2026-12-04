@@ -5,7 +5,7 @@ import type { AppUpkeepRequest, AppUpkeepTexts } from '../../sessions/app-upkeep
 import { durationText } from '../../timing.js'
 import { consentWords, type TrustRequest, type TrustTexts } from '../../sessions/trust-flow.js'
 import { appLabel, awayLine, projectLabel as projectPlace, shown } from '../../sessions/app-lookup.js'
-import { cardWithdrawn, goneWhileCardStood, plainQuoted, plural } from '../../sessions/tool-answers.js'
+import { cardWithdrawn, plainQuoted, plural } from '../../sessions/tool-answers.js'
 import { rows } from './projects.js'
 import { call, FILL } from '../../call-shape.js'
 import type { ToolContext } from '../context.js'
@@ -199,8 +199,6 @@ export const APP_TRUST_TEXTS = {
   shareRoot: (label) => `${label} is its project's root app: it is reached through its project's trust (set_project_trust) and has no share switch.`,
   alreadyShared: (label, shared) => `${label} is already ${shared ? 'shared' : 'not shared'}; nothing changed.`,
   unshared: (label) => `${label} is not shared any more: it is detached from every session of another project that attached it.`,
-  sharedWhileCard: (label) => `${label} was shared while the card stood; nothing more changed.`,
-  canChanged: (label) => `What ${label} can do changed while the card stood, so it is not what the card named and nothing was shared. Ask again to show the person what it can do now.`,
   shared: (label) => `${label} is shared now: a session in another project can attach it once the person allows that pair of projects.`,
 } satisfies Partial<TrustTexts>
 
@@ -276,6 +274,5 @@ export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow'> = {
   removeProject: (label) => `${label} is a project app: a file in the repository, withdrawn through git. Only a user-folder app can be removed.`,
   removeDenied: 'The person did not approve it, so the app was not removed. Do not ask again unless they tell you to.',
   removeWithdrawn: cardWithdrawn('the app was not removed'),
-  goneWhileCard: (label) => goneWhileCardStood(label),
   removed: (label, machine) => `Removed ${label}: its folder is in app-trash/ ${machine !== null ? `on ${shown(machine)}` : "in Centralu's data folder here"}, and it is detached from the sessions that had it.`,
 }

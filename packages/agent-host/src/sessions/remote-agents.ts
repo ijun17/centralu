@@ -161,7 +161,7 @@ export class RemoteAgents {
     if (!project) return { ok: false, error: 'This session\'s project is no longer registered.' }
     const untrusted = this.host.trustGate(callerId, project.id, 'starting agents')
     if (untrusted) return { ok: false, error: untrusted }
-    const refused = this.gateError(callerId)
+    const refused = agentStartGateError(this.host, callerId, caller.projectId || null)
     if (refused) return { ok: false, error: refused }
     const reader = this.host.linkedReader
     if (!reader) return { ok: false, error: 'No machine is linked to this computer, so no session can be started on one. Start it here, without machine.' }
@@ -226,9 +226,6 @@ export class RemoteAgents {
     const unasked = there?.auto === true && this.host.autoBoundaryOpen(callerId, `start an agent on ${machine.name} under auto`)
     const decided = (async (): Promise<ChildRunResult> => {
       const decision = unasked ? 'allow' : await this.host.hostCards.askHost(callerId, detail, undefined, { alwaysAsk: true })
-      // The card may have stood a while: what the start rests on in the caller is read again, and its reason comes first
-      const after = this.gateError(callerId)
-      if (after) return { ok: false, error: after }
       if (decision === 'deny') return { ok: false, error: `The person did not allow this session to start an agent on ${machine.name}. Do not start one again unless they tell you to. ${ASK_THE_PERSON}` }
       if (decision === null) return { ok: false, error: `No session was created: the question to the person was withdrawn. ${ASK_THE_PERSON}` }
       // The caller's preset may have changed while the card stood: never a child above it (#1273)
@@ -495,12 +492,6 @@ export class RemoteAgents {
     this.save(this.records().filter((r) => r.sessionId !== sessionId))
     const reader = this.host.linkedReader
     if (releases && reader && !reader.machineLinked(rec.machineId)) this.host.linkedTasks?.gone(sessionId)
-  }
-
-  /** What start_agent rests on in the caller, read again after a card: a local start's (`agentStartGateError`) */
-  private gateError(callerId: string): string | null {
-    // Never the Assistant's place (`''`): a caller here is a project's session, and one with none has none registered
-    return agentStartGateError(this.host, callerId, this.host.meta.get(callerId)?.projectId || null)
   }
 
   /** The caller's preset as it is now; `safe` for one gone, so nothing is decided on a preset no one has */

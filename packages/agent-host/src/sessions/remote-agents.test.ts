@@ -340,12 +340,6 @@ describe('what a start on a linked machine rests on in the caller', () => {
   })
   afterEach(() => log.mockRestore())
 
-  it('refuses a start whose project the person stopped trusting while its card stood, in the words of a local start', async () => {
-    more = { autoBoundaryOpen, hostCards: { askHost: async () => (store.projects.setProjectTrusted('p1', false), 'allow') } }
-    expect(await start(agents())).toMatchObject({ ok: false, error: expect.stringContaining('is not trusted, so starting agents is refused') })
-    expect(tasks.sent).toEqual([])
-  })
-
   it('refuses an auto caller in an untrusted project as any other, and logs no crossing (#2643)', async () => {
     store.projects.setProjectTrusted('p1', false)
     asAuto()
@@ -364,10 +358,6 @@ describe('what a start on a linked machine rests on in the caller', () => {
   }
   const PATHS: Record<string, (set: () => void) => ReturnType<typeof start>> = {
     'a start, before its card': async (set) => (set(), start(agents())),
-    'a start, while its card stands': async (set) => {
-      more = { autoBoundaryOpen, hostCards: { askHost: async () => (set(), 'allow') } }
-      return start(agents())
-    },
   }
   describe.each(Object.keys(PATHS))('%s', (path) => {
     it.each(Object.keys(CONDITIONS))('%s', async (name) => {
@@ -376,22 +366,6 @@ describe('what a start on a linked machine rests on in the caller', () => {
       if (refused) expect(r).toMatchObject({ ok: false, error: expect.stringContaining(refused) })
       else expect(r).toMatchObject({ ok: true })
     })
-  })
-
-  // The Assistant's place is no project (`''`), and a caller of a linked machine's agent is a project's session: one that reads as the Assistant by
-  // the time its card is answered has no project registered, not the Assistant's place to start from (`|| null`, not `?? null`)
-  const turnsAssistant = () => meta.set(caller.id, { ...caller, kind: 'orchestrator', projectId: '' } as unknown as SessionInfo)
-
-  it('does not read a caller that became the Assistant while its card stood as the Assistant starting an agent', async () => {
-    more = { autoBoundaryOpen, hostCards: { askHost: async () => (turnsAssistant(), 'allow') } }
-    expect(await start(agents())).toMatchObject({ ok: false, error: expect.stringContaining('no longer registered') })
-    expect(tasks.sent).toEqual([])
-  })
-
-  it('refuses a start whose caller is gone once its card is answered', async () => {
-    more = { autoBoundaryOpen, hostCards: { askHost: async () => (meta.delete(caller.id), 'allow') } }
-    expect(await start(agents())).toMatchObject({ ok: false, error: expect.stringContaining('The session that asked is no longer here') })
-    expect(tasks.sent).toEqual([])
   })
 })
 

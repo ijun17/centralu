@@ -95,7 +95,7 @@ describe('rename_session', () => {
       [{ sessionId: s.id, name: '   ' }, /Give name/],
       [{ sessionId: s.id, name: 'x'.repeat(121) }, /longer than 120 characters/],
       [{ sessionId: s.id, name: 'Lap‮top' }, /control or formatting character/],
-      [{ sessionId: orc.id, name: 'Me' }, /does not change itself|only the person changes those/],
+      [{ sessionId: orc.id, name: 'Me' }, /does not change itself/],
       // A session is named by its id, as every tool names one: a word that is no id, and an id no session has
       [{ sessionId: 's-nothing', name: 'Me' }, /^Not run: a session is named by its id/],
       [{ sessionId: '0123abcd-0000-4000-8000-000000000000', name: 'Me' }, /^Not run: no session you can see has the id "0123abcd-/],
@@ -110,20 +110,15 @@ describe('rename_session', () => {
 })
 
 describe('rename_session and clear_background_tasks: which sessions they act on', () => {
-  it('leave a coordinator to the person and refuse a session whose machine cannot be reached, changing nothing', async () => {
+  it('refuse a session whose machine cannot be reached, changing nothing', async () => {
     const orc = await mgr.assistant()
     const meta = (id: string) => (mgr as unknown as { meta: Map<string, { kind: string; unreachable?: boolean }> }).meta.get(id)!
-    const lead = await newSession('Lead')
-    meta(lead.id).kind = 'coordinator'
     const far = await newSession('Far')
     meta(far.id).unreachable = true
     for (const command of ['rename_session', 'clear_background_tasks'] as const) {
-      const a = await run(orc.id, command, command === 'rename_session' ? { sessionId: lead.id, name: 'Taken' } : { sessionId: lead.id })
-      expect(a.text, command).toMatch(/"Lead" \([0-9a-f]{8}\) is a coordinator; only the person changes those\./)
       const b = await run(orc.id, command, command === 'rename_session' ? { sessionId: far.id, name: 'Taken' } : { sessionId: far.id })
       expect(b.text, command).toContain(`"Far" (${shortId(far.id)}) is on a machine that cannot be reached just now`)
     }
-    expect(await nameOf(lead.id)).toBe('Lead')
     expect(await nameOf(far.id)).toBe('Far')
   })
 })

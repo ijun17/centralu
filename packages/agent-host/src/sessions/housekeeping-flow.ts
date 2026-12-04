@@ -1,4 +1,4 @@
-import { SessionId, errorMessage, type RpcResult, type SessionInfo, isAssistantKind } from '@cc/protocol'
+import { SessionId, errorMessage, type RpcResult, type SessionInfo } from '@cc/protocol'
 import type { HousekeepingRequest } from '../adapters/contract.js'
 import { findProject, projectLabel, readProjects } from './app-lookup.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
@@ -22,7 +22,6 @@ export type HousekeepingTexts = {
   noWindow: string
   askingSelf: string
   notListed(id: string): string
-  notWorker(row: Named, assistant: boolean): string
   unreachable(row: Named): string
   nameMissing: string
   nameHidden: string
@@ -95,14 +94,13 @@ export class HousekeepingFlow {
     }
   }
 
-  /** A session the command may act on: a worker the caller is not, on a machine that answers; or the sentence that says why not */
+  /** A session the command may act on: one the caller is not, on a machine that answers; or the sentence that says why not */
   private async session(rpc: WindowRpc, caller: string, id: string): Promise<{ error: string } | { row: SessionInfo }> {
     const checked = SessionId.safeParse(id.trim())
     if (!checked.success) return { error: issuesOf(checked.error) }
     if (checked.data === caller) return { error: this.texts.askingSelf }
     const row = (await callWindow(rpc, 'sessions.list', {})).find((s) => s.id === checked.data)
     if (!row) return { error: this.texts.notListed(checked.data) }
-    if (row.kind !== 'worker') return { error: this.texts.notWorker(row, isAssistantKind(row.kind)) }
     if (row.unreachable) return { error: this.texts.unreachable(row) }
     return { row }
   }
