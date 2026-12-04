@@ -26,7 +26,7 @@ export const LIMITS = [
       levels: z.number().int().min(2).max(AGENT_DEPTH_MAX + 1).describe("2 to 4: a session the person starts is level 1, its children 2, and none starts a child past the last level."),
     }),
     // The setting is stored as the levels below the first, as the window sets it
-    run: ({ levels }, ctx) => trust({ action: 'set_limits', changes: { agentDepth: levels - 1 } }, ctx),
+    run: ({ levels }, ctx) => trust({ action: 'set_limits', changes: { levels } }, ctx),
   }),
   command('limits', {
     name: 'list_approval_rules',

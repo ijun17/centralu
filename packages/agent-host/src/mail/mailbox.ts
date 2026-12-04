@@ -372,7 +372,7 @@ export class Mailbox {
 
   /**
    * `find`: mail the reader may read, newest first. With no filter: its unread mail and the mail waiting for its reply. Words are the
-   * one search (find.ts): any word matches, the mail more of them match first
+   * one search (find.ts): each string matched whole, the mail more of them match first
    */
   find(reader: string, q: MailQuery): MailItem[] {
     const assistant = this.opts.assistant()

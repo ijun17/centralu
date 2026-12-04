@@ -1,6 +1,6 @@
 import type { SessionInfo } from '@cc/protocol'
 import { busyWith, oneLineText } from '@cc/protocol'
-import type { DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-host.js'
 import type { SessionTrashHost } from './session-trash.js'
 import type { HandOverScope } from '../dev-services/store/mailbox.js'
 import type { HandedOverMessage } from '../mail/handoff.js'

@@ -166,7 +166,7 @@ export const APP_TRUST_TEXTS = {
     const out: string[] = []
     for (const { app: a, answers } of apps) {
       const sharing = a.root ? "reached through its project's trust" : a.projectId ? (a.shared ? 'shared with your other projects' : 'not shared') : 'a user-folder app, available everywhere'
-      out.push(`- ${appLabel(a, all)}: ${a.trusted ? 'trusted' : 'untrusted'}; ${sharing}`)
+      out.push(`- ${appLabel(a, all)}: ${a.trusted ? 'trusted' : 'not trusted'}; ${sharing}`)
       if (answers === null) out.push('  Its remembered answers could not be read just now.')
       for (const p of answers ?? []) {
         out.push(`  ${p.decision === 'allow' ? 'Allowed' : 'Denied'}: ${shown(p.capability)} (${plainQuoted(p.text, 300)}), since ${new Date(p.decidedAt).toISOString().slice(0, 10)}${p.current ? '' : '; its uses changed, so a calling session under safe is asked again'}`)

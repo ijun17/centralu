@@ -667,7 +667,7 @@ describe('RPC round trip', () => {
 
   it('a refusal of mail reaches the window as `refused` with its reason, and is not worth a retry', async () => {
     const { port } = await start(async () => {
-      throw refuse('thread_done', 'this thread is done; open a follow-up')
+      throw refuse('answered', 'that mail is already answered')
     })
     const c = connect(port)
     await c.open()
@@ -676,7 +676,7 @@ describe('RPC round trip', () => {
     await c.wait(() => c.frames.some((f) => f.kind === 'res'))
     expect(c.frames.find((f) => f.kind === 'res')).toMatchObject({
       ok: false,
-      error: { code: 'refused', message: 'this thread is done; open a follow-up', retryable: false, data: { reason: 'thread_done' } },
+      error: { code: 'refused', message: 'that mail is already answered', retryable: false, data: { reason: 'answered' } },
     })
     c.ws.close()
   })

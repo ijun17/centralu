@@ -2,8 +2,6 @@ import type { z } from 'zod'
 import { oneLineText } from '@cc/protocol'
 import type { AppToolResult, AppToolSpec } from '../adapters/contract.js'
 import type { ToolOutput } from '../apps/contract.js'
-import { call } from '../call-shape.js'
-import { shortId } from '../session-ref.js'
 
 
 /**
@@ -17,14 +15,6 @@ export function plainQuoted(value: string, max = 60): string {
     const code = c.codePointAt(0)!
     return code > 0xffff ? `\\u{${code.toString(16)}}` : `\\u${code.toString(16).padStart(4, '0')}`
   })
-}
-
-/**
- * Said wherever a child's answer reaches its parent (#690): a parent left fourteen used children in the person's list.
- * In the answer rather than a description, which rides in every request, so it is read when the result is used.
- */
-export function cleanUpLine(sessionId: string): string {
-  return `Archive it once its answer is used: ${call('sessions', 'archive', { sessionId: shortId(sessionId) })}. Keep it only if more work on the same thing is coming soon, and archive it when that is done. Work not on the trunk is kept in the session archive.`
 }
 
 /** A card that closed unanswered (its window went, or it was withdrawn), and what was therefore not done */

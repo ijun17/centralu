@@ -5,7 +5,7 @@ import { ChildOwnership } from './child-ownership.js'
 
 /*
  * The ownership state on its own (#428): each change writes its store mirror, and an owner change moves every map in
- * one call. The session manager's tests (handoff-children, busy-requests, delegated-cards) cover the
+ * one call. The session manager's tests (handoff-children, busy-requests, routed-cards) cover the
  * same state through the tools.
  */
 

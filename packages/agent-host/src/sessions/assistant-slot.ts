@@ -3,7 +3,7 @@ import { ASSISTANT_DEMANDS, isAssistantKind, ASSISTANT_KIND } from '@cc/protocol
 import { rpcError } from '../rpc-error.js'
 import { BRIDGE_ANSWER_MS } from '../adapters/contract.js'
 import { ASSISTANT_TOOL_KEY } from '../dev-services/store/settings.js'
-import type { DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-host.js'
 import { assistantHome } from './assistant-home.js'
 import { AssistantProposals, type ProposalOutcome } from './assistant-proposals.js'
 import type { RestartHost } from './restart-policy.js'

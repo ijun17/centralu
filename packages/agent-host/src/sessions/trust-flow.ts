@@ -377,7 +377,8 @@ export class TrustFlow {
   // reads them again and changes nothing when one moved while the card stood.
 
   private async setLimits(rpc: WindowRpc, caller: string, changes: AgentLimitChanges, signal?: AbortSignal): Promise<TrustAnswer> {
-    const patch: Record<string, unknown> = { agentDepth: changes.agentDepth }
+    // The stored preference counts the levels below the first
+    const patch: Record<string, unknown> = { agentDepth: changes.levels - 1 }
     // The window's own check of the values, before any card
     const checked = UiPreferencesPatch.safeParse(patch)
     if (!checked.success) return { ok: false, error: issuesOf(checked.error) }

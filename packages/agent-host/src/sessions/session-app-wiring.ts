@@ -9,7 +9,7 @@ import type { AppRef, BrokerHost, ExternalApps } from '../apps/external/runtime.
 import { rpcError } from '../rpc-error.js'
 import { AppAccess, writeAppFlag, type AppFlag } from './app-access.js'
 import type { AppSessions, AppSessionsHost } from './app-sessions.js'
-import type { DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-host.js'
 import type { HostCards } from './host-cards.js'
 import type { AssistantProposals } from './assistant-proposals.js'
 import type { RestartHost } from './restart-policy.js'

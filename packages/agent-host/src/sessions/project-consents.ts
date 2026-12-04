@@ -1,5 +1,5 @@
 import type { ProjectConsent, ProjectConsentKind } from '@cc/protocol'
-import type { DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-host.js'
 import type { SessionTrashHost } from './session-trash.js'
 import { questionWithdrawn } from './tool-answers.js'
 import { listedProject } from './listed-project.js'

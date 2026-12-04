@@ -1,8 +1,14 @@
 import type { SessionInfo } from '@cc/protocol'
+import { createHash } from 'node:crypto'
 import type { RoleName } from '../apps/contract.js'
 import type { RoutedCard } from '../adapters/contract.js'
-import { cardHandle } from './delegated-cards.js'
-import type { DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-host.js'
+
+/** The handle a card is read and told by: the request id and a digest of the turn and the card. An adapter's request ids restart in a new process, so one id can name a new card (#676) */
+export function cardHandle(turnId: string, requestId: string, content: unknown): string {
+  const digest = createHash('sha256').update(`${turnId}\0${requestId}\0${JSON.stringify(content)}`).digest('hex').slice(0, 8)
+  return `${requestId}.${digest}`
+}
 
 /**
  * What the cards reach of the session manager (#428), typed as the manager declares each member. The manager builds it with getters for its fields
@@ -17,7 +23,7 @@ export type RoutedCardsHost = Pick<DelegationHost, 'children' | 'deliver' | 'met
 
 /**
  * The cards a session raises, as the session that started it reads them (#676): it sees a card standing in its child and a wait of its on the
- * child returns when one comes up, but only the person answers a card (#2633). The pure parts are delegated-cards.ts.
+ * child returns when one comes up, but only the person answers a card (#2633).
  */
 export class RoutedCards {
   constructor(private readonly host: RoutedCardsHost) {}

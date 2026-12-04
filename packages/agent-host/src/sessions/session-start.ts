@@ -14,7 +14,7 @@ import { presetFromHub, recordStartingHub, startedFromHubKey, type StartingHub }
 import { adoptOpenedSettings } from './opened-settings.js'
 import type { AppSessions } from './app-sessions.js'
 import type { CardRests } from './card-rest.js'
-import type { DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-host.js'
 import { truncate, type ExternalConversations } from './external-conversations.js'
 import { movedChildrenNote, type HandoffChildren } from './handoff-children.js'
 import { shiftPartLines } from './handoff-record.js'

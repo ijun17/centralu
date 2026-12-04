@@ -81,7 +81,7 @@ describe('list_projects', () => {
     const r = await run(orc.id, 'list_projects')
     expect(r.isError).toBeFalsy()
     expect(r.text).toContain('2 projects (set_project_trust changes trust):')
-    expect(r.text).toContain(`- Alpha (p_${a.id.slice(0, 8)}): "${a.path.replace(/\\/g, '\\\\')}"; untrusted`)
+    expect(r.text).toContain(`- Alpha (p_${a.id.slice(0, 8)}): "${a.path.replace(/\\/g, '\\\\')}"; not trusted`)
     expect(r.text).toContain(`- Beta (p_${b.id.slice(0, 8)}): "${b.path.replace(/\\/g, '\\\\')}"; trusted`)
   })
 })
@@ -251,7 +251,7 @@ describe('set_project_trust', () => {
     expect(question).toContain('no longer apply, auto sessions included')
     expect(question).toContain('Its idle sessions restart for it now')
     expect(r.isError).toBeFalsy()
-    expect(r.text).toContain(`Gamma (p_${p.id.slice(0, 8)}) is untrusted now: its apps stop`)
+    expect(r.text).toContain(`Gamma (p_${p.id.slice(0, 8)}) is not trusted now: its apps stop`)
     expect(await trusted(p.id)).toBe(false)
   })
 
@@ -279,7 +279,7 @@ describe('set_project_trust', () => {
   it('says nothing changed when the project already is as asked, with no card', async () => {
     const p = await project('Same')
     const orc = await mgr.assistant()
-    expect((await run(orc.id, 'set_project_trust', { project: 'Same', trusted: false })).text).toBe(`Same (p_${p.id.slice(0, 8)}) is already untrusted; nothing changed.`)
+    expect((await run(orc.id, 'set_project_trust', { project: 'Same', trusted: false })).text).toBe(`Same (p_${p.id.slice(0, 8)}) is already not trusted; nothing changed.`)
     expect(card(orc.id)).toBeUndefined()
   })
 
@@ -392,7 +392,7 @@ describe('app grants', () => {
     expect(r.text).toContain(`- "App helper" (id "helper") of the project "Alpha": trusted; not shared`)
     expect(r.text).toContain('  Allowed: "agent:claude" ("may agent:claude"), since 2026-10-01')
     expect(r.text).toContain('  Denied: "app:other" ("may app:other"), since 2026-10-01')
-    expect(r.text).toContain(`- "App beta" (id "beta") of the project "Beta": untrusted; reached through its project's trust`)
+    expect(r.text).toContain(`- "App beta" (id "beta") of the project "Beta": not trusted; reached through its project's trust`)
     expect(r.text).toContain('1 remembered consent of one project reaching another')
     expect(r.text).toContain(`- Beta (p_${b.id.slice(0, 8)}) may attach the apps of Alpha (p_${a.id.slice(0, 8)}), since `)
     const one = await run(orc.id, 'list_app_grants', { app: 'helper' })

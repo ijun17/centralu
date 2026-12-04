@@ -20,7 +20,6 @@ import type { StartTexts, StartTold } from './start-facts.js'
 import type { Store } from '../dev-services/store.js'
 import type { HostCards } from './host-cards.js'
 import type { RestartPolicy } from './restart-policy.js'
-import type { WorktreeSessions } from './worktree-sessions.js'
 import type { ProjectFiles } from '../dev-services/project-files.js'
 import type { LinkedReports } from './linked-reports.js'
 import type { LinkedTasks } from '../mail/linked-tasks.js'
@@ -52,7 +51,6 @@ export type DelegationHost = {
   /** `by` stops `sessionId`'s turn now: W19 names it (`MailSessionsView.stoppedBy`) */
   stoppedBy: (sessionId: string, by: string) => void
   readonly children: ChildOwnership
-  readonly worktrees: Pick<WorktreeSessions, 'cleanUpWorktreeChild'>
   createSession: (params: Omit<CreateSessionParams, "projectId" | "tool"> & { projectId: string | null; tool: ToolName | null; kind?: Exclude<SessionInfo["kind"], "coordinator">; roleAppend?: string; appId?: string | null; builderOf?: AppRef; appAgent?: { outputSchema?: Record<string, unknown>; }; askedBy?: string; forkedFrom?: string; lsp?: boolean; onSetupProblems?: (problems: string[]) => void; onWorktreeBase?: (note: string) => void; }) => Promise<SessionInfo>
   cwdFor: (m: SessionInfo) => string
   /** A session as Centralu's word names it to another: as `sessions` read lists it, or its id once it is gone */

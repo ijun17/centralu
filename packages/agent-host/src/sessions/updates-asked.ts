@@ -1,7 +1,7 @@
 import { CENTRALU_APPLY, CENTRALU_APPLY_QUESTION } from '@cc/protocol'
 import type { UpdateApplyBroker } from '../update-apply.js'
 import type { UpdateService } from '../updates.js'
-import type { DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-host.js'
 import type { RoutedCardsHost } from './routed-cards.js'
 import { questionWithdrawn } from './tool-answers.js'
 

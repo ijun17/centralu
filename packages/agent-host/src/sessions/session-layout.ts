@@ -1,6 +1,6 @@
 import type { GridPanel, SessionInfo } from '@cc/protocol'
 import { appKeyOf } from '@cc/protocol'
-import type { DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-host.js'
 
 /**
  * What the session layout reaches of the session manager (#1143), typed as the manager declares each member. The

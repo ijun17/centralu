@@ -3,7 +3,7 @@ import { applyBackgroundTasks, isAssistantKind, oneLineText } from '@cc/protocol
 import { inTurn } from '../idle.js'
 import { rpcError } from '../rpc-error.js'
 import { unfitError } from './tool-fit.js'
-import type { DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-host.js'
 import type { RestartHost } from './restart-policy.js'
 import type { SessionEventsHost } from './session-events.js'
 import type { SessionRecordHost } from './session-record.js'

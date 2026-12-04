@@ -116,8 +116,8 @@ export type HousekeepingRequest =
 
 /** What `set_agent_limits` changes (#1219): the person's limit on how deep sessions start agents */
 export type AgentLimitChanges = {
-  /** The levels of sessions below the first, 1 to `AGENT_DEPTH_MAX` (levels.ts) */
-  agentDepth: number
+  /** The levels of sessions, the first included (2..4, owner 12-05 Q4) */
+  levels: number
 }
 
 export type OrchestratedSession = {
@@ -200,7 +200,7 @@ export type ProjectNeed = {
  * What a lookup of projects answers: the projects, the machines it could not ask (`away`), and every machine it saw, up
  * or not and with projects or not (`machines`), which a name qualified with a machine's id is told from a bare name by (#1547)
  */
-export type ProjectLookup = {
+type ProjectLookup = {
   projects: LinkedProject[]
   away: { machine: string; machineId: string; why: string }[]
   machines: { machine: string; machineId: string }[]

@@ -4,7 +4,7 @@ import { handoffNoteDir, handoffNotePath, sweepHandoffNotes, writeHandoffNote } 
 import { inTurn } from '../idle.js'
 import { asObj } from '../json-value.js'
 import { rpcError } from '../rpc-error.js'
-import type { DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-host.js'
 import { agentLook, errorMessage, liveBackgroundTasks } from '@cc/protocol'
 import { buildHandoffRecord, lineageLine, type RecordChild } from './handoff-record.js'
 import type { SessionAppWiringHost } from './session-app-wiring.js'

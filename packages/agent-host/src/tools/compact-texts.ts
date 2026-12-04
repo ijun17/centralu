@@ -1,3 +1,4 @@
+import { notice } from '../notice.js'
 import { call, FILL } from '../call-shape.js'
 import type { CompactTexts } from '../sessions/context-nudges.js'
 import { COMPACT_FLOOR_TOKENS } from '../sessions/self-compaction.js'
@@ -12,8 +13,8 @@ const COMPACT_CALL = call('sessions', 'compact', { then: FILL })
 export const COMPACT_TEXTS: CompactTexts = {
   contextFilling: ({ second, percent, used, point }) =>
     second && point !== null
-      ? `[Centralu] Notice: Your context is now about ${percent}% full (${used}), and the tool compacts it by itself in the middle of work at ${Math.round(point * 100)}%. When the current step is done, at the latest, call ${COMPACT_CALL} with then set to what you do next, and end your turn; do not stop what you are doing for it.`
-      : `[Centralu] Notice: Your context is now about ${percent}% full (${used}). When this step of the work is done, call ${COMPACT_CALL} with then set to what you do next, and end your turn, so the next step starts from a summary; do not stop what you are doing for it.`,
+      ? notice(`Your context is now about ${percent}% full (${used}), and the tool compacts it by itself in the middle of work at ${Math.round(point * 100)}%. When the current step is done, at the latest, call ${COMPACT_CALL} with then set to what you do next, and end your turn; do not stop what you are doing for it.`)
+      : notice(`Your context is now about ${percent}% full (${used}). When this step of the work is done, call ${COMPACT_CALL} with then set to what you do next, and end your turn, so the next step starts from a summary; do not stop what you are doing for it.`),
   toldLine: (percent) => `Centralu told it its context is ${percent}% full: call ${COMPACT_CALL} with then set to its next step`,
   notKnown: 'This session is not known to Centralu.',
   noCommand: 'This tool has no compact command, so Centralu cannot compact this conversation. Nothing was asked; carry on as usual.',
@@ -36,8 +37,8 @@ export const COMPACT_TEXTS: CompactTexts = {
   stepTurn: ({ why, ahead, focusAside, then }) =>
     [
       why === null
-        ? '[Centralu] Notice: The compaction you asked for is done. This is the step you set with `then`.'
-        : `[Centralu] Notice: Your request to compact did not compact the conversation (${why}), so it is as it was. This is the step you set with \`then\`. Asking again before anything changed gets the same answer.`,
+        ? notice('The compaction you asked for is done. This is the step you set with `then`.')
+        : notice(`Your request to compact did not compact the conversation (${why}), so it is as it was. This is the step you set with \`then\`. Asking again before anything changed gets the same answer.`),
       ...(ahead ? ['A message from the person ran before the compaction and came first: what they asked weighs more than this step.'] : []),
       ...(focusAside ? [`This tool's compact takes no focus. What you asked the summary to keep: ${focusAside}`] : []),
       '',
@@ -45,10 +46,10 @@ export const COMPACT_TEXTS: CompactTexts = {
     ].join('\n'),
   stepNotSent: (then, why, done) =>
     done
-      ? `[Centralu] Notice: The compaction you asked for is done, but your \`then\` was not sent (${why}). It was: ${then}`
-      : `[Centralu] Notice: Your request to compact did not compact (${why}), so your \`then\` was not sent. It was: ${then}`,
+      ? notice(`The compaction you asked for is done, but your \`then\` was not sent (${why}). It was: ${then}`)
+      : notice(`Your request to compact did not compact (${why}), so your \`then\` was not sent. It was: ${then}`),
   stepNotTaken: (then, why) =>
-    `[Centralu] Notice: ${why === null ? 'The compaction you asked for is done' : `Your request to compact did not compact (${why})`}, but the session could not take your \`then\`. If you were not continued, go on with it yourself. It was: ${then}`,
+    notice(`${why === null ? 'The compaction you asked for is done' : `Your request to compact did not compact (${why})`}, but the session could not take your \`then\`. If you were not continued, go on with it yourself. It was: ${then}`),
   hostChanged: (then, how) =>
-    `[Centralu] Notice: Centralu changed hosts while your request to compact was pending (${how}), so it cannot tell whether the conversation was compacted or your \`then\` was sent. If you were not continued, go on with it yourself. It was: ${then}`,
+    notice(`Centralu changed hosts while your request to compact was pending (${how}), so it cannot tell whether the conversation was compacted or your \`then\` was sent. If you were not continued, go on with it yourself. It was: ${then}`),
 }

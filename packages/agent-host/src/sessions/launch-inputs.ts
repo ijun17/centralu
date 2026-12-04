@@ -1,7 +1,7 @@
 import { isAssistantOrCoordinator } from '@cc/protocol'
 import type { SessionInfo } from '@cc/protocol'
 import type { CreateSessionOpts } from '../adapters/contract.js'
-import type { DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-host.js'
 import type { AssistantProposals } from './assistant-proposals.js'
 import type { RoutedCardsHost } from './routed-cards.js'
 import { assistantMemory } from './transcript-view.js'

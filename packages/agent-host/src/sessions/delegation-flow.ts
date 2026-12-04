@@ -2,10 +2,6 @@ import type { DelegationHost } from './delegation-host.js'
 import { AgentStartFlow } from './start-agent-flow.js'
 import { RemoteAgents } from './remote-agents.js'
 
-// Moved with start_agent (#850); still importable from here
-export type { DelegationHost } from './delegation-host.js'
-export { ASK_THE_PERSON, agentStartPersonText } from './start-agent-flow.js'
-
 /**
  * The work one session gives another (#428): a start and its requests (#561, #673, #686), here and on linked machines. What it reaches
  * of the manager is `DelegationHost`.
