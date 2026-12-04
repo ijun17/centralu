@@ -12,8 +12,6 @@ import { realOs } from './os/real.js'
 const { files } = realOs()
 const join = (...parts: string[]) => realOs().paths.path.join(...parts)
 const dirname = (path: string) => realOs().paths.path.dirname(path)
-const existsSync = (path: string) => files.existsSync(path)
-const readFileSync = (path: string, encoding: 'utf8') => files.readFileSync(path, encoding)
 
 /** The registry is the update channel — no server of ours, no signing keys (same as the launcher) */
 const REGISTRY_URL = `https://registry.npmjs.org/${APP_SLUG}/latest`
@@ -54,7 +52,7 @@ async function npmGlobalPackage(): Promise<GlobalPackage | null> {
   const root = out.trim().split(/\r?\n/).at(-1)?.trim()
   if (!root) return null
   const launcher = join(root, APP_SLUG, 'bin', `${APP_SLUG}.mjs`)
-  if (!existsSync(launcher)) return null
+  if (!files.existsSync(launcher)) return null
   const manifest = join(root, APP_SLUG, 'package.json')
   return { launcher, version: packageVersion(manifest), platform: platformPackage(launcher, manifest, npmMachine()) }
 }
@@ -77,7 +75,7 @@ export function platformPackage(launcher: string, manifest: string, machine: str
 
 function optionalDependencies(file: string): Record<string, unknown> {
   try {
-    const pkg: unknown = JSON.parse(readFileSync(file, 'utf8'))
+    const pkg: unknown = JSON.parse(files.readFileSync(file, 'utf8'))
     const deps = typeof pkg === 'object' && pkg !== null && 'optionalDependencies' in pkg ? pkg.optionalDependencies : null
     return typeof deps === 'object' && deps !== null ? { ...deps } : {}
   } catch {
@@ -86,15 +84,15 @@ function optionalDependencies(file: string): Record<string, unknown> {
 }
 
 export function existingCopy(path: string, platform: Platform = HOST_PLATFORM): string | null {
-  if (!existsSync(path)) return null
+  if (!files.existsSync(path)) return null
   // A menu entry whose AppImage is gone (its package was uninstalled) is no copy: refreshing it would reinstall that
   const app = installedCopyVersionSource(path, platform)?.kind === 'menu-entry' ? menuEntryApp(path) : null
-  return app !== null && !existsSync(app) ? null : path
+  return app !== null && !files.existsSync(app) ? null : path
 }
 
 const WELL_FORMED = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/
 
-export function atLeast(version: string | null, than: string): boolean {
+export function wellFormedAtLeast(version: string | null, than: string): boolean {
   return version !== null && WELL_FORMED.test(version) && !isNewerVersion(than, version)
 }
 
@@ -114,7 +112,7 @@ export function readInstalledCopyVersion(copy: string, platform: Platform = HOST
     const text =
       source.kind === 'plutil'
         ? execTextSync('/usr/bin/plutil', source.args, { timeoutMs: 5_000 }).stdout
-        : readFileSync(join(copy, source.name), 'utf8')
+        : files.readFileSync(join(copy, source.name), 'utf8')
     return text.trim() || null
   } catch {
     return null
@@ -123,7 +121,7 @@ export function readInstalledCopyVersion(copy: string, platform: Platform = HOST
 
 function menuEntryApp(entry: string): string | null {
   try {
-    return /^Exec="([^"]+)"/m.exec(readFileSync(entry, 'utf8'))?.[1] ?? null
+    return /^Exec="([^"]+)"/m.exec(files.readFileSync(entry, 'utf8'))?.[1] ?? null
   } catch {
     return null
   }
@@ -131,7 +129,7 @@ function menuEntryApp(entry: string): string | null {
 
 function packageVersion(file: string): string | null {
   try {
-    const pkg: unknown = JSON.parse(readFileSync(file, 'utf8'))
+    const pkg: unknown = JSON.parse(files.readFileSync(file, 'utf8'))
     const version = typeof pkg === 'object' && pkg !== null && 'version' in pkg ? pkg.version : null
     return typeof version === 'string' && version.trim() ? version.trim() : null
   } catch {

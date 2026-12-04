@@ -1,6 +1,6 @@
 import { APP_NAME, APP_SLUG, APP_VERSION, errorMessage, isNewerVersion, keepsInstalledCopy, type UpdateStatus } from '@cc/protocol'
 import { sleep } from './timing.js'
-import { atLeast, failureLine, OFFLINE_UPDATES_ENV, offlineUpdateMachine, realUpdateMachine, stderrOf, type UpdateMachine } from './updates-machine.js'
+import { wellFormedAtLeast, failureLine, OFFLINE_UPDATES_ENV, offlineUpdateMachine, realUpdateMachine, stderrOf, type UpdateMachine } from './updates-machine.js'
 
 /**
  * The in-app update check (#43), run in the host rather than the launcher: the launcher's copy is the one already on the
@@ -485,7 +485,7 @@ export class UpdateService {
     if (!copy) return Promise.resolve()
     const was = this.deps.installedCopyVersion(copy)
     const to = this.deps.current
-    if (atLeast(was, to)) return Promise.resolve()
+    if (wellFormedAtLeast(was, to)) return Promise.resolve()
     this.following = this.runFollow(copy, was, to).finally(() => {
       this.following = null
     })
@@ -495,11 +495,11 @@ export class UpdateService {
   private async runFollow(copy: string, was: string | null, to: string): Promise<void> {
     try {
       const global = await this.deps.globalPackage()
-      if (!atLeast(global?.version ?? null, to)) await this.installGlobal(to)
+      if (!wellFormedAtLeast(global?.version ?? null, to)) await this.installGlobal(to)
       else if (global?.version && global.platform && global.platform.version !== global.version) await this.installGlobal(global.version)
       if (this.stopped) return
       await this.installCopy()
-      console.error(`[updates] the installed copy at ${copy} was refreshed from the npm package at ${global?.version && atLeast(global.version, to) ? global.version : to} (it held ${was ?? 'an unreadable version'}; this host is ${to})`)
+      console.error(`[updates] the installed copy at ${copy} was refreshed from the npm package at ${global?.version && wellFormedAtLeast(global.version, to) ? global.version : to} (it held ${was ?? 'an unreadable version'}; this host is ${to})`)
     } catch (e) {
       console.error(`[updates] could not bring the installed copy at ${copy} to ${to}: ${failureLine(e)}; tried again at the next host start`)
     }
