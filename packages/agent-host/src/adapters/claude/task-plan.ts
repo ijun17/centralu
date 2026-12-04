@@ -5,8 +5,8 @@ import { str, type Json } from './json.js'
 
 /**
  * Claude Code's task list as the session's plan (#843), for a CLI whose plan tools are `TaskCreate`, `TaskUpdate` and
- * `TaskList` rather than `TodoWrite`. The bundled CLI turns `TodoWrite` off unless `CLAUDE_CODE_ENABLE_TASKS` is false,
- * so these are what a Centralu session gets. Unlike `TodoWrite` they carry one task per call, so the list is kept here:
+ * `TaskList` rather than `TodoWrite`. A non-interactive CLI offers them only with `CLAUDE_CODE_ENABLE_TODO_TOOLS`, which
+ * `claudeQueryOptions` sets for every session. Unlike `TodoWrite` they carry one task per call, so the list is kept here:
  *
  *   TaskCreate {subject, description}   the task's id is only in its result: `tool_use_result.task.id`, and the text
  *                                       "Task #<id> created successfully: <subject>" (measured, CLI 2.1.223 transcripts)

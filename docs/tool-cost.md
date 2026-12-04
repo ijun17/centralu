@@ -1186,3 +1186,28 @@ carry a few tools each, all of them their reason to exist.
 | `find_apps`, `attach_app`, `detach_app` | in, #1205 | For the root apps it attaches when it needs one rather than carrying each as a server (`session-apps.ts` `givesApp`); as tools they would put its every request over its ceiling (`find_apps` alone is 294 characters, and the seat had 219 to spare); the instructions name `find_apps` |
 | `app_guide` | out | It answers the person's own questions about the app, which come often and without warning; deferred, a reader found it 4 of 5 times and never for a question about a setting (§8) |
 | list, read, recall, send, create a session or a project | out | The instructions tell the Assistant to reach for these first |
+
+## 18. Claude's task-list tools (#2063, 2026-12-04)
+
+Not Centralu's tools but the CLI's own, which Centralu turns on for every Claude session except an app's agent (owner
+decisions, 2026-11-12 and 2026-12-04): their calls are the session's plan, shown in the activity row as Codex's plan is (`adapters/claude/task-plan.ts`). A
+non-interactive CLI 2.1.296 offers `TaskCreate`, `TaskGet`, `TaskList` and `TaskUpdate` only with
+`CLAUDE_CODE_ENABLE_TODO_TOOLS=1` (`CLAUDE_CODE_ENABLE_TASKS=1` alone offers none of them); `claudeQueryOptions` sets it.
+
+**Measured** (CLI 2.1.296, Windows, 2026-12-04): the first request of `claude -p` against a local server that recorded its
+body, with an empty config folder, once without the variable and once with it. The tool list grew from 73,386 to
+81,923 characters, **+8,537**: `TaskUpdate` 3,510, `TaskCreate` 2,816, `TaskList` 1,189, `TaskGet` 1,018 (each the
+definition as sent: name, description and schema). The system prompt did not change (6,095 both times), nor did anything
+else in the body. At about 4 characters a token that is **about 2,100 more tokens in every request** of a Claude session
+(computed from the characters, not counted by the API). **Who pays it:** every Claude session the person or an agent works
+in (ordinary sessions, the Assistant, coordinators, builders, `start_agent` children), whose plan the activity row shows. An
+app's agent (a session started with `outputSchema`) does not: no plan is shown there, so the tools stay off. They sit in
+the tool list, which is cached, so after a session's first request they should be mostly cache reads (inferred, not
+measured). A person's own `CLAUDE_CODE_ENABLE_TODO_TOOLS=0` is overridden, as the session's options are spread after `process.env` (read in
+`withoutCrossSessionMessaging`, not run).
+The Claude launch fingerprint is not bumped: no process outlives its host (#1895), so every running CLI was started with
+these options.
+
+Not measured: tokens through `pnpm measure:tools --live`; reminders the CLI may add to a conversation about its task list
+(`CLAUDE_CODE_TODO_REMINDER_MODE` exists in the binary; no run with a model was made); how often a model uses the tools
+unasked. A session with Centralu's MCP tools was not captured; the four definitions do not depend on them.

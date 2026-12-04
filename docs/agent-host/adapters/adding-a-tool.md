@@ -78,7 +78,8 @@
    sign-in alone, put back if the CLI refreshed it. Its Centralu tools are an in-process MCP server, so `claude/centralu.test.ts`
    does not compare the host's answers to the CLI's `mcp_message` calls (`streamJsonCodec`'s `hostAnswers`). A Claude scenario's own
    settings are flags of its process (`settings: 'mcp'`: `--mcp-config` to the probe server; `'tasks'`: `--tools TaskCreate,...`,
-   since a non-interactive CLI 2.1.296 offers no task-list tool by default), as its settings sources are off. Thinking has no
+   since a non-interactive CLI 2.1.296 offers no task-list tool without `CLAUDE_CODE_ENABLE_TODO_TOOLS`, which only a session's own
+   options set: `claudeQueryOptions`), as its settings sources are off. Thinking has no
    setting: `thinking` is recorded as a session runs, with no flag for it (the model decides; the adapter asks for the text, #2062).
    The recordings also drive the UI's e2e scenarios (#1498): `adapters/frames/replay-agent.test-helpers.ts` makes a
    recorded session the agent of a running host (`--agent replay` of `e2e/fixtures/linked-host-main.ts`), the real

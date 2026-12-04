@@ -116,7 +116,7 @@ export function flagSettings(opts: Pick<CreateSessionOpts, 'autoCompactTokens'>,
 export function claudeQueryOptions({ sessionId, opts, userSettings, executablePath, servers, permissionOptions, codeIntelligence, spawn, canUseTool }: ClaudeQueryInputs) {
   const { role } = agentTextOf(opts, CLAUDE_SUBAGENT_TOOL)
   return withoutCrossSessionMessaging({
-    env: hostAccessEnv(opts.hostAccess),
+    env: { ...hostAccessEnv(opts.hostAccess), ...(opts.outputSchema ? {} : { CLAUDE_CODE_ENABLE_TODO_TOOLS: '1' }) },
     cwd: opts.cwd,
     model: opts.model,
     // The person's installed `claude`, in dev too: a bundled host breaks the SDK's lookup ("Native CLI binary … not found")
