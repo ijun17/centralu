@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ModelOption, PermissionPreset } from '@cc/protocol'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
-import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
+import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 import { ASK_THE_PERSON } from './start-agent-terms.js'
 
 const AT_LIMIT = 'the deepest the person allows'
@@ -289,7 +289,7 @@ describe('auto Centralu boundaries (#603)', () => {
   })
 
   // #2133: a child's question to its parent (or to any other session) is delivered as mail, never given to it as a task
-  it("keeps a child's mail to its parent mail under auto, not work for the parent", async () => {
+  it("keeps a child's mail to its parent mail under auto: the parent reads it as mail", async () => {
     wireHostMail(w.mgr, w.store)
     w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
     const owner = await session()
@@ -298,11 +298,13 @@ describe('auto Centralu boundaries (#603)', () => {
     const sent = await w.mgr.runCentraluTool(child.sessionId, 'mail', mailInput({ action: 'send', to: 'parent', text: 'which branch?' }))
     expect(sent.isError).toBeFalsy()
     expect(sent.text).not.toContain('You will be told when it ends')
-    expect(handle(owner).sent).toEqual([])
+    await w.until(() => handle(owner).sent.length === 1)
+    expect(handle(owner).sent[0]).toMatch(/^\[Centralu\] Mail from "[^"]*" \([0-9a-f]{8}\), an agent, not the person\. It needs your reply\./)
+    expect(handle(owner).sent[0]).toContain('> which branch?')
   })
 
-  // #2633: all mail is plain mail, a parent's to a child it started too: only the start task reports back at its end
-  it("keeps a parent's mail to a child it started plain mail, as to any other session: no task, no report", async () => {
+  // #2633: all mail is plain mail, a parent's to a child it started too, the task that started it among them
+  it("keeps a parent's mail to a child it started plain mail, as to any other session", async () => {
     wireHostMail(w.mgr, w.store)
     w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
     const owner = await session()
@@ -315,10 +317,9 @@ describe('auto Centralu boundaries (#603)', () => {
       expect(sent.isError).toBeFalsy()
       expect(sent.text).toMatch(/^Sent to /)
     }
-    const read = mailReader(w.store)
-    // Only the start task: each send is a message, the first needing a reply, the note none
-    expect(read.tasks(addressOf(owner), child.sessionId)).toHaveLength(1)
-    expect(read.between(addressOf(owner), addressOf(child.sessionId), 'message').map((x) => x.needsReply)).toEqual([true, false])
+    // The start's task, then each send: messages all, the note needing no reply
+    const mail = w.store.mailbox.feedOf(addressOf(child.sessionId), { limit: 10 }).filter((m) => m.sender === addressOf(owner)).sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
+    expect(mail.map((m) => [m.kind, m.body, m.needsReply])).toEqual([['message', 'check', true], ['message', 'and the docs ', true], ['message', 'and the docs note', false]])
   })
 
   it.each(['safe', 'normal'] as const)('%s refuses another owner and higher presets', async (preset) => {

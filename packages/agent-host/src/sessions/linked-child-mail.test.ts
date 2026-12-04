@@ -14,7 +14,6 @@ import { SessionManager } from './manager.js'
 import { REMOTE_AGENTS_KEY } from './remote-agents.js'
 
 const CHILD = { sessionId: 'm1.c1', callerId: 'h1', machineId: 'm1', machine: 'Box', name: 'Child', tool: 'claude', project: 'api', startedAt: 1, sent: 'TASK' }
-const ELSEWHERE = `${CHILD.sessionId} is on another computer, and only a session's mail tool sends mail there: nothing was written.`
 
 let store: Store
 let mgr: SessionManager
@@ -50,7 +49,10 @@ describe('mail to a child on a linked machine (#2067)', () => {
   })
 
   it('and the mailbox itself, asked for that address, refuses it as elsewhere, not as gone', () => {
-    expect(() => m.mailbox.send(addr('h1'), { to: addr(CHILD.sessionId), text: 'one more thing', needsReply: false })).toThrow(ELSEWHERE)
+    expect(() => m.mailbox.send(addr('h1'), { to: addr(CHILD.sessionId), text: 'one more thing', needsReply: false })).toThrow(
+      expect.objectContaining({ refusal: { why: 'cannot_write', to: addr(CHILD.sessionId), reason: 'elsewhere' } }),
+    )
+    expect(store.mailbox.postsSince(addr('h1'), 0)).toBe(0)
   })
 
   it('a session no linked machine lists is refused as one the caller cannot see', async () => {

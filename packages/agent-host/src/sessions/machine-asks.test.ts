@@ -4,7 +4,7 @@ import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 
 /**
  * A linked machine's session asking a project here (#550), against the manager alone: the task it gives is mail (#1948 step 6), written from that
- * session's address here at the depth it sent, and withdrawn while not given yet when the machine's switch goes off. The ask over a real link is
+ * session's address here, which needs the reply of the session it reaches. The ask over a real link is
  * links/reverse-asks.test.ts and links/linked-asks-mail.test.ts.
  */
 
@@ -32,16 +32,16 @@ describe("a machine's ask (#550)", () => {
     expect(r).toMatchObject({ ok: false, error: expect.stringContaining('"lastActive":"2026-01-02 03:04"') })
   })
 
-  it("writes the task from the machine's session at the depth it sent, and withdraws it, not given yet, when the switch goes off", async () => {
-    const asking = w.mgr.machineAsks.ask(machine, { caller, project: w.target.name, task: 'export the sprites', depth: 2 })
+  it("writes the task as mail from the machine's session, which needs the session's reply", async () => {
+    const ctl = new AbortController()
+    const asking = w.mgr.machineAsks.ask(machine, { caller, project: w.target.name, task: 'export the sprites', depth: 2 }, ctl.signal)
     const from = addressOf(`m1.${caller.sessionId}`)
-    const task = () => w.store.mailbox.feedOf(addressOf(target), { limit: 5 }).find((m) => m.kind === 'task' && m.sender === from)
+    const task = () => w.store.mailbox.feedOf(addressOf(target), { limit: 5 }).find((m) => m.sender === from)
     await w.until(() => !!task())
-    expect(task()).toMatchObject({ origin: 'ask_project', facts: { agentDepth: 2 } })
-    expect(w.store.mailbox.recipient(task()!.id, addressOf(target))?.deliveredAt).toBeNull()
-    w.mgr.closeMachineAskCards(machine.id)
-    expect(w.store.mailbox.recipient(task()!.id, addressOf(target))?.settled).toBe('withdrawn')
-    expect(await asking).toMatchObject({ ok: false, error: expect.stringContaining('did not finish: its task there ended with no report (withdrawn)') })
+    expect(task()).toMatchObject({ kind: 'message', needsReply: true, body: expect.stringContaining('export the sprites') })
+    // The call stops waiting when it is cancelled: the work goes on as mail
+    ctl.abort()
+    expect(await asking).toMatchObject({ ok: true, state: 'working', taskId: task()!.id })
   })
 
 })
