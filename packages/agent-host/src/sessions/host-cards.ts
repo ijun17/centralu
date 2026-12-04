@@ -80,6 +80,23 @@ export class HostCards {
    */
   readonly appQuestions = new Map<string, { question: AppQuestion; resolve: (d: 'allow' | 'deny' | null) => void }>()
 
+  /** Per session, who is told when a card is raised there (`watchRaised`) */
+  private readonly raisedWatchers = new Map<string, Set<() => void>>()
+
+  /**
+   * Tells `fn` each time a card is raised in this session, until the returned function is called: a centralu command that
+   * raised one answers at once and its outcome comes later (design §4 ⑤ `asked`, §12 "카드 답 알림")
+   */
+  watchRaised(sessionId: string, fn: () => void): () => void {
+    const set = this.raisedWatchers.get(sessionId) ?? new Set()
+    set.add(fn)
+    this.raisedWatchers.set(sessionId, set)
+    return () => {
+      set.delete(fn)
+      if (!set.size) this.raisedWatchers.delete(sessionId)
+    }
+  }
+
   /**
    * Auto allows and logs; other presets raise a host card, withdrawn if the signal fires. `requestId` is given when the
    * caller tracks the card itself (a start_agent request, #673); `shown` raises one the conversation already records
@@ -105,6 +122,7 @@ export class HostCards {
       // An unanswerable card is never left behind, in the session it stands in now (a handoff moves it, #693)
       signal?.addEventListener('abort', () => this.withdrawHostAsk(requestId), { once: true })
       this.raiseHostAsks(sessionId)
+      for (const fn of [...(this.raisedWatchers.get(sessionId) ?? [])]) fn()
     })
   }
 

@@ -1,4 +1,4 @@
-import { expect } from 'vitest'
+import { expect, vi } from 'vitest'
 import { eventually } from '../../../../tooling/test-timing.js'
 import type { SessionManager } from './manager.js'
 import { COMMAND_NAMES } from '../tools/centralu-tool.js'
@@ -20,9 +20,9 @@ export function commandRig<C extends string>(mgr: () => SessionManager, about: s
     return mgr().runCentraluTool(orcId, 'centralu', { action: command, args })
   }
 
-  /** Runs a command whose card the person answers with `decision`; the card's question and the answer */
+  /** Runs a command whose card the person answers with `decision`; the card's question, and the outcome as the notice says it */
   async function answered(orcId: string, command: C, args: Record<string, unknown>, decision: 'allow' | 'deny' | 'always', whileStanding?: () => Promise<void>) {
-    const call = run(orcId, command, args)
+    const call = centraluOutcome(mgr(), orcId, { action: command, args })
     await eventually(() => !!card(orcId))
     const question = card(orcId)!.text
     await whileStanding?.()
@@ -31,6 +31,30 @@ export function commandRig<C extends string>(mgr: () => SessionManager, about: s
   }
 
   return { card, run, answered }
+}
+
+/**
+ * A centralu command as its caller ends up hearing it: its answer, or, when it raised a card, the outcome Centralu's
+ * notice tells once the person answers (the call itself answers at once that it asked)
+ */
+export async function centraluOutcome(mgr: SessionManager, sessionId: string, input: { action: string; args?: Record<string, unknown> }) {
+  const notice = vi.spyOn(mgr.mail, 'notice')
+  try {
+    const first = await mgr.runCentraluTool(sessionId, 'centralu', input)
+    if (!first.text.startsWith('Asked the person ')) return first
+    expect(first.text).toBe(`Asked the person to allow ${input.action} (a card in their window). You are told when they answer; end your turn.`)
+    const told = () => {
+      for (const [id, t] of notice.mock.calls) {
+        const end = id === sessionId && /^centralu\(action="([^"]+)"\) (ended|failed) after the person's card: /.exec(t)
+        if (end && end[1] === input.action) return { text: t.slice(end[0].length), isError: end[2] === 'failed' }
+      }
+      return undefined
+    }
+    await eventually(() => told() !== undefined)
+    return told()!
+  } finally {
+    notice.mockRestore()
+  }
 }
 
 /** These are commands of the `centralu` tool, which only the Assistant's role is shown */

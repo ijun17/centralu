@@ -10,7 +10,7 @@ import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { SessionManager } from './manager.js'
-import { expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
+import { expectOnlyAssistantRuns, centraluOutcome } from './assistant-commands.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { CapturingAdapter } from './session-apps.test-helpers.js'
 import { linkDir } from '../link.test-helpers.js'
@@ -69,7 +69,7 @@ afterEach(async () => {
 })
 
 /** The Assistant's create_app, a command of its `centralu` tool */
-const createApp = (orcId: string, args: Record<string, unknown>) => mgr.runCentraluTool(orcId, 'centralu', { action: 'create_app', args })
+const createApp = (orcId: string, args: Record<string, unknown>) => centraluOutcome(mgr, orcId, { action: 'create_app', args })
 
 describe('apps.create', () => {
   it('unpacks a template app into a trusted project, creates its data folder, and lists it — without starting it', async () => {

@@ -8,6 +8,7 @@ import { levelsAllowed } from './levels.js'
 import type { DelegationHost } from './delegation-flow.js'
 import type { GuideSeats } from './app-guide.js'
 import type { AppSessions } from './app-sessions.js'
+import type { HostCards } from './host-cards.js'
 import { starterOf } from './starter.js'
 import { ROLES, roleOf } from '../tools/roles.js'
 import type { ToolContext } from '../tools/context.js'
@@ -23,6 +24,7 @@ import { labelOf } from './transcript-view.js'
 export type SessionToolsHost = LocalPortsHost &
   Pick<DelegationHost, 'cwdFor' | 'children' | 'uiPreferences'> & {
     readonly appSessions: Pick<AppSessions, 'buildingTextOf'>
+    readonly hostCards: Pick<HostCards, 'watchRaised'>
     /** The mail port the `mail` tool calls; null in a manager that has no mailbox */
     mailPort: () => MailPort | null
   }
@@ -148,11 +150,12 @@ export class SessionTools {
   context(sessionId: string, call: { signal?: AbortSignal; callId?: string; waitMs?: number } = {}): ToolContext | null {
     const role = this.roleOf(sessionId)
     if (!role) return null
+    const cards = { raised: (fn: () => void) => this.host.hostCards.watchRaised(sessionId, fn), notice: (text: string) => this.host.notice(sessionId, text) }
     const building = () => {
       const m = this.host.meta.get(sessionId)
       return m ? this.host.appSessions.buildingTextOf(m, this.host.cwdFor(m)) : null
     }
-    return { sessionId, role, me: this.seat(sessionId), mail: this.host.mailPort(), sessions: this.sessions, apps: this.apps, ops: this.host.centraluToolsFor(sessionId), guide: guideSeats, building, ...call }
+    return { sessionId, role, me: this.seat(sessionId), mail: this.host.mailPort(), sessions: this.sessions, apps: this.apps, ops: this.host.centraluToolsFor(sessionId), guide: guideSeats, building, cards, ...call }
   }
 }
 

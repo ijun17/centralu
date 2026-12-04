@@ -22,6 +22,8 @@ export type ToolContext = {
   /** The card's id where the agent's MCP client sends it, and the bound a bridge cuts a call at: only `app call` reads them */
   callId?: string
   waitMs?: number
+  /** Cards the call raises in the caller's session, and Centralu's notice to it: a command behind a card answers at once (`asked`) */
+  cards?: { raised(fn: () => void): () => void; notice(text: string): void }
   /** The tools each role is served, for the app guide */
   guide: () => GuideSeats
   /** Which app the caller builds, for the top of the app guide; null for a session that builds none */

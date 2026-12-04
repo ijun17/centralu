@@ -13,6 +13,7 @@ import { isolatedUpdateService } from '../updates.test-helpers.js'
 import { UpdateApplyBroker } from '../update-apply.js'
 import { FakeAdapter, managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
+import { centraluOutcome } from './assistant-commands.test-helpers.js'
 
 let store: Store
 let adapter: FakeAdapter
@@ -147,7 +148,7 @@ async function assistantAt(preset: 'auto' | 'normal' | 'safe') {
   return orc
 }
 
-const update = (sessionId: string, action: 'check' | 'install' | 'apply') => mgr.runCentraluTool(sessionId, 'centralu', { action: 'update_centralu', args: { action } })
+const update = (sessionId: string, action: 'check' | 'install' | 'apply') => centraluOutcome(mgr, sessionId, { action: 'update_centralu', args: { action } })
 
 describe('update_centralu: check and install (#581)', () => {
   it('reach the update service for the Assistant without a card or changing update preferences; an ordinary session is not shown the command', async () => {
@@ -232,14 +233,14 @@ describe('applying an installed update for the Assistant (#665)', () => {
     await vi.waitFor(() => expect(card(orc.id)?.detail).toEqual(applyCard))
     expect(w.relaunches).toEqual([])
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'allow')
-    expect((await call).isError).toBeUndefined()
+    expect((await call).isError).toBeFalsy()
     expect(w.relaunches).toHaveLength(1)
 
     // "Always" on the apply card covers the next apply of this session, with no card
     const always = update(orc.id, 'apply')
     await vi.waitFor(() => expect(card(orc.id)).toBeTruthy())
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'always', 'project')
-    expect((await always).isError).toBeUndefined()
+    expect((await always).isError).toBeFalsy()
     expect((await update(orc.id, 'apply')).isError).toBeUndefined()
     expect(card(orc.id)).toBeUndefined()
     expect(store.permissions.listProjectConsents()).toEqual([])

@@ -9,7 +9,7 @@ import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { SessionManager } from './manager.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
-import { expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
+import { expectOnlyAssistantRuns, centraluOutcome } from './assistant-commands.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
 /**
@@ -49,7 +49,7 @@ function card(sessionId: string) {
 
 /** add_project as the Assistant reaches it: a command of its `centralu` tool */
 function addProject(orcId: string, args: Record<string, unknown>) {
-  return mgr.runCentraluTool(orcId, 'centralu', { action: 'add_project', args })
+  return centraluOutcome(mgr, orcId, { action: 'add_project', args })
 }
 
 function gitRepo(path: string, origin?: string): string {
@@ -218,7 +218,7 @@ describe('list_machines', () => {
     ]
     mgr.useMachineList(() => list)
     const orc = await mgr.assistant()
-    const r = await mgr.runCentraluTool(orc.id, 'centralu', { action: 'list_machines', args: {} })
+    const r = await centraluOutcome(mgr, orc.id, { action: 'list_machines', args: {} })
     expect(r.isError).toBeFalsy()
     expect(r.text.split('\n').slice(0, 3)).toEqual([
       '- "laptop" [m1]: connected; Windows, PowerShell; auto reconnect on',
@@ -229,7 +229,7 @@ describe('list_machines', () => {
 
   it('says when no machine is linked', async () => {
     const orc = await mgr.assistant()
-    const r = await mgr.runCentraluTool(orc.id, 'centralu', { action: 'list_machines', args: {} })
+    const r = await centraluOutcome(mgr, orc.id, { action: 'list_machines', args: {} })
     expect(r.text).toMatch(/No machine is linked/)
   })
 })
@@ -248,7 +248,7 @@ describe('who may call them', () => {
     const other = join(root, 'other')
     mkdirSync(other)
     for (const action of ['add_project', 'list_machines']) {
-      expect(await mgr.runCentraluTool(s.id, 'centralu', { action, args: { path: other } }), action).toMatchObject({
+      expect(await centraluOutcome(mgr, s.id, { action, args: { path: other } }), action).toMatchObject({
         isError: true,
         text: expect.stringMatching(/^No tool "centralu" in Centralu/),
       })
@@ -261,6 +261,6 @@ describe('who may call them', () => {
     await eventually(() => !!card(orc.id))
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
     expect((await call).isError).toBe(true)
-    expect((await mgr.runCentraluTool(orc.id, 'centralu', { action: 'list_machines', args: {} })).isError).toBeFalsy()
+    expect((await centraluOutcome(mgr, orc.id, { action: 'list_machines', args: {} })).isError).toBeFalsy()
   })
 })

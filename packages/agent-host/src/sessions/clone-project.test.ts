@@ -12,6 +12,7 @@ import { createRpcHandler } from '../rpc.js'
 import { SessionManager } from './manager.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
+import { centraluOutcome } from './assistant-commands.test-helpers.js'
 
 /**
  * Cloning a repository as a new project (#515), end to end with the machine's real git: a local bare repository is
@@ -178,7 +179,7 @@ describe('projects.create with a git source', () => {
 describe('create_project with git (the Assistant)', () => {
   it('the card names the repository and where it goes; the clone runs only after Create, said in the conversation', async () => {
     const orc = await mgr.assistant()
-    const call = mgr.runCentraluTool(orc.id, 'centralu', { action: 'create_project', args: { git: `${base}/game.git`, branch: 'dev' } })
+    const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { git: `${base}/game.git`, branch: 'dev' } })
     await eventually(() => mgr.listSessions().find((s) => s.id === orc.id)?.pendingApproval?.detail.kind === 'project_create')
     const pending = mgr.listSessions().find((s) => s.id === orc.id)!.pendingApproval!
     expect(pending.detail).toEqual({ kind: 'project_create', name: 'game', path: join(centralu, 'game'), source: { git: `${base}/game.git`, branch: 'dev' } })

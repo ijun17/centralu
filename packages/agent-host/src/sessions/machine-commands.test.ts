@@ -219,16 +219,14 @@ describe('add_machine', () => {
     ops.probes.set('box', posix('box'))
     ops.resolved.set('box', { hostName: 'box.lan', user: 'me', port: 2222, proxyCommand: 'ssh -W %h:%p jump', proxyJump: null, error: null })
     const orc = await mgr.assistant()
-    const call = run(orc.id, 'add_machine', { sshTarget: 'box' })
-    await eventually(() => !!card(orc.id))
-    // Only ssh -G so far, which opens no connection: the person's keys have reached nothing
-    expect(ops.calls).toEqual([['resolve', 'box']])
-    expect(card(orc.id)!.text).toContain('Link box as the machine box? ssh resolves it to me@box.lan, port 2222, through ProxyCommand ssh -W %h:%p jump.')
-    expect(card(orc.id)!.text).toContain('connects there with your ssh keys, first to see what runs there')
-    expect(card(orc.id)!.text).toContain('centralu serve --connection')
-    expect(card(orc.id)!.text).toContain('Nothing is installed')
-    mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'allow')
-    const r = await call
+    const { question, r } = await answered(orc.id, 'add_machine', { sshTarget: 'box' }, 'allow', async () => {
+      // Only ssh -G so far, which opens no connection: the person's keys have reached nothing
+      expect(ops.calls).toEqual([['resolve', 'box']])
+    })
+    expect(question).toContain('Link box as the machine box? ssh resolves it to me@box.lan, port 2222, through ProxyCommand ssh -W %h:%p jump.')
+    expect(question).toContain('connects there with your ssh keys, first to see what runs there')
+    expect(question).toContain('centralu serve --connection')
+    expect(question).toContain('Nothing is installed')
     expect(r.isError).toBeFalsy()
     expect(ops.calls.map((c) => c[0])).toEqual(['resolve', 'probe', 'add'])
     expect(ops.changes()).toEqual([['add', { name: 'box', sshTarget: 'box', shell: 'posix', wslDistro: null }]])
@@ -282,12 +280,10 @@ describe('add_machine', () => {
   it('links nothing more when the same machine was linked while the card stood', async () => {
     ops.probes.set('me@box', posix('me@box'))
     const orc = await mgr.assistant()
-    const call = run(orc.id, 'add_machine', { sshTarget: 'me@box' })
-    await eventually(() => !!card(orc.id))
-    // Linked meanwhile, from the Machines screen
-    ops.ops.add({ name: 'Box', sshTarget: 'me@box', shell: 'posix' })
-    mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'allow')
-    const r = await call
+    const { r } = await answered(orc.id, 'add_machine', { sshTarget: 'me@box' }, 'allow', async () => {
+      // Linked meanwhile, from the Machines screen
+      ops.ops.add({ name: 'Box', sshTarget: 'me@box', shell: 'posix' })
+    })
     expect(r.isError).toBe(true)
     expect(r.text).toMatch(/already linked that way, as Box/)
     expect(ops.changes().filter((c) => c[0] === 'add').length).toBe(1)
@@ -447,6 +443,22 @@ describe('remove_machine', () => {
     expect(r.text).toContain('Removed "Laptop" [laptop]')
     expect(ops.changes()).toEqual([['remove', 'laptop']])
     expect(ops.ops.list()).toEqual([])
+  })
+
+  it("answers at once that it asked the person, and tells the outcome as Centralu's notice in its mail once they answer (design §4 ⑤, §12)", async () => {
+    wireHostMail(mgr, store)
+    const orc = await mgr.assistant()
+    const notices = () => store.mailbox.feedOf(addressOf(orc.id), { limit: 50 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice')
+    const first = await run(orc.id, 'remove_machine', { machine: 'Laptop' })
+    expect(first).toEqual({ text: 'Asked the person to allow remove_machine (a card in their window). You are told when they answer; end your turn.' })
+    // The card stands past the call, and nothing changed yet
+    expect(card(orc.id)).toBeDefined()
+    expect(ops.changes()).toEqual([])
+    expect(notices()).toEqual([])
+    mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'allow')
+    await eventually(() => notices().length === 1)
+    expect(notices()[0]!.body).toMatch(/^\[Centralu\] Notice: centralu\(action="remove_machine"\) ended after the person's card: Removed "Laptop" \[laptop\]/)
+    expect(ops.changes()).toEqual([['remove', 'laptop']])
   })
 
   it('removes nothing when the person denies it, and asks again under auto', async () => {

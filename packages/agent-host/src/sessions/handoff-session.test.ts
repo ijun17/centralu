@@ -9,6 +9,7 @@ import { Store } from '../dev-services/store.js'
 import { SessionManager } from './manager.js'
 import { HandoffFlow, type HandoffFlowHost } from './handoff-flow.js'
 import { eventually } from '../../../../tooling/test-timing.js'
+import { centraluOutcome } from './assistant-commands.test-helpers.js'
 
 /**
  * The Assistant's handoff_session (#694) over the real manager: who may hand off what, the person's card unless
@@ -132,7 +133,7 @@ async function world(preset: 'safe' | 'normal' | 'auto' = 'normal', targetPreset
 }
 
 /** handoff_session as the Assistant calls it: a command of its centralu tool */
-const handoff = (orch: string, args: Record<string, unknown>) => mgr.runCentraluTool(orch, 'centralu', { action: 'handoff_session', args })
+const handoff = (orch: string, args: Record<string, unknown>) => centraluOutcome(mgr, orch, { action: 'handoff_session', args })
 
 describe('handoff_session (#694)', () => {
   it('called by its bare name, as the bridge can, is refused with the tools there are (#850)', async () => {
@@ -298,7 +299,7 @@ describe('handoff_session (#694)', () => {
   it('is not a tool of an ordinary session: it cannot hand off itself or a neighbour', async () => {
     const { project, target } = await world('auto')
     const other = (await mgr.createSession({ projectId: project, cwd: root, tool: 'claude', permissionPreset: 'auto' })).id
-    expect(await mgr.runCentraluTool(other, 'centralu', { action: 'handoff_session', args: { sessionId: target } })).toMatchObject({ isError: true, text: expect.stringContaining('No tool "centralu" in Centralu') })
+    expect(await centraluOutcome(mgr, other, { action: 'handoff_session', args: { sessionId: target } })).toMatchObject({ isError: true, text: expect.stringContaining('No tool "centralu" in Centralu') })
     expect(await mgr.runCentraluTool(other, 'handoff_session', { sessionId: target })).toMatchObject({ isError: true, text: expect.stringContaining('No tool "handoff_session" in Centralu') })
     expect(named('Long run')).toHaveLength(1)
   })
