@@ -1,8 +1,8 @@
-import type { LinkedSessions, RecallHit } from '../adapters/contract.js'
+import type { LinkedSessions, NotShared, RecallHit } from '../adapters/contract.js'
 import type { SessionRow } from '../session-ref.js'
 import { startOutcome } from './local-ports.js'
 import type { RemoteAgents } from './remote-agents.js'
-import type { SessionsImpl } from './ports.js'
+import type { ActOutcome, SessionsImpl } from './ports.js'
 import type { SessionTexts } from './session-texts.js'
 import { toolLinesOf } from './session-lines.js'
 
@@ -30,6 +30,7 @@ export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & { rows(
   // The hub names the parent of a child it started there (`LinkDeps.ownerOf`), which the machine's own row does not know
   const rows = (): SessionRow[] => (host.reader()?.mirrored() ?? []).map((r) => ({ ...r, startedBy: host.remote().of(r.id)?.callerId ?? r.startedBy }))
   const named = (id: string) => ({ id, name: host.reader()?.mirrored().find((r) => r.id === id)?.name ?? id })
+  const refused = (r: { ok: false; error: string } | NotShared): ActOutcome => ('said' in r ? { state: 'refused', said: r.said } : { state: 'refused', text: r.error })
   return {
     rows,
     sidebar: async () => {
@@ -72,7 +73,7 @@ export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & { rows(
       const reader = host.reader()
       if (!reader) return { state: 'refused', text: host.noLinks }
       const r = await reader.interrupt(sessionId, host.address(caller))
-      return r.ok ? { state: 'done', session: named(sessionId) } : { state: 'refused', text: r.error }
+      return r.ok ? { state: 'done', session: named(sessionId) } : refused(r)
     },
     /*
      * The machine's own archive (`agents.deleteSession` there), the one rule a local archive follows (design §6): its star refuses it there,
@@ -83,7 +84,7 @@ export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & { rows(
       if (!reader) return { state: 'refused', text: host.noLinks }
       const session = named(sessionId)
       const r = await reader.deleteSession(sessionId)
-      if (!r.ok) return 'starred' in r ? { state: 'starred' } : { state: 'refused', text: r.error }
+      if (!r.ok) return 'starred' in r ? { state: 'starred' } : refused(r)
       host.remote().archived(sessionId)
       return { state: 'done', session }
     },

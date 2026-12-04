@@ -12,6 +12,7 @@ import type {
   ToolName,
   UpdateStatus,
 } from '@cc/protocol'
+import type { AcrossFact } from '../../mail/across-core.js'
 
 /** One request of the Assistant's machine commands (#1219), as the tool runner reads its arguments */
 export type MachineRequest =
@@ -222,6 +223,9 @@ export type LinkedProject = {
 /** Failed with a sentence the model reads, or done */
 type Outcome<T = object> = ({ ok: true } & T) | { ok: false; error: string }
 
+/** A machine answered that it shares no such session (`session_not_found`): the fact, worded by the tools (design §10), never the machine's sentence */
+export type NotShared = { ok: false; said: AcrossFact }
+
 /**
  * The sessions of the machines this host links to, for its Assistant (#82, docs/plans/remote-hub.md §12;
  * links/linked-sessions.ts). Every id it gives and takes is machine-qualified (`<machine>.<id>`). Only the hub's
@@ -234,7 +238,7 @@ export type LinkedSessions = {
   updateSettings(
     sessionId: string,
     s: { model?: string | null; effort?: string | null; verbosity?: string | null },
-  ): Promise<Outcome<{ info: SessionInfo & { applied?: string } }>>
+  ): Promise<Outcome<{ info: SessionInfo & { applied?: string } }> | NotShared>
   /**
    * Every linked machine's projects (ask_project, #700). A machine that cannot be asked contributes what the headers
    * mirror last held, each project marked `away` with why, and is named in `away` whether or not the mirror held
@@ -269,9 +273,9 @@ export type LinkedSessions = {
    */
   origin(project: LinkedProject): Promise<Outcome<{ origin: string | null }>>
   /** Stops a machine's session's running turn (`agents.interrupt` there, #1038); `by`: the mail address of the session that stops it */
-  interrupt(sessionId: string, by?: string): Promise<Outcome>
+  interrupt(sessionId: string, by?: string): Promise<Outcome | NotShared>
   /** Moves a machine's session to that machine's session archive, its worktree left in place (`agents.deleteSession` there, #1038); `starred`: the person's star there kept it */
-  deleteSession(sessionId: string): Promise<Outcome | { ok: false; starred: true }>
+  deleteSession(sessionId: string): Promise<Outcome | NotShared | { ok: false; starred: true }>
   /** A linked machine by its id or the name the person gave it, case aside */
   machineNamed(ref: string): { id: string; name: string } | null
   /** Whether the machine with this id is still linked: a removed machine is not (#723) */
@@ -307,7 +311,7 @@ export type LinkedSessions = {
     sessionId: string,
     limit?: number,
     opts?: { around?: number; tools?: boolean | 'none' | 'titles' | 'full'; maxChars?: number; before?: number; from?: number },
-  ): Promise<{ ok: boolean; error?: string; lines?: string[]; state?: string }>
+  ): Promise<{ ok: boolean; error?: string; lines?: string[]; state?: string; said?: AcrossFact }>
   /** Each machine's hits in its own rank order, one list per machine, and the machines that could not be searched, as `<name> (<why>)` */
   recall(query: string, limit?: number): Promise<{ hits: RecallHit[][]; notSearched: string[] }>
 }
@@ -519,7 +523,7 @@ export type CentraluTools = {
   updateSessionSettings(
     sessionId: string,
     s: { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null },
-  ): Promise<{ ok: boolean; error?: string; /** takes effect once the running turn ends (#164) */ deferred?: boolean }>
+  ): Promise<{ ok: boolean; error?: string; /** takes effect once the running turn ends (#164) */ deferred?: boolean; said?: AcrossFact }>
   /**
    * **Proposes to the person** that an MCP server be installed (a dogfooding request — wanting to
    * equip itself with a capability like Playwright). Follows the propose-not-power rule exactly:

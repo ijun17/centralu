@@ -77,8 +77,8 @@ export type RemoteStartTexts = {
   /** The caller's preset fell below the child's while the card stood */
   lowered(now: PermissionPreset, preset: PermissionPreset, machine: string): string
   notMade(tool: string, machine: string, error: string): string
-  /** Made there and archived unstarted: the caller's preset fell (`now`), or the machine's auto switch went off; `kept`: why it could not be archived */
-  madeAbove(o: { machine: string; name: string; now?: PermissionPreset; preset: PermissionPreset; kept?: string }): string
+  /** Made there and archived unstarted: the caller's preset fell (`now`), or the machine's auto switch went off; `kept`: why it could not be archived (the machine's error, or a fact) */
+  madeAbove(o: { machine: string; name: string; now?: PermissionPreset; preset: PermissionPreset; kept?: string | AcrossFact }): string
   modelUnchecked(machine: string, model?: string, effort?: string): string
   lspNotPassed(machine: string): string
   autoNote(machine: string, there: AutoThere): string
@@ -338,7 +338,7 @@ export class RemoteAgents {
     const above = !presetWithin(childPreset, now)
     if (above || (unasked && childPreset !== 'auto')) {
       const gone = await reader.deleteSession(made.sessionId)
-      return { ok: false, error: this.texts.madeAbove({ machine: machine.name, name: made.name, ...(above ? { now } : {}), preset: childPreset, ...(gone.ok ? {} : { kept: 'error' in gone ? gone.error : 'starred' }) }) }
+      return { ok: false, error: this.texts.madeAbove({ machine: machine.name, name: made.name, ...(above ? { now } : {}), preset: childPreset, ...(gone.ok ? {} : { kept: 'error' in gone ? gone.error : 'said' in gone ? gone.said : 'starred' }) }) }
     }
     const rec: RemoteAgent = {
       sessionId: made.sessionId, callerId, machineId: machine.id, machine: machine.name, name: made.name, tool,

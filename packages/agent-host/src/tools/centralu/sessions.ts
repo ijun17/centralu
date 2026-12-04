@@ -8,6 +8,7 @@ import { call } from '../../call-shape.js'
 import { sessionNamed, type ToolContext } from '../context.js'
 import { label, shortId } from '../../session-ref.js'
 import { answered, command } from './command.js'
+import { acrossRefused } from '../remote-texts.js'
 import type { HandoffRefused } from '../../adapters/contract.js'
 import { cardWithdrawn } from '../../tool-answers.js'
 import { durationText } from '../../timing.js'
@@ -87,8 +88,8 @@ export const SESSIONS = [
         ...(args.verbosity !== undefined ? { verbosity: args.verbosity } : {}),
       })
       // A change never cuts off the running turn (#164), and never goes without a trace on screen (#30)
-      if (!r.ok) return { text: `Could not change it: ${r.error}`, isError: true }
       const named = sessionNamed(ctx, args.sessionId)
+      if (!r.ok) return { text: `Could not change it: ${r.said ? acrossRefused(r.said, named.ok ? label(named.session) : shortId(args.sessionId)) : r.error}`, isError: true }
       return { text: `Changed: ${named.ok ? label(named.session) : shortId(args.sessionId)}${r.deferred ? ', from when the turn now running ends' : ''}. The person's window shows it too.` }
     },
   }),

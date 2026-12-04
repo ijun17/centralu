@@ -2,6 +2,7 @@ import type { AttachRefused } from './app-access.js'
 import type { AgentDifficulty, SessionInfo } from '@cc/protocol'
 import type { LinkedProject, RecallHit, SessionAppTools, SessionReads, SessionToolCalls } from '../adapters/contract.js'
 import type { RoleName } from '../apps/contract.js'
+import type { AcrossFact } from '../mail/across-core.js'
 import type { ListedSession, ProjectRow, SessionDirectory } from '../session-ref.js'
 
 /*
@@ -12,7 +13,8 @@ import type { ListedSession, ProjectRow, SessionDirectory } from '../session-ref
 
 export type StartOpts = { task: string; project?: string; worktree?: boolean; tool?: string; difficulty?: AgentDifficulty; machine?: string; name?: string; lsp?: boolean }
 
-export type SessionRead = Awaited<ReturnType<SessionReads['readSession']>>
+/** `said`: a linked machine answered that it shares no such session (`NotShared`), which the tools word */
+export type SessionRead = Awaited<ReturnType<SessionReads['readSession']>> & { said?: AcrossFact }
 
 export type SessionReadOpts = { turns?: number; before?: number; around?: number; from?: number; full?: boolean }
 
@@ -27,6 +29,8 @@ export type StartOutcome =
 export type ActOutcome =
   | { state: 'done'; session: { id: string; name: string }; note?: string }
   | { state: 'refused'; text: string }
+  /** A linked machine answered that it shares no such session (`NotShared`): the fact, which the tools word */
+  | { state: 'refused'; said: AcrossFact }
   /** The person's star keeps it out of the archive (design §6 "별") */
   | { state: 'starred' }
 

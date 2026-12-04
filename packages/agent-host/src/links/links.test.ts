@@ -2322,6 +2322,19 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     expect(found).not.toMatch(/remote assistant|talk with the Assistant/)
   })
 
+  // Design §10 (S10-1): a machine that answers it shares no such session is a fact the hub words, never the machine's sentence
+  it("words a machine's answer that it shares no such session, never in the machine's sentence", async () => {
+    const { tool, remote } = await rig()
+    const real = remote.mgr.sessionReads.bind(remote.mgr)
+    vi.spyOn(remote.mgr, 'sessionReads').mockImplementation((...a) => ({ ...real(...a), readSession: async () => ({ ok: false, error: 'the machine words it' }) }))
+    const read = await tool('sessions', 'read', { sessionId: onM1(W1) })
+    expect(read).toMatchObject({ isError: true, text: expect.stringContaining(`${there('w1', W1)} is not a session Remote box shares with this computer`) })
+    expect(read.text).not.toContain('the machine words it')
+    // A coordinator there, which a hub reads but does not direct, is refused as the same fact
+    const set = await tool('centralu', 'update_session_settings', { sessionId: onM1(COORD), model: 'opus' })
+    expect(set).toMatchObject({ isError: true, text: expect.stringContaining('is not a session Remote box shares with this computer') })
+  })
+
   it('neither reads nor directs the machine’s assistant', async () => {
     const { tool, remote } = await rig()
     const id = onM1(ORCH)

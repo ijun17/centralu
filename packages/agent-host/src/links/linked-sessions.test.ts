@@ -78,7 +78,7 @@ describe('reading a linked machine for the hub’s assistant', () => {
       calls.push(method)
       return { id: 'm1.orch', applied: 'saved' }
     })
-    for (const id of ['m1.orch', 'm1.coord', 'm1.asst']) expect(await reader.updateSettings(id, { model: 'opus' })).toEqual({ ok: false, error: `Not a session Box shares: ${id}` })
+    for (const id of ['m1.orch', 'm1.coord', 'm1.asst']) expect(await reader.updateSettings(id, { model: 'opus' })).toEqual({ ok: false, said: { fact: 'refused', computer: 'Box', why: 'session_not_found' } })
     expect(calls).toEqual([])
   })
 

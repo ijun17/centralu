@@ -1,6 +1,5 @@
 import { BackgroundTask, HostReadSessionResult, PermissionPreset, RpcMethods, HostRecallHit, HostSessionRow, Interruption, oneLineText, SessionId, SessionInfo, ToolName, isAssistantKind } from '@cc/protocol'
-import { NOT_CONNECTED, NOT_CONNECTED_PHRASE, NOT_REACHABLE, type LinkedProject, type LinkedSessions, type OrchestratedSession, type ProjectNeed, type RecallHit } from '../adapters/contract.js'
-import { isOrdinary } from '../sessions/session-facts.js'
+import { NOT_CONNECTED, NOT_CONNECTED_PHRASE, NOT_REACHABLE, type LinkedProject, type LinkedSessions, type NotShared, type OrchestratedSession, type ProjectNeed, type RecallHit } from '../adapters/contract.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../sessions/session-lines.js'
 import { SESSION_TEXTS } from '../tools/session-texts.js'
 import { askHubAuto } from './hub-auto.js'
@@ -8,9 +7,9 @@ import { findMachine, qualifiedMachine } from './machine-ids.js'
 import { listedProject } from '../sessions/listed-project.js'
 import { awaySentence, LOOKUP_MS, notReachable, settleForCall, TAIL, type Tail } from './machine-reach.js'
 import type { RoutedMachine, RpcHandler } from './router.js'
-import { isObj, tryParseJson, trustedJsonText } from '../json-value.js'
+import { asObj, isObj, tryParseJson, trustedJsonText } from '../json-value.js'
 import { durationText, withTimeout } from '../timing.js'
-import { rpcError } from '../rpc-error.js'
+import { rpcError, sessionNotFound } from '../rpc-error.js'
 import { isStarred } from '../sessions/starred.js'
 
 /** A machine's last-known session row's project id, which arrives unchecked */
@@ -123,7 +122,21 @@ export function linkedSessions(
     }
     return [found, via] as const
   }
-  const [, viaSession] = reaching(owner, (id) => `Not a session of a linked machine: ${id}`)
+  const [findSession] = reaching(owner, (id) => `Not a session of a linked machine: ${id}`)
+  /**
+   * `via` for a call on a machine's session: a machine that answers it shares no such session (`session_not_found`: one it keeps from a hub,
+   * archived or deleted there; `LinkedHost`) is the fact `NotShared`, which the tools word, never its sentence
+   */
+  const viaSession = async <T>(id: string, run: (m: RoutedMachine) => Promise<T>, tail?: Tail): Promise<({ ok: true } & T) | Refusal | NotShared> => {
+    const [m, refused] = findSession(id)
+    if (!m) return refused
+    let notShared: NotShared | null = null
+    const r = await attempt(m, () => run(m).catch((e: unknown) => {
+      if (asObj(e).code === 'session_not_found') notShared = { ok: false, said: { fact: 'refused', computer: m.name, why: 'session_not_found' } }
+      throw e
+    }), tail)
+    return notShared ?? r
+  }
   const [findProject, viaProject] = reaching(owner, (id) => `Not a project of a linked machine: ${id}`)
   const [findMachineRef, viaMachine] = reaching(machineById, (id) => `No linked machine ${id}`)
   /** What a machine answers to a list method, as an array: none when it did not answer with a list */
@@ -316,7 +329,7 @@ export function linkedSessions(
     updateSettings(sessionId, s) {
       return viaSession(sessionId, async (m) => {
         // Not a session the machine hides from the hub (its Assistant, a coordinator): a machine from before it refuses one too would change it
-        if (m.hides(await rowOf(m, m.q.strip(sessionId, 'The session')))) throw new Error(`Not a session ${m.name} shares: ${sessionId}`)
+        if (m.hides(await rowOf(m, m.q.strip(sessionId, 'The session')))) throw sessionNotFound(sessionId)
         return { info: (await route('agents.updateSettings', { sessionId, ...s, by: 'assistant' })) as SessionInfo & { applied?: string } }
       })
     },

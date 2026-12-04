@@ -40,7 +40,7 @@ export const REMOTE_START_TEXTS: RemoteStartTexts = {
     const why = now
       ? `this session now runs under ${now}, below the ${preset} the session made there runs under`
       : `${machine} no longer takes auto from this computer (its "Allow auto from a linked computer" setting was turned off)`
-    const gone = kept === undefined ? '' : `, or would have: it could not be archived (${bare(kept)}), so "${name}" stays there with no task`
+    const gone = kept === undefined ? '' : `, or would have: it could not be archived (${bare(typeof kept === 'string' ? kept : acrossRefused(kept, `"${name}"`))}), so "${name}" stays there with no task`
     return `${why}, so the session made there was given no task and went to ${machine}'s session archive${gone}. Start it again to ask the person. ${ASK_THE_PERSON}`
   },
   modelUnchecked: (machine, model, effort) => `${[model && `model "${model}"`, effort && `effort "${effort}"`].filter(Boolean).join(' and ')} not checked against ${machine}'s list`,
@@ -64,6 +64,7 @@ export const REMOTE_START_TEXTS: RemoteStartTexts = {
 const REFUSED_WHY: Record<string, (computer: string, to: string) => string> = {
   gone: (c, to) => `${to} is archived or deleted on ${c}.`,
   untrusted_project: (c, to) => `${to} is in a project the person does not trust on ${c}.`,
+  session_not_found: (c, to) => `${to} is not a session ${c} shares with this computer: it was archived or deleted there, or ${c} keeps it to itself.`,
   unknown_message: (c) => `${c} has no record of the mail you answer (it arrived while the link failed). Send your answer as new mail, saying what it answers.`,
 }
 
