@@ -1201,7 +1201,8 @@ definition as sent: name, description and schema). The system prompt did not cha
 else in the body. At about 4 characters a token that is **about 2,100 more tokens in every request** of a Claude session
 (computed from the characters, not counted by the API). They sit in the tool list, which is cached, so after a session's
 first request they should be mostly cache reads (inferred, not measured). An app's agent (`outputSchema`) pays them too,
-with no plan shown; a person's own `CLAUDE_CODE_ENABLE_TODO_TOOLS=0` is overridden, as the session's options come last.
+with no plan shown; a person's own `CLAUDE_CODE_ENABLE_TODO_TOOLS=0` is overridden, as the session's options are spread after `process.env` (read in
+`withoutCrossSessionMessaging`, not run).
 The Claude launch fingerprint is not bumped: no process outlives its host (#1895), so every running CLI was started with
 these options.
 
