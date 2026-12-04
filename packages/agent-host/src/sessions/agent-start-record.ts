@@ -2,10 +2,9 @@ import { z } from 'zod'
 import { ApprovalDetail } from '@cc/protocol'
 
 /**
- * A start_agent request waiting on the person's card (#673), as stored in `agent_start_requests`: everything the start needs
- * once allowed, so a host that takes over after a swap or restart can raise the card again and start the child. Read back
- * by docs/stored-shapes.md "The rules": a field the start acts on that does not read refuses the whole request, since the
- * card (`detail`) would show one start and the person's Allow begin another; a newer build's fields are kept.
+ * A start_agent request waiting on the person's card (#673), as stored in `agent_start_requests`, so the next host raises
+ * the card again. Read by docs/stored-shapes.md "The rules": a field the start acts on that does not read refuses the
+ * request, as the card (`detail`) would show another start; only the `unchecked` note is left out alone.
  */
 export const AgentStartRequest = z.looseObject({
   requestId: z.string(),
@@ -16,7 +15,6 @@ export const AgentStartRequest = z.looseObject({
   effort: z.string().optional(),
   worktreeBranch: z.string().optional(),
   task: z.string(),
-  /** A note the answer carries, and nothing the start acts on */
   unchecked: z.string().optional().catch(undefined),
   /** start_agent's code intelligence choice (#686) */
   lsp: z.boolean().optional(),
