@@ -3,7 +3,7 @@ import type { SessionInfo } from '@cc/protocol'
 import type { CreateSessionOpts } from '../adapters/contract.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { AssistantProposals } from './assistant-proposals.js'
-import type { RoutedCardsHost } from './routed-cards.js'
+import type { SessionRoleHost } from './delegation-host.js'
 import { assistantMemory } from './transcript-view.js'
 import type { WorktreeHost } from './worktree-sessions.js'
 
@@ -12,7 +12,7 @@ import type { WorktreeHost } from './worktree-sessions.js'
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
 export type LaunchInputsHost = Pick<DelegationHost, 'store' | 'builderRefOf'> &
-  Pick<RoutedCardsHost, 'apps'> &
+  Pick<SessionRoleHost, 'apps'> &
   Pick<WorktreeHost, 'projectTrusted'> & {
     /** The Assistant's approved skills (#71), read for its prompt */
     readonly proposals: Pick<AssistantProposals, 'assistantSkills'>

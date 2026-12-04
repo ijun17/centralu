@@ -6,7 +6,7 @@ import { inTurn } from '../idle.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { AgentTools } from './ports.js'
 import type { RestartHost } from './restart-policy.js'
-import type { RoutedCardsHost } from './routed-cards.js'
+import type { SessionRoleHost } from './delegation-host.js'
 import type { SessionTrashHost } from './session-trash.js'
 import { codeIntelligenceKey } from './session-facts.js'
 
@@ -17,7 +17,7 @@ import { codeIntelligenceKey } from './session-facts.js'
 export type LaunchRecordsHost = Pick<DelegationHost, 'adapters' | 'handles' | 'meta' | 'store' | 'projectTrusted'> &
   Pick<SessionTrashHost, 'restartPolicy'> &
   Pick<RestartHost, 'restartSession'> &
-  Pick<RoutedCardsHost, 'roleOf'> & {
+  Pick<SessionRoleHost, 'roleOf'> & {
     readonly tools: Pick<AgentTools, 'prefixHash'>
     /** The settings files reachable from the session, by what it is and its project's trust now (decision 3, #92) */
     settingFilesFor: (m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>) => Pick<CreateSessionOpts, 'projectTrusted' | 'noSettingFiles'>

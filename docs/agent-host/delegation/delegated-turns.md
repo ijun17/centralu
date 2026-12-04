@@ -1,17 +1,9 @@
 # Cards in a session another session gave work (#676)
 
-A card a session raises (a question, an approval) is told to the sessions whose work it has open as well as shown to the person (owner decision
-2026-10-14, the child-question rule of #561 option B). A turn belongs to no one (#1948): the rule reads the session's open tasks, not who started
-its turn. Only the person answers a card (owner decision, #2633). The design, what a restart and an older build do are
-[plans/mailbox.md](../../plans/mailbox.md) §10.6.4.
+A card a session raises (a question, an approval) is the person's alone (design §6 "부모가 카드에 대신 답하던 기능(#676)은 없앰", §9 "카드를
+다른 곳으로 보내는 장치"): no other session is told of it, reads it in `sessions` read or has a wait return on it. A child with a question for its
+parent asks it by mail. The earlier design is [plans/mailbox.md](../../plans/mailbox.md) §10.6.4.
 
-- **Who is told** (`RoutedCards.routeCard`). Every sender of a task to the session that is delivered, not settled and not released
-  (`openTaskParties`): a `sessions` start, here or in another project, a linked machine's ask (`hub.askProject`), and an answer to the
-  session's question about its task (plans/mailbox.md §9.7), the person's own work aside. Mail is never a task (#2633), so a `mail` send to a session opens nothing here. Each is told once per card, by a Centralu notice (`facts.card`, `cardNotice`) that is its mail, shown in its conversation as
-  from the session: the session waits on the person, `sessions` read shows the card, and only the person answers it (`waitsOnPerson`). Never
-  the card's text: the question, its options and an approval's detail are the session's words. A notice not given yet goes when its card does
-  (answered, or its turn ended or stopped). A wait on the session (`sessions` wait, `ask_project` with no task) returns `asking`, which says the
-  same.
 - **Who answers: the person alone** (#2633). No session answers another session's card, whatever its role, preset or the work it gave: no tool
   or command answers one, and a linked hub's `host.answerCard` is refused (the method stays for an older hub, [protocol.md](../../protocol.md)
   §4). A child that needs its parent's decision asks it by mail (`kind: "question"`); the parent answers that mail, or asks the person itself.

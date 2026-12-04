@@ -4,7 +4,6 @@ import { windowAround } from './snippet.js'
 import { centraluToolsFor, type AssistantSeatHost, type SeatTexts } from './assistant-seat.js'
 import { sessionReads } from './session-reads.js'
 import { MailNotAtRest } from '../mail/delivery.js'
-import { RoutedCards, type RoutedCardsHost } from './routed-cards.js'
 import { HandoffChildren, type HandoffChildrenHost } from './handoff-children.js'
 import { InterruptionWatch, type InterruptionWatchHost } from './interruption-watch.js'
 import { TurnContinue } from './turn-continue.js'
@@ -87,7 +86,7 @@ import { gitBranchPr, type BranchPr } from '../dev-services/git-pr.js'
 import { ProjectFiles } from '../dev-services/project-files.js'
 import { HandoffFlow, type HandoffFlowHost, type HandoffTimings } from './handoff-flow.js'
 import { DelegationFlow } from './delegation-flow.js'
-import type { DelegationHost } from './delegation-host.js'
+import type { DelegationHost, SessionRoleHost } from './delegation-host.js'
 import { agentStartPersonText } from './start-agent-terms.js'
 import type { AgentStartFlow } from './start-agent-flow.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
@@ -117,7 +116,7 @@ export type ManagerWiring = {
 type ToolsParts = { mailPort: () => MailPort | null; centraluToolsFor: (sessionId: string) => CentraluTools }
 
 export type ManagerParts = ToolsParts & HandoffFlowHost & HostCardsHost & WorktreeHost & RestartHost & SessionTrashHost & AppSessionsHost & ToolQueriesHost &
-  SessionRecordHost & ExternalConversationsHost & LinkedReportsHost & DelegationHost & RoutedCardsHost & HandoffChildrenHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & ProjectConsentsHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrashFlowHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost & MachineAsksHost
+  SessionRecordHost & ExternalConversationsHost & LinkedReportsHost & DelegationHost & SessionRoleHost & HandoffChildrenHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & ProjectConsentsHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrashFlowHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost & MachineAsksHost
 
 /**
  * Session lifecycle plus persistence. Adapters hold no state (docs/agent-host/adapters/contract.md), so all state
@@ -157,8 +156,6 @@ export class SessionManager {
   private readonly delegationFlow: DelegationFlow
   /** The Assistant's handoff_session (#694): who may hand off what, and the handoff itself */
   private readonly handoffFlow: HandoffFlow
-  /** The cards of a delegated turn, as the session that gave it reads and answers them (routed-cards.ts) */
-  private readonly cards: RoutedCards
   /** A handoff's move of the original's children to the session that took over (handoff-children.ts) */
   private readonly handoffChildren: HandoffChildren
   /** A session's `interruption` kept with its events, the reconnect clocks, and a quit's stop (interruption-watch.ts) */
@@ -311,7 +308,6 @@ export class SessionManager {
     this.launches = new LaunchRecords(this.parts())
     this.interruptions = new InterruptionWatch(this.parts())
     this.handoffChildren = new HandoffChildren(this.parts())
-    this.cards = new RoutedCards(this.parts())
     this.cardRests = new CardRests(appSettingRests(store.settings))
     this.modelWindows = new ModelWindows(store.settings)
     this.delegationFlow = new DelegationFlow(this.parts())
@@ -883,9 +879,6 @@ export class SessionManager {
       get cardRests() {
         return self.cardRests
       },
-      get cards() {
-        return self.cards
-      },
       joinsRunningTurn: (sessionId) => {
         const tool = self.meta.get(sessionId)?.tool
         return tool !== undefined && self.adapters.get(tool)?.capabilities.midTurnInput === true
@@ -1078,7 +1071,6 @@ export class SessionManager {
       get resuming() {
         return self.processes.resuming
       },
-      routedCards: (...a) => self.cards.routedCards(...a),
       get running() {
         return self.processes.running
       },
@@ -1123,7 +1115,6 @@ export class SessionManager {
         return self.inputs.turnObservers
       },
       uiPreferences: (...a) => self.prefs.uiPreferences(...a),
-      untilCard: (...a) => self.cards.untilCard(...a),
       untilWakeWithdrawn: (...a) => self.processes.untilWakeWithdrawn(...a),
       get updateApplyConsents() {
         return self.updatesAsked.updateApplyConsents
@@ -1174,7 +1165,6 @@ export class SessionManager {
       get projectLookupTexts() {
         return parts.projectLookupTexts
       },
-      routedCards: (...a) => parts.routedCards(...a),
       updateCentraluAsked: (...a) => this.updatesAsked.updateCentraluAsked(...a),
       linkedReader: () => this.linkedReader,
       updateSettings: (sessionId, settings, by) => this.updateSettings(sessionId, settings, by),

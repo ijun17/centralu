@@ -50,7 +50,6 @@ beforeEach(() => {
     emit: vi.fn(),
     updateCentraluAsked: vi.fn(),
     updateSettings: vi.fn(),
-    routedCards: vi.fn(() => []),
     sessionTexts: SESSION_TEXTS,
     seatTexts: SEAT_TEXTS,
     projectLookupTexts: PROJECT_LOOKUP_TEXTS,

@@ -337,17 +337,6 @@ export type LinkedSessions = {
   recall(query: string, limit?: number): Promise<{ hits: RecallHit[][]; notSearched: string[] }>
 }
 
-/**
- * A card standing in a session the caller has work open in (#676, docs/plans/mailbox.md §10.6.4), as the caller is told of it: a question or an
- * approval that only the person answers (#2633). The questions and the approval's detail are the target's text: rendered fenced, never as an
- * instruction.
- */
-export type RoutedCard = {
-  /** The card's handle (`cardHandle`): the request id bound to the turn and to what the card asks */
-  card: string
-  /** The adapter's own id for the card, which a new process may reuse */
-  requestId: string
-} & ({ kind: 'question'; questions: Question[] } | { kind: 'approval'; detail: ApprovalDetail })
 
 export type BusyAnswer =
   | { state: 'mailed'; sessionId: string; sessionName: string; messageId: string; /** A note that owes no answer (#2258): nobody is told when its turn ends */ note?: true }
@@ -391,7 +380,6 @@ export type ChildRunResult =
       | { state: 'done'; answer: string; readable: string[]; outside: string[]; cleanUp?: boolean }
       | { state: 'working'; progress?: TurnProgress }
       | { state: 'at_rest'; answer: string; sessionState: string; interruption?: Interruption; cleanUp?: boolean }
-      | { state: 'asking'; cards: RoutedCard[] }
       | { state: 'stopped' }
       /** No session yet (#673): the person has not answered the card */
       | { state: 'pending'; /** No card: its new worktree is being set up */ settingUp?: true }
@@ -512,8 +500,6 @@ export type SessionReads = {
     error?: string
     lines?: string[]
     state?: string
-    /** Cards in its delegated turn waiting on this seat (#676) */
-    cards?: RoutedCard[]
     /** Its project is not trusted, told to a trusted reader that reached it (#984): its text may be planted */
     untrusted?: boolean
     /** The session read is the reader's handoff predecessor, or one before it (#1487): its lines are not the reader's own */

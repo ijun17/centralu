@@ -17,7 +17,7 @@ import type {
   ToolName,
   UiPreferences,
 } from '@cc/protocol'
-import type { AgentAdapter, BusyAnswer, RoutedCard, LinkedSessions, SessionHandle } from '../adapters/contract.js'
+import type { AgentAdapter, BusyAnswer, LinkedSessions, SessionHandle } from '../adapters/contract.js'
 import type { StartTexts, StartTold } from './start-facts.js'
 import type { Store } from '../dev-services/store.js'
 import type { HostCards } from './host-cards.js'
@@ -90,7 +90,6 @@ export type DelegationHost = {
   /** Whether the session's work goes on in a turn Centralu starts for it after a compaction (#2164): its turn's end is not the work's */
   readonly selfCompaction: Pick<SelfCompaction, 'goesOn'>
   rename: (sessionId: string, name: string) => void
-  routedCards: (sessionId: string, callerId: string) => RoutedCard[]
   readonly running: Map<string, { model: string | null; effort: string | null; verbosity: string | null; serviceTier: string | null; permissionPreset: PermissionPreset; }>
   sleepSession: (sessionId: string) => Promise<boolean>
   stopBackgroundTask: (sessionId: string, taskId: string) => Promise<void>
@@ -99,9 +98,16 @@ export type DelegationHost = {
   readonly trashing: Map<string, Promise<void>>
   readonly turnObservers: Map<string, Set<AgentRunWait>>
   uiPreferences: () => UiPreferences
-  untilCard: (sessionId: string, callerId: string) => { asked: Promise<"asked">; done(): void; }
   /** A project's `origin` remote (#1038); null with no repository or no origin */
   readonly files: Pick<ProjectFiles, 'projectOrigin'>
   /** A linked machine's session's own background work there, as the hub last heard it (`LinkedReports`, #723) */
   readonly linkedReports: Pick<LinkedReports, 'tasksOf'>
+}
+
+/** The tool bundle a session receives and whether an app stood it up: what its launch, its updates card and its app wiring read */
+export type SessionRoleHost = {
+  /** The tool bundle a session receives (tool-profiles.ts), null for none */
+  roleOf: (sessionId: string) => RoleName | null
+  /** Whether a session is an agent an app stood up (M4 D-1) is asked of the app wiring (`SessionAppWiring.isAppAgentSession`) */
+  readonly apps: { isAppAgentSession(m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>): boolean }
 }

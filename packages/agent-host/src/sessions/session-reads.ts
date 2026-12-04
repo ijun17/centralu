@@ -16,7 +16,7 @@ export const readable = (s: SeatRow) => !isAssistantKind(s.kind)
 /** A refusal ends on the id it names, so the hint's sentences need a period before them */
 export const hinted = (refusal: string, hint: string) => (hint ? `${refusal}.${hint}` : refusal)
 
-export type SessionReadsHost = Pick<AssistantSeatHost, 'store' | 'meta' | 'linkedReader' | 'projectTrusted' | 'routedCards' | 'sessionTexts'>
+export type SessionReadsHost = Pick<AssistantSeatHost, 'store' | 'meta' | 'linkedReader' | 'projectTrusted' | 'sessionTexts'>
 
 /**
  * What a session reads of the others (design §6 "권한": every session but an Assistant's, archived ones too): their list, their
@@ -223,8 +223,6 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
        */
       const start = around != null && anchor >= 0 ? Math.max(0, anchor - Math.floor(limit / 2)) : -1
       const picked = before != null ? lines.slice(-limit) : fromSeq != null ? lines.slice(0, limit) : start >= 0 ? lines.slice(start, start + limit) : lines.slice(-limit)
-      // The cards of work this seat gave it (#676, docs/plans/mailbox.md §10.6.4): this read is where a directing seat finds them
-      const cards = host.routedCards(sessionId, assistantId)
       return {
         ok: true,
         state,
@@ -232,7 +230,6 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
         ...(targetProject && untrustedMark()(targetProject) ? { untrusted: true } : {}),
         // At most the call's budget in all (#1480), not 40 lines of 2,000 characters each
         lines: fitLines(picked, before != null ? 'back' : fromSeq != null ? 'forward' : start >= 0 && around != null ? { around: anchor - start } : 'back', budgetOf(opts?.maxChars), host.sessionTexts, readOn),
-        ...(cards.length ? { cards } : {}),
       }
     },
   }

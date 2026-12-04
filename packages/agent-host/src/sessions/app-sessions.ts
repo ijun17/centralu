@@ -418,7 +418,7 @@ export class AppSessions {
      * `safe` always, though the prompt is not the person's (the app's code sent it, and data pulled in from outside can be
      * mixed into it: a prompt injection channel): it is held besides by no Centralu server and no apps
      * (`session-app-wiring.ts`), no Centralu updates (`updates-asked.ts`), the project's trust for its files
-     * (`launch-inputs.ts`), and no other session answering a card raised here (`answersApproval`, routed-cards.ts). The person
+     * (`launch-inputs.ts`), and no other session answering a card raised here (only the person answers one). The person
      * may lower it in the session's settings.
      */
     const info = await this.host.createSession({

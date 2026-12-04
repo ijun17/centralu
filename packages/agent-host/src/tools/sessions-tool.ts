@@ -90,8 +90,7 @@ async function readSession(args: { sessionId: string; turns?: number; before?: n
     r.untrusted ? UNTRUSTED_LINES : '',
     r.state === 'working' ? 'It is still answering: its final answer may be missing.' : '',
   ]
-  const cards = r.cards?.length ? `It waits on the person: ${r.cards.length === 1 ? 'a card' : `${r.cards.length} cards`} in its window.` : ''
-  return { text: [...head, r.lines?.join('\n') || '(no conversation)', cards].filter(Boolean).join('\n') }
+  return { text: [...head, r.lines?.join('\n') || '(no conversation)'].filter(Boolean).join('\n') }
 }
 
 /** What a start answers: at once (design §3); the reply comes by mail */

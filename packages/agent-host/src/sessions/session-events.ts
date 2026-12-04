@@ -21,7 +21,6 @@ import { truncate } from './external-conversations.js'
 import { labelOf } from './transcript-view.js'
 import type { InterruptionWatch } from './interruption-watch.js'
 import type { TurnContinue } from './turn-continue.js'
-import type { RoutedCards } from './routed-cards.js'
 import type { SessionRecordHost } from './session-record.js'
 import type { SessionStartsHost } from './session-start.js'
 import type { SessionTrashHost } from './session-trash.js'
@@ -42,7 +41,6 @@ export type SessionEventsHost = Pick<DelegationHost, 'agentRuns' | 'children' | 
   Pick<SessionTrashHost, 'hostCards' | 'record' | 'restartPolicy'> &
   Pick<WorktreeHost, 'cwdOf' | 'resuming'> &
   Pick<SessionStartsHost, 'appSessions' | 'apps' | 'cardRests' | 'launches' | 'openSession' | 'tools'> & {
-    readonly cards: RoutedCards
     /** Whether the session's tool reads the context size with every request, so a turn needs no estimate of it (`contextAtRequest`) */
     contextAtRequest(sessionId: string): boolean
     /** Sessions whose hub task's input is tracked (`sendFromHub`): its own turn takes the depth mark down, no other */
@@ -310,8 +308,6 @@ export class SessionEvents {
 
   /** What follows an event of a session once it is said: its cards, a turn's end, the mail and compaction rules, the context estimate */
   private afterEvent(e: NormalizedEvent, id: string, endedTurn: boolean): void {
-    // A card wakes a wait of the session's starter on it (#676)
-    if (e.type === 'question_request' || e.type === 'approval_request') this.host.cards.routeCard(id)
     const cardClosed = e.type === 'question_resolved' || e.type === 'approval_resolved'
     // The card slot is now empty — if a capability question was waiting, it is raised (D-4). Either the
     // adapter's card just closed, or a card that had been hiding ours just closed

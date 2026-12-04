@@ -1,6 +1,6 @@
 import type { MachineInfo, NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied, ToolName, UpdateStatus, UsageHistory, UsageHistoryBy } from '@cc/protocol'
 import { projectNamed, type ProjectLookupTexts } from './project-lookup.js'
-import type { HandoffRefused, HandoffResult, LinkedSessions, CentraluTools, RoutedCard } from '../adapters/contract.js'
+import type { HandoffRefused, HandoffResult, LinkedSessions, CentraluTools } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import type { ChildOwnership } from './child-ownership.js'
 import type { AssistantProposals } from './assistant-proposals.js'
@@ -50,7 +50,6 @@ export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'as
     s: { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null; permissionPreset?: PermissionPreset },
     by: 'person' | 'assistant',
   ): Promise<SessionInfo & { applied: SettingsApplied }>
-  routedCards(sessionId: string, callerId: string): RoutedCard[]
   autoBoundaryOpen(sessionId: string, boundary?: string): boolean
   /** The linked machines as `machines.list` answers them (#1220), once wired (`useMachineList`); empty without links */
   machineList(): MachineInfo[]
