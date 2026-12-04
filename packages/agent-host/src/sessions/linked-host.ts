@@ -20,7 +20,7 @@ const HOST_RECALL_MAX_HITS = 50
  * What the linked-machine side reaches of the session manager (#1143), typed as the manager declares each member. The
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type LinkedHostHost = Pick<DelegationHost, 'meta' | 'store' | 'children' | 'routedCards'> &
+export type LinkedHostHost = Pick<DelegationHost, 'meta' | 'store' | 'children'> &
   Pick<SessionTrashHost, 'delegationFlow'> &
   Pick<HandoffFlowHost, 'send'> &
   Pick<LocalPortsHost, 'sessionReads'> & {
@@ -62,15 +62,6 @@ export class LinkedHost {
     if (!target || isAssistantOrCoordinator(target.kind)) {
       throw rpcError(`Not a session this machine shares: ${sessionId}`, 'session_not_found')
     }
-  }
-
-  /**
-   * The cards of a session here that a hub's session it started reads (`host.cards`, #1948 step 6), by this host's rule (`RoutedCards.routedCards`).
-   * `answerable` is always false (only the person answers a card, #2633), kept for a hub from before that
-   */
-  hubCards(sessionId: string, giver: string): { card: string; requestId: string; kind: 'question' | 'approval'; answerable: false }[] {
-    this.directedFromHub(sessionId)
-    return this.host.routedCards(sessionId, giver).map(({ card, requestId, kind }) => ({ card, requestId, kind, answerable: false }))
   }
 
   /** `host.stopTask` (#2485) from an older hub: no turn is a task's any more (#2633), so none is stopped for one */

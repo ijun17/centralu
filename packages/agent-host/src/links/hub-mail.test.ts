@@ -3,6 +3,7 @@ import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost } from './reverse-link.test-helpers.js'
 import type { RemoteAgent } from '../sessions/remote-agents.js'
 import { sessionAddress } from '../mail/address.js'
+import { BODY_CHARS } from '../mail/mailbox.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
 /**
@@ -117,7 +118,7 @@ describe('the hub takes mail from a session it started on a linked machine (#206
   it('answers its own refusal with the reason and words, and writes nothing more', async () => {
     const { hub, call, addressOf } = await rig()
     expect(await call({ sessionId: 'c1', text: 'once' })).toMatchObject({ ok: true })
-    expect(await call({ sessionId: 'c1', text: 'once' })).toEqual({ ok: false, why: 'repeat', text: expect.stringMatching(/^you sent the same text to h1 less than/) })
+    expect(await call({ sessionId: 'c1', text: 'x'.repeat(BODY_CHARS + 1) })).toEqual({ ok: false, why: 'too_long', text: 'Hub mac refused the message (too_long), so nothing was written.' })
     expect(hub.store.mailbox.postsSince(addressOf('m1.c1'), 0)).toBe(1)
     await expect(call({ sessionId: 'c1' })).rejects.toThrow('Not a call this computer reads')
   })

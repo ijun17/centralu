@@ -38,7 +38,6 @@ import { servedTools } from './tools/runner.js'
 import type { AgentAdapter, ToolSetupControl } from './adapters/contract.js'
 import type { ViewHost } from './views/view-host.js'
 import type { MailPerson } from './mail/person.js'
-import { sessionAddress } from './mail/address.js'
 import type { MailAcross } from './mail/across.js'
 import type { LinkedAppCalls } from './links/linked-app-calls.js'
 import type { InlineViews } from './inline-views.js'
@@ -956,16 +955,13 @@ export function createRpcHandler(
       if (!mailAcross || !hub) throw rpcError('Only a hub that offered on this connection moves the work it gave here')
       return mailAcross.moveFromHub(hub, p)
     },
-    // A hub's session reads the cards of work it gave here, as this host's rule for that giver lets it (#1948 step 6)
-    'host.cards': async (p, ctx) => {
-      const hub = ctx ? hubs?.on?.(ctx.client) : undefined
-      if (!hub) throw rpcError('Only a hub that offered on this connection reads the cards of work it gave here')
-      return { cards: mgr.linkedHost.hubCards(p.sessionId, sessionAddress(hub.id, p.caller)) }
-    },
     /*
-     * Only the person answers a card (#2633), so a hub's session answers none of the work it gave here. The method stays in the protocol
-     * (protocol.md §4: additions only), since an older hub may call it, and is refused in words its caller relays
+     * Only the person answers a card, and no card goes to another session (design §9, #676), so a hub's session neither reads nor answers the
+     * cards of a session here. The methods stay in the protocol (protocol.md §4: additions only), since an older hub may call them
      */
+    'host.cards': async () => {
+      throw rpcError('Only the person answers a card, in the window of the session that raised it. Tell them if it matters for your work.', 'refused')
+    },
     'host.answerCard': async () => {
       throw rpcError('Only the person answers a card, in the window of the session that raised it. Tell them if it matters for your work.', 'refused')
     },

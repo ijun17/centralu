@@ -282,11 +282,6 @@ export type LinkedSessions = {
    */
   deleteAgentChild?(sessionId: string, branch: string): Promise<Outcome<{ worktree: 'removed' | 'kept' | 'none'; path?: string; branch?: string; why?: string; note?: string }>>
   /**
-   * The cards a machine's session shows `callerId` (a session here) as a giver of work there (`host.cards`, #1948 step 6), which only the person
-   * answers there: that machine alone judges which, by its own rule (docs/plans/mailbox.md §10.6.4)
-   */
-  cards(sessionId: string, callerId: string): Promise<Outcome<{ cards: RoutedCard[] }>>
-  /**
    * The call of `callerId` that gave task `taskId` to a machine's session was cancelled (`host.stopTask`, #2485): that machine stops the session's turn
    * only when the task alone started it. Optional: a stand-in has none
    */
