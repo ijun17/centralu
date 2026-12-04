@@ -182,17 +182,6 @@ describe('a host request (#1405)', () => {
     await Promise.allSettled([first, second])
   })
 
-  it('does not delete a session restored and deleted again while the card stood', async () => {
-    const h = harness()
-    const asked = h.requests.ask('trash.purge', { sessionId: 's1' }, { client: null }, new AbortController().signal)
-    const card = await h.nextCard()
-    h.setTrash([row('s1', 'Fix the parser', { deletedAt: 2000 })])
-    h.requests.answer(card.requestId, 'allow')
-    const e = await caught(asked)
-    expect(e.message).toContain('not what the card named')
-    expect(h.purged()).toEqual([])
-  })
-
   it('empties only what its card listed: a session that reached the trash meanwhile stays', async () => {
     const h = harness()
     const asked = h.requests.ask('trash.empty', {}, { client: null }, new AbortController().signal)

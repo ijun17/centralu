@@ -35,7 +35,8 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     const { machine, hub, access, live } = await world()
     expect(await access.refreshLinked('h1')).toEqual([])
     const found = access.find('h1')
-    expect(found).toMatchObject({ ok: true, apps: [{ ref: 'Remote box/remote-project/board', project: 'remote-project', machine: 'Remote box' }] })
+    // Named by its id alone while no other app it can use has that id (design §12); the machine and project are its fields
+    expect(found).toMatchObject({ ok: true, apps: [{ ref: 'board', project: 'remote-project', machine: 'Remote box' }] })
 
     const attaching = access.attach('h1', 'Remote box/remote-project/board')
     const card = await hub.answer('allow')
@@ -60,7 +61,7 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     const { machine, access, live, hub } = await world({ shared: false })
     await access.refreshLinked('h1')
     expect(access.find('h1')).toEqual({ ok: true, apps: [] })
-    expect(await access.attach('h1', 'Remote box/remote-project/board')).toMatchObject({ ok: false, error: expect.stringContaining('No app named') })
+    expect(await access.attach('h1', 'Remote box/remote-project/board')).toEqual({ ok: false, unknown: true })
 
     // Shared, attached, then withdrawn there: the hub's list still names it, the machine refuses the call, nothing ran
     machine.mgr.apps.setAppFlag('shared', { projectId: 'p-remote', appId: 'board' }, true)

@@ -60,11 +60,7 @@ function cardedBefore(lines: string[], start: number, at: number): boolean {
  * Calls the Assistant cards in some cases that the limited credential runs, each with why. Anything else the
  * assistant cards and the limited credential would run fails the test below: decide its class, or add it here.
  */
-const REREAD = 'a read, made again after Allow to check that what the card named has not changed'
-const CARDED_YET_EVERYDAY: Record<string, string> = {
-  'apps.list': REREAD,
-  'prefs.get': REREAD,
-}
+const CARDED_YET_EVERYDAY: Record<string, string> = {}
 
 /**
  * Window calls whose method the flow picks from a list (`callWindow(rpc, method, …)`), which the scan does not see, with

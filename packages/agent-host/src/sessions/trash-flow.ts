@@ -74,9 +74,9 @@ function sameRow(a: TrashedSession, b: TrashedSession): boolean {
  * makes (`trash.list`, `trash.restore`, `subagents.trash`, `trash.purge`, `trash.purgeSubagentSteps`,
  * `trash.purgeRuns`) through the router, so a linked machine's session archive is reached the way the window reaches it.
  *
- * Deleting never takes what the card did not name. Both deletes read the session archive again after Allow: a session restored
- * meanwhile is not deleted, and one that arrived while the card stood stays, as the window's own Delete all archived sessions never
- * deletes what it did not list (`trash.empty` is not called, for that reason: it takes everything there is).
+ * A delete is checked once, before its card. Deleting all reads the session archive again after Allow and deletes only what the
+ * card listed and is unchanged, as the window's own Delete all archived sessions never deletes what it did not list (`trash.empty`
+ * is not called, for that reason: it takes everything there is).
  */
 export class TrashFlow {
   private rpc: WindowRpc | null = null
