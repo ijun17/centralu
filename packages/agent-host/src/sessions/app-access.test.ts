@@ -347,6 +347,17 @@ describe('a project that is an app (#1141)', () => {
     expect(hub.reach(session('w2', 'p2'), { projectId: 'p2', appId: 'kanban' })).toMatchObject({ reachable: false, reason: 'untrusted' })
   })
 
+  it('two root apps of one id and no user-folder app: the id alone is refused, naming each by a ref that attaches it', async () => {
+    w.plantRoot('p1', 'kit')
+    w.plantRoot('p2', 'kit')
+    w.rt.refresh()
+    sessions.set('o', { id: 'o', kind: 'orchestrator', projectId: null })
+    expect(await access.attach('o', 'kit')).toEqual({ ok: false, error: 'More than one app is called "kit": Alpha/kit, Beta/kit. Name it as project/app.' })
+    expect(await access.attach('o', 'Alpha/kit')).toMatchObject({ ok: true })
+    expect(await access.attach('o', 'Beta/kit')).toMatchObject({ ok: true })
+    expect(await access.attach('o', 'kit')).toEqual({ ok: false, error: 'More than one app is called "kit": Alpha/kit, Beta/kit. Name it as project/app.' })
+  })
+
   it("the Assistant is given the user-folder apps and attaches a root app itself, never a project's inner app; its own project's sessions get it; two of one id are named apart", async () => {
     w.plant('user', 'kit')
     w.plantRoot('p1', 'kit')
@@ -362,10 +373,13 @@ describe('a project that is an app (#1141)', () => {
     // Its agent attaches one itself, with nothing for the person to do
     expect(hub.reach(assistant, { projectId: 'p2', appId: 'kit' })).toEqual({ reachable: true })
     expect(refs('o')).toEqual(['Alpha/kit', 'Beta/kit'])
-    // By its id alone it is none of them (design §12): the refusal names each as project/app
-    expect(await access.attach('o', 'kit')).toEqual({ ok: false, error: 'More than one app is called "kit": kit, Alpha/kit, Beta/kit. Name it as project/app.' })
+    // By its id alone it is the user-folder app, which has no project to be named by; a root app is named project/app (design §12)
+    expect(await access.attach('o', 'kit')).toMatchObject({ ok: true, server: 'app-kit', already: true })
     expect(await access.attach('o', 'Alpha/kit')).toMatchObject({ ok: true, server: 'app-kit-2' })
     expect(await access.attach('o', 'Beta/kit')).toMatchObject({ ok: true, server: 'app-kit-3' })
+    // Both stay reachable once the root app is attached
+    expect(await access.attach('o', 'kit')).toMatchObject({ ok: true, server: 'app-kit', already: true })
+    expect(await access.attach('o', 'Alpha/kit')).toMatchObject({ ok: true, server: 'app-kit-2', already: true })
     expect(asks).toEqual([])
     expect(hub.refsFor(assistant).map((h) => [h.server, h.ref.projectId])).toEqual([
       ['app-helper', null],

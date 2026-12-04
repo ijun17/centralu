@@ -322,16 +322,18 @@ export class AppAccess implements OnDemandApps {
       const id = want.startsWith(APP_SERVER_PREFIX) && !all.some((a) => a.appId === want) ? want.slice(APP_SERVER_PREFIX.length) : want
       /*
        * An app by its id alone, while no other app it can use has that id (design §12, two shared apps with one id): two that do are
-       * named "project/app", and the call is refused with both. One it cannot use is still found by its id, so the refusal says why
+       * named "project/app", and the call is refused with both. A user-folder app has no project to be named by, so its id alone
+       * names it (provisional, owner question). One it cannot use is still found by its id, so the refusal says why
        */
       const have = this.deps.hub.refsFor(session)
       const usable = this.candidates(session)
       const named = all.filter((a) => a.appId === id)
       const mine = named.filter((a) => usable.some((u) => sameApp(u, a)) || have.some((h) => sameApp(h.ref, a)))
-      if (mine.length > 1) {
+      const userFolder = mine.find((a) => a.projectId === null)
+      if (mine.length > 1 && !userFolder) {
         return { ok: false, error: this.deps.texts.appAmbiguous(id, mine.map((a) => this.refOf(a))) }
       }
-      app = mine[0] ?? (named.length === 1 ? named[0] : undefined)
+      app = userFolder ?? mine[0] ?? (named.length === 1 ? named[0] : undefined)
     } else {
       const project = want.slice(0, slash).trim()
       const id = want.slice(slash + 1).trim()
