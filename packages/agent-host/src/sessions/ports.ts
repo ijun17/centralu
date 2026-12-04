@@ -52,7 +52,8 @@ export type AppsPort = {
   /** The apps it can use besides its own: other projects' shared apps and the person's */
   find(caller: string, words?: string): Promise<AppsFound>
   /** Reaches one of those, so it is among its live apps from then on */
-  reach(caller: string, app: string): Promise<{ ok: true; server: string } | { ok: false; error: string }>
+  /** `unknown`: no app has that name, so the caller is shown the names like it */
+  reach(caller: string, app: string): Promise<{ ok: true; server: string } | { ok: false; error: string; unknown?: true }>
   check(caller: string, app?: string): Promise<{ ok: boolean; text: string; notEditable?: true }>
 }
 

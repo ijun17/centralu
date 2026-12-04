@@ -145,8 +145,8 @@ export async function runAction<C>(spec: ToolSpec<C>, shown: readonly ActionSpec
   if (!a) return unknownAction(spec, shown, action)
   const parsed = a.args.strict().safeParse(argsObject(input.args, a.args))
   if (!parsed.success) {
-    const issues = parsed.error.issues.map((i) => `${i.path.join('.') || 'args'}: ${i.message}`).join('; ')
-    return { text: `Wrong arguments for ${spec.name} ${a.name} (${issues}). It takes: ${lineOf(a)}.\n\n${usage(spec.name, a)}`, isError: true }
+    // The action's whole help, as W1 promises (design §3 "틀린 인자")
+    return { text: `Wrong arguments for ${spec.name} ${a.name}.\n\n${usage(spec.name, a)}`, isError: true }
   }
   return a.run(parsed.data, ctx)
 }

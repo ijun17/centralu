@@ -82,7 +82,7 @@ export type FoundApp = {
 
 export type AttachOutcome =
   | { ok: true; server: string; tools: string[]; already?: boolean }
-  | { ok: false; error: string }
+  | { ok: false; error: string; unknown?: true }
 
 
 const KEY = (sessionId: string) => `session_apps:${sessionId}`
@@ -309,7 +309,7 @@ export class AppAccess implements OnDemandApps {
     return `${this.refOf(app)} cannot be attached to this session.`
   }
 
-  private resolve(sessionId: string, ref: string): { ok: true; app: ExternalAppInfo } | { ok: false; error: string } {
+  private resolve(sessionId: string, ref: string): { ok: true; app: ExternalAppInfo } | { ok: false; error: string; unknown?: true } {
     const want = ref.trim()
     const all = this.deps.hub.appsOf(sessionId)
     const slash = want.lastIndexOf('/')
@@ -334,7 +334,7 @@ export class AppAccess implements OnDemandApps {
       const projectId = p?.id ?? there[0]?.id
       app = projectId ? all.find((a) => a.projectId === projectId && a.appId === id) : undefined
     }
-    if (!app) return { ok: false, error: `No app named ${JSON.stringify(want)}. Use a name ${call('app', 'find')} gave (project/app, or app for your own apps).` }
+    if (!app) return { ok: false, error: `No app named ${JSON.stringify(want)}. Use a name ${call('app', 'find')} gave (project/app, or app for your own apps).`, unknown: true }
     return { ok: true, app }
   }
 

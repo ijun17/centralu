@@ -17,3 +17,16 @@ describe('app check', () => {
     expect(await check({ ok: false, text: 'no app is in your folder and you are building none.' })).toEqual({ isError: true, text: 'Not restarted: no app is in your folder and you are building none.' })
   })
 })
+
+/** An unknown name runs nothing and shows the apps named like it, as an unknown project or session does (design §3, W24) */
+describe('an app named by a name no app has', () => {
+  it('runs nothing and lists the apps named like it', async () => {
+    const apps = {
+      live: () => ({ ready: async () => {}, current: () => [{ name: 'project-board', server: 's1' }], tools: async () => [], call: async () => ({ content: [] }) }),
+      find: async () => ({ ok: true, apps: [{ ref: 'board-notes', name: 'Board notes', project: null, description: '', tools: null }] }),
+      reach: async () => ({ ok: false, error: 'not found', unknown: true }),
+    }
+    const r = await runTool(contextFor(PARENT, world(), { apps }), 'app', { action: 'call', args: { app: 'board', tool: 'help' } })
+    expect(r).toEqual({ isError: true, text: 'Not called: no app is named "board". Apps with similar names:\n- project-board\n- board-notes\nInstead: app(action="find") lists them.' })
+  })
+})

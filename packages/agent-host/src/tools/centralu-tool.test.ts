@@ -36,7 +36,7 @@ describe('find and help', () => {
   it('answers a find with wrong arguments with its usage, as every action is answered (W1)', async () => {
     const r = await run(toolsWith({}), 'find', { words: ['link', 'machine'] })
     expect(r.isError).toBe(true)
-    expect(r.text).toMatch(/^Wrong arguments for centralu find \(words: .+\)\. It takes: find \{words\}\.\n\n## find\n/)
+    expect(r.text).toMatch(/^Wrong arguments for centralu find\.\n\n## find\n/)
     expect(r.text).toContain('Example: centralu(action="find", args={words: "link machine remote ssh"})')
   })
 
@@ -74,12 +74,12 @@ describe('a run', () => {
     const tools = fakeTools()
     const missing = await run(tools, 'create_app', { name: 'Shopping list' })
     expect(missing.isError).toBe(true)
-    expect(missing.text).toMatch(/^Wrong arguments for centralu create_app \(id: /)
+    expect(missing.text).toMatch(/^Wrong arguments for centralu create_app\.\n\n## create_app\n/)
     expect(missing.text).toContain('  - id (string, required)')
     // A key the command does not take is wrong, not dropped: propose_mcp_server would otherwise propose a server with no arguments
     const extra = await run(tools, 'propose_mcp_server', { name: 'pw', command: 'npx', arguments: ['-y', '@playwright/mcp'] })
     expect(extra.isError).toBe(true)
-    expect(extra.text).toMatch(/^Wrong arguments for centralu propose_mcp_server \(args: Unrecognized key/)
+    expect(extra.text).toMatch(/^Wrong arguments for centralu propose_mcp_server\.\n\n## propose_mcp_server\n/)
     expect(tools.createApp).not.toHaveBeenCalled()
     expect(tools.proposeMcpServer).not.toHaveBeenCalled()
   })

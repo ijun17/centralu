@@ -9,6 +9,7 @@ import { done, quote, refuse } from './answer.js'
 import { call } from '../call-shape.js'
 import type { ToolContext } from './context.js'
 import { find } from '../find.js'
+import { namesLike } from '../sessions/project-lookup.js'
 
 const appCall = (action: string, args: Parameters<typeof call>[2] = {}) => call('app', action, args)
 
@@ -20,7 +21,7 @@ async function findApps(args: { words?: string; app?: string }, ctx: ToolContext
   if (args.app) {
     const reached = namedApp(own, args.app) ?? (await attached(args.app, ctx))
     const entry = reached && !('error' in reached) ? reached : undefined
-    if (!entry || !live) return unusable('found', args.app, reached)
+    if (!entry || !live) return unusable('found', args.app, reached, ctx)
     const tools = await live.tools(entry.server)
     const help = tools.find((t) => t.name === 'help')
     const here = namedApp(own, args.app) ? ' (this project)' : ''
@@ -45,7 +46,7 @@ async function findApps(args: { words?: string; app?: string }, ctx: ToolContext
 async function attached(app: string, ctx: ToolContext) {
   const r = await ctx.apps.reach(ctx.sessionId, app)
   // The host's reason (not trusted, not shared, refused by the person) is the one the caller is told
-  if (!r.ok) return { error: r.error }
+  if (!r.ok) return r.unknown ? undefined : { error: r.error }
   const now = ctx.apps.live(ctx.sessionId)?.current() ?? []
   return namedApp(now, app) ?? now.find((a) => a.server === r.server)
 }
@@ -54,9 +55,13 @@ async function attached(app: string, ctx: ToolContext) {
  * Why `app` is not one the caller can use. The host's reason (not trusted, off, not shared, refused by the person) says
  * itself what may be done, so it stands alone; only an unknown name is pointed at `find`
  */
-function unusable(verb: string, app: string, reached: { error: string } | object | undefined): ToolOutput {
+async function unusable(verb: string, app: string, reached: { error: string } | object | undefined, ctx: ToolContext): Promise<ToolOutput> {
   if (reached && 'error' in reached && typeof reached.error === 'string') return refuse(verb, reached.error)
-  return refuse(verb, `no app named ${trustedJsonText(app)} is one you can use.`, `${appCall('find')} lists them.`)
+  // An unknown name runs nothing and shows the apps named like it, as an unknown project or session does (design §3, W24)
+  const more = await ctx.apps.find(ctx.sessionId)
+  const names = [...(ctx.apps.live(ctx.sessionId)?.current() ?? []).map((a) => a.name), ...(more.ok ? more.apps.map((a) => a.ref) : [])]
+  const like = namesLike(names, app)
+  return refuse(verb, `no app is named ${trustedJsonText(app)}.${like.length ? ` Apps with similar names:\n${like.map((l) => `- ${l}`).join('\n')}` : ''}`, `${appCall('find')} lists them.`)
 }
 
 async function callApp(args: { app: string; tool: string; input?: Record<string, unknown> }, ctx: ToolContext): Promise<ToolOutput> {
@@ -64,7 +69,7 @@ async function callApp(args: { app: string; tool: string; input?: Record<string,
   await live?.ready?.()
   const reached = namedApp(live?.current() ?? [], args.app) ?? (await attached(args.app, ctx))
   const entry = reached && !('error' in reached) ? reached : undefined
-  if (!entry || !live) return unusable('called', args.app, reached)
+  if (!entry || !live) return unusable('called', args.app, reached, ctx)
   const r = toolOutputOf(await live.call(entry.server, args.tool, args.input ?? {}, { ...(ctx.signal ? { signal: ctx.signal } : {}), ...(ctx.callId ? { callId: ctx.callId } : {}), ...(ctx.waitMs ? { waitMs: ctx.waitMs } : {}) }))
   const from = quote(r.text, entry.name)
   return { ...r, text: from, ...(r.content ? { content: [{ type: 'text', text: from.split('\n')[0] }, ...r.content] } : {}) }

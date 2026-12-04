@@ -370,7 +370,7 @@ describe('starting another agent in the same project', () => {
       await w.until(() => childrenOf(s).length === 1)
       expect(handleOf(childrenOf(s)[0]!.id)!.opts).toMatchObject({ model: 'gpt-small' })
       const bad = await startTool(s, { task: 'x', difficulty: 'hard' })
-      expect(bad).toMatchObject({ isError: true, text: expect.stringContaining('Wrong arguments for sessions start (difficulty: Invalid option: expected one of "light"|"standard"|"heavy")') })
+      expect(bad).toMatchObject({ isError: true, text: expect.stringMatching(/^Wrong arguments for sessions start\.\n\n## start\n/) })
       expect(childrenOf(s)).toHaveLength(1)
     })
     // A start says what it chose instead of what was asked, on one line after W20 (#2633)
