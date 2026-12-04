@@ -14,7 +14,7 @@ import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 import { memoryUpdateFolder } from '../lifecycle/update-resume.test-helpers.js'
 import type { UpdateResumeFolder } from '../lifecycle/update-resume.js'
 import { eventually } from '../../../../tooling/test-timing.js'
-import { shortId } from '../tools/session-ref.js'
+import { shortId } from '../session-ref.js'
 
 /**
  * A handoff moves the original session's children to the session that took over (#693): the answers of the tasks the

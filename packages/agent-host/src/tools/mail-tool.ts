@@ -6,9 +6,10 @@ import { CENTRALU, isPerson, senderKind } from '../mail/address.js'
 import { MailRefused, type MailItem, type MailTexts, type MailView, type Refusal, type StopReason } from '../mail/mailbox.js'
 import type { MailOps } from '../mail/session-mail.js'
 import { action, type ActionSpec, type ToolSpec } from './action-tool.js'
-import { call, FILL, quote, refuse } from './answer.js'
+import { quote, refuse } from './answer.js'
+import { call, FILL } from '../call-shape.js'
 import { reads, type ToolContext } from './context.js'
-import { label, resolve, shortId, unresolvedText } from './session-ref.js'
+import { label, resolve, shortId, unresolvedText } from '../session-ref.js'
 
 /*
  * The `mail` tool (docs/agent-host/tool-profiles.md "Mail"): every message between agents and to the person. The mailbox keeps

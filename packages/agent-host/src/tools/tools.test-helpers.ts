@@ -1,7 +1,7 @@
 import type { CentraluTools } from '../adapters/contract.js'
 import type { ToolContext } from './context.js'
 import { roleOf } from './roles.js'
-import type { SessionDirectory, SessionRow } from './session-ref.js'
+import type { SessionDirectory, SessionRow } from '../session-ref.js'
 
 /*
  * A small world for the tools' own tests: sessions as the directory holds them and operations that record what they were

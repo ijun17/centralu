@@ -3,9 +3,9 @@ import { ToolName } from '@cc/protocol'
 import { trimmed } from '../../json-value.js'
 import type { AppUpkeepRequest } from '../../sessions/app-upkeep-flow.js'
 import type { TrustRequest } from '../../sessions/trust-flow.js'
-import { call, FILL } from '../answer.js'
+import { call, FILL } from '../../call-shape.js'
 import type { ToolContext } from '../context.js'
-import { label, shortId } from '../session-ref.js'
+import { label, shortId } from '../../session-ref.js'
 import { answered, command } from './command.js'
 
 /*

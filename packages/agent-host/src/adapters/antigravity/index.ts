@@ -2,7 +2,7 @@ import { notSignedIn, type AdapterCapabilities, type ToolDescriptor, type UsageS
 import { dataRoot } from '../../data-dir.js'
 import type { Platform } from '../../os.js'
 import { rpcError } from '../../rpc-error.js'
-import { agentTextOf } from '../../sessions/agent-text.js'
+import { agentTextOf } from '../../tools/agent-text.js'
 import type { AgentProcess, AgentSpawnSpec, DetectResult } from '../contract.js'
 import { AcpAdapter } from '../acp/adapter.js'
 import { ACP_CAPABILITIES, type AcpProfile } from '../acp/profile.js'

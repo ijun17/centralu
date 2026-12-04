@@ -13,8 +13,8 @@ import { projectNamed } from './project-lookup.js'
 import { ROLES, roleOf } from '../tools/roles.js'
 import type { ToolContext } from '../tools/context.js'
 import { runTool, servedTools } from '../tools/runner.js'
-import type { SessionDirectory, SessionRow } from '../tools/session-ref.js'
-import type { ListedSession, ProjectRow } from '../tools/session-ref.js'
+import type { SessionDirectory, SessionRow } from '../session-ref.js'
+import type { ListedSession, ProjectRow } from '../session-ref.js'
 import { labelOf } from './transcript-view.js'
 
 /**

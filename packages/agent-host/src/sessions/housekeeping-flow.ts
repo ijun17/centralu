@@ -2,7 +2,7 @@ import { SessionId, errorMessage, type SessionInfo, type UsageWindow, isAssistan
 import type { HousekeepingRequest } from '../adapters/contract.js'
 import { findProject, readProjects, shown, whereText } from './app-lookup.js'
 import { plainQuoted, plural } from './tool-answers.js'
-import { call } from '../tools/answer.js'
+import { call } from '../call-shape.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 
 export type { HousekeepingRequest }

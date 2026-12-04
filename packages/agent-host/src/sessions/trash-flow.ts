@@ -4,8 +4,8 @@ import type { HostCards } from './host-cards.js'
 import { bytesText } from '../bytes-text.js'
 import { cardWithdrawn, goneWhileCardStood, plainQuoted, plural } from './tool-answers.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
-import { call } from '../tools/answer.js'
-import { shortId } from '../tools/session-ref.js'
+import { call } from '../call-shape.js'
+import { shortId } from '../session-ref.js'
 
 export type { TrashRequest }
 

@@ -7,7 +7,7 @@ import { antigravityProfile } from '../adapters/antigravity/index.js'
 import { claudeQueryOptions } from '../adapters/claude/sdk-query.js'
 import { startThreadParams } from '../adapters/codex/thread-open.js'
 import { createAdapters } from '../adapters/registry.js'
-import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../tools/system-prompt.js'
+import { ASSISTANT_PROMPT, SHARED_PROMPT } from './system-prompt.js'
 import { agentTextOf, sessionRole } from './agent-text.js'
 
 /**

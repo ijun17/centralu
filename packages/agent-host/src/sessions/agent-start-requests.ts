@@ -12,7 +12,7 @@ import type { AgentStartRecord, AgentStartRequest, LowMemory } from './agent-sta
 import type { DelegationHost } from './delegation-host.js'
 import { bytesText } from '../bytes-text.js'
 import type { MemoryShortfall } from './memory-gate.js'
-import { call, FILL } from '../tools/answer.js'
+import { call, FILL } from '../call-shape.js'
 import { ASK_THE_PERSON, ASSISTANT_PLACE, agentStartPending, agentStartPersonText, assistantPlace, type StartProgress } from './start-agent-terms.js'
 
 /** Reads a stored request back; a row this build cannot read is dropped rather than raised half-formed */

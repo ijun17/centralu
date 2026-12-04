@@ -46,7 +46,7 @@ a call by name is refused. Every tool also has the action `help`.
 **A name resolves only within the role's view (#2594).** Every action that takes a session (`sessions read`, `stop`,
 `archive`, `mail send`'s `to`) names it by its id, whole or by its first 8 characters, or `<machine>.<short id>` for a
 linked machine's ([agent-host/tool-profiles.md](../agent-host/tool-profiles.md#naming-a-session) "Naming a session").
-It is looked up through one function, `resolve` in `tools/session-ref.ts`, given the caller's `reads` rule: an id out
+It is looked up through one function, `resolve` in `session-ref.ts`, given the caller's `reads` rule: an id out
 of that view answers exactly as one that names nothing, with no state and no list of the sessions that share it. A name
 where an id goes runs nothing: it is answered with the sessions of that name the caller reads, so a guess never sends
 work to the wrong session. `mail send`'s role words (`person`, `assistant`, `parent`) pass as they are; a handed-off

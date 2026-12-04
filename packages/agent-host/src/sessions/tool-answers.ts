@@ -1,8 +1,8 @@
 import type { z } from 'zod'
 import type { AppToolResult, AppToolSpec, SessionAppEntry } from '../adapters/contract.js'
 import type { ToolOutput } from '../apps/contract.js'
-import { call } from '../tools/answer.js'
-import { shortId } from '../tools/session-ref.js'
+import { call } from '../call-shape.js'
+import { shortId } from '../session-ref.js'
 import { trustedJsonText } from '../json-value.js'
 
 

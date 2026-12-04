@@ -2,7 +2,7 @@ import { ASSISTANT_CHANGE, autoContinueOf, notifyPolicyOf, errorMessage, Session
 import type { PreferenceChanges, PreferencesRequest } from '../adapters/contract.js'
 import type { HostCards } from './host-cards.js'
 import { cardWithdrawn, plainQuoted } from './tool-answers.js'
-import { call } from '../tools/answer.js'
+import { call } from '../call-shape.js'
 import { levelsAllowed } from './levels.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 

@@ -1,5 +1,6 @@
 import { takeLaunchEnv } from './lifecycle/launch-env.js'
 import { readHandedToken } from './lifecycle/handed-token.js'
+import { MAIL_TEXTS } from './tools/mail-tool.js'
 import { StartSequence, refuse } from './lifecycle/start.js'
 import { parseArgs } from 'node:util'
 import { randomBytes } from 'node:crypto'
@@ -479,7 +480,7 @@ const userAppAdoption = new UserAppAdoption({
  * The mailbox (docs/plans/mailbox.md, M3a): messages addressed to parties, the reach and the one hold, the turns and guards, the delivery that
  * wakes a receiver with its mail and the version-1 tool mapped onto the message service. Delivery starts once the host is ready (below).
  */
-const hostMailbox = hostMail(store, mailSessionsOf(mgr), { hostId: hubSelfId(store) })
+const hostMailbox = hostMail(store, mailSessionsOf(mgr), { hostId: hubSelfId(store), texts: MAIL_TEXTS })
 mgr.mail.useMail(hostMailbox.hooks)
 // The person's side of the mailbox (§12, M3a-person): the window reads and writes the message tables through the host's one message service
 const mailPerson = new MailPerson(hostMailbox.service, store.mailbox, hostMailbox, {

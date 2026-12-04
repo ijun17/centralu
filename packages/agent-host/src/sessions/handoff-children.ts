@@ -5,8 +5,8 @@ import type { SessionTrashHost } from './session-trash.js'
 import type { HandOverScope } from '../dev-services/store/mailbox.js'
 import type { HandedOverMessage } from '../mail/handoff.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
-import { call } from '../tools/answer.js'
-import { shortId } from '../tools/session-ref.js'
+import { call } from '../call-shape.js'
+import { shortId } from '../session-ref.js'
 
 /**
  * One piece of the original's work a handoff moved to the session that took over (#693), as the handoff note

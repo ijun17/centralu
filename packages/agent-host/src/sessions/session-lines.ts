@@ -1,6 +1,6 @@
 import type { StoredMessage } from '@cc/protocol'
 import { authorOf } from './transcript-view.js'
-import { call, FILL } from '../tools/answer.js'
+import { call, FILL } from '../call-shape.js'
 
 /**
  * A session's conversation as sessions read shows it: one JSON line per message, a response's several messages as one

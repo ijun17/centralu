@@ -13,7 +13,7 @@ import { createRpcHandler } from '../rpc.js'
 import { until } from '../apps/external/test-helpers.js'
 import { SessionManager } from './manager.js'
 import { CapturingAdapter } from './session-apps.test-helpers.js'
-import { shortId } from '../tools/session-ref.js'
+import { shortId } from '../session-ref.js'
 
 /**
  * An app's building session (M4 C-2) — it stands up together with the app when the app is

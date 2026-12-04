@@ -21,7 +21,7 @@ import { NOTHING_SENT_NO_MAIL } from './remote-agents.js'
 import { dedupeNearbyHits, takeInTurns, windowAround, windowAroundLines } from './snippet.js'
 import { LINE_WINDOW_CHARS, asPredecessor, budgetOf, fitLines, lineText, sessionLines, type SessionLine } from './session-lines.js'
 import { contextAt, labelOf, lastActiveOf, previewOf, timeOf } from './transcript-view.js'
-import { call } from '../tools/answer.js'
+import { call } from '../call-shape.js'
 
 /**
  * The preset of a session create_session makes (owner decision 2026-11-05): the one named, else the seat's own. Never

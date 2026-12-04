@@ -7,7 +7,7 @@ import type { DelegationHost } from './delegation-flow.js'
 import type { RestartHost } from './restart-policy.js'
 import type { RoutedCardsHost } from './routed-cards.js'
 import type { SessionTrashHost } from './session-trash.js'
-import { residentCost } from './tool-cost.js'
+import { residentCost } from '../tools/tool-cost.js'
 import { codeIntelligenceKey } from './session-facts.js'
 
 /**

@@ -17,8 +17,8 @@ import { autoNotice, bare, carriedPreset, remotePreset, remoteWorktreeLine, show
 import { ASK_THE_PERSON, START_AGENT_CALL_MS, START_AGENT_SETUP_MS } from './start-agent-terms.js'
 import { labelOf } from './transcript-view.js'
 import { raceTimeout } from '../timing.js'
-import { call, FILL } from '../tools/answer.js'
-import { shortId } from '../tools/session-ref.js'
+import { call, FILL } from '../call-shape.js'
+import { shortId } from '../session-ref.js'
 
 /**
  * A child start_agent started on a linked machine (#1038), as the hub keeps it: the machine's session (its qualified

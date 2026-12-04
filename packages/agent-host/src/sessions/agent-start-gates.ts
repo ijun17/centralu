@@ -3,7 +3,7 @@ import { levelRefusal } from './levels.js'
 import type { DelegationHost } from './delegation-host.js'
 import { AGENT_CEILING } from './start-agent.js'
 import { ASSISTANT_PLACE } from './start-agent-terms.js'
-import { call } from '../tools/answer.js'
+import { call } from '../call-shape.js'
 
 /**
  * Whether a session may start an agent now (#561, #673, #867): what the start rests on in its caller, and the per-project

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ListedSession, ProjectRow } from './session-ref.js'
+import type { ListedSession, ProjectRow } from '../session-ref.js'
 import { LINES_PER_PROJECT, LIST_LINES, sidebarList, sinceOf } from './sidebar-list.js'
 
 /** How `sessions find` folds what does not fit (docs/agent-host/tool-profiles.md "Finding sessions"): never a silent cut */

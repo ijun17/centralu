@@ -1,6 +1,6 @@
 import { isAssistantKind, type SessionInfo } from '@cc/protocol'
 import type { CreateSessionOpts } from '../adapters/contract.js'
-import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../tools/system-prompt.js'
+import { ASSISTANT_PROMPT, SHARED_PROMPT } from './system-prompt.js'
 
 /**
  * A session's role lines at every start: the Assistant's, with the approved skills (#71) and, in a new process, the past

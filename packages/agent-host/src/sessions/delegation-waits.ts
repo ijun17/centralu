@@ -7,8 +7,8 @@ import type { DelegationHost } from './delegation-host.js'
 import { cleanUpDue } from './own-agents.js'
 import { progressOf } from './transcript-view.js'
 import { turnAnswer } from './turn-answer.js'
-import { call } from '../tools/answer.js'
-import { shortId } from '../tools/session-ref.js'
+import { call } from '../call-shape.js'
+import { shortId } from '../session-ref.js'
 import { raceBound } from '../timing.js'
 
 /** How a wait on a delegation's turn ended (`DelegationFlow.awaitTurn`), for each caller to word (#428) */

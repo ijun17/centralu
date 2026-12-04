@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { trimmed, trustedJsonText } from '../../json-value.js'
 import type { HousekeepingRequest } from '../../sessions/housekeeping-flow.js'
 import type { TrustRequest } from '../../sessions/trust-flow.js'
-import { call, FILL } from '../answer.js'
+import { call, FILL } from '../../call-shape.js'
 import type { ToolContext } from '../context.js'
 import { answered, command } from './command.js'
 

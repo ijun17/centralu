@@ -29,8 +29,8 @@ import type { SessionStartsHost } from './session-start.js'
 import type { SessionTrashHost } from './session-trash.js'
 import type { WorktreeHost } from './worktree-sessions.js'
 import type { SelfCompaction } from './self-compaction.js'
-import { call } from '../tools/answer.js'
-import { shortId } from '../tools/session-ref.js'
+import { call } from '../call-shape.js'
+import { shortId } from '../session-ref.js'
 
 function untrustedSourceSessionNotification(sourceSessionId: string): string {
   return (

@@ -4,7 +4,7 @@ import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { namedFolder, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
-import { shortId } from '../tools/session-ref.js'
+import { shortId } from '../session-ref.js'
 import { SessionManager } from './manager.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 

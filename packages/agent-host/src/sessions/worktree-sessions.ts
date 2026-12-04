@@ -53,8 +53,8 @@ import { starterOf } from './starter.js'
 import { durationText, sleep } from '../timing.js'
 import { realOs } from '../os/real.js'
 import { isUuid } from '../uuid.js'
-import { call } from '../tools/answer.js'
-import { shortId } from '../tools/session-ref.js'
+import { call } from '../call-shape.js'
+import { shortId } from '../session-ref.js'
 
 /** How long a project's setup command may run in a new worktree, within what its provisioning has left */
 const SETUP_TIMEOUT_MS = 90_000

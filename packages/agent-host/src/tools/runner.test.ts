@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RESIDENT_BUDGET_CHARS, residentCost } from '../sessions/tool-cost.js'
+import { RESIDENT_BUDGET_CHARS, residentCost } from './tool-cost.js'
 import { ROLE_NAMES } from './roles.js'
 import { runTool, servedTools } from './runner.js'
 import { ASSISTANT, PARENT, contextFor, ops, world, type Calls } from './tools.test-helpers.js'

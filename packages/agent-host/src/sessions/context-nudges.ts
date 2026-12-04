@@ -1,6 +1,6 @@
 import { nudgeShares, type AutoCompact, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
 import { COMPACT_FLOOR_TOKENS, COMPACT_LABELS } from './self-compaction.js'
-import { call, FILL } from '../tools/answer.js'
+import { call, FILL } from '../call-shape.js'
 
 /** The call every notice here names: compacting with the next step set */
 const COMPACT_CALL = call('sessions', 'compact', { then: FILL })

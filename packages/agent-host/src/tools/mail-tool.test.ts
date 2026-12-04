@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MailOps } from '../mail/session-mail.js'
 import { runTool } from './runner.js'
-import { shortId } from './session-ref.js'
+import { shortId } from '../session-ref.js'
 import { ARCHIVED, ASSISTANT, CHILD, HEIR, PARENT, contextFor, ops, world, type Calls } from './tools.test-helpers.js'
 
 /** Who a mail goes to (docs/agent-host/tool-profiles.md "Naming a session"): read before the mailbox is asked */

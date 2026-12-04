@@ -6,7 +6,7 @@ import type { MailAcross } from './across.js'
 import { MailRefused, type Handled, type MailItem, type Mailbox, type MailQuery, type MailRead } from './mailbox.js'
 import type { MailReach } from './reach.js'
 import type { SessionRefs } from './session-refs.js'
-import { shortId } from '../tools/session-ref.js'
+import { shortId } from '../session-ref.js'
 
 /*
  * One session's mailbox, as the `mail` tool calls it (#2633): the caller's address is the host's, never one the call names. A

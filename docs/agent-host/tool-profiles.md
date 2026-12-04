@@ -6,7 +6,7 @@ session, is one table of roles. What the agent is told about Centralu is one sys
 (#2633, decided with the owner on 2026-11-30) and the reasons for it.
 
 The code: `packages/agent-host/src/tools/` (the specs, the role table, the answers, naming a session, find, the runner, the
-prompt), `sessions/session-tools.ts` (a session's role and the context its calls run with), `sessions/tool-cost.ts` (the
+prompt), `sessions/session-tools.ts` (a session's role and the context its calls run with), `tools/tool-cost.ts` (the
 budgets), `adapters/tool-titles.ts` (the titles of tool calls on screen).
 
 ## Why this shape
@@ -157,7 +157,7 @@ and the archive's refusal of a starred session, come with the rest of #2633.
 
 ## Naming a session
 
-A session is named by its id (`tools/session-ref.ts`):
+A session is named by its id (`session-ref.ts`):
 
 - **Short id**: the first 8 characters of its UUID; a session on another machine is `<machine>.<short id>`. A short id
   without a machine looks only at this machine's sessions, so it never matches another machine's.
@@ -189,7 +189,7 @@ one function, and a refusal never points at a tool that is gone.
 
 ## Finding
 
-`find` (`tools/find.ts`) is the one search behind `sessions find`, `app find` and the session candidates of a name: the
+`find` (`find.ts`) is the one search behind `sessions find`, `app find` and the session candidates of a name: the
 words are split, an item matches when any word is in any of its fields, and the more words it matches the higher it ranks.
 Models give several words, synonyms included, so one that misses costs nothing.
 
@@ -210,7 +210,7 @@ conversations; `since` ("30m", "2h", "3d" or a date) keeps the sessions active s
 ## One system prompt
 
 What a session's agent is told about Centralu is one text (`tools/system-prompt.ts`), assembled by `agentTextOf` in
-`sessions/agent-text.ts`. Every session with Centralu's tools gets `SHARED_PROMPT`:
+`tools/agent-text.ts`. Every session with Centralu's tools gets `SHARED_PROMPT`:
 
 > You are running inside Centralu, an app that runs and connects the person's agent sessions. Centralu's tools come from
 > the MCP server named "centralu". Unless the person says otherwise, use them before any other way of doing the same thing.
@@ -264,7 +264,7 @@ session", "Sent mail", "Read the app guide"; a `centralu` command by its own lab
 
 ## What it costs
 
-`RESIDENT_BUDGET_CHARS` in `sessions/tool-cost.ts` holds each role's generated definitions plus its prompt lines; the
+`RESIDENT_BUDGET_CHARS` in `tools/tool-cost.ts` holds each role's generated definitions plus its prompt lines; the
 numbers and the rule for raising one are in [tool-cost.md](../tool-cost.md) "Budgets".
 
 ## What was removed

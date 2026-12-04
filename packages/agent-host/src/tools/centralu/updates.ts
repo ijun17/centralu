@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { HousekeepingRequest } from '../../sessions/housekeeping-flow.js'
-import { call } from '../answer.js'
+import { call } from '../../call-shape.js'
 import type { ToolContext } from '../context.js'
 import { answered, command } from './command.js'
 

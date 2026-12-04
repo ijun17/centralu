@@ -3,23 +3,8 @@ import { trustedJsonText } from '../json-value.js'
 
 /*
  * Every answer a tool gives has one of four shapes (docs/agent-host/tool-profiles.md "Answers"): done, refused, someone
- * else's words quoted, or a card the person answers. And every call an answer, a notice or help names is written by `call`,
- * so no text names a tool by hand.
+ * else's words quoted, or a card the person answers. The calls they name are written by `call` (call-shape.ts).
  */
-
-/** An argument the caller fills in itself, written `…` */
-export const FILL = Symbol('fill')
-
-export type CallArgs = Record<string, string | number | boolean | typeof FILL | readonly string[] | Record<string, unknown>>
-
-const value = (v: CallArgs[string]): string =>
-  v === FILL ? '"…"' : typeof v === 'string' ? trustedJsonText(v) : JSON.stringify(v)
-
-/** The one form of a call in any text: `sessions(action="read", args={sessionId: "9b3e10f2"})` */
-export function call(tool: string, action: string, args: CallArgs = {}): string {
-  const pairs = Object.entries(args).map(([k, v]) => `${k}: ${value(v)}`)
-  return `${tool}(action="${action}"${pairs.length ? `, args={${pairs.join(', ')}}` : ''})`
-}
 
 export function done(what: string, opts: { quote?: string; next?: string } = {}): ToolOutput {
   return { text: [what, opts.quote, opts.next ? `Next: ${opts.next}` : ''].filter(Boolean).join('\n') }

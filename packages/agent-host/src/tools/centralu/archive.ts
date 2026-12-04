@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { TrashRequest } from '../../sessions/trash-flow.js'
-import { call, FILL } from '../answer.js'
+import { call, FILL } from '../../call-shape.js'
 import type { ToolContext } from '../context.js'
 import { answered, command } from './command.js'
 

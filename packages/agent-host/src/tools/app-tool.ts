@@ -5,9 +5,10 @@ import { namedApp } from '../sessions/session-apps.js'
 import { appToolsText, toolOutputOf } from '../sessions/tool-answers.js'
 import { trustedJsonText } from '../json-value.js'
 import { action, type ActionSpec, type ToolSpec } from './action-tool.js'
-import { call, done, quote, refuse } from './answer.js'
+import { done, quote, refuse } from './answer.js'
+import { call } from '../call-shape.js'
 import type { ToolContext } from './context.js'
-import { find } from './find.js'
+import { find } from '../find.js'
 
 const appCall = (action: string, args: Parameters<typeof call>[2] = {}) => call('app', action, args)
 

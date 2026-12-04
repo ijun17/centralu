@@ -1,5 +1,6 @@
 import type { SessionInfo } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
+import { MAIL_TEXTS } from '../tools/mail-tool.js'
 import { sessionAddress } from './address.js'
 import { deliveryCore } from './delivery.test-helpers.js'
 import { hostMail, type HostMailSessions } from './host-mail.js'
@@ -58,6 +59,7 @@ export function hostWorld(opts: { store?: Store; clock?: { t: number }; fromHub?
   }
   const m = hostMail(store, sessions, {
     hostId: HOST,
+    texts: MAIL_TEXTS,
     now: () => clock.t,
     delivery: { schedule },
   })

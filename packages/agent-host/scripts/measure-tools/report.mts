@@ -6,7 +6,7 @@
  * both the summary and the raw records, so a question the summary did not ask can still be answered
  * from the file.
  */
-import type { ResidentCost } from '../../src/sessions/tool-cost.js'
+import type { ResidentCost } from '../../src/tools/tool-cost.js'
 import type { PartChange, Usage } from './recorder.mjs'
 
 export type Cli = 'claude' | 'codex'

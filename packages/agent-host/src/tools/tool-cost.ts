@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { CENTRALU_MCP_NAME, type RoleName } from '../apps/contract.js'
-import { ROLE_NAMES } from '../tools/roles.js'
-import { servedTools } from '../tools/runner.js'
-import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../tools/system-prompt.js'
+import { ROLE_NAMES } from './roles.js'
+import { servedTools } from './runner.js'
+import { ASSISTANT_PROMPT, SHARED_PROMPT } from './system-prompt.js'
 
 /**
  * What a session's Centralu tools cost before a word is said (#513): the definitions as every CLI is handed them, all loaded,

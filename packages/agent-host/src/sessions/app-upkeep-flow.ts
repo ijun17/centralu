@@ -5,7 +5,7 @@ import type { HostCards } from './host-cards.js'
 import { appLabel, awayLine, findApp, onMachine, readProjects, shown, type Projects } from './app-lookup.js'
 import { cardWithdrawn, goneWhileCardStood, plainQuoted, plural } from './tool-answers.js'
 import { callWindow, type WindowRpc } from './window-rpc.js'
-import { call } from '../tools/answer.js'
+import { call } from '../call-shape.js'
 
 export type { AppUpkeepRequest }
 

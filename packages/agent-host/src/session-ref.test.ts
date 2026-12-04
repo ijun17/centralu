@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { label, resolve, shortId, unresolvedText, type SessionRow } from './session-ref.js'
-import { ARCHIVED, ASSISTANT, CHILD, HEIR, OTHER, world } from './tools.test-helpers.js'
+import { ARCHIVED, ASSISTANT, CHILD, HEIR, OTHER, world } from './tools/tools.test-helpers.js'
 
 /** How a tool reads the session an argument names (docs/agent-host/tool-profiles.md "Naming a session") */
 

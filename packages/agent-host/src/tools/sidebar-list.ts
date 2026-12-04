@@ -1,8 +1,8 @@
 import { oneLineText } from '@cc/protocol'
 import { trustedJsonText } from '../json-value.js'
-import { call } from './answer.js'
-import { find } from './find.js'
-import { label, type ListedSession, type ProjectRow } from './session-ref.js'
+import { call } from '../call-shape.js'
+import { find } from '../find.js'
+import { label, type ListedSession, type ProjectRow } from '../session-ref.js'
 
 /*
  * `sessions find` as the sidebar shows it (docs/agent-host/tool-profiles.md "Finding sessions"): each project under its

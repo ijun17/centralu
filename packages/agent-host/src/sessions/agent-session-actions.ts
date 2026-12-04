@@ -13,7 +13,7 @@ import { agentStartPending, agentStartPersonText, type AgentStartFlow, type Star
 import { labelOf, lastActiveOf } from './transcript-view.js'
 import { raceBound } from '../timing.js'
 import { staleSessionHint } from './stale-session-id.js'
-import { call, FILL } from '../tools/answer.js'
+import { call, FILL } from '../call-shape.js'
 
 /**
  * What agent_session reaches of the rest of the delegation flow (`DelegationFlow`): the child's run and its wait, the

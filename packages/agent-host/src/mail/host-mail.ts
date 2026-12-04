@@ -13,9 +13,8 @@ import type { HandedOverMessage } from './handoff.js'
 import { MessageService } from './messages.js'
 import { mailReach, type MailReach } from './reach.js'
 import { WARNING_TEXT, firstLineOf, hourlyKey } from './rules.js'
-import { Mailbox, type StopReason } from './mailbox.js'
+import { Mailbox, type MailTexts, type StopReason } from './mailbox.js'
 import { sessionMail, type SessionMailHost } from './session-mail.js'
-import { MAIL_TEXTS } from '../tools/mail-tool.js'
 import { SessionRefs } from './session-refs.js'
 import { MailAcross } from './across.js'
 import { entryOf } from './find.js'
@@ -76,7 +75,7 @@ export type HostMail = {
  * The mail of this host (#2633): the writer over `store.mailbox` with the one reach module, the mailbox and its rules, the delivery and the
  * reminders, the `mail` tool of each session, and the links' mail. Nothing here starts until `afterReady`
  */
-export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostId: string; delivery?: MailDeliveryOptions; now?: () => number }): HostMail {
+export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostId: string; texts: MailTexts; delivery?: MailDeliveryOptions; now?: () => number }): HostMail {
   const { hostId } = opts
   const now = opts.now ?? Date.now
   const addressOf = (id: string) => sessionAddress(hostId, id)
@@ -140,7 +139,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     const id = sessions.assistantId()
     return id ? addressOf(id) : null
   }
-  const mailbox = new Mailbox(records, reach, service.writes, { texts: MAIL_TEXTS, now, heirOf: heirAddress, assistant: assistantAddress })
+  const mailbox = new Mailbox(records, reach, service.writes, { texts: opts.texts, now, heirOf: heirAddress, assistant: assistantAddress })
   const across = new MailAcross({
     hostId,
     service,

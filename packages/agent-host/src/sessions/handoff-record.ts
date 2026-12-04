@@ -2,7 +2,7 @@ import { bytesText } from '../bytes-text.js'
 import { scriptLabel } from '../mail/script-label.js'
 import type { AgentLook, StoredMessage } from '@cc/protocol'
 import { trustedJsonText } from '../json-value.js'
-import { call, FILL } from '../tools/answer.js'
+import { call, FILL } from '../call-shape.js'
 
 /**
  * The handoff record (#78): **a handoff with no summarizer**, and its result **is a file** (#102). The agent mode (the

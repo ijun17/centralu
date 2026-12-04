@@ -2,7 +2,7 @@ import type { CentraluTools } from '../adapters/contract.js'
 import type { ToolOutput } from '../apps/contract.js'
 import { roleOf } from '../tools/roles.js'
 import { runTool } from '../tools/runner.js'
-import type { SessionDirectory, SessionRow } from '../tools/session-ref.js'
+import type { SessionDirectory, SessionRow } from '../session-ref.js'
 import type { MailOps } from './session-mail.js'
 
 /** A session as a test's table holds it */

@@ -1,5 +1,5 @@
 import { oneLineText } from '@cc/protocol'
-import { trustedJsonText } from '../json-value.js'
+import { trustedJsonText } from './json-value.js'
 import { find } from './find.js'
 
 /*

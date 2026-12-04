@@ -5,11 +5,12 @@ import type { ToolOutput } from '../apps/contract.js'
 import { toolLinesOf } from '../sessions/session-lines.js'
 import { UNTRUSTED_LINES } from '../mail/frame.js'
 import { action, type ActionSpec, type ToolSpec } from './action-tool.js'
-import { call, done, FILL, quote, refuse } from './answer.js'
+import { done, quote, refuse } from './answer.js'
+import { call, FILL } from '../call-shape.js'
 import { reads, roleOfCtx, sessionNamed, type ToolContext } from './context.js'
 import { FIRST_LEVEL, type Standing } from './roles.js'
 import { projectNamed, sidebarList, sinceOf } from './sidebar-list.js'
-import { label, shortId } from './session-ref.js'
+import { label, shortId } from '../session-ref.js'
 
 const SESSION_ID = z.string().describe("a session's id as find, start or mail showed it (ijun1.c07d91e5)")
 

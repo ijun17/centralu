@@ -17,6 +17,7 @@ import { isolatedUpdateService } from '../../agent-host/src/updates.test-helpers
 import { AgentVersionService } from '../../agent-host/src/agent-versions.js'
 import { MailPerson } from '../../agent-host/src/mail/person.js'
 import { hostMail, mailSessionsOf } from '../../agent-host/src/mail/host-mail.js'
+import { MAIL_TEXTS } from '../../agent-host/src/tools/mail-tool.js'
 import { ThemeFiles } from '../../agent-host/src/themes.js'
 import { ViewHost } from '../../agent-host/src/views/view-host.js'
 import { OriginPorts } from '../../agent-host/src/views/origin-ports.js'
@@ -183,7 +184,7 @@ async function makeOnRealHost(connect: (port: number, token: string) => Promise<
     publish: (status) => server.broadcast({ type: 'agent_versions', status }),
   })
   // The person's side of the mailbox over this store (#1347), wired as main.ts wires it; its delivery is not started, so nothing is delivered
-  const hostMailbox = hostMail(store, mailSessionsOf(mgr), { hostId: 'hub-contract' })
+  const hostMailbox = hostMail(store, mailSessionsOf(mgr), { hostId: 'hub-contract', texts: MAIL_TEXTS })
   const mail = new MailPerson(hostMailbox.service, store.mailbox, { delivery: hostMailbox.delivery, mailbox: hostMailbox.mailbox }, { session: () => undefined, projectLabel: (id) => id, untrusted: () => false, turnOn: () => undefined, tellsNow: () => false, tell: async () => {} })
   const server = new HostServer({
     port: 0,

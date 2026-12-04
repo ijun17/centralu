@@ -3,7 +3,7 @@ import type { MailFacts, MailRow, MailboxRecords, RecipientRow, StoredMail } fro
 import { CENTRALU, isPerson, parseAddress, senderKind } from './address.js'
 import type { MessageService } from './messages.js'
 import type { MailReach } from './reach.js'
-import { shortId } from '../tools/session-ref.js'
+import { shortId } from '../session-ref.js'
 import { READ_CHAIN, hash16 } from './rules.js'
 
 /*

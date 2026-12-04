@@ -3,6 +3,7 @@
  * answers, and `useMail` with its hooks. Plus readers of the message tables the session tests assert on.
  */
 import type { Store } from '../dev-services/store.js'
+import { MAIL_TEXTS } from '../tools/mail-tool.js'
 import type { MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import { sessionAddress } from '../mail/address.js'
 import type { MailDeliveryOptions } from '../mail/delivery.js'
@@ -26,6 +27,7 @@ export function wireHostMail(
   const m = hostMail(store, mailSessionsOf(mgr), {
     // Two linked hosts each have their own (`hubSelfId`), as main.ts gives it
     hostId: opts.hostId ?? MAIL_HOST,
+    texts: MAIL_TEXTS,
     ...(opts.now ? { now: opts.now } : {}),
     delivery: { schedule: () => () => {}, ...opts.delivery },
   })

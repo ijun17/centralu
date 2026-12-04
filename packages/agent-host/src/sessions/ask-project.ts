@@ -4,8 +4,8 @@ import { resolve } from 'node:path'
 import { canonicalPath, isInside } from '../dev-services/path-guard.js'
 import type { MessageReader } from './transcript-view.js'
 import { turnAnswer, turnAnswerSeq } from './turn-answer.js'
-import { call, FILL } from '../tools/answer.js'
-import { shortId } from '../tools/session-ref.js'
+import { call, FILL } from '../call-shape.js'
+import { shortId } from '../session-ref.js'
 
 /**
  * ask_project (#371 part B): what a session in one project gets back when it asks another project to do something. Selecting

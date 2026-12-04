@@ -9,8 +9,8 @@ import { cardWithdrawn } from './tool-answers.js'
 import { presetWithin } from './start-agent.js'
 import { raceBound, durationText } from '../timing.js'
 import { isOrdinary } from './session-facts.js'
-import { call } from '../tools/answer.js'
-import { shortId } from '../tools/session-ref.js'
+import { call } from '../call-shape.js'
+import { shortId } from '../session-ref.js'
 
 /**
  * What the handoff flow reaches of the session manager (#428), each member read when used: the manager builds it with

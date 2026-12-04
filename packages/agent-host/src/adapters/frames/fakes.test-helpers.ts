@@ -1,6 +1,6 @@
 import type { CentraluTools, SessionApps, SessionAppTools, SessionToolCalls } from '../contract.js'
 import { runTool } from '../../tools/runner.js'
-import type { SessionDirectory } from '../../tools/session-ref.js'
+import type { SessionDirectory } from '../../session-ref.js'
 import type { MailOps } from '../../mail/session-mail.js'
 
 /**

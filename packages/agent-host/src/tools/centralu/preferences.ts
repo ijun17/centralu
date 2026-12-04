@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { trimmed } from '../../json-value.js'
 import type { PreferencesRequest } from '../../sessions/preferences-flow.js'
-import { call, FILL } from '../answer.js'
+import { call, FILL } from '../../call-shape.js'
 import type { ToolContext } from '../context.js'
 import { answered, command } from './command.js'
 

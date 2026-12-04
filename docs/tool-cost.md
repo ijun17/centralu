@@ -59,7 +59,7 @@ The baselines are kept next to the script, meta and summary only, so a later run
 
 ## 2. How it measures
 
-**Definitions** (both modes, no CLI). `sessions/tool-cost.ts` serializes each role's tools as the
+**Definitions** (both modes, no CLI). `tools/tool-cost.ts` serializes each role's tools as the
 model is handed them (`{ name, description, input_schema }`, the name as `mcp__centralu__<tool>`), adds the
 system prompt's Centralu lines, and hashes both. The budget test reads the same function (§5).
 
@@ -211,8 +211,8 @@ Over the scripted session Claude's request grew from 16,467 to 19,094 tokens, Co
 ## 5. What guards the numbers without a model
 
 - `tools/runner.test.ts`: each role's generated definitions plus its prompt lines (`residentCost` in
-  `sessions/tool-cost.ts`) stay within `RESIDENT_BUDGET_CHARS` (§17), and no definition carries a `$schema` line.
-- `sessions/agent-text.test.ts`: on every tool, with the capabilities its adapter declares, the text the measure counts
+  `tools/tool-cost.ts`) stay within `RESIDENT_BUDGET_CHARS` (§17), and no definition carries a `$schema` line.
+- `tools/agent-text.test.ts`: on every tool, with the capabilities its adapter declares, the text the measure counts
   is the one that tool's transport sends.
 - `adapters/claude/tool-prefix.test.ts`: the resident tool prefix of a Claude session, read the way the
   CLI reads it (`tools/list` on every server, the tools marked `anthropic/alwaysLoad`), is byte-identical
@@ -1131,7 +1131,7 @@ them. The samples are small (24 sessions an arm): the drop in reach is possible,
 
 ## 17. Budgets
 
-One ceiling per role, `RESIDENT_BUDGET_CHARS` in `sessions/tool-cost.ts`, over what that role carries in every request:
+One ceiling per role, `RESIDENT_BUDGET_CHARS` in `tools/tool-cost.ts`, over what that role carries in every request:
 its generated definitions (each tool's full name `mcp__centralu__<tool>`, description and JSON schema, the shape the
 Messages API takes) plus its system prompt's Centralu lines (`promptOf`: `SHARED_PROMPT`, and for the Assistant
 `ASSISTANT_PROMPT`, without its skills and past conversation). It counts characters, not tokens. `tools/runner.test.ts`

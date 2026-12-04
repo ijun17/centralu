@@ -1,7 +1,7 @@
 import type { CentraluTools } from '../adapters/contract.js'
 import type { GuideSeats } from '../sessions/app-guide.js'
 import { ROLES, type Role, type RoleName, type Seat } from './roles.js'
-import { resolve, unresolvedText, type SessionDirectory, type SessionRow } from './session-ref.js'
+import { resolve, unresolvedText, type SessionDirectory, type SessionRow } from '../session-ref.js'
 
 /**
  * What one call of a tool runs with: who calls, under which role, the host's operations for that session (`CentraluTools`),

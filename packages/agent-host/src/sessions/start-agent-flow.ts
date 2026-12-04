@@ -31,8 +31,8 @@ import {
   type StartProgress,
 } from './start-agent-terms.js'
 import { realOs } from '../os/real.js'
-import { call, FILL } from '../tools/answer.js'
-import { shortId } from '../tools/session-ref.js'
+import { call, FILL } from '../call-shape.js'
+import { shortId } from '../session-ref.js'
 
 // Moved to the terms start_agent's modules share (#428); still importable from here
 export { ASK_THE_PERSON, agentStartPending, agentStartPersonText } from './start-agent-terms.js'
