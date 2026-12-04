@@ -677,6 +677,16 @@ describe('rollback_machine', () => {
     expect(plain.question).not.toContain('connects it for the change')
   })
 
+  it('reads the machine again after Allow: it rolls back nothing from a version the card did not name', async () => {
+    ops.patch({ install: installed })
+    const orc = await mgr.assistant()
+    const moved = { managed: true, current: { version: '1.3.0', node: '22.12.0' }, previous: { version: '1.2.0', node: '22.12.0' } }
+    const { r } = await answered(orc.id, 'rollback_machine', { machine: 'laptop' }, 'allow', async () => void ops.patch({ install: moved }))
+    expect(r.isError).toBe(true)
+    expect(r.text).toContain('"Laptop" changed while the card stood, so it is not what the card showed and nothing was done.')
+    expect(ops.changes()).toEqual([])
+  })
+
   it('refuses a machine busy with another change before any card', async () => {
     ops.patch({ install: installed, operation: { kind: 'update', step: 'installing', target: '1.3.0', at: 1 } })
     const orc = await mgr.assistant()

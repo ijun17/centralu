@@ -198,12 +198,7 @@ export class AppAccess implements OnDemandApps {
       )
       if (!res.ok) return res
       consent = this.deps.boundaryOpen?.(sessionId) ? 'auto' : this.deps.store.permissions.getProjectConsent(session.projectId!, app.projectId, 'apps') ? 'always' : 'once'
-      // The person may have taken a while: the app could have stopped being shared, or this session gone, meanwhile
-      const again = this.gate(sessionId)
-      if (!again.ok) return again
-      if (!this.candidates(again.session).some((a) => sameApp(a, app))) {
-        return { ok: false, notAttachable: this.whyNot(again.session, app) }
-      }
+      // The card showed the pair and the app, which stay what they were: whether the app is still shared is read on every count (`allowed`)
     }
 
     // A record the person's revoked "always" left hidden is replaced, not doubled

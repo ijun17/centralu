@@ -1,6 +1,6 @@
-import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences } from '@cc/protocol'
+import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences, sameApp } from '@cc/protocol'
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
-import type { HostCards } from './host-cards.js'
+import type { CardShows, HostCards } from './host-cards.js'
 import { appLabel, findApp, findProject, onMachine, readProjects, shown, whereText, type Projects, type LookupTexts } from './app-lookup.js'
 import { plainQuoted } from '../tool-answers.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
@@ -57,7 +57,7 @@ export type TrustTexts = LookupTexts & {
 }
 
 /** What the trust commands reach of the session manager: its cards, and the words of their answers */
-export type TrustFlowHost = { readonly hostCards: Pick<HostCards, 'askHost'>; readonly trustTexts: TrustTexts }
+export type TrustFlowHost = { readonly hostCards: Pick<HostCards, 'askHost' | 'askShowing'>; readonly trustTexts: TrustTexts }
 
 /** A folder, quoted and escaped but not cut: the end of a path is what tells two projects apart */
 const shownPath = (path: string): string => plainQuoted(path, 4096)
@@ -112,6 +112,10 @@ const LIMITS: Limit[] = [
     means: 'A session the person starts is level 1 and its children level 2; no session starts a child past the last level.',
   },
 ]
+
+/** Apps as a trust or share card showed them, by label: whether each is its project's root, and what it can do */
+const canOf = (apps: readonly ExternalAppInfo[], all: Projects): Map<string, string> =>
+  new Map(apps.map((a) => [appLabel(a, all), JSON.stringify([!!a.root, a.uses ?? null])]))
 
 /** How many apps `list_app_grants` reads the answers of; the rest are counted */
 const GRANT_ROWS = 50
@@ -211,7 +215,8 @@ export class TrustFlow {
         ? [`${apps.length === 1 ? 'Its app' : `Its ${apps.length} apps`}${listed}:`, ...apps.flatMap(appLines)]
         : [p.machine ? 'It has no app, as its machine listed them just now.' : 'It has no app.']),
     ].join('\n')
-    const refused = await this.ask(caller, question, signal, 'trusted')
+    // The card covered these apps and what each can do
+    const refused = await this.ask(caller, question, signal, 'trusted', { shown: canOf(apps, all), now: async () => canOf((await this.appsOf(rpc, p)) ?? [], all) })
     if (refused) return { ok: false, error: refused }
     await callWindow(rpc, 'projects.setTrusted', { projectId: p.id, trusted: true })
     return { ok: true, text: this.texts.trusted(label) }
@@ -358,7 +363,8 @@ export class TrustFlow {
       ...(home && !home.trusted ? [`Its project is untrusted, so it attaches nowhere until you trust ${shown(home.name)}.`] : []),
       ...canLines(a, ''),
     ].join('\n')
-    const refused = await this.ask(caller, question, signal, 'shared')
+    const now = async () => canOf((await callWindow(rpc, 'apps.list', {})).filter((x) => sameApp(x, a)), all)
+    const refused = await this.ask(caller, question, signal, 'shared', { shown: canOf([a], all), now })
     if (refused) return { ok: false, error: refused }
     await callWindow(rpc, 'apps.setShared', { ...ref, shared: true })
     return { ok: true, text: this.texts.shared(label) }
@@ -385,7 +391,9 @@ export class TrustFlow {
       ...changed.map((l) => `- ${l.name}: ${l.words(l.value(before))} → ${l.words(l.value(patch as Partial<UiPreferences>))}. ${l.means}`),
       'You can change them back in Settings.',
     ].join('\n')
-    const refused = await this.ask(caller, question, signal, 'changed')
+    // A limit the person changed in Settings while the card stood is not overwritten
+    const values = (prefs: Partial<UiPreferences>) => new Map(changed.map((l) => [l.name, String(l.value(prefs))]))
+    const refused = await this.ask(caller, question, signal, 'changed', { shown: values(before), now: async () => values(await callWindow(rpc, 'prefs.get', {})) })
     if (refused) return { ok: false, error: refused }
     const after = await callWindow(rpc, 'prefs.set', { patch: Object.fromEntries(changed.map((l) => [l.key, patch[l.key]])) as UiPreferencesPatch })
     return { ok: true, text: this.texts.limitsChanged(changed.map((l) => ({ key: l.key, value: l.words(l.value(after)) }))) }
@@ -394,8 +402,10 @@ export class TrustFlow {
   // ── The card ──
 
   /** The trust card, allow or deny only (`ASSISTANT_CHANGE`): the refusal the Assistant reads, or null once allowed */
-  private async ask(sessionId: string, question: string, signal: AbortSignal | undefined, notDone: string): Promise<string | null> {
-    const decision = await this.host.hostCards.askHost(sessionId, { kind: 'other', about: ASSISTANT_CHANGE, raw: question }, signal, { alwaysAsk: true })
+  private async ask(sessionId: string, question: string, signal: AbortSignal | undefined, notDone: string, shows?: CardShows): Promise<string | null> {
+    const detail = { kind: 'other' as const, about: ASSISTANT_CHANGE, raw: question }
+    const decision = shows ? await this.host.hostCards.askShowing(sessionId, detail, signal, { alwaysAsk: true }, shows) : await this.host.hostCards.askHost(sessionId, detail, signal, { alwaysAsk: true })
+    if (typeof decision === 'object' && decision !== null) return decision.error
     if (decision === 'deny') return this.texts.denied(notDone)
     if (decision === null) return this.texts.withdrawn(`nothing was ${notDone}`)
     return null

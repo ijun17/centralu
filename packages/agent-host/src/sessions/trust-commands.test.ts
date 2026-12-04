@@ -311,6 +311,34 @@ describe('set_project_trust', () => {
   })
 })
 
+describe('a card approves the apps it showed', () => {
+  it('trusts nothing when the project gained an app while the card stood', async () => {
+    const p = await project('Grows')
+    const orc = await mgr.assistant()
+    const { question, r } = await answered(orc.id, 'set_project_trust', { project: 'Grows', trusted: true }, 'allow', async () => {
+      manifest(join(p.path, '.centralu', 'apps', 'pulled'), 'pulled', { uses: { agent: true } })
+      rt.refresh()
+    })
+    expect(question).toContain('It has no app.')
+    expect(r.isError).toBe(true)
+    expect(r.text).toContain('pulled')
+    expect(r.text).toContain('changed while the card stood, so it is not what the card showed and nothing was done.')
+    expect(await trusted(p.id)).toBe(false)
+  })
+
+  it('trusts nothing when what an app may ask for changed while the card stood', async () => {
+    const p = await project('Asks', { app: { uses: {} } })
+    const orc = await mgr.assistant()
+    const { r } = await answered(orc.id, 'set_project_trust', { project: 'Asks', trusted: true }, 'allow', async () => {
+      manifest(p.path, 'asks', { uses: { agent: true } })
+      rt.refresh()
+    })
+    expect(r.isError).toBe(true)
+    expect(r.text).toContain('changed while the card stood, so it is not what the card showed and nothing was done.')
+    expect(await trusted(p.id)).toBe(false)
+  })
+})
+
 describe('approval rules', () => {
   type Rule = { id: number; matcher: string; projectId: string | null; sessionId: string | null }
   const rules = async () => (await rpc('approvals.rules', {})) as Rule[]
@@ -513,6 +541,25 @@ describe('app grants', () => {
     expect(r.text).toContain("is its project's root app: it is reached through its project's trust")
     expect(card(orc.id)).toBeUndefined()
   })
+
+  it('shares nothing when what the app may ask for changed, or the app went, while the card stood', async () => {
+    const p = await inner('Alpha', 'helper')
+    const orc = await mgr.assistant()
+    const changed = await answered(orc.id, 'share_app', { app: 'helper', shared: true }, 'allow', async () => {
+      manifest(join(p.path, '.centralu', 'apps', 'helper'), 'helper', { uses: { agent: true } })
+      rt.refresh()
+    })
+    expect(changed.r.isError).toBe(true)
+    expect(changed.r.text).toContain('helper')
+    expect(changed.r.text).toContain('changed while the card stood, so it is not what the card showed and nothing was done.')
+    expect((await app('helper')).shared).toBeFalsy()
+    const gone = await answered(orc.id, 'share_app', { app: 'helper', shared: true }, 'allow', async () => {
+      rmSync(join(p.path, '.centralu', 'apps', 'helper'), { recursive: true, force: true })
+      rt.refresh()
+    })
+    expect(gone.r.isError).toBe(true)
+    expect(gone.r.text).toContain('changed while the card stood, so it is not what the card showed and nothing was done.')
+  })
 })
 
 describe('set_agent_limits', () => {
@@ -569,6 +616,16 @@ describe('set_agent_limits', () => {
     expect(card(orc.id)).toBeUndefined()
     expect((await run(orc.id, 'set_agent_limits', {})).isError).toBe(true)
     expect((await prefs()).agentDepth ?? 1).toBe(1)
+  })
+
+  it('changes nothing when the person changed a limit in Settings while the card stood', async () => {
+    const orc = await mgr.assistant()
+    const { r } = await answered(orc.id, 'set_agent_limits', { levels: 4 }, 'allow', async () => {
+      await rpc('prefs.set', { patch: { agentDepth: 2 } })
+    })
+    expect(r.isError).toBe(true)
+    expect(r.text).toContain('Levels of sessions in a project changed while the card stood, so it is not what the card showed and nothing was done.')
+    expect((await prefs()).agentDepth).toBe(2)
   })
 
   it('is the one way: set_preferences still has no field for them, and get_preferences names this command', async () => {
