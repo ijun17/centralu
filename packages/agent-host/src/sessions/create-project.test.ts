@@ -194,7 +194,7 @@ describe('create_project (the Assistant)', () => {
       const listed = (await rpc('projects.list', {})) as { id: string; path: string; trusted: boolean }[]
       const made = listed.find((p) => p.path === join(centralu, preset))
       expect(made?.trusted, preset).toBe(true)
-      expect(r.text).toContain(`(${made!.id.slice(0, 8)}), an empty folder`)
+      expect(r.text).toContain(`(p_${made!.id.slice(0, 8)}), an empty folder`)
     }
     expect(events.some((e) => e.type === 'projects_changed')).toBe(true)
   })

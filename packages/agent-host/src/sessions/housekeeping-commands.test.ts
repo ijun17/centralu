@@ -196,9 +196,9 @@ describe('project_git_status and search_project_files', () => {
     writeFileSync(join(dir, 'a.txt'), 'a')
     const r = await run(orc.id, 'project_git_status', { project: 'proj' })
     expect(r.isError).toBeFalsy()
-    expect(r.text).toMatch(/^"proj" \([0-9a-f]{8}\): on the branch ".+", 1 changed file; no origin\.$/)
+    expect(r.text).toMatch(/^proj \(p_[0-9a-f]{8}\): on the branch ".+", 1 changed file; no origin\.$/)
     // The short id the answer shows is taken back
-    expect((await run(orc.id, 'project_git_status', { project: project.id.slice(0, 8) })).text).toMatch(/^"proj" \([0-9a-f]{8}\): on the branch/)
+    expect((await run(orc.id, 'project_git_status', { project: `p_${project.id.slice(0, 8)}` })).text).toMatch(/^proj \(p_[0-9a-f]{8}\): on the branch/)
     expect((await run(orc.id, 'project_git_status', { project: 'ghost' })).text).toContain('No project is called "ghost"; list_projects names them.')
   })
 

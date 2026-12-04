@@ -2,7 +2,7 @@ import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type Exte
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
 import type { HostCards } from './host-cards.js'
 import { appLabel, awayLine, findApp, findProject, onMachine, projectLabel, readProjects, shown, whereText, type Projects } from './app-lookup.js'
-import { label, projectShortId, shortId } from '../session-ref.js'
+import { label, projectLabel as projectRef, projectShortId, shortId } from '../session-ref.js'
 import { cardWithdrawn, plainQuoted, removedWhileCardStood } from './tool-answers.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 import { levelsAllowed } from './levels.js'
@@ -251,9 +251,9 @@ export class TrustFlow {
     const owner = r.sessionId
       ? `the session ${o.sessions.has(r.sessionId) ? label({ id: r.sessionId, name: o.sessions.get(r.sessionId)! }) : `(${shortId(r.sessionId)})`}`
       : project
-        ? `the project ${shown(project.name)} (${projectShortId({ id: project.id, machineId: project.machine ?? null })})`
+        ? `the project ${projectRef(project)}`
         : r.projectId
-          ? `a project no longer registered (${projectShortId({ id: r.projectId, machineId: r.machine ?? null })})`
+          ? `a project no longer registered (${projectShortId({ id: r.projectId })})`
           : 'nothing (it applies to no session)'
     const machine = r.machine ? ` on the linked machine ${shown(o.all.machines.get(r.machine) ?? r.machine)}` : ''
     const decision = r.decision === 'allow' || r.decision === 'deny' ? r.decision : shown(r.decision)

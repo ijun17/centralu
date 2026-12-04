@@ -1,7 +1,7 @@
 import { oneLineText } from '@cc/protocol'
 import { trustedJsonText } from '../json-value.js'
 import { find } from '../find.js'
-import { label, projectShortId, type ListedSession, type ProjectRow } from '../session-ref.js'
+import { label, projectLabel, projectShortId, type ListedSession, type ProjectRow } from '../session-ref.js'
 import { namesLike, noProjectNamed } from '../sessions/project-lookup.js'
 
 /*
@@ -22,7 +22,7 @@ export type ListQuery = { words?: string; project?: string; since?: number }
 const projectKey = (id: string | null, machine: string | null | undefined) => `${machine ?? ''}|${id ?? ''}`
 
 const heading = (p: ProjectRow) =>
-  [p.id ? `${p.name} (${projectShortId(p)})` : p.name, p.machine ?? 'this machine', p.trusted === null ? null : p.trusted ? 'trusted' : 'not trusted', p.away ? `away: ${p.away}` : null].filter(Boolean).join(' · ')
+  [p.id ? projectLabel(p) : p.name, p.machine ?? 'this machine', p.trusted === null ? null : p.trusted ? 'trusted' : 'not trusted', p.away ? `away: ${p.away}` : null].filter(Boolean).join(' · ')
 
 /** Whether `ref` names the project as a heading shows it: its name, its id or its short id */
 export const namesProject = (p: ProjectRow, ref: string) => {
@@ -59,7 +59,7 @@ const line = ({ s, depth }: Tree[number]) => `${'  '.repeat(depth + 1)}${s.starr
 /** The line the folded sessions of a project become: their count, by state when they share one, and the call that lists them */
 function foldedLine(rest: Tree[], project: ProjectRow, alone: boolean): string {
   const folded = rest.flat()
-  if (alone) return `  +${folded.length} more: add words or since`
+  if (alone) return `  +${folded.length} older: add words or since`
   const states = new Set(folded.map((x) => x.s.state))
   const [state] = states
   return `  +${folded.length} more${states.size === 1 && state ? ` ${state}` : ''}: find {project: ${JSON.stringify(project.name)}}`

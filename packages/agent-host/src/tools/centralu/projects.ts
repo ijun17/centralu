@@ -3,7 +3,7 @@ import { trimmed, trustedJsonText } from '../../json-value.js'
 import type { HousekeepingRequest } from '../../sessions/housekeeping-flow.js'
 import type { TrustRequest } from '../../sessions/trust-flow.js'
 import { call, FILL } from '../../call-shape.js'
-import { projectShortId } from '../../session-ref.js'
+import { projectLabel } from '../../session-ref.js'
 import type { ToolContext } from '../context.js'
 import { answered, command } from './command.js'
 
@@ -19,8 +19,8 @@ const trust = (req: TrustRequest, ctx: ToolContext) => answered(ctx.ops.trust?.(
 const housekeeping = (req: HousekeepingRequest, ctx: ToolContext) => answered(ctx.ops.housekeeping?.(req, ctx.signal), 'This session cannot do this housekeeping.')
 
 /** Where to start work in a project just made or added */
-/** `"web-shop" (3f2a91c0)` (design §4③); a linked machine's project by its full id, as its machine's id is not in the answer */
-const made = (r: { projectId: string; name: string; machine?: string }) => `${trustedJsonText(r.name)} (${r.machine ? r.projectId : projectShortId({ id: r.projectId, machineId: null })})${r.machine ? ` on ${r.machine}` : ''}`
+/** `web-shop (p_3f2a91c0)`, and the machine it is on */
+const made = (r: { projectId: string; name: string; machine?: string }) => `${projectLabel({ id: r.projectId, name: r.name })}${r.machine ? ` on ${r.machine}` : ''}`
 
 const startIn = (projectId: string) => `Start work in it with ${call('sessions', 'start', { project: projectId, task: FILL })}.`
 

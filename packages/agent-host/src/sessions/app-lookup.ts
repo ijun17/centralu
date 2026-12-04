@@ -1,5 +1,5 @@
 import type { ExternalAppInfo, MachineInfo, ProjectInfo } from '@cc/protocol'
-import { projectShortId } from '../session-ref.js'
+import { projectLabel as projectRef, projectShortId } from '../session-ref.js'
 import { plainQuoted } from './tool-answers.js'
 import { callWindow, type WindowRpc } from './window-rpc.js'
 
@@ -36,16 +36,16 @@ export function whereText(p: { machine?: string | null }, machines: Map<string, 
   return p.machine ? ` on the linked machine ${shown(machines.get(p.machine) ?? p.machine)}` : ''
 }
 
-/** `"web-shop" (3f2a91c0)` and where it is: how every answer shows a project, with the short id `findProject` takes back (design §4③) */
+/** `web-shop (p_3f2a91c0)` and where it is: how every answer shows a project, with the short id `findProject` takes back */
 export function projectLabel(p: Pick<ProjectInfo, 'id' | 'name' | 'machine'>, machines: Map<string, string>): string {
-  return `${shown(p.name)} (${projectShortId({ id: p.id, machineId: p.machine ?? null })})${whereText(p, machines)}`
+  return `${projectRef(p)}${whereText(p, machines)}`
 }
 
 /** The project an argument names: its id, or its name when exactly one project has it */
 export function findProject(all: Projects, named: string): { project: ProjectInfo } | { error: string } {
   const want = named.trim()
   if (!want) return { error: 'Give project: its name or id, from list_projects.' }
-  const byId = all.projects.find((p) => p.id === want || projectShortId({ id: p.id, machineId: p.machine ?? null }) === want)
+  const byId = all.projects.find((p) => p.id === want || projectShortId(p) === want.toLowerCase())
   if (byId) return { project: byId }
   const byName = all.projects.filter((p) => p.name.trim().toLowerCase() === want.toLowerCase())
   const only = byName[0]
@@ -60,7 +60,7 @@ export function findProject(all: Projects, named: string): { project: ProjectInf
 export function appLabel(a: ExternalAppInfo, all: Projects): string {
   const title = a.name?.trim() ? a.name : a.appId
   const project = a.projectId ? all.projects.find((p) => p.id === a.projectId) : undefined
-  const home = a.projectId ? (project ? `of the project ${shown(project.name)}` : `of the project (${projectShortId({ id: a.projectId, machineId: a.machine ?? null })})`) : 'in the user folder'
+  const home = a.projectId ? (project ? `of the project ${shown(project.name)}` : `of the project (${projectShortId({ id: a.projectId })})`) : 'in the user folder'
   return `${shown(title)} (id ${shown(a.appId)}) ${home}${whereText(a, all.machines)}`
 }
 

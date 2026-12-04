@@ -1,6 +1,6 @@
 import { frameField, oneLineText } from '@cc/protocol'
 import { call, FILL } from '../call-shape.js'
-import { shortId } from '../session-ref.js'
+import { projectShortId, shortId } from '../session-ref.js'
 
 /** The task line a card shows, the frame a machine's task travels in, the cut of a long answer, and project names matched */
 
@@ -89,8 +89,8 @@ export function matchProjects(asked: string, projects: readonly AskableProject[]
   }
   const tiers: (() => AskableProject[])[] = [
     () => projects.filter((p) => p.id === wanted),
-    // As sessions find shows it: the first 8 characters of its id, after its machine's id for a linked machine's
-    () => projects.filter((p) => wanted.length >= 8 && (p.machineId ? `${p.machineId}.${p.id.slice(0, 8)}` : p.id.slice(0, 8)) === wanted),
+    // As every answer shows it (`projectShortId`): one id on two machines is asked about, as one name is
+    () => projects.filter((p) => projectShortId(p) === wanted.toLowerCase()),
     () => projects.filter((p) => p.name === wanted),
     () => {
       const slash = wanted.indexOf('/')

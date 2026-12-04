@@ -50,10 +50,10 @@ describe('sidebarList', () => {
 
   it('says a project with no session has none, and one project alone may fill the list', () => {
     const p = project(1)
-    expect(sidebarList([p], [], {}, p.id)).toEqual([`project-1 (00000001) · this machine · trusted · no sessions`])
+    expect(sidebarList([p], [], {}, p.id)).toEqual([`project-1 (p_00000001) · this machine · trusted · no sessions`])
     const lines = sidebarList([p], Array.from({ length: 100 }, (_, i) => session(p, i)), { project: 'project-1' }, null)
     expect(lines.length).toBeLessThanOrEqual(LIST_LINES - 1)
-    expect(lines.at(-1)).toMatch(/^ {2}\+\d+ more: add words or since$/)
+    expect(lines.at(-1)).toMatch(/^ {2}\+\d+ older: add words or since$/)
   })
 
   it('reads since as minutes, hours, days or a date', () => {

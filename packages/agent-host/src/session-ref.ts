@@ -71,9 +71,18 @@ export function shortId(id: string): string {
   return dot < 0 ? id.slice(0, SHORT_ID_CHARS) : `${id.slice(0, dot)}.${id.slice(dot + 1, dot + 1 + SHORT_ID_CHARS)}`
 }
 
-/** A project's id as its heading shows it: the first characters, after its machine's id for a linked machine's */
-export function projectShortId(p: Pick<ProjectRow, 'id' | 'machineId'>): string {
-  return p.machineId ? `${p.machineId}.${p.id.slice(0, SHORT_ID_CHARS)}` : p.id.slice(0, SHORT_ID_CHARS)
+/**
+ * `p_3f2a91c0`: a project's id as every answer shows it and takes it back (design §13 W24), on any machine: `p_` tells it from a
+ * session's id. The first characters of its own id, after the machine's id a linked machine's carries
+ */
+export function projectShortId(p: Pick<ProjectRow, 'id'>): string {
+  const own = p.id.slice(p.id.lastIndexOf('.') + 1)
+  return `p_${own.slice(0, SHORT_ID_CHARS)}`
+}
+
+/** `web-shop (p_3f2a91c0)`: how every answer shows a project (design §6 "찾기 결과", W24) */
+export function projectLabel(p: Pick<ProjectRow, 'id' | 'name'>): string {
+  return `${oneLineText(p.name, 80)} (${projectShortId(p)})`
 }
 
 /** `"dev: mail" (9b3e10f2)`: how every answer and notice shows a session */
