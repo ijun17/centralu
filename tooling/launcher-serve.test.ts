@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { execFile, spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, symlinkSync, copyFileSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
+import { setTimeout as delay } from 'node:timers/promises'
 import { PassThrough } from 'node:stream'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -466,22 +467,38 @@ describe('the data folder and the state file', () => {
   // #1041: on Windows a rename over a file fails with EPERM while another handle has it open without sharing deletes
   // (a `--detach` reading serve.json, a virus scanner), which left the port unrecorded. Node's own handles share
   // deletes, so a second process holds it, the way a reader that does not.
+  /** A PowerShell line that prints `word` and the time in ms since 1970, as Node's `Date.now()` counts it */
+  const saysWhen = (word: string) => `[Console]::Out.WriteLine('${word} ' + [DateTimeOffset]::Now.ToUnixTimeMilliseconds()); [Console]::Out.Flush()`
   it.skipIf(POSIX)('records the port even while another program holds serve.json open (Windows)', async () => {
     const d = tempDir()
     ensureServeState(d)
     const file = join(d, SERVE_STATE_FILE)
     const holder = spawn(
       'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-Command', `$f = [System.IO.File]::Open('${file}', 'Open', 'Read', 'Read'); [Console]::Out.WriteLine('held'); [Console]::Out.Flush(); Start-Sleep -Milliseconds 1000; $f.Dispose()`],
+      ['-NoProfile', '-NonInteractive', '-Command', `$f = [System.IO.File]::Open('${file}', 'Open', 'Read', 'Read'); ${saysWhen('held')}; Start-Sleep -Milliseconds 1000; $f.Dispose(); ${saysWhen('freed')}`],
       { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true },
     )
     started.push(holder)
+    let said = ''
+    const ended = new Promise((resolve) => holder.once('exit', resolve))
     await new Promise<void>((resolve, reject) => {
-      holder.stdout!.on('data', (b) => String(b).includes('held') && resolve())
+      holder.stdout!.on('data', (b) => {
+        said += String(b)
+        if (said.includes('held')) resolve()
+      })
       holder.once('error', reject)
       holder.once('exit', () => reject(new Error('the holder ended before it held the file')))
     })
-    recordServePort(d, 9300)
+    // A refusal says whether the holder had let go by then (#2255: a holder held up past the rename's budget, or another program)
+    try {
+      recordServePort(d, 9300)
+    } catch (e) {
+      const gaveUp = Date.now()
+      await Promise.race([ended, delay(10_000)])
+      const at = (word: string) => Number(new RegExp(`${word} (\\d+)`).exec(said)?.[1])
+      const freed = at('freed') ? `let go of it ${at('freed') - at('held')} ms after it held it` : 'had not let go of it 10 s later'
+      throw new Error(`${e instanceof Error ? e.message : String(e)}: the rename gave up ${gaveUp - at('held')} ms after the holder held the file; the holder ${freed}`)
+    }
     expect(readServeState(d)?.port).toBe(9300)
     expect(existsSync(`${file}.${process.pid}.tmp`)).toBe(false)
   }, 30_000 * SLOW)
