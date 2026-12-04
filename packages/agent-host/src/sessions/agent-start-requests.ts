@@ -241,7 +241,7 @@ export class AgentStartRequests {
         }
         const told: AgentStartRequest = { requestId: row.requestId, callerId: row.callerSessionId, projectId: shown.project.id, tool: shown.tool, task: shown.text, detail: shown }
         this.track(told).detached = true
-        this.endAgentStart(row.requestId, { error: UNREADABLE_REQUEST, person: agentStartPersonText(told, 'withdrawn') })
+        this.endAgentStart(row.requestId, { error: UNREADABLE_REQUEST, person: agentStartPersonText(told, 'unreadable') })
         continue
       }
       this.resumeAgentStart(req)

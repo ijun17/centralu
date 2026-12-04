@@ -186,7 +186,8 @@ describe('a start_agent card nobody has answered yet (#673)', () => {
     said.mockRestore()
     // The caller, answered "pending" before the restart, hears how it ended, and the person sees it in that session
     await eventually(() => !!b.claude.handles.get(parent)?.sent.some((t) => t.includes(`start_agent request ${requestId} did not start a session`) && t.includes('could not read this request back')))
-    expect(events).toContainEqual(expect.objectContaining({ type: 'notice', sessionId: parent, text: expect.stringContaining('was withdrawn before you answered') }))
+    const told = events.filter((e) => e.type === 'notice' && e.sessionId === parent)
+    expect(told).toEqual([expect.objectContaining({ text: expect.stringMatching(/^Centralu could not read the request to start .+ back after it restarted\. No agent was started\.$/) })])
   })
 
   it('a stored request whose card does not read either is deleted and named in host.log, with nothing to tell it by', async () => {
