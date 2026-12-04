@@ -513,15 +513,18 @@ describe('starting another agent in the same project', () => {
   })
 
   describe('the whole call stays inside the bridge bound (#660)', () => {
-    // The task is mail (design §5.3): one that cannot be written leaves no session behind
-    it('a task that could not be mailed archives the session made for it, and the start says why', async () => {
+    // The task is mail (design §5.3): one that cannot be written leaves the session the caller's, and says how to send the task again
+    it('a task that could not be mailed keeps the session made for it, and the start says why and how to send it', async () => {
       allowProject()
       const s = await session()
       vi.spyOn(w.mgr.mail, 'mailTask').mockReturnValue({ error: 'the mailbox is closed' })
       const r = await w.mgr.startAgent(s, { task: 'never given' })
-      expect(r).toMatchObject({ ok: false, error: expect.stringContaining('Could not give the task to the new session: the mailbox is closed.') })
-      expect(r.ok ? '' : r.error).toContain('got no task and was archived')
-      expect(childrenOf(s)).toEqual([])
+      const [child] = childrenOf(s)
+      expect(child).toBeDefined()
+      expect(r).toEqual({
+        ok: false,
+        error: `Started "${child!.name}" (${child!.id.slice(0, 8)}), but could not give it the task: the mailbox is closed. Send it the task: mail(action="send", args={to: "${child!.id.slice(0, 8)}", text: "…", needsReply: true}).`,
+      })
     })
   })
 
