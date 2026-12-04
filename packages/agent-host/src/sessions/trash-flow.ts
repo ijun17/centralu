@@ -27,7 +27,6 @@ export type ArchiveTexts = {
   noWindow: string
   listed(trash: Trash, held: HeldSteps | null): string
   stepsArchived(f: { sessionId: string; steps: number; bytes: number }): string
-  archiveSelf: string
   notListed(id: string): string
   unreachable(name: string): string
   cannotArchive: string
@@ -135,8 +134,7 @@ export class TrashFlow {
    * whom is the role table's, checked before (tools/roles.ts); the person's star is checked once, where every archive passes
    * (`SessionTrash`, `Starred`). A linked machine's session is moved by its own `agents.deleteSession`
    */
-  async archive(caller: string, id: string): Promise<TrashAnswer | { ok: false; starred: true }> {
-    if (id === caller) return { ok: false, error: this.texts.archiveSelf }
+  async archive(id: string): Promise<TrashAnswer | { ok: false; starred: true }> {
     // This host's own session is read here; a linked machine's from the window's list, which mirrors it
     const here = this.host.meta.get(id)
     const rpc = this.rpc

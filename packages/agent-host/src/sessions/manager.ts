@@ -1023,7 +1023,7 @@ export class SessionManager {
       // A child this host started on a linked machine goes through the link, which forgets its record; any other through the one archive
       archive: async (callerId, sessionId) => {
         const rec = self.delegationFlow.remote.of(sessionId)
-        if (!rec) return self.trashFlow.archive(callerId, sessionId)
+        if (!rec) return self.trashFlow.archive(sessionId)
         const r = await self.delegationFlow.remote.agentSession(callerId, rec, { sessionId, action: 'delete' })
         return r.ok ? { ok: true, text: r.notice ?? '' } : { ok: false, error: r.error }
       },

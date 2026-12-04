@@ -108,7 +108,6 @@ export const ARCHIVE_TEXTS: ArchiveTexts = {
     steps
       ? `Moved ${plural(steps, 'subagent step')} (${bytesText(bytes)}) of ${sessionId} to the session archive. Its conversation and launch cards stay; a subagent still running goes on writing its new steps under its card. restore_archived with what "steps" puts them back.`
       : `${sessionId} holds no subagent steps to move.`,
-  archiveSelf: 'This session cannot archive itself.',
   notListed: (id) => `No session [${id}] is listed; ${call('sessions', 'find')} shows them. Nothing was archived.`,
   unreachable: (name) => `${shown(name)} is on a machine that cannot be reached just now; try again when it answers.`,
   cannotArchive: 'This host cannot archive a session from here.',
