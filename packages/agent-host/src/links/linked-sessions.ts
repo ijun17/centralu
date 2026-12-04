@@ -2,6 +2,7 @@ import { BackgroundTask, HostLastAnswerResult, HostReadSessionResult, Permission
 import { NOT_CONNECTED, NOT_CONNECTED_PHRASE, NOT_REACHABLE, type LinkedProject, type LinkedSessions, type OrchestratedSession, type ProjectNeed, type RecallHit, type RoutedCard } from '../adapters/contract.js'
 import { isOrdinary } from '../sessions/session-facts.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../sessions/session-lines.js'
+import { SESSION_TEXTS } from '../tools/session-texts.js'
 import { askHubAuto } from './hub-auto.js'
 import { findMachine, qualifiedMachine } from './machine-ids.js'
 import { older } from '../mail/across-core.js'
@@ -624,7 +625,7 @@ export function linkedSessions(
           const spot = Math.min(Math.floor(Math.min(limit ?? 40, 200) / 2), all.length - 1)
           const around = opts?.around !== undefined && opts.before === undefined && opts.from === undefined
           const center = !around ? null : Math.min(toolMode === 'none' ? all.slice(0, spot).filter((l) => !isToolLine(l)).length : spot, kept.length - 1)
-          const lines = fitMachineLines(kept, budgetOf(opts?.maxChars), center)
+          const lines = fitMachineLines(kept, budgetOf(opts?.maxChars), center, SESSION_TEXTS)
           return { state: oneLine(r.data.state, 40), lines: lines.map(fencedLine) }
         },
         TAIL.readAgain,

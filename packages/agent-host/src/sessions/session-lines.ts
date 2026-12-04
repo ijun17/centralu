@@ -1,6 +1,6 @@
 import type { StoredMessage } from '@cc/protocol'
 import { authorOf } from './transcript-view.js'
-import { call, FILL } from '../call-shape.js'
+import type { SessionTexts } from './session-texts.js'
 
 /**
  * A session's conversation as sessions read shows it: one JSON line per message, a response's several messages as one
@@ -94,7 +94,7 @@ export function sessionLines(rows: readonly StoredMessage[], opts: { tools?: boo
  * tells an older machine, which ignores the offset and answers its plain read, by its lines lacking this. This hub no
  * longer checks it, but a 0.1.0-beta.45 hub does, so the mark stays while that build is supported (as the `maxChars` echo)
  */
-export function lineText(line: SessionLine, from = 0, max = LINE_MAX_CHARS, offsetRead = false): string {
+export function lineText(line: SessionLine, texts: ReadTexts, from = 0, max = LINE_MAX_CHARS, offsetRead = false): string {
   const key = typeof line.fields.text === 'string' ? 'text' : typeof line.fields.title === 'string' ? 'title' : null
   if (!key) return JSON.stringify(line.fields)
   const whole = line.fields[key] as string
@@ -105,8 +105,8 @@ export function lineText(line: SessionLine, from = 0, max = LINE_MAX_CHARS, offs
   return JSON.stringify({
     ...line.fields,
     [key]: whole.slice(start, end),
-    shown: `characters ${start}-${end} of ${whole.length}`,
-    ...(more ? { readOn: `${call('sessions', 'read', { sessionId: FILL, around: line.seq, offset: end })} reads on from here` } : {}),
+    shown: texts.lineShown(start, end, whole.length),
+    ...(more ? { readOn: texts.lineReadOn(line.seq, end) } : {}),
   })
 }
 
@@ -156,6 +156,9 @@ function fitWith(texts: readonly string[], start: number, sides: 'older' | 'both
 /** Which way a read fills: back from the newest line, forward from the oldest, or outward from a spot (`around`, an index) */
 export type Fill = 'back' | 'forward' | { around: number }
 
+/** The words of a read's notes (`SESSION_TEXTS`, tools/session-texts.ts) */
+export type ReadTexts = Pick<SessionTexts, 'lineShown' | 'lineReadOn' | 'readStopped'>
+
 /** Whether this read is answered to a hub, whose own read may be older than the `before` and `from` the notes name (#1487) */
 export type ReadOn = { viaHub?: boolean }
 
@@ -166,21 +169,16 @@ export type ReadOn = { viaHub?: boolean }
  * nothing twice: `before` for what is older than the oldest line shown, `from` for what starts at the first one not
  * shown. The first line always comes: a read is at most a line's cut over the budget.
  */
-export function fitLines(lines: readonly SessionLine[], fill: Fill, maxChars: number, readOn: ReadOn = {}): string[] {
+export function fitLines(lines: readonly SessionLine[], fill: Fill, maxChars: number, texts: ReadTexts, readOn: ReadOn = {}): string[] {
   const cut = lineCutOf(maxChars)
-  const texts = lines.map((l) => lineText(l, 0, cut))
-  const stopped = `Stopped at the ${maxChars}-character budget`
-  /*
-   * A hub from before `before` and `from` strips them from the call (its schema lacks them) and the machine answers the
-   * newest lines again: said here, with the call every hub takes (#1487)
-   */
-  const hubNote = (seq: number | undefined) => (readOn.viaHub ? ` If your read takes no before or from, the hub needs an update to read on; until then around=${seq} reads near the same spot.` : '')
-  const many = (n: number, which: string) => `${n} ${which} ${n === 1 ? 'line' : 'lines'} of this read ${n === 1 ? 'is' : 'are'}`
+  const shown = lines.map((l) => lineText(l, texts, 0, cut))
+  const note = (count: number, side: 'older' | 'newer', seq: number) =>
+    JSON.stringify({ note: texts.readStopped({ budget: maxChars, count, side, seq, viaHub: readOn.viaHub === true }) })
   const start = fill === 'back' ? lines.length - 1 : fill === 'forward' ? 0 : fill.around
   const sides = fill === 'back' ? 'older' : fill === 'forward' ? 'newer' : 'both'
-  return fitWith(texts, start, sides, maxChars, (w) => ({
-    ...(w.lo > 0 ? { older: JSON.stringify({ note: `${stopped}: ${many(w.lo, 'older')} not shown. ${call('sessions', 'read', { sessionId: FILL, before: lines[w.lo]?.seq ?? 0 })} reads on, back from the oldest line shown.${hubNote(lines[w.lo]?.seq)}` }) } : {}),
-    ...(w.hi < lines.length - 1 ? { newer: JSON.stringify({ note: `${stopped}: ${many(lines.length - 1 - w.hi, 'newer')} not shown. ${call('sessions', 'read', { sessionId: FILL, from: lines[w.hi + 1]?.seq ?? 0 })} reads on, forward from the first line not shown.${hubNote(lines[w.hi + 1]?.seq)}` }) } : {}),
+  return fitWith(shown, start, sides, maxChars, (w) => ({
+    ...(w.lo > 0 ? { older: note(w.lo, 'older', lines[w.lo]?.seq ?? 0) } : {}),
+    ...(w.hi < lines.length - 1 ? { newer: note(lines.length - 1 - w.hi, 'newer', lines[w.hi + 1]?.seq ?? 0) } : {}),
   }))
 }
 
@@ -193,15 +191,14 @@ const isNote = (line: string | undefined): boolean => line?.startsWith('{"note":
  * machine's own reads do. The machine's notes at the ends stay and are counted. These lines carry no seq, so a note of
  * ours cannot name the read that goes on: it says to find the passage with `sessions find` and read around its seq
  */
-export function fitMachineLines(lines: readonly string[], maxChars: number, center: number | null): string[] {
+export function fitMachineLines(lines: readonly string[], maxChars: number, center: number | null, texts: Pick<SessionTexts, 'machineReadStopped'>): string[] {
   if (lines.reduce((sum, l) => sum + l.length + 1, 0) <= maxChars) return [...lines]
   const head = isNote(lines[0]) ? lines.slice(0, 1) : []
   const tail = lines.length > head.length && isNote(lines[lines.length - 1]) ? lines.slice(-1) : []
   const body = lines.slice(head.length, lines.length - tail.length)
   const room = maxChars - [...head, ...tail].reduce((sum, l) => sum + l.length + 1, 0)
   const start = center === null ? body.length - 1 : Math.max(0, Math.min(center - head.length, body.length - 1))
-  const how = `That machine runs a Centralu from before the budget, so it cannot name the read that goes on: find the passage with ${call('sessions', 'find', { words: FILL })} and read around it, or update that machine`
-  const note = (n: number, which: string) => JSON.stringify({ note: `Stopped at the ${maxChars}-character budget: ${n} ${which} ${n === 1 ? 'line' : 'lines'} of this read ${n === 1 ? 'is' : 'are'} not shown. ${how}` })
+  const note = (count: number, side: 'older' | 'newer') => JSON.stringify({ note: texts.machineReadStopped({ budget: maxChars, count, side }) })
   const out = fitWith(body, start, center === null ? 'older' : 'both', Math.max(room, 1), (w) => ({
     ...(w.lo > 0 ? { older: note(w.lo, 'older') } : {}),
     ...(w.hi < body.length - 1 ? { newer: note(body.length - 1 - w.hi, 'newer') } : {}),

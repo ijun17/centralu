@@ -1,6 +1,5 @@
 import { frameField, oneLineText } from '@cc/protocol'
-import { call, FILL } from '../call-shape.js'
-import { projectShortId, shortId } from '../session-ref.js'
+import { projectShortId } from '../session-ref.js'
 
 /** The task line a card shows, the frame a machine's task travels in, the cut of a long answer, and project names matched */
 
@@ -30,27 +29,17 @@ export const ANSWER_GROUNDS =
   'Name each part of the task you did not do, with the issue that carries it or why it was dropped.'
 
 /**
- * How a session asks whoever gave it its task something before it finishes (#1984, #2357): that one's address, and the mark that makes the message a
- * question, the only message to it that waits for a reply. One sentence for every frame a task is given in
- */
-export function askBeforeFinish(to: string): string {
-  return `If anything in the task is unclear, ask it: ${call('mail', 'send', { to, text: FILL, kind: 'question' })}`
-}
-
-/**
  * The message the delegated session receives. It says who asks and how the answer travels back, because the delegated session
  * cannot see the caller: its final text is all the caller will read, and a file it does not name by its absolute path is a file
- * the caller cannot find. `asker` (#1186): which session asks, by its name and id, so the receiver can tell two asks from one
+ * the caller cannot find. `asker` (#1186): which session asks, by its name, so the receiver can tell two asks from one
  * project apart and name the asker to the person. A name is one line (`frameField`) written as a JSON string, so a `"` or a `\`
  * in it cannot close the quote and go on as Centralu's words on the frame's line.
  */
-export function askFrame(callerProject: string, task: string, asker?: { name: string; sessionId?: string; mailable?: boolean }): string {
-  const who = asker ? ` It is the session ${JSON.stringify(frameField(asker.name))}${asker.sessionId ? ` [${asker.sessionId}]` : ''}.` : ''
-  // #1984: this session is not the asker's child, so `parent` does not resolve for it; the asker is reached by its session id (a bare id `mail` accepts)
-  const reach = asker?.sessionId && asker.mailable !== false ? ` ${askBeforeFinish(asker.sessionId)}.` : ''
+export function askFrame(callerProject: string, task: string, asker?: { name: string }): string {
+  const who = asker ? ` It is the session ${JSON.stringify(frameField(asker.name))}.` : ''
   return [
     `[A session in the project "${frameField(callerProject)}" asks this project, through Centralu.${who} ` +
-      `Your final message goes back to it as the answer: keep it short, and name every file it should read by its absolute path. ${ANSWER_GROUNDS}${reach}]`,
+      `Your final message goes back to it as the answer: keep it short, and name every file it should read by its absolute path. ${ANSWER_GROUNDS}]`,
     '',
     task,
   ].join('\n')
@@ -109,24 +98,19 @@ export function matchProjects(asked: string, projects: readonly AskableProject[]
   return []
 }
 
-/** Where a turn's answer starts in its session: the read that finds what a cut left out (#1186) */
-export type AnswerAt = { sessionId: string; seq: number }
-
 /** What a caller reads of a child's turn that ended with nothing to say (#1604): not an empty answer, which reads as one that was not read */
 export const NO_WORDS = '(its turn ended without saying anything: reading the session shows what it did)'
 
 /**
- * A long answer cut in the middle, with where the whole of it is. With `at`, the cut names the read that shows what it left out
- * (#1186): a read from the answer's first message, at the character the cut starts. Naming the session alone would leave
- * the middle unreadable, as a plain read cuts the same answer again at 2,000 characters. Without `at` (a session this caller
+ * A long answer cut in the middle, with where the whole of it is. `readAt` (#1186): the read that shows what the cut left out,
+ * from the answer's first message at the character the cut starts, as the caller words it; naming the session alone would leave
+ * the middle unreadable, as a plain read cuts the same answer again at 2,000 characters. Without it (a session this caller
  * cannot read, such as a hub's), the session is named alone.
  */
-export function clipAnswer(answer: string, sessionName: string, at?: AnswerAt): string {
+export function clipAnswer(answer: string, sessionName: string, readAt?: string): string {
   if (answer.length <= ANSWER_MAX_CHARS) return answer
   const cut = answer.length - ANSWER_HEAD_CHARS - ANSWER_TAIL_CHARS
-  const where = at
-    ? `read them with ${call('sessions', 'read', { sessionId: shortId(at.sessionId), around: at.seq })}`
-    : `the whole answer is in the session "${sessionName}"`
+  const where = readAt ?? `the whole answer is in the session "${sessionName}"`
   return answer.slice(0, ANSWER_HEAD_CHARS) + `
 …[${cut} characters cut here; ${where}]…
 ` + answer.slice(-ANSWER_TAIL_CHARS)

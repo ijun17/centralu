@@ -18,20 +18,15 @@ import { APP_NAMES_PREFIX, SessionAppsHub } from './session-apps.js'
 import type { SessionTrashHost } from './session-trash.js'
 import type { ToolQueriesHost } from './tool-queries.js'
 import { isAppAgent } from './session-facts.js'
-import { call } from '../call-shape.js'
 
 /** `orchestrator_apps_notice:<session id>`: set once an Assistant's first turn by a build since #1205 has gone in (purged with the session) */
 export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
-
-/** The line an Assistant that had root apps attached reads once, on its first turn since #1205 */
-export const ROOT_APPS_NOTICE =
-  `Project apps are no longer attached by default: ${call('app', 'find')} finds them, and calling one reaches it.`
 
 /**
  * What the app wiring reaches of the session manager (#428), typed as the manager declares each member. The manager
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionAppWiringHost = Pick<DelegationHost, 'adapters' | 'autoBoundaryOpen' | 'trustGate' | 'builderRefOf' | 'ensureProjectAccess' | 'handles' | 'meta' | 'onEvent' | 'store'> &
+export type SessionAppWiringHost = Pick<DelegationHost, 'adapters' | 'autoBoundaryOpen' | 'trustGate' | 'builderRefOf' | 'ensureProjectAccess' | 'handles' | 'meta' | 'onEvent' | 'sessionTexts' | 'store'> &
   Pick<AppSessionsHost, 'defaultToolFor'> &
   Pick<SessionTrashHost, 'restartPolicy'> &
   Pick<RestartHost, 'restartSession'> &
@@ -224,7 +219,7 @@ export class SessionAppWiring {
     if (!isObj(book)) return null
     const attached = new Set((this.appAccess?.attached(sessionId) ?? []).map((x) => appKeyOf(x.ref)))
     const hadRootApp = Object.keys(book).some((k) => !k.startsWith(`${USER_APP_SCOPE}/`) && !attached.has(k))
-    return hadRootApp ? ROOT_APPS_NOTICE : null
+    return hadRootApp ? this.host.sessionTexts.rootApps : null
   }
 
   /**

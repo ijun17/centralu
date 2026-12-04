@@ -2,6 +2,7 @@ import { saveWorktreeRecovery, clearRecoveredBranchMark, worktreeRecoveryDir, ty
 import { AgentRunWait } from './app-agents.js'
 import { basename, dirname, join } from 'node:path'
 import { lstatSync, statSync } from 'node:fs'
+import type { SessionTexts } from './session-texts.js'
 import type {
   BackgroundTask,
   NormalizedEvent,
@@ -52,9 +53,7 @@ import { rpcError } from '../rpc-error.js'
 import { durationText, sleep } from '../timing.js'
 import { realOs } from '../os/real.js'
 import { isUuid } from '../uuid.js'
-import { call } from '../call-shape.js'
 import { Starred } from './starred.js'
-import { shortId } from '../session-ref.js'
 
 /** How long a project's setup command may run in a new worktree, within what its provisioning has left */
 const SETUP_TIMEOUT_MS = 90_000
@@ -157,6 +156,7 @@ export type WorktreeHost = {
   projectTrusted: (projectId: string | null) => boolean
   trustGate: (callerId: string | null, projectId: string | null, boundary: string) => string | null
   readonly restartPolicy: RestartPolicy
+  readonly sessionTexts: Pick<SessionTexts, 'workRunning'>
   readonly resuming: Map<string, Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean; }>>
   readonly running: Map<string, { model: string | null; effort: string | null; verbosity: string | null; serviceTier: string | null; permissionPreset: PermissionPreset; }>
   sessionsInside: (target: SessionInfo) => SessionInfo[]
@@ -598,16 +598,16 @@ export class WorktreeSessions {
     const running = this.host.agentRuns.has(target.id)
     if (running || !atRest({ ...target, backgroundTasks: work })) {
       if (!running && atRest({ ...target, backgroundTasks: [] })) {
-        const names = (tasks: readonly BackgroundTask[]) => tasks.map((t) => frameField(t.description)).join(', ')
-        const stoppable = work.filter((t) => t.stoppable)
-        const other = work.filter((t) => !t.stoppable)
+        const names = (tasks: readonly BackgroundTask[]) => (tasks.length ? tasks.map((t) => frameField(t.description)).join(', ') : null)
         return {
           ok: false,
-          error: [
-            `"${target.name}" has finished its turn, but its background work is still running: ${names(work)}.`,
-            stoppable.length ? `${call('sessions', 'stop', { sessionId: shortId(target.id) })} stops ${names(stoppable)}.` : '',
-            other.length ? `${names(other)} cannot be stopped from here: wait for it, or ask the child or the person to stop it.` : '',
-          ].filter(Boolean).join(' '),
+          error: this.host.sessionTexts.workRunning({
+            name: target.name,
+            sessionId: target.id,
+            all: names(work) ?? '',
+            stoppable: names(work.filter((t) => t.stoppable)),
+            other: names(work.filter((t) => !t.stoppable)),
+          }),
         }
       }
       return { ok: false, error: `"${target.name}" is still working — stop it or wait first` }

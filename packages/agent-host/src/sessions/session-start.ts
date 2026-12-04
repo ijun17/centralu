@@ -16,7 +16,7 @@ import type { AppSessions } from './app-sessions.js'
 import type { CardRests } from './card-rest.js'
 import type { DelegationHost } from './delegation-host.js'
 import { truncate, type ExternalConversations } from './external-conversations.js'
-import { movedChildrenNote, type HandoffChildren } from './handoff-children.js'
+import type { HandoffChildren } from './handoff-children.js'
 import { shiftPartLines } from './handoff-record.js'
 import type { HandoffNotes } from './handoff-notes.js'
 import type { HostCardsHost } from './host-cards.js'
@@ -69,7 +69,7 @@ function externalMissingReason(label: string, cwd: string): string {
  * What starting a session's process reaches of the session manager (#428), typed as the manager declares each member.
  * The manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionStartsHost = Pick<DelegationHost, 'adapters' | 'children' | 'cwdFor' | 'emit' | 'handles' | 'meta' | 'onEvent' | 'running' | 'store' | 'roleOf' | 'uiPreferences'> &
+export type SessionStartsHost = Pick<DelegationHost, 'adapters' | 'children' | 'cwdFor' | 'emit' | 'handles' | 'meta' | 'onEvent' | 'running' | 'sessionTexts' | 'store' | 'roleOf' | 'uiPreferences'> &
   Pick<SessionRecordHost, 'cacheLedger' | 'modelWindows'> &
   Pick<SessionTrashHost, 'record' | 'restartPolicy'> &
   Pick<RestartHost, 'lettingGo'> &
@@ -504,7 +504,7 @@ export class SessionStarts {
           ]
         : []
       if (moved.length) {
-        const movedBlock = movedChildrenNote(moved)
+        const movedBlock = this.host.sessionTexts.movedWork(moved)
         // The record's table of parts names lines; they move down by the block put above them (#1481)
         note = movedBlock + shiftPartLines(note, movedBlock.split('\n').length - 1)
         try {

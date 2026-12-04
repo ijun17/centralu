@@ -1,100 +1,35 @@
 import type { SessionInfo } from '@cc/protocol'
-import { busyWith, oneLineText } from '@cc/protocol'
+import { busyWith } from '@cc/protocol'
 import type { DelegationHost } from './delegation-host.js'
 import type { SessionTrashHost } from './session-trash.js'
 import type { HandOverScope } from '../dev-services/store/mailbox.js'
 import type { HandedOverMessage } from '../mail/handoff.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
-import { call } from '../call-shape.js'
-import { shortId } from '../session-ref.js'
 
 /**
- * One piece of the original's work a handoff moved to the session that took over (#693), as the handoff note
- * lists it: a session (started with `sessions` start, forked, or given work in another project, finished or not), a start request still
- * waiting for the person, whose handle is the request id, a mail message, or an app. `can` is what the new session can actually do with it, which
- * depends on what moved: a child it now started, work it now gave a session it did not start, another project's
- * session, a standing card.
+ * One piece of the original's work a handoff moved to its successor (#693): a session, a start request still waiting for the person
+ * (its handle is the request id), a mail message, or an app. `can`: what the successor can do with it, by what moved
  */
 export type MovedChild = {
-  handle: string; name: string; state: string; can: string; project?: string; request?: boolean
+  handle: string; name: string; state: string; can: MovedCan; project?: string; request?: boolean
   /** A message the original held (#1574, mailbox §7.7): the handle is the message's id */
   message?: boolean
-  /**
-   * An app the original attached itself (#1638): the name is its `app` find ref; the handle is its server name when it is attached to the
-   * successor too, else that ref, for one that did not carry over
-   */
+  /** An app the original attached itself (#1638): the name is its `app` find ref; the handle its server name, or that ref when it did not carry over */
   app?: boolean
-  /**
-   * A finished child of the original's own project that it started (#1475), or an unread report of one (a mail message about it): the note and
-   * the original's notice say how many there are, not each of them, since `sessions` find shows each child with its name, id and
-   * state and `mail` read shows each report. Any other piece keeps its line
-   */
+  /** A finished child of the original's own project that it started (#1475), or an unread report of one: counted, not listed */
   folded?: boolean
 }
+
+/** What the new session can do with a moved piece, which the note words */
+export type MovedCan = 'read' | 'stop' | 'none' | 'card' | 'callApp' | 'reachApp' | 'doTask' | 'answer'
 
 /** A moved child with nothing owed (#738): finished and reported */
 const SETTLED_CHILD = 'finished'
 /** An app of the original that the successor cannot use as it is (#1638): an "Allow once" answer, or a consent that does not apply to it */
 const NOT_ATTACHED = 'not attached to you'
 
-/**
- * The section a handoff note opens with when children, mail or apps moved (#693, #1638): what they are, and what can be done with each.
- * `commands` says how the new session runs a tool the lines name that it reaches only through centralu_run (#850).
- */
-export function movedChildrenNote(moved: readonly MovedChild[], commands = ''): string {
-  const work = moved.some((c) => !c.app)
-  const folded = moved.filter((c) => c.folded && !c.message).length
-  const reports = moved.filter((c) => c.folded && c.message).length
-  return [
-    '## Work handed over with this note (added by Centralu)',
-    '',
-    ...(!work
-      ? []
-      : moved.some((c) => c.message)
-        ? [
-            'The previous session started or asked for these, or held these mail messages. They are yours now as each line says;',
-            'use the handle with the tool it names.',
-          ]
-        : [
-            'The previous session started or asked for these. They now answer to you as each line says; use the handle with',
-            'the tool it names.',
-          ]),
-    ...(moved.some((c) => c.app)
-      ? [
-          (work ? 'The apps the previous session had attached are listed too.' : 'The previous session had these apps attached.') +
-            (moved.some((c) => c.app && c.state === NOT_ATTACHED) ? ' One marked "not attached to you" does not carry over: using it again may ask the person.' : ''),
-        ]
-      : []),
-    ...(commands ? [commands] : []),
-    '',
-    ...moved.filter((c) => !c.folded).map((c) => `- ${movedLabel(c)} — ${c.state} — handle: ${c.handle}. ${c.can}`),
-    ...(folded > 0
-      ? [
-          `- ${folded} finished session${folded === 1 ? '' : 's'} — ${SETTLED_CHILD}. ${call('sessions', 'find')} lists ${folded === 1 ? 'it' : 'them'} with ${folded === 1 ? 'its' : 'their'} names, ids and states. ` +
-            `${folded === 1 ? 'It answers' : 'They answer'} to you as ${folded === 1 ? 'a session' : 'sessions'} you started: you can stop or archive ${folded === 1 ? 'it' : 'each'}.` +
-            (reports > 0 ? ` ${reports === 1 ? 'A report' : `${reports} reports`} the previous session had not read came with ${folded === 1 ? 'it' : 'them'} as mail: ${call('mail', 'read')} lists ${reports === 1 ? 'it' : 'them'}.` : ''),
-        ]
-      : []),
-    '',
-    '---',
-    '',
-    '',
-  ].join('\n')
-}
-
-function movedLabel(c: Pick<MovedChild, 'name' | 'project' | 'request' | 'message' | 'app'>): string {
-  if (c.request) return 'start request'
-  if (c.app) return `app "${oneLineText(c.name, 120)}"`
-  if (c.message) return `mail message "${oneLineText(c.name, 120)}"`
-  return `"${oneLineText(c.name, 120)}"${c.project ? ` (project ${c.project})` : ''}`
-}
-
-/**
- * What a handoff's move of the original's children reaches of the session manager (#428), typed as the manager
- * declares each member. The manager builds it with getters for its fields (`SessionManager.parts`), so each is read
- * when used, never kept.
- */
-export type HandoffChildrenHost = Pick<DelegationHost, 'children' | 'emit' | 'meta' | 'nameOf' | 'onEvent' | 'store'> &
+/** What a handoff's move of the original's children reaches of the session manager (#428), read when used, never kept */
+export type HandoffChildrenHost = Pick<DelegationHost, 'children' | 'emit' | 'meta' | 'nameOf' | 'onEvent' | 'sessionTexts' | 'store'> &
   Pick<SessionTrashHost, 'delegationFlow' | 'hostCards' | 'mailPoke'> &
   {
     /** Whether a turn runs in the session for anyone: its state, or a wait on it not settled yet (`TurnInputs.turnRunning`) */
@@ -158,11 +93,7 @@ export class HandoffChildren {
       sessions.push(id)
       const project = s.projectId !== original.projectId ? (projects.get(s.projectId ?? '') ?? s.projectId ?? '') : undefined
       // What the new session can actually do with it, by what moved (#693)
-      const can = project !== undefined
-        ? `It is that project's session: ${call('sessions', 'read', { sessionId: shortId(id) })} shows its answer.`
-        : s.askedBy === from
-          ? `You can stop or archive it, as a session you started: ${call('sessions', 'stop', { sessionId: shortId(id) })}.`
-          : 'You did not start it, so you cannot stop or archive it.'
+      const can: MovedCan = project !== undefined ? 'read' : s.askedBy === from ? 'stop' : 'none'
       const folded = state === SETTLED_CHILD && project === undefined && s.askedBy === from
       moved.push({ handle: id, name: this.host.nameOf(id), state, can, ...(project !== undefined ? { project } : {}), ...(folded ? { folded: true } : {}) })
     }
@@ -172,7 +103,7 @@ export class HandoffChildren {
       moved.push({
         handle: r.req.requestId, name: r.req.detail.text, request: true,
         state: `waiting for the person to allow starting ${r.req.detail.tool}: “${r.req.detail.text}”`,
-        can: 'The card stands in your session; if the person allows it, the session it starts is yours.',
+        can: 'card',
       })
     }
     /*
@@ -240,14 +171,14 @@ export class HandoffChildren {
     // asked for and the person never answered stays behind: its start requests are withdrawn and dropped by the session
     // archive, so no card appears in another session because this one was deleted, and nothing is delivered where it was not asked.
     if (scope === 'removed') {
-      const items = moved.map((c) => `${movedLabel(c)} (${c.state})`)
+      const items = moved.map((c) => `${this.host.sessionTexts.movedLabel(c)} (${c.state})`)
       this.host.onEvent({
         type: 'notice', sessionId: to, level: 'info', from: 'Centralu', label: 'handoff',
         text: `“${original.name}” [${from}], which handed over to this session, was archived. This session follows what it still had from now on: ${items.join('; ')}.`,
       })
     } else {
       // A finished child has no line of its own here: how many there are, and the new session lists them
-      const items = moved.filter((c) => !c.folded).map((c) => `${movedLabel(c)} (${c.state})`)
+      const items = moved.filter((c) => !c.folded).map((c) => `${this.host.sessionTexts.movedLabel(c)} (${c.state})`)
       const folded = moved.filter((c) => c.folded && !c.message).length
       const finished = `${folded} finished session${folded === 1 ? '' : 's'}`
       // After the Assistant's words "it" is the successor they name, and stays the subject until "This session"
@@ -273,11 +204,11 @@ export class HandoffChildren {
     return [
       ...(access?.held(to) ?? []).map((a): MovedChild => ({
         handle: a.server, name: a.ref, app: true, state: 'attached to you too',
-        can: `Its tools are yours: ${call('app', 'find', { app: a.ref })} lists them.`,
+        can: 'callApp',
       })),
       ...[...leftBehind, ...(access?.notHeld(to) ?? [])].map((ref): MovedChild => ({
         handle: ref, name: ref, app: true, state: NOT_ATTACHED,
-        can: `It does not carry over (a one-time "Allow once" answer, or a consent that does not apply to you). If you need it, ${call('app', 'find', { app: ref })} reaches it again.`,
+        can: 'reachApp',
       })),
     ]
   }
@@ -289,9 +220,5 @@ export class HandoffChildren {
  */
 function movedMessage(m: HandedOverMessage, folded = false): MovedChild {
   const state = m.kind === 'task' ? 'work given to the previous session, now yours' : m.unread ? 'unread, now waiting for you' : 'waiting for an answer'
-  const can =
-    m.kind === 'task'
-      ? 'The work is yours to do now: reply to whoever gave it. Read it with the mail tool.'
-      : 'It was addressed to the previous session and is yours to read and answer now. Read it with the mail tool.'
-  return { handle: m.messageId, name: m.firstLine, state, can, message: true, ...(folded ? { folded: true } : {}) }
+  return { handle: m.messageId, name: m.firstLine, state, can: m.kind === 'task' ? 'doTask' : 'answer', message: true, ...(folded ? { folded: true } : {}) }
 }

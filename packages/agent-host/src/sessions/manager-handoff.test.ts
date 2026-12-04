@@ -14,7 +14,7 @@ import { SessionManager } from './manager.js'
 import { createRpcHandler } from '../rpc.js'
 import { FakeAdapter, managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
-import { lineageLine } from './handoff-record.js'
+import { SESSION_TEXTS } from '../tools/session-texts.js'
 import { canSymlink, itSymlink, linkDir } from '../link.test-helpers.js'
 
 let store: Store
@@ -116,7 +116,7 @@ describe('the handoff lineage in a note (#1487)', () => {
       store.messages.appendMessages([{ sessionId: id, seq: 101, role: 'system', kind: 'marker', payload: { type: 'handoff', sessionId: id, seq: 101, from: 'x', note: 'n', fromSessionId: from }, ts: 1 }])
     handoffFrom(mid.id, grand.id)
     handoffFrom(orig.id, mid.id)
-    const line = lineageLine([orig.id, mid.id, grand.id])
+    const line = SESSION_TEXTS.lineage([orig.id, mid.id, grand.id])
     expect((await mgr.handoffNotes.exportHandoffRecord(orig.id)).text).toContain(line)
 
     const before = store.messages.loadMessages(orig.id, 1).at(-1)?.seq ?? 0
@@ -148,7 +148,7 @@ describe('the handoff lineage in a note (#1487)', () => {
     // A predecessor deleted for good ends the list there
     await store.trash.trashSession(mid.id, { projectId: p.id, projectName: null, projectPath: null, removeExternal: false, removeWorktree: false })
     await store.trash.purgeSession(mid.id)
-    expect((await mgr.handoffNotes.exportHandoffRecord(orig.id)).text).toContain(lineageLine([orig.id]))
+    expect((await mgr.handoffNotes.exportHandoffRecord(orig.id)).text).toContain(SESSION_TEXTS.lineage([orig.id]))
   })
 })
 
@@ -376,7 +376,7 @@ describe('a handoff note lives in the data folder (#142)', () => {
     h.finishTurn()
     const got = (await rpc('agents.exportHandoffNote', { sessionId: s.id, afterSeq: before })) as { text: string; path: string }
     // The host's lineage line leads the agent's own words (#1487): this session is the only one before the successor
-    expect(got).toEqual({ text: `${lineageLine([s.id])}\n# 1. Project and goal\nA note the agent wrote as its answer`, path: expected })
+    expect(got).toEqual({ text: `${SESSION_TEXTS.lineage([s.id])}\n# 1. Project and goal\nA note the agent wrote as its answer`, path: expected })
     expect(readFileSync(expected, 'utf8')).toBe(got.text)
 
     // The user's repository is unchanged — not a single untracked file.

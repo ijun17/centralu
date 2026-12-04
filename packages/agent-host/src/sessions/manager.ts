@@ -30,6 +30,7 @@ import { ARCHIVE_TEXTS } from '../tools/centralu/archive.js'
 import { MACHINE_TEXTS } from '../tools/centralu/machines.js'
 import { APP_UPKEEP_ALL_TEXTS, HOUSEKEEPING_TEXTS, PREFERENCES_ALL_TEXTS, TRUST_TEXTS } from '../tools/centralu/texts.js'
 import { COMPACT_TEXTS } from '../tools/compact-texts.js'
+import { SESSION_TEXTS } from '../tools/session-texts.js'
 import { localApps, localSessions, type LocalPortsHost } from './local-ports.js'
 import { HandoffNotes, type HandoffNotesHost } from './handoff-notes.js'
 import { SessionStarts, type SessionStartsHost } from './session-start.js'
@@ -1085,6 +1086,7 @@ export class SessionManager {
       notice: (...a) => self.mail.notice(...a),
       tellStart: (callerId, told) => self.mail.notice(callerId, START_TEXTS.told(told)),
       startTexts: START_TEXTS,
+      sessionTexts: SESSION_TEXTS,
       archiveTexts: ARCHIVE_TEXTS,
       trustTexts: TRUST_TEXTS,
       appUpkeepTexts: APP_UPKEEP_ALL_TEXTS,
@@ -1158,6 +1160,9 @@ export class SessionManager {
       },
       autoBoundaryOpen: (...a) => parts.autoBoundaryOpen(...a),
       projectTrusted: (...a) => parts.projectTrusted(...a),
+      get sessionTexts() {
+        return parts.sessionTexts
+      },
       routedCards: (...a) => parts.routedCards(...a),
       updateCentraluAsked: (...a) => this.updatesAsked.updateCentraluAsked(...a),
       linkedReader: () => this.linkedReader,

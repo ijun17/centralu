@@ -557,6 +557,6 @@ export async function linkedWords(reader: LinkedSessions | null, sessionId: stri
   const words = reader ? await reader.lastWords(sessionId, ANSWER_READ_MAX_CHARS, { turn: true }).catch(() => null) : null
   // The report keeps the head of the answer, cut with an ellipsis (`clipPreview`)
   const head = kept.endsWith('…') ? kept.slice(0, -1) : kept
-  if (words?.ok && words.text.startsWith(head)) return clipAnswer(words.text, name, words.seq !== null ? { sessionId, seq: words.seq } : undefined)
+  if (words?.ok && words.text.startsWith(head)) return clipAnswer(words.text, name, words.seq !== null ? `read them with ${call('sessions', 'read', { sessionId: shortId(sessionId), around: words.seq })}` : undefined)
   return kept === head ? clipAnswer(kept, name) : `${kept}[the rest is cut here; ${call('sessions', 'read', { sessionId: shortId(sessionId) })} reads it whole]`
 }

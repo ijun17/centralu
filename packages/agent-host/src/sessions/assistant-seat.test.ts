@@ -14,6 +14,7 @@ import { sessionReads } from './session-reads.js'
 const seatTools = (host: AssistantSeatHost, id: string, hubView?: boolean) => ({ ...centraluToolsFor(host, id), ...sessionReads(host, id, hubView) })
 type Seat = ReturnType<typeof seatTools>
 import { trustedProject } from './trusted-project.test-helpers.js'
+import { SESSION_TEXTS } from '../tools/session-texts.js'
 
 /*
  * The Centralu tools over a host of fakes (#428): the scope each seat sees, and the ownership a send leaves. The
@@ -48,6 +49,7 @@ beforeEach(() => {
     updateCentraluAsked: vi.fn(),
     updateSettings: vi.fn(),
     routedCards: vi.fn(() => []),
+    sessionTexts: SESSION_TEXTS,
     autoBoundaryOpen: vi.fn(() => true),
     createProjectAsked: vi.fn(),
     askAppProject: vi.fn(async () => null),

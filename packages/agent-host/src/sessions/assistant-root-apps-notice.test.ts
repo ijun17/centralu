@@ -4,7 +4,7 @@ import type { Store } from '../dev-services/store.js'
 import type { FakeAdapter } from './manager.test-helpers.js'
 import { managerWorld, projectDirs } from './manager.test-helpers.js'
 import type { SessionManager } from './manager.js'
-import { ROOT_APPS_NOTICE } from './session-app-wiring.js'
+import { SESSION_TEXTS } from '../tools/session-texts.js'
 import { APP_NAMES_PREFIX } from './session-apps.js'
 import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
@@ -25,7 +25,7 @@ beforeEach(() => {
   ;({ store, adapter, mgr, rpc } = managerWorld())
 })
 
-const LINE = `[Centralu] Notice: ${ROOT_APPS_NOTICE}`
+const LINE = `[Centralu] Notice: ${SESSION_TEXTS.rootApps}`
 
 describe('the one-time line on root apps no longer attached (#1205)', () => {
   it('goes before the first turn of an Assistant that had a root app, once', async () => {
@@ -37,7 +37,7 @@ describe('the one-time line on root apps no longer attached (#1205)', () => {
     const sent = adapter.handleOf(orc.id)!.sent
     expect(sent[0]).toBe(`${LINE}\n\nwhat is on the board?`)
     expect(sent[1]).toBe('and now?')
-    expect(ROOT_APPS_NOTICE).toContain('app(action="find")')
+    expect(SESSION_TEXTS.rootApps).toContain('app(action="find")')
     // The conversation keeps the person's words as they wrote them (the fake agent's echo aside)
     const said = store.messages.loadMessages(orc.id).filter((r) => r.role === 'user').map((r) => (r.payload as { text: string }).text)
     expect(said).toEqual(['what is on the board?', 'and now?'])

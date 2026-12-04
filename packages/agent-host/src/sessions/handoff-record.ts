@@ -2,7 +2,6 @@ import { bytesText } from '../bytes-text.js'
 import { scriptLabel } from '../mail/script-label.js'
 import type { AgentLook, StoredMessage } from '@cc/protocol'
 import { trustedJsonText } from '../json-value.js'
-import { call, FILL } from '../call-shape.js'
 
 /**
  * The handoff record (#78): **a handoff with no summarizer**, and its result **is a file** (#102). The agent mode (the
@@ -269,18 +268,6 @@ function contentsSection(c: {
   return out.join('\n')
 }
 
-/**
- * The note's line naming the handoff lineage (#1487): the session that wrote it and the ones it took over from, nearest
- * first. The successor reads them with `sessions` read and find, archived or not; the note stays the only thing handed
- * over. Only ids the host itself made are written; '' when there are none.
- */
-export function lineageLine(ids: readonly string[]): string {
-  const real = ids.filter((id) => /^[\w-]+$/.test(id))
-  return real.length
-    ? `handoff lineage (the sessions before you, nearest first; ${call('sessions', 'read', { sessionId: FILL })} reads them even when archived, and a deleted one ends the list): ${real.join(', ')}\n`
-    : ''
-}
-
 export function buildHandoffRecord(opts: {
   name: string
   tool: string
@@ -299,8 +286,11 @@ export function buildHandoffRecord(opts: {
   cap?: number
   /** The note of the session the predecessor itself took over from (#1481), named in the header so the chain can be followed; never copied in */
   previousNote?: string | null
-  /** This session's id and the ids it took over from, nearest first (#1487), named in the header; never copied in */
-  lineage?: readonly string[]
+  /**
+   * The line naming this session's id and the ids it took over from, nearest first (#1487), in the header; never copied in.
+   * The successor reads them with `sessions` read and find, archived or not (`SessionTexts.lineage`)
+   */
+  lineage?: string
   /** The sessions the predecessor started, for the contents section (#1481) */
   children?: RecordChild[]
   /** The predecessor's running background work, for the contents section (#1481) */
@@ -370,7 +360,7 @@ export function buildHandoffRecord(opts: {
   const previousLine = opts.previousNote
     ? `previous handoff note (this session took over from another; the file is rewritten by every handoff from that session, and may be gone): ${opts.previousNote.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, '')}\n`
     : ''
-  const lineageText = lineageLine(opts.lineage ?? [])
+  const lineageText = opts.lineage ?? ''
   // The tool's summary is the session's own words too: indented, so none of its lines can start a row (#797)
   const summarySection = summary ? `## The tool's last compaction summary\n\n${indent(summary)}\n\n` : ''
   const verbatimMark = '── verbatim from here ──\n\n'

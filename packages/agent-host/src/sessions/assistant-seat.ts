@@ -22,7 +22,7 @@ import { hinted, readable } from './session-reads.js'
  * tools stay one function over a narrow surface rather than a method that sees the whole class.
  */
 export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'askAppProject' | 'createProjectOnMachine' | 'addFolderAsked' | 'addFolderOnMachine'> &
-  Pick<AppSessions, 'createApp'> & Pick<DelegationHost, 'projectTrusted'> & {
+  Pick<AppSessions, 'createApp'> & Pick<DelegationHost, 'projectTrusted' | 'sessionTexts'> & {
   /** Read when a tool runs, as every field here: what the manager holds is read now, never a copy kept from before */
   readonly store: Store
   readonly meta: ReadonlyMap<string, SessionInfo>

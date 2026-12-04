@@ -28,17 +28,7 @@ import type { SessionStartsHost } from './session-start.js'
 import type { SessionTrashHost } from './session-trash.js'
 import type { WorktreeHost } from './worktree-sessions.js'
 import type { SelfCompaction } from './self-compaction.js'
-import { call } from '../call-shape.js'
-import { label, shortId } from '../session-ref.js'
 import { notice as noticeHead } from '../notice.js'
-
-/** What the Assistant reads in place of another session's message (#90): that it came, from whom, and where to read it; never its words */
-function sessionMessageNotice(from: { sessionId: string; name: string }): string {
-  return noticeHead(
-    `${label({ id: from.sessionId, name: from.name })} sent you a message; its words are that session's, not the person's. ` +
-      `Read them with ${call('sessions', 'read', { sessionId: shortId(from.sessionId) })} if you need them.`,
-  )
-}
 
 /** Whether a message is the person's (`deliverNow`): typed by them (`true`), or Centralu's fixed text their click sent (`click`) */
 export type PersonInput = boolean | 'click'
@@ -47,7 +37,7 @@ export type PersonInput = boolean | 'click'
  * What a session's events and inputs reach of the session manager (#428), typed as the manager declares each member.
  * The manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionEventsHost = Pick<DelegationHost, 'agentRuns' | 'children' | 'cwdFor' | 'emit' | 'handles' | 'meta' | 'running' | 'store' | 'turnObservers'> &
+export type SessionEventsHost = Pick<DelegationHost, 'agentRuns' | 'children' | 'cwdFor' | 'emit' | 'handles' | 'meta' | 'running' | 'sessionTexts' | 'store' | 'turnObservers'> &
   Pick<SessionRecordHost, 'cacheLedger' | 'modelWindows'> &
   Pick<ToolQueriesHost, 'usageRecorder'> & { usageFor: (tool: ToolName) => Promise<unknown> } &
   Pick<SessionTrashHost, 'hostCards' | 'record' | 'restartPolicy'> &
@@ -602,7 +592,7 @@ export class SessionEvents {
       // A hub's Assistant directs as this host's own does (`sendFromHub`)
       : relayed && from && relayedText !== undefined ? relayedText
       : from && (relayed || (this.host.tools.directs(sessionId) && !this.host.tools.directs(from.sessionId) && !isHubSender(from.sessionId)))
-        ? sessionMessageNotice(from)
+        ? this.host.sessionTexts.sessionMessage(from)
         : null
     // Only the sender's own words carry its files: a framed or swapped text never names them, as it never names the words
     const files = adapterText === null && attachments?.length ? attachments : undefined

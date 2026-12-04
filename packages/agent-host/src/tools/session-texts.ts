@@ -1,0 +1,120 @@
+import { oneLineText } from '@cc/protocol'
+import { call, FILL } from '../call-shape.js'
+import { notice } from '../notice.js'
+import { label, shortId } from '../session-ref.js'
+import type { MovedChild } from '../sessions/handoff-children.js'
+import type { ReadStopped, SessionTexts } from '../sessions/session-texts.js'
+
+/*
+ * The sessions module's notes and notices that are no tool's answer, worded here from the facts it passes
+ * (sessions/session-texts.ts), as the mailbox's `MailTexts` and a start's `StartTexts` are
+ */
+
+const linesOf = (n: number, side: string) => `${n} ${side} ${n === 1 ? 'line' : 'lines'} of this read ${n === 1 ? 'is' : 'are'}`
+
+/** What the new session can do with a piece the handoff moved, by what moved (#693) */
+function canText(c: MovedChild): string {
+  switch (c.can) {
+    case 'read':
+      return `It is that project's session: ${call('sessions', 'read', { sessionId: shortId(c.handle) })} shows its answer.`
+    case 'stop':
+      return `You can stop or archive it, as a session you started: ${call('sessions', 'stop', { sessionId: shortId(c.handle) })}.`
+    case 'none':
+      return 'You did not start it, so you cannot stop or archive it.'
+    case 'card':
+      return 'The card stands in your session; if the person allows it, the session it starts is yours.'
+    case 'callApp':
+      return `Its tools are yours: ${call('app', 'find', { app: c.name })} lists them.`
+    case 'reachApp':
+      return `It does not carry over (a one-time "Allow once" answer, or a consent that does not apply to you). If you need it, ${call('app', 'find', { app: c.name })} reaches it again.`
+    case 'doTask':
+      return 'The work is yours to do now: reply to whoever gave it. Read it with the mail tool.'
+    case 'answer':
+      return 'It was addressed to the previous session and is yours to read and answer now. Read it with the mail tool.'
+  }
+}
+
+function movedLabel(c: MovedChild): string {
+  if (c.request) return 'start request'
+  if (c.app) return `app "${oneLineText(c.name, 120)}"`
+  if (c.message) return `mail message "${oneLineText(c.name, 120)}"`
+  return `"${oneLineText(c.name, 120)}"${c.project ? ` (project ${c.project})` : ''}`
+}
+
+/** The section a handoff note opens with when children, mail or apps moved (#693, #1638): what they are, and what can be done with each */
+function movedWork(moved: readonly MovedChild[]): string {
+  const work = moved.some((c) => !c.app)
+  const folded = moved.filter((c) => c.folded && !c.message).length
+  const reports = moved.filter((c) => c.folded && c.message).length
+  const one = folded === 1
+  return [
+    '## Work handed over with this note (added by Centralu)',
+    '',
+    ...(!work
+      ? []
+      : moved.some((c) => c.message)
+        ? [
+            'The previous session started or asked for these, or held these mail messages. They are yours now as each line says;',
+            'use the handle with the tool it names.',
+          ]
+        : [
+            'The previous session started or asked for these. They now answer to you as each line says; use the handle with',
+            'the tool it names.',
+          ]),
+    ...(moved.some((c) => c.app)
+      ? [
+          (work ? 'The apps the previous session had attached are listed too.' : 'The previous session had these apps attached.') +
+            (moved.some((c) => c.can === 'reachApp') ? ' One marked "not attached to you" does not carry over: using it again may ask the person.' : ''),
+        ]
+      : []),
+    '',
+    ...moved.filter((c) => !c.folded).map((c) => `- ${movedLabel(c)} — ${c.state} — handle: ${c.handle}. ${canText(c)}`),
+    ...(folded > 0
+      ? [
+          `- ${folded} finished session${one ? '' : 's'} — finished. ${call('sessions', 'find')} lists ${one ? 'it' : 'them'} with ${one ? 'its' : 'their'} names, ids and states. ` +
+            `${one ? 'It answers' : 'They answer'} to you as ${one ? 'a session' : 'sessions'} you started: you can stop or archive ${one ? 'it' : 'each'}.` +
+            (reports > 0 ? ` ${reports === 1 ? 'A report' : `${reports} reports`} the previous session had not read came with ${one ? 'it' : 'them'} as mail: ${call('mail', 'read')} lists ${reports === 1 ? 'it' : 'them'}.` : ''),
+        ]
+      : []),
+    '',
+    '---',
+    '',
+    '',
+  ].join('\n')
+}
+
+export const SESSION_TEXTS: SessionTexts = {
+  lineReadOn: (seq, offset) => `${call('sessions', 'read', { sessionId: FILL, around: seq, offset })} reads on from here`,
+  lineShown: (start, end, total) => `characters ${start}-${end} of ${total}`,
+  readStopped: ({ budget, count, side, seq, viaHub }: ReadStopped) => {
+    const on = side === 'older'
+      ? `${call('sessions', 'read', { sessionId: FILL, before: seq })} reads on, back from the oldest line shown.`
+      : `${call('sessions', 'read', { sessionId: FILL, from: seq })} reads on, forward from the first line not shown.`
+    // A hub from before `before` and `from` strips them from the call (its schema lacks them) and the machine answers the newest lines again (#1487)
+    const hub = viaHub ? ` If your read takes no before or from, the hub needs an update to read on; until then around=${seq} reads near the same spot.` : ''
+    return `Stopped at the ${budget}-character budget: ${linesOf(count, side)} not shown. ${on}${hub}`
+  },
+  machineReadStopped: ({ budget, count, side }) =>
+    `Stopped at the ${budget}-character budget: ${linesOf(count, side)} not shown. That machine runs a Centralu from before the budget, so it cannot name the read that goes on: find the passage with ${call('sessions', 'find', { words: FILL })} and read around it, or update that machine`,
+  lineage: (ids) => {
+    // Only ids the host itself made are written
+    const real = ids.filter((id) => /^[\w-]+$/.test(id))
+    return real.length
+      ? `handoff lineage (the sessions before you, nearest first; ${call('sessions', 'read', { sessionId: FILL })} reads them even when archived, and a deleted one ends the list): ${real.join(', ')}\n`
+      : ''
+  },
+  movedWork,
+  movedLabel,
+  sessionMessage: (from) =>
+    notice(
+      `${label({ id: from.sessionId, name: from.name })} sent you a message; its words are that session's, not the person's. ` +
+        `Read them with ${call('sessions', 'read', { sessionId: shortId(from.sessionId) })} if you need them.`,
+    ),
+  rootApps: `Project apps are no longer attached by default: ${call('app', 'find')} finds them, and calling one reaches it.`,
+  workRunning: ({ name, sessionId, all, stoppable, other }) =>
+    [
+      `"${name}" has finished its turn, but its background work is still running: ${all}.`,
+      stoppable ? `${call('sessions', 'stop', { sessionId: shortId(sessionId) })} stops ${stoppable}.` : '',
+      other ? `${other} cannot be stopped from here: wait for it, or ask the child or the person to stop it.` : '',
+    ].filter(Boolean).join(' '),
+}
