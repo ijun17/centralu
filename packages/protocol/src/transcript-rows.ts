@@ -20,7 +20,7 @@ export function streamRowKind(e: NormalizedEvent): StreamRowKind | null {
 /** `aside`: rows were recorded after it (`setsAsideStreamRow`) */
 export type OpenStreamRow = { kind: StoredMessage['kind']; payload: unknown; aside?: boolean }
 
-const messageIdOf = (payload: unknown): string | undefined =>
+const namedMessage = (payload: unknown): string | undefined =>
   isRecord(payload) && typeof payload.messageId === 'string' ? payload.messageId : undefined
 
 /**
@@ -31,8 +31,8 @@ const messageIdOf = (payload: unknown): string | undefined =>
 export function continuesStreamRow(open: OpenStreamRow | undefined, e: NormalizedEvent): boolean {
   const kind = streamRowKind(e)
   if (!open || !kind || open.kind !== kind) return false
-  const messageId = messageIdOf(e)
-  const openId = messageIdOf(open.payload)
+  const messageId = namedMessage(e)
+  const openId = namedMessage(open.payload)
   if (open.aside) return messageId !== undefined && messageId === openId
   return !(messageId && openId !== undefined && openId !== messageId)
 }
@@ -43,7 +43,7 @@ export function continuesStreamRow(open: OpenStreamRow | undefined, e: Normalize
  * that came while it was written.
  */
 export function setsAsideStreamRow(open: OpenStreamRow, e: NormalizedEvent): boolean {
-  return (e.type === 'tool_call' || e.type === 'tool_result') && messageIdOf(open.payload) !== undefined
+  return (e.type === 'tool_call' || e.type === 'tool_result') && namedMessage(open.payload) !== undefined
 }
 
 /**
