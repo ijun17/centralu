@@ -13,7 +13,8 @@ function isNote(m: StoredMessage): boolean {
  * the end of the record. Text before a tool call is a plan, not an answer, so a turn that ended on a tool call answers empty rather than hand
  * back an earlier plan. Skipped: a reasoning summary, and a tool's result after the answer's last text (some tools say a call finished after
  * the text that ended the turn: Antigravity 1.4.3's recordings; an ACP turn's end closes the calls still open, #2351). The scan stops at a tool
- * call, a tool's result before that text, an approval, a marker or something a person said.
+ * call, a tool's result before that text, an approval, a marker or something a person said. A tool call the answer was still written after
+ * (Codex runs tools while it writes one message, #2657) is inside the answer, not after it.
  * `afterSeq`: only rows after it are this turn's (#428): a queued turn has no user row between it and the turn before (its input
  * was recorded before that answer), so without it two turns' texts would read as one. `acrossNotes` (#1604): a message a sender sent into the turn (its
  * row says who) is a row among the turn's text, not its end; one with no sender is the person's and ends it: what came before was another exchange.
@@ -36,11 +37,19 @@ type AnswerOpts = { afterSeq?: number; acrossNotes?: boolean }
 /** The text rows of `turnAnswer`'s answer, oldest first */
 function answerRows(messages: readonly StoredMessage[], opts: AnswerOpts): StoredMessage[] {
   const rows: StoredMessage[] = []
+  /** The last tool call after every text row: the answer only if the message was still written after it (`grewAfter`) */
+  let callAfter = 0
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!
     if (opts.afterSeq !== undefined && m.seq <= opts.afterSeq) break
     if ((m.role === 'assistant' && m.kind === 'reasoning') || (m.kind === 'tool_result' && rows.length === 0)) continue
+    if (m.kind === 'tool_call' && rows.length === 0) {
+      callAfter ||= m.seq
+      continue
+    }
     if (m.role === 'assistant' && m.kind === 'text') {
+      if (callAfter > grewAfter(m)) break
+      callAfter = 0
       rows.unshift(m)
       continue
     }
@@ -48,6 +57,12 @@ function answerRows(messages: readonly StoredMessage[], opts: AnswerOpts): Store
     break
   }
   return rows
+}
+
+/** The last row recorded while a message was still written after it (`SessionRecord.persistMessage`, #2657); 0 when none */
+function grewAfter(m: StoredMessage): number {
+  const v = asObj(m.payload).grewAfter
+  return typeof v === 'number' ? v : 0
 }
 
 /** The rows of one turn (#1604): those after the row it began after, and up to the row the next turn began after when it has been left */

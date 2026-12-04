@@ -39,7 +39,16 @@ describe('a store listener that throws during a conversation event (#2070)', () 
     expect(seen).toContain('waiting_approval')
     // `notifyStateChange`, the last step of `conversationEvent`
     expect(useStore.getState().notices.filter((n) => n.sessionId === s).map((n) => n.kind)).toEqual(['approval'])
-    expect(later.length).toBeGreaterThan(0)
+    // And thrown again on its own, so it is still an uncaught error
+    const thrown = later.flatMap((f) => {
+      try {
+        f()
+        return []
+      } catch (err) {
+        return [err instanceof Error ? err.message : String(err)]
+      }
+    })
+    expect(thrown).toContain('a view failed')
   })
 })
 

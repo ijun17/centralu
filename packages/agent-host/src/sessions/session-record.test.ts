@@ -143,9 +143,9 @@ describe('a message still streaming when the host dies', () => {
 })
 
 /*
- * A message written while tools run (#2657): Codex sent the chunks of one agentMessage with tool calls starting and
- * ending between them, and each chunk became a row of its own. The order is the one #2657 read in a real session's
- * stored rows; the notifications are the real app-server's (long-command recording), only reordered to it.
+ * A message written while tools run (#2657): Codex sends the chunks of one agentMessage with tool calls starting and
+ * ending between them. The order is the one #2657 read in a real session's stored rows; the notifications are the real
+ * app-server's (long-command recording), only reordered to it.
  */
 describe('a message that tools interrupt', () => {
   const call = { type: 'tool_call', sessionId: 's', callId: 'c1', summary: { tool: 'Read', title: 'Read' } } as NormalizedEvent
@@ -195,12 +195,17 @@ describe('a message that tools interrupt', () => {
 
   it('is written out and searchable once the turn ends', () => {
     const seq = rec.persistMessage(delta('needle', 'm1'), m)
+    rec.persistMessage(delta(' is', 'm1'), m)
     rec.persistMessage(call, m)
+    // On disk as written so far while the tool runs, not only its first chunk
+    expect(texts()).toEqual(['needle is'])
     expect(rec.persistMessage(delta(' found', 'm1'), m)).toBe(seq)
     // The session's last row is still the tool's, below it
     expect(m.lastSeq).toBe(seq! + 1)
     rec.persistMessage({ type: 'turn_complete', sessionId: 's' }, m)
     expect(rec.streams.has('s')).toBe(false)
-    expect(store.messages.searchMessages('needle found', 5).map((h) => h.seq)).toEqual([seq])
+    expect(store.messages.searchMessages('needle is found', 5).map((h) => h.seq)).toEqual([seq])
+    // The tool's row came while it was written, so the turn's answer reads past it
+    expect(store.messages.loadMessages('s', 50)[0]!.payload).toMatchObject({ grewAfter: seq! + 1 })
   })
 })

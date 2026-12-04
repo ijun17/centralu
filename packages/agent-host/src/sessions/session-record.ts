@@ -115,6 +115,8 @@ export class SessionRecord {
       const text = (e as { text?: string }).text ?? ''
       const run = this.streams.get(m.id)
       if (run && continuesStreamRow(run, e)) {
+        // The rows up to here came while it was written: a turn's answer reads past them (`turnAnswer`)
+        if (run.aside) run.payload.grewAfter = m.lastSeq
         run.text += text
         if (run.text.length - run.written >= STREAM_FLUSH_CHARS || Date.now() - run.lastWrite >= STREAM_FLUSH_MS) {
           this.flushStream(m.id, run)
@@ -146,8 +148,11 @@ export class SessionRecord {
     const kind = recordedRowKind(e)
     if (endsStreamRow(e)) {
       const run = this.streams.get(m.id)
-      if (run && setsAsideStreamRow(run, e)) run.aside = true
-      else this.closeStream(m.id)
+      if (run && setsAsideStreamRow(run, e)) {
+        run.aside = true
+        // A read of the rows while the tool runs (minutes, maybe) gets the message as written so far
+        this.flushStream(m.id, run)
+      } else this.closeStream(m.id)
     }
     if (e.type === 'message_image') return this.persistImage(e, m)
     if (!kind) return null
