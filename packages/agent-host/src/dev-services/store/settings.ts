@@ -53,6 +53,54 @@ export function asideKeyOf(key: string): string {
 const saidUnreadable = new Map<string, string>()
 
 /**
+ * One row read as `shape` (`what` names it on stderr) and written back after a change: a row that is not that shape
+ * reads as none, said once until it changes, and `aside` keeps what it held under `asideKeyOf(key)` before a write
+ * replaces it, so it is not lost without a word
+ */
+function keptRow<V>(settings: ListSettingAccess, key: string, shape: (v: unknown) => v is V, what: string) {
+  const stored = (): { raw: string | null; value: V | null } => {
+    const raw = settings.appSetting(key)
+    const v = parseJson(raw)
+    return { raw, value: shape(v) ? v : null }
+  }
+  return {
+    read: (): V | null => {
+      const { raw, value } = stored()
+      if (raw !== null && value === null && saidUnreadable.get(key) !== raw) {
+        saidUnreadable.set(key, raw)
+        console.error(`[store] app_settings.${key} is not ${what}: ${JSON.stringify(raw.slice(0, 200))}; it reads as empty, and is set aside as app_settings.${asideKeyOf(key)} when next written`)
+      }
+      return value
+    },
+    aside: (): V | null => {
+      const { raw, value } = stored()
+      if (raw !== null && value === null) {
+        settings.setAppSetting(asideKeyOf(key), raw)
+        console.error(`[store] app_settings.${key} was not ${what}; what it held is kept as app_settings.${asideKeyOf(key)}`)
+      }
+      return value
+    },
+  }
+}
+
+/**
+ * A map of text values kept in one row and written back after a change, as `listSetting` keeps a list: an entry whose
+ * value is not text (a newer build's) is not used, and `write` keeps it unless the map written names its key
+ */
+export function textMapSetting(settings: ListSettingAccess, key: string): { read(): Record<string, string>; write(map: Readonly<Record<string, string>>): void } {
+  const row = keptRow(settings, key, isObj, 'a JSON object')
+  const texts = (o: Obj | null, text: boolean) => Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => (typeof v === 'string') === text))
+  return {
+    read: () => texts(row.read(), true),
+    write: (map) => {
+      const next = { ...texts(row.aside(), false), ...map }
+      if (Object.keys(next).length === 0) settings.deleteAppSetting(key)
+      else settings.setAppSetting(key, JSON.stringify(next))
+    },
+  }
+}
+
+/**
  * A list of objects kept in one row and written back after a change (#384): what one build writes, another reads and
  * rewrites, during a host swap and after a person goes back a release. `has` says whether an element is one this
  * build can use. `read` gives those; an element this build cannot read (a newer build's, in another shape or with a
@@ -72,27 +120,11 @@ export function listSetting(
   has: (x: Obj) => boolean,
 ): { read(): Obj[]; write(items: readonly object[]): void } {
   const usable = (x: unknown): x is Obj => isObj(x) && has(x)
-  const stored = (): { raw: string | null; list: unknown[] | null } => {
-    const raw = settings.appSetting(key)
-    const v = parseJson(raw)
-    return { raw, list: Array.isArray(v) ? v : null }
-  }
+  const row = keptRow(settings, key, (v): v is unknown[] => Array.isArray(v), 'a JSON list')
   return {
-    read: () => {
-      const { raw, list } = stored()
-      if (raw !== null && list === null && saidUnreadable.get(key) !== raw) {
-        saidUnreadable.set(key, raw)
-        console.error(`[store] app_settings.${key} is not a JSON list: ${JSON.stringify(raw.slice(0, 200))}; it reads as empty, and is set aside as app_settings.${asideKeyOf(key)} when next written`)
-      }
-      return (list ?? []).filter(usable)
-    },
+    read: () => (row.read() ?? []).filter(usable),
     write: (items) => {
-      const { raw, list } = stored()
-      if (raw !== null && list === null) {
-        settings.setAppSetting(asideKeyOf(key), raw)
-        console.error(`[store] app_settings.${key} was not a JSON list; what it held is kept as app_settings.${asideKeyOf(key)}`)
-      }
-      const next = [...items, ...(list ?? []).filter((x) => !usable(x))]
+      const next = [...items, ...(row.aside() ?? []).filter((x) => !usable(x))]
       if (next.length === 0) settings.deleteAppSetting(key)
       else settings.setAppSetting(key, JSON.stringify(next))
     },
