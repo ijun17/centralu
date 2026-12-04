@@ -36,10 +36,7 @@ export type ForkNote =
   | { how: 'local'; branch: string; sha: string; why: string | null }
   | { how: 'asRemote'; branch: string; there: string; sha: string }
 
-/**
- * What is known of an id that is no live session (stale-session-id.ts): the archived session's name, the live heir of a handoff,
- * and live sessions of its project with its name; `doing`: what the caller tried
- */
+/** What is known of an id that is no live session (stale-session-id.ts); `doing`: what the caller tried */
 export type StaleId = { doing: 'send' | 'read' | 'act'; trashed: string | null; heir: { name: string; id: string } | null; named: { name: string; id: string }[] }
 
 /** How a held retry of a turn ended without the turn going on (turn-continue.ts): tries spent, a message or a restart first, or the send failed */
@@ -96,7 +93,6 @@ export type HandoffRecordFacts = {
 }
 
 export type SessionTexts = {
-  lineReadOn(seq: number, offset: number): string
   lineShown(start: number, end: number, total: number): string
   readStopped(fact: ReadStopped): string
   /** For a linked machine from before the budget, whose lines carry no seq */

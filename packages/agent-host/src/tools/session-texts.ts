@@ -205,7 +205,6 @@ function forkRefused(f: ForkRefused): string {
 }
 
 export const SESSION_TEXTS: SessionTexts = {
-  lineReadOn: (seq, offset) => `${call('sessions', 'read', { sessionId: FILL, around: seq, offset })} reads on from here`,
   lineShown: (start, end, total) => `characters ${start}-${end} of ${total}`,
   readStopped: ({ budget, count, side, seq, viaHub }: ReadStopped) => {
     const on = side === 'older'

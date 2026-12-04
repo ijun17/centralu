@@ -382,11 +382,7 @@ describe('what read_session says of who wrote a line', () => {
   })
 })
 
-/*
- * #1186: read_session cut every line at 2,000 characters of its JSON with no word of it, so the middle of a long answer
- * (where ask_project's cut sent the caller) could not be read back at all. A cut line now says what it shows and the
- * read that goes on, and following those reads gives the whole text, at every size around the two limits.
- */
+/** A line past 2,000 characters is cut and says which characters it shows of how many: design §3 read has no offset to read on from */
 describe('a long line in read_session', () => {
   const putTurn = (texts: string[]) => {
     store.projects.addProject({ id: 'p1', path: tmpdir(), name: 'site' })
@@ -402,55 +398,16 @@ describe('a long line in read_session', () => {
       ...texts.map((text, i) => ({ sessionId: 'a', seq: 3 + i, role: 'assistant' as const, kind: 'text' as const, payload: { text }, ts: 3 + i })),
     ])
   }
-  /** The last line of a plain read, then every read it names, joined back together */
-  const readWhole = async (tools: Seat): Promise<{ text: string; reads: number }> => {
-    const first = await tools.readSession('a')
-    if (!first.ok) throw new Error(first.error)
-    let line = JSON.parse(first.lines!.at(-1)!) as { text: string; readOn?: string }
-    let text = line.text
-    let reads = 1
-    while (line.readOn) {
-      const m = /around: (\d+), offset: (\d+)\}\) reads on/.exec(line.readOn)
-      if (!m) throw new Error(`no read in ${line.readOn}`)
-      const next = await tools.readSession('a', 40, { around: Number(m[1]), offset: Number(m[2]) })
-      if (!next.ok) throw new Error(next.error)
-      expect(next.lines).toHaveLength(1)
-      line = JSON.parse(next.lines![0]!) as { text: string; readOn?: string }
-      text += line.text
-      if (++reads > 20) throw new Error('reads without end')
-    }
-    return { text, reads }
-  }
-  const sizes = [0, 1, 1999, 2000, 2001, 4000, 9999, 10_000, 10_001, 18_000, 18_001, 30_000]
-
-  it.each(sizes)('reads a %i-character answer whole by the reads its cut names', async (n) => {
-    // Characters JSON escapes, so a cut counted on the JSON rather than the text would show
-    const answer = Array.from({ length: n }, (_, i) => '"\\ab\ncd'[i % 7]).join('')
-    expect(answer).toHaveLength(n)
-    putTurn([answer])
-    const { text, reads } = await readWhole(seatTools(host, 'orch'))
-    expect(text).toBe(answer)
-    expect(reads).toBe(n <= 2000 ? 1 : 1 + Math.ceil((n - 2000) / 8000))
-  })
-
-  it('reads a response of several messages as the one line the plain read shows', async () => {
+  it('shows the first 2,000 characters of a long line and says so, and a short line whole', async () => {
     putTurn(['x'.repeat(1500), 'y'.repeat(1500), 'z'.repeat(1500)])
-    const tools = seatTools(host, 'orch')
-    const plain = await tools.readSession('a')
+    const plain = await seatTools(host, 'orch').readSession('a')
     const last = JSON.parse((plain as { lines: string[] }).lines.at(-1)!) as Record<string, unknown>
-    expect(last).toMatchObject({ role: 'assistant', shown: 'characters 0-2000 of 4504', readOn: 'sessions(action="read", args={sessionId: "…", around: 3, offset: 2000}) reads on from here' })
-    expect((await readWhole(tools)).text).toBe(['x'.repeat(1500), 'y'.repeat(1500), 'z'.repeat(1500)].join('\n\n'))
+    expect(last).toMatchObject({ role: 'assistant', text: `${'x'.repeat(1500)}\n\n${'y'.repeat(498)}`, shown: 'characters 0-2000 of 4504' })
   })
 
-  it('says a line it shows whole nothing more, and an offset past the end shows nothing of it', async () => {
+  it('says nothing more of a line it shows whole', async () => {
     putTurn(['short'])
-    const tools = seatTools(host, 'orch')
-    expect((await tools.readSession('a') as { lines: string[] }).lines.at(-1)).not.toContain('readOn')
-    const past = await tools.readSession('a', 40, { around: 3, offset: 50 })
-    expect(JSON.parse((past as { lines: string[] }).lines[0]!)).toMatchObject({ text: '', shown: 'characters 5-5 of 5' })
-    // A read from an offset says what it shows even when that is all of it: a 0.1.0-beta.45 hub tells an older machine by its absence
-    const whole = await tools.readSession('a', 40, { around: 3, offset: 0 })
-    expect(JSON.parse((whole as { lines: string[] }).lines[0]!)).toMatchObject({ text: 'short', shown: 'characters 0-5 of 5' })
+    expect((await seatTools(host, 'orch').readSession('a') as { lines: string[] }).lines.at(-1)).not.toContain('shown')
   })
 })
 
@@ -495,9 +452,6 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
     expect(two.ok).toBe(true)
     expect(two.lines?.join('\n')).toContain('quokkaline port started')
     expect(two.lines?.every((l) => JSON.parse(l).predecessor === 'old0')).toBe(true)
-    // A line cut and read on from an offset is the predecessor's too
-    const long = await reader.readSession('old0', 40, { around: 2, offset: 6 })
-    expect(JSON.parse(long.lines![0]!)).toMatchObject({ role: 'user', predecessor: 'old0', shown: expect.stringContaining('characters 6-') })
   })
 
   it('reads any other archived session as it is, unmarked, and refuses an id nobody has', async () => {

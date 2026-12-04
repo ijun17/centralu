@@ -9,9 +9,6 @@ import { agentLook, atRest, isAssistantKind, oneLineText, type BackgroundTask, t
  * `hub.find`. The ranking is one function, so every side ranks alike and a machine merges a hub's answer with its own.
  */
 
-/** The most sessions one answer lists: the answer's size stays the same however many sessions there are */
-export const FIND_LIMIT = 8
-
 /** A directory entry with the machine it came from on a hub (its link's id), which a hub leaves out of that machine's own search */
 export type FoundEntry = DirectoryEntry & { machineId?: string }
 

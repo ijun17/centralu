@@ -85,29 +85,15 @@ export function sessionLines(rows: readonly StoredMessage[], opts: { tools?: boo
 }
 
 /**
- * One line as a read gives it, from character `from` of its text (or a tool call's title) for at most `max`
- * characters. A line cut says so on itself, still one JSON object: which characters it shows of how many, and the
- * read that goes on (#1186). The call is named without the session's id, which the reader already used and which a
- * linked machine writes in its own, unqualified, form.
- *
- * `offsetRead`: the line answers a read from an offset, and says what it shows even when that is all of it. A hub
- * tells an older machine, which ignores the offset and answers its plain read, by its lines lacking this. This hub no
- * longer checks it, but a 0.1.0-beta.45 hub does, so the mark stays while that build is supported (as the `maxChars` echo)
+ * One line as a read gives it, its text (or a tool call's title) for at most `max` characters. A line cut says so on
+ * itself, still one JSON object: which characters it shows of how many (design §3 read has no offset to read on from)
  */
-export function lineText(line: SessionLine, texts: ReadTexts, from = 0, max = LINE_MAX_CHARS, offsetRead = false): string {
+export function lineText(line: SessionLine, texts: ReadTexts, max = LINE_MAX_CHARS): string {
   const key = typeof line.fields.text === 'string' ? 'text' : typeof line.fields.title === 'string' ? 'title' : null
   if (!key) return JSON.stringify(line.fields)
   const whole = line.fields[key] as string
-  if (from === 0 && whole.length <= max && !offsetRead) return JSON.stringify(line.fields)
-  const start = Math.min(Math.max(0, from), whole.length)
-  const end = Math.min(whole.length, start + max)
-  const more = end < whole.length
-  return JSON.stringify({
-    ...line.fields,
-    [key]: whole.slice(start, end),
-    shown: texts.lineShown(start, end, whole.length),
-    ...(more ? { readOn: texts.lineReadOn(line.seq, end) } : {}),
-  })
+  if (whole.length <= max) return JSON.stringify(line.fields)
+  return JSON.stringify({ ...line.fields, [key]: whole.slice(0, max), shown: texts.lineShown(0, max, whole.length) })
 }
 
 /**
@@ -157,7 +143,7 @@ function fitWith(texts: readonly string[], start: number, sides: 'older' | 'both
 export type Fill = 'back' | 'forward' | { around: number }
 
 /** The words of a read's notes (`SESSION_TEXTS`, tools/session-texts.ts) */
-export type ReadTexts = Pick<SessionTexts, 'lineShown' | 'lineReadOn' | 'readStopped'>
+export type ReadTexts = Pick<SessionTexts, 'lineShown' | 'readStopped'>
 
 /** Whether this read is answered to a hub, whose own read may be older than the `before` and `from` the notes name (#1487) */
 export type ReadOn = { viaHub?: boolean }
@@ -171,7 +157,7 @@ export type ReadOn = { viaHub?: boolean }
  */
 export function fitLines(lines: readonly SessionLine[], fill: Fill, maxChars: number, texts: ReadTexts, readOn: ReadOn = {}): string[] {
   const cut = lineCutOf(maxChars)
-  const shown = lines.map((l) => lineText(l, texts, 0, cut))
+  const shown = lines.map((l) => lineText(l, texts, cut))
   const note = (count: number, side: 'older' | 'newer', seq: number) =>
     JSON.stringify({ note: texts.readStopped({ budget: maxChars, count, side, seq, viaHub: readOn.viaHub === true }) })
   const start = fill === 'back' ? lines.length - 1 : fill === 'forward' ? 0 : fill.around

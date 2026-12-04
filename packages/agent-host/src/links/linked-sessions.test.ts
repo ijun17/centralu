@@ -261,9 +261,6 @@ describe('reading a linked machine for the hub’s assistant', () => {
     }
     await linkedSessions(() => [m]).read('m1.w1', 10, { around: 42, tools: true })
     expect(asked).toEqual([{ method: 'host.readSession', params: { sessionId: 'w1', limit: 10, around: 42, toolLines: 'full' } }])
-    // A long line read on from where it was cut (#1186) is the machine's to read, with the same offset
-    await linkedSessions(() => [m]).read('m1.w1', 40, { around: 42, offset: 2000 })
-    expect(asked[1]).toEqual({ method: 'host.readSession', params: { sessionId: 'w1', limit: 40, around: 42, offset: 2000 } })
   })
 
   /*
@@ -342,19 +339,6 @@ describe('reading a linked machine for the hub’s assistant', () => {
       { method: 'host.readSession', params: { sessionId: 'w1', limit: 40, before: 12 } },
       { method: 'host.readSession', params: { sessionId: 'w1', limit: 40, from: 30 } },
     ])
-  })
-
-  // #1186: a long line read on from an offset is the machine's answer, passed on
-  it('gives the line a machine read from an offset as it answered', async () => {
-    const line = JSON.stringify({ role: 'assistant', text: 'x'.repeat(1000), shown: 'characters 2000-3000 of 3000' })
-    const current = machine({ 'host.readSession': { state: 'idle', lines: [line] } })
-    expect(await linkedSessions(() => [current]).read('m1.w1', 40, { around: 3, offset: 2000 })).toEqual({ ok: true, state: 'idle', lines: [line] })
-    const none = machine({ 'host.readSession': { state: 'idle', lines: [] } })
-    expect(await linkedSessions(() => [none]).read('m1.w1', 40, { around: 3, offset: 2000 })).toEqual({ ok: true, state: 'idle', lines: [] })
-    // Plain lines with no `shown` are the machine's answer too, passed on unchanged (#1143)
-    const plain = [JSON.stringify({ role: 'user', text: 'a' }), JSON.stringify({ role: 'assistant', text: 'b' })]
-    const lines = machine({ 'host.readSession': { state: 'idle', lines: plain } })
-    expect(await linkedSessions(() => [lines]).read('m1.w1', 40, { around: 3, offset: 2000 })).toEqual({ ok: true, state: 'idle', lines: plain })
   })
 
   it('lists an away machine from the mirror without its Assistant, and does not ask it', async () => {

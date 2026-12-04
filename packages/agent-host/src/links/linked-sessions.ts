@@ -614,7 +614,6 @@ export function linkedSessions(
             ...(opts?.maxChars !== undefined ? { maxChars: budgetOf(opts.maxChars) } : {}),
             ...(opts?.before !== undefined ? { before: opts.before } : {}),
             ...(opts?.from !== undefined ? { from: opts.from } : {}),
-            ...(opts?.offset !== undefined ? { offset: opts.offset } : {}),
           })
           const r = HostReadSessionResult.safeParse(answer)
           if (!r.success) throw new Error(`${m.name} answered in a shape this Centralu does not read`)

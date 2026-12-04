@@ -997,11 +997,10 @@ export function createRpcHandler(
     },
     // What a hub's Assistant reads of this host's sessions (#82 phase 4, docs/plans/remote-hub.md §12)
     'host.sessions': async () => mgr.linkedHost.hostReader().sessions(),
-    'host.readSession': async ({ sessionId, limit, around, tools, offset, toolLines, maxChars, before, from }) => {
+    'host.readSession': async ({ sessionId, limit, around, tools, toolLines, maxChars, before, from }) => {
       return mgr.linkedHost.hostReader().read(sessionId, limit, {
         around,
         tools: toolLines ?? tools,
-        ...(offset !== undefined ? { offset } : {}),
         ...(maxChars !== undefined ? { maxChars } : {}),
         ...(before !== undefined ? { before } : {}),
         ...(from !== undefined ? { from } : {}),

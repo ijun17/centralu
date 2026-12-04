@@ -127,17 +127,6 @@ export class RemoteAgents {
   }
 
   /**
-   * The caller is gone (trashed): its children's records go (#1038). Each stays on its machine, and goes back to that machine's project in
-   * the sidebar
-   */
-  forgetCaller(callerId: string): void {
-    for (const r of this.records().filter((x) => x.callerId === callerId)) {
-      this.forget(r.sessionId, false)
-      this.owned(r.sessionId, null)
-    }
-  }
-
-  /**
    * A handoff gave the original's work to `to` (#693): its children on linked machines are the heir's. Returns them, whose tasks the handoff moves
    * with the original's mail (`Handoffs.handOver`, #1948 step 6)
    */
@@ -484,14 +473,14 @@ export class RemoteAgents {
   /**
    * The child is gone from the machine: its record goes. A machine removed from Centralu sends nothing back any more, so the tasks still open to the
    * child are released `gone` here, and the stop notice tells their senders (mailbox.md §10.6.1); one deleted there is released there, and that
-   * crosses back by the receipts. Not for a caller that is gone (`releases` false): its own going releases what it gave
+   * crosses back by the receipts
    */
-  private forget(sessionId: string, releases = true): void {
+  private forget(sessionId: string): void {
     const rec = this.of(sessionId)
     if (!rec) return
     this.save(this.records().filter((r) => r.sessionId !== sessionId))
     const reader = this.host.linkedReader
-    if (releases && reader && !reader.machineLinked(rec.machineId)) this.host.linkedTasks?.gone(sessionId)
+    if (reader && !reader.machineLinked(rec.machineId)) this.host.linkedTasks?.gone(sessionId)
   }
 
   /** The caller's preset as it is now; `safe` for one gone, so nothing is decided on a preset no one has */

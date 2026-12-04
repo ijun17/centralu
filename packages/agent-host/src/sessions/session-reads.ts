@@ -4,11 +4,8 @@ import type { AssistantSeatHost } from './assistant-seat.js'
 import { listedProject } from './listed-project.js'
 import { staleSessionHint } from './stale-session-id.js'
 import { dedupeNearbyHits, takeInTurns, windowAround, windowAroundLines } from './snippet.js'
-import { LINE_WINDOW_CHARS, asPredecessor, budgetOf, fitLines, lineText, sessionLines, type SessionLine } from './session-lines.js'
+import { asPredecessor, budgetOf, fitLines, sessionLines, type SessionLine } from './session-lines.js'
 import { contextAt, labelOf, lastActiveOf, previewOf, timeOf } from './transcript-view.js'
-
-/** The rows one read from an offset loads (#1186): a response's messages, merged into the one line it reads */
-const OFFSET_READ_ROWS = 200
 
 /** What the read rule judges of a session: a live row, or an archived or handed-off one as it was */
 type SeatRow = Pick<SessionInfo, 'id' | 'kind' | 'projectId'>
@@ -222,22 +219,6 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
        * row was a delta, unchanged, to today's merged rows would mean pulling up hundreds of messages.
        */
       const around = opts?.around
-      /*
-       * A line read from an offset (#1186): the one line that starts at `around`, built from its rows on with the same
-       * merging as the plain read, from character `offset` on. A long answer cut in a plain read (or by ask_project's
-       * cut) is read to its end this way; before, the middle of it could not be read back at all.
-       */
-      if (around != null && opts?.offset != null) {
-        const from = host.store.messages.loadMessagesFrom(sessionId, around - 1, OFFSET_READ_ROWS)
-        const line = mark(sessionLines(cut === null ? from : from.filter((r) => r.seq < cut), opts))[0]
-        return {
-          ok: true,
-          state,
-          ...(inLineage ? { predecessor: sessionId } : {}),
-          ...(targetProject && untrustedMark()(targetProject) ? { untrusted: true } : {}),
-          lines: line ? [lineText(line, host.sessionTexts, opts.offset, opts.maxChars === undefined ? LINE_WINDOW_CHARS : budgetOf(opts.maxChars), true)] : [],
-        }
-      }
       /*
        * A read on from where a budget stopped one (#1480): `before` the oldest line it showed, back; `from` the first it did
        * not, forward. The notes of a read name them, so following one shows nothing twice, as `around` (centred) did

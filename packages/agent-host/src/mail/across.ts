@@ -1,11 +1,10 @@
-import { HostMailParams, HubFindResult, HubMailResult, errorMessage, oneLineText, type HubFindParams, type HubMailParams } from '@cc/protocol'
+import { HostMailParams, HubMailResult, type HubFindResult, errorMessage, oneLineText, type HubFindParams, type HubMailParams } from '@cc/protocol'
 import { CENTRALU, PERSON, PERSON_ID, isPerson, parseAddress, sessionAddress } from './address.js'
-import { FIND_LIMIT, named, ranked, type FoundEntry } from './find.js'
+import { named, ranked } from './find.js'
 import type { TaskAcross } from './mailbox.js'
-import { durationText, withTimeout } from '../timing.js'
 import { bodyLimit, refusalReason, refuse, tooLongText } from './rules.js'
 import { MailRefused, type Mailbox, type Refusal } from './mailbox.js'
-import { LINK_HOLD_MS, older, unreachable, type AcrossMachine, type AcrossPeer, type AcrossSent, type Answer, type Kept, type Work } from './across-core.js'
+import { LINK_HOLD_MS, unreachable, type AcrossMachine, type AcrossPeer, type AcrossSent, type Answer, type Kept, type Work } from './across-core.js'
 import { AcrossReceipts } from './across-receipts.js'
 import { MAILBOX_RETENTION, type MailRow, type PendingRow } from '../dev-services/store/mailbox.js'
 
@@ -42,11 +41,6 @@ type Way = { peer: AcrossPeer; method: 'host.mail' | 'hub.mail'; params(id: stri
 
 /** A message id another host picked: its host's id and a ulid (`messageIdOf`), never one of this host's */
 const FOREIGN_ID = /^[^\s/]{1,120}\.m_[0-9A-Za-z]{10,40}$/
-
-/** How long a directory search may wait for one hub */
-export const FIND_MS = 4000
-/** How long a send by name waits for a hub when a session here has that name already: what a reachable hub answers in */
-export const NAMED_HERE_MS = 600
 
 /** The most open tasks one offer asks a machine about (`HubOffer.open`): the oldest; the rest are asked at a later connect */
 const OPEN_ASKED = 500
@@ -616,52 +610,6 @@ export class MailAcross extends AcrossReceipts {
 
   // ── Finding ──
 
-  /**
-   * The sessions on other computers named `name` exactly, and the computers that could not be asked. `here`: a session on this
-   * computer has the name, so a hub is waited for only as long as a reachable one answers in (`NAMED_HERE_MS`), not `FIND_MS`:
-   * one that does not answer then leaves the send to the session here
-   */
-  async named(name: string, o: { here?: boolean } = {}): Promise<{ found: FoundEntry[]; away: { name: string; why: string }[] }> {
-    const { entries, away } = await this.directory(name, true, false, o.here ? NAMED_HERE_MS : FIND_MS)
-    return { found: named(entries, name), away }
-  }
-
-  /** The directory: this host's own entries (unless `own` is false), a hub's mirrors, and each hub's answer on a machine */
-  private async directory(query: string, exact: boolean, own = true, ms = FIND_MS): Promise<{ entries: FoundEntry[]; away: { name: string; why: string }[]; total: number }> {
-    const entries: FoundEntry[] = own ? this.d.ownEntries() : []
-    const away: { name: string; why: string }[] = []
-    let total = entries.length
-    const mirror = this.peers?.machineDirectory?.()
-    if (mirror) {
-      entries.push(...mirror.entries)
-      total += mirror.entries.length
-      away.push(...mirror.away)
-    }
-    await Promise.all(
-      (this.peers?.hubs?.() ?? []).map(async (h) => {
-        if (!h.you) return away.push({ name: h.name, why: 'it runs an older Centralu; update it there' })
-        if (!h.reachable) return away.push({ name: h.name, why: 'not reachable right now' })
-        try {
-          const raw = await withTimeout(h.call('hub.find', { query, limit: exact ? 50 : FIND_LIMIT, ...(exact ? { exact: true } : {}) } satisfies HubFindParams), ms, noAnswer)
-          const r = HubFindResult.safeParse(raw)
-          if (!r.success) return away.push({ name: h.name, why: 'its answer could not be read' })
-          for (const e of r.data.entries) {
-            const address = this.fromHubNames(h.id, e.address)
-            if (!this.foreign(address)) continue
-            this.names.set(address, e.machine ? `${e.name} on ${e.machine}` : `${e.name} on ${h.name}`)
-            entries.push({ ...e, address, machine: e.machine ?? h.name })
-          }
-          // What it matched beyond what it sent counts toward the total, not the list
-          total += r.data.total
-          away.push(...r.data.away)
-        } catch (e) {
-          away.push({ name: h.name, why: older(e) ? 'it runs an older Centralu; update it there' : 'it did not answer' })
-        }
-      }),
-    )
-    return { entries, away, total }
-  }
-
   /** On a hub: a machine's `hub.find`. Its own sessions are left out: it lists them itself, under its own addresses */
   answerFind(machine: { id: string; name: string }, p: HubFindParams): HubFindResult {
     const own = this.d.ownEntries().map((e) => ({ ...e, machine: e.machine ?? this.selfName() }))
@@ -691,8 +639,6 @@ function sideOf(address: string): string {
 function pick(p: { needsReply?: boolean | undefined; replyTo?: string | undefined; notice?: boolean | undefined; id?: string | undefined; choices?: string[] | undefined; choice?: number | undefined }) {
   return { ...(p.needsReply !== undefined ? { needsReply: p.needsReply } : {}), ...(p.replyTo ? { replyTo: p.replyTo } : {}), ...(p.notice ? { notice: true } : {}), ...(p.id ? { id: p.id } : {}), ...(p.choices ? { choices: p.choices } : {}), ...(p.choice !== undefined ? { choice: p.choice } : {}) }
 }
-
-const noAnswer = (ms: number): string => `no answer within ${durationText(ms)}`
 
 const sessionIdOf = (sender: string): string | null => {
   const party = parseAddress(sender)
