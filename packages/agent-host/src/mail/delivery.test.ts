@@ -177,7 +177,7 @@ describe('a reader that stops owing replies (W19)', () => {
     const mine = send(w, 'Which branch?', true, A, B)
     const theirs = send(w, 'And the docs?', true, C, B)
     await w.advance(0)
-    w.hooks.stopped?.('b', 'stopped', undefined, 'a')
+    w.hooks.stopped?.('b', 'stopped', undefined, A)
     expect(w.row(mine.id, B)).toMatchObject({ settled: 'done' })
     expect(w.row(theirs.id, B)).toMatchObject({ settled: 'done' })
     expect(notices(w, A).map((n) => n.body)).toEqual([`stopped ${mine.id} by b: you`])

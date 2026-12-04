@@ -194,7 +194,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       if (!how.heir) mailbox.senderArchived(addressOf(id))
     },
     stopped: (id, why, error, by) => {
-      const reason = by !== undefined && why === 'stopped' ? { why: 'stoppedBy' as const, by: addressOf(by) } : stopReason(why, error)
+      const reason = by !== undefined && why === 'stopped' ? { why: 'stoppedBy' as const, by } : stopReason(why, error)
       if (reason) mailbox.stopped(addressOf(id), reason)
     },
     handOver: (from, to, which, children) => {

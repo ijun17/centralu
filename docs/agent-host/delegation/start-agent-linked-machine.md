@@ -58,8 +58,8 @@ Centralu's report replying to the copy, which settles it `reported`: the caller 
 refused before the card, with a line to update it there; a start whose task the machine did not take keeps the child it made and says so. The hub
 records the child (`remote_agents`, an app setting: the machine's session, its caller, machine, name, tool, project, worktree branch, preset). The
 `sessions` actions work on it through the link, by its `<machine>.<short id>`: `find` lists it with its machine and the machine's state word
-(`working` while a task of the caller's is open), `read` reads it there, `stop` withdraws the caller's open tasks to it (the withdrawal crossing
-by the receipts) and stops its turn (`agents.interrupt` there), and `archive` moves it to that machine's session archive. **`archive` takes the
+(`working` while a task of the caller's is open), `read` reads it there, `stop` stops its turn (`agents.interrupt` there,
+with `by`, the caller's mail address), which settles the mail it owed and tells each sender why, naming the caller (W19, design §5.7), and `archive` moves it to that machine's session archive. **`archive` takes the
 worktree made for it there too** (#1161 item 3,
 `agents.deleteAgentChild` on that machine, `WorktreeSessions.deleteHubChild`), when nothing would be lost by it. Only
 that one: a worktree Centralu made (`worktree.base`) on the branch the hub's record names, for a session another

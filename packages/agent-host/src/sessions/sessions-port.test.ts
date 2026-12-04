@@ -75,6 +75,7 @@ function remoteWorld(): World {
     remote: () => ({ start: vi.fn(), archived: forgotten, of: () => undefined }),
     sessionTexts: { notReadable: (id) => `Not a session you can read: ${id}`, notTrusted: ' (not trusted)' },
     noLinks: 'no links',
+    address: () => undefined,
   })
   return { impl, ids: { worker: 'm1.w', assistant: 'm1.a', kept: 'm1.k' }, stopped: () => stopped, archived: () => archived }
 }
@@ -130,6 +131,7 @@ describe("the linked machines' sessions, past what the port holds in common", ()
       remote: () => ({ start: vi.fn(), archived: (id) => void forgotten.push(id), of: () => (o.record ? { ...o.record, sessionId: 'm1.c', machineId: 'm1', machine: 'Box', name: 'child', tool: 'claude', project: 'shop', startedAt: 1 } : undefined) }),
       sessionTexts: { notReadable: (id) => `Not a session you can read: ${id}`, notTrusted: ' (not trusted)' },
       noLinks: 'no links',
+      address: () => undefined,
     })
     return { impl, forgotten }
   }
@@ -148,7 +150,7 @@ describe("the linked machines' sessions, past what the port holds in common", ()
   })
 
   it('says no machine is linked when none is', async () => {
-    const impl = remoteSessions({ reader: () => null, remote: () => ({ start: vi.fn(), archived: vi.fn(), of: () => undefined }), sessionTexts: { notReadable: (id) => id, notTrusted: '' }, noLinks: 'no links' })
+    const impl = remoteSessions({ reader: () => null, remote: () => ({ start: vi.fn(), archived: vi.fn(), of: () => undefined }), sessionTexts: { notReadable: (id) => id, notTrusted: '' }, noLinks: 'no links', address: () => undefined })
     expect(await impl.stop('h1', 'm1.c')).toEqual({ state: 'refused', text: 'no links' })
     expect(await impl.archive('h1', 'm1.c')).toEqual({ state: 'refused', text: 'no links' })
   })

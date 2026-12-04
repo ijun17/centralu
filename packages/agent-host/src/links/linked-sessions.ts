@@ -395,9 +395,9 @@ export function linkedSessions(
       })
     },
 
-    interrupt(sessionId) {
+    interrupt(sessionId, by) {
       return viaSession(sessionId, async () => {
-        await route('agents.interrupt', { sessionId })
+        await route('agents.interrupt', { sessionId, ...(by ? { by } : {}) })
         return {}
       })
     },

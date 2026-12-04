@@ -272,8 +272,8 @@ export type LinkedSessions = {
    * A machine project's `origin` remote, as git there has it (`projects.origin`, #1038); null with none
    */
   origin(project: LinkedProject): Promise<Outcome<{ origin: string | null }>>
-  /** Stops a machine's session's running turn (`agents.interrupt` there, #1038) */
-  interrupt(sessionId: string): Promise<Outcome>
+  /** Stops a machine's session's running turn (`agents.interrupt` there, #1038); `by`: the mail address of the session that stops it */
+  interrupt(sessionId: string, by?: string): Promise<Outcome>
   /** Moves a machine's session to that machine's session archive, its worktree left in place (`agents.deleteSession` there, #1038) */
   deleteSession(sessionId: string): Promise<Outcome>
   /**

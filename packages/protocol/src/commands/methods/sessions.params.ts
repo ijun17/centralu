@@ -38,7 +38,8 @@ export const sessionsParams = {
     requestId: z.string(),
     answers: z.array(QuestionAnswer),
   }),
-  'agents.interrupt': z.object({ sessionId: SessionId }),
+  /** `by`: the mail address of the session on a hub that stopped it, which its stop notice names (W19); absent: the person's Stop */
+  'agents.interrupt': z.object({ sessionId: SessionId, by: z.string().min(1).max(300).optional() }),
   /** Only asks (docs/protocol.md §3): the task leaves the live set through the next `background_tasks` event */
   'agents.stopBackgroundTask': z.object({ sessionId: SessionId, taskId: z.string() }),
   /** Running tasks stay: they are the tool's to end */

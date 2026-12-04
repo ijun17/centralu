@@ -19,7 +19,7 @@ export type MailHooks = {
   /** A session's mail address, as this host's mailbox writes it (`addressOf`) */
   address?(sessionId: string): string
   /** A session stopped: the person's Stop, a failure (with its words when known) or a usage limit ends the replies it owed (W19) */
-  stopped?(sessionId: string, why: StopWhy, error?: string, by?: string): void
+  stopped?(sessionId: string, why: StopWhy, error?: string, byAddress?: string): void
   /**
    * A handoff moves the original's mail to the successor (mailbox §7.7, `Handoffs.handOver`): all of it for an original that goes, what the
    * children that moved sent it for one that stays (`senders`, session ids). Run inside the transaction of the children's move; it throws to undo both
@@ -87,12 +87,17 @@ export class MailSessionsView {
     return this.host.linkedChild(sessionId)
   }
 
-  /** The session that stopped another's turn, until that stop is told (`mailStopped`): W19 names it (provisional, owner question Q3) */
+  /** The mail address of the session that stopped another's turn, until that stop is told (`mailStopped`): W19 names it (provisional, owner question Q3) */
   private readonly stoppers = new Map<string, string>()
 
-  /** `by` stops `sessionId`'s turn now */
+  /** The session at mail address `by` (here or on a hub that links this computer) stops `sessionId`'s turn now */
   stoppedBy(sessionId: string, by: string): void {
     this.stoppers.set(sessionId, by)
+  }
+
+  /** A session's mail address, once mail is wired */
+  addressOf(sessionId: string): string | undefined {
+    return this.hooks?.address?.(sessionId)
   }
 
   /** Tells the mailbox a session stopped (W19). Never throws: a stop is already over, and a notice must not undo it */

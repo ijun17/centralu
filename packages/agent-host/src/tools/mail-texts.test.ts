@@ -99,7 +99,7 @@ describe('MAIL_TEXTS', () => {
     send(v, 'Which branch?', true, A, B)
     send(v, 'And the docs?', true, C, B)
     await v.advance(0)
-    v.hooks.stopped?.('b', 'stopped', undefined, 'a')
+    v.hooks.stopped?.('b', 'stopped', undefined, A)
     expect(notices(v, A)).toEqual([expect.stringContaining('stopped (you stopped it) without answering your')])
     expect(notices(v, C)).toEqual([expect.stringContaining('stopped (its parent stopped it) without answering your')])
   })

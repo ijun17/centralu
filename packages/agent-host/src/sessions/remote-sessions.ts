@@ -13,6 +13,8 @@ export type RemoteSessionsHost = {
   readonly sessionTexts: Pick<SessionTexts, 'notReadable' | 'notTrusted'>
   /** No machine is linked to this computer (`RemoteStartTexts.noLinks`) */
   readonly noLinks: string
+  /** A session's mail address here, which a stop it makes on a machine is told by (W19); undefined while mail is not wired */
+  address(sessionId: string): string | undefined
 }
 
 /**
@@ -66,10 +68,10 @@ export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & { rows(
       const r = await host.remote().start(caller, o, place)
       return startOutcome(r, { project: place.there?.name ?? place.here?.name ?? null, machine: o.machine ?? place.there?.machine ?? null, worktree: o.worktree === true })
     },
-    stop: async (_caller, sessionId) => {
+    stop: async (caller, sessionId) => {
       const reader = host.reader()
       if (!reader) return { state: 'refused', text: host.noLinks }
-      const r = await reader.interrupt(sessionId)
+      const r = await reader.interrupt(sessionId, host.address(caller))
       return r.ok ? { state: 'done', session: named(sessionId) } : { state: 'refused', text: r.error }
     },
     /*

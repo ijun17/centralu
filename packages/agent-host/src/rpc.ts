@@ -367,7 +367,11 @@ export function createRpcHandler(
     'agents.respondApproval': async ({ sessionId, requestId, decision, scope, matcher }) => ack(mgr.inputs.respondApproval(sessionId, requestId, decision, scope, matcher)),
     'agents.answerQuestion': async ({ sessionId, requestId, answers }) => ack(mgr.inputs.answerQuestion(sessionId, requestId, answers)),
     'agents.models': async (p) => mgr.toolQueries.listModels(p.tool),
-    'agents.interrupt': async (p) => ack(mgr.inputs.interrupt(p.sessionId)),
+    // `by`: a session on a hub stopped it (`LinkedSessions.interrupt`), which its stop notice names (W19)
+    'agents.interrupt': async (p) => {
+      if (p.by) mgr.mail.stoppedBy(p.sessionId, p.by)
+      return ack(mgr.inputs.interrupt(p.sessionId))
+    },
     'agents.stopBackgroundTask': async ({ sessionId, taskId }) => ack(await mgr.sessionSettings.stopBackgroundTask(sessionId, taskId)),
     'agents.clearBackgroundTasks': async (p) => ack(mgr.sessionSettings.clearBackgroundTasks(p.sessionId)),
     // Deleting moves the session to the trash (#204); only the trash.* methods below remove anything for good

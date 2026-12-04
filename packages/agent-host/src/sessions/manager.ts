@@ -849,7 +849,10 @@ export class SessionManager {
       builderRefOf: (...a) => self.appSessions.builderRefOf(...a),
       takesSendNow: (...a) => self.mail.takesSendNow(...a),
       mailTask: (...a) => self.mail.mailTask(...a),
-      stoppedBy: (...a) => self.mail.stoppedBy(...a),
+      stoppedBy: (id, by) => {
+        const address = self.mail.addressOf(by)
+        if (address) self.mail.stoppedBy(id, address)
+      },
       get linkedTasks() {
         return self.mail.linkedTasks
       },
@@ -1206,7 +1209,7 @@ export class SessionManager {
   /** The sessions port (design §10): this computer's sessions and the linked machines', one port over both */
   private sessionsPort(): SessionsPort {
     const parts = this.parts()
-    const remote = remoteSessions({ reader: () => this.linkedReader, remote: () => this.delegationFlow.remote, sessionTexts: this.wiring.texts.parts.sessionTexts, noLinks: this.wiring.texts.parts.remoteTexts.noLinks })
+    const remote = remoteSessions({ reader: () => this.linkedReader, remote: () => this.delegationFlow.remote, sessionTexts: this.wiring.texts.parts.sessionTexts, noLinks: this.wiring.texts.parts.remoteTexts.noLinks, address: (id) => this.mail.addressOf(id) })
     return sessionsAcross(localSessions(parts), remote, parts)
   }
 
