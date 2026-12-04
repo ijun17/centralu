@@ -72,7 +72,7 @@ export function localMail(mailbox: Mailbox, records: MailboxRecords, host: Local
     },
     handled: async (caller, mailId) => mailbox.handled(me(caller), mailId),
     read: async (caller, mailId) => mailbox.read(me(caller), mailId),
-    unread: async (caller) => mailbox.unread(me(caller)),
+    unread: async (caller, fits) => mailbox.unread(me(caller), fits),
     find: async (caller, { sessionId, ...q }) => {
       if (sessionId === undefined) return mailbox.find(me(caller), q)
       const t = target(caller, { sessionId })

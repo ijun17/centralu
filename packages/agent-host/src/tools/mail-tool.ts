@@ -43,7 +43,7 @@ type MailOps = MailView & {
   reply(m: Parameters<MailPort['reply']>[1]): ReturnType<MailPort['reply']>
   handled(mailId: string): ReturnType<MailPort['handled']>
   read(mailId: string): ReturnType<MailPort['read']>
-  unread(): ReturnType<MailPort['unread']>
+  unread(fits: (items: readonly MailItem[]) => boolean): ReturnType<MailPort['unread']>
   find(q: MailFindQuery): ReturnType<MailPort['find']>
 }
 
@@ -57,7 +57,7 @@ function opsOf(ctx: ToolContext): MailOps | ToolOutput {
     reply: (m) => port.reply(c, m),
     handled: (id) => port.handled(c, id),
     read: (id) => port.read(c, id),
-    unread: () => port.unread(c),
+    unread: (fits) => port.unread(c, fits),
     find: (q) => port.find(c, q),
   }
 }
@@ -123,10 +123,11 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     run: (a, ctx) =>
       withOps(ctx, 'read', async (ops) => {
         if (!a.mailId?.trim()) {
-          const { items, more } = await ops.unread()
+          // Design §3, §5.3: the whole text counts, the line that says what is left included; what does not fit is read by the next read
+          const unreadText = (items: readonly MailItem[], more: number) => [...items.map((i) => mailText(i, ops)), ...(more ? [`${more} more: read again with ${call('mail', 'read')}.`] : [])].join('\n\n')
+          const { items, more } = await ops.unread((some) => unreadText(some, Number.MAX_SAFE_INTEGER).length <= READ_CHARS)
           if (items.length === 0) return 'No unread mail.'
-          // Design §3: what does not fit one read is counted, and read by the next
-          return [...items.map((i) => mailText(i, ops)), ...(more ? [`${more} more: read again with ${call('mail', 'read')}.`] : [])].join('\n\n')
+          return unreadText(items, more)
         }
         const r = await ops.read(a.mailId)
         const lines = [
@@ -294,7 +295,7 @@ function refusal(r: Refusal, verb: Verb, ops: MailOps): ToolOutput {
     case 'choice_zero_text':
       return refuse(what, 'choice 0 means none of these, so say what in text.')
     case 'too_long':
-      return refuse(what, `mail holds at most ${r.limit.toLocaleString('en-US')} characters.`, 'shorten it, or write the rest to a file and give its path.')
+      return refuse(what, `mail holds at most ${r.limit.toLocaleString('en-US')} characters as it is read: each line counts 2 more for its "> ", each choice 5 more.`, 'shorten it, or write the rest to a file and give its path.')
     case 'untrusted':
       return refuse(what, `${partyText(r.to, ops)} is in ${r.projectName}, which the person does not trust now. It can still be read: ${call('sessions', 'read', { sessionId: ops.party(r.to)?.id ?? r.to })}.`)
     case 'no_parent':

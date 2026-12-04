@@ -20,6 +20,7 @@ export type MailPort = {
   reply(caller: string, mail: { mailId: string; text: string; choice?: number }): Promise<{ id: string; to: string; answers: MailRow }>
   handled(caller: string, mailId: string): Promise<Handled>
   read(caller: string, mailId: string): Promise<MailRead>
-  unread(caller: string): Promise<{ items: MailItem[]; more: number }>
+  /** `fits`: whether these items, as the caller's tool words them, fit one read */
+  unread(caller: string, fits: (items: readonly MailItem[]) => boolean): Promise<{ items: MailItem[]; more: number }>
   find(caller: string, q: MailFindQuery): Promise<MailItem[]>
 }

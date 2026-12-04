@@ -39,10 +39,16 @@ export type TaskAcross = { origin: DelegationOrigin; note?: true; forPerson?: tr
 /** How long a chain's subject is, stored (`mail.subject`) or made from its words (`MailPerson`) */
 export const SUBJECT_CHARS = 80
 
-/** The words a mail's body may have: the read limit (20,000) less what Centralu adds around it */
+/** The words a mail's body may have, as a read delivers them (`deliveredChars`): the read limit (20,000) less what Centralu adds around it */
 export const BODY_CHARS = 19_000
-/** How much unread mail one read shows: about one read's limit */
-const READ_UNREAD_CHARS = 20_000
+
+/**
+ * How long the sender's words are as a read delivers them (design §5.3 "크기 상한"): each line quoted under "> " (tools/answer.ts
+ * `quote`), and each choice on a numbered line of its own, so a body of many short lines cannot pass the read limit
+ */
+export function deliveredChars(text: string, choices?: readonly string[] | null): number {
+  return text.length + 2 * text.split('\n').length + (choices ?? []).reduce((n, c) => n + c.length + 5, 0)
+}
 
 /** How a reader names parties: its address, each party's name and the id it writes it with (null for the person), and the mail a reply answers (W8 quotes its first line) */
 export type MailView = { me: string; party(address: string): { name: string; id: string } | null; message(id: string): MailRow | null }
@@ -286,8 +292,8 @@ export class Mailbox {
 
   /** A new mail from `from` (a session, the person writing from a hub, or an app) to one party */
   send(from: string, input: { to: string; text: string; needsReply: boolean; choices?: readonly string[]; id?: string; via?: string }): StoredMail {
-    const text = checkedText(input.text)
     const choices = input.choices && input.choices.length > 0 ? [...input.choices] : null
+    const text = checkedText(input.text, choices)
     const to = this.writable(from, input.to)
     return this.run(() => {
       const now = this.now()
@@ -356,15 +362,17 @@ export class Mailbox {
     return { mail: item(m), answers, replies }
   }
 
-  /** `read` with no id: the reader's unread mail, oldest first, about one read's worth, marked read; `more`: how many are left unread */
-  unread(reader: string): { items: MailItem[]; more: number } {
+  /**
+   * `read` with no id: the reader's unread mail, oldest first, as many as `fits` one read (the first always), marked read; `more`: how
+   * many are left unread. `fits` is the tool's, which words them: what counts is the whole text it delivers (design §5.3)
+   */
+  unread(reader: string, fits: (items: readonly MailItem[]) => boolean): { items: MailItem[]; more: number } {
     const all = this.records.unreadFor(reader)
     const items: MailItem[] = []
-    let chars = 0
     for (const { message } of all) {
-      if (items.length > 0 && chars + message.body.length > READ_UNREAD_CHARS) break
-      items.push(this.item(message, reader))
-      chars += message.body.length
+      const next = this.item(message, reader)
+      if (items.length > 0 && !fits([...items, next])) break
+      items.push(next)
     }
     this.records.markRead(reader, items.map((i) => i.message.id), this.now())
     return { items, more: all.length - items.length }
@@ -543,8 +551,8 @@ export class Mailbox {
   }
 }
 
-function checkedText(text: string): string {
-  if (text.length > BODY_CHARS) throw refused({ why: 'too_long', limit: BODY_CHARS })
+function checkedText(text: string, choices?: readonly string[] | null): string {
+  if (deliveredChars(text, choices) > BODY_CHARS) throw refused({ why: 'too_long', limit: BODY_CHARS })
   return text
 }
 

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { CENTRALU, PERSON } from './address.js'
 import { at, hostWorld } from './host-mail.test-helpers.js'
-import { BODY_CHARS } from './mailbox.js'
+import { BODY_CHARS, deliveredChars } from './mailbox.js'
+import { quote } from '../tools/answer.js'
 
 /**
  * The mailbox through the real `mail` tool (#2633, docs/agent-host/tool-profiles.md "Mail"): mail needs a reply or not, a reply names the
@@ -69,19 +70,31 @@ describe('a mail that needs a reply', () => {
   it('gives one mail of the longest body whole, with everything Centralu adds, within 20,000 characters', async () => {
     const w = world()
     const asked = sentId((await w.tool(A, 'send', { to: B, text: `${'q'.repeat(300)}\nmore`, needsReply: true })).text)
-    await w.tool(B, 'reply', { mailId: asked, text: 'r'.repeat(BODY_CHARS) })
-    await w.tool(B, 'send', { to: A, text: 's'.repeat(BODY_CHARS), needsReply: true })
+    // The longest a body can be as it is read: one line, and many one-letter lines, each quoted under "> " (S5.3-9), and many choices
+    const lines = Math.floor((BODY_CHARS + 1) / 4)
+    const manyLines = Array.from({ length: lines }, () => 'r').join('\n')
+    expect(deliveredChars(manyLines)).toBeGreaterThan(BODY_CHARS - 4)
+    // It counts what the tool's quote writes
+    expect(deliveredChars(manyLines)).toBe(quote(manyLines).length)
+    expect((await w.tool(B, 'reply', { mailId: asked, text: manyLines })).isError).toBeFalsy()
+    expect((await w.tool(B, 'send', { to: A, text: 's'.repeat(BODY_CHARS - 2), needsReply: true })).isError).toBeFalsy()
+    const choices = Array.from({ length: 900 }, (_, n) => `c${String(n).padStart(9, '0')}`)
+    const withChoices = 'pick'.padEnd(BODY_CHARS - 2 - deliveredChars('', choices) + 2, '.')
+    expect(deliveredChars(withChoices, choices)).toBe(BODY_CHARS)
+    expect((await w.tool(B, 'send', { to: A, text: withChoices, needsReply: true, choices })).isError).toBeFalsy()
     for (const item of w.mail.pending(at(A))) {
       const { text } = w.mail.input(at(A), [item])
-      expect(text).toContain(item.message.body)
+      expect(text).toContain(item.message.body.split('\n')[0])
       expect(text.length).toBeLessThanOrEqual(20_000)
     }
-    expect(w.mail.pending(at(A))).toHaveLength(2)
+    expect(w.mail.pending(at(A))).toHaveLength(3)
   })
 
-  it('refuses a body over the limit', async () => {
+  it('refuses a body over the limit, counting its lines as they are quoted', async () => {
     const w = world()
-    expect(await w.tool(A, 'send', { to: B, text: 'x'.repeat(BODY_CHARS + 1), needsReply: false })).toMatchObject({ isError: true, text: expect.stringContaining('mail holds at most 19,000 characters') })
+    expect(await w.tool(A, 'send', { to: B, text: 'x'.repeat(BODY_CHARS), needsReply: false })).toMatchObject({ isError: true, text: expect.stringContaining('mail holds at most 19,000 characters as it is read') })
+    const manyLines = Array.from({ length: Math.floor((BODY_CHARS + 1) / 4) + 1 }, () => 'r').join('\n')
+    expect((await w.tool(A, 'send', { to: B, text: manyLines, needsReply: false })).isError).toBe(true)
   })
 })
 
@@ -207,9 +220,22 @@ describe('find and read', () => {
     expect(first).toContain(`Id: ${ids[1]}`)
     expect(first).not.toContain(`Id: ${ids[2]}`)
     expect(first.endsWith('\n\n1 more: read again with mail(action="read").')).toBe(true)
+    expect(first.length).toBeLessThanOrEqual(20_000)
     const next = (await w.tool(B, 'read')).text
     expect(next).toContain(`Id: ${ids[2]}`)
     expect(next).not.toContain('more: read again')
+  })
+
+  // Design §5.3: the 20,000 counts the whole text delivered (heads, "> " lines, the W10 line), not the bodies alone
+  it('counts what Centralu adds around each mail against one read', async () => {
+    const w = world()
+    const ids: string[] = []
+    for (const n of [1, 2]) ids.push(sentId((await w.tool(A, 'send', { to: B, text: `${n}${'y'.repeat(9_949)}`, needsReply: true })).text))
+    const first = (await w.tool(B, 'read')).text
+    expect(first).toContain(`Id: ${ids[0]}`)
+    expect(first).not.toContain(`Id: ${ids[1]}`)
+    expect(first.length).toBeLessThanOrEqual(20_000)
+    expect((await w.tool(B, 'read')).text).toContain(`Id: ${ids[1]}`)
   })
 
   it('a mail read whole says who wrote it, what it needs, and how to ask and answer', async () => {
