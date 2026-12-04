@@ -14,6 +14,8 @@ import { mailReach, type MailReach } from './reach.js'
 import { WARNING_TEXT, firstLineOf, hourlyKey } from './rules.js'
 import { Mailbox, type MailTexts, type StopReason } from './mailbox.js'
 import { localMail } from './local-mail.js'
+import { mailPorts } from './mail-ports.js'
+import { remoteMail } from './remote-mail.js'
 import type { MailPort } from './port.js'
 import { ShownIds } from './shown-ids.js'
 import { MailAcross } from './across.js'
@@ -173,7 +175,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       return party?.kind === 'session' ? delivery.remind(party.sessionId, text) : false
     },
   })
-  const mail: MailPort = localMail(mailbox, records, {
+  const mail: MailPort = mailPorts(localMail(mailbox, addressOf), remoteMail(across, records), {
     caller: (id) => {
       const s = sessions.sessionInfo(id)
       // Its parent: the session that started it, in this project or (recorded apart) another
@@ -182,6 +184,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     },
     assistantAddress,
     address: addressOf,
+    records,
     across,
   })
   const hooks: MailHooks = {
