@@ -1,7 +1,6 @@
 import { createListeners } from '@cc/common'
 import { errorMessage, type MailChoices } from '@cc/protocol'
 import {
-  LINK_HOLD,
   MailTargetMissing,
   type MailFacts,
   type MailKind,
@@ -76,8 +75,6 @@ export type MailTexts = {
   senderArchived(mail: MailRow, by: { name: string; id: string }): string
   /** A reply whose `id` this host does not keep, refused as `unknown_message` */
   unknownMessage(id: string): string
-  /** The sender's mail held for its link longer than `holdMs` when the link is back: each with its id, recipient's name and body */
-  heldTooLong(held: readonly { id: string; to: string; body: string }[], holdMs: number): string
 }
 
 /** Why a call was refused, as facts: the MCP module says each in its words */
@@ -206,11 +203,10 @@ export class Mailbox {
    * The sender's copy of a message another host took (docs/plans/linked-mail.md §6): written only once that host answered with the message's
    * id, under the same id, so a reply there and here names one message. Its one row is the foreign recipient's, delivered at hand-over; the
    * recipient's host pushes what becomes of it (`MailboxRecords.mergeAcross`). A reply takes the sender's own mark off what it answers.
-   * `held`: written while its link is down (§12), its row undelivered until `heldWent`
    */
   sentAcross(
     sender: string,
-    input: { id: string; to: string; text: string; needsReply: boolean; replyTo?: string; subject?: string; choices?: MailChoices; task?: TaskAcross; held?: true },
+    input: { id: string; to: string; text: string; needsReply: boolean; replyTo?: string; subject?: string; choices?: MailChoices; task?: TaskAcross },
   ): MailRow {
     return this.run(() => {
       const now = this.now()
@@ -220,20 +216,10 @@ export class Mailbox {
       const facts: MailFacts = input.task?.forPerson ? { hubAssistant: true } : {}
       const stored = this.put(
         { id: input.id, sender, body: input.text, needsReply: input.needsReply, replyTo: target?.id ?? null, createdAt: now, ...work, facts, subject: input.subject ?? null, choices: input.choices ?? null },
-        [this.row(input.to, input.held ? { dueAt: now, held: LINK_HOLD } : { dueAt: now, deliveredAt: now })],
+        [this.row(input.to, { dueAt: now, deliveredAt: now })],
       )
-      if (!input.held) this.settleAnswered(sender, stored)
+      this.settleAnswered(sender, stored)
       return stored
-    })
-  }
-
-  /** Mail across held for its link (`sentAcross` with `held`) went: its row delivered, the hold let go, and what it answers settled */
-  heldWent(m: MailRow, to: string): void {
-    this.run(() => {
-      const now = this.now()
-      this.records.markDelivered(to, [m.id], now, null)
-      this.records.hold(to, [m.id], null)
-      this.settleAnswered(m.sender, m)
     })
   }
 

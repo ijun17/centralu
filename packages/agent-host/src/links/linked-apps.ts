@@ -2,11 +2,14 @@ import { randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/client'
 import { errorMessage, LinkedAppCallResult, LinkedAppsResult, oneLineText, type ExternalAppInfo, type LinkedApp } from '@cc/protocol'
 import { NOT_REACHABLE } from '../adapters/contract.js'
-import { LINK_HOLD_MS, older } from '../mail/across-core.js'
+import { older } from '../mail/across-core.js'
 import type { AppCallOutcome, AppRef } from '../apps/external/runtime.js'
 import { LOOKUP_MS, awayRefusal } from './machine-reach.js'
 import { qualify, splitQualified } from './machine-ids.js'
 import { RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS } from '../sessions/app-call-bounds.js'
+
+/** How long an app call refused while its host was away is still named to its session once the host is back (docs/plans/remote-hub.md §13.6): older, the session has moved on */
+export const LINK_HOLD_MS = 10 * 60_000
 
 /**
  * The calling session's side of a project's app on another machine (#1938, docs/plans/remote-hub.md §13.3): what the app's host

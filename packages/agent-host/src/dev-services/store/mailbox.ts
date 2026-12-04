@@ -202,8 +202,11 @@ const RECIPIENT_HOLD_WORDS = ['uncertain', 'failed', 'loop', 'policy'] as const
 /** `RECIPIENT_HOLD_WORDS` as an SQL list, for `held IN ...` */
 const RECIPIENT_HOLDS = `(${RECIPIENT_HOLD_WORDS.map((w) => `'${w}'`).join(', ')})`
 
-/** The hold of a sender's copy of mail across while its link is down (docs/plans/linked-mail.md §12): its sender acts on it, never the person */
-export const LINK_HOLD = 'link' as const
+/**
+ * The hold an earlier build put on a sender's copy of mail across while its link was down. Nothing holds mail for its link now (a send then is
+ * refused): rows it held are left out of the person's held mail and of a hub's offer until the contract step deletes them (#2633)
+ */
+const LINK_HOLD = 'link' as const
 
 /** The `SET` term every writer of `settled` carries: a row settled (`after`, the value it ends with) is held for its link no more, as it never goes */
 const linkHoldEnds = (after: string): string => `held = CASE WHEN held = '${LINK_HOLD}' AND ${after} IS NOT NULL THEN NULL ELSE held END`
@@ -657,12 +660,6 @@ export class MailboxRecords {
     return this.rows(`${HELD} AND r.held <> '${LINK_HOLD}' AND r.read_at IS NULL AND COALESCE(r.settled, '') <> 'gone' ORDER BY r.due_at, r.message_id, r.recipient`)
   }
 
-  /** The rows held for their link (`LINK_HOLD`), of `sender`'s mail or everyone's, with their messages, oldest first */
-  heldForLink(sender?: string): PendingRow[] {
-    const where = `r.held = '${LINK_HOLD}' AND r.settled IS NULL${sender === undefined ? '' : ' AND m.sender = ?'} ORDER BY m.created_at, m.id`
-    return this.withMessages(sender === undefined ? this.rows(where) : this.rows(where, sender))
-  }
-
   /** Every row held `policy`, with its message's `sender_project`: what the person's trust or Dismiss acts on (§7.4) */
   heldPolicy(): { row: RecipientRow; senderProject: string | null }[] {
     return this.withMessages(this.rows(`r.held = 'policy' ORDER BY m.created_at, m.id, r.recipient`)).map((p) => ({ row: p.row, senderProject: p.message.senderProject }))
@@ -771,14 +768,6 @@ export class MailboxRecords {
         .prepare(`UPDATE mail_recipients SET released_at = ?, released_why = ?, given_again_at = NULL WHERE message_id = ? AND recipient = ? AND released_at IS NULL`)
         .run(at, why, messageId, recipient).changes > 0
     )
-  }
-
-  /** The sender was told what became of these rows: released (D25), or held for their link too long to go by itself (`MailAcross.retryOwed`) */
-  markTold(rows: readonly RowKey[], at: number): void {
-    const told = this.db.prepare(`UPDATE mail_recipients SET told_at = ? WHERE message_id = ? AND recipient = ? AND told_at IS NULL`)
-    this.transaction(() => {
-      for (const r of rows) told.run(at, r.messageId, r.recipient)
-    })
   }
 
   // ── Across a link (#2067 item 2, docs/plans/linked-mail.md §6) ──

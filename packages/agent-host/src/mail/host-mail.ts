@@ -258,7 +258,7 @@ function stopReason(why: StopWhy, error: string | undefined): StopReason | null 
 /** The record methods that change a row or a message: after each, the rows that crossed a link are compared again (`MailAcross.changed`) */
 const MUTATORS = new Set([
   'insert', 'markAttempt', 'markDelivered', 'hold', 'letGo', 'markRead', 'release', 'closeFor', 'dismiss', 'failedTry', 'takeBack', 'undeliver',
-  'markUncertain', 'markMaybeRepeated', 'deleteHeld', 'deleteRows', 'settle', 'answerHeld', 'answerDropped', 'markReleased', 'markTold',
+  'markUncertain', 'markMaybeRepeated', 'deleteHeld', 'deleteRows', 'settle', 'answerHeld', 'answerDropped', 'markReleased',
   'moveRows', 'moveRole', 'purgeParty', 'sweep', 'mergeAcross',
 ])
 

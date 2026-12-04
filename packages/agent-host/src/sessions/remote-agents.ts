@@ -90,8 +90,6 @@ export type RemoteStartTexts = {
   noCheckout(machine: string, key: string, projects: readonly { name: string; origin: string | null | undefined }[]): string
   /** The machine cannot be asked (`why`: NOT_REACHABLE, NOT_CONNECTED or a plain cause) */
   away(machine: string, why: string): string
-  /** A note that the task waits for the link (`heldLine`) */
-  held(machine: string): string
 }
 
 /**
@@ -350,8 +348,6 @@ export class RemoteAgents {
     // Its error as it is: the session stays, the caller's child (owner 12-05 Q2)
     if (!sent.ok) return { ok: false, error: sent.text }
     const notes = [
-      // The link dropped since the session was made: the task waits here for it
-      sent.held ? this.texts.held(machine.name) : '',
       fellBack ?? '',
       // Where its worktree forked from, as the machine said (#1488)
       made.worktreeBase ?? '',

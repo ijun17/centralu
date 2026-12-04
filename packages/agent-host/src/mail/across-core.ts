@@ -1,7 +1,6 @@
 import { HubMailResult, errorMessage, oneLineText } from '@cc/protocol'
 import type { MailboxRecords } from '../dev-services/store/mailbox.js'
 import { isPeerAnswer } from '../rpc-error.js'
-import { durationText } from '../timing.js'
 import { PERSON, PERSON_ID, inHubTerms, parseAddress, sessionAddress } from './address.js'
 import type { FoundEntry } from './find.js'
 import type { MailReach } from './reach.js'
@@ -13,22 +12,8 @@ import type { RefComputers } from './shown-ids.js'
  * its failure in the sender's words, and the sends from here whose answer did not come back (`unsure`), kept by their id
  */
 
-/**
- * What a send across came to: the message id on both sides, the recipient's name and computer; or why not, with nothing written. `held`: the link to
- * that computer is down, so the copy here is held for it (`LINK_HOLD`) and nothing went yet (`heldLine` says so)
- */
-export type AcrossSent = { ok: true; messageId: string; to: string; address: string; computer: string; held?: true } | { ok: false; why: string; text: string }
-
-/**
- * How long what a session did while a link was down still stands once it is back: held mail goes by itself
- * (docs/plans/linked-mail.md §12), a refused app call is named to its session (docs/plans/remote-hub.md §13.6). Older, the session has moved on
- */
-export const LINK_HOLD_MS = 10 * 60_000
-
-/** What a send held for its link says, in the mail tool's answer, a delegation's and the inbox alike */
-export const heldLine = (computer: string): string =>
-  `${computer} is not reachable right now, so it is held here and goes when the link is back, saying when it was written. Held longer than ${durationText(LINK_HOLD_MS)}, it waits for you to send it or drop it.`
-
+/** What a send across came to: the message id on both sides, the recipient's name and computer; or why not, with nothing written */
+export type AcrossSent = { ok: true; messageId: string; to: string; address: string; computer: string } | { ok: false; why: string; text: string }
 
 /** One side of a link this host calls: a hub that offered on a connection here, or a machine this hub links */
 export type AcrossPeer = {

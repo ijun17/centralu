@@ -12,8 +12,6 @@ import { call, FILL } from '../call-shape.js'
 import { reads, type ToolContext } from './context.js'
 import { label, resolve, shortId, unresolvedText } from '../session-ref.js'
 import { notice } from '../notice.js'
-import { NAMED_MAX } from '../mail/across.js'
-import { durationText } from '../timing.js'
 import { SINCE_FORMS, sinceOf, sinceRefused } from './since.js'
 
 /*
@@ -385,11 +383,4 @@ export const MAIL_TEXTS: MailTexts = {
   stoppedWithout: (m, by, reason) => notice(`${label(by)} stopped (${STOPPED[reason.why](reason)}) without answering your ${m.id} ${firstLine(m)}, so Centralu marked it handled. Needs no reply.`),
   senderArchived: (m, by) => notice(`${label(by)} was archived, so Centralu withdrew its ${m.id} ${firstLine(m)}. Needs no reply.`),
   unknownMessage: (id) => `there is no message ${id} you can read; check the id with ${call('mail', 'read')}.`,
-  heldTooLong: (held, holdMs) => {
-    const each = held.slice(0, NAMED_MAX).map((h) => `${h.id} to ${oneLineText(h.to, 200)}: ${JSON.stringify(oneLineText(h.body, 120))}`)
-    const more = held.length > NAMED_MAX ? `, and ${held.length - NAMED_MAX} more, which your inbox lists` : ''
-    const what = held.length === 1 ? 'Your message held while the link was down was' : `${held.length} of your messages held while the link was down were`
-    const id = '<id>'
-    return `[Centralu] The link is back. ${what} written more than ${durationText(holdMs)} ago, so it did not go by itself: it may be out of date. ${each.join('; ')}${more}. For each, read it with ${call('mail', 'read', { mailId: id })} and send its words again if they still hold, or drop it with ${call('mail', 'handled', { mailId: id })}.`
-  },
 }

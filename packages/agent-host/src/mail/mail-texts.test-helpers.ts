@@ -13,5 +13,4 @@ export const FAKE_MAIL_TEXTS: MailTexts = {
   stoppedWithout: (m, by, reason) => `stopped ${m.id} by ${by.id}: ${reason.why === 'stoppedBy' ? (reason.you ? 'you' : 'parent') : reason.why}`,
   senderArchived: (m, by) => `sender-archived ${m.id} by ${by.id}`,
   unknownMessage: (id) => `unknown ${id}`,
-  heldTooLong: (held, holdMs) => `held-too-long ${held.map((h) => h.id).join(', ')} after ${holdMs}`,
 }

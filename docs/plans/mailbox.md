@@ -780,7 +780,7 @@ sends.
 | `settled` | null, or `answered`, `done`, `withdrawn`, `reported`, `gone`, `legacy` (D8) |
 | `settled_at`, `answer_id` | when, and the reply that settled it (`answered`); `answer_id` set with `settled` null is an answer still held (D8) |
 | `reminded`, `reminded_at` | how many delivered reminders named this row (0 to 2), and the last one's time |
-| `released_at`, `released_why`, `told_at` | when the row was released (D25) and why (§5.4's `why` words), and when its sender was told what became of the row (its gathered notice listed it, or held for its link it is too old to go by itself, linked-mail.md §12); null until then |
+| `released_at`, `released_why`, `told_at` | when the row was released (D25) and why (§5.4's `why` words), and when its sender was told what became of the row (its gathered notice listed it); null until then |
 | `given_again_at` | when a task a turn took in while it ran was given again at rest (§10.6.3, #2369, v77); null once it no longer waits for that delivery: delivered, dismissed, released or moved |
 
 Only watched rows (§4) count for waiting (§10.3), and only those of `needsReply` messages to sessions are reminded. A
@@ -1113,8 +1113,7 @@ go once P is trusted. An answer to a clarification (§9.7) is stored as a task b
 answers the questions they answer. Until D32 a row deep in a chain was held `loop` again here; nothing is now. A row
 the person released has `held = 'released'`; `policy` is read live even then.
 
-**A sender gone to the trash** (#2478): its held mail follows the rule for its mail not held (`partyGone`, §7.7), as
-mail held for its link does (linked-mail.md §12). A question or task is withdrawn, which takes it off the person's held
+**A sender gone to the trash** (#2478): its held mail follows the rule for its mail not held (`partyGone`, §7.7). A question or task is withdrawn, which takes it off the person's held
 list, and is never delivered: no one is left to hear the answer. Any other message stays held and goes on the person's
 trust as it would have, since the hold is the person's to decide, not the sender's; Dismiss drops it as before. A held reply
 withdrawn so answers nothing on the trust: the question it answers was settled `gone` with the sender, and a settled row is

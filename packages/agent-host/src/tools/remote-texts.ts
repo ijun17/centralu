@@ -1,7 +1,6 @@
 import { gitRemoteKey } from '@cc/protocol'
 import { call, FILL } from '../call-shape.js'
 import { awayRefusal } from '../links/machine-reach.js'
-import { heldLine } from '../mail/across-core.js'
 import { shortId } from '../session-ref.js'
 import type { RemoteStartTexts } from '../sessions/remote-agents.js'
 import { ASK_THE_PERSON } from './start-texts.js'
@@ -57,5 +56,4 @@ export const REMOTE_START_TEXTS: RemoteStartTexts = {
     return `${machine} has no checkout of ${key}, so nothing was started there.${listed ? ` Its projects: ${listed}.` : ' It has no projects.'} The person can clone it there first.`
   },
   away: (machine, why) => awayRefusal(machine, why, 'nothing was started there'),
-  held: (machine) => heldLine(machine),
 }

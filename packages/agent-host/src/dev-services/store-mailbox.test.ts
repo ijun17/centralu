@@ -253,16 +253,13 @@ describe('settling and waiting', () => {
     expect(box.watchedFrom(A).map((r) => r.messageId)).toEqual([task])
   })
 
-  it('markReleased writes once, and releasedUntold lists a row until markTold', () => {
+  it('markReleased writes once, and releasedUntold lists the row', () => {
     const { box, send } = world()
     const ask = send({ sender: A, needsReply: true }, B, C)
     expect(box.markReleased(ask, B, NOW, 'waited')).toBe(true)
     expect(box.markReleased(ask, B, NOW + 1, 'reminders')).toBe(false)
     expect(box.recipient(ask, B)).toMatchObject({ releasedAt: NOW, releasedWhy: 'waited' })
     expect(box.releasedUntold(A).map((r) => r.recipient)).toEqual([B])
-    box.markTold([{ messageId: ask, recipient: B }], NOW + 2)
-    expect(box.releasedUntold(A)).toEqual([])
-    expect(box.recipient(ask, B)?.toldAt).toBe(NOW + 2)
   })
 })
 

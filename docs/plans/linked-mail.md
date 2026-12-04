@@ -510,53 +510,15 @@ machines' open work beside its own, and a row from a machine opens there.
   Tasks) has none to list and is not named. Machines follow the hub's update, so such a machine is a passing state of an
   update, not one the person acts on; naming it as not reached would say it is down when it is not.
 
-## 12. Mail held while a link is down (#2354)
+## 12. Mail while a link is down (#2354, #2633)
 
-A session that mails a computer whose link is down for a moment would have to notice a refusal, remember the message
-and send it again, and most do not. So the sending host keeps it and sends it itself when the link is back, through the
-outbox it already has for Centralu's own notices and reports (§6).
+Nothing is held for its link. A session's send to a computer whose link is down is refused `link_down` with nothing
+written, as mail from the person always was, and the sender sends it again once the link is back (design §9 removes the
+held mail of #2354: a kept copy, a resend loop, an age bound and a notice, none of which the design states).
 
-- **What is held.** A session's message or task (`MailAcross.send`, `sendTask`) to a session on a computer that is
-  linked and not reachable now, mail to the hub's person included (the person's address is a session of the hub, §7a). Its copy is written at once (`sentAcross` with `held`), under the id `idFor` gives, with
-  its one row undelivered and `held = 'link'` (`LINK_HOLD`; the column is free text, so no store step). The copy keeps
-  what goes later: a task's depth and whether the Assistant gave it for the person (`agentDepth`, `hubAssistant`), a
-  question's subject and choices. What a held reply answers is settled when it goes (`heldWent`), not before. The answer
-  is ok and says the mail is held and goes when the link is back (`heldLine`, one wording for the mail tool, a
-  delegation's notice, `sessions start` and the unread mail); ask_project answers
-  `working` at once, as there is nothing to wait for yet. Still refused: mail from the person (they write in the
-  Inbox, and a held message waits on its sender's mail tool), a computer no longer linked, an older build, a machine still
-  connecting, a body that is too long with the line it goes with, and `parent` from a hub's child, whose address only
-  the hub names, so there is no recipient to hold a copy for (§3).
-- **Who acts on it.** The sender, never the person: the person's held list (`heldRows`) leaves `link` out, and a task
-  held so is not in a machine's offer (`openTasksToward`), which would read it as lost there (§10). The sender's unread mail
-  (`mail read`) lists it as held. However it ends before it goes, it ends one way: settled, a row is held no more and never goes
-  (`linkHoldEnds`, in every store write that settles a row, also one the other side's receipts settle). So `handled` on it (`MailAcross.dropHeld`) withdraws a question or task as `mail done`
-  withdraws one sent, and so do a stop or deletion of the child a held task is for and the sender going to the trash;
-  a message no one watches is deleted, as nothing went. A withdrawal is told across as any is; a side that never got
-  the message has no row to take it. `handled` is refused `busy` while it is going or once a send of it lost its
-  answer, as it may be written there already; to replace it, the sender drops it and sends again (`mail send` with its
-  id takes no new words). A task dropped or refused stands as ended (`LinkedTasks.standing`).
-- **When it goes.** At a connect or any change (`retryOwed`, the one loop that passes what is owed to the other side), a
-  held row whose side can take it now (reachable, and a machine past this connection's offer, before which it takes no
-  mail) goes by itself if it was written less than `LINK_HOLD_MS` (10 minutes) ago, under its own id, one after another
-  in the order written. Its words go led by when and on which computer they were written (`writtenLate`), so a reader
-  knows it is late; this is in the text, so a build from before this shows it too. The other side writes it as any send (a second send of
-  an id it has is taken as the one it has), and the row here is then delivered and no longer held. A refusal there, or a
-  computer no longer linked, deletes the copy and tells the sender why, and that it may have arrived when a send of it
-  lost its answer. An answer lost keeps it held, and it goes again
-  under its id at the next connect whatever its age, since it may be written there already (`mayHaveGone`; kept in
-  memory, so a restart judges it by its age again).
-- **Older than `LINK_HOLD_MS`.** It does not go by itself: what was news when written may be out of date, and only the
-  sender knows. The sender gets one Centralu notice for all it holds then (id, to whom, first line), with what to do per
-  message: `mail send` with `thread` = its id sends it now, `handled` drops it. The rows are marked told (`told_at`:
-  the sender was told what became of the row), so no row is named twice. Ten minutes covers a link that drops and comes
-  back by itself, which is most of them; a computer off for the night is the case where asking first is right.
-- **A sender gone to the trash** follows the rule for its mail not held (`partyGone`): a watched one, a question or a
-  task, is withdrawn as above, the record one not held keeps, and is never sent; any other goes when
-  the link is back whatever its age, as one not held is delivered, since no one is left to decide. Nothing stays held
-  for it.
-- **A restart.** Held rows are in the store, so they outlive this host and the other one. After a restart they go at the
-  first connect, under the same age rule, measured from when each was written; a send is never made twice by this host
-  at once (`sending`), and the other side takes a repeated id as the message it has.
-- **App calls** across a link that is down are still refused (`awayRefusal`) and never replayed: a call may have effects
-  its caller has to watch.
+Rows an earlier build held so (`held = 'link'`) are left alone: the person's held list (`heldRows`) and a machine's offer
+(`openTasksToward`) still leave them out, and a write that settles one lets the hold go (`linkHoldEnds`). The contract
+step of store-migrations.md deletes them and those reads with them; it needs its own step number (#2633).
+
+App calls across a link that is down are still refused (`awayRefusal`) and never replayed: a call may have effects its
+caller has to watch.

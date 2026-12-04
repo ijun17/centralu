@@ -66,8 +66,6 @@ class Tasks {
   readonly withdrawn: string[] = []
   readonly gone: string[] = []
   refusal: string | null = null
-  /** The link is down: each task is held there for it */
-  held = false
   private readonly listeners = new Set<() => void>()
   private n = 0
   /** The report on task `id` comes back */
@@ -82,7 +80,7 @@ class Tasks {
         const id = `hub.m_${++this.n}`
         this.sent.push({ callerId, childId, text, task })
         this.standing.set(id, { state: 'open' })
-        return { ok: true, messageId: id, to: 'Child', address: childId, computer: 'Box', ...(this.held ? { held: true as const } : {}) }
+        return { ok: true, messageId: id, to: 'Child', address: childId, computer: 'Box' }
       },
       open: () => [...this.standing].reverse().find(([, s]) => s.state === 'open')?.[0],
       standing: (id) => this.standing.get(id) ?? { state: 'open' },

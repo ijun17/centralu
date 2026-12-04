@@ -128,8 +128,7 @@ describe('MAIL_TEXTS', () => {
     expect(MAIL_TEXTS.chainClosed('h.m_r', 'stopped', [])).toBe(`The person closed the mail that began with h.m_r. ${tail}`)
   })
 
-  it('an unknown id, and mail held past its bound', () => {
+  it('an unknown id', () => {
     expect(MAIL_TEXTS.unknownMessage('h.m_9')).toBe('there is no message h.m_9 you can read; check the id with mail(action="read").')
-    expect(MAIL_TEXTS.heldTooLong([{ id: 'h.m_1', to: 'w1', body: 'port it' }], 3_600_000)).toMatch(/^\[Centralu\] The link is back\. Your message held while the link was down was written more than .+ ago, so it did not go by itself: it may be out of date\. h\.m_1 to w1: "port it"\. For each, read it with mail\(action="read", args=\{mailId: "<id>"\}\)/)
   })
 })

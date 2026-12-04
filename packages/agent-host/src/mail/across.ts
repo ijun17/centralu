@@ -2,11 +2,11 @@ import { HostMailParams, HubMailResult, type HubFindResult, errorMessage, oneLin
 import { CENTRALU, PERSON, PERSON_ID, isPerson, parseAddress, sessionAddress } from './address.js'
 import { named, ranked } from './find.js'
 import type { TaskAcross } from './mailbox.js'
-import { refusalReason, refuse } from './rules.js'
-import { BODY_CHARS, MailRefused, type Mailbox, type Refusal } from './mailbox.js'
-import { LINK_HOLD_MS, unreachable, type AcrossMachine, type AcrossPeer, type AcrossSent, type Answer, type Kept, type Work } from './across-core.js'
+import { refusalReason } from './rules.js'
+import { MailRefused, type Refusal } from './mailbox.js'
+import { unreachable, type AcrossMachine, type AcrossPeer, type AcrossSent, type Answer, type Kept, type Work } from './across-core.js'
 import { AcrossReceipts } from './across-receipts.js'
-import { MAILBOX_RETENTION, type MailRow, type PendingRow } from '../dev-services/store/mailbox.js'
+import { MAILBOX_RETENTION } from '../dev-services/store/mailbox.js'
 
 /**
  * Mail across linked machines (docs/plans/linked-mail.md §5 to §8): every session reaches every other, on this computer or one
@@ -14,7 +14,7 @@ import { MAILBOX_RETENTION, type MailRow, type PendingRow } from '../dev-service
  * id>.<id>`; a machine names everything on the hub's side the same way and reads `session:<hub id>/<its id there>.<id>` as its
  * own. **The recipient's host writes the message**, with its checks and guards; the sender's host writes its copy under the
  * same id (which it picked) once that host answered or showed it has the message. A refusal writes nothing anywhere; a
- * send whose answer was lost goes again under its id (`unsure`); a send while the link is down is held here (`hold`).
+ * send whose answer was lost goes again under its id (`unsure`); a send while the link is down is refused (`unreachable`).
  * **Receipts** go back as the state of the rows (`*.mailRows`), merged forward only. A host may be a hub and a machine at
  * once: which one an address calls on is read off the address.
  */
@@ -53,15 +53,13 @@ const ASKED_WITHIN = MAILBOX_RETENTION.settledMs - 24 * 60 * 60 * 1000
 /** The most task ids a machine remembers as never arrived from one hub (`lacking`), the oldest forgotten first */
 const LACKED_MAX = 5000
 /** The most tasks one notice that they did not arrive names; the rest are counted */
-export const NAMED_MAX = 10
+const NAMED_MAX = 10
 
 export class MailAcross extends AcrossReceipts {
-  /** Sends under way now: on a hub tasks, whose `host.mail` an offer neither asks about nor deletes; and mail held for its link that goes (`resend`) */
+  /** Tasks being sent now, on a hub: their `host.mail` an offer neither asks about nor deletes */
   private readonly sending = new Set<string>()
   /** On a machine: tasks it told a hub never arrived (`lacking`), by hub, so one hub's many cannot push another's out under `LACKED_MAX` */
   private readonly lacked = new Map<string, Set<string>>()
-  /** Mail held for its link whose resend lost its answer: it may be written there, so it goes again whatever its age and is never dropped */
-  private readonly mayHaveGone = new Set<string>()
 
   // ── Sending from here ──
 
@@ -93,7 +91,7 @@ export class MailAcross extends AcrossReceipts {
     const work = workOf({ ...task, origin })
     // For the person only as `forPersonOf` reads it here: this host's own Assistant's send_to_session (#2258, #2274)
     const given = { ...work, origin, ...(task.forPerson && origin === 'send_to_session' && this.d.reach.isAssistant(sender) ? { forPerson: true as const } : {})}
-    if (away || !m.reachable) return this.hold(sender, to, { ...fields, task: given }, m)
+    if (away || !m.reachable) return unreachable(m)
     const id = this.idFor(sender, to, fields, m.name, work)
     const params = this.taskParams(sender, sessionId, text, id, given)
     // The copy is kept before the task leaves, so the report that answers it finds it whenever it comes: after this host restarted too, when nothing
@@ -117,7 +115,7 @@ export class MailAcross extends AcrossReceipts {
     return { ok: true, messageId: id, to: r.to, address: to, computer: m.name }
   }
 
-  /** `host.mail` of a task to a machine's session, as `sendTask` gives it and a held one goes later (`resend`) */
+  /** `host.mail` of a task to a machine's session, as `sendTask` gives it */
   private taskParams(sender: string, sessionId: string, text: string, id: string, task: GivenTask): HostMailParams {
     return {
       from: sender, name: `${this.d.reach.labelOf(sender)} on ${this.selfName()}`, to: sessionId, text, id,
@@ -248,8 +246,7 @@ export class MailAcross extends AcrossReceipts {
     if (input.to === 'parent') return sessionId ? this.toParent(sessionId, sender, kept) : { ok: false, why: 'bad_address', text: 'only a session has a parent.' }
     const way = this.way(sender, input.to, fields, extra)
     if ('why' in way) return { ok: false, ...way }
-    // Mail from the person is refused, not held: held mail waits on its sender's mail tool, and the person writes in the Inbox
-    if (!way.peer.reachable) return isPerson(sender) ? unreachable(way.peer) : this.hold(sender, input.to, { ...kept, ...extra }, way.peer)
+    if (!way.peer.reachable) return unreachable(way.peer)
     const id = this.idFor(sender, input.to, kept, way.peer.name)
     const r = way.older(this.settle(id, await this.ask(way.peer, way.method, way.params(id, input.text))))
     return this.wrote(sender, input.to, kept, way.peer.name, r)
@@ -287,130 +284,6 @@ export class MailAcross extends AcrossReceipts {
       // A hub from before the person's mail crossed reads `person` as no address
       older: (r) => (!r.ok && r.why === 'bad_address' && toPerson ? { ok: false, why: 'older', text: `${h.name} runs an older Centralu, which takes no mail to the person from here. Update it there.` } : r),
     }
-  }
-
-  // ── Held while the link is down (docs/plans/linked-mail.md §12) ──
-
-  /**
-   * A send to a side linked and down now, its copy kept here held for its link. An earlier send of the same words whose answer was lost has its copy
-   * already: that one stands, and its answer or the other side's rows settle it, so nothing more is held
-   */
-  private hold(sender: string, to: string, copy: Kept & Extra & { task?: GivenTask }, peer: AcrossPeer): AcrossSent {
-    if (writtenLate(this.now(), this.selfName(), copy.text).length > BODY_CHARS) return { ok: false, why: 'too_long', text: `a body is at most ${BODY_CHARS} characters, with the line held mail goes with` }
-    const { subject: _s, choices: _c, task, ...fields } = copy
-    const id = this.idFor(sender, to, fields, peer.name, task && workOf(task))
-    if (this.d.records.message(id)) return { ok: false, why: 'link_down', text: `${peer.name} is not reachable right now. Your earlier send of this may have arrived there; it is followed up when the link is back, so nothing more was sent.` }
-    // Kept, so not unsure: a send again of the same words is another message, held or sent on its own
-    this.unsure.delete(id)
-    try {
-      this.d.mailbox.sentAcross(sender, { id, to, ...copy, held: true })
-    } catch (e) {
-      return { ok: false, why: 'failed', text: `${peer.name} is not reachable right now, and this computer could not keep the message to send it later, so nothing was sent: ${oneLineText(errorMessage(e), 500)}` }
-    }
-    return { ok: true, messageId: id, to: this.nameOf(to), address: to, computer: peer.name, held: true }
-  }
-
-  /**
-   * Also the sends held for their link. Each is marked `sending` before the first goes, so a drop or `mail send` of one still waiting its turn is
-   * refused rather than raced; one to a computer no longer linked goes to `resend`, which refuses it
-   */
-  protected override retryOwed(): void {
-    super.retryOwed()
-    const go: PendingRow[] = []
-    const late = new Map<string, PendingRow[]>()
-    for (const p of this.d.records.heldForLink()) {
-      const side = this.sending.has(p.message.id) ? 'down' : this.side(p.row.recipient)
-      if (side === 'down') continue
-      // A sender in the trash or deleted can decide nothing: its mail goes, as its mail not held is delivered
-      if (side === 'gone' || this.mayHaveGone.has(p.message.id) || this.now() - p.message.createdAt < LINK_HOLD_MS || this.d.reach.gone(p.message.sender)) go.push(p)
-      else if (p.row.toldAt === null) late.set(p.message.sender, [...(late.get(p.message.sender) ?? []), p])
-    }
-    for (const p of go) this.sending.add(p.message.id)
-    void (async () => {
-      for (const p of go) {
-        try {
-          await this.resend(p)
-        } catch (e) {
-          this.d.log?.(`[mail] ${p.message.id}, held for its link, could not be sent: ${errorMessage(e)}`)
-        } finally {
-          this.sending.delete(p.message.id)
-        }
-      }
-    })()
-    for (const [sender, rows] of late) {
-      this.d.mailbox.notice(sender, heldTooLong(this.d.mailbox, rows.map((p) => ({ id: p.message.id, to: this.nameOf(p.row.recipient), body: p.message.body }))))
-      this.d.records.markTold(rows.map((p) => p.row), this.now())
-    }
-  }
-
-  private heldOf(sender: string, id: string): PendingRow[] {
-    return this.d.records.heldForLink(sender).filter((h) => h.message.id === id)
-  }
-
-  /**
-   * `handled` on the sender's mail held for its link: a question or task is withdrawn as `mail done` withdraws one sent, which ends its hold
-   * (`MailboxRecords.settle`); a message watched by no one is deleted, as nothing went. False when `id` is none of it
-   */
-  dropHeld(sender: string, id: string): boolean {
-    const held = this.heldOf(sender, id)
-    if (held.length === 0) return false
-    if (this.sending.has(id)) throw refuse('busy', `${id} is being sent now, so it can no longer be dropped.`)
-    if (this.mayHaveGone.has(id)) throw refuse('busy', `${id} may have arrived there already, so it can no longer be dropped: it is sent again under its id when the link is back, which never writes it twice.`)
-    if (this.d.records.settle(id, 'all', 'withdrawn', this.now()) === 0) this.d.records.deleteRows(held.map((h) => ({ messageId: id, recipient: h.row.recipient })))
-    return true
-  }
-
-  /**
-   * Where held mail to `to` stands: `ready` to go (its side is reachable, and a machine has answered this connection's offer, before which it takes no
-   * mail), `down` for now, or `gone`: its computer is no longer linked to this one
-   */
-  private side(to: string): 'ready' | 'down' | 'gone' {
-    const r = this.route(to)
-    const hub = r?.kind === 'hub' ? this.peers?.hub?.(r.hubId) : undefined
-    const m = r?.kind === 'machine' ? this.peers?.machine?.(r.machineId) : undefined
-    if (!hub && !m) return 'gone'
-    return (hub?.reachable ?? false) || (m?.reachable === true && m.tasks !== undefined) ? 'ready' : 'down'
-  }
-
-  /** Mail held for its link goes now under its own id, led by `writtenLate`. Its answer lost, it stays held; refused, it is deleted. The caller marks it `sending` */
-  private async resend({ row, message: m }: PendingRow): Promise<AcrossSent> {
-    const to = row.recipient
-    const text = writtenLate(m.createdAt, this.selfName(), m.body)
-    const origin = HostMailParams.shape.task.unwrap().shape.origin.safeParse(m.origin)
-    const fields = { needsReply: m.needsReply, ...(m.urgent ? { urgent: true } : {}), ...(m.replyTo ? { replyTo: m.replyTo } : {}) }
-    const extra = { ...(m.subject ? { subject: m.subject } : {}), ...(m.choices ? { choices: m.choices } : {}) }
-    let peer: AcrossPeer
-    let r: Answer
-    if (origin.success) {
-      const there = this.taskPeer(to)
-      if ('why' in there) return this.refusedHeld(m, to, there)
-      peer = there.m
-      r = await this.ask(peer, 'host.mail', this.taskParams(m.sender, there.sessionId, text, m.id, { origin: origin.data, ...(m.kind === 'message' ? { note: true as const } : {}), ...(m.facts.hubAssistant ? { forPerson: true as const } : {}) }))
-    } else {
-      const way = this.way(m.sender, to, fields, extra)
-      if ('why' in way) return this.refusedHeld(m, to, way)
-      peer = way.peer
-      r = way.older(await this.ask(peer, way.method, way.params(m.id, text)))
-    }
-    this.settle(m.id, r)
-    if (!r.ok && r.maybe) {
-      this.mayHaveGone.add(m.id)
-      return { ok: false, why: r.why, text: r.text }
-    }
-    if (!r.ok) return this.refusedHeld(m, to, r)
-    this.mayHaveGone.delete(m.id)
-    this.d.mailbox.heldWent(m, to)
-    this.names.set(to, `${r.to} on ${peer.name}`)
-    return { ok: true, messageId: m.id, to: r.to, address: to, computer: peer.name }
-  }
-
-  /** Held mail the other side refused, or that can no longer go there: deleted here, and its sender told why, and that it may have arrived when a send's answer was lost */
-  private refusedHeld(m: MailRow, to: string, r: { why: string; text: string }): AcrossSent {
-    const fate = this.mayHaveGone.delete(m.id) ? 'may have arrived there, from a send whose answer was lost, and is not sent again' : 'was not sent'
-    this.d.records.deleteRows([{ messageId: m.id, recipient: to }])
-    const name = oneLineText(this.nameOf(to), 200)
-    this.d.mailbox.notice(m.sender, { body: `[Centralu] ${m.id} to ${name}, held while the link was down, ${fate}: ${r.text}`, facts: {}, dedupeKey: `held-refused:${m.id}` })
-    return { ok: false, why: r.why, text: r.text }
   }
 
   /** The computer whose session `parent` names for a session a hub started here (`startingHub`), or null: the giver of its tasks from there (#2357) */
@@ -646,18 +519,6 @@ const sessionIdOf = (sender: string): string | null => {
 
 /** What `idFor` reads of a task */
 const workOf = (task: { origin: Work['origin']; note?: true | undefined }): Work => ({ origin: task.origin, ...(task.note ? { note: true as const } : {}) })
-
-/** The words of mail held for its link as they go, led by when and where they were written, so the reader there knows they come late */
-const writtenLate = (at: number, computer: string, body: string): string =>
-  `[Written at ${new Date(at).toISOString().slice(0, 16).replace('T', ' ')} UTC on ${computer}, while the link between the computers was down.]\n\n${body}`
-
-/**
- * The notice to a sender whose mail held for its link is older than `LINK_HOLD_MS` when the link is back: one per sender and round, naming each
- * (id, recipient, first line) with the two things it can do. Its rows are marked told, so none is named again
- */
-function heldTooLong(mailbox: Mailbox, held: readonly { id: string; to: string; body: string }[]): { body: string; facts: Record<string, never>; dedupeKey: string } {
-  return { body: mailbox.texts.heldTooLong(held, LINK_HOLD_MS), facts: {}, dedupeKey: `held-too-long:${held.map((h) => h.id).join(',')}` }
-}
 
 /**
  * The notice to a sender whose tasks never reached a machine (docs/plans/linked-mail.md §10): one per sender and connect, so
