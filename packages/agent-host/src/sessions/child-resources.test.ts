@@ -3,7 +3,7 @@ import type { PermissionPreset } from '@cc/protocol'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { MemoryGate } from './memory-gate.js'
 import { runTool } from '../tools/runner.js'
-import { PARENT, contextFor, ops, world } from '../tools/tools.test-helpers.js'
+import { PARENT, contextFor, world } from '../tools/tools.test-helpers.js'
 import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 
 /**
@@ -96,9 +96,9 @@ describe('child sessions and the machine (#686)', () => {
       expect(w.events).toContainEqual(expect.objectContaining({ type: 'notice', sessionId: s, label: 'waiting for memory' }))
       // `sessions start` answers it so: the handle, and that it starts when memory frees up
       const tw = world()
-      const text = (await runTool(contextFor(PARENT, tw, ops({ startAgent: async () => r }, [])), 'sessions', { action: 'start', args: { task: 'x' } })).text
+      const waiting = { state: 'waiting' as const, lowMemory: { available: '1.0 GB', floor: '2.0 GB' } }
+      const text = (await runTool(contextFor(PARENT, tw, { sessions: { start: async () => waiting } }), 'sessions', { action: 'start', args: { task: 'x' } })).text
       expect(text).toMatch(/^No session yet: memory is low \(1\.0 GB free, 2\.0 GB needed\); it starts when memory frees up/)
-      expect(text).toContain(`(request ${handle})`)
       expect(await w.mgr.agentSession(s, { sessionId: handle, action: 'status' })).toMatchObject({ state: 'pending', lowMemory: { floor: '2.0 GB' } })
       // Stored as allowed: a host that takes it over waits for memory, never asks the person again
       expect(w.store.children.listAgentStartRequests()).toEqual([expect.objectContaining({ requestId: handle, request: expect.objectContaining({ allowed: true, lsp: true }) })])
@@ -130,12 +130,14 @@ describe('child sessions and the machine (#686)', () => {
     it('gives up after the bound, and the caller and the person are told', async () => {
       gate(150)
       allowProject()
+      wireHostMail(w.mgr, w.store)
       const s = await session()
       free = 0.5 * GB
-      const r = await w.mgr.startAgent(s, { task: 'long job', wait: false })
-      const handle = r.ok ? r.sessionId : ''
-      await w.until(() => handleOf(s).sent.some((t) => t.includes(`start request ${handle} did not start a session`)), 3000)
-      expect(handleOf(s).sent.at(-1)).toContain('Memory stayed below 2.0 GB')
+      await w.mgr.startAgent(s, { task: 'long job', wait: false })
+      // A notice in the caller's mail (design §12)
+      const notice = () => w.store.mailbox.feedOf(addressOf(s), { limit: 20 }).find((m) => m.sender === 'centralu' && m.body.includes('was not started:'))?.body
+      await w.until(() => !!notice(), 3000)
+      expect(notice()).toContain('Memory stayed below 2.0 GB')
       expect(said(s, 'memory stayed below 2.0 GB')).toBe(true)
       expect(childrenOf(s)).toEqual([])
       expect(w.store.children.listAgentStartRequests()).toEqual([])

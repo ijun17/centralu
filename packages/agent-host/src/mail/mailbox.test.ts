@@ -49,11 +49,12 @@ describe('a mail that needs a reply', () => {
     expect(answer).toMatchObject({ sender: at(B), replyTo: id, needsReply: false, body: 'main' })
   })
 
-  it('a reply to the caller\'s own mail goes on to the one it was sent to, and takes no mark off', async () => {
+  // Design §5.1: a reply always takes that mail's mark off, on one's own mail too; W13 is one text
+  it('a reply to the caller\'s own mail goes on to the one it was sent to, and takes its mark off', async () => {
     const w = world()
     const id = sentId((await w.tool(A, 'send', { to: B, text: 'Which branch?', needsReply: true })).text)
-    expect((await w.tool(A, 'reply', { mailId: id, text: 'And which tag?' })).text).toBe(`Replied to your ${id} to "beta" (b2222222).`)
-    expect(w.row(id, at(B))).toMatchObject({ settled: null })
+    expect((await w.tool(A, 'reply', { mailId: id, text: 'And which tag?' })).text).toBe(`Replied to ${id} from "alpha" (a1111111).`)
+    expect(w.row(id, at(B))).toMatchObject({ settled: 'answered' })
     expect(newest(w, at(B))).toMatchObject({ sender: at(A), replyTo: id, body: 'And which tag?' })
   })
 
@@ -64,10 +65,9 @@ describe('a mail that needs a reply', () => {
     expect(newest(w, at(B))).toMatchObject({ needsReply: false, choices: ['short', 'long'] })
   })
 
-  it('refuses a body over the limit, and an empty one', async () => {
+  it('refuses a body over the limit', async () => {
     const w = world()
     expect(await w.tool(A, 'send', { to: B, text: 'x'.repeat(BODY_CHARS + 1), needsReply: false })).toMatchObject({ isError: true, text: expect.stringContaining('mail holds at most 19,000 characters') })
-    expect(await w.tool(A, 'send', { to: B, text: '  ', needsReply: false })).toMatchObject({ isError: true, text: 'Not sent: text is empty.' })
   })
 })
 
@@ -77,14 +77,14 @@ describe('choices', () => {
   it('a reply picks one by its number, stored with its words', async () => {
     const w = world()
     const id = await asked(w)
-    expect((await w.tool(B, 'reply', { mailId: id, choice: 2 })).isError).toBeFalsy()
-    expect(newest(w, at(A))).toMatchObject({ body: 'Remove it', facts: { choice: { n: 2, text: 'Remove it' } } })
+    expect((await w.tool(B, 'reply', { mailId: id, choice: 2, text: 'it is unused' })).isError).toBeFalsy()
+    expect(newest(w, at(A))).toMatchObject({ body: 'it is unused', facts: { choice: { n: 2, text: 'Remove it' } } })
   })
 
   it('a reply without one, or with a number not listed, is refused with the list', async () => {
     const w = world()
     const id = await asked(w)
-    for (const args of [{ text: 'remove' }, { choice: 3 }]) {
+    for (const args of [{ text: 'remove' }, { choice: 3, text: 'remove' }]) {
       const r = await w.tool(B, 'reply', { mailId: id, ...args })
       expect(r).toMatchObject({ isError: true })
       expect(r.text).toBe(`Not sent: ${id} offers choices, so give choice as one of their numbers:\n1. Keep it\n2. Remove it\n0. None of these: say what in text`)
@@ -95,11 +95,11 @@ describe('choices', () => {
   it('0 is none of them and needs words; a mail with no choices takes none', async () => {
     const w = world()
     const id = await asked(w)
-    expect((await w.tool(B, 'reply', { mailId: id, choice: 0 })).text).toBe('Not sent: choice 0 means none of these, so say what in text.')
+    expect((await w.tool(B, 'reply', { mailId: id, choice: 0, text: ' ' })).text).toBe('Not sent: choice 0 means none of these, so say what in text.')
     expect((await w.tool(B, 'reply', { mailId: id, choice: 0, text: 'Rename it' })).isError).toBeFalsy()
     expect(newest(w, at(A)).facts.choice).toEqual({ n: 0, text: 'None of these' })
     const plain = sentId((await w.tool(A, 'send', { to: B, text: 'Ready?', needsReply: true })).text)
-    expect((await w.tool(B, 'reply', { mailId: plain, choice: 1 })).text).toBe(`Not sent: ${plain} offers no choices; answer in text.`)
+    expect((await w.tool(B, 'reply', { mailId: plain, choice: 1, text: 'yes' })).text).toBe(`Not sent: ${plain} offers no choices; answer in text.`)
   })
 })
 

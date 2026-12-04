@@ -3,11 +3,11 @@ import type { MailboxRecords } from '../dev-services/store/mailbox.js'
 import { isPeerAnswer } from '../rpc-error.js'
 import { durationText } from '../timing.js'
 import { PERSON, PERSON_ID, inHubTerms, parseAddress, sessionAddress } from './address.js'
-import { named, type FoundEntry } from './find.js'
+import type { FoundEntry } from './find.js'
 import type { MessageCalls } from './frame.js'
 import type { MailReach } from './reach.js'
 import type { DelegationOrigin, Mailbox } from './mailbox.js'
-import type { RefComputers } from './session-refs.js'
+import type { RefComputers } from './shown-ids.js'
 
 /**
  * What mail across a link (`MailAcross`, across.ts) is built on: where an address is and how the other side names it, the one call to the other side and
@@ -165,13 +165,12 @@ export class AcrossCore {
     return { kind: 'hub', hubId: p.host }
   }
 
-  /** The computers a session's `<computer>.<id>` names here (`SessionRefs`), read at each call */
+  /** The computers a session's `<computer>.<id>` names here (`ShownIds`), read at each call */
   refComputers(): RefComputers {
     return {
       machine: (id) => this.peers?.machine?.(id) !== undefined,
       label: () => this.peers?.label?.() ?? null,
       hubs: () => this.peers?.hubs?.() ?? [],
-      mirrored: (name) => named(this.peers?.machineDirectory?.().entries ?? [], name),
     }
   }
 

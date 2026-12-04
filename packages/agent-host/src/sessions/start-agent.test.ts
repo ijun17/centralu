@@ -1173,7 +1173,7 @@ describe('starting another agent in the same project', () => {
   describe('started by the Assistant, outside any project (#853)', () => {
     const centraluTools = async () => {
       const orch = await w.mgr.assistant()
-      return { orch, tools: w.mgr.tools.ops(orch.id) }
+      return { orch, tools: w.mgr.centraluToolsFor(orch.id) }
     }
 
     it('asks the person on a card that names no project, and the child works in a folder of its own with no project', async () => {

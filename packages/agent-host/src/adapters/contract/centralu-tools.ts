@@ -1,5 +1,3 @@
-import type { MailOps } from '../../mail/session-mail.js'
-import type { SessionAppTools } from './session-apps.js'
 import type {
   UsageHistory,
   AgentDifficulty,
@@ -604,15 +602,6 @@ export type CentraluTools = {
    * `wait` is false; `signal` is the caller's tool call, and aborted it stops the turn being waited on.
    */
   startAgent(opts: StartAgentOpts, signal?: AbortSignal): Promise<ChildRunResult>
-  /** The mailbox of the session that has these tools (#2633, mail); absent, or undefined, where there is none */
-  mailbox?(): MailOps | undefined
-  /**
-   * This session's apps (#2231), what the `app` tool lists and calls: its live attachment, or null when the session has no
-   * live agent (nothing calls then) or the host runs no apps. Absent on a bundle that has no session behind it
-   */
-  apps?(): SessionAppTools | null
-  /** compact_self (#1451): asks Centralu to compact this session when its turn ends, with an optional focus line and (#2024) the step to continue with after it. The answer says what will happen */
-  compactSelf?(focus?: string, then?: string): { text: string; isError?: boolean }
   /** Works with a session the caller started (#561, agent_session): status, wait, stop, delete */
   agentSession(opts: AgentSessionOpts, signal?: AbortSignal): Promise<ChildRunResult>
   recall(
@@ -714,18 +703,6 @@ export type CentraluTools = {
    * probe someone else's app. `text` is the report meant for the agent to read.
    */
   checkApp(app?: string): Promise<{ ok: boolean; text: string }>
-  /** Stops a session's turn, as the person's Stop does: one here, or on a linked machine */
-  stopSession?(sessionId: string): Promise<{ ok: true } | { ok: false; error: string }>
-  /** The project `ref` names, or why none; `like` are the names like it, best first, as `ref` takes them */
-  projectId?(ref: string): Promise<{ ok: true; id: string; machine?: { name: string; project: string } } | { ok: false; error: string; like?: string[] }>
-  /**
-   * A session started on `task` in another project of this computer, recorded as the caller's start. What would refuse it (an
-   * untrusted project, the caller's level, an untrusted caller) is said first; `consent` then asks the person, once per pair of projects
-   */
-  startIn?(
-    opts: { projectId: string; task: string; consent: boolean; tool?: ToolName; name?: string; machine?: { name: string; project: string } },
-    signal?: AbortSignal,
-  ): Promise<{ ok: true; sessionId: string; name: string; taskMail?: string } | { ok: false; error: string }>
   /**
    * Creates a new app from a template (M4 C-1b) — assistant only. The same path as the "New
    * app" button (`apps.create`).
@@ -757,18 +734,4 @@ export type CentraluTools = {
     builder?: { sessionId: string; name: string }
     builderError?: string
   }>
-  /**
-   * Another project's app tools, on demand (#371 part A, sessions/app-access.ts) — for a project's
-   * ordinary session. `findApps` lists what it could attach (apps other projects share, and the
-   * person's own user-folder apps), `attachApp` attaches one (asking the person once per pair of
-   * projects for another project's app). The `app` tool reaches it
-   * from the next call, on every CLI (#2231). Every other seat answers with a refusal.
-   */
-  findApps(query?: string): Promise<
-    | { ok: true; apps: { ref: string; name: string; project: string | null; machine?: string; description: string; tools: string[] | null }[]; away?: { name: string; why: string }[] }
-    | { ok: false; error: string }
-  >
-  attachApp(app: string): Promise<
-    { ok: true; server: string; tools: string[]; already?: boolean } | { ok: false; error: string }
-  >
 }

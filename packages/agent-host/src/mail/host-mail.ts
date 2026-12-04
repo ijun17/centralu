@@ -14,8 +14,9 @@ import type { HandedOverMessage } from './handoff.js'
 import { mailReach, type MailReach } from './reach.js'
 import { WARNING_TEXT, firstLineOf, hourlyKey } from './rules.js'
 import { Mailbox, type MailTexts, type StopReason } from './mailbox.js'
-import { sessionMail, type SessionMailHost } from './session-mail.js'
-import { SessionRefs } from './session-refs.js'
+import { localMail } from './local-mail.js'
+import type { MailPort } from './port.js'
+import { ShownIds } from './shown-ids.js'
 import { MailAcross } from './across.js'
 import { entryOf } from './find.js'
 import type { MailboxRecords } from '../dev-services/store/mailbox.js'
@@ -127,12 +128,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       return p && { trusted: sessions.projectTrusted(projectId), name: p.name }
     },
   })
-  const refs = new SessionRefs({
-    hostId,
-    sessions: () => sessions.listSessions().map((s) => ({ id: s.id, name: s.name, project: s.projectId ?? null, state: s.state })),
-    assistantId: () => sessions.assistantId(),
-    computers: () => across.refComputers(),
-  })
+  const refs = new ShownIds({ hostId, computers: () => across.refComputers() })
   const assistantAddress = () => {
     const id = sessions.assistantId()
     return id ? addressOf(id) : null
@@ -190,18 +186,17 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       return party?.kind === 'session' ? delivery.remind(party.sessionId, text) : false
     },
   })
-  const mailHost: SessionMailHost = {
+  const mail: MailPort = localMail(mailbox, records, {
     caller: (id) => {
       const s = sessions.sessionInfo(id)
       // Its parent: the session that started it, in this project or (recorded apart) another
       const parent = s ? starterOf(store.settings, s) : null
-      return s && { address: addressOf(id), askedBy: parent, fromHub: s.startedFromHub === true, byApp: !parent && Boolean(s.appId) }
+      return s && { askedBy: parent, fromHub: s.startedFromHub === true, byApp: !parent && Boolean(s.appId) }
     },
     assistantAddress,
     address: addressOf,
-    refs,
     across,
-  }
+  })
   const hooks: MailHooks = {
     address: addressOf,
     sessionGone: (id) => mailbox.stopped(addressOf(id), { why: 'archived' }),
@@ -224,8 +219,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     // The person's warning, once a clock hour for the session, and nothing waits for it
     compactCycles: (id, count) => mailbox.notice(PERSON, { body: WARNING_TEXT.compactCycles(mailbox.labelOf(addressOf(id)), count), facts: { compactCycles: { session: addressOf(id), count } }, dedupeKey: hourlyKey(`compactcycles:${addressOf(id)}`, now()) }),
     turnEnded: (id) => reminders.rested(addressOf(id)),
-    mailbox: (id) => sessionMail(id, mailbox, records, reach, mailHost),
-    session: (id, text, reads) => refs.sessionId({ id, askedBy: sessions.sessionInfo(id)?.askedBy ?? null }, text, reads),
+    mail,
     withdrawMail: (fromId, toId) => {
       const [from, to] = [addressOf(fromId), addressOf(toId)]
       return records.owedBy(to).filter((r) => records.message(r.messageId)?.sender === from).reduce((n, r) => n + records.settle(r.messageId, to, 'withdrawn', now()), 0)

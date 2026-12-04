@@ -635,11 +635,6 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
         return { ok: false, error: (e as Error).message }
       }
     },
-
-    // On-demand app attachment: a project session's (#371 part A, readerToolsFor) and the Assistant's (#1205,
-    // SessionTools.centraluToolsFor); a coordinator's scope has none
-    findApps: async () => ({ ok: false, error: 'Only a session in a project attaches apps this way' }),
-    attachApp: async () => ({ ok: false, error: 'Only a session in a project attaches apps this way' }),
   }
   return tools
 }

@@ -4,7 +4,7 @@ import { cardOrTurn, errorMessage } from '@cc/protocol'
 import type { MailSessions, ReceiverState } from '../mail/delivery.js'
 import type { HandedOverMessage } from '../mail/handoff.js'
 import type { LinkedTasks } from '../mail/linked-tasks.js'
-import type { MailOps } from '../mail/session-mail.js'
+import type { MailPort } from '../mail/port.js'
 import type { HandOverScope } from '../dev-services/store/mailbox.js'
 import type { DelegationHost } from './delegation-flow.js'
 import type { StopWhy } from './interruptions.js'
@@ -40,10 +40,8 @@ export type MailHooks = {
   notice?(sessionId: string, text: string): void
   /** A turn of the session ended: its rest starts, which the unanswered reminder counts from */
   turnEnded?(sessionId: string): void
-  /** The `mail` tool of a session */
-  mailbox?(sessionId: string): MailOps | undefined
-  /** The id `sessions` read takes for the session a caller's argument names, as mail reads it (`SessionRefs.sessionId`); with `reads`, among those alone */
-  session?(sessionId: string, text: string, reads?: (id: string) => boolean): { ok: true; id: string } | { ok: false; error: string }
+  /** The mail port the `mail` tool calls */
+  mail?: MailPort
   /** A session gives a child it started its task: mail from it that needs the child's reply. Returns the mail's id */
   task?(fromSessionId: string, toSessionId: string, text: string): string
   /** The mail `fromSessionId` sent `toSessionId` that waits for its reply is withdrawn, the reader not told; how many */

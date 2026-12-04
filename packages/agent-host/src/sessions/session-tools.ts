@@ -1,15 +1,14 @@
 import { isAssistantKind, sidebarParentOf, type SessionInfo } from '@cc/protocol'
-import type { MailOps } from '../mail/session-mail.js'
-import type { CentraluTools, LinkedSessions, SessionToolCalls } from '../adapters/contract.js'
+import type { MailPort } from '../mail/port.js'
+import type { LinkedSessions, SessionToolCalls } from '../adapters/contract.js'
+import { localApps, localSessions, type LocalPortsHost } from './local-ports.js'
+import type { AppsPort, SessionsPort } from './ports.js'
 import type { RoleName, Standing } from '../apps/contract.js'
-import { levelRefusal, levelsAllowed } from './levels.js'
+import { levelsAllowed } from './levels.js'
 import type { DelegationHost } from './delegation-flow.js'
-import type { SessionAppWiring } from './session-app-wiring.js'
-import type { SelfCompaction } from './self-compaction.js'
 import type { GuideSeats } from './app-guide.js'
 import type { AppSessions } from './app-sessions.js'
-import { startedByKey, starterOf } from './starter.js'
-import { projectNamed } from './project-lookup.js'
+import { starterOf } from './starter.js'
 import { ROLES, roleOf } from '../tools/roles.js'
 import type { ToolContext } from '../tools/context.js'
 import { runTool, servedTools } from '../tools/runner.js'
@@ -21,17 +20,12 @@ import { labelOf } from './transcript-view.js'
  * What a session's tools reach of the session manager, typed as the manager declares each member. The manager builds it
  * with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionToolsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader' | 'cwdFor' | 'projectTrusted' | 'uiPreferences' | 'children' | 'mailTask'> & {
-  readonly appSessions: Pick<AppSessions, 'buildingTextOf'>
-  /** The operations a session's actions run, built over the manager for that session (assistant-seat.ts) */
-  centraluToolsFor: (sessionId: string, hubView?: boolean) => CentraluTools
-  readonly apps: Pick<SessionAppWiring, 'requireAppAccess' | 'appsHub'>
-  /** The `mail` tool of a session: the mailbox answers, or says it is not there */
-  mailbox: (sessionId: string) => MailOps | undefined
-  readonly selfCompaction: Pick<SelfCompaction, 'request'>
-  /** Stops a session's turn, as the person's Stop does */
-  interrupt: (sessionId: string) => void
-}
+export type SessionToolsHost = LocalPortsHost &
+  Pick<DelegationHost, 'cwdFor' | 'children'> & {
+    readonly appSessions: Pick<AppSessions, 'buildingTextOf'>
+    /** The mail port the `mail` tool calls; null in a manager that has no mailbox */
+    mailPort: () => MailPort | null
+  }
 
 /**
  * The tools a session is served and what its calls run with: its role in the role table (tools/roles.ts), its operations,
@@ -39,7 +33,14 @@ export type SessionToolsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensurePr
  * is `session`.
  */
 export class SessionTools {
-  constructor(private readonly host: SessionToolsHost) {}
+  /** The ports the MCP module calls (design §10) */
+  readonly sessions: SessionsPort
+  readonly apps: AppsPort
+
+  constructor(private readonly host: SessionToolsHost) {
+    this.sessions = localSessions(host, this.directory)
+    this.apps = localApps(host)
+  }
 
   /** The role of a session here, or null when there is no such session */
   roleOf(sessionId: string): RoleName | null {
@@ -151,68 +152,7 @@ export class SessionTools {
       const m = this.host.meta.get(sessionId)
       return m ? this.host.appSessions.buildingTextOf(m, this.host.cwdFor(m)) : null
     }
-    return { sessionId, role, me: this.seat(sessionId), ops: this.ops(sessionId), dir: this.directory, guide: guideSeats, building, ...call }
-  }
-
-  /** The operations a session's actions run: the manager's for this session, with its mail, its apps and its own compaction */
-  ops(sessionId: string): CentraluTools {
-    const base = this.host.centraluToolsFor(sessionId)
-    const access = () => this.host.apps.requireAppAccess()
-    return {
-      ...base,
-      apps: () => this.host.apps.appsHub?.liveFor(sessionId) ?? null,
-      findApps: async (query) => {
-        // A linked machine's apps are asked for first (#1938): the list names them, and one that could not be asked is said
-        const away = await access().refreshLinked(sessionId)
-        const r = access().find(sessionId, query)
-        return r.ok && away.length ? { ...r, away } : r
-      },
-      attachApp: async (app) => access().attach(sessionId, app),
-      mailbox: () => this.host.mailbox(sessionId),
-      compactSelf: (focus, then) => this.host.selfCompaction.request(sessionId, focus, then),
-      stopSession: async (id) => {
-        const linked = this.host.linkedReader
-        if (linked?.machineOf(id)) return linked.interrupt(id)
-        if (!this.host.meta.has(id)) return { ok: false, error: 'it is not running here.' }
-        this.host.interrupt(id)
-        return { ok: true }
-      },
-      projectId: async (ref) => {
-        const r = await projectNamed(ref.trim(), this.host.store.projects.listProjects(), this.host.linkedReader)
-        if (!r.ok) return r
-        return 'here' in r ? { ok: true, id: r.here.id } : { ok: true, id: r.there.id, machine: { name: r.there.machine, project: r.there.name } }
-      },
-      startIn: async ({ projectId, task, consent, tool, name, machine }, signal) => {
-        const deep = levelRefusal(this.host.meta.get(sessionId), this.host.uiPreferences())
-        if (deep) return { ok: false, error: deep }
-        if (machine) {
-          // On a linked machine: its host judges the project's trust and its own cards; here, the caller's trust and the pair's consent
-          if (consent) {
-            const asked = await this.host.ensureProjectAccess(sessionId, projectId, 'delegate', { text: task, machine }, signal)
-            if (!asked.ok) return asked
-          }
-          const r = await base.createSession({ project: projectId, firstMessage: task, reportBack: true, ...(tool ? { tool } : {}), ...(name ? { name } : {}) })
-          return r.ok && r.sessionId ? { ok: true, sessionId: r.sessionId, name: r.name ?? name ?? '' } : { ok: false, error: r.error ?? 'the session could not be made there.' }
-        }
-        const project = this.host.store.projects.listProjects().find((p) => p.id === projectId)
-        if (!project) return { ok: false, error: 'that project is not on this computer.' }
-        // Everything that would refuse the start is said before the person is asked: a card for a start that cannot happen asks for nothing
-        if (!this.host.projectTrusted(projectId)) return { ok: false, error: `the project ${JSON.stringify(project.name)} is not trusted, and no session starts in an untrusted project. The person can trust it in Centralu.` }
-        if (consent) {
-          const asked = await this.host.ensureProjectAccess(sessionId, projectId, 'delegate', { text: task }, signal)
-          if (!asked.ok) return asked
-        }
-        const r = await base.createSession({ project: projectId, ...(tool ? { tool } : {}), ...(name ? { name } : {}) })
-        const made = r.ok && r.sessionId ? this.host.meta.get(r.sessionId) : undefined
-        if (!made) return { ok: false, error: r.error ?? 'the session could not be made.' }
-        // Its starter, which `askedBy` names only within one project: the role table's `acts` reads it
-        this.host.store.settings.setAppSetting(startedByKey(made.id), sessionId)
-        // The task is mail from the caller that needs the new session's reply (#2633), which the delivery gives it as its first input
-        const mailed = this.host.mailTask(sessionId, made, task)
-        if ('error' in mailed) return { ok: false, error: `the session ${JSON.stringify(made.name)} was made, but its task could not be given: ${mailed.error}` }
-        return { ok: true, sessionId: made.id, name: made.name, taskMail: mailed.messageId }
-      },
-    }
+    return { sessionId, role, me: this.seat(sessionId), mail: this.host.mailPort(), sessions: this.sessions, apps: this.apps, ops: this.host.centraluToolsFor(sessionId), guide: guideSeats, building, ...call }
   }
 }
 

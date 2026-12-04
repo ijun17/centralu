@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { runTool } from './runner.js'
 import { shortId } from '../session-ref.js'
-import { ARCHIVED, ASSISTANT, CHILD, OTHER, PARENT, SIBLING, contextFor, ops, world, type Calls } from './tools.test-helpers.js'
+import { ARCHIVED, ASSISTANT, CHILD, OTHER, PARENT, SIBLING, contextFor, world, type Calls, type GivenPorts } from './tools.test-helpers.js'
 
 /**
  * The sessions tool's permissions come from the role table (docs/agent-host/tool-profiles.md "Roles"): the Assistant reads
@@ -10,11 +10,12 @@ import { ARCHIVED, ASSISTANT, CHILD, OTHER, PARENT, SIBLING, contextFor, ops, wo
  */
 
 const readOk = async () => ({ ok: true as const, lines: ['{"role":"assistant","text":"done"}'], state: 'idle' })
-const run = (from: string, input: Record<string, unknown>, given: Parameters<typeof ops>[0] = {}, starred: readonly string[] = []) => {
+const run = (from: string, input: Record<string, unknown>, given: GivenPorts['sessions'] = {}, starred: readonly string[] = []) => {
   const calls: Calls = []
   const w = world({ starred })
-  return runTool(contextFor(from, w, ops(given, calls)), 'sessions', input).then((r) => ({ ...r, calls }))
+  return runTool(contextFor(from, w, { sessions: given }, calls), 'sessions', input).then((r) => ({ ...r, calls }))
 }
+const done = (id: string, name: string) => async () => ({ state: 'done' as const, session: { id, name } })
 
 describe('sessions stop and archive', () => {
   it('refuses a child stopping its parent’s other child, and stops nothing', async () => {
@@ -24,16 +25,16 @@ describe('sessions stop and archive', () => {
     expect(r.calls).toEqual([])
   })
 
-  it('lets a parent stop its own child, through its own child path', async () => {
-    const r = await run(PARENT, { action: 'stop', args: { sessionId: shortId(CHILD) } }, { agentSession: async () => ({ ok: true, state: 'stopped', sessionId: CHILD, sessionName: 'fix tests', tool: 'claude' }) })
+  it('lets a parent stop its own child', async () => {
+    const r = await run(PARENT, { action: 'stop', args: { sessionId: shortId(CHILD) } }, { stop: done(CHILD, 'fix tests') })
     expect(r.isError).toBeFalsy()
-    expect(r.calls).toEqual([{ name: 'agentSession', args: [{ sessionId: CHILD, action: 'stop' }, undefined] }])
+    expect(r.calls).toEqual([{ name: 'stop', args: [PARENT, CHILD] }])
   })
 
   it('lets the Assistant archive a session it did not start', async () => {
-    const r = await run(ASSISTANT, { action: 'archive', args: { sessionId: shortId(OTHER) } }, { trash: async () => ({ ok: true, text: 'Moved it to the session archive.' }) })
+    const r = await run(ASSISTANT, { action: 'archive', args: { sessionId: shortId(OTHER) } }, { archive: done(OTHER, 'fix tests') })
     expect(r.isError).toBeFalsy()
-    expect(r.calls.map((c) => c.name)).toEqual(['trash'])
+    expect(r.calls).toEqual([{ name: 'archive', args: [ASSISTANT, OTHER] }])
   })
 
   it('runs nothing for a name where an id goes, and lists the sessions of that name', async () => {
@@ -47,13 +48,13 @@ describe('sessions stop and archive', () => {
 
 describe('sessions read and find', () => {
   it('reads an archived session, saying who took over', async () => {
-    const r = await run(PARENT, { action: 'read', args: { sessionId: shortId(ARCHIVED) } }, { readSession: readOk })
+    const r = await run(PARENT, { action: 'read', args: { sessionId: shortId(ARCHIVED) } }, { read: readOk })
     expect(r.text).toContain('archived, handed off to "release notes" (f6000000)')
-    expect(r.calls[0]?.args[0]).toBe(ARCHIVED)
+    expect(r.calls[0]?.args.slice(0, 2)).toEqual([PARENT, ARCHIVED])
   })
 
   it('hides the Assistant’s conversation from a session’s read, find and search', async () => {
-    const read = await run(PARENT, { action: 'read', args: { sessionId: shortId(ASSISTANT) } }, { readSession: readOk })
+    const read = await run(PARENT, { action: 'read', args: { sessionId: shortId(ASSISTANT) } }, { read: readOk })
     expect(read.isError).toBe(true)
     expect(read.calls).toEqual([])
     const hit = { sessionId: ASSISTANT, session: 'Assistant', seq: 4, snippet: 'what the person told the Assistant' }
@@ -73,28 +74,29 @@ describe('sessions read and find', () => {
 describe('sessions start', () => {
   it('never waits: it starts, says the reply comes by mail, and how to archive it once finished', async () => {
     const r = await run(PARENT, { action: 'start', args: '{"task":"Summarize README.md"}' }, {
-      startAgent: async () => ({ ok: true, state: 'working', reported: true, sessionId: CHILD, sessionName: 'summary', tool: 'claude' }),
+      start: async () => ({ state: 'started', session: { id: CHILD, name: 'summary' }, taskMail: 'h.m_01', project: null, machine: null, worktree: false }),
     })
-    expect(r.text).toContain('Started "summary" (c2000000), as your child. Its reply comes to you by mail')
+    expect(r.text).toContain('Started "summary" (c2000000), as your child. The task went to it as h.m_01')
     expect(r.text).toContain(' When it has finished, archive it: sessions(action="archive", args={sessionId: "c2000000"}).')
-    expect(r.calls[0]?.args[0]).toMatchObject({ task: 'Summarize README.md', wait: false })
+    expect(r.calls[0]?.args.slice(0, 2)).toEqual([PARENT, { task: 'Summarize README.md' }])
   })
 
   it('asks the person when a session starts one in another project, and not in its own or for the Assistant', async () => {
-    const given = { projectId: async () => ({ ok: true as const, id: 'p2' }), startIn: async () => ({ ok: false as const, error: 'the person refused' }) }
-    const r = await run(PARENT, { action: 'start', args: { task: 'Check the API', project: 'notes' } }, given)
+    const consent: Record<string, boolean[]> = {}
+    const given = (who: string) => ({
+      start: async (_c: string, _o: unknown, asks: (projectId: string | null) => boolean) => ((consent[who] = [asks('p2'), asks('p1')]), { state: 'refused' as const, text: 'the person refused' }),
+    })
+    const r = await run(PARENT, { action: 'start', args: { task: 'Check the API', project: 'notes' } }, given('parent'))
     expect(r.text).toBe('Not started: the person refused')
-    expect(r.calls[1]?.args[0]).toMatchObject({ projectId: 'p2', task: 'Check the API', consent: true })
-    const assistant = await run(ASSISTANT, { action: 'start', args: { task: 'Check the API', project: 'notes' } }, given)
-    expect(assistant.calls[1]?.args[0]).toMatchObject({ consent: false })
+    await run(ASSISTANT, { action: 'start', args: { task: 'Check the API', project: 'notes' } }, given('assistant'))
+    expect(consent).toEqual({ parent: [true, false], assistant: [false, false] })
   })
 
   it('starts nothing for a project no one is named, and lists the projects like it', async () => {
-    const given = { projectId: async () => ({ ok: false as const, error: 'no project is named "web". Projects with similar names: web-shop.', like: ['web-shop'] }) }
+    const given = { start: async () => ({ state: 'refused' as const, text: 'no project is named "web". Projects with similar names: web-shop.', like: ['web-shop'] }) }
     const r = await run(PARENT, { action: 'start', args: { task: 'Check the API', project: 'web' } }, given)
     expect(r.isError).toBe(true)
     expect(r.text).toBe('Not started: no project is named "web". Projects with similar names: web-shop.\nInstead: start again with project: "web-shop".')
-    expect(r.calls.map((c) => c.name)).toEqual(['projectId'])
   })
 })
 
@@ -111,7 +113,7 @@ describe('a starred session (docs/agent-host/tool-profiles.md "Stars")', () => {
   })
 
   it('is stopped like any other: a stop deletes nothing', async () => {
-    const r = await run(PARENT, { action: 'stop', args: { sessionId: shortId(CHILD) } }, { agentSession: async () => ({ ok: true, state: 'stopped', sessionId: CHILD, sessionName: 'fix tests', tool: 'claude' }) }, [CHILD])
+    const r = await run(PARENT, { action: 'stop', args: { sessionId: shortId(CHILD) } }, { stop: done(CHILD, 'fix tests') }, [CHILD])
     expect(r.isError).toBeFalsy()
   })
 

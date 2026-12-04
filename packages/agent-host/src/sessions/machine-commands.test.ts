@@ -36,7 +36,6 @@ const COMMANDS = [
 let root: string
 let store: Store
 let mgr: SessionManager
-let claude: CrossAdapter
 let rpc: (method: string, params: unknown) => Promise<unknown>
 let ops: ReturnType<typeof fakeOps>
 
@@ -198,7 +197,6 @@ beforeEach(() => {
   store = new Store()
   const adapters = new Map<ToolName, CrossAdapter>([['claude', new CrossAdapter('claude')]])
   const agents = adapters as unknown as Map<ToolName, AgentAdapter>
-  claude = adapters.get('claude')!
   mgr = new SessionManager(store, agents, () => {})
   ops = fakeOps()
   mgr.useMachineOps(ops.ops)

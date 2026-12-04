@@ -6,7 +6,7 @@ import { Mailbox } from './mailbox.js'
 import { MAIL_TEXTS } from '../tools/mail-tool.js'
 import { mailReach, type ReachHost } from './reach.js'
 import { refusalReason } from './rules.js'
-import { SessionRefs } from './session-refs.js'
+import { ShownIds } from './shown-ids.js'
 
 export const HOST = 'hub-aaaaaaaa'
 export const NOW = 1_800_000_000_000
@@ -53,7 +53,7 @@ export function world() {
   }
   // The hubs that link this host, as a test adds them: the ids a tool prints for their sessions go by their labels
   const hubs: { id: string; label: string; name: string; you: string | null }[] = []
-  const refs = new SessionRefs({ hostId: HOST, sessions: () => [], assistantId: () => 'orc', computers: () => ({ machine: () => false, label: () => null, hubs: () => hubs, mirrored: () => [] }) })
+  const refs = new ShownIds({ hostId: HOST, computers: () => ({ machine: () => false, label: () => null, hubs: () => hubs }) })
   const clock = { t: NOW }
   const reach = mailReach(host)
   const mail = new Mailbox(store.mailbox, reach, { hostId: HOST, texts: MAIL_TEXTS, now: () => clock.t, assistant: () => sessionAddress(HOST, 'orc') })

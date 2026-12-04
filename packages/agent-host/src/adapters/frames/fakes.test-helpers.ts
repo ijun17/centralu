@@ -1,7 +1,8 @@
 import type { CentraluTools, SessionApps, SessionAppTools, SessionToolCalls } from '../contract.js'
 import { runTool } from '../../tools/runner.js'
 import type { SessionDirectory } from '../../session-ref.js'
-import type { MailOps } from '../../mail/session-mail.js'
+import type { MailPort } from '../../mail/port.js'
+import type { AppsPort, SessionsPort } from '../../sessions/ports.js'
 
 /**
  * What a recorded session is given in place of a host (#1498): Centralu's own tools and an attached app, answered with fixed words.
@@ -18,39 +19,45 @@ const ROW = { messageId: 'm1', recipient: 'session:h/5e550000-0000-4000-8000-000
 const ITEM = { message: { ...ASKED, facts: {}, choices: null }, row: ROW, to: [ROW] }
 
 /** The recorded session's mailbox: one mail from the docs worker that needs its reply */
-const fakeMailbox: MailOps = {
-  me: ROW.recipient,
-  assistant: false,
-  party: () => ({ name: SESSION.sessionName, id: '5e550000' }),
-  projectName: (id) => id,
-  send: async (input) => ({ id: 'm2', to: input.to }),
+const fakeMailbox: MailPort = {
+  view: () => ({ me: ROW.recipient, party: () => ({ name: SESSION.sessionName, id: '5e550000' }) }),
+  send: async (_c, input) => ({ id: 'm2', to: typeof input.to === 'object' ? input.to.sessionId : input.to }),
   reply: async () => ({ id: 'm2', to: ASKED.sender, answers: ITEM.message }),
-  handled: () => ({ how: 'done', mail: ITEM.message }),
-  read: () => ({ mail: ITEM, answers: [], replies: [] }),
-  unread: () => [ITEM],
-  find: () => [ITEM],
+  handled: async () => ({ how: 'done', mail: ITEM.message }),
+  read: async () => ({ mail: ITEM, answers: [], replies: [] }),
+  unread: async () => [ITEM],
+  find: async () => [ITEM],
 }
 
-/** The operations the scenarios call, answered with fixed words */
-function fakeOps(apps?: SessionApps & SessionAppTools): CentraluTools {
-  const ops: Partial<CentraluTools> = {
-    mailbox: () => fakeMailbox,
-    listSessions: async () => [{ sessionId: SESSION.sessionId, name: SESSION.sessionName, tool: SESSION.tool, project: 'demo', state: 'idle', preview: '' }],
-    recall: async (query) => ({
-      hits: [{ sessionId: SESSION.sessionId, session: SESSION.sessionName, project: 'demo', snippet: `...we settled the ${query} question by keeping the old name...`, seq: 12, at: '2026-01-02' }],
-    }),
-    readSession: async () => ({
-      ok: true,
-      state: 'idle',
-      lines: ['[1] person: Rename the helper to parseFlags.', '[2] agent: Renamed it in two files and ran the tests; all pass.'],
-    }),
-    startAgent: async () => ({ ok: true, ...SESSION, state: 'working', reported: true }),
-    compactSelf: (focus) => ({ text: `Compacting after this turn${focus ? `, keeping: ${focus}` : ''}.` }),
-    apps: () => apps ?? null,
-    findApps: async () => ({ ok: true, apps: [] }),
-    attachApp: async () => ({ ok: false, error: 'no such app.' }),
+/** The ports the scenarios call, answered with fixed words */
+function fakePorts(apps?: SessionApps & SessionAppTools): Ports {
+  return {
+    mail: fakeMailbox,
+    sessions: {
+      recall: async (_c, query) => ({
+        hits: [{ sessionId: SESSION.sessionId, session: SESSION.sessionName, project: 'demo', snippet: `...we settled the ${query} question by keeping the old name...`, seq: 12, at: '2026-01-02' }],
+      }),
+      read: async () => ({
+        ok: true,
+        state: 'idle',
+        lines: ['[1] person: Rename the helper to parseFlags.', '[2] agent: Renamed it in two files and ran the tests; all pass.'],
+      }),
+      start: async () => ({ state: 'started', session: { id: SESSION.sessionId, name: SESSION.sessionName }, project: null, machine: null, worktree: false }),
+      compact: (_c, focus) => ({ text: `Compacting after this turn${focus ? `, keeping: ${focus}` : ''}.` }),
+    },
+    apps: {
+      live: () => apps ?? null,
+      find: async () => ({ ok: true, apps: [] }),
+      reach: async () => ({ ok: false, error: 'no such app.' }),
+    },
   }
-  return ops as CentraluTools
+}
+
+/** What a recorded session's tools reach: the ports a test gives; a call to one it did not give fails */
+export type Ports = { mail?: MailPort; sessions?: Partial<Omit<SessionsPort, 'directory'>>; apps?: Partial<AppsPort>; ops?: Partial<CentraluTools> }
+
+const missing = (what: string) => () => {
+  throw new Error(`not given: ${what}`)
 }
 
 /** The fake world's sessions: the session itself and the one it mails and reads */
@@ -69,21 +76,33 @@ const directory: SessionDirectory = {
 }
 
 /**
- * Centralu's tools of an ordinary session (`session` role) as a host serves them: the real tools over the operations given. What the
- * tools answer is this repository's code, what they reach is `ops`; `dir`: the sessions their names resolve among
+ * Centralu's tools of an ordinary session (`session` role) as a host serves them: the real tools over the ports given. What the
+ * tools answer is this repository's code, what they reach is `ports`; `dir`: the sessions their names resolve among
  */
-export function toolCallsOver(ops: Partial<CentraluTools>, o: { sessionId?: string; dir?: SessionDirectory } = {}): SessionToolCalls {
+export function toolCallsOver(ports: Ports, o: { sessionId?: string; dir?: SessionDirectory } = {}): SessionToolCalls {
   const sessionId = o.sessionId ?? SELF
+  const s = ports.sessions ?? {}
+  const a = ports.apps ?? {}
+  const sessions: SessionsPort = {
+    directory: o.dir ?? directory,
+    recall: s.recall ?? missing('recall'),
+    read: s.read ?? missing('read'),
+    start: s.start ?? missing('start'),
+    stop: s.stop ?? missing('stop'),
+    archive: s.archive ?? missing('archive'),
+    compact: s.compact ?? missing('compact'),
+  }
+  const apps: AppsPort = { live: a.live ?? (() => null), find: a.find ?? missing('find'), reach: a.reach ?? missing('reach'), check: a.check ?? missing('check') }
   return {
     role: 'session',
     run: (name, input, call) =>
-      runTool({ sessionId, role: 'session', me: { id: sessionId, projectId: 'demo' }, ops: ops as CentraluTools, dir: o.dir ?? directory, guide: () => ({ assistant: [], session: [] }), building: () => null, ...call }, name, input),
+      runTool({ sessionId, role: 'session', me: { id: sessionId, projectId: 'demo' }, mail: ports.mail ?? null, sessions, apps, ops: (ports.ops ?? {}) as CentraluTools, guide: () => ({ assistant: [], session: [] }), building: () => null, ...call }, name, input),
   }
 }
 
 /** The tools of an ordinary session over the fixed operations above. `apps`: the session's attached apps */
 export function fakeCentraluTools(apps?: SessionApps & SessionAppTools): SessionToolCalls {
-  return toolCallsOver(fakeOps(apps))
+  return toolCallsOver(fakePorts(apps))
 }
 
 /** What a stand-in tool was handed: the tool's name and the arguments the call carried */

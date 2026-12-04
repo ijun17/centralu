@@ -66,7 +66,7 @@ async function start(key: AppSessionKey, over: Partial<CreateSessionOpts> = {}) 
   toolCalls = []
   // The operations the `app` tool reads: the session's live attachment, as SessionTools hands it (#2231), and nothing more to attach
   const centraluTools = toolCallsOver(
-    { apps: () => hub.liveFor(key.id), findApps: async () => ({ ok: true, apps: [] }), attachApp: async () => ({ ok: false, error: 'nothing to attach' }) },
+    { apps: { live: () => hub.liveFor(key.id), find: async () => ({ ok: true, apps: [] }), reach: async () => ({ ok: false, error: 'nothing to attach' }) } },
     { sessionId: key.id },
   )
   handle = await new ClaudeAdapter().createSession(

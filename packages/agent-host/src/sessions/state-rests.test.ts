@@ -234,7 +234,7 @@ describe('a session at rest stays at rest (#428)', () => {
   it("the list of sessions the Assistant's tools read marks the card as a question, not an approval", async () => {
     const { mgr, h } = await session()
     const orch = await mgr.createSession({ projectId: null, cwd: root, tool: 'claude', permissionPreset: 'normal', kind: 'orchestrator' })
-    const tools = mgr.tools.ops(orch.id)
+    const tools = mgr.centraluToolsFor(orch.id)
     h.send()
     h.ev({ type: 'question_request', requestId: 'q1', questions: QUESTION })
     expect((await tools.listSessions()).find((r) => r.sessionId === h.sessionId)).toMatchObject({ state: 'waiting_approval', waitingOn: 'question' })

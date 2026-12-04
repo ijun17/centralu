@@ -400,14 +400,15 @@ export class MailboxRecords {
   }
 
   /**
-   * Mail `mail find` lists, newest first, at most `limit`: of `party` (sent or received) when given, else of anyone; never mail
-   * `hidden` sent or received (the Assistant's, to a session that may not read it). `words`: every word in the body, any case.
+   * Mail `mail find` lists, newest first, at most `limit` when given: of `party` (sent or received) when given, else of anyone; never mail
+   * `hidden` sent or received (the Assistant's, to a session that may not read it).
    * `since`: sent then or later. `unansweredBy`: a reply it needs from that party, not given and not handled. `unansweredFrom`:
    * sent by that party and still waiting for a reply
    */
-  search(q: { party?: string; hidden?: string; words?: readonly string[]; since?: number; unansweredBy?: string; unansweredFrom?: string; limit: number }): MailRow[] {
+  search(q: { party?: string; hidden?: string; since?: number; unansweredBy?: string; unansweredFrom?: string; limit?: number }): MailRow[] {
     const where = ['1 = 1']
-    const args: Record<string, unknown> = { limit: q.limit }
+    // SQLite reads a negative limit as none
+    const args: Record<string, unknown> = { limit: q.limit ?? -1 }
     if (q.party !== undefined) {
       where.push(`(m.sender = @party OR EXISTS (SELECT 1 FROM mail_recipients p WHERE p.message_id = m.id AND p.recipient = @party))`)
       args.party = q.party
@@ -415,10 +416,6 @@ export class MailboxRecords {
     if (q.hidden !== undefined) {
       where.push(`m.sender <> @hidden AND NOT EXISTS (SELECT 1 FROM mail_recipients h WHERE h.message_id = m.id AND h.recipient = @hidden)`)
       args.hidden = q.hidden
-    }
-    for (const [i, w] of (q.words ?? []).entries()) {
-      where.push(`m.body LIKE @w${i} ESCAPE '\\'`)
-      args[`w${i}`] = `%${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
     }
     if (q.since !== undefined) {
       where.push('m.created_at >= @since')

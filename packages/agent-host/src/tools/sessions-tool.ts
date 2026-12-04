@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import { AgentDifficulty, isInTurn } from '@cc/protocol'
-import type { ChildRunResult, RecallHit } from '../adapters/contract.js'
+import type { RecallHit } from '../adapters/contract.js'
+import type { ActOutcome, StartOpts, StartOutcome } from '../sessions/ports.js'
 import type { ToolOutput } from '../apps/contract.js'
-import { toolLinesOf } from '../sessions/session-lines.js'
 import { UNTRUSTED_LINES } from '../mail/frame.js'
 import { action, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { done, quote, refuse } from './answer.js'
@@ -27,7 +27,7 @@ async function findSessions(args: { words?: string | string[]; project?: string;
   const words = Array.isArray(args.words) ? args.words.join(' ') : args.words?.trim()
   const since = args.since?.trim() ? sinceOf(args.since, Date.now()) : undefined
   if (since === null) return refuse('listed', `since takes "30m", "2h", "3d" or a date, not ${JSON.stringify(args.since)}.`)
-  const { projects, sessions } = await ctx.dir.sidebar()
+  const { projects, sessions } = await ctx.sessions.directory.sidebar()
   if (args.project?.trim()) {
     const named = projectNamed(projects, args.project)
     if (typeof named === 'string') return refuse('listed', named)
@@ -46,12 +46,12 @@ async function findSessions(args: { words?: string | string[]; project?: string;
 
 /** Where past conversations the caller reads matched the words, each word searched on its own, the places most words hit first */
 async function pastMatches(words: string, ctx: ToolContext): Promise<string[]> {
-  const known = new Map(ctx.dir.here().map((s) => [s.id, s]))
+  const known = new Map(ctx.sessions.directory.here().map((s) => [s.id, s]))
   const readable = (id: string) => {
-    const s = known.get(id) ?? ctx.dir.archived(id).find((a) => a.id === id)
+    const s = known.get(id) ?? ctx.sessions.directory.archived(id).find((a) => a.id === id)
     return !s || reads(ctx)(s)
   }
-  const found = await Promise.all(words.split(/[\s,;]+/).filter(Boolean).slice(0, RECALL_WORDS).map((w) => ctx.ops.recall(w, 8)))
+  const found = await Promise.all(words.split(/[\s,;]+/).filter(Boolean).slice(0, RECALL_WORDS).map((w) => ctx.sessions.recall(ctx.sessionId, w, 8)))
   const byPlace = new Map<string, { hit: RecallHit; words: number }>()
   for (const r of found) for (const h of r.hits.filter((x) => readable(x.sessionId))) {
     const key = `${h.sessionId}:${h.seq}`
@@ -71,17 +71,12 @@ async function pastMatches(words: string, ctx: ToolContext): Promise<string[]> {
 }
 
 /** sessions read: a session's turns, archived ones too */
-async function readSession(args: { sessionId: string; turns?: number; before?: number; around?: number; from?: number; offset?: number; full?: boolean }, ctx: ToolContext): Promise<ToolOutput> {
+async function readSession(args: { sessionId: string; turns?: number; before?: number; around?: number; from?: number; full?: boolean }, ctx: ToolContext): Promise<ToolOutput> {
   const named = sessionNamed(ctx, args.sessionId)
   if (!named.ok) return refuse('read', named.why, `${sessionsCall('find', { words: args.sessionId })} lists the sessions you can read.`)
   const s = named.session
-  const r = await ctx.ops.readSession(s.id, args.turns === undefined ? undefined : args.turns * 2, {
-    tools: toolLinesOf(args.full === true),
-    ...(args.around !== undefined ? { around: args.around } : {}),
-    ...(args.before !== undefined ? { before: args.before } : {}),
-    ...(args.from !== undefined ? { from: args.from } : {}),
-    ...(args.offset !== undefined ? { offset: args.offset } : {}),
-  })
+  const { sessionId: _, ...opts } = args
+  const r = await ctx.sessions.read(ctx.sessionId, s.id, opts)
   if (!r.ok) return refuse('read', r.error ?? 'it could not be read.')
   const head = [
     `${label(s)}${s.archived ? ', archived' : ''}${named.heir ? `, handed off to ${label(named.heir)}` : ''}:`,
@@ -93,57 +88,33 @@ async function readSession(args: { sessionId: string; turns?: number; before?: n
   return { text: [...head, r.lines?.join('\n') || '(no conversation)', cards].filter(Boolean).join('\n') }
 }
 
-/** What a start answers: at once, with the way to stop it; the reply comes by mail */
-function startedText(r: ChildRunResult, where: string): ToolOutput {
-  if (!r.ok) return refuse('started', r.error)
-  const stop = `${sessionsCall('stop', { sessionId: r.state === 'pending' ? r.sessionId : shortId(r.sessionId) })}`
-  if (r.state === 'pending') {
-    const why = r.lowMemory ? `memory is low (${r.lowMemory.available} free, ${r.lowMemory.floor} needed); it starts when memory frees up` : "it waits for the person's answer on a card"
-    return done(`No session yet: ${why} (request ${r.sessionId}). You are told when it starts or is refused; meanwhile do other work or end your turn.`, { next: `${stop} withdraws it.` })
+/** What a start answers: at once (design §3); the reply comes by mail */
+function startedText(r: StartOutcome): ToolOutput {
+  if (r.state === 'refused') {
+    const [like] = r.like ?? []
+    return refuse('started', r.text, r.like ? (like ? `start again with project: ${JSON.stringify(like)}.` : `${sessionsCall('find')} lists the projects.`) : undefined)
   }
+  if (r.state === 'waiting') {
+    const why = r.lowMemory ? `memory is low (${r.lowMemory.available} free, ${r.lowMemory.floor} needed); it starts when memory frees up` : "it waits for the person's answer on a card"
+    return done(`No session yet: ${why}. You are told when it starts or is refused; meanwhile do other work or end your turn.`)
+  }
+  const where = `${r.project ? ` in ${r.project}` : ''}${r.machine ? ` on ${r.machine}` : ''}${r.worktree ? ', in a new worktree' : ''}`
   // W20: where it went, and the task's mail, whose reply wakes the caller
   const task = r.taskMail ? `The task went to it as ${r.taskMail}, which needs its reply; you are woken when it answers, so meanwhile do other work or end your turn.` : 'Its reply comes to you by mail; meanwhile do other work or end your turn.'
-  return done(`Started ${label({ id: r.sessionId, name: r.sessionName })}${where}, as your child. ${task} When it has finished, archive it: ${sessionsCall('archive', { sessionId: shortId(r.sessionId) })}.`)
+  return done(`Started ${label(r.session)}${where}, as your child. ${task} When it has finished, archive it: ${sessionsCall('archive', { sessionId: shortId(r.session.id) })}.`)
 }
-
-type StartArgs = { task: string; project?: string; worktree?: boolean; tool?: string; difficulty?: AgentDifficulty; machine?: string; name?: string; lsp?: boolean }
 
 /** sessions start: a child session on a task, which never waits */
-async function startSession(args: StartArgs, ctx: ToolContext): Promise<ToolOutput> {
+async function startSession(args: StartOpts, ctx: ToolContext): Promise<ToolOutput> {
   const task = args.task.trim()
   if (!task) return refuse('started', 'task is empty.', 'give the whole task the new session should do.')
-  const ref = args.project?.trim()
-  // A project as find shows it, by its name or its short id; an unknown one starts nothing and is answered with the names like it
-  const project = ref ? await ctx.ops.projectId?.(ref) : null
-  if (project && !project.ok) {
-    const [like] = project.like ?? []
-    return refuse('started', project.error, like ? `start again with project: ${JSON.stringify(like)}.` : `${sessionsCall('find')} lists the projects.`)
-  }
-  const projectId = project?.ok ? project.id : ctx.me.projectId
-  const where = (more: string) => `${ref ? ` in ${ref}` : ''}${more}`
-  if (projectId === ctx.me.projectId || projectId === null) {
-    const r = await ctx.ops.startAgent(
-      { task, wait: false, ...(args.worktree ? { worktree: true } : {}), ...(args.tool ? { tool: args.tool } : {}), ...(args.difficulty ? { difficulty: args.difficulty } : {}), ...(args.machine ? { machine: args.machine } : {}), ...(args.name ? { name: args.name } : {}), ...(args.lsp ? { lsp: true } : {}) },
-      ctx.signal,
-    )
-    return startedText(r, where(`${args.machine ? ` on ${args.machine}` : ''}${args.worktree ? ', in a new worktree' : ''}`))
-  }
-  if (args.worktree || args.machine) return refuse('started', 'worktree and machine are for a session in your own project.', 'start it without them.')
-  const consent = roleOfCtx(ctx).startsIn(ctx.me, projectId) === 'consent'
-  const machine = project?.ok ? project.machine : undefined
-  const r = await ctx.ops.startIn?.({ projectId, task, consent, ...(machine ? { machine } : {}), ...(args.tool ? { tool: args.tool } : {}), ...(args.name ? { name: args.name } : {}) }, ctx.signal)
-  if (!r) return refuse('started', 'this session cannot start one in another project.')
-  if (!r.ok) return refuse('started', r.error)
-  return startedText({ ok: true, state: 'working', reported: true, sessionId: r.sessionId, sessionName: r.name, tool: args.tool ?? '', ...(r.taskMail ? { taskMail: r.taskMail } : {}) }, where(machine ? ` on ${machine.name}` : ''))
+  return startedText(await ctx.sessions.start(ctx.sessionId, { ...args, task }, (projectId) => roleOfCtx(ctx).startsIn(ctx.me, projectId) === 'consent'))
 }
 
-/** stop and archive: a session the caller's role may act on, by its own path when the caller started it */
+/** stop and archive: a session the caller's role may act on */
 async function actOn(action: 'stop' | 'archive', args: { sessionId: string }, ctx: ToolContext): Promise<ToolOutput> {
   const verb = action === 'stop' ? 'stopped' : 'archived'
-  const given = args.sessionId.trim()
-  // A start still waiting on the person has a request's handle, not an id
-  if (/^ag-/.test(given)) return childOutcome(await ctx.ops.agentSession({ sessionId: given, action: action === 'stop' ? 'stop' : 'delete' }, ctx.signal), verb)
-  const named = sessionNamed(ctx, given)
+  const named = sessionNamed(ctx, args.sessionId.trim())
   if (!named.ok) return refuse(verb, named.why)
   const s = named.session
   if (!roleOfCtx(ctx).acts(ctx.me, s)) {
@@ -158,23 +129,15 @@ async function actOn(action: 'stop' | 'archive', args: { sessionId: string }, ct
       ? refuse(verb, `${label(s)} is starred.`, `unstar it first, ${call('centralu', 'unstar', { sessionId: shortId(s.id) })}, then archive it.`)
       : refuse(verb, `${label(s)} is starred by the person, who keeps it.`, 'leave it, or ask the person.')
   }
-  // Its own child in its own project goes the child's way (a worktree's branch is set aside); one it started in another project, the general way
-  if (s.startedBy === ctx.sessionId && s.project === ctx.me.projectId) return childOutcome(await ctx.ops.agentSession({ sessionId: s.id, action: action === 'stop' ? 'stop' : 'delete' }, ctx.signal), verb)
-  const r = action === 'stop' ? await ctx.ops.stopSession?.(s.id) : await ctx.ops.trash?.({ action: 'delete_session', sessionId: s.id }, ctx.signal)
-  if (!r) return refuse(verb, 'this session cannot do that here.')
-  if (!r.ok) return refuse(verb, String(r.error))
-  return done('text' in r && typeof r.text === 'string' ? r.text : `${verb.charAt(0).toUpperCase()}${verb.slice(1)} ${label(s)}.`)
+  return actedText(action === 'stop' ? await ctx.sessions.stop(ctx.sessionId, s.id) : await ctx.sessions.archive(ctx.sessionId, s.id), verb)
 }
 
-function childOutcome(r: ChildRunResult, verb: string): ToolOutput {
-  if (!r.ok) return refuse(verb, r.error)
-  const who = label({ id: r.sessionId, name: r.sessionName })
-  if (r.state === 'deleted') {
-    const kept = r.setAside && r.setAside.commits + r.setAside.changedFiles > 0 ? ` Its branch ${r.branch} (${r.setAside.commits} commits, ${r.setAside.changedFiles} changed files) is kept in the session archive.` : ''
-    return done(`Archived ${who}; it stays readable.${kept}${r.warning ? ` ${r.warning}` : ''}${r.note ? ` ${r.note}` : ''}`, { next: `${sessionsCall('read', { sessionId: shortId(r.sessionId) })} still reads it.` })
-  }
-  if (r.state === 'stopped') return done(`Stopped ${who}.`, { next: `${sessionsCall('archive', { sessionId: shortId(r.sessionId) })} once you no longer need it.` })
-  return done(`${who} is ${r.state}.`)
+function actedText(r: ActOutcome, verb: string): ToolOutput {
+  if (r.state === 'refused') return refuse(verb, r.text)
+  const who = label(r.session)
+  if (verb === 'stopped') return done(`Stopped ${who}.`, { next: `${sessionsCall('archive', { sessionId: shortId(r.session.id) })} once you no longer need it.` })
+  const kept = r.kept ? ` Its branch ${r.kept.branch} (${r.kept.commits} commits, ${r.kept.changedFiles} changed files) is kept in the session archive.` : ''
+  return done(`Archived ${who}; it stays readable.${kept}${r.note ? ` ${r.note}` : ''}`, { next: `${sessionsCall('read', { sessionId: shortId(r.session.id) })} still reads it.` })
 }
 
 const n = () => z.number().int().min(0)
@@ -202,7 +165,6 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
       before: n().optional().describe('read the turns before this one'),
       around: n().optional().describe('read the turns around this one, as find gave it'),
       from: n().optional().describe('read on from here, as the previous read named it'),
-      offset: n().optional().describe('with around: from this character of that line, as a read named it'),
       full: z.boolean().optional().describe("show each tool call's whole input, not only its title"),
     }),
     aliases: ['open', 'show', 'get'],
@@ -245,7 +207,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     example: { focus: 'the open review findings', then: 'fix the next finding' },
     run: (a, ctx) => {
       const { focus, then } = a
-      return ctx.ops.compactSelf?.(focus, then) ?? refuse('compacted', 'compacting is not available in this session.')
+      return ctx.sessions.compact(ctx.sessionId, focus, then)
     },
   }),
 ]

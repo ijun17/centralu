@@ -1,18 +1,23 @@
 import type { CentraluTools } from '../adapters/contract.js'
+import type { MailPort } from '../mail/port.js'
+import type { AppsPort, SessionsPort } from '../sessions/ports.js'
 import type { GuideSeats } from '../sessions/app-guide.js'
 import { ROLES, type Role, type RoleName, type Seat } from './roles.js'
-import { resolve, unresolvedText, type SessionDirectory, type SessionRow } from '../session-ref.js'
+import { resolve, unresolvedText, type SessionRow } from '../session-ref.js'
 
 /**
- * What one call of a tool runs with: who calls, under which role, the host's operations for that session (`CentraluTools`),
- * and where its sessions are looked up. The role's rules are checked by the actions, here, before an operation runs
+ * What one call of a tool runs with: who calls, under which role, and the ports its actions call (design §10). The role's
+ * rules are checked by the actions, here, before a port runs; `ops` are the Assistant's centralu commands
  */
 export type ToolContext = {
   sessionId: string
   role: RoleName
   me: Seat
+  /** null in a host that has no mailbox */
+  mail: MailPort | null
+  sessions: SessionsPort
+  apps: AppsPort
   ops: CentraluTools
-  dir: SessionDirectory
   signal?: AbortSignal
   /** The card's id where the agent's MCP client sends it, and the bound a bridge cuts a call at: only `app call` reads them */
   callId?: string
@@ -30,6 +35,6 @@ export const reads = (ctx: ToolContext) => (s: SessionRow) => s.id !== ctx.sessi
 
 /** The session `word` names among those the caller reads, or why none */
 export function sessionNamed(ctx: ToolContext, word: string): { ok: true; session: SessionRow; heir?: SessionRow } | { ok: false; why: string } {
-  const r = resolve(ctx.dir, word, reads(ctx))
+  const r = resolve(ctx.sessions.directory, word, reads(ctx))
   return r.ok ? r : { ok: false, why: unresolvedText(r) }
 }

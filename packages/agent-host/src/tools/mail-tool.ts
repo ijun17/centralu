@@ -4,7 +4,7 @@ import type { ToolOutput } from '../apps/contract.js'
 import type { MailRow } from '../dev-services/store/mailbox.js'
 import { CENTRALU, isPerson, senderKind } from '../mail/address.js'
 import { MailRefused, type MailItem, type MailTexts, type MailView, type Refusal, type StopReason } from '../mail/mailbox.js'
-import type { MailOps } from '../mail/session-mail.js'
+import type { MailFindQuery, MailTo, MailPort } from '../mail/port.js'
 import { action, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { quote, refuse } from './answer.js'
 import { call, FILL } from '../call-shape.js'
@@ -18,8 +18,15 @@ import { notice } from '../notice.js'
  * writes too (`MAIL_TEXTS`).
  */
 
-/** How many mails find lists */
-const FIND_LINES = 30
+/** What one answer holds at most, as a read (design §5.3) */
+const READ_CHARS = 20_000
+
+/** The lines that fit one answer, and how many did not */
+function withinRead(all: readonly string[]): { lines: string[]; more: number } {
+  let chars = 0
+  const lines = all.filter((l) => (chars += l.length + 1) <= READ_CHARS)
+  return { lines, more: all.length - lines.length }
+}
 /** A mail's first line as a list or a notice shows it */
 const FIRST_LINE_CHARS = 100
 
@@ -28,9 +35,29 @@ const MAIL_ID = z.string().describe('a mail\'s id, as a mail, a notice or find g
 const verbs = { send: 'sent', reply: 'sent', handled: 'marked handled', read: 'read', find: 'found' } as const
 type Verb = keyof typeof verbs
 
-/** The mailbox of the calling session, or the refusal of a seat that has none */
+/** The mail port as the calling session's actions use it: how it names parties, and each call made for it */
+type MailOps = MailView & {
+  send(m: Parameters<MailPort['send']>[1]): ReturnType<MailPort['send']>
+  reply(m: Parameters<MailPort['reply']>[1]): ReturnType<MailPort['reply']>
+  handled(mailId: string): ReturnType<MailPort['handled']>
+  read(mailId: string): ReturnType<MailPort['read']>
+  unread(): ReturnType<MailPort['unread']>
+  find(q: MailFindQuery): ReturnType<MailPort['find']>
+}
+
 function opsOf(ctx: ToolContext): MailOps | ToolOutput {
-  return ctx.ops.mailbox?.() ?? refuse('done', 'this session has no mailbox.')
+  const port = ctx.mail
+  if (!port) return refuse('done', 'this session has no mailbox.')
+  const c = ctx.sessionId
+  return {
+    ...port.view(c),
+    send: (m) => port.send(c, m),
+    reply: (m) => port.reply(c, m),
+    handled: (id) => port.handled(c, id),
+    read: (id) => port.read(c, id),
+    unread: () => port.unread(c),
+    find: (q) => port.find(c, q),
+  }
 }
 
 async function withOps(ctx: ToolContext, verb: Verb, fn: (ops: MailOps) => Promise<string | ToolOutput> | string | ToolOutput): Promise<ToolOutput> {
@@ -46,15 +73,18 @@ async function withOps(ctx: ToolContext, verb: Verb, fn: (ops: MailOps) => Promi
 }
 
 /** The party `to` names, as the tool reads it: a role word as it is, a session by its id or short id; a name is answered with the sessions it may mean */
-function recipient(ctx: ToolContext, to: string): { to: string; note?: string } | { refused: ToolOutput } {
-  const t = to.trim()
-  if (['person', 'assistant', 'parent'].includes(t.toLowerCase())) return { to: t.toLowerCase() }
-  const r = resolve(ctx.dir, t, reads(ctx))
-  if (!r.ok) return { refused: refuse('sent', unresolvedText(r), r.candidates.length ? 'send to one of them by its id.' : undefined) }
+function recipient(ctx: ToolContext, to: string): { to: MailTo; note?: string } | { refused: ToolOutput } {
+  const t = to.trim().toLowerCase()
+  if (t === 'person' || t === 'assistant' || t === 'parent') return { to: t }
+  const r = resolve(ctx.sessions.directory, to.trim(), reads(ctx))
+  const [first] = r.ok ? [] : r.candidates
+  if (!r.ok) return { refused: refuse('sent', unresolvedText(r), first ? `send again with to: ${JSON.stringify(shortId(first.id))}.` : undefined) }
   // Mail to a session that was handed off goes to the one that took over from it, and the answer says so
-  if (r.heir) return { to: r.heir.id, note: `${label(r.session)} was handed off: the mail went to the session that took over, ${label(r.heir)}.` }
-  if (r.session.archived) return { refused: refuse('sent', `${label(r.session)} is archived and reads no mail.`, `read what it did with ${call('sessions', 'read', { sessionId: shortId(r.session.id) })}.`) }
-  return { to: r.session.id }
+  if (r.heir) return { to: { sessionId: r.heir.id }, note: `it took over from ${shortId(r.session.id)} by handoff, so use ${shortId(r.heir.id)} from now on.` }
+  if (r.session.archived) {
+    return { refused: refuse('sent', `${label(r.session)} is archived, and an archived session gets no mail. It can still be read with ${call('sessions', 'read', { sessionId: shortId(r.session.id) })}.`, 'start a new session, or ask the person to restore it.') }
+  }
+  return { to: { sessionId: r.session.id } }
 }
 
 /** `since` as find takes it: "30m", "2h", "3d", or a date */
@@ -69,43 +99,43 @@ function sinceOf(s: string, now: number): number | null {
 const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   action({
     name: 'find',
-    summary: 'mail, sent and received. With no args: your unread mail and mail waiting for your reply. With sessionId: that session\'s mail',
+    summary: 'mail, sent and received. With no args: your unread mail and mail waiting for your reply. With sessionId: that session\'s mail.',
     args: z.object({
-      words: z.string().optional().describe('words every mail listed has, in any case'),
+      words: z.union([z.string(), z.array(z.string())]).optional().describe('several words, synonyms included; any one may match, the mail more of them match first'),
       since: z.string().optional().describe('sent since: "30m", "2h", "3d" or a date (2026-12-01)'),
       unanswered: z.enum(['by me', 'by them']).optional().describe('"by me": mail waiting for your reply; "by them": mail you sent that waits for its reply'),
       sessionId: z.string().optional().describe("that session's mail, sent and received"),
     }),
     run: (a, ctx) =>
-      withOps(ctx, 'find', (ops) => {
+      withOps(ctx, 'find', async (ops) => {
         const since = a.since === undefined ? undefined : sinceOf(a.since, Date.now())
         if (since === null) return refuse('found', `since ${JSON.stringify(a.since)} is not a time.`, 'give "30m", "2h", "3d" or a date (2026-12-01).')
         const party = a.sessionId === undefined ? undefined : recipient(ctx, a.sessionId)
         if (party && 'refused' in party) return party.refused
-        const items = ops.find({
-          ...(a.words?.trim() ? { words: a.words.trim().split(/\s+/) } : {}),
+        const words = Array.isArray(a.words) ? a.words.join(' ') : (a.words ?? '')
+        const items = await ops.find({
+          ...(words.trim() ? { words: words.trim().split(/[\s,;]+/) } : {}),
           ...(since !== undefined ? { since } : {}),
           ...(a.unanswered ? { unanswered: a.unanswered } : {}),
-          ...(party ? { sessionId: party.to } : {}),
-          limit: FIND_LINES + 1,
+          ...(party && typeof party.to === 'object' ? { sessionId: party.to.sessionId } : {}),
         })
         if (items.length === 0) return a.words || a.since || a.unanswered || a.sessionId ? 'No mail matches.' : 'No unread mail, and none waits for your reply.'
-        const shown = items.slice(0, FIND_LINES).map((i) => `- ${listLine(i, ops)}`)
-        return [...shown, ...(items.length > FIND_LINES ? ['More mail matches: add words or since.'] : []), `Read one: ${call('mail', 'read', { mailId: FILL })}.`].join('\n')
+        const { lines, more } = withinRead(items.map((i) => `- ${listLine(i, ops)}`))
+        return [...lines, ...(more ? [`${more} more: add words or since.`] : []), `Read one: ${call('mail', 'read', { mailId: FILL })}.`].join('\n')
       }),
   }),
   action({
     name: 'read',
-    summary: 'one mail, with what it answers and its replies. With no mailId: your unread mail',
+    summary: 'one mail, with what it answers and its replies. With no mailId: your unread mail.',
     args: z.object({ mailId: MAIL_ID.optional() }),
     run: (a, ctx) =>
-      withOps(ctx, 'read', (ops) => {
+      withOps(ctx, 'read', async (ops) => {
         if (!a.mailId?.trim()) {
-          const items = ops.unread()
+          const items = await ops.unread()
           if (items.length === 0) return 'No unread mail.'
           return items.map((i) => mailText(i, ops)).join('\n\n')
         }
-        const r = ops.read(a.mailId)
+        const r = await ops.read(a.mailId)
         const lines = [
           ...(r.answers.length ? ['It answers:', ...[...r.answers].reverse().map((i) => `- ${listLine(i, ops)}`), ''] : []),
           mailText(r.mail, ops),
@@ -116,13 +146,13 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   }),
   action({
     name: 'send',
-    summary: 'a new mail to "person", "assistant" (the one who manages Centralu itself), "parent" or a session id',
-    detail: 'needsReply is required: true when you need an answer. choices: 2 to 6 short answers the reply picks from by number; 0 is always "none of these".',
+    summary: 'a new mail to "person", "assistant" (the one who manages Centralu itself), "parent" or a session id.',
+    detail: 'needsReply is required: true when you need an answer. choices: answers the reply picks from by number; 0 is always "none of these".',
     args: z.object({
       to: z.string().describe('"person", "assistant", "parent" (the session that started you) or a session id'),
       text: z.string(),
       needsReply: z.boolean().describe('true: the reader must answer; false: it needs no reply'),
-      choices: z.array(z.string()).optional().describe('2 to 6 short answers the reply picks from by number'),
+      choices: z.array(z.string()).optional().describe('answers the reply picks from by number'),
     }),
     example: { to: 'person', text: 'Merge now or wait for the review?', needsReply: true, choices: ['Merge now', 'Wait for the review'] },
     run: (a, ctx) =>
@@ -130,31 +160,30 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
         const r = recipient(ctx, a.to)
         if ('refused' in r) return r.refused
         const sent = await ops.send({ to: r.to, text: a.text, needsReply: a.needsReply, ...(a.choices ? { choices: a.choices } : {}) })
-        const head = `Sent to ${partyText(sent.to, ops)}${sent.computer ? ` on ${sent.computer}` : ''} as ${sent.id}.`
-        const tail = a.needsReply ? ' You are woken when it answers; meanwhile do other work or end your turn.' : ' It needs no reply.'
-        return `${head}${tail}${r.note ? ` ${r.note}` : ''}`
+        // W12; W24 for a session that was handed off
+        if (r.note) return `Sent to ${partyText(sent.to, ops)} as ${sent.id}: ${r.note}${a.needsReply ? ' You are woken when it answers.' : ' It needs no reply.'}`
+        return `Sent to ${partyText(sent.to, ops)} as ${sent.id}.${a.needsReply ? ' You are woken when it answers; meanwhile do other work or end your turn.' : ' It needs no reply.'}`
       }),
   }),
   action({
     name: 'reply',
-    summary: 'answer that mail',
+    summary: 'answer that mail.',
     detail: 'Mail with choices needs choice: the number of one, or 0 (none of these) with text saying what.',
-    args: z.object({ mailId: MAIL_ID, text: z.string().optional(), choice: z.number().int().optional().describe("the number of the mail's choice you pick; 0 is none of these") }),
+    args: z.object({ mailId: MAIL_ID, text: z.string(), choice: z.number().int().optional().describe("the number of the mail's choice you pick; 0 is none of these") }),
     run: (a, ctx) =>
       withOps(ctx, 'reply', async (ops) => {
-        if (!a.text?.trim() && a.choice === undefined) throw new MailRefused({ why: 'empty' })
-        const r = await ops.reply({ mailId: a.mailId, ...(a.text !== undefined ? { text: a.text } : {}), ...(a.choice !== undefined ? { choice: a.choice } : {}) })
-        const mine = r.answers.sender === ops.me
-        return mine ? `Replied to your ${r.answers.id} to ${partyText(r.to, ops)}.` : `Replied to ${r.answers.id} from ${partyText(r.answers.sender, ops)}.`
+        const r = await ops.reply({ mailId: a.mailId, text: a.text, ...(a.choice !== undefined ? { choice: a.choice } : {}) })
+        // W13, one text whoever sent the mail answered
+        return `Replied to ${r.answers.id} from ${partyText(r.answers.sender, ops)}.`
       }),
   }),
   action({
     name: 'handled',
-    summary: 'a mail you got that needs nothing from you (its sender is told), or one you sent that no longer needs an answer',
+    summary: 'a mail you got that needs nothing from you (its sender is told), or one you sent that no longer needs an answer.',
     args: z.object({ mailId: MAIL_ID }),
     run: (a, ctx) =>
-      withOps(ctx, 'handled', (ops) => {
-        const r = ops.handled(a.mailId)
+      withOps(ctx, 'handled', async (ops) => {
+        const r = await ops.handled(a.mailId)
         const id = r.mail.id
         if (r.how === 'already') return `${id} is already handled; nothing changed.`
         if (r.how === 'withdrawn') return `Withdrawn: ${id} no longer waits for an answer from ${r.from.map((f) => partyText(f, ops)).join(', ')}. ${r.from.length === 1 ? 'It is' : 'They are'} not told; if it should stop, mail it.`
@@ -268,14 +297,10 @@ function refusal(r: Refusal, verb: Verb, ops: MailOps): ToolOutput {
       return refuse(what, `${r.mailId} offers no choices; answer in text.`)
     case 'choice_zero_text':
       return refuse(what, 'choice 0 means none of these, so say what in text.')
-    case 'bad_choices':
-      return refuse(what, 'choices are 2 to 6 short answers, none empty and no two the same.')
-    case 'empty':
-      return refuse(what, 'text is empty.')
     case 'too_long':
       return refuse(what, `mail holds at most ${r.limit.toLocaleString('en-US')} characters.`, 'shorten it, or write the rest to a file and give its path.')
     case 'untrusted':
-      return refuse(what, `${partyText(r.to, ops)} is in ${ops.projectName(r.project)}, which the person does not trust now. It can still be read: ${call('sessions', 'read', { sessionId: ops.party(r.to)?.id ?? r.to })}.`)
+      return refuse(what, `${partyText(r.to, ops)} is in ${r.projectName}, which the person does not trust now. It can still be read: ${call('sessions', 'read', { sessionId: ops.party(r.to)?.id ?? r.to })}.`)
     case 'no_parent':
       return r.byApp
         ? refuse(what, 'the app that started you takes no new mail; reply to its task with your answer.', 'send to "person".')

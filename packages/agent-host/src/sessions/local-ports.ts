@@ -1,0 +1,146 @@
+import type { SessionInfo } from '@cc/protocol'
+import type { ChildRunResult, CentraluTools } from '../adapters/contract.js'
+import type { SessionDirectory } from '../session-ref.js'
+import type { AppAccess } from './app-access.js'
+import type { DelegationHost } from './delegation-host.js'
+import { levelRefusal } from './levels.js'
+import { projectNamed } from './project-lookup.js'
+import type { SelfCompaction } from './self-compaction.js'
+import type { SessionAppWiring } from './session-app-wiring.js'
+import { startedByKey } from './starter.js'
+import type { ActOutcome, AppsPort, SessionsPort, StartOutcome } from './ports.js'
+import { toolLinesOf } from './session-lines.js'
+
+/*
+ * The sessions and apps ports on this computer (design §10), over the session manager: each call runs for its caller's session
+ * on the host's own operations for it.
+ */
+
+export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader' | 'projectTrusted' | 'uiPreferences' | 'mailTask'> & {
+  /** The operations the host runs for a session (assistant-seat.ts) */
+  centraluToolsFor: (sessionId: string, hubView?: boolean) => CentraluTools
+  readonly apps: Pick<SessionAppWiring, 'requireAppAccess' | 'appsHub'>
+  readonly selfCompaction: Pick<SelfCompaction, 'request'>
+  /** Stops a session's turn, as the person's Stop does */
+  interrupt: (sessionId: string) => void
+}
+
+export function localSessions(host: LocalPortsHost, directory: SessionDirectory): SessionsPort {
+  const ops = (caller: string) => host.centraluToolsFor(caller)
+  return {
+    directory,
+    recall: (caller, word, limit) => ops(caller).recall(word, limit),
+    read: (caller, sessionId, o) =>
+      ops(caller).readSession(sessionId, o.turns === undefined ? undefined : o.turns * 2, {
+        tools: toolLinesOf(o.full === true),
+        ...(o.around !== undefined ? { around: o.around } : {}),
+        ...(o.before !== undefined ? { before: o.before } : {}),
+        ...(o.from !== undefined ? { from: o.from } : {}),
+      }),
+    start: async (caller, o, consent) => {
+      const me = host.meta.get(caller)
+      const ref = o.project?.trim()
+      const named = ref ? await projectNamed(ref, host.store.projects.listProjects(), host.linkedReader) : null
+      if (named && !named.ok) return { state: 'refused', text: named.error, ...(named.like ? { like: named.like } : {}) }
+      const projectId = named?.ok ? ('here' in named ? named.here.id : named.there.id) : (me?.projectId ?? null)
+      if (projectId === (me?.projectId ?? null) || projectId === null) {
+        const r = await ops(caller).startAgent({ task: o.task, wait: false, ...(o.worktree ? { worktree: true } : {}), ...(o.tool ? { tool: o.tool } : {}), ...(o.difficulty ? { difficulty: o.difficulty } : {}), ...(o.machine ? { machine: o.machine } : {}), ...(o.name ? { name: o.name } : {}), ...(o.lsp ? { lsp: true } : {}) })
+        return startOutcome(r, { project: ref ?? null, machine: o.machine ?? null, worktree: o.worktree === true })
+      }
+      if (o.worktree || o.machine) return { state: 'refused', text: 'worktree and machine are for a session in your own project.' }
+      const machine = named?.ok && 'there' in named ? { name: named.there.machine, project: named.there.name } : undefined
+      return startIn(host, ops(caller), caller, { projectId, task: o.task, consent: consent(projectId), ...(machine ? { machine } : {}), ...(o.tool ? { tool: o.tool } : {}), ...(o.name ? { name: o.name } : {}) }, ref ?? null)
+    },
+    stop: (caller, sessionId) => act(host, ops(caller), caller, sessionId, 'stop'),
+    archive: (caller, sessionId) => act(host, ops(caller), caller, sessionId, 'delete'),
+    compact: (caller, focus, then) => host.selfCompaction.request(caller, focus, then),
+  }
+}
+
+function startOutcome(r: ChildRunResult, where: { project: string | null; machine: string | null; worktree: boolean }): StartOutcome {
+  if (!r.ok) return { state: 'refused', text: r.error }
+  if (r.state === 'pending') return { state: 'waiting', ...(r.lowMemory ? { lowMemory: { available: r.lowMemory.available, floor: r.lowMemory.floor } } : {}) }
+  return { state: 'started', session: { id: r.sessionId, name: r.sessionName }, ...(r.taskMail ? { taskMail: r.taskMail } : {}), ...where }
+}
+
+/** A session started on a task in another project, recorded as the caller's start */
+async function startIn(
+  host: LocalPortsHost,
+  base: CentraluTools,
+  caller: string,
+  o: { projectId: string; task: string; consent: boolean; tool?: string; name?: string; machine?: { name: string; project: string } },
+  ref: string | null,
+): Promise<StartOutcome> {
+  const refused = (text: string): StartOutcome => ({ state: 'refused', text })
+  const deep = levelRefusal(host.meta.get(caller), host.uiPreferences())
+  if (deep) return refused(deep)
+  if (o.machine) {
+    if (o.consent) {
+      const asked = await host.ensureProjectAccess(caller, o.projectId, 'delegate', { text: o.task, machine: o.machine })
+      if (!asked.ok) return refused(asked.error)
+    }
+    const r = await base.createSession({ project: o.projectId, firstMessage: o.task, reportBack: true, ...(o.tool ? { tool: o.tool } : {}), ...(o.name ? { name: o.name } : {}) })
+    return r.ok && r.sessionId ? { state: 'started', session: { id: r.sessionId, name: r.name ?? o.name ?? '' }, project: ref, machine: o.machine.name, worktree: false } : refused(r.error ?? 'the session could not be made there.')
+  }
+  const project = host.store.projects.listProjects().find((p) => p.id === o.projectId)
+  if (!project) return refused('that project is not on this computer.')
+  if (!host.projectTrusted(o.projectId)) return refused(`the project ${JSON.stringify(project.name)} is not trusted, and no session starts in an untrusted project. The person can trust it in Centralu.`)
+  if (o.consent) {
+    const asked = await host.ensureProjectAccess(caller, o.projectId, 'delegate', { text: o.task })
+    if (!asked.ok) return refused(asked.error)
+  }
+  const r = await base.createSession({ project: o.projectId, ...(o.tool ? { tool: o.tool } : {}), ...(o.name ? { name: o.name } : {}) })
+  const made: SessionInfo | undefined = r.ok && r.sessionId ? host.meta.get(r.sessionId) : undefined
+  if (!made) return refused(r.error ?? 'the session could not be made.')
+  // Its starter, which `askedBy` names only within one project: the role table's `acts` reads it
+  host.store.settings.setAppSetting(startedByKey(made.id), caller)
+  // The task is mail from the caller that needs the new session's reply, which the delivery gives it as its first input
+  const mailed = host.mailTask(caller, made, o.task)
+  if ('error' in mailed) return refused(`the session ${JSON.stringify(made.name)} was made, but its task could not be given: ${mailed.error}`)
+  return { state: 'started', session: { id: made.id, name: made.name }, taskMail: mailed.messageId, project: ref, machine: null, worktree: false }
+}
+
+/** A stop or an archive: the caller's own child in its own project goes the child's way (a worktree's branch is set aside), any other the general way */
+async function act(host: LocalPortsHost, base: CentraluTools, caller: string, sessionId: string, action: 'stop' | 'delete'): Promise<ActOutcome> {
+  const target = host.meta.get(sessionId)
+  const named = { id: sessionId, name: target?.name ?? sessionId }
+  if (target?.askedBy === caller && target.projectId === host.meta.get(caller)?.projectId) {
+    const r = await base.agentSession({ sessionId, action })
+    if (!r.ok) return { state: 'refused', text: r.error }
+    const session = { id: r.sessionId, name: r.sessionName }
+    const kept = r.state === 'deleted' && r.setAside && r.setAside.commits + r.setAside.changedFiles > 0 ? { branch: r.branch, commits: r.setAside.commits, changedFiles: r.setAside.changedFiles } : undefined
+    const note = r.state === 'deleted' ? [r.warning, r.note].filter(Boolean).join(' ') : ''
+    return { state: 'done', session, ...(kept ? { kept } : {}), ...(note ? { note } : {}) }
+  }
+  if (action === 'stop') {
+    const linked = host.linkedReader
+    if (linked?.machineOf(sessionId)) {
+      const r = await linked.interrupt(sessionId)
+      return r.ok ? { state: 'done', session: named } : { state: 'refused', text: r.error ?? 'it could not be stopped.' }
+    }
+    if (!target) return { state: 'refused', text: 'it is not running here.' }
+    host.interrupt(sessionId)
+    return { state: 'done', session: named }
+  }
+  const r = await base.trash?.({ action: 'delete_session', sessionId })
+  if (!r) return { state: 'refused', text: 'this session cannot do that here.' }
+  return r.ok ? { state: 'done', session: named, note: r.text } : { state: 'refused', text: r.error }
+}
+
+export function localApps(host: LocalPortsHost): AppsPort {
+  const access = (): AppAccess => host.apps.requireAppAccess()
+  return {
+    live: (caller) => host.apps.appsHub?.liveFor(caller) ?? null,
+    find: async (caller, words) => {
+      // A linked machine's apps are asked for first (#1938): the list names them, and one that could not be asked is said
+      const away = await access().refreshLinked(caller)
+      const r = access().find(caller, words)
+      return r.ok && away.length ? { ...r, away } : r
+    },
+    reach: async (caller, app) => {
+      const r = await access().attach(caller, app)
+      return r.ok ? { ok: true, server: r.server } : r
+    },
+    check: (caller, app) => host.centraluToolsFor(caller).checkApp(app),
+  }
+}

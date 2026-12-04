@@ -145,7 +145,7 @@ describe("the Centralu tools see only this app's sessions", () => {
       const { old, now, tools } = await staleWorld()
       const sentBefore = adapter.handleOf(now)?.sent.length ?? 0
       expect(await act(tools, 'mail', 'send', { to: old, text: 'hi', needsReply: false })).toEqual({
-        text: `Not sent: "Fix login" (${shortId(old)}) is archived and reads no mail.\nInstead: read what it did with sessions(action="read", args={sessionId: "${shortId(old)}"}).`,
+        text: `Not sent: "Fix login" (${shortId(old)}) is archived, and an archived session gets no mail. It can still be read with sessions(action="read", args={sessionId: "${shortId(old)}"}).\nInstead: start a new session, or ask the person to restore it.`,
         isError: true,
       })
       expect(adapter.handleOf(now)?.sent.length ?? 0).toBe(sentBefore)
@@ -165,7 +165,7 @@ describe("the Centralu tools see only this app's sessions", () => {
       // The mail goes to the session that took over, and the answer says so
       const sent = await act(tools, 'mail', 'send', { to: a, text: 'hi', needsReply: false })
       expect(sent.isError).toBeFalsy()
-      expect(sent.text).toMatch(new RegExp(`^Sent to "Step two" \\(${shortId(b)}\\) as \\S+\\. It needs no reply\\. "Step one" \\(${shortId(a)}\\) was handed off: the mail went to the session that took over, "Step two" \\(${shortId(b)}\\)\\.$`))
+      expect(sent.text).toMatch(new RegExp(`^Sent to "Step two" \\(${shortId(b)}\\) as \\S+: it took over from ${shortId(a)} by handoff, so use ${shortId(b)} from now on\\. It needs no reply\\.$`))
       const read = await act(tools, 'sessions', 'read', { sessionId: a })
       expect(read.isError).toBeFalsy()
       expect(read.text.split('\n')[0]).toBe(`"Step one" (${shortId(a)}), archived, handed off to "Step two" (${shortId(b)}):`)

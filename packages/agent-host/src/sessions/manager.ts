@@ -804,7 +804,7 @@ export class SessionManager {
         return self.adapters
       },
       interrupt: (id) => self.inputs.interrupt(id),
-      mailbox: (id) => self.mail.hooks?.mailbox?.(id),
+      mailPort: () => self.mail.hooks?.mail ?? null,
       roleMoved: (toId) => self.mail.hooks?.roleMoved?.(toId),
       compactEvent: (e, ended) => {
         try {
@@ -1196,7 +1196,7 @@ export class SessionManager {
   }
 
   /** The tools given to an Assistant (FR-11), built over this manager (`assistant-seat.ts`) */
-  private centraluToolsFor(sessionId: string, hubView?: boolean): CentraluTools {
+  centraluToolsFor(sessionId: string, hubView?: boolean): CentraluTools {
     return centraluToolsFor(this.seat(), sessionId, hubView)
   }
 

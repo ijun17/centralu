@@ -14,7 +14,7 @@ const appCall = (action: string, args: Parameters<typeof call>[2] = {}) => call(
 
 /** app find: the session's apps and those it can use, by name and description; or one app's tools */
 async function findApps(args: { words?: string; app?: string }, ctx: ToolContext): Promise<ToolOutput> {
-  const live = ctx.ops.apps?.() ?? null
+  const live = ctx.apps.live(ctx.sessionId)
   await live?.ready?.()
   const own = live?.current() ?? []
   if (args.app) {
@@ -27,7 +27,7 @@ async function findApps(args: { words?: string; app?: string }, ctx: ToolContext
       next: help ? appCall('call', { app: entry.name, tool: 'help', input: {} }) : appCall('call', { app: entry.name, tool: '…', input: {} }),
     })
   }
-  const more = await ctx.ops.findApps(args.words)
+  const more = await ctx.apps.find(ctx.sessionId, args.words)
   const others = more.ok ? more.apps.filter((a) => !own.some((o) => o.name === a.ref)) : []
   const rows = [
     ...own.map((a) => ({ name: a.name, what: [a.title, a.description].filter(Boolean).join(': '), where: 'yours' })),
@@ -42,10 +42,11 @@ async function findApps(args: { words?: string; app?: string }, ctx: ToolContext
 
 /** An app the session can use but has not reached yet, reached now: nothing is attached or detached by hand */
 async function attached(app: string, ctx: ToolContext) {
-  const r = await ctx.ops.attachApp(app)
+  const r = await ctx.apps.reach(ctx.sessionId, app)
   // The host's reason (not trusted, not shared, refused by the person) is the one the caller is told
   if (!r.ok) return { error: r.error }
-  return namedApp(ctx.ops.apps?.()?.current() ?? [], app) ?? ctx.ops.apps?.()?.current().find((a) => a.server === r.server)
+  const now = ctx.apps.live(ctx.sessionId)?.current() ?? []
+  return namedApp(now, app) ?? now.find((a) => a.server === r.server)
 }
 
 /**
@@ -58,7 +59,7 @@ function unusable(verb: string, app: string, reached: { error: string } | object
 }
 
 async function callApp(args: { app: string; tool: string; input?: Record<string, unknown> }, ctx: ToolContext): Promise<ToolOutput> {
-  const live = ctx.ops.apps?.() ?? null
+  const live = ctx.apps.live(ctx.sessionId)
   await live?.ready?.()
   const reached = namedApp(live?.current() ?? [], args.app) ?? (await attached(args.app, ctx))
   const entry = reached && !('error' in reached) ? reached : undefined
@@ -94,7 +95,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     summary: 'restart an app you can edit and report its problems. With no app: the app in this folder.',
     args: z.object({ app: z.string().optional().describe('the app; the one in this folder if left out') }),
     run: async (a, ctx) => {
-      const r = await ctx.ops.checkApp(a.app)
+      const r = await ctx.apps.check(ctx.sessionId, a.app)
       return r.ok ? { text: r.text } : refuse('restarted', r.text, 'ask a session in its project.')
     },
   }),

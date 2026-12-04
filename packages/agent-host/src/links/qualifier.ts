@@ -290,7 +290,7 @@ export class Qualifier {
   }
 
   /**
-   * A `MailParty` of this machine's mail in the hub's terms (#2268, `inHubTerms`): its own session is `session:<hub>/<machine>.<id>`, named
+   * A `MailTo` of this machine's mail in the hub's terms (#2268, `inHubTerms`): its own session is `session:<hub>/<machine>.<id>`, named
    * `<name> on <machine>`; the hub's person is `person`; its own app's project is qualified. The hub's side, `person` and `centralu` stay
    */
   mailParty(p: unknown): unknown {

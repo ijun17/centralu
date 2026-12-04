@@ -20,7 +20,7 @@ function fakeTools() {
 }
 
 const toolsWith = (partial: Partial<CentraluTools>) => partial as CentraluTools
-const run = (tools: CentraluTools, name: string, args: unknown = {}) => runCentralu(contextFor(ASSISTANT, world(), tools, null), name, args)
+const run = (tools: CentraluTools, name: string, args: unknown = {}) => runCentralu(contextFor(ASSISTANT, world(), { ops: tools }, [], null), name, args)
 
 describe('find and help', () => {
   it('finds commands by any of several words, best first, with the call that runs the first', async () => {

@@ -1,0 +1,54 @@
+import type { AgentDifficulty } from '@cc/protocol'
+import type { CentraluTools, RecallHit, SessionAppTools } from '../adapters/contract.js'
+import type { SessionDirectory } from '../session-ref.js'
+
+/*
+ * The sessions and the apps as the MCP module calls them (design §10): interfaces only. The local implementations are
+ * local-ports.ts. Every call is for `caller`, a session id; the role table's rules are the MCP module's, what a start, a stop
+ * or an archive rests on (level, trust, consent, star) is checked once inside it.
+ */
+
+export type StartOpts = { task: string; project?: string; worktree?: boolean; tool?: string; difficulty?: AgentDifficulty; machine?: string; name?: string; lsp?: boolean }
+
+/** A session's turns, as `sessions read` shows them */
+export type SessionRead = Awaited<ReturnType<CentraluTools['readSession']>>
+
+export type SessionReadOpts = { turns?: number; before?: number; around?: number; from?: number; full?: boolean }
+
+/** What a start did: it never waits (design §3); one that waits on a card or memory is told later by a notice */
+export type StartOutcome =
+  | { state: 'started'; session: { id: string; name: string }; taskMail?: string; project: string | null; machine: string | null; worktree: boolean }
+  | { state: 'waiting'; lowMemory?: { available: string; floor: string } }
+  /** `like`: the projects named like the word given, when none was named by it */
+  | { state: 'refused'; text: string; like?: string[] }
+
+/** What a stop or an archive did */
+export type ActOutcome =
+  | { state: 'done'; session: { id: string; name: string }; kept?: { branch: string; commits: number; changedFiles: number }; note?: string }
+  | { state: 'refused'; text: string }
+
+export type SessionsPort = {
+  /** Where names and ids resolve, and the sidebar `sessions find` lists */
+  directory: SessionDirectory
+  recall(caller: string, word: string, limit: number): Promise<{ hits: RecallHit[]; notSearched?: string[] }>
+  read(caller: string, sessionId: string, opts: SessionReadOpts): Promise<SessionRead>
+  /** `consent`: whether the caller's role starts in that project at once or behind the person's card (the role table) */
+  start(caller: string, opts: StartOpts, consent: (projectId: string | null) => boolean): Promise<StartOutcome>
+  stop(caller: string, sessionId: string): Promise<ActOutcome>
+  archive(caller: string, sessionId: string): Promise<ActOutcome>
+  compact(caller: string, focus?: string, then?: string): { text: string; isError?: boolean }
+}
+
+export type AppsFound =
+  | { ok: true; apps: { ref: string; name: string; project: string | null; machine?: string; description: string; tools: string[] | null }[]; away?: { name: string; why: string }[] }
+  | { ok: false; error: string }
+
+export type AppsPort = {
+  /** The caller's live apps: what it lists and calls; null when it has no live agent or the host runs no apps */
+  live(caller: string): SessionAppTools | null
+  /** The apps it can use besides its own: other projects' shared apps and the person's */
+  find(caller: string, words?: string): Promise<AppsFound>
+  /** Reaches one of those, so it is among its live apps from then on */
+  reach(caller: string, app: string): Promise<{ ok: true; server: string } | { ok: false; error: string }>
+  check(caller: string, app?: string): Promise<{ ok: boolean; text: string }>
+}

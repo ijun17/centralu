@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { RESIDENT_BUDGET_CHARS, residentCost } from './tool-cost.js'
 import { ROLE_NAMES } from './roles.js'
 import { runTool, servedTools } from './runner.js'
-import { ASSISTANT, PARENT, contextFor, ops, world, type Calls } from './tools.test-helpers.js'
+import { ASSISTANT, PARENT, contextFor, world, type Calls } from './tools.test-helpers.js'
 
 /** What each role is served, what it costs, and the one door every call comes in by (docs/agent-host/tool-profiles.md "Roles") */
 
@@ -28,7 +28,7 @@ describe('the tools a role is served', () => {
 describe('a call', () => {
   const call = (from: string, name: string, input: Record<string, unknown>) => {
     const calls: Calls = []
-    return runTool(contextFor(from, world(), ops({ compactSelf: async () => ({ text: 'Compacting when this turn ends.' }) }, calls)), name, input).then((r) => ({ ...r, calls }))
+    return runTool(contextFor(from, world(), { sessions: { compact: () => ({ text: 'Compacting when this turn ends.' }) } }, calls), name, input).then((r) => ({ ...r, calls }))
   }
 
   it('refuses a tool the role is not served, naming the ones it has', async () => {
@@ -58,7 +58,7 @@ describe('a call', () => {
   it('answers wrong arguments with the action’s usage, and runs nothing', async () => {
     const r = await call(PARENT, 'sessions', { action: 'read', args: { session: 'x' } })
     expect(r.isError).toBe(true)
-    expect(r.text).toContain('It takes: read {sessionId, turns?, before?, around?, from?, offset?, full?}')
+    expect(r.text).toContain('It takes: read {sessionId, turns?, before?, around?, from?, full?}')
     expect(r.text).toContain('Example: sessions(action="read", args={sessionId: "9b3e10f2"})')
     expect(r.calls).toEqual([])
   })
@@ -66,6 +66,6 @@ describe('a call', () => {
   it('drops an optional field sent as null instead of refusing the call', async () => {
     const r = await call(PARENT, 'sessions', { action: 'compact', args: { focus: 'the review', then: null } })
     expect(r.isError).toBeFalsy()
-    expect(r.calls[0]?.args).toEqual(['the review', undefined])
+    expect(r.calls[0]?.args).toEqual([PARENT, 'the review', undefined])
   })
 })

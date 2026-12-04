@@ -1,5 +1,5 @@
 import { createListeners } from '@cc/common'
-import { errorMessage, oneLineText, type MailChoices } from '@cc/protocol'
+import { errorMessage, type MailChoices } from '@cc/protocol'
 import {
   LINK_HOLD,
   MailTargetMissing,
@@ -17,6 +17,7 @@ import { Handoffs } from './handoff.js'
 import { UlidMaker, messageIdOf } from './ids.js'
 import type { MailReach } from './reach.js'
 import { shortId } from '../session-ref.js'
+import { find } from '../find.js'
 import { READ_CHAIN, REFUSAL_TEXT, refuse } from './rules.js'
 
 /*
@@ -40,8 +41,6 @@ export const SUBJECT_CHARS = 80
 
 /** The words a mail's body may have: the read limit (20,000) less what Centralu adds around it */
 export const BODY_CHARS = 19_000
-/** A choice's longest, on one line */
-const CHOICE_CHARS = 80
 /** How many replies a read shows under the mail */
 const READ_REPLIES = 10
 /** How much unread mail one read shows: about one read's limit */
@@ -75,10 +74,8 @@ export type Refusal =
   | { why: 'choice_needed'; mailId: string; choices: MailChoices; given?: number }
   | { why: 'no_choices'; mailId: string }
   | { why: 'choice_zero_text' }
-  | { why: 'bad_choices' }
-  | { why: 'empty' }
   | { why: 'too_long'; limit: number }
-  | { why: 'untrusted'; to: string; project: string }
+  | { why: 'untrusted'; to: string; projectName: string }
   | { why: 'cannot_write'; to: string; reason: 'gone' | 'no_mailbox' | 'not_allowed' | 'elsewhere' | 'bad_address' }
   | { why: 'assistant_mail' }
   | { why: 'no_parent'; byApp: boolean }
@@ -100,7 +97,7 @@ export type MailRead = { mail: MailItem; answers: MailItem[]; replies: MailItem[
 /** `handled`: on mail sent to the caller, `done`; on its own, `withdrawn` (the recipients still owing a reply); `already` when nothing was open */
 export type Handled = { how: 'done'; mail: MailRow } | { how: 'withdrawn'; mail: MailRow; from: string[] } | { how: 'already'; mail: MailRow }
 /** `find`'s filters, as the mailbox reads them: `party` an address, `since` a time */
-export type MailQuery = { words?: readonly string[]; since?: number; unanswered?: 'by me' | 'by them'; party?: string; limit: number }
+export type MailQuery = { words?: readonly string[]; since?: number; unanswered?: 'by me' | 'by them'; party?: string }
 
 export class Mailbox {
   private readonly ulids: UlidMaker
@@ -283,7 +280,7 @@ export class Mailbox {
   /** A new mail from `from` (a session, the person writing from a hub, or an app) to one party */
   send(from: string, input: { to: string; text: string; needsReply: boolean; choices?: readonly string[]; id?: string; via?: string }): StoredMail {
     const text = checkedText(input.text)
-    const choices = input.choices && input.choices.length > 0 ? checkedChoices(input.choices) : null
+    const choices = input.choices && input.choices.length > 0 ? [...input.choices] : null
     const to = this.writable(from, input.to)
     return this.run(() => {
       const now = this.now()
@@ -296,13 +293,13 @@ export class Mailbox {
 
   /**
    * A reply to mail `mailId` the caller sent or was sent: it goes to the other side (the sender, or the one it was sent to), or to
-   * the session that took over from it, and takes the caller's own mark off. Mail with choices needs one picked
+   * the session that took over from it, and always takes that mail's mark off (design §5.1). Mail with choices needs one picked
    */
-  reply(from: string, input: { mailId: string; text?: string; choice?: number; id?: string }): { message: StoredMail; answers: MailRow; to: string } {
+  reply(from: string, input: { mailId: string; text: string; choice?: number; id?: string }): { message: StoredMail; answers: MailRow; to: string } {
     const target = this.own(from, input.mailId)
     if (target.sender === CENTRALU) throw refused({ why: 'notice', mailId: target.id })
     const choice = pickedChoice(target, input.choice, input.text)
-    const text = input.text?.trim() ? checkedText(input.text) : (choice?.text ?? checkedText(''))
+    const text = checkedText(input.text)
     const other = target.sender === from ? (this.records.recipients(target.id)[0]?.recipient ?? null) : target.sender
     if (other === null) throw refused({ why: 'unknown_message', mailId: target.id })
     const app = senderKind(other) === 'app'
@@ -315,7 +312,7 @@ export class Mailbox {
         { ...(input.id ? { id: input.id } : {}), sender: from, kind: 'message', body: text, needsReply: false, replyTo: target.id, facts, origin: senderKind(from) === 'person' ? 'person' : 'mail' },
         [this.row(to, app ? { dueAt: now, deliveredAt: now, readAt: now } : { dueAt: now })],
       )
-      if (target.sender !== from) this.records.settle(target.id, from, 'answered', now, message.id)
+      this.records.settle(target.id, target.sender === from ? 'all' : from, 'answered', now, message.id)
       return { message, answers: target, to }
     })
   }
@@ -364,34 +361,36 @@ export class Mailbox {
     return items
   }
 
-  /** `find`: mail the reader may read, newest first. With no filter: its unread mail and the mail waiting for its reply */
+  /**
+   * `find`: mail the reader may read, newest first. With no filter: its unread mail and the mail waiting for its reply. Words are the
+   * one search (find.ts): any word matches, the mail more of them match first
+   */
   find(reader: string, q: MailQuery): MailItem[] {
     const assistant = this.opts.assistant()
     if (q.party !== undefined && q.party === assistant && reader !== assistant) throw refused({ why: 'assistant_mail' })
     const hidden = reader === assistant || assistant === null ? undefined : assistant
-    const plain = q.words === undefined && q.since === undefined && q.unanswered === undefined && q.party === undefined
-    const rows = plain
-      ? this.mine(reader, q.limit)
-      : this.records.search({
-          party: q.party ?? reader,
-          ...(hidden ? { hidden } : {}),
-          ...(q.words ? { words: q.words } : {}),
-          ...(q.since !== undefined ? { since: q.since } : {}),
-          ...(q.unanswered === 'by me' ? { unansweredBy: reader } : q.unanswered === 'by them' ? { unansweredFrom: reader } : {}),
-          limit: q.limit,
-        })
-    return rows.map((m) => this.item(m, reader))
+    const filtered = q.since !== undefined || q.unanswered !== undefined || q.party !== undefined
+    const rows =
+      !filtered && !q.words?.length
+        ? this.mine(reader)
+        : this.records.search({
+            party: q.party ?? reader,
+            ...(hidden ? { hidden } : {}),
+            ...(q.since !== undefined ? { since: q.since } : {}),
+            ...(q.unanswered === 'by me' ? { unansweredBy: reader } : q.unanswered === 'by them' ? { unansweredFrom: reader } : {}),
+          })
+    const ranked = q.words?.length ? find(q.words.join(' '), rows, (m) => [m.body, this.reach.labelOf(m.sender, reader)], Infinity) : rows
+    return ranked.map((m) => this.item(m, reader))
   }
 
   /** The reader's unread mail and the mail waiting for its reply, newest first */
-  private mine(reader: string, limit: number): MailRow[] {
+  private mine(reader: string): MailRow[] {
     const unread = this.records.unreadFor(reader).map((p) => p.message)
-    const owed = this.records.search({ unansweredBy: reader, limit })
+    const owed = this.records.search({ unansweredBy: reader })
     const seen = new Set<string>()
     return [...unread, ...owed]
       .filter((m) => !seen.has(m.id) && seen.add(m.id))
       .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
-      .slice(0, limit)
   }
 
   /** How `reader` names parties, for the words given to it */
@@ -478,7 +477,7 @@ export class Mailbox {
     const why = this.reach.mayWrite(from, to)
     if (why !== null) throw refused({ why: 'cannot_write', to, reason: why === 'gone' || why === 'no_mailbox' || why === 'elsewhere' || why === 'bad_address' ? why : 'not_allowed' })
     const project = this.reach.projectOf(to)
-    if (project !== null && this.reach.untrusted(project)) throw refused({ why: 'untrusted', to, project })
+    if (project !== null && this.reach.untrusted(project)) throw refused({ why: 'untrusted', to, projectName: this.reach.projectLabel(project) })
     return to
   }
 
@@ -515,16 +514,8 @@ export class Mailbox {
 }
 
 function checkedText(text: string): string {
-  if (text.trim() === '') throw refused({ why: 'empty' })
   if (text.length > BODY_CHARS) throw refused({ why: 'too_long', limit: BODY_CHARS })
   return text
-}
-
-/** Choices as stored: 2 to 6, each one short line, none empty and no two the same */
-function checkedChoices(c: readonly string[]): MailChoices {
-  const choices = c.map((label) => oneLineText(label, CHOICE_CHARS))
-  if (choices.length < 2 || choices.length > 6 || choices.includes('') || new Set(choices).size < choices.length) throw refused({ why: 'bad_choices' })
-  return choices
 }
 
 /** The choice a reply picks from what its mail offers: a number from the list, or 0 (none of them) with words of its own */
