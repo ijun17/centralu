@@ -31,7 +31,7 @@ import type { SelfCompaction } from './self-compaction.js'
 export type SendOrigin = 'ask_project' | 'send_to_session'
 
 /** Work one session gives another through `DelegationFlow.delegate`: the words that go in (`frame`) and the caller's own (`task`, its thread) */
-export type DelegatedWork = { key: string; callerId: string; sessionId: string; target: { id: string; name: string; path: string }; agent: boolean; via: ThreadOrigin; task: string; frame: string; stillAllowed?: () => string | null }
+export type DelegatedWork = { key: string; callerId: string; sessionId: string; target: { id: string; name: string; path: string }; agent: boolean; via: ThreadOrigin; task: string; /** What is delivered as the turn's input; none when the task went as mail, which the delivery gives */ frame?: string; stillAllowed?: () => string | null }
 
 /** Where a delegation goes (docs/plans/mailbox.md §7.4): a session, a project (null: outside any), the Assistant, or a linked machine's session */
 export type DelegationTarget = { sessionId?: string; projectId?: string | null; assistant?: boolean; linked?: boolean }

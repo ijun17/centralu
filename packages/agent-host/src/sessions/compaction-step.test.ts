@@ -81,15 +81,15 @@ describe("the turn a compaction's next step opens in a child (#2164)", () => {
     // Mail from here on: the compact turn runs
     {
       h.acceptsAtOnce = true
-      const sent = m.service.send(addr(caller), { to: [addr(child)], text: 'also check the docs' })
+      const sent = m.mailbox.send(addr(caller), { to: addr(child), text: 'also check the docs', needsReply: false })
       clock.t += 3_000
       await m.delivery.process(addr(child))
-      expect(h.sent.join(' ')).not.toContain(sent.message.id)
-      expect(w.store.mailbox.recipient(sent.message.id, addr(child))?.deliveredAt).toBeNull()
+      expect(h.sent.join(' ')).not.toContain(sent.id)
+      expect(w.store.mailbox.recipient(sent.id, addr(child))?.deliveredAt).toBeNull()
       h.event({ type: 'compaction', sessionId: child, failed: false })
       h.event({ type: 'turn_complete', sessionId: child })
       // Its end pokes the delivery: the mail goes now, as a turn of its own
-      await w.until(() => h.sent.join(' ').includes(sent.message.id) && w.store.mailbox.recipient(sent.message.id, addr(child))?.deliveredAt != null)
+      await w.until(() => h.sent.join(' ').includes(sent.id) && w.store.mailbox.recipient(sent.id, addr(child))?.deliveredAt != null)
     }
   })
 })

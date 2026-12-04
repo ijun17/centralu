@@ -201,9 +201,10 @@ export class MailDelivery {
     queueMicrotask(() => void this.process(recipient))
   }
 
-  private async process(recipient: string): Promise<void> {
+  /** Gives one mailbox what waits in it, once, if the receiver can take it now */
+  async process(recipient: string): Promise<void> {
     const party = parseAddress(recipient)
-    if (!this.running || party?.kind !== 'session' || isPerson(recipient) || this.opts.across?.(recipient)) return
+    if (party?.kind !== 'session' || isPerson(recipient) || this.opts.across?.(recipient)) return
     if (this.inFlight.has(recipient)) {
       this.again.add(recipient)
       return
@@ -279,12 +280,12 @@ export class MailDelivery {
   private lookLater(recipient: string): void {
     const now = this.now()
     const due = this.records.nextDue(recipient, now)
-    if (due === null) return
+    if (due === null || !this.running) return
     this.timers.set(
       recipient,
       this.schedule(Math.max(0, due - now), () => {
         this.timers.delete(recipient)
-        void this.process(recipient)
+        this.look(recipient)
       }),
     )
   }

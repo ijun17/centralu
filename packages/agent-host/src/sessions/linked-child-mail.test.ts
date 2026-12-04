@@ -50,7 +50,7 @@ describe('mail to a child on a linked machine (#2067)', () => {
   })
 
   it('and the mailbox itself, asked for that address, refuses it as elsewhere, not as gone', () => {
-    expect(() => m.service.send(addr('h1'), { to: [addr(CHILD.sessionId)], text: 'one more thing' })).toThrow(ELSEWHERE)
+    expect(() => m.mailbox.send(addr('h1'), { to: addr(CHILD.sessionId), text: 'one more thing', needsReply: false })).toThrow(ELSEWHERE)
   })
 
   it('a session no linked machine lists is refused as one the caller cannot see', async () => {

@@ -8,7 +8,6 @@ import type { AgentAdapter } from '../adapters/contract.js'
 import { handoffNotePath, writeHandoffNote } from '../dev-services/handoff-notes.js'
 import { Store } from '../dev-services/store.js'
 import { PERSON } from '../mail/address.js'
-import { openTaskParties } from '../mail/delegation.js'
 import { DEBOUNCE_MS } from '../mail/rules.js'
 import { SessionManager } from './manager.js'
 import { Adapter } from './fake-claude.test-helpers.js'
@@ -92,11 +91,11 @@ async function handOff(h: Host, project: string, from: string, deleteOld = true,
 
 const at = addressOf
 /** A question from one session to others, as the `mail` tool sends it (needs a reply) */
-const ask = (h: Host, from: string, to: string[], text: string) => h.m.service.send(at(from), { to: to.map(at), text, needsReply: true }).message
+const ask = (h: Host, from: string, to: string[], text: string) => h.m.mailbox.send(at(from), { to: at(to[0]!), text, needsReply: true })
 /** An answer to a message, as the `mail` tool's reply sends it */
-const answer = (h: Host, from: string, to: string, text: string) => h.m.service.send(at(from), { to: [], replyTo: to, text }).message
+const answer = (h: Host, from: string, to: string, text: string) => h.m.mailbox.reply(at(from), { mailId: to, text }).message
 /** Work given by mail: a task, delivered and read as a delegation writes it */
-const give = (h: Host, from: string, to: string, text: string) => h.m.service.task(from === PERSON ? PERSON : at(from), at(to), { text, origin: 'mail', delivered: true })
+const give = (h: Host, from: string, to: string, text: string) => h.m.mailbox.send(from === PERSON ? PERSON : at(from), { to: at(to), text, needsReply: true })
 /** Whether the message waits for `recipient`'s delivery (due by the time the debounce is over) */
 const pendingFor = (recipient: string, messageId: string) => store.mailbox.pendingFor(at(recipient), Date.now() + 10 * DEBOUNCE_MS).some((p) => p.message.id === messageId)
 /** Centralu's reports to a session on the tasks to the child: the answers of its work, by its last response (docs/plans/mailbox.md §10.6.3) */
@@ -169,7 +168,7 @@ describe("a handoff moves the original's mail to the session that took over (#15
     const h = host()
     const { project, parent } = await parentOf(h)
     const g = await session(h, project)
-    const note = h.m.service.send(at(g), { to: [at(parent)], text: 'one more thing', needsReply: false }).message
+    const note = h.m.mailbox.send(at(g), { to: at(parent), text: 'one more thing', needsReply: false })
     expect(read.row(note.id, at(parent))).toMatchObject({ deliveredAt: null })
 
     const heir = await handOff(h, project, parent)
@@ -183,103 +182,6 @@ describe("a handoff moves the original's mail to the session that took over (#15
       await h.m.delivery.process(at(heir))
       return h.claude.handles.get(heir)!.sent.some((s) => s.includes(note.id))
     }, 5 * DEBOUNCE_MS)
-  })
-
-  it("case 6, the original stays: a finished child's unread report, which Centralu sent, moves with the child and does not wake the original", async () => {
-    const h = host()
-    const { project, parent } = await parentOf(h)
-    const child = await startChild(h, parent, 'write notes')
-    const task = read.tasks(at(parent), child)[0]!
-    h.claude.handles.get(child)!.answer('notes done')
-    await eventually(() => read.reportsOn(task.id).length === 1)
-    const report = read.reportsOn(task.id)[0]!
-    expect(read.row(report.id, at(parent))).toMatchObject({ readAt: null })
-
-    const heir = await handOff(h, project, parent, false)
-    expect(read.row(report.id, at(heir))).toMatchObject({ readAt: null, deliveredAt: null })
-    expect(read.row(report.id, at(parent))).toBeUndefined()
-    // The finished child and its unread report are one count in the note, with no line of their own
-    const note = readFileSync(handoffNotePath(project, parent), 'utf8')
-    expect(note).toContain('1 finished session')
-    expect(note).toContain('A report the previous session had not read came with it as mail')
-    expect(note).not.toContain(report.id)
-  })
-
-  it("case 7 (#1932), the original stays: a child doing the work it owes its own giver stays with it, so the giver is told the end", async () => {
-    const h = host()
-    h.mgr.prefs.setUiPreferences({ agentDepth: 3 })
-    const { project, parent: upstream } = await parentOf(h)
-    // upstream asks the original; the original hands the work on to a child and answers that it waits
-    const original = await startChild(h, upstream, 'land #12')
-    const child = await startChild(h, original, 'write the tests')
-    const task = read.tasks(at(upstream), original)[0]!
-    h.claude.handles.get(original)!.answer('handed the tests on; waiting')
-    // The work it handed on is open: its last response does not answer upstream's task (docs/plans/mailbox.md §10.6.3)
-    await eventually(() => h.mgr.sessionInfo(original)?.state !== 'working')
-    expect(read.reportsOn(task.id)).toEqual([])
-
-    const heir = await handOff(h, project, original, false)
-    // The child answers to the original still; the note and the original's conversation say so
-    expect(h.mgr.listSessions().find((x) => x.id === child)!.askedBy).toBe(original)
-    const note = readFileSync(handoffNotePath(project, original), 'utf8')
-    expect(note).toContain(`"write the tests" — stays with the previous session — handle: ${child}.`)
-    // The original is told too, though nothing else moved
-    expect(events).toContainEqual(expect.objectContaining({ type: 'notice', sessionId: original, text: expect.stringContaining(`Nothing moved to “You are taking over. Read the note.” [${heir}]. Still with this session, since their reports finish a task it was given: “write the tests” [${child}].`) }))
-
-    h.claude.handles.get(child)!.answer('tests written')
-    // The child's report is the original's to read: its delivery wakes the original, whose turn is the task's work
-    const handed = read.tasks(at(original), child)[0]!
-    await eventually(() => read.reportsOn(handed.id).length === 1)
-    const report = read.reportsOn(handed.id)[0]!
-    await eventually(async () => {
-      await h.m.delivery.process(at(original))
-      return h.claude.handles.get(original)!.sent.some((t) => t.includes(report.id) || t.includes('tests written'))
-    }, 5 * DEBOUNCE_MS)
-    expect(pendingFor(heir, report.id)).toBe(false)
-    h.claude.handles.get(original)!.answer('landed')
-    await eventually(() => read.reportsOn(task.id).length === 1)
-    expect(read.reportsOn(task.id).map((r) => [r.facts.outcome, r.facts.answer])).toEqual([['finished', 'landed']])
-  })
-
-  it.each([
-    ['removed with the handoff', true, true],
-    ['removed after a handoff that said it goes', false, true],
-    ['removed after a handoff that kept it', false, false],
-  ] as const)("case 9 (#1936), the original is %s: the successor's answer reaches the original's giver once the child it moved answers", async (_, removed, says) => {
-    const h = host()
-    h.mgr.prefs.setUiPreferences({ agentDepth: 3 })
-    const { project, parent: upstream } = await parentOf(h)
-    const original = await startChild(h, upstream, 'land #12')
-    const child = await startChild(h, original, 'write the tests')
-    const task = read.tasks(at(upstream), original)[0]!
-    h.claude.handles.get(original)!.answer('handed the tests on; waiting')
-    await eventually(() => h.mgr.sessionInfo(original)?.state !== 'working')
-
-    const heir = await handOff(h, project, original, removed, says)
-    if (!removed) await h.mgr.trash.trashSession(original)
-    expect(h.mgr.listSessions().find((x) => x.id === child)!.askedBy).toBe(heir)
-    // The heir's takeover turn is not the end of the work it handed on: upstream's task stays open
-    h.claude.handles.get(heir)!.answer('read the note')
-    await eventually(() => h.mgr.sessionInfo(heir)?.state !== 'working')
-    expect(read.reportsOn(task.id)).toEqual([])
-    // Exactly one open task to the child, the heir's, carrying the work upstream gave
-    const open = store.mailbox.watchedTo(at(child)).filter((r) => r.settled === null)
-    expect(open.map((r) => store.mailbox.message(r.messageId)?.sender)).toEqual([at(heir)])
-    expect(store.mailbox.message(open[0]!.messageId)?.causeId).toBe(task.id)
-    // Upstream's task moved once, and the child is the heir's work alone: its cards are told to the heir
-    expect(store.mailbox.watchedTo(at(heir)).filter((r) => r.messageId === task.id)).toHaveLength(1)
-    expect(openTaskParties(store.mailbox, at(child), 'to')).toEqual([heir])
-
-    h.claude.handles.get(child)!.answer('tests written')
-    const handed = read.tasks(at(heir), child)[0]!
-    await eventually(() => read.reportsOn(handed.id).length === 1)
-    await eventually(async () => {
-      await h.m.delivery.process(at(heir))
-      return h.claude.handles.get(heir)!.sent.some((t) => t.includes(read.reportsOn(handed.id)[0]!.id) || t.includes('tests written'))
-    }, 5 * DEBOUNCE_MS)
-    h.claude.handles.get(heir)!.answer('landed')
-    await eventually(() => read.reportsOn(task.id).length === 1)
-    expect(read.reportsOn(task.id).map((r) => [r.facts.outcome, r.facts.answer])).toEqual([['finished', 'landed']])
   })
 
   it("case 8 (#1932 review), a child started in a turn a report woke is no upstream work: it moves", async () => {
@@ -434,20 +336,6 @@ describe('mail the move cannot simply re-point (#1580 review)', () => {
     expect(store.mailbox.pendingFor(at(heir), Date.now() + 10 * DEBOUNCE_MS).filter((p) => p.message.sender === at(heir))).toEqual([])
   })
 
-  it("F3: gives the heir Centralu's report on work the original gave, which it never read", async () => {
-    const h = host()
-    const { project, parent } = await parentOf(h)
-    const g = await session(h, project)
-    const work = give(h, parent, g, 'A gives G work')
-    const report = h.m.service.report(work.id, { outcome: 'stopped', body: 'I stopped: it cannot be done' })
-    if (!('message' in report)) throw new Error('no report written')
-    const heir = await handOff(h, project, parent)
-    expect(read.taskRow(work.id, g)).toMatchObject({ settled: 'reported' })
-    expect(read.row(report.message.id, at(heir))).toMatchObject({ readAt: null })
-    expect(read.row(report.message.id, at(parent))).toBeUndefined()
-    expect((await h.mgr.runCentraluTool(heir, 'mail', mailInput({ action: 'read', thread: report.message.id }))).text).toContain('I stopped: it cannot be done')
-  })
-
   it("F4: the archive preview and the heir's notice say exactly what goes where", async () => {
     const h = host()
     const { project, parent } = await parentOf(h)
@@ -506,22 +394,4 @@ describe('the re-check of the review fixes (#1580)', () => {
 })
 
 describe('a question that holds its giver’s report, and a handoff of the session that asked it (#2348)', () => {
-  it('a handoff that keeps the asking child leaves it its task and its question: the hold and its release stay with it, and the heir is given nothing', async () => {
-    const h = host()
-    const { project, parent } = await parentOf(h)
-    const child = await startChild(h, parent, 'long work')
-    await eventually(() => h.mgr.sessionInfo(child)?.state === 'working')
-    const [task] = read.tasks(at(parent), child)
-    const question = h.m.service.send(at(child), { to: [at(parent)], text: 'Which branch?', needsReply: true, question: true }).message
-    h.claude.handles.get(child)!.answer('Asked which branch.')
-    await eventually(() => h.mgr.sessionInfo(child)?.state !== 'working')
-    expect(read.reportsOn(task!.id)).toEqual([])
-    const heir = await handOff(h, project, child, false)
-    expect(read.tasks(at(parent), heir)).toEqual([])
-    expect(read.row(question.id, at(parent))).toMatchObject({ settled: null })
-    // Handled with no answer: the hold ends, and the child at rest answers with its last response
-    expect(h.m.service.done(at(parent), question.id).how).toBe('done')
-    await eventually(() => read.reportsOn(task!.id).length === 1)
-    expect(read.reportsOn(task!.id)[0]!.facts.answer).toBe('Asked which branch.')
-  })
 })

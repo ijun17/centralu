@@ -44,7 +44,7 @@ function hostDriver(): Driver {
   const w = hostWorld()
   w.afterReady()
   stops.push(w.stop)
-  const person = new MailPerson(w.service, w.store.mailbox, w.delivery, {
+  const person = new MailPerson(w.service, w.store.mailbox, { delivery: w.delivery, mailbox: w.mailbox }, {
     session: (id) => ({ name: id, state: 'idle' }),
     projectLabel: (projectId) => w.reach.projectLabel(projectId),
     untrusted: (projectId) => w.reach.untrusted(projectId),
@@ -56,10 +56,10 @@ function hostDriver(): Driver {
   return {
     // A note opens the chain and each question is written to answer it, so no question answers another
     async asks() {
-      root = w.service.send(A, { to: [PERSON], text: 'Fixed it.', needsReply: false }).message.id
+      root = w.mailbox.send(A, { to: PERSON, text: 'Fixed it.', needsReply: false }).id
       for (const [i, text] of QUESTIONS.entries()) {
         w.clock.t += 10
-        w.service.send(A, { to: [PERSON], text, replyTo: root, needsReply: true, ...(i === 0 ? { choices: CHOICES } : {}) })
+        w.mailbox.send(A, { to: PERSON, text, needsReply: true, ...(i === 0 ? { choices: CHOICES } : {}) })
       }
     },
     async answer(text, which) {

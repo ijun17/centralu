@@ -7,7 +7,6 @@ import { sessionLiveDefaults, type BackgroundTask, type NormalizedEvent, type Se
 import type { RoutedCard, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
-import type { AnswerGiven } from '../mail/delegation.js'
 import type { AgentRunWait } from './app-agents.js'
 import { ChildOwnership, type Delegation } from './child-ownership.js'
 import { DelegationFlow, type DelegationHost } from './delegation-flow.js'
@@ -147,10 +146,6 @@ describe("a child's turn and the call waiting on it", () => {
   let cards: RoutedCard[] = []
   let raiseCard: () => void = () => {}
   let interrupted: string[] = []
-  /** What the calls said they answered of a caller's task (`ChildOwnership.answered`): `how` absent, the task is left open; `taskId`, the task waited on */
-  let answered: { callerId: string; childId: string; how?: AnswerGiven; taskId?: string }[] = []
-  /** The mailbox says the caller's task joined the turn and is given again (`answerRecorder`, #2369): that turn's answer is not the task's */
-  let givenAgain = false
   let agentRuns: Map<string, AgentRunWait>
   let readGrants: Map<string, Set<string>>
   let root: string
@@ -160,12 +155,6 @@ describe("a child's turn and the call waiting on it", () => {
     running = []
     cards = []
     interrupted = []
-    answered = []
-    givenAgain = false
-    children.onAnswered((callerId, childId, how, taskId) => {
-      answered.push({ callerId, childId, ...(how ? { how } : {}), ...(taskId ? { taskId } : {}) })
-      return !givenAgain
-    })
     agentRuns = new Map()
     readGrants = new Map()
     root = tempRoot('cc-delegation-')
@@ -199,7 +188,7 @@ describe("a child's turn and the call waiting on it", () => {
       ownTasksRunning: () => running,
       roleOf: () => 'session',
       refusesDelegation: () => null,
-      withdrawTasks: () => 0,
+      withdrawMail: () => 0,
       // No compaction with a next step: a turn's end is the work's (#2164)
       selfCompaction: { goesOn: () => false },
     }
@@ -216,7 +205,7 @@ describe("a child's turn and the call waiting on it", () => {
   /** What an outcome's handlers start runs on resolved promises only */
   const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
 
-  it('a child that finished before the call waits is read once: its answer, the paths it names, and its task answered by the call', async () => {
+  it('a child that finished before the call waits is read once: its answer and the paths it names', async () => {
     mkdirSync(join(root, 'src'))
     writeFileSync(join(root, 'src', 'a.ts'), 'export {}\n')
     const inside = join(root, 'src', 'a.ts')
@@ -228,22 +217,8 @@ describe("a child's turn and the call waiting on it", () => {
     expect(r).toMatchObject({ ok: true, state: 'done', sessionId: 'child', answer: expect.stringContaining('Done.'), readable: [inside], outside: [away], cleanUp: true })
     expect(readGrants.get('caller')).toEqual(new Set([inside]))
     await flush()
-    // The call read the answer: it answers the task, so no last response answers it again
-    expect(answered).toEqual([{ callerId: 'caller', childId: 'child', how: { ok: true, text: `Done. See ${inside} and ${away}.` } }])
     expect(children.delegations.size).toBe(0)
     expect(agentRuns.size).toBe(0)
-  })
-
-  it('a turn the task only joined does not answer it: the call reads as working, and the turn the task starts answers it (#2369)', async () => {
-    givenAgain = true
-    children.onDelegated(() => ({ taskId: 't2', withdraw: () => {} }))
-    const flow = flowWith({ deliver: async () => {} })
-    const { d } = flow.delegate({ key: 'caller>child', callerId: 'caller', sessionId: 'child', target: target(), agent: true, via: 'mail', task: 'Do it.', frame: 'Do it.' })
-    finishes('Done with the work the turn began with.')
-    expect(await flow.awaitAgent('caller>child', d)).toMatchObject({ ok: true, state: 'working', reported: true })
-    expect(readGrants.size).toBe(0)
-    // The mailbox is asked of the task this call gave, not the caller's newest (an earlier call's task may have started that turn)
-    expect(answered).toEqual([{ callerId: 'caller', childId: 'child', how: { ok: true, text: 'Done with the work the turn began with.' }, taskId: 't2' }])
   })
 
   it('a turn that fails mid-way answers that it did not finish, and the call records that it told its caller', async () => {
@@ -257,7 +232,6 @@ describe("a child's turn and the call waiting on it", () => {
       error: '"Child" [child] did not finish: the agent\'s turn failed: the CLI crashed. Tell the person, or give it a clearer task.',
     })
     await flush()
-    expect(answered).toEqual([{ callerId: 'caller', childId: 'child', how: { ok: false, error: expect.any(String) } }])
     expect(children.delegations.size).toBe(0)
   })
 
@@ -278,7 +252,6 @@ describe("a child's turn and the call waiting on it", () => {
     const flow = flowWith()
     const d = flow.startDelegation('caller>child', 'caller', 'child', target(), true)
     expect(await flow.awaitAgent('caller>child', d, undefined, false, 1)).toMatchObject({ ok: true, state: 'working', reported: true })
-    expect(answered).toEqual([])
     expect(children.delegations.get('caller>child')).toBe(d)
   })
 
@@ -290,7 +263,6 @@ describe("a child's turn and the call waiting on it", () => {
     cards = [card]
     raiseCard()
     expect(await waiting).toMatchObject({ ok: true, state: 'asking', sessionId: 'child', cards: [card] })
-    expect(answered).toEqual([])
     expect(d.settled).toBe(false)
   })
 
@@ -325,8 +297,6 @@ describe("a child's turn and the call waiting on it", () => {
     expect(r).toMatchObject({ ok: true, state: 'done', answer: 'verify is running in the background', notice: expect.stringContaining('pnpm verify') })
     // No clean-up line: the work is not over
     expect(r).not.toHaveProperty('cleanUp')
-    // Read, but not answered: the child's last response answers the task once that work ends
-    expect(answered).toEqual([{ callerId: 'caller', childId: 'child' }])
   })
 
   // #850: the stop it names is one the caller can make

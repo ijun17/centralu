@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
 import type { ChildRunResult, LinkedSessions } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import type { LinkedTasks, TaskStanding } from '../mail/delegation.js'
+import type { LinkedTasks, TaskStanding } from '../mail/linked-tasks.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { raceBound } from '../timing.js'
 import { ChildOwnership } from './child-ownership.js'
@@ -61,7 +61,6 @@ class Tasks {
   readonly standing = new Map<string, TaskStanding>()
   readonly withdrawn: string[] = []
   readonly gone: string[] = []
-  readonly answered: string[] = []
   refusal: string | null = null
   /** The link is down: each task is held there for it */
   held = false
@@ -123,10 +122,6 @@ let more: Record<string, unknown>
 
 function agents(): RemoteAgents {
   const children = new ChildOwnership(store)
-  children.onAnswered((callerId, childId) => {
-    tasks.answered.push(`${callerId}>${childId}`)
-    return true
-  })
   const host = {
     children,
     store,
@@ -224,13 +219,12 @@ describe('the work a start gives a child on a linked machine (#1948 step 6)', ()
 })
 
 describe('a call that waits on a child on a linked machine reads the report on its task (#1948 step 6)', () => {
-  it("answers with the child's words once the report comes back, and marks the reports read for the caller", async () => {
+  it("answers with the child's words once the report comes back", async () => {
     const ra = agents()
     await start(ra)
     const waiting = act(ra, 'wait')
     tasks.report('hub.m_1', { state: 'reported', outcome: 'finished', answer: 'the answer…', owner: 'session:hub/h1' })
     expect(await waiting).toMatchObject({ ok: true, state: 'done', answer: 'the answer there', notice: expect.stringContaining('works on Box') })
-    expect(tasks.answered).toEqual([`h1>${CHILD}`])
   })
 
   it('answers a failed turn with its kind, and a task that ended with no report as that', async () => {

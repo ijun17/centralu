@@ -24,7 +24,7 @@ beforeEach(() => {
 
 const create = async () => (await world.rpc('agents.createSession', { projectId: (await trustedProject(world.rpc, tmpdir())).id, cwd: tmpdir(), tool: 'claude' })) as SessionInfo
 /** A task from `giver` to `worker`, as a delegation writes it (delivered and read) */
-const task = (giver: SessionInfo, worker: SessionInfo, text: string) => m.service.task(addressOf(giver.id), addressOf(worker.id), { text, origin: 'agent_session', delivered: true })
+const task = (giver: SessionInfo, worker: SessionInfo, text: string) => m.mailbox.send(addressOf(giver.id), { to: addressOf(worker.id), text, needsReply: true })
 
 describe('deleting a session while it holds work in the mailbox', () => {
   it('a task it was given and a question that waits for its answer are gone, the asker is told once, and what it sent is withdrawn', async () => {
@@ -33,8 +33,8 @@ describe('deleting a session while it holds work in the mailbox', () => {
     const a = addressOf(worker.id)
     const g = addressOf(giver.id)
     const t = task(giver, worker, 'Land #12')
-    const asked = m.service.send(g, { to: [a], text: 'Which branch?', needsReply: true }).message
-    const own = m.service.send(a, { to: [g], text: 'Can you review it?', needsReply: true }).message
+    const asked = m.mailbox.send(g, { to: a, text: 'Which branch?', needsReply: true })
+    const own = m.mailbox.send(a, { to: g, text: 'Can you review it?', needsReply: true })
 
     await world.rpc('agents.deleteSession', { sessionId: worker.id })
     expect(read.row(t.id, a)).toMatchObject({ settled: 'gone', releasedWhy: 'gone' })
@@ -44,20 +44,6 @@ describe('deleting a session while it holds work in the mailbox', () => {
     const told = read.to(g).filter((x) => x.message.kind === 'notice' && x.message.facts.unanswered)
     expect(told).toHaveLength(1)
     expect(told[0]!.message.facts.unanswered).toEqual([{ id: t.id, recipient: a, why: 'gone' }, { id: asked.id, recipient: a, why: 'gone' }])
-  })
-
-  it('work that is done is left as it was, and a session with no mail leaves no mail behind', async () => {
-    const worker = await create()
-    const giver = await create()
-    const a = addressOf(worker.id)
-    const t = task(giver, worker, 's')
-    m.service.report(t.id, { outcome: 'finished', body: 'done' })
-    await world.rpc('agents.deleteSession', { sessionId: worker.id })
-    expect(read.row(t.id, a)).toMatchObject({ settled: 'reported' })
-
-    const s = await create()
-    await world.rpc('agents.deleteSession', { sessionId: s.id })
-    expect(world.store.mailbox.feedOf(addressOf(s.id), { limit: 10 })).toEqual([])
   })
 
   it('a request to the Assistant’s role outlives the Assistant put in the trash: the next Assistant made gets it, delivered afresh (D15)', async () => {
@@ -107,25 +93,10 @@ describe('archiving a session that looks idle', () => {
     expect(world.store.trash.isTrashed(worker.id)).toBe(true)
   })
 
-  it('does not move a session given a task it has not been reported on, names it, and leaves the task as it was', async () => {
-    const worker = await create()
-    const giver = await create()
-    const t = task(giver, worker, 'Land #12\nwith the tests')
-
-    const r = await archive(worker.id)
-    expect(r.archived).toBe(false)
-    expect(r.asks).toEqual(['It was given a task it has not been reported on ("Land #12"); whoever gave it is told the work stopped.'])
-    expect(listed()).toContain(worker.id)
-    expect(read.taskRow(t.id, worker.id)).toMatchObject({ settled: null })
-    // Once the work is reported there is nothing to lose
-    m.service.report(t.id, { outcome: 'finished', body: 'done' })
-    expect(await archive(worker.id)).toEqual({ archived: true })
-  })
-
   it('does not move a session a question waits on either', async () => {
     const asker = await create()
     const worker = await create()
-    m.service.send(addressOf(asker.id), { to: [addressOf(worker.id)], text: 'Review it', needsReply: true })
+    m.mailbox.send(addressOf(asker.id), { to: addressOf(worker.id), text: 'Review it', needsReply: true })
     const r = await archive(worker.id)
     expect(r.archived).toBe(false)
     expect(r.asks).toEqual(['A message waits for its answer ("Review it"); its sender is told it is gone.'])

@@ -40,7 +40,7 @@ describe('mail waiting for a session (#2036), the host’s check before it sends
     world = hostWorld()
     world.delivery.start()
     expect(world.hooks.waiting?.('b')).toBe(false)
-    world.mail.send(at('a'), { to: [at('b')], text: 'the build is green' })
+    world.mailbox.send(at('a'), { to: at('b'), text: 'the build is green', needsReply: false })
     // Sent just now: not due yet (the mailbox waits a moment before it wakes the receiver), and still a turn that is coming
     expect(world.store.mailbox.hasDue(at('b'), world.clock.t)).toBe(false)
     expect(world.hooks.waiting?.('b')).toBe(true)

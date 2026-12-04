@@ -131,7 +131,7 @@ function engine(n: number) {
   const steps: string[] = []
   const engine = new TurnContinue({
     meta, leaving: () => false, compactTurn: () => false, running: () => true, settings: () => ({ network: true, limit: true }), reachable: async () => true,
-    note: () => {}, changed: () => {}, waitEnded: () => {}, updateStep: (c, step) => void steps.push(`${c.sessionId}:${step}`),
+    note: () => {}, changed: () => {}, updateStep: (c, step) => void steps.push(`${c.sessionId}:${step}`),
     send: async (id, _note, gate) => {
       sent.push(id)
       if (gate.live()) gate.handed()

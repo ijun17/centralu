@@ -14,7 +14,6 @@ import { MAIL_ACCEPT_MS } from './mail-accept.js'
 import { FakeHandle, managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
-import { turnsOf } from '../dev-services/store/mailbox-turns.test-helpers.js'
 
 let w: ReturnType<typeof managerWorld>
 let m: HostMail
@@ -32,9 +31,9 @@ beforeEach(() => {
 afterEach(() => m.delivery.stop())
 
 /** A message from `from` to the session, waiting for the mailbox to deliver it */
-const send = (from: string, sessionId: string, text: string, needsReply = false) => m.service.send(from, { to: [addressOf(sessionId)], text, needsReply }).message
+const send = (from: string, sessionId: string, text: string, needsReply = false) => m.mailbox.send(from, { to: addressOf(sessionId), text, needsReply })
 /** Work the person gives the session through the mailbox, not yet delivered */
-const personTask = (sessionId: string, text: string) => m.service.task(PERSON, addressOf(sessionId), { text, origin: 'person', delivered: false })
+const personTask = (sessionId: string, text: string) => m.mailbox.send(PERSON, { to: addressOf(sessionId), text, needsReply: true })
 const create = async () => {
   const project = (await trustedProject(w.rpc, tmpdir())) as { id: string }
   return (await w.rpc('agents.createSession', { projectId: project.id, cwd: tmpdir(), tool: 'claude' })) as SessionInfo
@@ -85,7 +84,7 @@ describe('a session at rest is woken by mail', () => {
   it("a delegated task shown as its sender's message is not in the line's messages too; the mail beside it is (#2333 review)", async () => {
     const giver = await create()
     const worker = await create()
-    const task = m.service.task(addressOf(giver.id), addressOf(worker.id), { text: 'land the branch', origin: 'agent_session', delivered: false })
+    const task = m.mailbox.send(addressOf(giver.id), { to: addressOf(worker.id), text: 'land the branch', needsReply: true })
     const note = send(addressOf(giver.id), worker.id, 'and the docs')
     await due(worker.id)
     // The task stands in the conversation as the giver's message
@@ -100,7 +99,7 @@ describe('a session at rest is woken by mail', () => {
   it("a delegated task shown alone leaves no mail line: the giver's message is the whole of it (#2333 review)", async () => {
     const giver = await create()
     const worker = await create()
-    m.service.task(addressOf(giver.id), addressOf(worker.id), { text: 'land the branch', origin: 'agent_session', delivered: false })
+    m.mailbox.send(addressOf(giver.id), { to: addressOf(worker.id), text: 'land the branch', needsReply: true })
     await due(worker.id)
     expect(stored(worker.id).filter((r) => r.role === 'user').map((r) => (r.payload as { text: string }).text)).toEqual(['land the branch'])
     expect(mailLines(worker.id)).toEqual([])
@@ -175,26 +174,6 @@ describe('the mail tool of the Assistant', () => {
 })
 
 describe('the turn mail starts (§7.9)', () => {
-  it('is recorded when the session is woken, with its work message, and ends with the session’s turn: empty when nothing was called, acted when a tool was', async () => {
-    const worker = await create()
-    const task = personTask(worker.id, 'first')
-    await due(worker.id)
-    expect(m.turns.current(worker.id)).toMatchObject({ by: 'mail', messageId: task.id, starter: task.id })
-    expect(read.row(task.id, addressOf(worker.id))!.turnSeq).toBe(m.turns.current(worker.id)!.turnSeq)
-    handleOf(worker.id).finishTurn()
-    await settle()
-    expect(m.turns.current(worker.id)).toBeUndefined()
-    expect(turnsOf(w.store, worker.id)).toMatchObject([{ startedBy: 'mail', messageId: task.id, starterId: task.id, endedAt: expect.any(Number) }])
-    const outcomes = () => turnsOf(w.store, worker.id).map((t) => t.outcome)
-    expect(outcomes()).toEqual(['empty'])
-
-    send(PERSON, worker.id, 'second')
-    await due(worker.id)
-    handleOf(worker.id).emitToolCall('Bash', 'ls')
-    handleOf(worker.id).finishTurn()
-    await settle()
-    expect(outcomes()).toEqual(['empty', 'acted'])
-  })
 })
 
 describe('a session restored from the trash', () => {

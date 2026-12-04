@@ -9,7 +9,8 @@ import type { LinkedSessions } from '../adapters/contract.js'
 import type { DelegationCall, DelegationTarget } from './delegation-host.js'
 import { crossWorld, type CrossHandle, type CrossWorld } from './cross-project.test-helpers.js'
 import { ASK_THE_PERSON } from './start-agent-terms.js'
-import type { LinkedTasks } from '../mail/delegation.js'
+import type { LinkedTasks } from '../mail/linked-tasks.js'
+import { wireHostMail } from './host-mail.test-helpers.js'
 
 const S15 = 'Refused (untrusted_project): your project consumer is not trusted, so work you give outside it (to the target) waits for the person to trust consumer. Nothing was started.'
 
@@ -174,7 +175,8 @@ describe("the Assistant's sessions start in a project", () => {
     expect(asked).toEqual([{ callerId: assistant, target: { projectId: w.target.id }, call: { tool: 'create_session', target: w.target.name, text: 'start on the docs' } }])
   })
 
-  it('let go: made as before, with its task', async () => {
+  it('let go: made, and its task goes to it as mail', async () => {
+    wireHostMail(w.mgr, w.store, { hooks: { refusesDelegation: (callerId, target, call) => (asked.push({ callerId, target, call }), refusal) } }).delivery.start()
     await w.mgr.assistant()
     const before = sessionCount()
     const { assistant, r } = await start('start on the docs')

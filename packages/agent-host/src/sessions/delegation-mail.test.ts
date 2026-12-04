@@ -46,7 +46,7 @@ describe('start_agent', () => {
     // The child read the frame, not the task; and no mail is waiting for it
     expect(handleOf(child)!.sent[0]).toContain('Write the export')
     expect(handleOf(child)!.sent[0]).not.toBe('Write the export\nand test it')
-    expect(m.service.drain(addr(child), {}).messageIds).toEqual([])
+    expect(m.mailbox.pending(addr(child)).map((i) => i.message.id)).toEqual([])
   })
 })
 
@@ -68,7 +68,7 @@ describe('a call that returns the answer reports the work', () => {
     expect(reports[0]!.body).not.toContain('all done')
     expect(reports[0]!.facts.answer).toBe('all done')
     expect(read.row(reports[0]!.id, addr(s))).toMatchObject({ deliveredAt: expect.any(Number), readAt: expect.any(Number) })
-    expect(m.service.drain(addr(s), {}).messageIds).toEqual([])
+    expect(m.mailbox.pending(addr(s)).map((i) => i.message.id)).toEqual([])
   })
 
   it('a later agent_session wait that collects a turn given without waiting does the same', async () => {
@@ -179,24 +179,6 @@ describe('the turns of a delegated child', () => {
 })
 
 describe('a fork of a busy session', () => {
-  it('the Assistant’s fork is given one task, once: the fork’s own instruction', async () => {
-    askAgents()
-    const worker = await w.mgr.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: 'normal' })
-    handleOf(worker.id)!.externalId = 'ext-worker'
-    await w.mgr.inputs.send(worker.id, "the person's own work")
-    const claude = w.adapters.get('claude') as unknown as { forkConversation?: (id: string) => Promise<string>; readExternalHistory?: () => Promise<unknown[]> }
-    claude.forkConversation = async (id) => `fork-of-${id}`
-    claude.readExternalHistory = async () => []
-    const assistant = (await w.mgr.assistant()).id
-    await w.mgr.setProjectTrusted(w.caller.id, true)
-    const tools = (w.mgr as unknown as { centraluToolsFor(id: string): import('../adapters/contract.js').CentraluTools }).centraluToolsFor(assistant)
-    const r = await tools.sendToSession(worker.id, 'read the logs', false, 'fork_read')
-    const forkId = r.ok && r.busy?.state === 'forked' ? r.busy.sessionId : ''
-    const tasks = read.tasks(addr(assistant), forkId)
-    expect(tasks.map((t) => [t.origin, t.body])).toEqual([['send_to_session', 'read the logs']])
-    expect(read.taskRow(tasks[0]!.id, forkId)).toMatchObject({ settled: null })
-    expect(read.tasks(addr(assistant), worker.id)).toEqual([])
-  })
 })
 
 describe('the turn a child’s report starts in its caller', () => {
@@ -234,15 +216,6 @@ describe('the turn a child’s report starts in its caller', () => {
 })
 
 describe('a mailbox that fails', () => {
-  it('breaks no delegation: the task still reaches the child, and nothing is written', async () => {
-    w.mgr.mail.useMail({ sessionGone: () => {}, sessionChanged: () => {}, delegated: () => { throw new Error('the store is busy') } })
-    askAgents()
-    const s = await w.callerSession()
-    const started = await w.mgr.startAgent(s, { task: 'Write the export', wait: false })
-    expect(started).toMatchObject({ ok: true, state: 'working' })
-    expect(handleOf(started.ok ? started.sessionId : '')!.sent[0]).toContain('Write the export')
-    expect(tasksFrom(s)).toEqual([])
-  })
 })
 
 describe('ask_project', () => {

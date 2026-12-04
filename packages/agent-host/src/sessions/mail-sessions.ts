@@ -208,7 +208,7 @@ export class MailSessionsView {
   /** Work for a session that cannot take it now: mail from the caller that needs its reply, which the delivery gives it once it can */
   mailTask(callerId: string, target: SessionInfo, text: string): Extract<BusyAnswer, { state: 'mailed' }> | { error: string } {
     const hooks = this.hooks
-    if (!hooks?.task || !this.canReadMail(target.id)) return { error: `"${target.name}" is busy and takes no mail: send to it once it is at rest.` }
+    if (!hooks?.task || !this.canReadMail(target.id)) return { error: `"${target.name}" takes no mail on this host.` }
     try {
       return { state: 'mailed', sessionId: target.id, sessionName: target.name, messageId: hooks.task(callerId, target.id, text) }
     } catch (e) {

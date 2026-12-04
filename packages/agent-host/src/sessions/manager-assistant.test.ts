@@ -17,8 +17,7 @@ import { plantOldCoordinator } from './old-coordinator.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
 import { FakeAdapter, managerWorld, projectDirs } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
-import { hostMail, mailSessionsOf } from '../mail/host-mail.js'
-import { MAIL_HOST, addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
+import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
 let store: Store
@@ -53,8 +52,7 @@ const mailOn = () => {
   const read = mailReader(store)
   return {
     reportsTo: (giver: string, worker: string) => read.tasks(addressOf(giver), worker).flatMap((t) => read.reportsOn(t.id)),
-    wake: (giver: string) =>
-      hostMail(store, mailSessionsOf(mgr), { hostId: MAIL_HOST, now: () => Date.now() + 60_000, delivery: { schedule: () => () => {} } }).service.drain(addressOf(giver), {}).text,
+    wake: (giver: string) => m.mailbox.input(addressOf(giver), m.mailbox.pending(addressOf(giver))).text,
     deliver: async (sessionId: string) => {
       clock.t += 60_000
       await m.delivery.process(addressOf(sessionId))

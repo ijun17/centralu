@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { PermissionPreset } from '@cc/protocol'
-import type { HistoryMessage } from '../adapters/contract.js'
-import { crossWorld, type CrossAdapter, type CrossWorld } from './cross-project.test-helpers.js'
-import type { DelegationFlow } from './delegation-flow.js'
+import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { MemoryGate } from './memory-gate.js'
 import { runTool } from '../tools/runner.js'
 import { PARENT, contextFor, ops, world } from '../tools/tools.test-helpers.js'
@@ -158,45 +156,6 @@ describe('child sessions and the machine (#686)', () => {
       free = 4 * GB
       await new Promise((r) => setTimeout(r, 100))
       expect(childrenOf(s)).toEqual([])
-    })
-
-    it('a fork below the floor becomes mail to the busy session, and starts no process', async () => {
-      gate()
-      allowProject()
-      // Delivery is not started: the mailed task stays undelivered
-      wireHostMail(w.mgr, w.store)
-      const b = await session()
-      const started = await w.mgr.startAgent(b, { task: 'first job', wait: false })
-      if (!started.ok) throw new Error(started.error)
-      const a = started.sessionId
-      handleOf(a).externalId = 'ext-a'
-      handleOf(a).answer('first job done')
-      await w.mgr.agentSession(b, { sessionId: a, action: 'wait' })
-      await w.mgr.inputs.send(a, "the person's own work")
-      let forks = 0
-      const fake = claude() as CrossAdapter & { forkConversation?: () => Promise<string>; readExternalHistory?: () => Promise<HistoryMessage[]> }
-      fake.forkConversation = async () => `fork-${++forks}`
-      fake.readExternalHistory = async () => []
-
-      // The fork_read send_to_session's `ifBusy` asks for (`DelegationForks.forkFor`)
-      const forkRead = (text: string) =>
-        (w.mgr as unknown as { delegationFlow: DelegationFlow }).delegationFlow.forkFor(b, w.mgr.sessionInfo(a)!, text, true, 'send_to_session')
-      free = 1 * GB
-      const r = await forkRead('review the schema')
-      expect(r).toMatchObject({ ok: true, mailed: { state: 'mailed', sessionId: a, messageId: expect.any(String), lowMemory: expect.stringContaining('1.0 GB free') } })
-      expect(w.store.mailbox.newestTask(addressOf(b), addressOf(a))).toMatchObject({ body: 'review the schema', origin: 'send_to_session' })
-      expect(forks).toBe(0)
-      expect(w.mgr.listSessions().filter((s) => s.forkedFrom)).toEqual([])
-
-      // With memory, the fork goes ahead, and the copy starts without code intelligence
-      free = 8 * GB
-      const forked = forkRead('read the logs')
-      await w.until(() => w.mgr.listSessions().some((s) => s.forkedFrom === a))
-      const fork = w.mgr.listSessions().find((s) => s.forkedFrom === a)!
-      expect(handleOf(fork.id).opts.noCodeIntelligence).toBe(true)
-      await w.until(() => handleOf(fork.id).sent.length === 1)
-      handleOf(fork.id).answer('read')
-      await forked
     })
 
     it("an app's agent waits inside the app's call, says so as progress, and starts when memory recovers", async () => {

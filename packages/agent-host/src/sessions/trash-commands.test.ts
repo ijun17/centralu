@@ -204,7 +204,7 @@ describe('delete_session', () => {
   const listed = async () => ((await rpc('sessions.list', {})) as SessionInfo[]).map((s) => s.id)
   /** `giver` gave `worker` work it has not been answered on: a task, delivered, as a delegation writes it */
   const gives = (m: ReturnType<typeof wireHostMail>, giver: string, worker: string) =>
-    m.service.task(addressOf(giver), addressOf(worker), { text: 'the work', origin: 'agent_session', delivered: true })
+    m.mailbox.send(addressOf(giver), { to: addressOf(worker), text: 'the work', needsReply: true })
 
   it("moves an idle session that nobody waits on with no card, keeping what the window's delete keeps, and restore_archived brings it back (#1512)", async () => {
     const orc = await mgr.assistant()
@@ -294,7 +294,7 @@ describe('delete_session', () => {
     const orc = await mgr.assistant()
     const worker = await newSession('Worker')
     const giver = await newSession('Giver')
-    const task = m.service.task(addressOf(giver.id), addressOf(worker.id), { text: 'Land #12', origin: 'agent_session', delivered: true })
+    const task = m.mailbox.send(addressOf(giver.id), { to: addressOf(worker.id), text: 'Land #12', needsReply: true })
     const denied = await answered(orc.id, 'delete_session', { sessionId: worker.id }, 'deny')
     expect(denied.question).toContain('It was given a task it has not been reported on ("Land #12"); whoever gave it is told the work stopped.')
     expect(denied.r.isError).toBe(true)

@@ -67,9 +67,11 @@ export class DelegationFlow {
   delegate(w: DelegatedWork): { d: Delegation; delivered: Promise<string | null> } {
     const d = this.startDelegation(w.key, w.callerId, w.sessionId, w.target, w.agent)
     const caller = this.host.meta.get(w.callerId)
+    const frame = w.frame
+    if (frame === undefined) return { d, delivered: Promise.resolve(null) }
     const delivered = (async () => {
       try {
-        await this.host.deliver(w.sessionId, w.frame, undefined, { sessionId: w.callerId, name: caller ? labelOf(this.host.store.messages, caller) : w.callerId }, false, undefined, 'inline', undefined, w.stillAllowed)
+        await this.host.deliver(w.sessionId, frame, undefined, { sessionId: w.callerId, name: caller ? labelOf(this.host.store.messages, caller) : w.callerId }, false, undefined, 'inline', undefined, w.stillAllowed)
         return null
       } catch (e) {
         d.wait.fail(e instanceof Error ? e : new Error(errorMessage(e)))

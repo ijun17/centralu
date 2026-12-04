@@ -71,8 +71,6 @@ function startAgentLate(progress: StartProgress): ChildRunResult {
 export type StartAgentDelegations = Pick<DelegationWaits, 'agentWorking'> & {
   /** `DelegationFlow.delegate`: the one way a session is given work */
   delegate(w: DelegatedWork): { d: Delegation; delivered: Promise<string | null> }
-  /** `DelegationFlow.startDelegation`: the wait on a child whose task went as mail */
-  startDelegation(key: string, callerId: string, sessionId: string, target: { id: string; name: string; path: string }, agent?: boolean): Delegation
   awaitAgent(key: string, d: Delegation, signal?: AbortSignal, observing?: boolean, boundMs?: number): Promise<ChildRunResult>
   handedOverAnswer(callerId: string, id: string): { ok: false; error: string } | undefined
   /** start_agent on a linked machine (#1038) */
@@ -517,7 +515,7 @@ export class AgentStartFlow {
     // The task is mail from its starter that needs the child's reply (#2633): the delivery gives it as the child's first input. A manager with
     // no mailbox gives the task's words as its first message
     const mailed = this.host.mailTask(callerId, child, choice.task)
-    const given = 'error' in mailed ? this.flow.delegate({ key, callerId, sessionId: child.id, target, agent: true, via: 'start_agent', task: choice.task, frame: choice.task }) : { d: this.flow.startDelegation(key, callerId, child.id, target, true), delivered: Promise.resolve(null) }
+    const given = this.flow.delegate({ key, callerId, sessionId: child.id, target, agent: true, via: 'start_agent', task: choice.task, ...('error' in mailed ? { frame: choice.task } : {}) })
     // The delegation counts the child now
     release()
     progress.d = given.d

@@ -78,6 +78,7 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
   /** The machine's mail across, over `hubs`, for a session `started` by that hub (none: started before the record) */
   const across = (hubs: LinkedHubs, started: { id: string; name: string } | null) => {
     const a = new MailAcross({
+      mailbox: {} as never,
       hostId: 'hub-0000000f',
       service: { sessionAddress: (id: string) => `session:hub-0000000f/${id}`, mintId: () => 'hub-0000000f.m_01JX0000000000000000000000' } as never,
       records: {} as never,

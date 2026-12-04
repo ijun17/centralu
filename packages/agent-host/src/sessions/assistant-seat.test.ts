@@ -8,7 +8,7 @@ import { createRpcHandler } from '../rpc.js'
 import { SessionManager } from './manager.js'
 import { ChildOwnership } from './child-ownership.js'
 import { centraluToolsFor, type AssistantSeatHost } from './assistant-seat.js'
-import type { LinkedTasks } from '../mail/delegation.js'
+import type { LinkedTasks } from '../mail/linked-tasks.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /*
@@ -51,7 +51,6 @@ beforeEach(() => {
     routedCards: vi.fn(() => []),
     takesSendNow: vi.fn(() => true),
     mailTask: vi.fn(),
-    forkFor: vi.fn(),
     autoBoundaryOpen: vi.fn(() => true),
     createProjectAsked: vi.fn(),
     askAppProject: vi.fn(async () => null),
@@ -208,13 +207,12 @@ describe('the scope of a seat', () => {
     expect(host.housekeepingRequest).toHaveBeenCalledWith('orch', { action: 'agent_status' })
   })
 
-  it('never reads or sends to itself', async () => {
+  it('never reads itself', async () => {
     const tools = centraluToolsFor(host, 'orch')
     expect(await tools.readSession('orch')).toEqual({
       ok: false,
       error: 'Does not read itself: your conversation has not been compacted, so all of it is still in your context.',
     })
-    expect(await tools.sendToSession('orch', 'x')).toEqual({ ok: false, error: 'Cannot send to itself' })
   })
 })
 
@@ -340,64 +338,6 @@ describe('a session recalls its own conversation from before its compaction (#97
     expect(await reader.readSession('a')).toEqual({ ok: false, error: refused })
     expect(await reader.readSession('a', 40, { around: 10 })).toEqual({ ok: false, error: refused })
     expect(await reader.readSession('a', 40, { around: 19 })).toEqual({ ok: false, error: refused })
-  })
-})
-
-describe('what a send leaves', () => {
-  it('a session at rest runs the turn this seat gave it, and the report asked for is a task from this seat', async () => {
-    const delegated = vi.spyOn(children, 'delegated')
-    const r = await centraluToolsFor(host, 'orch').sendToSession('a', 'do it', true)
-    expect(r).toEqual({ ok: true })
-    expect(host.send).toHaveBeenCalledWith('a', 'do it', undefined, { sessionId: 'orch', name: 'Assistant' })
-    // The task is the request: its reply or the session's last response answers it (docs/plans/mailbox.md §10.6.3)
-    expect(delegated).toHaveBeenCalledWith('orch', 'a', 'send_to_session', 'do it')
-  })
-
-  it('a send that fails withdraws the task it wrote before the words went in', async () => {
-    host.send = vi.fn(async () => {
-      throw new Error('no process')
-    })
-    const withdraw = vi.fn()
-    const delegated = vi.spyOn(children, 'delegated').mockReturnValue({ withdraw })
-    expect(await centraluToolsFor(host, 'orch').sendToSession('a', 'do it', true)).toEqual({ ok: false, error: 'no process' })
-    expect(delegated).toHaveBeenCalledWith('orch', 'a', 'send_to_session', 'do it')
-    expect(withdraw).toHaveBeenCalledOnce()
-  })
-
-  it('an instruction without a report is a note through the mailbox, at rest too: no task, so nothing comes back for it (#2258)', async () => {
-    const delegated = vi.spyOn(children, 'delegated')
-    host.mailTask = vi.fn(() => ({ state: 'mailed' as const, sessionId: 'a', sessionName: 'A', messageId: 'm1' }))
-    expect(await centraluToolsFor(host, 'orch').sendToSession('a', 'again')).toEqual({ ok: true })
-    expect(host.mailTask).toHaveBeenCalledWith('orch', expect.objectContaining({ id: 'a' }), 'send_to_session', 'again', true)
-    expect(host.send).not.toHaveBeenCalled()
-    expect(delegated).not.toHaveBeenCalled()
-    // A session at rest whose seat takes no mail is given the words directly, as before mail
-    host.mailTask = vi.fn(() => ({ error: '"A" is busy and takes no mail: send to it once it is at rest.' }))
-    expect(await centraluToolsFor(host, 'orch').sendToSession('a', 'again')).toEqual({ ok: true })
-    expect(host.send).toHaveBeenCalledWith('a', 'again', undefined, { sessionId: 'orch', name: 'Assistant' })
-  })
-
-  // #1948 step 6: a task across the link, said to be the Assistant's for the person; without reportBack a note
-  it("gives a linked machine's session a task across the link, a note without reportBack, and says the machine's refusal", async () => {
-    let state = 'waiting_input'
-    linked = { machineOf: (id: string) => (id === 'm1/x' ? 'm1' : null), read: async () => ({ ok: true, state }) } as unknown as LinkedSessions
-    const send = vi.mocked(host.linkedTasks!.send)
-    expect(await centraluToolsFor(host, 'orch').sendToSession('m1/x', 'hi', true)).toEqual({ ok: true })
-    expect(send).toHaveBeenLastCalledWith('orch', 'm1/x', 'hi', { origin: 'send_to_session', forPerson: true })
-    expect(await centraluToolsFor(host, 'orch').sendToSession('m1/x', 'fyi', false)).toEqual({ ok: true })
-    expect(send).toHaveBeenLastCalledWith('orch', 'm1/x', 'fyi', { origin: 'send_to_session', note: true, forPerson: true })
-    // A session there in a turn, as its machine says now: mailed, as a busy one here is answered
-    state = 'working'
-    send.mockResolvedValueOnce({ ok: true, messageId: 'hub.m_1', to: 'X', address: 'session:hub/m1.x', computer: 'Far' })
-    expect(await centraluToolsFor(host, 'orch').sendToSession('m1/x', 'hi', true)).toEqual({ ok: true, busy: { state: 'mailed', sessionId: 'm1/x', sessionName: 'X', messageId: 'hub.m_1' } })
-    send.mockResolvedValueOnce({ ok: true, messageId: 'hub.m_2', to: 'X', address: 'session:hub/m1.x', computer: 'Far' })
-    expect(await centraluToolsFor(host, 'orch').sendToSession('m1/x', 'fyi', false)).toEqual({ ok: true, busy: { state: 'mailed', sessionId: 'm1/x', sessionName: 'X', messageId: 'hub.m_2', note: true } })
-    send.mockResolvedValueOnce({ ok: false, why: 'older', text: 'Far runs an older Centralu, which takes no work from this computer. Update Centralu on Far.' })
-    expect(await centraluToolsFor(host, 'orch').sendToSession('m1/x', 'hi', true)).toEqual({ ok: false, error: 'Far runs an older Centralu, which takes no work from this computer. Update Centralu on Far.' })
-    // Its link down: held here, and the Assistant is told so (#2354)
-    send.mockResolvedValueOnce({ ok: true, messageId: 'hub.m_3', to: 'X', address: 'session:hub/m1.x', computer: 'Far', held: true })
-    expect(await centraluToolsFor(host, 'orch').sendToSession('m1/x', 'hi', true)).toEqual({ ok: true, held: expect.stringMatching(/^Held hub\.m_3: Far is not reachable right now, so it is held here/) })
-    expect(host.send).not.toHaveBeenCalled()
   })
 })
 

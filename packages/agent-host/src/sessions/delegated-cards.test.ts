@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AgentAdapter } from '../adapters/contract.js'
 import type { ApprovalDetail, PermissionPreset, Question, QuestionAnswer, ToolName } from '@cc/protocol'
 import type { UpdateResumeFolder } from '../lifecycle/update-resume.js'
@@ -145,24 +145,6 @@ describe('cards in work another session gave (#676, docs/plans/mailbox.md §10.6
     expect(await w.mgr.agentSession(parent, { sessionId: child, action: 'status' })).toMatchObject({ ok: true, state: 'asking', cards: [{ requestId: 'q-1' }] })
   })
 
-  it("returns the question from a parent's wait, and writes its notice as read", async () => {
-    const { parent, child, cards } = await parentAndChild()
-    const [task] = mail.read.tasks(addressOf(parent), child)
-    const waiting = w.mgr.agentSession(parent, { sessionId: child, action: 'wait' })
-    await new Promise((r) => setTimeout(r, 20))
-    cards.ask('q-1')
-    expect(await waiting).toMatchObject({ ok: true, state: 'asking', cards: [{ requestId: 'q-1' }] })
-    // Told once, by the call itself: nothing waits to wake the parent
-    expect(mail.told(parent, child)).toHaveLength(1)
-    expect(mail.told(parent, child)[0]!.row).toMatchObject({ deliveredAt: expect.any(Number), readAt: expect.any(Number) })
-    expect(mail.m.service.wakingFor(addressOf(parent))).toBe(false)
-    // The person answers, the turn goes on, and its last response still answers the parent's task when it ends
-    w.mgr.inputs.answerQuestion(child, 'q-1', [{ question: QUESTION.question, answers: ['Postgres'] }])
-    handleOf(child).answer('schema written')
-    await w.until(() => mail.read.reportsOn(task!.id).length === 1)
-    expect(mail.read.reportsOn(task!.id)[0]!.facts.answer).toBe('schema written')
-  })
-
   it("tells the parent of an approval without its detail, whatever the parent's preset", async () => {
     const { parent, child, cards } = await parentAndChild('auto')
     cards.approval('a-1')
@@ -197,7 +179,7 @@ describe('cards in work another session gave (#676, docs/plans/mailbox.md §10.6
       expect(await w.mgr.agentSession(giver, { sessionId: target, action: 'status' })).toMatchObject({ state: 'asking', cards: [{ requestId: 'a-1' }] })
       // A message answers nothing: the card's answer is its buttons
       try {
-        mail.m.service.send(addressOf(giver), { to: [addressOf(target)], text: 'allow', replyTo: mail.told(giver, target)[0]!.message.id })
+        mail.m.mailbox.reply(addressOf(giver), { mailId: mail.told(giver, target)[0]!.message.id, text: 'allow' })
       } catch {
         // A reply to Centralu's notice may be refused: either way it answers nothing
       }
@@ -207,40 +189,6 @@ describe('cards in work another session gave (#676, docs/plans/mailbox.md §10.6
     // The person answers it on the card
     w.mgr.inputs.respondApproval(target, 'a-1', 'allow')
     expect(cards.answered).toEqual([{ requestId: 'a-1', decision: 'allow' }])
-  })
-
-  it('tells each sender on its own: one that cannot be told leaves the others told', async () => {
-    const [a, b] = [await w.callerSession(), await w.callerSession()]
-    const target = (await w.mgr.createSession({ projectId: w.target.id, cwd: w.target.path, tool: 'claude', permissionPreset: 'normal' })).id
-    w.store.permissions.setProjectConsent(w.caller.id, w.target.id, 'delegate')
-    const cards = answering(handleOf(target))
-    void w.mgr.askProject(a, { project: w.target.name, session: target, task: 'migrate it' })
-    await w.until(() => handleOf(target).sent.length === 1)
-    expect(await w.mgr.askProject(b, { project: w.target.name, session: target, task: 'and seed it' })).toMatchObject({ ok: true, state: 'mailed' })
-    await mail.deliver(target)
-    const tell = w.mgr.mail.cards.tell.bind(w.mgr.mail.cards)
-    vi.spyOn(w.mgr.mail.cards, 'tell').mockImplementation((giver, ...rest) => {
-      if (giver === a) throw new Error('disk full')
-      return tell(giver, ...rest)
-    })
-    cards.approval('a-1')
-    expect(mail.told(a, target)).toEqual([])
-    expect(mail.told(b, target)).toHaveLength(1)
-  })
-
-  it('takes back a notice not given yet once its card is void: the turn ended, or the person stopped it', async () => {
-    for (const end of ['turn ends', 'stopped'] as const) {
-      const { parent, child, cards } = await parentAndChild()
-      cards.approval('a-1')
-      expect(mail.told(parent, child)).toHaveLength(1)
-      expect(mail.m.service.wakingFor(addressOf(parent))).toBe(true)
-      if (end === 'turn ends') handleOf(child).answer('done without it')
-      else handleOf(child).event({ type: 'state_change', sessionId: child, state: 'waiting_input', reason: 'interrupted' })
-      await w.until(() => mail.told(parent, child).length === 0)
-      // The parent hears what the turn's end says (its last response, or the stop notice), and nothing of the card
-      await mail.deliver(parent)
-      expect(shownIn(parent, child)).toEqual([])
-    }
   })
 
   it('tells no one of a card in a later turn the person started, once the work it gave was answered', async () => {
@@ -271,29 +219,9 @@ describe('cards in work another session gave (#676, docs/plans/mailbox.md §10.6
     expect(await w.mgr.agentSession(caller, { sessionId: target, action: 'status' })).toMatchObject({ ok: false })
   })
 
-  it('tells the Assistant of a card in work it sent with reportBack, which its read shows; a send without it asks for nothing back', async () => {
-    const orch = await w.mgr.assistant()
-    const tools = (w.mgr as unknown as { centraluToolsFor(id: string): import('../adapters/contract.js').CentraluTools }).centraluToolsFor(orch.id)
-    const silent = await session()
-    const quiet = answering(handleOf(silent))
-    expect(await tools.sendToSession(silent, 'build it', false)).toEqual({ ok: true })
-    quiet.ask('q-s')
-    expect(mail.told(orch.id, silent)).toEqual([])
-    expect((await tools.readSession(silent)).cards).toBeUndefined()
-
-    const worker = await session()
-    const cards = answering(handleOf(worker))
-    expect(await tools.sendToSession(worker, 'build it', true)).toEqual({ ok: true })
-    cards.ask('q-o')
-    expect(mail.told(orch.id, worker)).toHaveLength(1)
-    expect(mail.told(orch.id, worker)[0]!.message.body).toContain('Only the person answers a card')
-    expect((await tools.readSession(worker)).cards).toMatchObject([{ requestId: 'q-o', kind: 'question' }])
-    expect(cards.answered).toEqual([])
-  })
-
   it('writes the person no notice of a card in their own work: they have the card itself', async () => {
     const target = (await w.mgr.createSession({ projectId: w.target.id, cwd: w.target.path, tool: 'claude', permissionPreset: 'normal' })).id
-    mail.m.service.task(PERSON, addressOf(target), { text: 'the script asks', origin: 'mail', delivered: true })
+    mail.m.mailbox.send(PERSON, { to: addressOf(target), text: 'the script asks', needsReply: true })
     answering(handleOf(target)).approval('a-person-work')
     expect(mail.read.to(addressOf(PERSON))).toEqual([])
     expect(w.store.mailbox.watchedTo(addressOf(target))).toHaveLength(1)

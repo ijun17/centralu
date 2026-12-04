@@ -127,7 +127,7 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
   it("the hub's Tasks leaves out the machine's own Inbox, and opening a chain of it from the hub reads nothing there (#2268)", async () => {
     const { machine, hub } = await rig()
     // The machine's own person asks its session in that computer's window, and the session answers there
-    const asked = machine.mail!.service.send(PERSON, { to: [at(machine, 'w1')], text: 'which branch?', needsReply: true }).message
+    const asked = machine.mail!.mailbox.send(PERSON, { to: at(machine, 'w1'), text: 'which branch?', needsReply: true })
     const answer = idOf(await tool(machine, 'w1', { action: 'reply', thread: asked.id, text: 'main' }))
     expect(machine.store.mailbox.recipient(answer, PERSON)?.readAt).toBeNull()
     const between = idOf(await tool(machine, 'w1', { action: 'send', to: 'c1', text: 'and the docs?' }))
@@ -413,6 +413,7 @@ describe('what became of crossing mail is told after the link or the host was aw
     const told: unknown[] = []
     const mail = machine.mail!
     const later = new MailAcross({
+      mailbox: {} as never,
       hostId: machine.id,
       service: mail.service,
       records: mail.records,
@@ -438,6 +439,7 @@ describe('what became of crossing mail is told after the link or the host was aw
     const told: unknown[] = []
     const mail = machine.mail!
     const later = new MailAcross({
+      mailbox: {} as never,
       hostId: machine.id,
       service: mail.service,
       records: mail.records,

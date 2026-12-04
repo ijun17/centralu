@@ -5,9 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import type { AdapterCapabilities, Interruption, NormalizedEvent, ToolName } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL, type AgentAdapter, type CreateSessionOpts, type EventSink, type SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { PERSON } from '../mail/address.js'
-import { hostMail, mailSessionsOf } from '../mail/host-mail.js'
-import { MAIL_HOST, addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
+import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import type { UpdateResumeFolder } from '../lifecycle/update-resume.js'
 import { memoryUpdateFolder } from '../lifecycle/update-resume.test-helpers.js'
 import { HOST_FAMILY } from '../os/real.js'
@@ -15,7 +13,6 @@ import { isNetworkFailure } from './error-kind.js'
 import { RECONNECTING_FLAG_MS, interruptionAfter, stopOf } from './interruptions.js'
 import { SessionManager } from './manager.js'
 import { eventually } from '../../../../tooling/test-timing.js'
-import { giveTask } from './cross-project.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
