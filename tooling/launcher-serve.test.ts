@@ -480,11 +480,12 @@ describe('the data folder and the state file', () => {
     )
     started.push(holder)
     let said = ''
-    const ended = new Promise((resolve) => holder.once('exit', resolve))
+    // 'close', not 'exit': the holder's last line may still be in the pipe at its exit
+    const ended = new Promise((resolve) => holder.once('close', resolve))
     await new Promise<void>((resolve, reject) => {
       holder.stdout!.on('data', (b) => {
         said += String(b)
-        if (said.includes('held')) resolve()
+        if (/held \d+\r?\n/.test(said)) resolve()
       })
       holder.once('error', reject)
       holder.once('exit', () => reject(new Error('the holder ended before it held the file')))
@@ -496,8 +497,8 @@ describe('the data folder and the state file', () => {
       const gaveUp = Date.now()
       await Promise.race([ended, delay(10_000)])
       const at = (word: string) => Number(new RegExp(`${word} (\\d+)`).exec(said)?.[1])
-      const freed = at('freed') ? `let go of it ${at('freed') - at('held')} ms after it held it` : 'had not let go of it 10 s later'
-      throw new Error(`${e instanceof Error ? e.message : String(e)}: the rename gave up ${gaveUp - at('held')} ms after the holder held the file; the holder ${freed}`)
+      const freed = at('freed') ? `let go of it ${at('freed') - at('held')} ms after it held it` : 'said no time it let go of it within 10 s more'
+      throw new Error(`${e instanceof Error ? e.message : String(e)}: the rename gave up ${gaveUp - at('held')} ms after the holder held the file; the holder ${freed}`, { cause: e })
     }
     expect(readServeState(d)?.port).toBe(9300)
     expect(existsSync(`${file}.${process.pid}.tmp`)).toBe(false)
