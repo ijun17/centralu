@@ -1,4 +1,6 @@
 import { awayPhrase } from '../adapters/contract.js'
+import { RUN_STATUS_TOOL } from '../sessions/app-call-bounds.js'
+import { durationText } from '../timing.js'
 import { trustedJsonText } from '../json-value.js'
 import { awayRefusal, tryAgainAfter } from '../links/machine-reach.js'
 import type { AskedHere, FlowTexts, FolderRefused, ProjectChoice } from '../sessions/flow-texts.js'
@@ -140,6 +142,24 @@ export const FLOW_TEXTS: FlowTexts = {
   appCardLate: (seconds) =>
     `The person did not answer the card for this call within ${seconds} s, so it was withdrawn and nothing ran. Tell them what you want to do, and call again once they agree.`,
   appCardWithdrawn: 'The card for this call was withdrawn. Nothing ran.',
+  runStatusSpec: {
+    name: RUN_STATUS_TOOL,
+    title: 'Run status',
+    description:
+      'If a call to this app took long and you got "still running" with a run id (run_…) first, pass that id here to see its state now and its result once it has finished. Check with this instead of calling the tool again.',
+    inputSchema: {
+      type: 'object',
+      properties: { run_id: { type: 'string', description: 'The run id you got first (it starts with run_)' } },
+      required: ['run_id'],
+    },
+    annotations: { title: 'Run status', readOnlyHint: true, openWorldHint: false },
+  },
+  runNeedsId: `${RUN_STATUS_TOOL} needs a run_id`,
+  runRunning: (runId, seconds) => `Run ${runId} is still running (${seconds} s so far). Check again a little later.`,
+  runFinished: (runId, status, durationMs) => `Run ${runId} has finished (${status}, ${durationText(durationMs)}). Its result:`,
+  runUnknown: (runId) => `Unknown run id: ${runId} — a session can see only the runs it started on this app`,
+  runLogged: (runId, status, error) => `Run ${runId}: ${status}${error ? ` — ${error}` : ''}${status === 'running' ? '' : ' (its result is no longer kept)'}`,
+  appCallEnded: (status, error) => `The app call ${status === 'cancelled' ? 'was cancelled' : status === 'rejected' ? 'was refused' : 'failed'} — ${error ?? 'no reason was given'}`,
   notStopped: 'it could not be stopped.',
   notRunningHere: 'it is not running here.',
   callerGoneLower: 'this session is gone.',

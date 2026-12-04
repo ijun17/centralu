@@ -1,3 +1,5 @@
+import type { AppToolSpec } from '../adapters/contract.js'
+
 // The sessions module's flows' refusals and notices an agent reads, as facts the MCP module words (design §10, `FLOW_TEXTS`)
 
 /** A project of a lookup's answer, with the machine it is on (null: this computer) and why that machine cannot be asked */
@@ -90,6 +92,16 @@ export type FlowTexts = {
   /** The card for an app call not answered within `seconds`, so withdrawn */
   appCardLate(seconds: number): string
   appCardWithdrawn: string
+  /** The host's `run_status` tool, added to every app's list */
+  runStatusSpec: AppToolSpec
+  runNeedsId: string
+  runRunning(runId: string, seconds: number): string
+  runFinished(runId: string, status: string, durationMs: number): string
+  runUnknown(runId: string): string
+  /** A run whose result is no longer kept: its status from the app's run log */
+  runLogged(runId: string, status: string, error: string | null): string
+  /** An app call that ended with no result of the app's: cancelled, refused or failed */
+  appCallEnded(status: string, error: string | null): string
   notStopped: string
   notRunningHere: string
   callerGoneLower: string

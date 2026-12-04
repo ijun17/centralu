@@ -10,7 +10,7 @@ import { unusableAs, type AppCallOutcome, type AppRef, type ExternalApps } from 
 import { LINKED_FRESH_MS, LinkedApps, type LinkedTool } from '../links/linked-apps.js'
 import { linkedRunStatus, runsNotHere, standIns, type GivenApp } from './linked-session-apps.js'
 import { failure, toResult } from './app-results.js'
-import { durationText, raceTimeout, withTimeout } from '../timing.js'
+import { raceTimeout, withTimeout } from '../timing.js'
 import { DETACHED_KEEP_MS, RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS } from './app-call-bounds.js'
 
 /**
@@ -32,19 +32,6 @@ export type AppSessionKey = { id: string; kind: SessionKind; projectId: string |
 
 /** The number of early-returned calls one session may hold — past this, the oldest finished ones are dropped first */
 const DETACHED_PER_SESSION = 50
-
-const RUN_STATUS_SPEC: AppToolSpec = {
-  name: RUN_STATUS_TOOL,
-  title: 'Run status',
-  description:
-    'If a call to this app took long and you got "still running" with a run id (run_…) first, pass that id here to see its state now and its result once it has finished. Check with this instead of calling the tool again.',
-  inputSchema: {
-    type: 'object',
-    properties: { run_id: { type: 'string', description: 'The run id you got first (it starts with run_)' } },
-    required: ['run_id'],
-  },
-  annotations: { title: 'Run status', readOnlyHint: true, openWorldHint: false },
-}
 
 /** One call that was already handed back early — filled in once its outcome arrives */
 type Detached = { sessionId: string; server: string; startedAt: number; outcome: AppCallOutcome | null }
@@ -196,7 +183,7 @@ export class SessionAppsHub {
     readonly rt: ExternalApps,
     readonly opts: {
       /** The words of a call's refusals (tools/flow-texts.ts) */
-      texts: Pick<FlowTexts, 'appNotHere' | 'appNoTool' | 'appWrongArgs' | 'appCallDenied' | 'appCardLate' | 'appCardWithdrawn'>
+      texts: Pick<FlowTexts, 'appNotHere' | 'appNoTool' | 'appWrongArgs' | 'appCallDenied' | 'appCardLate' | 'appCardWithdrawn' | 'runStatusSpec' | 'runNeedsId' | 'runRunning' | 'runFinished' | 'runUnknown' | 'runLogged' | 'appCallEnded'>
       toolListWaitMs?: number
       callJoinWaitMs?: number
       onDemand?: OnDemandApps
@@ -523,27 +510,27 @@ class Attachment implements SessionAppAttachment {
         appId: ref.appId,
         title: info?.name ?? ref.appId,
         description: info?.description ?? '',
-        tools: withheld ? [] : known ? withRunStatus(known.map(toSpec)) : null,
+        tools: withheld ? [] : known ? withRunStatus(known.map(toSpec), this.hub.opts.texts.runStatusSpec) : null,
       }
     })
   }
 
   async tools(server: string): Promise<AppToolSpec[]> {
     const hit = this.find(server)
-    if (!hit) throw new Error(`This session has no app named ${appNameOf(server)}`)
+    if (!hit) throw new Error(this.hub.opts.texts.appNotHere(appNameOf(server)))
     if (hit.withheld) return []
     const known = LinkedApps.owns(hit.ref) ? null : this.hub.knownTools(this.session.id, hit.ref)
-    if (known) return withRunStatus(known.map(toSpec))
+    if (known) return withRunStatus(known.map(toSpec), this.hub.opts.texts.runStatusSpec)
     /*
      * This is the first moment it is needed — spin up the app and read its list. If the cap is exceeded or it fails to
      * start, answer with an empty list and log the reason. Starting itself keeps going in the background, and the next
      * listing has the tools.
      */
     try {
-      return withRunStatus((await withTimeout(this.hub.listTools(this.session.id, hit.ref), this.hub.opts.toolListWaitMs ?? TOOL_LIST_WAIT_MS, 'Its tool list')).map(toSpec))
+      return withRunStatus((await withTimeout(this.hub.listTools(this.session.id, hit.ref), this.hub.opts.toolListWaitMs ?? TOOL_LIST_WAIT_MS, 'Its tool list')).map(toSpec), this.hub.opts.texts.runStatusSpec)
     } catch (err) {
       console.error(`[apps] ${server} listed no tools for now: ${errorMessage(err).split('\n')[0]}`)
-      return withRunStatus([])
+      return withRunStatus([], this.hub.opts.texts.runStatusSpec)
     }
   }
 
@@ -678,7 +665,7 @@ class Attachment implements SessionAppAttachment {
       callId: (card = this.joinCall(server, tool, args, opts.callId)),
       outcome: pending,
     })
-    if (!opts.waitMs) return toResult(await pending)
+    if (!opts.waitMs) return toResult(await pending, this.hub.opts.texts)
 
     /*
      * **The call on the timed-out side** (the plan's "long-running calls"). Codex cuts off an MCP
@@ -692,7 +679,7 @@ class Attachment implements SessionAppAttachment {
       opts.waitMs,
       null,
     )
-    if (first) return toResult(first.o)
+    if (first) return toResult(first.o, this.hub.opts.texts)
     const entry: Detached = { sessionId: this.session.id, server, startedAt: Date.now() - opts.waitMs, outcome: null }
     this.hub.remember(runId!, entry)
     void pending.then((o) => (entry.outcome = o))
@@ -711,33 +698,33 @@ class Attachment implements SessionAppAttachment {
    */
   private async runStatus(hit: Hit, args: Record<string, unknown>): Promise<AppToolResult> {
     const runId = typeof args.run_id === 'string' ? args.run_id.trim() : ''
-    if (!runId) return failure(`${RUN_STATUS_TOOL} needs a run_id`)
+    const texts = this.hub.opts.texts
+    if (!runId) return failure(texts.runNeedsId)
     const d = this.hub.detached.get(detachedKey(this.session.id, runId))
     const linked = LinkedApps.owns(hit.ref) ? this.hub.opts.linked : undefined
     // A run on a linked host whose call lost its link (#1938): its outcome is that host's to say
-    if (linked && !(d && (!d.outcome || linked.knows(runId)))) return linkedRunStatus(linked, this.session.id, hit.ref, runId)
+    if (linked && !(d && (!d.outcome || linked.knows(runId)))) return linkedRunStatus(linked, this.session.id, hit.ref, runId, texts)
     if (d && d.sessionId === this.session.id && d.server === hit.server) {
       if (!d.outcome) {
         const seconds = Math.round((Date.now() - d.startedAt) / 1000)
         return {
-          content: [{ type: 'text', text: `Run ${runId} is still running (${seconds} s so far). Check again a little later.` }],
+          content: [{ type: 'text', text: texts.runRunning(runId, seconds) }],
           isError: false,
           structuredContent: { runId, status: 'running' },
         }
       }
       const o = d.outcome
-      const done = toResult(o)
+      const done = toResult(o, texts)
       return {
-        content: [{ type: 'text', text: `Run ${runId} has finished (${o.status}, ${durationText(o.durationMs)}). Its result:` }, ...done.content],
+        content: [{ type: 'text', text: texts.runFinished(runId, o.status, o.durationMs) }, ...done.content],
         isError: done.isError,
         structuredContent: { runId, status: o.status, ...(done.structuredContent ? { result: done.structuredContent } : {}) },
       }
     }
     const row = linked ? undefined : this.hub.rt.runs(hit.ref, 500).find((r) => r.id === runId && r.callerKind === 'session' && r.callerSessionId === this.session.id)
-    if (!row) return failure(`Unknown run id: ${runId} — a session can see only the runs it started on this app`)
-    const why = row.error ? ` — ${row.error}` : ''
+    if (!row) return failure(texts.runUnknown(runId))
     return {
-      content: [{ type: 'text', text: `Run ${runId}: ${row.status}${why}${row.status === 'running' ? '' : ' (its result is no longer kept)'}` }],
+      content: [{ type: 'text', text: texts.runLogged(runId, row.status, row.error ?? null) }],
       isError: row.status !== 'ok' && row.status !== 'running',
       structuredContent: { runId, status: row.status },
     }
@@ -897,9 +884,9 @@ function stable(v: unknown): string {
   return JSON.stringify(v) ?? 'null'
 }
 
-/** Adds the host's `run_status` to an app's tool list — an app tool with the same name is hidden (see RUN_STATUS_SPEC) */
-function withRunStatus(tools: AppToolSpec[]): AppToolSpec[] {
-  return [...tools.filter((t) => t.name !== RUN_STATUS_TOOL), RUN_STATUS_SPEC]
+/** Adds the host's `run_status` to an app's tool list — an app tool with the same name is hidden */
+function withRunStatus(tools: AppToolSpec[], spec: AppToolSpec): AppToolSpec[] {
+  return [...tools.filter((t) => t.name !== RUN_STATUS_TOOL), spec]
 }
 
 /** A runtime tool (MCP `Tool`) → the shape exposed to a session. outputSchema is dropped (see below) */

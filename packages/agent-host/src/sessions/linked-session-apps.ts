@@ -3,6 +3,7 @@ import type { AppToolResult } from '../adapters/contract.js'
 import type { AppRef } from '../apps/external/runtime.js'
 import { LinkedApps } from '../links/linked-apps.js'
 import { failure, toResult } from './app-results.js'
+import type { FlowTexts } from './flow-texts.js'
 
 /*
  * The cross-machine part of a session's apps (#1938, docs/plans/remote-hub.md §13.5), apart from session-apps.ts: what the
@@ -44,13 +45,13 @@ export function runsNotHere(linked: LinkedApps | undefined, session: { id: strin
 }
 
 /** `run_status` of a run on a linked host (#1938), answered there from what it kept of this session's runs */
-export async function linkedRunStatus(linked: LinkedApps, sessionId: string, ref: AppRef, runId: string): Promise<AppToolResult> {
+export async function linkedRunStatus(linked: LinkedApps, sessionId: string, ref: AppRef, runId: string, texts: Pick<FlowTexts, 'appCallEnded'>): Promise<AppToolResult> {
   const o = await linked.runStatus(sessionId, ref, runId)
   if (o === 'running') {
     return { content: [{ type: 'text', text: `Run ${runId} is still running. Check again a little later.` }], isError: false, structuredContent: { runId, status: 'running' } }
   }
   if (o.status === 'rejected' && !o.result) return failure(o.error ?? `Unknown run id: ${runId}`)
-  const done = toResult(o)
+  const done = toResult(o, texts)
   return {
     content: [{ type: 'text', text: `Run ${runId} has finished (${o.status}). Its result:` }, ...done.content],
     isError: done.isError,

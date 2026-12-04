@@ -1,6 +1,7 @@
 import { isRecord } from '@cc/protocol'
 import type { AppToolResult } from '../adapters/contract.js'
 import type { AppCallOutcome } from '../apps/external/runtime.js'
+import type { FlowTexts } from './flow-texts.js'
 
 /*
  * What an agent receives from an app call, for a session's apps here (session-apps.ts) and on a linked host
@@ -8,7 +9,7 @@ import type { AppCallOutcome } from '../apps/external/runtime.js'
  */
 
 /** A runtime outcome → the tool result an agent receives */
-export function toResult(o: AppCallOutcome): AppToolResult {
+export function toResult(o: AppCallOutcome, texts: Pick<FlowTexts, 'appCallEnded'>): AppToolResult {
   if (o.result) {
     return {
       content: o.result.content,
@@ -16,8 +17,7 @@ export function toResult(o: AppCallOutcome): AppToolResult {
       ...(isRecord(o.result.structuredContent) ? { structuredContent: o.result.structuredContent } : {}),
     }
   }
-  const what = o.status === 'cancelled' ? 'was cancelled' : o.status === 'rejected' ? 'was refused' : 'failed'
-  return failure(`The app call ${what} — ${o.error ?? 'no reason was given'}`)
+  return failure(texts.appCallEnded(o.status, o.error))
 }
 
 /** A refusal or failure, said to the agent */
