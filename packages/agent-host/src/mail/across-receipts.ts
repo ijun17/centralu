@@ -223,9 +223,11 @@ export class AcrossReceipts extends AcrossCore {
         // The report it names (one that covered it, #2348) is the other side's, which this side does not have
         const merge = side === 'copy' && message?.kind === 'task' && row.settled === 'reported' ? { ...row, settled: null, settledAt: null, answerId: null } : row
         if (this.d.records.mergeAcross(merge, side)) {
-          // What this side now has is what the other side told: not told back
+          // What this side now has is what the other side told: not told back. A row that also changed here while the link was down (a withdrawal
+          // here, a read there) holds more than the other side told, and that part is still owed to it
           const merged = this.d.records.recipient(row.messageId, recipient)
-          if (merged) this.told.set(`${row.messageId}|${recipient}`, JSON.stringify(stateOf(merged)))
+          const sig = merged && JSON.stringify(stateOf(merged))
+          if (sig && sig === JSON.stringify(stateOf(merge))) this.told.set(`${row.messageId}|${recipient}`, sig)
         }
         continue
       }

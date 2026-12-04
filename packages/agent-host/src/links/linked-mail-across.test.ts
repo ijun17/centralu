@@ -220,8 +220,10 @@ describe('what became of crossing mail is told after the link or the host was aw
   it('a message read while the link was down is told to the sender once the link is back, with no other mail', async () => {
     const { machine, hub } = await rig()
     const id = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'look at this when you can', needsReply: true }))
+    // The machine has the hub's offer first: before it, no hub is listed there, and "every hub away" holds of none
+    await eventually(() => machine.hubs.peer(hub.id)?.reachable === true)
     await hub.router.handle('machines.disconnect', { machineId: 'm1' })
-    await eventually(() => !hub.links.get('m1')!.reachable && machine.hubs.mailHubs().every((h) => !h.reachable))
+    await eventually(() => !hub.links.get('m1')!.reachable && machine.hubs.peer(hub.id)?.reachable === false)
     expect((await tool(machine, W1, 'read', { mailId: id })).text).toContain('look at this')
     expect(hub.store.mailbox.recipient(id, at(hub, `m1.${W1}`))?.readAt).toBeNull()
     await hub.router.handle('machines.reconnect', { machineId: 'm1' })
@@ -235,6 +237,11 @@ describe('what became of crossing mail is told after the link or the host was aw
     await eventually(() => !hub.links.get('m1')!.reachable)
     expect((await tool(hub, H1, 'handled', { mailId: id })).text).toMatch(/^Withdrawn: /)
     expect(machine.store.mailbox.recipient(id, at(machine, W1))).toMatchObject({ settled: null })
+    // A change the machine made while the link was down (its row released, D25) comes before the hub tells its withdrawal: the withdrawal is
+    // still owed, though the row the hub now has holds both
+    const row = hub.store.mailbox.recipient(id, at(hub, `m1.${W1}`))!
+    await hub.mail!.across.rows([{ ...row, settled: null, settledAt: null, answerId: null, releasedAt: Date.now(), releasedWhy: 'waited' }], { machine: 'm1' })
+    expect(hub.store.mailbox.recipient(id, at(hub, `m1.${W1}`))).toMatchObject({ settled: 'withdrawn', releasedWhy: 'waited' })
     await hub.router.handle('machines.reconnect', { machineId: 'm1' })
     await eventually(() => machine.store.mailbox.recipient(id, at(machine, W1))?.settled === 'withdrawn')
   })
