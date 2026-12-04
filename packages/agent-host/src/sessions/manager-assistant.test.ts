@@ -18,7 +18,6 @@ import { createRpcHandler } from '../rpc.js'
 import { FakeAdapter, managerWorld, projectDirs } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
-import { eventually } from '../../../../tooling/test-timing.js'
 
 let store: Store
 let adapter: FakeAdapter
@@ -39,20 +38,13 @@ afterEach(() => {
   for (const d of deliveries.splice(0)) d.stop()
 })
 
-/**
- * The host's mail, wired as main.ts wires it: a task's answer is Centralu's report in the giver's mailbox (docs/plans/mailbox.md §10.6.3).
- * `reportsTo`: the reports to `giver` on the tasks it gave `worker`; `wake`: what `giver`'s model reads of its mail once it is due;
- * `deliver`: what waits for a session is delivered, once it is due
- */
+/** The host's mail, wired as main.ts wires it. `deliver`: what waits for a session is given it, once it is due */
 const mailOn = () => {
   const clock = { t: Date.now() }
   const m = wireHostMail(mgr, store, { now: () => clock.t })
   m.delivery.start()
   deliveries.push(m.delivery)
-  const read = mailReader(store)
   return {
-    reportsTo: (giver: string, worker: string) => read.tasks(addressOf(giver), worker).flatMap((t) => read.reportsOn(t.id)),
-    wake: (giver: string) => m.mailbox.input(addressOf(giver), m.mailbox.pending(addressOf(giver))).text,
     deliver: async (sessionId: string) => {
       clock.t += 60_000
       await m.delivery.process(addressOf(sessionId))
@@ -66,14 +58,6 @@ const act = (tools: SessionToolCalls, tool: string, action: string, args: Record
 /** The lines of a `sessions read` (each a JSON object, its notes among them), without its head */
 const readLines = async (tools: SessionToolCalls, id: string, args: Record<string, unknown> = {}) =>
   (await act(tools, 'sessions', 'read', { sessionId: id, ...args })).text.split('\n').filter((l) => l.startsWith('{'))
-
-/** A session the caller starts in a project on a task, which the adapter made last */
-const startIn = async (tools: SessionToolCalls, projectId: string, task: string, name?: string) => {
-  const r = await act(tools, 'sessions', 'start', { task, project: projectId, ...(name ? { name } : {}) })
-  expect(r.text).toMatch(/^Started /)
-  const h = adapter.last!
-  return { id: h.sessionId, h, text: r.text }
-}
 
 /** A new empty folder for a project of a test's own, removed after the test (#845) */
 const projectDir = projectDirs()
