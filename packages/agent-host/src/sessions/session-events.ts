@@ -331,7 +331,6 @@ export class SessionEvents {
     // A card wakes a wait of the session's starter on it (#676)
     if (e.type === 'question_request' || e.type === 'approval_request') this.host.cards.routeCard(id)
     const cardClosed = e.type === 'question_resolved' || e.type === 'approval_resolved'
-    // A hub's ask_project task ends with its turn, and the depth it gave the session with it (#838)
     // The card slot is now empty — if a capability question was waiting, it is raised (D-4). Either the
     // adapter's card just closed, or a card that had been hiding ours just closed
     if (e.type === 'approval_resolved') this.host.hostCards.raiseHostAsks(id)
