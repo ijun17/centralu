@@ -1,6 +1,6 @@
 import type { MachineInfo, NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied, ToolName, UpdateStatus, UsageHistory, UsageHistoryBy } from '@cc/protocol'
 import { projectNamed } from './project-lookup.js'
-import type { HandoffResult, LinkedSessions, CentraluTools, RoutedCard } from '../adapters/contract.js'
+import type { HandoffRefused, HandoffResult, LinkedSessions, CentraluTools, RoutedCard } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import type { ChildOwnership } from './child-ownership.js'
 import type { AssistantProposals } from './assistant-proposals.js'
@@ -193,14 +193,14 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
     handoffSession: async (spec, signal) => {
       const id = spec.sessionId
       // Every refusal is logged with who asked and for which session, as the flow's are (#694 review)
-      const refuse = (error: string) => {
-        console.error(`[agent-host] handoff_session by ${assistantId.slice(0, 8)} of ${id.slice(0, 8)} refused: ${error}`)
-        return { ok: false as const, error }
+      const refuse = (refused: HandoffRefused) => {
+        console.error(`[agent-host] handoff_session by ${assistantId.slice(0, 8)} of ${id.slice(0, 8)} refused: ${JSON.stringify(refused)}`)
+        return { ok: false as const, refused }
       }
-      if (id === assistantId) return refuse('An Assistant does not hand itself off; the person does that.')
-      if (remoteOf(id)) return refuse('That session runs on a linked machine; hand it off there.')
+      if (id === assistantId) return refuse({ why: 'self' })
+      if (remoteOf(id)) return refuse({ why: 'remote' })
       const target = host.meta.get(id)
-      if (!target || !readable(target)) return refuse(scopeError(id))
+      if (!target || !readable(target)) return refuse({ why: 'unknown', id, hint: staleSessionHint(host, id, readable, () => true, 'act') })
       return host.handoff(assistantId, target, { ...(spec.tool ? { tool: spec.tool } : {}), ...(spec.mode ? { mode: spec.mode } : {}), ...(spec.instructions ? { instructions: spec.instructions } : {}) }, signal)
     },
 

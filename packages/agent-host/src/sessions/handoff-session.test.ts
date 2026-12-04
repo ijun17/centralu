@@ -442,7 +442,7 @@ describe('handoff_session (#694)', () => {
     const lines = log.mock.calls.map((c) => String(c[0]))
     log.mockRestore()
     expect(lines.filter((l) => l.includes(`session_handoff of ${target}`) && l.includes('allowed'))).toHaveLength(1)
-    expect(lines.filter((l) => l.includes('is already being handed off'))).toHaveLength(2)
+    expect(lines.filter((l) => l.includes('"why":"running"'))).toHaveLength(2)
     expect(named('Long run')).toHaveLength(2)
   })
 

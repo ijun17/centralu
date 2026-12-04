@@ -8,11 +8,57 @@ import { call } from '../../call-shape.js'
 import { sessionNamed, type ToolContext } from '../context.js'
 import { label, shortId } from '../../session-ref.js'
 import { answered, command } from './command.js'
-import type { HandoffMidTurn } from '../../adapters/contract.js'
+import type { HandoffRefused } from '../../adapters/contract.js'
+import { cardWithdrawn } from '../../tool-answers.js'
+import { durationText } from '../../timing.js'
 
-/** A handoff refused while a turn runs in the session */
-const midTurnText = (t: HandoffMidTurn) =>
-  `${trustedJsonText(t.name)} is mid-turn (${t.why}), so nothing was handed off. Wait for the turn to end (${call('sessions', 'read', { sessionId: shortId(t.sessionId) })} shows it), or ask the person.`
+const FROM_RECORD = 'Hand it off from the record (mode "record").'
+
+/** Why a handoff was refused (sessions/handoff-flow.ts passes the fact) */
+function handoffRefusal(r: HandoffRefused): string {
+  switch (r.why) {
+    case 'self':
+      return 'An Assistant does not hand itself off; the person does that.'
+    case 'remote':
+      return 'That session runs on a linked machine; hand it off there.'
+    case 'unknown':
+      return `No such session: ${r.id}${r.hint ? `.${r.hint}` : ''}`
+    case 'withdrawn':
+      return cardWithdrawn('nothing was handed off')
+    case 'leftAuto':
+      return 'This session left the auto preset while the handoff was being checked; call again to be asked.'
+    case 'running':
+      return `${trustedJsonText(r.name)} is already being handed off.`
+    case 'notOrdinary':
+      return `${trustedJsonText(r.name)} is not a project's ordinary session (an app's builder and its agents are not), so it cannot be handed off.`
+    case 'worktree':
+      return `${trustedJsonText(r.name)} works in a worktree, and worktree sessions cannot hand off yet: merge or delete it first.`
+    case 'background':
+      return `${trustedJsonText(r.name)} has background work still running, so nothing was handed off. Wait for it to end, or ask the person to stop it.`
+    case 'midTurn':
+      return `${trustedJsonText(r.name)} is mid-turn (${r.busy === 'question' ? 'waiting on a question' : r.busy === 'approval' ? 'waiting for an approval' : r.busy}), so nothing was handed off. Wait for the turn to end (${call('sessions', 'read', { sessionId: shortId(r.sessionId) })} shows it), or ask the person.`
+    case 'errorState':
+      return `${trustedJsonText(r.name)} is in an error state and cannot write a note. ${FROM_RECORD}`
+    case 'denied':
+      return `The person did not allow handing off ${trustedJsonText(r.name)}. Do not ask again unless they tell you to.`
+    case 'gone':
+      return `${trustedJsonText(r.name)} is gone.`
+    case 'disappeared':
+      return `${trustedJsonText(r.name)} disappeared while writing its note; nothing was handed off.`
+    case 'noNote':
+      return `${trustedJsonText(r.name)} ended its turn without a note; nothing was handed off. ${FROM_RECORD}`
+    case 'presetChanged':
+      return `The preset of ${trustedJsonText(r.name)} or of the Assistant changed before the successor started; nothing was handed off. Call again to be asked.`
+    case 'askFailed':
+      return `Could not ask ${trustedJsonText(r.name)} for its note: ${r.error}`
+    case 'noteFailed':
+      return `${trustedJsonText(r.name)} did not write its note: ${r.error}; nothing was handed off. ${FROM_RECORD}`
+    case 'noteTimeout':
+      return `${trustedJsonText(r.name)} wrote no note in ${durationText(r.ms)}; nothing was handed off.`
+    case 'failed':
+      return `Nothing was handed off: ${r.error}`
+  }
+}
 
 /*
  * Sessions as only the Assistant changes them: their settings, names and background lists, and handing one off. The
@@ -88,7 +134,7 @@ export const SESSIONS = [
       const { tool, mode } = args
       const instructions = args.instructions?.trim() ? args.instructions : undefined
       const r = await ctx.ops.handoffSession({ sessionId: args.sessionId, ...(tool ? { tool } : {}), ...(mode ? { mode } : {}), ...(instructions ? { instructions } : {}) }, ctx.signal)
-      if (!r.ok) return { text: 'midTurn' in r ? midTurnText(r.midTurn) : r.error, isError: true }
+      if (!r.ok) return { text: handoffRefusal(r.refused), isError: true }
       if (r.state === 'writing') {
         return {
           text:

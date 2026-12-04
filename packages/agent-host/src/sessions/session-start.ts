@@ -15,6 +15,7 @@ import { adoptOpenedSettings } from './opened-settings.js'
 import type { AppSessions } from './app-sessions.js'
 import type { CardRests } from './card-rest.js'
 import type { DelegationHost } from './delegation-host.js'
+import type { HandedOffBy } from './session-texts.js'
 import { truncate, type ExternalConversations } from './external-conversations.js'
 import type { HandoffChildren } from './handoff-children.js'
 import { shiftPartLines } from './handoff-record.js'
@@ -146,7 +147,7 @@ export class SessionStarts {
        */
       initialFrom?: { sessionId: string; name: string }
       /** The Assistant's words on the original of a handoff it made (`HandoffChildren.moveChildren`), given the successor's id. Not in the RPC contract */
-      handedOffBy?: (successorId: string) => { opens: string; closes: string }
+      handedOffBy?: (successorId: string) => HandedOffBy
       /**
        * A script or the RPC started the session (the connection holds the limited credential, not the window's token): the work is the person's, written
        * down in the mailbox before the first message goes in, and answered in their Inbox as any task is (mailbox.md §10.6.3). The message is the script's, not

@@ -103,10 +103,7 @@ describe('from the record', () => {
     })
     expect(created[0]!.initialPrompt).toContain('keep the tests green')
     // The original's one line is written as the successor is made, with what moved (#2360): the flow gives its words
-    expect(created[0]!.handedOffBy('heir')).toEqual({
-      opens: 'The Assistant “Assistant” handed this session off to a fresh claude session [heir], which starts from a note built from the record.',
-      closes: 'This session stays; remove it when you no longer need it.',
-    })
+    expect(created[0]!.handedOffBy('heir')).toEqual({ by: 'Assistant', tool: 'claude', successorId: 'heir', mode: 'record' })
   })
 
   it('to another tool, carries none of the tool-specific settings', async () => {
@@ -123,7 +120,7 @@ describe('from the record', () => {
     host.exportHandoffRecord = async () => {
       throw new Error('the transcript is unreadable')
     }
-    expect(await flow.handoff('orch', meta.get('t1')!, {})).toEqual({ ok: false, error: 'Nothing was handed off: the transcript is unreadable' })
+    expect(await flow.handoff('orch', meta.get('t1')!, {})).toEqual({ ok: false, refused: { why: 'failed', error: 'the transcript is unreadable' } })
     expect(created).toEqual([])
     host.exportHandoffRecord = async () => ({ text: 'the record', path: '/p' })
     expect(await flow.handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: true, state: 'done' })
@@ -136,10 +133,10 @@ describe('from the record', () => {
       steps.push('create')
       throw new Error('the project folder is gone')
     }
-    expect(await flow.handoff('orch', meta.get('t1')!, {})).toEqual({ ok: false, error: 'Nothing was handed off: the project folder is gone' })
+    expect(await flow.handoff('orch', meta.get('t1')!, {})).toEqual({ ok: false, refused: { why: 'failed', error: 'the project folder is gone' } })
     expect(steps.slice(-1)).toEqual(['create'])
     // Asked again, it fails the same way, not as a handoff still under way
-    expect(await flow.handoff('orch', meta.get('t1')!, {})).toEqual({ ok: false, error: 'Nothing was handed off: the project folder is gone' })
+    expect(await flow.handoff('orch', meta.get('t1')!, {})).toEqual({ ok: false, refused: { why: 'failed', error: 'the project folder is gone' } })
   })
 })
 
@@ -183,7 +180,7 @@ describe('no card when the handoff guards nothing', () => {
     await vi.waitFor(() => expect(steps).toContain('send t1 from Assistant (the handoff prompt)'))
     meta.set('t1', target({ permissionPreset: 'auto' }))
     turnEvent({ type: 'turn_complete' })
-    expect(await call).toMatchObject({ ok: false, error: expect.stringContaining('changed before the successor started') })
+    expect(await call).toEqual({ ok: false, refused: { why: 'presetChanged', name: 'Long run' } })
     expect(created).toEqual([])
   })
 
@@ -191,10 +188,10 @@ describe('no card when the handoff guards nothing', () => {
     quiet()
     callerWith('normal')
     meta.set('t1', target({ state: 'working' }))
-    expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: false, midTurn: { sessionId: 't1' } })
+    expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: false, refused: { why: 'midTurn', sessionId: 't1' } })
     // A card is named in words, as the busy rule names it: the state's own word for one included
     meta.set('t1', target({ state: 'waiting_approval' }))
-    expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: false, midTurn: { sessionId: 't1', why: 'waiting for an approval' } })
+    expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: false, refused: { why: 'midTurn', sessionId: 't1', busy: 'approval' } })
     expect(steps).toEqual([])
   })
 
@@ -202,7 +199,7 @@ describe('no card when the handoff guards nothing', () => {
     quiet()
     callerWith('normal')
     meta.set('t1', target({ state: 'waiting_input', backgroundTasks: [{ id: 'b1', kind: 'shell', description: 'pnpm verify', status: 'running' }] }))
-    expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: false, error: expect.stringContaining('has background work still running, so nothing was handed off') })
+    expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toEqual({ ok: false, refused: { why: 'background', name: 'Long run' } })
     expect(steps).toEqual([])
   })
 
@@ -214,7 +211,7 @@ describe('no card when the handoff guards nothing', () => {
       return null
     }
     answer = 'deny'
-    expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: false, error: expect.stringContaining('did not allow') })
+    expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: false, refused: { why: 'denied' } })
     expect(steps).toContain('card other')
     expect(created).toEqual([])
   })
@@ -235,7 +232,7 @@ describe('no card when the handoff guards nothing', () => {
 describe('the checks and the card', () => {
   it('a tool that cannot start a session is refused before any card', async () => {
     quiet()
-    expect(await flowOf().handoff('orch', meta.get('t1')!, { tool: 'nope' as never })).toEqual({ ok: false, error: 'Nothing was handed off: no tool is called "nope"' })
+    expect(await flowOf().handoff('orch', meta.get('t1')!, { tool: 'nope' as never })).toEqual({ ok: false, refused: { why: 'failed', error: 'no tool is called "nope"' } })
     expect(steps).toEqual(['toolProblem nope'])
   })
 
@@ -243,9 +240,9 @@ describe('the checks and the card', () => {
     quiet()
     const flow = flowOf()
     answer = 'deny'
-    expect(await flow.handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: false, error: expect.stringContaining('The person did not allow handing off "Long run"') })
+    expect(await flow.handoff('orch', meta.get('t1')!, {})).toEqual({ ok: false, refused: { why: 'denied', name: 'Long run' } })
     answer = null
-    expect(await flow.handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: false, error: expect.stringContaining('The card was withdrawn') })
+    expect(await flow.handoff('orch', meta.get('t1')!, {})).toEqual({ ok: false, refused: { why: 'withdrawn' } })
     expect(steps.filter((s) => s.startsWith('record') || s === 'create')).toEqual([])
     // Neither answer counts for the next call: it is asked again
     answer = 'allow'
@@ -276,12 +273,12 @@ describe('the checks and the card', () => {
       return 'allow'
     }
     const t = target()
-    expect(await flow.handoff('orch', t, {})).toEqual({ ok: false, error: '"Long run" is gone.' })
+    expect(await flow.handoff('orch', t, {})).toEqual({ ok: false, refused: { why: 'gone', name: 'Long run' } })
     host.askHost = async () => {
       meta.set('t1', target({ state: 'working' }))
       return 'allow'
     }
-    expect(await flow.handoff('orch', t, {})).toMatchObject({ ok: false, midTurn: { name: 'Long run', why: 'working' } })
+    expect(await flow.handoff('orch', t, {})).toMatchObject({ ok: false, refused: { why: 'midTurn', name: 'Long run', busy: 'working' } })
     expect(created).toEqual([])
   })
 
@@ -292,7 +289,7 @@ describe('the checks and the card', () => {
     host.autoBoundaryOpen = () => ++reads === 1
     expect(await flow.handoff('orch', meta.get('t1')!, {})).toEqual({
       ok: false,
-      error: 'This session left the auto preset while the handoff was being checked; call again to be asked.',
+      refused: { why: 'leftAuto' },
     })
     expect(created).toEqual([])
     expect(await flow.handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: true, state: 'done' })
@@ -328,7 +325,7 @@ describe('from a note the session writes', () => {
     }
     expect(await flowOf().handoff('orch', meta.get('t1')!, { mode: 'agent' })).toEqual({
       ok: false,
-      error: 'Could not ask "Long run" for its note: the session is asleep and would not wake',
+      refused: { why: 'askFailed', name: 'Long run', error: 'the session is asleep and would not wake' },
     })
     expect(turnObservers.size).toBe(0)
     expect(created).toEqual([])
@@ -340,13 +337,13 @@ describe('from a note the session writes', () => {
     host.send = async () => turnEvent({ type: 'error', error: { code: 'internal', message: 'the CLI crashed', retryable: false } })
     expect(await flow.handoff('orch', meta.get('t1')!, { mode: 'agent' })).toEqual({
       ok: false,
-      error: '"Long run" did not write its note: the agent\'s turn failed: the CLI crashed; nothing was handed off. Hand it off from the record (mode "record").',
+      refused: { why: 'noteFailed', name: 'Long run', error: "the agent's turn failed: the CLI crashed" },
     })
     host.send = async () => turnEvent({ type: 'turn_complete' })
     host.exportHandoffNote = async () => null
     expect(await flow.handoff('orch', meta.get('t1')!, { mode: 'agent' })).toEqual({
       ok: false,
-      error: '"Long run" ended its turn without a note; nothing was handed off. Hand it off from the record (mode "record").',
+      refused: { why: 'noNote', name: 'Long run' },
     })
     expect(created).toEqual([])
     expect(turnObservers.size).toBe(0)
@@ -360,7 +357,7 @@ describe('from a note the session writes', () => {
     }
     expect(await flowOf().handoff('orch', target(), { mode: 'agent' })).toEqual({
       ok: false,
-      error: '"Long run" disappeared while writing its note; nothing was handed off.',
+      refused: { why: 'disappeared', name: 'Long run' },
     })
     expect(steps.some((s) => s.startsWith('note'))).toBe(false)
   })
@@ -370,7 +367,7 @@ describe('from a note the session writes', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const running = flowOf({ callMs: 60 * 60_000, noteMs: 10 * 60_000 }).handoff('orch', meta.get('t1')!, { mode: 'agent' })
     await vi.advanceTimersByTimeAsync(10 * 60_000)
-    expect(await running).toEqual({ ok: false, error: '"Long run" wrote no note in 10 minutes; nothing was handed off.' })
+    expect(await running).toMatchObject({ ok: false, refused: { why: 'noteTimeout', name: 'Long run' } })
     expect(turnObservers.size).toBe(0)
   })
 
@@ -381,7 +378,7 @@ describe('from a note the session writes', () => {
     const first = flow.handoff('orch', meta.get('t1')!, { mode: 'agent' })
     await vi.advanceTimersByTimeAsync(1_000)
     expect(await first).toEqual({ ok: true, state: 'writing', sessionId: 't1', sessionName: 'Long run' })
-    expect(await flow.handoff('orch', meta.get('t1')!, { mode: 'agent' })).toMatchObject({ ok: false, error: '"Long run" is already being handed off.' })
+    expect(await flow.handoff('orch', meta.get('t1')!, { mode: 'agent' })).toEqual({ ok: false, refused: { why: 'running', name: 'Long run' } })
     turnEvent({ type: 'turn_complete' })
     await vi.waitFor(() => expect(created).toHaveLength(1))
   })

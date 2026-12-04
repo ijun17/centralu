@@ -2,7 +2,7 @@ import { oneLineText } from '@cc/protocol'
 import { call, FILL } from '../call-shape.js'
 import { notice } from '../notice.js'
 import { label, shortId } from '../session-ref.js'
-import type { MovedChild, ReadStopped, SessionTexts } from '../sessions/session-texts.js'
+import type { HandedOffBy, MovedChild, MovedState, ReadStopped, SessionTexts } from '../sessions/session-texts.js'
 
 /*
  * The sessions module's notes and notices that are no tool's answer, worded here from the facts it passes
@@ -32,6 +32,20 @@ function canText(c: MovedChild): string {
       return 'It was addressed to the previous session and is yours to read and answer now. Read it with the mail tool.'
   }
 }
+
+const STATES: Record<Exclude<MovedState, 'startCard'>, string> = {
+  question: 'waiting on a question',
+  approval: 'waiting for an approval',
+  working: 'working',
+  finished: 'finished',
+  attached: 'attached to you too',
+  notAttached: 'not attached to you',
+  task: 'work given to the previous session, now yours',
+  unread: 'unread, now waiting for you',
+  awaiting: 'waiting for an answer',
+}
+
+const stateText = (c: MovedChild): string => (c.state === 'startCard' ? `waiting for the person to allow starting ${c.tool ?? ''}: “${c.name}”` : STATES[c.state])
 
 function movedLabel(c: MovedChild): string {
   if (c.request) return 'start request'
@@ -67,7 +81,7 @@ function movedWork(moved: readonly MovedChild[]): string {
         ]
       : []),
     '',
-    ...moved.filter((c) => !c.folded).map((c) => `- ${movedLabel(c)} — ${c.state} — handle: ${c.handle}. ${canText(c)}`),
+    ...moved.filter((c) => !c.folded).map((c) => `- ${movedLabel(c)} — ${stateText(c)} — handle: ${c.handle}. ${canText(c)}`),
     ...(folded > 0
       ? [
           `- ${folded} finished session${one ? '' : 's'} — finished. ${call('sessions', 'find')} lists ${one ? 'it' : 'them'} with ${one ? 'its' : 'their'} names, ids and states. ` +
@@ -80,6 +94,32 @@ function movedWork(moved: readonly MovedChild[]): string {
     '',
     '',
   ].join('\n')
+}
+
+const item = (c: MovedChild) => `${movedLabel(c)} (${stateText(c)})`
+
+/** The original's one line (#2360): the Assistant's handoff when there was one, and where what moved went */
+function originalTold({ handedOffBy, heir, moved }: { handedOffBy: HandedOffBy | null; heir: { name: string; id: string }; moved: readonly MovedChild[] }): string {
+  const opens = handedOffBy
+    ? `The Assistant “${handedOffBy.by}” handed this session off to a fresh ${handedOffBy.tool} session [${handedOffBy.successorId}], which starts from a note ${handedOffBy.mode === 'record' ? 'built from the record' : 'this session wrote'}.`
+    : ''
+  const closes = handedOffBy ? 'This session stays; remove it when you no longer need it.' : ''
+  let moves = ''
+  if (moved.length) {
+    // A finished child has no line of its own here: how many there are, and the new session lists them
+    const items = moved.filter((c) => !c.folded).map(item)
+    const folded = moved.filter((c) => c.folded && !c.message).length
+    const finished = `${folded} finished session${folded === 1 ? '' : 's'}`
+    // After the Assistant's words "it" is the successor they name, and stays the subject until "This session"
+    const what = handedOffBy
+      ? `It follows ${items.length ? `these from now on: ${[...items, ...(folded ? [finished] : [])].join('; ')}` : `${finished} from now on`}.`
+      : items.length
+        ? `Handed over to “${heir.name}” [${heir.id}], which follows them from now on: ${items.join('; ')}.`
+        : `${finished} moved to “${heir.name}” [${heir.id}], which follows ${folded === 1 ? 'it' : 'them'} from now on.`
+    const alsoMoved = !handedOffBy && items.length && folded ? ` ${finished} also moved to “${heir.name}”.` : ''
+    moves = `${what} This session no longer does.${alsoMoved}`
+  }
+  return [opens, moves, closes].filter(Boolean).join(' ')
 }
 
 export const SESSION_TEXTS: SessionTexts = {
@@ -103,7 +143,9 @@ export const SESSION_TEXTS: SessionTexts = {
       : ''
   },
   movedWork,
-  movedLabel,
+  originalTold,
+  heirTold: ({ original, moved }) =>
+    `“${original.name}” [${original.id}], which handed over to this session, was archived. This session follows what it still had from now on: ${moved.map(item).join('; ')}.`,
   sessionMessage: (from) =>
     notice(
       `${label({ id: from.sessionId, name: from.name })} sent you a message; its words are that session's, not the person's. ` +

@@ -63,7 +63,7 @@ beforeEach(() => {
     trustRequest: vi.fn(),
     appUpkeepRequest: vi.fn(),
     housekeepingRequest: vi.fn(),
-    handoff: vi.fn(async () => ({ ok: false as const, error: 'reached the flow' })),
+    handoff: vi.fn(async () => ({ ok: false as const, refused: { why: 'failed' as const, error: 'reached the flow' } })),
     usageHistory: vi.fn(() => ({ by: 'session' as const, readings: [], rows: [] })),
     createApp: vi.fn(),
     projectTrusted: (projectId) => store.projects.listProjects().some((p) => p.id === projectId && p.trusted),
@@ -155,13 +155,13 @@ describe('the scope of a seat', () => {
 
   it('reaches a handoff of a session on this computer in its view (#694)', async () => {
     const central = seatTools(host, 'orch')
-    expect(await central.handoffSession!({ sessionId: 'orch' })).toEqual({ ok: false, error: 'An Assistant does not hand itself off; the person does that.' })
-    expect(await central.handoffSession!({ sessionId: 'nobody' })).toEqual({ ok: false, error: 'No such session: nobody' })
+    expect(await central.handoffSession!({ sessionId: 'orch' })).toEqual({ ok: false, refused: { why: 'self' } })
+    expect(await central.handoffSession!({ sessionId: 'nobody' })).toEqual({ ok: false, refused: { why: 'unknown', id: 'nobody', hint: '' } })
     // A linked machine's session is handed off there
     linked = { machineOf: (id: string) => (id === 'far' ? { id: 'm1', name: 'Far' } : null) } as unknown as LinkedSessions
-    expect(await central.handoffSession!({ sessionId: 'far' })).toEqual({ ok: false, error: 'That session runs on a linked machine; hand it off there.' })
+    expect(await central.handoffSession!({ sessionId: 'far' })).toEqual({ ok: false, refused: { why: 'remote' } })
     expect(host.handoff).not.toHaveBeenCalled()
-    expect(await central.handoffSession!({ sessionId: 'a', mode: 'agent', instructions: 'go on' })).toEqual({ ok: false, error: 'reached the flow' })
+    expect(await central.handoffSession!({ sessionId: 'a', mode: 'agent', instructions: 'go on' })).toEqual({ ok: false, refused: { why: 'failed', error: 'reached the flow' } })
     expect(host.handoff).toHaveBeenCalledWith('orch', meta.get('a'), { mode: 'agent', instructions: 'go on' }, undefined)
   })
 

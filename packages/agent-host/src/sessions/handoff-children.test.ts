@@ -209,10 +209,10 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     const heir = (await h.mgr.createSession({
       projectId: project, cwd: root, tool: 'claude', permissionPreset: 'normal', initialPrompt: 'You are taking over. Read the note.',
       handoff: { from: 'Planner', note: 'NOTE BODY: where things stand', fromSessionId: parent },
-      handedOffBy: (id) => ({ opens: `The Assistant handed this session off to [${id}].`, closes: 'This session stays.' }),
+      handedOffBy: (successorId) => ({ by: 'Orc', tool: 'claude', successorId, mode: 'record' }),
     })).id
     const lines = events.flatMap((e) => (e.type === 'notice' && e.sessionId === parent && e.label === 'handoff' ? [e.text] : []))
-    expect(lines).toEqual([`The Assistant handed this session off to [${heir}]. ${follows} This session no longer does. This session stays.`])
+    expect(lines).toEqual([`The Assistant “Orc” handed this session off to a fresh claude session [${heir}], which starts from a note built from the record. ${follows} This session no longer does. This session stays; remove it when you no longer need it.`])
   })
 
   it('tells an original that stays what went where, in its conversation', async () => {

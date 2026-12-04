@@ -437,7 +437,20 @@ export type AgentSessionOpts = {
 }
 
 /** A session refused a handoff because a turn runs in it: `why` is what it waits on, or its state */
-export type HandoffMidTurn = { sessionId: string; name: string; why: string }
+/**
+ * Why a handoff was refused, which the tool words: the caller itself, a linked machine's session, no such session (`hint`: the
+ * stale-id hint), one already being handed off, not an ordinary session, in a worktree, background work, a turn running (`busy`: the card it
+ * waits on, question or approval, or its state), an error state in agent mode, the person's no or a withdrawn card, gone meanwhile, the caller left
+ * auto, a note that did not come (`ms`, `error`), the presets changed before the successor, or a failure's own words
+ */
+export type HandoffRefused =
+  | { why: 'self' | 'remote' | 'withdrawn' | 'leftAuto' }
+  | { why: 'unknown'; id: string; hint: string }
+  | { why: 'running' | 'notOrdinary' | 'worktree' | 'background' | 'errorState' | 'denied' | 'gone' | 'disappeared' | 'noNote' | 'presetChanged'; name: string }
+  | { why: 'midTurn'; sessionId: string; name: string; busy: string }
+  | { why: 'askFailed' | 'noteFailed'; name: string; error: string }
+  | { why: 'noteTimeout'; name: string; ms: number }
+  | { why: 'failed'; error: string }
 
 /**
  * What handoff_session answers (#694): refused, done (the successor is `sessionId`, named as the original `from`), or
@@ -445,8 +458,7 @@ export type HandoffMidTurn = { sessionId: string; name: string; why: string }
  * that run and no other.
  */
 export type HandoffResult =
-  | { ok: false; error: string }
-  | { ok: false; midTurn: HandoffMidTurn }
+  | { ok: false; refused: HandoffRefused }
   | { ok: true; state: 'done'; sessionId: string; sessionName: string; tool: ToolName; mode: 'record' | 'agent'; from: string; path: string }
   | { ok: true; state: 'writing'; sessionId: string; sessionName: string }
 
