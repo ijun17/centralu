@@ -93,9 +93,9 @@ describe('a start card nobody has answered yet (#673)', () => {
     b.mgr.inputs.respondApproval(parent, requestId, 'allow')
     await eventually(() => children(b.mgr, parent).length === 1)
     const child = children(b.mgr, parent)[0]!.id
-    // The task row is the record of the answer owed (docs/plans/mailbox.md §10.6.3)
-    await eventually(() => !!store.mailbox.newestTask(addressOf(parent), addressOf(child)))
-    expect(store.mailbox.newestTask(addressOf(parent), addressOf(child))).toMatchObject({ kind: 'task', origin: 'start_agent', body: expect.stringContaining('long work') })
+    // The task is mail from the caller that needs the child's reply
+    await eventually(() => store.mailbox.feedOf(addressOf(child), { limit: 10 }).length > 0)
+    expect(store.mailbox.feedOf(addressOf(child), { limit: 10 })).toEqual([expect.objectContaining({ sender: addressOf(parent), needsReply: true, body: 'long work' })])
     expect(store.children.listAgentStartRequests()).toEqual([])
     expect(b.claude.handles.get(child)!.sent[0]).toContain('long work')
   })
@@ -274,9 +274,9 @@ describe('a start allowed but waiting for memory (#686)', () => {
     free = 4 * 1024 ** 3
     await eventually(() => children(b.mgr, parent).length === 1)
     const child = children(b.mgr, parent)[0]!.id
-    // The task row is the record of the answer owed (docs/plans/mailbox.md §10.6.3)
-    await eventually(() => !!store.mailbox.newestTask(addressOf(parent), addressOf(child)))
-    expect(store.mailbox.newestTask(addressOf(parent), addressOf(child))).toMatchObject({ kind: 'task', origin: 'start_agent', body: expect.stringContaining('long work') })
+    // The task is mail from the caller that needs the child's reply
+    await eventually(() => store.mailbox.feedOf(addressOf(child), { limit: 10 }).length > 0)
+    expect(store.mailbox.feedOf(addressOf(child), { limit: 10 })).toEqual([expect.objectContaining({ sender: addressOf(parent), needsReply: true, body: 'long work' })])
     expect(store.children.listAgentStartRequests()).toEqual([])
     expect(b.claude.handles.get(child)!.sent[0]).toContain('long work')
   })

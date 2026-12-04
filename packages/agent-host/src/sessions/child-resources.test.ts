@@ -4,7 +4,7 @@ import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { MemoryGate } from './memory-gate.js'
 import { runTool } from '../tools/runner.js'
 import { PARENT, contextFor, ops, world } from '../tools/tools.test-helpers.js'
-import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
+import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 
 /**
  * What a child session costs the machine (#686, owner decision 2026-10-15):
@@ -113,13 +113,9 @@ describe('child sessions and the machine (#686)', () => {
       // The choice made at the call is the child's
       expect(handleOf(child).opts.noCodeIntelligence).toBeUndefined()
       expect(w.store.children.listAgentStartRequests()).toEqual([])
-      // The handle now leads to the child, and the caller's task is answered by its last response (docs/plans/mailbox.md §10.6.3)
+      // The handle now leads to the child, which owes the caller a reply to the task's mail
       expect(await w.mgr.agentSession(s, { sessionId: handle, action: 'status' })).toMatchObject({ ok: true, sessionId: child })
-      handleOf(child).answer('parser refactored')
-      const read = mailReader(w.store)
-      const answers = () => read.tasks(addressOf(s), child).flatMap((t) => read.reportsOn(t.id)).map((x) => x.facts.answer)
-      await w.until(() => answers().length > 0)
-      expect(answers()).toEqual(['parser refactored'])
+      expect(w.store.mailbox.feedOf(addressOf(child), { limit: 10 })).toEqual([expect.objectContaining({ sender: addressOf(s), needsReply: true, body: 'refactor the parser' })])
     })
 
     it('starts at once while memory is above the floor', async () => {
