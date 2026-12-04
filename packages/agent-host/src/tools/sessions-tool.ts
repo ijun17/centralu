@@ -5,8 +5,9 @@ import type { ActOutcome, StartOpts, StartOutcome } from '../sessions/ports.js'
 import type { ToolOutput } from '../apps/contract.js'
 import { UNTRUSTED_LINES } from '../mail/frame.js'
 import { BODY_CHARS } from '../mail/mailbox.js'
-import { action, type ActionSpec, type ToolSpec } from './action-tool.js'
-import { done, quote, refuse } from './answer.js'
+import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
+import { done, quote, refuse, wordsRefused } from './answer.js'
+import { wordsOf, wordsTooLong } from '../find.js'
 import { call, FILL } from '../call-shape.js'
 import { reads, roleOfCtx, sessionNamed, type ToolContext } from './context.js'
 import { FIRST_LEVEL, type Standing } from './roles.js'
@@ -18,9 +19,6 @@ import { startedText } from './start-texts.js'
 
 const SESSION_ID = z.string().describe("a session's id as find, start or mail showed it (ijun1.c07d91e5)")
 
-/** How many words of a find are searched in past conversations, each on its own */
-const RECALL_WORDS = 6
-
 const sessionsCall = (action: string, args: Parameters<typeof call>[2] = {}) => call('sessions', action, args)
 
 /**
@@ -28,7 +26,8 @@ const sessionsCall = (action: string, args: Parameters<typeof call>[2] = {}) => 
  * the places past conversations matched them
  */
 async function findSessions(args: { words?: string | string[]; project?: string; since?: string }, ctx: ToolContext): Promise<ToolOutput> {
-  const words = Array.isArray(args.words) ? args.words.join(' ') : args.words?.trim()
+  if (wordsTooLong(args.words)) return wordsRefused('listed')
+  const words = wordsOf(args.words)
   const since = sinceOf(args.since, Date.now())
   if (since === null) return sinceRefused('listed', args.since ?? '')
   const { projects, sessions } = await ctx.sessions.directory.sidebar()
@@ -39,23 +38,23 @@ async function findSessions(args: { words?: string | string[]; project?: string;
   // Only working or resting (owner, #2633): why it rests is read with `read`
   // The caller is in the list too, where the sidebar has it, so it sees where it stands
   const listed = sessions.filter((s) => s.id === ctx.sessionId || reads(ctx)(s)).map((s) => ({ ...s, state: `${isInTurn(s.state) ? 'working' : 'resting'}${s.id === ctx.sessionId ? ' · you' : ''}` }))
-  const lines = sidebarList(projects, listed, { ...(words ? { words } : {}), ...(args.project?.trim() ? { project: args.project } : {}), ...(since !== undefined ? { since } : {}) }, ctx.me.projectId)
+  const lines = sidebarList(projects, listed, { ...(words.length ? { words } : {}), ...(args.project?.trim() ? { project: args.project } : {}), ...(since !== undefined ? { since } : {}) }, ctx.me.projectId)
   if (!lines.length) lines.push('No project or session matches.')
-  const recalled = words ? await pastMatches(words, ctx) : []
+  const recalled = words.length ? await pastMatches(words, ctx) : []
   const others = listed.filter((s) => s.id !== ctx.sessionId)
   const first = lines.map((l) => others.find((s) => l.includes(`(${shortId(s.id)})`))).find(Boolean)
   const next = recalled.length ? [] : first ? [`Next: ${sessionsCall('read', { sessionId: shortId(first.id) })} reads one.`] : []
   return { text: [...lines, ...recalled, ...next].join('\n') }
 }
 
-/** Where past conversations the caller reads matched the words, each word searched on its own, the places most words hit first */
-async function pastMatches(words: string, ctx: ToolContext): Promise<string[]> {
+/** Where past conversations the caller reads matched the words, each string searched as it is, the places most strings hit first */
+async function pastMatches(words: readonly string[], ctx: ToolContext): Promise<string[]> {
   const known = new Map(ctx.sessions.directory.here().map((s) => [s.id, s]))
   const readable = (id: string) => {
     const s = known.get(id) ?? ctx.sessions.directory.archived(id).find((a) => a.id === id)
     return !s || reads(ctx)(s)
   }
-  const found = await Promise.all(words.split(/[\s,;]+/).filter(Boolean).slice(0, RECALL_WORDS).map((w) => ctx.sessions.recall(ctx.sessionId, w, 8)))
+  const found = await Promise.all(words.map((w) => ctx.sessions.recall(ctx.sessionId, w)))
   const byPlace = new Map<string, { hit: RecallHit; words: number }>()
   for (const r of found) for (const h of r.hits.filter((x) => readable(x.sessionId))) {
     const key = `${h.sessionId}:${h.seq}`
@@ -152,7 +151,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     name: 'find',
     summary: 'projects and their sessions, as in the sidebar, and matches in past conversations. With no args: every project and its sessions not archived.',
     args: z.object({
-      words: z.union([z.string(), z.array(z.string())]).optional().describe('several words, synonyms included; any one may match a project, a session or a past conversation'),
+      words: findWords().optional(),
       project: z.string().optional().describe("one project, by its name or id as the list shows it"),
       since: z.string().optional().describe(`only sessions active since then: ${SINCE_FORMS}`),
     }),

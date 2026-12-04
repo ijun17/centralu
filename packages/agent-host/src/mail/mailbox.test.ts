@@ -176,6 +176,15 @@ describe('find and read', () => {
     expect((await w.tool(A, 'find', { words: 'nothing like it' })).text).toBe('No mail matches.')
   })
 
+  it('matches a string whole and a list by any item, and refuses words over 200 characters (owner 12-05 Q5)', async () => {
+    const w = world()
+    const q = sentId((await w.tool(A, 'send', { to: B, text: 'Which branch ships the parser?', needsReply: true })).text)
+    expect((await w.tool(B, 'find', { words: 'branch ships' })).text).toContain(`- ${q} from`)
+    expect((await w.tool(B, 'find', { words: 'ships branch' })).text).toBe('No mail matches.')
+    expect((await w.tool(B, 'find', { words: ['lexer', 'the parser'] })).text).toContain(`- ${q} from`)
+    expect((await w.tool(B, 'find', { words: 'x'.repeat(201) })).text).toBe('Not found: words holds at most 200 characters in all.\nInstead: a shorter string.')
+  })
+
   it('reads a mail with what it answers and its replies; any session reads any mail but the Assistant\'s', async () => {
     const w = world()
     const q = sentId((await w.tool(A, 'send', { to: B, text: 'Which branch?', needsReply: true })).text)

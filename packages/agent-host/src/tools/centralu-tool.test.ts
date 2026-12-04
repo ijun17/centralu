@@ -23,8 +23,8 @@ const toolsWith = (partial: Partial<CentraluTools>) => partial as CentraluTools
 const run = (tools: CentraluTools, name: string, args: unknown = {}) => runCentralu(contextFor(ASSISTANT, world(), { ops: tools }, [], null), name, args)
 
 describe('find and help', () => {
-  it('finds commands by any of several words, best first, with the call that runs the first', async () => {
-    const r = await run(toolsWith({}), 'find', { words: 'link home computer pc machine remote ssh' })
+  it('finds commands by any of a list of words, best first, with the call that runs the first', async () => {
+    const r = await run(toolsWith({}), 'find', { words: ['link', 'home', 'computer', 'pc', 'machine', 'remote', 'ssh'] })
     expect(r.text).toMatch(/^\d commands match:\n- add_machine \{sshTarget, name\?, wslDistro\?\}: Links another computer/)
     expect(r.text).toContain('Next: centralu(action="add_machine", args={sshTarget: "…"}); its arguments: centralu(action="help", args={action: "add_machine"}).')
   })
@@ -34,10 +34,17 @@ describe('find and help', () => {
   })
 
   it('answers a find with wrong arguments with its usage, as every action is answered (W1)', async () => {
-    const r = await run(toolsWith({}), 'find', { words: ['link', 'machine'] })
+    const r = await run(toolsWith({}), 'find', { words: 5 })
     expect(r.isError).toBe(true)
     expect(r.text).toMatch(/^Wrong arguments for centralu find\.\n\n## find\n/)
-    expect(r.text).toContain('Example: centralu(action="find", args={words: "link machine remote ssh"})')
+    expect(r.text).toContain('  - words (string | string[], required): text matched exactly as written; in a list, any item may match')
+  })
+
+  // owner 12-05 Q5: a string is matched whole, and all of them together hold at most 200 characters
+  it('matches a string whole, and refuses words longer than 200 characters in all with nothing searched', async () => {
+    expect((await run(toolsWith({}), 'find', { words: 'link machine' })).text).toMatch(/^No command matches "link machine"\./)
+    const long = await run(toolsWith({}), 'find', { words: ['x'.repeat(150), 'y'.repeat(51)] })
+    expect(long).toMatchObject({ isError: true, text: 'Not found: words holds at most 200 characters in all.\nInstead: a shorter string.' })
   })
 
   it('lists every command under its area, one area with each line, and one command with its arguments and their types', async () => {

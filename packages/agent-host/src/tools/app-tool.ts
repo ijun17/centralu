@@ -4,17 +4,19 @@ import { appGuide } from '../sessions/app-guide.js'
 import { namedApp } from '../sessions/session-apps.js'
 import { appToolsText, toolOutputOf } from '../sessions/tool-answers.js'
 import { trustedJsonText } from '../json-value.js'
-import { action, type ActionSpec, type ToolSpec } from './action-tool.js'
-import { done, quote, refuse } from './answer.js'
+import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
+import { done, quote, refuse, wordsRefused } from './answer.js'
 import { call } from '../call-shape.js'
 import type { ToolContext } from './context.js'
-import { find } from '../find.js'
+import { find, wordsOf, wordsTooLong } from '../find.js'
 import { namesLike } from '../sessions/project-lookup.js'
 
 const appCall = (action: string, args: Parameters<typeof call>[2] = {}) => call('app', action, args)
 
 /** app find: the session's apps and those it can use, by name and description; or one app's tools */
-async function findApps(args: { words?: string; app?: string }, ctx: ToolContext): Promise<ToolOutput> {
+async function findApps(args: { words?: string | string[]; app?: string }, ctx: ToolContext): Promise<ToolOutput> {
+  if (wordsTooLong(args.words)) return wordsRefused('listed')
+  const words = wordsOf(args.words)
   const live = ctx.apps.live(ctx.sessionId)
   await live?.ready?.()
   const own = live?.current() ?? []
@@ -29,13 +31,13 @@ async function findApps(args: { words?: string; app?: string }, ctx: ToolContext
       next: `${appCall('call', { app: entry.name, tool: help ? 'help' : '…' })}.`,
     })
   }
-  const more = await ctx.apps.find(ctx.sessionId, args.words)
+  const more = await ctx.apps.find(ctx.sessionId, words)
   const others = more.ok ? more.apps.filter((a) => !own.some((o) => o.name === a.ref)) : []
   const rows = [
     ...own.map((a) => ({ name: a.name, what: [a.title, a.description].filter(Boolean).join(': '), where: 'yours' })),
     ...others.map((a) => ({ name: a.ref, what: [a.name, a.description].filter(Boolean).join(': '), where: a.project === null ? "the person's own" : `project ${a.project}${a.machine ? ` on ${a.machine}` : ''}` })),
   ]
-  const listed = find(args.words, rows, (r) => [r.name, r.what, r.where])
+  const listed = find(words, rows, (r) => [r.name, r.what, r.where])
   const away = more.ok ? (more.away ?? []).map((m) => `${trustedJsonText(m.name)} could not be asked for its apps: ${m.why}.`) : [more.error]
   const [first] = listed
   if (!first) return done(['No app matches.', ...away].join('\n'), { next: `${appCall('guide')} says how to build one.` })
@@ -79,7 +81,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   action({
     name: 'find',
     summary: "the apps you can use. With app: that app's tools.",
-    args: z.object({ words: z.string().optional().describe('several words, synonyms included; any one may match'), app: z.string().optional().describe("one app's name, as find lists it: its tools and their arguments") }),
+    args: z.object({ words: findWords().optional(), app: z.string().optional().describe("one app's name, as find lists it: its tools and their arguments") }),
     run: (a, ctx) => findApps(a, ctx),
   }),
   action({

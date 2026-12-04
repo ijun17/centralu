@@ -82,6 +82,14 @@ describe('sessions start', () => {
     expect(r.calls[0]?.args.slice(0, 2)).toEqual([PARENT, { task: 'Summarize README.md' }])
   })
 
+  it('gives the Note line whole, never cut (owner 12-05 Q5)', async () => {
+    const note = 'n'.repeat(500)
+    const r = await run(PARENT, { action: 'start', args: { task: 'x' } }, {
+      start: async () => ({ state: 'started', session: { id: CHILD, name: 'x' }, taskMail: 'h.m_01', project: null, machine: null, worktree: false, note }),
+    })
+    expect(r.text.split('\n').at(-1)).toBe(`Note: ${note}`)
+  })
+
   it('asks the person when a session starts one in another project, and not in its own or for the Assistant', async () => {
     const consent: Record<string, boolean[]> = {}
     const given = (who: string) => ({
@@ -174,6 +182,24 @@ describe('sessions find', () => {
         'Next: sessions(action="read", args={sessionId: "f6000000"}) reads one.',
       ].join('\n'),
     )
+  })
+
+  it('matches a string whole and a list by any item, and refuses words over 200 characters with nothing searched (owner 12-05 Q5)', async () => {
+    const searched: unknown[] = []
+    const given = { recall: async (_c: string, text: string) => (searched.push(text), { hits: [] }) }
+    const listed = async (words: string | string[]) => (await run(PARENT, { action: 'find', args: { words } }, given)).text
+    expect(await listed('fix tests')).toBe(
+      ['web-shop (p_p1) · this machine · trusted', '  "fix tests" (c2000000) · working', 'notes (p_p2) · this machine · trusted', '  "fix tests" (d4000000) · resting', 'Nothing in past conversations matches.'].join('\n'),
+    )
+    expect(await listed('tests fix')).toBe('No project or session matches.\nNothing in past conversations matches.')
+    const both = await listed(['docs', 'release notes'])
+    expect(both).toContain('"docs" (c3000000)')
+    expect(both).toContain('"release notes" (f6000000)')
+    expect(both).not.toContain('"fix tests"')
+    expect(searched).toEqual(['fix tests', 'tests fix', 'docs', 'release notes'])
+    const long = await run(PARENT, { action: 'find', args: { words: ['a'.repeat(120), 'b'.repeat(81)] } })
+    expect(long).toMatchObject({ isError: true, text: 'Not listed: words holds at most 200 characters in all.\nInstead: a shorter string.' })
+    expect(long.calls).toEqual([])
   })
 
   it('refuses a since it cannot read, and a project no one is named', async () => {

@@ -5,8 +5,9 @@ import type { MailRow } from '../dev-services/store/mailbox.js'
 import { CENTRALU, isPerson, senderKind } from '../mail/address.js'
 import { MailRefused, type MailItem, type MailTexts, type MailView, type Refusal, type StopReason } from '../mail/mailbox.js'
 import type { MailFindQuery, MailTo, MailPort } from '../mail/port.js'
-import { action, type ActionSpec, type ToolSpec } from './action-tool.js'
-import { quote, refuse } from './answer.js'
+import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
+import { quote, refuse, wordsRefused } from './answer.js'
+import { wordsOf, wordsTooLong } from '../find.js'
 import { call, FILL } from '../call-shape.js'
 import { reads, type ToolContext } from './context.js'
 import { label, resolve, shortId, unresolvedText } from '../session-ref.js'
@@ -91,20 +92,21 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     name: 'find',
     summary: 'mail, sent and received. With no args: your unread mail and mail waiting for your reply. With sessionId: that session\'s mail.',
     args: z.object({
-      words: z.union([z.string(), z.array(z.string())]).optional().describe('several words, synonyms included; any one may match, the mail more of them match first'),
+      words: findWords().optional(),
       since: z.string().optional().describe(`sent since: ${SINCE_FORMS}`),
       unanswered: z.enum(['by me', 'by them']).optional().describe('"by me": mail waiting for your reply; "by them": mail you sent that waits for its reply'),
       sessionId: z.string().optional().describe("that session's mail, sent and received"),
     }),
     run: (a, ctx) =>
       withOps(ctx, 'find', async (ops) => {
+        if (wordsTooLong(a.words)) return wordsRefused('found')
         const since = sinceOf(a.since, Date.now())
         if (since === null) return sinceRefused('found', a.since ?? '')
         const party = a.sessionId === undefined ? undefined : recipient(ctx, a.sessionId)
         if (party && 'refused' in party) return party.refused
-        const words = Array.isArray(a.words) ? a.words.join(' ') : (a.words ?? '')
+        const words = wordsOf(a.words)
         const items = await ops.find({
-          ...(words.trim() ? { words: words.trim().split(/[\s,;]+/) } : {}),
+          ...(words.length ? { words } : {}),
           ...(since !== undefined ? { since } : {}),
           ...(a.unanswered ? { unanswered: a.unanswered } : {}),
           ...(party && typeof party.to === 'object' ? { sessionId: party.to.sessionId } : {}),

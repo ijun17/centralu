@@ -192,9 +192,12 @@ one function, and a refusal never points at a tool that is gone.
 
 ## Finding
 
-`find` (`find.ts`) is the one search behind `sessions find`, `app find` and the session candidates of a name: the
-words are split, an item matches when any word is in any of its fields, and the more words it matches the higher it ranks.
-Models give several words, synonyms included, so one that misses costs nothing.
+`find` (`find.ts`) is the one search behind `sessions find`, `mail find`, `app find`, `centralu find` and the candidates of
+a name. `words` is never split: a string is matched whole, as written, so a particular sentence can be found exactly; a list
+is matched item by item, an item matches when any string is in any of its fields, and the more strings it matches the
+higher it ranks. Synonyms come as a list. There is no count of strings and no cap per string; all of them together hold at
+most 200 characters (`WORDS_CHARS`), and more is refused with nothing searched (owner 12-05 Q5). Each tool's help says it
+on the words line: "text matched exactly as written; in a list, any item may match".
 
 ## Finding sessions
 

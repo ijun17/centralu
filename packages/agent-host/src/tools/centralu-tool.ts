@@ -2,8 +2,8 @@ import { z } from 'zod'
 import { errorMessage } from '@cc/protocol'
 import type { ToolOutput } from '../apps/contract.js'
 import { trustedJsonText } from '../json-value.js'
-import { action, argsObject, lineOf, runAction, usage, type ToolSpec } from './action-tool.js'
-import { asked, refuse } from './answer.js'
+import { action, argsObject, findWords, lineOf, runAction, usage, type ToolSpec } from './action-tool.js'
+import { asked, refuse, wordsRefused } from './answer.js'
 import { call, FILL, type CallArgs } from '../call-shape.js'
 import { APPS } from './centralu/apps.js'
 import { ARCHIVE } from './centralu/archive.js'
@@ -15,7 +15,7 @@ import { PROJECTS } from './centralu/projects.js'
 import { SESSIONS } from './centralu/sessions.js'
 import { UPDATES } from './centralu/updates.js'
 import { sessionNamed, type ToolContext } from './context.js'
-import { find } from '../find.js'
+import { find, wordsTooLong } from '../find.js'
 
 /*
  * The Assistant's `centralu` tool (docs/agent-host/tool-profiles.md "The centralu tool"): its action is a command's name,
@@ -38,12 +38,12 @@ const SPEC: ToolSpec<ToolContext> = {
 const FIND_LIMIT = 5
 
 /** find {words}, as the description lists it (W6) */
-const FIND = action<{ words: z.ZodString }, ToolContext>({
+const FIND = action({
   name: 'find',
-  summary: 'commands for what you want to do. Give several words, synonyms included.',
-  args: z.object({ words: z.string().describe('what you want to do, in several words') }),
-  example: { words: 'link machine remote ssh' },
-  run: ({ words }) => findCommands(words),
+  summary: 'commands for what you want to do. Give a list of short words, synonyms included.',
+  args: z.object({ words: findWords() }),
+  example: { words: ['link', 'machine', 'remote', 'ssh'] },
+  run: ({ words }: { words: string | string[] }, _ctx: ToolContext) => (wordsTooLong(words) ? wordsRefused('found') : findCommands(words)),
 })
 
 export const CENTRALU_DESCRIPTION = [
@@ -59,11 +59,14 @@ const centraluCall = (action: string, args: Parameters<typeof call>[2] = {}) => 
 const commandLine = (c: CommandSpec) => `- ${lineOf(c)}: ${c.summary}`
 const searched = (c: CommandSpec) => [c.name.replace(/_/g, ' '), c.summary, c.detail, c.area, ...(c.tags ?? [])]
 
+/** An unknown command's name as the list of words its parts are, so a command named like any of them is offered */
+const partsOf = (name: string): string[] => name.split(/[_\s]+/).filter(Boolean)
+
 /** Commands for `words`, best first, each with its line, after `lead` when the call named no command; the areas when none matches */
-function findCommands(words: string, lead?: string): ToolOutput {
+function findCommands(words: string | readonly string[], lead?: string): ToolOutput {
   const hits = find(words, COMMANDS, searched, FIND_LIMIT)
   const [first] = hits
-  if (!first) return { text: `${lead ?? `No command matches ${trustedJsonText(words)}.`} The areas: ${AREAS.join(', ')}.\nNext: ${centraluCall('help', { area: FILL })} lists one area's commands.` }
+  if (!first) return { text: `${lead ?? `No command matches ${typeof words === 'string' ? trustedJsonText(words) : JSON.stringify(words)}.`} The areas: ${AREAS.join(', ')}.\nNext: ${centraluCall('help', { area: FILL })} lists one area's commands.` }
   const [arg] = Object.keys(first.args.shape)
   const example: CallArgs = arg ? { [arg]: FILL } : {}
   return {
@@ -81,7 +84,7 @@ function help(args: unknown): ToolOutput {
   const { area, action } = read.success ? read.data : {}
   if (action) {
     const c = COMMANDS.find((x) => x.name === action.trim())
-    return c ? { text: usage('centralu', c) } : { ...findCommands(action.replace(/_/g, ' '), `No command ${trustedJsonText(action)}.`), isError: true }
+    return c ? { text: usage('centralu', c) } : { ...findCommands(partsOf(action), `No command ${trustedJsonText(action)}.`), isError: true }
   }
   if (area) {
     const a = AREAS.find((x) => x === area.trim().toLowerCase())
@@ -102,7 +105,7 @@ export async function runCentralu(ctx: ToolContext, action: string, args: unknow
   if (name === 'help') return help(args)
   // A wrong call is answered with its usage, as every action's is (W1)
   if (name === 'find') return runAction(SPEC, [FIND], { action: name, args }, ctx)
-  if (!COMMANDS.some((c) => c.name === name)) return { ...findCommands(name.replace(/_/g, ' '), `No command ${trustedJsonText(name)}.`), isError: true }
+  if (!COMMANDS.some((c) => c.name === name)) return { ...findCommands(partsOf(name), `No command ${trustedJsonText(name)}.`), isError: true }
   // A session is named as every tool names it, by its id as results show it: the commands take its whole id
   const raw = argsObject(args)
   const given = z.object({ sessionId: z.string() }).loose().safeParse(raw)

@@ -32,7 +32,7 @@ export type ActOutcome =
 export type SessionsPort = {
   /** Where names and ids resolve, and the sidebar `sessions find` lists */
   directory: SessionDirectory
-  recall(caller: string, word: string, limit: number): Promise<{ hits: RecallHit[]; notSearched?: string[] }>
+  recall(caller: string, text: string, limit?: number): Promise<{ hits: RecallHit[]; notSearched?: string[] }>
   read(caller: string, sessionId: string, opts: SessionReadOpts): Promise<SessionRead>
   /** `consent`: whether the caller's role starts in that project at once or behind the person's card (the role table) */
   start(caller: string, opts: StartOpts, consent: (projectId: string | null) => boolean): Promise<StartOutcome>
@@ -49,7 +49,7 @@ export type AppsPort = {
   /** The caller's live apps: what it lists and calls; null when it has no live agent or the host runs no apps */
   live(caller: string): SessionAppTools | null
   /** The apps it can use besides its own: other projects' shared apps and the person's */
-  find(caller: string, words?: string): Promise<AppsFound>
+  find(caller: string, words?: readonly string[]): Promise<AppsFound>
   /** Reaches one of those, so it is among its live apps from then on */
   /** `unknown`: no app has that name, so the caller is shown the names like it */
   reach(caller: string, app: string): Promise<{ ok: true; server: string } | { ok: false; error: string; unknown?: true }>

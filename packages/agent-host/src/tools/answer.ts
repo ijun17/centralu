@@ -1,5 +1,6 @@
 import type { ToolOutput } from '../apps/contract.js'
 import { trustedJsonText } from '../json-value.js'
+import { WORDS_CHARS } from '../find.js'
 
 /*
  * Every answer a tool gives has one of four shapes (docs/agent-host/tool-profiles.md "Answers"): done, refused, someone
@@ -13,6 +14,9 @@ export function done(what: string, opts: { quote?: string; next?: string } = {})
 export function refuse(what: string, why: string, instead?: string): ToolOutput {
   return { text: `Not ${what}: ${why}${instead ? `\nInstead: ${instead}` : ''}`, isError: true }
 }
+
+/** Words longer in all than a find takes: nothing is searched (owner 12-05 Q5) */
+export const wordsRefused = (what: string): ToolOutput => refuse(what, `words holds at most ${WORDS_CHARS} characters in all.`, 'a shorter string.')
 
 /**
  * Someone else's words: a session's or a report's line by line under `>`, an app's under its name. None of it can pose as

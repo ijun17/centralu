@@ -40,6 +40,9 @@ export type ToolSpec<C> = {
 }
 
 /** What every tool takes: an action and its arguments, which Claude sends as JSON text and Codex as an object */
+/** The words a find takes, in every tool (design §4④, owner 12-05 Q5): a string, or a list of strings; help says how they match */
+export const findWords = () => z.union([z.string(), z.array(z.string())]).describe('text matched exactly as written; in a list, any item may match')
+
 export const ACTION_ARGS = z.union([z.record(z.string(), z.unknown()), z.string()]).optional()
 
 /** `{id, turns?}`: an action's arguments as one line, required ones first. '' for none */
@@ -74,8 +77,11 @@ export function inputJsonSchema(shown: readonly ActionSpec<unknown>[]): Record<s
 }
 
 /** The part of a field's JSON Schema `help` reads; zod writes it, and anything else is shown as `any` */
-const FieldJson = z.object({ type: z.union([z.string(), z.array(z.string())]).optional(), enum: z.array(z.unknown()).optional(), description: z.string().optional(), items: z.object({ type: z.string().optional() }).optional() })
+const TypeJson = z.object({ type: z.union([z.string(), z.array(z.string())]).optional(), enum: z.array(z.unknown()).optional(), items: z.object({ type: z.string().optional() }).optional() })
+/** `anyOf`: a field that takes either of its shapes, as find's words (a string or a list) */
+const FieldJson = TypeJson.extend({ description: z.string().optional(), anyOf: z.array(TypeJson).optional() })
 type FieldJson = z.infer<typeof FieldJson>
+type TypeJson = z.infer<typeof TypeJson>
 const SchemaJson = z.object({ properties: z.record(z.string(), FieldJson).optional(), required: z.array(z.string()).optional() })
 
 /** One action's usage: its summary, its arguments with their types and descriptions, and an example call */
@@ -83,8 +89,8 @@ export function usage(tool: string, a: ActionSpec<unknown>): string {
   const read = SchemaJson.safeParse(z.toJSONSchema(a.args, { io: 'input' }))
   const json = read.success ? read.data : {}
   const required = new Set(json.required ?? [])
-  const typeOf = (p: FieldJson) =>
-    p.enum ? p.enum.map((v) => JSON.stringify(v)).join(' | ') : p.type === 'array' ? `${p.items?.type ?? 'any'}[]` : Array.isArray(p.type) ? p.type.join(' | ') : (p.type ?? 'any')
+  const typeOf = (p: TypeJson & { anyOf?: TypeJson[] }): string =>
+    p.anyOf ? p.anyOf.map(typeOf).join(' | ') : p.enum ? p.enum.map((v) => JSON.stringify(v)).join(' | ') : p.type === 'array' ? `${p.items?.type ?? 'any'}[]` : Array.isArray(p.type) ? p.type.join(' | ') : (p.type ?? 'any')
   const fields = Object.entries(json.properties ?? {}).map(
     ([k, p]) => `  - ${k} (${typeOf(p)}${required.has(k) ? ', required' : ''})${p.description ? `: ${p.description}` : ''}`,
   )

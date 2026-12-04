@@ -13,7 +13,8 @@ import type { Started, StartTexts, StartTold } from '../sessions/start-facts.js'
 export function startedText(r: Started): string {
   const where = `${r.project ? ` in ${r.project}` : ''}${r.machine ? ` on ${r.machine}` : ''}${r.worktree ? ', in a new worktree' : ''}`
   const task = `The task went to it as ${r.taskMail}, which needs its reply; you are woken when it answers, so meanwhile do other work or end your turn.`
-  const note = r.note ? `\nNote: ${oneLineText(r.note, 400)}` : ''
+  // Whole, never cut (owner 12-05 Q5)
+  const note = r.note ? `\nNote: ${oneLineText(r.note)}` : ''
   return `Started ${label(r.session)}${where}, as your child. ${task} When it has finished, archive it: ${call('sessions', 'archive', { sessionId: shortId(r.session.id) })}.${note}`
 }
 

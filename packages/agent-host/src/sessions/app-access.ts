@@ -1,3 +1,4 @@
+import { find } from '../find.js'
 import { APP_SERVER_PREFIX, appKeyOf, type ExternalAppInfo, isAssistantKind, sameApp } from '@cc/protocol'
 import { offRefusal, unusableAs, type AppRef } from '../apps/external/runtime.js'
 import { TOOL_LIST_WAIT_MS } from './app-call-bounds.js'
@@ -149,17 +150,12 @@ export class AppAccess implements OnDemandApps {
     return (await this.deps.hub.opts.linked?.refresh(sessionId))?.away ?? []
   }
 
-  find(sessionId: string, query?: string): { ok: true; apps: FoundApp[] } | { ok: false; error: string } {
+  /** The apps it may reach, matched by the one find (design §4④) */
+  find(sessionId: string, words?: readonly string[]): { ok: true; apps: FoundApp[] } | { ok: false; error: string } {
     const gate = this.gate(sessionId)
     if (!gate.ok) return gate
-    const words = (query ?? '').toLowerCase().split(/\s+/).filter(Boolean)
-    const apps = this.candidates(gate.session)
-      .map((a) => this.describe(gate.session.id, a))
-      .filter((f) => {
-        const hay = [f.ref, f.name, f.project ?? '', f.description, ...(f.tools ?? [])].join(' ').toLowerCase()
-        return words.every((w) => hay.includes(w))
-      })
-    return { ok: true, apps }
+    const all = this.candidates(gate.session).map((a) => this.describe(gate.session.id, a))
+    return { ok: true, apps: find(words, all, (f) => [f.ref, f.name, f.project, f.description, ...(f.tools ?? [])], Infinity) }
   }
 
   async attach(sessionId: string, ref: string, signal?: AbortSignal): Promise<AttachOutcome> {

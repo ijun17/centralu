@@ -16,7 +16,7 @@ export const LIST_LINES = 40
 /** The session lines one project shows when several are listed, so the first does not crowd the rest out */
 export const LINES_PER_PROJECT = 8
 
-export type ListQuery = { words?: string; project?: string; since?: number }
+export type ListQuery = { words?: readonly string[]; project?: string; since?: number }
 
 /** The key a session's project and a project row share: one id can be on two machines */
 const projectKey = (id: string | null, machine: string | null | undefined) => `${machine ?? ''}|${id ?? ''}`

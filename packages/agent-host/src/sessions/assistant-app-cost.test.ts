@@ -130,7 +130,7 @@ describe("the Assistant's tool list as root apps are trusted (#1205)", () => {
     const { hub, access } = world(10)
     const live = hub.attach(ORCH)
     expect(live.current()).toEqual([])
-    const found = access.find(ORCH.id, 'app3')
+    const found = access.find(ORCH.id, ['app3'])
     expect(found.ok && found.apps.map((a) => a.ref)).toEqual(['Project p3/app3'])
     expect(await access.attach(ORCH.id, 'Project p3/app3')).toMatchObject({ ok: true, server: 'app-app3', tools: ['show', 'increment'] })
     expect(live.current().map((a) => a.server)).toEqual(['app-app3'])

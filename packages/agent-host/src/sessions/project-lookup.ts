@@ -59,7 +59,8 @@ export async function projectNamed<P extends HereProject>(
 
 /** The names like `ref`, best first, for a refusal: none is named it exactly */
 export function namesLike(names: readonly string[], ref: string): string[] {
-  return find(ref.replace(/[^\p{L}\p{N}]+/gu, ' '), names, (n) => [n], 5)
+  // Each part of the name on its own, so a project named like any of them is offered
+  return find(ref.split(/[^\p{L}\p{N}]+/u).filter(Boolean), names, (n) => [n], 5)
 }
 
 /** Why no project was found by `ref`, with a line for each project named like it (W24) */

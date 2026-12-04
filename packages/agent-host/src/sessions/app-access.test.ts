@@ -117,10 +117,15 @@ describe('finding apps (app find)', () => {
     expect(refs('w1')).toEqual(['helper'])
   })
 
-  it('narrows by every word of the query, and says why when a session cannot attach at all', () => {
+  it('matches a string whole (owner 12-05 Q5), and says why when a session cannot attach at all', () => {
     session('w1', 'p1')
     session('o', null)
-    expect(access.find('w1', 'beta board').ok && (access.find('w1', 'beta board') as { apps: { ref: string }[] }).apps.map((a) => a.ref)).toEqual(['Beta/board'])
+    const refs = (words: string[]) => {
+      const r = access.find('w1', words)
+      return r.ok ? r.apps.map((a) => a.ref) : r.error
+    }
+    expect(refs(['Beta/board'])).toEqual(['Beta/board'])
+    expect(refs(['beta board'])).toEqual([])
     expect(access.find('o')).toEqual({ ok: false, error: 'Only a session in a project can attach apps from other projects.' })
     projects[0]!.trusted = false
     try {
