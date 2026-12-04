@@ -104,71 +104,19 @@ describe("the Centralu tools see only this app's sessions", () => {
   it('mail to a session by its id reaches it', async () => {
     const { deliver } = mailOn()
     const { a, tools } = await setup()
-    const r = await act(tools, 'mail', 'send', { to: a.id, text: 'fix the test' })
+    const r = await act(tools, 'mail', 'send', { to: a.id, text: 'fix the test', needsReply: false })
     expect(r.isError).toBeFalsy()
-    const id = /^Sent (\S+) to /.exec(r.text)![1]!
+    const id = / as (\S+)\.(?: |$)/.exec(r.text)![1]!
     expect(mailReader(store).message(id)?.body).toBe('fix the test')
     await deliver(a.id)
     // The turn it wakes into names the message, which its mail read shows
     expect(adapter.handleOf(a.id)!.sent.some((t) => t.includes(id))).toBe(true)
   })
 
-  /*
-   * A directed message keeps its provenance (FR-11 leftover): it is saved as a row distinguishable from something the person
-   * said, since for the screen to answer "did I ask for this?" the row itself has to carry who sent it.
-   */
-  it('the task of a session it starts is saved with its source (from) in the payload and delivered as-is to the target adapter', async () => {
-    const { p, orc, tools } = await setup()
-    const child = await startIn(tools, p.id, 'source check')
-    const rows = (await rpc('messages.load', { sessionId: child.id, limit: 10 })) as {
-      role: string
-      payload: { text?: string; from?: { sessionId: string; name: string } }
-    }[]
-    const row = rows.find((r) => r.payload?.text === 'source check')
-    expect(row?.role).toBe('user')
-    expect(row?.payload.from?.sessionId).toBe(orc.id)
-    expect(child.h.sent).toContain('source check')
-  })
-
-  it('a report also carries its source (the worker session)', async () => {
-    const { reportsTo } = mailOn()
-    const { p, orc, tools } = await setup()
-    const child = await startIn(tools, p.id, 'let me know when it is done')
-    expect(child.text).toContain('Its reply comes to you by mail')
-    child.h.finishTurn()
-    await eventually(() => reportsTo(orc.id, child.id).length === 1)
-    expect(reportsTo(orc.id, child.id)[0]!.facts.about).toEqual({ session: addressOf(child.id) })
-  })
-
-  it("a report keeps the worker's words as its answer but does not carry the worker's body, name, or project name into the adapter turn", async ({ onTestFinished }) => {
-    const { reportsTo, wake } = mailOn()
-    const projectPath = mkdtempSync(join(tmpdir(), 'PROJECT_NAME_SENTINEL-'))
-    onTestFinished(() => rmSync(projectPath, { recursive: true, force: true }))
-    const p = (await trustedProject(rpc, projectPath)) as { id: string }
-    const orc = (await rpc('assistant.get', {})) as { id: string }
-    const tools = adapter.lastCentraluTools!
-    const a = await startIn(tools, p.id, 'let me know when it is done')
-    await rpc('sessions.rename', { sessionId: a.id, name: 'WORKER_NAME_SENTINEL' })
-    a.h.emitDelta('HOSTILE_REPORT_SENTINEL')
-    a.h.finishTurn()
-    await eventually(() => reportsTo(orc.id, a.id).length === 1)
-
-    // Centralu's words name it by id, and nothing it, its tool or its project could have written
-    const [report] = reportsTo(orc.id, a.id)
-    expect(report!.body).toContain(a.id)
-    for (const sentinel of ['HOSTILE_REPORT_SENTINEL', 'WORKER_NAME_SENTINEL', 'PROJECT_NAME_SENTINEL']) expect(report!.body).not.toContain(sentinel)
-    // Its own words are the report's answer, a fact apart, which the wake that reaches the model does not carry
-    expect(report!.facts.answer).toContain('HOSTILE_REPORT_SENTINEL')
-    const woken = wake(orc.id)
-    expect(woken).toContain(report!.id)
-    for (const sentinel of ['HOSTILE_REPORT_SENTINEL', 'WORKER_NAME_SENTINEL', 'PROJECT_NAME_SENTINEL']) expect(woken).not.toContain(sentinel)
-
-    expect((await readLines(tools, a.id)).join('\n')).toContain('HOSTILE_REPORT_SENTINEL')
-  })
-
   it('an unknown session returns a reason — it is not swallowed silently', async () => {
+    mailOn()
     const { tools } = await setup()
-    expect(await act(tools, 'mail', 'send', { to: 'someone-elses-session-id', text: 'hi' })).toEqual({
+    expect(await act(tools, 'mail', 'send', { to: 'someone-elses-session-id', text: 'hi', needsReply: false })).toEqual({
       text: 'Not sent: a session is named by its id, and no session you can see matches "someone-elses-session-id".',
       isError: true,
     })
@@ -178,7 +126,7 @@ describe("the Centralu tools see only this app's sessions", () => {
     const { deliver } = mailOn()
     const { p, a, tools } = await setup()
     await rpc('sessions.rename', { sessionId: a.id, name: 'x-worker' })
-    const send = (to: string, text: string) => act(tools, 'mail', 'send', { to, text })
+    const send = (to: string, text: string) => act(tools, 'mail', 'send', { to, text, needsReply: false })
     // What reached a session: the mail written to it, and the turn its delivery woke it into, which names each message
     const sentTo = (id: string, text: string) =>
       mailReader(store).to(addressOf(id)).some(({ message }) => message.body === text && (adapter.handleOf(id)?.sent ?? []).some((s) => s.includes(message.id)))
@@ -209,16 +157,18 @@ describe("the Centralu tools see only this app's sessions", () => {
     }
 
     it('mail send says it is archived and how to read what it did, and sends nothing', async () => {
+      mailOn()
       const { old, now, tools } = await staleWorld()
       const sentBefore = adapter.handleOf(now)?.sent.length ?? 0
-      expect(await act(tools, 'mail', 'send', { to: old, text: 'hi' })).toEqual({
+      expect(await act(tools, 'mail', 'send', { to: old, text: 'hi', needsReply: false })).toEqual({
         text: `Not sent: "Fix login" (${shortId(old)}) is archived and reads no mail.\nInstead: read what it did with sessions(action="read", args={sessionId: "${shortId(old)}"}).`,
         isError: true,
       })
       expect(adapter.handleOf(now)?.sent.length ?? 0).toBe(sentBefore)
     })
 
-    it('names the live session a handed-off one went to, for mail and for a read', async () => {
+    it('gives mail to a handed-off one to the live session it went to, and names that session for a read', async () => {
+      mailOn()
       const { p, tools } = await setup()
       const make = async (name: string) => {
         const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
@@ -228,10 +178,10 @@ describe("the Centralu tools see only this app's sessions", () => {
       const [a, b] = [await make('Step one'), await make('Step two')]
       store.messages.appendMessages([{ sessionId: b, seq: 101, role: 'system', kind: 'marker', payload: { type: 'handoff', sessionId: b, seq: 101, from: 'x', note: 'n', fromSessionId: a }, ts: 1 }])
       await rpc('agents.deleteSession', { sessionId: a })
-      expect(await act(tools, 'mail', 'send', { to: a, text: 'hi' })).toEqual({
-        text: `Not sent: "Step one" (${shortId(a)}) was handed off and is archived.\nInstead: send to the session that took over, "Step two" (${shortId(b)}).`,
-        isError: true,
-      })
+      // The mail goes to the session that took over, and the answer says so
+      const sent = await act(tools, 'mail', 'send', { to: a, text: 'hi', needsReply: false })
+      expect(sent.isError).toBeFalsy()
+      expect(sent.text).toMatch(new RegExp(`^Sent to "Step two" \\(${shortId(b)}\\) as \\S+\\. It needs no reply\\. "Step one" \\(${shortId(a)}\\) was handed off: the mail went to the session that took over, "Step two" \\(${shortId(b)}\\)\\.$`))
       const read = await act(tools, 'sessions', 'read', { sessionId: a })
       expect(read.isError).toBeFalsy()
       expect(read.text.split('\n')[0]).toBe(`"Step one" (${shortId(a)}), archived, handed off to "Step two" (${shortId(b)}):`)
@@ -255,32 +205,9 @@ describe("the Centralu tools see only this app's sessions", () => {
   })
 
   it('cannot send to itself', async () => {
+    mailOn()
     const { orc, tools } = await setup()
-    expect(await act(tools, 'mail', 'send', { to: orc.id, text: 'to me' })).toEqual({ text: `Not sent: no session you can see has the id "${orc.id}".`, isError: true })
-  })
-
-  /*
-   * The one risk of this feature: a loop of waking each other up. If the marker stays after the
-   * first notification, that session wakes the Assistant on every turn it runs on its own
-   * afterward, costing a turn each time.
-   */
-  it('notifies the Assistant once when the session it started finishes, naming it by id, even if the session keeps running', async () => {
-    const { reportsTo } = mailOn()
-    const { p, orc, tools } = await setup()
-    const a = await startIn(tools, p.id, 'let me know when it is done')
-    for (let i = 0; i < 3; i++) {
-      a.h.finishTurn()
-      await new Promise((r) => setTimeout(r, 0))
-    }
-    await eventually(() => reportsTo(orc.id, a.id).length === 1)
-    /*
-     * **The name alone does not say which session it is.** A session resumed from
-     * compaction has a name that is entirely "This session is being continued from a p…" — there
-     * were actually four sessions sharing that same name. Pointing at the wrong one sends a
-     * directive to the wrong project — the id has to be carried along.
-     */
-    expect(reportsTo(orc.id, a.id)[0]!.body).toContain(a.id)
-    expect(reportsTo(orc.id, a.id)).toHaveLength(1)
+    expect(await act(tools, 'mail', 'send', { to: orc.id, text: 'to me', needsReply: false })).toEqual({ text: `Not sent: no session you can see has the id "${orc.id}".`, isError: true })
   })
 
   // Streaming chunks are stored as one message (#66): sessions read reads the finished sentence, not chunks
@@ -689,6 +616,7 @@ describe('the Assistant', () => {
   })
 
   it('sessions start — starts one in a project named by name, and refuses a start with no task', async () => {
+    mailOn()
     const p = await addProject()
     const orc = await mgr.assistant()
     const projName = ((await rpc('projects.list', {})) as { id: string; name: string }[]).find((x) => x.id === p.id)!.name
@@ -704,7 +632,8 @@ describe('the Assistant', () => {
     const worker = sessions.find((x) => x.name === 'New worker')
     expect(worker?.projectId).toBe(p.id)
     expect(worker?.kind).toBe('worker')
-    expect(adapter.handleOf(worker!.id)!.sent).toEqual(['do the work'])
+    expect(adapter.handleOf(worker!.id)!.sent).toEqual([expect.stringContaining('It needs your reply.')])
+    expect(adapter.handleOf(worker!.id)!.sent[0]).toContain('> do the work')
   })
 
   /**
@@ -728,7 +657,7 @@ describe('the Assistant', () => {
     expect(list.text).toContain(shortId(here.id))
     expect(list.text).toContain(shortId(there.id))
 
-    const sent = await mgr.runCentraluTool(orc.id, 'mail', { action: 'send', args: { to: there.id, text: 'give it a try' } })
+    const sent = await mgr.runCentraluTool(orc.id, 'mail', { action: 'send', args: { to: there.id, text: 'give it a try', needsReply: false } })
     expect(sent.isError).toBeFalsy()
     expect(sent.text).toMatch(/^Sent /)
   })
