@@ -22,10 +22,14 @@ const HOST = '127.0.0.1'
 /** How long a holder has to answer; a run whose event loop is busy answers within this on a loaded machine */
 const ANSWER_MS = 3000
 
-/** The port of the lock: `E2E_LOCK_PORT` when set (the tests, or a machine where the default is taken or reserved) */
+/**
+ * The port of the lock: `E2E_LOCK_PORT` when set (the tests, or a machine where the default is taken or reserved). WSL takes the
+ * next one: in its default networking Windows relays a port WSL listens on (`wslrelay`), so on one port a Windows run would
+ * wait for a WSL run but not the other way round. WSL and native Windows are two machines to the lock
+ */
 export function lockPort(env: NodeJS.ProcessEnv = process.env): number {
   const raw = env.E2E_LOCK_PORT
-  if (raw === undefined || raw === '') return DEFAULT_PORT
+  if (raw === undefined || raw === '') return env.WSL_DISTRO_NAME ? DEFAULT_PORT + 1 : DEFAULT_PORT
   const port = Number(raw)
   if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error(`E2E_LOCK_PORT must be a port number, not ${JSON.stringify(raw)}`)
   return port
@@ -37,12 +41,11 @@ export type Holder = { pid: number; command: string; cwd: string; at: number; ch
 export type Occupant = { holder: Holder } | { silent: true } | { other: string }
 
 export type Held = {
-  readonly holder: Holder
-  readonly port: number
   /** The file descriptors to hand the command (stdio from index 3), so that it holds the lock while it runs on */
   readonly inherit: number[]
   setChild: (pid: number) => void
-  release: () => Promise<void>
+  /** Stops listening at once; an answer still being read ends on its own */
+  release: () => void
 }
 
 /** What a shell reports for a process a signal ended: 128 plus the signal's number (137 for SIGKILL, 143 for SIGTERM, 130 for SIGINT) */
@@ -128,7 +131,7 @@ function listen(port: number): Promise<Server | null> {
       if (code(err) === 'EACCES') return reject(new Error(`port ${port} on ${HOST} cannot be used on this machine (EACCES: below 1024, or in a range the OS reserves); set E2E_LOCK_PORT to another port`))
       reject(err)
     })
-    server.listen({ host: HOST, port, exclusive: true }, () => resolve(server))
+    server.listen({ host: HOST, port }, () => resolve(server))
   })
 }
 
@@ -140,25 +143,21 @@ function descriptorOf(server: Server): number[] {
   return typeof fd === 'number' && fd >= 0 ? [fd] : []
 }
 
-function held(server: Server, port: number, self: Holder): Held {
+function held(server: Server, self: Holder): Held {
   let holder = self
   server.on('connection', (socket) => {
     socket.on('error', () => {})
-    // Written, not ended: the asker closes first (askHolder) and this end follows it (allowHalfOpen is off), so the
-    // TIME_WAIT is the asker's. Closing first here left the lock's port unusable for about 60 s on Linux (#1642)
+    // Written, not ended: the asker closes first (askHolder) and this end follows it (allowHalfOpen is off), so a connection's
+    // TIME_WAIT is on the asker's port and never on the lock's
     socket.write(`${JSON.stringify({ lock: LOCK_ID, ...holder })}\n`)
     socket.setTimeout(ANSWER_MS, () => socket.destroy())
   })
   return {
-    get holder() {
-      return holder
-    },
-    port,
     inherit: descriptorOf(server),
     setChild(child) {
       holder = { ...holder, child }
     },
-    release: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    release: () => void server.close(),
   }
 }
 
@@ -169,14 +168,18 @@ export function describeSelf(command: string, now: () => number = Date.now): Hol
   return { pid: process.pid, at: now(), command: line.length > 160 ? `${line.slice(0, 157)}...` : line, cwd: process.cwd() }
 }
 
-/** One try at the lock: taken, or who holds it */
+/**
+ * One try at the lock: taken, or who holds it. A port that is in use but refuses a connection twice (a socket bound and not
+ * yet listening, or a holder letting go each time) counts as one that does not answer, so the wait's pace and lines apply
+ */
 export async function tryAcquire(port: number, self: Holder): Promise<{ held: Held } | Occupant> {
-  for (;;) {
+  for (let attempt = 0; attempt < 2; attempt++) {
     const server = await listen(port)
-    if (server) return { held: held(server, port, self) }
+    if (server) return { held: held(server, self) }
     const occupant = await askHolder(port)
     if (occupant !== 'free') return occupant
   }
+  return { silent: true }
 }
 
 const minutes = (ms: number) => (ms < 90_000 ? `${Math.max(0, Math.round(ms / 1000))} s` : `${Math.round(ms / 60_000)} min`)
@@ -218,7 +221,12 @@ export async function acquireLock(opts: AcquireOptions): Promise<Held> {
   for (;;) {
     if (opts.signal?.aborted) throw new Error('stopped while waiting for the e2e lock')
     const r = await tryAcquire(port, self)
-    if ('held' in r) return r.held
+    if ('held' in r) {
+      // A stop that came while the try was asking: nothing runs under a lock taken after it
+      if (!opts.signal?.aborted) return r.held
+      r.held.release()
+      throw new Error('stopped while waiting for the e2e lock')
+    }
     if ('other' in r) throw new Error(`port ${port} on ${HOST} is used by another program (it answered ${JSON.stringify(r.other.slice(0, 80))}); set E2E_LOCK_PORT to a free port`)
     const line = waitingLine(r, port, now())
     const stable = line.replace(/ \(\d+ (s|min) ago\)/, '')

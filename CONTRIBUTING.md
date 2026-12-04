@@ -626,8 +626,8 @@ running, possibly the very session doing the work.
   `perf:memory` take one lock themselves (`tooling/e2e-lock.ts`: a listening socket on `127.0.0.1:29173`, or the port
   `E2E_LOCK_PORT` names where that one is taken or reserved). The OS frees it when its holder is gone, however it ended; a
   runner killed while Playwright runs on leaves it held until Playwright ends (on Windows Playwright ends with the runner).
-  WSL in its default networking has a `127.0.0.1` of its own, so WSL and native Windows are two machines to it and a run in
-  each does not wait for the other. A second run waits and prints who holds it, or, when the holder does not answer, the
+  WSL takes the next port (29174): Windows relays a port WSL listens on, so on one port a Windows run would wait for a WSL
+  run but not the other way round. WSL and native Windows are two machines to it, and a run in each does not wait for the other. A second run waits and prints who holds it, or, when the holder does not answer, the
   command that shows which process has the port. There is no time limit: a long run holds it as long as it runs.
   Run `CI=1 pnpm e2e`; do not start `playwright` by hand, which skips the lock, and do not wrap the runners in a
   waiting loop of your own: the runners' lock is the only one. Every checkout's `pnpm dev` takes the suite's port 5174:

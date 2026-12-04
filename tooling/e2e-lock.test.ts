@@ -4,7 +4,7 @@
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer, type Server } from 'node:net'
+import { createConnection, createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -26,6 +26,8 @@ import {
   type Held,
 } from './e2e-lock.js'
 import { eventually, SLOW } from './test-timing.js'
+import { freePort } from './free-port.js'
+import { alive as isAlive } from '../packages/agent-host/src/process.test-helpers.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const win = process.platform === 'win32'
@@ -35,23 +37,13 @@ let port: number
 const servers: Server[] = []
 const helds: Held[] = []
 
-/** A port nothing listens on now */
-async function freePort(): Promise<number> {
-  const s = createServer()
-  await new Promise<void>((r) => s.listen(0, '127.0.0.1', () => r()))
-  const address = s.address()
-  await new Promise<void>((r) => s.close(() => r()))
-  if (typeof address !== 'object' || address === null) throw new Error('no port')
-  return address.port
-}
-
 /** Another program listening on the lock's port, which answers `answer` (or nothing) */
-async function otherProgram(answer: string | null, host = '127.0.0.1'): Promise<Server> {
+async function otherProgram(answer: string | null): Promise<Server> {
   const s = createServer((socket) => {
     socket.on('error', () => {})
     if (answer !== null) socket.write(answer)
   })
-  await new Promise<void>((r) => s.listen(port, host, () => r()))
+  await new Promise<void>((r) => s.listen(port, '127.0.0.1', () => r()))
   servers.push(s)
   return s
 }
@@ -63,21 +55,12 @@ const take = async (command = 'probe') => {
   return r.held
 }
 
-const isAlive = (pid: number) => {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (err) {
-    return err instanceof Error && 'code' in err && err.code === 'EPERM'
-  }
-}
-
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'e2e-lock-test-'))
   port = await freePort()
 })
 afterEach(async () => {
-  for (const h of helds.splice(0)) await h.release()
+  for (const h of helds.splice(0)) h.release()
   for (const s of servers.splice(0)) await new Promise<void>((r) => s.close(() => r()))
   rmSync(dir, { recursive: true, force: true })
 })
@@ -88,6 +71,9 @@ describe('where the lock is', () => {
     expect(DEFAULT_PORT).toBeLessThan(32_768)
     expect(lockPort({ E2E_LOCK_PORT: '' })).toBe(DEFAULT_PORT)
     expect(lockPort({ E2E_LOCK_PORT: '41234' })).toBe(41_234)
+    // WSL's own, which a Windows run on the default port does not see through Windows' relay of WSL's ports
+    expect(lockPort({ WSL_DISTRO_NAME: 'Ubuntu' })).toBe(DEFAULT_PORT + 1)
+    expect(lockPort({ WSL_DISTRO_NAME: 'Ubuntu', E2E_LOCK_PORT: '41234' })).toBe(41_234)
     for (const bad of ['0', '65536', '12.5', 'abc', '-1']) expect(() => lockPort({ E2E_LOCK_PORT: bad }), bad).toThrow(/E2E_LOCK_PORT must be a port number/)
   })
   it('turns a signal into the exit code a shell reports', () => {
@@ -134,13 +120,28 @@ describe('taking the lock (real sockets)', () => {
     const h = await take('first run')
     h.setChild(4321)
     const second = await tryAcquire(port, describeSelf('second run'))
-    expect(second).toEqual({ holder: { pid: process.pid, child: 4321, command: 'first run', cwd: process.cwd(), at: h.holder.at } })
+    expect(second).toEqual({ holder: { pid: process.pid, child: 4321, command: 'first run', cwd: process.cwd(), at: expect.any(Number) } })
   })
-  it('is free once given back, and can be taken again at once after it answered many askers (no TIME_WAIT on its port)', async () => {
+  it('never closes an answer first: the asker does, so no TIME_WAIT is left on the lock’s port', async () => {
+    await take()
+    const socket = createConnection({ host: '127.0.0.1', port })
+    let text = ''
+    let ended = false
+    socket.setEncoding('utf8')
+    socket.on('data', (d: string) => (text += d))
+    socket.on('end', () => (ended = true))
+    await eventually(() => text.includes('\n') || undefined)
+    expect(parseHolder(text.trim())).toMatchObject({ pid: process.pid })
+    // Half a second of an asker that keeps the connection after the answer: the holder has sent no FIN
+    await new Promise((r) => setTimeout(r, 500))
+    expect(ended).toBe(false)
+    socket.destroy()
+  })
+  it('is free once given back, and can be taken again at once after it answered many askers', async () => {
     for (let round = 0; round < 3; round++) {
       const h = await take()
       for (let i = 0; i < 20; i++) expect(await askHolder(port)).toMatchObject({ holder: { pid: process.pid } })
-      await h.release()
+      h.release()
       helds.splice(helds.indexOf(h), 1)
     }
     // The last one taken and given back: free, and the next take does not wait
@@ -169,21 +170,33 @@ describe('taking the lock (real sockets)', () => {
     const lines: string[] = []
     const waiting = acquireLock({ command: 'the waiter', port, pollMs: 20, say: (l) => lines.push(l) })
     await eventually(() => lines.length > 0 || undefined)
-    await h.release()
+    h.release()
     helds.splice(helds.indexOf(h), 1)
     helds.push(await waiting)
     expect(lines).toEqual([expect.stringMatching(/held by pid \d+ \(the holder\)/)])
   })
-  it('says the port cannot be used, and does not wait, where the OS refuses it (EACCES)', async () => {
+  it('runs nothing under a lock it took after it was told to stop, and gives that lock back', async () => {
+    const stop = new AbortController()
+    // Told to stop once the try has begun (the function runs to its first await before this line)
+    const taking = acquireLock({ command: 'x', port, say: () => {}, signal: stop.signal })
+    stop.abort()
+    await expect(taking).rejects.toThrow('stopped while waiting for the e2e lock')
+    expect(await askHolder(port)).toBe('free')
+  })
+  it('says the port cannot be used, and does not wait, where the OS refuses it (EACCES)', async (ctx) => {
     const refused = reservedPort()
-    if (refused === null) return // no port this machine refuses to a user (root on Linux, macOS, a Windows with no reserved range)
+    if (refused === null) return ctx.skip('no port this machine refuses to this user')
     await expect(acquireLock({ command: 'x', port: refused, say: () => {} })).rejects.toThrow(new RegExp(`port ${refused} on 127\\.0\\.0\\.1 cannot be used on this machine \\(EACCES.*set E2E_LOCK_PORT`))
   })
 })
 
-/** A port this machine refuses to listen on as this user: one below 1024 on Linux (not root), one Windows reserves; else null */
+/** A port this machine refuses to listen on as this user: one below where Linux lets a user listen, one Windows reserves; else null */
 function reservedPort(): number | null {
-  if (process.platform === 'linux') return process.getuid?.() === 0 ? null : 1
+  if (process.platform === 'linux') {
+    if (process.getuid?.() === 0) return null
+    const start = Number(readFileSync('/proc/sys/net/ipv4/ip_unprivileged_port_start', 'utf8').trim())
+    return start > 1 ? 1 : null
+  }
   if (process.platform !== 'win32') return null
   const out = spawnSync('netsh', ['interface', 'ipv4', 'show', 'excludedportrange', 'protocol=tcp'], { encoding: 'utf8' }).stdout ?? ''
   const range = /^\s*(\d+)\s+\d+/m.exec(out)
@@ -387,7 +400,7 @@ describe('the runners (real processes)', () => {
   // the OS's default and its command kept running. Sent as the runner says it took the lock, inside that gap, several times.
   // The command never ends by itself, so the runner ends only if it passed the signal on, and the command is then gone (#1696)
   it.skipIf(win)(
-    'passes on a SIGTERM that reaches it as it takes the lock, before the command has started: the command ends, and so does the runner, with 143',
+    'passes on a SIGTERM that reaches it as it says it took the lock: the command ends, and so does the runner, with 143',
     async () => {
       for (let i = 0; i < 5; i++) {
         const r = runner(forever(`run${i}`))

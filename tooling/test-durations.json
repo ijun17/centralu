@@ -575,7 +575,7 @@
     "tooling/dev-live.test.ts": 0,
     "tooling/e2e-browser-sandbox.test.ts": 0.1,
     "tooling/e2e-host-fixture.test.ts": 0,
-    "tooling/e2e-lock.test.ts": 17.4,
+    "tooling/e2e-lock.test.ts": 47.8,
     "tooling/fake-gh.test.ts": 1.7,
     "tooling/heavy-store.test.ts": 26.3,
     "tooling/host-package.test.ts": 0.2,

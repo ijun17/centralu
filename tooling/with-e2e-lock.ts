@@ -82,7 +82,7 @@ console.error('e2e lock: taken')
 try {
   if (program === 'playwright') await tellMainServer(commandArgs, configOf, process.env)
 } catch (err) {
-  await held.release()
+  held.release()
   console.error(`e2e: ${err instanceof Error ? err.message : String(err)}`)
   process.exit(1)
 }
@@ -97,8 +97,9 @@ function runOnce(more: string[] = [], env: Record<string, string> = {}): Promise
   if (passedOn !== null && passesSignalOn()) child.kill(passedOn)
   // A run that cannot be started gives the lock back before it fails
   child.on('error', (err) => {
+    held.release()
     console.error(`e2e lock: could not start ${program}: ${err.message}`)
-    void held.release().then(() => process.exit(1))
+    process.exit(1)
   })
   return new Promise<number>((resolve) => {
     child?.on('close', (exitCode, signal) => resolve(passedOn !== null ? signalExit(passedOn) : exitCode ?? signalExit(signal)))
@@ -142,5 +143,5 @@ const code = base
       })
     })()
   : await runOnce()
-await held.release()
+held.release()
 process.exit(code)
