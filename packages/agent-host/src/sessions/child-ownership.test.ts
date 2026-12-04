@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sessionLiveDefaults } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
-import { ChildOwnership, type Delegation } from './child-ownership.js'
+import { ChildOwnership } from './child-ownership.js'
 
 /*
  * The ownership state on its own (#428): each change writes its store mirror, and an owner change moves every map in
@@ -20,9 +20,6 @@ afterEach(() => {
   store.close()
   vi.useRealTimers()
 })
-
-const delegation = (callerId: string, sessionId: string, extra: Partial<Delegation> = {}): Delegation =>
-  ({ callerId, sessionId, target: { id: 'p', name: 'p', path: '/p' }, settled: false, ...extra }) as unknown as Delegation
 
 /** Session `id` in the store, so its rows can be written: whose a turn is is read from them (#1639) */
 const seedSession = (id: string) => {
@@ -64,16 +61,6 @@ describe('forgetting a session', () => {
     own.recordHandedOver('c3', 'other', 'heir')
     own.forgetHandedOver('gone')
     expect([...own.handedOver.keys()]).toEqual(['c3'])
-  })
-
-  it('drops a delegation only while it is the one named', () => {
-    const a = delegation('c', 's')
-    const b = delegation('c', 's')
-    own.setDelegation('k', b)
-    own.dropDelegation('k', a)
-    expect(own.delegations.get('k')).toBe(b)
-    own.dropDelegation('k', b)
-    expect(own.delegations.has('k')).toBe(false)
   })
 })
 

@@ -1,6 +1,5 @@
 import { isAssistantKind, launchRefusal } from '@cc/protocol'
 import { randomUUID } from 'node:crypto'
-import type { Delegation } from './child-ownership.js'
 import type { AgentStartRequest } from './agent-start-record.js'
 import { taskLine } from './ask-project.js'
 import { agentChoice, agentName, distinguishingText, givenAgentName, presetWithin } from './start-agent.js'
@@ -11,12 +10,12 @@ import type {
   SessionInfo,
 } from '@cc/protocol'
 import type { ChildRunResult, StartAgentOpts } from '../adapters/contract.js'
-import type { DelegatedWork, DelegationHost } from './delegation-host.js'
+import type { DelegationHost } from './delegation-host.js'
 import { newAssistantAgentFolder } from './assistant-home.js'
 import { agentStartGateError } from './agent-start-gates.js'
 import { AgentConsents } from './agent-consents.js'
 import { AgentChoices } from './agent-choices.js'
-import { AgentStartRequests } from './agent-start-requests.js'
+import { AgentStartRequests, type AgentChildMade } from './agent-start-requests.js'
 import type { RemoteAgents } from './remote-agents.js'
 import {
   ASK_THE_PERSON,
@@ -33,11 +32,8 @@ import { label, shortId } from '../session-ref.js'
 // Moved to the terms start_agent's modules share (#428); still importable from here
 export { ASK_THE_PERSON, agentStartPending, agentStartPersonText } from './start-agent-terms.js'
 
-/** What start_agent reaches of the rest of the delegation flow (`DelegationFlow`): the child's run, its wait, its answers */
+/** What start_agent reaches of the rest of the delegation flow (`DelegationFlow`) */
 export type StartAgentDelegations = {
-  /** `DelegationFlow.delegate`: the one way a session is given work */
-  delegate(w: DelegatedWork): Delegation
-  agentWorking(d: Delegation): ChildRunResult
   /** start_agent on a linked machine (#1038) */
   readonly remote: Pick<RemoteAgents, 'startAgent' | 'startInProject'>
 }
@@ -102,10 +98,8 @@ export class AgentStartFlow {
       })
     }
     if ('done' in set) return set.done
-    const { d, notice, taskMail } = set
-    const result = this.flow.agentWorking(d)
-    if (!result.ok) return result
-    return { ...result, ...(notice ? { notice } : {}), ...(taskMail ? { taskMail } : {}) }
+    const { child, notice, taskMail } = set
+    return { ok: true, state: 'working', sessionId: child.id, sessionName: child.name, tool: child.tool, taskMail, ...(notice ? { notice } : {}) }
   }
 
   /** Everything a start does before the child has its task; `done` is a final answer, otherwise the child works */
@@ -113,7 +107,7 @@ export class AgentStartFlow {
     callerId: string,
     opts: StartAgentOpts,
     progress: StartProgress,
-  ): Promise<{ done: ChildRunResult } | { key: string; d: Delegation; notice: string | undefined; taskMail: string }> {
+  ): Promise<{ done: ChildRunResult } | AgentChildMade> {
     const done = (r: ChildRunResult) => ({ done: r })
     const caller = this.host.meta.get(callerId)
     // The Assistant starts children outside any project (#853); any session in another project (design §6), any other in its own
@@ -246,7 +240,7 @@ export class AgentStartFlow {
     // A handoff while the card stood moved the request to the session that took over (#693): the child is that session's
     const r = await this.createAgentChild(request?.callerId ?? callerId, { id: project.id, name: project.name, path: project.path }, choice, request?.detail.preset)
     if (request) {
-      if ('key' in r) this.endAgentStart(request.requestId, { childId: r.d.sessionId, taskMail: r.taskMail, ...(r.notice ? { note: r.notice } : {}) })
+      if ('child' in r) this.endAgentStart(request.requestId, { childId: r.child.id, taskMail: r.taskMail, ...(r.notice ? { note: r.notice } : {}) })
       else {
         const error = r.done.ok ? 'No session was created.' : r.done.error
         this.endAgentStart(request.requestId, { error, person: agentStartPersonText(request, 'failed', error) })
@@ -266,7 +260,7 @@ export class AgentStartFlow {
     project: { id: string; name: string; path: string },
     choice: Pick<AgentStartRequest, 'tool' | 'model' | 'effort' | 'worktreeBranch' | 'task' | 'unchecked' | 'lsp' | 'name'>,
     approvedPreset?: PermissionPreset,
-  ): Promise<{ done: ChildRunResult } | { key: string; d: Delegation; notice: string | undefined; taskMail: string }> {
+  ): Promise<{ done: ChildRunResult } | AgentChildMade> {
     const done = (r: ChildRunResult) => ({ done: r })
     const refused = agentStartGateError(this.host, callerId, project.id)
     if (refused) return done({ ok: false, error: refused })
@@ -322,8 +316,6 @@ export class AgentStartFlow {
     const name = choice.name ?? (worktree ? undefined : agentName(choice.task))
     // A worktree session is named by its branch, as every worktree session is, unless the caller named it (#861)
     if (name) this.host.rename(child.id, name)
-    const key = `${callerId}>${child.id}`
-    const target = { id: project.id, name: project.name, path: child.worktree?.path ?? cwd }
     // What its setup could not do reaches it first, as Centralu's notice (#841 item 3: an agent met a missing `.env` as a failing command)
     if (setupProblems.length) this.host.notice(child.id, worktreeSetupFrame(setupProblems))
     // The task is mail from its starter that needs the child's reply (design §5.3): the delivery gives it as the child's first input
@@ -336,9 +328,9 @@ export class AgentStartFlow {
         error: `Started ${label(made)}, but could not give it the task: ${mailed.error}. Send it the task: ${call('mail', 'send', { to: shortId(child.id), text: FILL, needsReply: true })}.`,
       })
     }
-    const d = this.flow.delegate({ key, callerId, sessionId: child.id, target, agent: true, via: 'start_agent', task: choice.task })
     const notice = this.host.handles.get(child.id)?.delegationNotice?.()
-    return { key, d, notice: [unchecked, forkNote, notice].filter(Boolean).join('; ') || undefined, taskMail: mailed.messageId }
+    const made = { id: child.id, name: this.host.meta.get(child.id)?.name ?? child.name, tool: child.tool }
+    return { child: made, notice: [unchecked, forkNote, notice].filter(Boolean).join('; ') || undefined, taskMail: mailed.messageId }
   }
 
   /** How a start that answered while its pair card stood ended, as Centralu's notice to the caller (W20, or why none started) */
@@ -347,7 +339,7 @@ export class AgentStartFlow {
       if (!r.done.ok) this.host.tellStart(callerId, { notStarted: { task, why: r.done.error } })
       return
     }
-    const child = this.host.meta.get(r.d.sessionId)
+    const child = this.host.meta.get(r.child.id)
     if (!child) return
     const project = this.host.store.projects.listProjects().find((p) => p.id === child.projectId)?.name ?? null
     this.host.tellStart(callerId, { started: { session: { id: child.id, name: child.name }, taskMail: r.taskMail, ...(r.notice ? { note: r.notice } : {}), project, machine: null, worktree: !!child.worktree } })

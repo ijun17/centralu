@@ -1,6 +1,5 @@
 import type { WorktreeRecovery } from '../dev-services/worktree-recovery.js'
 import type { ChildOwnership } from './child-ownership.js'
-import type { ThreadOrigin } from '../dev-services/store/mail-types.js'
 import type { AppRef } from '../apps/external/runtime.js'
 import type { RoleName } from '../apps/contract.js'
 import type { AgentRunWait } from './app-agents.js'
@@ -29,8 +28,6 @@ import type { LinkedTasks } from '../mail/linked-tasks.js'
 import type { SelfCompaction } from './self-compaction.js'
 
 
-/** Work one session gives another through `DelegationFlow.delegate`: the words that go in (`frame`) and the caller's own (`task`, its thread) */
-export type DelegatedWork = { key: string; callerId: string; sessionId: string; target: { id: string; name: string; path: string }; agent: boolean; via: ThreadOrigin; task: string }
 
 /**
  * What the delegation flow reaches of the session manager (#428), typed as the manager declares each member. The

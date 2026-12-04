@@ -318,24 +318,12 @@ export class SessionProcesses {
   }
 
   /**
-   * The sessions whose running work this one waits on (#568, the sleep rule in sleep.ts): a child it started with
-   * `start_agent`, or a session handling its ask_project task, while the turn it gave them runs, and a session with a task of
-   * its open (docs/plans/mailbox.md §10.6.3). Their answer is about to come back to it. One paused on its own background
-   * work (#721) counts only while it is in a turn: that work may run for minutes or for good (a dev server), and the
-   * answer wakes the caller when it comes.
+   * The sessions whose running work this one waits on (#568, the sleep rule in sleep.ts): a child it started, in any project, while a
+   * turn runs there. Its answer is about to come back to it. Whether the child works is all that is read (design §9: no record of the
+   * work given)
    */
   waitsOn(sessionId: string): string[] {
-    const ids = new Set<string>()
-    for (const d of this.host.children.delegations.values()) if (d.callerId === sessionId && !d.settled) ids.add(d.sessionId)
-    /*
-     * A session it owns (#561 part 3): a child it started, or a worktree session a former worktree manager held (store
-     * v48), while a turn runs there. A former manager sent its work with send_to_session, so no delegation stands for
-     * it; it is still the parent's work, about to be read back through agent_session
-     */
-    for (const s of this.host.meta.values()) {
-      if (s.askedBy === sessionId && s.projectId === this.host.meta.get(sessionId)?.projectId && inTurn(s.state)) ids.add(s.id)
-    }
-    return [...ids]
+    return [...this.host.meta.values()].filter((s) => s.askedBy === sessionId && inTurn(s.state)).map((s) => s.id)
   }
 
   /**

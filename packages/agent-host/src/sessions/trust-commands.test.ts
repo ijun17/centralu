@@ -323,14 +323,14 @@ describe('set_project_trust', () => {
     expect(await trusted(one.id)).toBe(false)
   })
 
-  it('refuses arguments its schema would not take, naming the argument', async () => {
+  // Design §3 "틀린 인자": the refusal and the action's whole help, nothing else
+  it('refuses arguments its schema would not take with the command\'s help', async () => {
     const orc = await mgr.assistant()
-    const r = await run(orc.id, 'set_project_trust', { project: 'x', trusted: 'yes' })
-    expect(r.isError).toBe(true)
-    expect(r.text).toContain('trusted')
-    const extra = await run(orc.id, 'set_project_trust', { project: 'x', trusted: true, shared: true })
-    expect(extra.isError).toBe(true)
-    expect(extra.text).toContain('shared')
+    for (const args of [{ project: 'x', trusted: 'yes' }, { project: 'x', trusted: true, shared: true }]) {
+      const r = await run(orc.id, 'set_project_trust', args)
+      expect(r.isError).toBe(true)
+      expect(r.text).toMatch(/^Wrong arguments for centralu set_project_trust\.\n\n## set_project_trust\n/)
+    }
   })
 
   describe('checked again after Allow', () => {
@@ -636,11 +636,11 @@ describe('set_agent_limits', () => {
   })
 
   // Design §6: no limit counts the sessions running at once, so there is none to set
-  it.each([{ sessionTools: false }, { agentCeiling: 8, levels: 3 }])('has no field but levels: %j is refused by name, before any card', async (args) => {
+  it.each([{ sessionTools: false }, { agentCeiling: 8, levels: 3 }])('has no field but levels: %j is refused with its help, before any card', async (args) => {
     const orc = await mgr.assistant()
     const r = await run(orc.id, 'set_agent_limits', args)
     expect(r.isError).toBe(true)
-    expect(r.text).toContain(Object.keys(args)[0])
+    expect(r.text).toMatch(/^Wrong arguments for centralu set_agent_limits\.\n\n## set_agent_limits\n/)
     expect(card(orc.id)).toBeUndefined()
     expect(((await rpc('prefs.get', {})) as { sessionTools: boolean }).sessionTools).toBe(true)
   })

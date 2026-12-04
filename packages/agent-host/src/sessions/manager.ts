@@ -133,7 +133,7 @@ export class SessionManager {
   readonly linkedHost: LinkedHost
   /** What is changed on a session: settings, name, read mark, background tasks, CLI move notices (session-settings.ts) */
   readonly sessionSettings: SessionSettings
-  /** Who owns a child session's work (#428): reports, turns, delegations, start requests, handoffs */
+  /** Who owns a child session's work (#428): reports, turns, start requests, handoffs */
   private readonly children: ChildOwnership
   /** The work one session gives another: ask_project, start_agent, agent_session (delegation-flow.ts) */
   private readonly delegationFlow: DelegationFlow

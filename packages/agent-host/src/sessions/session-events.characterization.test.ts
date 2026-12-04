@@ -196,26 +196,21 @@ describe('SessionEvents.onEvent as its host sees it', () => {
 
     const run = { finished: false, onEvent: (e: NormalizedEvent) => w.log.push(`<the waiting call reads ${e.type}>`) }
     const observer = { finished: false, onEvent: (e: NormalizedEvent) => w.log.push(`<an observer reads ${e.type}>`) }
-    const delegations = w.parts.children.delegations as Map<string, unknown>
     w.parts.agentRuns.set(id, run as never)
     w.parts.turnObservers.set(id, new Set([observer as never]))
-    delegations.set('d1', { callerId: caller.id, sessionId: id, wait: run })
     h.externalId = 'ext-2'
     w.parts.restartPolicy.backgroundUnknown.set(id, 0)
     w.onEvent(working(id), h)
     w.onEvent({ type: 'error', sessionId: id, error: { code: 'internal', message: 'boom', retryable: false } }, h)
     w.mark('a stop while a call waits that nobody reads now, the tool’s conversation id moved, background state unknown')
-    delegations.set('d1', { callerId: caller.id, sessionId: id, wait: run })
     w.onEvent(working(id), h)
     w.onEvent({ type: 'error', sessionId: id, error: { code: 'internal', message: 'again', retryable: false } }, h)
     w.mark('a stop while the call is read')
-    delegations.delete('d1')
     w.onEvent(working(id), h)
     w.onEvent(ended(id), h)
     w.mark('a turn a call waits on that is no delegation')
     w.parts.agentRuns.delete(id)
     w.parts.turnObservers.delete(id)
-    delegations.delete('d1')
 
     Reflect.get(w.parts.selfCompaction, 'stepping').add(id)
     w.onEvent(working(id), h)

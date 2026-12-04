@@ -2,7 +2,6 @@ import type { PermissionPreset } from '@cc/protocol'
 import { isAssistantKind } from '@cc/protocol'
 import type { ChildRunResult } from '../adapters/contract.js'
 import type { AgentConsents } from './agent-consents.js'
-import type { Delegation } from './child-ownership.js'
 import type { AgentStartRecord, AgentStartRequest, LowMemory } from './agent-start-record.js'
 import type { DelegationHost } from './delegation-host.js'
 import { bytesText } from '../bytes-text.js'
@@ -26,9 +25,11 @@ export type StandingRequestSteps = Pick<AgentConsents, 'agentConsentFrom'> & {
     project: { id: string; name: string; path: string },
     choice: Pick<AgentStartRequest, 'tool' | 'model' | 'effort' | 'worktreeBranch' | 'task' | 'unchecked' | 'lsp' | 'name'>,
     approvedPreset?: PermissionPreset,
-    requestId?: string,
-  ): Promise<{ done: ChildRunResult } | { key: string; d: Delegation; notice: string | undefined; taskMail: string }>
+  ): Promise<{ done: ChildRunResult } | AgentChildMade>
 }
+
+/** A child made and given its task: it works, and its reply comes to its starter by mail (design §5.3) */
+export type AgentChildMade = { child: { id: string; name: string; tool: string }; notice: string | undefined; taskMail: string }
 
 /**
  * A start_agent request that outlives its call (#673, #686): kept while its card stands or memory is short, in memory
@@ -188,7 +189,7 @@ export class AgentStartRequests {
     const r = project
       ? await this.starts.createAgentChild(req.callerId, { id: project.id, name: project.name, path: project.path }, req, req.detail.preset)
       : { done: { ok: false as const, error: "This session's project is no longer registered." } }
-    if ('key' in r) this.endAgentStart(req.requestId, { childId: r.d.sessionId, taskMail: r.taskMail, ...(r.notice ? { note: r.notice } : {}) })
+    if ('child' in r) this.endAgentStart(req.requestId, { childId: r.child.id, taskMail: r.taskMail, ...(r.notice ? { note: r.notice } : {}) })
     else {
       const error = r.done.ok ? 'No session was created.' : r.done.error
       this.endAgentStart(req.requestId, { error, person: agentStartPersonText(req, 'failed', error) })

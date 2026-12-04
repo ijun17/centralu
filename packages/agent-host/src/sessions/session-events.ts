@@ -90,7 +90,7 @@ type Applied = { seq: number | null; endedTurn: boolean; started?: TurnOrigin; c
 const NOT_APPLIED: Applied = { seq: null, endedTurn: false, continues: false }
 
 /** Who waits on the turn an event ended, and whether its end is the work's (`SessionEvents.readTurnEnd`) */
-type TurnEnd = { run?: RunWait; waited: boolean; callerId?: string; processWent: boolean; taken?: readonly string[] | null; ownTurn: boolean }
+type TurnEnd = { run?: RunWait; processWent: boolean; taken?: readonly string[] | null; ownTurn: boolean }
 
 /** What a handle already set aside still says: what closes something on screen (#157) */
 const CLOSES_ON_SCREEN: ReadonlySet<NormalizedEvent['type']> = new Set(['approval_resolved', 'question_resolved', 'tool_result'])
@@ -275,11 +275,6 @@ export class SessionEvents {
   /** Who waits on the turn this event ended, and whether its end is the work's */
   private readTurnEnd(e: NormalizedEvent, endedTurn: boolean): TurnEnd {
     const run = e.sessionId ? this.host.agentRuns.get(e.sessionId) : undefined
-    // A wait still reading this turn is owed its end (#698); one that settled earlier is left from a turn before
-    const runOpen = !!run && !run.finished
-    // A child's turn: no call waits on it (a start never waits, design §3), so its caller is who hears of a stop. An app's run reads the stop itself
-    const delegation = runOpen ? [...this.host.children.delegations.values()].find((d) => d.wait === run) : undefined
-    const waited = runOpen && !delegation
     // The process went with the turn (a crash, a lost conversation): it runs none of the messages given it after. Any other error or limit leaves it, and a message it holds queued can still run (#1604)
     const processWent = processGone(e)
     const taken = endedTurn && e.sessionId ? this.host.handles.get(e.sessionId)?.turnInputs?.() : undefined
@@ -288,7 +283,7 @@ export class SessionEvents {
     // Not the work's end: that input's turn carries the work on, and its end answers. Read as the end, it would answer a task, or a call waiting
     // on the turn, with the notification's words, and the real end would find it settled
     const ownTurn = e.type === 'turn_complete' && Array.isArray(taken) && taken.length === 0 && (this.host.handles.get(e.sessionId)?.queuedInputs?.() ?? 0) > 0
-    return { run, waited, callerId: delegation?.callerId, processWent, taken, ownTurn }
+    return { ...(run ? { run } : {}), processWent, taken, ownTurn }
   }
 
   /** The tool ended a turn of its own while an input given it waits to run (#2318): not the work's end */

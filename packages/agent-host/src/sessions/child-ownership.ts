@@ -1,30 +1,9 @@
 import { TurnOrigin } from '@cc/protocol'
 import type { StoredMessage } from '@cc/protocol'
 import type { Store } from '../dev-services/store.js'
-import type { AgentRunWait } from './app-agents.js'
 import { asObj, tryParseJson } from '../json-value.js'
 import { isHubSender } from './hub-sender.js'
 import type { AgentStartRecord } from './agent-start-record.js'
-
-/** One ask_project call's work in the target project (#371 part B) — see `ChildOwnership.delegations` */
-export type Delegation = {
-  callerId: string
-  /** The delegated session, in the target project */
-  sessionId: string
-  target: { id: string; name: string; path: string }
-  wait: AgentRunWait
-  /** The turn's outcome, never rejecting */
-  outcome: Promise<{ ok: true; answer?: string } | { ok: false; error: string }>
-  readonly settled: boolean
-  /** What the delegated session waits on, when it waits on the person */
-  notice(): string | undefined
-  /** Ends the wait and interrupts the turn */
-  stop(why: string): void
-  /** A child start_agent started in the caller's own project (#561), rather than ask_project's delegated session */
-  agent?: boolean
-  /** The owner's calls waiting on it now, ended when a handoff gives it to another session (#693) */
-  leaving?: Set<() => void>
-}
 
 /**
  * Whose a turn is (#1377), as a hub is told of a turn's end (`LinkedReports`): the person's or the work's. `wrote`: the person's message went
@@ -82,7 +61,7 @@ export type OwnerMove = {
 type OwnershipStore = Pick<Store, 'children' | 'settings' | 'mailbox' | 'messages'>
 
 /**
- * Who owns a child session's work (#428): the delegations and start requests a session made, and what a handoff gave away. A change with a
+ * Who owns a child session's work (#428): the start requests a session made, and what a handoff gave away. A change with a
  * store mirror writes it here; a handoff's move of what only memory holds is `moveOwner`, the stored move `Store.moveChildren`
  */
 export class ChildOwnership {
@@ -95,26 +74,10 @@ export class ChildOwnership {
   private readonly continuedCuts = new Set<string>()
   /** Running turns whose opening input the tool named (`turnNamed`); one not named is decided by the inputs its end names */
   private readonly named = new Set<string>()
-  /**
-   * ask_project's delegations still owed to their caller (#371 part B) — `<caller session>><target project>><target session>` -> the
-   * delegation. One per chosen session at a time: a second task while the first runs is refused, and a call with no task waits
-   * on this one. Removed once the caller has read the outcome; an outcome nobody comes back for goes with the caller.
-   */
-  private readonly runs = new Map<string, Delegation>()
-  readonly delegations: ReadonlyMap<string, Delegation> = this.runs
-  /**
-   * start_agent requests whose card stands or stood (#673) — request id -> the request. A card outlives the call's bound: the call answers
-   * "pending" with the request id as a handle, the card stays until the person answers, and an approval starts the child then. Mirrored in
-   * the store's `agent_start_requests` while it stands, so the next host raises it again (`resumeAgentStart`). Kept after it ends, for
-   * agent_session on the handle, until the caller goes.
-   */
+  /** start_agent requests whose card stands or stood (#673), by request id; kept after it ends until the caller goes */
   private readonly starts = new Map<string, AgentStartRecord>()
   readonly agentStarts: ReadonlyMap<string, AgentStartRecord> = this.starts
-  /**
-   * What a handoff gave away (#693): child session or start request id -> the original and the session that took over.
-   * An original that stays (a handoff that keeps it) and asks about one of them is told where it went, rather than "not
-   * a session this session started". Live only, like the delegations it explains; goes when either session is deleted.
-   */
+  /** What a handoff gave away (#693): child session or start request id -> the original and its heir. Live only */
   private readonly given = new Map<string, { from: string; to: string }>()
   readonly handedOver: ReadonlyMap<string, { from: string; to: string }> = this.given
   constructor(private readonly store: OwnershipStore) {}
@@ -229,14 +192,6 @@ export class ChildOwnership {
     this.continuedCuts.delete(sessionId)
   }
 
-  setDelegation(key: string, d: Delegation): void {
-    this.runs.set(key, d)
-  }
-  dropDelegation(key: string, only?: Delegation): void {
-    if (only && this.runs.get(key) !== only) return
-    this.runs.delete(key)
-  }
-
   addAgentStart(rec: AgentStartRecord): void {
     this.starts.set(rec.req.requestId, rec)
   }
@@ -253,28 +208,20 @@ export class ChildOwnership {
   }
 
   /**
-   * Moves what `from` owns of the given children to `to`, in memory (#693, #738): its delegations and observer notes on them (their keys name the
-   * caller) and the start requests that made them. `moveCards` runs next, for the cards that stand for the moving `starts`; then what moved is
+   * Moves what `from` owns of the given children to `to`, in memory (#693, #738): the start requests that made them. `moveCards` runs
+   * next, for the cards that stand for the moving `starts`; then what moved is
    * recorded as handed over, and the original's calls still waiting on it are ended. The caller has already moved what is stored
    * (`Store.moveChildren`) and the sessions' own `askedBy` and `parentSessionId`. Nothing here awaits, so no event lands in the middle.
    */
   moveOwner(from: string, to: string, move: OwnerMove, moveCards: () => void): void {
     const { sessions, starts } = move
     const moving = new Set(sessions)
-    // A delegation's key names its caller (`<caller>><child>`, `<caller>><project>><child>`)
-    for (const [key, d] of [...this.runs]) {
-      if (d.callerId !== from || !moving.has(d.sessionId)) continue
-      this.runs.delete(key)
-      d.callerId = to
-      this.runs.set(to + key.slice(from.length), d)
-    }
     // A start that already made its child: its handle follows the child
     for (const r of this.starts.values()) if (r.req.callerId === from && r.ended && 'childId' in r.ended && moving.has(r.ended.childId)) r.req.callerId = to
     moveCards()
     // The original learns what it no longer follows (#693): a handoff can keep it, and its next agent_session or ask_project about one of these says
-    // where it went. Its calls still waiting on one of them end now, with that answer, so the result is read once, by the new session.
+    // where it went.
     for (const id of [...sessions, ...starts.map((r) => r.req.requestId)]) this.given.set(id, { from, to })
-    for (const d of this.runs.values()) if (d.callerId === to && moving.has(d.sessionId)) for (const leave of [...(d.leaving ?? [])]) leave()
   }
 }
 

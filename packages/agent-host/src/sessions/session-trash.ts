@@ -249,10 +249,6 @@ export class SessionTrash {
     const c = this.host.children
     const name = (id: string) => plainQuoted(this.host.meta.get(id)?.name ?? id, 60)
     const out: string[] = []
-    const waiting = [...c.delegations.values()].filter((d) => d.sessionId === sessionId && !d.settled)
-    if (waiting.length) out.push(`${waiting.length === 1 ? 'A session is' : `${waiting.length} sessions are`} waiting for its answer (${[...new Set(waiting.map((d) => name(d.callerId)))].join(', ')}); the answer will not come.`)
-    const asked = [...c.delegations.values()].filter((d) => d.callerId === sessionId && !d.settled)
-    if (asked.length) out.push(`It waits on ${asked.length === 1 ? 'a session' : `${asked.length} sessions`} of other projects it asked; the wait and what the person allowed for it are dropped.`)
     const starts = [...c.agentStarts.values()].filter((r) => r.req.callerId === sessionId).length
     if (starts) out.push(`${starts === 1 ? 'A start card it raised is' : `${starts} start cards it raised are`} withdrawn.`)
     const run = this.host.agentRuns.get(sessionId)
@@ -375,14 +371,6 @@ export class SessionTrash {
       agentRun.fail(new Error('the person deleted the agent session before it answered'))
     }
     for (const observer of this.host.turnObservers.get(sessionId) ?? []) observer.fail(new Error('the person deleted the session before it answered'))
-    // What this session asked other projects to do (#371): nobody is left to read the answer. The delegated session
-    // keeps its turn — it is that project's own session now, and the person may want what it is doing — but the wait
-    // and the grants go
-    for (const [key, d] of this.host.children.delegations) {
-      if (d.callerId !== sessionId) continue
-      this.host.children.dropDelegation(key)
-      if (this.host.agentRuns.get(d.sessionId) === d.wait) this.host.agentRuns.delete(d.sessionId)
-    }
     this.host.delegationFlow.starts.agentConsents.delete(sessionId)
     // Its children on linked machines (#1038): nobody is left to report to; they stay on their machines
     this.host.delegationFlow.remote.forgetCaller(sessionId)

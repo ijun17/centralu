@@ -139,29 +139,21 @@ export class HandoffChildren {
     // Its children on linked machines go to the heir too (#1038), and the tasks it gave them with its mail below (#1948 step 6)
     const remote = this.host.delegationFlow.remote.moveCaller(from, to)
     const removed = scope === 'removed'
-    const delegated = [...this.host.children.delegations.values()].filter((d) => d.callerId === from)
     const stateOf = (s: SessionInfo): string => {
       // A card first, named as the busy rule names it (`busyWith`): a question blocks the session as an approval does
       const card = busyWith(s)
       if (card === 'question' || card === 'approval') return card === 'question' ? 'waiting on a question' : 'waiting for an approval'
       if (this.host.turnRunning(s)) return 'working'
-      // Work given another project (a delegation that is not an agent) tells nobody when it ends: an answer the original never read is still owed
-      if (delegated.some((d) => d.sessionId === s.id && d.settled && !d.agent)) return 'finished; its answer has not been read yet'
       // Settled: nothing is owed, and it is often still in use, so it moves with the rest (#738, #1475)
       return SETTLED_CHILD
     }
     const childIds = [...this.host.meta.values()].filter((s) => s.id !== from && s.id !== to && (s.askedBy === from || s.parentSessionId === from)).map((s) => s.id)
-    // A removed original gives only its children; work it gave another session, or another project's, is let go
-    const linked = removed ? new Set(childIds) : new Set<string>([
-      ...delegated.map((d) => d.sessionId),
-      ...childIds,
-    ])
     const moved: MovedChild[] = []
     const sessions: string[] = []
     const projects = new Map(this.host.store.projects.listProjects().map((p) => [p.id, p.name]))
-    for (const id of linked) {
+    for (const id of childIds) {
       const s = this.host.meta.get(id)
-      if (!s || id === to) continue
+      if (!s) continue
       const state = stateOf(s)
       sessions.push(id)
       const project = s.projectId !== original.projectId ? (projects.get(s.projectId ?? '') ?? s.projectId ?? '') : undefined
