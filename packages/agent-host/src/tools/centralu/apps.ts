@@ -4,7 +4,7 @@ import { trimmed, trustedJsonText } from '../../json-value.js'
 import type { AppUpkeepRequest, AppUpkeepTexts } from '../../sessions/app-upkeep-flow.js'
 import { durationText } from '../../timing.js'
 import type { TrustRequest, TrustTexts } from '../../sessions/trust-flow.js'
-import { awayLine, consentWords } from './words.js'
+import { awayLine, consentWords, proposalRefusal } from './words.js'
 import { appLabel, projectPlace, shown, type LookupTexts } from '../../sessions/app-lookup.js'
 import { cardWithdrawn, plainQuoted, plural } from '../../tool-answers.js'
 import { rows } from './projects.js'
@@ -150,7 +150,7 @@ export const APPS = [
       const spec = { name: args.name.trim(), command: args.command.trim(), args: args.args, why: args.why }
       if (!spec.name || !spec.command) return { text: 'Give name and command: a proposal cannot be made without knowing what to start and how.', isError: true }
       const r = await ctx.ops.proposeMcpServer(spec)
-      if (!r.ok) return { text: `Could not propose it: ${r.error}`, isError: true }
+      if (!r.ok) return { text: `Could not propose it: ${proposalRefusal(r.refused)}`, isError: true }
       return {
         text:
           `Proposed the "${spec.name}" MCP server. An approval card appeared on screen, and once the person approves it, ` +

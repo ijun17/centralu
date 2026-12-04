@@ -7,6 +7,7 @@ import { cardWithdrawn, plainQuoted } from '../../tool-answers.js'
 import { call, FILL } from '../../call-shape.js'
 import type { ToolContext } from '../context.js'
 import { answered, command } from './command.js'
+import { proposalRefusal } from './words.js'
 
 /*
  * The person's preferences, through the window's own calls (#1219): only the reversible settings the window offers have a
@@ -117,7 +118,7 @@ export const PREFERENCES = [
       const spec = { name: args.name.trim(), content: args.content, why: args.why }
       if (!spec.name || !spec.content.trim()) return { text: 'Give name and content: a procedure with no name cannot be found, and one with no content is not a procedure.', isError: true }
       const r = await ctx.ops.proposeSkill(spec)
-      if (!r.ok) return { text: `Could not propose it: ${r.error}`, isError: true }
+      if (!r.ok) return { text: `Could not propose it: ${proposalRefusal(r.refused)}`, isError: true }
       return {
         text:
           `Proposed the "${spec.name}" skill. An approval card appeared on screen, and once the person approves it, it is saved and ` +

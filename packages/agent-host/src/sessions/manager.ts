@@ -1076,7 +1076,7 @@ export class SessionManager {
       settingFilesFor: (...a) => self.launchInputs.settingFilesFor(...a),
       settleState: (...a) => self.events.settleState(...a),
       linkedChild: (sessionId) => self.delegationFlow.remote.named(sessionId),
-      skillsPrompt: () => self.launchInputs.skillsPrompt(),
+      assistantSkills: () => self.launchInputs.assistantSkills(),
       sleepSession: (...a) => self.processes.sleepSession(...a),
       stopBackgroundTask: (...a) => self.sessionSettings.stopBackgroundTask(...a),
       stopWatchingReconnect: (...a) => self.interruptions.stopWatchingReconnect(...a),

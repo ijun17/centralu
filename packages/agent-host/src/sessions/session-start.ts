@@ -98,7 +98,7 @@ export type SessionStartsHost = Pick<DelegationHost, 'adapters' | 'children' | '
     /** The remembered approval rules for a session's process */
     readonly approvalRules: Pick<ApprovalRules, 'rulesFor'>
     /** The Assistant's approved skills, as its role text names them (#71) */
-    skillsPrompt: () => string
+    assistantSkills: () => readonly { name: string; content: string }[]
     toolLabel: (tool: ToolName) => string
     readonly tools: AgentTools
     /** The installed version of a tool as last read (#297), or null */
@@ -634,7 +634,7 @@ export class SessionStarts {
        * so the same text is never inserted twice.
        */
       systemPromptAppend: this.host.tools.roleText(m, {
-        skills: () => this.host.skillsPrompt(),
+        skills: () => this.host.assistantSkills(),
         past,
         instructions: () => (m.projectId ? this.host.store.projects.agentInstructions(m.projectId) : ''),
       }),

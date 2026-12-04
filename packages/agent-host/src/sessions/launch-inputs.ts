@@ -15,7 +15,7 @@ export type LaunchInputsHost = Pick<DelegationHost, 'store' | 'builderRefOf'> &
   Pick<RoutedCardsHost, 'apps'> &
   Pick<WorktreeHost, 'projectTrusted'> & {
     /** The Assistant's approved skills (#71), read for its prompt */
-    readonly proposals: Pick<AssistantProposals, 'skillsPrompt'>
+    readonly proposals: Pick<AssistantProposals, 'assistantSkills'>
   }
 
 /** What a session's process is launched with beyond its own settings: the setting files it may read, and the Assistant's memory and skills */
@@ -52,9 +52,9 @@ export class LaunchInputs {
     return { projectTrusted: this.host.projectTrusted(m.projectId) }
   }
 
-  /** The approved skills as a system prompt section (AssistantProposals.skillsPrompt) */
-  skillsPrompt(): string {
-    return this.host.proposals.skillsPrompt()
+  /** The approved skills, for the Assistant's role text (AssistantProposals.assistantSkills) */
+  assistantSkills(): { name: string; content: string }[] {
+    return this.host.proposals.assistantSkills()
   }
 
   /** A summary of the Assistant's past conversation for its next system prompt (transcript-view.ts) */

@@ -60,13 +60,15 @@ describe('the text a session is told', () => {
   })
 
   it("gives the Assistant its role with the approved skills and the past conversation, and every other session none", () => {
-    const parts = { skills: () => '\nSKILLS', past: '\nPAST', instructions: () => '' }
-    expect(sessionRole({ kind: ASSISTANT_KIND }, parts)).toBe(`${ASSISTANT_PROMPT}\nSKILLS\nPAST`)
+    const parts = { skills: () => [{ name: 'tidy', content: 'Keep it short.' }], past: '\nPAST', instructions: () => '' }
+    const skills = '\n\n## Approved skills (procedures the person has approved — follow them in the matching situation)\n### tidy\nKeep it short.'
+    expect(sessionRole({ kind: ASSISTANT_KIND }, parts)).toBe(`${ASSISTANT_PROMPT}${skills}\nPAST`)
+    expect(sessionRole({ kind: ASSISTANT_KIND }, { ...parts, skills: () => [] })).toBe(`${ASSISTANT_PROMPT}\nPAST`)
     for (const kind of ['worker', 'coordinator'] as const) expect(sessionRole({ kind }, parts), kind).toBeUndefined()
   })
 
   it("gives every session in a project the project's instructions, whoever started it (design §12)", () => {
-    const parts = { skills: () => '', past: '', instructions: () => ' Use pwsh. ' }
+    const parts = { skills: () => [], past: '', instructions: () => ' Use pwsh. ' }
     const told = "The person's standing instructions for sessions in this project, from the project's settings on this computer:\nUse pwsh."
     expect(sessionRole({ kind: 'worker' }, parts)).toBe(told)
     expect(sessionRole({ kind: 'worker' }, { ...parts, instructions: () => ' \n ' })).toBeUndefined()

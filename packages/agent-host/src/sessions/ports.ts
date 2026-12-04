@@ -75,7 +75,7 @@ export type AgentTools = {
   directs(sessionId: string): boolean
   /** A session's tools as an adapter serves them */
   calls(m: Pick<SessionInfo, 'id' | 'kind'> & Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>): SessionToolCalls
-  roleText(m: Pick<SessionInfo, 'kind'>, parts: { skills: () => string; past: string; instructions: () => string }): string | undefined
+  roleText(m: Pick<SessionInfo, 'kind'>, parts: { skills: () => readonly { name: string; content: string }[]; past: string; instructions: () => string }): string | undefined
   /** The hash of the tools a session's process starts with, or null when there is no such session */
   prefixHash(sessionId: string): string | null
 }

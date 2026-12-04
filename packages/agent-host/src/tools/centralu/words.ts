@@ -1,3 +1,4 @@
+import type { ProposalRefused } from '../../adapters/contract.js'
 import { shown, type LookupTexts, type Projects } from '../../sessions/app-lookup.js'
 
 /** A list's closing line when a linked machine is not connected: what it keeps is not in the list, and the list must not read as complete */
@@ -20,4 +21,26 @@ export const LOOKUP_TEXTS: LookupTexts = {
   noAppArg: (listedBy) => `Give app: its id or name, from ${listedBy}.`,
   noAppCalled: (named, project, listedBy) => `No app is called ${shown(named)}${project ? ` in ${shown(project.trim())}` : ''}; ${listedBy} names them.`,
   appsCalled: (named, labels) => `${labels.length} apps are called ${shown(named)}: ${labels.join(', ')}. Give project too.`,
+}
+
+/** Why propose_mcp_server or propose_skill was refused (ProposalRefused) */
+export function proposalRefusal(r: ProposalRefused): string {
+  switch (r.why) {
+    case 'serverName':
+      return r.error
+    case 'installed':
+      return `"${r.name}" is already installed`
+    case 'pending':
+      return `A proposal named "${r.name}" is already waiting for the person. It is never replaced while it waits: ask the person to dismiss it first, or propose under another name`
+    case 'skillName':
+      return 'The name must be alphanumeric characters, hyphens, and underscores, 32 characters or fewer'
+    case 'empty':
+      return 'The content is empty'
+    case 'tooLong':
+      return `The content is too long (${r.length} characters > ${r.max}) — keep only the essentials of the procedure`
+    case 'skillExists':
+      return `The "${r.name}" skill already exists — the person has to delete it first before it can be changed`
+    case 'full':
+      return `There are already ${r.max} skills — the system prompt budget is full, so suggest to the person that a less-used one be deleted`
+  }
 }

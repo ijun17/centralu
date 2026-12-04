@@ -1,4 +1,4 @@
-import type { CentraluTools } from '../adapters/contract.js'
+import type { CentraluTools, ProposalAnswer } from '../adapters/contract.js'
 import type { ExternalApps } from '../apps/external/runtime.js'
 import { listSetting, type SettingsRecords } from '../dev-services/store/settings.js'
 import { proposedMcpServerNameError } from '../apps/contract.js'
@@ -24,10 +24,6 @@ const SKILLS_KEY = 'assistant_skills'
  * system prompt */
 const SKILL_MAX_COUNT = 10
 const SKILL_MAX_CHARS = 2_000
-
-/** Why a proposal under a pending one's name is refused (#838) */
-const PENDING = (name: string) =>
-  `A proposal named "${name}" is already waiting for the person. It is never replaced while it waits: ask the person to dismiss it first, or propose under another name`
 
 const isText = (v: unknown): v is string => typeof v === 'string'
 const isTextList = (v: unknown): v is string[] => Array.isArray(v) && v.every(isText)
@@ -83,7 +79,7 @@ export class AssistantProposals {
   }
 
   /** Saves an MCP server proposal (propose_mcp_server) — validation and persistence only */
-  proposeMcpServer(spec: Parameters<CentraluTools['proposeMcpServer']>[0]): ProposalResult {
+  proposeMcpServer(spec: Parameters<CentraluTools['proposeMcpServer']>[0]): ProposalAnswer {
     /*
      * The naming rule is **deliberately different** from the skill naming rule right below (#93).
      * A skill name is only ever used as a subheading in the role prompt, but an MCP server name
@@ -92,15 +88,15 @@ export class AssistantProposals {
      * since that namespace belongs to external apps (M4 A-5, proposedMcpServerNameError).
      */
     const nameError = proposedMcpServerNameError(spec.name)
-    if (nameError) return { ok: false, error: nameError }
+    if (nameError) return { ok: false, refused: { why: 'serverName', error: nameError } }
     // Once approved, it becomes the user-folder app `<name>` (M4 A-7): it cannot take an existing user app's id either. Overwriting one is exactly swapping out a command
-    if (this.userAppExists(spec.name)) return { ok: false, error: `"${spec.name}" is already installed` }
+    if (this.userAppExists(spec.name)) return { ok: false, refused: { why: 'installed', name: spec.name } }
     /*
      * A pending proposal is never replaced (#838). The person approves by name, and approval installs what is stored when the
      * button is pressed: a second proposal under the same name, made while the first one was on screen, would swap the command
      * the person was reading for one they never saw. To change it, the person dismisses it first.
      */
-    if (this.mcpProposals().some((p) => p.name === spec.name)) return { ok: false, error: PENDING(spec.name) }
+    if (this.mcpProposals().some((p) => p.name === spec.name)) return { ok: false, refused: { why: 'pending', name: spec.name } }
     const proposals = this.mcpProposals()
     proposals.push({ name: spec.name, command: spec.command, args: spec.args, why: spec.why })
     this.list<McpProposal>(MCP_PROPOSALS_KEY, isMcp).write(proposals)
@@ -109,22 +105,14 @@ export class AssistantProposals {
   }
 
   /** Saves a skill proposal (propose_skill) — validation and persistence only */
-  proposeSkill(spec: Parameters<CentraluTools['proposeSkill']>[0]): ProposalResult {
-    if (!/^[a-z0-9][a-z0-9_-]{0,31}$/i.test(spec.name)) {
-      return { ok: false, error: 'The name must be alphanumeric characters, hyphens, and underscores, 32 characters or fewer' }
-    }
-    if (!spec.content.trim()) return { ok: false, error: 'The content is empty' }
-    if (spec.content.length > SKILL_MAX_CHARS) {
-      return { ok: false, error: `The content is too long (${spec.content.length} characters > ${SKILL_MAX_CHARS}) — keep only the essentials of the procedure` }
-    }
-    if (this.assistantSkills().some((s) => s.name === spec.name)) {
-      return { ok: false, error: `The "${spec.name}" skill already exists — the person has to delete it first before it can be changed` }
-    }
-    if (this.assistantSkills().length >= SKILL_MAX_COUNT) {
-      return { ok: false, error: `There are already ${SKILL_MAX_COUNT} skills — the system prompt budget is full, so suggest to the person that a less-used one be deleted` }
-    }
+  proposeSkill(spec: Parameters<CentraluTools['proposeSkill']>[0]): ProposalAnswer {
+    if (!/^[a-z0-9][a-z0-9_-]{0,31}$/i.test(spec.name)) return { ok: false, refused: { why: 'skillName' } }
+    if (!spec.content.trim()) return { ok: false, refused: { why: 'empty' } }
+    if (spec.content.length > SKILL_MAX_CHARS) return { ok: false, refused: { why: 'tooLong', length: spec.content.length, max: SKILL_MAX_CHARS } }
+    if (this.assistantSkills().some((s) => s.name === spec.name)) return { ok: false, refused: { why: 'skillExists', name: spec.name } }
+    if (this.assistantSkills().length >= SKILL_MAX_COUNT) return { ok: false, refused: { why: 'full', max: SKILL_MAX_COUNT } }
     // Never replaced while pending (#838): approval saves what is stored when the person presses it, by name
-    if (this.skillProposals().some((p) => p.name === spec.name)) return { ok: false, error: PENDING(spec.name) }
+    if (this.skillProposals().some((p) => p.name === spec.name)) return { ok: false, refused: { why: 'pending', name: spec.name } }
     const proposals = this.skillProposals()
     proposals.push({ name: spec.name, content: spec.content, why: spec.why })
     this.list<Skill>(SKILL_PROPOSALS_KEY, isSkill).write(proposals)
@@ -190,20 +178,6 @@ export class AssistantProposals {
   /** Skills that have been approved and loaded into the Assistant's role prompt (#71) */
   assistantSkills(): { name: string; content: string }[] {
     return this.list<Skill>(SKILLS_KEY, isSkill).read()
-  }
-
-  /**
-   * Turns approved skills into a block appended to the role prompt (#71). This is tool-agnostic text
-   * — the same text goes to Claude as a systemPrompt append and to Codex as developerInstructions
-   * (one authoring format, N adapters — the same kind of line NormalizedEvent draws for events).
-   */
-  skillsPrompt(): string {
-    const skills = this.assistantSkills()
-    if (skills.length === 0) return ''
-    return (
-      '\n\n## Approved skills (procedures the person has approved — follow them in the matching situation)\n' +
-      skills.map((s) => `### ${s.name}\n${s.content}`).join('\n\n')
-    )
   }
 
   /** The person's answer to a skill proposal (#71) — if approved, it is saved and the Assistant is

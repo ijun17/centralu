@@ -453,6 +453,19 @@ export type HandoffRefused =
   | { why: 'failed'; error: string }
 
 /**
+ * Why a proposal was refused, which the tool words: a server name the apps' rule refuses (`error`: its words), a name an installed
+ * app, an approved skill or a waiting proposal has, a skill name outside the rule, empty or too long content, or a full skill list
+ */
+export type ProposalRefused =
+  | { why: 'serverName'; error: string }
+  | { why: 'installed' | 'skillExists' | 'pending'; name: string }
+  | { why: 'skillName' | 'empty' }
+  | { why: 'tooLong'; length: number; max: number }
+  | { why: 'full'; max: number }
+
+export type ProposalAnswer = { ok: true } | { ok: false; refused: ProposalRefused }
+
+/**
  * What handoff_session answers (#694): refused, done (the successor is `sessionId`, named as the original `from`), or
  * still running past the call's bound (agent mode's note, most often): calling again with `waitFor: handle` waits on
  * that run and no other.
@@ -573,7 +586,7 @@ export type CentraluTools = {
     command: string
     args: string[]
     why?: string
-  }): Promise<{ ok: boolean; error?: string }>
+  }): Promise<ProposalAnswer>
   /**
    * **Proposes to the person** a reusable procedure (a skill) (#71). A skill lives in the app's
    * database, not as a file — a worker session can write files but not the database, so this
@@ -582,7 +595,7 @@ export type CentraluTools = {
    * an agent that can instruct every session, so if self-authorship survived without approval,
    * injected text would effectively become permanent authority.
    */
-  proposeSkill(spec: { name: string; content: string; why?: string }): Promise<{ ok: boolean; error?: string }>
+  proposeSkill(spec: { name: string; content: string; why?: string }): Promise<ProposalAnswer>
   /**
    * Makes a new project — an empty folder, or a clone of `source`, by default in this computer's `~/Centralu` — **only once
    * the person approves the card it raises** (#515). The card stands in the calling session's approval slot with the full path on it, and
