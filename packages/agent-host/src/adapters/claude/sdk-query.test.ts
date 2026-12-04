@@ -118,6 +118,28 @@ describe('thinking (#2062)', () => {
   })
 })
 
+describe('the task-list tools (#2063)', () => {
+  it('are offered to every session, through the environment the SDK starts the CLI with', () => {
+    const specs: { env: Record<string, string | undefined> }[] = []
+    const o = claudeQueryOptions({
+      sessionId: 's1',
+      userSettings: true,
+      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal', hostAccess: { url: 'http://127.0.0.1:1', credential: 'c' } },
+      executablePath: '/nowhere/claude',
+      servers: {},
+      permissionOptions: { permissionMode: 'default' },
+      codeIntelligence: {},
+      spawn: (spec) => {
+        specs.push(spec)
+        throw new Error('not started')
+      },
+      canUseTool: () => Promise.resolve({ behavior: 'deny' as const, message: '' }),
+    })
+    expect(() => query({ prompt: 'hi', options: o })).toThrow('not started')
+    expect(specs[0]?.env).toMatchObject({ CLAUDE_CODE_ENABLE_TODO_TOOLS: '1', CC_HOST_URL: 'http://127.0.0.1:1' })
+  })
+})
+
 describe("the CLI's process", () => {
   it('hands the SDK spec to the start as it is, which adds the host watch (#1654 Q3)', () => {
     const specs: unknown[] = []
