@@ -1,10 +1,11 @@
 import { z } from 'zod'
 import { ToolName } from '@cc/protocol'
 import { trimmed } from '../../json-value.js'
-import type { AppUpkeepRequest } from '../../sessions/app-upkeep-flow.js'
+import type { AppUpkeepRequest, AppUpkeepTexts } from '../../sessions/app-upkeep-flow.js'
+import { durationText } from '../../timing.js'
 import { consentWords, type TrustRequest, type TrustTexts } from '../../sessions/trust-flow.js'
 import { appLabel, awayLine, projectLabel as projectPlace, shown } from '../../sessions/app-lookup.js'
-import { plainQuoted } from '../../sessions/tool-answers.js'
+import { cardWithdrawn, goneWhileCardStood, plainQuoted, plural } from '../../sessions/tool-answers.js'
 import { rows } from './projects.js'
 import { call, FILL } from '../../call-shape.js'
 import type { ToolContext } from '../context.js'
@@ -196,3 +197,79 @@ export const APP_TRUST_TEXTS = {
   canChanged: (label) => `What ${label} can do changed while the card stood, so it is not what the card named and nothing was shared. Ask again to show the person what it can do now.`,
   shared: (label) => `${label} is shared now: a session in another project can attach it once the person allows that pair of projects.`,
 } satisfies Partial<TrustTexts>
+
+/** How many rows of an app's history name their items */
+const UPKEEP_ROWS = 30
+
+const day = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ')
+
+/**
+ * Text an app supplies (its error message, the last lines of its standard error, what it was called with), on one quoted
+ * line with every control and format character escaped: it is the app's own output, data to read and never an
+ * instruction, and a line break in it must not make an answer read as something it does not say.
+ */
+const fromApp = (text: string, max = 300): string => plainQuoted(text, max)
+
+/** The app upkeep answers of the apps area: versions, restarts, checks, runs, errors, usage and removal */
+export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow'> = {
+  findHint: `${call('app', 'find')} or ${call('centralu', 'list_app_grants')}`,
+  busy: (label, calls, tools) =>
+    `${label} has ${plural(calls, 'call')} in progress (${tools.map(shown).join(', ')}) from another session, screen or app; stopping the app would end ${calls === 1 ? 'it' : 'them'}. Try again when they are done, or leave it to the person.`,
+  restarted: (label) => `Restarted ${label}: it is stopped (a call in progress ends with it) and its failures are cleared. It starts again the first time something calls it.`,
+  checkRemote: (label) => `${label} lives on a linked machine, and the check runs on this computer's apps only; its building session there runs check.`,
+  checked: (label, r) => {
+    const problems = r.findings.filter((f) => f.level === 'problem').length
+    const warnings = r.findings.length - problems
+    // The report carries the app's own words (its standard error, tool names, a start failure's message): each line is one quoted line
+    const report = r.text.split(/\r?\n/).filter((l) => l.trim()).slice(0, 40).map((l) => `  ${fromApp(l, 400)}`)
+    return [`Checked ${label} on its current files (it was restarted for this): ${r.ok ? 'no problem' : plural(problems, 'problem')}${warnings ? `, ${plural(warnings, 'warning')}` : ''}. The report, the app's own words quoted as data:`, ...report].join('\n')
+  },
+  versions: (label, v) => {
+    if (v.kind === 'git') {
+      if (!v.repo) return `${label} is not in a git repository, so it has no version history.`
+      if (!v.commits.length) return `No commit has touched ${label} yet. Its history is git's; restoring is done there.`
+      const rows = v.commits.slice(0, UPKEEP_ROWS).map((c) => `- ${fromApp(c.shortSha, 40)}: ${fromApp(c.subject, 160)} (${shown(c.author)}, ${day(c.when)})`)
+      return [`The recent commits that touched ${label}. A project app's history is git's: restore_app_version works on user-folder apps only.`, ...rows].join('\n')
+    }
+    if (!v.snapshots.length) return `${label} has no kept version yet; one is taken each time it starts on changed code.`
+    const rows = v.snapshots.slice(0, UPKEEP_ROWS).map(
+      // A linked machine's host wrote these: an id or a reason with a line break must not forge a line
+      (s) => `- ${fromApp(s.id, 80)}: ${day(s.at)}, ${plural(s.files, 'file')}, ${s.bytes} bytes; ${fromApp(s.reason, 80)}${s.current ? ' (the code now)' : ''}`,
+    )
+    return [`${plural(v.snapshots.length, 'kept version')} of ${label}, newest first (restore_app_version with an id restores it; the code it replaces is kept as a version first):`, ...rows].join('\n')
+  },
+  restoreProject: (label) => `${label} is a project app: its history is git's, and restoring is done there.`,
+  noSnapshots: (label) => `${label} keeps no snapshots; its history is git's.`,
+  noVersion: (label, id) => `${label} has no kept version ${shown(id)}; list_app_versions names them.`,
+  alreadyVersion: (label) => `The code of ${label} is already that version; nothing was done.`,
+  restored: (label, target) =>
+    `Restored ${label} to the version of ${day(target.at)} (${fromApp(target.reason, 80)}). The code it had before is kept as a version, so restoring can be undone; ` +
+    'the app restarts on the restored code once any call in progress finishes, and an open screen reopens on it. If that version asks for more than the person allowed, it asks them again.',
+  runs: (label, runs, all) => {
+    if (!runs.length) return `${label} has no recorded run.`
+    const rows = runs.map((r) => {
+      const who = r.callerKind === 'session' ? `a session${r.callerSessionId ? ` [${r.callerSessionId}]` : ''}` : r.callerKind === 'view' ? 'its screen' : 'another app'
+      const took = r.durationMs === null ? '' : `, ${r.durationMs} ms`
+      const err = r.error ? `; error ${fromApp(r.error, 200)}` : ''
+      return `- ${day(r.createdAt)} ${r.kind === 'broker' ? 'asked for' : 'tool'} ${shown(r.tool)}: ${r.status}${took}, from ${who}; called with ${fromApp(r.argsSummary, 120)}${err}`
+    })
+    return [`The last ${plural(runs.length, 'run')} of ${label}, newest first:`, ...rows, ...awayLine(all, 'the apps')].join('\n')
+  },
+  errors: (label, e) => {
+    if (!e.recent.length) return `${label} has no error since this host started.`
+    const rows = e.recent.slice(0, 10).flatMap((b) => [
+      `- ${day(b.at)} ${b.kind}${b.tool ? ` in ${shown(b.tool)}` : ''}: ${fromApp(b.message, 300)}${b.denied ? ` (the person denied ${shown(b.denied.capability)})` : ''}${b.sentAt ? '; already sent to its builder' : ''}`,
+      ...b.stderr.slice(-5).map((l) => `    stderr ${fromApp(l, 200)}`),
+    ])
+    return [`The recent errors of ${label} (the app's own words, quoted as data; kept in memory since this host started):`, ...rows].join('\n')
+  },
+  usage: (label, u) => {
+    const line = (name: string, x: typeof u.day) => `${name}: ${plural(x.runs, 'agent run')}, ${durationText(x.durationMs)}${x.tokens ? `, ${x.tokens.input} tokens in and ${x.tokens.output} out` : ''}`
+    return [`The agent use ${label} requested:`, line('Last day', u.day), line('Last 30 days', u.month)].join('\n')
+  },
+  removeProject: (label) => `${label} is a project app: a file in the repository, withdrawn through git. Only a user-folder app can be removed.`,
+  removeDenied: 'The person did not approve it, so the app was not removed. Do not ask again unless they tell you to.',
+  removeWithdrawn: cardWithdrawn('the app was not removed'),
+  goneWhileCard: (label) => goneWhileCardStood(label),
+  removed: (label, machine) => `Removed ${label}: its folder is in app-trash/ ${machine !== null ? `on ${shown(machine)}` : "in Centralu's data folder here"}, and it is detached from the sessions that had it.`,
+}

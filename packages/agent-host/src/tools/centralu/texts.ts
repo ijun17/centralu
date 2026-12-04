@@ -1,7 +1,8 @@
 import type { HousekeepingTexts } from '../../sessions/housekeeping-flow.js'
 import type { TrustTexts } from '../../sessions/trust-flow.js'
 import { cardWithdrawn, removedWhileCardStood } from '../../sessions/tool-answers.js'
-import { APP_TRUST_TEXTS } from './apps.js'
+import type { AppUpkeepTexts } from '../../sessions/app-upkeep-flow.js'
+import { APP_TRUST_TEXTS, APP_UPKEEP_TEXTS } from './apps.js'
 import { LIMIT_TRUST_TEXTS } from './limits.js'
 import { PROJECT_HOUSEKEEPING_TEXTS, PROJECT_TRUST_TEXTS } from './projects.js'
 import { SESSION_HOUSEKEEPING_TEXTS } from './sessions.js'
@@ -28,3 +29,5 @@ export const TRUST_TEXTS: TrustTexts = {
   ...APP_TRUST_TEXTS,
   ...LIMIT_TRUST_TEXTS,
 }
+
+export const APP_UPKEEP_ALL_TEXTS: AppUpkeepTexts = { noWindow: CARD_ANSWERS.noWindow, ...APP_UPKEEP_TEXTS }
