@@ -27,7 +27,7 @@ describe("the turn a compaction's next step opens in a child (#2164)", () => {
   /** A child of the caller's that asked to compact, with a next step, in the turn the caller gave it; that turn has ended */
   async function compacting() {
     const caller = await w.callerSession()
-    const r = await w.mgr.startAgent(caller, { task: 'fix it', tool: 'claude', wait: false })
+    const r = await w.mgr.startAgent(caller, { task: 'fix it', tool: 'claude' })
     if (!r.ok || r.state !== 'working') throw new Error(JSON.stringify(r))
     const child = r.sessionId
     const h = w.adapters.get('claude')!.handles.get(child)!

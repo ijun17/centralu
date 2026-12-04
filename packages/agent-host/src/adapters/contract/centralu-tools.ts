@@ -431,7 +431,6 @@ export type StartAgentOpts = {
   effort?: string
   /** #729: without `model`, the person's model for this tool and difficulty (prefs.agentModels) */
   difficulty?: AgentDifficulty
-  wait?: boolean
   worktree?: boolean
   branch?: string
   lsp?: boolean
@@ -441,29 +440,10 @@ export type StartAgentOpts = {
   machine?: string
 }
 
-/**
- * One session the caller started, as agent_session list shows it (#690): a parent that forgot to clean up after using
- * its children's answers sweeps them in one call. `finished` is a child at rest with nothing standing on it, the one a
- * parent deletes; `asleep` says its process stopped (#568), which costs no memory but still leaves its row and
- * worktree. `unmerged` is a worktree branch git and the PR do not show as landed: a delete keeps that work in the session archive.
- */
-export type AgentListRow = {
-  sessionId: string
-  name: string
-  tool: string
-  /** `paused`: its turn ended while its own background work runs (`pausedOnBackground`, #2146) */
-  state: 'working' | 'waiting' | 'paused' | 'finished' | 'stopped'
-  asleep: boolean
-  lastActive?: string
-  worktree?: { branch: string; unmerged: boolean }
-  /** The linked machine it runs on (#1038), by name; absent: this computer */
-  machine?: string
-}
-
 /** agent_session's arguments (#561) */
 export type AgentSessionOpts = {
   sessionId: string
-  action: 'status' | 'wait' | 'stop' | 'delete'
+  action: 'stop' | 'delete'
 }
 
 /**
@@ -598,12 +578,12 @@ export type CentraluTools = {
   ): Promise<{ ok: boolean; error?: string; /** takes effect once the running turn ends (#164) */ deferred?: boolean }>
   /**
    * Starts another agent in the caller's own project (#561, start_agent): a visible session marked `askedBy` the
-   * caller, under the caller's permission preset, behind the person's consent. Waits like askProject unless
-   * `wait` is false; `signal` is the caller's tool call, and aborted it stops the turn being waited on.
+   * caller, under the caller's permission preset, behind the person's consent. It never waits (design §3): a start
+   * behind a card or low memory answers "pending", and the caller hears how it ended by a notice.
    */
-  startAgent(opts: StartAgentOpts, signal?: AbortSignal): Promise<ChildRunResult>
-  /** Works with a session the caller started (#561, agent_session): status, wait, stop, delete */
-  agentSession(opts: AgentSessionOpts, signal?: AbortSignal): Promise<ChildRunResult>
+  startAgent(opts: StartAgentOpts): Promise<ChildRunResult>
+  /** Stops or archives a session the caller started (#561) */
+  agentSession(opts: AgentSessionOpts): Promise<ChildRunResult>
   recall(
     query: string,
     limit?: number,

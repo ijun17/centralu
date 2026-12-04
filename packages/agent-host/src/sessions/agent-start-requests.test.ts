@@ -7,7 +7,6 @@ import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { SessionManager } from './manager.js'
 import { Adapter } from './fake-claude.test-helpers.js'
-import { START_AGENT_SETUP_MS } from './start-agent-terms.js'
 import { MemoryGate } from './memory-gate.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
@@ -55,7 +54,7 @@ async function asking(h: ReturnType<typeof host>) {
   const project = await h.mgr.projectCreation.addProject(root)
   await h.mgr.setProjectTrusted(project.id, true)
   const parent = (await h.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'safe' })).id
-  const call = h.mgr.startAgent(parent, { task: 'long work', wait: false })
+  const call = h.mgr.startAgent(parent, { task: 'long work' })
   await eventually(() => !!card(h.mgr, parent))
   return { parent, call, requestId: card(h.mgr, parent)!.requestId }
 }
@@ -70,33 +69,6 @@ describe('a start card nobody has answered yet (#673)', () => {
     a.mgr.inputs.respondApproval(parent, requestId, 'allow')
     await eventually(() => children(a.mgr, parent).length === 1)
     expect(store.children.listAgentStartRequests()).toEqual([])
-  })
-
-  it("outlives the host: the call answers 'pending', the next host raises the card, and its approval starts the child with the caller's task", async () => {
-    const a = host()
-    const { parent, call, requestId } = await asking(a)
-    await a.mgr.tenure.disposeAll()
-    // The host quitting is not the person's answer: the call says the request is still waiting, and nothing ended it
-    expect(await call).toMatchObject({ ok: true, state: 'pending', sessionId: requestId })
-    expect(store.children.listAgentStartRequests()).toEqual([expect.objectContaining({ requestId })])
-    expect(store.messages.loadMessages(parent, 20).map((m) => JSON.stringify(m.payload)).filter((t) => t.includes('No agent was started'))).toEqual([])
-
-    const b = host()
-    wireHostMail(b.mgr, store)
-    expect(card(b.mgr, parent)?.requestId).toBe(requestId)
-    // The conversation already has the card: raised again for the windows, it is not recorded a second time
-    const raised = events.filter((e) => e.type === 'approval_request' && e.sessionId === parent)
-    expect(raised).toHaveLength(2)
-    expect(raised.map((e) => (e as { seq?: number }).seq != null)).toEqual([true, false])
-    expect(await b.mgr.agentSession(parent, { sessionId: requestId, action: 'status' })).toMatchObject({ ok: true, state: 'pending' })
-    b.mgr.inputs.respondApproval(parent, requestId, 'allow')
-    await eventually(() => children(b.mgr, parent).length === 1)
-    const child = children(b.mgr, parent)[0]!.id
-    // The task is mail from the caller that needs the child's reply
-    await eventually(() => store.mailbox.feedOf(addressOf(child), { limit: 10 }).length > 0)
-    expect(store.mailbox.feedOf(addressOf(child), { limit: 10 })).toEqual([expect.objectContaining({ sender: addressOf(parent), needsReply: true, body: 'long work' })])
-    expect(store.children.listAgentStartRequests()).toEqual([])
-    expect(b.claude.handles.get(child)!.sent[0]).toContain('long work')
   })
 
   it('a refusal under the next host is a notice in the caller\'s mail (design §12)', async () => {
@@ -121,44 +93,6 @@ describe('a start card nobody has answered yet (#673)', () => {
     expect(store.children.listAgentStartRequests()).toEqual([])
     expect(card(hosts[1]!, parent)).toBeUndefined()
   })
-
-  it('hidden by the caller\'s own turn after the call answered "pending", comes back when that turn ends', async () => {
-    const a = host()
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const project = await a.mgr.projectCreation.addProject(root)
-    await a.mgr.setProjectTrusted(project.id, true)
-    const parent = (await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'safe' })).id
-    await a.mgr.inputs.send(parent, 'do the work, with a helper')
-    const call = a.mgr.startAgent(parent, { task: 'long work', wait: false })
-    for (let i = 0; i < 50 && !card(a.mgr, parent); i++) await vi.advanceTimersByTimeAsync(0)
-    const requestId = card(a.mgr, parent)!.requestId
-    await vi.advanceTimersByTimeAsync(START_AGENT_SETUP_MS)
-    expect(await call).toMatchObject({ ok: true, state: 'pending' })
-    vi.useRealTimers()
-    // The turn goes on: its next event clears the slot
-    const h = a.claude.handles.get(parent)!
-    h.send('next step')
-    expect(card(a.mgr, parent)).toBeUndefined()
-    h.answer('carried on alone for now')
-    await eventually(() => card(a.mgr, parent)?.requestId === requestId)
-    expect(a.mgr.listSessions().find((s) => s.id === parent)!.state).toBe('waiting_approval')
-    a.mgr.inputs.respondApproval(parent, requestId, 'allow')
-    await eventually(() => children(a.mgr, parent).length === 1)
-    // No call waits on that card: the session goes back to where its turn left it, not to a "working" nothing ends
-    expect(a.mgr.listSessions().find((s) => s.id === parent)!.state).toBe('waiting_input')
-    expect(events.filter((e) => e.type === 'state_change' && e.sessionId === parent).at(-1)).toMatchObject({ state: 'waiting_input' })
-  })
-
-  it('withdrawn while raised between turns, the session goes back to its rest too', async () => {
-    const a = host()
-    const { parent, requestId } = await asking(a)
-    await a.mgr.tenure.disposeAll()
-    const b = host()
-    expect(b.mgr.listSessions().find((s) => s.id === parent)!.state).toBe('waiting_approval')
-    expect(await b.mgr.agentSession(parent, { sessionId: requestId, action: 'stop' })).toMatchObject({ ok: true, state: 'stopped' })
-    expect(card(b.mgr, parent)).toBeUndefined()
-    expect(b.mgr.listSessions().find((s) => s.id === parent)!.state).toBe('idle')
-  })
 })
 
 describe('a start allowed on the card that then fails (#2360)', () => {
@@ -173,39 +107,6 @@ describe('a start allowed on the card that then fails (#2360)', () => {
     }
   }
 
-  it('while a call that waits waits, its card says Failed with the reason: no line repeats it', async () => {
-    const a = host()
-    const project = await a.mgr.projectCreation.addProject(root)
-    await a.mgr.setProjectTrusted(project.id, true)
-    const parent = (await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'safe' })).id
-    const call = a.mgr.startAgent(parent, { task: 'long work' })
-    await eventually(() => !!card(a.mgr, parent))
-    const requestId = card(a.mgr, parent)!.requestId
-    failNextStart(a.claude)
-    a.mgr.inputs.respondApproval(parent, requestId, 'allow')
-    expect(await call).toMatchObject({ ok: false, error: expect.stringContaining('the CLI did not come up') })
-    expect(failedLines(parent)).toEqual([])
-  })
-
-  it('a call cancelled while the session was being made no longer shows how it ended: the line does', async () => {
-    const a = host()
-    const project = await a.mgr.projectCreation.addProject(root)
-    await a.mgr.setProjectTrusted(project.id, true)
-    const parent = (await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'safe' })).id
-    const cancel = new AbortController()
-    const call = a.mgr.startAgent(parent, { task: 'long work', wait: false }, cancel.signal)
-    await eventually(() => !!card(a.mgr, parent))
-    let fail!: (e: Error) => void
-    a.claude.createSession = () => new Promise((_resolve, reject) => (fail = reject))
-    a.mgr.inputs.respondApproval(parent, card(a.mgr, parent)!.requestId, 'allow')
-    await eventually(() => fail !== undefined)
-    cancel.abort()
-    fail(new Error('the CLI did not come up'))
-    await call
-    await eventually(() => failedLines(parent).length > 0)
-    expect(failedLines(parent)).toEqual([expect.stringContaining('was allowed, but no agent was started')])
-  })
-
   it('once the call answered "pending", the line is what tells the person', async () => {
     const a = host()
     const { parent, requestId } = await asking(a)
@@ -215,43 +116,5 @@ describe('a start allowed on the card that then fails (#2360)', () => {
     b.mgr.inputs.respondApproval(parent, requestId, 'allow')
     await eventually(() => failedLines(parent).length > 0)
     expect(failedLines(parent)).toEqual([expect.stringMatching(/^The request to start Claude Code \(“long work”\) was allowed, but no agent was started: .*the CLI did not come up/)])
-  })
-})
-
-describe('a start allowed but waiting for memory (#686)', () => {
-  it('outlives the host without a second card, and the next host starts it when memory recovers', async () => {
-    let free = 512 * 1024 ** 2
-    const gate = () => new MemoryGate({ read: async () => free, recheckMs: 20 })
-    const a = host()
-    a.mgr.useMemoryGate(gate())
-    const { parent, call, requestId } = await asking(a)
-    expect(await call).toMatchObject({ ok: true, state: 'pending', sessionId: requestId })
-    a.mgr.inputs.respondApproval(parent, requestId, 'allow')
-    // Allowed on the card, then queued: the same handle, now waiting for memory
-    const status = () => a.mgr.agentSession(parent, { sessionId: requestId, action: 'status' })
-    await eventually(async () => { const r = await status(); return r.ok && r.state === 'pending' && !!r.lowMemory })
-    expect(await status()).toMatchObject({ ok: true, state: 'pending', sessionId: requestId, lowMemory: { floor: '2.0 GB' } })
-    expect(store.children.listAgentStartRequests()).toEqual([expect.objectContaining({ requestId, request: expect.objectContaining({ allowed: true }) })])
-    await a.mgr.tenure.disposeAll()
-    // Quitting ends the wait without starting anything, and keeps the request for the next host
-    expect(children(a.mgr, parent)).toEqual([])
-    expect(store.children.listAgentStartRequests()).toHaveLength(1)
-
-    const b = host()
-    wireHostMail(b.mgr, store)
-    b.mgr.useMemoryGate(gate())
-    await new Promise((r) => setTimeout(r, 100))
-    // The person already answered: no card again, and nothing starts while memory is short
-    expect(card(b.mgr, parent)).toBeUndefined()
-    expect(children(b.mgr, parent)).toEqual([])
-    expect(await b.mgr.agentSession(parent, { sessionId: requestId, action: 'status' })).toMatchObject({ state: 'pending', lowMemory: { available: '512 MB', floor: '2.0 GB' } })
-    free = 4 * 1024 ** 3
-    await eventually(() => children(b.mgr, parent).length === 1)
-    const child = children(b.mgr, parent)[0]!.id
-    // The task is mail from the caller that needs the child's reply
-    await eventually(() => store.mailbox.feedOf(addressOf(child), { limit: 10 }).length > 0)
-    expect(store.mailbox.feedOf(addressOf(child), { limit: 10 })).toEqual([expect.objectContaining({ sender: addressOf(parent), needsReply: true, body: 'long work' })])
-    expect(store.children.listAgentStartRequests()).toEqual([])
-    expect(b.claude.handles.get(child)!.sent[0]).toContain('long work')
   })
 })

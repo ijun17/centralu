@@ -3,20 +3,20 @@ import type { ChildRunResult, CentraluTools } from '../adapters/contract.js'
 import type { SessionDirectory } from '../session-ref.js'
 import type { AppAccess } from './app-access.js'
 import type { DelegationHost } from './delegation-host.js'
-import { levelRefusal } from './levels.js'
 import { projectNamed } from './project-lookup.js'
 import type { SelfCompaction } from './self-compaction.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
 import { startedByKey } from './starter.js'
 import type { ActOutcome, AppsPort, SessionsPort, StartOutcome } from './ports.js'
 import { toolLinesOf } from './session-lines.js'
+import { notStartedLine, startedLine } from '../start-texts.js'
 
 /*
  * The sessions and apps ports on this computer (design §10), over the session manager: each call runs for its caller's session
  * on the host's own operations for it.
  */
 
-export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader' | 'projectTrusted' | 'uiPreferences' | 'mailTask'> & {
+export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'projectAccessGiven' | 'linkedReader' | 'projectTrusted' | 'notice' | 'mailTask'> & {
   /** The operations the host runs for a session (assistant-seat.ts) */
   centraluToolsFor: (sessionId: string, hubView?: boolean) => CentraluTools
   readonly apps: Pick<SessionAppWiring, 'requireAppAccess' | 'appsHub'>
@@ -44,7 +44,7 @@ export function localSessions(host: LocalPortsHost, directory: SessionDirectory)
       if (named && !named.ok) return { state: 'refused', text: named.error, ...(named.like ? { like: named.like } : {}) }
       const projectId = named?.ok ? ('here' in named ? named.here.id : named.there.id) : (me?.projectId ?? null)
       if (projectId === (me?.projectId ?? null) || projectId === null) {
-        const r = await ops(caller).startAgent({ task: o.task, wait: false, ...(o.worktree ? { worktree: true } : {}), ...(o.tool ? { tool: o.tool } : {}), ...(o.difficulty ? { difficulty: o.difficulty } : {}), ...(o.machine ? { machine: o.machine } : {}), ...(o.name ? { name: o.name } : {}), ...(o.lsp ? { lsp: true } : {}) })
+        const r = await ops(caller).startAgent({ task: o.task, ...(o.worktree ? { worktree: true } : {}), ...(o.tool ? { tool: o.tool } : {}), ...(o.difficulty ? { difficulty: o.difficulty } : {}), ...(o.machine ? { machine: o.machine } : {}), ...(o.name ? { name: o.name } : {}), ...(o.lsp ? { lsp: true } : {}) })
         return startOutcome(r, { project: ref ?? null, machine: o.machine ?? null, worktree: o.worktree === true })
       }
       if (o.worktree || o.machine) return { state: 'refused', text: 'worktree and machine are for a session in your own project.' }
@@ -63,7 +63,10 @@ function startOutcome(r: ChildRunResult, where: { project: string | null; machin
   return { state: 'started', session: { id: r.sessionId, name: r.sessionName }, ...(r.taskMail ? { taskMail: r.taskMail } : {}), ...where }
 }
 
-/** A session started on a task in another project, recorded as the caller's start */
+/**
+ * A session started on a task in another project, recorded as the caller's start. A child there is level 1 there (design §6), so no level
+ * is checked. Behind a card it answers at once (design §3), and the caller hears how it ended by a notice (design §12)
+ */
 async function startIn(
   host: LocalPortsHost,
   base: CentraluTools,
@@ -72,23 +75,30 @@ async function startIn(
   ref: string | null,
 ): Promise<StartOutcome> {
   const refused = (text: string): StartOutcome => ({ state: 'refused', text })
-  const deep = levelRefusal(host.meta.get(caller), host.uiPreferences())
-  if (deep) return refused(deep)
-  if (o.machine) {
-    if (o.consent) {
-      const asked = await host.ensureProjectAccess(caller, o.projectId, 'delegate', { text: o.task, machine: o.machine })
-      if (!asked.ok) return refused(asked.error)
+  const machine = o.machine
+  let make: () => Promise<StartOutcome>
+  if (machine) {
+    make = async () => {
+      const r = await base.createSession({ project: o.projectId, firstMessage: o.task, reportBack: true, ...(o.tool ? { tool: o.tool } : {}), ...(o.name ? { name: o.name } : {}) })
+      return r.ok && r.sessionId ? { state: 'started', session: { id: r.sessionId, name: r.name ?? o.name ?? '' }, project: ref, machine: machine.name, worktree: false } : refused(r.error ?? 'the session could not be made there.')
     }
-    const r = await base.createSession({ project: o.projectId, firstMessage: o.task, reportBack: true, ...(o.tool ? { tool: o.tool } : {}), ...(o.name ? { name: o.name } : {}) })
-    return r.ok && r.sessionId ? { state: 'started', session: { id: r.sessionId, name: r.name ?? o.name ?? '' }, project: ref, machine: o.machine.name, worktree: false } : refused(r.error ?? 'the session could not be made there.')
+  } else {
+    const project = host.store.projects.listProjects().find((p) => p.id === o.projectId)
+    if (!project) return refused('that project is not on this computer.')
+    if (!host.projectTrusted(o.projectId)) return refused(`the project ${JSON.stringify(project.name)} is not trusted, and no session starts in an untrusted project. The person can trust it in Centralu.`)
+    make = () => makeIn(host, base, caller, o, ref)
   }
-  const project = host.store.projects.listProjects().find((p) => p.id === o.projectId)
-  if (!project) return refused('that project is not on this computer.')
-  if (!host.projectTrusted(o.projectId)) return refused(`the project ${JSON.stringify(project.name)} is not trusted, and no session starts in an untrusted project. The person can trust it in Centralu.`)
-  if (o.consent) {
-    const asked = await host.ensureProjectAccess(caller, o.projectId, 'delegate', { text: o.task })
-    if (!asked.ok) return refused(asked.error)
-  }
+  if (!o.consent || host.projectAccessGiven(caller, o.projectId, 'delegate', !!machine)) return make()
+  void host.ensureProjectAccess(caller, o.projectId, 'delegate', { text: o.task, ...(machine ? { machine } : {}) }).then(async (asked) => {
+    const r = asked.ok ? await make() : refused(asked.error)
+    host.notice(caller, r.state === 'started' ? startedLine(r) : notStartedLine(o.task, r.state === 'refused' ? r.text : 'No session was created.'))
+  })
+  return { state: 'waiting' }
+}
+
+/** The session itself in a project on this computer: made, recorded as the caller's start, and given the task as mail */
+async function makeIn(host: LocalPortsHost, base: CentraluTools, caller: string, o: { projectId: string; task: string; tool?: string; name?: string }, ref: string | null): Promise<StartOutcome> {
+  const refused = (text: string): StartOutcome => ({ state: 'refused', text })
   const r = await base.createSession({ project: o.projectId, ...(o.tool ? { tool: o.tool } : {}), ...(o.name ? { name: o.name } : {}) })
   const made: SessionInfo | undefined = r.ok && r.sessionId ? host.meta.get(r.sessionId) : undefined
   if (!made) return refused(r.error ?? 'the session could not be made.')

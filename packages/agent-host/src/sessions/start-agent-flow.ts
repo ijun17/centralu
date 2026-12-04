@@ -2,7 +2,7 @@ import { isAssistantKind, launchRefusal } from '@cc/protocol'
 import { randomUUID } from 'node:crypto'
 import type { Delegation } from './child-ownership.js'
 import type { AgentStartRequest } from './agent-start-record.js'
-import { ASK_WAIT_MS, taskLine } from './ask-project.js'
+import { taskLine } from './ask-project.js'
 import { agentChoice, agentName, distinguishingText, givenAgentName, presetWithin } from './start-agent.js'
 import { worktreeSetupFrame } from './worktree-sessions.js'
 import { levelRefusal } from './levels.js'
@@ -13,7 +13,6 @@ import type {
 } from '@cc/protocol'
 import type { ChildRunResult, StartAgentOpts } from '../adapters/contract.js'
 import type { DelegatedWork, DelegationHost } from './delegation-host.js'
-import type { DelegationWaits } from './delegation-waits.js'
 import { newAssistantAgentFolder } from './assistant-home.js'
 import { AgentStartGates, agentStartGateError } from './agent-start-gates.js'
 import { AgentConsents } from './agent-consents.js'
@@ -23,8 +22,6 @@ import type { RemoteAgents } from './remote-agents.js'
 import {
   ASK_THE_PERSON,
   ASSISTANT_PLACE,
-  START_AGENT_CALL_MS,
-  START_AGENT_SETUP_MS,
   agentStartPending,
   agentStartPersonText,
   assistantPlace,
@@ -32,47 +29,15 @@ import {
 } from './start-agent-terms.js'
 import { realOs } from '../os/real.js'
 import { call, FILL } from '../call-shape.js'
-import { shortId } from '../session-ref.js'
 
 // Moved to the terms start_agent's modules share (#428); still importable from here
 export { ASK_THE_PERSON, agentStartPending, agentStartPersonText } from './start-agent-terms.js'
 
-/** The answer when start_agent's setup outlasts its bound: it states whether a session exists, and what to do next */
-function startAgentLate(progress: StartProgress): ChildRunResult {
-  const seconds = Math.round(START_AGENT_SETUP_MS / 1000)
-  const note = progress.unchecked ? ` (${progress.unchecked}.)` : ''
-  switch (progress.stage) {
-    case 'created':
-      return {
-        ok: false,
-        error:
-          `The session [${progress.childId}] was created, but handing it the task took longer than ${seconds} seconds. ` +
-          `Do not start another: ${call('sessions', 'read', { sessionId: shortId(progress.childId ?? '') })} shows where it stands. ${ASK_THE_PERSON}${note}`,
-      }
-    case 'creating':
-      return {
-        ok: false,
-        error:
-          `Starting the session took longer than ${seconds} seconds and had not finished, so a session may or may not exist. ` +
-          `Do not start another until ${call('sessions', 'find')} shows whether a new session is there; if one starts, its report comes to you by mail. ${ASK_THE_PERSON}${note}`,
-      }
-    case 'asking':
-      return {
-        ok: false,
-        error:
-          `No session was created: the person did not answer the question in this session within ${seconds} seconds, so it was withdrawn. ${ASK_THE_PERSON}`,
-      }
-    default:
-      return { ok: false, error: `No session was created: checking the request took longer than ${seconds} seconds. Try again once; if it repeats, ask the person. ${ASK_THE_PERSON}` }
-  }
-}
-
 /** What start_agent reaches of the rest of the delegation flow (`DelegationFlow`): the child's run, its wait, its answers */
-export type StartAgentDelegations = Pick<DelegationWaits, 'agentWorking'> & {
+export type StartAgentDelegations = {
   /** `DelegationFlow.delegate`: the one way a session is given work */
   delegate(w: DelegatedWork): { d: Delegation; delivered: Promise<string | null> }
-  awaitAgent(key: string, d: Delegation, signal?: AbortSignal, observing?: boolean, boundMs?: number): Promise<ChildRunResult>
-  handedOverAnswer(callerId: string, id: string): { ok: false; error: string } | undefined
+  agentWorking(d: Delegation): ChildRunResult
   /** start_agent on a linked machine (#1038) */
   readonly remote: Pick<RemoteAgents, 'startAgent' | 'workingIn'>
 }
@@ -109,94 +74,37 @@ export class AgentStartFlow {
   }
 
   /**
-   * start_agent (#561): an ordinary session starts another agent in its own project on a task.
-   *   1. Who may: an ordinary session of a trusted project (#382), not one deeper below a session the person started than the
-   *      levels allow (levels.ts; 2 by default: only the person's own sessions start children). No preset opens it, `auto` too.
+   * A start (#561; design §3, §6): an ordinary session starts another agent in its own project on a task.
+   *   1. Who may: an ordinary session of a trusted project (#382), not one deeper than the levels allow (levels.ts).
    *   2. How many: at most `AGENT_CEILING` children run at once in a project, over all its sessions.
-   *   3. The person's consent (`ensureAgentConsent`): the project's trust for a `normal` caller (#673), else a card, answered
-   *      once, always for this session, or always for this project.
-   *   4. The child: a visible session in the caller's folder, marked `askedBy` the caller, on the tool, model and effort asked
-   *      for (or the project's own), under **the caller's own permission preset** (never more, nothing it can change later).
-   *   5. The task goes in a frame sent as the caller; the call waits on the turn (`ASK_WAIT_MS`). With
-   *      `wait: false`, as `sessions` start asks, or past the bound, it answers "working", and the caller is told when the turn ends.
+   *   3. The person's consent (`ensureAgentConsent`): the project's trust for a `normal` caller (#673), else a card.
+   *   4. The child: a visible session in the caller's folder, marked `askedBy` the caller, under the caller's own permission preset.
+   *   5. The task goes as mail that needs the child's reply. The call never waits (design §3): once a card stands it answers "pending",
+   *      the setup goes on, and the caller hears how it ended by a notice (agent-start-requests.ts).
    */
-  async startAgent(callerId: string, opts: StartAgentOpts, signal?: AbortSignal): Promise<ChildRunResult> {
+  async startAgent(callerId: string, opts: StartAgentOpts): Promise<ChildRunResult> {
     // A child on a linked machine (#1038) is made over the link, behind its own card that names the machine
     const machine = opts.machine?.trim()
-    if (machine) {
-      return this.flow.remote.startAgent(callerId, { ...opts, machine }, signal)
-    }
-    /*
-     * **The setup has a bound of its own (#660).** Before the child exists the call can wait on the person's card, a
-     * model list and the tool's own start, none of which `wait: false` shortens; the Codex bridge cuts the call at 280
-     * seconds with a bare "timed out" that says nothing of whether a session exists. So the setup is raced against a
-     * bound under that, and the answer says what was and was not created. A card still standing then stays (#673).
-     */
-    const startedAt = Date.now()
-    const progress: StartProgress = { stage: 'checking' }
-    const ctl = new AbortController()
-    const onAbort = () => ctl.abort()
-    signal?.addEventListener('abort', onAbort, { once: true })
-    if (signal?.aborted) ctl.abort()
-    // Not `raceBound` (#428): what the bound answers is decided inside its timer, in the same instant as a card's answer
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const late = new Promise<ChildRunResult>((resolve) => {
-      timer = setTimeout(() => {
-        /*
-         * **A card is not withdrawn at the bound (#673).** The person may be away; the card stays in the caller's
-         * session, the call answers "pending" with the request as a handle, and the setup goes on in the background:
-         * an approval starts the child with its task written, a refusal is told to the caller as a message
-         */
-        const standing = progress.stage === 'asking' && progress.requestId ? this.host.children.agentStarts.get(progress.requestId) : undefined
-        if (standing && !standing.ended) {
-          standing.detached = true
-          // A handoff gave the request away while the card stood (#693): the call hears where it went
-          resolve(this.flow.handedOverAnswer(callerId, standing.req.requestId) ?? agentStartPending(standing.req, standing.lowMemory))
-          return
-        }
-        ctl.abort()
-        const d = progress.stage === 'created' ? progress.d : undefined
-        // The child exists and its run is registered: answered as the normal path does, its task written
-        if (d) {
-          const notice = [progress.unchecked, this.host.handles.get(d.sessionId)?.delegationNotice?.()].filter(Boolean).join('; ')
-          const working = this.flow.agentWorking(d)
-          resolve(working.ok && notice ? { ...working, notice: [working.notice, notice].filter(Boolean).join('; ') } : working)
-        } else resolve(startAgentLate(progress))
-      }, START_AGENT_SETUP_MS)
-    })
-    // A start that does not wait answers "pending" as soon as the card stands, which stays for the person (#2633: `sessions start` never waits)
+    if (machine) return this.flow.remote.startAgent(callerId, { ...opts, machine })
+    const progress: StartProgress = {}
     const asked = new Promise<ChildRunResult>((resolve) => {
-      if (opts.wait !== false) return
       progress.onAsking = () => {
         const standing = progress.requestId ? this.host.children.agentStarts.get(progress.requestId) : undefined
-        if (!standing || standing.ended) return
-        standing.detached = true
-        resolve(agentStartPending(standing.req, standing.lowMemory))
+        if (standing && !standing.ended) resolve(agentStartPending(standing.req, standing.lowMemory))
       }
     })
-    let set: Awaited<ReturnType<AgentStartFlow['setUpAgent']>>
-    const setup = this.setUpAgent(callerId, opts, ctl.signal, progress)
-    try {
-      set = await Promise.race([setup, late.then((r) => ({ done: r })), asked.then((r) => ({ done: r }))])
-    } finally {
-      clearTimeout(timer)
-      signal?.removeEventListener('abort', onAbort)
-    }
-    // A start still in flight past the bound is not left without its answer: the task is written as its session takes it (`createReservedChild`)
+    const set = await Promise.race([this.setUpAgent(callerId, opts, progress), asked.then((r) => ({ done: r }))])
     if ('done' in set) return set.done
-    const { key, d, notice, taskMail } = set
-    // What the setup used comes off the wait, so the whole call ends inside the bridge's bound
-    const left = Math.max(1_000, START_AGENT_CALL_MS - (Date.now() - startedAt))
-    const result = opts.wait === false ? this.flow.agentWorking(d) : await this.flow.awaitAgent(key, d, signal, false, Math.min(ASK_WAIT_MS, left))
+    const { d, notice, taskMail } = set
+    const result = this.flow.agentWorking(d)
     if (!result.ok) return result
-    return { ...result, ...(notice ? { notice: [result.notice, notice].filter(Boolean).join('; ') } : {}), ...(taskMail ? { taskMail } : {}) }
+    return { ...result, ...(notice ? { notice } : {}), ...(taskMail ? { taskMail } : {}) }
   }
 
-  /** Everything start_agent does before it waits on the child's turn (#660); `done` is a final answer, otherwise the child works */
+  /** Everything a start does before the child has its task; `done` is a final answer, otherwise the child works */
   private async setUpAgent(
     callerId: string,
     opts: StartAgentOpts,
-    signal: AbortSignal,
     progress: StartProgress,
   ): Promise<{ done: ChildRunResult } | { key: string; d: Delegation; notice: string | undefined; taskMail?: string }> {
     const done = (r: ChildRunResult) => ({ done: r })
@@ -214,14 +122,6 @@ export class AgentStartFlow {
     }
     const untrusted = fromAssistant ? null : this.host.trustGate(callerId, project.id, 'starting agents')
     if (untrusted) return done({ ok: false, error: untrusted })
-    /*
-     * The same job already waiting on the person (#673): a call cut short by a host swap's drain is told to call
-     * again, and a model that does gets the handle it never read, not a second card for the same work
-     */
-    const waiting = [...this.host.children.agentStarts.values()].find(
-      (r) => !r.ended && r.req.callerId === callerId && r.req.task === opts.task && (!opts.tool || r.req.tool === opts.tool),
-    )
-    if (waiting) return done(agentStartPending(waiting.req, waiting.lowMemory))
     const tool = opts.tool ?? this.host.firstTool(project.defaultTool)
     if (!tool) return done({ ok: false, error: 'No agent adapter is available. Install and configure an agent CLI before starting an agent.' })
     const adapter = this.host.adapters.get(tool)
@@ -254,7 +154,6 @@ export class AgentStartFlow {
     }
     // Rides with the answer as the unchecked choice does: a model the person did not pick for this work is said (#2350)
     const unchecked = [fellBack, checked.unchecked].filter(Boolean).join('; ') || undefined
-    progress.unchecked = unchecked
     const found = await adapter.detect()
     if (!found.installed || !found.loggedIn) return done({ ok: false, error: `${adapter.descriptor.label} cannot take the task: ${found.detail}. ${ASK_THE_PERSON}` })
     /*
@@ -270,7 +169,6 @@ export class AgentStartFlow {
     // A worktree child is named by its branch, as every worktree session is, unless the caller named it
     const name = given ?? (worktree ? undefined : agentName(basis))
 
-    progress.stage = 'asking'
     const detail: Extract<ApprovalDetail, { kind: 'agent_start' }> = {
       kind: 'agent_start',
       project: { id: project.id, name: project.name },
@@ -293,7 +191,7 @@ export class AgentStartFlow {
       ...(name ? { name } : {}),
     }
     let request: AgentStartRequest | undefined
-    const consent = await this.ensureAgentConsent(callerId, detail, signal, (requestId) => {
+    const consent = await this.ensureAgentConsent(callerId, detail, undefined, (requestId) => {
       request = { requestId, callerId, projectId: project.id, ...choice, detail }
       this.openAgentStart(request)
       progress.requestId = requestId
@@ -307,16 +205,10 @@ export class AgentStartFlow {
         // Withdrawn for a reason of its own (trust revoked, the caller withdrew it): that reason is the answer
         const ended = this.host.children.agentStarts.get(request.requestId)?.ended
         if (ended && 'error' in ended) return done({ ok: false, error: ended.error })
-        const how = consent.why === 'denied' ? 'denied' : signal.aborted ? 'cancelled' : 'withdrawn'
+        const how = consent.why === 'denied' ? 'denied' : 'withdrawn'
         this.endAgentStart(request.requestId, { error: consent.error, person: agentStartPersonText(request, how), onCard: consent.why === 'denied' })
       }
       return done(consent)
-    }
-    // The call was cancelled in the instant the card was answered: nothing is created now
-    if (signal.aborted) {
-      const error = 'The call was withdrawn before the session was created, so none was.'
-      if (request) this.endAgentStart(request.requestId, { error, person: agentStartPersonText(request, 'cancelled') })
-      return done({ ok: false, error })
     }
     /*
      * Memory (#686): allowed, but the machine has no room for another agent now. Queued, not refused (owner decision
@@ -331,21 +223,11 @@ export class AgentStartFlow {
     // A handoff while the card stood moved the request to the session that took over (#693): the child is that session's
     const r = await this.createAgentChild(request?.callerId ?? callerId, { id: project.id, name: project.name, path: project.path }, choice, progress, request?.detail.preset, request?.requestId)
     if (request) {
-      if ('key' in r) this.endAgentStart(request.requestId, { childId: r.d.sessionId })
+      if ('key' in r) this.endAgentStart(request.requestId, { childId: r.d.sessionId, ...(r.taskMail ? { taskMail: r.taskMail } : {}) })
       else {
         const error = r.done.ok ? 'No session was created.' : r.done.error
-        // On the card only while this call still waits to answer with it: not past its bound or cancel (`signal`), nor once handed over
-        const onCard = !signal.aborted && request.callerId === callerId
-        this.endAgentStart(request.requestId, { error, person: agentStartPersonText(request, 'failed', error), onCard })
+        this.endAgentStart(request.requestId, { error, person: agentStartPersonText(request, 'failed', error) })
       }
-    }
-    /*
-     * The request was handed over while its card stood (#693): the child is the new session's, which is told when it
-     * ends; the call that asked hears where it went instead of the child's answer
-     */
-    if (request && request.callerId !== callerId) {
-      if ('key' in r) this.host.children.recordHandedOver(r.d.sessionId, callerId, request.callerId)
-      return done(this.flow.handedOverAnswer(callerId, request.requestId) ?? { ok: false, error: 'The request was handed over to another session.' })
     }
     return r
   }
@@ -460,7 +342,6 @@ export class AgentStartFlow {
     let child: SessionInfo
     let setupProblems: string[] = []
     let forkNote: string | undefined
-    progress.stage = 'creating'
     try {
       child = await this.host.createSession({
         onSetupProblems: (problems) => (setupProblems = problems),
@@ -498,8 +379,6 @@ export class AgentStartFlow {
     // A request stored by an older host carries no name: named from its task, as that host did
     const name = choice.name ?? (worktree ? undefined : agentName(choice.task))
     if (late) return done(await this.abandonChild(child, late, name))
-    progress.stage = 'created'
-    progress.childId = child.id
     // A worktree session is named by its branch, as every worktree session is, unless the caller named it (#861)
     if (name) this.host.rename(child.id, name)
     const key = `${callerId}>${child.id}`
@@ -512,7 +391,6 @@ export class AgentStartFlow {
     const given = this.flow.delegate({ key, callerId, sessionId: child.id, target, agent: true, via: 'start_agent', task: choice.task, ...('error' in mailed ? { frame: choice.task } : {}) })
     // The delegation counts the child now
     release()
-    progress.d = given.d
     const failed = await given.delivered
     if (failed) return done({ ok: false, error: `Could not give the task to the new session: ${failed}` })
     const notice = this.host.handles.get(child.id)?.delegationNotice?.()

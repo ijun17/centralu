@@ -49,46 +49,6 @@ beforeEach(() => {
 })
 afterEach(() => store.close())
 
-describe('the gates read before anything is started', () => {
-  it('a session never stops or archives itself', async () => {
-    const flow = new DelegationFlow(hostWith({}))
-    expect(await flow.agentSession('caller', { sessionId: 'caller', action: 'stop' })).toEqual({
-      ok: false,
-      error: 'A session cannot stop or archive itself this way.',
-    })
-  })
-
-  it('a handle that looks like a start request but is not one here says so', async () => {
-    const flow = new DelegationFlow(hostWith({ meta, children }))
-    const r = await flow.agentSession('caller', { sessionId: 'ag-gone', action: 'status' })
-    expect(r).toMatchObject({ ok: false })
-    expect(r.ok === false && r.error).toMatch(/^No start request ag-gone of this session is open here/)
-  })
-})
-
-describe('what a handoff gave away', () => {
-  it('the original that stayed hears where the work went, and the heir is not refused', async () => {
-    children.recordHandedOver('child', 'caller', 'heir')
-    const flow = new DelegationFlow(hostWith({ meta, children }))
-    const r = await flow.agentSession('caller', { sessionId: 'child', action: 'status' })
-    expect(r).toEqual({
-      ok: false,
-      error:
-        'A handoff gave "Child" [child] to the session that took over from this one, "Heir" [heir]. ' +
-        'It answers to that session now: this session no longer follows it, and nothing was stopped.',
-    })
-    expect(handed(flow).handedOverAnswer('heir', 'child')).toBeUndefined()
-  })
-
-  it('a wait the move ended always has an answer, even once the record is gone', () => {
-    const flow = new DelegationFlow(hostWith({ meta, children }))
-    expect(handed(flow).handedOverReply('caller', 'child')).toEqual({
-      ok: false,
-      error: '[child] was handed to another session, which follows it now: this session no longer does, and nothing was stopped.',
-    })
-  })
-})
-
 describe('the place a start holds', () => {
   it("a project's running children and its reserved starts count against the ceiling together", () => {
     // The store too: children on linked machines count under the ceiling (#1038), and none are recorded here
@@ -147,7 +107,6 @@ describe("a child's turn and the call waiting on it", () => {
   let raiseCard: () => void = () => {}
   let interrupted: string[] = []
   let agentRuns: Map<string, AgentRunWait>
-  let readGrants: Map<string, Set<string>>
   let root: string
 
   beforeEach(() => {
@@ -156,7 +115,6 @@ describe("a child's turn and the call waiting on it", () => {
     cards = []
     interrupted = []
     agentRuns = new Map()
-    readGrants = new Map()
     root = tempRoot('cc-delegation-')
     store.projects.addProject({ id: 'p1', path: root, name: 'P1', trusted: true })
     meta.set('child', session('child', { name: 'Child', askedBy: 'caller' }))
@@ -177,7 +135,6 @@ describe("a child's turn and the call waiting on it", () => {
       children,
       store,
       agentRuns,
-      readGrants,
       handles: new Map([['child', { interrupt: () => void interrupted.push('child') } as unknown as SessionHandle]]),
       get closing() {
         return quitting
@@ -204,112 +161,6 @@ describe("a child's turn and the call waiting on it", () => {
   /** What an outcome's handlers start runs on resolved promises only */
   const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
 
-  it('a child that finished before the call waits is read once: its answer and the paths it names', async () => {
-    mkdirSync(join(root, 'src'))
-    writeFileSync(join(root, 'src', 'a.ts'), 'export {}\n')
-    const inside = join(root, 'src', 'a.ts')
-    const away = join(tmpdir(), 'cc-delegation-nowhere.ts')
-    const flow = flowWith()
-    const d = flow.startDelegation('caller>child', 'caller', 'child', target(), true)
-    finishes(`Done. See ${inside} and ${away}.`)
-    const r = await flow.awaitAgent('caller>child', d)
-    expect(r).toMatchObject({ ok: true, state: 'done', sessionId: 'child', answer: expect.stringContaining('Done.'), readable: [inside], outside: [away], cleanUp: true })
-    expect(readGrants.get('caller')).toEqual(new Set([inside]))
-    await flush()
-    expect(children.delegations.size).toBe(0)
-    expect(agentRuns.size).toBe(0)
-  })
-
-  it('a turn that fails mid-way answers that it did not finish, and the call records that it told its caller', async () => {
-    const flow = flowWith()
-    const d = flow.startDelegation('caller>child', 'caller', 'child', target(), true)
-    const waiting = flow.awaitAgent('caller>child', d)
-    event({ type: 'message_delta' })
-    event({ type: 'error', error: { code: 'internal', message: 'the CLI crashed', retryable: false } })
-    expect(await waiting).toEqual({
-      ok: false,
-      error: '"Child" [child] did not finish: the agent\'s turn failed: the CLI crashed. Tell the person, or give it a clearer task.',
-    })
-    await flush()
-    expect(children.delegations.size).toBe(0)
-  })
-
-  it('a cancelled call stops the turn it gave and lets the delegation go', async () => {
-    const flow = flowWith()
-    const d = flow.startDelegation('caller>child', 'caller', 'child', target(), true)
-    const call = new AbortController()
-    const waiting = flow.awaitAgent('caller>child', d, call.signal)
-    call.abort()
-    expect(await waiting).toEqual({ ok: false, error: 'The call was cancelled, so "Child" was stopped.' })
-    expect(interrupted).toEqual(['child'])
-    expect(d.settled).toBe(true)
-    expect(d.waiters).toBe(0)
-    expect(children.delegations.size).toBe(0)
-  })
-
-  it('past the bound the call answers "working", and leaves the task open for the child to answer', async () => {
-    const flow = flowWith()
-    const d = flow.startDelegation('caller>child', 'caller', 'child', target(), true)
-    expect(await flow.awaitAgent('caller>child', d, undefined, false, 1)).toMatchObject({ ok: true, state: 'working', reported: true })
-    expect(children.delegations.get('caller>child')).toBe(d)
-  })
-
-  it('a card raised during the wait answers "asking", and leaves the task open for the turn going on without the call', async () => {
-    const flow = flowWith()
-    const d = flow.startDelegation('caller>child', 'caller', 'child', target(), true)
-    const waiting = flow.awaitAgent('caller>child', d)
-    const card = { card: 'c-1', requestId: 'r-1', kind: 'approval', detail: { kind: 'command', command: 'rm -rf build' } } as unknown as RoutedCard
-    cards = [card]
-    raiseCard()
-    expect(await waiting).toMatchObject({ ok: true, state: 'asking', sessionId: 'child', cards: [card] })
-    expect(d.settled).toBe(false)
-  })
-
-  it('a handoff during the wait ends it with where the work went, and the heir reads the answer and frees the turn (#693)', async () => {
-    const flow = flowWith()
-    const d = flow.startDelegation('caller>child', 'caller', 'child', target(), true)
-    const original = flow.awaitAgent('caller>child', d)
-    children.moveOwner('caller', 'heir', { sessions: ['child'], starts: [] }, () => {})
-    expect(await original).toEqual({
-      ok: false,
-      error:
-        'A handoff gave "Child" [child] to the session that took over from this one, "Heir" [heir]. ' +
-        'It answers to that session now: this session no longer follows it, and nothing was stopped.',
-    })
-    const moved = children.delegations.get('heir>child')
-    expect(moved).toBe(d)
-    const heir = flow.awaitAgent('heir>child', moved!)
-    finishes('all done')
-    expect(await heir).toMatchObject({ ok: true, state: 'done', answer: 'all done' })
-    await flush()
-    // Released by the owner it has when it ends, not the one that gave it
-    expect(children.delegations.size).toBe(0)
-  })
-
-  it("a turn that ends with the child's own work still running leaves the task open for that work's end (#721)", async () => {
-    const flow = flowWith()
-    const d = flow.startDelegation('caller>child', 'caller', 'child', target(), true)
-    const waiting = flow.awaitAgent('caller>child', d)
-    running = [{ id: 'bg-verify', kind: 'shell', description: 'pnpm verify', status: 'running' }]
-    finishes('verify is running in the background')
-    const r = await waiting
-    expect(r).toMatchObject({ ok: true, state: 'done', answer: 'verify is running in the background', notice: expect.stringContaining('pnpm verify') })
-    // No clean-up line: the work is not over
-    expect(r).not.toHaveProperty('cleanUp')
-  })
-
-  // #850: the stop it names is one the caller can make
-  it('names the stop of the held work as the caller calls it', async () => {
-    const flow = flowWith({ roleOf: () => 'assistant' })
-    const d = flow.startDelegation('caller>child', 'caller', 'child', target(), true)
-    const waiting = flow.awaitAgent('caller>child', d)
-    running = [{ id: 'bg-verify', kind: 'shell', description: 'pnpm verify', status: 'running' }]
-    finishes('verify is running in the background')
-    expect(await waiting).toMatchObject({
-      notice: expect.stringContaining('sessions(action="stop", args={sessionId: "child"}) stops that work.'),
-    })
-  })
-
   it('stop on the turn it gave interrupts it and lets the delegation go', async () => {
     const flow = flowWith()
     flow.startDelegation('caller>child', 'caller', 'child', target(), true)
@@ -334,16 +185,6 @@ describe("a child's turn and the call waiting on it", () => {
         error: `${id} is not a session this session started: you can stop or archive only sessions you started.`,
       })
     }
-  })
-
-  // #2594: an archived id is answered with the session it named
-  it('names the archived session an id was', async () => {
-    const trash = { trashedSession: (id: string) => (id === 'gone' ? { session: session('gone', { name: 'Old work' }), record: { projectId: 'p1' }, deletedAt: 1 } : null) }
-    const archive = Object.assign(Object.create(store) as Store, { trash })
-    expect(await flowWith({ store: archive }).agentSession('caller', { sessionId: 'gone', action: 'status' })).toEqual({
-      ok: false,
-      error: expect.stringMatching(/^gone is not a session this session started: you can stop or archive only sessions you started\. That id was the session "Old work", deleted since/),
-    })
   })
 })
 

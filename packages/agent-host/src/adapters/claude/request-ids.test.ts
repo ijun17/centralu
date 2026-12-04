@@ -27,7 +27,6 @@ async function processOf(sessionId: string) {
   return { handle, canUseTool: sdk.canUseTool!, ids }
 }
 
-
 describe('Claude request ids across a process swap (#683 review)', () => {
   it("the old process's first request id does not answer the new process's first request", async () => {
     const old = await processOf('s1')

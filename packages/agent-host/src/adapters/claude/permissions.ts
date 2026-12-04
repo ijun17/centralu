@@ -39,25 +39,11 @@ function ownServerTool(toolName: string): { server: string; tool: string } | nul
 }
 
 /**
- * Is this tool one belonging to **our own in-process server** (the judgment behind the approval exception)?
- *
- * Not a prefix check (`startsWith('mcp__centralu__')`): a server named `centralu__pw` makes `mcp__centralu__pw__navigate`,
- * which passes it and bypasses `canUseTool` (measured, #93). This reads the name as the screen does (`mcpNameParts`) and
- * judges by **the full server name**; none of our tool names contain `__`, so a tool part with one is another server's
- * (`ownServerTool`). The naming side blocks such names too (`mcpServerNameError`), but a place that grants trust must
- * be correct on its own.
+ * Whether this tool is **our own in-process server's** (the approval exception), judged by the full server name, not a prefix:
+ * `mcp__centralu__pw__navigate` is a server named `centralu__pw` (measured, #93)
  */
 export function isCentraluToolName(toolName: string): boolean {
   return ownServerTool(toolName)?.server === CENTRALU_MCP_NAME
-}
-
-/** The tools that only read — the ones a read grant (#371, `CreateSessionOpts.mayRead`) lets through without a card */
-export const READ_TOOLS = new Set(['Read', 'Glob', 'Grep'])
-
-/** The path a read tool reads: Read's file, or the folder Glob and Grep search in (absent means the working folder) */
-export function readTarget(toolName: string, input: Record<string, unknown>): string | null {
-  const p = toolName === 'Read' ? input.file_path : input.path
-  return typeof p === 'string' && p ? p : null
 }
 
 /**

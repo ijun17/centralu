@@ -1,6 +1,6 @@
 import { blockedOnQuestion, isInTurn, type Attachment, type MachineInfo, type NormalizedEvent, type PermissionPreset, type SessionInfo, type SettingsApplied, type ToolName, type UpdateStatus, type UsageHistory, type UsageHistoryBy, isAssistantKind } from '@cc/protocol'
 import { projectNamed } from './project-lookup.js'
-import type { AgentListRow, AgentSessionOpts, BusyAnswer, ChildRunResult, HandoffResult, LinkedSessions, OrchestratedSession, CentraluTools, RecallHit, RoutedCard, StartAgentOpts } from '../adapters/contract.js'
+import type { AgentSessionOpts, BusyAnswer, ChildRunResult, HandoffResult, LinkedSessions, OrchestratedSession, CentraluTools, RecallHit, RoutedCard, StartAgentOpts } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { listedProject } from './listed-project.js'
 import { heldLine } from '../mail/across-core.js'
@@ -78,9 +78,8 @@ export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'as
   /** The housekeeping and read commands (#1219): `HousekeepingFlow.run`, with the Assistant as the caller */
   housekeepingRequest(sessionId: string, req: HousekeepingRequest): Promise<HousekeepingAnswer>
   /** start_agent and agent_session for the Assistant (#853): the start flow, with the Assistant as the caller */
-  startAgent(callerId: string, opts: StartAgentOpts, signal?: AbortSignal): Promise<ChildRunResult>
-  agentSession(callerId: string, opts: AgentSessionOpts, signal?: AbortSignal): Promise<ChildRunResult>
-  listAgents(callerId: string): Promise<AgentListRow[]>
+  startAgent(callerId: string, opts: StartAgentOpts): Promise<ChildRunResult>
+  agentSession(callerId: string, opts: AgentSessionOpts): Promise<ChildRunResult>
   /** handoff_session (#694): `HandoffFlow.handoff`, after this seat's own scope checks */
   handoff(
     callerId: string,
@@ -490,10 +489,10 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
      * Starting agents (#561): every session's (the role table says where it starts at once), the Assistant's too (#853), which hands
      * light work outside any project to a child the person can watch. A hub's view of a machine's session starts none here
      */
-    startAgent: async (opts, signal) =>
-      !hubView ? host.startAgent(assistantId, opts, signal) : { ok: false, error: "a hub's view starts no session here" },
-    agentSession: async (opts, signal) =>
-      !hubView ? host.agentSession(assistantId, opts, signal) : { ok: false, error: "a hub's view acts on no session here" },
+    startAgent: async (opts) =>
+      !hubView ? host.startAgent(assistantId, opts) : { ok: false, error: "a hub's view starts no session here" },
+    agentSession: async (opts) =>
+      !hubView ? host.agentSession(assistantId, opts) : { ok: false, error: "a hub's view acts on no session here" },
 
     /*
      * Only proposes (propose-not-power). Installing and restarting only happen when the person's

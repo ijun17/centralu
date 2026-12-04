@@ -9,7 +9,7 @@ import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 /**
  * The `edits` preset on Claude (#1525): an edit inside the session's folder needs no card; a command, a delete, a path
  * outside the folder and the places that decide what runs still ask; `normal` and `safe` ask for all of them. The SDK is
- * a fake and `canUseTool` is called directly, as in read-grants.test.ts.
+ * a fake and `canUseTool` is called directly.
  */
 const sdk = vi.hoisted(() => ({ canUseTool: null as CanUseTool | null, modes: [] as unknown[] }))
 

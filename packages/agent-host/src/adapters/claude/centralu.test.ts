@@ -72,18 +72,6 @@ describe(`Claude Code calling Centralu's tools through a host (${recordedVersion
     expect(of(events, 'approval_request')).toEqual([])
   })
 
-  // Recorded before #2633, when a mail send to a started agent gave it more work (#1948): the recording keeps that build's words
-  it('centralu-session: a mail send to the started agent, and agent_session waiting for its answer, as recorded; the tools are looked up first as they are deferred', async () => {
-    const { events } = await replay('centralu-session')
-    expect(of(events, 'tool_call').map((c) => c.summary.tool)).toEqual(expect.arrayContaining(['mcp__centralu__start_agent', 'ToolSearch', 'mcp__centralu__mail', 'mcp__centralu__agent_session']))
-    const send = calls(events).find((c) => c.summary.centralu?.tool === 'mail')!
-    expect(send.input).toMatchObject({ action: 'send', text: 'Reply with exactly: two' })
-    expect(results(events).find((r) => r.callId === send.callId)).toMatchObject({ ok: true, summary: expect.stringContaining('Sent as work for a session you started.') })
-    const wait = calls(events).filter((c) => c.summary.centralu?.tool === 'agent_session').at(-1)!
-    expect(wait.input).toMatchObject({ action: 'wait' })
-    expect(results(events).find((r) => r.callId === wait.callId)).toMatchObject({ ok: true, summary: expect.stringContaining('two') })
-  })
-
   it('centralu-ask: ask_project into a trusted project returns the other project’s session’s answer, as a success with no card', async () => {
     const { events } = await replay('centralu-ask')
     const ask = calls(events).find((c) => c.summary.centralu?.tool === 'ask_project')!

@@ -22,8 +22,6 @@ export type Delegation = {
   stop(why: string): void
   /** A child start_agent started in the caller's own project (#561), rather than ask_project's delegated session */
   agent?: boolean
-  /** How many of the caller's calls are waiting on it right now (`awaitAgent`, `awaitDelegation`) */
-  waiters?: number
   /** The owner's calls waiting on it now, ended when a handoff gives it to another session (#693) */
   leaving?: Set<() => void>
 }
@@ -276,9 +274,7 @@ export class ChildOwnership {
     // The original learns what it no longer follows (#693): a handoff can keep it, and its next agent_session or ask_project about one of these says
     // where it went. Its calls still waiting on one of them end now, with that answer, so the result is read once, by the new session.
     for (const id of [...sessions, ...starts.map((r) => r.req.requestId)]) this.given.set(id, { from, to })
-    for (const r of starts) r.detached = true
     for (const d of this.runs.values()) if (d.callerId === to && moving.has(d.sessionId)) for (const leave of [...(d.leaving ?? [])]) leave()
-    for (const r of starts) for (const leave of [...(r.leaving ?? [])]) leave()
   }
 }
 

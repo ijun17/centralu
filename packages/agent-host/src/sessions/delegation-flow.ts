@@ -1,4 +1,5 @@
 import { errorMessage } from '@cc/protocol'
+import type { ChildRunResult } from '../adapters/contract.js'
 import type { Delegation } from './child-ownership.js'
 import type { DelegatedWork } from './delegation-host.js'
 import { labelOf } from './transcript-view.js'
@@ -7,8 +8,6 @@ import { turnAnswer } from './turn-answer.js'
 import type { DelegationHost } from './delegation-host.js'
 import { AgentStartFlow } from './start-agent-flow.js'
 import { BackgroundStops } from './background-stops.js'
-import { DelegationWaits } from './delegation-waits.js'
-import { ObservedTurns } from './observed-turns.js'
 import { AgentSessionActions } from './agent-session-actions.js'
 import { RemoteAgents } from './remote-agents.js'
 
@@ -17,19 +16,14 @@ export type { DelegationHost } from './delegation-host.js'
 export { ASK_THE_PERSON, agentStartPersonText } from './start-agent-flow.js'
 
 /**
- * The work one session gives another (#428): ask_project's delegations (#371 part B; linked machines, #700), start_agent
- * and its requests (#561, #673, #686), agent_session (#561), and the waits on them, over `ChildOwnership`. Moved out of
- * the session manager as it was; what it reaches of the manager is `DelegationHost`.
+ * The work one session gives another (#428): a start and its requests (#561, #673, #686) and a stop or an archive of a child (#561), over
+ * `ChildOwnership`. What it reaches of the manager is `DelegationHost`.
  */
 export class DelegationFlow {
   /** start_agent and its requests (start-agent-flow.ts, #850) */
   readonly starts: AgentStartFlow
   /** Stopping a child's own background work (background-stops.ts) */
   private readonly stops: BackgroundStops
-  /** The waits on a delegated turn and the answers they give (delegation-waits.ts) */
-  private readonly waits: DelegationWaits
-  /** Turns read by a session that does not own them, and an observer's note (observed-turns.ts) */
-  private readonly observed: ObservedTurns
   /** agent_session's actions (agent-session-actions.ts) */
   private readonly actions: AgentSessionActions
   /** The children start_agent starts on linked machines, and agent_session on them (remote-agents.ts, #1038) */
@@ -38,8 +32,6 @@ export class DelegationFlow {
   constructor(private readonly host: DelegationHost) {
     this.starts = new AgentStartFlow(host, this)
     this.stops = new BackgroundStops(host)
-    this.waits = new DelegationWaits(host)
-    this.observed = new ObservedTurns(host)
     this.actions = new AgentSessionActions(host, this)
     this.remote = new RemoteAgents(host, this.starts)
   }
@@ -117,37 +109,16 @@ export class DelegationFlow {
     return d
   }
 
-  /** `ObservedTurns.observeTurn` (observed-turns.ts), kept on the flow for its callers */
-  observeTurn(...a: Parameters<ObservedTurns['observeTurn']>): ReturnType<ObservedTurns['observeTurn']> {
-    return this.observed.observeTurn(...a)
-  }
-
-  /** `AgentSessionActions.listAgents` (agent-session-actions.ts), kept on the flow for its callers */
-  listAgents(...a: Parameters<AgentSessionActions['listAgents']>): ReturnType<AgentSessionActions['listAgents']> {
-    return this.actions.listAgents(...a)
-  }
-
   /** `AgentSessionActions.agentSession` (agent-session-actions.ts), kept on the flow for its callers */
   agentSession(...a: Parameters<AgentSessionActions['agentSession']>): ReturnType<AgentSessionActions['agentSession']> {
     return this.actions.agentSession(...a)
   }
 
-  /** `DelegationWaits.agentWorking` (delegation-waits.ts), kept on the flow for its callers */
-  agentWorking(...a: Parameters<DelegationWaits['agentWorking']>): ReturnType<DelegationWaits['agentWorking']> {
-    return this.waits.agentWorking(...a)
+  /** A child given its task: it works, and its reply comes to the caller by mail */
+  agentWorking(d: Delegation): ChildRunResult {
+    const child = this.host.meta.get(d.sessionId)
+    return { ok: true, state: 'working', sessionId: d.sessionId, sessionName: child?.name ?? d.sessionId, tool: child?.tool ?? '', reported: true }
   }
-
-  /** `DelegationWaits.agentAsking` (delegation-waits.ts), kept on the flow for its callers */
-  agentAsking(...a: Parameters<DelegationWaits['agentAsking']>): ReturnType<DelegationWaits['agentAsking']> {
-    return this.waits.agentAsking(...a)
-  }
-
-
-  /** `DelegationWaits.agentAtRest` (delegation-waits.ts), kept on the flow for its callers */
-  agentAtRest(...a: Parameters<DelegationWaits['agentAtRest']>): ReturnType<DelegationWaits['agentAtRest']> {
-    return this.waits.agentAtRest(...a)
-  }
-
 
   /** `BackgroundStops.stopOwnWork` (background-stops.ts), kept on the flow for its callers */
   stopOwnWork(...a: Parameters<BackgroundStops['stopOwnWork']>): ReturnType<BackgroundStops['stopOwnWork']> {
@@ -158,35 +129,4 @@ export class DelegationFlow {
   restingWork(...a: Parameters<BackgroundStops['restingWork']>): ReturnType<BackgroundStops['restingWork']> {
     return this.stops.restingWork(...a)
   }
-
-  /** `DelegationWaits.awaitTurn` (delegation-waits.ts), kept on the flow for its callers */
-  awaitTurn(...a: Parameters<DelegationWaits['awaitTurn']>): ReturnType<DelegationWaits['awaitTurn']> {
-    return this.waits.awaitTurn(...a)
-  }
-
-  /** `DelegationWaits.grantReads` (delegation-waits.ts), kept on the flow for its callers */
-  grantReads(...a: Parameters<DelegationWaits['grantReads']>): ReturnType<DelegationWaits['grantReads']> {
-    return this.waits.grantReads(...a)
-  }
-
-  /** `DelegationWaits.awaitAgent` (delegation-waits.ts), kept on the flow for its callers */
-  awaitAgent(...a: Parameters<DelegationWaits['awaitAgent']>): ReturnType<DelegationWaits['awaitAgent']> {
-    return this.waits.awaitAgent(...a)
-  }
-
-  /** `DelegationWaits.untilHandedOver` (delegation-waits.ts), kept on the flow for its callers */
-  untilHandedOver(...a: Parameters<DelegationWaits['untilHandedOver']>): ReturnType<DelegationWaits['untilHandedOver']> {
-    return this.waits.untilHandedOver(...a)
-  }
-
-  /** `DelegationWaits.handedOverReply` (delegation-waits.ts), kept on the flow for its callers */
-  handedOverReply(...a: Parameters<DelegationWaits['handedOverReply']>): ReturnType<DelegationWaits['handedOverReply']> {
-    return this.waits.handedOverReply(...a)
-  }
-
-  /** `DelegationWaits.handedOverAnswer` (delegation-waits.ts), kept on the flow for its callers */
-  handedOverAnswer(...a: Parameters<DelegationWaits['handedOverAnswer']>): ReturnType<DelegationWaits['handedOverAnswer']> {
-    return this.waits.handedOverAnswer(...a)
-  }
-
 }

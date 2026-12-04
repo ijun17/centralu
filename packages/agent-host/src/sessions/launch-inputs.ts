@@ -1,7 +1,6 @@
 import { isAssistantOrCoordinator } from '@cc/protocol'
 import type { SessionInfo } from '@cc/protocol'
 import type { CreateSessionOpts } from '../adapters/contract.js'
-import { underGrant } from './ask-project.js'
 import type { DelegationHost } from './delegation-flow.js'
 import type { AssistantProposals } from './assistant-proposals.js'
 import type { RoutedCardsHost } from './routed-cards.js'
@@ -12,18 +11,14 @@ import type { WorktreeHost } from './worktree-sessions.js'
  * What the launch inputs reach of the session manager (#1143), typed as the manager declares each member. The manager
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type LaunchInputsHost = Pick<DelegationHost, 'store' | 'builderRefOf' | 'readGrants'> &
+export type LaunchInputsHost = Pick<DelegationHost, 'store' | 'builderRefOf'> &
   Pick<RoutedCardsHost, 'apps'> &
   Pick<WorktreeHost, 'projectTrusted'> & {
     /** The Assistant's approved skills (#71), read for its prompt */
     readonly proposals: Pick<AssistantProposals, 'skillsPrompt'>
   }
 
-/**
- * What a session's process is launched with beyond its own settings: the setting files it may read, the paths another project
- * handed back to it, and the Assistant's memory and skills for its system prompt. Read on every start and wake
- * (session-start.ts). What it reaches of the manager is `LaunchInputsHost`.
- */
+/** What a session's process is launched with beyond its own settings: the setting files it may read, and the Assistant's memory and skills */
 export class LaunchInputs {
   constructor(private readonly host: LaunchInputsHost) {}
 
@@ -35,9 +30,7 @@ export class LaunchInputs {
    * asked for (D-1) gets only the person's own settings (below); a builder of a worker, manager or project app, and an agent a
    * project app asked for, follow that project's trust as a worker does (#152). **Not split by whether the session has Centralu
    * tools:** the worktree manager (#69) and builder sessions (C-3) also receive them, so splitting on that left a builder
-   * session of a trusted project reading neither CLAUDE.md nor the user's own ~/.claude (global bypass), and it kept raising an
-   * approval card the person had already turned off everywhere else. Whether a session is a builder session is checked via the
-   * directory (builderRefOf), the check that decides the tool bundle (`builder`).
+   * session of a trusted project reading neither CLAUDE.md nor the user's own ~/.claude (global bypass).
    */
   settingFilesFor(
     m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>,
@@ -57,12 +50,6 @@ export class LaunchInputs {
      */
     if (m.projectId === null && this.host.apps.isAppAgentSession(m)) return { projectTrusted: false }
     return { projectTrusted: this.host.projectTrusted(m.projectId) }
-  }
-
-  /** Whether a session may read this path because another project handed it back (#371, `CreateSessionOpts.mayRead`) */
-  mayRead(sessionId: string, path: string, cwd: string): boolean {
-    const grants = this.host.readGrants.get(sessionId)
-    return !!grants && grants.size > 0 && underGrant(path, grants, cwd)
   }
 
   /** The approved skills as a system prompt section (AssistantProposals.skillsPrompt) */

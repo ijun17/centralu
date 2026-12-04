@@ -17,8 +17,8 @@ export class AgentConsents {
   constructor(private readonly host: DelegationHost) {}
 
   /**
-   * Sessions the person allowed to start agents "always for this session" (#561, `ensureAgentConsent`). Live only, like
-   * `readGrants`: a restart asks again. The project-wide always is a stored consent instead.
+   * Sessions the person allowed to start agents "always for this session" (#561, `ensureAgentConsent`). Live only: a restart asks
+   * again. The project-wide always is a stored consent instead.
    */
   readonly agentConsents = new Set<string>()
 

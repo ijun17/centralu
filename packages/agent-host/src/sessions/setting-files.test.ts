@@ -202,7 +202,7 @@ const MAKE: Record<Kind, (tool: ToolName) => Promise<string>> = {
     adapters.get(tool)!.detect = async () => ({ tool, installed: true, loggedIn: true, detail: 'test' })
     store.permissions.setProjectConsent(projectId, projectId, 'agents')
     const caller = await MAKE.worker(tool)
-    const result = await mgr.startAgent(caller, { task: 'look around', tool, wait: false })
+    const result = await mgr.startAgent(caller, { task: 'look around', tool })
     expect(result.ok).toBe(true)
     return mgr.listSessions().find((s) => s.askedBy === caller)!.id
   },

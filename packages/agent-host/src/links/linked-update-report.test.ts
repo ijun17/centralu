@@ -45,7 +45,7 @@ async function rig() {
 describe("a linked child's turn an update continued (#2312)", { timeout: 30_000 * SLOW }, () => {
   it('reports its real end to the hub session that started it, once', async () => {
     const { machine, hub, at, deliver } = await rig()
-    const call = hub.mgr.startAgent('h1', { task: 'a long job', machine: 'Remote box', wait: false })
+    const call = hub.mgr.startAgent('h1', { task: 'a long job', machine: 'Remote box' })
     await hub.answer('allow')
     const started = await call
     if (!started.ok) throw new Error(started.error)

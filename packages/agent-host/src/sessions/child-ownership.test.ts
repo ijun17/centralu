@@ -27,9 +27,6 @@ const delegation = (callerId: string, sessionId: string, extra: Partial<Delegati
 
 const start = (requestId: string, callerId: string, extra: Partial<AgentStartRecord> = {}): AgentStartRecord => ({
   req: { requestId, callerId, projectId: 'p', tool: 'claude', task: 't', detail: { kind: 'agent_start', tool: 'claude', text: 't' } as never },
-  detached: false,
-  done: Promise.resolve(),
-  end: () => {},
   ...extra,
 })
 
@@ -64,48 +61,6 @@ function begins(id: string): void {
   own.turnStarted(id)
   own.noteTurnStart(id, store.messages.nextSeq(id) - 1)
 }
-
-describe('moveOwner', () => {
-  it('moves every map for the moving children, and leaves what is not theirs', () => {
-    const d1 = delegation('from', 'c1', { agent: true })
-    const d2 = delegation('from', 'c2')
-    const kept = delegation('from', 'stays')
-    own.setDelegation('from>c1', d1)
-    own.setDelegation('from>proj>c2', d2)
-    own.setDelegation('from>stays', kept)
-    const made = start('r-made', 'from', { ended: { childId: 'c1' } })
-    const open = start('r-open', 'from')
-    own.addAgentStart(made)
-    own.addAgentStart(open)
-
-    own.moveOwner('from', 'to', { sessions: ['c1', 'c2'], starts: [open] }, () => {})
-
-    expect([...own.delegations.keys()].sort()).toEqual(['from>stays', 'to>c1', 'to>proj>c2'])
-    expect(d1.callerId).toBe('to')
-    expect(kept.callerId).toBe('from')
-    expect(made.req.callerId).toBe('to')
-    // The open request's caller is the card mover's to change, with its card
-    expect(open.req.callerId).toBe('from')
-    expect(open.detached).toBe(true)
-    expect([...own.handedOver]).toEqual([
-      ['c1', { from: 'from', to: 'to' }],
-      ['c2', { from: 'from', to: 'to' }],
-      ['r-open', { from: 'from', to: 'to' }],
-    ])
-  })
-
-  it('the cards move after the maps and before the handover is recorded; then the waits on what moved end', () => {
-    const order: string[] = []
-    const d = delegation('from', 'c1', { leaving: new Set([() => order.push('delegation wait ended')]) })
-    own.setDelegation('from>c1', d)
-    const open = start('r-open', 'from', { leaving: new Set([() => order.push('start wait ended')]) })
-    own.addAgentStart(open)
-    own.moveOwner('from', 'to', { sessions: ['c1'], starts: [open] }, () => {
-      order.push(`cards: delegation ${own.delegations.has('to>c1') ? 'moved' : 'not moved'}, handover ${own.handedOver.size}`)
-    })
-    expect(order).toEqual(['cards: delegation moved, handover 0', 'delegation wait ended', 'start wait ended'])
-  })
-})
 
 describe('forgetting a session', () => {
   it('drops what a handoff gave from it or to it', () => {

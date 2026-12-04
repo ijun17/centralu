@@ -74,7 +74,6 @@ export type SessionTrashHost = {
   onEvent: (raw: NormalizedEvent, from?: SessionHandle | null) => void
   readonly prCheckedAt: Map<string, number>
   projectInfo: (id: string, path: string) => Promise<ProjectInfo>
-  readonly readGrants: Map<string, Set<string>>
   readonly record: SessionRecord
   readonly modelWindows: Pick<ModelWindows, "forget">
   readonly recoveryRepair: Promise<void>
@@ -239,8 +238,8 @@ export class SessionTrash {
     if (starts) out.push(`${starts === 1 ? 'A start card it raised is' : `${starts} start cards it raised are`} withdrawn.`)
     const run = this.host.agentRuns.get(sessionId)
     if (run && !run.finished) out.push('An app is waiting for its answer; that wait ends with an error.')
-    if (this.host.readGrants.get(sessionId)?.size || this.host.delegationFlow.starts.agentConsents.has(sessionId)) {
-      out.push('What the person allowed it (reading other sessions, starting agents) is dropped; a restored session asks again.')
+    if (this.host.delegationFlow.starts.agentConsents.has(sessionId)) {
+      out.push('What the person allowed it (starting agents) is dropped; a restored session asks again.')
     }
     /*
      * Work in the mailbox (#1512, mailbox §7.7): restoring does not bring it back. What waited for its answer is settled `gone` and its
@@ -364,7 +363,6 @@ export class SessionTrash {
       this.host.children.dropDelegation(key)
       if (this.host.agentRuns.get(d.sessionId) === d.wait) this.host.agentRuns.delete(d.sessionId)
     }
-    this.host.readGrants.delete(sessionId)
     this.host.delegationFlow.starts.agentConsents.delete(sessionId)
     // Its children on linked machines (#1038): nobody is left to report to; they stay on their machines
     this.host.delegationFlow.remote.forgetCaller(sessionId)

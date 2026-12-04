@@ -397,7 +397,6 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/sessions/linked-host.ts': 39,
     'packages/agent-host/src/sessions/merge-checks.ts': 52,
     'packages/agent-host/src/sessions/opened-settings.ts': 36,
-    'packages/agent-host/src/sessions/own-agents.ts': 48,
     'packages/agent-host/src/sessions/project-registry.ts': 47,
     'packages/agent-host/src/sessions/remote-agent-words.ts': 53,
     'packages/agent-host/src/sessions/session-layout.ts': 37,

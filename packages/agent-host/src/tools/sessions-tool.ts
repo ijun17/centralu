@@ -11,6 +11,7 @@ import { reads, roleOfCtx, sessionNamed, type ToolContext } from './context.js'
 import { FIRST_LEVEL, type Standing } from './roles.js'
 import { projectNamed, sidebarList, sinceOf } from './sidebar-list.js'
 import { label, shortId } from '../session-ref.js'
+import { startedLine } from '../start-texts.js'
 
 const SESSION_ID = z.string().describe("a session's id as find, start or mail showed it (ijun1.c07d91e5)")
 
@@ -98,10 +99,7 @@ function startedText(r: StartOutcome): ToolOutput {
     const why = r.lowMemory ? `memory is low (${r.lowMemory.available} free, ${r.lowMemory.floor} needed); it starts when memory frees up` : "it waits for the person's answer on a card"
     return done(`No session yet: ${why}. You are told when it starts or is refused; meanwhile do other work or end your turn.`)
   }
-  const where = `${r.project ? ` in ${r.project}` : ''}${r.machine ? ` on ${r.machine}` : ''}${r.worktree ? ', in a new worktree' : ''}`
-  // W20: where it went, and the task's mail, whose reply wakes the caller
-  const task = r.taskMail ? `The task went to it as ${r.taskMail}, which needs its reply; you are woken when it answers, so meanwhile do other work or end your turn.` : 'Its reply comes to you by mail; meanwhile do other work or end your turn.'
-  return done(`Started ${label(r.session)}${where}, as your child. ${task} When it has finished, archive it: ${sessionsCall('archive', { sessionId: shortId(r.session.id) })}.`)
+  return done(startedLine(r))
 }
 
 /** sessions start: a child session on a task, which never waits */

@@ -60,8 +60,8 @@ import { shortId } from '../session-ref.js'
 const SETUP_TIMEOUT_MS = 90_000
 /**
  * How long a new worktree's provisioning (copied files, dependencies, setup command) may take in all: with the worktree's
- * creation and the session's start it stays inside start_agent's own bound (`START_AGENT_SETUP_MS`, 200 seconds), past which
- * the caller cannot be told whether its child exists. A copy of dependencies after a failed install is not cut short: the
+ * creation and the session's start it stays inside the Codex bridge's 280 seconds for the start's call, past which the caller
+ * cannot be told whether its child exists. A copy of dependencies after a failed install is not cut short: the
  * install leaves it room (`COPY_RESERVE_MS`).
  */
 const PROVISION_MS = 150_000

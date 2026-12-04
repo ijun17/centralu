@@ -1,20 +1,20 @@
 import { randomUUID } from 'node:crypto'
-import { gitRemoteKey, type ApprovalDetail, type PermissionPreset, type SessionInfo, type SessionState, isAssistantKind, agentLook, oneLineText } from '@cc/protocol'
-import type { AgentListRow, AgentSessionOpts, ChildRunResult, LinkedProject, LinkedSessions, OrchestratedSession, RoutedCard, StartAgentOpts } from '../adapters/contract.js'
+import { gitRemoteKey, type ApprovalDetail, type PermissionPreset, type SessionInfo, type SessionState, isAssistantKind, oneLineText } from '@cc/protocol'
+import type { AgentSessionOpts, ChildRunResult, LinkedProject, LinkedSessions, OrchestratedSession, StartAgentOpts } from '../adapters/contract.js'
 import { NOT_CONNECTED, NOT_CONNECTED_PHRASE, NOT_REACHABLE } from '../adapters/contract.js'
 import { awayRefusal } from '../links/machine-reach.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
 import { readJsonObjects } from '../dev-services/store/json.js'
 import { heldLine } from '../mail/across-core.js'
-import type { TaskStanding } from '../mail/linked-tasks.js'
 import { inTurn } from '../idle.js'
 import { agentStartGateError } from './agent-start-gates.js'
-import { ANSWER_READ_MAX_CHARS, ASK_WAIT_MS, clipAnswer, NO_WORDS, taskLine } from './ask-project.js'
+import { ANSWER_READ_MAX_CHARS, clipAnswer, NO_WORDS, taskLine } from './ask-project.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { LinkedEvent } from './linked-reports.js'
 import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName, presetWithin, remoteAgentFrame } from './start-agent.js'
 import { autoNotice, bare, carriedPreset, remotePreset, remoteWorktreeLine, shownRemote, type AutoThere } from './remote-agent-words.js'
-import { ASK_THE_PERSON, START_AGENT_CALL_MS, START_AGENT_SETUP_MS } from './start-agent-terms.js'
+import { ASK_THE_PERSON } from './start-agent-terms.js'
+import { notStartedLine, startedLine } from '../start-texts.js'
 import { labelOf } from './transcript-view.js'
 import { raceTimeout } from '../timing.js'
 import { call, FILL } from '../call-shape.js'
@@ -64,7 +64,6 @@ const INSTRUCTIONS_WAIT_MS = 5_000
 export const REMOTE_AGENTS_KEY = 'remote_agents'
 
 /** An at-rest child's answer when no report on a task of the caller's came back: nothing of a turn that was not the caller's is read (#1038) */
-const NOTHING_REPORTED = '(no report on a task you gave it has come back)'
 
 /** What a start on a machine that takes no work from this hub says to do (#1948 step 6) */
 const stillConnecting = (machine: string) => `${machine} is still connecting to this computer, so nothing was made there. Try again in a moment.`
@@ -108,10 +107,6 @@ export class RemoteAgents {
   machineTasks: ((machineId: string) => boolean | undefined) | null = null
 
   private loaded: StoredRemoteAgent[] | null = null
-  /** The calls waiting on a child's report, each ended at once when the child is deleted there (`observe`) */
-  private readonly waits = new Map<string, Set<() => void>>()
-  /** The waits woken by a card a machine's session raised (`untilCard`): session -> wakers */
-  private readonly cardWaits = new Map<string, Set<() => void>>()
 
   constructor(
     private readonly host: RemoteAgentsHost,
@@ -152,32 +147,6 @@ export class RemoteAgents {
   }
 
   /**
-   * The caller's children on linked machines, as agent_session list shows them (#690), each with its machine and the
-   * state that machine reports (as last known when it cannot be asked): a state word, nothing of any turn. One gone from
-   * its machine, or whose machine was removed, is dropped from the record here (#1038).
-   */
-  async rows(callerId: string): Promise<AgentListRow[]> {
-    const mine = this.records().filter((r) => r.callerId === callerId)
-    const reader = this.host.linkedReader
-    if (!mine.length || !reader) return []
-    const listed = await reader.list().catch(() => null)
-    const out: AgentListRow[] = []
-    for (const r of mine) {
-      if (listed && this.gone(r, reader, listed)) {
-        this.forget(r.sessionId)
-        continue
-      }
-      const there = listed?.find((s) => s.sessionId === r.sessionId)
-      // Its machine's row as a child here reads (`agentLook`), with the tasks its machine relays (#2146)
-      const state: AgentListRow['state'] = there
-        ? agentLook({ state: there.state, backgroundTasks: this.host.linkedReports.tasksOf(r.sessionId), interruption: there.interruption })
-        : this.openTask(r) ? 'working' : 'finished'
-      out.push({ sessionId: r.sessionId, name: r.name, tool: r.tool, state, asleep: false, machine: r.machine })
-    }
-    return out
-  }
-
-  /**
    * How many children the project's sessions started on linked machines are working now (#1038): a task their caller gave is open (not reported,
    * withdrawn or released). A removed machine's child is out of reach for good, and holds no place (#1038)
    */
@@ -211,8 +180,7 @@ export class RemoteAgents {
     return moving.map((r) => r.sessionId)
   }
 
-  async startAgent(callerId: string, opts: StartAgentOpts & { machine: string }, signal?: AbortSignal): Promise<ChildRunResult> {
-    const startedAt = Date.now()
+  async startAgent(callerId: string, opts: StartAgentOpts & { machine: string }): Promise<ChildRunResult> {
     const caller = this.host.meta.get(callerId)
     if (!caller?.projectId) {
       return { ok: false, error: isAssistantKind(caller?.kind)
@@ -290,40 +258,35 @@ export class RemoteAgents {
      * caller, or a machine whose switch is off or that cannot take `auto`, is asked
      */
     const unasked = there?.auto === true && this.host.autoBoundaryOpen(callerId, `start an agent on ${machine.name} under auto`)
-    // The card is bounded as a local start's setup is (#660): past it the card goes and nothing is made
-    const ctl = new AbortController()
-    let decision: Awaited<ReturnType<RemoteAgentsHost['hostCards']['askHost']>> = 'allow'
-    if (!unasked) {
-      const onAbort = () => ctl.abort()
-      signal?.addEventListener('abort', onAbort, { once: true })
-      if (signal?.aborted) ctl.abort()
-      const timer = setTimeout(() => ctl.abort(), START_AGENT_SETUP_MS)
+    const decided = (async (): Promise<ChildRunResult> => {
+      const decision = unasked ? 'allow' : await this.host.hostCards.askHost(callerId, detail, undefined, { alwaysAsk: true })
+      // The card may have stood a while: what the start rests on in the caller is read again, and its reason comes first
+      const after = this.gateError(callerId)
+      if (after) return { ok: false, error: after }
+      if (decision === 'deny') return { ok: false, error: `The person did not allow this session to start an agent on ${machine.name}. Do not start one again unless they tell you to. ${ASK_THE_PERSON}` }
+      if (decision === null) return { ok: false, error: `No session was created: the question to the person was withdrawn. ${ASK_THE_PERSON}` }
+      // The caller's preset may have changed while the card stood: never a child above it (#1273)
+      const lowered = this.loweredError(callerId, preset, `so nothing was started on ${machine.name}`)
+      if (lowered) return { ok: false, error: lowered }
+      // A place is held from here until the child counts (its task open), so starts at once cannot pass the ceiling together
+      const place = this.places.reservePlace(callerId, project.id)
+      if ('error' in place) return { ok: false, error: place.error }
       try {
-        decision = await this.host.hostCards.askHost(callerId, detail, ctl.signal, { alwaysAsk: true })
+        return await this.makeChild(callerId, caller, opts, { machine, target, tool, name, model, effort, fellBack, branch, preset, there, unasked }, reader, place.release)
       } finally {
-        clearTimeout(timer)
-        signal?.removeEventListener('abort', onAbort)
+        place.release()
       }
-    }
-    // The card may have stood a while: what the start rests on in the caller is read again, and its reason comes first
-    const after = this.gateError(callerId)
-    if (after) return { ok: false, error: after }
-    if (decision === 'deny') return { ok: false, error: `The person did not allow this session to start an agent on ${machine.name}. Do not start one again unless they tell you to. ${ASK_THE_PERSON}` }
-    if (decision === null || ctl.signal.aborted || signal?.aborted) {
-      return { ok: false, error: signal?.aborted ? 'The call was withdrawn before the session was created, so none was.' : `No session was created: the question to the person was withdrawn or not answered in time. ${ASK_THE_PERSON}` }
-    }
-    // The caller's preset may have changed while the card stood: never a child above it (#1273)
-    const lowered = this.loweredError(callerId, preset, `so nothing was started on ${machine.name}`)
-    if (lowered) return { ok: false, error: lowered }
-    // A place is held from here until the child counts (its task open), so starts at once cannot pass the ceiling together
-    const place = this.places.reservePlace(callerId, project.id)
-    if ('error' in place) return { ok: false, error: place.error }
-    try {
-      return await this.makeChild(callerId, caller, opts, { machine, target, tool, name, model, effort, fellBack, branch, startedAt, preset, there, unasked }, reader, place.release, signal)
-    } finally {
-      place.release()
-    }
+    })()
+    if (unasked) return decided
+    // The card stands for the person: the call answers at once (design §3), and the caller hears how it ended by a notice (design §12)
+    void decided.then((r) => {
+      this.host.notice(callerId, r.ok && r.state === 'working'
+        ? startedLine({ session: { id: r.sessionId, name: r.sessionName }, ...(r.taskMail ? { taskMail: r.taskMail } : {}), project: target.name, machine: machine.name, worktree: !!branch })
+        : notStartedLine(opts.task, r.ok ? 'No session was created.' : r.error))
+    })
+    return { ok: true, state: 'pending', sessionId: '', sessionName: '', tool }
   }
+
 
   /** The child made on the machine once allowed, its task sent as mail, and its report waited for (`startAgent`) */
   private async makeChild(
@@ -331,7 +294,7 @@ export class RemoteAgents {
     caller: SessionInfo,
     opts: StartAgentOpts & { machine: string },
     c: {
-      machine: { id: string; name: string }; target: LinkedProject; tool: string; name?: string; model?: string; effort?: string; branch?: string; startedAt: number
+      machine: { id: string; name: string }; target: LinkedProject; tool: string; name?: string; model?: string; effort?: string; branch?: string
       /** A difficulty named with no model set for it on this tool (`agentChoice`, #2350) */
       fellBack?: string
       /** The preset it is to run under there, what the machine said of an `auto` caller's, and whether no card was asked (#1273) */
@@ -339,9 +302,8 @@ export class RemoteAgents {
     },
     reader: LinkedSessions,
     counted: () => void,
-    signal?: AbortSignal,
   ): Promise<ChildRunResult> {
-    const { machine, target, tool, name, model, effort, fellBack, branch, startedAt, there, unasked } = c
+    const { machine, target, tool, name, model, effort, fellBack, branch, there, unasked } = c
     const made = await reader.createSession(target, {
       tool: tool as never,
       ...(name ? { name } : {}),
@@ -399,8 +361,7 @@ export class RemoteAgents {
       // As the machine started it: a switch turned off after its answer leaves a carded start under normal (#1273)
       there ? autoNotice(machine.name, there.auto && childPreset !== 'auto' ? { auto: false, withheld: 'machine_off' } : there) : '',
     ].filter(Boolean).join('; ') || undefined
-    const left = Math.max(1_000, START_AGENT_CALL_MS - (Date.now() - startedAt))
-    const result = opts.wait === false || sent.held ? this.working(rec, true) : await this.awaitReport(rec, callerId, sent.messageId, signal, Math.min(ASK_WAIT_MS, left))
+    const result: ChildRunResult = { ...this.working(rec, true), taskMail: sent.messageId }
     return result.ok && unchecked ? { ...result, notice: [result.notice, unchecked].filter(Boolean).join('; ') } : result
   }
 
@@ -423,31 +384,12 @@ export class RemoteAgents {
     return now?.ok ? now.text : listed
   }
 
-  /** agent_session on a child of a linked machine (#1038): status, wait, stop, delete, through the link and the mailbox */
-  agentSession(callerId: string, rec: RemoteAgent, opts: AgentSessionOpts, signal?: AbortSignal): Promise<ChildRunResult> {
-    return this.act(callerId, rec, opts, signal)
+  /** A stop or an archive of a child on a linked machine (#1038), through the link */
+  agentSession(callerId: string, rec: RemoteAgent, opts: AgentSessionOpts): Promise<ChildRunResult> {
+    return this.act(callerId, rec, opts)
   }
 
-  /**
-   * agent_session on a machine's session the caller gave an ask_project task that is not settled (#2485), as on one here (docs/plans/mailbox.md
-   * §10.6.4): whether it waits on the person is the caller's to read; nothing else of that session is, and ask_project with no task waits on it
-   */
-  async askedThere(callerId: string, sessionId: string, opts: AgentSessionOpts): Promise<ChildRunResult> {
-    const reader = this.host.linkedReader
-    const machine = reader?.machineOf(sessionId)
-    if (!reader || !machine) return { ok: false, error: `${sessionId} is on a linked machine, and no machine is linked to this computer now.` }
-    const seen = reader.describe(sessionId)
-    const there: CardHolder = { sessionId, callerId, name: seen?.name ?? sessionId, machine, tool: '' }
-    // Its project's name, `<machine id>/<name>`
-    const askedOf = seen ? `${sessionId.slice(0, sessionId.indexOf('.'))}/${seen.projectName}` : ''
-    if (opts.action !== 'status') {
-      return { ok: false, error: `"${there.name}" is another project's session: you did not start it, so you cannot stop or archive it. Its report on the work you gave it comes to you by mail.` }
-    }
-    const cards = await this.cardsOf(there, reader)
-    return cards.length ? this.asking(there, cards) : { ...this.working(there, false), askedOf }
-  }
-
-  private async act(callerId: string, rec: RemoteAgent, opts: AgentSessionOpts, signal?: AbortSignal): Promise<ChildRunResult> {
+  private async act(callerId: string, rec: RemoteAgent, opts: AgentSessionOpts): Promise<ChildRunResult> {
     if (rec.callerId !== callerId) return { ok: false, error: notStartedHere(rec.sessionId) }
     const reader = this.host.linkedReader
     if (!reader) return { ok: false, error: `${rec.sessionId} is on ${rec.machine}, and no machine is linked to this computer now.` }
@@ -457,19 +399,6 @@ export class RemoteAgents {
       return { ok: true, state: (r.state ?? 'idle') as SessionState }
     }
     switch (opts.action) {
-      case 'status':
-      case 'wait': {
-        // The task it is on for the caller: a wait reads its report, status says it runs (`openTask`)
-        const open = this.openTask(rec)
-        if (open && opts.action === 'wait') return this.awaitReport(rec, callerId, open, signal, ASK_WAIT_MS)
-        const now = await stateOf()
-        if (!now.ok) return now
-        if (open) return this.working(rec, true)
-        // In a turn none of the caller's tasks started: its state word, nothing of the turn
-        if (inTurn(now.state)) return this.working(rec, false)
-        // Reading where it stands reads the reports the caller holds of it, as a local child's status does
-        return { ok: true, state: 'at_rest', sessionId: rec.sessionId, sessionName: rec.name, tool: rec.tool, answer: this.host.linkedTasks?.lastAnswer(callerId, rec.sessionId) ?? NOTHING_REPORTED, sessionState: now.state }
-      }
       case 'stop': {
         const r = await this.stopThere(rec, callerId, reader)
         if (!r.ok) return { ok: false, error: `Could not stop "${rec.name}" on ${rec.machine}: ${bare(r.error)}.` }
@@ -526,90 +455,12 @@ export class RemoteAgents {
 
   /**
    * A linked machine's event (`LinkedHost.observeLinked`): its link up again (or the machine removed), when a child gone from it is forgotten; a
-   * child deleted there, which ends the calls waiting on it
+   * child deleted there, which is forgotten
    */
   observe(e: LinkedEvent): void {
     if (e.type === 'machine_resync') return void this.caughtUp(e.machineId)
-    if ((e.type === 'question_request' || e.type === 'approval_request') && typeof e.sessionId === 'string') {
-      for (const wake of [...(this.cardWaits.get(e.sessionId) ?? [])]) wake()
-      return
-    }
     if (e.type !== 'session_deleted' || typeof e.sessionId !== 'string' || !this.of(e.sessionId)) return
     this.forget(e.sessionId)
-    for (const end of [...(this.waits.get(e.sessionId) ?? [])]) end()
-  }
-
-  // ── Waits ───────────────────────────────────────────────────────────────────────────────
-
-  /** Resolves once a machine's session (`sessionId`, qualified) raises a card, as its relayed event says; `done` stops the wait */
-  untilCard(sessionId: string): { raised: Promise<void>; done(): void } {
-    let wake!: () => void
-    const raised = new Promise<void>((resolve) => (wake = resolve))
-    const wakers = this.cardWaits.get(sessionId) ?? new Set<() => void>()
-    wakers.add(wake)
-    this.cardWaits.set(sessionId, wakers)
-    return {
-      raised,
-      done: () => {
-        wakers.delete(wake)
-        if (!wakers.size && this.cardWaits.get(sessionId) === wakers) this.cardWaits.delete(sessionId)
-      },
-    }
-  }
-
-  /**
-   * Waits up to the bound for Centralu's report on the caller's task `taskId` (#1948 step 6), which comes back from the machine as mail; or for the
-   * task to end with none (withdrawn, released there). Past the bound the child is working, and the report reaches the caller as mail
-   */
-  private async awaitReport(rec: RemoteAgent, callerId: string, taskId: string, signal: AbortSignal | undefined, boundMs: number): Promise<ChildRunResult> {
-    const tasks = this.host.linkedTasks
-    if (!tasks) return this.working(rec, true)
-    let deleted = false
-    let end!: () => void
-    const gone = new Promise<void>((resolve) => (end = resolve))
-    const onDeleted = () => {
-      deleted = true
-      end()
-    }
-    const ends = this.waits.get(rec.sessionId) ?? new Set<() => void>()
-    ends.add(onDeleted)
-    this.waits.set(rec.sessionId, ends)
-    let r: 'settled' | 'bound' | 'aborted'
-    try {
-      r = await tasks.settled(taskId, boundMs, { signal, until: gone })
-    } finally {
-      ends.delete(onDeleted)
-      if (!ends.size) this.waits.delete(rec.sessionId)
-    }
-    if (deleted) return { ok: false, error: `"${rec.name}" [${rec.sessionId}] was deleted on ${rec.machine} before it finished.` }
-    if (r === 'aborted') return { ok: false, error: `The call was cancelled; "${rec.name}" was left running on ${rec.machine}.` }
-    if (r === 'bound') return this.working(rec, true)
-    return this.reported(rec, callerId, taskId, tasks.standing(taskId))
-  }
-
-  /**
-   * What a call that waited gives back of the task's end: the report's, which the call has given the caller, so the report is marked read and does
-   * not wake it again (`ChildOwnership.answered`). A handoff that moved the child to another session meanwhile leaves the report to it
-   */
-  private async reported(rec: RemoteAgent, callerId: string, taskId: string, s: TaskStanding): Promise<ChildRunResult> {
-    if (this.of(rec.sessionId)?.callerId !== callerId) return this.working(rec, false)
-    if (s.state === 'open') return this.working(rec, true)
-    if (s.state === 'ended') return { ok: false, error: `"${rec.name}" [${rec.sessionId}] on ${rec.machine} did not finish: its task there ended with no report (${s.why}).` }
-    if (s.outcome === 'waiting') {
-      const reader = this.host.linkedReader
-      const cards = reader ? await this.cardsOf(rec, reader) : []
-      return cards.length ? this.asking(rec, cards) : this.working(rec, true)
-    }
-    if (s.outcome === 'failed' || s.outcome === 'stopped') {
-      return { ok: false, error: `"${rec.name}" [${rec.sessionId}] on ${rec.machine} did not finish: ${s.error ?? s.reason ?? s.outcome}. Tell the person, or give it a clearer task.` }
-    }
-    const answer = await linkedWords(this.host.linkedReader, rec.sessionId, rec.name, s.answer)
-    // The turn left the child's own background work running there (#721): the final report comes as mail when that work ends
-    const paused = s.outcome === 'paused'
-    return {
-      ok: true, state: 'done', sessionId: rec.sessionId, sessionName: rec.name, tool: rec.tool, answer, readable: [], outside: [],
-      notice: `It works on ${rec.machine}: the paths it names are that machine's, not readable from here.${paused ? ' Its own background work still runs there; a final report follows when that work ends.' : ''}`,
-    }
   }
 
   // ── What the caller gets ────────────────────────────────────────────────────────────────
@@ -630,19 +481,6 @@ export class RemoteAgents {
 
   private working(rec: CardHolder, reported: boolean): Extract<ChildRunResult, { state: 'working' }> {
     return { ok: true, state: 'working', sessionId: rec.sessionId, sessionName: rec.name, tool: rec.tool, reported }
-  }
-
-  /**
-   * The cards standing in the child that its machine shows the caller as a giver of work there (#676, #1948 step 6), which only the person answers:
-   * that machine alone judges which, by its own rule
-   */
-  private async cardsOf(rec: CardHolder, reader: LinkedSessions): Promise<RoutedCard[]> {
-    const r = await reader.cards(rec.sessionId, rec.callerId)
-    return r.ok ? r.cards : []
-  }
-
-  private asking(rec: CardHolder, cards: RoutedCard[]): ChildRunResult {
-    return { ok: true, state: 'asking', sessionId: rec.sessionId, sessionName: rec.name, tool: rec.tool, cards }
   }
 
   // ── The link ────────────────────────────────────────────────────────────────────────────

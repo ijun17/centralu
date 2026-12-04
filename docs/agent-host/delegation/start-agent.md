@@ -28,16 +28,8 @@ queued turn has no user row of its own). A delegation's, a child's and an app's 
 (`previewOf`, the report's "Last response") reads `lastResponse`, the same rule at the last text the agent wrote, and
 is cut by `clipPreview` (its head and an ellipsis), on this host and for a linked machine's session (`lastWords`) alike.
 
-**Cleaning up after a child (#690).** On 2026-10-14 a parent integrated fourteen children's answers and deleted none of
-them until the person said it could; asked why, it said it had forgotten the last step, and nothing it read named it.
-The report of a child's finished turn ends with one line naming the archive (`cleanUpLine`, `sessions/tool-answers.ts`;
-`ChildReports.cleanUpWords`), and says how many of the caller's other children have ended their turns and remain, and
-that `sessions find` shows them.
-The line says to archive the child once its answer is used and to keep it only if more work on the same thing is coming soon (#1482).
-The line is said only of the caller's own child (`askedBy`) whose work is over: not a turn cut short (`interruption`), failed or limited, nor one owing a report over
-its own background work (`cleanUpDue`, `sessions/own-agents.ts`). The report counts with one rule
-(`ownAgents`, `agentState` on `agentLook`: a delegation still running is working, a cut-short turn is stopped, one being
-archived is gone). `agentLook` (protocol `session-state.ts`) is the one label a linked child's row and the mail directory
+**Cleaning up after a child (#690).** A start's result ends "When it has finished, archive it" (design W20): a parent that used its
+children's answers forgot the last step when nothing it read named it. `agentLook` (protocol `session-state.ts`) is the one label a linked child's row and the mail directory
 read too. Whether a session is busy is one rule beside it (`atRest`, #2158): in a turn, a card open (`needsAnswer`), or its
 own background work running; archive, delete_session, handoff, worktree cleanup and the host's idle rule (`sessionBusy`)
 refuse or wait on it. `busyWith` is that rule written out once and names the part that holds (a card, a turn, background

@@ -130,13 +130,6 @@ export type CreateSessionOpts = {
    *    value: touching the thread's sandbox would only end up overriding the user's own settings.
    */
   readableDirs?: string[]
-  /**
-   * Paths this session was given to read **after it started** (#371 part B): the output files another project named
-   * in its answer to this session's ask_project. Asked on every read, since grants arrive mid-turn and
-   * `readableDirs` is fixed when the process starts. Claude uses it in `canUseTool` (a read outside the folder lands
-   * there and is allowed without a card when this says yes); Codex does not restrict reads, so it has no use for it.
-   */
-  mayRead?: (path: string) => boolean
   resumeExternalId?: string
   /**
    * The running cost of the conversation, for a tool that reports only its total (an ACP tool's `usage_update.cost`, OpenCode's):

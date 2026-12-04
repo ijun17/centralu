@@ -17,7 +17,19 @@ export type ProjectConsentsHost = Pick<DelegationHost, 'hostCards' | 'emit' | 'm
  * manager is `ProjectConsentsHost`.
  */
 export class ProjectConsents {
+  /** A session outside any project allowed into a project, `<session>><project>`: its card comes the first time only (design §12) */
+  private readonly projectless = new Set<string>()
+
   constructor(private readonly host: ProjectConsentsHost) {}
+
+  /** Whether `ensureProjectAccess` passes now without a card: the same project, a remembered "always", or a projectless session's first card answered */
+  given(callerSessionId: string, toProjectId: string, access: ProjectConsentKind, machine: boolean): boolean {
+    if (machine) return false
+    const fromId = this.host.meta.get(callerSessionId)?.projectId
+    if (fromId === undefined) return false
+    if (fromId === null) return this.projectless.has(`${callerSessionId}>${toProjectId}`)
+    return fromId === toProjectId || !!this.host.store.permissions.getProjectConsent(fromId, toProjectId, access)
+  }
 
   /**
    * Whether a session of one project may reach another (#371) — the one gate for both parts: 'delegate'
@@ -41,14 +53,14 @@ export class ProjectConsents {
     const caller = this.host.meta.get(callerSessionId)
     if (!caller) return { ok: false, error: 'The calling session is gone' }
     const fromId = caller.projectId
-    if (!fromId) return { ok: false, error: 'This session belongs to no project, so it cannot reach another project' }
     if (fromId === toProjectId) return { ok: true }
     const projects = this.host.store.projects.listProjects()
-    const from = projects.find((p) => p.id === fromId)
+    // A session outside any project is asked as itself, once per project (design §12)
+    const from = fromId ? projects.find((p) => p.id === fromId) : { id: '', name: caller.name }
     if (from && what.machine) return this.ensureLinkedAccess(callerSessionId, from, toProjectId, access, { ...what, machine: what.machine }, signal)
     const to = projects.find((p) => p.id === toProjectId)
     if (!from || !to) return { ok: false, error: 'That project is no longer registered' }
-    if (this.host.store.permissions.getProjectConsent(fromId, toProjectId, access)) return { ok: true }
+    if (this.given(callerSessionId, toProjectId, access, false)) return { ok: true }
     const decision = await this.host.hostCards.askHost(
       callerSessionId,
       {
@@ -65,10 +77,14 @@ export class ProjectConsents {
     )
     // Either project may have been removed while the card stood: nothing is remembered for a pair that no longer exists
     const both = this.host.store.projects.listProjects()
-    if (decision !== null && (!both.some((p) => p.id === fromId) || !both.some((p) => p.id === toProjectId))) {
+    if (decision !== null && ((fromId && !both.some((p) => p.id === fromId)) || !both.some((p) => p.id === toProjectId))) {
       return { ok: false, error: 'That project is no longer registered' }
     }
-    if (decision === 'always') {
+    if (!fromId && (decision === 'always' || decision === 'allow')) {
+      this.projectless.add(`${callerSessionId}>${toProjectId}`)
+      return { ok: true }
+    }
+    if (fromId && decision === 'always') {
       this.host.store.permissions.setProjectConsent(fromId, toProjectId, access)
       this.host.emit({ type: 'project_consents_changed' })
       return { ok: true }

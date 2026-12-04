@@ -64,7 +64,7 @@ async function parentOf(h: ReturnType<typeof host>, preset: 'normal' | 'safe' = 
 
 /** A child started without waiting: working, and the parent is told when it ends */
 async function startChild(h: ReturnType<typeof host>, parent: string, task: string) {
-  const started = await h.mgr.startAgent(parent, { task, wait: false })
+  const started = await h.mgr.startAgent(parent, { task })
   if (!started.ok) throw new Error(started.error)
   expect(started).toMatchObject({ state: 'working', reported: true })
   await taken(h, started.sessionId)
@@ -141,50 +141,6 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     expect(row('Contents').to).toBe(row('Instructions to you').from - 1)
   })
 
-  it('lets the new session status and delete the child, and the original neither', async () => {
-    const h = host()
-    const { project, parent } = await parentOf(h)
-    const child = await startChild(h, parent, 'long work')
-    const heir = await handOff(h, project, parent, false)
-
-    expect(await h.mgr.agentSession(heir, { sessionId: child, action: 'status' })).toMatchObject({ ok: true, state: 'working', sessionId: child })
-    expect(await h.mgr.agentSession(parent, { sessionId: child, action: 'status' })).toMatchObject({ ok: false, error: expect.stringContaining(`took over from this one, "You are taking over. Read the note." [${heir}]`) })
-    expect(await h.mgr.agentSession(parent, { sessionId: child, action: 'delete' })).toMatchObject({ ok: false })
-    expect(h.mgr.listSessions().some((s) => s.id === child)).toBe(true)
-    // The delegation moved with it: the new session may delete the child it now owns while it works
-    expect(await h.mgr.agentSession(heir, { sessionId: child, action: 'delete' })).toMatchObject({ ok: true, state: 'deleted' })
-    expect(h.mgr.listSessions().some((s) => s.id === child)).toBe(false)
-  })
-
-  it('moves a settled child with the working ones when the original stays, and lists both in the note (#1475)', async () => {
-    const h = host()
-    const { project, parent } = await parentOf(h)
-    const settled = await startChild(h, parent, 'quick check')
-    h.mgr.rename(settled, 'Quick check')
-    h.claude.handles.get(settled)!.answer('checked')
-    await eventually(() => atRest(settled))
-    const live = await startChild(h, parent, 'long work')
-    h.mgr.rename(live, 'Port the parser')
-    const heir = await handOff(h, project, parent, false)
-
-    expect(owner(settled)).toBe(heir)
-    expect(owner(live)).toBe(heir)
-    const note = readFileSync(handoffNotePath(project, parent), 'utf8')
-    expect(note).toContain('Work handed over with this note')
-    expect(note).toContain(`"Port the parser" — working — handle: ${live}. You can stop or archive it, as a session you started: sessions(action="stop", args={sessionId: "${shortId(live)}"}).`)
-    // A finished child has no line of its own: the count, and sessions find lists it with its id
-    expect(note).not.toContain(settled)
-    expect(note).toContain('- 1 finished session — finished. sessions(action="find") lists it with its names, ids and states. It answers to you as a session you started')
-    // The note the person wrote follows, whole; the marker keeps the same text
-    expect(note.endsWith('NOTE BODY: where things stand')).toBe(true)
-    expect(marker(heir)?.note).toBe(note)
-    expect(owedTo(live)).toEqual([addressOf(heir)])
-    // The original is told, and asking about the child says where it went
-    expect(events).toContainEqual(expect.objectContaining({ type: 'notice', sessionId: parent, text: expect.stringContaining('1 finished session also moved to') }))
-    expect(events.find((e) => e.type === 'notice' && e.sessionId === parent)).toMatchObject({ text: expect.not.stringContaining('Quick check') })
-    expect(await h.mgr.agentSession(parent, { sessionId: settled, action: 'status' })).toMatchObject({ ok: false, error: expect.stringContaining('took over from this one') })
-  })
-
   it('lets the new session archive the finished children of an original that stays, and still refuses a session the original did not start (#1475)', async () => {
     const h = host()
     const { project, parent } = await parentOf(h)
@@ -231,30 +187,6 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     expect(events.filter((e) => e.type === 'session_owner')).toEqual([expect.objectContaining({ sessionId: settled, askedBy: heir })])
   })
 
-  it("moves a start_agent card still standing: it stands in the new session, and its approval starts the new session's child", async () => {
-    const h = host()
-    const { project, parent } = await parentOf(h, 'safe')
-    const call = h.mgr.startAgent(parent, { task: 'needs a yes', wait: false })
-    const cardIn = (id: string) => h.mgr.listSessions().find((s) => s.id === id)?.pendingApproval
-    await eventually(() => cardIn(parent)?.detail.kind === 'agent_start')
-    const requestId = cardIn(parent)!.requestId
-    const heir = await handOff(h, project, parent)
-
-    expect(store.children.listAgentStartRequests()).toEqual([expect.objectContaining({ requestId, callerSessionId: heir, request: expect.objectContaining({ callerId: heir }) })])
-    // Closed in the original (deleted here, as a handoff does by default) and never raised there again
-    expect(events.filter((e) => e.type === 'approval_request' && e.sessionId === parent)).toHaveLength(1)
-    // The new session's first turn (reading the note) hides the card; it stands again when that turn ends (#673)
-    h.claude.handles.get(heir)!.answer('I have read the note')
-    await eventually(() => cardIn(heir)?.requestId === requestId)
-    expect(readFileSync(handoffNotePath(project, parent), 'utf8')).toContain(`handle: ${requestId}`)
-    h.mgr.inputs.respondApproval(heir, requestId, 'allow')
-    await call
-    await eventually(() => h.mgr.listSessions().some((s) => s.askedBy === heir))
-    const child = h.mgr.listSessions().find((s) => s.askedBy === heir)!.id
-    expect(store.children.listAgentStartRequests()).toEqual([])
-    expect(await h.mgr.agentSession(heir, { sessionId: child, action: 'status' })).toMatchObject({ ok: true, sessionId: child })
-  })
-
   it.each([
     ['with a working child', true, 'It follows these from now on: "Port the parser" (working); 1 finished session.'],
     ['with only a finished one', false, 'It follows 1 finished session from now on.'],
@@ -286,18 +218,6 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     expect(notice?.text).toContain('"Port the parser" (working)')
   })
 
-  it("ends the original's wait on a start request it handed over", async () => {
-    const h = host()
-    const { project, parent } = await parentOf(h, 'safe')
-    void h.mgr.startAgent(parent, { task: 'needs a yes', wait: false })
-    await eventually(() => h.mgr.listSessions().find((s) => s.id === parent)?.pendingApproval?.detail.kind === 'agent_start')
-    const requestId = h.mgr.listSessions().find((s) => s.id === parent)!.pendingApproval!.requestId
-    const waiting = h.mgr.agentSession(parent, { sessionId: requestId, action: 'wait' })
-    const heir = await handOff(h, project, parent, false)
-    expect(await waiting).toMatchObject({ ok: false, error: expect.stringContaining(`[${heir}]`) })
-    expect(await h.mgr.agentSession(heir, { sessionId: requestId, action: 'status' })).toMatchObject({ ok: true, state: 'pending' })
-  })
-
   it('says in the note what the new session can do with a session it did not start', async () => {
     const h = host()
     const project = await h.mgr.projectCreation.addProject(root)
@@ -317,50 +237,6 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     const note = readFileSync(handoffNotePath(project.id, parent), 'utf8')
     expect(note).toContain(`"Docs" — working — handle: ${other}. You did not start it, so you cannot stop or archive it.`)
     expect(store.sessions.listSessions().find((s) => s.id === other)).toMatchObject({ askedBy: null, parentSessionId: heir })
-  })
-
-  it('moves a start queued for memory (#686): it starts as the new session\'s child when memory recovers', async () => {
-    const h = host()
-    const GB = 1024 ** 3
-    let free = 1 * GB
-    h.mgr.useMemoryGate(new MemoryGate({ read: async () => free, recheckMs: 20, maxWaitMs: 10_000 }))
-    const { project, parent } = await parentOf(h)
-    const queued = await h.mgr.startAgent(parent, { task: 'heavy work', wait: false })
-    expect(queued).toMatchObject({ ok: true, state: 'pending', lowMemory: expect.anything() })
-    const requestId = (queued as { sessionId: string }).sessionId
-    const heir = await handOff(h, project, parent, false)
-
-    expect(store.children.listAgentStartRequests()).toEqual([expect.objectContaining({ requestId, callerSessionId: heir, request: expect.objectContaining({ callerId: heir, allowed: true }) })])
-    const note = readFileSync(handoffNotePath(project, parent), 'utf8')
-    expect(note).toContain(`allowed, queued until memory frees up, to start Claude Code: “heavy work” — handle: ${requestId}. It starts on its own when memory allows`)
-    expect(note).not.toContain('The card stands in your session')
-    expect(await h.mgr.agentSession(parent, { sessionId: requestId, action: 'status' })).toMatchObject({ ok: false, error: expect.stringContaining(`[${heir}]`) })
-    expect(await h.mgr.agentSession(heir, { sessionId: requestId, action: 'status' })).toMatchObject({ ok: true, state: 'pending' })
-
-    free = 8 * GB
-    await eventually(() => h.mgr.listSessions().some((s) => s.askedBy === heir))
-    const child = h.mgr.listSessions().find((s) => s.askedBy === heir)!.id
-    expect(h.mgr.listSessions().some((s) => s.askedBy === parent)).toBe(false)
-    await eventually(() => owedTo(child).length > 0)
-    expect(owedTo(child)).toEqual([addressOf(heir)])
-  })
-
-  it('survives a host restart: the next host reports the working child to the new session', async () => {
-    const f = memoryUpdateFolder()
-    const h = host(f)
-    const { project, parent } = await parentOf(h)
-    const child = await startChild(h, parent, 'long work')
-    const heir = await handOff(h, project, parent)
-    // An update stops the host while the child works: the next host continues its turn
-    h.mgr.tenure.stopForUpdate()
-    await h.mgr.tenure.disposeAll()
-
-    const next = host(f)
-    await eventually(() => !!next.claude.handles.get(child)?.sent.length)
-    expect(next.mgr.listSessions().find((s) => s.id === child)!.askedBy).toBe(heir)
-    expect(await next.mgr.agentSession(heir, { sessionId: child, action: 'status' })).toMatchObject({ ok: true, sessionId: child })
-    next.claude.handles.get(child)!.answer('finished under the next host')
-    await eventually(() => atRest(child))
   })
 })
 
@@ -417,7 +293,7 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     git('init', '-q', '-b', 'main')
     git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init')
     const { project, parent } = await parentOf(h)
-    const started = await h.mgr.startAgent(parent, { task: 'write the notes', worktree: true, wait: false })
+    const started = await h.mgr.startAgent(parent, { task: 'write the notes', worktree: true })
     if (!started.ok) throw new Error(started.error)
     const child = started.sessionId
     await taken(h, child)
@@ -428,55 +304,6 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
 
     expect(store.sessions.listSessions().find((s) => s.id === child)).toMatchObject({ askedBy: heir, parentSessionId: heir })
     expect(events).toContainEqual({ type: 'session_owner', sessionId: child, askedBy: heir, parentSessionId: heir })
-  })
-
-  it('survives a host restart: the next host reads the new session as the settled child\'s owner', async () => {
-    const h = host()
-    const { project, parent } = await parentOf(h)
-    const child = await settledChild(h, parent)
-    const heir = await handOff(h, project, parent)
-    await h.mgr.tenure.disposeAll()
-
-    const next = host()
-    expect(next.mgr.listSessions().find((s) => s.id === child)!.askedBy).toBe(heir)
-    expect(await next.mgr.agentSession(heir, { sessionId: child, action: 'status' })).toMatchObject({ ok: true, sessionId: child })
-  })
-
-  it('after a host restart the kept original is still told that a handoff gave the child away (#1475)', async () => {
-    const h = host()
-    const { project, parent } = await parentOf(h)
-    const child = await settledChild(h, parent)
-    const heir = await handOff(h, project, parent, false)
-    const own = await startChild(h, heir, 'its own work')
-    await h.mgr.tenure.disposeAll()
-
-    // The record of what moved is memory only; the successor's marker and the child's owner are stored
-    const next = host()
-    expect(await next.mgr.agentSession(parent, { sessionId: child, action: 'status' })).toMatchObject({
-      ok: false,
-      error: expect.stringContaining(`to the session that took over from this one, "You are taking over. Read the note." [${heir}]`),
-    })
-    // A child the successor started itself was not given away
-    expect(await next.mgr.agentSession(parent, { sessionId: own, action: 'status' })).toMatchObject({ ok: false, error: expect.not.stringContaining('A handoff gave') })
-  })
-
-  it('after a restart an earlier session in the lineage is not told that a handoff gave it a child it never owned (#1475)', async () => {
-    const h = host()
-    const { project, parent: first } = await parentOf(h)
-    // first hands off to second and stays; second starts a child and hands off to third
-    const second = await handOff(h, project, first, false)
-    const child = await settledChild(h, second)
-    const third = await handOff(h, project, second, false)
-    expect(owner(child)).toBe(third)
-    await h.mgr.tenure.disposeAll()
-
-    const next = host()
-    // second owned it when the handoff moved it, so second is told where it went; first never owned it
-    expect(await next.mgr.agentSession(second, { sessionId: child, action: 'status' })).toMatchObject({
-      ok: false,
-      error: expect.stringContaining(`to the session that took over from this one, "You are taking over. Read the note." [${third}]`),
-    })
-    expect(await next.mgr.agentSession(first, { sessionId: child, action: 'status' })).toMatchObject({ ok: false, error: expect.not.stringContaining('A handoff gave') })
   })
 
   it('leaves a settled child with the original when the store fails mid-move', async () => {
@@ -541,7 +368,7 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     const { project, parent } = await parentOf(h, 'safe')
     const heir = await handOff(h, project, parent, false)
     // A start never waits: it answers at once that the card stands
-    expect(await h.mgr.startAgent(parent, { task: 'needs a yes', wait: false })).toMatchObject({ ok: true, state: 'pending' })
+    expect(await h.mgr.startAgent(parent, { task: 'needs a yes' })).toMatchObject({ ok: true, state: 'pending' })
     await eventually(() => h.mgr.listSessions().find((s) => s.id === parent)?.pendingApproval?.detail.kind === 'agent_start')
     expect(store.children.listAgentStartRequests()).toHaveLength(1)
     await h.mgr.trash.trashSession(parent)

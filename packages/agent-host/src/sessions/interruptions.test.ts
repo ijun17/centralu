@@ -152,7 +152,7 @@ async function parentAndChild(h: ReturnType<typeof host>) {
   h.mgr.setProjectTrusted(project.id, true)
   store.permissions.setProjectConsent(project.id, project.id, 'agents')
   const parent = (await h.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })).id
-  const started = await h.mgr.startAgent(parent, { task: 'fix the sidebar indent', wait: false })
+  const started = await h.mgr.startAgent(parent, { task: 'fix the sidebar indent' })
   if (!started.ok) throw new Error(started.error)
   return { parent, child: started.sessionId, project }
 }
@@ -221,40 +221,6 @@ describe('a turn the network stopped (#698)', () => {
     const [told, ...more] = noticesTo(parent)
     expect(more).toEqual([])
     expect(told!.body).toContain(`stopped (it failed: unexpected status 401 Unauthorized) without answering your ${task.id}`)
-  })
-})
-
-/** A parent that starts a child and waits for its answer in the same call */
-async function waitingParent(h: ReturnType<typeof host>) {
-  const project = await trustedProject(h.mgr, root)
-  h.mgr.setProjectTrusted(project.id, true)
-  store.permissions.setProjectConsent(project.id, project.id, 'agents')
-  const parent = (await h.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })).id
-  const call = h.mgr.startAgent(parent, { task: 'fix the sidebar indent', wait: true })
-  await eventually(() => h.claude.handles.size === 2)
-  const child = [...h.claude.handles.keys()].find((id) => id !== parent)!
-  await eventually(() => (h.claude.handles.get(child)?.sent.length ?? 0) > 0)
-  return { parent, child, call }
-}
-
-describe('a caller waiting on the turn (#698)', () => {
-  it('reads the network failure from its own wait, and is not told a second time', async () => {
-    const a = host()
-    wireHostMail(a.mgr, store)
-    const { parent, child, call } = await waitingParent(a)
-    a.claude.handles.get(child)!.emit({ type: 'error', sessionId: child, error: { code: 'internal', message: ECONNREFUSED, retryable: true } })
-    // Its wait told it: no notice of the stop in its mailbox, neither as the starter nor as the giver of the task
-    expect(store.mailbox.feedOf(addressOf(parent), { limit: 500 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice')).toEqual([])
-    const r = await call
-    expect(JSON.stringify(r)).toContain('ECONNREFUSED')
-  })
-
-  it("stops waiting when the tool interrupts the turn: no turn_complete follows an interrupt now", async () => {
-    const a = host()
-    const { child, call } = await waitingParent(a)
-    a.claude.handles.get(child)!.emit({ type: 'state_change', sessionId: child, state: 'waiting_input', reason: INTERRUPTED_BY_TOOL })
-    const r = await call
-    expect(JSON.stringify(r)).toContain('its tool interrupted the turn before it finished')
   })
 })
 

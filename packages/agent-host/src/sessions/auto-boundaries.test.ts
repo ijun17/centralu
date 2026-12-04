@@ -32,7 +32,7 @@ describe('auto Centralu boundaries (#603)', () => {
     ).id
   const handle = (id: string) => w.adapters.get('claude')!.handles.get(id)!
   const start = (id: string) =>
-    w.mgr.startAgent(id, { task: 'check', wait: false }, AbortSignal.timeout(1000))
+    w.mgr.startAgent(id, { task: 'check' })
 
   it('allows and logs start and both project consents without cards or remembered grants', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -138,14 +138,14 @@ describe('auto Centralu boundaries (#603)', () => {
       const log = vi.spyOn(console, 'error').mockImplementation(() => {})
       w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
       const parent = await session(preset)
-      const child = await w.mgr.startAgent(parent, { task: 'check', wait: false }, AbortSignal.timeout(5000))
+      const child = await w.mgr.startAgent(parent, { task: 'check' })
       if (!child.ok) throw new Error(child.error)
       const claude = w.adapters.get('claude')!
       const detect = vi.spyOn(claude, 'detect')
       const models = vi.fn(async (): Promise<ModelOption[]> => [{ id: 'm', label: 'm', efforts: [], defaultEffort: null, tiers: [] }])
       claude.listModels = models
       log.mockClear()
-      expect(await w.mgr.startAgent(child.sessionId, { task: 'deeper', model: 'm', wait: false }, AbortSignal.timeout(5000))).toMatchObject({
+      expect(await w.mgr.startAgent(child.sessionId, { task: 'deeper', model: 'm' })).toMatchObject({
         ok: false,
         error: expect.stringContaining(AT_LIMIT),
       })
@@ -197,38 +197,6 @@ describe('auto Centralu boundaries (#603)', () => {
     expect((await call).ok).toBe(false)
   })
 
-  it("opens ownership for every same-project action, including another parent's running child", async () => {
-    // A send to a session in a turn is mail; delivery is not started, so it stays undelivered
-    wireHostMail(w.mgr, w.store)
-    const owner = await session()
-    w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
-    const caller = await session()
-    const child = await start(owner)
-    if (!child.ok) throw new Error(child.error)
-    expect(await w.mgr.agentSession(caller, { sessionId: child.sessionId, action: 'status' })).toMatchObject({
-      ok: true,
-      state: 'working',
-    })
-    const wait = w.mgr.agentSession(caller, { sessionId: child.sessionId, action: 'wait' })
-    handle(child.sessionId).answer('done')
-    expect(await wait).toMatchObject({ ok: true, state: 'done', answer: 'done' })
-    await w.mgr.inputs.send(child.sessionId, 'a person starts a turn')
-    expect(await w.mgr.agentSession(caller, { sessionId: child.sessionId, action: 'stop' })).toMatchObject({
-      ok: true,
-      state: 'stopped',
-    })
-    expect(handle(child.sessionId).interrupted).toBe(1)
-    const otherProject = await w.mgr.createSession({
-      projectId: w.target.id,
-      cwd: w.target.path,
-      tool: 'claude',
-      permissionPreset: 'auto',
-    })
-    expect((await w.mgr.agentSession(caller, { sessionId: otherProject.id, action: 'status' })).ok).toBe(
-      false,
-    )
-  })
-
   // #2133: a child's question to its parent (or to any other session) is delivered as mail, never given to it as a task
   it("keeps a child's mail to its parent mail under auto: the parent reads it as mail", async () => {
     wireHostMail(w.mgr, w.store)
@@ -244,29 +212,10 @@ describe('auto Centralu boundaries (#603)', () => {
     expect(handle(owner).sent[0]).toContain('> which branch?')
   })
 
-  // #2633: all mail is plain mail, a parent's to a child it started too, the task that started it among them
-  it("keeps a parent's mail to a child it started plain mail, as to any other session", async () => {
-    wireHostMail(w.mgr, w.store)
-    w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
-    const owner = await session()
-    const child = await start(owner)
-    if (!child.ok) throw new Error(child.error)
-    handle(child.sessionId).answer('checked')
-    expect(await w.mgr.agentSession(owner, { sessionId: child.sessionId, action: 'wait' })).toMatchObject({ ok: true, state: 'done' })
-    for (const kind of [undefined, 'note'] as const) {
-      const sent = await w.mgr.runCentraluTool(owner, 'mail', mailInput({ action: 'send', to: child.sessionId, text: `and the docs ${kind ?? ''}`, ...(kind ? { kind } : {}) }))
-      expect(sent.isError).toBeFalsy()
-      expect(sent.text).toMatch(/^Sent to /)
-    }
-    // The start's task, then each send: messages all, the note needing no reply
-    const mail = w.store.mailbox.feedOf(addressOf(child.sessionId), { limit: 10 }).filter((m) => m.sender === addressOf(owner)).sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
-    expect(mail.map((m) => [m.kind, m.body, m.needsReply])).toEqual([['message', 'check', true], ['message', 'and the docs ', true], ['message', 'and the docs note', false]])
-  })
-
   it.each(['safe', 'normal'] as const)('%s refuses another owner and higher presets', async (preset) => {
     const caller = await session(preset)
     const other = await session()
-    for (const action of ['status', 'wait', 'stop', 'delete'] as const) {
+    for (const action of ['stop', 'delete'] as const) {
       expect((await w.mgr.agentSession(caller, { sessionId: other, action })).ok).toBe(false)
     }
   })

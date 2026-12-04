@@ -67,6 +67,8 @@ export type DelegationHost = {
   deliver: (sessionId: string, text: string, attachments: Attachment[] | undefined, from: { sessionId: string; name: string } | undefined, relayed: boolean, fromApp?: undefined, fromAppVia?: 'inline', sendInput?: (handle: SessionHandle, text: string, inputId?: string) => void, stillAllowed?: () => string | null, relayedText?: string) => Promise<void>
   readonly disposing: boolean
   readonly emit: (e: NormalizedEvent) => void
+  /** Whether `ensureProjectAccess` passes now, with no card (`ProjectConsents.given`) */
+  projectAccessGiven: (callerSessionId: string, toProjectId: string, access: ProjectConsentKind, machine: boolean) => boolean
   ensureProjectAccess: (callerSessionId: string, toProjectId: string, access: ProjectConsentKind, what: { text: string; app?: { appId: string; name: string; }; session?: { id: string; name: string; }; machine?: { name: string; project: string }; }, signal?: AbortSignal) => Promise<{ ok: true; } | { ok: false; error: string; }>
   firstTool: (preferred?: ToolName | null) => ToolName | null
   gitTrust: (projectId: string | null) => { trusted: boolean; }
@@ -83,7 +85,6 @@ export type DelegationHost = {
   ownTasksRunning: (sessionId: string) => BackgroundTask[]
   /** Whether the session's work goes on in a turn Centralu starts for it after a compaction (#2164): its turn's end is not the work's */
   readonly selfCompaction: Pick<SelfCompaction, 'goesOn'>
-  readonly readGrants: Map<string, Set<string>>
   rename: (sessionId: string, name: string) => void
   routedCards: (sessionId: string, callerId: string) => RoutedCard[]
   readonly running: Map<string, { model: string | null; effort: string | null; verbosity: string | null; serviceTier: string | null; permissionPreset: PermissionPreset; }>

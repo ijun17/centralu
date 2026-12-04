@@ -1,29 +1,13 @@
 /*
- * What start_agent's modules share (#428): the bounds its setup and call run within, the line that tells a refused
- * model to ask the person, the answers a standing request gives, and the place of the Assistant's children. Moved
- * out of start-agent-flow.ts as they were, so no module that start_agent is split into imports the flow; the flow
- * still exports them.
+ * What a start's modules share (#428): the model check's bound, the line that tells a refused model to ask the person, the
+ * answers a standing request gives, and the place of the Assistant's children.
  */
 import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { ChildRunResult } from '../adapters/contract.js'
-import type { Delegation } from './child-ownership.js'
 import type { AgentStartRequest, LowMemory } from './agent-start-record.js'
 
 /** How long start_agent waits for a model list to check the model and effort asked for, before it starts anyway (#660) */
 export const START_AGENT_MODEL_CHECK_MS = 3_000
-
-/**
- * How long start_agent may spend before the child exists: the model check, the card for the person and the session's
- * own start. Under the Codex bridge's 280 seconds, so the caller reads an answer from the host that says whether a
- * session was created, never the bridge's bare "timed out" (#660).
- */
-export const START_AGENT_SETUP_MS = 200_000
-
-/**
- * How long one start_agent call may take in all, setup and wait together: the Codex bridge's 280 seconds
- * (`APP_CALL_TIMEOUT_MS`, centralu-bridge.mjs) less a margin. What the setup used is taken off the wait.
- */
-export const START_AGENT_CALL_MS = 270_000
 
 /**
  * Said to the calling model when start_agent is refused or cut short (#660). A model that reads only "could not" tends
@@ -76,16 +60,8 @@ export function assistantPlace(caller: SessionInfo): { id: string; name: string;
   return { id: ASSISTANT_PLACE, name: 'a folder of its own, outside any project', path: '', trusted: true, defaultTool: caller.tool }
 }
 
-/** How far start_agent's setup had come when its bound passed (#660) */
+/** A start's setup: once its card stands (`requestId`), the call answers "pending" (`onAsking`) */
 export type StartProgress = {
-  stage: 'checking' | 'asking' | 'creating' | 'created'
-  /** The card's request, while one stands (#673): past the bound the call answers "pending" and the card stays */
   requestId?: string
-  childId?: string
-  /** Set once the child's run is registered, so a late answer can describe it as the normal path does */
-  d?: Delegation
-  /** Said when the model or effort asked for could not be checked, or a difficulty named had no model set (#2350) */
-  unchecked?: string
-  /** Told the moment the card stands: a start that does not wait answers "pending" then (#2633) */
   onAsking?: () => void
 }

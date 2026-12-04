@@ -150,28 +150,4 @@ describe('the resident tool prefix of a Claude session', () => {
     expect(prefix.map((t) => t.name)).toEqual(['mcp__centralu__mail', 'mcp__centralu__sessions', 'mcp__centralu__app'])
     expect((await listTools(initial()['centralu'] as ServerConfig)).map((t) => t.name)).toEqual(['mail', 'sessions', 'app'])
   })
-
-  it('has no app server, and every tool it offers stays byte-identical when an app is attached and detached', async () => {
-    await start()
-    const options = captured.options
-    // The session's own app is reached through `app`, not as a server of its own
-    expect(attached()).toEqual(['app-notes'])
-    expect(Object.keys(initial())).toEqual(['centralu'])
-    const before = await everyTool(initial())
-
-    w.plant('p1', 'later')
-    w.rt.refresh()
-    await kit.until(attached, (s) => s.includes('app-later'))
-    // The same query and the same server objects: nothing was restarted or swapped in for it
-    expect(captured.options).toBe(options)
-    expect(Object.keys(initial())).toEqual(['centralu'])
-    expect(await everyTool(initial())).toBe(before)
-
-    // The manifest, not the folder: on Windows the running app holds its folder as its working directory
-    rmSync(join(w.roots.p1, '.centralu', 'apps', 'later', 'centralu.app.json'))
-    w.rt.refresh()
-    await kit.until(attached, (s) => !s.includes('app-later'))
-    expect(captured.options).toBe(options)
-    expect(await everyTool(initial())).toBe(before)
-  })
 })

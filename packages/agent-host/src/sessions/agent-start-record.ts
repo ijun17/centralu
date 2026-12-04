@@ -26,18 +26,11 @@ export type AgentStartRequest = {
 /** One such request while this host serves it (`ChildOwnership.agentStarts`) */
 export type AgentStartRecord = {
   req: AgentStartRequest
-  /** The call that raised it has answered "pending" (#673): how it ends is told to the caller as a message */
-  detached: boolean
   ended?: { childId: string } | { error: string }
-  /** Resolves when the start ends (agent_session waits on it) */
-  done: Promise<void>
-  end: () => void
   /** Allowed, and queued until memory recovers (#686): what was read when it was queued */
   lowMemory?: LowMemory
   /** Ends the wait for memory, when the request ends another way (withdrawn, the caller deleted) */
   stopWaiting?: () => void
-  /** The caller's waits on the handle now, ended when a handoff gives the request to another session (#693) */
-  leaving?: Set<() => void>
 }
 
 /** A start queued for memory (#686), as the caller reads it */

@@ -91,8 +91,6 @@ export type SessionStartsHost = Pick<DelegationHost, 'adapters' | 'children' | '
     /** Session waiting for a wake to finish so it can be deleted or switched -> the reason (#163) */
     readonly leaving: Map<string, string>
     listCommands: ToolQueries['listCommands']
-    /** Whether another project handed this path back to the session (#371 part B) */
-    mayRead: (sessionId: string, path: string, cwd: string) => boolean
     /** A session's row that is not being removed, or `session_not_found` */
     openSession: (sessionId: string) => SessionInfo
     /** The Assistant's memory handoff for a new process */
@@ -618,8 +616,6 @@ export class SessionStarts {
       // An inherited note must still be readable after waking up (#142) — the first message still points
       // at that path
       ...this.host.handoffNotes.handoffReadDirs(m.projectId, o.inheritsHandoff),
-      // Paths another project handed back to this session (#371), asked on every read
-      mayRead: (path: string) => this.host.mayRead(m.id, path, o.cwd),
       // An Assistant gets all of them, a builder session (M4 C-3) just its own app's check (the bundle blocks
       // the rest), an ordinary session its own project, read-only (#320, #561)
       /*

@@ -1,15 +1,12 @@
 import type { PermissionPreset } from '@cc/protocol'
-import {
-  oneLineText,
-  isAssistantKind,
-} from '@cc/protocol'
+import { isAssistantKind } from '@cc/protocol'
 import type { ChildRunResult } from '../adapters/contract.js'
 import type { AgentConsents } from './agent-consents.js'
 import type { Delegation } from './child-ownership.js'
 import type { AgentStartRecord, AgentStartRequest, LowMemory } from './agent-start-record.js'
 import type { DelegationHost } from './delegation-host.js'
 import { bytesText } from '../bytes-text.js'
-import { firstLineOf } from '../mail/rules.js'
+import { notStartedLine, startedLine } from '../start-texts.js'
 import type { MemoryShortfall } from './memory-gate.js'
 import { call, FILL } from '../call-shape.js'
 import { ASK_THE_PERSON, ASSISTANT_PLACE, agentStartPending, agentStartPersonText, assistantPlace, type StartProgress } from './start-agent-terms.js'
@@ -32,7 +29,7 @@ export type StandingRequestSteps = Pick<AgentConsents, 'agentConsentFrom'> & {
     progress: StartProgress,
     approvedPreset?: PermissionPreset,
     requestId?: string,
-  ): Promise<{ done: ChildRunResult } | { key: string; d: Delegation; notice: string | undefined }>
+  ): Promise<{ done: ChildRunResult } | { key: string; d: Delegation; notice: string | undefined; taskMail?: string }>
 }
 
 /**
@@ -49,40 +46,34 @@ export class AgentStartRequests {
 
   /** A start_agent request whose card now stands (#673): kept, in memory and in the store, until it is answered */
   openAgentStart(req: AgentStartRequest): AgentStartRecord {
-    let end!: () => void
-    const done = new Promise<void>((resolve) => (end = resolve))
-    const rec: AgentStartRecord = { req, detached: false, done, end }
+    const rec: AgentStartRecord = { req }
     this.host.children.addAgentStart(rec)
     this.host.store.children.putAgentStartRequest(req.requestId, req.callerId, req)
     return rec
   }
 
   /**
-   * How a start_agent request ended (#673), once: the row goes, a wait on its handle returns, and unless a session
-   * started, the person is shown why in the caller's session (not only the model, in a tool result). A request whose
-   * call already answered "pending" is told to the caller as a message, since no call is left to answer it.
-   * `onCard`: while the call still waits, its card says how it ended, and no line repeats it (#2360): a refusal the person
-   * gave there reads "Denied", a start that failed after it was allowed reads "Failed" with the reason.
+   * How a start_agent request ended (#673), once: the row goes, and unless a session started, the person is shown why in the caller's session.
+   * The call answered "pending" (design §3: a start never waits), so the caller hears how it ended by a notice (design §12).
+   * `onCard`: the card says how it ended, and no line repeats it (#2360).
    */
-  endAgentStart(requestId: string | undefined, ended: { childId: string } | { error: string; person: string; onCard?: boolean }): void {
+  endAgentStart(requestId: string | undefined, ended: { childId: string; taskMail?: string } | { error: string; person: string; onCard?: boolean }): void {
     const rec = requestId ? this.host.children.agentStarts.get(requestId) : undefined
     if (!rec || rec.ended) return
     rec.ended = 'childId' in ended ? { childId: ended.childId } : { error: ended.error }
-    rec.end()
     rec.stopWaiting?.()
     this.host.store.children.deleteAgentStartRequest(rec.req.requestId)
-    if ('childId' in ended) return
     const { callerId } = rec.req
-    if (!this.host.meta.has(callerId)) return
-    if (!ended.onCard || rec.detached) {
+    if ('childId' in ended) {
+      const child = this.host.meta.get(ended.childId)
+      const project = child?.projectId ? this.host.store.projects.listProjects().find((p) => p.id === child.projectId)?.name ?? null : null
+      if (child) this.host.notice(callerId, startedLine({ session: { id: child.id, name: child.name }, ...(ended.taskMail ? { taskMail: ended.taskMail } : {}), project, machine: null, worktree: !!rec.req.worktreeBranch }))
+      return
+    }
+    if (!ended.onCard) {
       this.host.onEvent({ type: 'notice', sessionId: callerId, level: 'warning', from: 'Centralu', label: 'agent request', audience: 'you', text: ended.person })
     }
-    if (rec.detached) this.tellAgentStartEnded(rec.req, ended.error)
-  }
-
-  /** The caller of a start that answered it waits hears that it was not started (design §12, a stored notice) */
-  private tellAgentStartEnded(req: AgentStartRequest, why: string): void {
-    this.host.notice(req.callerId, `The session you started on ${JSON.stringify(firstLineOf(req.task, 100))} was not started: ${oneLineText(why, 600)} Needs no reply.`)
+    this.host.notice(callerId, notStartedLine(rec.req.task, ended.error))
   }
 
   /**
@@ -107,7 +98,6 @@ export class AgentStartRequests {
       return
     }
     const rec = this.openAgentStart(req)
-    rec.detached = true
     /*
      * Allowed already and waiting for memory (#686): no card again, only the wait. Begun on the next turn of the event
      * loop: this runs inside the constructor, and the gate is wired just after it (`useMemoryGate`, main.ts)
@@ -147,7 +137,6 @@ export class AgentStartRequests {
     req.allowed = true
     const rec = this.host.children.agentStarts.get(req.requestId) ?? this.openAgentStart(req)
     this.host.store.children.putAgentStartRequest(req.requestId, req.callerId, req)
-    rec.detached = true
     rec.lowMemory = this.lowMemory(short)
     void this.startWhenMemory(rec, short)
     return agentStartPending(req, rec.lowMemory)
@@ -199,9 +188,9 @@ export class AgentStartRequests {
     const caller = this.host.meta.get(req.callerId)
     const project = req.projectId === ASSISTANT_PLACE && caller && isAssistantKind(caller.kind) ? assistantPlace(caller) : this.host.store.projects.listProjects().find((p) => p.id === req.projectId)
     const r = project
-      ? await this.starts.createAgentChild(req.callerId, { id: project.id, name: project.name, path: project.path }, req, { stage: 'creating' }, req.detail.preset, req.requestId)
+      ? await this.starts.createAgentChild(req.callerId, { id: project.id, name: project.name, path: project.path }, req, {}, req.detail.preset, req.requestId)
       : { done: { ok: false as const, error: "This session's project is no longer registered." } }
-    if ('key' in r) this.endAgentStart(req.requestId, { childId: r.d.sessionId })
+    if ('key' in r) this.endAgentStart(req.requestId, { childId: r.d.sessionId, ...(r.taskMail ? { taskMail: r.taskMail } : {}) })
     else {
       const error = r.done.ok ? 'No session was created.' : r.done.error
       this.endAgentStart(req.requestId, { error, person: agentStartPersonText(req, 'failed', error) })

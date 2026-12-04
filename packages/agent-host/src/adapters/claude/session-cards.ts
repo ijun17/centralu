@@ -3,15 +3,13 @@ import { resolve } from 'node:path'
 import type { ApprovalDecision, ApprovalScope, PermissionPreset, QuestionAnswer } from '@cc/protocol'
 import { alwaysAllowKey } from '../always-allow.js'
 import type { CreateSessionOpts, EventSink } from '../contract.js'
-import { Grants, type GrantAnswer, type StepAnswer } from '../core/grants.js'
+import { Grants, type GrantAnswer } from '../core/grants.js'
 import { claudeEditPath } from '../edit-grant.js'
 import { CardIds, PendingCards } from '../session-kit.js'
 import { newFile } from './new-file.js'
 import { approvalDetail } from './normalize.js'
-import { isCentraluToolName, parseQuestions, READ_TOOLS, readTarget } from './permissions.js'
+import { isCentraluToolName, parseQuestions } from './permissions.js'
 import { asObj } from '../../json-value.js'
-
-const ALLOW: StepAnswer = { grant: 'allow' }
 
 type PendingApproval = { resolve: (r: { behavior: 'allow'; updatedInput: unknown } | { behavior: 'deny'; message: string }) => void; input: unknown }
 
@@ -141,7 +139,7 @@ export class ClaudeCards {
       ownTool: isCentraluToolName(toolName) && this.host.ownServer(),
       before: [],
       auto: preset === 'auto',
-      after: [() => this.readGranted(toolName, toolInput)],
+      after: [],
       /*
        * The rule's key: a command's full text, a file edit's **path** (#170), as the UI's "always allow" and the Codex
        * adapter key it (protocol's `alwaysAllowKey`, #428). Other kinds (`other`) have no key: what "always" means for them
@@ -178,18 +176,6 @@ export class ClaudeCards {
       this.pending.set(requestId, { resolve: resolve as PendingApproval['resolve'], input: toolInput })
       this.releaseOnCancel(requestId, signal)
     })
-  }
-
-  /**
-   * **A read of a file another project handed back** (#371 part B). ask_project grants the caller the paths
-   * the delegated session named, after this process started — so not `additionalDirectories`, which is fixed
-   * at launch. A read outside the working folder lands here (measured, see `readableDirs`), and the host
-   * answers whether that path was granted. Only reads: a write to the same path still asks.
-   */
-  private readGranted(toolName: string, toolInput: Record<string, unknown>): StepAnswer | null {
-    if (!READ_TOOLS.has(toolName) || !this.host.opts.mayRead) return null
-    const target = readTarget(toolName, toolInput)
-    return target && this.host.opts.mayRead(target) ? ALLOW : null
   }
 
   respondApproval(requestId: string, decision: ApprovalDecision, scope?: ApprovalScope, matcher?: string): boolean {

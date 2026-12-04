@@ -42,28 +42,11 @@ describe('child sessions and the machine (#686)', () => {
   const said = (id: string, what: string) => w.store.messages.loadMessages(id, 50).some((m) => JSON.stringify(m.payload).includes(what))
 
   describe('code intelligence', () => {
-    it("a started child starts without it and keeps that through a wake; the person's session keeps their setting", async () => {
-      allowProject()
-      const s = await session()
-      expect(handleOf(s).opts.noCodeIntelligence).toBeUndefined()
-      const r = await w.mgr.startAgent(s, { task: 'add a test', wait: false })
-      if (!r.ok) throw new Error(r.error)
-      expect(handleOf(r.sessionId).opts.noCodeIntelligence).toBe(true)
-
-      // A new process (a restart, a wake, a host's resume) starts as the first one did
-      handleOf(r.sessionId).externalId = 'ext-child'
-      handleOf(r.sessionId).answer('done')
-      await w.mgr.agentSession(s, { sessionId: r.sessionId, action: 'wait' })
-      const before = handleOf(r.sessionId)
-      await w.mgr.processes.restartSession(r.sessionId)
-      expect(handleOf(r.sessionId)).not.toBe(before)
-      expect(handleOf(r.sessionId).opts.noCodeIntelligence).toBe(true)
-    })
 
     it('keeps it for a child whose caller asks (lsp: true)', async () => {
       allowProject()
       const s = await session()
-      expect(await w.mgr.startAgent(s, { task: 'rename the store API', wait: false, lsp: true })).toMatchObject({ ok: true })
+      expect(await w.mgr.startAgent(s, { task: 'rename the store API', lsp: true })).toMatchObject({ ok: true })
       const [child] = childrenOf(s)
       expect(handleOf(child!.id).opts.noCodeIntelligence).toBeUndefined()
     })
@@ -82,48 +65,13 @@ describe('child sessions and the machine (#686)', () => {
   })
 
   describe('memory', () => {
-    it('queues a start below the floor, with a handle and a notice, and starts it when memory recovers', async () => {
-      gate()
-      allowProject()
-      wireHostMail(w.mgr, w.store)
-      const s = await session()
-      free = 1 * GB
-      const r = await w.mgr.startAgent(s, { task: 'refactor the parser', wait: false, lsp: true })
-      expect(r).toMatchObject({ ok: true, state: 'pending', lowMemory: { available: '1.0 GB', floor: '2.0 GB' } })
-      const handle = r.ok ? r.sessionId : ''
-      expect(childrenOf(s)).toEqual([])
-      // The person reads why in the caller's session; the model reads "queued: low memory" and the handle
-      expect(w.events).toContainEqual(expect.objectContaining({ type: 'notice', sessionId: s, label: 'waiting for memory' }))
-      // `sessions start` answers it so: the handle, and that it starts when memory frees up
-      const tw = world()
-      const waiting = { state: 'waiting' as const, lowMemory: { available: '1.0 GB', floor: '2.0 GB' } }
-      const text = (await runTool(contextFor(PARENT, tw, { sessions: { start: async () => waiting } }), 'sessions', { action: 'start', args: { task: 'x' } })).text
-      expect(text).toMatch(/^No session yet: memory is low \(1\.0 GB free, 2\.0 GB needed\); it starts when memory frees up/)
-      expect(await w.mgr.agentSession(s, { sessionId: handle, action: 'status' })).toMatchObject({ state: 'pending', lowMemory: { floor: '2.0 GB' } })
-      // Stored as allowed: a host that takes it over waits for memory, never asks the person again
-      expect(w.store.children.listAgentStartRequests()).toEqual([expect.objectContaining({ requestId: handle, request: expect.objectContaining({ allowed: true, lsp: true }) })])
-
-      await new Promise((r) => setTimeout(r, 100))
-      expect(childrenOf(s)).toEqual([])
-      free = 4 * GB
-      await w.until(() => childrenOf(s).length === 1)
-      const child = childrenOf(s)[0]!.id
-      await w.until(() => handleOf(child).sent.length === 1)
-      expect(handleOf(child).sent[0]).toContain('refactor the parser')
-      // The choice made at the call is the child's
-      expect(handleOf(child).opts.noCodeIntelligence).toBeUndefined()
-      expect(w.store.children.listAgentStartRequests()).toEqual([])
-      // The handle now leads to the child, which owes the caller a reply to the task's mail
-      expect(await w.mgr.agentSession(s, { sessionId: handle, action: 'status' })).toMatchObject({ ok: true, sessionId: child })
-      expect(w.store.mailbox.feedOf(addressOf(child), { limit: 10 })).toEqual([expect.objectContaining({ sender: addressOf(s), needsReply: true, body: 'refactor the parser' })])
-    })
 
     it('starts at once while memory is above the floor', async () => {
       gate()
       allowProject()
       const s = await session()
       free = 2.5 * GB
-      expect(await w.mgr.startAgent(s, { task: 'quick fix', wait: false })).toMatchObject({ ok: true, state: 'working' })
+      expect(await w.mgr.startAgent(s, { task: 'quick fix' })).toMatchObject({ ok: true, state: 'working' })
       expect(childrenOf(s)).toHaveLength(1)
     })
 
@@ -133,7 +81,7 @@ describe('child sessions and the machine (#686)', () => {
       wireHostMail(w.mgr, w.store)
       const s = await session()
       free = 0.5 * GB
-      await w.mgr.startAgent(s, { task: 'long job', wait: false })
+      await w.mgr.startAgent(s, { task: 'long job' })
       // A notice in the caller's mail (design §12)
       const notice = () => w.store.mailbox.feedOf(addressOf(s), { limit: 20 }).find((m) => m.sender === 'centralu' && m.body.includes('was not started:'))?.body
       await w.until(() => !!notice(), 3000)
@@ -141,19 +89,6 @@ describe('child sessions and the machine (#686)', () => {
       expect(said(s, 'memory stayed below 2.0 GB')).toBe(true)
       expect(childrenOf(s)).toEqual([])
       expect(w.store.children.listAgentStartRequests()).toEqual([])
-    })
-
-    it('a request withdrawn while it waits never starts', async () => {
-      gate()
-      allowProject()
-      const s = await session()
-      free = 1 * GB
-      const r = await w.mgr.startAgent(s, { task: 'later', wait: false })
-      const handle = r.ok ? r.sessionId : ''
-      expect(await w.mgr.agentSession(s, { sessionId: handle, action: 'stop' })).toMatchObject({ ok: true, state: 'stopped' })
-      free = 4 * GB
-      await new Promise((r) => setTimeout(r, 100))
-      expect(childrenOf(s)).toEqual([])
     })
 
     it("an app's agent waits inside the app's call, says so as progress, and starts when memory recovers", async () => {

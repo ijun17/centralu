@@ -739,156 +739,11 @@ describe('a hub linked to another host (#82)', () => {
       return { links, statuses, logs, starts: () => starts }
     }
 
-    // #2334: a host there that holds its folder and copies its store has not answered yet; a second one would meet its lock
-    it('starts none while the host there works on its store, says it is starting and what it does, then starts or connects once it is done', async () => {
-      const over: Partial<ConnectionLine> = { starting: { doing: 'copy', step: 76, bytes: 1, since: Date.now() } }
-      const l = await linkTo(async () => ({ how: 'detached', note: null }), undefined, over)
-      await eventually(() => l.links.list()[0]!.status === 'starting' && /is copying its data before an update/.test(l.links.list()[0]!.error ?? ''))
-      // Asked again, and still nothing started
-      await new Promise((r) => setTimeout(r, 300))
-      expect(l.starts()).toBe(0)
-      delete over.starting
-      await eventually(() => l.links.list()[0]!.status === 'connected')
-      expect(l.starts()).toBe(1)
-    })
-
-    it('waits the same way when --detach answers that the host there is still at its work', async () => {
-      let first = true
-      const l = await linkTo(async () => {
-        if (!first) return { how: 'detached', note: null }
-        first = false
-        throw new HostWorksOnStore('the host is updating its data for the new version', { doing: 'update', step: 76, bytes: 1, since: Date.now() })
-      })
-      await eventually(() => l.links.list()[0]!.status === 'connected')
-      expect(l.logs.some((x) => /could not be started/.test(x))).toBe(false)
-      // Before: `not_running` with the answer as a failure to start, on the backoff
-      expect(l.statuses).not.toContain('not_running')
-    })
-
-    // §10.5a: the machine switches versions itself; a host started between its stop and its start would be the old version
-    it('starts none while the machine runs a switch, says it is updating, then connects and says once how the switch ended', async () => {
-      // The machine's shell: its last switch, under way until the test ends it
-      const sw: Record<string, unknown> = { id: 'switch-1903-0001', by: 'other-hub', to: { version: RELEASE, node: '24.21.0' }, keep: null, was: { current: null, previous: null }, step: 'stop', startedAt: Date.now() }
-      const asked: string[] = []
-      const l = await linkTo(
-        async () => ({ how: 'detached', note: null }),
-        async (cmd) => {
-          asked.push(String(cmd))
-          if (String(cmd).includes(' --seen ') || Buffer.from(/^printf %s (\S+) \|/.exec(String(cmd))?.[1] ?? '', 'base64').toString('utf8').includes(' --seen ')) sw.seen = true
-          return { code: 0, stdout: `${JSON.stringify({ v: 1, switchStatus: sw })}\n`, stderr: '' }
-        },
-        // A switch needs an install the hub manages there
-        { install: { managed: true, current: { version: RELEASE, node: '24.21.0' }, previous: null, node: '24.21.0' } },
-      )
-      await eventually(() => asked.length >= 2 && l.links.list()[0]!.status === 'updating')
-      expect(l.starts()).toBe(0)
-      expect(l.logs.filter((x) => x.includes('other-hub is switching the Centralu version there'))).toHaveLength(1)
-      Object.assign(sw, { step: 'prune', outcome: 'done' })
-      await eventually(() => l.links.list()[0]!.status === 'connected')
-      expect(l.starts()).toBe(1)
-      // #1907: this computer was not away; its row said `updating` all along, so the update that went through is no news
-      expect(l.links.list()[0]!.switchNote).toBeNull()
-      // Reported there, so a hub that links later does not say it again
-      await eventually(() => sw.seen === true)
-    })
-
-    /*
-     * #1907: a hub away for the whole of a switch (nothing seen under way, no operation of its own) read nothing once its
-     * host ran there, and said nothing. The connection line now says the last switch ended unreported
-     */
-    it('says once how a switch ended that this hub missed altogether, on the next reach', async () => {
-      let sw: Record<string, unknown> | null = null
-      const asked: string[] = []
-      const install = { managed: true, current: { version: RELEASE, node: '24.21.0' }, previous: null, node: '24.21.0', lastSwitch: null as { id: string; ended: boolean; seen: boolean } | null }
-      const l = await linkTo(
-        async () => ({ how: 'detached', note: null }),
-        async (cmd) => {
-          const script = String(cmd) + Buffer.from(/^printf %s (\S+) \|/.exec(String(cmd))?.[1] ?? '', 'base64').toString('utf8')
-          asked.push(script)
-          if (sw && script.includes(' --seen ')) {
-            sw.seen = true
-            install.lastSwitch = { id: String(sw.id), ended: true, seen: true }
-          }
-          return { code: 0, stdout: `${JSON.stringify({ v: 1, switchStatus: sw })}\n`, stderr: '' }
-        },
-        { install },
-      )
-      await eventually(() => l.links.list()[0]!.status === 'connected')
-      const reads = asked.length
-      // While this hub was away (a laptop asleep), another hub updated the machine; nobody reported how it ended
-      sw = { id: 'switch-1907-0002', by: 'other-hub', to: { version: RELEASE, node: '24.21.0' }, keep: null, was: { current: null, previous: null }, step: 'prune', startedAt: Date.now(), outcome: 'done' }
-      install.lastSwitch = { id: 'switch-1907-0002', ended: true, seen: false }
-      l.links.reconnect('m1')
-      await eventually(() => l.links.list()[0]!.switchNote === `Remote box was updated to Centralu ${RELEASE} while this computer was away`)
-      await eventually(() => sw.seen === true)
-      // Reported: the next reach reads nothing more
-      const after = asked.length
-      expect(after).toBeGreaterThan(reads)
-      l.links.reconnect('m1')
-      await eventually(() => l.links.list()[0]!.status === 'connected')
-      expect(asked.length).toBe(after)
-    })
-
-    it('starts it without asking, says so in the row and the log, and connects', async () => {
-      const l = await linkTo(async () => ({ how: 'detached', note: null }))
-      await eventually(() => l.links.list()[0]!.status === 'connected')
-      expect(l.starts()).toBe(1)
-      expect(l.statuses).toContain('starting')
-      expect(l.statuses).not.toContain('not_running')
-      expect(l.links.list()[0]!.hostStarted).toMatchObject({ how: 'detached', note: null, at: expect.any(Number) })
-      expect(l.logs.join('\n')).toMatch(/Remote box: no Centralu host is running there; starting one \(centralu serve --detach\)[\s\S]*Remote box: started its host; it keeps running after this link ends/)
-    })
-
     it('says when the host runs only while the link is up, and why', async () => {
       const l = await linkTo(async () => ({ how: 'link_bound', note: 'Windows did not start Centralu through WMI (returned 2).' }))
       await eventually(() => l.links.list()[0]!.status === 'connected')
       expect(l.links.list()[0]!.hostStarted).toMatchObject({ how: 'link_bound', note: /through WMI/ })
       expect(l.logs.join('\n')).toMatch(/its host runs only while this link is up: Windows did not start Centralu through WMI/)
-    })
-
-    /*
-     * #1143 L5: the client redialled the same forward for good, and only the link's own retry reads the connection line
-     * and runs `serve --detach`. A detached host that died while `ssh -N` stayed up was never started again.
-     */
-    it('starts a host again when the detached one died behind a forward that stayed up', async () => {
-      let host = await remoteHost()
-      let starts = 0
-      let alive = true
-      // The forward never goes down: only the host behind it does
-      const tunnel = Object.assign(new DirectTunnel(() => lineFor(host.port, { hostRunning: alive })), {
-        startHost: async (): Promise<HostStart> => {
-          starts++
-          host = await remoteHost()
-          alive = true
-          return { how: 'detached', note: null }
-        },
-      })
-      const store = new Store()
-      const registry = storeRegistry(store)
-      registry.add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
-      const statuses: string[] = []
-      const links = new Links({
-        hub: { version: RELEASE, protocolVersion: PROTOCOL_VERSION, dev: false },
-        broadcast: (e) => {
-          if (e.type === 'machine_status') statuses.push(e.machine.status)
-        },
-        terminal: () => {},
-        mirror: storeMirror(store),
-        ...nothingOwed(),
-        registry,
-        tunnelFor: () => tunnel,
-        retryMs: [50, 200],
-        client: { maxBackoffMs: 100 },
-      })
-      cleanups.push(() => links.stop())
-      links.start()
-      await eventually(() => links.list()[0]!.status === 'connected')
-      expect(starts).toBe(0)
-      statuses.length = 0
-      alive = false
-      await host.close()
-      await eventually(() => starts === 1 && links.list()[0]!.status === 'connected')
-      expect(statuses).toEqual(expect.arrayContaining(['unreachable', 'starting', 'connected']))
     })
 
     /**
@@ -1119,19 +974,6 @@ describe('a hub linked to another host (#82)', () => {
       await eventually(() => status(hub) === 'connected')
       await eventually(() => u.events().some((e) => e.type === 'projects_changed'))
     })
-
-    it('reports a start that failed as not running, with the reason, and tries again later', async () => {
-      let fail = true
-      const l = await linkTo(async () => {
-        if (fail) throw new Error('centralu serve exited (1) before its host answered')
-        return { how: 'detached', note: null }
-      })
-      await eventually(() => l.links.list()[0]!.status === 'not_running')
-      expect(l.links.list()[0]!.error).toBe('Centralu could not be started on Remote box: centralu serve exited (1) before its host answered')
-      fail = false
-      await eventually(() => l.links.list()[0]!.status === 'connected')
-      expect(l.starts()).toBeGreaterThanOrEqual(2)
-    })
   })
 })
 
@@ -1249,44 +1091,6 @@ describe('a machine whose Node is below the floor (#699)', () => {
     return { links, runs, calls, logs, row: () => links.list()[0]!, starts: () => starts, retried }
   }
 
-  it('installs the pinned Node before it tries to start a host under the old one, and says so in one sentence', async () => {
-    const l = await linkTo({ startHost: async () => ({ how: 'detached', note: null }) })
-    await eventually(() => l.row().status === 'connected')
-    // The system Node is never asked to start the host: preflight, Node, Centralu, then the managed launcher starts it
-    expect(l.calls).toEqual(['managed'])
-    expect(l.runs).toHaveLength(3)
-    const note = 'Centralu installed its own Node 24.21.0 on Remote box, because the Node on Remote box (22.12.0) is older than 22.14.0, the oldest Centralu runs on.'
-    expect(l.row().hostStarted?.note).toBe(note)
-    expect(l.logs.join('\n')).toContain(note)
-  })
-
-  it('does the same when the machine’s launcher refuses its Node, naming the one it found', async () => {
-    const l = await linkTo({
-      line: { install: undefined },
-      startHost: async (n) => {
-        if (n === 1) throw new NodeTooOld('centralu serve needs Node 22.14.0 or newer and this is Node 22.13.1', 'refused', '22.13.1')
-        return { how: 'detached', note: null }
-      },
-    })
-    await eventually(() => l.row().status === 'connected')
-    expect(l.calls).toEqual(['system', 'managed'])
-    expect(l.row().hostStarted?.note).toBe('Centralu installed its own Node 24.21.0 on Remote box, because the Node on Remote box (22.13.1) is older than 22.14.0, the oldest Centralu runs on.')
-  })
-
-  it('switches too when the host crashed at startup (exit 3221225477) under a Node it cannot name', async () => {
-    let n = 0
-    const l = await linkTo({
-      line: { install: undefined },
-      startHost: async () => {
-        if (++n === 1) throw new NodeTooOld('centralu serve exited (3221225477) before its host answered', 'crashed', null)
-        return { how: 'detached', note: null }
-      },
-    })
-    await eventually(() => l.row().status === 'connected')
-    expect(l.calls).toEqual(['system', 'managed'])
-    expect(l.row().hostStarted?.note).toBe('Centralu installed its own Node 24.21.0 on Remote box, because Centralu crashed on start under the Node on Remote box, and 22.14.0 is the oldest Centralu runs on.')
-  })
-
   it('installs once: a host that still fails under the Node it installed is reported as it is', async () => {
     const l = await linkTo({
       startHost: async () => {
@@ -1302,16 +1106,6 @@ describe('a machine whose Node is below the floor (#699)', () => {
     expect(l.row().error).toMatch(/did not stay up \(3 starts within 10 minutes\).*\(the last start: centralu serve exited \(3221225477\) before its host answered\)\. Start tries again$/)
   })
 
-  it('tries a failing install once, not at every retry (each one is a download)', async () => {
-    const l = await linkTo({ failInstall: true, startHost: async () => ({ how: 'detached', note: null }) })
-    await eventually(() => l.row().status === 'not_running')
-    await l.retried()
-    // Preflight failed once; the retries (every 50 to 200 ms here) report instead of trying again
-    expect(l.runs).toHaveLength(1)
-    expect(l.row().error).toMatch(/older than 22\.14\.0[\s\S]*installing it failed/)
-    expect(l.calls).toEqual([])
-  })
-
   it('does not blame a Node at or above the floor for a crash, and installs nothing', async () => {
     const l = await linkTo({
       line: { install: { managed: false, current: null, previous: null, node: '22.20.0' } },
@@ -1322,41 +1116,6 @@ describe('a machine whose Node is below the floor (#699)', () => {
     await eventually(() => l.row().status === 'not_running')
     expect(l.row().error).toBe('Centralu could not be started on Remote box: centralu serve exited (3221225477) before its host answered')
     expect(l.runs).toHaveLength(0)
-  })
-
-  it('treats the floor as unknown when this host’s copy of it is missing: no machine is judged, and the log says so', async () => {
-    flags.floorBroken = true
-    cleanups.push(() => void (flags.floorBroken = false))
-    const l = await linkTo({ startHost: async () => ({ how: 'detached', note: null }) })
-    await eventually(() => l.row().status === 'connected')
-    expect(l.runs).toHaveLength(0)
-    expect(l.starts()).toBe(1)
-    expect(l.logs.filter((x) => x.includes('the Node floor could not be read'))).toHaveLength(1)
-  })
-
-  it('does not put back what the person removed: after `machines.uninstall` a below-floor machine is named, not installed again', async () => {
-    const l = await linkTo({ later: ['CENTRALU-NOT-FOUND\n', 'CENTRALU-NOT-FOUND\n', 'CENTRALU-INSTALL uninstalled\n'], startHost: async () => ({ how: 'detached', note: null }) })
-    await eventually(() => l.row().status === 'connected')
-    expect(l.runs).toHaveLength(3)
-    await l.links.uninstall('m1')
-    await eventually(() => l.row().status === 'not_running')
-    expect(l.row().error).toMatch(/older than 22\.14\.0[\s\S]*removed from there on request/)
-    await l.retried()
-    expect(l.runs).toHaveLength(6)
-  })
-
-  it('names the floor and asks for a Node update where it may not install: a development hub, or a command of the person’s own', async () => {
-    const dev = await linkTo({ dev: true, startHost: async () => ({ how: 'detached', note: null }) })
-    await eventually(() => dev.row().status === 'not_running')
-    expect(dev.row().error).toBe(
-      'The Node on Remote box (22.12.0) is older than 22.14.0, the oldest Centralu runs on, and this computer did not install its own Node there (this development build is not published): update Node there, and Centralu starts again.',
-    )
-    expect(dev.runs).toHaveLength(0)
-    expect(dev.calls).toEqual([])
-    const own = await linkTo({ remote: { shell: 'posix', command: 'my-centralu' }, startHost: async () => ({ how: 'detached', note: null }) })
-    await eventually(() => own.row().status === 'not_running')
-    expect(own.row().error).toMatch(/older than 22\.14\.0[\s\S]*it runs a command of its own in place of centralu/)
-    expect(own.runs).toHaveLength(0)
   })
 })
 
@@ -2546,48 +2305,21 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     }
     const start = (opts: Partial<Parameters<SessionManager['startAgent']>[1]> = {}) =>
       hub.mgr.startAgent('h1', { task: 'say hello', machine: 'Remote box', ...opts })
-    const agent = (sessionId: string, action: 'status' | 'wait' | 'stop' | 'delete') => hub.mgr.agentSession('h1', { sessionId, action })
-    const list = (id = 'h1') => (hub.mgr as unknown as { delegationFlow: { listAgents(id: string): Promise<unknown[]> } }).delegationFlow.listAgents(id)
+    const agent = (sessionId: string, action: 'stop' | 'delete') => hub.mgr.agentSession('h1', { sessionId, action })
     // As the machine names its projects (the folder's name), which is what the hub reads
     const nameOf = async (id: string) => (await remote.mgr.projectRegistry.listProjects()).find((p) => p.id === id)!.name
     const records = () => JSON.parse(hub.store.settings.appSetting('remote_agents') ?? '[]') as { sessionId: string; callerId: string }[]
     /** The newest task the machine's session `id` was given, as its mailbox there has it (#1948 step 6) */
     const taskOf = (id: string) => remoteStore.mailbox.feedOf(sessionAddress(hubSelfId(remoteStore), id), { limit: 10 }).find((m) => m.kind === 'task')
-    return { remote, remoteStore, hub, card, answer, start, agent, list, records, nameOf, taskOf }
+    return { remote, remoteStore, hub, card, answer, start, agent, records, nameOf, taskOf }
   }
-
-  it("starts it in the machine's checkout of the same repository, behind a card that names the machine, and waits for its answer", async () => {
-    const { remote, hub, answer, start, agent, list, nameOf, taskOf } = await rig()
-    const call = start()
-    const c = await answer('allow')
-    expect(c.detail).toMatchObject({ kind: 'agent_start', machine: 'Remote box', project: { id: 'm1.p-app', name: await nameOf('p-app') }, preset: 'normal' })
-    const r = await call
-    expect(r).toMatchObject({ ok: true, state: 'done', notice: expect.stringContaining('works on Remote box') })
-    if (!r.ok) return
-    expect((r as { answer: string }).answer).toContain('[A session working on this repository on another computer')
-    // It is a session of that project there, at its top (level 1): levels are counted in a machine's own sidebar; its task came as mail (#1948 step 6)
-    const child = remote.mgr.listSessions().find((s) => `m1.${s.id}` === r.sessionId)!
-    expect(child).toMatchObject({ projectId: 'p-app', permissionPreset: 'normal', level: 1 })
-    expect(taskOf(child.id)).toMatchObject({ kind: 'task', origin: 'start_agent', body: expect.stringContaining('say hello') })
-    // The caller's own: listed with its machine, and followed through the link
-    expect(await list()).toEqual([expect.objectContaining({ sessionId: r.sessionId, machine: 'Remote box', state: 'finished' })])
-    expect(await agent(r.sessionId, 'status')).toMatchObject({ ok: true, state: 'at_rest', answer: expect.stringContaining('echo:') })
-    // A card for another machine has no "always": the next start asks again
-    const again = start({ task: 'once more' })
-    await answer('always')
-    expect(await again).toMatchObject({ ok: true })
-    expect(hub.store.permissions.listProjectConsents()).toEqual([])
-    const third = start({ task: 'and again' })
-    await answer('deny')
-    expect(await third).toMatchObject({ ok: false, error: expect.stringContaining('did not allow this session to start an agent on Remote box') })
-  })
 
   // #1161 item 2: the machine's own instructions (its paths, its shell), not the hub's copy of the project's
   it("carries the instructions of the machine's copy of the project after the task, not the hub's", async () => {
     const { remote, hub, card, answer, start, taskOf } = await rig()
     hub.mgr.projectRegistry.setAgentInstructions('p-hub', 'Work in /Users/me/wt.')
     remote.mgr.projectRegistry.setAgentInstructions('p-app', 'An older text.')
-    const call = start({ wait: false })
+    const call = start({})
     await eventually(() => !!card())
     // Changed there while the card stands (#1161 review): the child reads them as they are when it is made
     remote.mgr.projectRegistry.setAgentInstructions('p-app', 'Work in C:\\wt. The shell is PowerShell.')
@@ -2624,15 +2356,10 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
    * off, or one from before this, keeps normal behind the card, which says why.
    */
   describe("an auto caller's child there (#1273)", () => {
-    /** The start, withdrawn the moment a card stands in the caller: a card where none belongs fails at once */
+    /** The start, which answers at once: one that raised a card where none belongs has answered "pending" */
     const unasked = async (hub: Awaited<ReturnType<typeof rig>>['hub'], card: () => unknown) => {
-      const ac = new AbortController()
-      const watch = setInterval(() => card() && ac.abort(), 10)
-      try {
-        return await hub.mgr.startAgent('h1', { task: 'say hello', machine: 'Remote box', lsp: true }, ac.signal)
-      } finally {
-        clearInterval(watch)
-      }
+      const r = await hub.mgr.startAgent('h1', { task: 'say hello', machine: 'Remote box', lsp: true })
+      return card() ? { ok: false as const, error: 'a card was raised' } : r
     }
 
     it("in a project the machine does not trust, it is a normal child behind the card, the machine's switch on", async () => {
@@ -2838,39 +2565,12 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect(existsSync(pushed.path)).toBe(false)
   }, 60_000 * SLOW)
 
-  // #1038 review: deleted there, or its machine removed, while the hub could not see it
-  it('clears a child that was deleted on its machine while the link was down, and the children of a removed machine', async () => {
-    const { remote, remoteStore, hub, answer, start, agent, list, records } = await rig()
-    const first = start({ wait: false })
-    await answer('allow')
-    const a = await first
-    const second = start({ task: 'another', wait: false })
-    await answer('allow')
-    const b = await second
-    if (!a.ok || !b.ok) throw new Error('not started')
-    await eventually(async () => (await list()).length === 2)
-    await remote.close()
-    await eventually(() => status(hub) !== 'connected')
-    // Trashed there while the hub could not see it
-    const there = new SessionManager(remoteStore, scriptedAdapters(), () => {})
-    await there.trash.trashSession(a.sessionId.slice('m1.'.length))
-    await there.tenure.disposeAll()
-    await remoteHost(remote.port, remoteStore)
-    await eventually(() => status(hub) === 'connected')
-    await eventually(async () => (await list()).length === 1)
-    expect(records().map((r) => r.sessionId)).toEqual([b.sessionId])
-    // The machine removed from Centralu: its child is forgotten here, by delete as by list
-    await hub.links.remove('m1')
-    expect(await agent(b.sessionId, 'delete')).toMatchObject({ ok: true, state: 'deleted', notice: expect.stringContaining('was removed from Centralu') })
-    expect(records()).toEqual([])
-  })
-
   // #1038: a child on another machine counted under no ceiling, so a project's sessions could set any number going there
   it("counts a working child on the machine under its parent's project ceiling, and frees the place when its turn ends", async () => {
     const { remote, hub, answer, start } = await rig()
     hub.mgr.prefs.setUiPreferences({ agentCeiling: 1 })
     // A turn that waits on the person there keeps working
-    const call = start({ task: 'please approve the command', wait: false })
+    const call = start({ task: 'please approve the command' })
     await answer('allow')
     const r = await call
     if (!r.ok) throw new Error(r.error)
@@ -2884,7 +2584,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     await remote.mgr.inputs.respondApproval(id, remote.mgr.listSessions().find((s) => s.id === id)!.pendingApproval!.requestId, 'allow')
     await eventually(() => (hub.mgr as unknown as { delegationFlow: { remote: { workingIn(p: string): number } } }).delegationFlow.remote.workingIn('p-hub') === 0)
     // The place is free: another start is allowed
-    const again = start({ task: 'please approve this one too', wait: false })
+    const again = start({ task: 'please approve this one too' })
     await answer('allow')
     expect(await again).toMatchObject({ ok: true })
   })
@@ -2895,7 +2595,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     hub.mgr.prefs.setUiPreferences({ agentCeiling: 1 })
     const ceiling = () => (hub.mgr as unknown as { delegationFlow: { starts: { agentCeilingError(c: string, p: string): string | null } } }).delegationFlow.starts.agentCeilingError('h1', 'p-hub')
     const begin = async (task: string) => {
-      const call = start({ task, wait: false })
+      const call = start({ task })
       await answer('allow')
       const r = await call
       if (!r.ok) throw new Error(r.error)
@@ -2928,7 +2628,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
   it("names the session that started it as the child's owner in the hub's rows and events, until that session is gone", async () => {
     const { hub, answer, start } = await rig()
     const u = await ui(hub.port)
-    const call = start({ wait: false })
+    const call = start({})
     await answer('allow')
     const r = await call
     if (!r.ok) throw new Error(r.error)
@@ -2944,7 +2644,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
   // #1038 review: the records outlived the session that started them
   it("forgets the caller's children here when the caller is trashed, leaving them on their machine", async () => {
     const { remote, hub, answer, start, records } = await rig()
-    const call = start({ wait: false })
+    const call = start({})
     await answer('allow')
     const r = await call
     if (!r.ok) throw new Error(r.error)

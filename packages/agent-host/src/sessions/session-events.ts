@@ -277,10 +277,9 @@ export class SessionEvents {
     const run = e.sessionId ? this.host.agentRuns.get(e.sessionId) : undefined
     // A wait still reading this turn is owed its end (#698); one that settled earlier is left from a turn before
     const runOpen = !!run && !run.finished
-    // A delegation nobody is waiting on now (ask_project or start_agent past its bound) owes its caller nothing until it asks again; that caller
-    // is who hears of a stop. A call still waiting reads the stop itself
+    // A child's turn: no call waits on it (a start never waits, design §3), so its caller is who hears of a stop. An app's run reads the stop itself
     const delegation = runOpen ? [...this.host.children.delegations.values()].find((d) => d.wait === run) : undefined
-    const waited = runOpen && (!delegation || (delegation.waiters ?? 0) > 0)
+    const waited = runOpen && !delegation
     // The process went with the turn (a crash, a lost conversation): it runs none of the messages given it after. Any other error or limit leaves it, and a message it holds queued can still run (#1604)
     const processWent = processGone(e)
     const taken = endedTurn && e.sessionId ? this.host.handles.get(e.sessionId)?.turnInputs?.() : undefined

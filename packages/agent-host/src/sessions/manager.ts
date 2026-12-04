@@ -220,12 +220,6 @@ export class SessionManager {
    * tag records, because a process the next host adopts does not report again.
    */
   private versionHint: ((tool: ToolName) => string | null) | null = null
-  /**
-   * What a session may read beyond its folder because another project handed it back (#371 part B) — session id ->
-   * resolved paths (files, or output folders). Live only: the grant lasts while this host serves the session, and a
-   * restart asks again (the caller's agent then raises its own card for a read outside its folder).
-   */
-  private readGrants = new Map<string, Set<string>>()
   private readonly worktreeRoot: string
 
   constructor(
@@ -913,6 +907,7 @@ export class SessionManager {
         return self.endpoint
       },
       ensureProjectAccess: (...a) => self.consents.ensureProjectAccess(...a),
+      projectAccessGiven: (...a) => self.consents.given(...a),
       exportHandoffNote: (...a) => self.handoffNotes.exportHandoffNote(...a),
       exportHandoffRecord: (...a) => self.handoffNotes.exportHandoffRecord(...a),
       get events() {
@@ -1012,7 +1007,6 @@ export class SessionManager {
       listCommands: (...a) => self.toolQueries.listCommands(...a),
       listSessions: (...a) => self.listSessions(...a),
       migrateApprovedMcpServers: (...a) => self.assistantSlot.proposals.migrateApprovedMcpServers(...a),
-      mayRead: (...a) => self.launchInputs.mayRead(...a),
       get memoryGate() {
         return self.memoryGate
       },
@@ -1045,9 +1039,6 @@ export class SessionManager {
       projectRow: (...a) => self.projectRegistry.projectRow(...a),
       projectTrusted: (...a) => self.projectRegistry.projectTrusted(...a),
       trustGate: (...a) => self.projectRegistry.trustGate(...a),
-      get readGrants() {
-        return self.readGrants
-      },
       get record() {
         return self.record
       },
@@ -1169,7 +1160,6 @@ export class SessionManager {
       updateCentraluAsked: (...a) => this.updatesAsked.updateCentraluAsked(...a),
       linkedReader: () => this.linkedReader,
       updateSettings: (sessionId, settings, by) => this.updateSettings(sessionId, settings, by),
-      listAgents: (...a) => this.delegationFlow.listAgents(...a),
       createProjectAsked: (sessionId, spec, signal) => this.projectCreation.createProjectAsked(sessionId, spec, signal),
       askAppProject: (sessionId, spec, signal) => this.projectCreation.askAppProject(sessionId, spec, signal),
       createProjectOnMachine: (sessionId, reader, machine, spec, signal) => this.projectCreation.createProjectOnMachine(sessionId, reader, machine, spec, signal),

@@ -71,7 +71,7 @@ async function session(h: Host, project: string) {
 
 /** A child started without waiting: working, and the parent is told when it ends */
 async function startChild(h: Host, parent: string, task: string) {
-  const started = await h.mgr.startAgent(parent, { task, wait: false })
+  const started = await h.mgr.startAgent(parent, { task })
   if (!started.ok) throw new Error(started.error)
   return started.sessionId
 }

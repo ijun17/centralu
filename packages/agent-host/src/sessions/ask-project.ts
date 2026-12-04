@@ -1,25 +1,10 @@
 import { frameField, oneLineText } from '@cc/protocol'
-import { realpathSync, statSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { canonicalPath, isInside } from '../dev-services/path-guard.js'
-import type { MessageReader } from './transcript-view.js'
-import { turnAnswer, turnAnswerSeq } from './turn-answer.js'
 import { call, FILL } from '../call-shape.js'
 import { shortId } from '../session-ref.js'
 
-/**
- * ask_project (#371 part B): what a session in one project gets back when it asks another project to do something. Selecting
- * the existing session, the consent and the wait are the manager's (`SessionManager.askProject`); here is the pure part around
- * it: the frame the task travels in, the cut of a long answer, which paths it names and which of them the caller may read.
- */
+/** The task line a card shows, the frame a machine's task travels in, the cut of a long answer, and project names matched */
 
-/**
- * How long one ask_project call waits for the delegated turn before it answers "still working". Under Codex's own ceiling for
- * an MCP call (`tool_timeout_sec`, 300 s, set by the adapter) with the same margin as an app's call through the bridge
- * (`BRIDGE_ANSWER_MS`), so "still working" reaches the model before Codex cuts the call. Claude uses the same bound: one rule
- * for both callers, and a model that calls again every four minutes costs a few tokens, while a call that hangs past an unknown
- * ceiling costs the answer.
- */
+/** How long a machine's ask waits for its turn before it answers "still working": under Codex's 300 s ceiling for an MCP call */
 export const ASK_WAIT_MS = 240_000
 
 /** How much of a linked machine's last message is read for an answer (#700, #1038); `clipAnswer` then cuts it to the usual size */
@@ -30,11 +15,7 @@ const ANSWER_MAX_CHARS = 6000
 const ANSWER_HEAD_CHARS = 4500
 const ANSWER_TAIL_CHARS = 1200
 
-/**
- * The task as one line on the consent card: the card asks "Let A ask B to <this>?". Past `max` characters it says how
- * much there is in all (#838), as `handoff_session`'s card does: a card that showed 160 characters of a longer task
- * looked like the whole of it, and what followed went unread.
- */
+/** The task as one line on the consent card; past `max` characters it says how much there is in all (#838) */
 export function taskLine(task: string, max = 160): string {
   const flat = oneLineText(task)
   return flat.length > max ? `${flat.slice(0, max)}… (cut here; ${flat.length} characters in all)` : flat
@@ -128,7 +109,7 @@ export function matchProjects(asked: string, projects: readonly AskableProject[]
   return []
 }
 
-/** Where a turn's answer starts in its session (`answerAt`): the read that finds what a cut left out (#1186) */
+/** Where a turn's answer starts in its session: the read that finds what a cut left out (#1186) */
 export type AnswerAt = { sessionId: string; seq: number }
 
 /** What a caller reads of a child's turn that ended with nothing to say (#1604): not an empty answer, which reads as one that was not read */
@@ -144,96 +125,11 @@ export function clipAnswer(answer: string, sessionName: string, at?: AnswerAt): 
   if (answer.length <= ANSWER_MAX_CHARS) return answer
   const cut = answer.length - ANSWER_HEAD_CHARS - ANSWER_TAIL_CHARS
   const where = at
-    ? `read them with ${call('sessions', 'read', { sessionId: shortId(at.sessionId), around: at.seq, offset: ANSWER_HEAD_CHARS })}`
+    ? `read them with ${call('sessions', 'read', { sessionId: shortId(at.sessionId), around: at.seq })}`
     : `the whole answer is in the session "${sessionName}"`
   return answer.slice(0, ANSWER_HEAD_CHARS) + `
 …[${cut} characters cut here; ${where}]…
 ` + answer.slice(-ANSWER_TAIL_CHARS)
-}
-
-/**
- * Where `answer` starts in the session's record, when it is that session's last answer (`turnAnswer` over the same
- * rows); undefined otherwise, as when a later turn has answered since
- */
-export function answerAt(reader: MessageReader, sessionId: string, answer: string): AnswerAt | undefined {
-  const rows = reader.loadMessages(sessionId, 50)
-  const seq = turnAnswerSeq(rows)
-  return seq !== null && answer && turnAnswer(rows) === answer ? { sessionId, seq } : undefined
-}
-
-/**
- * The absolute paths an answer names — POSIX (`/a/b`, `~/a` is not one: the caller would have to guess whose home)
- * and Windows (`C:\a\b`). Quotes, backticks, brackets and trailing punctuation around a path are not part of it.
- * Duplicates are dropped, first mention first.
- */
-export function pathsIn(answer: string): string[] {
-  const found: string[] = []
-  const re = /(?:^|[\s"'`(<[])((?:\/|[A-Za-z]:\\)[^\s"'`)>\]]+)/g
-  for (const m of answer.matchAll(re)) {
-    const p = m[1]!.replace(/[.,;:!?]+$/, '')
-    // A lone "/" or a drive root names nothing to read
-    if (p === '/' || /^[A-Za-z]:\\?$/.test(p)) continue
-    if (!found.includes(p)) found.push(p)
-  }
-  return found
-}
-
-/** The real path of what exists, in its real spelling (`realpathSync.native`, as `canonicalPath`), or null */
-function real(p: string): string | null {
-  try {
-    return realpathSync.native(p)
-  } catch {
-    return null
-  }
-}
-
-/**
- * Which of the named paths the caller may read: each one that exists **inside the target project's folder**, resolved through
- * symlinks on both sides, so a link in the project cannot open a folder outside it. A file is granted as that file only, a
- * folder (an output folder the delegated session names as a whole) as that folder; outside is not granted, but still listed to
- * the caller, whose own permissions then decide (Claude asks the person before reading outside its folder; Codex does not
- * restrict reads). The project's own root is never granted as a folder: naming it would open the whole project, broader than
- * any output. A file directly in the root is still granted as that file.
- */
-export function readableGrants(paths: readonly string[], projectRoot: string): { granted: string[]; outside: string[] } {
-  const root = real(projectRoot)
-  const granted: string[] = []
-  const outside: string[] = []
-  for (const p of paths) {
-    const r = real(p)
-    if (!root || !r || !isInside(root, r)) {
-      outside.push(p)
-      continue
-    }
-    let dir = false
-    try {
-      dir = statSync(r).isDirectory()
-    } catch {
-      outside.push(p)
-      continue
-    }
-    if (dir && r === root) {
-      outside.push(p)
-      continue
-    }
-    if (!granted.includes(r)) granted.push(r)
-  }
-  return { granted, outside }
-}
-
-/**
- * Whether a path falls under one of the grants — a granted file exactly, or anything under a granted folder. The
- * path is resolved through symlinks first (when it exists), the same as the grants were.
- */
-export function underGrant(path: string, grants: Iterable<string>, cwd: string): boolean {
-  // Canonical as the grants are, so a short name, another case or a link to the root reads the same path (#428)
-  const r = canonicalPath(resolve(cwd, path))
-  /*
-   * A grant is compared as it was made: canonical then (`readableGrants`), never resolved again here. Resolved at read
-   * time it would follow a link the target put in its place since, and open wherever that link points
-   */
-  for (const g of grants) if (isInside(g, r)) return true
-  return false
 }
 
 /**

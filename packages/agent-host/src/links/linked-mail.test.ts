@@ -121,7 +121,7 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
     await eventually(() => offered(machine))
     // Work given to another computer waits for the person to trust the project
     await hub.mgr.setProjectTrusted('p-hub', true)
-    const call = hub.mgr.startAgent('h1', { task: 'say hello', machine: 'Remote box', wait: false })
+    const call = hub.mgr.startAgent('h1', { task: 'say hello', machine: 'Remote box' })
     await hub.answer('allow')
     const r = await call
     if (!r.ok) throw new Error(r.error)

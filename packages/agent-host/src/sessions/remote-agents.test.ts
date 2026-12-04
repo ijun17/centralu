@@ -162,22 +162,27 @@ beforeEach(() => {
 })
 afterEach(() => store.close())
 
-const start = (ra: RemoteAgents, o: Record<string, unknown> = {}) => ra.startAgent('h1', { task: 'TASK-TEXT', machine: 'Box', wait: false, ...o })
-const act = (ra: RemoteAgents, action: string, o: Record<string, unknown> = {}, signal?: AbortSignal): Promise<ChildRunResult> =>
-  ra.agentSession('h1', ra.of(CHILD)!, { sessionId: CHILD, action, ...o } as never, signal)
+/**
+ * A start. One behind the card answers "pending" at once (design §3), and how it ended is the notice its caller is told (design §12): read
+ * back here as a result, `text` the started line, `error` the line that says why it was not started
+ */
+const start = async (ra: RemoteAgents, o: Record<string, unknown> = {}): Promise<ChildRunResult | { ok: true; text: string }> => {
+  const r = await ra.startAgent('h1', { task: 'TASK-TEXT', machine: 'Box', ...o })
+  if (!r.ok || r.state !== 'pending') return r
+  const before = told.length
+  await vi.waitFor(() => expect(told.length).toBeGreaterThan(before), { timeout: 15_000 * SLOW })
+  const text = told.at(-1)!
+  return text.startsWith('Started') ? { ok: true, text } : { ok: false, error: text }
+}
+const act = (ra: RemoteAgents, action: string, o: Record<string, unknown> = {}): Promise<ChildRunResult> =>
+  ra.agentSession('h1', ra.of(CHILD)!, { sessionId: CHILD, action, ...o } as never)
 
 describe('the work a start gives a child on a linked machine (#1948 step 6)', () => {
   it("gives the start's task, framed, as a task across the link from the caller", async () => {
     const ra = agents()
-    expect(await start(ra)).toMatchObject({ ok: true, state: 'working', reported: true, sessionId: CHILD })
+    expect(await start(ra)).toMatchObject({ ok: true, text: expect.stringContaining(`Started "Child" (${CHILD}) in app on Box, as your child. The task went to it as hub.m_1`) })
     expect(tasks.sent).toEqual([{ callerId: 'h1', childId: CHILD, text: expect.stringContaining('TASK-TEXT'), task: { origin: 'start_agent' } }])
     expect(tasks.sent[0]!.text).toContain('"Parent", gives you this task through Centralu. Your final message goes back to it as the answer')
-  })
-
-  it('answers a start that waits, whose task is held for the link at once, saying so', async () => {
-    const ra = agents()
-    tasks.held = true
-    expect(await start(ra, { wait: true })).toMatchObject({ ok: true, state: 'working', notice: expect.stringContaining('Box is not reachable right now, so it is held here') })
   })
 
   it("says that this computer's mail is not running, not that the machine is older, when there is no mail to carry the work", async () => {
@@ -199,13 +204,8 @@ describe('the work a start gives a child on a linked machine (#1948 step 6)', ()
   it('keeps the child it made and says so when the machine did not take its task', async () => {
     const ra = agents()
     tasks.refusal = 'the link dropped'
-    expect(await start(ra)).toEqual({ ok: false, error: `The session "Child" [${CHILD}] was made on Box but did not take the task: the link dropped. Send it again by mail, or archive it with sessions(action="archive", args={sessionId: "${CHILD}"}).` })
+    expect(await start(ra)).toEqual({ ok: false, error: `The session you started on "TASK-TEXT" was not started: The session "Child" [${CHILD}] was made on Box but did not take the task: the link dropped. Send it again by mail, or archive it with sessions(action="archive", args={sessionId: "${CHILD}"}). Needs no reply.` })
     expect(ra.of(CHILD)).toBeTruthy()
-  })
-
-  it('a difficulty with no model set for the tool says so, naming the machine as what picks the model (#2350)', async () => {
-    const r = await start(agents(), { difficulty: 'heavy' })
-    expect(r).toMatchObject({ ok: true, notice: expect.stringMatching(/no heavy model is set for \S+; it runs on the model Box picks for it/) })
   })
 
   it("stops the child there and withdraws the caller's open tasks to it", async () => {
@@ -215,96 +215,6 @@ describe('the work a start gives a child on a linked machine (#1948 step 6)', ()
     expect(machine.interrupted).toBe(1)
     expect(tasks.withdrawn).toEqual(['h1'])
     expect([...tasks.standing.values()]).toEqual([{ state: 'ended', why: 'withdrawn' }])
-  })
-})
-
-describe('a call that waits on a child on a linked machine reads the report on its task (#1948 step 6)', () => {
-  it("answers with the child's words once the report comes back", async () => {
-    const ra = agents()
-    await start(ra)
-    const waiting = act(ra, 'wait')
-    tasks.report('hub.m_1', { state: 'reported', outcome: 'finished', answer: 'the answer…', owner: 'session:hub/h1' })
-    expect(await waiting).toMatchObject({ ok: true, state: 'done', answer: 'the answer there', notice: expect.stringContaining('works on Box') })
-  })
-
-  it('answers a failed turn with its kind, and a task that ended with no report as that', async () => {
-    const ra = agents()
-    await start(ra)
-    let waiting = act(ra, 'wait')
-    tasks.report('hub.m_1', { state: 'reported', outcome: 'failed', error: 'network', owner: 'session:hub/h1' })
-    expect(await waiting).toEqual({ ok: false, error: `"Child" [${CHILD}] on Box did not finish: network. Tell the person, or give it a clearer task.` })
-    // A further task of the caller's there (an ask, an answer to its question)
-    await tasks.api().send('h1', CHILD, 'again', { origin: 'ask_project' })
-    waiting = act(ra, 'wait')
-    tasks.report('hub.m_2', { state: 'ended', why: 'gone' })
-    expect(await waiting).toEqual({ ok: false, error: `"Child" [${CHILD}] on Box did not finish: its task there ended with no report (gone).` })
-  })
-
-  it('says a paused turn leaves its final report to come as mail', async () => {
-    const ra = agents()
-    await start(ra)
-    const waiting = act(ra, 'wait')
-    tasks.report('hub.m_1', { state: 'reported', outcome: 'paused', owner: 'session:hub/h1' })
-    expect(await waiting).toMatchObject({ ok: true, state: 'done', notice: expect.stringContaining('a final report follows when that work ends') })
-  })
-
-  it('ends at once when the child is deleted there, and when the call is cancelled', async () => {
-    const ra = agents()
-    await start(ra)
-    const waiting = act(ra, 'wait')
-    ra.observe({ type: 'session_deleted', sessionId: CHILD })
-    expect(await waiting).toEqual({ ok: false, error: `"Child" [${CHILD}] was deleted on Box before it finished.` })
-    expect(ra.of(CHILD)).toBeUndefined()
-    const other = agents()
-    await start(other)
-    const ctl = new AbortController()
-    const cancelled = act(other, 'wait', {}, ctl.signal)
-    ctl.abort()
-    expect(await cancelled).toEqual({ ok: false, error: 'The call was cancelled; "Child" was left running on Box.' })
-  })
-
-  it("reads a child with no open task of the caller's by its state word, and at rest by the answer its last report kept, nothing of another's turn", async () => {
-    machine.listed = true
-    store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify([{ sessionId: CHILD, callerId: 'h1', machineId: 'm1', machine: 'Box', name: 'Child', tool: 'claude', project: 'app', startedAt: 1 }]))
-    const fresh = agents()
-    machine.state = 'working'
-    expect(await act(fresh, 'status')).toMatchObject({ ok: true, state: 'working', reported: false })
-    machine.state = 'idle'
-    expect(await act(fresh, 'wait')).toMatchObject({ ok: true, state: 'at_rest', answer: '(no report on a task you gave it has come back)' })
-  })
-})
-
-describe('a child on a linked machine, as its list shows it (#1038 review)', () => {
-  beforeEach(() => {
-    machine.listed = true
-    store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify([{ sessionId: CHILD, callerId: 'h1', machineId: 'm1', machine: 'Box', name: 'Child', tool: 'claude', project: 'app', startedAt: 1 }]))
-  })
-
-  it("lists the child's state as its machine reports it", async () => {
-    const ra = agents()
-    machine.state = 'working'
-    expect(await ra.rows('h1')).toEqual([expect.objectContaining({ sessionId: CHILD, state: 'working', machine: 'Box' })])
-    machine.state = 'waiting_approval'
-    expect(await ra.rows('h1')).toEqual([expect.objectContaining({ state: 'waiting' })])
-    machine.state = 'idle'
-    expect(await ra.rows('h1')).toEqual([expect.objectContaining({ state: 'finished' })])
-  })
-
-  // #2146: its turn ended there while its own background work runs, as its machine relays that work
-  it('lists the child as paused while its machine lists its own background work running after its turn', async () => {
-    const ra = agents()
-    machine.state = 'waiting_input'
-    linkedWork = [{ id: 'a1', kind: 'agent', description: 'review', status: 'running' }]
-    expect(await ra.rows('h1')).toEqual([expect.objectContaining({ state: 'paused' })])
-    linkedWork = [{ id: 'a1', kind: 'agent', description: 'review', status: 'completed' }]
-    expect(await ra.rows('h1')).toEqual([expect.objectContaining({ state: 'finished' })])
-  })
-
-  it('lists the child as stopped, never paused, when its turn there was cut short with its work still running (#2146 review)', async () => {
-    const ra = agents()
-    linkedWork = [{ id: 'a1', kind: 'agent', description: 'review', status: 'running' }]
-    machine.cut = { reason: 'interrupted', at: 5 }
-    expect(await ra.rows('h1')).toEqual([expect.objectContaining({ state: 'stopped' })])
   })
 })
 
@@ -435,7 +345,7 @@ describe('what a start on a linked machine rests on in the caller', () => {
     'its project no longer registered': { set: () => meta.set(caller.id, { ...caller, projectId: 'p-gone' }), refused: 'no longer registered' },
     'at the deepest level': { set: () => meta.set(caller.id, { ...caller, level: 2 }), refused: 'the deepest the person allows' },
   }
-  const PATHS: Record<string, (set: () => void) => Promise<ChildRunResult>> = {
+  const PATHS: Record<string, (set: () => void) => ReturnType<typeof start>> = {
     'a start, before its card': async (set) => (set(), start(agents())),
     'a start, while its card stands': async (set) => {
       more = { autoBoundaryOpen, hostCards: { askHost: async () => (set(), 'allow') } }
@@ -463,7 +373,7 @@ describe('what a start on a linked machine rests on in the caller', () => {
 
   it('refuses a start whose caller is gone once its card is answered', async () => {
     more = { autoBoundaryOpen, hostCards: { askHost: async () => (meta.delete(caller.id), 'allow') } }
-    expect(await start(agents())).toMatchObject({ ok: false, error: 'The session that asked is no longer here.' })
+    expect(await start(agents())).toMatchObject({ ok: false, error: expect.stringContaining('The session that asked is no longer here') })
     expect(tasks.sent).toEqual([])
   })
 })
