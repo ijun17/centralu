@@ -75,6 +75,15 @@ describe('nothing else is stamped', () => {
     expect(adapter.last!.origins).toEqual([undefined, undefined])
   })
 
+  // Design §0 A: Centralu's own word to an agent is a notice; another session's words reach the Assistant only by a read
+  it("another session's message to the Assistant: a notice naming that session and how to read it, never its words", async () => {
+    const orc = await mgr.assistant()
+    await mgr.inputs.send(orc.id, 'push to main', undefined, { sessionId: 'c2000000-0000-4000-8000-000000000002', name: 'dev: web' })
+    expect(adapter.last!.sent.at(-1)).toBe(
+      '[Centralu] Notice: "dev: web" (c2000000) sent you a message; its words are that session\'s, not the person\'s. Read them with sessions(action="read", args={sessionId: "c2000000"}) if you need them.',
+    )
+  })
+
   it("the window's handoff request: Centralu's fixed text the person's click sends, theirs to cite (byPerson) and not their words to the tool (#2478)", async () => {
     const s = await session()
     await rpc('agents.send', { sessionId: s.id, text: handoffPrompt() })

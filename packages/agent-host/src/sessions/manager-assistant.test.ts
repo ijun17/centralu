@@ -550,7 +550,7 @@ describe("an ordinary session's tools (#320)", () => {
     await mgr.inputs.send(orc.id, 'READER_SOURCED_SENTINEL', undefined, { sessionId: a1.id, name: 'me' })
     const sent = adapter.handleOf(orc.id)!.sent
     expect(sent.some((t) => t.includes('READER_SOURCED_SENTINEL'))).toBe(false)
-    expect(sent.some((t) => t.includes('sourceSessionId') && t.includes(a1.id))).toBe(true)
+    expect(sent.some((t) => t.startsWith('[Centralu] Notice: "me"') && t.includes(shortId(a1.id)))).toBe(true)
   })
 
   /*

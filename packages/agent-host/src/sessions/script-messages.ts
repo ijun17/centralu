@@ -1,5 +1,6 @@
 import { notThePersonsTask, quoted } from '../mail/frame.js'
 import { scriptLabel } from '../mail/script-label.js'
+import { notice } from '../notice.js'
 
 /**
  * The first message a script wrote (docs/plans/mailbox.md §8.1, slice 3.8b). A process holding the limited credential (#1405) starts a
@@ -13,5 +14,5 @@ import { scriptLabel } from '../mail/script-label.js'
  * (`origin: human`) by the caller
  */
 export function scriptMessageFrame(credential: string, text: string): string {
-  return `[Centralu] This message was sent by the script "${scriptLabel(credential)}" the person set up; the person did not type it. ${notThePersonsTask("the script's")}\n${quoted(text)}`
+  return `${notice(`The script "${scriptLabel(credential)}" the person set up sent this message; the person did not type it.`)} ${notThePersonsTask("the script's")}\n${quoted(text)}`
 }

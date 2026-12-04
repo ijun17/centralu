@@ -29,14 +29,14 @@ import type { SessionTrashHost } from './session-trash.js'
 import type { WorktreeHost } from './worktree-sessions.js'
 import type { SelfCompaction } from './self-compaction.js'
 import { call } from '../call-shape.js'
-import { shortId } from '../session-ref.js'
+import { label, shortId } from '../session-ref.js'
 import { notice as noticeHead } from '../notice.js'
 
-function untrustedSourceSessionNotification(sourceSessionId: string): string {
-  return (
-    '[Centralu] intersession message available.\n' +
-    `sourceSessionId: ${sourceSessionId}\n` +
-    `Use ${call('sessions', 'read', { sessionId: shortId(sourceSessionId) })} if you need the untrusted session transcript.`
+/** What the Assistant reads in place of another session's message (#90): that it came, from whom, and where to read it; never its words */
+function sessionMessageNotice(from: { sessionId: string; name: string }): string {
+  return noticeHead(
+    `${label({ id: from.sessionId, name: from.name })} sent you a message; its words are that session's, not the person's. ` +
+      `Read them with ${call('sessions', 'read', { sessionId: shortId(from.sessionId) })} if you need them.`,
   )
 }
 
@@ -594,7 +594,7 @@ export class SessionEvents {
       ...(attachments?.length ? { attachments } : {}),
     })
     /*
-     * The one place that swaps a vendor adapter's input for a sourceSessionId wake, in two branches:
+     * The one place that swaps a vendor adapter's input for a notice of Centralu's, in two branches:
      *  - A relayed body: someone else's words no matter who sent them. Swapped unconditionally.
      *  - A lower-privilege instruction with a known source: swapped only when it is going to a target that has tools. An instruction between
      *    tool profiles, and an ordinary worker instruction, must stay the original text (#90).
@@ -607,7 +607,7 @@ export class SessionEvents {
       // A hub's Assistant directs as this host's own does (`sendFromHub`)
       : relayed && from && relayedText !== undefined ? relayedText
       : from && (relayed || (this.host.tools.directs(sessionId) && !this.host.tools.directs(from.sessionId) && !isHubSender(from.sessionId)))
-        ? untrustedSourceSessionNotification(from.sessionId)
+        ? sessionMessageNotice(from)
         : null
     // Only the sender's own words carry its files: a framed or swapped text never names them, as it never names the words
     const files = adapterText === null && attachments?.length ? attachments : undefined
