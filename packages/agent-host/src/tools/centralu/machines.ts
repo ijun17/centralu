@@ -1,6 +1,8 @@
 import { z } from 'zod'
-import { trimmed } from '../../json-value.js'
-import { machineLine, type MachineRequest } from '../../sessions/machine-flow.js'
+import type { MachineInfo } from '@cc/protocol'
+import { osOf, type MachineRequest, type MachineTexts } from '../../sessions/machine-flow.js'
+import { cardWithdrawn, plainQuoted, removedWhileCardStood } from '../../sessions/tool-answers.js'
+import { trimmed, trustedJsonText } from '../../json-value.js'
 import type { ToolContext } from '../context.js'
 import { answered, command } from './command.js'
 
@@ -8,7 +10,7 @@ import { answered, command } from './command.js'
  * The linked machines, as the Machines screen manages them (#1219). A change to a machine or to this computer's reach
  * waits for the person's card; reconnecting and Auto reconnect do not, except that starting Centralu where it is stopped
  * does (#1143), and so does undoing what the person chose (#1341): reconnecting a machine they disconnected or turned
- * Auto reconnect off for, and turning Auto reconnect back on. The flow writes each answer, with the machine as it is after.
+ * Auto reconnect off for, and turning Auto reconnect back on. `MACHINE_TEXTS` words each answer, with the machine as it is after.
  */
 
 const MACHINE = z.string().describe('The machine, by the name list_machines gives.')
@@ -102,3 +104,108 @@ export const MACHINES = [
     run: (_a, ctx) => flow({ action: 'ssh_hosts' }, ctx),
   }),
 ]
+
+/** A linked machine's status in words (#1220); a status this build does not name reads as itself */
+const MACHINE_STATUS: Record<string, string> = {
+  connected: 'connected',
+  connecting: 'connecting',
+  starting: 'connecting (starting Centralu there)',
+  updating: 'updating Centralu there',
+  unreachable: 'unreachable',
+  away: 'away (asleep, off or off the network)',
+  disconnected: 'disconnected',
+  not_running: 'unreachable (Centralu is not running there)',
+  versions_differ: 'not connected (waiting for the person to align versions)',
+  refused: 'not connected (it refused the link)',
+  stopped: 'not connected (Centralu is stopped there; reconnecting starts it, with a card)',
+}
+
+/**
+ * One linked machine for list_machines (#1220) and every machine command's answer (#1219): its name as the person
+ * gave it (quoted, since it is theirs), status, OS and shell, and whether it reconnects by itself (#1341).
+ */
+export function machineLine(m: MachineInfo): string {
+  const connect = m.autoReconnect ? 'auto reconnect on' : 'auto reconnect off (only the person connects it again)'
+  return `- ${trustedJsonText(m.name)} [${m.id}]: ${MACHINE_STATUS[m.status] ?? m.status}; ${osOf(m)}; ${connect}`
+}
+
+/** A machine's name as one quoted line: it is the person's text */
+const nm = (m: { name: string }) => plainQuoted(m.name)
+/** A version a machine reported, as one quoted line: it is the machine's own text */
+const shownVersion = (version: string): string => plainQuoted(version, 80)
+
+/** The machine commands' answers (design §10), from the facts the flow passes (sessions/machine-flow.ts) */
+export const MACHINE_TEXTS: MachineTexts = {
+  done: (text, m) => `${text}\nNow:\n${machineLine(m)}`,
+  noLinks: 'This computer links no machines here.',
+  notNamed: (ref) => `No linked machine is called ${JSON.stringify(ref)}; list_machines names them.`,
+  alreadyConnected: (m) => `${m.name} is already connected; nothing was done.`,
+  starting: (m) => `Starting Centralu on ${m.name}.`,
+  reconnecting: (m) => `Reconnecting ${m.name}.`,
+  autoReconnect: (m, on) =>
+    on ? `${m.name} now reconnects by itself, when Centralu starts and after every drop.` : `${m.name} no longer reconnects by itself: after a drop only the person's Connect brings it back, and nothing here connects it.`,
+  removed: (m) => `Removed ${trustedJsonText(m.name)} [${m.id}] from this computer's linked machines. Nothing on it changed.`,
+  stillUnderway: (action, m) =>
+    `${action === 'install' ? 'Installing' : 'Updating'} ${m.name} is still under way${action === 'update' ? ' (it installs beside, then waits until no session there is in a turn, and stops none)' : ''}. ` +
+    'It goes on without this call; list_machines shows where it stands. The person can cancel the wait in Settings, Machines.',
+  installed: (action, version, m, note) => `${action === 'install' ? 'Installed' : 'Updated to'} Centralu ${version} on ${m.name}.${note ? ` ${note}` : ''}`,
+  ended: (action, m, version, note) => `The ${action} of ${nm(m)} you started has finished: Centralu ${version} is there.${note ? ` ${note}` : ''}`,
+  failed: (action, m, error) => `The ${action} of ${nm(m)} you started did not finish: ${error.slice(0, 600)}`,
+  alreadyDisconnected: (m) => `${nm(m)} is already disconnected; nothing was done.`,
+  disconnected: (m) =>
+    `Disconnected ${nm(m)}: the link is closed and nothing here connects it by itself. Its sessions and projects stay in the lists, as the last read left them. ` +
+    "Connecting it again takes the person's card (reconnect_machine).",
+  noPrevious: (m) => `There is no earlier version installed on ${nm(m)} to go back to; an update puts the one it replaces there.`,
+  rolledBack: (m, version, note) => `Rolled back to Centralu ${shownVersion(version)} on ${nm(m)}.${note ? ` ${plainQuoted(note, 300)}` : ''}`,
+  nothingInstalled: (m) => `Nothing this computer installed is on ${nm(m)}, so there is nothing to uninstall.`,
+  uninstalled: (m, stopped) => `Removed what this computer installed on ${nm(m)}${stopped ? ' and stopped the Centralu running there' : ''}. Its data stays.`,
+  activityUnknown: (m) => `${m.name} cannot say what is running (it is not connected, speaks another protocol, or predates the question).`,
+  activity: (m, a) => {
+    const parts: string[] = []
+    for (const [n, what] of [
+      [a.working, 'sessions working'],
+      [a.approvals, 'waiting on an approval'],
+      [a.questions, 'asking a question'],
+      [a.background, 'running background work'],
+      [a.terminals, 'terminals open'],
+      [a.commandRuns, 'commands running'],
+    ] as const) {
+      if (n > 0) parts.push(`${n} ${what}`)
+    }
+    return parts.length ? `On ${m.name}, an update or a restart would stop: ${parts.join(', ')}.` : `Nothing is running on ${m.name} that an update or a restart would stop.`
+  },
+  autostart: (m, r) => {
+    const how = r.how === 'systemd' && r.linger === false ? ' (at login, until lingering is enabled there)' : ''
+    return r.on ? `${m.name} starts Centralu when it boots${how}.` : `${m.name} no longer starts Centralu when it boots.`
+  },
+  sshHosts: (list) => {
+    // The config file's path and ssh's own notes can echo lines of the file: each is quoted
+    const notes = list.notes.length ? ` ${list.notes.map((n) => plainQuoted(n, 300)).join(' ')}` : ''
+    const file = plainQuoted(list.configFile, 300)
+    if (!list.hosts.length) return `No host is named in ${file}.${notes} add_machine also takes user@host.`
+    const rows = list.hosts.map((h) => {
+      const reach = `${h.user ? `${h.user}@` : ''}${h.hostName ?? h.alias}${h.port ? `:${h.port}` : ''}`
+      const linked = h.linked.length ? `; linked as ${h.linked.map((l) => trustedJsonText(l.name)).join(', ')}` : ''
+      return `- ${trustedJsonText(h.alias)}: ${trustedJsonText(reach)}${linked}`
+    })
+    return `Hosts in ${file} (pass an alias as sshTarget to add_machine):\n${rows.join('\n')}${notes ? `\n${notes.trim()}` : ''}`
+  },
+  hidden: (what) => `The ${what} has a control or formatting character in it; give it as plain text.`,
+  notTarget: (target) => `Not an ssh target: ${JSON.stringify(target)}. Use a host alias from this computer's ~/.ssh/config, or user@host.`,
+  nameTaken: (name) => `A linked machine is already called ${name}; give another name.`,
+  unresolved: (target, error) => `ssh could not read where ${target} goes: ${error}. Nothing was linked.`,
+  noAnswer: (target, error) => `${target} did not answer over ssh${error ? `: ${error}` : ''}. Nothing was linked.`,
+  osUnknown: (target) => `Could not tell what runs on ${target}, so nothing was linked; the person can add it from Settings, Machines, choosing what it runs.`,
+  noWsl: (target) => `${target} runs a Unix shell, not Windows, so it has no WSL distro; nothing was linked.`,
+  noDistro: (target, distro, has) => `${target} has no WSL distro ${distro}${has.length ? `; it has ${has.join(', ')}` : ''}. Nothing was linked.`,
+  alreadyLinked: (target, name) => `${target} is already linked that way, as ${name}, so nothing more was linked.`,
+  linkedWhileCard: (name) => `${name} was linked while the card stood, so nothing more was linked.`,
+  linked: (target, name, os) => `Linked ${target} as ${name} (${os}).`,
+  denied: 'The person did not approve it, so nothing changed. Do not ask again unless they tell you to.',
+  withdrawn: cardWithdrawn('nothing changed'),
+  busy: (m) => `${nm(m)} is busy with ${m.operation?.kind} (${m.operation?.step}); try again once that is done.`,
+  busyNow: (busy) => `${busy} Nothing was changed.`,
+  removedWhileCard: (m) => removedWhileCardStood(nm(m), 'changed'),
+  versionsMoved: (m) => `The versions Centralu keeps on ${nm(m)} changed while the card stood, so it is not what the card named and nothing was changed. Ask again to show the person what it holds now.`,
+  closedWhileCard: (m) => `${nm(m)} was disconnected, or lost its connection with Auto reconnect off, while the card stood. This would connect it again, which the card did not say, so nothing was changed. Ask again.`,
+}

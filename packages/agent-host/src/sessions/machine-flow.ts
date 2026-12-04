@@ -4,8 +4,7 @@ import { raceTimeout } from '../timing.js'
 import { mailSwitchRollbackText, rollbackCrossesMailSwitch } from '../links/mail-switch.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { HostCards } from './host-cards.js'
-import { cardWithdrawn, plainQuoted, removedWhileCardStood } from './tool-answers.js'
-import { trustedJsonText } from '../json-value.js'
+import { plainQuoted } from './tool-answers.js'
 
 /**
  * What the Assistant's machine commands reach of the hub's links (#1219), the same calls the window's `machines.*`
@@ -53,59 +52,75 @@ export type { MachineRequest }
 
 export type MachineAnswer = { ok: true; text: string } | { ok: false; error: string }
 
-/** What the machine commands reach of the session manager: its cards */
-export type MachineFlowHost = { readonly hostCards: Pick<HostCards, 'askHost'> } & Pick<DelegationHost, 'notice'>
+/** What `machines.activity` counts, as an answer names it */
+export type Activity = HostActivity
+
+/**
+ * The words of the machine commands' answers, which the MCP module writes (design §10: `MACHINE_TEXTS`, tools/centralu/machines.ts);
+ * the flow passes the facts. The person's cards are worded here
+ */
+export type MachineTexts = {
+  /** A command's answer: what it did, then the machine as it is now */
+  done(text: string, m: MachineInfo): string
+  noLinks: string
+  notNamed(ref: string): string
+  alreadyConnected(m: MachineInfo): string
+  starting(m: MachineInfo): string
+  reconnecting(m: MachineInfo): string
+  autoReconnect(m: MachineInfo, on: boolean): string
+  removed(m: MachineInfo): string
+  stillUnderway(action: 'install' | 'update', m: MachineInfo): string
+  installed(action: 'install' | 'update', version: string, m: MachineInfo, note: string | undefined): string
+  ended(action: 'install' | 'update', m: MachineInfo, version: string, note: string | undefined): string
+  failed(action: 'install' | 'update', m: MachineInfo, error: string): string
+  alreadyDisconnected(m: MachineInfo): string
+  disconnected(m: MachineInfo): string
+  noPrevious(m: MachineInfo): string
+  rolledBack(m: MachineInfo, version: string, note: string | undefined): string
+  nothingInstalled(m: MachineInfo): string
+  uninstalled(m: MachineInfo, stopped: boolean): string
+  activityUnknown(m: MachineInfo): string
+  activity(m: MachineInfo, a: Activity): string
+  autostart(m: MachineInfo, r: { on: boolean; how: string | null; linger: boolean | null }): string
+  sshHosts(list: SshHostList): string
+  hidden(what: string): string
+  notTarget(target: string): string
+  nameTaken(name: string): string
+  unresolved(target: string, error: string): string
+  noAnswer(target: string, error: string | null): string
+  osUnknown(target: string): string
+  noWsl(target: string): string
+  noDistro(target: string, distro: string, has: readonly string[]): string
+  alreadyLinked(target: string, name: string): string
+  linkedWhileCard(name: string): string
+  linked(target: string, name: string, os: string): string
+  denied: string
+  withdrawn: string
+  busy(m: MachineInfo): string
+  busyNow(busy: string): string
+  removedWhileCard(m: MachineInfo): string
+  versionsMoved(m: MachineInfo): string
+  closedWhileCard(m: MachineInfo): string
+}
+
+/** What the machine commands reach of the session manager: its cards, its notices, and the words of their answers */
+export type MachineFlowHost = { readonly hostCards: Pick<HostCards, 'askHost'>; readonly machineTexts: MachineTexts } & Pick<DelegationHost, 'notice'>
 
 /** How long install_machine waits for the install or update before it answers that it is still under way (#1399) */
 const UPDATE_ANSWER_MS = 200_000
 
-/** A linked machine's status in words (#1220); a status this build does not name reads as itself */
-const MACHINE_STATUS: Record<string, string> = {
-  connected: 'connected',
-  connecting: 'connecting',
-  starting: 'connecting (starting Centralu there)',
-  updating: 'updating Centralu there',
-  unreachable: 'unreachable',
-  away: 'away (asleep, off or off the network)',
-  disconnected: 'disconnected',
-  not_running: 'unreachable (Centralu is not running there)',
-  versions_differ: 'not connected (waiting for the person to align versions)',
-  refused: 'not connected (it refused the link)',
-  stopped: 'not connected (Centralu is stopped there; reconnecting starts it, with a card)',
-}
-
 /** The OS and shell the hub reaches a machine with, in words: PowerShell is Windows, WSL a distro on Windows */
-function osOf(m: Pick<MachineInfo, 'shell' | 'wslDistro' | 'autostart'>): string {
+export function osOf(m: Pick<MachineInfo, 'shell' | 'wslDistro' | 'autostart'>): string {
   if (m.shell === 'powershell') return 'Windows, PowerShell'
   if (m.shell === 'wsl') return `Linux in WSL${m.wslDistro ? ` (${m.wslDistro})` : ''} on Windows`
   return m.autostart?.how === 'systemd' ? 'Linux, Unix shell' : 'macOS or Linux, Unix shell'
 }
 
-/**
- * One linked machine for list_machines (#1220) and every machine command's answer (#1219): its name as the person
- * gave it (quoted, since it is theirs), status, OS and shell, and whether it reconnects by itself (#1341).
- */
-export function machineLine(m: MachineInfo): string {
-  const connect = m.autoReconnect ? 'auto reconnect on' : 'auto reconnect off (only the person connects it again)'
-  return `- ${trustedJsonText(m.name)} [${m.id}]: ${MACHINE_STATUS[m.status] ?? m.status}; ${osOf(m)}; ${connect}`
-}
-
-/** Why `machines.add` would refuse this target (links-registry.ts), said before anything runs */
 /** Control and format characters (bidi overrides among them): a card or a list line would not show what they hide */
 const HIDDEN = /[\p{Cc}\p{Cf}\u2028\u2029]/u
 
-/** Why a name or a distro the model gave cannot be shown honestly on a card, or null */
-function hiddenError(what: string, value: string): string | null {
-  return HIDDEN.test(value) ? `The ${what} has a control or formatting character in it; give it as plain text.` : null
-}
-
-function targetError(target: string): string | null {
-  if (HIDDEN.test(target)) return hiddenError('ssh target', target)
-  if (!target || target.startsWith('-') || /\s/.test(target) || target.length > 255) {
-    return `Not an ssh target: ${JSON.stringify(target)}. Use a host alias from this computer's ~/.ssh/config, or user@host.`
-  }
-  return null
-}
+/** Whether a target `machines.add` would refuse (links-registry.ts), said before anything runs */
+const notTarget = (target: string): boolean => !target || target.startsWith('-') || /\s/.test(target) || target.length > 255
 
 /**
  * The Assistant's commands for linked machines (#1219): add (probed first), install or update Centralu there,
@@ -123,13 +138,22 @@ export class MachineFlow {
 
   constructor(private readonly host: MachineFlowHost) {}
 
+  private get texts(): MachineTexts {
+    return this.host.machineTexts
+  }
+
+  /** A command's answer: what it did, then the machine as it is now */
+  private done(text: string, m: MachineInfo): MachineAnswer {
+    return { ok: true, text: this.texts.done(text, m) }
+  }
+
   useOps(ops: MachineOps): void {
     this.ops = ops
   }
 
   async run(sessionId: string, req: MachineRequest, signal?: AbortSignal): Promise<MachineAnswer> {
     const ops = this.ops
-    if (!ops) return { ok: false, error: 'This computer links no machines here.' }
+    if (!ops) return { ok: false, error: this.texts.noLinks }
     try {
       if (req.action === 'add') return await this.add(ops, sessionId, req, signal)
       if (req.action === 'ssh_hosts') return await this.sshHosts(ops)
@@ -138,7 +162,7 @@ export class MachineFlow {
       switch (req.action) {
         case 'reconnect': {
           // Already connected: there is nothing to reconnect, so nothing is asked and nothing is done (#1341)
-          if (m.status === 'connected') return done(`${m.name} is already connected; nothing was done.`, m)
+          if (m.status === 'connected') return this.done(this.texts.alreadyConnected(m), m)
           /*
            * Held back there (#1143): stopped by the person, or after the hosts this computer started kept stopping.
            * Starting one is the person's to allow, so it is asked whatever the row says just now (it reads the line again,
@@ -152,7 +176,7 @@ export class MachineFlow {
               signal,
             )
             if (refused) return { ok: false, error: refused }
-            return done(`Starting Centralu on ${m.name}.`, ops.reconnect(m.id))
+            return this.done(this.texts.starting(m), ops.reconnect(m.id))
           }
           /*
            * Reconnecting what the person chose not to have connected by itself is theirs to allow (#1341): they disconnected it
@@ -169,7 +193,7 @@ export class MachineFlow {
             )
             if (refused) return { ok: false, error: refused }
           }
-          return done(`Reconnecting ${m.name}.`, ops.reconnect(m.id, { start: false }))
+          return this.done(this.texts.reconnecting(m), ops.reconnect(m.id, { start: false }))
         }
         case 'auto_reconnect':
           // Turning it back on undoes the person's choice (#1341): asked. Turning it off, or on where it already is, is not
@@ -182,12 +206,7 @@ export class MachineFlow {
             )
             if (refused) return { ok: false, error: refused }
           }
-          return done(
-            req.on
-              ? `${m.name} now reconnects by itself, when Centralu starts and after every drop.`
-              : `${m.name} no longer reconnects by itself: after a drop only the person's Connect brings it back, and nothing here connects it.`,
-            ops.setAutoReconnect(m.id, req.on),
-          )
+          return this.done(this.texts.autoReconnect(m, req.on), ops.setAutoReconnect(m.id, req.on))
         case 'remove': {
           const refused = await this.ask(
             sessionId,
@@ -197,7 +216,7 @@ export class MachineFlow {
           )
           if (refused) return { ok: false, error: refused }
           await ops.remove(m.id)
-          return { ok: true, text: `Removed ${trustedJsonText(m.name)} [${m.id}] from this computer's linked machines. Nothing on it changed.` }
+          return { ok: true, text: this.texts.removed(m) }
         }
         case 'install':
         case 'update': {
@@ -242,33 +261,25 @@ export class MachineFlow {
           const r = await raceTimeout(run, waited, null)
           if (!r) {
             // Answered as still under way (#1399): how it ends is told to the caller by Centralu, a failure too
+            const action = req.action
             void run.then(
-              (result) => this.tellEnd(sessionId, `The ${req.action} of ${plainQuoted(m.name)} you started has finished: Centralu ${result.current.version} is there.${result.note ? ` ${result.note}` : ''}`),
-              (e: unknown) => this.tellEnd(sessionId, `The ${req.action} of ${plainQuoted(m.name)} you started did not finish: ${errorMessage(e).slice(0, 600)}`),
+              (result) => this.tellEnd(sessionId, this.texts.ended(action, m, result.current.version, result.note)),
+              (e: unknown) => this.tellEnd(sessionId, this.texts.failed(action, m, errorMessage(e))),
             )
-            return done(
-              `${req.action === 'install' ? 'Installing' : 'Updating'} ${m.name} is still under way${req.action === 'update' ? ' (it installs beside, then waits until no session there is in a turn, and stops none)' : ''}. ` +
-                'It goes on without this call; list_machines shows where it stands. The person can cancel the wait in Settings, Machines.',
-              ops.list().find((x) => x.id === m.id) ?? m,
-            )
+            return this.done(this.texts.stillUnderway(req.action, m), ops.list().find((x) => x.id === m.id) ?? m)
           }
-          return done(`${req.action === 'install' ? 'Installed' : 'Updated to'} Centralu ${r.current.version} on ${m.name}.${r.note ? ` ${r.note}` : ''}`, r.machine)
+          return this.done(this.texts.installed(req.action, r.current.version, m, r.note), r.machine)
         }
         case 'disconnect': {
           // The row's Disconnect does not ask. Undoing it does (reconnect above), so this only narrows what the person has connected
-          if (m.status === 'disconnected') return done(`${plainQuoted(m.name)} is already disconnected; nothing was done.`, m)
-          const disconnected = await ops.disconnect(m.id)
-          return done(
-            `Disconnected ${plainQuoted(m.name)}: the link is closed and nothing here connects it by itself. Its sessions and projects stay in the lists, as the last read left them. ` +
-              "Connecting it again takes the person's card (reconnect_machine).",
-            disconnected,
-          )
+          if (m.status === 'disconnected') return this.done(this.texts.alreadyDisconnected(m), m)
+          return this.done(this.texts.disconnected(m), await ops.disconnect(m.id))
         }
         case 'rollback': {
           const previous = m.install?.previous
           const nm = plainQuoted(m.name)
-          if (!previous) return { ok: false, error: `There is no earlier version installed on ${nm} to go back to; an update puts the one it replaces there.` }
-          const why = ops.installRefusal(m.id, 'rollback') ?? machineOperationRefusal(m)
+          if (!previous) return { ok: false, error: this.texts.noPrevious(m) }
+          const why = ops.installRefusal(m.id, 'rollback') ?? (m.operation ? this.texts.busy(m) : null)
           if (why) return { ok: false, error: why }
           const was = m.install?.current?.version ?? m.versions?.remote.version
           // Across the mail switch it would strand that machine's mail (docs/plans/mailbox.md D28): refused before any card
@@ -282,16 +293,16 @@ export class MachineFlow {
           )
           if (refused) return { ok: false, error: refused }
           // The card named this machine as it was: versions, no other change under way, and what connecting it would do
-          const now = stillAsCardSaid(ops, m)
+          const now = this.stillAsCardSaid(ops, m)
           if (typeof now === 'string') return { ok: false, error: now }
           const r = await ops.rollback(m.id)
-          return done(`Rolled back to Centralu ${shownVersion(r.current.version)} on ${nm}.${r.note ? ` ${plainQuoted(r.note, 300)}` : ''}`, r.machine)
+          return this.done(this.texts.rolledBack(m, r.current.version, r.note), r.machine)
         }
         case 'uninstall': {
           const installed = m.install?.current
           const nm = plainQuoted(m.name)
-          if (!installed) return { ok: false, error: `Nothing this computer installed is on ${nm}, so there is nothing to uninstall.` }
-          const why = ops.installRefusal(m.id, 'uninstall') ?? machineOperationRefusal(m)
+          if (!installed) return { ok: false, error: this.texts.nothingInstalled(m) }
+          const why = ops.installRefusal(m.id, 'uninstall') ?? (m.operation ? this.texts.busy(m) : null)
           if (why) return { ok: false, error: why }
           const refused = await this.ask(
             sessionId,
@@ -301,29 +312,14 @@ export class MachineFlow {
             signal,
           )
           if (refused) return { ok: false, error: refused }
-          const now = stillAsCardSaid(ops, m)
+          const now = this.stillAsCardSaid(ops, m)
           if (typeof now === 'string') return { ok: false, error: now }
           const r = await ops.uninstall(m.id)
-          return done(`Removed what this computer installed on ${nm}${r.stopped ? ' and stopped the Centralu running there' : ''}. Its data stays.`, r.machine)
+          return this.done(this.texts.uninstalled(m, r.stopped), r.machine)
         }
         case 'activity': {
           const a = await ops.activity(m.id)
-          if (!a) return { ok: true, text: `${m.name} cannot say what is running (it is not connected, speaks another protocol, or predates the question).` }
-          const parts: string[] = []
-          for (const [n, what] of [
-            [a.working, 'sessions working'],
-            [a.approvals, 'waiting on an approval'],
-            [a.questions, 'asking a question'],
-            [a.background, 'running background work'],
-            [a.terminals, 'terminals open'],
-            [a.commandRuns, 'commands running'],
-          ] as const) {
-            if (n > 0) parts.push(`${n} ${what}`)
-          }
-          return {
-            ok: true,
-            text: parts.length ? `On ${m.name}, an update or a restart would stop: ${parts.join(', ')}.` : `Nothing is running on ${m.name} that an update or a restart would stop.`,
-          }
+          return { ok: true, text: a ? this.texts.activity(m, a) : this.texts.activityUnknown(m) }
         }
         case 'autostart': {
           const refused = await this.ask(
@@ -336,8 +332,7 @@ export class MachineFlow {
           )
           if (refused) return { ok: false, error: refused }
           const r = await ops.autostart(m.id, req.on)
-          const how = r.autostart.how === 'systemd' && r.autostart.linger === false ? ' (at login, until lingering is enabled there)' : ''
-          return done(r.autostart.on ? `${m.name} starts Centralu when it boots${how}.` : `${m.name} no longer starts Centralu when it boots.`, r.machine)
+          return this.done(this.texts.autostart(m, r.autostart), r.machine)
         }
       }
     } catch (e) {
@@ -352,24 +347,14 @@ export class MachineFlow {
 
   /** The hosts of the person's ssh config, each with the machines linked through it: what add_machine can be given (#1219) */
   private async sshHosts(ops: MachineOps): Promise<MachineAnswer> {
-    const list = await ops.sshHosts()
-    // The config file's path and ssh's own notes can echo lines of the file: each is quoted
-    const notes = list.notes.length ? ` ${list.notes.map((n) => plainQuoted(n, 300)).join(' ')}` : ''
-    const file = plainQuoted(list.configFile, 300)
-    if (!list.hosts.length) return { ok: true, text: `No host is named in ${file}.${notes} add_machine also takes user@host.` }
-    const rows = list.hosts.map((h) => {
-      const reach = `${h.user ? `${h.user}@` : ''}${h.hostName ?? h.alias}${h.port ? `:${h.port}` : ''}`
-      const linked = h.linked.length ? `; linked as ${h.linked.map((l) => trustedJsonText(l.name)).join(', ')}` : ''
-      return `- ${trustedJsonText(h.alias)}: ${trustedJsonText(reach)}${linked}`
-    })
-    return { ok: true, text: `Hosts in ${file} (pass an alias as sshTarget to add_machine):\n${rows.join('\n')}${notes ? `\n${notes.trim()}` : ''}` }
+    return { ok: true, text: this.texts.sshHosts(await ops.sshHosts()) }
   }
 
   /** A linked machine by id or by the name the person gave it, case aside; the refusal names the way to list them */
   private named(ops: MachineOps, ref: string): MachineInfo | string {
     const wanted = ref.trim().toLowerCase()
     const m = ops.list().find((x) => x.id === wanted || x.name.toLowerCase() === wanted)
-    return m ?? `No linked machine is called ${JSON.stringify(ref)}; list_machines names them.`
+    return m ?? this.texts.notNamed(ref)
   }
 
   /**
@@ -382,14 +367,15 @@ export class MachineFlow {
    */
   private async add(ops: MachineOps, sessionId: string, req: Extract<MachineRequest, { action: 'add' }>, signal?: AbortSignal): Promise<MachineAnswer> {
     const target = req.sshTarget.trim()
-    const bad = hiddenError('ssh target', req.sshTarget) ?? targetError(target) ?? hiddenError('name', req.name ?? '') ?? hiddenError('WSL distro', req.wslDistro ?? '')
+    const t = this.texts
+    const bad = HIDDEN.test(req.sshTarget) ? t.hidden('ssh target') : notTarget(target) ? t.notTarget(target) : HIDDEN.test(req.name ?? '') ? t.hidden('name') : HIDDEN.test(req.wslDistro ?? '') ? t.hidden('WSL distro') : null
     if (bad) return { ok: false, error: bad }
     const distro = req.wslDistro?.trim() || null
     const name = (req.name?.trim() || `${target.replace(/^.*@/, '')}${distro ? ` ${distro}` : ''}`).slice(0, 64)
     const sameName = (list: MachineInfo[]) => list.find((m) => m.name.toLowerCase() === name.toLowerCase())
-    if (sameName(ops.list())) return { ok: false, error: `A linked machine is already called ${name}; give another name.` }
+    if (sameName(ops.list())) return { ok: false, error: this.texts.nameTaken(name) }
     const to = await ops.resolve(target)
-    if (to.error) return { ok: false, error: `ssh could not read where ${target} goes: ${to.error}. Nothing was linked.` }
+    if (to.error) return { ok: false, error: this.texts.unresolved(target, to.error) }
     const reach = [
       `${to.user ? `${to.user}@` : ''}${to.hostName ?? target}${to.port ? `, port ${to.port}` : ''}`,
       to.proxyJump ? `through ProxyJump ${to.proxyJump}` : null,
@@ -405,16 +391,16 @@ export class MachineFlow {
     )
     if (refused) return { ok: false, error: refused }
     const probe = await ops.probe(target)
-    if (!probe.reachable) return { ok: false, error: `${target} did not answer over ssh${probe.error ? `: ${probe.error}` : ''}. Nothing was linked.` }
-    if (!probe.os) return { ok: false, error: `Could not tell what runs on ${target}, so nothing was linked; the person can add it from Settings, Machines, choosing what it runs.` }
+    if (!probe.reachable) return { ok: false, error: this.texts.noAnswer(target, probe.error ?? null) }
+    if (!probe.os) return { ok: false, error: this.texts.osUnknown(target) }
     let shell: RemoteShell
     let wslDistro: string | null = null
     if (probe.os === 'posix') {
-      if (distro) return { ok: false, error: `${target} runs a Unix shell, not Windows, so it has no WSL distro; nothing was linked.` }
+      if (distro) return { ok: false, error: this.texts.noWsl(target) }
       shell = 'posix'
     } else if (distro) {
       const found = probe.wslDistros.find((d) => d.name.toLowerCase() === distro.toLowerCase())
-      if (!found) return { ok: false, error: `${target} has no WSL distro ${distro}${probe.wslDistros.length ? `; it has ${probe.wslDistros.map((d) => d.name).join(', ')}` : ''}. Nothing was linked.` }
+      if (!found) return { ok: false, error: this.texts.noDistro(target, distro, probe.wslDistros.map((d) => d.name)) }
       shell = 'wsl'
       wslDistro = found.name
     } else {
@@ -423,28 +409,38 @@ export class MachineFlow {
     // Read again: the same machine may have been linked, or the name taken, while the card stood
     const now = ops.list()
     const same = now.find((m) => m.sshTarget === target && m.shell === shell && (shell !== 'wsl' || (m.wslDistro ?? '').toLowerCase() === (wslDistro ?? '').toLowerCase()))
-    if (same) return { ok: false, error: `${target} is already linked that way, as ${same.name}, so nothing more was linked.` }
+    if (same) return { ok: false, error: this.texts.alreadyLinked(target, same.name) }
     const taken = sameName(now)
-    if (taken) return { ok: false, error: `${taken.name} was linked while the card stood, so nothing more was linked.` }
-    return done(`Linked ${target} as ${name} (${osOf({ shell, wslDistro, autostart: null })}).`, ops.add({ name, sshTarget: target, shell, wslDistro }))
+    if (taken) return { ok: false, error: this.texts.linkedWhileCard(taken.name) }
+    return this.done(this.texts.linked(target, name, osOf({ shell, wslDistro, autostart: null })), ops.add({ name, sshTarget: target, shell, wslDistro }))
   }
 
   /** The machine card, allow or deny only (`MACHINE_CHANGE`): the refusal the Assistant reads, or null once allowed */
   private async ask(sessionId: string, question: string, signal?: AbortSignal): Promise<string | null> {
     const decision = await this.host.hostCards.askHost(sessionId, { kind: 'other', about: MACHINE_CHANGE, raw: question }, signal, { alwaysAsk: true })
-    if (decision === 'deny') return 'The person did not approve it, so nothing changed. Do not ask again unless they tell you to.'
-    if (decision === null) return cardWithdrawn('nothing changed')
+    if (decision === 'deny') return this.texts.denied
+    if (decision === null) return this.texts.withdrawn
     return null
+  }
+
+  /**
+   * After Allow, the machine as it is now, or why it is no longer the one the card named (nothing is changed then): gone, its
+   * installed versions moved (a rollback would go from a version the card did not name), another change under way, or a link
+   * the person closed meanwhile that this would open again without the card having said so
+   */
+  private stillAsCardSaid(ops: MachineOps, before: MachineInfo): MachineInfo | string {
+    const now = ops.list().find((x) => x.id === before.id)
+    if (!now) return this.texts.removedWhileCard(before)
+    const held = (m: MachineInfo) => `${m.install?.current?.version ?? ''}|${m.install?.previous?.version ?? ''}`
+    if (held(now) !== held(before)) return this.texts.versionsMoved(before)
+    if (now.operation) return this.texts.busyNow(this.texts.busy(now))
+    if (reconnects(now) && !reconnects(before)) return this.texts.closedWhileCard(before)
+    return now
   }
 }
 
 /** A version a machine reported, as one quoted line: it is the machine's own text, and a card or an answer must not read as something it does not say */
 const shownVersion = (version: string): string => plainQuoted(version, 80)
-
-/** Why an operation on a machine cannot start just now, when another one is under way there; known before any card */
-function machineOperationRefusal(m: MachineInfo): string | null {
-  return m.operation ? `${plainQuoted(m.name)} is busy with ${m.operation.kind} (${m.operation.step}); try again once that is done.` : null
-}
 
 /**
  * The card's last words when the operation would connect a machine the person had it not connected (#1341): they disconnected
@@ -458,28 +454,4 @@ function reconnects(m: MachineInfo): string {
     return ` ${nm} is not connected and its Auto reconnect is off, so nothing here connects it by itself: this connects it for the change, and it stays connected afterwards.`
   }
   return ''
-}
-
-/**
- * After Allow, the machine as it is now, or why it is no longer the one the card named (nothing is changed then): gone, its
- * installed versions moved (a rollback would go from a version the card did not name), another change under way, or a link
- * the person closed meanwhile that this would open again without the card having said so
- */
-function stillAsCardSaid(ops: MachineOps, before: MachineInfo): MachineInfo | string {
-  const nm = plainQuoted(before.name)
-  const now = ops.list().find((x) => x.id === before.id)
-  if (!now) return removedWhileCardStood(nm, 'changed')
-  const held = (m: MachineInfo) => `${m.install?.current?.version ?? ''}|${m.install?.previous?.version ?? ''}`
-  if (held(now) !== held(before)) return `The versions Centralu keeps on ${nm} changed while the card stood, so it is not what the card named and nothing was changed. Ask again to show the person what it holds now.`
-  const busy = machineOperationRefusal(now)
-  if (busy) return `${busy} Nothing was changed.`
-  if (reconnects(now) && !reconnects(before)) {
-    return `${nm} was disconnected, or lost its connection with Auto reconnect off, while the card stood. This would connect it again, which the card did not say, so nothing was changed. Ask again.`
-  }
-  return now
-}
-
-/** A command's answer: what it did, then the machine as it is now */
-function done(text: string, machine: MachineInfo): MachineAnswer {
-  return { ok: true, text: `${text}\nNow:\n${machineLine(machine)}` }
 }

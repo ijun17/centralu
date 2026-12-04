@@ -11,7 +11,7 @@ import { TurnContinue } from './turn-continue.js'
 import { apiAnswers } from './api-answers.js'
 import { LaunchRecords, type LaunchRecordsHost } from './launch-records.js'
 import { MergeChecks, type MergeChecksHost } from './merge-checks.js'
-import { MachineFlow, type MachineOps } from './machine-flow.js'
+import { MachineFlow, type MachineFlowHost, type MachineOps } from './machine-flow.js'
 import { PreferencesFlow } from './preferences-flow.js'
 import { TrashFlow, type TrashFlowHost } from './trash-flow.js'
 import { TrustFlow, type TrustFlowHost } from './trust-flow.js'
@@ -27,6 +27,7 @@ import { SessionAppWiring, type SessionAppWiringHost } from './session-app-wirin
 import { SessionTools, type SessionToolsHost } from '../tools/session-tools.js'
 import { START_TEXTS } from '../tools/start-texts.js'
 import { ARCHIVE_TEXTS } from '../tools/centralu/archive.js'
+import { MACHINE_TEXTS } from '../tools/centralu/machines.js'
 import { APP_UPKEEP_ALL_TEXTS, HOUSEKEEPING_TEXTS, TRUST_TEXTS } from '../tools/centralu/texts.js'
 import { COMPACT_TEXTS } from '../tools/compact-texts.js'
 import { localApps, localSessions, type LocalPortsHost } from './local-ports.js'
@@ -103,7 +104,7 @@ import { listedProject } from './listed-project.js'
 
 /** What the modules moved out of the manager reach of it (`SessionManager.parts`): every module's host type at once */
 type ManagerParts = HandoffFlowHost & HostCardsHost & WorktreeHost & RestartHost & SessionTrashHost & AppSessionsHost & ToolQueriesHost &
-  SessionRecordHost & ExternalConversationsHost & LinkedReportsHost & DelegationHost & RoutedCardsHost & HandoffChildrenHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & ProjectConsentsHost & UiPreferenceStoreHost & SessionAppWiringHost & SessionToolsHost & LocalPortsHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrashFlowHost & TrustFlowHost & AppUpkeepFlowHost
+  SessionRecordHost & ExternalConversationsHost & LinkedReportsHost & DelegationHost & RoutedCardsHost & HandoffChildrenHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & ProjectConsentsHost & UiPreferenceStoreHost & SessionAppWiringHost & SessionToolsHost & LocalPortsHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrashFlowHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost
 
 /**
  * Session lifecycle plus persistence. Adapters hold no state (docs/agent-host/adapters/contract.md), so all state
@@ -1084,6 +1085,7 @@ export class SessionManager {
       archiveTexts: ARCHIVE_TEXTS,
       trustTexts: TRUST_TEXTS,
       appUpkeepTexts: APP_UPKEEP_ALL_TEXTS,
+      machineTexts: MACHINE_TEXTS,
       roleOf: (...a) => self.tools.roleOf(...a),
       toolLabel: (...a) => self.toolRegistry.toolLabel(...a),
       get tools() {
