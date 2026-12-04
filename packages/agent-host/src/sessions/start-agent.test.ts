@@ -862,15 +862,15 @@ describe('starting another agent in the same project', () => {
       expect(there()).toHaveLength(2)
     })
 
-    it('is not held by the caller\'s level, before or after the pair card: the child is at level 1 there (design §6)', async () => {
+    it('is held by the caller\'s level there too, before any card: a session at the deepest level starts no child anywhere (owner 12-05 Q1)', async () => {
       allowProject()
       // A child at level 2, the deepest the default allows
       const s = await startRunning(await session())
-      expect((await startTool(s, { task: 'here' })).text).toMatch(/^Not started: you are at level 2 of your project/)
-      await startTool(s, { task: 'port the lexer', project: w.target.name })
-      w.mgr.inputs.respondApproval(s, card(s)!.requestId, 'allow')
-      await w.until(() => there().length === 1)
-      expect(there()[0]).toMatchObject({ askedBy: s, level: 1 })
+      for (const project of [undefined, w.target.name]) {
+        expect((await startTool(s, { task: 'port the lexer', ...(project ? { project } : {}) })).text).toMatch(/^Not started: you are at level 2 of your project/)
+      }
+      expect(card(s)).toBeFalsy()
+      expect(there()).toEqual([])
     })
 
     it('archives its own child there, as any of its children (design §3 "일반 세션: 자기가 시작한 세션")', async () => {

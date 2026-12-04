@@ -7,8 +7,8 @@ import type { LevelHeld } from './start-facts.js'
  * one another project's session started there), a child of a session of the same project one deeper, and an app's session
  * that hangs under no session 2, under its app. Mail, links and machines change no level. A session at the deepest level the
  * person allows starts no session anywhere: not in its own project, where the new one would be deeper, nor in another
- * project or on a linked machine, where it would be level 1 and could start more again (#2633, a default the owner may
- * loosen). A level that cannot be read is held at the limit.
+ * project or on a linked machine, where it would be level 1 and could start more again (owner 12-05 Q1). A level that cannot be
+ * read is held at the limit.
  */
 
 type Placed = Pick<SessionInfo, 'id' | 'projectId' | 'appId' | 'forkedFrom' | 'parentSessionId' | 'askedBy'>
