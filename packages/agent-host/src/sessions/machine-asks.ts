@@ -1,6 +1,6 @@
 import type { HubAskParams, HubAskResult, HubProject, SessionState } from '@cc/protocol'
 import { oneLineText } from '@cc/protocol'
-import { ASK_WAIT_MS, clipAnswer, pickAskedSession, taskLine, type AskedHere, type AskNoSession } from './ask-project.js'
+import { ASK_WAIT_MS, pickAskedSession, taskLine, type AskedHere, type AskNoSession } from './ask-project.js'
 import type { DelegationHost } from './delegation-host.js'
 import { lastResponse } from './turn-answer.js'
 import { unfinished } from '../mail/linked-tasks.js'
@@ -21,6 +21,8 @@ export type MachineAskTexts = {
   askAnswer(to: AskedHere, decision: 'deny' | null): string
   asksTurnedOff(to: AskedHere, machine: string): string
   cancelled: string
+  /** The session's answer as the asking hub reads it: a long one cut in the middle, saying where the whole is */
+  answer(text: string, session: string): string
   askSessionGone(to: AskedHere, session: string): string
   askNotHanded(to: AskedHere, error: string): string
   askDidNotFinish(to: AskedHere, session: string, failed: string): string
@@ -202,7 +204,7 @@ export class MachineAsks {
       const reportAt = this.host.store.mailbox.reportsOn(taskId).at(-1)?.createdAt ?? Infinity
       const words = rows.some((row) => row.ts > reportAt) ? '' : lastResponse(rows, this.host.children.turnRows(session.id))
       const answer = words || (s.state === 'reported' ? (s.answer ?? '') : '')
-      return { ok: true, state: 'done', ...base, answer: clipAnswer(answer, session.name) }
+      return { ok: true, state: 'done', ...base, answer: this.host.machineAskTexts.answer(answer, session.name) }
     } finally {
       release(told)
     }

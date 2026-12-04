@@ -17,8 +17,9 @@ export type AppCallTexts = {
   appCardLate(seconds: number): string
   appCardWithdrawn: string
   runNeedsId: string
-  runRunning(runId: string, seconds: number): string
-  runFinished(runId: string, status: string, durationMs: number): string
+  /** `seconds`: unknown for a run on a linked host */
+  runRunning(runId: string, seconds?: number): string
+  runFinished(runId: string, status: string, durationMs?: number): string
   runUnknown(runId: string): string
   /** A run whose result is no longer kept: its status from the app's run log */
   runLogged(runId: string, status: string, error: string | null): string

@@ -147,9 +147,9 @@ describe("a started agent uses its parent project's apps on the hub (#1938, §13
       await eventually(() => machine.hubs.appsPeer(hub.id)?.reachable === false)
       expect(text(await live.call('app-board', 'peek', {}))).toMatch(/Hub mac is not reachable.*nothing ran/)
     })
-    const mail = () => machine.store.mailbox.pendingFor(sessionAddress(machine.id, 'w1'), Number.MAX_SAFE_INTEGER).map((p) => p.message.body)
+    const mail = () => machine.store.mailbox.feedOf(sessionAddress(machine.id, 'w1'), { limit: 10 }).map((m) => m.body)
     await eventually(() => mail().some((b) => b.includes('reachable again')))
-    expect(mail().filter((b) => b.includes('reachable again'))).toEqual(['[Centralu] Hub mac is reachable again; board was not called while it was away. Call it again if it is still needed.'])
+    expect(mail().filter((b) => b.includes('reachable again'))).toEqual(['Hub mac is reachable again; board was not called while it was away. Call it again if it is still needed.'])
     expect(boardRuns(hub, 'p-hub')).toHaveLength(1)
   })
 
@@ -182,7 +182,7 @@ describe("a started agent uses its parent project's apps on the hub (#1938, §13
     expect(told).toEqual([])
     hubLink.now = { id: hub.id, name: hub.name, reachable: true, answers: true, gives: true, call: () => Promise.reject(new Error('unused')) }
     machine.apps!.linked.back(hub.id)
-    expect(told).toEqual([['w1', '[Centralu] Hub mac is reachable again; board was not called while it was away. Call it again if it is still needed.']])
+    expect(told).toEqual([['w1', 'Hub mac is reachable again; board was not called while it was away. Call it again if it is still needed.']])
   })
 
   it('tells nothing when its hub offers again of an app that hub withheld while reachable: it was never away', async () => {

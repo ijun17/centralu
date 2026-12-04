@@ -10,14 +10,6 @@ export type AskNoSession = (to: AskedHere, wanted: string | undefined, sessions:
 /** How long a machine's ask waits for its turn before it answers "still working": under Codex's 300 s ceiling for an MCP call */
 export const ASK_WAIT_MS = 240_000
 
-/** How much of a linked machine's last message is read for an answer (#700, #1038); `clipAnswer` then cuts it to the usual size */
-export const ANSWER_READ_MAX_CHARS = 100_000
-
-/** The longest answer handed back whole. Past it, the head and the tail are kept: a report puts its findings first and the paths last */
-const ANSWER_MAX_CHARS = 6000
-const ANSWER_HEAD_CHARS = 4500
-const ANSWER_TAIL_CHARS = 1200
-
 /** The task as one line on the consent card; past `max` characters it says how much there is in all (#838) */
 export function taskLine(task: string, max = 160): string {
   const flat = oneLineText(task)
@@ -70,22 +62,6 @@ export function matchProjects(asked: string, projects: readonly AskableProject[]
     if (found.length) return found
   }
   return []
-}
-
-/** What a caller reads of a child's turn that ended with nothing to say (#1604): not an empty answer, which reads as one that was not read */
-export const NO_WORDS = '(its turn ended without saying anything: reading the session shows what it did)'
-
-/**
- * A long answer cut in the middle, with where the whole of it is: `readAt` (#1186), the read that shows what the cut left out, as
- * the caller words it (a plain read would cut the middle again); without it (a hub's session), the session is named alone.
- */
-export function clipAnswer(answer: string, sessionName: string, readAt?: string): string {
-  if (answer.length <= ANSWER_MAX_CHARS) return answer
-  const cut = answer.length - ANSWER_HEAD_CHARS - ANSWER_TAIL_CHARS
-  const where = readAt ?? `the whole answer is in the session "${sessionName}"`
-  return answer.slice(0, ANSWER_HEAD_CHARS) + `
-…[${cut} characters cut here; ${where}]…
-` + answer.slice(-ANSWER_TAIL_CHARS)
 }
 
 /**

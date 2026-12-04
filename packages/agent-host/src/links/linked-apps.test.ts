@@ -131,9 +131,10 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
       await eventually(() => hub.machine().status !== 'connected')
       expect(text(await live.call('app-board', 'peek', {}))).toMatch(/Remote box is not reachable.*nothing ran/)
     })
-    const mail = () => hub.store.mailbox.pendingFor(sessionAddress(hub.id, 'h1'), Number.MAX_SAFE_INTEGER).map((p) => p.message.body)
+    // Centralu's notice in its mail, which the delivery gives it at once (design §0A)
+    const mail = () => hub.store.mailbox.feedOf(sessionAddress(hub.id, 'h1'), { limit: 5 }).map((m) => m.body)
     await eventually(() => mail().length > 0)
-    expect(mail()).toEqual(['[Centralu] Remote box is reachable again; board was not called while it was away. Call it again if it is still needed.'])
+    expect(mail()).toEqual(['Remote box is reachable again; board was not called while it was away. Call it again if it is still needed.'])
     expect(machine.apps!.rt.runs({ projectId: 'p-remote', appId: 'board' })).toEqual([])
   })
 
@@ -224,13 +225,13 @@ describe('a session whose app call was refused while its host was away hears onc
     linked.back('m1')
     // s3's call is one past the window, s4's exactly at it; s2's was on the other host
     expect(told).toEqual([
-      ['s4', '[Centralu] Box is reachable again; notes was not called while it was away. Call it again if it is still needed.'],
-      ['s1', '[Centralu] Box is reachable again; board and notes were not called while it was away. Call them again if they are still needed.'],
+      ['s4', 'Box is reachable again; notes was not called while it was away. Call it again if it is still needed.'],
+      ['s1', 'Box is reachable again; board and notes were not called while it was away. Call them again if they are still needed.'],
     ])
     linked.back('m1')
     expect(told).toHaveLength(2)
     linked.back('m2')
-    expect(told.at(-1)).toEqual(['s2', '[Centralu] Other box is reachable again; board was not called while it was away. Call it again if it is still needed.'])
+    expect(told.at(-1)).toEqual(['s2', 'Other box is reachable again; board was not called while it was away. Call it again if it is still needed.'])
   })
 
   it('tells nothing while the host is still away or answers no app calls on this connection, and keeps the call for when it can', async () => {
@@ -274,7 +275,7 @@ describe('a session whose app call was refused while its host was away hears onc
     away(false)
     await linked.call('s1', ref('board'), 'peek', {}, { name: 'board' })
     linked.back('m1')
-    expect(told).toEqual([['s1', '[Centralu] Box is reachable again; notes was not called while it was away. Call it again if it is still needed.']])
+    expect(told).toEqual([['s1', 'Box is reachable again; notes was not called while it was away. Call it again if it is still needed.']])
   })
 
   it('tells nothing of a deleted session', async () => {

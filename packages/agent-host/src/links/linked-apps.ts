@@ -123,7 +123,8 @@ export class LinkedApps {
       const names = [...apps].filter(([, at]) => now - at <= LINK_HOLD_MS).map(([name]) => name)
       if (names.length === 0) continue
       const which = names.length === 1 ? `${names[0]} was` : `${names.slice(0, -1).join(', ')} and ${names.at(-1)} were`
-      const body = `[Centralu] ${host.name} is reachable again; ${which} not called while it was away. Call ${names.length === 1 ? 'it again if it is' : 'them again if they are'} still needed.`
+      // The mail's own head says it is Centralu's notice (design §0A)
+      const body = `${host.name} is reachable again; ${which} not called while it was away. Call ${names.length === 1 ? 'it again if it is' : 'them again if they are'} still needed.`
       this.tell(sessionId, body, `reachable-again:${hostId}:${sessionId}:${now}`)
     }
     if (host.sessions.size === 0) this.refusedAway.delete(hostId)

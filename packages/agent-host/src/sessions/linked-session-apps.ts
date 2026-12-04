@@ -45,15 +45,15 @@ export function runsNotHere(linked: LinkedApps | undefined, session: { id: strin
 }
 
 /** `run_status` of a run on a linked host (#1938), answered there from what it kept of this session's runs */
-export async function linkedRunStatus(linked: LinkedApps, sessionId: string, ref: AppRef, runId: string, texts: Pick<AppCallTexts, 'appCallEnded'>): Promise<AppToolResult> {
+export async function linkedRunStatus(linked: LinkedApps, sessionId: string, ref: AppRef, runId: string, texts: Pick<AppCallTexts, 'appCallEnded' | 'runRunning' | 'runFinished' | 'runUnknown'>): Promise<AppToolResult> {
   const o = await linked.runStatus(sessionId, ref, runId)
   if (o === 'running') {
-    return { content: [{ type: 'text', text: `Run ${runId} is still running. Check again a little later.` }], isError: false, structuredContent: { runId, status: 'running' } }
+    return { content: [{ type: 'text', text: texts.runRunning(runId) }], isError: false, structuredContent: { runId, status: 'running' } }
   }
-  if (o.status === 'rejected' && !o.result) return failure(o.error ?? `Unknown run id: ${runId}`)
+  if (o.status === 'rejected' && !o.result) return failure(o.error ?? texts.runUnknown(runId))
   const done = toResult(o, texts)
   return {
-    content: [{ type: 'text', text: `Run ${runId} has finished (${o.status}). Its result:` }, ...done.content],
+    content: [{ type: 'text', text: texts.runFinished(runId, o.status) }, ...done.content],
     isError: done.isError,
     structuredContent: { runId, status: o.status, ...(done.structuredContent ? { result: done.structuredContent } : {}) },
   }

@@ -41,6 +41,11 @@ export const MACHINE_ASK_TEXTS: MachineAskTexts = {
     decision === 'deny' ? `The person did not allow this session to ask ${asked(to)}. Do not ask again unless they tell you to.` : questionWithdrawn(`${asked(to)} was not reached`),
   asksTurnedOff: (to, machine) => `${to.here} no longer lets sessions on ${machine} ask its projects, so ${asked(to)} was not reached.`,
   cancelled: 'The call was cancelled before delivery',
+  // Past 6,000 characters the head and the tail are kept: a report puts its findings first and the paths last
+  answer: (text, session) => {
+    if (text.length <= 6000) return text
+    return `${text.slice(0, 4500)}\n…[${text.length - 5700} characters cut here; the whole answer is in the session "${session}"]…\n${text.slice(-1200)}`
+  },
   askSessionGone: (to, session) => `The session "${session}" in ${asked(to)} is no longer available; nothing was sent.`,
   askNotHanded: (to, error) => `Could not hand the task to ${asked(to)}: ${error}`,
   askNoSession: (to, wanted, sessions) => {

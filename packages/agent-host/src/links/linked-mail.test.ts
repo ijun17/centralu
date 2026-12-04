@@ -143,7 +143,7 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
   it('a hub from before it is named as the cause while its asks switch is on; while it is off it never offered, and is said as not linked or older', async () => {
     const on = await rig({ asks: true, hub: { mail: 'before' } })
     expect(await send(on.machine, 'hello')).toEqual({
-      text: "Not sent: Hub mac runs an older Centralu, which mail does not reach. Update it there; until then your parent hears from you at your turn's end.",
+      text: "Not sent: Hub mac runs an older Centralu, which mail does not reach. Update it there.",
       isError: true,
     })
     expect(sentBy(on.hub, 'm1.c1')).toBe(0)
