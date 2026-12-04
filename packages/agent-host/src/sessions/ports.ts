@@ -25,7 +25,7 @@ export type StartOutcome =
 
 /** What a stop or an archive did */
 export type ActOutcome =
-  | { state: 'done'; session: { id: string; name: string }; kept?: { branch: string; commits: number; changedFiles: number }; note?: string }
+  | { state: 'done'; session: { id: string; name: string }; note?: string }
   | { state: 'refused'; text: string }
   /** The person's star keeps it out of the archive (design §6 "별") */
   | { state: 'starred' }

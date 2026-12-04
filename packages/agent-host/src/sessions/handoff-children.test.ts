@@ -245,10 +245,10 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     const child = await startChild(h, parent, 'long work')
     const heir = await handOff(h, project, parent, false)
 
-    expect(await h.mgr.agentSession(parent, { sessionId: child, action: 'delete' })).toMatchObject({ ok: false })
+    expect(await h.mgr.runCentraluTool(parent, 'sessions', { action: 'archive', args: { sessionId: child } })).toMatchObject({ isError: true })
     expect(h.mgr.listSessions().some((s) => s.id === child)).toBe(true)
     // The delegation moved with it: the new session may delete the child it now owns while it works
-    expect(await h.mgr.agentSession(heir, { sessionId: child, action: 'delete' })).toMatchObject({ ok: true, state: 'deleted' })
+    expect(await h.mgr.runCentraluTool(heir, 'sessions', { action: 'archive', args: { sessionId: child } })).not.toHaveProperty('isError')
     expect(h.mgr.listSessions().some((s) => s.id === child)).toBe(false)
   })
 

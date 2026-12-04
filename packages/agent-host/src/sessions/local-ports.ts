@@ -1,6 +1,6 @@
 import { taskMailOf } from './start-facts.js'
-import type { AgentSessionOpts, ChildRunResult, SessionReads, StartAgentOpts } from '../adapters/contract.js'
-import type { TrashAnswer, TrashRequest } from './trash-flow.js'
+import type { ChildRunResult, SessionReads, StartAgentOpts } from '../adapters/contract.js'
+import type { TrashFlow } from './trash-flow.js'
 import { isAssistantKind, sidebarParentOf, type SessionInfo } from '@cc/protocol'
 import type { ListedSession, ProjectRow, SessionDirectory, SessionRow } from '../session-ref.js'
 import { labelOf } from './transcript-view.js'
@@ -21,10 +21,8 @@ import { toolLinesOf } from './session-lines.js'
 export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader' | 'tellStart' | 'stoppedBy' | 'uiPreferences' | 'cwdFor'> & {
   /** The one start entry (`AgentStartFlow.startAgent`) */
   startAgent: (callerId: string, opts: StartAgentOpts) => Promise<ChildRunResult>
-  /** An archive of the caller's own child (`DelegationFlow.agentSession`) */
-  agentSession: (callerId: string, opts: AgentSessionOpts) => Promise<ChildRunResult>
-  /** The session archive's commands (`TrashFlow.run`) */
-  trashRequest: (callerId: string, req: TrashRequest, signal?: AbortSignal) => Promise<TrashAnswer>
+  /** The one archive (`TrashFlow.archive`) */
+  archive: (callerId: string, sessionId: string) => ReturnType<TrashFlow['archive']>
   /** What a session reads of the others (session-reads.ts); `hubView`: a hub's window, with no calling session */
   sessionReads: (callerId: string, hubView?: boolean) => SessionReads
   readonly apps: Pick<SessionAppWiring, 'requireAppAccess' | 'appsHub'>
@@ -32,10 +30,6 @@ export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProj
   readonly selfCompaction: Pick<SelfCompaction, 'request'>
   /** Stops a session's turn, as the person's Stop does */
   interrupt: (sessionId: string) => void
-  /** `SessionTrash.keptByStar`: the one rule an archive reads */
-  keptByStar: (sessionId: string) => boolean
-  /** The session that started a child on a linked machine (`RemoteAgents.of`), which archives it the child's way */
-  remoteStarter: (sessionId: string) => string | undefined
 }
 
 export function localSessions(host: LocalPortsHost): SessionsPort {
@@ -121,38 +115,27 @@ function startOutcome(r: ChildRunResult, where: { project: string | null; machin
 }
 
 /**
- * A stop or an archive. A stop is the person's Stop, with the caller named, so the senders of mail the session owed are told who stopped it
- * (W19; provisional, owner question Q3). An archive of the caller's own child in its own project goes the child's way (a worktree's branch is set aside), any
- * other the general way
+ * A stop or an archive, for a caller the role table let act on the session. A stop is the person's Stop, with the caller named, so the
+ * senders of mail the session owed are told who stopped it (W19; provisional, owner question Q3). An archive is the one archive
+ * (`TrashFlow.archive`), for the Assistant and for a session archiving its own child in any project (design §3, §6)
  */
 async function act(host: LocalPortsHost, caller: string, sessionId: string, action: 'stop' | 'delete'): Promise<ActOutcome> {
-  if (action === 'delete' && host.keptByStar(sessionId)) return { state: 'starred' }
   const target = host.meta.get(sessionId)
   const named = { id: sessionId, name: target?.name ?? sessionId }
-  const own = (target?.askedBy === caller && target.projectId === host.meta.get(caller)?.projectId) || host.remoteStarter(sessionId) === caller
-  if (action === 'delete' && own) {
-    const r = await host.agentSession(caller, { sessionId, action })
-    if (!r.ok) return { state: 'refused', text: r.error }
-    const session = { id: r.sessionId, name: r.sessionName }
-    const kept = r.state === 'deleted' && r.setAside && r.setAside.commits + r.setAside.changedFiles > 0 ? { branch: r.branch, commits: r.setAside.commits, changedFiles: r.setAside.changedFiles } : undefined
-    const note = r.state === 'deleted' ? [r.warning, r.note].filter(Boolean).join(' ') : ''
-    return { state: 'done', session, ...(kept ? { kept } : {}), ...(note ? { note } : {}) }
+  if (action === 'delete') {
+    const r = await host.archive(caller, sessionId)
+    if (r.ok) return { state: 'done', session: named }
+    return 'starred' in r && r.starred ? { state: 'starred' } : { state: 'refused', text: r.error }
   }
-  if (action === 'stop') {
-    const linked = host.linkedReader
-    if (linked?.machineOf(sessionId)) {
-      const r = await linked.interrupt(sessionId)
-      return r.ok ? { state: 'done', session: named } : { state: 'refused', text: r.error ?? 'it could not be stopped.' }
-    }
-    if (!target) return { state: 'refused', text: 'it is not running here.' }
-    host.stoppedBy(sessionId, caller)
-    host.interrupt(sessionId)
-    return { state: 'done', session: named }
+  const linked = host.linkedReader
+  if (linked?.machineOf(sessionId)) {
+    const r = await linked.interrupt(sessionId)
+    return r.ok ? { state: 'done', session: named } : { state: 'refused', text: r.error ?? 'it could not be stopped.' }
   }
-  // The archive's delete_session, which only the Assistant runs (TrashFlow)
-  if (!isAssistantKind(host.meta.get(caller)?.kind)) return { state: 'refused', text: 'Only the Assistant manages the session archive' }
-  const r = await host.trashRequest(caller, { action: 'delete_session', sessionId })
-  return r.ok ? { state: 'done', session: named, note: r.text } : { state: 'refused', text: r.error }
+  if (!target) return { state: 'refused', text: 'it is not running here.' }
+  host.stoppedBy(sessionId, caller)
+  host.interrupt(sessionId)
+  return { state: 'done', session: named }
 }
 
 export function localApps(host: LocalPortsHost): AppsPort {

@@ -2542,7 +2542,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     }
     const start = (opts: Partial<Parameters<SessionManager['startAgent']>[1]> = {}) =>
       hub.mgr.startAgent('h1', { task: 'say hello', machine: 'Remote box', ...opts })
-    const agent = (sessionId: string, action: 'delete') => hub.mgr.agentSession('h1', { sessionId, action })
+    const agent = (sessionId: string, _action: 'delete') => hub.mgr.runCentraluTool('h1', 'sessions', { action: 'archive', args: { sessionId } })
     // As the machine names its projects (the folder's name), which is what the hub reads
     const nameOf = async (id: string) => (await remote.mgr.projectRegistry.listProjects()).find((p) => p.id === id)!.name
     const records = () => JSON.parse(hub.store.settings.appSetting('remote_agents') ?? '[]') as { sessionId: string; callerId: string }[]

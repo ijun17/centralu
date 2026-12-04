@@ -1,7 +1,4 @@
 import { mailInput } from '../mail/mail-tool.test-helpers.js'
-import { execFileSync } from 'node:child_process'
-import { existsSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ModelOption, PermissionPreset } from '@cc/protocol'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
@@ -217,57 +214,8 @@ describe('auto Centralu boundaries (#603)', () => {
     const caller = await session(preset)
     const other = await session()
     for (const action of ['delete'] as const) {
-      expect((await w.mgr.agentSession(caller, { sessionId: other, action })).ok).toBe(false)
+      expect((await w.mgr.runCentraluTool(caller, 'sessions', { action: action === 'delete' ? 'archive' : action, args: { sessionId: other } })).isError).toBe(true)
     }
-  })
-
-  /*
-   * One worktree per test (#368). Creating a worktree session and deleting it with its work kept is about fifty git
-   * processes, and on windows-2022 each takes 100 ms or more: with both states in one test, the safe preset's ran past
-   * the 15 s Windows limit (run 38775014188). Auto-maintenance is off, as in manager-worktree.test.ts (#503): each commit would
-   * start one more git, which goes on working in the repository after the commit returns.
-   */
-  const git = (cwd: string, ...args: string[]) =>
-    execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'maintenance.auto=false', ...args], {
-      cwd,
-      encoding: 'utf8',
-    }).trim()
-  it.each([
-    ['auto', 'dirty'],
-    ['auto', 'unmerged'],
-    ['safe', 'dirty'],
-    ['safe', 'unmerged'],
-    ['normal', 'dirty'],
-    ['normal', 'unmerged'],
-  ] as const)('%s: %s worktree cleanup keeps local work in the session archive (#608)', async (preset, state) => {
-    git(w.caller.path, 'init', '-q', '-b', 'main')
-    writeFileSync(join(w.caller.path, 'README.md'), 'initial')
-    git(w.caller.path, 'add', '.')
-    git(w.caller.path, 'commit', '-qm', 'init')
-    const caller = await session(preset)
-    const child = await w.mgr.createSession({
-      projectId: w.caller.id,
-      cwd: w.caller.path,
-      tool: 'claude',
-      permissionPreset: 'auto',
-      worktree: true,
-      worktreeBranch: `feat/${state}`,
-      askedBy: caller,
-    })
-    writeFileSync(join(child.worktree!.path, 'wip.txt'), 'new work')
-    if (state === 'unmerged') {
-      git(child.worktree!.path, 'add', '.')
-      git(child.worktree!.path, 'commit', '-qm', 'unmerged')
-    }
-    const result = await w.mgr.agentSession(caller, { sessionId: child.id, action: 'delete' })
-    expect(result).toMatchObject({ ok: true, state: 'deleted', setAside: {
-      changedFiles: state === 'dirty' ? 1 : 0,
-      commits: state === 'unmerged' ? 1 : 0,
-    } })
-    expect(w.store.trash.trashedSession(child.id)?.record.recovery).toBeDefined()
-    expect(existsSync(child.worktree!.path)).toBe(false)
-    expect(git(w.caller.path, 'branch', '--list', child.worktree!.branch)).toBe('')
-    expect(w.mgr.listSessions().some((s) => s.id === child.id)).toBe(false)
   })
 
   it("keeps a parent's mail to a child it started plain mail, as to any other session", async () => {

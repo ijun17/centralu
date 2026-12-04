@@ -5,7 +5,6 @@ import { AgentRunWait } from './app-agents.js'
 import { turnAnswer } from './turn-answer.js'
 import type { DelegationHost } from './delegation-host.js'
 import { AgentStartFlow } from './start-agent-flow.js'
-import { AgentSessionActions } from './agent-session-actions.js'
 import { RemoteAgents } from './remote-agents.js'
 
 // Moved with start_agent (#850); still importable from here
@@ -20,13 +19,11 @@ export class DelegationFlow {
   /** start_agent and its requests (start-agent-flow.ts, #850) */
   readonly starts: AgentStartFlow
   /** agent_session's actions (agent-session-actions.ts) */
-  private readonly actions: AgentSessionActions
   /** The children start_agent starts on linked machines, and agent_session on them (remote-agents.ts, #1038) */
   readonly remote: RemoteAgents
 
   constructor(private readonly host: DelegationHost) {
     this.starts = new AgentStartFlow(host, this)
-    this.actions = new AgentSessionActions(host, this)
     this.remote = new RemoteAgents(host)
   }
 
@@ -81,11 +78,6 @@ export class DelegationFlow {
     this.host.agentRuns.set(sessionId, wait)
     this.host.children.setDelegation(key, d)
     return d
-  }
-
-  /** `AgentSessionActions.agentSession` (agent-session-actions.ts), kept on the flow for its callers */
-  agentSession(...a: Parameters<AgentSessionActions['agentSession']>): ReturnType<AgentSessionActions['agentSession']> {
-    return this.actions.agentSession(...a)
   }
 
   /** A child given its task: it works, and its reply comes to the caller by mail */

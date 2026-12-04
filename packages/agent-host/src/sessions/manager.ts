@@ -13,7 +13,7 @@ import { LaunchRecords, type LaunchRecordsHost } from './launch-records.js'
 import { MergeChecks, type MergeChecksHost } from './merge-checks.js'
 import { MachineFlow, type MachineOps } from './machine-flow.js'
 import { PreferencesFlow } from './preferences-flow.js'
-import { TrashFlow } from './trash-flow.js'
+import { TrashFlow, type TrashFlowHost } from './trash-flow.js'
 import { TrustFlow } from './trust-flow.js'
 import { AppUpkeepFlow } from './app-upkeep-flow.js'
 import { HousekeepingFlow } from './housekeeping-flow.js'
@@ -101,7 +101,7 @@ import { listedProject } from './listed-project.js'
 
 /** What the modules moved out of the manager reach of it (`SessionManager.parts`): every module's host type at once */
 type ManagerParts = HandoffFlowHost & HostCardsHost & WorktreeHost & RestartHost & SessionTrashHost & AppSessionsHost & ToolQueriesHost &
-  SessionRecordHost & ExternalConversationsHost & LinkedReportsHost & DelegationHost & RoutedCardsHost & HandoffChildrenHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & ProjectConsentsHost & UiPreferenceStoreHost & SessionAppWiringHost & SessionToolsHost & LocalPortsHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost
+  SessionRecordHost & ExternalConversationsHost & LinkedReportsHost & DelegationHost & RoutedCardsHost & HandoffChildrenHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & ProjectConsentsHost & UiPreferenceStoreHost & SessionAppWiringHost & SessionToolsHost & LocalPortsHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrashFlowHost
 
 /**
  * Session lifecycle plus persistence. Adapters hold no state (docs/agent-host/adapters/contract.md), so all state
@@ -438,7 +438,6 @@ export class SessionManager {
   useWindowRpc(rpc: WindowRpc): void {
     this.preferencesFlow.useRpc(rpc)
     this.trashFlow.useRpc(rpc)
-    this.trashFlow.useSessions({ lossesOf: (id) => this.trash.lossesOf(id), deleteIfQuiet: (id, also) => this.trash.trashIfQuiet(id, also), keptByStar: (id) => this.trash.keptByStar(id) })
     this.trustFlow.useRpc(rpc)
     this.appUpkeepFlow.useRpc(rpc)
     this.housekeepingFlow.useRpc(rpc)
@@ -800,7 +799,6 @@ export class SessionManager {
       },
       interrupt: (id) => self.inputs.interrupt(id),
       keptByStar: (id) => self.trash.keptByStar(id),
-      remoteStarter: (id) => self.delegationFlow.remote.of(id)?.callerId,
       mailPort: () => self.mail.hooks?.mail ?? null,
       roleMoved: (toId) => self.mail.hooks?.roleMoved?.(toId),
       compactEvent: (e, ended) => {
@@ -1015,6 +1013,9 @@ export class SessionManager {
       get meta() {
         return self.meta
       },
+      get trash() {
+        return self.trash
+      },
       modelsWithin: (...a) => self.toolQueries.modelsWithin(...a),
       moveChildren: (...a) => self.handoffChildren.moveChildren(...a),
       notBeingRemoved: (...a) => self.notBeingRemoved(...a),
@@ -1023,8 +1024,13 @@ export class SessionManager {
       assistantMemory: (...a) => self.launchInputs.assistantMemory(...a),
       centraluToolsFor: (...a) => self.centraluToolsFor(...a),
       sessionReads: (...a) => self.sessionReads(...a),
-      agentSession: (...a) => self.agentSession(...a),
-      trashRequest: (sessionId, req, signal) => self.trashFlow.run(sessionId, req, signal),
+      // A child this host started on a linked machine goes through the link, which forgets its record; any other through the one archive
+      archive: async (callerId, sessionId) => {
+        const rec = self.delegationFlow.remote.of(sessionId)
+        if (!rec) return self.trashFlow.archive(callerId, sessionId)
+        const r = await self.delegationFlow.remote.agentSession(callerId, rec, { sessionId, action: 'delete' })
+        return r.ok ? { ok: true, text: r.notice ?? '' } : { ok: false, error: r.error }
+      },
       startAgent: (...a) => self.startAgent(...a),
       onEvent: (e: NormalizedEvent, from?: SessionHandle | null) => self.events.onEvent(e, from),
       // The background work the session's tool lists as running, which a turn ending now does not end (#721); a timer it holds is not work
@@ -1200,11 +1206,6 @@ export class SessionManager {
   /** `AgentStartFlow.startAgent` (start-agent-flow.ts), kept on the manager for its callers */
   startAgent(...a: Parameters<AgentStartFlow['startAgent']>): ReturnType<AgentStartFlow['startAgent']> {
     return this.delegationFlow.starts.startAgent(...a)
-  }
-
-  /** `DelegationFlow.agentSession` (delegation-flow.ts), kept on the manager for its callers */
-  agentSession(...a: Parameters<DelegationFlow['agentSession']>): ReturnType<DelegationFlow['agentSession']> {
-    return this.delegationFlow.agentSession(...a)
   }
 
   /**

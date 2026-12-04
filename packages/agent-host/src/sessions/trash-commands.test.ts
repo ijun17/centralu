@@ -10,7 +10,6 @@ import { SessionManager } from './manager.js'
 import { commandRig, expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
-import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
@@ -202,9 +201,6 @@ describe('restore_archived of a session whose project was deleted', () => {
 
 describe('delete_session', () => {
   const listed = async () => ((await rpc('sessions.list', {})) as SessionInfo[]).map((s) => s.id)
-  /** `giver` gave `worker` work it has not been answered on: a task, delivered, as a delegation writes it */
-  const gives = (m: ReturnType<typeof wireHostMail>, giver: string, worker: string) =>
-    m.mailbox.send(addressOf(giver), { to: addressOf(worker), text: 'the work', needsReply: true })
 
   it("moves an idle session that nobody waits on with no card, keeping what the window's delete keeps, and restore_archived brings it back (#1512)", async () => {
     const orc = await mgr.assistant()
@@ -224,129 +220,35 @@ describe('delete_session', () => {
     expect(await listed()).toContain(s.id)
   })
 
-  it('asks even when nothing is lost under the safe preset', async () => {
-    const orc = await mgr.assistant()
-    await mgr.updateSettings(orc.id, { permissionPreset: 'safe' })
-    const s = await newSession('Idle one')
-    const denied = await answered(orc.id, 'delete_session', { sessionId: s.id }, 'deny')
-    expect(denied.question).toContain('Nothing else is lost: no one is waiting on it and it owes no report.')
-    expect(denied.r.isError).toBe(true)
-    expect(await listed()).toContain(s.id)
-  })
-
-  it('asks for a session on a linked machine, which that machine decides on its own: the guard on `local`', async () => {
-    const orc = await mgr.assistant()
-    const s = await newSession('Far work')
-    const calls: string[] = []
-    // As the hub sees it: the same session, listed as another machine's, and its delete routed there
-    mgr.useWindowRpc(async (method, params) => {
-      calls.push(method)
-      const out = await rpc(method, params)
-      return method === 'sessions.list' ? (out as SessionInfo[]).map((x) => (x.id === s.id ? { ...x, machine: 'far-box' } : x)) : out
-    })
-    const denied = await answered(orc.id, 'delete_session', { sessionId: s.id }, 'deny')
-    expect(denied.question).toContain('on the linked machine')
-    expect(denied.question).toContain("What a linked machine lets go of when it moves a session is that machine's to say")
-    expect(denied.r.isError).toBe(true)
-    expect(calls).not.toContain('agents.deleteSession')
-    expect(await listed()).toContain(s.id)
-  })
-
-  it('decides at the last moment: a message the person sends while the card stands keeps the session, and its new turn is not cut', async () => {
-    const orc = await mgr.assistant()
-    const s = await newSession('Mine')
-    const caller = await newSession('Caller')
-    const m = wireHostMail(mgr, store)
-    gives(m, caller.id, s.id)
-    const { r } = await answered(orc.id, 'delete_session', { sessionId: s.id }, 'allow', async () => {
-      await mgr.inputs.send(s.id, 'one more thing')
-    })
-    expect(r.isError).toBe(true)
-    expect(r.text).toContain('is not at rest any more')
-    expect(await listed()).toContain(s.id)
-    expect((await trash()).sessions).toEqual([])
-    expect(mgr.listSessions().find((x) => x.id === s.id)?.state).toBe('working')
-  })
-
-  it('does not move a session whose losses changed while the card stood: it is not what the card named', async () => {
-    const orc = await mgr.assistant()
-    const s = await newSession('Changing')
-    const first = await newSession('First caller')
-    const caller = await newSession('Late caller')
-    const m = wireHostMail(mgr, store)
-    gives(m, first.id, s.id)
-    const { r } = await answered(orc.id, 'delete_session', { sessionId: s.id }, 'allow', async () => void gives(m, caller.id, s.id))
-    expect(r.isError).toBe(true)
-    expect(r.text).toContain('what moving it drops changed')
-    expect(await listed()).toContain(s.id)
-  })
-
-  it('refuses before moving anything: itself, an id no session has, a bad id, and a session working or waiting on the person', async () => {
+  it('refuses before moving anything: itself, an id no session has, a bad id', async () => {
     const orc = await mgr.assistant()
     const own = await run(orc.id, 'delete_session', { sessionId: orc.id })
-    expect(own.text).toBe('Nothing changed: This session cannot delete itself.')
+    expect(own.text).toBe('Nothing changed: This session cannot archive itself.')
     const nobody = 'deadbeef-0000-4000-8000-000000000000'
     expect((await run(orc.id, 'delete_session', { sessionId: nobody })).text).toBe(`Not run: no session you can see has the id "${nobody}".`)
     expect((await run(orc.id, 'delete_session', { sessionId: '../x' })).isError).toBe(true)
+  })
+
+  // Design §6 "세션 보관은 카드 없이": no card, no refusal by kind, and a busy session is archived too, its process stopped
+  it('archives a busy session, a coordinator and its own child at once, with no card', async () => {
+    const orc = await mgr.assistant()
     const busy = await newSession('Busy')
     await mgr.inputs.send(busy.id, 'work on it')
     await eventually(() => mgr.listSessions().find((s) => s.id === busy.id)?.state === 'working')
-    const r = await run(orc.id, 'delete_session', { sessionId: busy.id })
-    expect(r.isError).toBe(true)
-    expect(r.text).toContain('"Busy" is busy (working); the person may be using it. Delete it once it is idle.')
-    expect(await listed()).toContain(busy.id)
-    expect((await trash()).sessions).toEqual([])
-  })
-
-  it('refuses a session in waiting_approval with no card listed, as one with a card (#2158)', async () => {
-    const orc = await mgr.assistant()
-    const s = await newSession('Asking')
-    const meta = (mgr as unknown as { meta: Map<string, { state: string }> }).meta.get(s.id)!
-    meta.state = 'waiting_approval'
-    const r = await run(orc.id, 'delete_session', { sessionId: s.id })
-    expect(r.isError).toBe(true)
-    expect(r.text).toContain('"Asking" is busy (waiting on the person); the person may be using it. Delete it once it is idle.')
-    expect(await listed()).toContain(s.id)
-  })
-
-  it('refuses a session with a background job still running, which the session archive would end for good, and takes it once only ended jobs are left', async () => {
-    const orc = await mgr.assistant()
-    const s = await newSession('Serving')
-    const meta = (mgr as unknown as { meta: Map<string, { backgroundTasks: { id: string; kind: string; description: string; status: string }[] }> }).meta.get(s.id)!
-    meta.backgroundTasks = [{ id: 'dev', kind: 'shell', description: 'npm run dev', status: 'running' }]
-    const r = await run(orc.id, 'delete_session', { sessionId: s.id })
-    expect(r.isError).toBe(true)
-    expect(r.text).toContain('"Serving" has 1 background job still running ("npm run dev"); deleting it would end it for good.')
-    expect(await listed()).toContain(s.id)
-    meta.backgroundTasks = [{ id: 'dev', kind: 'shell', description: 'npm run dev', status: 'completed' }]
-    expect((await run(orc.id, 'delete_session', { sessionId: s.id })).isError).toBeFalsy()
-    expect(await listed()).not.toContain(s.id)
-  })
-
-  it('refuses a session that is not a worker, or whose machine cannot be reached', async () => {
-    const orc = await mgr.assistant()
-    const meta = (id: string) => (mgr as unknown as { meta: Map<string, { kind: string; unreachable?: boolean }> }).meta.get(id)!
     const lead = await newSession('Lead')
-    meta(lead.id).kind = 'coordinator'
-    const far = await newSession('Far')
-    meta(far.id).unreachable = true
-    const a = await run(orc.id, 'delete_session', { sessionId: lead.id })
-    expect(a.text).toContain('"Lead" is a coordinator; only the person deletes those.')
-    const b = await run(orc.id, 'delete_session', { sessionId: far.id })
-    expect(b.text).toContain('"Far" is on a machine that cannot be reached just now')
-    expect(await listed()).toEqual(expect.arrayContaining([lead.id, far.id]))
+    ;(mgr as unknown as { meta: Map<string, { kind: string }> }).meta.get(lead.id)!.kind = 'coordinator'
+    const child = await newSession('Child')
+    ;(mgr as unknown as { meta: Map<string, { askedBy?: string | null }> }).meta.get(child.id)!.askedBy = orc.id
+    for (const s of [busy, lead, child]) {
+      const r = await run(orc.id, 'delete_session', { sessionId: s.id })
+      expect(r.isError).toBeFalsy()
+      expect(r.text).toContain('to the session archive')
+    }
+    expect(card(orc.id)).toBeUndefined()
+    expect(await listed()).not.toEqual(expect.arrayContaining([busy.id]))
+    expect((await trash()).sessions.map((t) => t.id)).toEqual(expect.arrayContaining([busy.id, lead.id, child.id]))
   })
 
-  it("leaves the caller's own children to sessions archive", async () => {
-    const orc = await mgr.assistant()
-    const child = await newSession('Child')
-    // As sessions start leaves it: the Assistant asked for it
-    ;(mgr as unknown as { meta: Map<string, { askedBy?: string | null }> }).meta.get(child.id)!.askedBy = orc.id
-    const r = await run(orc.id, 'delete_session', { sessionId: child.id })
-    expect(r.isError).toBe(true)
-    expect(r.text).toContain(`"Child" is a session you started; sessions(action="archive", args={sessionId: "${child.id.slice(0, 8)}"}) archives it`)
-    expect(await listed()).toContain(child.id)
-  })
 })
 
 describe('delete_archived', () => {

@@ -958,7 +958,14 @@ describe('worktree sessions', () => {
       })
       return { s, managerId: parent.id }
     }
-    const remove = (s: SessionInfo, parent: string) => wtMgr.runCentraluTool(parent, 'sessions', { action: 'archive', args: { sessionId: s.id } })
+    /** A worktree child's cleanup, its work saved as a recovery first (#608): an archive keeps the worktree, so the cleanup is called itself */
+    const remove = async (s: SessionInfo, _parent: string, m: SessionManager = wtMgr): Promise<{ isError?: true; text: string; setAside?: { commits: number; changedFiles: number } }> => {
+      const now = m.listSessions().find((x) => x.id === s.id) ?? s
+      const r = await m.worktrees.cleanUpWorktreeChild(now)
+      return r.ok ? { text: [r.warning, r.note].filter(Boolean).join(' '), setAside: r.setAside } : { isError: true, text: r.error }
+    }
+    /** `sessions archive` as the agent calls it: the role table decides who may */
+    const archiveBy = (s: SessionInfo, by: string) => wtMgr.runCentraluTool(by, 'sessions', { action: 'archive', args: { sessionId: s.id } })
     const saved = (s: SessionInfo) => {
       const recovery = store.trash.trashedSession(s.id)!.record.recovery!
       return { recovery, dir: join(worktreeRecoveryDir(s.id), recovery.snapshot) }
@@ -988,7 +995,7 @@ describe('worktree sessions', () => {
       const dispose = vi.spyOn(adapter.handleOf(s.id)!, 'dispose')
       const r = await remove(s, managerId)
       expect(r.isError).not.toBe(true)
-      expect(r.text).toContain('(0 commits, 4 changed files) is kept in the session archive')
+      expect(r.setAside).toMatchObject({ commits: 0, changedFiles: 4 })
       expect(dispose).toHaveBeenCalledOnce()
       expect(existsSync(s.worktree!.path)).toBe(false)
       expect(() => g(repo, ['rev-parse', '--verify', `refs/heads/${s.worktree!.branch}`])).toThrow()
@@ -1022,7 +1029,7 @@ describe('worktree sessions', () => {
       const tip = g(s.worktree!.path, ['rev-parse', 'HEAD']).trim()
       const r = await remove(s, managerId)
       expect(r.isError).not.toBe(true)
-      expect(r.text).toContain('(1 commits, 0 changed files) is kept in the session archive')
+      expect(r.setAside).toMatchObject({ commits: 1, changedFiles: 0 })
       const { dir } = saved(s)
       expect(existsSync(join(dir, '0.bundle'))).toBe(true)
       const clone = join(root, 'from-bundle')
@@ -1202,13 +1209,13 @@ describe('worktree sessions', () => {
       const next = new SessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e), undefined, { worktreeRoot: wtRoot })
       try {
         expect(next.listSessions().find((x) => x.id === helper.id)!.live).toBe(false)
-        const r = await next.runCentraluTool(managerId, 'sessions', { action: 'archive', args: { sessionId: s.id } })
+        const r = await remove(s, managerId, next)
         expect(r.isError).toBe(true)
         expect(r.text).toContain('"helper" is still in the worktree')
         expect(existsSync(s.worktree!.path)).toBe(true)
         expect(store.trash.isTrashed(s.id)).toBe(false)
         await next.trash.trashSession(helper.id)
-        expect((await next.runCentraluTool(managerId, 'sessions', { action: 'archive', args: { sessionId: s.id } })).isError).not.toBe(true)
+        expect((await remove(s, managerId, next)).isError).not.toBe(true)
         expect(existsSync(s.worktree!.path)).toBe(false)
       } finally {
         await next.tenure.disposeAll()
@@ -1509,11 +1516,9 @@ describe('worktree sessions', () => {
       writeFileSync(join(s.worktree!.path, 'wip.txt'), 'saved\n')
       const gitModule = await import('../dev-services/git-worktree.js')
       const removal = vi.spyOn(gitModule, failure === 'worktree' ? 'gitWorktreeRemove' : 'gitBranchDelete').mockRejectedValueOnce(new Error('removal denied'))
-      const sessionTool = vi.spyOn(wtMgr, 'agentSession')
       try {
         const r = await remove(s, managerId)
         expect(r.isError).not.toBe(true)
-        expect(await sessionTool.mock.results[0]!.value).toMatchObject({ ok: true, state: 'deleted', warning: expect.stringContaining('removal denied') })
         expect(r.text).toContain('removal denied')
         expect(r.text).toContain(failure === 'worktree' ? s.worktree!.path : s.worktree!.branch)
         expect(r.text).not.toContain('its worktree and branch')
@@ -1522,7 +1527,6 @@ describe('worktree sessions', () => {
         expect(g(repo, ['branch', '--list', '--format=%(refname:short)', s.worktree!.branch]).trim()).toBe(s.worktree!.branch)
         expect(readFileSync(join(saved(s).dir, '0.patch'), 'utf8')).toContain('saved')
       } finally {
-        sessionTool.mockRestore()
         removal.mockRestore()
       }
     })
@@ -1563,11 +1567,11 @@ describe('worktree sessions', () => {
     it('of the sessions, only the one that started it cleans it up, and a session the person made is none of theirs to archive', async () => {
       const { s } = await makeChild('feat/not-yours')
       const other = await create(false)
-      const r = await remove(s, other.id)
+      const r = await archiveBy(s, other.id)
       expect(r).toMatchObject({ isError: true, text: expect.stringContaining(', not by you. You can archive only sessions you started.') })
       expect(existsSync(s.worktree!.path)).toBe(true)
       const own = await create(true)
-      const mine = await remove(own, other.id)
+      const mine = await archiveBy(own, other.id)
       expect(mine.isError).toBe(true)
       expect(existsSync(own.worktree!.path)).toBe(true)
       expect(store.trash.isTrashed(own.id)).toBe(false)

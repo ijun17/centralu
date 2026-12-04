@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { inTurn } from '../idle.js'
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { delimiter, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { launchRefusal, type PermissionPreset } from '@cc/protocol'
@@ -145,6 +145,8 @@ describe('starting another agent in the same project', () => {
     return r.ok ? r.sessionId : ''
   }
 
+  /** `sessions archive` as the session's agent calls it: the one archive (design §6) */
+  const archiveBy = (m: SessionManager, caller: string, sessionId: string) => m.runCentraluTool(caller, 'sessions', { action: 'archive', args: { sessionId } })
   /** `sessions start` as the session's agent calls it, through the same door as the adapter */
   const startTool = (s: string, args: Record<string, unknown>) => w.mgr.runCentraluTool(s, 'sessions', { action: 'start', args })
 
@@ -611,14 +613,14 @@ describe('starting another agent in the same project', () => {
       const dispose = vi.spyOn(handleOf(c)!, 'dispose').mockImplementation(() => gate)
       const trash = vi.spyOn(w.store.trash, 'trashSession')
       const rpc = createRpcHandler(w.mgr, w.adapters)
-      const parent = () => w.mgr.agentSession(s, { sessionId: c, action: 'delete' })
+      const parent = () => archiveBy(w.mgr, s, c)
       const sidebar = () => rpc('agents.deleteSession', { sessionId: c })
       const a = first === 'parent' ? parent() : sidebar()
       await w.until(() => dispose.mock.calls.length === 1)
       const b = first === 'parent' ? sidebar() : parent()
       release()
       const results = await Promise.all([a, b])
-      expect(results[first === 'parent' ? 0 : 1]).toMatchObject({ ok: true, state: 'deleted' })
+      expect(results[first === 'parent' ? 0 : 1]).not.toHaveProperty('isError')
       expect(results[first === 'sidebar' ? 0 : 1]).toEqual({ ok: true })
       expect(dispose).toHaveBeenCalledTimes(1)
       expect(trash).toHaveBeenCalledTimes(1)
@@ -633,9 +635,7 @@ describe('starting another agent in the same project', () => {
       const c = await startRunning(owner)
       for (const target of [c, owner]) {
         const dispose = vi.spyOn(handleOf(target)!, 'dispose')
-        expect(await w.mgr.agentSession(caller, { sessionId: target, action: 'delete' })).toMatchObject({
-          ok: false, error: expect.stringContaining('not a session this session started'),
-        })
+        expect(await archiveBy(w.mgr, caller, target)).toMatchObject({ isError: true, text: expect.stringContaining('You can archive only sessions you started.') })
         expect(dispose).not.toHaveBeenCalled()
         expect(w.store.trash.trashedSession(target)).toBeNull()
       }
@@ -650,7 +650,7 @@ describe('starting another agent in the same project', () => {
       w.store.sessions.upsertSession({ ...row, parentSessionId: null, [link]: s })
       const next = new SessionManager(w.store, w.adapters, (e) => w.events.push(e))
       try {
-        expect(await next.agentSession(s, { sessionId: c, action: 'delete' })).toMatchObject({ ok: true, state: 'deleted', sessionId: c })
+        expect(await archiveBy(next, s, c)).not.toHaveProperty('isError')
         expect(w.store.trash.trashedSession(c)?.session).toMatchObject({ [link]: s })
       } finally {
         await next.tenure.disposeAll()
@@ -694,7 +694,7 @@ describe('starting another agent in the same project', () => {
       let release!: () => void
       const gate = new Promise<void>((resolve) => { release = resolve })
       const dispose = vi.spyOn(child, 'dispose').mockImplementation(() => gate)
-      const deleting = w.mgr.agentSession(s, { sessionId: c, action: 'delete' })
+      const deleting = archiveBy(w.mgr, s, c)
       try {
         await w.until(() => dispose.mock.calls.length === 1)
         expect(w.store.trash.trashedSession(c)).toBeNull()
@@ -704,7 +704,7 @@ describe('starting another agent in the same project', () => {
       } finally {
         release()
       }
-      expect(await deleting).toMatchObject({ ok: true, state: 'deleted', sessionId: c })
+      expect(await deleting).not.toHaveProperty('isError')
       expect(w.store.trash.trashedSession(c)).not.toBeNull()
       expect(w.store.messages.loadMessages(c, 50).some((m) => JSON.stringify(m.payload).includes('Partial research before stop'))).toBe(true)
       expect(w.mgr.isLive(c)).toBe(false)
@@ -828,12 +828,6 @@ describe('starting another agent in the same project', () => {
       expect(w.store.permissions.getProjectConsent('', '', 'agents')).toBeFalsy()
     })
 
-    it('works on no session it did not start, and has no worktree to give', async () => {
-      const { orch } = await theAssistant()
-      const other = await session()
-      expect(await w.mgr.agentSession(orch.id, { sessionId: other, action: 'delete' })).toMatchObject({ ok: false, error: expect.stringContaining('is not a session this session started') })
-      expect(childrenOf(orch.id)).toEqual([])
-    })
 
     it('starts a child asked for a worktree without one, and says so: a session outside any project has no repository', async () => {
       mailOn()
@@ -877,6 +871,16 @@ describe('starting another agent in the same project', () => {
       w.mgr.inputs.respondApproval(s, card(s)!.requestId, 'allow')
       await w.until(() => there().length === 1)
       expect(there()[0]).toMatchObject({ askedBy: s, level: 1 })
+    })
+
+    it('archives its own child there, as any of its children (design §3 "일반 세션: 자기가 시작한 세션")', async () => {
+      const s = await session()
+      await startTool(s, { task: 'port the lexer', project: w.target.name })
+      w.mgr.inputs.respondApproval(s, card(s)!.requestId, 'allow')
+      await w.until(() => there().length === 1)
+      const [child] = there()
+      expect(await archiveBy(w.mgr, s, child!.id)).not.toHaveProperty('isError')
+      expect(w.store.trash.trashedSession(child!.id)).not.toBeNull()
     })
 
     it('starts nothing when the person denies the pair card, and the caller hears why by a notice', async () => {
@@ -1026,103 +1030,6 @@ describe('starting another agent in the same project', () => {
       expect(answered).toBe(true)
     })
 
-    describe('whose folder is already gone (#715)', () => {
-      const startGone = async (branch: string, commit: boolean) => {
-        repo()
-        allowProject()
-        const s = await session()
-        await startedIn(s, { task: 'worktree task', branch })
-        const c = childrenOf(s)[0]!
-        handleOf(c.id)!.answer('done')
-        await rested(c.id)
-        if (commit) {
-          writeFileSync(join(c.worktree!.path, 'work.txt'), 'work')
-          git(c.worktree!.path, 'add', '.')
-          git(c.worktree!.path, 'commit', '-qm', 'work')
-        }
-        const real = same(c.worktree!.path)
-        rmSync(c.worktree!.path, { recursive: true, force: true })
-        return { s, c, real }
-      }
-      // git prints forward slashes and long names; the test's temp path may be a Windows 8.3 short name with backslashes
-      const same = (path: string) => {
-        const real = realpathSync.native(path).replace(/\\/g, '/')
-        return process.platform === 'win32' ? real.toLowerCase() : real
-      }
-      const listed = () =>
-        git(w.caller.path, 'worktree', 'list', '--porcelain')
-          .split('\n')
-          .filter((line) => line.startsWith('worktree '))
-          .map((line) => line.slice('worktree '.length).trim().replace(/\\/g, '/'))
-          .map((path) => (process.platform === 'win32' ? path.toLowerCase() : path))
-      const branches = () => git(w.caller.path, 'branch', '--format=%(refname:short)').split('\n')
-
-      it('trashes the session, prunes git\'s entry and keeps a branch with commits the trunk lacks', async () => {
-        const { s, c, real } = await startGone('feat/gone-ahead', true)
-        expect(listed()).toContain(real)
-        const r = await w.mgr.agentSession(s, { sessionId: c.id, action: 'delete' })
-        expect(r).toMatchObject({ ok: true, state: 'deleted', branch: 'feat/gone-ahead', note: expect.stringMatching(/already gone.*kept/) })
-        expect(w.store.trash.trashedSession(c.id)).not.toBeNull()
-        expect(listed()).not.toContain(real)
-        expect(branches()).toContain('feat/gone-ahead')
-      })
-
-      it('leaves a live second worktree listed when git prunes the stale one', async () => {
-        const { s, c, real } = await startGone('feat/gone-first', true)
-        const live = join(dirname(c.worktree!.path), 'live-second')
-        git(w.caller.path, 'worktree', 'add', '-q', '-b', 'feat/live-second', live)
-        const liveReal = same(live)
-        expect(await w.mgr.agentSession(s, { sessionId: c.id, action: 'delete' })).toMatchObject({ ok: true, state: 'deleted', note: expect.stringContaining('git\'s entry was pruned') })
-        expect(listed()).not.toContain(real)
-        expect(listed()).toContain(liveReal)
-        expect(existsSync(live)).toBe(true)
-      })
-
-      it('keeps a branch that another worktree has checked out, and says where', async () => {
-        const { s, c } = await startGone('feat/gone-shared', false)
-        const other = join(dirname(c.worktree!.path), 'holds-branch')
-        // The stale entry still claims the branch until it is pruned; -f takes it over
-        git(w.caller.path, 'worktree', 'add', '-q', '-f', other, 'feat/gone-shared')
-        const r = await w.mgr.agentSession(s, { sessionId: c.id, action: 'delete' })
-        expect(r).toMatchObject({ ok: true, state: 'deleted', note: expect.stringMatching(/was kept: it is checked out at .*holds-branch/) })
-        expect(branches()).toContain('feat/gone-shared')
-        expect(existsSync(other)).toBe(true)
-      })
-
-      it('refuses when the folder is missing but the folder above it is too (a volume not mounted)', async () => {
-        const { s, c } = await startGone('feat/gone-unmounted', true)
-        rmSync(dirname(c.worktree!.path), { recursive: true, force: true })
-        const r = await w.mgr.agentSession(s, { sessionId: c.id, action: 'delete' })
-        expect(r).toMatchObject({ ok: false, error: expect.stringContaining('Cannot reach the worktree folder') })
-        expect(w.store.trash.trashedSession(c.id)).toBeNull()
-        expect(branches()).toContain('feat/gone-unmounted')
-      })
-
-      // chmod cannot make a folder unreadable on Windows (it only sets the read-only flag), nor for root
-      it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('refuses when the folder cannot be read for a reason other than ENOENT', async () => {
-        const { s, c } = await startGone('feat/gone-eacces', true)
-        const parent = dirname(c.worktree!.path)
-        chmodSync(parent, 0o000)
-        try {
-          const r = await w.mgr.agentSession(s, { sessionId: c.id, action: 'delete' })
-          expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/Cannot reach the worktree folder.*EACCES/) })
-        } finally {
-          chmodSync(parent, 0o755)
-        }
-        expect(w.store.trash.trashedSession(c.id)).toBeNull()
-        expect(branches()).toContain('feat/gone-eacces')
-      })
-
-      it('removes a branch that holds nothing the trunk lacks', async () => {
-        const { s, c, real } = await startGone('feat/gone-merged', false)
-        expect(listed()).toContain(real)
-        const r = await w.mgr.agentSession(s, { sessionId: c.id, action: 'delete' })
-        expect(r).toMatchObject({ ok: true, state: 'deleted', note: expect.stringContaining('already gone') })
-        expect(w.store.trash.trashedSession(c.id)).not.toBeNull()
-        expect(listed()).not.toContain(real)
-        expect(branches()).not.toContain('feat/gone-merged')
-      })
-    })
 
     it('installs JS dependencies before the child starts, without a configured setup command (#2610)', async () => {
       repo()
@@ -1263,31 +1170,6 @@ describe('starting another agent in the same project', () => {
       expect(childrenOf(s)).toEqual([])
     })
 
-    it('keeps a missing worktree distinct from a same-folder child, including after reload', async () => {
-      repo()
-      allowProject()
-      const s = await session()
-      await startedIn(s, { task: 'worktree task', branch: 'feat/missing' })
-      const c = childrenOf(s)[0]!
-      const worktree = c.worktree!
-      rmSync(worktree.path, { recursive: true, force: true })
-      expect(await w.mgr.agentSession(s, { sessionId: c.id, action: 'delete' })).toMatchObject({ ok: false, error: expect.stringContaining('still working') })
-      handleOf(c.id)!.answer('done')
-      await rested(c.id)
-      await w.mgr.tenure.disposeAll()
-      const next = new SessionManager(w.store, w.adapters, () => {})
-      // Its startup merge check would otherwise ask the machine's gh about the branch (#415)
-      next.prLookup = async () => null
-      try {
-        expect(next.listSessions().find((row) => row.id === c.id)?.worktree).toEqual(worktree)
-        // The folder is gone, so there is nothing to lose: the session goes to the session archive (#715)
-        expect(await next.agentSession(s, { sessionId: c.id, action: 'delete' })).toMatchObject({ ok: true, state: 'deleted', note: expect.stringContaining('already gone') })
-        expect(w.store.trash.trashedSession(c.id)).not.toBeNull()
-        expect(next.listSessions().some((row) => row.id === c.id)).toBe(false)
-      } finally {
-        await next.tenure.disposeAll()
-      }
-    })
   })
 
   it('a session of an untrusted project cannot start agents: no card, nothing started', async () => {

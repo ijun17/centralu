@@ -142,8 +142,7 @@ function actedText(r: ActOutcome, verb: string, s: { id: string; name: string },
   }
   const who = label(r.session)
   if (verb === 'stopped') return done(`Stopped ${who}.`, { next: `${sessionsCall('archive', { sessionId: shortId(r.session.id) })} once you no longer need it.` })
-  const kept = r.kept ? ` Its branch ${r.kept.branch} (${r.kept.commits} commits, ${r.kept.changedFiles} changed files) is kept in the session archive.` : ''
-  return done(`Archived ${who}; it stays readable.${kept}${r.note ? ` ${r.note}` : ''}`, { next: `${sessionsCall('read', { sessionId: shortId(r.session.id) })} still reads it.` })
+  return done(`Archived ${who}; it stays readable.${r.note ? ` ${r.note}` : ''}`, { next: `${sessionsCall('read', { sessionId: shortId(r.session.id) })} still reads it.` })
 }
 
 const n = () => z.number().int().min(0)
