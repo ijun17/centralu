@@ -11,7 +11,7 @@ import { centraluToolsFor, type AssistantSeatHost } from './assistant-seat.js'
 import { sessionReads } from './session-reads.js'
 
 /** A seat's commands and its reads, as one session's calls reach both */
-const seatTools = (host: AssistantSeatHost, id: string, hubView?: boolean) => ({ ...centraluToolsFor(host, id, hubView), ...sessionReads(host, id, hubView) })
+const seatTools = (host: AssistantSeatHost, id: string, hubView?: boolean) => ({ ...centraluToolsFor(host, id), ...sessionReads(host, id, hubView) })
 type Seat = ReturnType<typeof seatTools>
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -151,14 +151,10 @@ describe('the scope of a seat', () => {
     }
   })
 
-  it('only the Assistant reaches a handoff, of a session on this computer in its view (#694)', async () => {
+  it('reaches a handoff of a session on this computer in its view (#694)', async () => {
     const central = seatTools(host, 'orch')
     expect(await central.handoffSession!({ sessionId: 'orch' })).toEqual({ ok: false, error: 'An Assistant does not hand itself off; the person does that.' })
     expect(await central.handoffSession!({ sessionId: 'nobody' })).toEqual({ ok: false, error: 'No such session: nobody' })
-    // Another session and a hub's view of this host never reach the flow, even for a session they see
-    for (const seat of [seatTools(host, 'b'), seatTools(host, 'orch', true)]) {
-      expect(await seat.handoffSession!({ sessionId: 'a' })).toEqual({ ok: false, error: 'Only the Assistant hands sessions off' })
-    }
     // A linked machine's session is handed off there
     linked = { machineOf: (id: string) => (id === 'far' ? { id: 'm1', name: 'Far' } : null) } as unknown as LinkedSessions
     expect(await central.handoffSession!({ sessionId: 'far' })).toEqual({ ok: false, error: 'That session runs on a linked machine; hand it off there.' })
@@ -167,32 +163,20 @@ describe('the scope of a seat', () => {
     expect(host.handoff).toHaveBeenCalledWith('orch', meta.get('a'), { mode: 'agent', instructions: 'go on' }, undefined)
   })
 
-  it('only the Assistant reaches the trust commands (#1219): another session and a hub view never do', async () => {
+  it('reaches the trust commands (#1219)', async () => {
     host.trustRequest = vi.fn(async () => ({ ok: true as const, text: 'reached the flow' }))
-    for (const seat of [seatTools(host, 'b'), seatTools(host, 'orch', true)]) {
-      expect(await seat.trust!({ action: 'project_trust', project: 'p', trusted: true })).toEqual({ ok: false, error: 'Only the Assistant changes trust' })
-    }
-    expect(host.trustRequest).not.toHaveBeenCalled()
     expect(await seatTools(host, 'orch').trust!({ action: 'list_projects' })).toEqual({ ok: true, text: 'reached the flow' })
     expect(host.trustRequest).toHaveBeenCalledWith('orch', { action: 'list_projects' }, undefined)
   })
 
-  it('only the Assistant reaches the app upkeep commands (#1219): another session and a hub view never do', async () => {
+  it('reaches the app upkeep commands (#1219)', async () => {
     host.appUpkeepRequest = vi.fn(async () => ({ ok: true as const, text: 'reached the flow' }))
-    for (const seat of [seatTools(host, 'b'), seatTools(host, 'orch', true)]) {
-      expect(await seat.appUpkeep!({ action: 'remove', app: 'notes' })).toEqual({ ok: false, error: 'Only the Assistant looks after apps' })
-    }
-    expect(host.appUpkeepRequest).not.toHaveBeenCalled()
     expect(await seatTools(host, 'orch').appUpkeep!({ action: 'usage', app: 'notes' })).toEqual({ ok: true, text: 'reached the flow' })
     expect(host.appUpkeepRequest).toHaveBeenCalledWith('orch', { action: 'usage', app: 'notes' }, undefined)
   })
 
-  it('only the Assistant reaches the housekeeping commands (#1219): another session and a hub view never do', async () => {
+  it('reaches the housekeeping commands (#1219)', async () => {
     host.housekeepingRequest = vi.fn(async () => ({ ok: true as const, text: 'reached the flow' }))
-    for (const seat of [seatTools(host, 'b'), seatTools(host, 'orch', true)]) {
-      expect(await seat.housekeeping!({ action: 'rename_session', sessionId: 'a', name: 'x' })).toEqual({ ok: false, error: 'Only the Assistant does this housekeeping' })
-    }
-    expect(host.housekeepingRequest).not.toHaveBeenCalled()
     expect(await seatTools(host, 'orch').housekeeping!({ action: 'agent_status' })).toEqual({ ok: true, text: 'reached the flow' })
     expect(host.housekeepingRequest).toHaveBeenCalledWith('orch', { action: 'agent_status' })
   })

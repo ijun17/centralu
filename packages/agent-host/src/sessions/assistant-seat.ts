@@ -1,4 +1,4 @@
-import { type MachineInfo, type NormalizedEvent, type PermissionPreset, type SessionInfo, type SettingsApplied, type ToolName, type UpdateStatus, type UsageHistory, type UsageHistoryBy, isAssistantKind } from '@cc/protocol'
+import type { MachineInfo, NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied, ToolName, UpdateStatus, UsageHistory, UsageHistoryBy } from '@cc/protocol'
 import { projectNamed } from './project-lookup.js'
 import type { HandoffResult, LinkedSessions, CentraluTools, RoutedCard } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
@@ -69,18 +69,16 @@ export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'as
 }
 
 /**
- * The operations a session's actions run (FR-11), built over the manager for that session; `hubView`: what a hub's window reads of
- * this host, with no calling session. Who may act on what is the role table's (tools/roles.ts), checked by the actions; what only the
- * Assistant runs is its alone here too. What a session reads of the others is session-reads.ts.
+ * The operations the centralu commands run (FR-11), built over the manager for the calling session. Only the Assistant is served
+ * centralu (the role table, tools/roles.ts), checked once where every call comes in (tools/runner.ts), so nothing here checks it
+ * again. What a session reads of the others is session-reads.ts.
  *
  * **There is no way to reach outside the sessions this app manages.** Since it only ever looks at the manager's own metadata, it never
  * touches someone else's session made from a terminal, or files, or a project directory.
  */
-export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, hubView?: boolean): CentraluTools {
-  /** The caller is the Assistant: what only it runs (projects, machines, preferences, the archive, trust) is refused to every other seat */
-  const central = !hubView && isAssistantKind(host.meta.get(assistantId)?.kind)
-  /** The links an agent seat reads and acts through; a hub's view reads none. Asked when the call runs, as links are wired late */
-  const linked = () => (hubView ? null : host.linkedReader())
+export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): CentraluTools {
+  /** The links it reads and acts through, asked when the call runs, as links are wired late */
+  const linked = () => host.linkedReader()
   /** The links, when this id names a linked machine's session */
   const remoteOf = (id: string) => {
     const reader = linked()
@@ -154,11 +152,9 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
 
     /*
      * An existing folder as a project (#1220), made only once the person allows the card this raises in the
-     * Assistant's own slot. The Assistant's alone, as the linked machines are; `machine` is resolved as
-     * create_project resolves it.
+     * Assistant's own slot; `machine` is resolved as create_project resolves it.
      */
     addProject: async (spec, signal) => {
-      if (!central) return { ok: false, error: 'Only the Assistant adds projects' }
       const reader = linked()
       if (spec.machine && reader) {
         const machine = reader.machineNamed(spec.machine)
@@ -170,41 +166,33 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
       return host.addFolderAsked(assistantId, spec.path, signal)
     },
 
-    // The linked machines (#1220): the list Settings shows, read only; the Assistant's alone
-    listMachines: () => (central ? host.machineList() : []),
+    // The linked machines (#1220): the list Settings shows, read only
+    listMachines: () => host.machineList(),
 
     // Changes to the linked machines (#1219), behind the person's card where they change a machine or this computer's reach
-    machine: async (req, signal) => (central ? host.machineRequest(assistantId, req, signal) : { ok: false, error: 'Only the Assistant changes linked machines' }),
+    machine: async (req, signal) => host.machineRequest(assistantId, req, signal),
 
-    // The preferences (#1219): the Assistant's alone, through the window's own calls
-    preferences: async (req, signal) => (central ? host.preferencesRequest(assistantId, req, signal) : { ok: false, error: 'Only the Assistant changes preferences' }),
+    // The preferences (#1219), through the window's own calls
+    preferences: async (req, signal) => host.preferencesRequest(assistantId, req, signal),
 
-    // The session archive (#1219): the Assistant's alone; deleting for good waits for the person's card
-    trash: async (req, signal) => (central ? host.trashRequest(assistantId, req, signal) : { ok: false, error: 'Only the Assistant manages the session archive' }),
+    // The session archive (#1219): deleting for good waits for the person's card
+    trash: async (req, signal) => host.trashRequest(assistantId, req, signal),
 
-    // Trust (#1219): the Assistant's alone; widening it waits for the person's card
-    trust: async (req, signal) => (central ? host.trustRequest(assistantId, req, signal) : { ok: false, error: 'Only the Assistant changes trust' }),
+    // Trust (#1219): widening it waits for the person's card
+    trust: async (req, signal) => host.trustRequest(assistantId, req, signal),
 
-    // Housekeeping and reads (#1219): the Assistant's alone; none asks
-    housekeeping: async (req) => (central ? host.housekeepingRequest(assistantId, req) : { ok: false, error: 'Only the Assistant does this housekeeping' }),
+    // Housekeeping and reads (#1219): none asks
+    housekeeping: async (req) => host.housekeepingRequest(assistantId, req),
 
-    // App upkeep (#1219): the Assistant's alone; removing an app waits for the person's card
-    appUpkeep: async (req, signal) => (central ? host.appUpkeepRequest(assistantId, req, signal) : { ok: false, error: 'Only the Assistant looks after apps' }),
+    // App upkeep (#1219): removing an app waits for the person's card
+    appUpkeep: async (req, signal) => host.appUpkeepRequest(assistantId, req, signal),
 
-    /*
-     * A handoff (#694): the Assistant's alone (the profile gives it no other seat; checked here too, as this
-     * object also serves a lead's and a reader's view), a session of this computer in its view. The rest of the rule
-     * (which sessions, mid-turn, the person's card) is HandoffFlow's.
-     */
     usageHistory: async ({ days, by }) => {
       const now = Date.now()
       return host.usageHistory({ from: new Date(now - days * 24 * 3_600_000).toISOString(), to: new Date(now + 3_600_000).toISOString(), groupBy: 'day', by })
     },
+    // A handoff (#694) of a session of this computer in its view. The rest of the rule (which sessions, mid-turn, the person's card) is HandoffFlow's
     handoffSession: async (spec, signal) => {
-      if (!central) {
-        console.error(`[agent-host] handoff_session by ${assistantId.slice(0, 8)} refused: not the Assistant`)
-        return { ok: false, error: 'Only the Assistant hands sessions off' }
-      }
       const id = spec.sessionId
       // Every refusal is logged with who asked and for which session, as the flow's are (#694 review)
       const refuse = (error: string) => {

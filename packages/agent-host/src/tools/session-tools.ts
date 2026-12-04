@@ -24,7 +24,7 @@ export type SessionToolsHost = Pick<DelegationHost, 'meta' | 'uiPreferences' | '
   /** The mail port the `mail` tool calls; null in a manager that has no mailbox */
   mailPort: () => MailPort | null
   /** The Assistant's centralu commands (sessions/assistant-seat.ts) */
-  centraluToolsFor: (sessionId: string, hubView?: boolean) => CentraluTools
+  centraluToolsFor: (sessionId: string) => CentraluTools
 }
 
 /**

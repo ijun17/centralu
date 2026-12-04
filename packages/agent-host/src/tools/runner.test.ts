@@ -31,10 +31,12 @@ describe('a call', () => {
     return runTool(contextFor(from, world(), { sessions: { compact: () => ({ text: 'Compacting when this turn ends.' }) } }, calls), name, input).then((r) => ({ ...r, calls }))
   }
 
-  it('refuses a tool the role is not served, naming the ones it has', async () => {
-    const r = await call(PARENT, 'centralu', { action: 'update_centralu', args: {} })
-    expect(r).toMatchObject({ isError: true, text: 'No tool "centralu" in Centralu. The tools you have: mail, sessions, app.' })
-    expect(r.calls).toEqual([])
+  it('refuses a tool the role is not served, naming the ones it has: centralu is the Assistant\'s alone, every command of it', async () => {
+    for (const action of ['update_centralu', 'create_project', 'set_project_trust']) {
+      const r = await call(PARENT, 'centralu', { action, args: { name: 'x', project: 'p' } })
+      expect(r, action).toMatchObject({ isError: true, text: 'No tool "centralu" in Centralu. The tools you have: mail, sessions, app.' })
+      expect(r.calls, action).toEqual([])
+    }
   })
 
   it('refuses an old tool’s name the same way: old names simply fail', async () => {

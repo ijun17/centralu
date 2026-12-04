@@ -1184,8 +1184,8 @@ export class SessionManager {
   }
 
   /** The tools given to an Assistant (FR-11), built over this manager (`assistant-seat.ts`) */
-  centraluToolsFor(sessionId: string, hubView?: boolean): CentraluTools {
-    return centraluToolsFor(this.seat(), sessionId, hubView)
+  centraluToolsFor(sessionId: string): CentraluTools {
+    return centraluToolsFor(this.seat(), sessionId)
   }
 
   /** What `callerId` reads of the other sessions (session-reads.ts); `hubView`: a hub's window, with no calling session */
