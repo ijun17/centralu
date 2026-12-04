@@ -1,3 +1,4 @@
+import { ARCHIVE_TEXTS } from './tools/centralu/archive.js'
 import { randomUUID } from 'node:crypto'
 import type { HostRequest, HostRequestOutcome, NormalizedEvent } from '@cc/protocol'
 import { TrashFlow } from './sessions/trash-flow.js'
@@ -215,6 +216,7 @@ export class HostRequests {
     /** How the card ended, once one was raised: the flow says only that it did not run */
     const asked: Ended[] = []
     const flow = new TrashFlow({
+      archiveTexts: ARCHIVE_TEXTS,
       // The window's own purge commands name no calling session: the card is always raised for them
       meta: new Map(),
       hostCards: {

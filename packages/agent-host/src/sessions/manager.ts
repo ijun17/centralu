@@ -26,6 +26,7 @@ import { SessionAppWiring, type SessionAppWiringHost } from './session-app-wirin
 // The MCP module (design §10), plugged in where the sessions module is built: a session's tools over the ports, and the words of a start's facts
 import { SessionTools, type SessionToolsHost } from '../tools/session-tools.js'
 import { START_TEXTS } from '../tools/start-texts.js'
+import { ARCHIVE_TEXTS } from '../tools/centralu/archive.js'
 import { COMPACT_TEXTS } from '../tools/compact-texts.js'
 import { localApps, localSessions, type LocalPortsHost } from './local-ports.js'
 import { HandoffNotes, type HandoffNotesHost } from './handoff-notes.js'
@@ -1079,6 +1080,7 @@ export class SessionManager {
       notice: (...a) => self.mail.notice(...a),
       tellStart: (callerId, told) => self.mail.notice(callerId, START_TEXTS.told(told)),
       startTexts: START_TEXTS,
+      archiveTexts: ARCHIVE_TEXTS,
       roleOf: (...a) => self.tools.roleOf(...a),
       toolLabel: (...a) => self.toolRegistry.toolLabel(...a),
       get tools() {
