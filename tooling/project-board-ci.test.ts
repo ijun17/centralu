@@ -195,8 +195,7 @@ describe('what the reported checks add up to', () => {
     expect(verdict([run('verify', 'success', { id: 1, at: at(8) }), run('verify', 'failure', { id: 2, at: at(9) })])).toEqual(['failing', 'failing'])
   })
 
-  // The review of #2661: a choice made pair by pair depended on the order GitHub lists the reports in (failure, skip, cancel read
-  // cancelled, green or failing), and a fake-gh queue merged on green. Every history of three reports has one verdict in every order.
+  // GitHub lists a commit's check runs in no fixed order, so a history of three reports of one check must read the same in every order
   it('reads three reports of one check the same in every order GitHub may list them', () => {
     const at = (h: number) => `2026-10-05T${String(h).padStart(2, '0')}:00:00Z`
     const orders = <T,>(xs: T[]): T[][] => (xs.length <= 1 ? [xs] : xs.flatMap((x, i) => orders([...xs.slice(0, i), ...xs.slice(i + 1)]).map((rest) => [x, ...rest])))

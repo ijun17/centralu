@@ -1698,7 +1698,7 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     expect(writes().some((w) => w[0] === 'rerun')).toBe(false)
   })
 
-  // The review of #2661: verify failed in the pull request's own run, was skipped in a second and cancelled in a third, listed in this order
+  // verify failed in the pull request's own run, was skipped in a second and cancelled in a third: the failure still counts, in this listing order too
   it('merges nothing when a required check failed and later runs on the head only skipped and cancelled it', async () => {
     const suite = (c: ReturnType<typeof ghCheck>, id: number) => ({ ...c, check_suite: { id } })
     runtime(
