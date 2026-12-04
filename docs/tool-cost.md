@@ -1189,8 +1189,8 @@ carry a few tools each, all of them their reason to exist.
 
 ## 18. Claude's task-list tools (#2063, 2026-12-04)
 
-Not Centralu's tools but the CLI's own, which Centralu turns on for every Claude session (owner decision, 2026-11-12):
-their calls are the session's plan, shown in the activity row as Codex's plan is (`adapters/claude/task-plan.ts`). A
+Not Centralu's tools but the CLI's own, which Centralu turns on for every Claude session except an app's agent (owner
+decisions, 2026-11-12 and 2026-12-04): their calls are the session's plan, shown in the activity row as Codex's plan is (`adapters/claude/task-plan.ts`). A
 non-interactive CLI 2.1.296 offers `TaskCreate`, `TaskGet`, `TaskList` and `TaskUpdate` only with
 `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` (`CLAUDE_CODE_ENABLE_TASKS=1` alone offers none of them); `claudeQueryOptions` sets it.
 
@@ -1199,9 +1199,11 @@ body, with an empty config folder, once without the variable and once with it. T
 81,923 characters, **+8,537**: `TaskUpdate` 3,510, `TaskCreate` 2,816, `TaskList` 1,189, `TaskGet` 1,018 (each the
 definition as sent: name, description and schema). The system prompt did not change (6,095 both times), nor did anything
 else in the body. At about 4 characters a token that is **about 2,100 more tokens in every request** of a Claude session
-(computed from the characters, not counted by the API). They sit in the tool list, which is cached, so after a session's
-first request they should be mostly cache reads (inferred, not measured). An app's agent (`outputSchema`) pays them too,
-with no plan shown; a person's own `CLAUDE_CODE_ENABLE_TODO_TOOLS=0` is overridden, as the session's options are spread after `process.env` (read in
+(computed from the characters, not counted by the API). **Who pays it:** every Claude session the person or an agent works
+in (ordinary sessions, the Assistant, coordinators, builders, `start_agent` children), whose plan the activity row shows. An
+app's agent (a session started with `outputSchema`) does not: no plan is shown there, so the tools stay off. They sit in
+the tool list, which is cached, so after a session's first request they should be mostly cache reads (inferred, not
+measured). A person's own `CLAUDE_CODE_ENABLE_TODO_TOOLS=0` is overridden, as the session's options are spread after `process.env` (read in
 `withoutCrossSessionMessaging`, not run).
 The Claude launch fingerprint is not bumped: no process outlives its host (#1895), so every running CLI was started with
 these options.
