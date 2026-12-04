@@ -715,7 +715,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     const f = folder()
     const a = host({ updateResume: f })
     wireHostMail(a.mgr, store)
-    const { parent, child } = await parentAndChild(a)
+    const { child } = await parentAndChild(a)
     await stopForUpdate(a)
     const b = host({ updateResume: f })
     wireHostMail(b.mgr, store)
@@ -738,7 +738,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     const f = folder()
     const a = host({ updateResume: f })
     wireHostMail(a.mgr, store)
-    const { parent, child } = await parentAndChild(a)
+    const { child } = await parentAndChild(a)
     await stopForUpdate(a)
     const from = events.length
     const b = host({ updateResume: f })

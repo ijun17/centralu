@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ANSWER_GROUNDS, ASK_WAIT_MS, askFrame, awayFor, clipAnswer, matchProjects, pathsIn, pickAskedSession, projectChoice, readableGrants, taskLine, underGrant, type AskableProject } from './ask-project.js'
 import { SessionManager } from './manager.js'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'

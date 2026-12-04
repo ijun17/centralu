@@ -162,7 +162,7 @@ describe("a handoff moves the original's mail to the session that took over (#15
     expect(read.row(given.id, at(heir))).toMatchObject({ settled: null })
     expect(read.row(given.id, at(parent))).toBeUndefined()
     // Nothing stopped, so the giver is told nothing
-    expect(read.reportsOn(given.id)).toEqual([])
+    expect(read.to(at(g)).filter((x) => x.message.sender === 'centralu')).toEqual([])
     expect((await h.mgr.runCentraluTool(heir, 'mail', mailInput({ action: 'read', thread: given.id }))).text).toContain('G gives A work')
     expect((await h.mgr.runCentraluTool(heir, 'mail', mailInput({ action: 'inbox' }))).text).toContain(answered.id)
   })

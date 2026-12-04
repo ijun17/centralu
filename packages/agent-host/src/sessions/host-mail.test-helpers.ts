@@ -38,23 +38,9 @@ export function wireHostMail(
 /** Readers of the message tables, for assertions */
 export function mailReader(store: Store) {
   const box = store.mailbox
-  const row = (messageId: string, recipient: string): RecipientRow | undefined => box.recipient(messageId, recipient)
-  /** Every message sent by `sender` with a row for `recipient`, oldest first */
-  const between = (sender: string, recipient: string, kind?: MailRow['kind']): MailRow[] =>
-    box
-      .feedOf(recipient, { limit: 500 })
-      .filter((m) => m.sender === sender && (kind === undefined || m.kind === kind) && box.recipient(m.id, recipient) !== undefined)
-      .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
   return {
-    row,
+    row: (messageId: string, recipient: string): RecipientRow | undefined => box.recipient(messageId, recipient),
     message: (id: string) => box.message(id),
-    /** The tasks `owner` gave `child` (session ids), oldest first */
-    tasks: (ownerAddress: string, childId: string): MailRow[] => between(ownerAddress, addressOf(childId), 'task'),
-    /** Centralu's reports on a task, oldest first */
-    reportsOn: (taskId: string): MailRow[] => box.reportsOn(taskId),
-    /** The task row of `childId` on task `taskId` */
-    taskRow: (taskId: string, childId: string) => row(taskId, addressOf(childId)),
-    between,
     /** Every row addressed to `recipient` with its message */
     to: (recipient: string): { message: MailRow; row: RecipientRow }[] =>
       box.feedOf(recipient, { limit: 500 }).flatMap((m) => {
