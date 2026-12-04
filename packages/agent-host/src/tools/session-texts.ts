@@ -2,12 +2,27 @@ import { oneLineText } from '@cc/protocol'
 import { call, FILL } from '../call-shape.js'
 import { notice } from '../notice.js'
 import { label, shortId } from '../session-ref.js'
-import type { HandedOffBy, MovedChild, MovedState, ReadStopped, SessionTexts } from '../sessions/session-texts.js'
+import type { ForkNote, HandedOffBy, MovedChild, MovedState, ReadStopped, SessionTexts } from '../sessions/session-texts.js'
 
 /*
  * The sessions module's notes and notices that are no tool's answer, worded here from the facts it passes
  * (sessions/session-texts.ts), as the mailbox's `MailTexts` and a start's `StartTexts` are
  */
+
+const sha9 = (sha: string) => sha.slice(0, 9)
+
+function forkNote(f: ForkNote): string {
+  switch (f.how) {
+    case 'asked':
+      return `Forked from ${f.ref}, as asked, at ${sha9(f.sha)}`
+    case 'fetched':
+      return `Started on ${f.there} at ${sha9(f.sha)}, fetched just now${f.moved ? `; the local ${f.moved.branch} was at ${sha9(f.moved.was)}, with nothing the remote never had, and was moved to it` : ''}`
+    case 'local':
+      return `Started on the local ${f.branch} at ${sha9(f.sha)}, not compared with a remote: ${f.why ?? 'this repository has no remote'}`
+    case 'asRemote':
+      return `Started on ${f.branch} at ${sha9(f.sha)}, as ${f.there} has it`
+  }
+}
 
 const linesOf = (n: number, side: string) => `${n} ${side} ${n === 1 ? 'line' : 'lines'} of this read ${n === 1 ? 'is' : 'are'}`
 
@@ -158,4 +173,5 @@ export const SESSION_TEXTS: SessionTexts = {
       stoppable ? `${call('sessions', 'stop', { sessionId: shortId(sessionId) })} stops ${stoppable}.` : '',
       other ? `${other} cannot be stopped from here: wait for it, or ask the child or the person to stop it.` : '',
     ].filter(Boolean).join(' '),
+  forkNote,
 }

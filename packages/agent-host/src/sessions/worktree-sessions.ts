@@ -140,7 +140,7 @@ export type WorktreeHost = {
   projectTrusted: (projectId: string | null) => boolean
   trustGate: (callerId: string | null, projectId: string | null, boundary: string) => string | null
   readonly restartPolicy: RestartPolicy
-  readonly sessionTexts: Pick<SessionTexts, 'workRunning'>
+  readonly sessionTexts: Pick<SessionTexts, 'workRunning' | 'forkNote'>
   readonly resuming: Map<string, Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean; }>>
   readonly running: Map<string, { model: string | null; effort: string | null; verbosity: string | null; serviceTier: string | null; permissionPreset: PermissionPreset; }>
   sessionsInside: (target: SessionInfo) => SessionInfo[]
@@ -230,7 +230,7 @@ export class WorktreeSessions {
       // Inside: a repository git refuses to read throws here first (`isRepo`, #841), and is a worktree that could not be made
       taken = requested ? await this.takeBranch(params.cwd, params.projectId, branch) : null
       const forkBase: ForkBase = taken ?? (asked && askedSha
-        ? { sha: askedSha, ref: asked, note: `Forked from ${asked}, as asked, at ${askedSha.slice(0, 9)}` }
+        ? { sha: askedSha, ref: asked, note: this.host.sessionTexts.forkNote({ how: 'asked', ref: asked, sha: askedSha }) }
         : await resolveForkBase(params.cwd, trunk, { trusted: this.host.projectTrusted(params.projectId) }))
       if (!asked && forkBase.ref === 'HEAD') console.error(`[worktree] forking from HEAD: ${forkBase.note}`)
       // Only on the remote: made from its remote-tracking ref by name, so the new branch tracks it
@@ -269,13 +269,13 @@ export class WorktreeSessions {
    */
   private async takeBranch(cwd: string, projectId: string, branch: string): Promise<TakenBranch | null> {
     const remote = await gitBranchRemote(cwd, branch)
-    const fetched = !remote ? { why: 'this repository has no remote' }
+    const fetched = !remote ? { why: null }
       : !this.host.projectTrusted(projectId) ? { why: UNTRUSTED_NO_FETCH }
       : await gitFetchBranch(cwd, remote, branch)
     const onRemote = 'sha' in fetched ? fetched.sha : null
     const there = `${remote}/${branch}`
     const local = await gitRevParse(cwd, `refs/heads/${branch}`)
-    if (!local) return onRemote ? { sha: onRemote, ref: there, existing: false, note: `Started on ${there} at ${onRemote.slice(0, 9)}, fetched just now` } : null
+    if (!local) return onRemote ? { sha: onRemote, ref: there, existing: false, note: this.host.sessionTexts.forkNote({ how: 'fetched', there, sha: onRemote }) } : null
     // Every commit of the branch's that ever was on the remote, or is on the trunk, is not lost by moving it or by removing a worktree
     const trunk = this.host.trunkOf(projectId) ?? 'HEAD'
     const pushed = remote ? await gitRemoteTips(cwd, remote, branch) : []
@@ -284,10 +284,10 @@ export class WorktreeSessions {
       throw rpcError(`The local ${branch} has ${unpushed ?? 'an unknown number of'} commit(s) that ${there} does not, so it was not moved to ${there}. Push or remove them, then start again.`)
     }
     await this.freeBranch(cwd, projectId, branch, trunk, pushed)
-    if (!onRemote) return { sha: local, ref: branch, existing: true, note: `Started on the local ${branch} at ${local.slice(0, 9)}, not compared with a remote: ${'why' in fetched ? fetched.why : ''}`, ...(remote ? { unfetched: true as const } : {}) }
-    if (onRemote === local) return { sha: local, ref: branch, existing: true, note: `Started on ${branch} at ${local.slice(0, 9)}, as ${there} has it` }
+    if (!onRemote) return { sha: local, ref: branch, existing: true, note: this.host.sessionTexts.forkNote({ how: 'local', branch, sha: local, why: 'why' in fetched ? fetched.why : null }), ...(remote ? { unfetched: true as const } : {}) }
+    if (onRemote === local) return { sha: local, ref: branch, existing: true, note: this.host.sessionTexts.forkNote({ how: 'asRemote', branch, there, sha: local }) }
     await gitWrite(cwd, ['branch', '--force', branch, onRemote])
-    return { sha: onRemote, ref: there, existing: true, note: `Started on ${there} at ${onRemote.slice(0, 9)}, fetched just now; the local ${branch} was at ${local.slice(0, 9)}, with nothing the remote never had, and was moved to it` }
+    return { sha: onRemote, ref: there, existing: true, note: this.host.sessionTexts.forkNote({ how: 'fetched', there, sha: onRemote, moved: { branch, was: local } }) }
   }
 
   private branchWasThere(sessionId: string, branch: string): boolean {

@@ -27,6 +27,13 @@ export type ReadStopped = { budget: number; count: number; side: 'older' | 'newe
 /** A worktree child whose background work still runs, by the work's names */
 export type WorkRunning = { name: string; sessionId: string; all: string; stoppable: string | null; other: string | null }
 
+/** Where a worktree started (W20 Note); `moved`: the local branch moved from `was`; `why` null: the repository has no remote */
+export type ForkNote =
+  | { how: 'asked'; ref: string; sha: string }
+  | { how: 'fetched'; there: string; sha: string; moved?: { branch: string; was: string } }
+  | { how: 'local'; branch: string; sha: string; why: string | null }
+  | { how: 'asRemote'; branch: string; there: string; sha: string }
+
 export type SessionTexts = {
   lineReadOn(seq: number, offset: number): string
   lineShown(start: number, end: number, total: number): string
@@ -42,4 +49,5 @@ export type SessionTexts = {
   sessionMessage(from: { sessionId: string; name: string }): string
   rootApps: string
   workRunning(fact: WorkRunning): string
+  forkNote(fact: ForkNote): string
 }
