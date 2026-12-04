@@ -110,7 +110,7 @@ describe('the scope of a seat', () => {
   }
 
   it("a session reads every session but an Assistant's, here and on the linked machines, marking the untrusted (#984, #1941)", async () => {
-    const { read } = wideWorld()
+    wideWorld()
     const reader = seatTools(host, 'a')
     // Its own project's sessions first, then the other projects' and those with none, then the machines'. A coordinator, an
     // app's agent and its builder included; never an Assistant, nor a machine's session the hub holds no row of
@@ -125,21 +125,11 @@ describe('the scope of a seat', () => {
       ['m1.app', 'site'],
     ])
     expect((await reader.listSessions({ project: 'CLONE' })).map((s) => s.sessionId)).toEqual(['b', 'coord', 'agent'])
-    expect(await reader.readSession('m1.x', 40, { around: 3 })).toMatchObject({ ok: true, lines: ['{"role":"user","text":"over there"}'] })
-    expect(read).toHaveBeenCalledWith('m1.x', 40, { around: 3 })
-    expect(await reader.readSession('m1.u')).toMatchObject({ ok: true, untrusted: true })
+    // A machine's session is the remote implementation's to read and search (remote-sessions.test.ts)
     expect(await reader.readSession('b')).toMatchObject({ ok: true, untrusted: true })
     expect(await reader.readSession('a2')).not.toHaveProperty('untrusted')
-    for (const id of ['coord', 'agent', 'builder', 'm1.app']) expect((await reader.readSession(id)).ok, id).toBe(true)
-    for (const id of ['orch', 'm1.new']) {
-      expect(await reader.readSession(id)).toEqual({ ok: false, error: `Not a session you can read: ${id}` })
-    }
-    expect(read).toHaveBeenCalledTimes(3)
-    expect((await reader.recall('plan')).hits.map((h) => [h.sessionId, h.project])).toEqual([
-      ['m1.x', 'site'],
-      ['m1.u', 'site (not trusted)'],
-      ['m1.app', 'site'],
-    ])
+    for (const id of ['coord', 'agent', 'builder']) expect((await reader.readSession(id)).ok, id).toBe(true)
+    expect(await reader.readSession('orch')).toEqual({ ok: false, error: 'Not a session you can read: orch' })
   })
 
   it("an Assistant's row with a project is read by none of that project's sessions, trusted or not (#1941)", async () => {

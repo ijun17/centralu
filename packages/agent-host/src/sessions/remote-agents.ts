@@ -1,31 +1,20 @@
 import { taskMailOf } from './start-facts.js'
 import { randomUUID } from 'node:crypto'
-import { gitRemoteKey, type ApprovalDetail, type PermissionPreset, type SessionInfo, type SessionState, isAssistantKind, oneLineText } from '@cc/protocol'
-import type { AgentSessionOpts, ChildRunResult, LinkedProject, LinkedSessions, OrchestratedSession, StartAgentOpts } from '../adapters/contract.js'
+import { gitRemoteKey, type ApprovalDetail, type PermissionPreset, oneLineText } from '@cc/protocol'
+import type { ChildRunResult, LinkedProject, LinkedSessions, OrchestratedSession } from '../adapters/contract.js'
 import { NOT_CONNECTED, NOT_CONNECTED_PHRASE, NOT_REACHABLE } from '../adapters/contract.js'
-import { awayRefusal } from '../links/machine-reach.js'
-import { gitValidBranchName } from '../dev-services/git-worktree.js'
 import { readJsonObjects } from '../dev-services/store/json.js'
-import { heldLine } from '../mail/across-core.js'
-import { inTurn } from '../idle.js'
 import { agentStartGateError } from './agent-start-gates.js'
-import { ANSWER_READ_MAX_CHARS, clipAnswer, NO_WORDS, taskLine } from './ask-project.js'
+import { taskLine } from './ask-project.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { LinkedEvent } from './linked-reports.js'
+import type { StartOpts, StartPlace } from './ports.js'
 import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName, lowestPreset, presetWithin } from './start-agent.js'
-import { autoNotice, bare, carriedPreset, remotePreset, remoteWorktreeLine, shownRemote, type AutoThere } from './remote-agent-words.js'
-import { ASK_THE_PERSON } from './start-agent-terms.js'
-import { call, FILL } from '../call-shape.js'
-import { shortId } from '../session-ref.js'
 
 /**
- * A child start_agent started on a linked machine (#1038), as the hub keeps it: the machine's session (its qualified
- * id), the session that started it, and what the hub says of it when the machine cannot be asked. Kept in the store, so
- * agent_session still finds it after the hub restarts. The work given it is the mailbox's, tasks across the link (#1948 step 6)
+ * A child started on a linked machine (#1038), as the hub keeps it: the machine's session (its qualified id) and the session
+ * that started it. Kept in the store, so the parent link (its `to: "parent"` mail, its app access) outlives a restart of the hub
  */
-/** What a machine's session's cards are read and answered as: one of the caller's children there, or a session it gave an ask_project task */
-type CardHolder = Pick<RemoteAgent, 'sessionId' | 'callerId' | 'name' | 'machine' | 'tool'>
-
 export type RemoteAgent = {
   sessionId: string
   callerId: string
@@ -37,10 +26,7 @@ export type RemoteAgent = {
   project: string
   /** The branch of the worktree it was started in there, if one */
   worktree?: string
-  /**
-   * The preset the machine started it under (#1273): a send is refused once the caller has less, as a local
-   * child's is (`agent-session-actions.ts`). Absent from a record made before #1273, when it was `normal` at most
-   */
+  /** The preset the machine started it under (#1273) */
   preset?: PermissionPreset
   startedAt: number
 }
@@ -55,17 +41,58 @@ const LEGACY = ['owed', 'whose', 'given', 'queued', 'sent', 'turn'] as const
 /** Where the hub keeps its children on linked machines: one app setting, so an older build leaves it alone */
 export const REMOTE_AGENTS_KEY = 'remote_agents'
 
-/** An at-rest child's answer when no report on a task of the caller's came back: nothing of a turn that was not the caller's is read (#1038) */
+/**
+ * What a machine says of an `auto` caller's child (#1273, `LinkedSessions.hubAuto`): `auto`, it runs under `auto` there
+ * too and no card is raised; otherwise it runs under `normal` (its switch is off)
+ */
+export type AutoThere = { auto: true } | { auto: false; withheld: 'machine_off' }
 
-/** What a start on a machine that takes no work from this hub says to do (#1948 step 6) */
-const stillConnecting = (machine: string) => `${machine} is still connecting to this computer, so nothing was made there. Try again in a moment.`
-const olderThere = (machine: string) => `${machine} runs an older Centralu, which takes no work from this computer. Update Centralu on ${machine}, or start the session here.`
-/** What a child on a machine says when this computer's own mail, which carries its work, is not running */
-const NO_MAIL = 'this computer gives work to another machine only by mail, and its mail is not running'
-/** The refusal to stop or archive a session the caller did not start, here or on a machine */
-export const notStartedHere = (id: string): string => `${id} is not a session this session started: you can stop or archive only sessions you started.`
-/** The same, as the answer to a send to another machine (ask_project, the Assistant's tasks) */
-export const NOTHING_SENT_NO_MAIL = `Nothing was sent: ${NO_MAIL}.`
+/**
+ * The most a child on another machine runs under when its caller's `auto` is not carried (#1038): `normal`. An `auto`
+ * caller's is carried only to a machine that takes it (#1273, `AutoThere`), as that machine's own switch says
+ */
+export const remotePreset = (caller: PermissionPreset): PermissionPreset => (presetWithin(caller, 'normal') ? caller : 'normal')
+
+/**
+ * The caller's preset as `fromHub` carries it (#1273). The machine reads only `auto` from it; `edits` (#1525) goes as `normal`,
+ * since a machine from before it refuses a whole start for a value it does not know
+ */
+export const carriedPreset = (caller: PermissionPreset): PermissionPreset => (caller === 'auto' ? 'auto' : remotePreset(caller))
+
+/** A start over the link, as facts: its refusals and the notes on a start that went, which the MCP module words (tools/remote-texts.ts) */
+export type RemoteStartTexts = {
+  /** Records a build before #1948 step 6 kept: the caller is told once what of them was lost */
+  legacy(lost: readonly { name: string; machine: string; sessionId: string; owed: boolean; held: number }[]): string
+  /** A start on a machine names no project there: neither one given nor the caller's own (owner question, S3-18) */
+  machineNeedsProject: string
+  noLinks: string
+  noMachineNamed(machine: string): string
+  noMail(machine: string): string
+  stillConnecting(machine: string): string
+  olderThere(machine: string): string
+  autoUnknown(machine: string, error: string): string
+  denied(machine: string): string
+  withdrawn: string
+  /** The caller's preset fell below the child's while the card stood */
+  lowered(now: PermissionPreset, preset: PermissionPreset, machine: string): string
+  notMade(tool: string, machine: string, error: string): string
+  /** Made there and archived unstarted: the caller's preset fell (`now`), or the machine's auto switch went off; `kept`: why it could not be archived */
+  madeAbove(o: { machine: string; name: string; now?: PermissionPreset; preset: PermissionPreset; kept?: string }): string
+  modelUnchecked(machine: string, model?: string, effort?: string): string
+  lspNotPassed(machine: string): string
+  autoNote(machine: string, there: AutoThere): string
+  /** What a machine picks when no model is settled here (`agentChoice`) */
+  machinePicks(machine: string): string
+  /** No checkout of the project can be told apart: it has no origin (`local`: its origin is a folder) */
+  noOrigin(machine: string, local: boolean): string
+  severalCheckouts(machine: string, key: string, names: readonly string[]): string
+  /** `projects`: the machine's projects with their origin as shown, or null when not read */
+  noCheckout(machine: string, key: string, projects: readonly { name: string; origin: string | null | undefined }[]): string
+  /** The machine cannot be asked (`why`: NOT_REACHABLE, NOT_CONNECTED or a plain cause) */
+  away(machine: string, why: string): string
+  /** A note that the task waits for the link (`heldLine`) */
+  held(machine: string): string
+}
 
 /**
  * What a child on a linked machine reaches of the session manager (#1038), typed as the manager declares each member.
@@ -73,17 +100,17 @@ export const NOTHING_SENT_NO_MAIL = `Nothing was sent: ${NO_MAIL}.`
  */
 export type RemoteAgentsHost = Pick<
   DelegationHost,
-  'hostCards' | 'autoBoundaryOpen' | 'trustGate' | 'children' | 'closing' | 'emit' | 'linkedReader' | 'linkedTasks' | 'meta' | 'store' | 'notice' | 'tellStart' | 'startTexts' | 'uiPreferences' | 'ensureProjectAccess' | 'files' | 'linkedReports' | 'adapters'
->
+  'hostCards' | 'autoBoundaryOpen' | 'trustGate' | 'children' | 'closing' | 'emit' | 'linkedReader' | 'linkedTasks' | 'meta' | 'store' | 'notice' | 'tellStart' | 'uiPreferences' | 'ensureProjectAccess' | 'files' | 'adapters' | 'startTexts'
+> & { readonly remoteTexts: RemoteStartTexts }
+
+/** The start's own fields a start over the link reads */
+type Start = Pick<StartOpts, 'task' | 'worktree' | 'tool' | 'difficulty' | 'name' | 'lsp'>
 
 /**
- * start_agent on a linked machine (#1038) and agent_session on what it starts there. The child is a session of the
- * machine's checkout of the caller's repository (the same `origin`, `gitRemoteKey`), made over the link under the
- * caller's preset and one level below it in the agent depth (`CreateSessionParams.agentDepth`), after a card that
- * names the machine. Its work goes as mail (#1948 step 6, docs/plans/mailbox.md §10.6): the start's task is a task
- * across the link, which that machine's delivery gives the child (held while it is busy) and its engine reports; the
- * report comes back answering the task here, as a local child's does, and a call that waits reads it. Whose a turn there
- * is, is that machine's to say: nothing here reads the person's own turns on it (#1038, RV13).
+ * A start on a linked machine (#1038) and the hub's record of what it started there. A start with `machine` makes the child in that
+ * machine's checkout of the project named (or the caller's own): the same `origin` (`gitRemoteKey`), after a card that names the machine.
+ * A start in a linked machine's project makes it there behind the pair card. Its task goes as mail across the link (#1948 step 6).
+ * Whose a turn there is, is that machine's to say: nothing here reads the person's own turns on it (#1038, RV13).
  */
 export class RemoteAgents {
   /** Whether a machine takes this hub's tasks (`LinkedMachineConnection.takesTasks`, #1948 step 6). Set by main.ts */
@@ -93,25 +120,24 @@ export class RemoteAgents {
 
   constructor(private readonly host: RemoteAgentsHost) {}
 
+  private get texts(): RemoteStartTexts {
+    return this.host.remoteTexts
+  }
+
   /**
    * At startup: a record a build before #1948 step 6 kept owed its caller the end of the child's turn by the relayed report, which is gone. Its
-   * caller is told once, in one notice for all its children, where to read it, and the old fields are dropped, so no later start tells it again
+   * caller is told once, in one notice for all its children, and the old fields are dropped, so no later start tells it again
    */
   restore(): void {
     const stored = this.records()
     if (!stored.some((r) => LEGACY.some((k) => k in r))) return
-    const notices = new Map<string, string[]>()
+    const lost = new Map<string, Parameters<RemoteStartTexts['legacy']>[0][number][]>()
     for (const r of stored) {
-      // What the old build held for the child while it was busy is not sent by this one: said, never dropped without a word
       const held = Array.isArray(r.queued) ? r.queued.length : 0
       if ((r.owed === undefined && !held) || !this.host.meta.has(r.callerId)) continue
-      const text = [
-        r.owed === undefined ? '' : `Centralu was updated while "${r.name}" on ${r.machine} was working on a task from this session, so its report will not arrive. ${call('sessions', 'read', { sessionId: shortId(r.sessionId) })} shows where it stands.`,
-        held ? `Centralu was updated while ${held === 1 ? 'a message' : `${held} messages`} from this session waited for "${r.name}" on ${r.machine} to be free. ${held === 1 ? 'It was' : 'They were'} not sent; send again what still matters.` : '',
-      ].filter(Boolean)
-      notices.set(r.callerId, [...(notices.get(r.callerId) ?? []), ...text])
+      lost.set(r.callerId, [...(lost.get(r.callerId) ?? []), { name: r.name, machine: r.machine, sessionId: r.sessionId, owed: r.owed !== undefined, held }])
     }
-    for (const [callerId, lines] of notices) this.host.notice(callerId, lines.join('\n'))
+    for (const [callerId, children] of lost) this.host.notice(callerId, this.texts.legacy(children))
     this.save(stored.map(({ owed: _o, whose: _w, given: _g, queued: _q, sent: _s, turn: _t, ...r }) => r))
   }
 
@@ -138,25 +164,39 @@ export class RemoteAgents {
     return moving.map((r) => r.sessionId)
   }
 
-  async startAgent(callerId: string, opts: StartAgentOpts & { machine: string }): Promise<ChildRunResult> {
+  /** A start that goes to a linked machine: with `machine`, the checkout there of the project placed; else the linked project placed */
+  async start(callerId: string, opts: Start & { machine?: string }, place: StartPlace): Promise<ChildRunResult> {
+    const machine = opts.machine?.trim()
+    if (machine) return this.startOn(callerId, { ...opts, machine }, place)
+    // sessions-across.ts sends a start here only with a machine or a linked project
+    return this.startInProject(callerId, opts, place.there!, place.consent)
+  }
+
+  /** The archive of a session on a linked machine went through: the hub's record of it, if it started it, goes */
+  archived(sessionId: string): void {
+    this.forget(sessionId)
+  }
+
+  private async startOn(callerId: string, opts: Start & { machine: string }, place: StartPlace): Promise<ChildRunResult> {
     const caller = this.host.meta.get(callerId)
-    if (!caller?.projectId) {
-      return { ok: false, error: isAssistantKind(caller?.kind)
-        ? `The Assistant starts a session on a linked machine in a project there: ${call('sessions', 'start', { project: FILL, task: FILL })}. machine is for a project's session.`
-        : 'This session belongs to no project, so it cannot start agents.' }
-    }
-    // Said, and an `auto` caller's crossing logged, before anything is asked, as by a local start's first gate
-    const project = this.host.store.projects.listProjects().find((p) => p.id === caller.projectId)
-    if (!project) return { ok: false, error: 'This session\'s project is no longer registered.' }
-    const untrusted = this.host.trustGate(callerId, project.id, 'starting agents')
-    if (untrusted) return { ok: false, error: untrusted }
-    const refused = agentStartGateError(this.host, callerId, caller.projectId || null)
-    if (refused) return { ok: false, error: refused }
     const reader = this.host.linkedReader
-    if (!reader) return { ok: false, error: 'No machine is linked to this computer, so no session can be started on one. Start it here, without machine.' }
+    if (!reader) return { ok: false, error: this.texts.noLinks }
     const machine = reader.machineNamed(opts.machine)
-    if (!machine) return { ok: false, error: `No linked machine is called "${opts.machine}". ${call('sessions', 'find')} lists the linked machines' sessions, each with its machine.` }
-    const found = await this.checkoutOn(machine, project, reader)
+    if (!machine) return { ok: false, error: this.texts.noMachineNamed(opts.machine) }
+    // The linked project named is on that machine: the start goes there as any start in its project
+    if (place.there?.machineId === machine.id) return this.startInProject(callerId, opts, place.there, place.consent)
+    const project = place.there ?? place.here
+    if (!caller || !project) return { ok: false, error: this.texts.machineNeedsProject }
+    // Trust and level of a project here, checked before anything is asked, as by a local start's first gate
+    if (place.here) {
+      const untrusted = this.host.trustGate(callerId, place.here.id, 'starting agents')
+      if (untrusted) return { ok: false, error: untrusted }
+      const refused = agentStartGateError(this.host, callerId, place.here.id)
+      if (refused) return { ok: false, error: refused }
+    }
+    const origin = place.there ? await reader.origin(place.there) : { ok: true as const, origin: await this.host.files.projectOrigin(project.id) }
+    if (!origin.ok) return { ok: false, error: this.texts.away(place.there?.machine ?? machine.name, origin.error) }
+    const found = await this.checkoutOn(machine, project, origin.origin, reader)
     if ('error' in found) return { ok: false, error: found.error }
     const target = found.project
     /*
@@ -168,28 +208,19 @@ export class RemoteAgents {
     if (asked && 'error' in asked) return { ok: false, error: asked.error }
     // Its work goes as mail (#1948 step 6): a machine whose Centralu takes no tasks from this hub is told to update before anything is asked or made
     const takes = this.machineTasks?.(machine.id)
-    if (!this.host.linkedTasks) return { ok: false, error: `Nothing was made on ${machine.name}: ${NO_MAIL}.` }
-    if (takes === undefined) return { ok: false, error: stillConnecting(machine.name) }
-    if (takes !== true) return { ok: false, error: olderThere(machine.name) }
+    if (!this.host.linkedTasks) return { ok: false, error: this.texts.noMail(machine.name) }
+    if (takes === undefined) return { ok: false, error: this.texts.stillConnecting(machine.name) }
+    if (takes !== true) return { ok: false, error: this.texts.olderThere(machine.name) }
     const tool = opts.tool ?? target.defaultTool ?? caller.tool
     // The person's model for a difficulty is read here, as for a local child; the machine is not asked for its list
     const label = this.host.adapters.get(tool)?.descriptor.label ?? tool
-    // The machine may apply its own remembered model for the project: this computer cannot name it
-    const { model, effort, difficulty, fellBack } = agentChoice(opts, undefined, this.host.uiPreferences().agentModels?.[tool], label, `the model ${machine.name} picks for it`)
+    const { model, effort, difficulty, fellBack } = agentChoice(opts, undefined, this.host.uiPreferences().agentModels?.[tool], label, this.texts.machinePicks(machine.name))
     const given = givenAgentName(opts.name)
     const siblings = [...this.records().filter((r) => r.callerId === callerId).map((r) => r.name), ...[...this.host.meta.values()].filter((s) => s.askedBy === callerId).map((s) => s.name)]
     const basis = given ?? distinguishingText(opts.task, siblings)
-    let branch: string | undefined
-    if (opts.worktree || opts.branch) {
-      const asked = opts.branch?.trim()
-      if (asked && !(await gitValidBranchName(asked))) return { ok: false, error: `Not a valid branch name: ${asked}` }
-      branch = asked || agentBranch(basis, randomUUID())
-    }
+    const branch = opts.worktree ? agentBranch(basis, randomUUID()) : undefined
     const name = given ?? (branch ? undefined : agentName(basis))
-    /*
-     * Decided from the caller as it is now, after every wait above (#1273): a caller that left `auto` while the
-     * machine was asked gets its own preset's card and child, never the `auto` it no longer has
-     */
+    // Decided from the caller as it is now, after every wait above (#1273): one that left `auto` meanwhile gets its own preset's card and child
     const callerNow = this.callerPreset(callerId)
     const there = callerNow === 'auto' ? asked : null
     const preset: PermissionPreset = there?.auto ? 'auto' : remotePreset(callerNow)
@@ -207,49 +238,46 @@ export class RemoteAgents {
       ...(there && !there.auto ? { autoWithheld: there.withheld } : {}),
     }
     /*
-     * Asked each time (#1038), with no "always": nothing is remembered for another machine. Except for an `auto`
-     * caller whose child runs `auto` there too (owner decision 2026-10-19, #1273): the person let this session act
-     * without asking, and that machine's own switch lets a linked computer's `auto` reach it. A `normal` or `safe`
-     * caller, or a machine whose switch is off or that cannot take `auto`, is asked
+     * Asked each time (#1038), with no "always": nothing is remembered for another machine. Except for an `auto` caller whose
+     * child runs `auto` there too (owner decision 2026-10-19, #1273): that machine's own switch lets a linked computer's `auto` reach it
      */
     const unasked = there?.auto === true && this.host.autoBoundaryOpen(callerId, `start an agent on ${machine.name} under auto`)
     const decided = (async (): Promise<ChildRunResult> => {
       const decision = unasked ? 'allow' : await this.host.hostCards.askHost(callerId, detail, undefined, { alwaysAsk: true })
-      if (decision === 'deny') return { ok: false, error: `The person did not allow this session to start an agent on ${machine.name}. Do not start one again unless they tell you to. ${ASK_THE_PERSON}` }
-      if (decision === null) return { ok: false, error: `No session was created: the question to the person was withdrawn. ${ASK_THE_PERSON}` }
+      if (decision === 'deny') return { ok: false, error: this.texts.denied(machine.name) }
+      if (decision === null) return { ok: false, error: this.texts.withdrawn }
       // The caller's preset may have changed while the card stood: never a child above it (#1273)
-      const lowered = this.loweredError(callerId, preset, `so nothing was started on ${machine.name}`)
-      if (lowered) return { ok: false, error: lowered }
-      return this.makeChild(callerId, caller, opts, { machine, target, tool, name, model, effort, fellBack, branch, preset, there, unasked }, reader)
+      const now = this.callerPreset(callerId)
+      if (!presetWithin(preset, now)) return { ok: false, error: this.texts.lowered(now, preset, machine.name) }
+      return this.makeChild(callerId, opts, { machine, target, tool, ...(name ? { name } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(fellBack ? { fellBack } : {}), ...(branch ? { branch } : {}), preset, there, unasked }, reader)
     })()
     if (unasked) return decided
     // The card stands for the person: the call answers at once (design §3), and the caller hears how it ended by a notice (design §12)
-    void decided.then((r) => {
-      this.host.tellStart(callerId, r.ok && r.state === 'working'
-        ? { started: { session: { id: r.sessionId, name: r.sessionName }, taskMail: taskMailOf(r), ...(r.notice ? { note: r.notice } : {}), project: target.name, machine: machine.name, worktree: !!branch } }
-        : { notStarted: { task: opts.task, why: r.ok ? 'No session was created.' : r.error } })
-    })
+    void decided.then((r) => this.tell(callerId, opts.task, r, { project: target.name, machine: machine.name, worktree: !!branch }))
     return { ok: true, state: 'pending', sessionId: '', sessionName: '', tool }
   }
 
+  /** How a start that answered while its card stood ended, as Centralu's notice to the caller (W20, or why none started) */
+  private tell(callerId: string, task: string, r: ChildRunResult, where: { project: string; machine: string; worktree: boolean }): void {
+    this.host.tellStart(callerId, r.ok && r.state === 'working'
+      ? { started: { session: { id: r.sessionId, name: r.sessionName }, taskMail: taskMailOf(r), ...(r.notice ? { note: r.notice } : {}), ...where } }
+      : { notStarted: { task, why: r.ok ? '' : r.error } })
+  }
 
   /**
    * A session started on a task in a project of a linked machine, made over the link: a child there is level 1 there (design §6). Behind the pair
    * card it answers at once (design §3), and the caller hears how it ended by a notice (design §12)
    */
-  async startInProject(callerId: string, opts: StartAgentOpts, there: LinkedProject, consent: boolean): Promise<ChildRunResult> {
-    // The link carries no worktree for a session it makes there
-    if (opts.worktree || opts.branch) return { ok: false, error: `a worktree is made only in a project on this computer; ${JSON.stringify(there.name)} is on ${there.machine}.` }
+  private startInProject(callerId: string, opts: Start, there: LinkedProject, consent: boolean): Promise<ChildRunResult> | ChildRunResult {
     // The difficulty's model the person chose in Settings, as for a child on this computer
     const tool = opts.tool ?? there.defaultTool ?? undefined
     const { model, effort } = opts.difficulty && tool ? agentChoice({ difficulty: opts.difficulty }, undefined, this.host.uiPreferences().agentModels?.[tool], tool) : {}
-    const make = () => this.makeInProject(callerId, opts.task, there, { ...(opts.tool ? { tool: opts.tool } : {}), ...(opts.name ? { name: opts.name } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}) })
+    const branch = opts.worktree ? agentBranch(givenAgentName(opts.name) ?? opts.task, randomUUID()) : undefined
+    const make = () => this.makeInProject(callerId, opts.task, there, { ...(opts.tool ? { tool: opts.tool } : {}), ...(opts.name ? { name: opts.name } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(branch ? { branch } : {}) })
     if (!consent) return make()
     void this.host.ensureProjectAccess(callerId, there.id, 'delegate', { text: opts.task, machine: { name: there.machine, project: there.name } }).then(async (asked) => {
       const r = asked.ok ? await make() : { ok: false as const, error: asked.error }
-      this.host.tellStart(callerId, r.ok && r.state === 'working'
-        ? { started: { session: { id: r.sessionId, name: r.sessionName }, taskMail: taskMailOf(r), project: there.name, machine: there.machine, worktree: false } }
-        : { notStarted: { task: opts.task, why: r.ok ? 'No session was created.' : r.error } })
+      this.tell(callerId, opts.task, r, { project: there.name, machine: there.machine, worktree: !!branch })
     })
     return { ok: true, state: 'pending', sessionId: '', sessionName: '', tool: tool ?? '' }
   }
@@ -257,24 +285,26 @@ export class RemoteAgents {
   /**
    * The session made in a linked machine's project, never above the caller's own preset and `normal` at most on the link: an `auto` one is
    * carried as the caller's, so it runs `auto` there only while that machine's own "Allow auto from a linked computer" switch is on
-   * (#1273). Its task goes as mail across the link that needs its reply (design §6)
+   * (#1273). Its task goes as mail across the link that needs its reply (design §6); one that fails answers its error as is (owner 12-05 Q2)
    */
-  private async makeInProject(callerId: string, task: string, there: LinkedProject, o: { tool?: string; name?: string; model?: string; effort?: string }): Promise<ChildRunResult> {
+  private async makeInProject(callerId: string, task: string, there: LinkedProject, o: { tool?: string; name?: string; model?: string; effort?: string; branch?: string }): Promise<ChildRunResult> {
     const reader = this.host.linkedReader
-    if (!reader) return { ok: false, error: 'the session could not be made there.' }
+    if (!reader) return { ok: false, error: this.texts.noLinks }
     const preset = this.callerPreset(callerId)
-    const r = await reader.createSession(there, { tool: o.tool, name: o.name, preset: lowestPreset(preset, 'normal'), ...(preset === 'auto' ? { callerPreset: 'auto' as const } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}) })
-    if (!r.ok) return { ok: false, error: r.error ?? 'the session could not be made there.' }
-    const sent = this.host.linkedTasks ? await this.host.linkedTasks.send(callerId, r.sessionId, task, { origin: 'create_session' }) : { ok: false as const, text: NOTHING_SENT_NO_MAIL }
-    if (!sent.ok) return { ok: false, error: `Created ${r.sessionId} on ${there.machine}, but the first instruction did not go: ${sent.text}` }
-    return { ok: true, state: 'working', sessionId: r.sessionId, sessionName: r.name ?? o.name ?? '', tool: o.tool ?? '', taskMail: sent.messageId }
+    const r = await reader.createSession(there, {
+      ...(o.tool ? { tool: o.tool } : {}), ...(o.name ? { name: o.name } : {}), preset: lowestPreset(preset, 'normal'), ...(preset === 'auto' ? { callerPreset: 'auto' as const } : {}),
+      ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.branch ? { worktreeBranch: o.branch } : {}),
+    })
+    if (!r.ok) return { ok: false, error: r.error }
+    const sent = this.host.linkedTasks ? await this.host.linkedTasks.send(callerId, r.sessionId, task, { origin: 'create_session' }) : { ok: false as const, text: this.texts.noMail(there.machine) }
+    if (!sent.ok) return { ok: false, error: sent.text }
+    return { ok: true, state: 'working', sessionId: r.sessionId, sessionName: r.name, tool: o.tool ?? '', taskMail: sent.messageId, ...(r.worktreeBase ? { notice: r.worktreeBase } : {}) }
   }
 
-  /** The child made on the machine once allowed, its task sent as mail, and its report waited for (`startAgent`) */
+  /** The child made on the machine once allowed, and its task sent as mail (`startOn`) */
   private async makeChild(
     callerId: string,
-    caller: SessionInfo,
-    opts: StartAgentOpts & { machine: string },
+    opts: Start,
     c: {
       machine: { id: string; name: string }; target: LinkedProject; tool: string; name?: string; model?: string; effort?: string; branch?: string
       /** A difficulty named with no model set for it on this tool (`agentChoice`, #2350) */
@@ -286,7 +316,7 @@ export class RemoteAgents {
   ): Promise<ChildRunResult> {
     const { machine, target, tool, name, model, effort, fellBack, branch, there, unasked } = c
     const made = await reader.createSession(target, {
-      tool: tool as never,
+      tool: tool,
       ...(name ? { name } : {}),
       // `normal` at most, which a machine from before #1273 keeps; the preset carried says `auto` only where it is taken
       preset: remotePreset(c.preset),
@@ -295,23 +325,18 @@ export class RemoteAgents {
       ...(effort ? { effort } : {}),
       ...(branch ? { worktreeBranch: branch } : {}),
     })
-    if (!made.ok) return { ok: false, error: `Could not start ${tool} on ${machine.name}: ${bare(made.error)}. ${ASK_THE_PERSON}` }
+    if (!made.ok) return { ok: false, error: this.texts.notMade(tool, machine.name, made.error) }
     /*
      * Started without a card on the machine's word that it takes `auto` (#1273), and it did not: its switch went off
-     * since. A `normal` child there is what the card is for, so the one made is deleted unstarted (no task was sent)
+     * since. A `normal` child there is what the card is for, so the one made is archived unstarted (no task was sent)
      */
     const childPreset: PermissionPreset = made.preset ?? remotePreset(c.preset)
     // Read again now: the caller's preset may have dropped while the machine made it (#1273)
-    const above = !presetWithin(childPreset, this.callerPreset(callerId))
+    const now = this.callerPreset(callerId)
+    const above = !presetWithin(childPreset, now)
     if (above || (unasked && childPreset !== 'auto')) {
-      const why = above
-        ? `this session now runs under ${this.callerPreset(callerId)}, below the ${childPreset} the session made there runs under`
-        : `${machine.name} no longer takes auto from this computer (its "Allow auto from a linked computer" setting was turned off)`
       const gone = await reader.deleteSession(made.sessionId)
-      return {
-        ok: false,
-        error: `${why}, so the session made there was given no task and went to ${machine.name}'s session archive${gone.ok ? '' : `, or would have: it could not be deleted (${bare(gone.error)}), so "${made.name}" stays there with no task`}. Start it again to ask the person. ${ASK_THE_PERSON}`,
-      }
+      return { ok: false, error: this.texts.madeAbove({ machine: machine.name, name: made.name, ...(above ? { now } : {}), preset: childPreset, ...(gone.ok ? {} : { kept: gone.error }) }) }
     }
     const rec: RemoteAgent = {
       sessionId: made.sessionId, callerId, machineId: machine.id, machine: machine.name, name: made.name, tool,
@@ -320,92 +345,22 @@ export class RemoteAgents {
     this.save([...this.records(), rec])
     // Its row came to the windows before the hub knew whose it is: now it names the caller as its `askedBy`, and the caller points to it (#1038, #1416)
     this.owned(rec.sessionId, callerId)
-    const sent = await this.giveTask(rec, callerId, opts.task)
-    if (!sent.ok) return { ok: false, error: `The session "${rec.name}" [${rec.sessionId}] was made on ${machine.name} but did not take the task: ${bare(sent.text)}. Send it again by mail, or archive it with ${call('sessions', 'archive', { sessionId: shortId(rec.sessionId) })}.` }
-    const unchecked = [
-      // The link dropped since the session was made: the task waits here for it
-      sent.held ? heldLine(machine.name) : '',
-      fellBack ?? '',
-      // Where its worktree forked from, as the machine said (#1488); a machine from before it says nothing
-      made.worktreeBase ?? '',
-      model || effort ? `${[model && `model "${model}"`, effort && `effort "${effort}"`].filter(Boolean).join(' and ')} not checked against ${machine.name}'s list` : '',
-      // Not passed across (#1038): said, rather than dropped without a word
-      opts.lsp ? `lsp is not passed to another machine: it starts as ${machine.name} starts a session` : '',
-      // As the machine started it: a switch turned off after its answer leaves a carded start under normal (#1273)
-      there ? autoNotice(machine.name, there.auto && childPreset !== 'auto' ? { auto: false, withheld: 'machine_off' } : there) : '',
-    ].filter(Boolean).join('; ') || undefined
-    const result: ChildRunResult = { ...this.working(rec), taskMail: sent.messageId }
-    return result.ok && unchecked ? { ...result, notice: [result.notice, unchecked].filter(Boolean).join('; ') } : result
-  }
-
-  /** The start task for the child, as a task from the caller across the link (#1948 step 6): the machine holds it while the child is busy, and reports it */
-  private giveTask(rec: RemoteAgent, callerId: string, text: string): Promise<{ ok: true; messageId: string; held?: true } | { ok: false; text: string }> {
     const tasks = this.host.linkedTasks
-    return tasks ? tasks.send(callerId, rec.sessionId, text, { origin: 'start_agent' }) : Promise.resolve({ ok: false, text: NO_MAIL })
-  }
-
-  /** An archive of a child on a linked machine (#1038), through the link */
-  agentSession(callerId: string, rec: RemoteAgent, opts: AgentSessionOpts): Promise<ChildRunResult> {
-    return this.act(callerId, rec, opts)
-  }
-
-  private async act(callerId: string, rec: RemoteAgent, opts: AgentSessionOpts): Promise<ChildRunResult> {
-    if (rec.callerId !== callerId) return { ok: false, error: notStartedHere(rec.sessionId) }
-    const reader = this.host.linkedReader
-    if (!reader) return { ok: false, error: `${rec.sessionId} is on ${rec.machine}, and no machine is linked to this computer now.` }
-    const stateOf = async (): Promise<{ ok: true; state: SessionState } | { ok: false; error: string }> => {
-      const r = await reader.read(rec.sessionId, 1)
-      if (!r.ok) return { ok: false, error: `${rec.machine} cannot be asked about "${rec.name}" now: ${r.error ?? 'no answer'}` }
-      return { ok: true, state: (r.state ?? 'idle') as SessionState }
-    }
-    switch (opts.action) {
-      case 'delete': {
-        // Gone already (#1038): deleted there, or its machine removed, while the hub could not see it
-        const listed = await reader.list().catch(() => null)
-        if (listed && this.gone(rec, reader, listed)) {
-          this.forget(rec.sessionId)
-          return {
-            ok: true, state: 'deleted', sessionId: rec.sessionId, sessionName: rec.name, tool: rec.tool,
-            notice: reader.machineLinked(rec.machineId) ? `It was no longer on ${rec.machine}; nothing was left to delete.` : `${rec.machine} was removed from Centralu; the session is forgotten here.`,
-          }
-        }
-        const now = await stateOf()
-        if (!now.ok) return now
-        if (inTurn(now.state)) {
-          const stopped = await this.stopThere(rec, callerId, reader)
-          if (!stopped.ok) return { ok: false, error: `Could not stop "${rec.name}" on ${rec.machine} before deleting it: ${bare(stopped.error)}.` }
-        } else this.host.linkedTasks?.withdraw(callerId, rec.sessionId)
-        /*
-         * The worktree made for it there goes with it when nothing would be lost (#1161 item 3): the machine decides, as
-         * only it can read that worktree, and says what it left and why. Only one made for it: the record names the
-         * branch this hub asked for, and a child started without a worktree is deleted as before
-         */
-        // A reader without the call (a stand-in) deletes as before
-        const canClean = typeof reader.deleteAgentChild === 'function'
-        const withWorktree = rec.worktree && canClean
-          ? await reader.deleteAgentChild!(rec.sessionId, rec.worktree).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : String(e) }))
-          : undefined
-        if (withWorktree && !withWorktree.ok) return { ok: false, error: `Could not delete "${rec.name}" on ${rec.machine}: ${bare(withWorktree.error)}.` }
-        if (!withWorktree) {
-          const r = await reader.deleteSession(rec.sessionId)
-          if (!r.ok) return { ok: false, error: `Could not delete "${rec.name}" on ${rec.machine}: ${bare(r.error)}.` }
-        }
-        this.forget(rec.sessionId)
-        return {
-          ok: true, state: 'deleted', sessionId: rec.sessionId, sessionName: rec.name, tool: rec.tool,
-          notice: `It went to ${rec.machine}'s session archive${remoteWorktreeLine(rec, withWorktree)}.`,
-        }
-      }
-    }
-  }
-
-  /**
-   * Stops the child's turn there, for a stop or a deletion by its caller (#1038): the caller's open tasks to it are withdrawn first (the withdrawal
-   * crosses by the receipts), so the stopped turn reports nothing to it
-   */
-  private stopThere(rec: RemoteAgent, callerId: string, reader: LinkedSessions): ReturnType<LinkedSessions['interrupt']> {
-    this.host.linkedTasks?.withdraw(callerId, rec.sessionId)
-    return reader.interrupt(rec.sessionId)
+    const sent = tasks ? await tasks.send(callerId, rec.sessionId, opts.task, { origin: 'start_agent' }) : { ok: false as const, text: this.texts.noMail(machine.name) }
+    // Its error as it is: the session stays, the caller's child (owner 12-05 Q2)
+    if (!sent.ok) return { ok: false, error: sent.text }
+    const notes = [
+      // The link dropped since the session was made: the task waits here for it
+      sent.held ? this.texts.held(machine.name) : '',
+      fellBack ?? '',
+      // Where its worktree forked from, as the machine said (#1488)
+      made.worktreeBase ?? '',
+      model || effort ? this.texts.modelUnchecked(machine.name, model, effort) : '',
+      opts.lsp ? this.texts.lspNotPassed(machine.name) : '',
+      // As the machine started it: a switch turned off after its answer leaves a carded start under normal (#1273)
+      there ? this.texts.autoNote(machine.name, there.auto && childPreset !== 'auto' ? { auto: false, withheld: 'machine_off' } : there) : '',
+    ].filter(Boolean).join('; ')
+    return { ok: true, state: 'working', sessionId: rec.sessionId, sessionName: rec.name, tool: rec.tool, taskMail: sent.messageId, ...(notes ? { notice: notes } : {}) }
   }
 
   /**
@@ -418,27 +373,13 @@ export class RemoteAgents {
     this.forget(e.sessionId)
   }
 
-  // ── What the caller gets ────────────────────────────────────────────────────────────────
-
-  /**
-   * Whether the child is no longer anywhere (#1038): its machine removed from Centralu, or the machine's sessions
-   * (read now, or as last known when it cannot be asked) do not have it
-   */
+  /** Whether the child is no longer anywhere (#1038): its machine removed from Centralu, or the machine's sessions do not have it */
   private gone(rec: RemoteAgent, reader: LinkedSessions, listed: readonly OrchestratedSession[]): boolean {
     if (!reader.machineLinked(rec.machineId)) return true
     return !listed.some((s) => s.sessionId === rec.sessionId)
   }
 
-  private working(rec: CardHolder): Extract<ChildRunResult, { state: 'working' }> {
-    return { ok: true, state: 'working', sessionId: rec.sessionId, sessionName: rec.name, tool: rec.tool }
-  }
-
-  // ── The link ────────────────────────────────────────────────────────────────────────────
-
-  /**
-   * A machine's link is up again, or the machine was removed (the hub's resync of it): a child gone from it is forgotten (#1038), and holds
-   * no place under the ceiling. Read as `list` reads it; not at all if it cannot be read
-   */
+  /** A machine's link is up again, or the machine was removed (the hub's resync of it): a child gone from it is forgotten (#1038) */
   private async caughtUp(machineId: unknown): Promise<void> {
     const reader = this.host.linkedReader
     if (!reader || typeof machineId !== 'string') return
@@ -450,8 +391,7 @@ export class RemoteAgents {
 
   /**
    * Tells the windows whose child a machine's session is now (#1038): the links name the parent in its rows from here
-   * on (`LinkDeps.ownerOf`), and this moves a row the windows hold already. The machine knows no parent for it, and
-   * none for its folder: a session start_agent made there is never a worktree manager's
+   * on (`LinkDeps.ownerOf`), and this moves a row the windows hold already
    */
   private owned(sessionId: string, askedBy: string | null): void {
     this.host.emit({ type: 'session_owner', sessionId, askedBy, parentSessionId: null })
@@ -472,8 +412,8 @@ export class RemoteAgents {
 
   /**
    * The child is gone from the machine: its record goes. A machine removed from Centralu sends nothing back any more, so the tasks still open to the
-   * child are released `gone` here, and the stop notice tells their senders (mailbox.md §10.6.1); one deleted there is released there, and that
-   * crosses back by the receipts
+   * child are released here, and the stop notice tells their senders (mailbox.md §10.6.1); one deleted there is released there, and that crosses back
+   * by the receipts
    */
   private forget(sessionId: string): void {
     const rec = this.of(sessionId)
@@ -488,64 +428,37 @@ export class RemoteAgents {
     return this.host.meta.get(callerId)?.permissionPreset ?? 'safe'
   }
 
-  /** Why a start stops when the caller's preset fell below the child's while it went on (#1273), or null */
-  private loweredError(callerId: string, preset: PermissionPreset, what: string): string | null {
-    const now = this.callerPreset(callerId)
-    return presetWithin(preset, now) ? null : `This session now runs under ${now}, below the ${preset} the child would have run under, ${what}. Start it again if it is still wanted. ${ASK_THE_PERSON}`
-  }
-
   /** What the machine says of an `auto` caller's child (#1273): whether it takes `auto` from this computer, or why not */
   private async autoThere(machine: { id: string; name: string }, reader: LinkedSessions): Promise<AutoThere | { error: string }> {
     const r = await reader.hubAuto(machine.id)
     if (r.ok) return r.allowed ? { auto: true } : { auto: false, withheld: 'machine_off' }
-    return { error: `Could not tell whether ${machine.name} takes auto from this computer: ${bare(r.error)}. Nothing was started there.` }
+    return { error: this.texts.autoUnknown(machine.name, r.error) }
   }
 
-  /** The machine's project that is a checkout of this project's repository: the same `origin`, read on both sides */
+  /** The machine's project that is a checkout of the project's repository (`origin`): the same `origin`, read on both sides */
   private async checkoutOn(
     machine: { id: string; name: string },
-    project: { id: string; name: string },
+    project: { name: string },
+    origin: string | null,
     reader: LinkedSessions,
   ): Promise<{ project: LinkedProject } | { error: string }> {
-    const origin = await this.host.files.projectOrigin(project.id)
     const key = origin ? gitRemoteKey(origin) : null
-    if (!origin || !key) {
-      return { error: `This project has ${origin ? 'a local folder as its origin remote' : 'no origin remote'}, so no checkout of it on ${machine.name} can be told apart. Start the agent here, without machine.` }
-    }
+    if (!origin || !key) return { error: this.texts.noOrigin(machine.name, !!origin) }
     // Only this machine is waited for if it is down (#1532): a lookup does not wait on the others
     const all = await reader.projects({ machineId: machine.id })
     const away = all.away.find((a) => a.machineId === machine.id)
-    // One the person disconnected names the person, who can connect it (#1341); `why` says what a call's attempt to connect it met (#1532)
-    if (away) return { error: awayRefusal(machine.name, away.why, 'nothing was started there') }
+    if (away) return { error: this.texts.away(machine.name, away.why) }
     const theirs = all.projects.filter((p) => p.machineId === machine.id)
     const read = await Promise.all(theirs.map(async (p) => ({ p, r: await reader.origin(p) })))
     // Asked and not reached: the link went away after the list was read. That is the machine away, not a machine without the checkout
     const unreached = read.map(({ r }) => (!r.ok && (r.error.includes(NOT_REACHABLE) || r.error.includes(NOT_CONNECTED_PHRASE)) ? r.error : null))
     if (read.length > 0 && unreached.every((e) => e !== null)) {
-      // One the person disconnected meanwhile says so, as above
-      return { error: awayRefusal(machine.name, unreached.every((e) => e?.includes(NOT_CONNECTED_PHRASE)) ? NOT_CONNECTED : NOT_REACHABLE, 'nothing was started there') }
+      return { error: this.texts.away(machine.name, unreached.every((e) => e?.includes(NOT_CONNECTED_PHRASE)) ? NOT_CONNECTED : NOT_REACHABLE) }
     }
     const same = read.filter(({ r }) => r.ok && r.origin && gitRemoteKey(r.origin) === key).map(({ p }) => p)
     const chosen = same.length === 1 ? same[0] : same.filter((p) => p.name === project.name).length === 1 ? same.find((p) => p.name === project.name) : undefined
     if (chosen) return { project: chosen }
-    if (same.length) return { error: `${machine.name} has more than one checkout of ${key}: ${same.map((p) => `"${p.name}"`).join(', ')}, none named as this project is. Choosing among them is not available yet: the person can remove the extra one there.` }
-    const listed = read.map(({ p, r }) => `"${p.name}" (${r.ok ? shownRemote(r.origin) : 'not read'})`).join(', ')
-    return { error: `${machine.name} has no checkout of ${key}, so nothing was started there.${listed ? ` Its projects: ${listed}.` : ' It has no projects.'} The person can clone it there first.` }
+    if (same.length) return { error: this.texts.severalCheckouts(machine.name, key, same.map((p) => p.name)) }
+    return { error: this.texts.noCheckout(machine.name, key, read.map(({ p, r }) => ({ name: p.name, origin: r.ok ? r.origin : undefined }))) }
   }
-}
-
-/**
- * A linked machine's session's answer to the task a call gave it, for start_agent's child and an ask_project task there alike: the words its report on
- * that task kept (`kept`), its turn's own (#1812). A session's latest turn there may be a later one (the person's, after the task's ended), so its last
- * words are read there only to give the whole answer, cut as an answer is cut here with the read that shows the rest (#1186), and only when they are the
- * report's: they begin with the words it kept. Otherwise, or when they cannot be read, the kept words are the answer. A report that kept none is a turn
- * that said nothing
- */
-export async function linkedWords(reader: LinkedSessions | null, sessionId: string, name: string, kept: string | undefined): Promise<string> {
-  if (!kept) return NO_WORDS
-  const words = reader ? await reader.lastWords(sessionId, ANSWER_READ_MAX_CHARS, { turn: true }).catch(() => null) : null
-  // The report keeps the head of the answer, cut with an ellipsis (`clipPreview`)
-  const head = kept.endsWith('…') ? kept.slice(0, -1) : kept
-  if (words?.ok && words.text.startsWith(head)) return clipAnswer(words.text, name, words.seq !== null ? `read them with ${call('sessions', 'read', { sessionId: shortId(sessionId), around: words.seq })}` : undefined)
-  return kept === head ? clipAnswer(kept, name) : `${kept}[the rest is cut here; ${call('sessions', 'read', { sessionId: shortId(sessionId) })} reads it whole]`
 }

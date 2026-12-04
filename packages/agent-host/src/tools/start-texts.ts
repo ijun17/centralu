@@ -3,9 +3,14 @@ import { call } from '../call-shape.js'
 import { firstLineOf } from '../mail/rules.js'
 import { label, shortId } from '../session-ref.js'
 import type { Started, StartTexts, StartTold } from '../sessions/start-facts.js'
-import { ASK_THE_PERSON } from '../sessions/start-agent-terms.js'
 import { setupProblemsShown } from '../sessions/worktree-sessions.js'
 import { questionWithdrawn } from '../tool-answers.js'
+
+/**
+ * Said to the calling model when a start is refused or cut short (#660). A model that reads only "could not" tends
+ * to do the job with its own CLI's subagents, which the person does not see in the sidebar and did not agree to.
+ */
+export const ASK_THE_PERSON = 'Do not do this with your own subagents instead: tell the person what stopped it and let them decide.'
 
 /*
  * What a start says once it has a session or has none (design §13 W20, and its notice for a start that waited, design §12): one text
@@ -71,7 +76,6 @@ export const START_TEXTS: StartTexts = {
     const reason = { late: `${tool}'s model list was not available in time`, empty: `${tool} listed no models`, stale: `${tool}'s saved model list lacks it and a new one was not available in time` }[why]
     return `${what} not checked: ${reason}. If the session's first turn fails on it, ${remedy}`
   },
-  startMachineWithProject: 'machine is for a session in your own project.',
   startNoProject: 'This session belongs to no project, so it cannot start agents.',
   startProjectGone: (elsewhere) => (elsewhere ? 'That project is not on this computer.' : "This session's project is no longer registered."),
   startNoWorktree: 'a session outside any project has no worktree, so it started without one',

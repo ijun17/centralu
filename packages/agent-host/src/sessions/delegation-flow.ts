@@ -13,7 +13,7 @@ export class DelegationFlow {
   readonly remote: RemoteAgents
 
   constructor(host: DelegationHost) {
-    this.starts = new AgentStartFlow(host, this)
+    this.starts = new AgentStartFlow(host)
     this.remote = new RemoteAgents(host)
   }
 }

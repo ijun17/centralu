@@ -1,0 +1,61 @@
+import { gitRemoteKey } from '@cc/protocol'
+import { call, FILL } from '../call-shape.js'
+import { awayRefusal } from '../links/machine-reach.js'
+import { heldLine } from '../mail/across-core.js'
+import { shortId } from '../session-ref.js'
+import type { RemoteStartTexts } from '../sessions/remote-agents.js'
+import { ASK_THE_PERSON } from './start-texts.js'
+
+/** A machine's sentence to go inside another, without its own full stop */
+const bare = (error: string): string => error.trim().replace(/\.+$/, '')
+
+/**
+ * A remote address as an answer may show it (#1038): the repository it names, never the address as written, which can carry a user and a
+ * token (`https://user:ghp_…@github.com/…`). A local path is said to be one
+ */
+const shownRemote = (url: string | null | undefined): string => (url === undefined ? 'not read' : url === null ? 'no origin' : (gitRemoteKey(url) ?? 'a local path'))
+
+/** What a start on a linked machine says (design §10: the MCP module words the sessions module's facts) */
+export const REMOTE_START_TEXTS: RemoteStartTexts = {
+  legacy: (lost) =>
+    lost
+      .flatMap((c) => [
+        c.owed ? `Centralu was updated while "${c.name}" on ${c.machine} was working on a task from this session, so its report will not arrive. ${call('sessions', 'read', { sessionId: shortId(c.sessionId) })} shows where it stands.` : '',
+        c.held ? `Centralu was updated while ${c.held === 1 ? 'a message' : `${c.held} messages`} from this session waited for "${c.name}" on ${c.machine} to be free. ${c.held === 1 ? 'It was' : 'They were'} not sent; send again what still matters.` : '',
+      ])
+      .filter(Boolean)
+      .join('\n'),
+  machineNeedsProject: `A session on another computer starts in a project there, so name one: ${call('sessions', 'start', { project: FILL, machine: FILL, task: FILL })}.`,
+  noLinks: 'No machine is linked to this computer, so no session can be started on one. Start it here, without machine.',
+  noMachineNamed: (machine) => `No linked machine is called "${machine}". ${call('sessions', 'find')} lists the linked machines' sessions, each with its machine.`,
+  noMail: (machine) => `Nothing was made on ${machine}: this computer gives work to another machine only by mail, and its mail is not running.`,
+  stillConnecting: (machine) => `${machine} is still connecting to this computer, so nothing was made there. Try again in a moment.`,
+  olderThere: (machine) => `${machine} runs an older Centralu, which takes no work from this computer. Update Centralu on ${machine}, or start the session here.`,
+  autoUnknown: (machine, error) => `Could not tell whether ${machine} takes auto from this computer: ${bare(error)}. Nothing was started there.`,
+  denied: (machine) => `The person did not allow this session to start an agent on ${machine}. Do not start one again unless they tell you to. ${ASK_THE_PERSON}`,
+  withdrawn: `No session was created: the question to the person was withdrawn. ${ASK_THE_PERSON}`,
+  lowered: (now, preset, machine) => `This session now runs under ${now}, below the ${preset} the child would have run under, so nothing was started on ${machine}. Start it again if it is still wanted. ${ASK_THE_PERSON}`,
+  notMade: (tool, machine, error) => `Could not start ${tool} on ${machine}: ${bare(error)}. ${ASK_THE_PERSON}`,
+  madeAbove: ({ machine, name, now, preset, kept }) => {
+    const why = now
+      ? `this session now runs under ${now}, below the ${preset} the session made there runs under`
+      : `${machine} no longer takes auto from this computer (its "Allow auto from a linked computer" setting was turned off)`
+    const gone = kept === undefined ? '' : `, or would have: it could not be archived (${bare(kept)}), so "${name}" stays there with no task`
+    return `${why}, so the session made there was given no task and went to ${machine}'s session archive${gone}. Start it again to ask the person. ${ASK_THE_PERSON}`
+  },
+  modelUnchecked: (machine, model, effort) => `${[model && `model "${model}"`, effort && `effort "${effort}"`].filter(Boolean).join(' and ')} not checked against ${machine}'s list`,
+  lspNotPassed: (machine) => `lsp is not passed to another machine: it starts as ${machine} starts a session`,
+  autoNote: (machine, there) =>
+    there.auto
+      ? `it runs under auto on ${machine}, as this session does`
+      : `it runs under normal on ${machine}: that computer does not take auto from another computer (its "Allow auto from a linked computer" setting is off)`,
+  machinePicks: (machine) => `the model ${machine} picks for it`,
+  noOrigin: (machine, local) => `This project has ${local ? 'a local folder as its origin remote' : 'no origin remote'}, so no checkout of it on ${machine} can be told apart. Start the agent here, without machine.`,
+  severalCheckouts: (machine, key, names) => `${machine} has more than one checkout of ${key}: ${names.map((n) => `"${n}"`).join(', ')}, none named as this project is. Choosing among them is not available yet: the person can remove the extra one there.`,
+  noCheckout: (machine, key, projects) => {
+    const listed = projects.map((p) => `"${p.name}" (${shownRemote(p.origin)})`).join(', ')
+    return `${machine} has no checkout of ${key}, so nothing was started there.${listed ? ` Its projects: ${listed}.` : ' It has no projects.'} The person can clone it there first.`
+  },
+  away: (machine, why) => awayRefusal(machine, why, 'nothing was started there'),
+  held: (machine) => heldLine(machine),
+}

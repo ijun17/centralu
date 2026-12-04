@@ -26,6 +26,7 @@ import { SessionAppWiring, type SessionAppWiringHost } from './session-app-wirin
 // The MCP module (design §10), plugged in where the sessions module is built: a session's tools over the ports, and the words of a start's facts
 import { SessionTools, type SessionToolsHost } from '../tools/session-tools.js'
 import { START_TEXTS } from '../tools/start-texts.js'
+import { REMOTE_START_TEXTS } from '../tools/remote-texts.js'
 import { ARCHIVE_TEXTS } from '../tools/centralu/archive.js'
 import { MACHINE_TEXTS } from '../tools/centralu/machines.js'
 import { APP_UPKEEP_ALL_TEXTS, HOUSEKEEPING_TEXTS, PREFERENCES_ALL_TEXTS, TRUST_TEXTS } from '../tools/centralu/texts.js'
@@ -37,6 +38,9 @@ import { APP_CALL_TEXTS, APP_CHECK_TEXTS, ATTACH_TEXTS, RUN_STATUS_SPEC } from '
 import { LOCAL_PORTS_TEXTS, MAIL_SESSION_TEXTS, SEAT_TEXTS, UPDATES_ASKED_TEXTS } from '../tools/seat-texts.js'
 import { CARD_TEXTS } from '../tools/card-texts.js'
 import { localApps, localSessions, type LocalPortsHost } from './local-ports.js'
+import { remoteSessions } from './remote-sessions.js'
+import { sessionsAcross, type AcrossHost } from './sessions-across.js'
+import type { SessionsPort } from './ports.js'
 import { HandoffNotes, type HandoffNotesHost } from './handoff-notes.js'
 import { SessionStarts, type SessionStartsHost } from './session-start.js'
 import { SessionEvents, type SessionEventsHost } from './session-events.js'
@@ -112,7 +116,7 @@ import { listedProject } from './listed-project.js'
 
 /** What the modules moved out of the manager reach of it (`SessionManager.parts`): every module's host type at once */
 type ManagerParts = HandoffFlowHost & HostCardsHost & WorktreeHost & RestartHost & SessionTrashHost & AppSessionsHost & ToolQueriesHost &
-  SessionRecordHost & ExternalConversationsHost & LinkedReportsHost & DelegationHost & RoutedCardsHost & HandoffChildrenHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & ProjectConsentsHost & UiPreferenceStoreHost & SessionAppWiringHost & SessionToolsHost & LocalPortsHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrashFlowHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost & MachineAsksHost
+  SessionRecordHost & ExternalConversationsHost & LinkedReportsHost & DelegationHost & RoutedCardsHost & HandoffChildrenHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & ProjectConsentsHost & UiPreferenceStoreHost & SessionAppWiringHost & SessionToolsHost & LocalPortsHost & AcrossHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrashFlowHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost & MachineAsksHost
 
 /**
  * Session lifecycle plus persistence. Adapters hold no state (docs/agent-host/adapters/contract.md), so all state
@@ -120,6 +124,8 @@ type ManagerParts = HandoffFlowHost & HostCardsHost & WorktreeHost & RestartHost
  */
 export class SessionManager {
   private handles = new Map<string, SessionHandle>()
+  /** The sessions port the MCP module calls (design §10): this computer's sessions and the linked machines' */
+  readonly sessions: SessionsPort
   /** Every session this host knows, in sidebar order; never replaced, so a module may read it through `parts()` */
   private readonly meta = new Map<string, SessionInfo>()
   /** Every model request's cache figures over the last day, per tool (docs/agent-host/prompt-cache.md); read by `usageFor` */
@@ -286,7 +292,8 @@ export class SessionManager {
     this.usageRecorder = new UsageRecorder(store.usage, { accountOf: async (tool) => (await this.toolRegistry.accountFor(tool)).fingerprint ?? '' })
     this.startUsageHistory()
     this.handoffNotes = new HandoffNotes(this.parts())
-    this.tools = new SessionTools(this.parts(), { sessions: localSessions(this.parts()), apps: localApps(this.parts()) })
+    this.sessions = this.sessionsPort()
+    this.tools = new SessionTools(this.parts(), { sessions: this.sessions, apps: localApps(this.parts()) })
     this.apps = new SessionAppWiring(this.parts())
     this.prefs = new UiPreferenceStore(this.parts())
     this.consents = new ProjectConsents(this.parts())
@@ -1026,13 +1033,7 @@ export class SessionManager {
       assistantMemory: (...a) => self.launchInputs.assistantMemory(...a),
       centraluToolsFor: (...a) => self.centraluToolsFor(...a),
       sessionReads: (...a) => self.sessionReads(...a),
-      // A child this host started on a linked machine goes through the link, which forgets its record; any other through the one archive
-      archive: async (callerId, sessionId) => {
-        const rec = self.delegationFlow.remote.of(sessionId)
-        if (!rec) return self.trashFlow.archive(sessionId)
-        const r = await self.delegationFlow.remote.agentSession(callerId, rec, { sessionId, action: 'delete' })
-        return r.ok ? { ok: true, text: r.notice ?? '' } : { ok: false, error: r.error }
-      },
+      archive: (_callerId, sessionId) => self.trashFlow.archive(sessionId),
       startAgent: (...a) => self.startAgent(...a),
       onEvent: (e: NormalizedEvent, from?: SessionHandle | null) => self.events.onEvent(e, from),
       // The background work the session's tool lists as running, which a turn ending now does not end (#721); a timer it holds is not work
@@ -1092,6 +1093,7 @@ export class SessionManager {
       notice: (...a) => self.mail.notice(...a),
       tellStart: (callerId, told) => self.mail.notice(callerId, START_TEXTS.told(told)),
       startTexts: START_TEXTS,
+      remoteTexts: REMOTE_START_TEXTS,
       sessionTexts: SESSION_TEXTS,
       projectLookupTexts: PROJECT_LOOKUP_TEXTS,
       creationTexts: PROJECT_CREATION_TEXTS,
@@ -1216,6 +1218,13 @@ export class SessionManager {
   /** The tools given to an Assistant (FR-11), built over this manager (`assistant-seat.ts`) */
   centraluToolsFor(sessionId: string): CentraluTools {
     return centraluToolsFor(this.seat(), sessionId)
+  }
+
+  /** The sessions port (design §10): this computer's sessions and the linked machines', one port over both */
+  private sessionsPort(): SessionsPort {
+    const parts = this.parts()
+    const remote = remoteSessions({ reader: () => this.linkedReader, remote: () => this.delegationFlow.remote, sessionTexts: SESSION_TEXTS, noLinks: REMOTE_START_TEXTS.noLinks })
+    return sessionsAcross(localSessions(parts), remote, parts)
   }
 
   /** What `callerId` reads of the other sessions (session-reads.ts); `hubView`: a hub's window, with no calling session */

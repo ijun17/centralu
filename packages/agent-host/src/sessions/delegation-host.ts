@@ -1,3 +1,4 @@
+import type { RemoteStartTexts } from './remote-agents.js'
 import type { SessionTexts } from './session-texts.js'
 import type { WorktreeRecovery } from '../dev-services/worktree-recovery.js'
 import type { ChildOwnership } from './child-ownership.js'
@@ -62,6 +63,8 @@ export type DelegationHost = {
   tellStart: (callerId: string, told: StartTold) => void
   /** The MCP module's words for what a start rests on and why it is refused (sessions/start-facts.ts) */
   readonly startTexts: StartTexts
+  /** The MCP module's words for a start on a linked machine (sessions/remote-agents.ts) */
+  readonly remoteTexts: RemoteStartTexts
   /** The MCP module's words for the notes and notices of the sessions module (sessions/session-texts.ts) */
   readonly sessionTexts: SessionTexts
   /** A session's role in the role table (tools/roles.ts) */

@@ -15,7 +15,6 @@ import { agentStartGateError } from './agent-start-gates.js'
 import { AgentConsents } from './agent-consents.js'
 import { AgentChoices } from './agent-choices.js'
 import { AgentStartRequests, type AgentChildMade } from './agent-start-requests.js'
-import type { RemoteAgents } from './remote-agents.js'
 import {
   ASSISTANT_PLACE,
   agentStartPending,
@@ -25,16 +24,10 @@ import {
 } from './start-agent-terms.js'
 import { realOs } from '../os/real.js'
 
-/** What start_agent reaches of the rest of the delegation flow (`DelegationFlow`) */
-export type StartAgentDelegations = {
-  /** start_agent on a linked machine (#1038) */
-  readonly remote: Pick<RemoteAgents, 'startAgent' | 'startInProject'>
-}
-
 /**
  * start_agent (#561) and its requests (#673, #686): the setup, the person's consent, the
  * request a card or a worktree's setup keeps standing, and the child's start. Moved out of `DelegationFlow` as it was (#850);
- * what it reaches of the rest of the flow is `StartAgentDelegations`, of the manager `DelegationHost`.
+ * what it reaches of the manager is `DelegationHost`.
  */
 export class AgentStartFlow {
   /** The person's consent for a session to start agents (agent-consents.ts) */
@@ -44,10 +37,7 @@ export class AgentStartFlow {
   /** start_agent requests that outlive their call: a card standing, or a worktree being set up (agent-start-requests.ts) */
   private readonly requests: AgentStartRequests
 
-  constructor(
-    private readonly host: DelegationHost,
-    private readonly flow: StartAgentDelegations,
-  ) {
+  constructor(private readonly host: DelegationHost) {
     this.consents = new AgentConsents(host)
     this.choices = new AgentChoices(host)
     this.requests = new AgentStartRequests(host)
@@ -59,9 +49,8 @@ export class AgentStartFlow {
   }
 
   /**
-   * A start (#561; design §3, §6), the one entry for every place a session starts: here (its own project, another or none), on a
-   * linked machine (`machine`), or in a linked machine's project (`project.there`); the last two are made over the link (remote-agents.ts).
-   * Here:
+   * A start on this computer (#561; design §3, §6): in its own project, another or none. A start on a linked machine is the
+   * remote implementation's (remote-agents.ts):
    *   1. Who may: an ordinary session of a trusted project (#382), not one deeper than the levels allow (levels.ts).
    *   2. The person's consent (`ensureAgentConsent`): the project's trust for a `normal` caller (#673), else a card.
    *   3. The child: a visible session in the caller's folder, marked `askedBy` the caller, under the caller's own permission preset.
@@ -69,11 +58,6 @@ export class AgentStartFlow {
    *      the setup goes on, and the caller hears how it ended by a notice (agent-start-requests.ts).
    */
   async startAgent(callerId: string, opts: StartAgentOpts): Promise<ChildRunResult> {
-    const machine = opts.machine?.trim()
-    if (machine && opts.project) return { ok: false, error: this.host.startTexts.startMachineWithProject }
-    // A child on a linked machine (#1038) is made over the link, behind its own card that names the machine
-    if (machine) return this.flow.remote.startAgent(callerId, { ...opts, machine })
-    if (opts.project?.there) return this.flow.remote.startInProject(callerId, opts, opts.project.there, opts.project.consent)
     const progress: StartProgress = {}
     const asked = new Promise<ChildRunResult>((resolve) => {
       progress.onAsking = () => {

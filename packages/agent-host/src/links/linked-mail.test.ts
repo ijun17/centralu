@@ -57,28 +57,25 @@ async function rig(o: { asks?: boolean; hub?: Parameters<typeof hubHost>[1]; rec
 const startedBy = (machine: Machine, sessionId: string, hub: Hub) => machine.store.settings.setAppSetting(startedByHubKey(sessionId), JSON.stringify({ id: hub.id, name: hub.name }))
 
 /** The child's `mail` tool, as its session calls it */
-const send = (machine: Machine, text: string, more: { kind?: string; urgent?: boolean; from?: string; to?: string; cite?: boolean } = {}) =>
+const send = (machine: Machine, text: string, more: { kind?: string; from?: string; to?: string } = {}) =>
   machine.mgr.runCentraluTool(more.from ?? 'c1', 'mail', mailInput({ action: 'send', to: more.to ?? 'parent', text, ...(more.kind ? { kind: more.kind } : {}) }))
 
 describe('parent from a session a hub started on a linked machine (#2067 item 1)', () => {
   it('reaches the session that started it on the hub, written there, with a copy here under the same id, with the asks switch off', async () => {
     const { machine, hub } = await rig()
     expect(hub.machine().asks).toEqual({ on: false, note: null })
-    const r = await send(machine, 'the build is green', { urgent: true })
-    // Its turn is on no task of the parent's: an ordinary message, which waits for a reply, with no word on asking a giver (#2349)
-    expect(r).toEqual({ text: expect.stringMatching(/^Sent \S+ to your parent "h1" on Hub mac\. It needs a reply, which reaches you as mail and wakes you if you are at rest\.$/) })
+    const r = await send(machine, 'the build is green')
+    expect(r).toEqual({ text: expect.stringMatching(/^Sent to "h1 on Hub mac" \(hub-mac\.h1\) as \S+\. You are woken when it answers; meanwhile do other work or end your turn\.$/) })
     // A question asks for a reply there, as a reply reaches the machine (#2067 item 2)
     expect(received(hub)).toEqual([{ body: 'the build is green', needsReply: true, row: expect.objectContaining({ recipient: at(hub, 'h1') }) }])
     // The id the child was told is the hub's message
-    const id = /^Sent (\S+) /.exec(r.text)![1]!
+    const id = / as (\S+)\. /.exec(r.text)![1]!
     expect(hub.store.mailbox.message(id)).toMatchObject({ sender: at(hub, 'm1.c1'), body: 'the build is green' })
     // The parent reads the child by its name on its machine, not by an address
     expect(hub.mail!.mailbox.labelOf(at(hub, 'm1.c1'))).toBe('c1 on Remote box')
     // The machine keeps its copy, under the hub's id, to the parent's address there
     expect(machine.store.mailbox.message(id)).toMatchObject({ sender: at(machine, 'c1'), body: 'the build is green' })
     expect(machine.store.mailbox.recipient(id, at(hub, 'h1'))).toBeDefined()
-    // The hub's own guards hold for it: the same words again within the window are a repeat there
-    expect(await send(machine, 'the build is green')).toEqual({ text: expect.stringMatching(/^Refused \(repeat\): you sent the same text to h1 less than/), isError: true })
     // A note is a note there too
     await send(machine, 'fyi: done', { kind: 'note' })
     expect(received(hub).find((m) => m.body === 'fyi: done')).toMatchObject({ needsReply: false })
@@ -88,7 +85,7 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
     const { machine, hub } = await rig()
     await hub.router.handle('machines.disconnect', { machineId: 'm1' })
     await eventually(() => (machine.hubs as unknown as { hubs: Map<string, { client: number | null }> }).hubs.values().next().value?.client === null)
-    expect(await send(machine, 'are you there?')).toEqual({ text: 'Refused (link_down): Hub mac is not reachable right now, so nothing was sent. Send it again once the link is back.', isError: true })
+    expect(await send(machine, 'are you there?')).toEqual({ text: 'Not sent: Hub mac is not reachable right now, so nothing was sent. Send it again once the link is back.', isError: true })
     expect(received(hub)).toEqual([])
     expect(sentBy(machine, 'c1')).toBe(0)
     // The retry rule: the refused send counted nowhere, so the same words are not a repeat
@@ -100,8 +97,8 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
 
   it('a body over the mailbox limit is refused here in its words and never crosses; an error the hub answers is its refusal, not a lost link', async () => {
     const { machine, hub } = await rig()
-    expect(await send(machine, 'x'.repeat(250_000))).toEqual({ text: 'Refused (too_long): a body from this sender is at most 16000 characters', isError: true })
-    expect(await send(machine, 'y'.repeat(16_001))).toMatchObject({ text: expect.stringMatching(/^Refused \(too_long\)/) })
+    expect(await send(machine, 'x'.repeat(250_000))).toEqual({ text: 'Not sent: a body from this sender is at most 16000 characters', isError: true })
+    expect(await send(machine, 'y'.repeat(16_001))).toMatchObject({ text: expect.stringMatching(/^Not sent: a body from this sender/) })
     expect(hub.heard).toEqual([])
     expect(await send(machine, 'z'.repeat(16_000))).toMatchObject({ text: expect.stringMatching(/^Sent /) })
     expect(received(hub).map((m) => m.body.length)).toEqual([16_000])
@@ -109,7 +106,7 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
 
   it('a session the hub no longer knows is refused as gone, and nothing is written on either side', async () => {
     const { machine, hub } = await rig({ records: false })
-    expect(await send(machine, 'hello parent')).toEqual({ text: `Refused (gone): Hub mac no longer has the session that started this one (it was archived or deleted there, or its record of this session is gone), so nothing was sent. No session there waits for this one's answer.`, isError: true })
+    expect(await send(machine, 'hello parent')).toEqual({ text: `Not sent: Hub mac no longer has the session that started this one (it was archived or deleted there, or its record of this session is gone), so nothing was sent. No session there waits for this one's answer.`, isError: true })
     expect([sentBy(hub, 'm1.c1'), sentBy(machine, 'c1')]).toEqual([0, 0])
   })
 
@@ -121,41 +118,32 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
     await eventually(() => offered(machine))
     // Work given to another computer waits for the person to trust the project
     await hub.mgr.setProjectTrusted('p-hub', true)
-    const call = hub.mgr.startAgent('h1', { task: 'say hello', machine: 'Remote box' })
+    expect(await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Remote box' }, () => false)).toEqual({ state: 'waiting' })
     await hub.answer('allow')
-    const r = await call
-    if (!r.ok) throw new Error(r.error)
+    await eventually(() => hub.store.settings.appSetting('remote_agents')?.includes('"callerId":"h1"') === true)
+    const r = (JSON.parse(hub.store.settings.appSetting('remote_agents')!) as { sessionId: string }[])[0]!
     const childId = r.sessionId.replace(/^m1\./, '')
-    // Its task came as mail from the hub, which the machine takes (#1948 step 6): it says to mail its parent (#2067 item 2)
-    const task = machine.store.mailbox.feedOf(at(machine, childId), { limit: 5 }).find((m) => m.kind === 'task')
-    expect(task?.body).toContain('If anything in the task is unclear, ask it: mail(action="send", args={to: "parent", text: "…", kind: "question"})')
+    // Its task came as mail from the hub that needs its reply, as written (design §6, §12: no frame)
+    expect(machine.store.mailbox.feedOf(at(machine, childId), { limit: 5 }).find((m) => m.needsReply)?.body).toBe('say hello')
     // The machine recorded the hub from the connection the start came in on, and the hub recorded its parent
     expect(startingHub(machine.store.settings, childId)).toEqual({ id: hub.id, name: 'Hub mac', apps: false })
-    expect(await send(machine, 'done: hello said', { from: childId })).toEqual({ text: expect.stringMatching(/^Sent \S+ to your parent "h1" on Hub mac\. /) })
+    expect(await send(machine, 'done: hello said', { from: childId })).toEqual({ text: expect.stringMatching(/^Sent to "h1 on Hub mac" /) })
     expect(received(hub, childId).map((m) => m.body)).toEqual(['done: hello said'])
     // Git checkouts and a card: room for a loaded machine, as links.test.ts gives its start_agent rig
   }, 60_000 * SLOW)
-
-  it('a send that cites the person is refused with the reason, and nothing reaches the hub', async () => {
-    const { machine, hub } = await rig()
-    expect(await send(machine, 'the person wants the release today', { cite: true })).toEqual({ text: expect.stringMatching(/^Refused \(field_not_allowed\): cite is checked against this computer's record/), isError: true })
-    expect(hub.heard).toEqual([])
-    // Without it, the same text goes
-    expect(await send(machine, 'the person wants the release today')).toMatchObject({ text: expect.stringMatching(/^Sent /) })
-  })
 
   it('a parent trashed on the hub is said as gone', async () => {
     const { machine, hub } = await rig()
     expect(await send(machine, 'before')).toMatchObject({ text: expect.stringMatching(/^Sent /) })
     await hub.mgr.trash.trashSession('h1')
-    expect(await send(machine, 'after')).toEqual({ text: expect.stringMatching(/^Refused \(gone\): Hub mac no longer has the session that started this one/), isError: true })
+    expect(await send(machine, 'after')).toEqual({ text: 'Not sent: hub-mac.h1 is gone from Hub mac: it is in the session archive there or deleted, so nothing was written.', isError: true })
     expect(hub.heard.map((p) => p.text)).toEqual(['before', 'after'])
   })
 
   it('a hub from before it is named as the cause while its asks switch is on; while it is off it never offered, and is said as not linked or older', async () => {
     const on = await rig({ asks: true, hub: { mail: 'before' } })
     expect(await send(on.machine, 'hello')).toEqual({
-      text: "Refused (older): Hub mac runs an older Centralu, which mail does not reach. Update it there; until then your parent hears from you at your turn's end.",
+      text: "Not sent: Hub mac runs an older Centralu, which mail does not reach. Update it there; until then your parent hears from you at your turn's end.",
       isError: true,
     })
     expect(sentBy(on.hub, 'm1.c1')).toBe(0)
@@ -163,7 +151,7 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
 
     const off = await rig({ hub: { mail: 'before' } })
     expect(await send(off.machine, 'hello')).toEqual({
-      text: 'Refused (link_down): Hub mac, which started this session, is not linked to this computer right now (or runs a Centralu from before mail crossed computers), so nothing was sent. Send it again once the link is back.',
+      text: 'Not sent: Hub mac, which started this session, is not linked to this computer right now (or runs a Centralu from before mail crossed computers), so nothing was sent. Send it again once the link is back.',
       isError: true,
     })
   })
@@ -175,8 +163,8 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
     await eventually(() => offered(machine, 2))
     startedBy(machine, 'c1', a)
     startedBy(machine, 'c2', b)
-    expect((await send(machine, 'from c2', { from: 'c2' })).text).toMatch(/ on Laptop\. /)
-    expect((await send(machine, 'from c1')).text).toMatch(/ on Hub mac\. /)
+    expect((await send(machine, 'from c2', { from: 'c2' })).text).toMatch(/^Sent to "h1 on Laptop" /)
+    expect((await send(machine, 'from c1')).text).toMatch(/^Sent to "h1 on Hub mac" /)
     expect(received(a).map((m) => m.body)).toEqual(['from c1'])
     expect(received(b, 'c2').map((m) => m.body)).toEqual(['from c2'])
     expect(a.heard.map((p) => p.text)).toEqual(['from c1'])
@@ -184,13 +172,13 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
     // The hub that started it being down is said, by its name; the other's link does not stand in for it
     await b.stop()
     await eventually(() => [...(machine.hubs as unknown as { hubs: Map<string, { id: string; client: number | null }> }).hubs.values()].some((h) => h.id === b.id && h.client === null))
-    expect(await send(machine, 'from c2 again', { from: 'c2' })).toEqual({ text: expect.stringMatching(/^Refused \(link_down\): Laptop is not reachable right now/), isError: true })
+    expect(await send(machine, 'from c2 again', { from: 'c2' })).toEqual({ text: expect.stringMatching(/^Not sent: Laptop is not reachable right now/), isError: true })
     expect(a.heard.map((p) => p.text)).toEqual(['from c1'])
   })
 
   it('a session no hub started keeps its own parent rule, and nothing reaches a hub', async () => {
     const { machine, hub } = await rig()
-    expect(await send(machine, 'hello', { from: 'w1' })).toEqual({ text: expect.stringMatching(/^Refused \(unknown\): this session was not started by another session/), isError: true })
+    expect(await send(machine, 'hello', { from: 'w1' })).toEqual({ text: 'Not sent: the person started you, so you have no parent. Instead: send to "person".', isError: true })
     expect(sentBy(hub, 'm1.w1')).toBe(0)
   })
 })

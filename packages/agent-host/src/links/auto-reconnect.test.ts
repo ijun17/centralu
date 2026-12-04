@@ -799,8 +799,8 @@ describe("an agent's call on a machine nothing here will connect is answered at 
   it('start_agent with the machine says it is not connected and who can connect it, and connects nothing', async () => {
     const { hub, opens } = await rig()
     const at = Date.now()
-    const r = await hub.mgr.startAgent('h1', { task: 'say hello', machine: 'Laptop' })
-    expect(r).toMatchObject({ ok: false, error: askThePerson })
+    const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' }, () => false)
+    expect(r).toMatchObject({ state: 'refused', text: askThePerson })
     expect(Date.now() - at).toBeLessThan(5_000 * SLOW)
     await pause(WINDOW_MS)
     expect(hub.tunnel().opens).toBe(opens)
@@ -810,7 +810,7 @@ describe("an agent's call on a machine nothing here will connect is answered at 
   it('does the same for a machine the person disconnected, whatever the switch says', async () => {
     const { hub, opens } = await rig({ off: false })
     await hub.call('machines.disconnect', { machineId: 'm1' })
-    expect(await hub.mgr.startAgent('h1', { task: 'say hello', machine: 'Laptop' })).toMatchObject({ ok: false, error: askThePerson })
+    expect(await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' }, () => false)).toMatchObject({ state: 'refused', text: askThePerson })
     expect(hub.tunnel().opens).toBe(opens)
   })
 
@@ -827,10 +827,10 @@ describe("an agent's call on a machine nothing here will connect is answered at 
     hub.tunnel().unreachable = true
     hub.tunnel().drop()
     expect(hub.row().status).toBe('unreachable')
-    const r = await hub.mgr.startAgent('h1', { task: 'say hello', machine: 'Laptop' })
+    const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' }, () => false)
     // A call tried to connect it just now (#1532), and the sentence says so once
-    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('Laptop is not reachable right now; the attempt to connect it just now failed') })
-    expect((r as { error: string }).error).not.toContain('ask the person')
+    expect(r).toMatchObject({ state: 'refused', text: expect.stringContaining('Laptop is not reachable right now; the attempt to connect it just now failed') })
+    expect((r as { text: string }).text).not.toContain('ask the person')
   })
 
   it('once the person connects it, the same call goes through', async () => {
@@ -838,9 +838,9 @@ describe("an agent's call on a machine nothing here will connect is answered at 
     await hub.call('machines.reconnect', { machineId: 'm1' })
     await eventually(() => hub.row().status === 'connected')
     // Past the machine's reach: this rig's hub runs no mail, so the start stops only where its work would go as mail (#1948 step 6)
-    expect(await hub.mgr.startAgent('h1', { task: 'say hello', machine: 'Laptop' })).toEqual({
-      ok: false,
-      error: 'Nothing was made on Laptop: this computer gives work to another machine only by mail, and its mail is not running.',
+    expect(await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' }, () => false)).toEqual({
+      state: 'refused',
+      text: 'Nothing was made on Laptop: this computer gives work to another machine only by mail, and its mail is not running.',
     })
   })
 })
@@ -1073,9 +1073,9 @@ describe('an answer that a machine could not be reached says what was tried, onc
 
   it('start_agent with the machine says it is not reachable and why, in one sentence', async () => {
     const { hub } = await rig()
-    const r = await hub.mgr.startAgent('h1', { task: 'say hello', machine: 'Laptop' })
-    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('Laptop is not reachable right now; the attempt to connect it just now failed: ') })
-    const error = (r as { error: string }).error
+    const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' }, () => false)
+    expect(r).toMatchObject({ state: 'refused', text: expect.stringContaining('Laptop is not reachable right now; the attempt to connect it just now failed: ') })
+    const error = (r as { text: string }).text
     expect(error).toContain('Operation timed out')
     expect(error).not.toContain('cannot be reached (')
     expect(times(error, 'not reachable right now')).toBe(1)
@@ -1109,8 +1109,8 @@ describe('an answer that a machine could not be reached says what was tried, onc
     hub.tunnel().openMs = 5_000 * SLOW
     const opens = hub.tunnel().opens
     const at = Date.now()
-    const r = await hub.mgr.startAgent('h1', { task: 'say hello', machine: 'Desk' })
-    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('Desk has no checkout of') })
+    const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Desk' }, () => false)
+    expect(r).toMatchObject({ state: 'refused', text: expect.stringContaining('Desk has no checkout of') })
     expect(Date.now() - at).toBeLessThan(2_000 * SLOW)
     expect(hub.tunnel().opens).toBe(opens)
   })
@@ -1188,9 +1188,9 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
 
   it('sessions start by the bare name tries it too', async () => {
     const { hub, opens, remote } = await rig()
-    // The project is found on the machine and the session made there; this rig runs no mail across, so the task itself does not go
+    // The project is found on the machine and the session made there; this rig runs no mail across, so the task mail fails, said as it is (owner 12-05 Q2)
     const r = await hub.mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'newproj', task: 'say hello' } })
-    expect(r).toMatchObject({ text: expect.stringMatching(/Created m1\.[0-9a-f-]+ on /) })
+    expect(r).toMatchObject({ text: 'Not started: That computer is no longer linked to this one, so nothing was sent.' })
     expect(hub.tunnel().opens).toBe(opens + 1)
     expect(remote.mgr.listSessions().filter((s) => s.projectId === 'p-new')).toHaveLength(1)
   })

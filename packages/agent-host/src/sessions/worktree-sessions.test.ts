@@ -8,7 +8,7 @@ import { Store } from '../dev-services/store.js'
 import { canonicalPath } from '../dev-services/path-guard.js'
 import { WorktreeSessions, type WorktreeHost } from './worktree-sessions.js'
 import { ProjectRegistry } from './project-registry.js'
-import { ASK_THE_PERSON } from './start-agent-terms.js'
+import { ASK_THE_PERSON } from '../tools/start-texts.js'
 import { REGISTRY_TEXTS } from '../tools/project-texts.js'
 
 /*

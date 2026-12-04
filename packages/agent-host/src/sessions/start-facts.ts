@@ -29,7 +29,6 @@ export type StartTexts = {
   startWithoutIt: string
   /** A named model or effort not checked: no list in time, an empty list, or a saved list that lacks it and no new one in time */
   choiceUnchecked(fact: { tool: string; model?: string; effort?: string; why: 'late' | 'empty' | 'stale' }, remedy: string): string
-  startMachineWithProject: string
   startNoProject: string
   startProjectGone(elsewhere: boolean): string
   /** Rides with the start's answer: a session outside any project asked for a worktree */

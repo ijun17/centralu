@@ -421,13 +421,8 @@ export type StartAgentOpts = {
   lsp?: boolean
   /** A short name for the new session (#861), shown in the sidebar; a new worktree's branch is made from it */
   name?: string
-  /** A linked machine to start it on (#1038), by its id or name: in that machine's checkout of the caller's repository */
-  machine?: string
-  /**
-   * Another project to start it in; `consent`: the caller's role asks the person for the pair first (the role table). `there`: the
-   * project is a linked machine's
-   */
-  project?: { id: string; consent: boolean; there?: LinkedProject }
+  /** Another project of this computer to start it in; `consent`: the caller's role asks the person for the pair first (the role table) */
+  project?: { id: string; consent: boolean }
 }
 
 /** agent_session's arguments (#561) */

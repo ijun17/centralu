@@ -1,8 +1,8 @@
 import type { AttachRefused } from './app-access.js'
 import type { AgentDifficulty, SessionInfo } from '@cc/protocol'
-import type { RecallHit, SessionAppTools, SessionReads, SessionToolCalls } from '../adapters/contract.js'
+import type { LinkedProject, RecallHit, SessionAppTools, SessionReads, SessionToolCalls } from '../adapters/contract.js'
 import type { RoleName } from '../apps/contract.js'
-import type { SessionDirectory } from '../session-ref.js'
+import type { ListedSession, ProjectRow, SessionDirectory } from '../session-ref.js'
 
 /*
  * The sessions and the apps as the MCP module calls them (design §10): interfaces only. The local implementations are
@@ -29,6 +29,20 @@ export type ActOutcome =
   | { state: 'refused'; text: string }
   /** The person's star keeps it out of the archive (design §6 "별") */
   | { state: 'starred' }
+
+/** Where a start goes, looked up once (sessions-across.ts): a project here (null: none) or a linked machine's; `consent`: behind the person's card */
+export type StartPlace = { here: { id: string; name: string } | null; there?: LinkedProject; consent: boolean }
+
+/** The facts a sidebar lists: projects and their sessions placed as the sidebar places them */
+export type Sidebar = { projects: ProjectRow[]; sessions: ListedSession[] }
+
+/** One implementation of the sessions (design §10): local-ports.ts or remote-sessions.ts, made one port by sessions-across.ts */
+export type SessionsImpl = Pick<SessionsPort, 'read' | 'stop' | 'archive'> & {
+  sidebar(): Promise<Sidebar>
+  /** Its hits, one list per store, each in its own rank: ranks of two stores do not compare */
+  recall(caller: string, text: string, limit?: number): Promise<{ lists: RecallHit[][]; notSearched?: string[] }>
+  start(caller: string, opts: StartOpts, place: StartPlace): Promise<StartOutcome>
+}
 
 export type SessionsPort = {
   /** Where names and ids resolve, and the sidebar `sessions find` lists */

@@ -3,7 +3,7 @@ import type { LinkedSessions, OrchestratedSession, RecallHit, SessionReads } fro
 import type { AssistantSeatHost } from './assistant-seat.js'
 import { listedProject } from './listed-project.js'
 import { staleSessionHint } from './stale-session-id.js'
-import { dedupeNearbyHits, takeInTurns, windowAround, windowAroundLines } from './snippet.js'
+import { dedupeNearbyHits, windowAround, windowAroundLines } from './snippet.js'
 import { asPredecessor, budgetOf, fitLines, sessionLines, type SessionLine } from './session-lines.js'
 import { contextAt, labelOf, lastActiveOf, previewOf, timeOf } from './transcript-view.js'
 
@@ -121,9 +121,6 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
       const chosen = live.slice(0, cap - Math.min(earlier.length, cap >= 2 ? Math.max(1, Math.floor(cap / 4)) : 0))
       chosen.push(...earlier.slice(0, cap - chosen.length))
       const out: RecallHit[] = []
-      // Asked at once, while this host's own search runs: each machine is a round trip
-      const links = linked()
-      const remote = links?.recall(query, limit)
       for (const h of chosen) {
         const s = host.meta.get(h.sessionId)
         const predecessor = lineage.includes(h.sessionId)
@@ -157,19 +154,7 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
           at: timeOf(host.store.messages, h.sessionId, h.seq),
         })
       }
-      if (!remote || !links) return { hits: out }
-      /*
-       * Each machine's hits in its own rank, taken in turns with this host's (#82 phase 4): ranks from two stores
-       * do not compare, and appending would let the first source fill the limit before another is heard
-       */
-      const { hits, notSearched } = await remote
-      const theirs = hits.map((list) =>
-        list.flatMap((h) => {
-          const seen = remoteReadable(links, h.sessionId)
-          return !seen ? [] : seen.untrusted ? [{ ...h, project: h.project + NOT_TRUSTED }] : [h]
-        }),
-      )
-      return { hits: takeInTurns([out, ...theirs], cap), ...(notSearched.length ? { notSearched } : {}) }
+      return { hits: out }
     },
 
     readSession: async (sessionId, limit = 40, opts) => {
@@ -186,14 +171,6 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
           error:
             cut === null ? host.sessionTexts.selfNotCompacted : host.sessionTexts.selfBeforeCut,
         }
-      }
-      // A linked machine's session is read there, by the machine that holds it (#82 phase 4)
-      const reader = linked()
-      if (!self && reader?.machineOf(sessionId)) {
-        const seen = remoteReadable(reader, sessionId)
-        if (!seen) return { ok: false, error: readError(sessionId) }
-        const r = await reader.read(sessionId, limit, opts)
-        return seen.untrusted && r.ok ? { ...r, untrusted: true } : r
       }
       /*
        * A session of its own handoff lineage (#1487), live or in the archive: readable whatever its project, and marked as

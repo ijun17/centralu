@@ -1,0 +1,89 @@
+import type { LinkedSessions, RecallHit } from '../adapters/contract.js'
+import type { SessionRow } from '../session-ref.js'
+import { startOutcome } from './local-ports.js'
+import type { RemoteAgents } from './remote-agents.js'
+import type { SessionsImpl } from './ports.js'
+import type { SessionTexts } from './session-texts.js'
+import { toolLinesOf } from './session-lines.js'
+
+/** What the linked machines' sessions are reached through: the links, the hub's record of the children it started there, and the words a read marks with */
+export type RemoteSessionsHost = {
+  reader(): LinkedSessions | null
+  remote(): Pick<RemoteAgents, 'start' | 'archived' | 'of'>
+  readonly sessionTexts: Pick<SessionTexts, 'notReadable' | 'notTrusted'>
+  /** No machine is linked to this computer (`RemoteStartTexts.noLinks`) */
+  readonly noLinks: string
+}
+
+/**
+ * The linked machines' sessions (design §10 "세션 원격 구현"): the same calls as this computer's, through the tunnel to the machine that
+ * holds each. Its rows are what the hub's mirror of each machine holds; an Assistant's on a machine is read by no one (§6 "권한")
+ */
+export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & { rows(): SessionRow[] } {
+  /** A machine's session as a reader may see it: null for an Assistant's, else whether its project is untrusted there */
+  const readable = (reader: LinkedSessions, id: string): { untrusted: boolean } | null => {
+    const facts = reader.readerFacts(id)
+    return facts && { untrusted: !facts.trusted }
+  }
+  // The hub names the parent of a child it started there (`LinkDeps.ownerOf`), which the machine's own row does not know
+  const rows = (): SessionRow[] => (host.reader()?.mirrored() ?? []).map((r) => ({ ...r, startedBy: host.remote().of(r.id)?.callerId ?? r.startedBy }))
+  const named = (id: string) => ({ id, name: host.reader()?.mirrored().find((r) => r.id === id)?.name ?? id })
+  return {
+    rows,
+    sidebar: async () => {
+      const reader = host.reader()
+      const linked = await reader?.projects()
+      return {
+        projects: (linked?.projects ?? []).map((p) => ({ id: p.id, name: p.name, machine: p.machine, machineId: p.machineId, trusted: p.trusted ?? null, ...(p.away ? { away: p.away } : {}) })),
+        sessions: rows().map((r) => ({ ...r, parent: r.startedBy, lastActive: 0, starred: false })),
+      }
+    },
+    recall: async (_caller, text, limit) => {
+      const reader = host.reader()
+      if (!reader) return { lists: [] }
+      const { hits, notSearched } = await reader.recall(text, limit)
+      const lists = hits.map((list) =>
+        list.flatMap((h): RecallHit[] => {
+          const seen = readable(reader, h.sessionId)
+          return !seen ? [] : seen.untrusted ? [{ ...h, project: h.project + host.sessionTexts.notTrusted }] : [h]
+        }),
+      )
+      return { lists, ...(notSearched.length ? { notSearched } : {}) }
+    },
+    read: async (_caller, sessionId, o) => {
+      const reader = host.reader()
+      const seen = reader && readable(reader, sessionId)
+      if (!reader || !seen) return { ok: false, error: host.sessionTexts.notReadable(sessionId) }
+      const r = await reader.read(sessionId, o.turns === undefined ? undefined : o.turns * 2, {
+        tools: toolLinesOf(o.full === true),
+        ...(o.around !== undefined ? { around: o.around } : {}),
+        ...(o.before !== undefined ? { before: o.before } : {}),
+        ...(o.from !== undefined ? { from: o.from } : {}),
+      })
+      return seen.untrusted && r.ok ? { ...r, untrusted: true } : r
+    },
+    start: async (caller, o, place) => {
+      const r = await host.remote().start(caller, o, place)
+      return startOutcome(r, { project: place.there?.name ?? place.here?.name ?? null, machine: o.machine ?? place.there?.machine ?? null, worktree: o.worktree === true })
+    },
+    stop: async (_caller, sessionId) => {
+      const reader = host.reader()
+      if (!reader) return { state: 'refused', text: host.noLinks }
+      const r = await reader.interrupt(sessionId)
+      return r.ok ? { state: 'done', session: named(sessionId) } : { state: 'refused', text: r.error }
+    },
+    /*
+     * The machine's own archive (`agents.deleteSession` there), the one rule a local archive follows (design §6): its star refuses it there,
+     * its worktree stays as a local archive leaves one, and an error (the machine unreachable, the star) is answered as it is
+     */
+    archive: async (_caller, sessionId) => {
+      const reader = host.reader()
+      if (!reader) return { state: 'refused', text: host.noLinks }
+      const session = named(sessionId)
+      const r = await reader.deleteSession(sessionId)
+      if (!r.ok) return { state: 'refused', text: r.error }
+      host.remote().archived(sessionId)
+      return { state: 'done', session }
+    },
+  }
+}

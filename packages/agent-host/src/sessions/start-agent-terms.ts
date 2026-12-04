@@ -9,11 +9,6 @@ import type { AgentStartRequest } from './agent-start-record.js'
 /** How long start_agent waits for a model list to check the model and effort asked for, before it starts anyway (#660) */
 export const START_AGENT_MODEL_CHECK_MS = 3_000
 
-/**
- * Said to the calling model when start_agent is refused or cut short (#660). A model that reads only "could not" tends
- * to do the job with its own CLI's subagents, which the person does not see in the sidebar and did not agree to.
- */
-export const ASK_THE_PERSON = 'Do not do this with your own subagents instead: tell the person what stopped it and let them decide.'
 
 
 /**

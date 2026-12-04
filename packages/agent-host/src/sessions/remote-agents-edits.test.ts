@@ -4,6 +4,7 @@ import type { LinkedSessions } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { ChildOwnership } from './child-ownership.js'
 import { RemoteAgents, type RemoteAgentsHost } from './remote-agents.js'
+import { REMOTE_START_TEXTS } from '../tools/remote-texts.js'
 
 /**
  * What a hub puts on the link for a child on a linked machine (#1525). The machine may run a build from before `edits`,
@@ -30,10 +31,10 @@ async function sentFor(preset: PermissionPreset): Promise<{ preset?: string; cal
   }
   const reader = new Proxy(known, { get: (t, k) => (k in t ? t[k as keyof typeof t] : async () => ({ ok: true })) }) as unknown as LinkedSessions
   const agents = new RemoteAgents(
-    { children: new ChildOwnership(store), store, linkedReader: reader, meta: new Map([[caller.id, caller]]), emit: () => {}, uiPreferences: () => ({}), adapters: new Map() } as unknown as RemoteAgentsHost,
+    { children: new ChildOwnership(store), store, linkedReader: reader, meta: new Map([[caller.id, caller]]), emit: () => {}, uiPreferences: () => ({}), adapters: new Map(), remoteTexts: REMOTE_START_TEXTS } as unknown as RemoteAgentsHost,
   )
   const makeChild = (agents as unknown as { makeChild: (...a: unknown[]) => Promise<unknown> }).makeChild.bind(agents)
-  await makeChild('h1', caller, { task: 'T', machine: 'Box' }, { machine: { id: 'm1', name: 'Box' }, target: { id: 'm1.p', name: 'app' }, tool: 'claude', startedAt: 0, preset, there: null, unasked: false }, reader)
+  await makeChild('h1', { task: 'T' }, { machine: { id: 'm1', name: 'Box' }, target: { id: 'm1.p', name: 'app' }, tool: 'claude', startedAt: 0, preset, there: null, unasked: false }, reader)
   expect(calls).toHaveLength(1)
   return calls[0]!
 }

@@ -2,15 +2,14 @@ import { taskMailOf } from './start-facts.js'
 import type { ChildRunResult, SessionReads, StartAgentOpts } from '../adapters/contract.js'
 import type { TrashFlow } from './trash-flow.js'
 import { isAssistantKind, sidebarParentOf, type SessionInfo } from '@cc/protocol'
-import type { ListedSession, ProjectRow, SessionDirectory, SessionRow } from '../session-ref.js'
+import type { SessionDirectory, SessionRow } from '../session-ref.js'
 import { labelOf } from './transcript-view.js'
 import type { AppAccess } from './app-access.js'
 import type { AppSessions } from './app-sessions.js'
 import type { DelegationHost } from './delegation-host.js'
-import { projectNamed, type ProjectLookupTexts } from './project-lookup.js'
 import type { SelfCompaction } from './self-compaction.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
-import type { ActOutcome, AppsPort, SessionsPort, StartOutcome } from './ports.js'
+import type { ActOutcome, AppsPort, Sidebar, SessionsImpl, SessionsPort, StartOutcome } from './ports.js'
 import { toolLinesOf } from './session-lines.js'
 
 /*
@@ -19,7 +18,6 @@ import { toolLinesOf } from './session-lines.js'
  */
 export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader' | 'tellStart' | 'stoppedBy' | 'uiPreferences' | 'cwdFor'> & {
   readonly localPortsTexts: LocalPortsTexts
-  readonly projectLookupTexts: ProjectLookupTexts
   /** The one start entry (`AgentStartFlow.startAgent`) */
   startAgent: (callerId: string, opts: StartAgentOpts) => Promise<ChildRunResult>
   /** The one archive (`TrashFlow.archive`) */
@@ -33,10 +31,15 @@ export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProj
   interrupt: (sessionId: string) => void
 }
 
-export function localSessions(host: LocalPortsHost): SessionsPort {
+/** This computer's sessions (design §10): one implementation of the sessions, with what only this computer has (its archive, its handoffs, compaction) */
+export type LocalSessions = SessionsImpl & Pick<SessionsPort, 'compact'> & { directory: Pick<SessionDirectory, 'here' | 'archived' | 'heir'> }
+
+export function localSessions(host: LocalPortsHost): LocalSessions {
+  const directory = localDirectory(host)
   return {
-    directory: localDirectory(host),
-    recall: (caller, word, limit) => host.sessionReads(caller).recall(word, limit),
+    directory,
+    sidebar: () => directory.sidebar(),
+    recall: async (caller, word, limit) => ({ lists: [(await host.sessionReads(caller).recall(word, limit)).hits] }),
     read: (caller, sessionId, o) =>
       host.sessionReads(caller).readSession(sessionId, o.turns === undefined ? undefined : o.turns * 2, {
         tools: toolLinesOf(o.full === true),
@@ -44,20 +47,16 @@ export function localSessions(host: LocalPortsHost): SessionsPort {
         ...(o.before !== undefined ? { before: o.before } : {}),
         ...(o.from !== undefined ? { from: o.from } : {}),
       }),
-    start: async (caller, o, consent) => {
+    start: async (caller, o, place) => {
       const me = host.meta.get(caller)
-      const ref = o.project?.trim()
-      const named = ref ? await projectNamed(ref, host.store.projects.listProjects(), host.linkedReader, host.projectLookupTexts) : null
-      if (named && !named.ok) return { state: 'refused', text: named.error, ...(named.like ? { like: named.like } : {}) }
-      const there = named && 'there' in named ? named.there : undefined
-      const project = named ? ('here' in named ? named.here : named.there) : host.store.projects.listProjects().find((p) => p.id === me?.projectId)
-      const elsewhere = project && project.id !== (me?.projectId ?? null) ? { id: project.id, consent: consent(project.id), ...(there ? { there } : {}) } : undefined
+      const project = place.here
+      const elsewhere = project && project.id !== (me?.projectId ?? null) ? { id: project.id, consent: place.consent } : undefined
       const r = await host.startAgent(caller, {
-        task: o.task, ...(o.worktree ? { worktree: true } : {}), ...(o.tool ? { tool: o.tool } : {}), ...(o.difficulty ? { difficulty: o.difficulty } : {}), ...(o.machine ? { machine: o.machine } : {}), ...(o.name ? { name: o.name } : {}), ...(o.lsp ? { lsp: true } : {}),
+        task: o.task, ...(o.worktree ? { worktree: true } : {}), ...(o.tool ? { tool: o.tool } : {}), ...(o.difficulty ? { difficulty: o.difficulty } : {}), ...(o.name ? { name: o.name } : {}), ...(o.lsp ? { lsp: true } : {}),
         ...(elsewhere ? { project: elsewhere } : {}),
       })
       // W20 names the project the session went to, as the person's sidebar does
-      return startOutcome(r, there ? { project: there.name, machine: there.machine, worktree: false } : { project: project?.name ?? null, machine: o.machine ?? null, worktree: o.worktree === true })
+      return startOutcome(r, { project: project?.name ?? null, machine: null, worktree: o.worktree === true })
     },
     stop: (caller, sessionId) => act(host, caller, sessionId, 'stop'),
     archive: (caller, sessionId) => act(host, caller, sessionId, 'delete'),
@@ -65,8 +64,8 @@ export function localSessions(host: LocalPortsHost): SessionsPort {
   }
 }
 
-/** Where names and ids resolve: this host's sessions, its archive, the linked machines' mirror and the handoff record */
-function localDirectory(host: LocalPortsHost): SessionDirectory {
+/** Where names and ids resolve on this computer: its sessions, its archive and the handoff record; and its part of the sidebar */
+function localDirectory(host: LocalPortsHost): LocalSessions['directory'] & { sidebar(): Promise<Sidebar> } {
   const liveRow = (s: SessionInfo): SessionRow => ({
     id: s.id, name: labelOf(host.store.messages, s), project: s.projectId, state: s.state, isAssistant: isAssistantKind(s.kind), startedBy: s.askedBy ?? null, ...(s.starred ? { starred: true } : {}),
   })
@@ -87,29 +86,22 @@ function localDirectory(host: LocalPortsHost): SessionDirectory {
           const archived = host.store.trash.trashedSession(t.id)
           return archived ? [{ ...liveRow(archived.session), project: archived.record.projectId, archived: true }] : []
         }),
-    remote: () => host.linkedReader?.mirrored() ?? [],
     heir: (id) => {
       const heirs = host.store.handoffs.handoffHeirs(id).filter((h) => !h.trashed && host.meta.has(h.sessionId))
       return heirs[0]?.sessionId ?? null
     },
     sidebar: async () => {
-      const linked = await host.linkedReader?.projects()
-      const projects: ProjectRow[] = [
-        ...host.store.projects.listProjects().map((p) => ({ id: p.id, name: p.name, machine: null, machineId: null, trusted: p.trusted })),
-        ...(linked?.projects ?? []).map((p) => ({ id: p.id, name: p.name, machine: p.machine, machineId: p.machineId, trusted: p.trusted ?? null, ...(p.away ? { away: p.away } : {}) })),
-      ]
       // The window's tree, among the sessions of the same project
       const inProjectOf = (s: SessionInfo) => (id: string) => host.meta.get(id)?.projectId === s.projectId
-      const sessions: ListedSession[] = [
-        ...[...host.meta.values()].map((s) => ({ ...liveRow(s), parent: sidebarParentOf(s, inProjectOf(s)), lastActive: lastActive(s.id), starred: s.starred === true })),
-        ...(host.linkedReader?.mirrored() ?? []).map((r) => ({ ...r, parent: r.startedBy, lastActive: 0, starred: false })),
-      ]
-      return { projects, sessions }
+      return {
+        projects: host.store.projects.listProjects().map((p) => ({ id: p.id, name: p.name, machine: null, machineId: null, trusted: p.trusted })),
+        sessions: [...host.meta.values()].map((s) => ({ ...liveRow(s), parent: sidebarParentOf(s, inProjectOf(s)), lastActive: lastActive(s.id), starred: s.starred === true })),
+      }
     },
   }
 }
 
-function startOutcome(r: ChildRunResult, where: { project: string | null; machine: string | null; worktree: boolean }): StartOutcome {
+export function startOutcome(r: ChildRunResult, where: { project: string | null; machine: string | null; worktree: boolean }): StartOutcome {
   if (!r.ok) return { state: 'refused', text: r.error }
   if (r.state === 'pending') return { state: 'waiting', ...(r.settingUp ? { settingUp: true } : {}) }
   return { state: 'started', session: { id: r.sessionId, name: r.sessionName }, taskMail: taskMailOf(r), ...(r.notice ? { note: r.notice } : {}), ...where }
@@ -127,11 +119,6 @@ async function act(host: LocalPortsHost, caller: string, sessionId: string, acti
     const r = await host.archive(caller, sessionId)
     if (r.ok) return { state: 'done', session: named }
     return 'starred' in r ? { state: 'starred' } : { state: 'refused', text: r.error }
-  }
-  const linked = host.linkedReader
-  if (linked?.machineOf(sessionId)) {
-    const r = await linked.interrupt(sessionId)
-    return r.ok ? { state: 'done', session: named } : { state: 'refused', text: r.error ?? host.localPortsTexts.notStopped }
   }
   if (!target) return { state: 'refused', text: host.localPortsTexts.notRunningHere }
   host.stoppedBy(sessionId, caller)

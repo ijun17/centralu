@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { START_TEXTS } from '../tools/start-texts.js'
+import { REMOTE_START_TEXTS } from '../tools/remote-texts.js'
 import type { StartTold } from './start-facts.js'
 import { sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
 import type { ChildRunResult, LinkedSessions } from '../adapters/contract.js'
@@ -8,8 +9,8 @@ import type { LinkedTasks, TaskStanding } from '../mail/linked-tasks.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { raceBound } from '../timing.js'
 import { ChildOwnership } from './child-ownership.js'
-import { RemoteAgents, REMOTE_AGENTS_KEY, linkedWords, type RemoteAgentsHost } from './remote-agents.js'
-import { NO_WORDS } from './ask-project.js'
+import { RemoteAgents, REMOTE_AGENTS_KEY, type RemoteAgentsHost } from './remote-agents.js'
+import type { StartPlace } from './ports.js'
 import { REGISTRY_TEXTS } from '../tools/project-texts.js'
 import { ProjectRegistry, type ProjectRegistryHost } from './project-registry.js'
 
@@ -135,6 +136,7 @@ function agents(): RemoteAgents {
     notice: (_to: string, text: string) => void told.push(text),
     tellStart: (_to: string, t: StartTold) => void told.push(START_TEXTS.told(t)),
     startTexts: START_TEXTS,
+    remoteTexts: REMOTE_START_TEXTS,
     registryTexts: REGISTRY_TEXTS,
     autoBoundaryOpen: () => false,
     emit: () => {},
@@ -172,16 +174,19 @@ afterEach(() => store.close())
  * A start. One behind the card answers "pending" at once (design §3), and how it ended is the notice its caller is told (design §12): read
  * back here as a result, `text` the started line, `error` the line that says why it was not started
  */
-const start = async (ra: RemoteAgents, o: Record<string, unknown> = {}): Promise<ChildRunResult | { ok: true; text: string }> => {
-  const r = await ra.startAgent('h1', { task: 'TASK-TEXT', machine: 'Box', ...o })
+const start = async (ra: RemoteAgents, o: Record<string, unknown> = {}, place: StartPlace = ownPlace()): Promise<ChildRunResult | { ok: true; text: string }> => {
+  const r = await ra.start('h1', { task: 'TASK-TEXT', machine: 'Box', ...o }, place)
   if (!r.ok || r.state !== 'pending') return r
   const before = told.length
   await vi.waitFor(() => expect(told.length).toBeGreaterThan(before), { timeout: 15_000 * SLOW })
   const text = told.at(-1)!
   return text.startsWith('Started') ? { ok: true, text } : { ok: false, error: text }
 }
-const act = (ra: RemoteAgents, action: string, o: Record<string, unknown> = {}): Promise<ChildRunResult> =>
-  ra.agentSession('h1', ra.of(CHILD)!, { sessionId: CHILD, action, ...o } as never)
+/** The place sessions-across.ts gives a start that names no project: the caller's own, if it is registered */
+const ownPlace = (): StartPlace => {
+  const own = store.projects.listProjects().find((p) => p.id === meta.get('h1')?.projectId)
+  return { here: own ? { id: own.id, name: own.name } : null, consent: false }
+}
 
 /*
  * A start in a linked machine's project (design §6): a session there, never above the caller's preset and `normal` at most on the link, with the
@@ -189,7 +194,7 @@ const act = (ra: RemoteAgents, action: string, o: Record<string, unknown> = {}):
  */
 describe("a start in a linked machine's project", () => {
   const far = { id: 'm1.p9', name: 'far', machine: 'Box', machineId: 'm1', path: '/x', defaultTool: null }
-  const made = (ra: RemoteAgents, o: Record<string, unknown> = {}, consent = false) => ra.startInProject('h1', { task: 'go', ...o }, far, consent)
+  const made = (ra: RemoteAgents, o: Record<string, unknown> = {}, consent = false) => ra.start('h1', { task: 'go', ...o }, { here: null, there: far, consent })
 
   it("sends the task as mail that needs its reply, and names that mail; the caller's preset goes with the request", async () => {
     const ra = agents()
@@ -207,14 +212,21 @@ describe("a start in a linked machine's project", () => {
     await made(ra)
     meta.set('h1', { ...caller, permissionPreset: 'safe' })
     await made(ra)
-    expect(seen).toEqual([{ tool: undefined, name: undefined, preset: 'normal', callerPreset: 'auto' }, { tool: undefined, name: undefined, preset: 'safe' }])
+    expect(seen).toEqual([{ preset: 'normal', callerPreset: 'auto' }, { preset: 'safe' }])
   })
 
-  it('makes no worktree over the link, and asks nothing', async () => {
-    const askHost = vi.fn(async () => 'allow')
-    more = { hostCards: { askHost } }
-    expect(await made(agents(), { worktree: true }, true)).toEqual({ ok: false, error: 'a worktree is made only in a project on this computer; "far" is on Box.' })
-    expect(machine.made).toBe(0)
+  // §2 item 6: W20 "in Centralu on ijun1, in a new worktree"
+  it('makes it in a new worktree there when asked, on a branch named from its task', async () => {
+    const seen: unknown[] = []
+    const reader = machine.reader()
+    more = { linkedReader: { ...reader, createSession: async (_p: unknown, o: unknown) => (seen.push(o), { ok: true, sessionId: CHILD, name: 'Child' }) } }
+    expect(await made(agents(), { worktree: true })).toMatchObject({ ok: true, state: 'working', sessionId: CHILD })
+    expect(seen).toEqual([{ preset: 'normal', worktreeBranch: expect.stringMatching(/^centralu\/go-/) }])
+  })
+
+  it("answers a task mail that failed with its error as it is (owner 12-05 Q2)", async () => {
+    tasks.refusal = 'the link dropped'
+    expect(await made(agents())).toEqual({ ok: false, error: 'the link dropped' })
   })
 
   it('behind the pair card answers at once, and tells the caller how it ended', async () => {
@@ -252,11 +264,43 @@ describe('the work a start gives a child on a linked machine (#1948 step 6)', ()
     expect(machine.made).toBe(0)
   })
 
-  it('keeps the child it made and says so when the machine did not take its task', async () => {
+  it('keeps the child it made and answers the task mail that failed with its error as it is (owner 12-05 Q2)', async () => {
     const ra = agents()
     tasks.refusal = 'the link dropped'
-    expect(await start(ra)).toEqual({ ok: false, error: `The session you started on "TASK-TEXT" was not started: The session "Child" [${CHILD}] was made on Box but did not take the task: the link dropped. Send it again by mail, or archive it with sessions(action="archive", args={sessionId: "${CHILD}"}). Needs no reply.` })
+    expect(await start(ra)).toEqual({ ok: false, error: START_TEXTS.told({ notStarted: { task: 'TASK-TEXT', why: 'the link dropped' } }) })
     expect(ra.of(CHILD)).toBeTruthy()
+  })
+})
+
+/*
+ * The project a start with `machine` makes its child in (S3-18, end-S1 pass §2 item 4): the machine's checkout of the project placed, the
+ * caller's own when it names none; with none at all, refused. The linked project named, on that machine, is the start in its project
+ */
+describe('the project a start on a machine goes to', () => {
+  it('is the checkout there of another project named, which is gated as its own', async () => {
+    store.projects.addProject({ id: 'p2', path: '/p2', name: 'other' })
+    expect(await start(agents(), {}, { here: { id: 'p2', name: 'other' }, consent: false })).toMatchObject({ ok: false, error: expect.stringContaining('"other" is not trusted') })
+    store.projects.setProjectTrusted('p2', true)
+    expect(await start(agents(), {}, { here: { id: 'p2', name: 'other' }, consent: false })).toMatchObject({ ok: true, text: expect.stringContaining('in app on Box') })
+  })
+
+  it('is refused for a caller with no project that names none, as the Assistant (owner question, S3-18)', async () => {
+    meta.set('h1', { ...caller, projectId: null, kind: 'assistant' })
+    expect(await start(agents())).toEqual({ ok: false, error: REMOTE_START_TEXTS.machineNeedsProject })
+    expect(machine.made).toBe(0)
+  })
+
+  it("is the Assistant's too once it names a project", async () => {
+    meta.set('h1', { ...caller, projectId: null, kind: 'assistant' })
+    expect(await start(agents(), {}, { here: { id: 'p1', name: 'p' }, consent: false })).toMatchObject({ ok: true, text: expect.stringContaining('in app on Box') })
+  })
+
+  it('is the linked project named when it is on that machine, made there with no checkout looked for', async () => {
+    const far = { id: 'm1.p9', name: 'far', machine: 'Box', machineId: 'm1', path: '/x', defaultTool: null }
+    const origin = vi.fn(async () => ({ ok: true, origin: null }))
+    more = { linkedReader: { ...machine.reader(), origin } }
+    expect(await start(agents(), {}, { here: null, there: far, consent: false })).toMatchObject({ ok: true, state: 'working', sessionId: CHILD })
+    expect(origin).not.toHaveBeenCalled()
   })
 })
 
@@ -304,26 +348,6 @@ describe('a record an older build kept', () => {
 })
 
 /*
- * #1161: a reader from before `deleteAgentChild` (a build that predates it, a stand-in), or one whose call fails, deletes as it did before
- */
-describe('a reader from before #1161, or one whose call fails', () => {
-  const withReader = (extra: Partial<LinkedSessions>) => {
-    const plain = Machine.prototype.reader.bind(machine)
-    machine.reader = () => ({ ...plain(), ...extra })
-    return agents()
-  }
-
-  it('deletes a worktree child as before when the reader has no deleteAgentChild, and answers when the call throws', async () => {
-    let ra = withReader({})
-    expect(await start(ra, { branch: 'feat-x' })).toMatchObject({ ok: true })
-    expect(await act(ra, 'delete')).toMatchObject({ ok: true, state: 'deleted', notice: expect.stringContaining('its worktree there, on feat-x, stays') })
-    ra = withReader({ deleteAgentChild: async () => { throw new Error('the link broke') } })
-    expect(await start(ra, { branch: 'feat-x' })).toMatchObject({ ok: true })
-    expect(await act(ra, 'delete')).toMatchObject({ ok: false, error: expect.stringContaining('the link broke') })
-  })
-})
-
-/*
  * What a start and a send on a linked machine rest on in the caller (#1038, #2159): the checks of a local start, read again after the card
  * and before each send. An `auto` caller in an untrusted project is refused as any other (#2643)
  */
@@ -355,7 +379,7 @@ describe('what a start on a linked machine rests on in the caller', () => {
     'a trusted project, normal': { set: () => {}, refused: null },
     'an untrusted project, normal': { set: () => store.projects.setProjectTrusted('p1', false), refused: 'is not trusted, so starting agents is refused' },
     'an untrusted project, auto': { set: () => (store.projects.setProjectTrusted('p1', false), asAuto()), refused: 'is not trusted, so starting agents is refused' },
-    'its project no longer registered': { set: () => meta.set(caller.id, { ...caller, projectId: 'p-gone' }), refused: 'no longer registered' },
+    'its project no longer registered': { set: () => meta.set(caller.id, { ...caller, projectId: 'p-gone' }), refused: 'starts in a project there' },
     'at the deepest level': { set: () => meta.set(caller.id, { ...caller, level: 2 }), refused: 'the deepest the person allows' },
   }
   const PATHS: Record<string, (set: () => void) => ReturnType<typeof start>> = {
@@ -368,27 +392,5 @@ describe('what a start on a linked machine rests on in the caller', () => {
       if (refused) expect(r).toMatchObject({ ok: false, error: expect.stringContaining(refused) })
       else expect(r).toMatchObject({ ok: true })
     })
-  })
-})
-
-describe("the answer of a task on a linked machine (`linkedWords`, #1812)", () => {
-  const reading = (text: string | Error): Pick<LinkedSessions, 'lastWords'> => ({
-    lastWords: async () => (text instanceof Error ? { ok: false as const, error: text.message } : { ok: true as const, text, length: text.length, seq: 9 }),
-  })
-  const words = (reader: Pick<LinkedSessions, 'lastWords'> | null, kept: string | undefined) => linkedWords(reader as LinkedSessions | null, CHILD, 'c1', kept)
-
-  it("is the report's words; the session's last words there only when they are its, which give it whole", async () => {
-    expect(await words(reading('a later turn: the person asked something else'), 'the branch builds')).toBe('the branch builds')
-    expect(await words(reading('the branch builds, and every test passes'), 'the branch builds…')).toBe('the branch builds, and every test passes')
-  })
-
-  it('says a turn that kept no words said nothing, whatever the session said later', async () => {
-    expect(await words(reading('a later turn'), undefined)).toBe(NO_WORDS)
-    expect(await words(null, '')).toBe(NO_WORDS)
-  })
-
-  it('names the read that shows the rest of a cut answer it cannot read there', async () => {
-    expect(await words(reading(new Error('Box is not reachable right now')), 'the branch builds…')).toBe(`the branch builds…[the rest is cut here; sessions(action="read", args={sessionId: "${CHILD}"}) reads it whole]`)
-    expect(await words(null, 'the branch builds')).toBe('the branch builds')
   })
 })

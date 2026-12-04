@@ -10,6 +10,7 @@ import { fakeExe } from '../fake-exe.test-helpers.js'
 import { PROTOCOL_VERSION, type HostActivity, type HostLogon, type MachineInfo, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { SessionManager } from '../sessions/manager.js'
+import type { StartOpts } from '../sessions/ports.js'
 import { createRpcHandler } from '../rpc.js'
 import { HostServer } from '../transport/server.js'
 import { Links, type LinkDeps } from './links.js'
@@ -2325,7 +2326,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     const { tool, remote } = await rig()
     const id = onM1(ORCH)
     expect(await tool('sessions', 'read', { sessionId: id })).toMatchObject({ isError: true, text: expect.stringContaining(`no session you can see has the id "${id}"`) })
-    const sent = await tool('mail', 'send', { to: id, text: 'do it' })
+    const sent = await tool('mail', 'send', { to: id, text: 'do it', needsReply: true })
     expect(sent).toMatchObject({ isError: true, text: expect.stringContaining(`no session you can see has the id "${id}"`) })
     // Named, never by an address
     expect(sent.text).not.toContain('session:')
@@ -2350,20 +2351,20 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
 
   it('mails a machine’s session as the hub’s assistant: mail there that needs a reply and starts its turn, or a note that needs none (#1948 step 6)', async () => {
     const { tool, given, answered } = await rig()
-    const sent = await tool('mail', 'send', { to: onM1(W1), text: 'run the backup' })
-    expect(sent.text).toMatch(/^Sent \S+ to "w1" \(m1\.a1000001[0-9a-f-]*\) on Remote box\. It needs a reply/)
-    const id = /^Sent (\S+) /.exec(sent.text)![1]!
+    const sent = await tool('mail', 'send', { to: onM1(W1), text: 'run the backup', needsReply: true })
+    expect(sent.text).toMatch(/^Sent to "w1 on Remote box" \(m1\.a1000001\) as \S+\. You are woken when it answers/)
+    const id = / as (\S+)\. /.exec(sent.text)![1]!
     // The machine's delivery holds it under the same id, and wakes the session on it
     expect(given(W1)[0]).toMatchObject({ id, kind: 'message', needsReply: true, body: 'run the backup' })
     await eventually(() => answered(W1, id))
-    await tool('mail', 'send', { to: onM1(W1), text: 'and again', kind: 'note' })
+    await tool('mail', 'send', { to: onM1(W1), text: 'and again', needsReply: false })
     expect(given(W1)[0]).toMatchObject({ kind: 'message', needsReply: false, body: 'and again' })
   })
 
   it('reaches a machine’s session that has children (a former worktree manager, #561): its turn starts on the mail (step 2)', async () => {
     const { tool, answered } = await rig({ worktreeChild: true })
-    const sent = await tool('mail', 'send', { to: onM1(W1), text: 'merge the branch' })
-    const id = /^Sent (\S+) /.exec(sent.text)?.[1]
+    const sent = await tool('mail', 'send', { to: onM1(W1), text: 'merge the branch', needsReply: true })
+    const id = / as (\S+)\. /.exec(sent.text)?.[1]
     expect(id).toBeDefined()
     await eventually(() => answered(W1, id!))
   })
@@ -2379,7 +2380,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
   it('creates a session in a machine’s project with its first instruction, and asks for the id when two machines share the name (step 2)', async () => {
     const { tool, remote, hub, answered } = await rig()
     const made = await tool('sessions', 'start', { project: 'm1.p-remote', name: 'Backups', task: 'hello there' })
-    expect(made.text).toMatch(/^Started "Backups" \(m1\.[0-9a-f]{8}\) in m1\.p-remote\. Its reply comes to you by mail/)
+    expect(made.text).toMatch(/^Started "Backups" \(m1\.[0-9a-f]{8}\) in .+ on Remote box, as your child\. The task went to it as /)
     const s = remote.mgr.listSessions().find((x) => x.name === 'Backups')!
     expect(s).toMatchObject({ projectId: 'p-remote', permissionPreset: 'normal' })
     await eventually(() => answered(s.id, 'hello there'))
@@ -2392,17 +2393,6 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     expect(both).toMatchObject({ isError: true })
     expect(both.text).toContain('p-dup')
     expect(both.text).toContain('m1.p-remote')
-  })
-
-  // #1233: the first instruction's turn is reported there too, as mail (#1948 step 6)
-  it('tells the hub’s assistant when the first turn of a session it made on a machine ends', async () => {
-    const { tool, remote, hub, given } = await rig()
-    const made = await tool('sessions', 'start', { project: 'm1.p-remote', name: 'Loud', task: 'say when done' })
-    expect(made.text).toContain('Its reply comes to you by mail')
-    const l = remote.mgr.listSessions().find((x) => x.name === 'Loud')!
-    const [task] = given(l.id)
-    expect(task).toMatchObject({ kind: 'task', body: 'say when done' })
-    await eventually(() => hub.store.mailbox.reportsOn(task!.id).length === 1)
   })
 
   it('makes an empty project in its default location on a machine at once, trusted there; one in a parent asks on a card that names the machine (#2643)', async () => {
@@ -2428,21 +2418,23 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     // Under auto too: the folder would be trusted there, in a place the model chose
     await hub.mgr.updateSettings(HUB_ORCH, { permissionPreset: 'auto' })
     const underAuto = tool('centralu', 'create_project', { name: 'auto-inside', parent, machine: 'Remote box' })
-    await eventually(() => !!hub.mgr.listSessions().find((s) => s.id === HUB_ORCH)?.pendingApproval)
-    await hub.mgr.inputs.respondApproval(HUB_ORCH, hub.mgr.listSessions().find((s) => s.id === HUB_ORCH)!.pendingApproval!.requestId, 'deny')
+    // The notice of the denied card goes in as typing would and starts a turn, whose own card may stand first
+    const projectCard = async () => {
+      await eventually(() => {
+        const p = hub.mgr.listSessions().find((s) => s.id === HUB_ORCH)?.pendingApproval
+        if (p && p.detail.kind !== 'project_create') void hub.mgr.inputs.respondApproval(HUB_ORCH, p.requestId, 'deny')
+        return p?.detail.kind === 'project_create'
+      })
+      return hub.mgr.listSessions().find((s) => s.id === HUB_ORCH)!.pendingApproval!
+    }
+    await hub.mgr.inputs.respondApproval(HUB_ORCH, (await projectCard()).requestId, 'deny')
     expect((await underAuto).text).toMatch(/did not approve/)
 
     // A clone there asks as here, naming its repository
     await hub.mgr.updateSettings(HUB_ORCH, { permissionPreset: 'normal' })
     const git = 'https://127.0.0.1:1/game.git'
     const clone = tool('centralu', 'create_project', { name: 'game', git, machine: 'Remote box' })
-    // The notices of the denied cards go in as typing would and start a turn, whose own card may stand first
-    await eventually(() => {
-      const p = hub.mgr.listSessions().find((s) => s.id === HUB_ORCH)?.pendingApproval
-      if (p && p.detail.kind !== 'project_create') void hub.mgr.inputs.respondApproval(HUB_ORCH, p.requestId, 'deny')
-      return p?.detail.kind === 'project_create'
-    })
-    const cloneCard = hub.mgr.listSessions().find((s) => s.id === HUB_ORCH)!.pendingApproval!
+    const cloneCard = await projectCard()
     expect(cloneCard.detail).toEqual({ kind: 'project_create', name: 'game', path: join(home, 'game'), machine: 'Remote box', source: { git } })
     await hub.mgr.inputs.respondApproval(HUB_ORCH, cloneCard.requestId, 'deny')
     expect((await clone).text).toMatch(/did not approve/)
@@ -2535,20 +2527,42 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     await hub.mgr.setProjectTrusted('p-hub', true)
     await eventually(() => status(hub) === 'connected' && hub.links.get('m1')?.takesTasks === true)
     const card = () => hub.mgr.listSessions().find((s) => s.id === 'h1')?.pendingApproval
+    // The start's card: a notice to h1 (a child's W19) starts a turn of its own, whose command card is let through first
     const answer = async (decision: 'allow' | 'always' | 'deny') => {
-      await eventually(() => !!card())
+      await eventually(() => {
+        const c = card()
+        if (c && c.detail.kind !== 'agent_start') void hub.mgr.inputs.respondApproval('h1', c.requestId, 'allow')
+        return c?.detail.kind === 'agent_start'
+      })
       const c = card()!
       await hub.mgr.inputs.respondApproval('h1', c.requestId, decision)
       return c
     }
-    const start = (opts: Partial<Parameters<SessionManager['startAgent']>[1]> = {}) =>
-      hub.mgr.startAgent('h1', { task: 'say hello', machine: 'Remote box', ...opts })
-    const agent = (sessionId: string, _action: 'delete') => hub.mgr.runCentraluTool('h1', 'sessions', { action: 'archive', args: { sessionId } })
+    const records = () => JSON.parse(hub.store.settings.appSetting('remote_agents') ?? '[]') as { sessionId: string; callerId: string }[]
+    // What Centralu tells h1: a start behind a card answers at once and its end comes as this notice (design §3, §12)
+    const told: string[] = []
+    const tell = hub.mgr.mail.notice.bind(hub.mgr.mail)
+    vi.spyOn(hub.mgr.mail, 'notice').mockImplementation((id, text) => (id === 'h1' && told.push(text), tell(id, text)))
+    /**
+     * A start through the sessions port (design §10) on the machine, read as it ended: at once, or by the notice that follows its card. `sessionId`: the
+     * child's whole id, the record the hub keeps of it; `notice`: its Note line
+     */
+    const start = async (opts: Partial<StartOpts> = {}): Promise<{ ok: true; sessionId: string; notice?: string } | { ok: false; error: string }> => {
+      const before = told.length
+      const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Remote box', ...opts }, () => false)
+      if (r.state === 'refused') return { ok: false, error: r.text }
+      if (r.state === 'started') return { ok: true, sessionId: r.session.id, ...(r.note ? { notice: r.note } : {}) }
+      await eventually(() => told.length > before)
+      const text = told.at(-1)!
+      if (!text.startsWith('Started ')) return { ok: false, error: text }
+      const note = /\nNote: (.*)$/s.exec(text)?.[1]
+      return { ok: true, sessionId: records().at(-1)!.sessionId, ...(note ? { notice: note } : {}) }
+    }
+    const agent = (sessionId: string) => hub.mgr.runCentraluTool('h1', 'sessions', { action: 'archive', args: { sessionId } })
     // As the machine names its projects (the folder's name), which is what the hub reads
     const nameOf = async (id: string) => (await remote.mgr.projectRegistry.listProjects()).find((p) => p.id === id)!.name
-    const records = () => JSON.parse(hub.store.settings.appSetting('remote_agents') ?? '[]') as { sessionId: string; callerId: string }[]
-    /** The newest task the machine's session `id` was given, as its mailbox there has it (#1948 step 6) */
-    const taskOf = (id: string) => remoteStore.mailbox.feedOf(sessionAddress(hubSelfId(remoteStore), id), { limit: 10 }).find((m) => m.kind === 'task')
+    /** The newest mail that needs a reply the machine's session `id` was given, as its mailbox there has it: its task (design §6) */
+    const taskOf = (id: string) => remoteStore.mailbox.feedOf(sessionAddress(hubSelfId(remoteStore), id), { limit: 10 }).find((m) => m.needsReply)
     return { remote, remoteStore, hub, card, answer, start, agent, records, nameOf, taskOf }
   }
 
@@ -2576,16 +2590,16 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
    */
   describe("an auto caller's child there (#1273)", () => {
     /** The start, which answers at once: one that raised a card where none belongs has answered "pending" */
-    const unasked = async (hub: Awaited<ReturnType<typeof rig>>['hub'], card: () => unknown) => {
-      const r = await hub.mgr.startAgent('h1', { task: 'say hello', machine: 'Remote box', lsp: true })
+    const unasked = async (start: Awaited<ReturnType<typeof rig>>['start'], card: () => unknown) => {
+      const r = await start({ lsp: true })
       return card() ? { ok: false as const, error: 'a card was raised' } : r
     }
 
     it("in a project the machine does not trust, it is a normal child behind the card, the machine's switch on", async () => {
-      const { remote, hub, card, answer } = await rig()
+      const { remote, hub, card, answer, start } = await rig()
       await remote.mgr.setProjectTrusted('p-app', false)
       await hub.mgr.updateSettings('h1', { permissionPreset: 'auto' })
-      const r = hub.mgr.startAgent('h1', { task: 'say hello', machine: 'Remote box' })
+      const r = start()
       await eventually(() => !!card())
       expect(card()!.detail).toMatchObject({ kind: 'agent_start', preset: 'normal' })
       await answer('deny')
@@ -2595,7 +2609,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     it('runs it under auto there, starts it without a card, and both machines show its preset', async () => {
       const { remote, hub, card, start } = await rig()
       await hub.mgr.updateSettings('h1', { permissionPreset: 'auto' })
-      const r = await unasked(hub, card)
+      const r = await unasked(start, card)
       expect(r).toMatchObject({ ok: true, notice: expect.stringContaining('it runs under auto on Remote box') })
       expect((r as { notice: string }).notice).toContain('lsp is not passed to another machine')
       if (!r.ok) return
@@ -2672,7 +2686,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       const { remote, hub, answer, card, start } = await rig({ remote: { onCall: (method) => method === 'host.hubAuto' && leave() } })
       await hub.mgr.updateSettings('h1', { permissionPreset: 'auto' })
       // Still under auto when the machine answers: no card, and an auto child
-      const first = await unasked(hub, card)
+      const first = await unasked(start, card)
       if (!first.ok) throw new Error(first.error)
       expect(remote.mgr.listSessions().find((s) => `m1.${s.id}` === first.sessionId)).toMatchObject({ permissionPreset: 'auto' })
       leave = () => void hub.mgr.updateSettings('h1', { permissionPreset: 'normal' })
@@ -2698,28 +2712,28 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
 
     // #1273 review (RVIA 4): a caller that left auto while the machine made its child kept that auto child
     it('starts nothing when the caller leaves auto while the machine makes its child', async () => {
-      const { remote, hub, card } = await rig()
+      const { remote, hub, card, start } = await rig()
       await hub.mgr.updateSettings('h1', { permissionPreset: 'auto' })
       const create = remote.mgr.createSession.bind(remote.mgr)
       vi.spyOn(remote.mgr, 'createSession').mockImplementation(async (...a) => {
         void hub.mgr.updateSettings('h1', { permissionPreset: 'normal' })
         return create(...a)
       })
-      const r = await unasked(hub, card)
+      const r = await unasked(start, card)
       expect(r).toMatchObject({ ok: false, error: expect.stringContaining('this session now runs under normal, below the auto the session made there runs under') })
       expect(remote.mgr.listSessions().filter((s) => s.startedFromHub)).toEqual([])
       expect(remote.store.trash.listTrash()).toHaveLength(1)
     })
 
     it('starts nothing when the switch goes off between its answer and the start, as no card was asked', async () => {
-      const { remote, hub, card } = await rig()
+      const { remote, hub, card, start } = await rig()
       await hub.mgr.updateSettings('h1', { permissionPreset: 'auto' })
       const create = remote.mgr.createSession.bind(remote.mgr)
       vi.spyOn(remote.mgr, 'createSession').mockImplementation(async (...a) => {
         remote.mgr.prefs.setUiPreferences({ hubAuto: false })
         return create(...a)
       })
-      const r = await unasked(hub, card)
+      const r = await unasked(start, card)
       expect(r).toMatchObject({ ok: false, error: expect.stringContaining('Remote box no longer takes auto from this computer') })
       expect(remote.mgr.listSessions().filter((s) => s.startedFromHub)).toEqual([])
       // It was given no task, and waits in that machine's session archive
@@ -2727,92 +2741,40 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     })
   })
 
-  it('starts it in a new worktree there on the branch asked for', async () => {
+  it('starts it in a new worktree there, on the branch the card names', async () => {
     const { remote, answer, start } = await rig()
     // That machine's own rule: a worktree is made only in a project trusted there
     await remote.mgr.setProjectTrusted('p-app', false)
-    const refused = start({ branch: 'feat-remote' })
+    const refused = start({ worktree: true })
     await answer('allow')
     expect(await refused).toMatchObject({ ok: false, error: expect.stringContaining('is not trusted, so checking out a worktree is refused') })
     await remote.mgr.setProjectTrusted('p-app', true)
-    const call = start({ branch: 'feat-remote' })
-    expect((await answer('allow')).detail).toMatchObject({ worktree: { branch: 'feat-remote' } })
+    const call = start({ worktree: true })
+    const { branch } = ((await answer('allow')).detail as { worktree: { branch: string } }).worktree
     const r = await call
     if (!r.ok) throw new Error(r.error)
     const there = remote.mgr.listSessions().find((s) => `m1.${s.id}` === r.sessionId)?.worktree
-    expect(there).toMatchObject({ branch: 'feat-remote' })
+    expect(there).toMatchObject({ branch })
     // Where it forked from (#1488), as a local start's answer says it: the commit the machine's worktree records as its base
     expect(r.notice).toContain(`forks from the local ref`)
     expect(r.notice).toContain(there!.base!.slice(0, 9))
   })
 
-  // #1161 item 3: the Assistant removed these over SSH by hand
-  it('delete removes the worktree made for it there when nothing would be lost, and otherwise leaves it and says why', async () => {
-    const { remote, remoteStore, answer, start, agent } = await rig()
-    await remote.mgr.setProjectTrusted('p-app', true)
-    const git = (dir: string, ...args: string[]) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8' })
-    const child = async (branch: string) => {
-      const call = start({ branch, task: `work on ${branch}` })
-      await answer('allow')
-      const r = await call
-      if (!r.ok) throw new Error(r.error)
-      const there = remote.mgr.listSessions().find((s) => `m1.${s.id}` === r.sessionId)!
-      return { id: r.sessionId, path: there.worktree!.path }
-    }
-    const branches = () => git(remoteStore.projects.listProjects().find((p) => p.id === 'p-app')!.path, 'branch', '--format=%(refname:short)')
-    const gone = (id: string) => !remote.mgr.listSessions().some((s) => `m1.${s.id}` === id)
-
-    const clean = await child('feat-clean')
-    expect(await agent(clean.id, 'delete')).toMatchObject({ ok: true, state: 'deleted', notice: expect.stringContaining('on feat-clean, was removed with its branch') })
-    expect([existsSync(clean.path), gone(clean.id), branches()]).toEqual([false, true, expect.not.stringContaining('feat-clean')])
-
-    const dirty = await child('feat-dirty')
-    writeFileSync(join(dirty.path, 'notes.txt'), 'not committed')
-    expect(await agent(dirty.id, 'delete')).toMatchObject({ ok: true, state: 'deleted', notice: expect.stringContaining('on feat-dirty, was left: it holds 1 uncommitted file') })
-    expect([existsSync(join(dirty.path, 'notes.txt')), gone(dirty.id)]).toEqual([true, true])
-
-    const unpushed = await child('feat-unpushed')
-    git(unpushed.path, 'commit', '-q', '--allow-empty', '-m', 'only here')
-    expect(await agent(unpushed.id, 'delete')).toMatchObject({ notice: expect.stringContaining('was left: it has 1 commit that no remote and not the trunk has: push feat-unpushed') })
-    expect([existsSync(unpushed.path), gone(unpushed.id)]).toEqual([true, true])
-
-    // Pushed: its commit is on a remote-tracking ref, as a push leaves it
-    const pushed = await child('feat-pushed')
-    git(pushed.path, 'commit', '-q', '--allow-empty', '-m', 'pushed')
-    git(pushed.path, 'update-ref', 'refs/remotes/origin/feat-pushed', 'HEAD')
-    expect(await agent(pushed.id, 'delete')).toMatchObject({ notice: expect.stringContaining('on feat-pushed, was removed with its branch') })
-    expect(existsSync(pushed.path)).toBe(false)
-  }, 60_000 * SLOW)
-
-  // #1038: a child on another machine counted under no ceiling, so a project's sessions could set any number going there
-  it("counts a working child on the machine under its parent's project ceiling, and frees the place when its turn ends", async () => {
-    const { remote, hub, answer, start } = await rig()
-    hub.mgr.prefs.setUiPreferences({ agentCeiling: 1 })
-    // A turn that waits on the person there keeps working
-    const call = start({ task: 'please approve the command' })
+  // End-S1 pass §2 item 10: the archive of a session there is that machine's own archive, which leaves its worktree as a local archive does
+  it('archives it on its machine as a local archive does: its worktree stays, and the record goes', async () => {
+    const { remote, answer, start, agent, records } = await rig()
+    const call = start({ worktree: true })
     await answer('allow')
     const r = await call
     if (!r.ok) throw new Error(r.error)
-    const full = expect.stringContaining('1 agents started by this project\'s sessions are already working')
-    // Another start from this project is refused before any card, here or on the machine
-    expect(await start({ task: 'another' })).toMatchObject({ ok: false, error: full })
-    expect(await hub.mgr.startAgent('h1', { task: 'a local one' })).toMatchObject({ ok: false, error: full })
-    // The person answers there: the turn ends, its report comes, and the place is free again
-    const id = r.sessionId.slice('m1.'.length)
-    await eventually(() => !!remote.mgr.listSessions().find((s) => s.id === id)?.pendingApproval)
-    await remote.mgr.inputs.respondApproval(id, remote.mgr.listSessions().find((s) => s.id === id)!.pendingApproval!.requestId, 'allow')
-    await eventually(() => (hub.mgr as unknown as { delegationFlow: { remote: { workingIn(p: string): number } } }).delegationFlow.remote.workingIn('p-hub') === 0)
-    // The place is free: another start is allowed
-    const again = start({ task: 'please approve this one too' })
-    await answer('allow')
-    expect(await again).toMatchObject({ ok: true })
+    const path = remote.mgr.listSessions().find((s) => `m1.${s.id}` === r.sessionId)!.worktree!.path
+    expect((await agent(r.sessionId)).text).toMatch(/^Archived /)
+    expect([existsSync(path), remote.mgr.listSessions().some((s) => `m1.${s.id}` === r.sessionId), records()]).toEqual([true, false, []])
   })
 
-  // #1038 review: a child deleted there while the link was down, or on a removed machine, kept its place for good
-  it('frees the place of a child deleted on its machine while the link was down, and of a removed machine\'s child', async () => {
+  // #1038 review: a child deleted there while the link was down, or on a removed machine, was kept for good
+  it("forgets a child deleted on its machine while the link was down, and a removed machine's child", async () => {
     const { remote, remoteStore, hub, answer, start, records } = await rig()
-    hub.mgr.prefs.setUiPreferences({ agentCeiling: 1 })
-    const ceiling = () => (hub.mgr as unknown as { delegationFlow: { starts: { agentCeilingError(c: string, p: string): string | null } } }).delegationFlow.starts.agentCeilingError('h1', 'p-hub')
     const begin = async (task: string) => {
       const call = start({ task })
       await answer('allow')
@@ -2821,7 +2783,6 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       return r.sessionId
     }
     const a = await begin('please approve the command')
-    expect(ceiling()).toContain('already working')
     await remote.close()
     await eventually(() => status(hub) !== 'connected')
     const there = new SessionManager(remoteStore, scriptedAdapters(), () => {})
@@ -2829,22 +2790,16 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     await there.tenure.disposeAll()
     await remoteHost(remote.port, remoteStore, { mail: true })
     await eventually(() => status(hub) === 'connected' && hub.links.get('m1')?.takesTasks === true)
-    /*
-     * Two writers, in no set order: the task released there on the deletion crosses back by the receipts and frees the place; the record goes when
-     * the link's resync reads the machine's sessions and finds the child gone (`RemoteAgents.caughtUp`). A child at rest keeps its record and holds no place, so each is
-     * waited for
-     */
-    await eventually(() => ceiling() === null)
+    // The link's resync reads the machine's sessions and finds the child gone (`RemoteAgents.caughtUp`)
     await eventually(() => records().length === 0)
-    // A child of a machine then removed from Centralu holds no place either
     await begin('please approve this one too')
-    expect(ceiling()).toContain('already working')
+    expect(records()).toHaveLength(1)
     await hub.links.remove('m1')
-    expect(ceiling()).toBeNull()
+    await eventually(() => records().length === 0)
   })
 
   // #1038: the sidebar hangs the child under its parent, as a local child, not under the machine's project
-  it("names the session that started it as the child's owner in the hub's rows and events, until that session is gone", async () => {
+  it("names the session that started it as the child's owner in the hub's rows and events, and keeps it once that session is archived (as a local child's)", async () => {
     const { hub, answer, start } = await rig()
     const u = await ui(hub.port)
     const call = start({})
@@ -2856,12 +2811,12 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     // A row the windows already hold from the machine's own event moves too
     await eventually(() => u.events().some((e) => e.type === 'session_owner' && e.sessionId === r.sessionId && e.askedBy === 'h1'))
     await hub.mgr.trash.trashSession('h1')
-    await eventually(() => u.events().some((e) => e.type === 'session_owner' && e.sessionId === r.sessionId && e.askedBy === null))
-    expect((await row()).askedBy ?? null).toBeNull()
+    expect(u.events().some((e) => e.type === 'session_owner' && e.sessionId === r.sessionId && e.askedBy === null)).toBe(false)
+    expect(await row()).toMatchObject({ askedBy: 'h1' })
   })
 
-  // #1038 review: the records outlived the session that started them
-  it("forgets the caller's children here when the caller is trashed, leaving them on their machine", async () => {
+  // One archive rule (design §6; R2-3): a parent archived leaves its children's parent link as it is, here and on a machine
+  it("keeps the caller's children's records here when the caller is archived, as a local child keeps its parent", async () => {
     const { remote, hub, answer, start, records } = await rig()
     const call = start({})
     await answer('allow')
@@ -2869,23 +2824,21 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     if (!r.ok) throw new Error(r.error)
     expect(records()).toHaveLength(1)
     await hub.mgr.trash.trashSession('h1')
-    expect(records()).toEqual([])
+    expect(records()).toMatchObject([{ sessionId: r.sessionId, callerId: 'h1' }])
     expect(remote.mgr.listSessions().some((s) => `m1.${s.id}` === r.sessionId)).toBe(true)
   })
 
-  it("starts it in the machine's checkout of the same repository, behind a card that names the machine, and waits for its answer", async () => {
+  it("starts it in the machine's checkout of the same repository, behind a card that names the machine, its task as mail", async () => {
     const { remote, hub, answer, start, nameOf, taskOf } = await rig()
     const call = start()
     const c = await answer('allow')
     expect(c.detail).toMatchObject({ kind: 'agent_start', machine: 'Remote box', project: { id: 'm1.p-app', name: await nameOf('p-app') }, preset: 'normal' })
     const r = await call
-    expect(r).toMatchObject({ ok: true, state: 'done', notice: expect.stringContaining('works on Remote box') })
-    if (!r.ok) return
-    expect((r as { answer: string }).answer).toContain('[A session working on this repository on another computer')
+    if (!r.ok) throw new Error(r.error)
     // It is a session of that project there, at its top (level 1): levels are counted in a machine's own sidebar; its task came as mail (#1948 step 6)
     const child = remote.mgr.listSessions().find((s) => `m1.${s.id}` === r.sessionId)!
     expect(child).toMatchObject({ projectId: 'p-app', permissionPreset: 'normal', level: 1 })
-    expect(taskOf(child.id)).toMatchObject({ kind: 'task', origin: 'start_agent', body: expect.stringContaining('say hello') })
+    expect(taskOf(child.id)).toMatchObject({ kind: 'message', needsReply: true, body: 'say hello' })
     // A card for another machine has no "always": the next start asks again
     const again = start({ task: 'once more' })
     await answer('always')

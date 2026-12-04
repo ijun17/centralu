@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ModelOption, PermissionPreset } from '@cc/protocol'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { addressOf } from './host-mail.test-helpers.js'
-import { ASK_THE_PERSON } from './start-agent-terms.js'
+import { ASK_THE_PERSON } from '../tools/start-texts.js'
 
 const AT_LIMIT = 'the deepest the person allows'
 
