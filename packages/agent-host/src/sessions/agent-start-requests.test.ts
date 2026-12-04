@@ -11,7 +11,6 @@ import { START_AGENT_SETUP_MS } from './start-agent-terms.js'
 import { MemoryGate } from './memory-gate.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
-import type { ChildReports } from './child-reports.js'
 
 /**
  * A start card the person has not answered outlives the call and the host (#673): the leaving host keeps the
@@ -100,41 +99,16 @@ describe('a start card nobody has answered yet (#673)', () => {
     expect(b.claude.handles.get(child)!.sent[0]).toContain('long work')
   })
 
-  it('a refusal under the next host is told to the caller as a message', async () => {
-    const a = host()
-    const { parent, requestId } = await asking(a)
-    await a.mgr.tenure.disposeAll()
-    const b = host()
-    b.mgr.inputs.respondApproval(parent, requestId, 'deny')
-    await eventually(() => !!b.claude.handles.get(parent)?.sent.some((t) => t.includes(`start request ${requestId} did not start a session`)))
-    expect(children(b.mgr, parent)).toEqual([])
-    expect(store.children.listAgentStartRequests()).toEqual([])
-  })
-
-  // #2478: Centralu's word goes as mail to a session that reads mail, and in the conversation only when its mail cannot take it (turn-owned-by-no-one.md P10)
-  it.each([
-    ['reads mail', true],
-    ['cannot read mail', false],
-  ] as const)('a refusal under the next host, to a caller that %s, is told once, in its mail or in its conversation', async (_, reads) => {
+  it('a refusal under the next host is a notice in the caller\'s mail (design §12)', async () => {
     const a = host()
     const { parent, requestId } = await asking(a)
     await a.mgr.tenure.disposeAll()
     const b = host()
     wireHostMail(b.mgr, store)
-    if (!reads) {
-      const real = b.mgr.mail.canReadMail.bind(b.mgr.mail)
-      vi.spyOn(b.mgr.mail, 'canReadMail').mockImplementation((id: string) => id !== parent && real(id))
-    }
     b.mgr.inputs.respondApproval(parent, requestId, 'deny')
-    const said = `start request ${requestId} did not start a session`
-    const mailed = () => store.mailbox.feedOf(addressOf(parent), { limit: 50 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice' && m.body.includes(said))
-    // In the conversation as stored: a session whose mail cannot take it reads Centralu's message there (its model gets a pointer to it)
-    const told = () => store.messages.loadMessages(parent, 50).filter((m) => JSON.stringify(m.payload).includes(said))
-    await eventually(() => (reads ? mailed() : told()).length === 1)
-    expect((reads ? told : mailed)()).toEqual([])
-    // Its key names the request: told again, it is not written twice
-    await (b.mgr as unknown as { reports: ChildReports }).reports.tellFromCentralu(parent, `[Centralu] Your start request ${requestId} did not start a session.`, `agent-start-ended:${requestId}`, false)
-    if (reads) expect(mailed()).toHaveLength(1)
+    const mailed = () => store.mailbox.feedOf(addressOf(parent), { limit: 50 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice' && m.body.startsWith('[Centralu] Notice: The session you started on'))
+    await eventually(() => mailed().length === 1)
+    expect(mailed()[0]?.body).toMatch(/was not started: .* Needs no reply\.$/s)
   })
 
   it('is dropped by the next host when the session that asked is gone', async () => {

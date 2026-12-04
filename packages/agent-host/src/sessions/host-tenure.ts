@@ -30,7 +30,7 @@ import type { UsageRecorder } from './usage-recorder.js'
  * getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
 export type HostTenureHost = Pick<DelegationHost, 'adapters' | 'children' | 'emit' | 'handles' | 'memoryGate' | 'meta' | 'store'> &
-  Pick<SessionEventsHost, 'interruptions' | 'turnContinue' | 'reports'> &
+  Pick<SessionEventsHost, 'interruptions' | 'turnContinue'> &
   Pick<MailSessionsHost, 'events'> & {
     /** What the stops before this start left (the manager's constructor options) */
     readonly keeperOpts: { updateResume?: UpdateResumeFolder; systemEnd?: SystemEnd | null }

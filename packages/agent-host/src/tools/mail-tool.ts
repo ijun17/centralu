@@ -10,6 +10,7 @@ import { quote, refuse } from './answer.js'
 import { call, FILL } from '../call-shape.js'
 import { reads, type ToolContext } from './context.js'
 import { label, resolve, shortId, unresolvedText } from '../session-ref.js'
+import { notice } from '../notice.js'
 
 /*
  * The `mail` tool (docs/agent-host/tool-profiles.md "Mail"): every message between agents and to the person. The mailbox keeps
@@ -328,7 +329,7 @@ function deliveredLine(i: MailItem, view: MailView): string {
 
 /** The words Centralu gives an agent about mail (W7 to W11, W16 to W19) */
 export const MAIL_TEXTS: MailTexts = {
-  handledWithoutReply: (m, by) => `[Centralu] Notice: ${by ? named(by) : 'The person'} marked your ${m.id} ${firstLine(m)} handled without replying. Needs no reply.`,
+  handledWithoutReply: (m, by) => notice(`${by ? named(by) : 'The person'} marked your ${m.id} ${firstLine(m)} handled without replying. Needs no reply.`),
   delivered: (items, view) => {
     const [only] = items
     if (only && items.length === 1) return mailText(only, view)
@@ -337,8 +338,8 @@ export const MAIL_TEXTS: MailTexts = {
   reminder: (items, view) => {
     const lines = items.map((i) => `- ${i.message.id} from ${partyText(i.message.sender, view)}: ${firstLine(i.message)} → ${call('mail', 'reply', { mailId: i.message.id, text: FILL, ...(i.message.choices ? { choice: 1 } : {}) })}`)
     const one = items[0]?.message.id ?? ''
-    return ['[Centralu] Notice: You rested without replying to:', ...lines, `If one needs nothing from you: ${call('mail', 'handled', { mailId: one })}.`].join('\n')
+    return [notice('You rested without replying to:'), ...lines, `If one needs nothing from you: ${call('mail', 'handled', { mailId: one })}.`].join('\n')
   },
-  unansweredAfterReminders: (m, by) => `[Centralu] Notice: ${named(by)} did not answer your ${m.id} ${firstLine(m)} after two reminders, so Centralu marked it handled. Needs no reply.`,
-  stoppedWithout: (m, by, reason) => `[Centralu] Notice: ${named(by)} stopped (${STOPPED[reason.why](reason)}) without answering your ${m.id} ${firstLine(m)}, so Centralu marked it handled. Needs no reply.`,
+  unansweredAfterReminders: (m, by) => notice(`${named(by)} did not answer your ${m.id} ${firstLine(m)} after two reminders, so Centralu marked it handled. Needs no reply.`),
+  stoppedWithout: (m, by, reason) => notice(`${named(by)} stopped (${STOPPED[reason.why](reason)}) without answering your ${m.id} ${firstLine(m)}, so Centralu marked it handled. Needs no reply.`),
 }

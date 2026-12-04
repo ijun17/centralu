@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
 import { handoffPrompt, type NormalizedEvent } from '@cc/protocol'
 import { SessionManager } from './manager.js'
-import type { ChildReports } from './child-reports.js'
 import type { FakeAdapter } from './manager.test-helpers.js'
 import { managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
@@ -65,7 +64,7 @@ describe('nothing else is stamped', () => {
     await rpc('agents.send', { sessionId: s.id, text: 'hello' })
     await rpc('agents.send', { sessionId: s.id, text: 'hello again' })
     expect(notice).toHaveBeenCalled()
-    expect(adapter.last!.sent).toEqual(['[Centralu] Your root apps are gone.\n\nhello', 'hello again'])
+    expect(adapter.last!.sent).toEqual(['[Centralu] Notice: Your root apps are gone.\n\nhello', 'hello again'])
     expect(adapter.last!.origins).toEqual([undefined, human])
   })
 
@@ -90,14 +89,13 @@ describe('nothing else is stamped', () => {
     expect(adapter.last!.origins).toEqual([undefined])
   })
 
-  it('an app\'s notice, an inline app view\'s message, and a report', async () => {
+  it('an app\'s notice and an inline app view\'s message', async () => {
     const s = await session()
     const app = { appId: 'project-board', projectId: null, name: 'Project board' }
     await mgr.inputs.appNotice(s.id, 'merged #77', app)
     await mgr.inputs.sendFromApp(s.id, 'from the view', app)
-    await (mgr as unknown as { reports: ChildReports }).reports.tellSession(s.id, '[Centralu] The session ended its turn.', { sessionId: 'child', name: 'Child' }, true)
-    expect(adapter.last!.sent).toHaveLength(3)
-    expect(adapter.last!.origins).toEqual([undefined, undefined, undefined])
+    expect(adapter.last!.sent).toHaveLength(2)
+    expect(adapter.last!.origins).toEqual([undefined, undefined])
     expect(events.some((e) => e.type === 'user_message')).toBe(true)
   })
 })

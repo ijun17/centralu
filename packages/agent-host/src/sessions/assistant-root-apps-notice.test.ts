@@ -25,7 +25,7 @@ beforeEach(() => {
   ;({ store, adapter, mgr, rpc } = managerWorld())
 })
 
-const LINE = `[Centralu] ${ROOT_APPS_NOTICE}`
+const LINE = `[Centralu] Notice: ${ROOT_APPS_NOTICE}`
 
 describe('the one-time line on root apps no longer attached (#1205)', () => {
   it('goes before the first turn of an Assistant that had a root app, once', async () => {

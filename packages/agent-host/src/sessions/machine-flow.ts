@@ -54,7 +54,7 @@ export type { MachineRequest }
 export type MachineAnswer = { ok: true; text: string } | { ok: false; error: string }
 
 /** What the machine commands reach of the session manager: its cards */
-export type MachineFlowHost = { readonly hostCards: Pick<HostCards, 'askHost'> } & Pick<DelegationHost, 'tellFromCentralu'>
+export type MachineFlowHost = { readonly hostCards: Pick<HostCards, 'askHost'> } & Pick<DelegationHost, 'notice'>
 
 /** How long install_machine waits for the install or update before it answers that it is still under way (#1399) */
 const UPDATE_ANSWER_MS = 200_000
@@ -238,14 +238,13 @@ export class MachineFlow {
            * it, and the person can cancel the wait from Settings
            */
           const run = req.action === 'install' ? ops.install(m.id) : ops.update(m.id, { when: 'idle', ...(unasked ? { unasked } : {}) })
-          const ended = `machine-ended:${m.id}:${req.action}:${Date.now()}`
           const waited = ops.updateAnswerMs ?? UPDATE_ANSWER_MS
           const r = await raceTimeout(run, waited, null)
           if (!r) {
             // Answered as still under way (#1399): how it ends is told to the caller by Centralu, a failure too
             void run.then(
-              (result) => this.tellEnd(sessionId, ended, `[Centralu] The ${req.action} of ${plainQuoted(m.name)} you started has finished: Centralu ${result.current.version} is there.${result.note ? ` ${result.note}` : ''}`),
-              (e: unknown) => this.tellEnd(sessionId, ended, `[Centralu] The ${req.action} of ${plainQuoted(m.name)} you started did not finish: ${errorMessage(e).slice(0, 600)}`),
+              (result) => this.tellEnd(sessionId, `The ${req.action} of ${plainQuoted(m.name)} you started has finished: Centralu ${result.current.version} is there.${result.note ? ` ${result.note}` : ''}`),
+              (e: unknown) => this.tellEnd(sessionId, `The ${req.action} of ${plainQuoted(m.name)} you started did not finish: ${errorMessage(e).slice(0, 600)}`),
             )
             return done(
               `${req.action === 'install' ? 'Installing' : 'Updating'} ${m.name} is still under way${req.action === 'update' ? ' (it installs beside, then waits until no session there is in a turn, and stops none)' : ''}. ` +
@@ -346,12 +345,9 @@ export class MachineFlow {
     }
   }
 
-  /**
-   * Tells the session that called how an update it was answered "still under way" for ended, once (`key`): in its mail, or in its conversation
-   * relayed, since an Assistant only gets a pointer to a message that is not; never throws
-   */
-  private async tellEnd(sessionId: string, key: string, text: string): Promise<void> {
-    await this.host.tellFromCentralu(sessionId, text, key, true).catch(() => undefined)
+  /** Tells the session that called how an update it was answered "still under way" for ended */
+  private tellEnd(sessionId: string, text: string): void {
+    this.host.notice(sessionId, text)
   }
 
   /** The hosts of the person's ssh config, each with the machines linked through it: what add_machine can be given (#1219) */

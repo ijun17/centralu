@@ -631,11 +631,11 @@ export class SelfCompaction {
     this.erase(id)
     if (done) {
       this.host.notice(id, `The compaction is done, but the next step the agent set was not sent (${why})`, COMPACT_LABELS.stepNotSent)
-      this.deliver(id, `[Centralu] The compaction you asked for is done, but your \`then\` was not sent (${why}). It was: ${then}`)
+      this.deliver(id, `[Centralu] Notice: The compaction you asked for is done, but your \`then\` was not sent (${why}). It was: ${then}`)
       return
     }
     this.host.notice(id, `The compaction did not happen (${why}): the next step the agent set was not sent`, COMPACT_LABELS.refusedStepLost)
-    this.deliver(id, `[Centralu] Your request to compact did not compact (${why}), so your \`then\` was not sent. It was: ${then}`)
+    this.deliver(id, `[Centralu] Notice: Your request to compact did not compact (${why}), so your \`then\` was not sent. It was: ${then}`)
   }
 
   /** The step could not be given to the session: said as it was, for what it did (a compaction that happened is not said to have not) */
@@ -643,7 +643,7 @@ export class SelfCompaction {
     this.erase(id)
     const what = rec.why === null ? 'The compaction you asked for is done' : `Your request to compact did not compact (${rec.why})`
     this.host.notice(id, `${rec.why === null ? 'The compaction is done' : 'The compaction did not happen'}, but the next step the agent set could not be sent`, rec.why === null ? COMPACT_LABELS.stepNotSent : COMPACT_LABELS.refusedStepLost)
-    this.deliver(id, `[Centralu] ${what}, but the session could not take your \`then\`. If you were not continued, go on with it yourself. It was: ${rec.then}`)
+    this.deliver(id, `[Centralu] Notice: ${what}, but the session could not take your \`then\`. If you were not continued, go on with it yourself. It was: ${rec.then}`)
   }
 
   /**
@@ -652,7 +652,7 @@ export class SelfCompaction {
    */
   private async unknown(id: string, then: string, how: string): Promise<void> {
     this.erase(id)
-    const text = `[Centralu] Centralu changed hosts while your request to compact was pending (${how}), so it cannot tell whether the conversation was compacted or your \`then\` was sent. If you were not continued, go on with it yourself. It was: ${then}`
+    const text = `[Centralu] Notice: Centralu changed hosts while your request to compact was pending (${how}), so it cannot tell whether the conversation was compacted or your \`then\` was sent. If you were not continued, go on with it yourself. It was: ${then}`
     const reached = await this.reach(id, text)
     const outcome = { turn: 'the agent was woken with its next step', note: 'the agent was told its next step', held: 'the agent is told its next step at its next input' }[reached]
     this.host.notice(id, `Centralu restarted while a compaction was asked for (${how}): ${outcome}`, COMPACT_LABELS.restarted)

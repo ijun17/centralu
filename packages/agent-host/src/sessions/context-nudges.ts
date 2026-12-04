@@ -148,8 +148,8 @@ export class ContextNudges {
     const used = `${Math.round(c.size / 1000)}k of ${Math.round(window / 1000)}k tokens`
     const text =
       which === 'second' && c.point !== null
-        ? `[Centralu] Your context is now about ${percent}% full (${used}), and the tool compacts it by itself in the middle of work at ${Math.round(c.point * 100)}%. When the current step is done, at the latest, call ${COMPACT_CALL} with then set to what you do next, and end your turn; do not stop what you are doing for it.`
-        : `[Centralu] Your context is now about ${percent}% full (${used}). When this step of the work is done, call ${COMPACT_CALL} with then set to what you do next, and end your turn, so the next step starts from a summary; do not stop what you are doing for it.`
+        ? `[Centralu] Notice: Your context is now about ${percent}% full (${used}), and the tool compacts it by itself in the middle of work at ${Math.round(c.point * 100)}%. When the current step is done, at the latest, call ${COMPACT_CALL} with then set to what you do next, and end your turn; do not stop what you are doing for it.`
+        : `[Centralu] Notice: Your context is now about ${percent}% full (${used}). When this step of the work is done, call ${COMPACT_CALL} with then set to what you do next, and end your turn, so the next step starts from a summary; do not stop what you are doing for it.`
     const failed = (err: unknown) => {
       // Not told: the share stays told, so a failing send is not repeated with every request
       c.waiting = null

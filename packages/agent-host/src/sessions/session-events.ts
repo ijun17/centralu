@@ -16,7 +16,6 @@ import { stopOf, type StopWhy } from './interruptions.js'
 import { ContextMeter } from './context-meter.js'
 import { scriptMessageFrame } from './script-messages.js'
 import { appMessageFrame, type AppMessageSource, type AppMessageVia } from './app-messages.js'
-import type { ChildReports } from './child-reports.js'
 import { type DelegationHost } from './delegation-flow.js'
 import { isHubSender } from './hub-sender.js'
 import { truncate } from './external-conversations.js'
@@ -31,6 +30,7 @@ import type { WorktreeHost } from './worktree-sessions.js'
 import type { SelfCompaction } from './self-compaction.js'
 import { call } from '../call-shape.js'
 import { shortId } from '../session-ref.js'
+import { notice as noticeHead } from '../notice.js'
 
 function untrustedSourceSessionNotification(sourceSessionId: string): string {
   return (
@@ -62,7 +62,6 @@ export type SessionEventsHost = Pick<DelegationHost, 'agentRuns' | 'children' | 
     readonly turnContinue: TurnContinue
     /** Refuses a session whose worktree is being removed */
     notBeingRemoved: (sessionId: string) => void
-    readonly reports: ChildReports
     /** A session's live process, or `session_not_found` */
     requireHandle: (sessionId: string) => SessionHandle
     /** Something about a session changed that may let its mail go (#1347): it came to rest, a card was answered. Never throws */
@@ -540,7 +539,7 @@ export class SessionEvents {
      * waited out here takes seconds, and the trust a task was let through on can go meanwhile */
     stillAllowed?: () => string | null,
     /** For a relayed message, what the agent reads instead of the bare wake (#1186): the words Centralu wrote about the other session, never
-     * that session's own (`ChildReports.tellSession`'s `forModel`). A line Centralu adds once (`rootAppsNotice`) goes with it as with any text */
+     * that session's own. A line Centralu adds once (`rootAppsNotice`) goes with it as with any text */
     relayedText?: string,
     /** The person typed this themselves (the composer, a slash command, Continue): the tool is told so. Never set for a message that has a
      * source, or for words Centralu framed (a report, an app's notice, a builder request). Not stamped either when Centralu puts a line of its
@@ -638,7 +637,6 @@ export class SessionEvents {
     else if (fromPerson === true && !notice) h.send(input, { origin: { kind: 'human' }, id: inputId, ...toAgent })
     else h.send(input, { id: inputId, ...toAgent })
     // It takes messages again: what could not be told it before goes in now (#1186)
-    this.host.reports.deliverHeld(sessionId)
   }
 
   /**
@@ -724,7 +722,7 @@ export class SessionEvents {
   /** An Assistant that had root apps attached reads once why their names are gone (#1205), before its first input that starts a turn, a message or mail; never stored or shown */
   private withRootAppsNotice(sessionId: string, text: string): { input: string; notice: string | null } {
     const notice = this.host.apps.rootAppsNotice(sessionId)
-    return { input: notice ? `[Centralu] ${notice}\n\n${text}` : text, notice }
+    return { input: notice ? `${noticeHead(notice)}\n\n${text}` : text, notice }
   }
 
   /**

@@ -13,8 +13,8 @@ export type StoredThen = { stage: ThenStage; then: string; focusAside: string | 
 export function thenTurn(rec: StoredThen): string {
   return [
     rec.why === null
-      ? '[Centralu] The compaction you asked for is done. This is the step you set with `then`.'
-      : `[Centralu] Your request to compact did not compact the conversation (${rec.why}), so it is as it was. This is the step you set with \`then\`. Asking again before anything changed gets the same answer.`,
+      ? '[Centralu] Notice: The compaction you asked for is done. This is the step you set with `then`.'
+      : `[Centralu] Notice: Your request to compact did not compact the conversation (${rec.why}), so it is as it was. This is the step you set with \`then\`. Asking again before anything changed gets the same answer.`,
     ...(rec.ahead ? ['A message from the person ran before the compaction and came first: what they asked weighs more than this step.'] : []),
     ...(rec.focusAside ? [`This tool's compact takes no focus. What you asked the summary to keep: ${rec.focusAside}`] : []),
     '',

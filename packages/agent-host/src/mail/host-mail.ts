@@ -8,6 +8,7 @@ import type { Store } from '../dev-services/store.js'
 import type { SessionManager } from '../sessions/manager.js'
 import type { MailHooks } from '../sessions/mail-sessions.js'
 import { PERSON, parseAddress, sessionAddress } from './address.js'
+import { notice } from '../notice.js'
 import { MailDelivery, type MailDeliveryOptions, type MailSessions } from './delivery.js'
 import type { HandedOverMessage } from './handoff.js'
 import { mailReach, type MailReach } from './reach.js'
@@ -217,9 +218,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     handOverPreview: (from, to) => aboutSessions(mailbox.handoffs.handOverPreview(addressOf(from), addressOf(to))),
     openWork: (id) => ({ unanswered: records.owedBy(addressOf(id)).flatMap((r) => records.message(r.messageId)?.body ?? []).map((b) => firstLineOf(b, 160)), owed: [] }),
     sessionChanged: (id) => delivery.poke(id),
-    notice: (id, body, dedupeKey) => {
-      mailbox.notice(addressOf(id), { body, facts: {}, dedupeKey })
-    },
+    notice: (id, text) => void mailbox.notice(addressOf(id), { body: notice(text), facts: {} }),
     waiting: (id) => records.pendingFor(addressOf(id), Number.MAX_SAFE_INTEGER).length > 0,
     undelivered: (id) => records.pendingFor(addressOf(id), Number.MAX_SAFE_INTEGER).length > 0,
     // The person's warning, once a clock hour for the session, and nothing waits for it

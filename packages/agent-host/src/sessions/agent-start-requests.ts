@@ -1,8 +1,6 @@
 import type { PermissionPreset } from '@cc/protocol'
 import {
-  // The frame's single-line field (#120) — lives in protocol (app-frames.ts) because the mock
-  // also needs to put words into a session built with the same frame.
-  frameField,
+  oneLineText,
   isAssistantKind,
 } from '@cc/protocol'
 import type { ChildRunResult } from '../adapters/contract.js'
@@ -11,6 +9,7 @@ import type { Delegation } from './child-ownership.js'
 import type { AgentStartRecord, AgentStartRequest, LowMemory } from './agent-start-record.js'
 import type { DelegationHost } from './delegation-host.js'
 import { bytesText } from '../bytes-text.js'
+import { firstLineOf } from '../mail/rules.js'
 import type { MemoryShortfall } from './memory-gate.js'
 import { call, FILL } from '../call-shape.js'
 import { ASK_THE_PERSON, ASSISTANT_PLACE, agentStartPending, agentStartPersonText, assistantPlace, type StartProgress } from './start-agent-terms.js'
@@ -78,20 +77,12 @@ export class AgentStartRequests {
     if (!ended.onCard || rec.detached) {
       this.host.onEvent({ type: 'notice', sessionId: callerId, level: 'warning', from: 'Centralu', label: 'agent request', audience: 'you', text: ended.person })
     }
-    if (rec.detached) void this.tellAgentStartEnded(rec.req, ended.error)
+    if (rec.detached) this.tellAgentStartEnded(rec.req, ended.error)
   }
 
-  /** The caller of a request that already answered "pending" hears how it ended (#673), once, from Centralu: in its mail, or in its conversation */
-  private async tellAgentStartEnded(req: AgentStartRequest, why: string): Promise<void> {
-    await this.host.tellFromCentralu(
-      req.callerId,
-      `[Centralu] Your start request ${req.requestId} did not start a session.\n` +
-        `Agent: ${frameField(req.detail.tool)}\n` +
-        `Task: ${frameField(req.detail.text)}\n\n` +
-        `Reason: ${why.slice(0, 600)}`,
-      `agent-start-ended:${req.requestId}`,
-      false,
-    )
+  /** The caller of a start that answered it waits hears that it was not started (design §12, a stored notice) */
+  private tellAgentStartEnded(req: AgentStartRequest, why: string): void {
+    this.host.notice(req.callerId, `The session you started on ${JSON.stringify(firstLineOf(req.task, 100))} was not started: ${oneLineText(why, 600)} Needs no reply.`)
   }
 
   /**

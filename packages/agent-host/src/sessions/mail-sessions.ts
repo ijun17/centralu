@@ -36,8 +36,8 @@ export type MailHooks = {
   /** Any mail waits for the session: what a tool's sign-in holds (#2445) */
   undelivered?(sessionId: string): boolean
   sessionChanged(sessionId: string): void
-  /** Centralu's own word to a session, as a notice in its mail; a `dedupeKey` used already writes nothing */
-  notice?(sessionId: string, body: string, dedupeKey: string): void
+  /** Centralu's own word to a session, stored as a notice in its mail (design §0A, `notice`) */
+  notice?(sessionId: string, text: string): void
   /** A turn of the session ended: its rest starts, which the unanswered reminder counts from */
   turnEnded?(sessionId: string): void
   /** The `mail` tool of a session */
@@ -113,20 +113,12 @@ export class MailSessionsView {
     }
   }
 
-  /**
-   * Centralu's own word to a session as a notice in its mail (`MailHooks.notice`): false when its seat cannot read mail, there is no mailbox, or the
-   * write failed, so the caller tells it in its conversation instead. Never throws
-   */
-  mailNotice(sessionId: string, body: string, dedupeKey: string): boolean {
-    const hooks = this.hooks
-    if (!hooks?.notice) return false
+  /** Centralu's own word to a session (design §0A): stored as a notice in its mail, which delivers it as any mail. Never throws */
+  notice(sessionId: string, text: string): void {
     try {
-      if (!this.canReadMail(sessionId)) return false
-      hooks.notice(sessionId, body, dedupeKey)
-      return true
+      this.hooks?.notice?.(sessionId, text)
     } catch (e) {
       console.error(`[mail] ${sessionId.slice(0, 8)}: a notice from Centralu could not be written (${errorMessage(e)})`)
-      return false
     }
   }
 

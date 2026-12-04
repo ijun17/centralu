@@ -505,7 +505,7 @@ export class AgentStartFlow {
     const key = `${callerId}>${child.id}`
     const target = { id: project.id, name: project.name, path: child.worktree?.path ?? cwd }
     // What its setup could not do reaches it first, as Centralu's notice (#841 item 3: an agent met a missing `.env` as a failing command)
-    if (setupProblems.length) await this.host.tellFromCentralu(child.id, worktreeSetupFrame(setupProblems), `setup:${child.id}`, false)
+    if (setupProblems.length) this.host.notice(child.id, worktreeSetupFrame(setupProblems))
     // The task is mail from its starter that needs the child's reply (#2633): the delivery gives it as the child's first input. A manager with
     // no mailbox gives the task's words as its first message
     const mailed = this.host.mailTask(callerId, child, choice.task)

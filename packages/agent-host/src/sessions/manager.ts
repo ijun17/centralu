@@ -5,7 +5,6 @@ import { centraluToolsFor, type AssistantSeatHost } from './assistant-seat.js'
 import { MailNotAtRest } from '../mail/delivery.js'
 import { RoutedCards, type RoutedCardsHost } from './routed-cards.js'
 import { HandoffChildren, type HandoffChildrenHost } from './handoff-children.js'
-import { ChildReports, type ChildReportsHost } from './child-reports.js'
 import { InterruptionWatch, type InterruptionWatchHost } from './interruption-watch.js'
 import { TurnContinue } from './turn-continue.js'
 import { apiAnswers } from './api-answers.js'
@@ -63,7 +62,9 @@ import {
   withoutToolRecord,
   errorMessage,
   isAssistantKind,
+  workTasks,
 } from '@cc/protocol'
+import { labelOf } from './transcript-view.js'
 import type { AgentAdapter, LinkedSessions, CentraluTools, SessionHandle } from '../adapters/contract.js'
 import type { MemoryGate } from './memory-gate.js'
 
@@ -97,7 +98,7 @@ import { listedProject } from './listed-project.js'
 
 /** What the modules moved out of the manager reach of it (`SessionManager.parts`): every module's host type at once */
 type ManagerParts = HandoffFlowHost & HostCardsHost & WorktreeHost & RestartHost & SessionTrashHost & AppSessionsHost & ToolQueriesHost &
-  SessionRecordHost & ExternalConversationsHost & LinkedReportsHost & DelegationHost & RoutedCardsHost & HandoffChildrenHost & ChildReportsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & ProjectConsentsHost & UiPreferenceStoreHost & SessionAppWiringHost & SessionToolsHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost
+  SessionRecordHost & ExternalConversationsHost & LinkedReportsHost & DelegationHost & RoutedCardsHost & HandoffChildrenHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & ProjectConsentsHost & UiPreferenceStoreHost & SessionAppWiringHost & SessionToolsHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost
 
 /**
  * Session lifecycle plus persistence. Adapters hold no state (docs/agent-host/adapters/contract.md), so all state
@@ -139,8 +140,6 @@ export class SessionManager {
   private readonly cards: RoutedCards
   /** A handoff's move of the original's children to the session that took over (handoff-children.ts) */
   private readonly handoffChildren: HandoffChildren
-  /** What a session is told of work it gave: reports, paused reports, stops nobody was owed (child-reports.ts) */
-  private readonly reports: ChildReports
   /** A session's `interruption` kept with its events, the reconnect clocks, and a quit's stop (interruption-watch.ts) */
   private readonly interruptions: InterruptionWatch
   /** A stopped turn waiting for its cause to clear to be continued: an overloaded provider, the network, a usage limit (turn-continue.ts, #1693, #1415) */
@@ -295,7 +294,6 @@ export class SessionManager {
     this.merges = new MergeChecks(this.parts())
     this.launches = new LaunchRecords(this.parts())
     this.interruptions = new InterruptionWatch(this.parts())
-    this.reports = new ChildReports(this.parts())
     this.handoffChildren = new HandoffChildren(this.parts())
     this.cards = new RoutedCards(this.parts())
     this.cardRests = new CardRests(appSettingRests(store.settings))
@@ -924,7 +922,6 @@ export class SessionManager {
         return self.externals
       },
       firstTool: (...a) => self.toolRegistry.firstTool(...a),
-      forgetHeldNotices: (id) => self.reports.forgetHeld(id),
       mailPoke: (id) => {
         try {
           self.mail.hooks?.sessionChanged(id)
@@ -933,7 +930,6 @@ export class SessionManager {
         }
       },
       mailStopped: (id, why, error) => self.mail.mailStopped(id, why, error),
-      mailNotice: (...a) => self.mail.mailNotice(...a),
       mailTurnEnded: (id) => self.mail.mailTurnEnded(id),
       mailWork: (id) => {
         try {
@@ -1031,7 +1027,8 @@ export class SessionManager {
       assistantMemory: (...a) => self.launchInputs.assistantMemory(...a),
       centraluToolsFor: (...a) => self.centraluToolsFor(...a),
       onEvent: (e: NormalizedEvent, from?: SessionHandle | null) => self.events.onEvent(e, from),
-      ownTasksRunning: (...a) => self.reports.ownTasksRunning(...a),
+      // The background work the session's tool lists as running, which a turn ending now does not end (#721); a timer it holds is not work
+      ownTasksRunning: (id) => workTasks(self.meta.get(id)?.backgroundTasks ?? []),
       get proposals() {
         return self.assistantSlot.proposals
       },
@@ -1056,9 +1053,6 @@ export class SessionManager {
       },
       get recoveryRepair() {
         return self.recoveryRepair
-      },
-      get reports() {
-        return self.reports
       },
       rememberBackgroundTasks: (...a) => self.launches.rememberBackgroundTasks(...a),
       rename: (...a) => self.rename(...a),
@@ -1090,14 +1084,16 @@ export class SessionManager {
         return self.store
       },
       sweepOrphanHandoffNotes: (...a) => self.handoffNotes.sweepOrphanHandoffNotes(...a),
-      tellSession: (...a) => self.reports.tellSession(...a),
-      tellFromCentralu: (...a) => self.reports.tellFromCentralu(...a),
+      notice: (...a) => self.mail.notice(...a),
       roleOf: (...a) => self.tools.roleOf(...a),
       toolLabel: (...a) => self.toolRegistry.toolLabel(...a),
       get tools() {
         return self.tools
       },
-      nameOf: (...a) => self.reports.nameOf(...a),
+      nameOf: (id) => {
+        const m = self.meta.get(id)
+        return m ? labelOf(self.store.messages, m) : id
+      },
       toolProblem: (...a) => self.toolRegistry.toolProblem(...a),
       refusal: (...a) => self.toolRegistry.refusal(...a),
       trashSession: (...a) => self.trash.trashSession(...a),

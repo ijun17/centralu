@@ -129,7 +129,7 @@ function agents(): RemoteAgents {
     linkedTasks: tasks.api(),
     meta,
     linkedReports: { tasksOf: () => linkedWork },
-    tellSession: async (_to: string, text: string) => void told.push(text),
+    notice: (_to: string, text: string) => void told.push(text),
     autoBoundaryOpen: () => false,
     emit: () => {},
     uiPreferences: () => ({}),
@@ -319,8 +319,8 @@ describe('a record an older build kept', () => {
     store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify([{ ...legacy, owed: {}, whose: 'caller', sent: 'TASK', turn: 't1', given: [3], queued: [{ id: 'q', text: 'x' }] }]))
     agents()
     expect(told).toEqual([
-      `[Centralu] Centralu was updated while "Child" on Box was working on a task from this session, so its report will not arrive. sessions(action="read", args={sessionId: "${CHILD}"}) shows where it stands.\n` +
-        '[Centralu] Centralu was updated while a message from this session waited for "Child" on Box to be free. It was not sent; send again what still matters.',
+      `Centralu was updated while "Child" on Box was working on a task from this session, so its report will not arrive. sessions(action="read", args={sessionId: "${CHILD}"}) shows where it stands.\n` +
+        'Centralu was updated while a message from this session waited for "Child" on Box to be free. It was not sent; send again what still matters.',
     ])
     expect(JSON.parse(store.settings.appSetting(REMOTE_AGENTS_KEY)!)).toEqual([legacy])
     agents()
@@ -331,15 +331,15 @@ describe('a record an older build kept', () => {
     store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify([{ ...legacy, owed: {} }, { ...legacy, sessionId: 'm1.c2', name: 'Other', owed: {} }]))
     agents()
     expect(told).toEqual([
-      `[Centralu] Centralu was updated while "Child" on Box was working on a task from this session, so its report will not arrive. sessions(action="read", args={sessionId: "${CHILD}"}) shows where it stands.\n` +
-        '[Centralu] Centralu was updated while "Other" on Box was working on a task from this session, so its report will not arrive. sessions(action="read", args={sessionId: "m1.c2"}) shows where it stands.',
+      `Centralu was updated while "Child" on Box was working on a task from this session, so its report will not arrive. sessions(action="read", args={sessionId: "${CHILD}"}) shows where it stands.\n` +
+        'Centralu was updated while "Other" on Box was working on a task from this session, so its report will not arrive. sessions(action="read", args={sessionId: "m1.c2"}) shows where it stands.',
     ])
   })
 
   it('tells the caller of messages it held for a busy child, owed nothing else, that they were not sent', () => {
     store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify([{ ...legacy, queued: [{ id: 'q1', text: 'x' }, { id: 'q2', text: 'y' }] }]))
     agents()
-    expect(told).toEqual(['[Centralu] Centralu was updated while 2 messages from this session waited for "Child" on Box to be free. They were not sent; send again what still matters.'])
+    expect(told).toEqual(['Centralu was updated while 2 messages from this session waited for "Child" on Box to be free. They were not sent; send again what still matters.'])
     expect(JSON.parse(store.settings.appSetting(REMOTE_AGENTS_KEY)!)).toEqual([legacy])
   })
 

@@ -57,8 +57,6 @@ export type SessionTrashHost = {
   forgetCommits: (sessionId: string) => void
   /** The rest a card of it was raised in, if one is remembered (`CardRests`) */
   readonly cardRests: Pick<CardRests, 'forget'>
-  /** Notices kept for it because it could not be woken (#1186) */
-  forgetHeldNotices: (sessionId: string) => void
   /** The mail it held: its watched rows are settled and their senders told (#1347, `StopNotices.partyGone`). Never throws */
   mailGone: (sessionId: string) => void
   /** The first lines of the messages that wait for its answer and of the tasks it owes a report of (what `mailGone` settles); null when the mailbox could not be read */
@@ -412,7 +410,6 @@ export class SessionTrash {
     this.host.children.forgetTurns(sessionId)
     this.host.forgetCommits(sessionId)
     this.host.cardRests.forget(sessionId)
-    this.host.forgetHeldNotices(sessionId)
     this.host.stopWatchingReconnect(sessionId)
     // A wait to continue it goes with it: restored from the trash, it continues nothing by itself (#1415)
     this.host.turnContinue.forget(sessionId)

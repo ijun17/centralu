@@ -82,7 +82,7 @@ export const NOTHING_SENT_NO_MAIL = `Nothing was sent: ${NO_MAIL}.`
  */
 export type RemoteAgentsHost = Pick<
   DelegationHost,
-  'hostCards' | 'autoBoundaryOpen' | 'trustGate' | 'children' | 'closing' | 'emit' | 'linkedReader' | 'linkedTasks' | 'meta' | 'store' | 'tellSession' | 'uiPreferences' | 'files' | 'linkedReports' | 'adapters'
+  'hostCards' | 'autoBoundaryOpen' | 'trustGate' | 'children' | 'closing' | 'emit' | 'linkedReader' | 'linkedTasks' | 'meta' | 'store' | 'notice' | 'uiPreferences' | 'files' | 'linkedReports' | 'adapters'
 >
 
 /**
@@ -125,20 +125,18 @@ export class RemoteAgents {
   restore(): void {
     const stored = this.records()
     if (!stored.some((r) => LEGACY.some((k) => k in r))) return
-    const notices = new Map<string, { lines: string[]; about: { sessionId: string; name: string } }>()
+    const notices = new Map<string, string[]>()
     for (const r of stored) {
       // What the old build held for the child while it was busy is not sent by this one: said, never dropped without a word
       const held = Array.isArray(r.queued) ? r.queued.length : 0
       if ((r.owed === undefined && !held) || !this.host.meta.has(r.callerId)) continue
       const text = [
-        r.owed === undefined ? '' : `[Centralu] Centralu was updated while "${r.name}" on ${r.machine} was working on a task from this session, so its report will not arrive. ${call('sessions', 'read', { sessionId: shortId(r.sessionId) })} shows where it stands.`,
-        held ? `[Centralu] Centralu was updated while ${held === 1 ? 'a message' : `${held} messages`} from this session waited for "${r.name}" on ${r.machine} to be free. ${held === 1 ? 'It was' : 'They were'} not sent; send again what still matters.` : '',
+        r.owed === undefined ? '' : `Centralu was updated while "${r.name}" on ${r.machine} was working on a task from this session, so its report will not arrive. ${call('sessions', 'read', { sessionId: shortId(r.sessionId) })} shows where it stands.`,
+        held ? `Centralu was updated while ${held === 1 ? 'a message' : `${held} messages`} from this session waited for "${r.name}" on ${r.machine} to be free. ${held === 1 ? 'It was' : 'They were'} not sent; send again what still matters.` : '',
       ].filter(Boolean)
-      const notice = notices.get(r.callerId)
-      if (notice) notice.lines.push(...text)
-      else notices.set(r.callerId, { lines: text, about: { sessionId: r.sessionId, name: r.name } })
+      notices.set(r.callerId, [...(notices.get(r.callerId) ?? []), ...text])
     }
-    for (const [callerId, n] of notices) void this.host.tellSession(callerId, n.lines.join('\n'), n.about, true)
+    for (const [callerId, lines] of notices) this.host.notice(callerId, lines.join('\n'))
     this.save(stored.map(({ owed: _o, whose: _w, given: _g, queued: _q, sent: _s, turn: _t, ...r }) => r))
   }
 

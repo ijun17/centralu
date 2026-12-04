@@ -219,7 +219,7 @@ export class Mailbox {
   }
 
   /** A notice from Centralu. Undefined when its `dedupeKey` was used already. `delivered`: written delivered and read, as the caller puts it into the receiver itself */
-  notice(recipient: string, input: { body: string; facts: MailFacts; dedupeKey: string; delivered?: boolean }): MailRow | undefined {
+  notice(recipient: string, input: { body: string; facts: MailFacts; dedupeKey?: string; delivered?: boolean }): MailRow | undefined {
     const stored = this.run(() => this.centralu(recipient, { kind: 'notice', ...input }))
     return stored.duplicate ? undefined : stored
   }
@@ -265,11 +265,11 @@ export class Mailbox {
   }
 
   /** A message from Centralu to `recipient`. `delivered` writes it already delivered and read */
-  private centralu(recipient: string, m: { kind: MailKind; body: string; facts: MailFacts; dedupeKey: string; replyTo?: string; delivered?: boolean }): StoredMail {
+  private centralu(recipient: string, m: { kind: MailKind; body: string; facts: MailFacts; dedupeKey?: string; replyTo?: string; delivered?: boolean }): StoredMail {
     if (m.body.trim() === '') throw refuse('empty', 'a notice says something')
     const now = this.now()
     return this.put(
-      { sender: CENTRALU, kind: m.kind, body: m.body, facts: m.facts, dedupeKey: m.dedupeKey, replyTo: m.replyTo ?? null, origin: 'centralu' },
+      { sender: CENTRALU, kind: m.kind, body: m.body, facts: m.facts, dedupeKey: m.dedupeKey ?? null, replyTo: m.replyTo ?? null, origin: 'centralu' },
       [this.row(recipient, { dueAt: now, ...(m.delivered ? { deliveredAt: now, readAt: now } : {}) })],
     )
   }

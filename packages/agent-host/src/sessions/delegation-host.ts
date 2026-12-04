@@ -60,10 +60,8 @@ export type DelegationHost = {
   cwdFor: (m: SessionInfo) => string
   /** A session as Centralu's word names it to another: as `sessions` read lists it, or its id once it is gone */
   nameOf: (sessionId: string) => string
-  /** Tells a session something in its conversation, never while the host leaves, never throwing (`ChildReports.tellSession`, #428) */
-  tellSession: (sessionId: string, text: string, from: { sessionId: string; name: string }, relayed: boolean, forModel?: string) => Promise<boolean>
-  /** Centralu's own word to a session: in its mail when its seat reads mail, else in its conversation (`ChildReports.tellFromCentralu`); never throws */
-  tellFromCentralu: (sessionId: string, text: string, dedupeKey: string, relayed: boolean) => Promise<boolean>
+  /** Centralu's own word to a session, stored as a notice in its mail (design §0A, `MailSessionsView.notice`); never throws */
+  notice: (sessionId: string, text: string) => void
   /** A session's role in the role table (tools/roles.ts) */
   roleOf: (sessionId: string) => RoleName | null
   deliver: (sessionId: string, text: string, attachments: Attachment[] | undefined, from: { sessionId: string; name: string } | undefined, relayed: boolean, fromApp?: undefined, fromAppVia?: 'inline', sendInput?: (handle: SessionHandle, text: string, inputId?: string) => void, stillAllowed?: () => string | null, relayedText?: string) => Promise<void>
