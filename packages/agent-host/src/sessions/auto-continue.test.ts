@@ -104,6 +104,8 @@ describe('a turn the network stopped (#2238)', () => {
     const { id, handle } = await cutByNetwork(a)
     const other = await started(a)
     other.handle.emit({ type: 'turn_complete', sessionId: other.id })
+    // The note goes in by the way every input goes in (`SessionEvents.awake`), a tick later, with no timer run
+    await vi.advanceTimersByTimeAsync(0)
     expect(probes).toBe(0)
     expect(handle.sent).toEqual([NETWORK_NOTE])
     expect(a.session(id).state).toBe('working')

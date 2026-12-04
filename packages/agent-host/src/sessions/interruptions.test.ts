@@ -489,6 +489,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
     const f = folder()
     const a = host({ updateResume: f })
+    wireHostMail(a.mgr, store)
     const { child } = await parentAndChild(a)
     await stopForUpdate(a)
     // Held under FileShare.None when the next host reads it (EBUSY), free a moment later

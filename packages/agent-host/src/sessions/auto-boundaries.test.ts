@@ -66,6 +66,8 @@ describe('auto Centralu boundaries (#603)', () => {
         w.mgr.inputs.respondApproval(id, card.requestId, 'deny')
         await w.until(() => !w.mgr.listSessions().find((s) => s.id === id)?.pendingApproval)
         expect(w.mgr.listSessions().filter((s) => s.askedBy === id)).toEqual([])
+        // The notice that the start ended goes in as typing would, starting a turn: the cards below stand in it
+        await w.until(() => w.mgr.listSessions().find((s) => s.id === id)?.state === 'working')
       } else {
         expect(await start(id)).toMatchObject({ ok: true })
         expect(w.mgr.listSessions().find((s) => s.id === id)?.pendingApproval).toBeFalsy()
