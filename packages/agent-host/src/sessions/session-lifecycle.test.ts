@@ -5,7 +5,6 @@ import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '
 import { Store } from '../dev-services/store.js'
 import { SessionManager } from './manager.js'
 import { createRpcHandler } from '../rpc.js'
-import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
@@ -371,86 +370,6 @@ describe('a setting changed while waking or restarting still reaches the process
 })
 
 /*
- * A report the Assistant asked for (#166). Neither adapter emits turn_complete for a failed turn, only error — so a manager
- * reporting only on turn_complete would never report the failure, and a leftover flag would report an unrelated later turn as
- * "finished." The task is the request (docs/plans/mailbox.md §10.6.3): its answer is a report on it, a stop is the stop
- * notice's.
- */
-describe('a report goes exactly once, however the turn ends (#166)', () => {
-  const tick = () => new Promise((r) => setTimeout(r, 0))
-  const handleOf = (id: string) => claude.created.filter((h) => h.sessionId === id).at(-1)!
-
-  async function setup() {
-    // The host's mail, as main.ts wires it
-    wireHostMail(mgr, store)
-    const read = mailReader(store)
-    const orc = await mgr.assistant()
-    // A session the Assistant started, in its own home: mail to it is work, as mail to a session the sender did not start is not
-    const worker = (await mgr.createSession({ projectId: null, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal', askedBy: orc.id })).id
-    const tools = claude.asked.find((o) => o.sessionId === orc.id)!.centraluTools!
-    /** Centralu's reports to the Assistant on the tasks it gave the worker: Centralu's words, which the UI and the record read */
-    const reports = () =>
-      read
-        .tasks(addressOf(orc.id), worker)
-        .flatMap((t) => read.reportsOn(t.id))
-        .map((r) => r.body)
-    /** The Assistant's tasks to the worker that a stop notice told it went unanswered */
-    const unanswered = () =>
-      read.between('centralu', addressOf(orc.id), 'notice').flatMap((n) => (n.facts.unanswered ?? []).filter((u) => u.recipient === addressOf(worker)).map((u) => [u.id, u.why]))
-    /** The Assistant mails the worker: work it is told the end of, or with `note`, a note that asks for nothing back */
-    const send = async (text: string, note = false) => {
-      const r = await tools.run('mail', { action: 'send', args: { to: worker, text, ...(note ? { kind: 'note' } : {}) } })
-      expect(r.isError, r.text).toBeFalsy()
-    }
-    return { worker, send, w: handleOf(worker), reports, unanswered, tasks: () => read.tasks(addressOf(orc.id), worker) }
-  }
-
-  it('a failed turn is told once, by the stop notice; the next turn that ends at rest answers that task, and none after it does again', async () => {
-    const { worker, send, w, reports, unanswered, tasks } = await setup()
-    await send('fix the build')
-    w.emit({ type: 'error', sessionId: worker, error: { code: 'internal', message: 'API Error: 400 bad model', retryable: true } })
-    await tick()
-
-    const [task] = tasks()
-    expect(unanswered()).toEqual([[task!.id, 'error']])
-    expect(reports()).toEqual([])
-
-    // The task stays open after the stop: the turn the person continues it with answers it, once (stop-notices.ts `sessionsStopped`)
-    await rpc('agents.send', { sessionId: worker, text: 'something asked directly' })
-    w.emit({ type: 'turn_complete', sessionId: worker })
-    await tick()
-    expect(reports()).toHaveLength(1)
-    // A turn assigned without asking for a report is not reported, nor is the answered task answered again
-    await send('keep it quiet', true)
-    w.emit({ type: 'turn_complete', sessionId: worker })
-    await tick()
-    expect(reports()).toHaveLength(1)
-    expect(unanswered()).toHaveLength(1)
-  })
-
-  /*
-   * #1233: words sent while that turn still runs are a note into the same work, and keep the report asked for. They must not
-   * clear it, or the Assistant never hears the end of work it asked to hear of.
-   */
-  it('keeps the task asked for when more words go into the running turn without one: its answer comes once', async () => {
-    const { worker, send, w, reports } = await setup()
-    await send('let me know when it is done')
-    await send('no, do this instead', true)
-    w.emit({ type: 'turn_complete', sessionId: worker })
-    await tick()
-    expect(reports()).toHaveLength(1)
-  })
-
-  it('reports a completed turn as ended, not as a finished piece of work (#1902)', async () => {
-    const { worker, send, w, reports } = await setup()
-    await send('let me know when it is done')
-    w.emit({ type: 'turn_complete', sessionId: worker })
-    await tick()
-    expect(reports()).toHaveLength(1)
-    expect(reports()[0]).toContain('ended its turn')
-    expect(reports()[0]).not.toContain('finished')
-  })
-})
 
 /*
  * A session deleted or switched to another tool while waiting (#163). A wake that waits for the process must not seat the

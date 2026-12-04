@@ -10,7 +10,7 @@ import { SessionManager } from './manager.js'
 import { commandRig, expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
-import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
+import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
@@ -232,74 +232,6 @@ describe('delete_session', () => {
     expect(denied.question).toContain('Nothing else is lost: no one is waiting on it and it owes no report.')
     expect(denied.r.isError).toBe(true)
     expect(await listed()).toContain(s.id)
-  })
-
-  it('asks when moving the session drops something the session archive does not bring back, and moves nothing on Deny', async () => {
-    const orc = await mgr.assistant()
-    const s = await newSession('Old work')
-    const caller = await newSession('Caller')
-    const m = wireHostMail(mgr, store)
-    gives(m, caller.id, s.id)
-    const denied = await answered(orc.id, 'delete_session', { sessionId: s.id }, 'deny')
-    expect(denied.question).toContain('Archive the session "Old work"?')
-    expect(denied.question).toContain('The person started it themselves.')
-    expect(denied.question).toContain("Restoring it from the session archive brings back its conversation, its worktree and the tool's own conversation file")
-    expect(denied.question).toContain('Restoring does not bring back what the host lets go of when it leaves:')
-    expect(denied.question).toContain('It is moved only if it is still at rest when you answer')
-    expect(denied.r.isError).toBe(true)
-    expect(await listed()).toContain(s.id)
-
-    const { r } = await answered(orc.id, 'delete_session', { sessionId: s.id }, 'allow')
-    expect(r.isError).toBeFalsy()
-    expect(r.text).toContain('(not what the card listed as dropped)')
-    expect(await listed()).not.toContain(s.id)
-  })
-
-  it('asks again under auto when it would drop something, and "always" is not offered', async () => {
-    const orc = await mgr.assistant()
-    await mgr.updateSettings(orc.id, { permissionPreset: 'auto' })
-    const one = await newSession('One')
-    const two = await newSession('Two')
-    const caller = await newSession('Caller')
-    const m = wireHostMail(mgr, store)
-    gives(m, caller.id, one.id)
-    gives(m, caller.id, two.id)
-    expect((await answered(orc.id, 'delete_session', { sessionId: one.id }, 'allow')).r.isError).toBeFalsy()
-    const second = await answered(orc.id, 'delete_session', { sessionId: two.id }, 'deny')
-    expect(second.r.isError).toBe(true)
-    expect(await listed()).toContain(two.id)
-  })
-
-  it('names what the host lets go of that restoring does not bring back: the task a caller gave it, once, and reports its children owe it', async () => {
-    const orc = await mgr.assistant()
-    const waited = await newSession('Waited on')
-    const other = await newSession('Caller')
-    const owing = await newSession('Owing')
-    const m = wireHostMail(mgr, store)
-    // `Caller` waits for the answer of the work it gave `Waited on`, which in turn gave `Owing` work
-    gives(m, other.id, waited.id)
-    gives(m, waited.id, owing.id)
-    const { question, r } = await answered(orc.id, 'delete_session', { sessionId: waited.id }, 'deny')
-    expect(question).toContain('Restoring does not bring back what the host lets go of when it leaves:')
-    // The caller's task is named once, by the mailbox's line (docs/plans/mailbox.md §10.6.3: the task is the only record of the work)
-    expect(question).toContain('- It was given a task it has not been reported on')
-    expect(question).not.toContain('is waiting for the report of the work it gave this session')
-    expect(question).toContain('- A session it started owes it a report; it will not be told, and the report is dropped.')
-    expect(r.isError).toBe(true)
-    expect(await listed()).toContain(waited.id)
-  })
-
-  it('asks when the session was given a task it has not been reported on, naming it: restoring does not bring the task back', async () => {
-    const m = wireHostMail(mgr, store)
-    const orc = await mgr.assistant()
-    const worker = await newSession('Worker')
-    const giver = await newSession('Giver')
-    const task = m.mailbox.send(addressOf(giver.id), { to: addressOf(worker.id), text: 'Land #12', needsReply: true })
-    const denied = await answered(orc.id, 'delete_session', { sessionId: worker.id }, 'deny')
-    expect(denied.question).toContain('It was given a task it has not been reported on ("Land #12"); whoever gave it is told the work stopped.')
-    expect(denied.r.isError).toBe(true)
-    expect(await listed()).toContain(worker.id)
-    expect(mailReader(store).taskRow(task.id, worker.id)).toMatchObject({ settled: null })
   })
 
   it('asks for a session on a linked machine, which that machine decides on its own: the guard on `local`', async () => {

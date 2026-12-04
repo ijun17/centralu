@@ -15,7 +15,7 @@ export const MAIL_HOST = 'hub-aaaaaaaa'
 export const addressOf = (sessionId: string): string => sessionAddress(MAIL_HOST, sessionId)
 
 /**
- * The host's mail for `mgr` over `store`, its hooks in the manager. Delivery is not started (`m.delivery.start()` or `m.afterReady()` does), and
+ * The host's mail for `mgr` over `store`, its hooks in the manager, its delivery running, and
  * its timers run only when the test schedules them (`delivery.schedule`, default: never)
  */
 export function wireHostMail(
@@ -30,6 +30,8 @@ export function wireHostMail(
     delivery: { schedule: () => () => {}, ...opts.delivery },
   })
   mgr.mail.useMail({ ...m.hooks, ...opts.hooks })
+  // Running, as after the host's ready line: a session's task is mail, which only a running delivery gives it
+  m.delivery.start()
   return m
 }
 

@@ -392,6 +392,3 @@ describe('the re-check of the review fixes (#1580)', () => {
     )
   })
 })
-
-describe('a question that holds its giver’s report, and a handoff of the session that asked it (#2348)', () => {
-})
