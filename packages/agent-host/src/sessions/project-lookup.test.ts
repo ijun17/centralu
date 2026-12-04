@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { LinkedSessions } from '../adapters/contract.js'
 import { projectNamed } from './project-lookup.js'
 
 /** How a start reads the project it is given (sessions find shows each project with its name and short id) */
@@ -16,5 +17,59 @@ describe('projectNamed', () => {
   it('answers a name no project has with the names like it, as the project argument takes them', async () => {
     expect(await projectNamed('web', [SHOP, NOTES], null)).toEqual({ ok: false, error: 'no project is named "web". Projects with similar names:\n- web-shop', like: ['web-shop'] })
     expect(await projectNamed('zzz', [SHOP, NOTES], null)).toEqual({ ok: false, error: 'no project is named "zzz".', like: [] })
+  })
+})
+
+/*
+ * #1547: a start names a project as ask_project does (one tiered match, exact then any case, over this computer and the
+ * machines), and a qualified name speaks only of its own machine.
+ */
+describe('projectNamed across machines (#1547)', () => {
+  const SITE = { id: 'p1', name: 'site' }
+  const desk = (name: string) => ({ id: 'm2.pd', name, machine: 'Desk', machineId: 'm2', path: '/d', defaultTool: null })
+  const laptopDown = { machine: 'Laptop', machineId: 'm1', why: 'not reachable right now' }
+  const deskUp = { machine: 'Desk', machineId: 'm2' }
+  const reader = (projects: object[], away: object[] = []) => {
+    const lookups: unknown[] = []
+    const r = {
+      projects: async (need: unknown) => {
+        lookups.push(need)
+        return { projects, away, machines: [deskUp] }
+      },
+    } as unknown as LinkedSessions
+    return { r, lookups }
+  }
+
+  it("takes the machine's exact name before this computer's name in another case, as ask_project does", async () => {
+    expect(await projectNamed('Site', [SITE], reader([desk('Site')]).r)).toMatchObject({ ok: true, there: { id: 'm2.pd' } })
+  })
+
+  it("finds a machine's project in another case at once, without trying a machine that is down", async () => {
+    const { r, lookups } = reader([desk('Notes')], [laptopDown])
+    expect(await projectNamed('notes', [SITE], r)).toMatchObject({ ok: true, there: { id: 'm2.pd' } })
+    expect(lookups).toHaveLength(1)
+  })
+
+  it('still refuses one name that is on this computer and on a machine, in the same case', async () => {
+    expect(await projectNamed('site', [SITE], reader([desk('site')]).r)).toMatchObject({ ok: false, error: expect.stringContaining('More than one project is called that') })
+  })
+
+  it('refuses two projects of one name on this computer and lists both', async () => {
+    const r = await projectNamed('site', [SITE, { id: 'p2', name: 'site' }], reader([]).r)
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('More than one project is called that') })
+    expect(r.ok ? '' : r.error).toContain('[p1]')
+    expect(r.ok ? '' : r.error).toContain('[p2]')
+  })
+
+  it('a qualified id of a machine that is up with no projects speaks of no other machine', async () => {
+    const r = await projectNamed('m2.typo', [SITE], reader([], [laptopDown]).r)
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('no project is named') })
+    expect(r.ok ? '' : r.error).not.toContain('Laptop')
+  })
+
+  it('a qualified name that is nowhere speaks only of its own machine, not of another that is down', async () => {
+    const r = await projectNamed('Desk/typo', [SITE], reader([desk('apps')], [laptopDown]).r)
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('no project is named') })
+    expect(r.ok ? '' : r.error).not.toContain('Laptop')
   })
 })

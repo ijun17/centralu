@@ -1145,23 +1145,13 @@ export class SessionManager {
       get emit() {
         return parts.emit
       },
-      get linkedTasks() {
-        return parts.linkedTasks
-      },
       get proposals() {
         return proposals()
       },
       agentSession: (...a) => this.agentSession(...a),
       autoBoundaryOpen: (...a) => parts.autoBoundaryOpen(...a),
-      createSession: (...a) => parts.createSession(...a),
-      firstTool: (...a) => parts.firstTool(...a),
-      mailTask: (...a) => parts.mailTask(...a),
       projectTrusted: (...a) => parts.projectTrusted(...a),
-      rename: (...a) => parts.rename(...a),
       routedCards: (...a) => parts.routedCards(...a),
-      send: (...a) => this.inputs.send(...a),
-      startAgent: (...a) => this.startAgent(...a),
-      takesSendNow: (...a) => parts.takesSendNow(...a),
       updateCentraluAsked: (...a) => this.updatesAsked.updateCentraluAsked(...a),
       linkedReader: () => this.linkedReader,
       updateSettings: (sessionId, settings, by) => this.updateSettings(sessionId, settings, by),
@@ -1179,8 +1169,6 @@ export class SessionManager {
       housekeepingRequest: (sessionId, req) => this.housekeepingFlow.run(sessionId, req),
       handoff: (callerId, target, opts, signal) => this.handoffFlow.handoff(callerId, target, opts, signal),
       usageHistory: (p) => this.usageHistory(p),
-      checkApp: (ref) => this.appSessions.checkApp(ref),
-      editableApp: (m, word) => this.appSessions.editableApp(m, this.cwdFor(m), word),
       createApp: (params) => this.appSessions.createApp(params),
     })
   }

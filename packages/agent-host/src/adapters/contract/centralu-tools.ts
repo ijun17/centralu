@@ -538,47 +538,6 @@ export type CentraluTools = {
     signal?: AbortSignal,
   ): Promise<{ ok: boolean; error?: string; status?: UpdateStatus; relaunched?: { version?: string } }>
   /**
-   * Archives or restores a session.
-   *
-   * Without this, the only way to unstick a jammed window was to restart the app or to archive
-   * and then restore, and the Assistant could do neither, so it always had to hand off to a
-   * person (dogfooding). We give it this because it is reversible.
-   */
-  /**
-   * Creates a worker session (#13).
-   *
-   * Why creation is given but deletion is not: a session that gets created is visible to the
-   * person in the list and can be reversed (both archiving and deletion stay in the person's
-   * hands), but deletion also erases the conversation record and cannot be undone.
-   */
-  createSession(opts: {
-    /** The project's name or id — the Assistant belongs to no project, so this must always be pointed to */
-    project?: string
-    tool?: ToolName
-    /** The session name. If given, the automatic name does not override it */
-    name?: string
-    /**
-     * The preset it runs under. Absent: the Assistant's own preset. One named above that is refused (`createdPreset`)
-     */
-    preset?: PermissionPreset
-    /**
-     * The first instruction to send right after creation. Its turn is the Assistant's (#1233), as a send to a
-     * session at rest is: its cards come to the Assistant, and its later words go in as notes with no busy answer
-     */
-    firstMessage?: string
-    /**
-     * Whether the Assistant is told once when that first turn ends (#1233). On unless false: work it hands out is
-     * work it hears the end of, as start_agent's is. Means nothing without `firstMessage`
-     */
-    reportBack?: boolean
-    /** The model and effort it starts on; absent: the project's remembered choice, else the tool's default */
-    model?: string
-    effort?: string
-    /** Its code intelligence on this computer (`codeIntelligenceOff`); absent: as the session's facts decide */
-    lsp?: boolean
-    /** In the answer, `held`: as `sendToSession`'s, for the first instruction; `taskMail`: the mail a linked machine's session was given it as, which needs its reply */
-  }): Promise<{ ok: boolean; error?: string; sessionId?: string; name?: string; held?: string; taskMail?: string }>
-  /**
    * Changes a session's performance settings (#30).
    *
    * **The permission preset not existing on this type is itself the decision.** If the
@@ -591,12 +550,6 @@ export type CentraluTools = {
     sessionId: string,
     s: { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null },
   ): Promise<{ ok: boolean; error?: string; /** takes effect once the running turn ends (#164) */ deferred?: boolean }>
-  /**
-   * Starts another agent in the caller's own project (#561, start_agent): a visible session marked `askedBy` the
-   * caller, under the caller's permission preset, behind the person's consent. It never waits (design §3): a start
-   * behind a card or low memory answers "pending", and the caller hears how it ended by a notice.
-   */
-  startAgent(opts: StartAgentOpts): Promise<ChildRunResult>
   /** Archives a session the caller started (#561) */
   agentSession(opts: AgentSessionOpts): Promise<ChildRunResult>
   /**
@@ -684,12 +637,6 @@ export type CentraluTools = {
    * over time, docs/agent-host/usage.md "Usage over time"), by session, project, model or tool. The Assistant's; counts only.
    */
   usageHistory?(spec: { days: number; by: 'session' | 'project' | 'model' | 'tool' }): Promise<UsageHistory>
-  /**
-   * Checks its own app (M4 C-3) — for a session that creates an app only. Which app is decided by
-   * the calling session itself (the app it is creating): it takes no name, so there is no way to
-   * probe someone else's app. `text` is the report meant for the agent to read.
-   */
-  checkApp(app?: string): Promise<{ ok: boolean; text: string; /** The app is one this session cannot edit */ notEditable?: true }>
   /**
    * Creates a new app from a template (M4 C-1b) — assistant only. The same path as the "New
    * app" button (`apps.create`).

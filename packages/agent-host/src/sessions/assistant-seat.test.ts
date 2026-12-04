@@ -1,7 +1,7 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { sessionLiveDefaults, type AdapterCapabilities, type PermissionPreset, type SessionInfo, type ToolName } from '@cc/protocol'
+import { sessionLiveDefaults, type AdapterCapabilities, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, LinkedSessions, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
@@ -13,7 +13,6 @@ import { sessionReads } from './session-reads.js'
 /** A seat's commands and its reads, as one session's calls reach both */
 const seatTools = (host: AssistantSeatHost, id: string, hubView?: boolean) => ({ ...centraluToolsFor(host, id, hubView), ...sessionReads(host, id, hubView) })
 type Seat = ReturnType<typeof seatTools>
-import type { LinkedTasks } from '../mail/linked-tasks.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /*
@@ -45,17 +44,10 @@ beforeEach(() => {
     children,
     proposals: { proposeMcpServer: vi.fn(), proposeSkill: vi.fn() },
     linkedReader: () => linked,
-    linkedTasks: { send: vi.fn(async () => ({ ok: true as const, messageId: 'hub.m_1', to: 'x', address: 'x', computer: 'Far' })) } as unknown as LinkedTasks,
     emit: vi.fn(),
     updateCentraluAsked: vi.fn(),
     updateSettings: vi.fn(),
-    createSession: vi.fn(),
-    firstTool: vi.fn(),
-    rename: vi.fn(),
-    send: vi.fn(async () => {}),
     routedCards: vi.fn(() => []),
-    takesSendNow: vi.fn(() => true),
-    mailTask: vi.fn(),
     autoBoundaryOpen: vi.fn(() => true),
     createProjectAsked: vi.fn(),
     askAppProject: vi.fn(async () => null),
@@ -69,12 +61,9 @@ beforeEach(() => {
     trustRequest: vi.fn(),
     appUpkeepRequest: vi.fn(),
     housekeepingRequest: vi.fn(),
-    startAgent: vi.fn(async () => ({ ok: false as const, error: 'reached the start flow' })),
     agentSession: vi.fn(async () => ({ ok: false as const, error: 'reached the start flow' })),
     handoff: vi.fn(async () => ({ ok: false as const, error: 'reached the flow' })),
     usageHistory: vi.fn(() => ({ by: 'session' as const, readings: [], rows: [] })),
-    checkApp: vi.fn(),
-    editableApp: vi.fn(),
     createApp: vi.fn(),
     projectTrusted: (projectId) => store.projects.listProjects().some((p) => p.id === projectId && p.trusted),
   }
@@ -380,165 +369,6 @@ describe('over the real manager', () => {
   })
 })
 
-/*
- * create_session (#838): the new session never runs above the seat's own permissions, and its first message is the
- * seat's, not the person's. It was `normal` whatever the seat ran under, with the instruction stored as the person's.
- * Since the owner decision of 2026-11-05 it gets the default a new session gets (`auto` in a trusted project, `normal`
- * in an untrusted one), held to the seat, or the preset named within the seat's own.
- */
-describe('a session the Assistant creates', () => {
-  const created = (id: string) => ({ ...session(id), permissionPreset: 'safe' }) as SessionInfo
-  const seatUnder = (preset: PermissionPreset) => meta.set('orch', { ...meta.get('orch')!, permissionPreset: preset })
-
-  beforeEach(() => {
-    store.projects.addProject({ id: 'p1', path: tmpdir(), name: 'site' })
-    store.projects.addProject({ id: 'p2', path: join(tmpdir(), 'kept'), name: 'kept', trusted: true })
-    host.createSession = vi.fn(async () => created('new'))
-    host.firstTool = vi.fn(() => 'claude' as ToolName)
-  })
-
-  it('a safe seat creates a safe session, and its first message is marked as the seat’s', async () => {
-    seatUnder('safe')
-    expect(await seatTools(host, 'orch').createSession({ project: 'site', firstMessage: 'do it' })).toMatchObject({ ok: true })
-    expect(host.createSession).toHaveBeenCalledWith(expect.objectContaining({ permissionPreset: 'safe' }))
-    expect(host.send).toHaveBeenCalledWith('new', 'do it', undefined, { sessionId: 'orch', name: 'Assistant' })
-  })
-
-  // Trust caps no preset here: the start itself refuses an untrusted project (#2643, `SessionStarts`)
-  it("names none: the seat's own preset, in any project (#2643)", async () => {
-    for (const [seat, project] of [
-      ['auto', 'kept'],
-      ['auto', 'site'],
-      ['normal', 'kept'],
-      ['safe', 'kept'],
-    ] as const) {
-      seatUnder(seat)
-      expect(await seatTools(host, 'orch').createSession({ project })).toMatchObject({ ok: true })
-      expect(host.createSession, `${seat} seat in ${project}`).toHaveBeenLastCalledWith(expect.objectContaining({ permissionPreset: seat }))
-    }
-  })
-
-  it('an auto seat may name auto in any project; above the seat it is refused and nothing is made (#2643)', async () => {
-    seatUnder('auto')
-    for (const project of ['kept', 'site']) {
-      expect(await seatTools(host, 'orch').createSession({ project, preset: 'auto' })).toMatchObject({ ok: true })
-      expect(host.createSession).toHaveBeenLastCalledWith(expect.objectContaining({ permissionPreset: 'auto' }))
-    }
-    seatUnder('normal')
-    const calls = vi.mocked(host.createSession).mock.calls.length
-    expect(await seatTools(host, 'orch').createSession({ project: 'kept', preset: 'auto' })).toMatchObject({ ok: false, error: expect.stringContaining('runs under normal') })
-    expect(vi.mocked(host.createSession).mock.calls.length).toBe(calls)
-    expect(await seatTools(host, 'orch').createSession({ project: 'kept', preset: 'safe' })).toMatchObject({ ok: true })
-    expect(host.createSession).toHaveBeenLastCalledWith(expect.objectContaining({ permissionPreset: 'safe' }))
-  })
-
-  it('on a linked machine, the same cap goes with the request', async () => {
-    seatUnder('safe')
-    const createSession = vi.fn(async () => ({ ok: true as const, sessionId: 'm1/s', name: 's' }))
-    linked = { projects: async () => ({ projects: [{ id: 'm1.p9', name: 'far', machine: 'Far', path: '/x', trusted: true }], away: [] }), createSession } as unknown as LinkedSessions
-    // Design §6: the task goes as mail that needs the session's reply, and the answer names that mail (W20)
-    expect(await seatTools(host, 'orch').createSession({ project: 'far', firstMessage: 'go' })).toMatchObject({ ok: true, taskMail: 'hub.m_1' })
-    expect(createSession).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ preset: 'safe' }))
-    expect(createSession).toHaveBeenCalledWith(expect.anything(), expect.not.objectContaining({ callerPreset: expect.anything() }))
-    // Its first message is a task across the link (#1948 step 6), not said to be for the person: that is send_to_session's alone
-    expect(host.linkedTasks!.send).toHaveBeenCalledWith('orch', 'm1/s', 'go', { origin: 'create_session' })
-    // Its link down by then: the first message is held, and the answer says so (#2354)
-    vi.mocked(host.linkedTasks!.send).mockResolvedValueOnce({ ok: true, messageId: 'hub.m_4', to: 's', address: 'session:hub/m1.s', computer: 'Far', held: true })
-    expect(await seatTools(host, 'orch').createSession({ project: 'far', firstMessage: 'go' })).toMatchObject({ ok: true, held: expect.stringMatching(/^Held hub\.m_4: Far is not reachable/) })
-  })
-
-  it("an auto seat's session on a trusted linked project carries auto for that machine's own switch to take, normal at most otherwise", async () => {
-    seatUnder('auto')
-    const createSession = vi.fn(async () => ({ ok: true as const, sessionId: 'm1/s', name: 's' }))
-    linked = { projects: async () => ({ projects: [{ id: 'm1.p9', name: 'far', machine: 'Far', path: '/x', trusted: true }], away: [] }), createSession, send: vi.fn() } as unknown as LinkedSessions
-    expect(await seatTools(host, 'orch').createSession({ project: 'far' })).toMatchObject({ ok: true })
-    expect(createSession).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ preset: 'normal', callerPreset: 'auto' }))
-  })
-
-  // That machine refuses the start (#2643); a build from before it holds an untrusted project to normal itself (`presetFromHub` there)
-  it("an auto seat's session on an untrusted linked project goes as on a trusted one, for that machine to decide (#2643)", async () => {
-    seatUnder('auto')
-    const createSession = vi.fn(async () => ({ ok: true as const, sessionId: 'm1/s', name: 's' }))
-    linked = { projects: async () => ({ projects: [{ id: 'm1.p9', name: 'far', machine: 'Far', path: '/x', trusted: false }], away: [] }), createSession, send: vi.fn() } as unknown as LinkedSessions
-    expect(await seatTools(host, 'orch').createSession({ project: 'far', preset: 'auto' })).toMatchObject({ ok: true })
-    expect(createSession).toHaveBeenLastCalledWith(expect.anything(), { tool: undefined, name: undefined, preset: 'normal', callerPreset: 'auto' })
-  })
-})
-
-/*
- * #1547: create_session names a project as ask_project does (one tiered match, exact then any case, over this
- * computer and the machines), and a qualified name speaks only of its own machine.
- */
-describe('create_session by name across machines (#1547)', () => {
-  const desk = (name: string) => ({ id: 'm2.pd', name, machine: 'Desk', machineId: 'm2', path: '/d' })
-  const laptopDown = { machine: 'Laptop', machineId: 'm1', why: 'not reachable right now' }
-  const deskUp = { machine: 'Desk', machineId: 'm2' }
-  const rig = (projects: object[], away: object[] = [], machines: object[] = [deskUp]) => {
-    store.projects.addProject({ id: 'p1', path: tmpdir(), name: 'site' })
-    host.createSession = vi.fn(async () => ({ ...session('new'), permissionPreset: 'safe' as const }))
-    host.firstTool = vi.fn((): ToolName => 'claude')
-    const createSession = vi.fn(async () => ({ ok: true as const, sessionId: 'm2.s', name: 's' }))
-    const lookups: unknown[] = []
-    linked = {
-      projects: async (need: unknown) => {
-        lookups.push(need)
-        return { projects, away, machines }
-      },
-      createSession,
-      send: async () => ({ ok: true as const }),
-    } as unknown as LinkedSessions
-    return { createSession, lookups }
-  }
-
-  it("takes the machine's exact name before this computer's name in another case, as ask_project does", async () => {
-    const { createSession } = rig([desk('Site')])
-    expect(await seatTools(host, 'orch').createSession({ project: 'Site' })).toMatchObject({ ok: true })
-    expect(createSession).toHaveBeenCalledWith(expect.objectContaining({ id: 'm2.pd' }), expect.anything())
-  })
-
-  it("finds a machine's project in another case at once, without trying a machine that is down", async () => {
-    const { createSession, lookups } = rig([desk('Notes')], [laptopDown])
-    expect(await seatTools(host, 'orch').createSession({ project: 'notes' })).toMatchObject({ ok: true })
-    expect(createSession).toHaveBeenCalled()
-    expect(lookups).toHaveLength(1)
-  })
-
-  it('still refuses one name that is on this computer and on a machine, in the same case', async () => {
-    rig([desk('site')])
-    expect(await seatTools(host, 'orch').createSession({ project: 'site' })).toMatchObject({ ok: false, error: expect.stringContaining('More than one project is called that') })
-  })
-
-  it('refuses two projects of one name on this computer and lists both', async () => {
-    rig([])
-    store.projects.addProject({ id: 'p2', path: join(tmpdir(), 'site-two'), name: 'site' })
-    const r = await seatTools(host, 'orch').createSession({ project: 'site' })
-    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('More than one project is called that') })
-    expect((r as { error: string }).error).toContain('[p1]')
-    expect((r as { error: string }).error).toContain('[p2]')
-  })
-
-  it('trims the name, as ask_project does', async () => {
-    rig([])
-    expect(await seatTools(host, 'orch').createSession({ project: '  site ' })).toMatchObject({ ok: true })
-    expect(host.createSession).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1' }))
-  })
-
-  it("a qualified id of a machine that is up with no projects speaks of no other machine", async () => {
-    rig([], [laptopDown])
-    const r = await seatTools(host, 'orch').createSession({ project: 'm2.typo' })
-    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('no project is named') })
-    expect((r as { error: string }).error).not.toContain('Laptop')
-  })
-
-  it('a qualified name that is nowhere speaks only of its own machine, not of another that is down', async () => {
-    rig([desk('apps')], [laptopDown])
-    const r = await seatTools(host, 'orch').createSession({ project: 'Desk/typo' })
-    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('no project is named') })
-    expect((r as { error: string }).error).not.toContain('Laptop')
-  })
-})
-
-// read_session said only role "user" for every message in, so a child's report or an app's text read as the person's (#838)
 describe('what read_session says of who wrote a line', () => {
   it('a line another session or an app sent carries its name; the person’s carries none', async () => {
     store.projects.addProject({ id: 'p1', path: tmpdir(), name: 'site' })

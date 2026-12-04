@@ -1,9 +1,7 @@
-import { isInTurn, type Attachment, type MachineInfo, type NormalizedEvent, type PermissionPreset, type SessionInfo, type SettingsApplied, type ToolName, type UpdateStatus, type UsageHistory, type UsageHistoryBy, isAssistantKind } from '@cc/protocol'
+import { type MachineInfo, type NormalizedEvent, type PermissionPreset, type SessionInfo, type SettingsApplied, type ToolName, type UpdateStatus, type UsageHistory, type UsageHistoryBy, isAssistantKind } from '@cc/protocol'
 import { projectNamed } from './project-lookup.js'
-import type { AgentSessionOpts, BusyAnswer, ChildRunResult, HandoffResult, LinkedSessions, CentraluTools, RoutedCard, StartAgentOpts } from '../adapters/contract.js'
+import type { AgentSessionOpts, ChildRunResult, HandoffResult, LinkedSessions, CentraluTools, RoutedCard } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
-import { heldLine } from '../mail/across-core.js'
-import { lowestPreset, presetWithin } from './start-agent.js'
 import type { ChildOwnership } from './child-ownership.js'
 import type { AssistantProposals } from './assistant-proposals.js'
 import type { DelegationHost } from './delegation-host.js'
@@ -17,16 +15,6 @@ import type { AppUpkeepAnswer, AppUpkeepRequest } from './app-upkeep-flow.js'
 import type { HousekeepingAnswer, HousekeepingRequest } from './housekeeping-flow.js'
 import { staleSessionHint } from './stale-session-id.js'
 import { hinted, readable } from './session-reads.js'
-import { NOTHING_SENT_NO_MAIL } from './remote-agents.js'
-
-/**
- * The preset of a session create_session makes (owner decision 2026-11-05): the one named, else the seat's own. Never
- * more than the seat's own permissions (#838): a preset named above it is refused (null).
- */
-function createdPreset(seat: PermissionPreset, named?: PermissionPreset): PermissionPreset | null {
-  if (named === undefined) return seat
-  return presetWithin(named, seat) ? named : null
-}
 
 /**
  * What the Centralu tools reach of the session manager (#428): its sessions and store, who owns whose work, and
@@ -34,10 +22,7 @@ function createdPreset(seat: PermissionPreset, named?: PermissionPreset): Permis
  * tools stay one function over a narrow surface rather than a method that sees the whole class.
  */
 export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'askAppProject' | 'createProjectOnMachine' | 'addFolderAsked' | 'addFolderOnMachine'> &
-  Pick<AppSessions, 'checkApp' | 'createApp'> & {
-    /** `AppSessions.editableApp` in the session's own folder */
-    editableApp: (m: SessionInfo, word?: string) => ReturnType<AppSessions['editableApp']>
-  } & Pick<DelegationHost, 'projectTrusted' | 'takesSendNow' | 'mailTask' | 'linkedTasks'> & {
+  Pick<AppSessions, 'createApp'> & Pick<DelegationHost, 'projectTrusted'> & {
   /** Read when a tool runs, as every field here: what the manager holds is read now, never a copy kept from before */
   readonly store: Store
   readonly meta: ReadonlyMap<string, SessionInfo>
@@ -56,10 +41,6 @@ export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'as
     s: { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null; permissionPreset?: PermissionPreset },
     by: 'person' | 'assistant',
   ): Promise<SessionInfo & { applied: SettingsApplied }>
-  createSession(params: { projectId: string; cwd: string; tool: ToolName | null; permissionPreset: PermissionPreset; model?: string; effort?: string; lsp?: boolean }): Promise<SessionInfo>
-  firstTool(preferred?: ToolName | null): ToolName | null
-  rename(sessionId: string, name: string): void
-  send(sessionId: string, text: string, attachments?: Attachment[], from?: { sessionId: string; name: string }): Promise<void>
   routedCards(sessionId: string, callerId: string): RoutedCard[]
   autoBoundaryOpen(sessionId: string, boundary?: string): boolean
   /** The linked machines as `machines.list` answers them (#1220), once wired (`useMachineList`); empty without links */
@@ -76,8 +57,7 @@ export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'as
   appUpkeepRequest(sessionId: string, req: AppUpkeepRequest, signal?: AbortSignal): Promise<AppUpkeepAnswer>
   /** The housekeeping and read commands (#1219): `HousekeepingFlow.run`, with the Assistant as the caller */
   housekeepingRequest(sessionId: string, req: HousekeepingRequest): Promise<HousekeepingAnswer>
-  /** start_agent and agent_session for the Assistant (#853): the start flow, with the Assistant as the caller */
-  startAgent(callerId: string, opts: StartAgentOpts): Promise<ChildRunResult>
+  /** agent_session for the Assistant (#853), with the Assistant as the caller */
   agentSession(callerId: string, opts: AgentSessionOpts): Promise<ChildRunResult>
   /** handoff_session (#694): `HandoffFlow.handoff`, after this seat's own scope checks */
   handoff(
@@ -109,23 +89,6 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
     return reader?.machineOf(id) ? reader : null
   }
   const scopeError = (id: string, doing: 'send' | 'act' = 'act') => hinted(`No such session: ${id}`, staleSessionHint(host, id, readable, () => true, doing))
-
-  /**
-   * Work for a linked machine's session (#82 phase 4), send_to_session's and create_session's first message (#1233): a task across the link
-   * (#1948 step 6), which that machine's delivery gives the session (held while it is busy) under its own approval settings, and whose report comes
-   * back to this seat as a local session's does; without `reportBack`, a note that asks for nothing back. Only this host's Assistant's
-   * send_to_session is said to be for the person (`forPerson`), as its own is here (#2258)
-   */
-  const sendLinked = async (sessionId: string, text: string, reportBack: boolean | undefined, reader?: LinkedSessions): Promise<{ ok: boolean; error?: string; messageId?: string; busy?: BusyAnswer; held?: string }> => {
-    if (!host.linkedTasks) return { ok: false, error: NOTHING_SENT_NO_MAIL }
-    // Where the session stands, as its machine says now: one in a turn is answered as a busy one here is. Unknown (the read failed) says nothing of it
-    const now = reader ? await reader.read(sessionId, 1).catch(() => null) : null
-    const r = await host.linkedTasks.send(assistantId, sessionId, text, { origin: 'create_session', ...(reportBack ? {} : { note: true as const }) })
-    if (!r.ok) return { ok: false, error: r.text }
-    if (r.held) return { ok: true, messageId: r.messageId, held: `Held ${r.messageId}: ${heldLine(r.computer)}` }
-    // Mailed, waiting there until it is free
-    return now?.ok && isInTurn(now.state) ? { ok: true, messageId: r.messageId, busy: { state: 'mailed', sessionId, sessionName: r.to, messageId: r.messageId, ...(reportBack ? {} : { note: true as const }) } } : { ok: true, messageId: r.messageId }
-  }
 
   const tools: CentraluTools = {
     updateCentralu: async (action, signal) => host.updateCentraluAsked(assistantId, action, signal),
@@ -165,79 +128,6 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
       }
     },
 
-    createSession: async (opts) => {
-      // A linked machine's project too, by its name or qualified id (#82 phase 4): one reading for every start (`projectNamed`)
-      const reader = linked()
-      const named = await projectNamed((opts.project ?? '').trim(), host.store.projects.listProjects(), reader)
-      if (!named.ok) return named
-      const remote = 'there' in named ? [named.there] : []
-      const local = 'here' in named ? [named.here] : []
-      /*
-       * The new session never runs with more than this seat's own permissions, and its first message is this seat's,
-       * not the person's (#838). It used to be `normal` whatever the seat ran under and stored as if the person had
-       * typed it, so a `safe` assistant that read a planted instruction could start a `normal` session carrying
-       * it, with no card. Now it gets the preset named, or the seat's own (`createdPreset`, owner decision 2026-11-05).
-       */
-      const seat = host.meta.get(assistantId)
-      const own = seat?.permissionPreset ?? 'safe'
-      const preset = createdPreset(own, opts.preset)
-      if (preset === null) {
-        return {
-          ok: false,
-          error: `This session runs under ${own}, so it cannot create a session under ${opts.preset}. Name ${own} or lower, or ask the person to raise this session's preset.`,
-        }
-      }
-      const sender = { sessionId: assistantId, name: seat?.name ?? 'Assistant' }
-      /*
-       * The first message is work this seat hands out (#1233): it is told when that turn ends unless it said not to, as
-       * start_agent's caller is. It used to be a plain send, owed to nobody, and the Assistant heard nothing.
-       */
-      const reportBack = opts.reportBack !== false
-      if (reader && remote[0]) {
-        /*
-         * `normal` at most on the link, as start_agent's child there (`remotePreset`): an `auto` one is carried as the
-         * caller's (`fromHub`), so it runs `auto` there only while that machine's own "Allow auto from a linked computer"
-         * switch is on (#1273), and `edits` never goes on the link (a build from before it refuses the start)
-         */
-        const r = await reader.createSession(remote[0], { tool: opts.tool, name: opts.name, preset: lowestPreset(preset, 'normal'), ...(preset === 'auto' ? { callerPreset: 'auto' as const } : {}), ...(opts.model ? { model: opts.model } : {}), ...(opts.effort ? { effort: opts.effort } : {}) })
-        if (!r.ok) return r
-        if (opts.firstMessage) {
-          // On a linked machine as a task across the link, as send_to_session's (#1948 step 6)
-          const sent = await sendLinked(r.sessionId, opts.firstMessage, reportBack)
-          if (!sent.ok) return { ok: false, error: `Created ${r.sessionId} on ${remote[0].machine}, but the first instruction did not go: ${sent.error}` }
-          const taskMail = reportBack && sent.messageId ? { taskMail: sent.messageId } : {}
-          return { ok: true, sessionId: r.sessionId, name: r.name, ...taskMail, ...(sent.held ? { held: sent.held } : {}) }
-        }
-        return { ok: true, sessionId: r.sessionId, name: r.name }
-      }
-      const project = local[0]
-      if (!project) return { ok: false, error: opts.project ? `No such project: ${opts.project}` : 'Specify a project (name or id)' }
-      try {
-        const info = await host.createSession({
-          projectId: project.id,
-          cwd: project.path,
-          tool: opts.tool ?? host.firstTool(project.defaultTool),
-          permissionPreset: preset,
-          ...(opts.model ? { model: opts.model } : {}),
-          ...(opts.effort ? { effort: opts.effort } : {}),
-          ...(opts.lsp !== undefined ? { lsp: opts.lsp } : {}),
-        })
-        if (opts.name) host.rename(info.id, opts.name)
-        if (opts.firstMessage) await host.send(info.id, opts.firstMessage, undefined, sender)
-        return { ok: true, sessionId: info.id, name: host.meta.get(info.id)?.name ?? info.name }
-      } catch (e) {
-        return { ok: false, error: (e as Error).message }
-      }
-    },
-
-    // Only an ordinary session asks another project (#371): the Assistant, managers and coordinators already
-    // direct sessions with send_to_session, inside their own view
-    /*
-     * Starting agents (#561): every session's (the role table says where it starts at once), the Assistant's too (#853), which hands
-     * light work outside any project to a child the person can watch. A hub's view of a machine's session starts none here
-     */
-    startAgent: async (opts) =>
-      !hubView ? host.startAgent(assistantId, opts) : { ok: false, error: "a hub's view starts no session here" },
     agentSession: async (opts) =>
       !hubView ? host.agentSession(assistantId, opts) : { ok: false, error: "a hub's view acts on no session here" },
 
@@ -330,15 +220,6 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
       const target = host.meta.get(id)
       if (!target || !readable(target)) return refuse(scopeError(id))
       return host.handoff(assistantId, target, { ...(spec.tool ? { tool: spec.tool } : {}), ...(spec.mode ? { mode: spec.mode } : {}), ...(spec.instructions ? { instructions: spec.instructions } : {}) }, signal)
-    },
-
-    // An app it can edit (design §6 "app check"), which the runtime's own gate checks
-    checkApp: async (app) => {
-      const self = host.meta.get(assistantId)
-      const ref = self ? host.editableApp(self, app) : { refused: 'this session is gone.' }
-      if ('refused' in ref) return { ok: false, text: ref.refused, ...('notEditable' in ref && ref.notEditable ? { notEditable: true as const } : {}) }
-      const r = await host.checkApp(ref)
-      return { ok: r.ok, text: r.text }
     },
 
     // Creates a new app (M4 C-1b) — a project is referenced by name or id (same as create_session). Rules

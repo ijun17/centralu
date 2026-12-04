@@ -3,6 +3,7 @@ import { isAssistantKind, sidebarParentOf, type SessionInfo } from '@cc/protocol
 import type { ListedSession, ProjectRow, SessionDirectory, SessionRow } from '../session-ref.js'
 import { labelOf } from './transcript-view.js'
 import type { AppAccess } from './app-access.js'
+import type { AppSessions } from './app-sessions.js'
 import type { DelegationHost } from './delegation-host.js'
 import { projectNamed } from './project-lookup.js'
 import type { SelfCompaction } from './self-compaction.js'
@@ -15,7 +16,7 @@ import { toolLinesOf } from './session-lines.js'
  * on the host's own operations for it.
  */
 
-export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader' | 'tellStart' | 'stoppedBy' | 'uiPreferences'> & {
+export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader' | 'tellStart' | 'stoppedBy' | 'uiPreferences' | 'cwdFor'> & {
   /** The one start entry (`AgentStartFlow.startAgent`) */
   startAgent: (callerId: string, opts: StartAgentOpts) => Promise<ChildRunResult>
   /** The operations the host runs for a session (assistant-seat.ts) */
@@ -23,6 +24,7 @@ export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProj
   /** What a session reads of the others (session-reads.ts); `hubView`: a hub's window, with no calling session */
   sessionReads: (callerId: string, hubView?: boolean) => SessionReads
   readonly apps: Pick<SessionAppWiring, 'requireAppAccess' | 'appsHub'>
+  readonly appSessions: Pick<AppSessions, 'editableApp' | 'checkApp'>
   readonly selfCompaction: Pick<SelfCompaction, 'request'>
   /** Stops a session's turn, as the person's Stop does */
   interrupt: (sessionId: string) => void
@@ -163,6 +165,13 @@ export function localApps(host: LocalPortsHost): AppsPort {
       const r = await access().attach(caller, app)
       return r.ok ? { ok: true, server: r.server } : r
     },
-    check: (caller, app) => host.centraluToolsFor(caller).checkApp(app),
+    // An app it can edit (design §6 "app check"), which the runtime's own gate checks
+    check: async (caller, app) => {
+      const self = host.meta.get(caller)
+      const ref = self ? host.appSessions.editableApp(self, host.cwdFor(self), app) : { refused: 'this session is gone.' }
+      if ('refused' in ref) return { ok: false, text: ref.refused, ...('notEditable' in ref && ref.notEditable ? { notEditable: true as const } : {}) }
+      const r = await host.appSessions.checkApp(ref)
+      return { ok: r.ok, text: r.text }
+    },
   }
 }

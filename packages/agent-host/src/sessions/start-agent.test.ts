@@ -787,8 +787,8 @@ describe('starting another agent in the same project', () => {
     }
 
     it('asks the person on a card that names no project, and the child works in a folder of its own with no project', async () => {
-      const { orch, tools } = await centraluTools()
-      const p = tools.startAgent({ task: 'Look up the release notes' })
+      const { orch } = await centraluTools()
+      const p = w.mgr.startAgent(orch.id, { task: 'Look up the release notes' })
       await w.until(() => !!agentCard(orch.id))
       const card = agentCard(orch.id)!
       expect(card.detail).toMatchObject({ kind: 'agent_start', project: { id: '', name: 'a folder of its own, outside any project' } })
@@ -815,8 +815,8 @@ describe('starting another agent in the same project', () => {
       const acp = new CrossAdapter('acp-like')
       Object.assign(acp.capabilities, { keepsRepoFilesOut: false })
       w.adapters.set(acp.tool, acp)
-      const { orch, tools } = await centraluTools()
-      expect(await tools.startAgent({ task: 'Look up the release notes', tool: acp.tool })).toEqual({
+      const { orch } = await centraluTools()
+      expect(await w.mgr.startAgent(orch.id, { task: 'Look up the release notes', tool: acp.tool })).toEqual({
         ok: false, error: `${acp.descriptor.label} cannot run a session outside any project; start it with tool "claude" or "codex".`,
       })
       expect(agentCard(orch.id)).toBeUndefined()
@@ -830,10 +830,10 @@ describe('starting another agent in the same project', () => {
     // The session role's rules over the real manager: it reads every session but the Assistant's conversation, and stops only its own
     it("reads its sibling but not the Assistant's conversation, mails its parent, and stops no session it did not start", async () => {
       mailOn()
-      const { orch, tools } = await centraluTools()
+      const { orch } = await centraluTools()
       await w.mgr.updateSettings(orch.id, { permissionPreset: 'auto' }, 'person')
-      await tools.startAgent({ task: 'first lookup' })
-      await tools.startAgent({ task: 'second lookup' })
+      await w.mgr.startAgent(orch.id, { task: 'first lookup' })
+      await w.mgr.startAgent(orch.id, { task: 'second lookup' })
       const [kid, sib] = childrenOf(orch.id)
       const run = async (name: string, action: string, args: Record<string, unknown>) => w.mgr.runCentraluTool(kid!.id, name, { action, args })
       expect(await run('sessions', 'read', { sessionId: sib!.id.slice(0, 8) })).not.toHaveProperty('isError')
@@ -850,10 +850,10 @@ describe('starting another agent in the same project', () => {
      * every other one, and several would write over each other there.
      */
     it("gives each child a folder of its own, never the Assistant's, gone when the child is deleted for good", async () => {
-      const { orch, tools } = await centraluTools()
+      const { orch } = await centraluTools()
       await w.mgr.updateSettings(orch.id, { permissionPreset: 'auto' }, 'person')
-      await tools.startAgent({ task: 'first lookup' })
-      await tools.startAgent({ task: 'second lookup' })
+      await w.mgr.startAgent(orch.id, { task: 'first lookup' })
+      await w.mgr.startAgent(orch.id, { task: 'second lookup' })
       const [a, b] = childrenOf(orch.id).map((c) => handleOf(c.id)!.opts.cwd)
       const home = handleOf(orch.id)!.opts.cwd
       expect(a).not.toBe(home)
@@ -871,12 +871,12 @@ describe('starting another agent in the same project', () => {
     })
 
     it('"always for the project" on its card is always for the Assistant, remembered for no project', async () => {
-      const { orch, tools } = await centraluTools()
-      const p = tools.startAgent({ task: 'first lookup' })
+      const { orch } = await centraluTools()
+      const p = w.mgr.startAgent(orch.id, { task: 'first lookup' })
       await w.until(() => !!agentCard(orch.id))
       w.mgr.inputs.respondApproval(orch.id, agentCard(orch.id)!.requestId, 'always', 'project')
       expect(await p).toMatchObject({ ok: true })
-      expect(await tools.startAgent({ task: 'second lookup' })).toMatchObject({ ok: true, state: 'working' })
+      expect(await w.mgr.startAgent(orch.id, { task: 'second lookup' })).toMatchObject({ ok: true, state: 'working' })
       expect(w.store.permissions.getProjectConsent('', '', 'agents')).toBeFalsy()
     })
 
@@ -884,7 +884,7 @@ describe('starting another agent in the same project', () => {
       const { orch, tools } = await centraluTools()
       const other = await session()
       expect(await tools.agentSession({ sessionId: other, action: 'delete' })).toMatchObject({ ok: false, error: expect.stringContaining('is not a session this session started') })
-      expect(await tools.startAgent({ task: 'x', worktree: true })).toMatchObject({ ok: false, error: expect.stringContaining("so it has no worktree. Start it without one, or mail the work to a project's session") })
+      expect(await w.mgr.startAgent(orch.id, { task: 'x', worktree: true })).toMatchObject({ ok: false, error: expect.stringContaining("so it has no worktree. Start it without one, or mail the work to a project's session") })
       expect(childrenOf(orch.id)).toEqual([])
     })
   })
