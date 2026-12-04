@@ -102,10 +102,8 @@ export function matchProjects(asked: string, projects: readonly AskableProject[]
 export const NO_WORDS = '(its turn ended without saying anything: reading the session shows what it did)'
 
 /**
- * A long answer cut in the middle, with where the whole of it is. `readAt` (#1186): the read that shows what the cut left out,
- * from the answer's first message at the character the cut starts, as the caller words it; naming the session alone would leave
- * the middle unreadable, as a plain read cuts the same answer again at 2,000 characters. Without it (a session this caller
- * cannot read, such as a hub's), the session is named alone.
+ * A long answer cut in the middle, with where the whole of it is: `readAt` (#1186), the read that shows what the cut left out, as
+ * the caller words it (a plain read would cut the middle again); without it (a hub's session), the session is named alone.
  */
 export function clipAnswer(answer: string, sessionName: string, readAt?: string): string {
   if (answer.length <= ANSWER_MAX_CHARS) return answer

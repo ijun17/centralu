@@ -384,7 +384,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/rpc-error.ts': 40,
     'packages/agent-host/src/sessions/app-agents.ts': 38,
     'packages/agent-host/src/sessions/app-messages.ts': 43,
-    'packages/agent-host/src/sessions/ask-project.ts': 39,
+    'packages/agent-host/src/sessions/ask-project.ts': 37,
     'packages/agent-host/src/sessions/assistant-slot.ts': 36,
     'packages/agent-host/src/sessions/auto-compact.ts': 39,
     'packages/agent-host/src/sessions/cache-cost.ts': 43,

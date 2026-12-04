@@ -12,7 +12,7 @@ import type { ToolOutput } from './apps/contract.js'
 export function plainQuoted(value: string, max = 60): string {
   const cut = value.length > max ? `${value.slice(0, max)}…` : value
   return JSON.stringify(cut).replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, (c) => {
-    const code = c.codePointAt(0)!
+    const code = c.codePointAt(0) ?? 0
     return code > 0xffff ? `\\u{${code.toString(16)}}` : `\\u${code.toString(16).padStart(4, '0')}`
   })
 }
