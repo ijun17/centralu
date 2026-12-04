@@ -16,8 +16,8 @@ refusal/card rules below for `safe` and `normal`:
    start agents, and neither can a session handling a task another session gave it. The setting is read at each call
    (and again after the card, below), so lowering it applies to the next start. Forks read the same.
 2. **How many.** No limit counts the children running at once (design §6, a warning only: the hourly count of turns
-   mail started). `prefs.agentCeiling`, which Settings → Agents still sets, is read by nothing; removing that control is a UI
-   change and a protocol step. Once the child's session exists, the caller's gates (`agentStartGateError`) and the preset rule
+   mail started). Settings has no control for it, and the host reads no `prefs.agentCeiling` (a protocol field kept unused
+   until a contract step). Once the child's session exists, the caller's gates (`agentStartGateError`) and the preset rule
    are read again with no wait before its delegation; a session that fails them gets no task and goes to the session archive.
    One whose task mail cannot be written stays the caller's child, and the start says so with the call that sends the task.
 3. **Choice.** `tool` defaults to the project's tool; the model and effort to that tool's remembered choice for the

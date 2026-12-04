@@ -60,12 +60,12 @@ const switchedOn = (key: string) => (params: unknown): boolean => asObj(params)[
 
 /**
  * The preferences that widen what agents may do or hide the person's own notice of a card (as the Assistant's `set_preferences`
- * cards them): a ceiling or depth set at all, approval notifications or their sound turned off. The hub-auto switch is not
+ * cards them): a depth set at all, approval notifications or their sound turned off. The hub-auto switch is not
  * among them: turning it on or off runs unasked (owner decision 2026-11-05)
  */
 const prefsWiden = (params: unknown): boolean => {
   const patch = asObj(asObj(params).patch)
-  if ('agentCeiling' in patch || 'agentDepth' in patch) return true
+  if ('agentDepth' in patch) return true
   const notify = asObj(patch.notifyPolicy)
   return notify.approval === false || notify.sound === false
 }

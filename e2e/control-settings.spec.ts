@@ -176,27 +176,6 @@ test('Settings: under a low share the first reminder shows the one in force, 5 p
   await expect(page.getByTestId('settings-auto-compact-nudge-first-value')).toHaveText('35% of the window')
 })
 
-test('Settings: running agents per project supports preset defaults and a remembered ceiling', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  const open = async () => {
-    await page.evaluate(() => (window as any).__store.getState().toggleSettings(true))
-    await page.getByTestId('settings-tab-agents').click()
-  }
-  await open()
-  const input = page.getByTestId('settings-agent-ceiling')
-  await expect(input).toHaveValue('')
-  await expect(page.getByText('Leave empty for the preset default:', { exact: false })).toBeVisible()
-  await input.fill('8')
-  await expect.poll(() => page.evaluate(() => (window as any).__store.getState().prefs.agentCeiling)).toBe(8)
-  await page.reload()
-  await open()
-  await expect(input).toHaveValue('8')
-  await input.fill('0')
-  await expect.poll(() => page.evaluate(() => (window as any).__store.getState().prefs.agentCeiling)).toBe(0)
-  await input.fill('')
-  await expect.poll(() => page.evaluate(() => (window as any).__store.getState().prefs.agentCeiling)).toBe(null)
-})
-
 test('Settings: how deep agents may start agents is a slider from 1 to 3, starting at 1 and remembered (#867)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const open = async () => {

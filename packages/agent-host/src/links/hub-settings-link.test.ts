@@ -132,27 +132,22 @@ describe('when agents compact on a linked machine (#1376)', () => {
   })
 })
 
-/** How deep agents may start agents and how many run per project (#2621): a machine judges its sessions' starts by its own preferences */
+/** How deep agents may start agents (#2621): a machine judges its sessions' starts by its own preferences */
 describe("the hub's agent limits on a linked machine (#2621)", () => {
   const limits = (m: { mgr: SessionManager }) => {
-    const { agentDepth, agentCeiling } = m.mgr.prefs.uiPreferences()
-    return { agentDepth, agentCeiling }
+    const { agentDepth } = m.mgr.prefs.uiPreferences()
+    return { agentDepth }
   }
 
-  it("the machine takes the hub's depth and ceiling at connect, in place of its own, and again when the hub changes them", async () => {
+  it("the machine takes the hub's depth at connect, in place of its own, and again when the hub changes it", async () => {
     const machine = await machineHost()
-    machine.mgr.prefs.setUiPreferences({ agentDepth: 3, agentCeiling: 2 })
+    machine.mgr.prefs.setUiPreferences({ agentDepth: 3 })
     const hub = await hubHost(machine.port, { agentDepth: 2 })
     await eventually(() => hub.machine().status === 'connected')
-    // The hub's ceiling is its default (by preset), sent as such: the machine's own 2 does not stay
     await eventually(() => limits(machine).agentDepth === 2)
-    expect(limits(machine)).toEqual({ agentDepth: 2, agentCeiling: null })
-
-    await hub.router.handle('prefs.set', { patch: { agentCeiling: 5 } })
-    await eventually(() => limits(machine).agentCeiling === 5)
     await hub.router.handle('prefs.set', { patch: { agentDepth: 1 } })
     await eventually(() => limits(machine).agentDepth === 1)
-    expect(limits(machine)).toEqual({ agentDepth: 1, agentCeiling: 5 })
+    expect(limits(machine)).toEqual({ agentDepth: 1 })
   })
 
   it("a change made on the machine after its hub's offer gives way to the hub's at the next connect", async () => {
@@ -272,10 +267,10 @@ describe('two hosts that link each other (#2621 review)', () => {
 
   it('different settings on the two before they link: the first link to connect governs, and both settle on its settings', async () => {
     // b's is the later change, yet a's link connects first: a is b's hub, and b's settings give way
-    const { a, b, settled } = await linkedPair([{ agentDepth: 2, agentCeiling: 4 }, { agentDepth: 3 }], { aFirst: true })
+    const { a, b, settled } = await linkedPair([{ agentDepth: 2 }, { agentDepth: 3 }], { aFirst: true })
     expect(await settled()).toBeLessThanOrEqual(3)
-    expect(hubSettingsOf(a.mgr.prefs.uiPreferences())).toMatchObject({ agentDepth: 2, agentCeiling: 4 })
-    expect(hubSettingsOf(b.mgr.prefs.uiPreferences())).toMatchObject({ agentDepth: 2, agentCeiling: 4 })
+    expect(hubSettingsOf(a.mgr.prefs.uiPreferences())).toMatchObject({ agentDepth: 2 })
+    expect(hubSettingsOf(b.mgr.prefs.uiPreferences())).toMatchObject({ agentDepth: 2 })
   })
 
   it('changes made on both at once settle on one of them, and a later change still reaches the other', async () => {
@@ -283,7 +278,7 @@ describe('two hosts that link each other (#2621 review)', () => {
     const atConnect = await settled()
     await Promise.all([
       a.router.handle('prefs.set', { patch: { agentDepth: 2, autoCompact: { share: 0.6 } } }),
-      b.router.handle('prefs.set', { patch: { agentDepth: 3, agentCeiling: 7 } }),
+      b.router.handle('prefs.set', { patch: { agentDepth: 3 } }),
     ])
     expect((await settled()) - atConnect).toBeLessThanOrEqual(8)
     const before = sets()

@@ -175,7 +175,7 @@ export const UiPreferences = z.object({
   textSize: z.number().transform(nearestTextSize),
   /** Ordinary sessions get read-only tools on their project (`read_session`, `recall`, the guide); read on each call */
   sessionTools: z.boolean(),
-  /** Running children per project: null uses preset defaults (auto unlimited, otherwise 4); 0 is unlimited. */
+  /** Unused: nothing limits how many children run (design §6); kept until a contract step removes it (protocol.md §4) */
   agentCeiling: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).nullable().optional(),
   /**
    * The levels of sessions a project may have below the first (#2633): a session the person starts is level 1, and one at
