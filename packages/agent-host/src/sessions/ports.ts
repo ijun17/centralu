@@ -11,7 +11,6 @@ import type { SessionDirectory } from '../session-ref.js'
 
 export type StartOpts = { task: string; project?: string; worktree?: boolean; tool?: string; difficulty?: AgentDifficulty; machine?: string; name?: string; lsp?: boolean }
 
-/** A session's turns, as `sessions read` shows them */
 export type SessionRead = Awaited<ReturnType<SessionReads['readSession']>>
 
 export type SessionReadOpts = { turns?: number; before?: number; around?: number; from?: number; full?: boolean }
@@ -67,4 +66,7 @@ export type AgentTools = {
   directs(sessionId: string): boolean
   /** A session's tools as an adapter serves them */
   calls(m: Pick<SessionInfo, 'id' | 'kind'> & Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>): SessionToolCalls
+  roleText(m: Pick<SessionInfo, 'kind'>, parts: { skills: () => string; past: string; instructions: () => string }): string | undefined
+  /** The hash of the tools a session's process starts with, or null when there is no such session */
+  prefixHash(sessionId: string): string | null
 }

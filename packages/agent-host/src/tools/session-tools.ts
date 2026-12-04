@@ -9,7 +9,9 @@ import type { HostCards } from '../sessions/host-cards.js'
 import type { AgentTools, AppsPort, SessionsPort } from '../sessions/ports.js'
 import { levelsAllowed } from '../sessions/levels.js'
 import type { ToolContext } from './context.js'
+import { sessionRole } from './agent-text.js'
 import { roleOf } from './roles.js'
+import { residentCost } from './tool-cost.js'
 import { runTool, servedTools } from './runner.js'
 
 /**
@@ -58,6 +60,15 @@ export class SessionTools implements AgentTools {
         return ctx ? runTool(ctx, name, input) : { text: 'This session is gone.', isError: true }
       },
     }
+  }
+
+  roleText(m: Pick<SessionInfo, 'kind'>, parts: { skills: () => string; past: string; instructions: () => string }): string | undefined {
+    return sessionRole(m, parts)
+  }
+
+  prefixHash(sessionId: string): string | null {
+    const role = this.roleOf(sessionId)
+    return role ? residentCost(role).prefixHash : null
   }
 
   /**

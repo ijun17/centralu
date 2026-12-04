@@ -174,7 +174,7 @@ describe("the bridge — apps through Centralu's app tool, end to end, seen from
     await request('initialize', {})
     const out = await request('tools/call', appCall('nosuch', 'peek'))
     expect(out.result).toMatchObject({ isError: true })
-    expect(JSON.stringify(out.result)).toMatch(/no app named \\"nosuch\\"/i)
+    expect(JSON.stringify(out.result)).toMatch(/no app is named \\"nosuch\\"/i)
     // A user-folder app asks no consent (#1141): nothing is attached by hand, so the first call reaches it (#2633)
     expect(rt.runs({ projectId: null, appId: 'helper' })).toEqual([])
     expect((await request('tools/call', appCall('helper', 'peek'))).result).toMatchObject({ isError: false })

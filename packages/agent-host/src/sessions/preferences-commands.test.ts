@@ -332,13 +332,13 @@ describe('the notification switches (#1306)', () => {
   })
 
   // Owner decision 2026-10-20: the window no longer raises the "error" and "every session finished" notifications
-  it('refuse the "error" and "every session finished" switches by name, changing nothing', async () => {
+  it('refuse the "error" and "every session finished" switches with the command help, changing nothing', async () => {
     const orc = await mgr.assistant()
     const before = await prefs()
     for (const args of [{ notifications: { error: false } }, { notifications: { allDone: false } }, { notifications: { error: true, done: false } }]) {
       const r = await run(orc.id, 'set_preferences', args)
       expect(r.isError, JSON.stringify(args)).toBe(true)
-      expect(r.text, JSON.stringify(args)).toMatch(/Unrecognized key/)
+      expect(r.text, JSON.stringify(args)).toMatch(/^Wrong arguments for centralu set_preferences\.\n\n## set_preferences\n/)
     }
     expect(card(orc.id)).toBeUndefined()
     expect(await prefs()).toEqual(before)
@@ -619,12 +619,12 @@ describe('set_preferences: idle sleep and the update switches', () => {
       expect((await run(orc.id, 'get_preferences')).text).toContain('- Automatic updates (check, install, and apply when idle): on (autoUpdate, asks the person to turn on)')
     })
 
-    it('refuses the separate switches it replaced, by name', async () => {
+    it('refuses the separate switches it replaced, with the command help', async () => {
       const orc = await mgr.assistant()
       for (const args of [{ checkForUpdates: true }, { applyUpdatesWhenIdle: true }, { checkForUpdates: false }]) {
         const r = await run(orc.id, 'set_preferences', args)
         expect(r.isError, JSON.stringify(args)).toBe(true)
-        expect(r.text, JSON.stringify(args)).toMatch(/Unrecognized key/)
+        expect(r.text, JSON.stringify(args)).toMatch(/^Wrong arguments for centralu set_preferences\.\n\n## set_preferences\n/)
       }
       expect(card(orc.id)).toBeUndefined()
       expect(updates.calls.filter((c) => c.startsWith('set'))).toEqual([])
@@ -695,13 +695,13 @@ describe('apply_agent_versions', () => {
 })
 
 describe('what set_preferences does not reach', () => {
-  it('has no field for what stays with the person: an unknown or trust-changing setting is refused by name', async () => {
+  it('has no field for what stays with the person: an unknown or trust-changing setting is refused with the command help', async () => {
     const orc = await mgr.assistant()
     const before = await prefs()
     for (const args of [{ sessionTools: false }, { agentCeiling: 0 }, { agentDepth: 3 }, { themeMode: 'system' }, { fontSize: 14 }, { accent: '#ff0000' }]) {
       const r = await run(orc.id, 'set_preferences', args)
       expect(r.isError, JSON.stringify(args)).toBe(true)
-      expect(r.text, JSON.stringify(args)).toMatch(/Unrecognized key/)
+      expect(r.text, JSON.stringify(args)).toMatch(/^Wrong arguments for centralu set_preferences\.\n\n## set_preferences\n/)
     }
     expect(await prefs()).toEqual(before)
   })

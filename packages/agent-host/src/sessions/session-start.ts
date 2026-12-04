@@ -21,7 +21,6 @@ import { shiftPartLines } from './handoff-record.js'
 import type { HandoffNotes } from './handoff-notes.js'
 import type { HostCardsHost } from './host-cards.js'
 import type { LaunchRecords, LaunchRecordsHost } from './launch-records.js'
-import { sessionRole } from '../tools/agent-text.js'
 import type { ProjectRegistry } from './project-registry.js'
 import type { RestartHost } from './restart-policy.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
@@ -633,7 +632,7 @@ export class SessionStarts {
        * with it. A session that came in through resume already has the tool holding its context,
        * so the same text is never inserted twice.
        */
-      systemPromptAppend: sessionRole(m, {
+      systemPromptAppend: this.host.tools.roleText(m, {
         skills: () => this.host.skillsPrompt(),
         past,
         instructions: () => (m.projectId ? this.host.store.projects.agentInstructions(m.projectId) : ''),

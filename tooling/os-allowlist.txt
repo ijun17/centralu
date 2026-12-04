@@ -254,7 +254,6 @@ packages/agent-host/src/sessions/app-host-data.test.ts
 packages/agent-host/src/sessions/app-upkeep-commands.test.ts
 packages/agent-host/src/sessions/assistant-home.ts
 packages/agent-host/src/sessions/assistant-seat.test.ts
-packages/agent-host/src/sessions/auto-boundaries.test.ts
 packages/agent-host/src/sessions/auto-compact.test.ts
 packages/agent-host/src/sessions/background-tasks-swap.test.ts
 packages/agent-host/src/sessions/background-tasks.test.ts
@@ -263,7 +262,6 @@ packages/agent-host/src/sessions/codex-seats.test.ts
 packages/agent-host/src/sessions/create-app.test.ts
 packages/agent-host/src/sessions/create-project.test.ts
 packages/agent-host/src/sessions/cross-project.test-helpers.ts
-packages/agent-host/src/sessions/delegation-flow.test.ts
 packages/agent-host/src/sessions/direct-process.test.ts
 packages/agent-host/src/sessions/folder-cache.test.ts
 packages/agent-host/src/sessions/ghost.test.ts
@@ -291,7 +289,6 @@ packages/agent-host/src/sessions/manager-updates.test.ts
 packages/agent-host/src/sessions/manager-worktree.test.ts
 packages/agent-host/src/sessions/manager.test.ts
 packages/agent-host/src/sessions/mcp-apps.test.ts
-packages/agent-host/src/sessions/memory-gate.ts
 packages/agent-host/src/sessions/message-image.test.ts
 packages/agent-host/src/sessions/opened-settings.test.ts
 packages/agent-host/src/sessions/preferences-commands.test.ts
