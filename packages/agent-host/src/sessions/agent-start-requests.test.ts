@@ -152,14 +152,34 @@ describe('a start_agent card nobody has answered yet (#673)', () => {
     const { parent, requestId } = await asking(a)
     await a.mgr.tenure.disposeAll()
     const kept = store.children.listAgentStartRequests()[0]!.request
-    store.children.putAgentStartRequest(requestId, parent, { ...(kept as object), allowed, model: 7, newer: 'kept' })
+    store.children.putAgentStartRequest(requestId, parent, { ...(kept as object), allowed, unchecked: 7, newer: 'kept' })
     const b = host()
     expect(card(b.mgr, parent)?.requestId).toBe(requestId)
     expect(children(b.mgr, parent)).toEqual([])
-    // The unreadable values are left out alone; a field a newer build added stays in the store
+    // A note that does not read is left out alone; a field a newer build added stays in the store
     expect(store.children.listAgentStartRequests()[0]!.request).toEqual(expect.objectContaining({ requestId, newer: 'kept' }))
     expect(store.children.listAgentStartRequests()[0]!.request).not.toHaveProperty('allowed')
-    expect(store.children.listAgentStartRequests()[0]!.request).not.toHaveProperty('model')
+    expect(store.children.listAgentStartRequests()[0]!.request).not.toHaveProperty('unchecked')
+  })
+
+  // The card shows the start from `detail`; one of the fields the start acts on that does not read would start another
+  it.each([
+    [{ worktreeBranch: 5 }, undefined],
+    [{ model: 7 }, true],
+    [{ effort: [] }, undefined],
+    [{ lsp: 'yes' }, true],
+    [{ name: {} }, undefined],
+  ])('a stored start field that does not read (%j, allowed %s) refuses the request: no card, nothing started', async (bad, allowed) => {
+    const a = host()
+    const { parent, requestId } = await asking(a)
+    await a.mgr.tenure.disposeAll()
+    const kept = store.children.listAgentStartRequests()[0]!.request
+    store.children.putAgentStartRequest(requestId, parent, { ...(kept as object), ...bad, ...(allowed ? { allowed } : {}) })
+    const b = host()
+    await new Promise((r) => setImmediate(r))
+    expect(card(b.mgr, parent)).toBeUndefined()
+    expect(children(b.mgr, parent)).toEqual([])
+    expect(store.children.listAgentStartRequests()).toEqual([])
   })
 
   it('hidden by the caller\'s own turn after the call answered "pending", comes back when that turn ends', async () => {

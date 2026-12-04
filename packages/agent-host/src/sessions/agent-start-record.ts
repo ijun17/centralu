@@ -1,30 +1,30 @@
 import { z } from 'zod'
 import { ApprovalDetail } from '@cc/protocol'
 
-const optionalText = z.string().optional().catch(undefined)
-
 /**
  * A start_agent request waiting on the person's card (#673), as stored in `agent_start_requests`: everything the start needs
  * once allowed, so a host that takes over after a swap or restart can raise the card again and start the child. Read back
- * by docs/stored-shapes.md "The rules"; a newer build's fields are kept, since an open request is written back.
+ * by docs/stored-shapes.md "The rules": a field the start acts on that does not read refuses the whole request, since the
+ * card (`detail`) would show one start and the person's Allow begin another; a newer build's fields are kept.
  */
 export const AgentStartRequest = z.looseObject({
   requestId: z.string(),
   callerId: z.string(),
   projectId: z.string(),
   tool: z.string(),
-  model: optionalText,
-  effort: optionalText,
-  worktreeBranch: optionalText,
+  model: z.string().optional(),
+  effort: z.string().optional(),
+  worktreeBranch: z.string().optional(),
   task: z.string(),
-  unchecked: optionalText,
+  /** A note the answer carries, and nothing the start acts on */
+  unchecked: z.string().optional().catch(undefined),
   /** start_agent's code intelligence choice (#686) */
-  lsp: z.boolean().optional().catch(undefined),
+  lsp: z.boolean().optional(),
   /** The name the child starts with (#861): the caller's, or one made from its task; absent for a worktree child named by its branch */
-  name: optionalText,
+  name: z.string().optional(),
   /** Allowed and waiting only for memory (#686): started without a new card. Anything but `true` asks again */
   allowed: z.literal(true).optional().catch(undefined),
-  detail: z.custom<Extract<ApprovalDetail, { kind: 'agent_start' }>>((d) => ApprovalDetail.parse(d).kind === 'agent_start'),
+  detail: z.custom<Extract<ApprovalDetail, { kind: 'agent_start' }>>((d) => ApprovalDetail.safeParse(d).data?.kind === 'agent_start'),
 })
 export type AgentStartRequest = z.infer<typeof AgentStartRequest>
 
