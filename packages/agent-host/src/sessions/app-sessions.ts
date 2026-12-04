@@ -31,6 +31,7 @@ import type { DelegationFlow } from './delegation-flow.js'
 import type { SessionRecord } from './session-record.js'
 import type { AppMessageSource, AppMessageVia } from './app-messages.js'
 import { parseJson } from '../dev-services/store/json.js'
+import { isInside } from '../dev-services/path-guard.js'
 import { asObj } from '../json-value.js'
 import { rpcError } from '../rpc-error.js'
 import { realOs } from '../os/real.js'
@@ -282,6 +283,26 @@ export class AppSessions {
     const ref = this.builderRefOf(m)
     const app = ref ? this.host.appsHub?.rt?.list().find((a) => sameApp(a, ref)) : undefined
     return app && app.status !== 'invalid' ? buildingText(app, cwd) : null
+  }
+
+  /**
+   * The app `app check` restarts for a session: one it can edit, which is an app in its folder or the one it builds (design
+   * §6 "app check"). Without a word, the one it builds or the only one in its folder; otherwise the refusal it reads
+   */
+  editableApp(m: Pick<SessionInfo, 'id' | 'appId' | 'projectId'>, cwd: string, word?: string): AppRef | { refused: string } {
+    const all = (this.host.appsHub?.rt?.list() ?? []).filter((a) => !a.machine)
+    const mine = this.builderRefOf(m)
+    const editable = all.filter((a) => (mine && sameApp(a, mine)) || isInside(cwd, a.dir))
+    const given = word?.trim() ?? ''
+    const want = given.toLowerCase()
+    if (!want) {
+      const one = mine ? editable.find((a) => sameApp(a, mine)) : editable.length === 1 ? editable[0] : undefined
+      return one ? { projectId: one.projectId, appId: one.appId } : { refused: 'no app is in your folder and you are building none.' }
+    }
+    const named = (a: ExternalAppInfo) => a.appId.toLowerCase() === want || (a.name ?? '').trim().toLowerCase() === want
+    const hit = editable.find(named)
+    if (hit) return { projectId: hit.projectId, appId: hit.appId }
+    return { refused: `${JSON.stringify(given)} is not in your folder and you did not make it. You can check only apps you can edit.` }
   }
 
   /**

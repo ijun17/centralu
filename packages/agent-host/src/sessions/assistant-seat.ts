@@ -38,7 +38,10 @@ function createdPreset(seat: PermissionPreset, named?: PermissionPreset): Permis
  * tools stay one function over a narrow surface rather than a method that sees the whole class.
  */
 export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'askAppProject' | 'createProjectOnMachine' | 'addFolderAsked' | 'addFolderOnMachine'> &
-  Pick<AppSessions, 'builderRefOf' | 'checkApp' | 'createApp'> & Pick<DelegationHost, 'projectTrusted' | 'takesSendNow' | 'mailTask' | 'linkedTasks'> & {
+  Pick<AppSessions, 'checkApp' | 'createApp'> & {
+    /** `AppSessions.editableApp` in the session's own folder */
+    editableApp: (m: SessionInfo, word?: string) => ReturnType<AppSessions['editableApp']>
+  } & Pick<DelegationHost, 'projectTrusted' | 'takesSendNow' | 'mailTask' | 'linkedTasks'> & {
   /** Read when a tool runs, as every field here: what the manager holds is read now, never a copy kept from before */
   readonly store: Store
   readonly meta: ReadonlyMap<string, SessionInfo>
@@ -591,12 +594,11 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
       return host.handoff(assistantId, target, { ...(spec.tool ? { tool: spec.tool } : {}), ...(spec.mode ? { mode: spec.mode } : {}), ...(spec.instructions ? { instructions: spec.instructions } : {}) }, signal)
     },
 
-    // Checks its own app (C-3) — which app it is is decided by the calling session. Refused if it is not a
-    // builder session (the directory has changed)
-    checkApp: async () => {
+    // An app it can edit (design §6 "app check"), which the runtime's own gate checks
+    checkApp: async (app) => {
       const self = host.meta.get(assistantId)
-      const ref = self ? host.builderRefOf(self) : null
-      if (!ref) return { ok: false, text: 'This session is not the builder of any app, so there is no app to check' }
+      const ref = self ? host.editableApp(self, app) : { refused: 'this session is gone.' }
+      if ('refused' in ref) return { ok: false, text: ref.refused }
       const r = await host.checkApp(ref)
       return { ok: r.ok, text: r.text }
     },

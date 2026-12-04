@@ -1149,7 +1149,6 @@ export class SessionManager {
       },
       agentSession: (...a) => this.agentSession(...a),
       autoBoundaryOpen: (...a) => parts.autoBoundaryOpen(...a),
-      builderRefOf: (...a) => parts.builderRefOf(...a),
       createSession: (...a) => parts.createSession(...a),
       firstTool: (...a) => parts.firstTool(...a),
       mailTask: (...a) => parts.mailTask(...a),
@@ -1178,6 +1177,7 @@ export class SessionManager {
       handoffWait: (callerId, handle, signal) => this.handoffFlow.wait(callerId, handle, signal),
       usageHistory: (p) => this.usageHistory(p),
       checkApp: (ref) => this.appSessions.checkApp(ref),
+      editableApp: (m, word) => this.appSessions.editableApp(m, this.cwdFor(m), word),
       createApp: (params) => this.appSessions.createApp(params),
     })
   }

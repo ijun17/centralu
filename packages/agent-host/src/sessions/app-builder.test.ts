@@ -271,11 +271,16 @@ describe('a building session tries out its own app (C-3)', () => {
     expect(out.structuredContent).toEqual({ count: 2 })
   })
 
-  it('app check returns a report on checking its own app — a session cannot pick another', async () => {
+  it('app check restarts an app the session can edit: the one it builds, by default or by name, and refuses one it cannot', async () => {
     const { builder } = await create({ projectId, id: 'notes', name: 'Notes' })
-    const viaSession = await mgr.runCentraluTool(builder!.id, 'app', { action: 'check', args: { app: 'someone-else' } })
+    const viaSession = await mgr.runCentraluTool(builder!.id, 'app', { action: 'check', args: { app: 'notes' } })
     expect(viaSession.isError).toBeFalsy()
     expect(viaSession.text).toMatch(new RegExp(`^check ${projectId.slice(0, 8)}/notes: passed`))
+    const other = await mgr.runCentraluTool(builder!.id, 'app', { action: 'check', args: { app: 'project-board' } })
+    expect(other).toEqual({
+      isError: true,
+      text: 'Not restarted: "project-board" is not in your folder and you did not make it. You can check only apps you can edit.\nInstead: ask a session in its project.',
+    })
     // The bridge (Codex) path goes through the same door
     const viaBridge = (await rpc('assistant.tool', { sessionId: builder!.id, name: 'app', args: { action: 'check' } })) as { text: string }
     expect(viaBridge.text).toContain('show — reads, model+app, screen ui://notes/index.html')
@@ -284,13 +289,17 @@ describe('a building session tries out its own app (C-3)', () => {
     expect(viaRpc).toMatchObject({ ok: true, findings: [] })
   })
 
-  it('the Assistant and an ordinary session build no app, so their check is refused and nothing restarts', async () => {
+  it('a session in the project folder can check the app in it; the Assistant, whose folder holds none, cannot', async () => {
     await create({ projectId, id: 'notes', name: 'Notes' })
-    const orch = await mgr.assistant()
     const worker = (await rpc('agents.createSession', { projectId, cwd: repo, tool: 'claude' })) as SessionInfo
-    for (const id of [orch.id, worker.id]) {
-      const r = await mgr.runCentraluTool(id, 'app', { action: 'check', args: { app: 'notes' } })
-      expect(r).toEqual({ isError: true, text: 'Not restarted: This session is not the builder of any app, so there is no app to check\nInstead: ask a session in its project.' })
+    const r = await mgr.runCentraluTool(worker.id, 'app', { action: 'check', args: { app: 'notes' } })
+    expect(r.isError).toBeFalsy()
+    expect(r.text).toMatch(new RegExp(`^check ${projectId.slice(0, 8)}/notes: passed`))
+    const orch = await mgr.assistant()
+    for (const args of [{ app: 'notes' }, {}]) {
+      const refused = await mgr.runCentraluTool(orch.id, 'app', { action: 'check', args })
+      expect(refused.isError).toBe(true)
+      expect(refused.text).toMatch(/^Not restarted: /)
     }
   })
 })
