@@ -48,6 +48,19 @@ export type FlowTexts = {
   askSessionGone(to: AskedHere, session: string): string
   askNotHanded(to: AskedHere, error: string): string
   askDidNotFinish(to: AskedHere, session: string, failed: string): string
+  /** The project-trust gate's refusal of `boundary`; `toAgent`: a session asked, not the person */
+  untrusted(project: string | null, boundary: string, toAgent: boolean): string
+  startDenied: string
+  startWithdrawn: string
+  startUntrusted: string
+  askerGone: string
+  notGitRepo: string
+  badBranch(asked: string): string
+  noModel(tool: string, asked: string, models: readonly string[]): string
+  noEffort(model: string, asked: string, efforts: readonly string[]): string
+  startWithoutIt: string
+  /** A named model or effort not checked: no list in time, an empty list, or a saved list that lacks it and no new one in time */
+  choiceUnchecked(fact: { tool: string; model?: string; effort?: string; why: 'late' | 'empty' | 'stale' }, remedy: string): string
   startMachineWithProject: string
   startNoProject: string
   startProjectGone(elsewhere: boolean): string

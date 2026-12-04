@@ -9,15 +9,15 @@ import { ASSISTANT_PLACE } from './start-agent-terms.js'
  * which `auto` does not open. A child on a linked machine rests on the same, after its card and before each send to it (`RemoteAgents`),
  * where a caller with no project (`null`) has none registered.
  */
-export function agentStartGateError(host: Pick<DelegationHost, 'meta' | 'store' | 'children' | 'uiPreferences' | 'trustGate' | 'startTexts'>, callerId: string, projectId: string | null): string | null {
+export function agentStartGateError(host: Pick<DelegationHost, 'meta' | 'store' | 'children' | 'uiPreferences' | 'trustGate' | 'startTexts' | 'flowTexts'>, callerId: string, projectId: string | null): string | null {
   const caller = host.meta.get(callerId)
-  if (!caller) return 'The session that asked is no longer here.'
+  if (!caller) return host.flowTexts.askerGone
   // One check on the caller's level, wherever the child would go: a session at the deepest level starts none (owner 12-05 Q1)
   const fact = levelRefusal(caller, host.uiPreferences())
   const held = fact && host.startTexts.levelHeld(fact)
   // The Assistant's place is no project (#853): nothing to be registered or trusted
   if (projectId === ASSISTANT_PLACE && isAssistantKind(caller.kind)) return held
   const now = host.store.projects.listProjects().find((p) => p.id === projectId)
-  if (!now) return 'This session\'s project is no longer registered.'
+  if (!now) return host.flowTexts.startProjectGone(false)
   return host.trustGate(callerId, now.id, 'starting agents') ?? held
 }

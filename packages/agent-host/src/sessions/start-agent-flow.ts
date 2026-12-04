@@ -26,7 +26,7 @@ import {
 import { realOs } from '../os/real.js'
 
 // Moved to the terms start_agent's modules share (#428); still importable from here
-export { ASK_THE_PERSON, agentStartPending, agentStartPersonText } from './start-agent-terms.js'
+export { agentStartPending, agentStartPersonText } from './start-agent-terms.js'
 
 /** What start_agent reaches of the rest of the delegation flow (`DelegationFlow`) */
 export type StartAgentDelegations = {

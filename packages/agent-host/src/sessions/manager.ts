@@ -91,7 +91,7 @@ import { ProjectFiles } from '../dev-services/project-files.js'
 import { HandoffFlow, type HandoffFlowHost, type HandoffTimings } from './handoff-flow.js'
 import { DelegationFlow } from './delegation-flow.js'
 import type { DelegationHost } from './delegation-host.js'
-import { ASK_THE_PERSON, agentStartPersonText } from './start-agent-flow.js'
+import { agentStartPersonText } from './start-agent-flow.js'
 import type { AgentStartFlow } from './start-agent-flow.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
 import { WorktreeSessions, type WorktreeHost } from './worktree-sessions.js'
@@ -549,7 +549,7 @@ export class SessionManager {
         if (rec.req.projectId !== projectId) continue
         this.delegationFlow.starts.withdrawAgentStart(
           rec.req.requestId,
-          `The person stopped trusting this session's project, so no agent was started. ${ASK_THE_PERSON}`,
+          this.parts().flowTexts.startUntrusted,
           agentStartPersonText(rec.req, 'untrusted'),
         )
       }

@@ -79,6 +79,22 @@ export const FLOW_TEXTS: FlowTexts = {
   cancelled: 'The call was cancelled before delivery',
   askSessionGone: (to, session) => `The session "${session}" in ${asked(to)} is no longer available; nothing was sent.`,
   askNotHanded: (to, error) => `Could not hand the task to ${asked(to)}: ${error}`,
+  untrusted: (project, boundary, toAgent) =>
+    `Project "${project}" is not trusted, so ${boundary} is refused — ${toAgent ? `the person can trust it from the project menu. ${ASK_THE_PERSON}` : 'trust it from the project menu.'}`,
+  startDenied: `The person did not allow this session to start another agent. Do not start one again unless they tell you to. ${ASK_THE_PERSON}`,
+  startWithdrawn: `${questionWithdrawn('no agent was started')} ${ASK_THE_PERSON}`,
+  startUntrusted: `The person stopped trusting this session's project, so no agent was started. ${ASK_THE_PERSON}`,
+  askerGone: 'The session that asked is no longer here.',
+  notGitRepo: 'This project is not a git repository, so it has no worktrees. Start the agent without one.',
+  badBranch: (asked) => `Not a valid branch name: ${asked}`,
+  noModel: (tool, asked, models) => `${tool} has no model "${asked}". Its models: ${models.join(', ')}.`,
+  noEffort: (model, asked, efforts) => `${model} has no effort "${asked}". Its efforts: ${efforts.join(', ')}.`,
+  startWithoutIt: 'start again without it',
+  choiceUnchecked: ({ tool, model, effort, why }, remedy) => {
+    const what = [model && `model "${model}"`, effort && `effort "${effort}"`].filter(Boolean).join(' and ')
+    const reason = { late: `${tool}'s model list was not available in time`, empty: `${tool} listed no models`, stale: `${tool}'s saved model list lacks it and a new one was not available in time` }[why]
+    return `${what} not checked: ${reason}. If the session's first turn fails on it, ${remedy}`
+  },
   startMachineWithProject: 'machine is for a session in your own project.',
   startNoProject: 'This session belongs to no project, so it cannot start agents.',
   startProjectGone: (elsewhere) => (elsewhere ? 'That project is not on this computer.' : "This session's project is no longer registered."),

@@ -9,6 +9,7 @@ import { canonicalPath } from '../dev-services/path-guard.js'
 import { WorktreeSessions, type WorktreeHost } from './worktree-sessions.js'
 import { ProjectRegistry } from './project-registry.js'
 import { ASK_THE_PERSON } from './start-agent-terms.js'
+import { FLOW_TEXTS } from '../tools/flow-texts.js'
 
 /*
  * The worktree code over a host it reaches only through `WorktreeHost` (#428): the refusals before anything is checked
@@ -58,7 +59,7 @@ describe('before anything is checked out', () => {
     const dir = repo('untrusted')
     const asked: string[] = []
     // The manager's gate over this test's store, which has no project p1 registered: not trusted
-    const registry = new ProjectRegistry({ store, autoBoundaryOpen: (id: string, boundary?: string) => (asked.push(`${id}:${boundary}`), true) } as never)
+    const registry = new ProjectRegistry({ store, flowTexts: FLOW_TEXTS, autoBoundaryOpen: (id: string, boundary?: string) => (asked.push(`${id}:${boundary}`), true) } as never)
     const wt = new WorktreeSessions(hostWith({
       gitTrust: () => ({ trusted: false }),
       trustGate: (...a) => registry.trustGate(...a),
