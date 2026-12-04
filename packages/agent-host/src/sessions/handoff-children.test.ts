@@ -399,9 +399,11 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     const child = await settledChild(h, parent)
     const db = (store as unknown as { db: { prepare(sql: string): unknown } }).db
     const prepare = db.prepare.bind(db)
+    // The owner row is written, then the move crashes before its transaction commits
     vi.spyOn(db, 'prepare').mockImplementation((sql: string) => {
-      if (sql.includes('UPDATE agent_start_requests SET caller_session_id')) throw new Error('crash between steps')
-      return prepare(sql)
+      const stmt = prepare(sql) as { run(...a: unknown[]): unknown }
+      if (!sql.includes('asked_by_session_id = CASE WHEN')) return stmt
+      return { run: (...a: unknown[]) => { stmt.run(...a); throw new Error('crash between steps') } }
     })
     await handOff(h, project, parent, false, true)
     vi.restoreAllMocks()

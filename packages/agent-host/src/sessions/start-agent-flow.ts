@@ -85,7 +85,7 @@ export class AgentStartFlow {
       progress.onAsking = () => {
         if (progress.pairCard && !progress.requestId) return resolve({ ok: true, state: 'pending', sessionId: '', sessionName: '', tool: opts.tool ?? '' })
         const standing = progress.requestId ? this.host.children.agentStarts.get(progress.requestId) : undefined
-        if (standing && !standing.ended) resolve({ ...agentStartPending(standing.req), ...(progress.settingUp ? { settingUp: true as const } : {}) })
+        if (standing) resolve({ ...agentStartPending(standing.req), ...(progress.settingUp ? { settingUp: true as const } : {}) })
       }
     })
     const setting = this.setUpAgent(callerId, opts, progress)
@@ -208,9 +208,7 @@ export class AgentStartFlow {
       // The host is leaving (a swap or a quit), not the person answering: the caller is told nothing (design §5.7, owner 12-05 Q4)
       if (request && consent.why === 'withdrawn' && this.host.disposing) return done(agentStartPending(request))
       if (request) {
-        // Withdrawn for a reason of its own (trust revoked, the caller withdrew it): that reason is the answer
-        const ended = this.host.children.agentStarts.get(request.requestId)?.ended
-        if (ended && 'error' in ended) return done({ ok: false, error: ended.error })
+        // A request withdrawn for a reason of its own (trust taken away, its caller deleted) ended with that reason already
         const how = consent.why === 'denied' ? 'denied' : 'withdrawn'
         this.endAgentStart(request.requestId, { error: consent.error, person: agentStartPersonText(request, how), onCard: consent.why === 'denied' })
       }

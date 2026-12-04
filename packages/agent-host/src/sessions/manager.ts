@@ -542,7 +542,7 @@ export class SessionManager {
     // A start_agent card standing in that project rests on the trust just taken away (#673 review): withdrawn, and told
     if (!trusted) {
       for (const rec of [...this.children.agentStarts.values()]) {
-        if (rec.ended || rec.req.projectId !== projectId) continue
+        if (rec.req.projectId !== projectId) continue
         this.delegationFlow.starts.withdrawAgentStart(
           rec.req.requestId,
           `The person stopped trusting this session's project, so no agent was started. ${ASK_THE_PERSON}`,

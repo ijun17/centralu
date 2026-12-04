@@ -275,7 +275,7 @@ describe('a building session tries out its own app (C-3)', () => {
     const { builder } = await create({ projectId, id: 'notes', name: 'Notes' })
     const viaSession = await mgr.runCentraluTool(builder!.id, 'app', { action: 'check', args: { app: 'notes' } })
     expect(viaSession.isError).toBeFalsy()
-    expect(viaSession.text).toMatch(new RegExp(`^check ${projectId.slice(0, 8)}/notes: passed`))
+    expect(viaSession.text).toMatch(/^Restarted "notes" from the current files\. No problems\./)
     const other = await mgr.runCentraluTool(builder!.id, 'app', { action: 'check', args: { app: 'project-board' } })
     expect(other).toEqual({
       isError: true,
@@ -283,7 +283,7 @@ describe('a building session tries out its own app (C-3)', () => {
     })
     // The bridge (Codex) path goes through the same door
     const viaBridge = (await rpc('assistant.tool', { sessionId: builder!.id, name: 'app', args: { action: 'check' } })) as { text: string }
-    expect(viaBridge.text).toContain('show — reads, model+app, screen ui://notes/index.html')
+    expect(viaBridge.text).toBe(viaSession.text)
     // apps.check, called by the UI, is the same decision
     const viaRpc = (await rpc('apps.check', { appId: 'notes', projectId })) as { ok: boolean; findings: unknown[] }
     expect(viaRpc).toMatchObject({ ok: true, findings: [] })
@@ -294,7 +294,7 @@ describe('a building session tries out its own app (C-3)', () => {
     const worker = (await rpc('agents.createSession', { projectId, cwd: repo, tool: 'claude' })) as SessionInfo
     const r = await mgr.runCentraluTool(worker.id, 'app', { action: 'check', args: { app: 'notes' } })
     expect(r.isError).toBeFalsy()
-    expect(r.text).toMatch(new RegExp(`^check ${projectId.slice(0, 8)}/notes: passed`))
+    expect(r.text).toMatch(/^Restarted "notes" from the current files\. No problems\./)
     const orch = await mgr.assistant()
     for (const args of [{ app: 'notes' }, {}]) {
       const refused = await mgr.runCentraluTool(orch.id, 'app', { action: 'check', args })

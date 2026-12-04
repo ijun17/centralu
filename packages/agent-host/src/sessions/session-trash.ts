@@ -380,7 +380,6 @@ export class SessionTrash {
     for (const rec of [...this.host.children.agentStarts.values()]) {
       if (rec.req.callerId !== sessionId) continue
       this.host.delegationFlow.starts.withdrawAgentStart(rec.req.requestId, 'The session that asked was deleted.', agentStartPersonText(rec.req, 'deleted'))
-      this.host.children.dropAgentStart(rec.req.requestId)
     }
     this.host.updateApplyConsents.delete(sessionId)
     // A capability question raised on this session has nowhere left to be answered (D-4) — it is ended with

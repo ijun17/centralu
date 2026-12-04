@@ -74,7 +74,7 @@ export class ChildOwnership {
   private readonly continuedCuts = new Set<string>()
   /** Running turns whose opening input the tool named (`turnNamed`); one not named is decided by the inputs its end names */
   private readonly named = new Set<string>()
-  /** start_agent requests whose card stands or stood (#673), by request id; kept after it ends until the caller goes */
+  /** start_agent requests whose card stands or whose worktree is set up (#673), by request id, until each ends */
   private readonly starts = new Map<string, AgentStartRecord>()
   readonly agentStarts: ReadonlyMap<string, AgentStartRecord> = this.starts
   /** What a handoff gave away (#693): child session or start request id -> the original and its heir. Live only */
@@ -208,16 +208,13 @@ export class ChildOwnership {
   }
 
   /**
-   * Moves what `from` owns of the given children to `to`, in memory (#693, #738): the start requests that made them. `moveCards` runs
+   * Moves what `from` owns of the given children to `to`, in memory (#693, #738): its start requests still open. `moveCards` runs
    * next, for the cards that stand for the moving `starts`; then what moved is
    * recorded as handed over, and the original's calls still waiting on it are ended. The caller has already moved what is stored
    * (`Store.moveChildren`) and the sessions' own `askedBy` and `parentSessionId`. Nothing here awaits, so no event lands in the middle.
    */
   moveOwner(from: string, to: string, move: OwnerMove, moveCards: () => void): void {
     const { sessions, starts } = move
-    const moving = new Set(sessions)
-    // A start that already made its child: its handle follows the child
-    for (const r of this.starts.values()) if (r.req.callerId === from && r.ended && 'childId' in r.ended && moving.has(r.ended.childId)) r.req.callerId = to
     moveCards()
     // The original learns what it no longer follows (#693): a handoff can keep it, and its next agent_session or ask_project about one of these says
     // where it went.

@@ -18,8 +18,7 @@ export type AgentStartRequest = {
   detail: Extract<ApprovalDetail, { kind: 'agent_start' }>
 }
 
-/** One such request while this host serves it (`ChildOwnership.agentStarts`) */
+/** One such request while its card stands or its worktree is set up (`ChildOwnership.agentStarts`); it goes when it ends */
 export type AgentStartRecord = {
   req: AgentStartRequest
-  ended?: { childId: string } | { error: string }
 }

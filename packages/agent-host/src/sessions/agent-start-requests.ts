@@ -12,7 +12,7 @@ export type AgentChildMade = { child: { id: string; name: string; tool: string }
 export class AgentStartRequests {
   constructor(private readonly host: DelegationHost) {}
 
-  /** A start_agent request whose card now stands (#673): kept in memory until it is answered */
+  /** A start_agent request whose card now stands (#673): kept in memory until it ends */
   openAgentStart(req: AgentStartRequest): AgentStartRecord {
     const rec: AgentStartRecord = { req }
     this.host.children.addAgentStart(rec)
@@ -20,14 +20,14 @@ export class AgentStartRequests {
   }
 
   /**
-   * How a start_agent request ended (#673), once: the row goes, and unless a session started, the person is shown why in the caller's session.
+   * How a start_agent request ended (#673), once: the record goes, and unless a session started, the person is shown why in the caller's session.
    * The call answered "pending" (design §3: a start never waits), so the caller hears how it ended by a notice (design §12).
    * `onCard`: the card says how it ended, and no line repeats it (#2360).
    */
   endAgentStart(requestId: string | undefined, ended: { childId: string; taskMail: string; note?: string } | { error: string; person: string; onCard?: boolean }): void {
     const rec = requestId ? this.host.children.agentStarts.get(requestId) : undefined
-    if (!rec || rec.ended) return
-    rec.ended = 'childId' in ended ? { childId: ended.childId } : { error: ended.error }
+    if (!rec) return
+    this.host.children.dropAgentStart(rec.req.requestId)
     const { callerId } = rec.req
     if ('childId' in ended) {
       const child = this.host.meta.get(ended.childId)
@@ -46,8 +46,7 @@ export class AgentStartRequests {
    * request ends with `person` shown, and whatever waits on the card hears no answer.
    */
   withdrawAgentStart(requestId: string, error: string, person: string): void {
-    const rec = this.host.children.agentStarts.get(requestId)
-    if (!rec || rec.ended) return
+    if (!this.host.children.agentStarts.has(requestId)) return
     this.endAgentStart(requestId, { error, person })
     this.host.hostCards.withdrawHostAsk(requestId)
   }

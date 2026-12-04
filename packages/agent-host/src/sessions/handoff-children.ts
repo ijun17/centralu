@@ -167,12 +167,12 @@ export class HandoffChildren {
       moved.push({ handle: id, name: this.host.nameOf(id), state, can, ...(project !== undefined ? { project } : {}), ...(folded ? { folded: true } : {}) })
     }
     // A removed original's requests still open are withdrawn by the session archive, not raised in another session
-    const starts = removed ? [] : [...this.host.children.agentStarts.values()].filter((r) => r.req.callerId === from && !r.ended)
+    const starts = removed ? [] : [...this.host.children.agentStarts.values()].filter((r) => r.req.callerId === from)
     for (const r of starts) {
       moved.push({
         handle: r.req.requestId, name: r.req.detail.text, request: true,
         state: `waiting for the person to allow starting ${r.req.detail.tool}: “${r.req.detail.text}”`,
-        can: `The card stands in your session; if the person allows it, the session it starts is yours. ${call('sessions', 'stop', { sessionId: r.req.requestId })} withdraws it meanwhile.`,
+        can: 'The card stands in your session; if the person allows it, the session it starts is yours.',
       })
     }
     /*
@@ -188,10 +188,7 @@ export class HandoffChildren {
       this.host.store.children.moveChildren(
         from,
         to,
-        {
-          sessions,
-          startRequests: starts.map((r) => ({ requestId: r.req.requestId, request: { ...r.req, callerId: to } })),
-        },
+        { sessions },
         // The mail's one move (docs/plans/mailbox.md §10.6.5): what the original holds, and the work it gave the children that move
         () => {
           if (mailWhich !== null) threads = this.host.mailHandOver(from, to, mailWhich, mailChildren)

@@ -194,7 +194,6 @@ export class TrashRecords {
       this.db.prepare(`DELETE FROM commit_sessions WHERE session_id = ?`).run(sessionId)
       this.db.prepare(`UPDATE app_runs SET session_id = NULL WHERE session_id = ?`).run(sessionId)
       this.db.prepare(`UPDATE app_runs SET caller_session_id = NULL WHERE caller_session_id = ?`).run(sessionId)
-      this.db.prepare(`DELETE FROM agent_start_requests WHERE caller_session_id = ?`).run(sessionId)
       /*
        * The mail it was a party to (#1347): its rows and its turns go with the
        * session. Its address is `session:<hostId>/<sessionId>`; the messages it sent stay while another
