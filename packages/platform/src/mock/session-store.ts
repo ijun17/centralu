@@ -7,6 +7,7 @@ import {
   keepsSubagentStep,
   nextContext,
   recordedRowKind,
+  setsAsideStreamRow,
   streamRowKind,
   subagentStepRow,
   type NormalizedEvent,
@@ -36,6 +37,8 @@ export class SessionStore {
   subagentReads = 0
   /** The streaming text row per session: the very row inside `messages` */
   private streams = new Map<string, StoredMessage>()
+  /** Streaming rows set aside by a tool's row (`setsAsideStreamRow`) */
+  private aside = new WeakSet<StoredMessage>()
 
   pushMessage(m: StoredMessage): void {
     this.streams.delete(m.sessionId) // A new row ends the stream; emit reopens it for a stream's first row
@@ -119,10 +122,10 @@ export class SessionStore {
     if (streamKind) {
       const piece = 'text' in event && typeof event.text === 'string' ? event.text : ''
       const run = this.streams.get(s.id)
-      if (run && continuesStreamRow(run, event)) {
+      if (run && continuesStreamRow({ ...run, aside: this.aside.has(run) }, event)) {
         const before = isRecord(run.payload) ? run.payload : {}
         run.payload = { ...before, text: (typeof before.text === 'string' ? before.text : '') + piece }
-        s.lastSeq = run.seq
+        s.lastSeq = Math.max(s.lastSeq, run.seq)
         return withSeq(incoming, run.seq)
       }
       this.streams.delete(s.id)
@@ -132,10 +135,16 @@ export class SessionStore {
       this.streams.set(s.id, row)
       return withSeq(incoming, row.seq)
     }
+    const open = this.streams.get(s.id)
+    const setAside = open !== undefined && setsAsideStreamRow(open, event)
     if (endsStreamRow(event)) this.streams.delete(s.id)
     const recorded = recordedRowKind(event)
     if (recorded) {
       const row = this.append(s, 'system', recorded, event.type === 'app_view' ? appViewRecord(event) : event)
+      if (setAside) {
+        this.aside.add(open)
+        this.streams.set(s.id, open)
+      }
       return withSeq(incoming, row.seq)
     }
     /*

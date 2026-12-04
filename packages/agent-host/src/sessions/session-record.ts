@@ -7,12 +7,14 @@ import {
   endsStreamRow,
   keepsSubagentStep,
   recordedRowKind,
+  setsAsideStreamRow,
   streamRowKind,
   subagentStepRow,
   type Attachment,
   type MessageFile,
   type MessageImage,
   type NormalizedEvent,
+  type OpenStreamRow,
   type PermissionPreset,
   type SessionInfo,
   type StoredMessage,
@@ -39,6 +41,15 @@ import { saveAttachment, sweepAttachments } from '../dev-services/attachments.js
 export const STREAM_FLUSH_CHARS = 2000
 
 export const STREAM_FLUSH_MS = 2000
+
+type StreamRun = OpenStreamRow & {
+  seq: number
+  kind: 'text' | 'reasoning'
+  payload: Record<string, unknown>
+  text: string
+  written: number
+  lastWrite: number
+}
 
 /**
  * What the session record reaches of the session manager (#428), typed as the manager declares each member. The
@@ -74,12 +85,9 @@ export class SessionRecord {
    * Now that the unit of storage changed from delta to message, this is where we hold "which row
    * is this session's open message". As deltas arrive the body grows (periodic flush), and when a
    * boundary is hit (tool call, turn end, the person's message, process exit) it closes and gets
-   * indexed exactly once at that point.
+   * indexed exactly once at that point. A tool's row only sets aside a message that names itself (`setsAsideStreamRow`).
    */
-  readonly streams = new Map<
-    string,
-    { seq: number; kind: 'text' | 'reasoning'; payload: Record<string, unknown>; text: string; written: number; lastWrite: number }
-  >()
+  readonly streams = new Map<string, StreamRun>()
 
   /**
    * Events a session's tool sent while `createSession` was still waiting for it to come up (#304). The session is
@@ -111,7 +119,8 @@ export class SessionRecord {
         if (run.text.length - run.written >= STREAM_FLUSH_CHARS || Date.now() - run.lastWrite >= STREAM_FLUSH_MS) {
           this.flushStream(m.id, run)
         }
-        m.lastSeq = run.seq
+        // A row set aside is below the tool rows after it
+        m.lastSeq = Math.max(m.lastSeq, run.seq)
         return run.seq
       }
       // If the kind changes (answer <-> reasoning) or the message does, that point is a boundary
@@ -135,7 +144,11 @@ export class SessionRecord {
 
     // Any recorded event that is not a stream, and the end of a turn, is a message boundary (`endsStreamRow`)
     const kind = recordedRowKind(e)
-    if (endsStreamRow(e)) this.closeStream(m.id)
+    if (endsStreamRow(e)) {
+      const run = this.streams.get(m.id)
+      if (run && setsAsideStreamRow(run, e)) run.aside = true
+      else this.closeStream(m.id)
+    }
     if (e.type === 'message_image') return this.persistImage(e, m)
     if (!kind) return null
     const seq = this.host.store.messages.nextSeq(m.id)
@@ -208,7 +221,7 @@ export class SessionRecord {
 
   /** Writes an open stream row to disk exactly as it stands right now — indexed only once, when it closes
    * (#66) */
-  flushStream(sessionId: string, run: { seq: number; kind: 'text' | 'reasoning'; payload: Record<string, unknown>; text: string; written: number; lastWrite: number }): void {
+  flushStream(sessionId: string, run: StreamRun): void {
     this.host.store.messages.upsertMessageNoIndex({
       sessionId, seq: run.seq, role: 'assistant', kind: run.kind,
       payload: { ...run.payload, text: run.text }, ts: Date.now(),

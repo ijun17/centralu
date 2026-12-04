@@ -176,6 +176,12 @@ function appendText(items: ChatItem[], kind: 'assistant' | 'reasoning', e: { seq
       ...(last.storedSeq === undefined ? stored(e.seq) : {}),
     })
   }
+  // The host's row a tool's rows set aside (protocol transcript-rows.ts `setsAsideStreamRow`) grows where it is
+  const aside = e.seq === undefined ? -1 : items.findLastIndex((i) => i.kind === kind && i.storedSeq === e.seq)
+  if (aside !== -1) {
+    const item = items[aside] as Extract<ChatItem, { kind: typeof kind }>
+    return replaceAt(items, aside, { ...item, text: item.text + e.text })
+  }
   // As the host's record (`persistMessage`): an empty chunk starts no item, or it is a bubble with nothing in it (#2447)
   if (!e.text) return items
   return [...items, { kind, seq: ++chatSeq, ...stored(e.seq), text: e.text }]

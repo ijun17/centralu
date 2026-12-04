@@ -65,15 +65,17 @@ export type MailDelivered = z.infer<typeof MailDelivered>
 export const AppChangeCause = z.looseObject({ kind: z.string(), instanceId: z.string().optional() })
 export type AppChangeCause = z.infer<typeof AppChangeCause>
 
-// `messageId`, where the tool says it (codex: the agentMessage item id): a chunk of another message than the host's open
-// row starts a new row, so two messages with nothing recorded between them stay two. Absent: the same message
+// `messageId`, where the tool says it (codex: the agentMessage item id; claude: the model call's id): which row a chunk
+// grows (transcript-rows.ts `continuesStreamRow`). Absent: the same message as the open row
+const MessageId = { messageId: z.string().optional() }
+
 const MessageDelta = z.object({
   ...base,
   ...persistedSeq,
   type: z.literal('message_delta'),
   role: z.enum(['assistant']),
   text: z.string(),
-  messageId: z.string().optional(),
+  ...MessageId,
 })
 
 // Only the reasoning a tool shows (measured): codex streams a summary `text` (with model_reasoning_summary on), which is
@@ -84,6 +86,7 @@ const ReasoningDelta = z.object({
   type: z.literal('reasoning_delta'),
   text: z.string().optional(),
   estTokens: z.number().optional(),
+  ...MessageId,
 })
 
 // `summary` is the card; `input` and `output` are the record, for the store only: the host strips them from all it
