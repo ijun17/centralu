@@ -142,7 +142,7 @@ describe('what the reported checks add up to', () => {
   it('is green only when every required check is reported and passed', () => {
     const r = evaluateChecks({ required: REQUIRED, reported: [...allPassed(), run('notify', 'failure')] })
     expect(r.verdict).toBe('green')
-    expect(r.counts).toEqual({ passed: 3, failed: 0, pending: 0, missing: 0, total: 3 })
+    expect(r.counts).toEqual({ passed: 3, failed: 0, cancelled: 0, pending: 0, missing: 0, total: 3 })
     // A check outside the required set is shown, not counted
     expect(r.others.map((o: { name: string; state: string }) => `${o.name} ${o.state}`)).toEqual(['notify failed'])
   })
@@ -162,11 +162,56 @@ describe('what the reported checks add up to', () => {
     expect(evaluateChecks({ required: REQUIRED, reported: [run('linux-x64', null), run('verify', 'success'), run('windows tests', 'success')] }).verdict).toBe('pending')
     const failing = evaluateChecks({ required: REQUIRED, reported: [run('linux-x64', null), run('verify', 'failure'), run('windows tests', 'success')] })
     expect(failing.verdict).toBe('failing')
-    for (const c of ['cancelled', 'timed_out', 'action_required', 'startup_failure']) {
+    for (const c of ['failure', 'timed_out', 'action_required', 'startup_failure']) {
       expect(evaluateChecks({ required: ['verify'], reported: [run('verify', c)] }).verdict).toBe('failing')
     }
     // Skipped and neutral pass, as they do for GitHub's own required checks
     expect(evaluateChecks({ required: ['verify', 'lint'], reported: [run('verify', 'skipped'), run('lint', 'neutral')] }).verdict).toBe('green')
+  })
+
+  // #2311: a draft flip cancelled the run; #2257: a duplicate run on the head was cancelled by hand
+  it('reads a cancelled check as cancelled, not failed: below a failure, above a check still running', () => {
+    const cancelled = evaluateChecks({ required: REQUIRED, reported: [run('verify', 'cancelled'), run('linux-x64', 'success'), run('windows tests', 'success')] })
+    expect(cancelled.verdict).toBe('cancelled')
+    expect(cancelled.counts).toEqual({ passed: 2, failed: 0, cancelled: 1, pending: 0, missing: 0, total: 3 })
+    expect(evaluateChecks({ required: REQUIRED, reported: [run('verify', 'cancelled'), run('linux-x64', 'failure'), run('windows tests', 'success')] }).verdict).toBe('failing')
+    expect(evaluateChecks({ required: REQUIRED, reported: [run('verify', 'cancelled'), run('linux-x64', null)] }).verdict).toBe('cancelled')
+    // Not required: shown, not counted
+    expect(evaluateChecks({ required: ['verify'], reported: [run('verify', 'success'), run('notify', 'cancelled')] }).verdict).toBe('green')
+  })
+
+  it('never lets a cancelled report of a check outweigh one that is not, whichever is newer (#2257)', () => {
+    const at = (h: number) => `2026-10-05T0${h}:00:00Z`
+    const verdict = (reported: Check[]) => [reported, [...reported].reverse()].map((r) => evaluateChecks({ required: ['verify'], reported: r }).verdict)
+    expect(verdict([run('verify', 'success', { id: 1, at: at(8) }), run('verify', 'cancelled', { id: 2, at: at(9) })])).toEqual(['green', 'green'])
+    expect(verdict([run('verify', 'failure', { id: 1, at: at(8) }), run('verify', 'cancelled', { id: 2, at: at(9) })])).toEqual(['failing', 'failing'])
+    expect(verdict([run('verify', null, { id: 1, at: at(8) }), run('verify', 'cancelled', { id: 2, at: at(9) })])).toEqual(['pending', 'pending'])
+    // A skip is no result: a draft's run skipped the job a later run cancelled, and it must not read as passed
+    expect(verdict([run('verify', 'skipped', { id: 1, at: at(8) }), run('verify', 'cancelled', { id: 2, at: at(9) })])).toEqual(['cancelled', 'cancelled'])
+    expect(verdict([run('verify', 'cancelled', { id: 1, at: at(8) }), run('verify', 'skipped', { id: 2, at: at(9) })])).toEqual(['green', 'green'])
+    // Between two of a kind the newest still counts: a cancelled rerun of a cancelled run, a pass after a failure
+    expect(verdict([run('verify', 'cancelled', { id: 1, at: at(8) }), run('verify', 'cancelled', { id: 2, at: at(9) })])).toEqual(['cancelled', 'cancelled'])
+    expect(evaluateChecks({ required: ['verify'], reported: [run('verify', 'cancelled', { id: 1, at: at(8) }), run('verify', 'cancelled', { id: 2, at: at(9) })] }).rows[0].check.id).toBe(2)
+    expect(verdict([run('verify', 'success', { id: 1, at: at(8) }), run('verify', 'failure', { id: 2, at: at(9) })])).toEqual(['failing', 'failing'])
+  })
+
+  // The review of #2661: a choice made pair by pair depended on the order GitHub lists the reports in (failure, skip, cancel read
+  // cancelled, green or failing), and a fake-gh queue merged on green. Every history of three reports has one verdict in every order.
+  it('reads three reports of one check the same in every order GitHub may list them', () => {
+    const at = (h: number) => `2026-10-05T${String(h).padStart(2, '0')}:00:00Z`
+    const orders = <T,>(xs: T[]): T[][] => (xs.length <= 1 ? [xs] : xs.flatMap((x, i) => orders([...xs.slice(0, i), ...xs.slice(i + 1)]).map((rest) => [x, ...rest])))
+    const history = (...conclusions: (string | null)[]) => conclusions.map((c, i) => run('verify', c, { id: i + 1, at: at(8 + i) }))
+    const verdicts = (reported: Check[]) => [...new Set(orders(reported).map((r) => evaluateChecks({ required: ['verify'], reported: r }).verdict))]
+    for (const [conclusions, want] of [
+      [['failure', 'skipped', 'cancelled'], 'failing'],
+      [[null, 'skipped', 'cancelled'], 'pending'],
+      [['success', 'skipped', 'cancelled'], 'green'],
+      [['failure', 'success', 'cancelled'], 'green'],
+      [['success', 'failure', 'cancelled'], 'failing'],
+      [['skipped', 'cancelled', 'cancelled'], 'cancelled'],
+      [['cancelled', 'failure', 'skipped'], 'green'],
+      [['failure', 'cancelled', 'success'], 'green'],
+    ] as const) expect(verdicts(history(...conclusions)), conclusions.join(', ')).toEqual([want])
   })
 
   it('counts the newest report of a rerun check', () => {
@@ -731,6 +776,29 @@ describe('the project board app: mark_ready', { timeout: 30_000 * SLOW }, () => 
     expect(r.isError).toBe(true)
     expect(r.text).toContain('Not marked ready: a required check failed.')
     expect(r.text).toContain('windows tests: failed')
+    expect(written().readied).toBeUndefined()
+  })
+
+  // #2311: open_pr turned it back into a draft, and the draft flip cancelled its full run
+  it('marks a draft ready whose required checks were only cancelled, and says CI runs again', async () => {
+    const cancelled = [ghRun('full tier', 'cancelled', 10), ghRun('verify', 'cancelled', 11), ghRun('windows tests', 'cancelled', 12), ghRun('linux-x64', 'cancelled', 13)]
+    runtime(state({ checkRuns: [cancelled] }))
+    const r = await call('mark_ready', { pr: 77 })
+    expect(r.isError).toBe(false)
+    expect(r.text.split('\n')[0]).toBe('Marked PR #77 ready for review. A required check was cancelled, so it ran to no result; CI runs again now that it is ready. The maintainer merges it (queue_merge).')
+    expect(r.text).toContain('verify: cancelled')
+    expect((await call('ci_status', { pr: 77 })).text.split('\n')[0]).toMatch(/^PR #77 at c0ffee0: cancelled — 0\/3 passed, 3 cancelled\./)
+    expect(r.data).toMatchObject({ ready: true, marked: true, verdict: 'cancelled' })
+    expect(written().readied).toEqual(['77'])
+    const again = await call('mark_ready', { pr: 77 })
+    expect(again.text.split('\n')[0]).toBe('PR #77 was ready for review already. A required check was cancelled, so it ran to no result; rerun its run or push to run CI again. The maintainer merges it (queue_merge).')
+  })
+
+  it('refuses a draft with a failed required check beside cancelled ones', async () => {
+    runtime(state({ checkRuns: [[ghRun('full tier', 'cancelled', 10), ghRun('verify', 'failure', 11), ghRun('windows tests', 'cancelled', 12), ghRun('linux-x64', 'cancelled', 13)]] }))
+    const r = await call('mark_ready', { pr: 77 })
+    expect(r.isError).toBe(true)
+    expect(r.text).toContain('Not marked ready: a required check failed.')
     expect(written().readied).toBeUndefined()
   })
 

@@ -106,6 +106,16 @@ describe('what the merge queue decides for one poll', () => {
     expect(again.action).toBeUndefined()
   })
 
+  it('names a cancelled required check outside any run it can rerun, and says it was cancelled, not failed', () => {
+    const outside = (state: string) =>
+      decideCi({ item: fresh(), pr: openPr(), checks: checksOf([check('verify', state, { jobId: '21' }), check('windows tests', 'success')]), runs: [run('success')], defaultBranch: 'main', now: NOW, ref })
+    // Kind cancelled: the driver reads a failing test line from the job's log only for a failure (queue-driver.mjs `failingLine`)
+    expect(outside('cancelled')).toMatchObject({ state: 'attention', reason: { kind: 'cancelled', job: { name: 'verify', id: '21' } } })
+    expect(outside('failure')).toMatchObject({ state: 'attention', reason: { kind: 'failing', job: { name: 'verify', id: '21' } } })
+    expect(outside('cancelled').reason.text).toContain('required check "verify" (job 21) was cancelled at c0ffee0, outside a run the queue can rerun.')
+    expect(outside('failure').reason.text).toContain('required check "verify" (job 21) failed at c0ffee0, outside a run the queue can rerun.')
+  })
+
   // #1527: a batch cancelled the run (at that attempt) when it was built; that is the queue's doing, not the pull request's failure
   it('reruns a run the queue cancelled for a batch every time, without using up the rerun of the head', () => {
     const cancelled = checksOf([check('verify', 'cancelled'), check('windows tests', 'success')])
@@ -1671,6 +1681,52 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     expect(notices().map((e) => e.text)).toEqual(['Merge queue: merged #77 (feat(apps): change 77) as abcdef1, "feat(apps): change 77 (#77)".'])
   })
 
+  // #2257: a person started a second run on the head and cancelled it as a duplicate; the pull request's own run is green
+  it('merges a head whose newer duplicate run was cancelled while its own run passed every required check', async () => {
+    const later = '2026-10-17T09:00:00Z'
+    const duplicate = (name: string, id: number) => ({ ...ghCheck(name, 'cancelled', id, later), check_suite: { id: 5001 } })
+    runtime(
+      ghState({
+        prs: { '77': ghPr(77, { mergeStateStatus: 'UNSTABLE' }) },
+        checks: { [SHA]: [...green(), duplicate('verify', 21), duplicate('windows tests', 22)] },
+        runs: { [SHA]: [ghRun('success'), ghRun('cancelled', 1, SHA, { id: 901, event: 'workflow_dispatch', check_suite_id: 5001, created_at: later })] },
+      }),
+    )
+    await call('queue_merge', { pr: 77, owner: 'tester' })
+    await until((x) => stateOf(x) === 'merged', 'the merge')
+    expect(writes().filter((w) => w[0] === 'merge')).toHaveLength(1)
+    expect(writes().some((w) => w[0] === 'rerun')).toBe(false)
+  })
+
+  // The review of #2661: verify failed in the pull request's own run, was skipped in a second and cancelled in a third, listed in this order
+  it('merges nothing when a required check failed and later runs on the head only skipped and cancelled it', async () => {
+    const suite = (c: ReturnType<typeof ghCheck>, id: number) => ({ ...c, check_suite: { id } })
+    runtime(
+      ghState({
+        prs: { '77': ghPr(77, { mergeStateStatus: 'UNSTABLE' }) },
+        checks: {
+          [SHA]: [
+            ghCheck('windows tests', 'success', 12),
+            ghCheck('verify', 'failure', 11),
+            suite(ghCheck('verify', 'cancelled', 31, '2026-10-17T10:00:00Z'), 5002),
+            suite(ghCheck('verify', 'skipped', 21, '2026-10-17T09:00:00Z'), 5001),
+          ],
+        },
+        runs: {
+          [SHA]: [
+            ghRun('failure'),
+            ghRun('success', 1, SHA, { id: 901, event: 'workflow_dispatch', check_suite_id: 5001, created_at: '2026-10-17T09:00:00Z' }),
+            ghRun('cancelled', 1, SHA, { id: 902, event: 'workflow_dispatch', check_suite_id: 5002, created_at: '2026-10-17T10:00:00Z' }),
+          ],
+        },
+      }),
+    )
+    await call('queue_merge', { pr: 77, owner: 'tester' })
+    const q = await until((x) => stateOf(x) === 'attention', 'attention')
+    expect(q.queue[0].reason).toMatchObject({ kind: 'failed', job: { name: 'verify' } })
+    expect(writes().filter((w) => w[0] === 'merge')).toEqual([])
+  })
+
   it('lands a stack through its top: moves its base to main first, then closes the lower as landed and deletes both branches', async () => {
     runtime(
       ghState({
@@ -1788,6 +1844,23 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     })
     await until((x) => stateOf(x) === 'merged', 'the new head to land')
     expect(writes().find((w) => w[0] === 'merge')![2]).toEqual(expect.arrayContaining(['--match-head-commit', SHA2]))
+  })
+
+  // GitHub ends a job at its time limit as cancelled, with its word only in the job's annotation (#1503): no check failed
+  it('reruns a run whose job was cancelled at its time limit once, then says the limit was hit again', async () => {
+    runtime(
+      ghState({
+        checks: { [SHA]: [ghCheck('verify', 'success', 11), ghCheck('windows tests', 'cancelled', 12)] },
+        runs: { [SHA]: [ghRun('cancelled')] },
+        annotations: { '12': [{ message: 'The job running on runner GitHub Actions 3 has exceeded the maximum execution time of 30 minutes.' }] },
+        on: { 'rerun:900': { runs: { [SHA]: [ghRun('cancelled', 2)] } } },
+      }),
+    )
+    await call('queue_merge', { pr: 77, owner: 'tester' })
+    const q = await until((x) => stateOf(x) === 'attention', 'attention')
+    expect(q.queue[0].reason.kind).toBe('timeout')
+    expect(q.queue[0].reason.text).toContain('"windows tests" (job 12) hit its time limit again at c0ffee0')
+    expect(writes().map((w) => w[0])).toEqual(['rerun'])
   })
 
   // The contract with CI: in a full run, a failed verify cancels the rest (fail fast), and the run's conclusion is cancelled
