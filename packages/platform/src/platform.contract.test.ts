@@ -453,6 +453,9 @@ describe.each([
     await waitFor(async () => (await h.platform.agents.loadMessages(s.id)).length > 0)
     const said = (await h.platform.agents.loadMessages(s.id)).map((m) => [m.seq, m.role, m.payload])
 
+    // A session the person makes is starred, and kept from the archive until it is unstarred
+    await expect(h.platform.agents.deleteSession(s.id)).rejects.toThrow(/starred/)
+    await h.platform.agents.setStarred(s.id, false)
     await h.platform.agents.deleteSession(s.id)
     await waitFor(() => events.some((e) => e.type === 'session_deleted' && e.sessionId === s.id))
     expect((await h.platform.agents.listSessions()).some((x) => x.id === s.id)).toBe(false)
