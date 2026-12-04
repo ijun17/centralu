@@ -2,13 +2,18 @@
  * What the update service (updates.ts) reaches of the machine: the registry, `npm i -g`, the global npm package and the
  * installed app copy, as the host's real ones and as a host a test started has them (#2299, #2301)
  */
-import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
-import { APP_NAME, APP_SLUG, errorMessage, isNewerVersion } from '@cc/protocol'
+import { APP_SLUG, errorMessage, isNewerVersion } from '@cc/protocol'
 import { HOST_PLATFORM, installedCopyPath, installedCopyVersionSource, npmMachine, type Platform } from './os.js'
 import { resolveCommand, type ToolLaunch } from './tool-launch.js'
 import { execText, execTextSync } from './os/exec.js'
+import { realOs } from './os/real.js'
+
+const { files } = realOs()
+const join = (...parts: string[]) => realOs().paths.path.join(...parts)
+const dirname = (path: string) => realOs().paths.path.dirname(path)
+const existsSync = (path: string) => files.existsSync(path)
+const readFileSync = (path: string, encoding: 'utf8') => files.readFileSync(path, encoding)
 
 /** The registry is the update channel — no server of ours, no signing keys (same as the launcher) */
 const REGISTRY_URL = `https://registry.npmjs.org/${APP_SLUG}/latest`
