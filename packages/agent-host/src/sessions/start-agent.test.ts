@@ -881,8 +881,16 @@ describe('starting another agent in the same project', () => {
       const { orch } = await theAssistant()
       const other = await session()
       expect(await w.mgr.agentSession(orch.id, { sessionId: other, action: 'delete' })).toMatchObject({ ok: false, error: expect.stringContaining('is not a session this session started') })
-      expect(await w.mgr.startAgent(orch.id, { task: 'x', worktree: true })).toMatchObject({ ok: false, error: expect.stringContaining("so it has no worktree. Start it without one, or mail the work to a project's session") })
       expect(childrenOf(orch.id)).toEqual([])
+    })
+
+    it('starts a child asked for a worktree without one, and says so: a session outside any project has no repository', async () => {
+      mailOn()
+      const { orch } = await theAssistant()
+      await w.mgr.updateSettings(orch.id, { permissionPreset: 'auto' }, 'person')
+      const r = await w.mgr.startAgent(orch.id, { task: 'x', worktree: true })
+      expect(r).toMatchObject({ ok: true, state: 'working', notice: expect.stringContaining('a session outside any project has no worktree, so it started without one') })
+      expect(childrenOf(orch.id)).toEqual([expect.objectContaining({ worktree: null })])
     })
   })
 

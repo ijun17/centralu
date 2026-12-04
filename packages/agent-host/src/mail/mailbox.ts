@@ -271,7 +271,6 @@ export class Mailbox {
 
   /** A message from Centralu to `recipient`. `delivered` writes it already delivered and read */
   private centralu(recipient: string, m: { kind: MailKind; body: string; facts: MailFacts; dedupeKey?: string; replyTo?: string; delivered?: boolean }): StoredMail {
-    if (m.body.trim() === '') throw refuse('empty', 'a notice says something')
     const now = this.now()
     return this.put(
       { sender: CENTRALU, kind: m.kind, body: m.body, facts: m.facts, dedupeKey: m.dedupeKey ?? null, replyTo: m.replyTo ?? null, origin: 'centralu' },

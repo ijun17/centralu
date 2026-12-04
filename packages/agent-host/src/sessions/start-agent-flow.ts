@@ -124,9 +124,8 @@ export class AgentStartFlow {
     const project = elsewhere ? listed(elsewhere.id) : fromAssistant ? assistantPlace(caller) : listed(caller.projectId)
     if (!project) return done({ ok: false, error: elsewhere ? 'That project is not on this computer.' : 'This session\'s project is no longer registered.' })
     const outside = fromAssistant && !elsewhere
-    if (outside && (opts.worktree || opts.branch)) {
-      return done({ ok: false, error: `A session the Assistant starts works outside any project, so it has no worktree. Start it without one, or mail the work to a project's session: ${call('mail', 'send', { to: FILL, text: FILL })}.` })
-    }
+    // A session outside any project has no repository to make a worktree of: it starts without one, and the answer says so
+    const noWorktree = outside && (opts.worktree || opts.branch) ? 'a session outside any project has no worktree, so it started without one' : undefined
     // Trust and level, the gate a card answered later reads again (`agentStartGateError`)
     const gated = agentStartGateError(this.host, callerId, project.id)
     if (gated) return done({ ok: false, error: gated })
@@ -159,7 +158,7 @@ export class AgentStartFlow {
       return done({ ok: false, error: checked.error + (theirs ? ` That is ${setting}: tell them, or name a model.` : '') })
     }
     // Rides with the answer as the unchecked choice does: a model the person did not pick for this work is said (#2350)
-    const unchecked = [fellBack, checked.unchecked].filter(Boolean).join('; ') || undefined
+    const unchecked = [noWorktree, fellBack, checked.unchecked].filter(Boolean).join('; ') || undefined
     const found = await adapter.detect()
     if (!found.installed || !found.loggedIn) return done({ ok: false, error: `${adapter.descriptor.label} cannot take the task: ${found.detail}. ${ASK_THE_PERSON}` })
     /*
@@ -170,7 +169,7 @@ export class AgentStartFlow {
     const siblings = [...this.host.meta.values()].filter((s) => s.askedBy === callerId).map((s) => s.name)
     const basis = given ?? distinguishingText(opts.task, siblings)
     // A new worktree (part 2): its branch is settled before the card, which names it
-    const worktree = opts.worktree || opts.branch ? await this.agentWorktreeBranch(project, opts, basis) : null
+    const worktree = !noWorktree && (opts.worktree || opts.branch) ? await this.agentWorktreeBranch(project, opts, basis) : null
     if (worktree && 'error' in worktree) return done({ ok: false, error: worktree.error })
     // A worktree child is named by its branch, as every worktree session is, unless the caller named it
     const name = given ?? (worktree ? undefined : agentName(basis))
