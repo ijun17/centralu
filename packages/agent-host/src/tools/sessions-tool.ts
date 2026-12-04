@@ -9,7 +9,8 @@ import { done, quote, refuse } from './answer.js'
 import { call, FILL } from '../call-shape.js'
 import { reads, roleOfCtx, sessionNamed, type ToolContext } from './context.js'
 import { FIRST_LEVEL, type Standing } from './roles.js'
-import { projectNamed, sidebarList, sinceOf } from './sidebar-list.js'
+import { likeHeadings, projectNamed, sidebarList, sinceOf } from './sidebar-list.js'
+import { noProjectNamed } from '../sessions/project-lookup.js'
 import { label, shortId } from '../session-ref.js'
 import { startedLine } from '../start-texts.js'
 
@@ -90,10 +91,12 @@ async function readSession(args: { sessionId: string; turns?: number; before?: n
 }
 
 /** What a start answers: at once (design §3); the reply comes by mail */
-function startedText(r: StartOutcome): ToolOutput {
+async function startedText(r: StartOutcome, project: string | undefined, ctx: ToolContext): Promise<ToolOutput> {
   if (r.state === 'refused') {
-    const [like] = r.like ?? []
-    return refuse('started', r.text, r.like ? (like ? `start again with project: ${JSON.stringify(like)}.` : `${sessionsCall('find')} lists the projects.`) : undefined)
+    if (!r.like) return refuse('started', r.text)
+    const [like] = r.like
+    const why = noProjectNamed(project ?? '', likeHeadings((await ctx.sessions.directory.sidebar()).projects, r.like))
+    return refuse('started', why, like ? `start again with project: ${JSON.stringify(like)}.` : `${sessionsCall('find')} lists the projects.`)
   }
   if (r.state === 'waiting') {
     const why = r.lowMemory ? `memory is low (${r.lowMemory.available} free, ${r.lowMemory.floor} needed); it starts when memory frees up` : "it waits for the person's answer on a card"
@@ -106,7 +109,7 @@ function startedText(r: StartOutcome): ToolOutput {
 async function startSession(args: StartOpts, ctx: ToolContext): Promise<ToolOutput> {
   const task = args.task.trim()
   if (!task) return refuse('started', 'task is empty.', 'give the whole task the new session should do.')
-  return startedText(await ctx.sessions.start(ctx.sessionId, { ...args, task }, (projectId) => roleOfCtx(ctx).startsIn(ctx.me, projectId) === 'consent'))
+  return startedText(await ctx.sessions.start(ctx.sessionId, { ...args, task }, (projectId) => roleOfCtx(ctx).startsIn(ctx.me, projectId) === 'consent'), args.project?.trim(), ctx)
 }
 
 /** stop and archive: a session the caller's role may act on */

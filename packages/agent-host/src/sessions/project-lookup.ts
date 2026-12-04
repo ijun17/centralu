@@ -62,6 +62,6 @@ export function namesLike(names: readonly string[], ref: string): string[] {
   return find(ref.replace(/[^\p{L}\p{N}]+/gu, ' '), names, (n) => [n], 5)
 }
 
-/** Why no project was found by `ref`, with the names like it as `project` takes them */
+/** Why no project was found by `ref`, with a line for each project named like it (W24) */
 export const noProjectNamed = (ref: string, like: readonly string[]) =>
-  `no project is named ${trustedJsonText(ref)}.${like.length ? ` Projects with similar names: ${like.join(', ')}.` : ''}`
+  `no project is named ${trustedJsonText(ref)}.${like.length ? ` Projects with similar names:\n${like.map((l) => `- ${l}`).join('\n')}` : ''}`

@@ -24,7 +24,7 @@ describe('sidebarList', () => {
     const q = project(2)
     const lines = sidebarList([p, q], [...Array.from({ length: 20 }, (_, i) => session(p, i)), session(q, 1)], {}, p.id)
     expect(lines.filter((l) => l.startsWith('    ') || l.startsWith('  "'))).toHaveLength(LINES_PER_PROJECT + 1)
-    expect(lines).toContain(`  +${20 - LINES_PER_PROJECT} more resting: sessions(action="find", args={project: "project-1"})`)
+    expect(lines).toContain(`  +${20 - LINES_PER_PROJECT} more resting: find {project: "project-1"}`)
   })
 
   it('puts starred, then working, then recent first, and keeps a tree whole', () => {
@@ -44,7 +44,7 @@ describe('sidebarList', () => {
     const ps = Array.from({ length: 30 }, (_, i) => project(i + 1))
     const lines = sidebarList(ps, ps.flatMap((p) => [session(p, 1), session(p, 2)]), {}, null)
     expect(lines.length).toBeLessThanOrEqual(LIST_LINES - 1)
-    expect(lines.at(-1)).toMatch(/^\+\d+ more projects: sessions\(action="find", args=\{words: "…"\}\)$/)
+    expect(lines.at(-1)).toMatch(/^\+\d+ more projects: find \{words: "…"\}$/)
   })
 
   it('says a project with no session has none, and one project alone may fill the list', () => {

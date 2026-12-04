@@ -612,6 +612,8 @@ describe('the Assistant', () => {
     const made = await mgr.runCentraluTool(orc.id, 'sessions', { action: 'start', args: { task: 'do the work', project: projName, name: 'New worker' } })
     expect(made.isError).toBeFalsy()
     expect(made.text).toMatch(/^Started "New worker" \(/)
+    // W20 names the project as the person's sidebar does, not as the call wrote it
+    expect(made.text).toContain(`) in ${projName}, as your child.`)
     const sessions = (await rpc('sessions.list', {})) as SessionInfo[]
     const worker = sessions.find((x) => x.name === 'New worker')
     expect(worker?.projectId).toBe(p.id)

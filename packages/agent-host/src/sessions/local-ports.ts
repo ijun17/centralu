@@ -47,13 +47,15 @@ export function localSessions(host: LocalPortsHost, directory: SessionDirectory)
       const named = ref ? await projectNamed(ref, host.store.projects.listProjects(), host.linkedReader) : null
       if (named && !named.ok) return { state: 'refused', text: named.error, ...(named.like ? { like: named.like } : {}) }
       const projectId = named?.ok ? ('here' in named ? named.here.id : named.there.id) : (me?.projectId ?? null)
+      // W20 names the project the session went to, as the person's sidebar does
+      const projectName = named?.ok ? ('here' in named ? named.here.name : named.there.name) : (host.store.projects.listProjects().find((p) => p.id === projectId)?.name ?? null)
       if (projectId === (me?.projectId ?? null) || projectId === null) {
         const r = await ops(caller).startAgent({ task: o.task, ...(o.worktree ? { worktree: true } : {}), ...(o.tool ? { tool: o.tool } : {}), ...(o.difficulty ? { difficulty: o.difficulty } : {}), ...(o.machine ? { machine: o.machine } : {}), ...(o.name ? { name: o.name } : {}), ...(o.lsp ? { lsp: true } : {}) })
-        return startOutcome(r, { project: ref ?? null, machine: o.machine ?? null, worktree: o.worktree === true })
+        return startOutcome(r, { project: projectName, machine: o.machine ?? null, worktree: o.worktree === true })
       }
       if (o.worktree || o.machine) return { state: 'refused', text: 'worktree and machine are for a session in your own project.' }
       const machine = named?.ok && 'there' in named ? { name: named.there.machine, project: named.there.name } : undefined
-      return startIn(host, ops(caller), caller, { projectId, task: o.task, consent: consent(projectId), ...(machine ? { machine } : {}), ...(o.tool ? { tool: o.tool } : {}), ...(o.name ? { name: o.name } : {}) }, ref ?? null)
+      return startIn(host, ops(caller), caller, { projectId, task: o.task, consent: consent(projectId), ...(machine ? { machine } : {}), ...(o.tool ? { tool: o.tool } : {}), ...(o.name ? { name: o.name } : {}) }, projectName)
     },
     stop: (caller, sessionId) => act(host, ops(caller), caller, sessionId, 'stop'),
     archive: (caller, sessionId) => act(host, ops(caller), caller, sessionId, 'delete'),

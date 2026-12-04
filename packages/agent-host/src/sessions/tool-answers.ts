@@ -1,9 +1,9 @@
 import type { z } from 'zod'
-import type { AppToolResult, AppToolSpec, SessionAppEntry } from '../adapters/contract.js'
+import { oneLineText } from '@cc/protocol'
+import type { AppToolResult, AppToolSpec } from '../adapters/contract.js'
 import type { ToolOutput } from '../apps/contract.js'
 import { call } from '../call-shape.js'
 import { shortId } from '../session-ref.js'
-import { trustedJsonText } from '../json-value.js'
 
 
 /**
@@ -46,49 +46,21 @@ export function issuesText(error: z.ZodError): string {
   return error.issues.map((i) => `${i.path.join('.') || '(args)'}: ${i.message}`).join('; ')
 }
 
-/** A tool's name as the `app` listing writes it (#2231): marked when the app says it only reads, so it is never asked about */
-const toolName = (t: AppToolSpec): string => (t.annotations?.readOnlyHint === true ? `${t.name} (reads)` : t.name)
+/** The first line of an app author's text, on one line */
+const authorLine = (text: string | undefined): string => oneLineText((text ?? '').split('\n')[0]?.trim() ?? '', 200)
 
-/**
- * A tool in the apps overview with its argument names, `read_discussion(item, comments?) (reads)` (#2231): measured on the project
- * board, a model that called after the overview alone guessed the arguments' names (3 of 3 first calls of read_discussion refused),
- * so the overview names them; the types and descriptions stay in one app's list
- */
-function toolWithArgs(t: AppToolSpec): string {
+/** An app tool's arguments as the description writes an action's: `{pr, base?}` (W24) */
+function argsOf(t: AppToolSpec): string {
   const props = t.inputSchema.properties
   const required = new Set(Array.isArray(t.inputSchema.required) ? t.inputSchema.required.filter((r): r is string => typeof r === 'string') : [])
   const names = props && typeof props === 'object' && !Array.isArray(props) ? Object.keys(props).map((k) => (required.has(k) ? k : `${k}?`)) : []
-  return toolName({ ...t, name: `${t.name}(${names.join(', ')})` })
+  return names.length ? ` {${names.join(', ')}}` : ''
 }
 
-/** The first line of an app author's text, JSON-quoted: their words, not ours (#121) */
-const authorLine = (text: string | undefined): string => trustedJsonText((text ?? '').split('\n')[0]?.trim() ?? '')
-
-/** The session's apps in one sentence, for an answer that names a wrong one */
-export function appListLine(apps: readonly SessionAppEntry[]): string {
-  return apps.length ? `Its apps: ${apps.map((a) => a.name).join(', ')}.` : 'It has no apps.'
-}
-
-/**
- * `app` `list` with no app (#2231): this session's apps, one per line, with their tool names when the host has read them
- * (listing one app starts it). `find` is how this seat finds apps to attach, where it has that.
- */
-export function appsText(apps: readonly SessionAppEntry[], find: string | undefined): string {
-  const more = find ? ` ${find} finds apps it can attach.` : ''
-  if (!apps.length) return `This session has no apps.${more}`
-  const lines = apps.map(
-    (a) =>
-      `- ${a.name}: ${trustedJsonText(a.title)}${a.description ? ` ${authorLine(a.description)}` : ''}\n` +
-      `    tools: ${a.tools ? a.tools.map(toolWithArgs).join(', ') || '(none)' : '(listed with app(action="list", app=…))'}`,
-  )
-  return `${lines.join('\n')}\napp(action="list", app=…) gives one app's tools and arguments; app(action="call", app=…, tool=…, args={…}) calls one.${more}`
-}
-
-/** `app` `list` with an app (#2231): its tools, one line each with the read-only mark, and each one's arguments as JSON Schema */
+/** `app find` with an app: one line per tool, its arguments and the first line of its description (W24) */
 export function appToolsText(app: string, tools: readonly AppToolSpec[]): string {
   if (!tools.length) return `${app} lists no tools yet.`
-  const lines = tools.map((t) => `- ${toolName(t)}: ${authorLine(t.description)}\n    args: ${JSON.stringify(t.inputSchema)}`)
-  return `${lines.join('\n')}\nCall one with app(action="call", app=${JSON.stringify(app)}, tool=…, args={…}).`
+  return tools.map((t) => `- ${t.name}${argsOf(t)}: ${authorLine(t.description)}`).join('\n')
 }
 
 /** An app's own result as a tool's answer (#2231): its content and structured part as the app gave them, its text joined for a path that reads text only */

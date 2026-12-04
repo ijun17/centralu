@@ -23,8 +23,9 @@ async function findApps(args: { words?: string; app?: string }, ctx: ToolContext
     if (!entry || !live) return unusable('found', args.app, reached)
     const tools = await live.tools(entry.server)
     const help = tools.find((t) => t.name === 'help')
-    return done(`${trustedJsonText(entry.name)}, ${tools.length} tools.${help ? ' It has a help tool: call it first for which tool does what.' : ''}\n${appToolsText(entry.name, tools)}`, {
-      next: help ? appCall('call', { app: entry.name, tool: 'help', input: {} }) : appCall('call', { app: entry.name, tool: '…', input: {} }),
+    const here = namedApp(own, args.app) ? ' (this project)' : ''
+    return done(`${entry.name}${here}, ${tools.length} tools.${help ? ' It has a help tool: call it first for which tool does what.' : ''}\n${appToolsText(entry.name, tools)}`, {
+      next: `${appCall('call', { app: entry.name, tool: help ? 'help' : '…' })}.`,
     })
   }
   const more = await ctx.apps.find(ctx.sessionId, args.words)

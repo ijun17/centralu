@@ -1,6 +1,5 @@
 import { oneLineText } from '@cc/protocol'
 import { trustedJsonText } from '../json-value.js'
-import { call } from '../call-shape.js'
 import { find } from '../find.js'
 import { label, type ListedSession, type ProjectRow } from '../session-ref.js'
 import { namesLike, noProjectNamed } from '../sessions/project-lookup.js'
@@ -68,7 +67,7 @@ function foldedLine(rest: Tree[], project: ProjectRow, alone: boolean): string {
   if (alone) return `  +${folded.length} more: add words or since`
   const states = new Set(folded.map((x) => x.s.state))
   const [state] = states
-  return `  +${folded.length} more${states.size === 1 && state ? ` ${state}` : ''}: ${call('sessions', 'find', { project: project.name })}`
+  return `  +${folded.length} more${states.size === 1 && state ? ` ${state}` : ''}: find {project: ${JSON.stringify(project.name)}}`
 }
 
 /**
@@ -112,7 +111,7 @@ export function sidebarList(listedProjects: readonly ProjectRow[], sessions: rea
   const room = () => LIST_LINES - 2 - out.length
   for (const [at, p] of ordered.entries()) {
     if (room() < 1) {
-      out.push(`+${ordered.length - at} more projects: ${call('sessions', 'find', { words: '…' })}`)
+      out.push(`+${ordered.length - at} more projects: find {words: "…"}`)
       break
     }
     const all = trees(inProject.get(keyOf(p)) ?? [])
@@ -151,6 +150,17 @@ export function projectNamed(projects: readonly ProjectRow[], ref: string): Proj
   const [one] = hits
   if (one && hits.length === 1) return one
   if (hits.length > 1) return `${hits.length} projects are named ${trustedJsonText(ref)}:\n${hits.map((p) => `- ${heading(p)}`).join('\n')}\nGive its id as the list shows it.`
-  return noProjectNamed(ref, namesLike(projects.map((p) => (p.machine ? `${p.machine}/${p.name}` : p.name)), ref))
+  return noProjectNamed(ref, likeHeadings(projects, namesLike(projects.map(nameAsTaken), ref)))
+}
+
+/** A project's name as `project` takes it: a linked machine's as `<machine>/<name>` */
+const nameAsTaken = (p: ProjectRow) => (p.machine ? `${p.machine}/${p.name}` : p.name)
+
+/** The headings of the projects named `names` (as `project` takes them), for the lines of a refusal */
+export function likeHeadings(projects: readonly ProjectRow[], names: readonly string[]): string[] {
+  return names.map((n) => {
+    const p = projects.find((x) => nameAsTaken(x) === n)
+    return p ? heading(p) : n
+  })
 }
 

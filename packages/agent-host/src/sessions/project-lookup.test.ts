@@ -14,7 +14,7 @@ describe('projectNamed', () => {
   })
 
   it('answers a name no project has with the names like it, as the project argument takes them', async () => {
-    expect(await projectNamed('web', [SHOP, NOTES], null)).toEqual({ ok: false, error: 'no project is named "web". Projects with similar names: web-shop.', like: ['web-shop'] })
+    expect(await projectNamed('web', [SHOP, NOTES], null)).toEqual({ ok: false, error: 'no project is named "web". Projects with similar names:\n- web-shop', like: ['web-shop'] })
     expect(await projectNamed('zzz', [SHOP, NOTES], null)).toEqual({ ok: false, error: 'no project is named "zzz".', like: [] })
   })
 })
