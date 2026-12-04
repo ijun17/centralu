@@ -13,7 +13,7 @@ const addressOf = (id: string) => `session:h/${id}`
 
 const MAIL = { id: 'h.m_9', body: 'port the lexer' } as MailRow
 
-const partyId = (to: MailTo) => (typeof to === 'object' ? to.sessionId : to)
+const partyId = (to: MailTo) => (typeof to === 'object' ? ('sessionId' in to ? to.sessionId : to.shownId) : to)
 
 function mailbox(calls: Calls, name = 'worker'): MailPort {
   const no = () => Promise.reject(new Error('not here'))

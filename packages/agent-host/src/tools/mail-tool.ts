@@ -76,11 +76,16 @@ async function withOps(ctx: ToolContext, verb: Verb, fn: (ops: MailOps) => Promi
   }
 }
 
-/** The party `to` names, as the tool reads it: a role word as it is, a session by its id or short id; a name is answered with the sessions it may mean */
-function recipient(ctx: ToolContext, to: string): { to: MailTo; note?: string } | { refused: ToolOutput } {
+/**
+ * The party `to` names, as the tool reads it: a role word as it is, a session by its id or short id; a name is answered with the sessions it
+ * may mean. `send`: a `<computer>.<id>` no session here has goes to the mailbox port, which asks the computer it names
+ */
+function recipient(ctx: ToolContext, to: string, o: { send?: boolean } = {}): { to: MailTo; note?: string } | { refused: ToolOutput } {
   const t = to.trim().toLowerCase()
   if (t === 'person' || t === 'assistant' || t === 'parent') return { to: t }
   const r = resolve(ctx.sessions.directory, to.trim(), reads(ctx))
+  // A session on a computer that links this one, which only that computer lists: the mailbox port asks it
+  if (o.send && !r.ok && r.why === 'unknown' && to.includes('.')) return { to: { shownId: to.trim() } }
   const [first] = r.ok ? [] : r.candidates
   if (!r.ok) return { refused: refuse('sent', unresolvedText(r), first ? `send again with to: ${JSON.stringify(shortId(first.id))}.` : undefined) }
   // Mail to a session that was handed off goes to the one that took over from it, and the answer says so
@@ -111,7 +116,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
           ...(words.length ? { words } : {}),
           ...(since !== undefined ? { since } : {}),
           ...(a.unanswered ? { unanswered: a.unanswered } : {}),
-          ...(party && typeof party.to === 'object' ? { sessionId: party.to.sessionId } : {}),
+          ...(party && typeof party.to === 'object' && 'sessionId' in party.to ? { sessionId: party.to.sessionId } : {}),
         })
         if (items.length === 0) return a.words || a.since || a.unanswered || a.sessionId ? 'No mail matches.' : 'No unread mail, and none waits for your reply.'
         const { lines, more } = withinRead(items.map((i) => `- ${listLine(i, ops)}`))
@@ -153,7 +158,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     example: { to: 'person', text: 'Merge now or wait for the review?', needsReply: true, choices: ['Merge now', 'Wait for the review'] },
     run: (a, ctx) =>
       withOps(ctx, 'send', async (ops) => {
-        const r = recipient(ctx, a.to)
+        const r = recipient(ctx, a.to, { send: true })
         if ('refused' in r) return r.refused
         const sent = await ops.send({ to: r.to, text: a.text, needsReply: a.needsReply, ...(a.choices ? { choices: a.choices } : {}) })
         // W12; W24 for a session that was handed off
@@ -308,6 +313,8 @@ function refusal(r: Refusal, verb: Verb, ops: MailOps): ToolOutput {
       return refuse(what, "the Assistant's mail is read only by the Assistant.")
     case 'across':
       return refuse(what, r.text)
+    case 'unknown_session':
+      return refuse(what, unresolvedText({ ok: false, why: 'unknown', word: r.word, candidates: [] }))
     case 'cannot_write': {
       const gone = r.reason === 'gone' && r.to !== 'assistant' ? ops.party(r.to) : undefined
       return gone ? archivedRefusal(what, gone) : refuse(what, cannotWrite(r.to, r.reason, ops))

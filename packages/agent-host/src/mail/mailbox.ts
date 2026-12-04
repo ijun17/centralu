@@ -95,6 +95,8 @@ export type Refusal =
   /** `app`: the id of the app that started the caller, which takes no new mail (W22) */
   | { why: 'no_parent'; app: string | null }
   | { why: 'across'; text: string }
+  /** A `<computer>.<id>` that names no computer linked to this one */
+  | { why: 'unknown_session'; word: string }
 
 export class MailRefused extends Error {
   constructor(readonly refusal: Refusal) {

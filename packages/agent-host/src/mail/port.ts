@@ -7,8 +7,11 @@ import type { Handled, MailItem, MailRead, MailView } from './mailbox.js'
  * thrown as `MailRefused` with its facts, which the MCP module words.
  */
 
-/** Who a new mail goes to: a role, or a session the caller named by an id it resolved */
-export type MailTo = 'person' | 'assistant' | 'parent' | { sessionId: string }
+/**
+ * Who a new mail goes to: a role, a session the caller named by an id it resolved, or `shownId`: a `<computer>.<id>` this computer's
+ * sessions do not list, which only a linked computer can resolve (a hub's session, as its machine shows it; design §0C)
+ */
+export type MailTo = 'person' | 'assistant' | 'parent' | { sessionId: string } | { shownId: string }
 
 export type MailFindQuery = { words?: readonly string[]; since?: number; unanswered?: 'by me' | 'by them'; sessionId?: string }
 

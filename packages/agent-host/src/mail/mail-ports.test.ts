@@ -101,7 +101,7 @@ describe('the one mailbox port', () => {
       address: (id) => (id === 'm1.w' ? FAR : addr(id)),
       // Mail `b` sent reads as sent from the linked computer's session when `farB` is set
       records: { message: (id) => { const m = w.records.message(id); return m && farB.on && m.sender === B ? { ...m, sender: FAR } : m }, recipient: (id, r) => w.records.recipient(id, r) },
-      across: { foreign: (a) => a === FAR, parentHost: () => 'hub-bbbbbbbb', personTarget: () => null },
+      across: { foreign: (a) => a === FAR, parentHost: () => 'hub-bbbbbbbb', personTarget: () => null, shownAddress: () => null },
     })
     return { w, port, wrote, farB }
   }

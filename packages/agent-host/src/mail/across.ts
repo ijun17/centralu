@@ -230,17 +230,18 @@ export class MailAcross extends AcrossReceipts {
     return hubs.length > 1 ? { several: true } : null
   }
 
+  /** The address `<label>.<id>` names: a session of the hub that links this computer under that label, or null (design §0C, a shown id reads back) */
+  shownAddress(word: string): string | null {
+    const dot = word.indexOf('.')
+    const hub = dot > 0 ? this.peers?.hubs?.().find((h) => h.label === word.slice(0, dot)) : undefined
+    return hub ? sessionAddress(hub.id, word.slice(dot + 1)) : null
+  }
+
   /** `send` from any sender here: a session, or on a hub the person, whose answer in the Inbox goes to a machine's session that wrote to them (#1987) */
   async sendFrom(sender: string, input: SendInput): Promise<AcrossSent> {
     if (input.text.length > bodyLimit('session')) return { ok: false, why: 'too_long', text: tooLongText('session') }
     if (!input.text.trim()) return { ok: false, why: 'empty', text: 'a post says something' }
     if (input.to !== 'parent' && !mayReachAcross(sender, input.to)) return { ok: false, why: 'not_allowed', text: `this session may not mail ${this.nameOf(input.to)}.` }
-    // Mail out of an untrusted project waits for the person here (§7.4); across a link nothing waits, so it is not sent
-    const project = this.d.reach.projectOf(sender)
-    if (project !== null && this.d.reach.untrusted(project)) {
-      const p = this.d.reach.projectLabel(project)
-      return { ok: false, why: 'untrusted_project', text: `your project ${p} is not trusted, and mail out of it to another computer cannot wait for the person as it does here, so nothing was sent. Ask the person to trust ${p}, then send it again.` }
-    }
     const fields = { text: input.text, needsReply: input.needsReply, ...(input.replyTo ? { replyTo: input.replyTo } : {}), ...(input.choice !== undefined ? { choice: input.choice } : {}) }
     const kept: Kept = fields
     // The choices go with the mail; the copy here keeps them too (`wrote`)
@@ -463,7 +464,7 @@ export class MailAcross extends AcrossReceipts {
         }
       }
     }
-    return { ok: true, messageId: r.messageId, to: r.to, address: address ?? '', computer, ...(r.quiet ? { quiet: true as const } : {}) }
+    return { ok: true, messageId: r.messageId, to: r.to, address: address ?? '', computer }
   }
 
   // ── Taking from the other side ──
@@ -497,7 +498,7 @@ export class MailAcross extends AcrossReceipts {
       const m = this.peers?.machine?.(route.machineId)
       if (!m) return { ok: false, why: 'link_down', text: `No machine linked to ${this.selfName()} now goes by ${route.machineId}, and no computer that links yours does either, so nothing was sent.` }
       const r = await this.ask(m, 'host.mail', { from: sender, name: this.names.get(sender) ?? p.name, to: route.sessionId, text: p.text, ...pick(p) } satisfies HostMailParams)
-      return r.ok ? { ok: true, messageId: r.messageId, to: `${r.to} on ${m.name}`, address: to, ...(r.quiet ? { quiet: true as const } : {}) } : r
+      return r.ok ? { ok: true, messageId: r.messageId, to: `${r.to} on ${m.name}`, address: to } : r
     }
     return this.write(sender, to, p)
   }
@@ -560,7 +561,7 @@ export class MailAcross extends AcrossReceipts {
       // Sent again after its answer was lost: the message written then is this one
       const had = this.d.records.message(p.id)
       if (had) {
-        if (had.sender === from && this.d.records.recipient(p.id, to)) return { ok: true, messageId: p.id, to: this.label(to, from), address: to, ...(had.facts.quiet === true ? { quiet: true as const } : {}) }
+        if (had.sender === from && this.d.records.recipient(p.id, to)) return { ok: true, messageId: p.id, to: this.label(to, from), address: to }
         return { ok: false, why: 'bad_value', text: `${oneLineText(p.id, 200)} is the id of another message on ${this.selfName()}.` }
       }
     }

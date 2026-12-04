@@ -16,7 +16,7 @@ export type MailPortsHost = {
   address(sessionId: string): string
   records: Pick<MailboxRecords, 'message' | 'recipient'>
   /** Absent when this host links no computer */
-  across?: Pick<MailAcross, 'foreign' | 'personTarget' | 'parentHost'>
+  across?: Pick<MailAcross, 'foreign' | 'personTarget' | 'parentHost' | 'shownAddress'>
 }
 
 /**
@@ -29,6 +29,11 @@ export function mailPorts(local: LocalMail, remote: MailImpl, host: MailPortsHos
   const me = (caller: string) => host.address(caller)
   /** Where `to` goes: an address and the implementation that writes it */
   const target = (caller: string, to: MailTo): { impl: MailImpl; to: string; via?: string } => {
+    if (typeof to === 'object' && 'shownId' in to) {
+      const address = across?.shownAddress(to.shownId)
+      if (!address) throw new MailRefused({ why: 'unknown_session', word: to.shownId })
+      return { impl: remote, to: address }
+    }
     if (typeof to === 'object') {
       const address = host.address(to.sessionId)
       return { impl: across?.foreign(address) ? remote : local, to: address }

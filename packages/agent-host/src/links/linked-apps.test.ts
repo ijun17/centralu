@@ -4,7 +4,7 @@ import { sessionAddress } from '../mail/address.js'
 import { LINK_HOLD_MS } from '../mail/across-core.js'
 import { LinkedApps, type LinkedTool } from './linked-apps.js'
 import { runCleanups } from './links-world.test-helpers.js'
-import { hubHost, machineHost } from './reverse-link.test-helpers.js'
+import { hubHost, machineHost, H1 } from './reverse-link.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { runTool } from '../tools/runner.js'
 import { PARENT, contextFor, world as toolsWorld } from '../tools/tools.test-helpers.js'
@@ -28,19 +28,19 @@ async function world(o: { shared?: boolean; machineApps?: true | 'before'; mail?
   await eventually(() => machine.hubs.appsOn !== undefined && !!hub.links.get('m1')?.answersApps === (o.machineApps !== 'before'))
   await hub.mgr.setProjectTrusted('p-hub', true)
   const access = hub.mgr.apps.requireAppAccess()
-  const live = hub.mgr.apps.sessionAppsHub()!.attach({ id: 'h1', kind: 'worker', projectId: 'p-hub' })
+  const live = hub.mgr.apps.sessionAppsHub()!.attach({ id: H1, kind: 'worker', projectId: 'p-hub' })
   return { machine, hub, access, live }
 }
 
 describe("a hub's session uses a machine's project app (#1938)", () => {
   it('finds it by machine and project, attaches it behind the card naming the machine, and calls it there', async () => {
     const { machine, hub, access, live } = await world()
-    expect(await access.refreshLinked('h1')).toEqual([])
-    const found = access.find('h1')
+    expect(await access.refreshLinked(H1)).toEqual([])
+    const found = access.find(H1)
     // Named by its id alone while no other app it can use has that id (design §12); the machine and project are its fields
     expect(found).toMatchObject({ ok: true, apps: [{ ref: 'board', project: 'remote-project', machine: 'Remote box' }] })
 
-    const attaching = access.attach('h1', 'Remote box/remote-project/board')
+    const attaching = access.attach(H1, 'Remote box/remote-project/board')
     const card = await hub.answer('allow')
     expect(card.detail).toMatchObject({ kind: 'project_access', access: 'apps', to: { name: 'remote-project', machine: 'Remote box' } })
     expect(await attaching).toMatchObject({ ok: true, server: 'app-board', tools: ['echo', 'peek', 'poke', 'hold'] })
@@ -49,7 +49,7 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     const r = await live.call('app-board', 'peek', {})
     expect(text(r)).toBe('peeked')
     const rows = machine.apps!.rt.runs({ projectId: 'p-remote', appId: 'board' })
-    expect(rows).toMatchObject([{ tool: 'peek', status: 'ok', callerKind: 'session', callerSessionId: `${hub.id}.h1` }])
+    expect(rows).toMatchObject([{ tool: 'peek', status: 'ok', callerKind: 'session', callerSessionId: `${hub.id}.${H1}` }])
     // Nothing ran on the hub: it has no such app
     expect(hub.apps!.rt.list()).toEqual([])
 
@@ -61,14 +61,14 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
 
   it('is not offered when the machine does not share it, and is refused by the machine once sharing is withdrawn', async () => {
     const { machine, access, live, hub } = await world({ shared: false })
-    await access.refreshLinked('h1')
-    expect(access.find('h1')).toEqual({ ok: true, apps: [] })
-    expect(await access.attach('h1', 'Remote box/remote-project/board')).toEqual({ ok: false, unknown: true })
+    await access.refreshLinked(H1)
+    expect(access.find(H1)).toEqual({ ok: true, apps: [] })
+    expect(await access.attach(H1, 'Remote box/remote-project/board')).toEqual({ ok: false, unknown: true })
 
     // Shared, attached, then withdrawn there: the hub's list still names it, the machine refuses the call, nothing ran
     machine.mgr.apps.setAppFlag('shared', { projectId: 'p-remote', appId: 'board' }, true)
-    await access.refreshLinked('h1')
-    const attaching = access.attach('h1', 'Remote box/remote-project/board')
+    await access.refreshLinked(H1)
+    const attaching = access.attach(H1, 'Remote box/remote-project/board')
     await hub.answer('allow')
     expect(await attaching).toMatchObject({ ok: true })
     machine.mgr.apps.setAppFlag('shared', { projectId: 'p-remote', appId: 'board' }, false)
@@ -80,8 +80,8 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
 
   it('is not offered, and is refused there, once the person turns it off on the machine from the hub window (§13.7)', async () => {
     const { machine, hub, access, live } = await world()
-    await access.refreshLinked('h1')
-    const attaching = access.attach('h1', 'Remote box/remote-project/board')
+    await access.refreshLinked(H1)
+    const attaching = access.attach(H1, 'Remote box/remote-project/board')
     await hub.answer('allow')
     expect(await attaching).toMatchObject({ ok: true })
 
@@ -91,14 +91,14 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     const r = await live.call('app-board', 'peek', {})
     expect(r.isError).toBe(true)
     expect(machine.apps!.rt.runs({ projectId: 'p-remote', appId: 'board' })).toEqual([])
-    await access.refreshLinked('h1')
-    expect(access.find('h1')).toEqual({ ok: true, apps: [] })
+    await access.refreshLinked(H1)
+    expect(access.find(H1)).toEqual({ ok: true, apps: [] })
   })
 
   it('answers that the machine is away, naming it, and runs nothing; a link lost mid-call says it may have run, with its run id', async () => {
     const { machine, hub, access, live } = await world()
-    await access.refreshLinked('h1')
-    const attaching = access.attach('h1', 'Remote box/remote-project/board')
+    await access.refreshLinked(H1)
+    const attaching = access.attach(H1, 'Remote box/remote-project/board')
     await hub.answer('allow')
     await attaching
 
@@ -123,8 +123,8 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
 
   it('tells the session in its mail, once the machine is back, that its call while away did not run', async () => {
     const { machine, hub, access, live } = await world({ mail: true })
-    await access.refreshLinked('h1')
-    const attaching = access.attach('h1', 'Remote box/remote-project/board')
+    await access.refreshLinked(H1)
+    const attaching = access.attach(H1, 'Remote box/remote-project/board')
     await hub.answer('allow')
     await attaching
     await machine.bounce(undefined, async () => {
@@ -132,7 +132,7 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
       expect(text(await live.call('app-board', 'peek', {}))).toMatch(/Remote box is not reachable.*nothing ran/)
     })
     // Centralu's notice in its mail, which the delivery gives it at once (design §0A)
-    const mail = () => hub.store.mailbox.feedOf(sessionAddress(hub.id, 'h1'), { limit: 5 }).map((m) => m.body)
+    const mail = () => hub.store.mailbox.feedOf(sessionAddress(hub.id, H1), { limit: 5 }).map((m) => m.body)
     await eventually(() => mail().length > 0)
     expect(mail()).toEqual(['Remote box is reachable again; board was not called while it was away. Call it again if it is still needed.'])
     expect(machine.apps!.rt.runs({ projectId: 'p-remote', appId: 'board' })).toEqual([])
@@ -140,8 +140,8 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
 
   it('withdraws a call there when the caller cancels it', async () => {
     const { machine, hub, access, live } = await world()
-    await access.refreshLinked('h1')
-    const attaching = access.attach('h1', 'Remote box/remote-project/board')
+    await access.refreshLinked(H1)
+    const attaching = access.attach(H1, 'Remote box/remote-project/board')
     await hub.answer('allow')
     await attaching
     const abort = new AbortController()
@@ -155,8 +155,8 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
 
   it('answers run_status from the machine for a call that ended past its wait', async () => {
     const { machine, hub, access, live } = await world()
-    await access.refreshLinked('h1')
-    const attaching = access.attach('h1', 'Remote box/remote-project/board')
+    await access.refreshLinked(H1)
+    const attaching = access.attach(H1, 'Remote box/remote-project/board')
     await hub.answer('allow')
     await attaching
     // Through the app tool, which words the run id the link handed back (tools/app-tool.ts)
@@ -173,18 +173,18 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
 
   it('never starts a call whose cancel overtook it', async () => {
     const { machine, hub, access } = await world()
-    await access.refreshLinked('h1')
+    await access.refreshLinked(H1)
     const link = hub.links.get('m1')!
     await link.call('host.appCancel', { call: 'c-1' })
-    const r = await link.call('host.appCall', { call: 'c-1', session: 'h1', projectId: 'p-remote', appId: 'board', tool: 'peek', args: {}, waitMs: 1_000 })
+    const r = await link.call('host.appCall', { call: 'c-1', session: H1, projectId: 'p-remote', appId: 'board', tool: 'peek', args: {}, waitMs: 1_000 })
     expect(r).toMatchObject({ status: 'cancelled' })
     expect(machine.apps!.rt.runs({ projectId: 'p-remote', appId: 'board' })).toEqual([])
   })
 
   it('names a machine from before it, and calls nothing there', async () => {
     const { access } = await world({ machineApps: 'before' })
-    expect(await access.refreshLinked('h1')).toEqual([{ name: 'Remote box', why: expect.stringContaining('update it there') }])
-    expect(access.find('h1')).toEqual({ ok: true, apps: [] })
+    expect(await access.refreshLinked(H1)).toEqual([{ name: 'Remote box', why: expect.stringContaining('update it there') }])
+    expect(access.find(H1)).toEqual({ ok: true, apps: [] })
   })
 })
 

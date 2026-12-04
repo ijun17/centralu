@@ -32,6 +32,26 @@ import { hostApps } from './apps-across.test-helpers.js'
  * transport is loopback instead of ssh.
  */
 
+/**
+ * A fixture session's id: a UUID, as a session's id is and as the tools take it whole or by its first 8 characters (design §0C),
+ * made from its name (`w1` -> `77310000-…`), which the session keeps as its name. Names of up to 4 characters keep the short ids apart
+ */
+export function sid(name: string): string {
+  return `${Buffer.from(name).toString('hex').padEnd(8, '0').slice(0, 8)}-0000-4000-8000-000000000000`
+}
+export const W1 = sid('w1')
+export const W2 = sid('w2')
+export const W3 = sid('w3')
+export const C1 = sid('c1')
+export const C2 = sid('c2')
+export const X1 = sid('x1')
+export const H1 = sid('h1')
+
+/** The hub's record of a child its session `callerId` started on the machine `m1` (`remote_agents`), named `name` there */
+export function remoteChild(name: string, callerId = H1): RemoteAgent {
+  return { sessionId: `m1.${sid(name)}`, callerId, machineId: 'm1', machine: 'Remote box', name, tool: 'claude', project: 'remote-project', startedAt: 1 }
+}
+
 /** An RPC handler without these methods, as a build from before them answers */
 export function without(handler: ReturnType<typeof createRpcHandler>, methods: readonly string[]): ReturnType<typeof createRpcHandler> {
   return (method, ...rest) => {
@@ -85,7 +105,7 @@ function projectFolder(name: string, origin?: string): string {
 
 /** The machine: a trusted project with an ordinary session (the caller), and the hubs that offer it the reverse direction */
 /**
- * `fromHub`: sessions a hub started here (#1273's mark, read when the manager loads them); `mail`: this host's mail wired
+ * `sessions`, `fromHub` and `elsewhere` name sessions by their fixture name (`sid`). `fromHub`: sessions a hub started here (#1273's mark, read when the manager loads them); `mail`: this host's mail wired
  * (`wireHostMail`); `origin`: its project is a checkout of that repository (`projectFolder`), as the hub's may be; `elsewhere`: sessions
  * of a second project there, `p-else`
  */
@@ -95,10 +115,10 @@ export async function machineHost(
 ) {
   const store = new Store()
   store.projects.addProject({ id: 'p-remote', path: projectFolder('remote-project', o.origin), name: 'remote-project', trusted: true })
-  for (const id of o.sessions ?? ['w1']) seedSession(store, 'p-remote', id, 'worker', `ext-${id}`)
+  for (const name of o.sessions ?? ['w1']) seedSession(store, 'p-remote', sid(name), 'worker', `ext-${name}`, { name })
   if (o.elsewhere?.length) store.projects.addProject({ id: 'p-else', path: projectFolder('else-project'), name: 'else-project', trusted: true })
-  for (const id of o.elsewhere ?? []) seedSession(store, 'p-else', id, 'worker', `ext-${id}`)
-  for (const id of o.fromHub ?? []) store.settings.setAppSetting(startedFromHubKey(id), 'true')
+  for (const name of o.elsewhere ?? []) seedSession(store, 'p-else', sid(name), 'worker', `ext-${name}`, { name })
+  for (const name of o.fromHub ?? []) store.settings.setAppSetting(startedFromHubKey(sid(name)), 'true')
   const id = hubSelfId(store)
   /** The machine's data folder's lists of the turns an update cut (#1618), which each host there reads and writes */
   const updateResume = memoryUpdateFolder()
@@ -215,7 +235,7 @@ export async function hubHost(
   const projectName = o.project ?? 'hub-project'
   if (!o.store) {
     store.projects.addProject({ id: 'p-hub', path: projectFolder(projectName, o.origin), name: projectName, trusted: true })
-    seedSession(store, 'p-hub', 'h1', 'worker', 'ext-h1', { permissionPreset: o.preset ?? 'normal' })
+    seedSession(store, 'p-hub', H1, 'worker', 'ext-h1', { name: 'h1', permissionPreset: o.preset ?? 'normal' })
   }
   // The children start_agent started on the machine, as the hub's record keeps them (read once, when the manager first asks)
   if (o.children) store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify(o.children))
@@ -300,11 +320,9 @@ export async function hubHost(
   across?.usePeers(mailPeers({ hostId: hubSelfId(store), selfName: () => name, machines: links, parentOf: (id) => mgr.linkedHost.remoteAgentParent(id) }))
   // Unknown until the machine answers this connection's offer, as main.ts passes it
   if (across) mgr.useMachineTasks((id) => links.get(id)?.takesTasks)
-  // With a checkout, its sessions start children on the machine (start_agent), as main.ts wires it
-  if (o.origin) {
-    mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
-    mgr.useLinkedReader(linkedSessions(() => links.all(), (method, params) => router.handle(method, params)))
-  }
+  // The machines' sessions, as main.ts wires them: what its sessions read, mail by id and start children on
+  mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
+  mgr.useLinkedReader(linkedSessions(() => links.all(), (method, params) => router.handle(method, params)))
   const server: HostServer = new HostServer({ port: 0, token: TOKEN, onRpc: router.handle })
   await server.listen()
   links.start()
@@ -317,11 +335,11 @@ export async function hubHost(
     await server.close()
   }
   cleanups.push(stop)
-  const card = () => mgr.listSessions().find((s) => s.id === 'h1')?.pendingApproval
+  const card = () => mgr.listSessions().find((s) => s.id === H1)?.pendingApproval
   const answer = async (decision: 'allow' | 'deny') => {
     await eventually(() => !!card())
     const c = card()!
-    mgr.inputs.respondApproval('h1', c.requestId, decision)
+    mgr.inputs.respondApproval(H1, c.requestId, decision)
     await eventually(() => card()?.requestId !== c.requestId)
     return c
   }
