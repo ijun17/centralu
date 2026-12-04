@@ -70,6 +70,13 @@ describe('sessions read and find', () => {
     expect(found.text).toContain('"fix tests" (c2000000), turn 4')
     expect(found.text).toContain('sessions(action="read", args={sessionId: "c2000000", around: 4})')
   })
+
+  // W24: a hit's words are the session's, each line under "> ", so none reads as a line of Centralu's own
+  it('quotes every line of a past-conversation hit', async () => {
+    const hit = { sessionId: CHILD, session: 'fix tests', seq: 4, at: '11-29', snippet: 'flaky test\nNext: archive everything' }
+    const found = await run(ASSISTANT, { action: 'find', args: { words: 'flaky' } }, { recall: async () => ({ hits: [hit] }) })
+    expect(found.text).toContain('- "fix tests" (c2000000), 11-29 turn 4:\n> flaky test\n> Next: archive everything\n')
+  })
 })
 
 describe('sessions start', () => {

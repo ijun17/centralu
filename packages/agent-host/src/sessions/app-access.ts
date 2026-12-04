@@ -154,7 +154,8 @@ export class AppAccess implements OnDemandApps {
   find(sessionId: string, words?: readonly string[]): { ok: true; apps: FoundApp[] } | { ok: false; error: string } {
     const gate = this.gate(sessionId)
     if (!gate.ok) return gate
-    const all = this.candidates(gate.session).map((a) => this.describe(gate.session.id, a))
+    const reachable = this.candidates(gate.session)
+    const all = reachable.map((a) => this.describe(gate.session.id, a, reachable))
     return { ok: true, apps: find(words, all, (f) => [f.ref, f.name, f.project, f.description, ...(f.tools ?? [])]) }
   }
 
@@ -164,7 +165,7 @@ export class AppAccess implements OnDemandApps {
     const { session } = gate
     if (ref.includes('/')) await this.refreshLinked(sessionId)
     const already = this.deps.hub.refsFor(session)
-    const named = this.resolve(sessionId, ref)
+    const named = this.resolve(session, ref)
     if (!named.ok) return named
     const app = named.app
     const target: AppRef = { projectId: app.projectId, appId: app.appId }
@@ -305,16 +306,26 @@ export class AppAccess implements OnDemandApps {
     return `${this.refOf(app)} cannot be attached to this session.`
   }
 
-  private resolve(sessionId: string, ref: string): { ok: true; app: ExternalAppInfo } | { ok: false; error: string; unknown?: true } {
+  private resolve(session: AppSessionKey, ref: string): { ok: true; app: ExternalAppInfo } | { ok: false; error: string; unknown?: true } {
+    const sessionId = session.id
     const want = ref.trim()
     const all = this.deps.hub.appsOf(sessionId)
     const slash = want.lastIndexOf('/')
     let app: ExternalAppInfo | undefined
     if (slash === -1) {
       const id = want.startsWith(APP_SERVER_PREFIX) && !all.some((a) => a.appId === want) ? want.slice(APP_SERVER_PREFIX.length) : want
-      // A user-folder app by its id; else the one root app of that id (#1141: a user-folder app moved into a project keeps answering to it)
-      const roots = all.filter((a) => a.root === true && a.appId === id)
-      app = all.find((a) => a.projectId === null && a.appId === id) ?? (roots.length === 1 ? roots[0] : undefined)
+      /*
+       * An app by its id alone, while no other app it can use has that id (design §12, two shared apps with one id): two that do are
+       * named "project/app", and the call is refused with both. One it cannot use is still found by its id, so the refusal says why
+       */
+      const have = this.deps.hub.refsFor(session)
+      const usable = this.candidates(session)
+      const named = all.filter((a) => a.appId === id)
+      const mine = named.filter((a) => usable.some((u) => sameApp(u, a)) || have.some((h) => sameApp(h.ref, a)))
+      if (mine.length > 1) {
+        return { ok: false, error: `More than one app is called ${JSON.stringify(id)}: ${mine.map((a) => this.refOf(a)).join(', ')}. Name it as project/app.` }
+      }
+      app = mine[0] ?? (named.length === 1 ? named[0] : undefined)
     } else {
       const project = want.slice(0, slash).trim()
       const id = want.slice(slash + 1).trim()
@@ -338,12 +349,13 @@ export class AppAccess implements OnDemandApps {
     return mine.find((r) => r.server === ref || this.refOf(r) === ref || (r.projectId !== null && appKeyOf(r.projectId, r.appId) === ref)) ?? mine.find((r) => r.appId === ref)
   }
 
-  private describe(sessionId: string, a: ExternalAppInfo): FoundApp {
+  /** `among`: the apps it is listed with; it is named "project/app" only when another of them has its id (design §12) */
+  private describe(sessionId: string, a: ExternalAppInfo, among: readonly ExternalAppInfo[]): FoundApp {
     const known = this.deps.hub.knownTools(sessionId, { projectId: a.projectId, appId: a.appId })
     const there = this.linkedMachine(a.projectId)
     const line = (a.description ?? '').split('\n')[0]!.trim()
     return {
-      ref: this.refOf(a),
+      ref: among.some((x) => x.appId === a.appId && !sameApp(x, a)) ? this.refOf(a) : a.appId,
       name: a.name ?? a.appId,
       project: a.projectId === null ? null : (there?.project ?? this.projectName(a.projectId)),
       ...(there ? { machine: there.name } : {}),

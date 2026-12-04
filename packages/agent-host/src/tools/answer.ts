@@ -11,8 +11,9 @@ export function done(what: string, opts: { quote?: string; next?: string } = {})
   return { text: [what, opts.quote, opts.next ? `Next: ${opts.next}` : ''].filter(Boolean).join('\n') }
 }
 
-export function refuse(what: string, why: string, instead?: string): ToolOutput {
-  return { text: `Not ${what}: ${why}${instead ? `\nInstead: ${instead}` : ''}`, isError: true }
+/** `sameLine`: "Instead:" after the reason on its line, as W22 writes it; on a line of its own otherwise, as W24 does */
+export function refuse(what: string, why: string, instead?: string, sameLine = false): ToolOutput {
+  return { text: `Not ${what}: ${why}${instead ? `${sameLine ? ' ' : '\n'}Instead: ${instead}` : ''}`, isError: true }
 }
 
 /** Words longer in all than a find takes: nothing is searched (owner 12-05 Q5) */

@@ -103,11 +103,11 @@ const refs = (sessionId: string) => {
 describe('finding apps (app find)', () => {
   it("lists another project's app only while it is shared, the person's own apps always, and never this project's own", () => {
     session('w1', 'p1')
-    expect(refs('w1')).toEqual(['Beta/board', 'helper'])
+    expect(refs('w1')).toEqual(['board', 'helper'])
     writeAppFlag(w.store.settings, 'shared', { projectId: 'p2', appId: 'board' }, false)
     expect(refs('w1')).toEqual(['helper'])
     writeAppFlag(w.store.settings, 'shared', { projectId: 'p2', appId: 'secret' }, true)
-    expect(refs('w1')).toEqual(['Beta/secret', 'helper'])
+    expect(refs('w1')).toEqual(['secret', 'helper'])
   })
 
   it("does not list a shared app of a project the person has not trusted — it does not run there either", () => {
@@ -124,7 +124,7 @@ describe('finding apps (app find)', () => {
       const r = access.find('w1', words)
       return r.ok ? r.apps.map((a) => a.ref) : r.error
     }
-    expect(refs(['Beta/board'])).toEqual(['Beta/board'])
+    expect(refs(['board'])).toEqual(['board'])
     expect(refs(['beta board'])).toEqual([])
     expect(access.find('o')).toEqual({ ok: false, error: 'Only a session in a project can attach apps from other projects.' })
     projects[0]!.trusted = false
@@ -310,7 +310,7 @@ describe('a project that is an app (#1141)', () => {
     w.plantRoot('p2', 'kanban')
     w.rt.refresh()
     const a = hub.attach(session('w1', 'p1'))
-    expect(refs('w1')).toEqual(['Beta/board', 'Beta/kanban', 'helper'])
+    expect(refs('w1')).toEqual(['board', 'kanban', 'helper'])
     expect(await access.attach('w1', 'Beta/kanban')).toMatchObject({ ok: true, server: 'app-kanban' })
     expect(asks).toEqual([])
     expect((await a.call('app-kanban', 'poke', { to: 1 })).isError).toBe(false)
@@ -360,6 +360,8 @@ describe('a project that is an app (#1141)', () => {
     // Its agent attaches one itself, with nothing for the person to do
     expect(hub.reach(assistant, { projectId: 'p2', appId: 'kit' })).toEqual({ reachable: true })
     expect(refs('o')).toEqual(['Alpha/kit', 'Beta/kit'])
+    // By its id alone it is none of them (design §12): the refusal names each as project/app
+    expect(await access.attach('o', 'kit')).toEqual({ ok: false, error: 'More than one app is called "kit": kit, Alpha/kit, Beta/kit. Name it as project/app.' })
     expect(await access.attach('o', 'Alpha/kit')).toMatchObject({ ok: true, server: 'app-kit-2' })
     expect(await access.attach('o', 'Beta/kit')).toMatchObject({ ok: true, server: 'app-kit-3' })
     expect(asks).toEqual([])

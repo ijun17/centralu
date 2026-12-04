@@ -227,7 +227,8 @@ describe('reaching an app from a session (app find, app call)', () => {
     expect(await call(s.id, 'beta/board', 'peek')).toEqual({ isError: true, text: refusedBy('beta/board is not shared with other projects. Only the person can share it (Settings → Apps).', 'called') })
 
     await rpc('apps.setShared', { appId: 'board', projectId: beta, shared: true })
-    expect((await find(s.id)).text).toContain('- beta/board (project beta): ')
+    // Named by its id alone while no other app it can use has that id (design §12)
+    expect((await find(s.id)).text).toContain('- board (project beta): ')
 
     const attached = await attach(s.id, 'beta/board')
     expect(attached.isError).toBeFalsy()
@@ -258,7 +259,7 @@ describe('reaching an app from a session (app find, app call)', () => {
 
     await rpc('apps.setShared', { appId: 'board', projectId: beta, shared: false })
     await waitFor(() => !servers(claude.last())!.includes('app-board'))
-    expect(await call(s.id, 'board', 'peek')).toEqual({ isError: true, text: expect.stringMatching(/^Not called: no app is named "board"\.[^]*\nInstead: app\(action="find"\) lists them\.$/) })
+    expect(await call(s.id, 'board', 'peek')).toEqual({ isError: true, text: refusedBy('beta/board is not shared with other projects. Only the person can share it (Settings → Apps).', 'called') })
 
     await rpc('apps.setShared', { appId: 'board', projectId: beta, shared: true })
     await rpc('projects.setTrusted', { projectId: alpha, trusted: false })
@@ -327,8 +328,7 @@ describe('consent per pair of projects, through the card', () => {
     await rpc('projectConsents.revoke', { fromProjectId: alpha, toProjectId: beta, kind: 'apps' })
     expect(servers(first)).toEqual([])
     expect(servers(claude.last())).toEqual([])
-    // By the name it had, it is gone; by its ref, the person is asked again, and a denial runs nothing
-    expect(await call(s.id, 'board', 'peek')).toEqual({ isError: true, text: expect.stringMatching(/^Not called: no app is named "board"\.[^]*\nInstead: app\(action="find"\) lists them\.$/) })
+    // Reached again, the person is asked again, and a denial runs nothing
     const again = call(s.id, 'beta/board', 'peek')
     await waitFor(() => !!card(s.id))
     mgr.inputs.respondApproval(s.id, card(s.id)!.requestId, 'deny')

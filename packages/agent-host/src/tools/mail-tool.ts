@@ -299,8 +299,8 @@ function refusal(r: Refusal, verb: Verb, ops: MailOps): ToolOutput {
       return refuse(what, `${partyText(r.to, ops)} is in ${r.projectName}, which the person does not trust now. It can still be read: ${call('sessions', 'read', { sessionId: ops.party(r.to)?.id ?? r.to })}.`)
     case 'no_parent':
       return r.app
-        ? refuse(what, `the app ${JSON.stringify(r.app)} started you and takes no new mail; reply to its task with your answer.`, 'send to "person".')
-        : refuse(what, 'the person started you, so you have no parent.', 'send to "person".')
+        ? refuse(what, `the app ${JSON.stringify(r.app)} started you and takes no new mail; reply to its task with your answer.`, 'send to "person".', true)
+        : refuse(what, 'the person started you, so you have no parent.', 'send to "person".', true)
     case 'assistant_mail':
       return refuse(what, "the Assistant's mail is read only by the Assistant.")
     case 'across':

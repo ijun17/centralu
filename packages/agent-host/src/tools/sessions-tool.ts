@@ -66,7 +66,8 @@ async function pastMatches(words: readonly string[], ctx: ToolContext): Promise<
   const [first] = hits
   if (first) {
     out.push(`In past conversations, ${hits.length} matches in ${new Set(hits.map((h) => h.sessionId)).size}:`)
-    for (const h of hits) out.push(`- ${label({ id: h.sessionId, name: h.session })}, ${h.at ? `${h.at} ` : ''}turn ${h.seq}: ${quote(h.snippet).slice(2)}`)
+    // Each hit's words are the session's, under "> " so no line of them reads as Centralu's own (W24)
+    for (const h of hits) out.push(`- ${label({ id: h.sessionId, name: h.session })}, ${h.at ? `${h.at} ` : ''}turn ${h.seq}:`, quote(h.snippet))
     out.push(`Next: ${sessionsCall('read', { sessionId: shortId(first.sessionId), around: first.seq })} opens it there.`)
   } else out.push('Nothing in past conversations matches.')
   if (unsearched.length) out.push(`Not searched: ${unsearched.join('. ')}.`)

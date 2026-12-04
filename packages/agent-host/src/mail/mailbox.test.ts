@@ -148,7 +148,7 @@ describe('handled', () => {
 describe('who mail goes to', () => {
   it('a session the person started has no parent; one a session started does', async () => {
     const w = world()
-    expect((await w.tool(A, 'send', { to: 'parent', text: 'Done?', needsReply: true })).text).toBe('Not sent: the person started you, so you have no parent.\nInstead: send to "person".')
+    expect((await w.tool(A, 'send', { to: 'parent', text: 'Done?', needsReply: true })).text).toBe('Not sent: the person started you, so you have no parent. Instead: send to "person".')
     expect((await w.tool(W, 'send', { to: 'parent', text: 'Done?', needsReply: true })).text).toMatch(/^Sent to "alpha" \(a1111111\) as /)
   })
 
