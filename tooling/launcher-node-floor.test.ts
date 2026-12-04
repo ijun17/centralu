@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 // @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { belowFloor, floorOf, oldNodeSentence } from '../packaging/npm/centralu/bin/node-floor.mjs'
+import { TEST_HOST_ENV } from '../packages/agent-host/src/updates.test-helpers.js'
 
 /**
  * The launcher refuses a Node below the floor before it starts a host (#699). The bundled database
@@ -72,7 +73,7 @@ describe('centralu serve under a Node below the floor', () => {
       cwd: ROOT,
       encoding: 'utf8',
       timeout: 30_000,
-      env: { ...process.env, CC_DATA_DIR: data, CENTRALU_HOST_ENTRY: realEntry ? SOURCE_HOST : entry, CI: '1' },
+      env: { ...process.env, CC_DATA_DIR: data, CENTRALU_HOST_ENTRY: realEntry ? SOURCE_HOST : entry, ...TEST_HOST_ENV },
     })
     return { ...r, started: existsSync(mark), data }
   }

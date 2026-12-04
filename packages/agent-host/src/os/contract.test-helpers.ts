@@ -62,7 +62,7 @@ export type ContractContext = {
    * after its start is reported (`'spawn'`).
    */
   waiter(cwd: string): Promise<OsChild>
-  /** Puts at `path` a program that exits 0 when started with no arguments (on the real OS, a copy of Node) */
+  /** Puts at `path` a program that exits 0 when started with no arguments (on the real OS, Node under that name) */
   program(path: string): void
   /** A program that writes its stdin to its stdout, as a command and its arguments */
   readonly cat: { command: string; args: string[] }
@@ -1250,7 +1250,7 @@ export const CONTRACT: Contract[] = [
   },
   {
     name: 'a path without an extension starts on Windows only as a .com or .exe; elsewhere only as written',
-    // Whether it starts, not how it ends: a copy of Node made in a test ended by a signal on macOS 27 (code null)
+    // Whether it starts, not how it ends: Node under another name, made in a test, ended by a signal on macOS 27 (code null)
     want: {
       windows: { noExtension: err('ENOENT'), found: 'started' },
       posix: { noExtension: 'started', found: err('ENOENT') },

@@ -45,7 +45,6 @@ export async function startReplayHost(scenarios: readonly string[]): Promise<Rep
   const folder = (scenario: string) => join(s.dir, 'projects', scenario)
   const store = new Store(s.db)
   try {
-    store.settings.setAppSetting('updates.auto', 'false')
     for (const scenario of scenarios) {
       const path = folder(scenario)
       mkdirSync(path, { recursive: true })

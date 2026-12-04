@@ -142,7 +142,7 @@ describe.runIf(process.platform === 'win32' && process.arch === 'x64')('installi
         if (existsSync(remote('switch.json'))) gone = true
         return r
       }
-      void update('9.9.2', {}, { exec }).done.catch(() => undefined)
+      await update('9.9.2', {}, { exec }).handover
       await eventually(() => existsSync(remote('switch.json')) && switchNow().outcome === 'done', 60_000)
       expect(running()).toBe('9.9.2')
       const next = control().c
@@ -157,8 +157,7 @@ describe.runIf(process.platform === 'win32' && process.arch === 'x64')('installi
     // WMI blocked: the switch runs in the ssh session, and a link drop ends it like a crash; the reconnect brings a host back
     it('where nothing starts outside the session, a switch that ends with the session is finished by the reconnect', async () => {
       await installedAndRunning()
-      void update('9.9.2', { FAKE_WMI_BLOCKED: '1', FAKE_HOLD: 'start 9.9.2' }, { exec: goneAfterHandover() }).done.catch(() => undefined)
-      await killSwitcher('start')
+      await killSwitcher('start', update('9.9.2', { FAKE_WMI_BLOCKED: '1', FAKE_HOLD: 'start 9.9.2' }, { exec: goneAfterHandover() }))
       tell({})
       await startThere()
       expect(switchNow()).toMatchObject({ outcome: 'put_back', interrupted: true })

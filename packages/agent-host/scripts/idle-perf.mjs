@@ -5,10 +5,12 @@
 import { spawn } from 'node:child_process'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { SCRIPT_HOST_ENV } from './host-client.mjs'
 const exec = promisify(execFile)
 
 const host = spawn('node', ['--import', 'tsx', 'packages/agent-host/src/main.ts', '--port', '0', '--token', 't', '--memory'], {
   stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, ...SCRIPT_HOST_ENV },
 })
 await new Promise((r) => host.stdout.on('data', (d) => String(d).includes('"ready"') && r()))
 console.log('host pid', host.pid, '— observing 10 seconds idle')

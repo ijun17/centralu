@@ -1,5 +1,8 @@
 import { z } from 'zod'
 
+/** A check's `error` when the registry did not answer: the host's and the mock platform's one wording */
+export const REGISTRY_UNREACHABLE = 'Could not reach the registry — check the network'
+
 /** Where this install stands against the registry, and the host's update: docs/agent-host/lifecycle/updates.md */
 export const UpdateStatus = z.object({
   current: z.string(),

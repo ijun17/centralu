@@ -26,7 +26,6 @@ test('a window on an older host draws its sessions and a conversation without cr
   test.setTimeout(60_000)
   const ws = workspace()
   withStore(ws.db, (store) => {
-    store.settings.setAppSetting('updates.auto', 'false')
     store.projects.addProject({ id: PROJECT, path: ws.project, name: 'older' })
     seedSession(store, PROJECT, SESSION, 'alpha')
     // A question to the person, from that session: the thread row's `ask` (#2229) is a field an older host never sends

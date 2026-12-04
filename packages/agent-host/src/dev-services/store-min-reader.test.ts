@@ -15,6 +15,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Store, StoreTooNewError, storeTooNewMessage } from './store.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
+import { TEST_HOST_ENV } from '../updates.test-helpers.js'
 
 const dirs: string[] = []
 function storeFile(): string {
@@ -246,7 +247,7 @@ describe('which builds can still read the store (#292)', () => {
       cwd: root,
       encoding: 'utf8',
       timeout: 60_000,
-      env: { ...process.env, CI: '1', CC_DATA_DIR: join(file, '..') },
+      env: { ...process.env, ...TEST_HOST_ENV, CC_DATA_DIR: join(file, '..') },
     })
     expect(r.status).toBe(1)
     expect(r.stdout).toContain('This data was written by a newer Centralu.')

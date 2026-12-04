@@ -2,6 +2,14 @@
 
 The design is in [architecture.md](../../architecture.md) §4.5. The host's part is the install and one rule.
 
+**A host a test starts (#2301).** `CC_UPDATES_OFFLINE=1` gives the host an update service with no registry and no npm
+(`offlineUpdateMachine` in `updates-machine.ts`, chosen by `hostUpdateService`), whatever its stored settings: a check
+fails quietly, saying the variable is set, and an install runs nothing. Every host a test starts (the e2e fixtures'
+`spawnHost`, `perf-memory.mts`, the launcher, host-process, instance-lock and store-min-reader tests) gets it from
+`TEST_HOST_ENV` (`updates.test-helpers.ts`), and every host a script starts (the smokes, measure-tools, idle-perf,
+frames-record-host) from `SCRIPT_HOST_ENV` (`scripts/host-client.mjs`), so a spec seeds no setting for it. A launcher
+started through `--detach` on Windows carries it to the host (`CARRIED_ENV`, serve-detach.mjs).
+
 **Checking (#635).** Startup and the six-hour background interval remain unchanged. Opening Settings → Updates
 forces a check only with automatic checking on; with it off, use Check now. It asks each time Settings opens, also when
 Settings is reopened during its closing fade with the view still mounted (#2155). The host runs one check at a time

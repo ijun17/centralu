@@ -9,7 +9,9 @@ import { APP_VERSION, type UpdateStatus } from '@cc/protocol'
 const RELEASE = '0.1.0-beta.20'
 import { installedCopyVersionSource, npmMachine, type Platform } from './os.js'
 import { resolveCommand } from './tool-launch.js'
-import { UpdateService, hubUpdatesMachines, commandFor, existingCopy, failureDetail, failureLine, installedCopyPath, platformPackage, readInstalledCopyVersion, runCommand, type GlobalPackage, type LatestResult } from './updates.js'
+import { UpdateService, hubUpdatesMachines } from './updates.js'
+import { commandFor, existingCopy, failureDetail, failureLine, platformPackage, readInstalledCopyVersion, runCommand, type GlobalPackage, type LatestResult } from './updates-machine.js'
+import { installedCopyPath } from './os.js'
 
 /** The global npm package's launcher the fake `npm root -g` finds */
 const LAUNCHER = '/prefix/node_modules/centralu/bin/centralu.mjs'

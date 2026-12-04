@@ -8,7 +8,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocket } from 'ws'
-import { SCRIPT_HOST_ARGS } from '../host-client.mjs'
+import { SCRIPT_HOST_ARGS, SCRIPT_HOST_ENV } from '../host-client.mjs'
 
 export type Json = Record<string, any>
 
@@ -42,7 +42,7 @@ export class MeasuredHost {
   async start(): Promise<void> {
     const proc = spawn(process.execPath, ['--import', 'tsx', MAIN, ...SCRIPT_HOST_ARGS, '--port', '0', '--token', this.token, '--db', join(this.dataDir, 'store.db')], {
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, ...this.env, CC_DATA_DIR: this.dataDir },
+      env: { ...process.env, ...SCRIPT_HOST_ENV, ...this.env, CC_DATA_DIR: this.dataDir },
     })
     this.proc = proc
     // The host's own log stays out of the table; the last lines are kept for a failure

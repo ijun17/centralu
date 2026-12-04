@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { OWNERSHIP_FILE, acquireInstanceLock, lockConflictMessage, processStartTime } from './instance-lock.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
+import { TEST_HOST_ENV } from '../updates.test-helpers.js'
 
 /**
  * If two hosts use the same data folder, each carries a different session list while writing to
@@ -196,7 +197,7 @@ describe('the lock-conflict message reaches the supervisor', () => {
         cwd: root,
         encoding: 'utf8',
         timeout: 60_000,
-        env: { ...process.env, CI: '1' },
+        env: { ...process.env, ...TEST_HOST_ENV },
       })
       expect(r.status).toBe(1)
       expect(r.stdout).toContain('Another Centralu is already using this data')
