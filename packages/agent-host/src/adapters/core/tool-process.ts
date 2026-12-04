@@ -38,7 +38,7 @@ export function tapProcess<P extends AgentProcess>(proc: P, recorder: FrameRecor
 }
 
 /** The tap for a session's process, off unless `CC_RECORD_FRAMES` is set (`frames/recorder.ts`) */
-export function tapSessionProcess<P extends AgentProcess>(proc: P, sessionId: string): P {
+function tapSessionProcess<P extends AgentProcess>(proc: P, sessionId: string): P {
   return tapProcess(proc, frameRecorder(sessionId))
 }
 

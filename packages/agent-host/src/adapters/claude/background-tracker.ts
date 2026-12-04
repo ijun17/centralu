@@ -52,7 +52,6 @@ export class ClaudeBackgroundTracker {
     return this.schedules.nextDue()
   }
 
-
   /** Drops the wake-ups whose time has passed; the new level when that changed anything */
   tick(): NormalizedEvent[] {
     return this.schedules.prune() ? this.event() : []
@@ -83,7 +82,7 @@ export class ClaudeBackgroundTracker {
         this.live.push(id)
         this.seen.add(id)
       }
-      // The CLI's whole list: what an adopted process holds is known from here on (#648)
+      // The CLI's whole list: what the process holds is known from here on (#648)
       return this.event(undefined, true)
     }
     if (subtype === 'task_started' || subtype === 'task_updated') {

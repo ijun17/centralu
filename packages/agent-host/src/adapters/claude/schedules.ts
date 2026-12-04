@@ -88,7 +88,7 @@ export class ClaudeSchedules {
     }
     if (call.name === 'CronDelete') {
       if (this.crons.delete(str(call.input.id) || str(out.id))) return true
-      // A job whose id was never seen (read back from a transcript, which has no structured results): the oldest goes
+      // A job whose id was never seen (its result shared a message with others, so it came without one): the oldest goes
       const guess = [...this.unnamed].find((k) => this.crons.has(k))
       if (!guess) return false
       this.unnamed.delete(guess)

@@ -327,7 +327,7 @@ export class MidTurnLedger {
   /**
    * Every tracked input fails now, and the turns they were bound to are stopped. Before the conversation exists, what was sent
    * meanwhile is dropped and no turn will come to say it stopped, so the stop is said here (#168). Once it exists, a turn may
-   * run in it (an adopted one, still being looked up): what waits goes once it opens, as any message sent then
+   * run in it: what waits goes once it opens, as any message sent then
    */
   interrupt(reason = new Error('The parent note was stopped before it finished'), tracked = this.receipts.size > 0): void {
     const waking = this.phase === 'opening' && !this.wire.hasConversation?.() && this.queue.length > 0
@@ -346,7 +346,7 @@ export class MidTurnLedger {
 
   /**
    * The person's Stop. With no turn running and none that can start, no end will come to say it, so it is said here, as Claude
-   * says it with no turn open (#1829): a turn whose end was lost, or an adopted one with no id, otherwise read as running for good
+   * says it with no turn open (#1829): a turn whose end was lost, otherwise read as running for good
    */
   stopByPerson(): void {
     const tracked = this.receipts.size > 0

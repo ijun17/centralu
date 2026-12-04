@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import { errorMessage } from '@cc/protocol'
 import type { AgentProcess } from '../contract.js'
@@ -55,11 +54,6 @@ const FRAME = z.looseObject({
 export const NO_TIMEOUT_MS = 2 ** 31 - 1
 
 export class AcpConnection {
-  /**
-   * String ids with a per-connection prefix: a host that adopts a process the previous host was talking to can
-   * receive answers to that host's requests (§4.4), and plain counters on both would have collided.
-   */
-  private readonly idPrefix = `c${randomBytes(3).toString('hex')}-`
   private nextId = 1
   private readonly pending = new PendingRequests()
   private closed = false
@@ -137,7 +131,7 @@ export class AcpConnection {
   /** The answer, unread: each caller parses it with the schema of what it asked (`wire.ts`) */
   request(method: string, params: unknown, timeoutMs = 120_000): Promise<unknown> {
     if (this.closed) return Promise.reject(new Error(`${this.label} has already exited`))
-    const id = `${this.idPrefix}${this.nextId++}`
+    const id = String(this.nextId++)
     const answer = this.pending.wait(id, timeoutMs, `No response for ${method}`)
     this.write({ jsonrpc: '2.0', id, method, params })
     return answer

@@ -52,7 +52,7 @@ export type ClaudeQueryInputs = {
   permissionOptions: { permissionMode: PermissionMode }
   /** `{ settings }` when code intelligence is off for this session (#686), or nothing */
   codeIntelligence: { settings?: { enabledPlugins: Record<string, false> } }
-  /** Starts the CLI's process: in the keeper, or here (see `spawnClaudeCodeProcess` below) */
+  /** Starts the CLI's process (see `spawnClaudeCodeProcess` below) */
   spawn: (o: LocalSpawnSpec) => AgentProcess
   /** The session's approval and question cards, for the preset it runs under */
   canUseTool: (toolName: string, toolInput: Record<string, unknown>, options?: { signal?: AbortSignal; matchedAskRule?: unknown; decisionReason?: string }) => ReturnType<ClaudeCards['canUseTool']>
@@ -72,8 +72,7 @@ export const CLAUDE_AUTO_COMPACT_BUFFER = 33_000
 /**
  * Where the CLI should compact for a process passed `passed` as its auto-compact window, when the point it reports
  * (`getContextUsage().autoCompactThreshold`) is not it; null when it is, or when nothing can be said. A model whose window
- * is smaller than the one passed compacts at its own point, which is not a difference of buffers. `passed` is what the process
- * was started with: for an adopted one that is what its original host kept, not what the setting gives now (#1376).
+ * is smaller than the one passed compacts at its own point, which is not a difference of buffers (#1376).
  */
 export function compactPointOff(passed: number | undefined, reported: number, modelWindow: number | null): number | null {
   if (!passed || !(reported > 0)) return null
@@ -123,13 +122,9 @@ export function claudeQueryOptions({ sessionId, opts, userSettings, executablePa
     // The person's installed `claude`, in dev too: a bundled host breaks the SDK's lookup ("Native CLI binary … not found")
     pathToClaudeCodeExecutable: executablePath,
     /*
-     * Under the keeper (#280 step 2) the CLI is spawned there, or a running one adopted. Measured (CLI 2.1.282, SDK
-     * 0.3.263, haiku, 2026-10-04): a new `query()` given another host's claude's pipes is accepted mid-turn; its
-     * re-`initialize` re-delivers a pending approval to the new `canUseTool`, and the rest of the turn arrives through it.
-     * Without a keeper the CLI is still spawned here, not by the SDK (which signals only the CLI's pid): in a process group
-     * of its own (Windows: a tree), stopping or exiting ends its helpers too (a language server and its `tsserver`, MCP
-     * servers; `local-process.ts`), and it ends with this host however the host ends (`endsWithHost`, #1654 Q3, as every
-     * tool: `startToolProcess`); the keeper's spawn leaves that flag out.
+     * Spawned here, not by the SDK (which signals only the CLI's pid): in a process group of its own (Windows: a tree), so
+     * stopping or exiting ends its helpers too (a language server and its `tsserver`, MCP servers; `local-process.ts`), and it
+     * ends with this host however the host ends (`endsWithHost`, #1654 Q3, as every tool: `startToolProcess`)
      */
     spawnClaudeCodeProcess: spawn as (o: LocalSpawnSpec) => never,
     // Passed through: which models support it is the model list's to say (supportedModels)

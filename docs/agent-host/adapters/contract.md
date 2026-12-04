@@ -100,7 +100,8 @@ Implementation rules:
     at startup, so a host that adopted a kept process read every session as idle, and the sleeper or a definitions
     refresh closed the process over a running dev server. The manager writes the running set to the store on every
     change and when a process starts (`background_tasks:<id>`, empty for a new process); the host that adopts the
-    process lists the session from that record. A session whose record is missing (the previous host predates it) is `background_unknown`, so it is
+    process lists the session from that record. No host adopts a process since #1895, so this record and
+    `background_unknown` are read by nothing; their removal is #2662. A session whose record is missing (the previous host predates it) is `background_unknown`, so it is
     not put to sleep, until the tool's own full list arrives (`background_tasks` with `snapshot`, Claude's
     `background_tasks_changed`), or until it has been quiet for two hours, which is logged and recorded as none. A level
     built from an ending or a timer neither settles it nor is recorded. The record goes when the session is deleted.

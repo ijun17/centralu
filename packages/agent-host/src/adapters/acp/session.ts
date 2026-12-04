@@ -54,7 +54,7 @@ export type AcpSessionDeps = {
   install?: string
   /** How to sign in from a terminal (`AcpProfile.descriptor.login`) */
   login: string
-  /** The agent's process: what to start (`AcpProfile.launch`), and from where (the keeper's source, or this host's spawn) */
+  /** The agent's process: what to start (`AcpProfile.launch`), and how it is started (`startToolProcess`) */
   spec: AgentSpawnSpec
   start: Omit<ToolStart, 'sessionId'>
   /** The CLI version when the agent does not say it (`agentInfo.version`) */

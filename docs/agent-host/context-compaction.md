@@ -22,7 +22,8 @@
   dropped when it names another (the alias, the project default or the person's own setting moved), so the next start passes nothing and
   learns the real window (a record that was too small can rise). The ceiling a process was started with is kept with the session
   (`auto_compact_ceiling:<id>`) and read back when a host swap adopts the process, since the process keeps its original flags whatever the
-  setting says by then; one adopted without a kept ceiling (a host from before) can only say "at least". The row is dropped when the session has no process to adopt: when it sleeps, is deleted, or its start fails (a purge of the trash takes any left, by its `<name>:<id>` shape). Codex reports the model's own window, so its readings always replace the
+  setting says by then; one adopted without a kept ceiling (a host from before) can only say "at least". No host adopts a process since
+  #1895, so the kept row is read by nothing; its removal is #2662. The row is dropped when the session has no process to adopt: when it sleeps, is deleted, or its start fails (a purge of the trash takes any left, by its `<name>:<id>` shape). Codex reports the model's own window, so its readings always replace the
   known one. A model nobody has read a window from passes nothing at its first start and the value from the next (Settings, and the
   session's own settings menu, say so).
   **One context share (#1553).** The share shown anywhere is used / the model's full window, for Claude and Codex alike: 100% is the whole window
