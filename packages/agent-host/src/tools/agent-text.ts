@@ -4,13 +4,13 @@ import { ASSISTANT_PROMPT, SHARED_PROMPT } from './system-prompt.js'
 
 /**
  * A session's role lines at every start: the Assistant's, with the approved skills (#71) and, in a new process, the past
- * conversation. A session another session started gets the person's standing instructions for such sessions in its project
- * (#1161 item 2, `ProjectInfo.agentInstructions`), said to be the person's so it tells them apart from its task. Any other has none.
+ * conversation. Any other session in a project gets the person's standing instructions for the project (design §12,
+ * `ProjectInfo.agentInstructions`), said to be the person's so it tells them apart from its task.
  */
-export function sessionRole(m: Pick<SessionInfo, 'kind' | 'askedBy'>, parts: { skills: () => string; past: string; instructions: () => string }): string | undefined {
+export function sessionRole(m: Pick<SessionInfo, 'kind'>, parts: { skills: () => string; past: string; instructions: () => string }): string | undefined {
   if (isAssistantKind(m.kind)) return ASSISTANT_PROMPT + parts.skills() + parts.past
-  const t = m.askedBy ? parts.instructions().trim() : ''
-  return t ? `The person's standing instructions for sessions started in this project, from the project's settings on this computer:\n${t}` : undefined
+  const t = parts.instructions().trim()
+  return t ? `The person's standing instructions for sessions in this project, from the project's settings on this computer:\n${t}` : undefined
 }
 
 /**

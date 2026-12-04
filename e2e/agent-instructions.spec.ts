@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { setup } from './fixtures/control.js'
 
 /**
- * The project's instructions for the agents its sessions start (#1161 item 2): opened from the project's menu, typed,
+ * The project's instructions for its sessions (design §12): opened from the project's menu, typed,
  * saved, and there again the next time the dialog opens. Typed with the keyboard, as a person types (CONTRIBUTING:
  * where the keyboard goes), so a dialog that did not take the caret would fail here.
  */
@@ -15,7 +15,7 @@ test("the project's instructions for agents are edited from its menu, saved, and
   await page.getByTestId('agent-instructions-alpha').click()
   const dialog = page.getByTestId('agent-instructions-dialog')
   await expect(dialog).toBeVisible()
-  await expect(page.getByTestId('agent-instructions-note')).toContainText('every agent a session starts in this project')
+  await expect(page.getByTestId('agent-instructions-note')).toContainText('every session in this project')
   const save = page.getByTestId('agent-instructions-save')
   // Nothing changed yet: nothing to save
   await expect(save).toBeDisabled()

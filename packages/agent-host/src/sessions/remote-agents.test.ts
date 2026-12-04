@@ -178,11 +178,10 @@ const act = (ra: RemoteAgents, action: string, o: Record<string, unknown> = {}):
   ra.agentSession('h1', ra.of(CHILD)!, { sessionId: CHILD, action, ...o } as never)
 
 describe('the work a start gives a child on a linked machine (#1948 step 6)', () => {
-  it("gives the start's task, framed, as a task across the link from the caller", async () => {
+  it("gives the start's task as it was written, as a task across the link from the caller (design §12: no frame)", async () => {
     const ra = agents()
     expect(await start(ra)).toMatchObject({ ok: true, text: expect.stringContaining(`Started "Child" (${CHILD}) in app on Box, as your child. The task went to it as hub.m_1`) })
-    expect(tasks.sent).toEqual([{ callerId: 'h1', childId: CHILD, text: expect.stringContaining('TASK-TEXT'), task: { origin: 'start_agent' } }])
-    expect(tasks.sent[0]!.text).toContain('"Parent", gives you this task through Centralu. Your final message goes back to it as the answer')
+    expect(tasks.sent).toEqual([{ callerId: 'h1', childId: CHILD, text: 'TASK-TEXT', task: { origin: 'start_agent' } }])
   })
 
   it("says that this computer's mail is not running, not that the machine is older, when there is no mail to carry the work", async () => {
@@ -253,37 +252,14 @@ describe('a record an older build kept', () => {
 })
 
 /*
- * #1161: a reader from before `agentInstructions` and `deleteAgentChild` (a build that predates them, a stand-in), or one whose new calls fail or
- * never answer, starts and deletes as it did before
+ * #1161: a reader from before `deleteAgentChild` (a build that predates it, a stand-in), or one whose call fails, deletes as it did before
  */
-describe('a reader from before #1161, or one whose new calls fail', () => {
-  const withReader = (extra: Partial<LinkedSessions>, listed?: string) => {
+describe('a reader from before #1161, or one whose call fails', () => {
+  const withReader = (extra: Partial<LinkedSessions>) => {
     const plain = Machine.prototype.reader.bind(machine)
-    machine.reader = () => {
-      const r = plain()
-      const projects = listed === undefined ? r.projects : async () => ({ projects: [{ id: 'm1.p', machineId: 'm1', machine: 'Box', name: 'app', path: '/app', defaultTool: null, agentInstructions: listed }], away: [] })
-      return { ...r, projects, ...extra } as LinkedSessions
-    }
+    machine.reader = () => ({ ...plain(), ...extra })
     return agents()
   }
-
-  it('starts the child with what the machine listed when the reader has no agentInstructions, and with none when it listed none', async () => {
-    expect(await start(withReader({}, 'LISTED-TEXT'))).toMatchObject({ ok: true })
-    expect(tasks.sent[0]!.text).toContain('LISTED-TEXT')
-    expect(await start(withReader({}))).toMatchObject({ ok: true })
-    expect(tasks.sent[1]!.text).toContain('TASK-TEXT')
-    expect(tasks.sent[1]!.text).not.toContain('standing instructions')
-  })
-
-  it('starts the child with what the machine listed when the read throws', async () => {
-    expect(await start(withReader({ agentInstructions: async () => { throw new Error('the link broke') } }, 'LISTED-TEXT'))).toMatchObject({ ok: true })
-    expect(tasks.sent[0]!.text).toContain('LISTED-TEXT')
-  })
-
-  it('starts the child with what the machine listed when the read never answers', async () => {
-    expect(await start(withReader({ agentInstructions: () => new Promise(() => {}) }, 'LISTED-TEXT'))).toMatchObject({ ok: true })
-    expect(tasks.sent[0]!.text).toContain('LISTED-TEXT')
-  }, 20_000 * SLOW)
 
   it('deletes a worktree child as before when the reader has no deleteAgentChild, and answers when the call throws', async () => {
     let ra = withReader({})

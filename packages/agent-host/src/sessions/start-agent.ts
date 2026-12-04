@@ -1,7 +1,6 @@
-import { APP_SLUG, frameField, oneLineText, type AgentDifficulty, type AgentModels, type PermissionPreset, type ToolDefaults } from '@cc/protocol'
-import { ANSWER_GROUNDS, askBeforeFinish } from './ask-project.js'
+import { APP_SLUG, oneLineText, type AgentDifficulty, type AgentModels, type PermissionPreset, type ToolDefaults } from '@cc/protocol'
 
-/** The pure part of starting an agent (#561): the ceiling, the preset rule, the names and the frame a linked machine's task travels in */
+/** The pure part of starting an agent (#561): the ceiling, the preset rule and the names */
 
 /**
  * The default ceiling under safe/normal (auto has none; prefs.agentCeiling overrides either).
@@ -25,29 +24,11 @@ export function presetWithin(child: PermissionPreset, parent: PermissionPreset):
   return PRESET_RANK[child] <= PRESET_RANK[parent]
 }
 
-/** How a child reaches its parent before it finishes (#1984, #2133): "parent", which nothing else the child sees names */
-const PARENT_MAIL = `No progress reports needed. ${askBeforeFinish('parent')} ("assistant" is someone else). `
-
-/** The person's instructions for agents started in the project (#1161 item 2), after the task and said to be the person's; nothing when none are set */
-function projectInstructions(text: string): string[] {
-  const t = text.trim()
-  return t ? ['', "[The person's standing instructions for agents started in this project, from the project's settings on this computer:]", '', t] : []
-}
-
 /**
- * The model and effort a child starts on (#107, #729), in order:
- *
- *   1. A model the caller named. Its effort is the one named, else the project's remembered one when it is the
- *      remembered model (an effort belongs to its model), else the model's default.
- *   2. A difficulty the caller named, with a model the person chose for it and this tool in Settings
- *      (`prefs.agentModels`): that model, and the effort named or the one chosen with it. `difficulty` is returned
- *      only then, so the card says the person's setting picked the model.
- *   3. The project's remembered choice for the tool, as a session the person opens there gets.
- *
- * A model empty in all three is the tool's own default.
- *
- * A difficulty named with no model chosen for it on this tool falls to 3, and `fellBack` says so in the caller's
- * answer, so the caller sees a model the person did not pick for that work (#2350).
+ * The model and effort a child starts on (#107, #729): a model the caller named (its effort, else the remembered one for
+ * that model); else a difficulty's model the person chose in Settings (`difficulty` returned so the card says so); else the
+ * project's remembered choice; else the tool's default. A difficulty with no model chosen falls through, and `fellBack`
+ * says so (#2350).
  */
 export function agentChoice(
   asked: { model?: string; effort?: string; difficulty?: AgentDifficulty },
@@ -71,31 +52,9 @@ export function agentChoice(
 }
 
 /**
- * The task of a child started on a linked machine (#1038), said as from a session of the same
- * repository on another computer, whose name the link already gives as "<name> on <hub>". It goes as a task by mail
- * (#1948 step 6) to a machine that takes the hub's mail, so the child can mail its parent mid-task (#2067 item 2)
- */
-export function remoteAgentFrame(parentName: string, task: string, instructions = ''): string {
-  return [
-    `[A session working on this repository on another computer, "${frameField(parentName)}", gives you this task through Centralu. ` +
-      "Your final message goes back to it as the answer: keep it short. It cannot read this computer's files, so put what it needs in the answer itself, and commit and push what it should get. " +
-      `${ANSWER_GROUNDS} ` +
-      PARENT_MAIL +
-      'Wait for your own background work that ends (a test run, a build) inside your turn before you answer.]',
-    '',
-    task,
-    // The machine's own copy of the project's instructions: its paths and its shell, not the parent's (#1161 item 2)
-    ...projectInstructions(instructions),
-  ].join('\n')
-}
-
-/**
- * The branch of a child's new worktree when the caller names none (#561 part 2): the job's first words (or the name the
- * caller gave, #861) as a slug under Centralu's prefix, so the branch says what it is for, with a few characters of
- * the session's id so two children on the same job never collide. `centralu/write-the-parser-1a2b`.
- *
- * At most 40 characters after the prefix, the id included, cut at a word (#861): six branches cut at 40 characters of
- * slug read the same in the sidebar, stopping inside the word that told them apart.
+ * The branch of a child's new worktree when the caller names none (#561 part 2): the job's first words (or its given
+ * name, #861) as a slug under Centralu's prefix, with a few characters of the id so two children never collide.
+ * At most 40 characters after the prefix, cut at a word (#861), so siblings' branches stay told apart.
  */
 export function agentBranch(task: string, id: string, max = 35): string {
   const full = task

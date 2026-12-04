@@ -76,7 +76,7 @@ export type ProjectsSlice = {
   ): Promise<{ ok: boolean; conflicts: string[]; message?: string }>
   /** Replaces the saved commands (#44): adding and deleting both send the whole list. */
   setProjectCommands(projectId: string, commands: SavedCommand[]): Promise<void>
-  /** The instructions for agents started in the project (#1161) */
+  /** The instructions for the project's sessions (design §12) */
   saveAgentInstructions(projectId: string, text: string): Promise<void>
   /** The worktree provisioning setup (#69) */
   saveWorktreeSetup(projectId: string, setup: { command: string; copyFiles: string[] } | null): Promise<void>

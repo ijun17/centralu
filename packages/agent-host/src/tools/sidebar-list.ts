@@ -3,6 +3,7 @@ import { trustedJsonText } from '../json-value.js'
 import { call } from '../call-shape.js'
 import { find } from '../find.js'
 import { label, type ListedSession, type ProjectRow } from '../session-ref.js'
+import { namesLike, noProjectNamed } from '../sessions/project-lookup.js'
 
 /*
  * `sessions find` as the sidebar shows it (docs/agent-host/tool-profiles.md "Finding sessions"): each project under its
@@ -143,15 +144,6 @@ export function sinceOf(text: string, now: number): number | null {
   const t = Date.parse(text.trim())
   return Number.isNaN(t) ? null : t
 }
-
-/** The names like `ref`, best first, for a refusal: none is named it exactly */
-export function namesLike(names: readonly string[], ref: string): string[] {
-  return find(ref.replace(/[^\p{L}\p{N}]+/gu, ' '), names, (n) => [n], 5)
-}
-
-/** Why no project was found by `ref`, with the names like it as `project` takes them */
-export const noProjectNamed = (ref: string, like: readonly string[]) =>
-  `no project is named ${trustedJsonText(ref)}.${like.length ? ` Projects with similar names: ${like.join(', ')}.` : ''}`
 
 /** The project `ref` names as a heading shows it, or why none */
 export function projectNamed(projects: readonly ProjectRow[], ref: string): ProjectRow | string {

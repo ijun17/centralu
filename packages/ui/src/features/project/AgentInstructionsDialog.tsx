@@ -6,9 +6,9 @@ import { Button } from '../../components/Button.jsx'
 import { textInputClass } from '../../components/TextField.jsx'
 
 /**
- * The project's instructions for agents started in it (#1161 item 2): appended to every start_agent task, so rules a
- * parent repeated per brief are written once. This machine's copy; a linked machine's project keeps its own (its paths,
- * its shell), which children there read. The dialog says both, as nothing else shows where the text goes.
+ * The project's instructions for its sessions (design §12): in the system prompt of every session of the project, so
+ * rules repeated per brief are written once. This machine's copy; a linked machine's project keeps its own (its paths,
+ * its shell), which sessions there read. The dialog says both, as nothing else shows where the text goes.
  */
 export function AgentInstructionsDialog({ project, onClose }: { project: ProjectInfo; onClose: () => void }) {
   const save = useStore((s) => s.saveAgentInstructions)
@@ -41,10 +41,10 @@ export function AgentInstructionsDialog({ project, onClose }: { project: Project
           <span className="text-ink-muted">{project.name}</span>
         </h2>
         <p className="mt-2 text-xs leading-body text-ink-muted" data-testid="agent-instructions-note">
-          Added after the task of every agent a session starts in this project with start_agent.
+          Given to every session in this project when its agent starts.
           {project.machine
-            ? ` These are ${project.machine}'s: an agent started there reads them, with its paths and its shell.`
-            : ' An agent started on a linked machine reads that machine’s copy of the project’s instead.'}
+            ? ` These are ${project.machine}'s: a session there reads them, with its paths and its shell.`
+            : ' A session on a linked machine reads that machine’s copy of the project’s instead.'}
         </p>
         <textarea
           value={text}
@@ -53,7 +53,7 @@ export function AgentInstructionsDialog({ project, onClose }: { project: Project
           autoFocus
           spellCheck={false}
           rows={12}
-          aria-label="Instructions for agents started in this project"
+          aria-label="Instructions for agents in this project"
           placeholder="Make your own worktree. Never use git stash."
           data-testid="agent-instructions-input"
           className={`${textInputClass({ font: 'mono' })} mt-3 block w-full resize-y leading-body`}

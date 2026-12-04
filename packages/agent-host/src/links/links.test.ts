@@ -2545,25 +2545,6 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     return { remote, remoteStore, hub, card, answer, start, agent, records, nameOf, taskOf }
   }
 
-  // #1161 item 2: the machine's own instructions (its paths, its shell), not the hub's copy of the project's
-  it("carries the instructions of the machine's copy of the project after the task, not the hub's", async () => {
-    const { remote, hub, card, answer, start, taskOf } = await rig()
-    hub.mgr.projectRegistry.setAgentInstructions('p-hub', 'Work in /Users/me/wt.')
-    remote.mgr.projectRegistry.setAgentInstructions('p-app', 'An older text.')
-    const call = start({})
-    await eventually(() => !!card())
-    // Changed there while the card stands (#1161 review): the child reads them as they are when it is made
-    remote.mgr.projectRegistry.setAgentInstructions('p-app', 'Work in C:\\wt. The shell is PowerShell.')
-    await answer('allow')
-    const r = await call
-    if (!r.ok) throw new Error(r.error)
-    const task = taskOf(r.sessionId.slice('m1.'.length))!.body
-    expect(task).toContain("from the project's settings on this computer:]\n\nWork in C:\\wt. The shell is PowerShell.")
-    expect(task.indexOf('say hello')).toBeLessThan(task.indexOf('Work in C:\\wt.'))
-    expect(task).not.toContain('/Users/me/wt')
-    expect(task).not.toContain('An older text.')
-  })
-
   it('refuses with what the machine has when none of its projects is a checkout of this repository, tokens left out', async () => {
     const { remoteStore, start, card, nameOf } = await rig()
     const there = remoteStore.projects.listProjects().find((p) => p.id === 'p-app')!.path

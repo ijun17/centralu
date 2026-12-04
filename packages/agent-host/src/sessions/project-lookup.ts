@@ -1,6 +1,7 @@
 import { awayPhrase, type LinkedProject, type LinkedSessions } from '../adapters/contract.js'
 import { awayRefusal, tryAgainAfter } from '../links/machine-reach.js'
-import { namesLike, noProjectNamed } from '../tools/sidebar-list.js'
+import { find } from '../find.js'
+import { trustedJsonText } from '../json-value.js'
 import { awayFor, matchProjects } from './ask-project.js'
 
 /** A project of this computer as the lookup reads it */
@@ -55,3 +56,12 @@ export async function projectNamed<P extends HereProject>(
   const like = namesLike(names, wanted)
   return { ok: false, error: noProjectNamed(wanted, like), like }
 }
+
+/** The names like `ref`, best first, for a refusal: none is named it exactly */
+export function namesLike(names: readonly string[], ref: string): string[] {
+  return find(ref.replace(/[^\p{L}\p{N}]+/gu, ' '), names, (n) => [n], 5)
+}
+
+/** Why no project was found by `ref`, with the names like it as `project` takes them */
+export const noProjectNamed = (ref: string, like: readonly string[]) =>
+  `no project is named ${trustedJsonText(ref)}.${like.length ? ` Projects with similar names: ${like.join(', ')}.` : ''}`

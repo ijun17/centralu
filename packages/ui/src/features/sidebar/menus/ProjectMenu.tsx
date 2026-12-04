@@ -35,7 +35,7 @@ export function ProjectMenu({
   trustListsApps?: boolean
   /** A project on a linked machine VS Code can reach over Remote-SSH (#82): its folder there */
   onOpenInVsCode?: () => void
-  /** The instructions every agent started in the project reads after its task (#1161 item 2) */
+  /** The instructions every session of the project reads in its system prompt (design §12) */
   onAgentInstructions: () => void
   onDelete: () => void
 }) {

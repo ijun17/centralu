@@ -11,12 +11,10 @@ import { agentStartGateError } from './agent-start-gates.js'
 import { ANSWER_READ_MAX_CHARS, clipAnswer, NO_WORDS, taskLine } from './ask-project.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { LinkedEvent } from './linked-reports.js'
-import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName, presetWithin, remoteAgentFrame } from './start-agent.js'
+import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName, presetWithin } from './start-agent.js'
 import { autoNotice, bare, carriedPreset, remotePreset, remoteWorktreeLine, shownRemote, type AutoThere } from './remote-agent-words.js'
 import { ASK_THE_PERSON } from './start-agent-terms.js'
 import { notStartedLine, startedLine } from '../start-texts.js'
-import { labelOf } from './transcript-view.js'
-import { raceTimeout } from '../timing.js'
 import { call, FILL } from '../call-shape.js'
 import { shortId } from '../session-ref.js'
 
@@ -53,12 +51,6 @@ export type RemoteAgent = {
  */
 type StoredRemoteAgent = RemoteAgent & { owed?: unknown; whose?: unknown; given?: unknown; queued?: unknown; sent?: unknown; turn?: unknown }
 const LEGACY = ['owed', 'whose', 'given', 'queued', 'sent', 'turn'] as const
-
-/**
- * How long a start waits for the machine to say its instructions for agents now (#1161), once the child is made
- * there: the machine just answered, so this is short. Past it, what it listed before the card goes with the task
- */
-const INSTRUCTIONS_WAIT_MS = 5_000
 
 /** Where the hub keeps its children on linked machines: one app setting, so an older build leaves it alone */
 export const REMOTE_AGENTS_KEY = 'remote_agents'
@@ -332,12 +324,6 @@ export class RemoteAgents {
         error: `${why}, so the session made there was given no task and went to ${machine.name}'s session archive${gone.ok ? '' : `, or would have: it could not be deleted (${bare(gone.error)}), so "${made.name}" stays there with no task`}. Start it again to ask the person. ${ASK_THE_PERSON}`,
       }
     }
-    const label = labelOf(this.host.store.messages, caller)
-    /*
-     * The instructions of the machine's own copy of the project (#1161 item 2): its paths and its shell. Read again now
-     * (#1161): the card may have stood a while, and a machine connected on demand was listed from its mirror
-     */
-    const task = remoteAgentFrame(label, opts.task, await this.instructionsOn(reader, target))
     const rec: RemoteAgent = {
       sessionId: made.sessionId, callerId, machineId: machine.id, machine: machine.name, name: made.name, tool,
       project: target.name, ...(branch ? { worktree: branch } : {}), startedAt: Date.now(), preset: childPreset,
@@ -345,7 +331,7 @@ export class RemoteAgents {
     this.save([...this.records(), rec])
     // Its row came to the windows before the hub knew whose it is: now it names the caller as its `askedBy`, and the caller points to it (#1038, #1416)
     this.owned(rec.sessionId, callerId)
-    const sent = await this.giveTask(rec, callerId, task)
+    const sent = await this.giveTask(rec, callerId, opts.task)
     if (!sent.ok) return { ok: false, error: `The session "${rec.name}" [${rec.sessionId}] was made on ${machine.name} but did not take the task: ${bare(sent.text)}. Send it again by mail, or archive it with ${call('sessions', 'archive', { sessionId: shortId(rec.sessionId) })}.` }
     // It counts by itself now: its task is open (`workingIn`)
     counted()
@@ -369,19 +355,6 @@ export class RemoteAgents {
   private giveTask(rec: RemoteAgent, callerId: string, text: string): Promise<{ ok: true; messageId: string; held?: true } | { ok: false; text: string }> {
     const tasks = this.host.linkedTasks
     return tasks ? tasks.send(callerId, rec.sessionId, text, { origin: 'start_agent' }) : Promise.resolve({ ok: false, text: NO_MAIL })
-  }
-
-  /**
-   * The instructions of the machine's copy of the project as it has them now (#1161 item 2), or as it listed them
-   * before the card when it cannot say (#1161): a reader without the read, one that fails or throws, one that
-   * does not answer within `INSTRUCTIONS_WAIT_MS`. Never a reason the start stops; a machine that predates them listed
-   * none, so its child starts without them, as it did before.
-   */
-  private async instructionsOn(reader: LinkedSessions, target: LinkedProject): Promise<string> {
-    const listed = target.agentInstructions ?? ''
-    if (typeof reader.agentInstructions !== 'function') return listed
-    const now = await raceTimeout(reader.agentInstructions(target).catch(() => null), INSTRUCTIONS_WAIT_MS, null)
-    return now?.ok ? now.text : listed
   }
 
   /** An archive of a child on a linked machine (#1038), through the link */

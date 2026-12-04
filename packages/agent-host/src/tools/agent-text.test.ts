@@ -65,11 +65,11 @@ describe('the text a session is told', () => {
     for (const kind of ['worker', 'coordinator'] as const) expect(sessionRole({ kind }, parts), kind).toBeUndefined()
   })
 
-  it("gives a session another started the project's instructions for started sessions, and one the person started none (#2633)", () => {
+  it("gives every session in a project the project's instructions, whoever started it (design §12)", () => {
     const parts = { skills: () => '', past: '', instructions: () => ' Use pwsh. ' }
-    expect(sessionRole({ kind: 'worker', askedBy: 'p' }, parts)).toBe("The person's standing instructions for sessions started in this project, from the project's settings on this computer:\nUse pwsh.")
-    expect(sessionRole({ kind: 'worker', askedBy: null }, parts)).toBeUndefined()
-    expect(sessionRole({ kind: 'worker', askedBy: 'p' }, { ...parts, instructions: () => ' \n ' })).toBeUndefined()
+    const told = "The person's standing instructions for sessions in this project, from the project's settings on this computer:\nUse pwsh."
+    expect(sessionRole({ kind: 'worker' }, parts)).toBe(told)
+    expect(sessionRole({ kind: 'worker' }, { ...parts, instructions: () => ' \n ' })).toBeUndefined()
   })
 })
 

@@ -170,9 +170,9 @@ export class ProjectRegistry {
   }
 
   /**
-   * The instructions for agents started in this project (#1161 item 2): appended to every start_agent task given here
-   * (`agentFrame`, and by a hub to a child it starts in this machine's copy, `remoteAgentFrame`). Trimmed whole; blank
-   * clears them. Every window's project settings read them, so a change is told to all.
+   * The person's instructions for this project's sessions (design §12): in the system prompt of each session of it here
+   * (`sessionRole`), read when its agent starts. Trimmed whole; blank clears them. Every window's project settings read
+   * them, so a change is told to all.
    */
   setAgentInstructions(projectId: string, text: string): void {
     this.requireProject(projectId)

@@ -43,7 +43,6 @@ const CASES: [string, Call, string][] = [
   ['projectSessions', (r) => r.projectSessions(project), NOT_PROJECT],
   ['createSession', (r) => r.createSession(project, {}), NOT_PROJECT],
   ['origin', (r) => r.origin(project), NOT_PROJECT],
-  ['agentInstructions', (r) => r.agentInstructions!(project), NOT_PROJECT],
   ['hubAuto', (r) => r.hubAuto('m2'), NO_MACHINE],
   ['previewProject', (r) => r.previewProject('m2', spec), NO_MACHINE],
   ['createProject', (r) => r.createProject('m2', spec), NO_MACHINE],

@@ -223,8 +223,6 @@ export type LinkedProject = {
   trusted?: boolean
   /** Set when the machine cannot be asked just now: why. The project is then what the headers mirror last held */
   away?: string
-  /** The person's instructions there for agents started in it (#1161 item 2); absent when none, or from a machine that predates them */
-  agentInstructions?: string
 }
 
 /** Failed with a sentence the model reads, or done */
@@ -283,12 +281,6 @@ export type LinkedSessions = {
   /** Moves a machine's session to that machine's session archive, its worktree left in place (`agents.deleteSession` there, #1038) */
   deleteSession(sessionId: string): Promise<Outcome>
   /**
-   * The project's instructions for started agents as the machine has them now (#1161 item 2), '' for none; an error
-   * when it cannot be asked, so the caller keeps what it listed before. Optional, as is `deleteAgentChild`: a reader
-   * from before them (a stand-in, a build that predates #1161) has neither, and its caller does as it did then
-   */
-  agentInstructions?(project: LinkedProject): Promise<Outcome<{ text: string }>>
-  /**
    * A start_agent child deleted there with the worktree made for it on `branch`, when nothing would be lost
    * (`agents.deleteAgentChild` there, #1161 item 3)
    */
@@ -300,7 +292,7 @@ export type LinkedSessions = {
   cards(sessionId: string, callerId: string): Promise<Outcome<{ cards: RoutedCard[] }>>
   /**
    * The call of `callerId` that gave task `taskId` to a machine's session was cancelled (`host.stopTask`, #2485): that machine stops the session's turn
-   * only when the task alone started it. Optional, as `agentInstructions` is: a stand-in has none
+   * only when the task alone started it. Optional: a stand-in has none
    */
   stopTask?(sessionId: string, callerId: string, taskId: string): Promise<Outcome<{ stopped: boolean }>>
   /** A linked machine by its id or the name the person gave it, case aside */

@@ -1,4 +1,4 @@
-import { AGENT_INSTRUCTIONS_MAX, BackgroundTask, HostLastAnswerResult, HostReadSessionResult, PermissionPreset, RpcMethods, HostRecallHit, HostSessionRow, Interruption, oneLineText, SessionId, SessionInfo, ToolName, isAssistantKind } from '@cc/protocol'
+import { BackgroundTask, HostLastAnswerResult, HostReadSessionResult, PermissionPreset, RpcMethods, HostRecallHit, HostSessionRow, Interruption, oneLineText, SessionId, SessionInfo, ToolName, isAssistantKind } from '@cc/protocol'
 import { NOT_CONNECTED, NOT_CONNECTED_PHRASE, NOT_REACHABLE, type LinkedProject, type LinkedSessions, type OrchestratedSession, type ProjectNeed, type RecallHit, type RoutedCard } from '../adapters/contract.js'
 import { isOrdinary } from '../sessions/session-facts.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../sessions/session-lines.js'
@@ -155,8 +155,6 @@ export function linkedSessions(
       machine: m.name,
       machineId: m.id,
       ...(typeof p.trusted === 'boolean' ? { trusted: p.trusted } : {}),
-      // Bounded here too: the machine's answer is its own, and the text goes into a task given there
-      ...(typeof p.agentInstructions === 'string' && p.agentInstructions.trim() ? { agentInstructions: p.agentInstructions.slice(0, AGENT_INSTRUCTIONS_MAX) } : {}),
     }
   }
 
@@ -411,14 +409,6 @@ export function linkedSessions(
       return viaSession(sessionId, async () => {
         await route('agents.deleteSession', { sessionId })
         return {}
-      })
-    },
-
-    agentInstructions(project) {
-      return viaProject(project.id, async (m) => {
-        const now = (await listOf(m, 'projects.list')).map((raw) => projectOf(m, raw)).find((p) => p?.id === project.id)
-        if (!now) throw new Error(`${project.name} is no longer a project there`)
-        return { text: now.agentInstructions ?? '' }
       })
     },
 

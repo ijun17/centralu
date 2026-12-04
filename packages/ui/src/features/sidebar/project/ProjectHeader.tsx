@@ -44,7 +44,7 @@ export function ProjectHeader({
   appCount: number
   setNewAppOpen: (open: boolean) => void
   setDeleting: (deleting: boolean) => void
-  /** The instructions for agents started in the project (#1161 item 2) */
+  /** The instructions for the project's sessions (design §12) */
   setInstructing: (open: boolean) => void
 }) {
   // A project on a linked machine opens in VS Code over Remote-SSH (#82); null for this computer's, and where that cannot work

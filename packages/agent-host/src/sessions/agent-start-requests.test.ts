@@ -119,6 +119,28 @@ describe('a start card nobody has answered yet (#673)', () => {
     expect(store.children.listAgentStartRequests()).toEqual([])
     expect(b.claude.handles.get(child)!.sent[0]).toContain('long work')
   })
+
+  it('hidden by the caller\'s own turn after the call answered "pending", comes back when that turn ends', async () => {
+    const a = host()
+    const project = await a.mgr.projectCreation.addProject(root)
+    await a.mgr.setProjectTrusted(project.id, true)
+    const parent = (await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'safe' })).id
+    await a.mgr.inputs.send(parent, 'do the work, with a helper')
+    expect(await a.mgr.startAgent(parent, { task: 'long work' })).toMatchObject({ ok: true, state: 'pending' })
+    await eventually(() => !!card(a.mgr, parent))
+    const requestId = card(a.mgr, parent)!.requestId
+    // The turn goes on: its next event clears the slot
+    const h = a.claude.handles.get(parent)!
+    h.send('next step')
+    expect(card(a.mgr, parent)).toBeUndefined()
+    h.answer('carried on alone for now')
+    await eventually(() => card(a.mgr, parent)?.requestId === requestId)
+    expect(a.mgr.listSessions().find((s) => s.id === parent)!.state).toBe('waiting_approval')
+    a.mgr.inputs.respondApproval(parent, requestId, 'allow')
+    await eventually(() => children(a.mgr, parent).length === 1)
+    // No call waits on that card: the session goes back to where its turn left it, not to a "working" nothing ends
+    expect(a.mgr.listSessions().find((s) => s.id === parent)!.state).toBe('waiting_input')
+  })
 })
 
 describe('a start allowed on the card that then fails (#2360)', () => {
