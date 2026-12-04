@@ -7,7 +7,7 @@ import type { HandoffFlowHost } from './handoff-flow.js'
 import { HUB_SENDER } from './hub-sender.js'
 import type { LinkedEvent, LinkedReports } from './linked-reports.js'
 import type { SessionTrashHost } from './session-trash.js'
-import type { SessionToolsHost } from './session-tools.js'
+import type { LocalPortsHost } from './local-ports.js'
 import { lastResponse, lastResponseSeq } from './turn-answer.js'
 
 /** The most a hub's Assistant reads of this host in one call (`hostReader`, #82): above the tools' defaults (40 lines, 12 hits), below a whole store over the link */
@@ -23,7 +23,7 @@ const HOST_RECALL_MAX_HITS = 50
 export type LinkedHostHost = Pick<DelegationHost, 'meta' | 'store' | 'children' | 'routedCards'> &
   Pick<SessionTrashHost, 'delegationFlow'> &
   Pick<HandoffFlowHost, 'send'> &
-  Pick<SessionToolsHost, 'centraluToolsFor'> & {
+  Pick<LocalPortsHost, 'centraluToolsFor'> & {
     /** Each linked machine's session's own background work, as the hub last heard it (linked-reports.ts) */
     readonly linkedReports: LinkedReports
   }

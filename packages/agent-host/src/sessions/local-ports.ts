@@ -1,5 +1,7 @@
 import type { ChildRunResult, CentraluTools } from '../adapters/contract.js'
-import type { SessionDirectory } from '../session-ref.js'
+import { isAssistantKind, sidebarParentOf, type SessionInfo } from '@cc/protocol'
+import type { ListedSession, ProjectRow, SessionDirectory, SessionRow } from '../session-ref.js'
+import { labelOf } from './transcript-view.js'
 import type { AppAccess } from './app-access.js'
 import type { DelegationHost } from './delegation-host.js'
 import { projectNamed } from './project-lookup.js'
@@ -27,10 +29,10 @@ export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProj
   remoteStarter: (sessionId: string) => string | undefined
 }
 
-export function localSessions(host: LocalPortsHost, directory: SessionDirectory): SessionsPort {
+export function localSessions(host: LocalPortsHost): SessionsPort {
   const ops = (caller: string) => host.centraluToolsFor(caller)
   return {
-    directory,
+    directory: localDirectory(host),
     recall: (caller, word, limit) => ops(caller).recall(word, limit),
     read: (caller, sessionId, o) =>
       ops(caller).readSession(sessionId, o.turns === undefined ? undefined : o.turns * 2, {
@@ -65,6 +67,50 @@ export function localSessions(host: LocalPortsHost, directory: SessionDirectory)
     stop: (caller, sessionId) => act(host, ops(caller), caller, sessionId, 'stop'),
     archive: (caller, sessionId) => act(host, ops(caller), caller, sessionId, 'delete'),
     compact: (caller, focus, then) => host.selfCompaction.request(caller, focus, then),
+  }
+}
+
+/** Where names and ids resolve: this host's sessions, its archive, the linked machines' mirror and the handoff record */
+function localDirectory(host: LocalPortsHost): SessionDirectory {
+  const liveRow = (s: SessionInfo): SessionRow => ({
+    id: s.id, name: labelOf(host.store.messages, s), project: s.projectId, state: s.state, isAssistant: isAssistantKind(s.kind), startedBy: s.askedBy ?? null, ...(s.starred ? { starred: true } : {}),
+  })
+  /** When a session last said or did something, in ms; 0 when it has said nothing */
+  const lastActive = (sessionId: string): number => {
+    const ts = host.store.messages.loadMessages(sessionId, 1).at(-1)?.ts
+    return ts ? new Date(ts).getTime() || 0 : 0
+  }
+  return {
+    here: () => [...host.meta.values()].map(liveRow),
+    archived: (prefix) =>
+      host.store.trash
+        .listTrash()
+        .filter((t) => t.id.toLowerCase().startsWith(prefix))
+        .flatMap((t) => {
+          const live = host.meta.get(t.id)
+          if (live) return [liveRow(live)]
+          const archived = host.store.trash.trashedSession(t.id)
+          return archived ? [{ ...liveRow(archived.session), project: archived.record.projectId, archived: true }] : []
+        }),
+    remote: () => host.linkedReader?.mirrored() ?? [],
+    heir: (id) => {
+      const heirs = host.store.handoffs.handoffHeirs(id).filter((h) => !h.trashed && host.meta.has(h.sessionId))
+      return heirs[0]?.sessionId ?? null
+    },
+    sidebar: async () => {
+      const linked = await host.linkedReader?.projects()
+      const projects: ProjectRow[] = [
+        ...host.store.projects.listProjects().map((p) => ({ id: p.id, name: p.name, machine: null, machineId: null, trusted: p.trusted })),
+        ...(linked?.projects ?? []).map((p) => ({ id: p.id, name: p.name, machine: p.machine, machineId: p.machineId, trusted: p.trusted ?? null, ...(p.away ? { away: p.away } : {}) })),
+      ]
+      // The window's tree, among the sessions of the same project
+      const inProjectOf = (s: SessionInfo) => (id: string) => host.meta.get(id)?.projectId === s.projectId
+      const sessions: ListedSession[] = [
+        ...[...host.meta.values()].map((s) => ({ ...liveRow(s), parent: sidebarParentOf(s, inProjectOf(s)), lastActive: lastActive(s.id), starred: s.starred === true })),
+        ...(host.linkedReader?.mirrored() ?? []).map((r) => ({ ...r, parent: r.startedBy, lastActive: 0, starred: false })),
+      ]
+      return { projects, sessions }
+    },
   }
 }
 

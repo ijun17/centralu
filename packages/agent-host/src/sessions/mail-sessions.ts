@@ -10,7 +10,7 @@ import type { DelegationHost } from './delegation-flow.js'
 import type { StopWhy } from './interruptions.js'
 import type { SelfCompaction } from './self-compaction.js'
 import type { SessionEvents } from './session-events.js'
-import type { SessionTools } from './session-tools.js'
+import type { AgentTools } from './ports.js'
 
 /** What the mailbox hears from the manager (#1347): a session gone or stopped, a session that may now take mail, a turn that ended */
 export type MailHooks = {
@@ -56,7 +56,7 @@ export type MailSessionsHost = Pick<DelegationHost, 'adapters' | 'agentRuns' | '
   /** What a session's tool says and what goes into its conversation: the mail's delivery and its notes */
   readonly events: SessionEvents
   /** The tools a session receives: its profile, and what it may read */
-  readonly tools: SessionTools
+  readonly tools: Pick<AgentTools, 'roleOf'>
   /** A child this host started on a linked machine (`RemoteAgents.of`), with its name and machine as one name */
   linkedChild(sessionId: string): { name: string } | undefined
   /** Whether the session's tool takes a message into the turn it is running, rather than holding it for the next (`midTurnInput`) */

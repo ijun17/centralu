@@ -1,5 +1,6 @@
-import type { AgentDifficulty } from '@cc/protocol'
-import type { CentraluTools, RecallHit, SessionAppTools } from '../adapters/contract.js'
+import type { AgentDifficulty, SessionInfo } from '@cc/protocol'
+import type { CentraluTools, RecallHit, SessionAppTools, SessionToolCalls } from '../adapters/contract.js'
+import type { RoleName } from '../apps/contract.js'
 import type { SessionDirectory } from '../session-ref.js'
 
 /*
@@ -53,4 +54,16 @@ export type AppsPort = {
   /** Reaches one of those, so it is among its live apps from then on */
   reach(caller: string, app: string): Promise<{ ok: true; server: string } | { ok: false; error: string }>
   check(caller: string, app?: string): Promise<{ ok: boolean; text: string; notEditable?: true }>
+}
+
+/** What the sessions module reaches of the MCP module (tools/session-tools.ts): a session's role, and the door its tool calls go through */
+export type AgentTools = {
+  /** The role of a session here, or null when there is no such session */
+  roleOf(sessionId: string): RoleName | null
+  /** The role of a session row that may not be stored yet */
+  roleOfRow(m: Pick<SessionInfo, 'kind'>): RoleName
+  /** Whether a session directs others, for provenance (#90): the Assistant does */
+  directs(sessionId: string): boolean
+  /** A session's tools as an adapter serves them */
+  calls(m: Pick<SessionInfo, 'id' | 'kind'> & Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>): SessionToolCalls
 }

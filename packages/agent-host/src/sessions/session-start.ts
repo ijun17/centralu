@@ -26,7 +26,7 @@ import type { ProjectRegistry } from './project-registry.js'
 import type { RestartHost } from './restart-policy.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
 import type { SessionRecordHost } from './session-record.js'
-import type { SessionTools } from './session-tools.js'
+import type { AgentTools } from './ports.js'
 import type { SessionTrashHost } from './session-trash.js'
 import type { ToolQueries } from './tool-queries.js'
 import { codeIntelligenceKey, codeIntelligenceOff } from './session-facts.js'
@@ -100,7 +100,7 @@ export type SessionStartsHost = Pick<DelegationHost, 'adapters' | 'children' | '
     /** The Assistant's approved skills, as its role text names them (#71) */
     skillsPrompt: () => string
     toolLabel: (tool: ToolName) => string
-    readonly tools: SessionTools
+    readonly tools: AgentTools
     /** The installed version of a tool as last read (#297), or null */
     readonly versionHint: ((tool: ToolName) => string | null) | null
     readonly worktrees: WorktreeSessions

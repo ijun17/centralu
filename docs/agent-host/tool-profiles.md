@@ -6,7 +6,7 @@ session, is one table of roles. What the agent is told about Centralu is one sys
 (#2633, decided with the owner on 2026-11-30) and the reasons for it.
 
 The code: `packages/agent-host/src/tools/` (the specs, the role table, the answers, naming a session, find, the runner, the
-prompt), `sessions/session-tools.ts` (a session's role and the context its calls run with), `tools/tool-cost.ts` (the
+prompt), `tools/session-tools.ts` (a session's role and the context its calls run with), `tools/tool-cost.ts` (the
 budgets), `adapters/tool-titles.ts` (the titles of tool calls on screen).
 
 ## Why this shape
