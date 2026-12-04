@@ -1,5 +1,8 @@
 import { z } from 'zod'
-import type { HousekeepingRequest } from '../../sessions/housekeeping-flow.js'
+import type { UsageWindow } from '@cc/protocol'
+import type { HousekeepingRequest, HousekeepingTexts } from '../../sessions/housekeeping-flow.js'
+import { shown } from '../../sessions/app-lookup.js'
+import { plainQuoted } from '../../sessions/tool-answers.js'
 import { call } from '../../call-shape.js'
 import type { ToolContext } from '../context.js'
 import { answered, command } from './command.js'
@@ -66,3 +69,33 @@ export const UPDATES = [
     run: ({ tool }, ctx) => housekeeping({ action: 'agent_models', tool }, ctx),
   }),
 ]
+
+const windowText = (w: UsageWindow): string =>
+  `${plainQuoted(w.label, 80)}${w.scope ? ` (${plainQuoted(w.scope, 80)})` : ''}: ${Math.round(w.percent)}% used${w.resetsAt ? `, resets ${plainQuoted(w.resetsAt, 40)}` : ''}`
+
+/** The housekeeping answers of the updates area: the agent CLIs and their models */
+export const AGENT_HOUSEKEEPING_TEXTS = {
+  noAgent: (only) => (only ? `No agent CLI called ${shown(only)} is known on this computer; agent_status without a tool lists them.` : 'No agent CLI is known on this computer.'),
+  agentStatus: (rows) => {
+    const out: string[] = []
+    for (const { status: s, usage: u } of rows) {
+      out.push(`- ${s.label} (${s.name}): ${s.installed ? 'installed' : 'not installed'}${s.installed ? (s.loggedIn ? ', logged in' : ', not logged in') : ''}; ${plainQuoted(s.detail, 200)}`)
+      if (!u) continue
+      if (!u.supported) out.push(`  Limits: not available${u.reason ? ` (${plainQuoted(u.reason, 200)})` : ''}`)
+      else if (u.usage) {
+        if (u.usage.plan) out.push(`  Plan: ${plainQuoted(u.usage.plan, 80)}`)
+        for (const w of u.usage.windows) out.push(`  ${windowText(w)}`)
+      }
+      // The providers a tool signs in to (#2462), each with its windows, or why none
+      for (const p of u.usage?.providers ?? []) out.push(`  ${plainQuoted(p.label, 80)}: ${p.reason ? plainQuoted(p.reason, 200) : p.windows.map(windowText).join('; ')}`)
+    }
+    return ['The agent CLIs on this computer:', ...out].join('\n')
+  },
+  toolMissing: 'Give tool: the agent CLI, as agent_status names it.',
+  models: (name, r) => {
+    if (!r.supported) return `${shown(name)} does not list its models${r.reason ? `: ${plainQuoted(r.reason, 200)}` : ''}.`
+    if (!r.models.length) return `${shown(name)} lists no model.`
+    const rows = r.models.slice(0, 40).map((m) => `- ${shown(m.id)}: ${plainQuoted(m.label, 80)}${m.efforts.length ? `; efforts ${m.efforts.map((e) => plainQuoted(e, 40)).join(', ')}` : ''}`)
+    return [`The models ${shown(name)} offers (update_session_settings takes an id):`, ...rows, ...(r.models.length > 40 ? [`- and ${r.models.length - 40} more`] : [])].join('\n')
+  },
+} satisfies Partial<HousekeepingTexts>

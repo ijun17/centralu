@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { trimmed, trustedJsonText } from '../../json-value.js'
-import type { HousekeepingRequest } from '../../sessions/housekeeping-flow.js'
+import type { HousekeepingRequest, HousekeepingTexts } from '../../sessions/housekeeping-flow.js'
+import { shown } from '../../sessions/app-lookup.js'
+import { plainQuoted, plural } from '../../sessions/tool-answers.js'
 import type { TrustRequest } from '../../sessions/trust-flow.js'
 import { call, FILL } from '../../call-shape.js'
 import { projectLabel } from '../../session-ref.js'
@@ -106,3 +108,23 @@ export const PROJECTS = [
     run: ({ project, query, limit }, ctx) => housekeeping({ action: 'search_files', project, query, ...(limit !== undefined ? { limit } : {}) }, ctx),
   }),
 ]
+
+/** A path the project holds, quoted and escaped but not cut: the end of a path is what tells two files apart */
+const shownPath = (path: string): string => plainQuoted(path, 4096)
+
+/** The housekeeping answers of the projects area: git state and file search */
+export const PROJECT_HOUSEKEEPING_TEXTS = {
+  git: ({ label, path, status, origin }) => {
+    const g = status.git
+    if (status.unreachable) return `${label}: its machine cannot be reached just now, so its git state is not known.`
+    // The host says no git state for a folder that is no repository
+    if (!g) return `${label}: ${shownPath(path)} is not a git repository.`
+    if (g.denied) return `${label}: the folder cannot be read (access was refused).`
+    const changed = g.unknown ? 'changes not counted' : `${plural(g.changedFiles, 'changed file')}${g.more ? ' or more' : ''}`
+    return `${label}: on the branch ${shown(g.branch)}, ${changed}${origin ? `; origin ${shown(origin)}` : '; no origin'}.`
+  },
+  queryMissing: 'Give query: part of a file name to look for.',
+  queryHidden: 'query has a control or formatting character in it; give it as plain text.',
+  files: ({ label, query, paths }) =>
+    paths.length ? [`${plural(paths.length, 'file')} of ${label} match ${shown(query)}:`, ...paths.map((p) => `- ${shownPath(p)}`)].join('\n') : `No file of ${label} matches ${shown(query)}.`,
+} satisfies Partial<HousekeepingTexts>

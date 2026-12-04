@@ -27,6 +27,7 @@ import { SessionAppWiring, type SessionAppWiringHost } from './session-app-wirin
 import { SessionTools, type SessionToolsHost } from '../tools/session-tools.js'
 import { START_TEXTS } from '../tools/start-texts.js'
 import { ARCHIVE_TEXTS } from '../tools/centralu/archive.js'
+import { HOUSEKEEPING_TEXTS } from '../tools/centralu/texts.js'
 import { COMPACT_TEXTS } from '../tools/compact-texts.js'
 import { localApps, localSessions, type LocalPortsHost } from './local-ports.js'
 import { HandoffNotes, type HandoffNotesHost } from './handoff-notes.js'
@@ -164,7 +165,7 @@ export class SessionManager {
   /** The Assistant's app upkeep commands (app-upkeep-flow.ts) */
   private readonly appUpkeepFlow: AppUpkeepFlow
   /** The Assistant's housekeeping and read commands (housekeeping-flow.ts) */
-  private readonly housekeepingFlow = new HousekeepingFlow()
+  private readonly housekeepingFlow = new HousekeepingFlow(HOUSEKEEPING_TEXTS)
   /** An agent's update_centralu: check, install and apply, behind its preset and the person's card (updates-asked.ts) */
   private readonly updatesAsked: UpdatesAsked
   /** Compacting at a turn's end: the agent's `sessions` compact and a session at rest over the lower share (#1451, self-compaction.ts) */

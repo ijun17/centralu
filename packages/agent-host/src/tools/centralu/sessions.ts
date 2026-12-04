@@ -1,7 +1,9 @@
 import { z } from 'zod'
 import { ToolName } from '@cc/protocol'
 import { trustedJsonText } from '../../json-value.js'
-import type { HousekeepingRequest } from '../../sessions/housekeeping-flow.js'
+import type { HousekeepingRequest, HousekeepingTexts } from '../../sessions/housekeeping-flow.js'
+import { shown } from '../../sessions/app-lookup.js'
+import { plural } from '../../sessions/tool-answers.js'
 import { call } from '../../call-shape.js'
 import { sessionNamed, type ToolContext } from '../context.js'
 import { label, shortId } from '../../session-ref.js'
@@ -97,3 +99,22 @@ export const SESSIONS = [
     },
   }),
 ]
+
+/** The housekeeping answers of the sessions area (rename, star, ended tasks) and of a session the command names */
+export const SESSION_HOUSEKEEPING_TEXTS = {
+  noWindow: 'This host has no window calls to make.',
+  askingSelf: 'This session is the one asking; it does not change itself.',
+  notListed: (id) => `No session ${shortId(id)} is listed; ${call('sessions', 'find')} shows them.`,
+  notWorker: (row, assistant) => `${label(row)} is ${assistant ? 'an Assistant' : 'a coordinator'}; only the person changes those.`,
+  unreachable: (row) => `${label(row)} is on a machine that cannot be reached just now; try again when it answers.`,
+  nameMissing: 'Give name: the new name of the session.',
+  nameHidden: 'name has a control or formatting character in it; give it as plain text.',
+  nameCentralu: 'name begins with [Centralu], which is how the host marks its own notices; give the session another name.',
+  nameTooLong: (max) => `name is longer than ${max} characters; the sidebar shows one line.`,
+  alreadyNamed: (row) => `${label(row)} already has that name; nothing changed.`,
+  renamed: (row, name) => `Renamed ${label(row)} to ${shown(name)}. Renaming it back sets the old name.`,
+  alreadyStarred: (row, starred) => `${label(row)} is already ${starred ? 'starred' : 'not starred'}; nothing changed.`,
+  starred: (row, starred) => (starred ? `Starred ${label(row)}: it stays on top of its project's list, and is not archived until it is unstarred.` : `Unstarred ${label(row)}: it can be archived now.`),
+  noEndedTasks: (row) => `${label(row)} has no ended background task on its list; nothing changed.`,
+  tasksCleared: (row, ended) => `Took ${plural(ended, 'ended background task')} off the list of ${label(row)}. Tasks still running stay; they are the tool's to end.`,
+} satisfies Partial<HousekeepingTexts>
