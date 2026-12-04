@@ -7,8 +7,6 @@ import type {
   LineHeight,
   MachineInfo,
   RpcResult,
-  ApprovalDetail,
-  Question,
   SessionInfo,
   PermissionPreset,
   ToolName,
