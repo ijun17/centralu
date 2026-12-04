@@ -33,12 +33,14 @@ afterAll(async () => {
 
 /**
  * A program at `path`: a hard link to this Node, which starts as fast as Node does. A fresh copy's first start waits for the scan
- * of a new executable: 1.6 to 5.7 s against 1.05 s for the link, on a Windows machine under load (#2236). A copy where no link can be made
+ * of a new executable: 1.6 to 5.7 s against 1.05 s for the link, on a Windows machine under load (#2236). A copy where the
+ * file system makes no link to Node: another volume, or one without hard links
  */
 function nodeAt(path: string): void {
   try {
     linkSync(process.execPath, path)
-  } catch {
+  } catch (e) {
+    if (!(e instanceof Error && 'code' in e && ['EXDEV', 'EPERM', 'ENOTSUP', 'EMLINK'].includes(String(e.code)))) throw e
     copyFileSync(process.execPath, path)
   }
 }

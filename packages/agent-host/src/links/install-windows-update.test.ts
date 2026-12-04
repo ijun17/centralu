@@ -142,9 +142,7 @@ describe.runIf(process.platform === 'win32' && process.arch === 'x64')('installi
         if (existsSync(remote('switch.json'))) gone = true
         return r
       }
-      const { done, handover } = update('9.9.2', {}, { exec })
-      void done.catch(() => undefined)
-      await handover
+      await update('9.9.2', {}, { exec }).handover
       await eventually(() => existsSync(remote('switch.json')) && switchNow().outcome === 'done', 60_000)
       expect(running()).toBe('9.9.2')
       const next = control().c

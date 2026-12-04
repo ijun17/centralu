@@ -4,7 +4,8 @@ The design is in [architecture.md](../../architecture.md) §4.5. The host's part
 
 **A host a test starts (#2301).** `CC_UPDATES_OFFLINE=1` gives the host an update service with no registry and no npm
 (`offlineUpdateMachine`, `hostUpdateService`), whatever its stored settings: a check fails quietly and an install runs
-nothing. Every e2e host gets it from `TEST_HOST_ENV` (`e2e/fixtures/real-host.ts`), so a spec seeds no setting for it.
+nothing. Every host a test starts (the e2e fixtures' `spawnHost`, `perf-memory.mts`, the launcher and host-process tests)
+gets it from `TEST_HOST_ENV` (`updates.test-helpers.ts`), so a spec seeds no setting for it.
 
 **Checking (#635).** Startup and the six-hour background interval remain unchanged. Opening Settings → Updates
 forces a check only with automatic checking on; with it off, use Check now. It asks each time Settings opens, also when

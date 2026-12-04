@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { PROTOCOL_VERSION, sessionLiveDefaults, type SessionInfo, type StoredMessage } from '@cc/protocol'
 import { Store } from '../../packages/agent-host/src/dev-services/store.js'
 import { environmentValues } from '../../packages/agent-host/src/os/process-env.js'
-import { OFFLINE_UPDATES_ENV } from '../../packages/agent-host/src/updates.js'
+import { TEST_HOST_ENV } from '../../packages/agent-host/src/updates.test-helpers.js'
 
 /**
  * A real Agent Host process for the recovery e2e (#82): `main.ts` exactly as `pnpm host` runs it,
@@ -101,12 +101,6 @@ export async function startHost(ws: Workspace, port: number): Promise<RealHost> 
   const env = { CC_DATA_DIR: join(ws.dir, 'data'), ...homeEnv(ws.home), CC_HOST_ALLOWED_ORIGINS: RECOVERY_UI_ORIGIN }
   return { port, ...(await spawnHost(argv, env, 'host')) }
 }
-
-/**
- * What every host a test starts runs with, whatever its stored settings: `CI` keeps it from installing by itself
- * (`installsByDefault`), `OFFLINE_UPDATES_ENV` from reaching the registry or npm at all (#2301)
- */
-export const TEST_HOST_ENV: Record<string, string> = { CI: '1', [OFFLINE_UPDATES_ENV]: '1' }
 
 export type SpawnedHost = { child: ChildProcess; stderr: () => string; kill(signal?: NodeJS.Signals): Promise<void> }
 

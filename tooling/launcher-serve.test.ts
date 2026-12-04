@@ -102,6 +102,7 @@ import { freePort } from './free-port.js'
 import { ownProcesses } from '../packages/agent-host/src/process.test-helpers.js'
 import { pwsh7ModulePath } from '../packages/agent-host/src/links/windows-remote.test-helpers.js'
 import { removeTree } from '../packages/agent-host/src/temp-dir.test-helpers.js'
+import { TEST_HOST_ENV } from '../packages/agent-host/src/updates.test-helpers.js'
 
 /**
  * `centralu serve` (#82): the host without the app, on a machine the app reaches over SSH. The
@@ -801,7 +802,7 @@ describe('the launcher for non-interactive SSH shells', () => {
 
 function cliEnv(dataDir: string): NodeJS.ProcessEnv {
   // No scheduled task from a test: on a Windows machine with a desktop, --detach would start the host through one (#1224)
-  return { ...process.env, CC_DATA_DIR: dataDir, CENTRALU_HOST_ENTRY: SOURCE_HOST, CI: '1', CENTRALU_SIGNIN_TASK: 'off' }
+  return { ...process.env, CC_DATA_DIR: dataDir, CENTRALU_HOST_ENTRY: SOURCE_HOST, ...TEST_HOST_ENV, CENTRALU_SIGNIN_TASK: 'off' }
 }
 
 /** `centralu serve <args>` in the background, its output collected */

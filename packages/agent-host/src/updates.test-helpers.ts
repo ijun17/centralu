@@ -1,5 +1,11 @@
 import type { UpdateStatus } from '@cc/protocol'
-import { offlineUpdateMachine, UpdateService, type UpdateMachine, type UpdateServiceOptions } from './updates.js'
+import { OFFLINE_UPDATES_ENV, offlineUpdateMachine, UpdateService, type UpdateMachine, type UpdateServiceOptions } from './updates.js'
+
+/**
+ * What every host process a test starts runs with, whatever its stored settings: `CI` keeps it from installing by itself
+ * (`installsByDefault`), `OFFLINE_UPDATES_ENV` from reaching the registry or npm at all (#2301)
+ */
+export const TEST_HOST_ENV: Record<string, string> = { CI: '1', [OFFLINE_UPDATES_ENV]: '1' }
 
 /**
  * The update service of a test that is not about what the machine offers (#2299): `offlineUpdateMachine`, unless the test

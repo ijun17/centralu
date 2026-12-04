@@ -145,7 +145,7 @@ export function windowsRemote() {
     const { c, seen, stopped } = control(env, o)
     const done = updateRemote(c, { version, runtime, registry: { registry: reg.url }, nodeDist: `${reg.url}/dist` })
     const handover = Promise.race([stopped, done.then(() => Promise.reject(new Error(`the update to ${version} ended before it handed the switch over`)))])
-    // Awaited only by a test that waits on the machine; the update's own failure is the test's to read from `done`
+    // Awaited only by a test that waits on the machine. The race handles `done` too: a test that reads neither drops its failure
     handover.catch(() => {})
     return { seen, done, handover }
   }
@@ -179,10 +179,9 @@ export function windowsRemote() {
       return r
     }
   }
-  /** Ends the switcher of `u`, whose end the hub never reads, held at `step` (its pid in switch.json, a process this test's fakes started), then what it held */
-  const killSwitcher = async (step: string, u: ReturnType<typeof update>) => {
-    void u.done.catch(() => undefined)
-    await held(u.handover)
+  /** Ends the switcher of `handover`'s update held at `step` (its pid in switch.json, a process this test's fakes started), then what it held */
+  const killSwitcher = async (step: string, { handover }: { handover: Promise<void> }) => {
+    await held(handover)
     expect(switchNow().step).toBe(step)
     const pid = switchNow().pid
     process.kill(pid)

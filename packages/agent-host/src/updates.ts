@@ -782,7 +782,7 @@ export class UpdateService {
   }
 }
 
-/** Set to `1` by whatever starts a host for a test (`e2e/fixtures/real-host.ts`): that host gets `offlineUpdateMachine` whatever its stored settings (#2301) */
+/** Set to `1` by whatever starts a host for a test (`TEST_HOST_ENV`, updates.test-helpers.ts): that host gets `offlineUpdateMachine` whatever its stored settings (#2301) */
 export const OFFLINE_UPDATES_ENV = 'CC_UPDATES_OFFLINE'
 
 /** No registry and no npm: a check fails, an install runs nothing, and neither a global package nor an installed copy is found */
