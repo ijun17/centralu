@@ -151,6 +151,18 @@ describe('a value a newer build wrote that this build cannot read (#384)', () =>
    * from this build's reading, so a pick dropped what a newer build kept next to a tool's model and effort, and a
    * value that was not JSON was replaced with no word.
    */
+  // The cache goes to the window as `agents.commands`: what does not read as a command is not passed on
+  it.each([
+    ['not JSON', '{', null],
+    ['not a list', '{"name":"/x"}', null],
+    ['no element a command', '["/x", 3]', null],
+    ['one command among others', '[{"name":"/ok"}, {"name":7}, "/x"]', [{ name: '/ok', description: '', argumentHint: '' }]],
+  ])('a cached command list that is %s reads as the commands in it, or as no cache', (_name, stored, read) => {
+    const s = seeded()
+    dbOf(s).prepare(`INSERT INTO command_cache (tool, cwd, commands, updated_at) VALUES ('claude', '/p', ?, 1)`).run(stored)
+    expect(s.settings.loadCommands('claude', '/p')).toEqual(read)
+  })
+
   it("a pick for one tool keeps what a newer build stored for it and for the other tools", () => {
     const s = seeded()
     const newer = { claude: { model: 'opus', effort: 'high', verbosity: 'low' }, codex: { model: 'gpt-5', tier: 'fast' }, laterTool: { model: 'm' } }

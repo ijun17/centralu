@@ -379,19 +379,21 @@ describe('the folder move (#2532)', () => {
     expect(stoppedNotice('disk full').untilMoved).toBe(true)
   })
 
+  const commands = (name: string) => [{ name, description: '', argumentHint: '' }]
+
   it('keeps the command cache already at the new folder, and drops the old row', async () => {
-    store.settings.saveCommands('claude', oldHome(), ['/old'])
-    store.settings.saveCommands('claude', newHome(), ['/new'])
+    store.settings.saveCommands('claude', oldHome(), commands('/old'))
+    store.settings.saveCommands('claude', newHome(), commands('/new'))
     expect((await moveAssistantFolders(deps())).kind).toBe('moved')
-    expect([store.settings.loadCommands('claude', newHome()), store.settings.loadCommands('claude', oldHome())]).toEqual([['/new'], null])
+    expect([store.settings.loadCommands('claude', newHome()), store.settings.loadCommands('claude', oldHome())]).toEqual([commands('/new'), null])
   })
 
   it('moves the command cache of a folder under the old one', async () => {
-    store.settings.saveCommands('claude', oldHome(), ['/one'])
-    store.settings.saveCommands('claude', join(root, 'project'), ['/two'])
+    store.settings.saveCommands('claude', oldHome(), commands('/one'))
+    store.settings.saveCommands('claude', join(root, 'project'), commands('/two'))
     expect((await moveAssistantFolders(deps())).kind).toBe('moved')
-    expect([store.settings.loadCommands('claude', newHome()), store.settings.loadCommands('claude', oldHome())]).toEqual([['/one'], null])
-    expect(store.settings.loadCommands('claude', join(root, 'project'))).toEqual(['/two'])
+    expect([store.settings.loadCommands('claude', newHome()), store.settings.loadCommands('claude', oldHome())]).toEqual([commands('/one'), null])
+    expect(store.settings.loadCommands('claude', join(root, 'project'))).toEqual(commands('/two'))
   })
 
   it('a copy that does not match its source stops the move before it takes the name, and the source stays', async () => {

@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3'
 import { isObj, type Obj } from '../../json-value.js'
-import { parseJson } from './json.js'
+import { CommandInfo } from '@cc/protocol'
+import { parseJson, readJsonList } from './json.js'
 
 /**
  * The settings one session keeps, as a condition on `app_settings` with `@sessionId` bound: every key of the shape
@@ -127,13 +128,13 @@ export class SettingsRecords {
       .run(tool, cwd, JSON.stringify(commands), Date.now())
   }
 
-  loadCommands<T>(tool: string, cwd: string): T | null
-  // The caller names the list it expects (`CommandInfo[]`); a cache another build wrote is returned as it is
-  loadCommands(tool: string, cwd: string): unknown {
+  /** The cached commands; null when none was cached or none of them reads, so the tool is asked as for no cache */
+  loadCommands(tool: string, cwd: string): CommandInfo[] | null {
     const row = this.db
       .prepare<unknown[], { commands: string }>(`SELECT commands FROM command_cache WHERE tool = ? AND cwd = ?`)
       .get(tool, cwd)
-    return parseJson(row?.commands) ?? null
+    const commands = readJsonList(row?.commands, CommandInfo)
+    return commands.length > 0 ? commands : null
   }
 
   /**
