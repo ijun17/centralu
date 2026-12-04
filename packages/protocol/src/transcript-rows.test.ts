@@ -30,7 +30,7 @@ describe('transcript rows', () => {
   })
 
   it('a tool\'s row sets aside a message that names itself, which only a chunk naming it grows again (#2657)', () => {
-    const call: NormalizedEvent = { type: 'tool_call', sessionId: 's', callId: 'c', summary: { tool: 'Read', title: 'Read' } }
+    const call: NormalizedEvent = { type: 'tool_call', sessionId: 's', callId: 'c', summary: { tool: 'Read', title: 'Read', paths: [] } }
     const result: NormalizedEvent = { type: 'tool_result', sessionId: 's', callId: 'c', ok: true, summary: 'ok' }
     const notice: NormalizedEvent = { type: 'notice', sessionId: 's', level: 'info', text: 'n' }
     const named = { kind: 'text' as const, payload: delta('a', 'm1') }

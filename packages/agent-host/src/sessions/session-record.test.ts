@@ -187,7 +187,7 @@ describe('a message that tools interrupt', () => {
 
   it('a row that is not a tool\'s still ends it', () => {
     rec.persistMessage(delta('a', 'm1'), m)
-    rec.persistMessage({ type: 'notice', sessionId: 's', level: 'info', text: 'n' } as NormalizedEvent, m)
+    rec.persistMessage({ type: 'notice', sessionId: 's', level: 'info', text: 'n' }, m)
     rec.persistMessage(delta('b', 'm1'), m)
     rec.closeStream('s')
     expect(texts()).toEqual(['a', 'b'])
@@ -199,7 +199,7 @@ describe('a message that tools interrupt', () => {
     expect(rec.persistMessage(delta(' found', 'm1'), m)).toBe(seq)
     // The session's last row is still the tool's, below it
     expect(m.lastSeq).toBe(seq! + 1)
-    rec.persistMessage({ type: 'turn_complete', sessionId: 's' } as NormalizedEvent, m)
+    rec.persistMessage({ type: 'turn_complete', sessionId: 's' }, m)
     expect(rec.streams.has('s')).toBe(false)
     expect(store.messages.searchMessages('needle found', 5).map((h) => h.seq)).toEqual([seq])
   })
