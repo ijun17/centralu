@@ -130,9 +130,9 @@ async function act(host: LocalPortsHost, caller: string, sessionId: string, acti
   const linked = host.linkedReader
   if (linked?.machineOf(sessionId)) {
     const r = await linked.interrupt(sessionId)
-    return r.ok ? { state: 'done', session: named } : { state: 'refused', text: r.error ?? 'it could not be stopped.' }
+    return r.ok ? { state: 'done', session: named } : { state: 'refused', text: r.error ?? host.flowTexts.notStopped }
   }
-  if (!target) return { state: 'refused', text: 'it is not running here.' }
+  if (!target) return { state: 'refused', text: host.flowTexts.notRunningHere }
   host.stoppedBy(sessionId, caller)
   host.interrupt(sessionId)
   return { state: 'done', session: named }
@@ -155,7 +155,7 @@ export function localApps(host: LocalPortsHost): AppsPort {
     // An app it can edit (design §6 "app check"), which the runtime's own gate checks
     check: async (caller, app) => {
       const self = host.meta.get(caller)
-      const ref = self ? host.appSessions.editableApp(self, host.cwdFor(self), app) : { refused: 'this session is gone.' }
+      const ref = self ? host.appSessions.editableApp(self, host.cwdFor(self), app) : { refused: host.flowTexts.callerGoneLower }
       if ('refused' in ref) return { ok: false, text: ref.refused, ...('notEditable' in ref && ref.notEditable ? { notEditable: true as const } : {}) }
       const r = await host.appSessions.checkApp(ref)
       return { ok: true, checked: { app: ref.appId, restarted: r.restarted, findings: r.findings, notes: r.notes } }

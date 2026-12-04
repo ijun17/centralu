@@ -6,6 +6,7 @@ import type { AppRef, ExternalApps } from '../apps/external/runtime.js'
 import { AppAccess } from './app-access.js'
 import { SessionAppsHub, type AppSessionKey } from './session-apps.js'
 import { servedDefinitions } from '../tools/tool-cost.js'
+import { FLOW_TEXTS } from '../tools/flow-texts.js'
 
 /**
  * What a session's tool list costs as it gets more apps (#1205, #2231). Since #1141 every trusted project's root app was its
@@ -72,6 +73,7 @@ function world(rootApps: number, extra: FakeApp[] = []): World {
   })
   const access = (holder.access = new AppAccess({
     hub,
+    texts: FLOW_TEXTS,
     store: {
       settings: { appSetting: (k) => settings.get(k) ?? null, setAppSetting: (k, v) => void settings.set(k, v), deleteAppSetting: (k) => void settings.delete(k) },
       permissions: { getProjectConsent: () => null },

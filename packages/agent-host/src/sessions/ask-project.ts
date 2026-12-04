@@ -52,11 +52,6 @@ export function askFrame(callerProject: string, task: string, asker?: { name: st
  */
 export type AskableProject = { id: string; name: string; machine: string | null; machineId: string | null; label?: string }
 
-/** How a project is told apart from one of the same name, in a refusal: `cc [m1.p-1] on Remote box` */
-export function projectChoice(p: AskableProject): string {
-  return `${p.name} [${p.id}] on ${p.machine ?? 'this computer'}`
-}
-
 /**
  * The projects a name, an id or a machine-qualified name points at (#700). The first of these that finds anything wins:
  *
@@ -115,9 +110,8 @@ export function clipAnswer(answer: string, sessionName: string, readAt?: string)
 }
 
 /**
- * Of the machines a lookup could not ask, those a missing `wanted` may be on: all, for a bare name, but only the machine
- * a qualified name (`<machine>/<name>`, or an id that starts with a machine's) is qualified with, so that a name for a
- * machine that is up does not talk of another that is down. `known`: every machine the lookup saw, up or not
+ * Of the machines a lookup could not ask, those a missing `wanted` may be on: all for a bare name, else only the one it is
+ * qualified with (`<machine>/<name>`, or an id that starts with a machine's). `known`: every machine the lookup saw
  */
 export function awayFor<A extends { machine: string; machineId: string }>(wanted: string, away: readonly A[], known: readonly string[]): A[] {
   const slash = wanted.indexOf('/')

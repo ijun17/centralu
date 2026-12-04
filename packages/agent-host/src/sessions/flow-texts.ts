@@ -48,4 +48,29 @@ export type FlowTexts = {
   askSessionGone(to: AskedHere, session: string): string
   askNotHanded(to: AskedHere, error: string): string
   askDidNotFinish(to: AskedHere, session: string, failed: string): string
+  startMachineWithProject: string
+  startNoProject: string
+  startProjectGone(elsewhere: boolean): string
+  /** Rides with the start's answer: a session outside any project asked for a worktree */
+  startNoWorktree: string
+  startNoAdapter: string
+  startNoTool(tool: string, installed: readonly string[]): string
+  startCannotOutside(label: string, can: readonly string[]): string
+  /** The remedy a retired model chosen by the person's setting for `difficulty` names, and the refusal that names the setting */
+  startSettingRemedy(difficulty: string): string
+  startSettingRefused(error: string, difficulty: string): string
+  startCannotTake(label: string, detail: string): string
+  noSessionCreated: string
+  couldNotStart(error: string): string
+  /** What a worktree's setup could not do, as Centralu's notice to the child (#841) */
+  worktreeSetup(problems: readonly string[]): string
+  notStopped: string
+  notRunningHere: string
+  callerGoneLower: string
+  noAppToCheck: string
+  notEditable(given: string): string
+  cannotAttach: string
+  attachNeedsProject: string
+  appAmbiguous(id: string, refs: readonly string[]): string
+  appProjectAmbiguous(project: string, choices: readonly ProjectChoice[]): string
 }

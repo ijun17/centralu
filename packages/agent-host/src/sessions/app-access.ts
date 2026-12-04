@@ -6,7 +6,8 @@ import type { AppSessionKey, OnDemandApps, SessionAppsHub } from './session-apps
 import { withTimeout } from '../timing.js'
 import { listSetting } from '../dev-services/store/settings.js'
 import { LinkedApps } from '../links/linked-apps.js'
-import { matchProjects, projectChoice } from './ask-project.js'
+import { matchProjects } from './ask-project.js'
+import type { FlowTexts } from './flow-texts.js'
 
 /**
  * Another project's app tools, on demand (#371 part A): `app` find and an `app` call. A session reaches further
@@ -44,6 +45,7 @@ export type AppAccessStore = {
 
 export type AppAccessDeps = {
   hub: SessionAppsHub
+  texts: Pick<FlowTexts, 'cannotAttach' | 'attachNeedsProject' | 'appAmbiguous' | 'appProjectAmbiguous'>
   /** The manager reads the calling session's preset at each boundary. */
   boundaryOpen?(sessionId: string, boundary?: string): boolean
   /** The project-trust gate (`ProjectRegistry.trustGate`, #2159) */
@@ -280,10 +282,10 @@ export class AppAccess implements OnDemandApps {
 
   private gate(sessionId: string): { ok: true; session: AppSessionKey } | { ok: false; error: string } {
     const session = this.deps.session(sessionId)
-    if (!session) return { ok: false, error: 'This session cannot attach apps.' }
+    if (!session) return { ok: false, error: this.deps.texts.cannotAttach }
     // The Assistant attaches the root apps (#1205): it has no project whose trust would gate it
     if (isAssistantKind(session.kind)) return { ok: true, session }
-    if (session.projectId === null) return { ok: false, error: 'Only a session in a project can attach apps from other projects.' }
+    if (session.projectId === null) return { ok: false, error: this.deps.texts.attachNeedsProject }
     const untrusted = this.deps.trustGate(sessionId, session.projectId, 'attaching apps')
     return untrusted ? { ok: false, error: untrusted } : { ok: true, session }
   }
@@ -332,7 +334,7 @@ export class AppAccess implements OnDemandApps {
       const named = all.filter((a) => a.appId === id)
       const mine = named.filter((a) => usable.some((u) => sameApp(u, a)) || have.some((h) => sameApp(h.ref, a)))
       if (mine.length > 1) {
-        return { ok: false, error: `More than one app is called ${JSON.stringify(id)}: ${mine.map((a) => this.refOf(a)).join(', ')}. Name it as project/app.` }
+        return { ok: false, error: this.deps.texts.appAmbiguous(id, mine.map((a) => this.refOf(a))) }
       }
       app = mine[0] ?? (named.length === 1 ? named[0] : undefined)
     } else {
@@ -345,7 +347,7 @@ export class AppAccess implements OnDemandApps {
       const p = this.deps.projects().find((x) => x.id === project) ?? this.deps.projects().find((x) => x.name === project)
       const there = p ? [] : matchProjects(project, this.deps.hub.opts.linked?.projects(sessionId) ?? [])
       if (there.length > 1) {
-        return { ok: false, error: `More than one machine has a project named ${JSON.stringify(project)}: ${there.map(projectChoice).join('; ')}. Name it as machine/project/app.` }
+        return { ok: false, error: this.deps.texts.appProjectAmbiguous(project, there.map((t) => ({ name: t.name, id: t.id, machine: t.machine }))) }
       }
       const projectId = p?.id ?? there[0]?.id
       app = projectId ? all.find((a) => a.projectId === projectId && a.appId === id) : undefined

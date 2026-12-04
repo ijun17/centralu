@@ -6,6 +6,7 @@ import { MANIFEST_FILE } from '../apps/external/manifest.js'
 import { AppAccess, type AppAccessStore, readAppFlag, writeAppFlag } from './app-access.js'
 import { SessionAppsHub, type AppSessionKey } from './session-apps.js'
 import { attachWorld, type AttachWorld } from './session-apps.test-helpers.js'
+import { FLOW_TEXTS } from '../tools/flow-texts.js'
 
 /**
  * Another project's app tools, on demand (#371 part A) — against a real runtime and real app
@@ -48,6 +49,7 @@ function newAccess(boundaryOpen?: () => boolean): AppAccess {
   }
   return new AppAccess({
     hub,
+    texts: FLOW_TEXTS,
     store,
     ...(boundaryOpen ? { boundaryOpen } : {}),
     // The manager's gate (`ProjectRegistry.trustGate`) over this test's projects and preset

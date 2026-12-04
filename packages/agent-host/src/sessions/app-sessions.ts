@@ -33,6 +33,7 @@ import { parseJson } from '../dev-services/store/json.js'
 import { isInside } from '../dev-services/path-guard.js'
 import { asObj } from '../json-value.js'
 import { rpcError } from '../rpc-error.js'
+import type { FlowTexts } from './flow-texts.js'
 import { realOs } from '../os/real.js'
 
 /** Key for the builder-session directory (APP_BUILDERS_KEY) — an app is identified by (project, id) */
@@ -52,6 +53,7 @@ const APP_BUILDERS_KEY = 'apps.builders'
  * builds it with getters for its fields, so each is read when used, never kept.
  */
 export type AppSessionsHost = {
+  readonly flowTexts: Pick<FlowTexts, 'noAppToCheck' | 'notEditable'>
   readonly adapters: Map<string, AgentAdapter>
   readonly agentRuns: Map<string, AgentRunWait>
   readonly appsHub: SessionAppsHub | null
@@ -295,12 +297,12 @@ export class AppSessions {
     const want = given.toLowerCase()
     if (!want) {
       const one = mine ? editable.find((a) => sameApp(a, mine)) : editable.length === 1 ? editable[0] : undefined
-      return one ? { projectId: one.projectId, appId: one.appId } : { refused: 'no app is in your folder and you are building none.' }
+      return one ? { projectId: one.projectId, appId: one.appId } : { refused: this.host.flowTexts.noAppToCheck }
     }
     const named = (a: ExternalAppInfo) => a.appId.toLowerCase() === want || (a.name ?? '').trim().toLowerCase() === want
     const hit = editable.find(named)
     if (hit) return { projectId: hit.projectId, appId: hit.appId }
-    return { refused: `${JSON.stringify(given)} is not in your folder and you did not make it. You can check only apps you can edit.`, notEditable: true }
+    return { refused: this.host.flowTexts.notEditable(given), notEditable: true }
   }
 
   /**

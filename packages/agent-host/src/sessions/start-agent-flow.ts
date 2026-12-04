@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto'
 import type { AgentStartRequest } from './agent-start-record.js'
 import { taskLine } from './ask-project.js'
 import { agentChoice, agentName, distinguishingText, givenAgentName, lowestPreset } from './start-agent.js'
-import { worktreeSetupFrame } from './worktree-sessions.js'
 import type {
   ApprovalDetail,
   PermissionPreset,
@@ -18,7 +17,6 @@ import { AgentChoices } from './agent-choices.js'
 import { AgentStartRequests, type AgentChildMade } from './agent-start-requests.js'
 import type { RemoteAgents } from './remote-agents.js'
 import {
-  ASK_THE_PERSON,
   ASSISTANT_PLACE,
   agentStartPending,
   agentStartPersonText,
@@ -75,7 +73,7 @@ export class AgentStartFlow {
    */
   async startAgent(callerId: string, opts: StartAgentOpts): Promise<ChildRunResult> {
     const machine = opts.machine?.trim()
-    if (machine && opts.project) return { ok: false, error: 'machine is for a session in your own project.' }
+    if (machine && opts.project) return { ok: false, error: this.host.flowTexts.startMachineWithProject }
     // A child on a linked machine (#1038) is made over the link, behind its own card that names the machine
     if (machine) return this.flow.remote.startAgent(callerId, { ...opts, machine })
     if (opts.project?.there) return this.flow.remote.startInProject(callerId, opts, opts.project.there, opts.project.consent)
@@ -111,26 +109,26 @@ export class AgentStartFlow {
     // The Assistant starts children outside any project (#853); any session in another project (design §6), any other in its own
     const fromAssistant = isAssistantKind(caller?.kind)
     const elsewhere = opts.project && opts.project.id !== caller?.projectId ? opts.project : null
-    if (!caller || (!caller.projectId && !fromAssistant && !elsewhere)) return done({ ok: false, error: 'This session belongs to no project, so it cannot start agents.' })
+    if (!caller || (!caller.projectId && !fromAssistant && !elsewhere)) return done({ ok: false, error: this.host.flowTexts.startNoProject })
     const listed = (id: string | null) => this.host.store.projects.listProjects().find((p) => p.id === id)
     const project = elsewhere ? listed(elsewhere.id) : fromAssistant ? assistantPlace(caller) : listed(caller.projectId)
-    if (!project) return done({ ok: false, error: elsewhere ? 'That project is not on this computer.' : 'This session\'s project is no longer registered.' })
+    if (!project) return done({ ok: false, error: this.host.flowTexts.startProjectGone(!!elsewhere) })
     const outside = fromAssistant && !elsewhere
     // A session outside any project has no repository to make a worktree of: it starts without one, and the answer says so
-    const noWorktree = outside && (opts.worktree || opts.branch) ? 'a session outside any project has no worktree, so it started without one' : undefined
+    const noWorktree = outside && (opts.worktree || opts.branch) ? this.host.flowTexts.startNoWorktree : undefined
     // Trust and level, checked once before any card
     const gated = agentStartGateError(this.host, callerId, project.id)
     if (gated) return done({ ok: false, error: gated })
     const tool = opts.tool ?? this.host.firstTool(project.defaultTool)
-    if (!tool) return done({ ok: false, error: 'No agent adapter is available. Install and configure an agent CLI before starting an agent.' })
+    if (!tool) return done({ ok: false, error: this.host.flowTexts.startNoAdapter })
     const adapter = this.host.adapters.get(tool)
-    if (!adapter) return done({ ok: false, error: `No agent named "${tool}" here. Installed tools: ${[...this.host.adapters.keys()].join(', ') || 'none'}.` })
+    if (!adapter) return done({ ok: false, error: this.host.flowTexts.startNoTool(tool, [...this.host.adapters.keys()]) })
     // The Assistant's child launches with no project's trust (#2577): a tool that cannot keep its folder's files out is refused before any card
     if (outside) {
       const asked = { permissionPreset: caller.permissionPreset, projectTrusted: false }
       if (launchRefusal(adapter.capabilities, adapter.descriptor.label, asked)) {
         const can = [...this.host.adapters.values()].filter((a) => !launchRefusal(a.capabilities, a.descriptor.label, asked)).map((a) => a.descriptor.name)
-        return done({ ok: false, error: `${adapter.descriptor.label} cannot run a session outside any project${can.length ? `; start it with tool ${can.map((n) => `"${n}"`).join(' or ')}` : ''}.` })
+        return done({ ok: false, error: this.host.flowTexts.startCannotOutside(adapter.descriptor.label, can) })
       }
     }
     // The model named, else the person's for the difficulty named (#729), else the project's remembered one (#107)
@@ -139,20 +137,19 @@ export class AgentStartFlow {
     )
     // A setting's choice is checked as a named one is: a model retired since it was picked is refused with the list.
     // The caller never named it, so the remedy it reads is to tell the person or name a model, not to leave it out
-    const setting = difficulty ? `the person's choice for ${difficulty} work in Settings → Agents` : ''
     const checked = await this.agentChoiceError(
       tool, difficulty ? model : opts.model, difficulty ? effort : opts.effort, model,
-      difficulty ? `name a model (it is ${setting})` : undefined,
+      difficulty ? this.host.flowTexts.startSettingRemedy(difficulty) : undefined,
     )
     if (checked.error) {
       // Only what the setting chose: an effort the caller named with a difficulty is the caller's own
       const theirs = difficulty && (checked.on === 'model' || !opts.effort)
-      return done({ ok: false, error: checked.error + (theirs ? ` That is ${setting}: tell them, or name a model.` : '') })
+      return done({ ok: false, error: theirs ? this.host.flowTexts.startSettingRefused(checked.error, difficulty) : checked.error })
     }
     // Rides with the answer as the unchecked choice does: a model the person did not pick for this work is said (#2350)
     const unchecked = [noWorktree, fellBack, checked.unchecked].filter(Boolean).join('; ') || undefined
     const found = await adapter.detect()
-    if (!found.installed || !found.loggedIn) return done({ ok: false, error: `${adapter.descriptor.label} cannot take the task: ${found.detail}. ${ASK_THE_PERSON}` })
+    if (!found.installed || !found.loggedIn) return done({ ok: false, error: this.host.flowTexts.startCannotTake(adapter.descriptor.label, found.detail) })
     /*
      * The name the child starts with and the words its branch is made of (#861): the caller's short name, or the task
      * from the first word that tells it apart from this caller's other children
@@ -227,7 +224,7 @@ export class AgentStartFlow {
     if (request) {
       if ('child' in r) this.endAgentStart(request.requestId, { childId: r.child.id, taskMail: r.taskMail, ...(r.notice ? { note: r.notice } : {}) })
       else {
-        const error = r.done.ok ? 'No session was created.' : r.done.error
+        const error = r.done.ok ? this.host.flowTexts.noSessionCreated : r.done.error
         this.endAgentStart(request.requestId, { error, person: agentStartPersonText(request, 'failed', error) })
       }
     }
@@ -285,14 +282,14 @@ export class AgentStartFlow {
     } catch (e) {
       // No session owns the child's folder: it goes with the failed start
       if (scratch) await realOs().files.promises.rm(scratch, { recursive: true, force: true }).catch(() => {})
-      return done({ ok: false, error: `Could not start the session: ${(e as Error).message}` })
+      return done({ ok: false, error: this.host.flowTexts.couldNotStart((e as Error).message) })
     }
     // A request stored by an older host carries no name: named from its task, as that host did
     const name = choice.name ?? (worktree ? undefined : agentName(choice.task))
     // A worktree session is named by its branch, as every worktree session is, unless the caller named it (#861)
     if (name) this.host.rename(child.id, name)
     // What its setup could not do reaches it first, as Centralu's notice (#841 item 3: an agent met a missing `.env` as a failing command)
-    if (setupProblems.length) this.host.notice(child.id, worktreeSetupFrame(setupProblems))
+    if (setupProblems.length) this.host.notice(child.id, this.host.flowTexts.worktreeSetup(setupProblems))
     // The task is mail from its starter that needs the child's reply (design §5.3): the delivery gives it as the child's first input
     const mailed = this.host.mailTask(callerId, child, choice.task)
     // Its error as it is: the session stays, the caller's child (owner 12-05 Q2)
