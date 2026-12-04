@@ -223,6 +223,7 @@ export class AgentStartRequests {
     for (const row of this.host.store.children.listAgentStartRequests()) {
       const req = readAgentStartRequest(row.request)
       if (!req || req.requestId !== row.requestId || req.callerId !== row.callerSessionId) {
+        console.error(`[agent-host] the start_agent request ${row.requestId} of session ${row.callerSessionId} does not read (agent_start_requests); it is deleted, and no card is raised`)
         this.host.store.children.deleteAgentStartRequest(row.requestId)
         continue
       }

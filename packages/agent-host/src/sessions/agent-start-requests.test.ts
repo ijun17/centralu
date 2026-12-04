@@ -175,11 +175,15 @@ describe('a start_agent card nobody has answered yet (#673)', () => {
     await a.mgr.tenure.disposeAll()
     const kept = store.children.listAgentStartRequests()[0]!.request
     store.children.putAgentStartRequest(requestId, parent, { ...(kept as object), ...bad, ...(allowed ? { allowed } : {}) })
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
     const b = host()
     await new Promise((r) => setImmediate(r))
     expect(card(b.mgr, parent)).toBeUndefined()
     expect(children(b.mgr, parent)).toEqual([])
     expect(store.children.listAgentStartRequests()).toEqual([])
+    // host.log names the row it deleted (docs/stored-shapes.md rule 4)
+    expect(said).toHaveBeenCalledWith(expect.stringContaining(`start_agent request ${requestId} of session ${parent} does not read`))
+    said.mockRestore()
   })
 
   it('hidden by the caller\'s own turn after the call answered "pending", comes back when that turn ends', async () => {
