@@ -180,6 +180,9 @@ function appendText(items: ChatItem[], kind: 'assistant' | 'reasoning', e: { seq
   const at = e.seq === undefined ? -1 : items.findLastIndex((i) => i.kind === kind && i.storedSeq === e.seq)
   const aside = items[at]
   if (continues(aside, kind, e.seq)) return replaceAt(items, at, { ...aside, text: aside.text + e.text })
+  // A row older than one on screen is not new: a trim cut it off, or history was not read that far. Read back, it comes
+  // whole; a bubble of this chunk alone would stand in its place (#2667)
+  if (e.seq !== undefined && items.some((i) => i.storedSeq !== undefined && i.storedSeq > e.seq!)) return items
   // As the host's record (`persistMessage`): an empty chunk starts no item, or it is a bubble with nothing in it (#2447)
   if (!e.text) return items
   return [...items, { kind, seq: ++chatSeq, ...stored(e.seq), text: e.text }]

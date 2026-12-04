@@ -40,6 +40,23 @@ describe('history cursor', () => {
     expect(info.more).toBe(true)
   })
 
+  it('a message tools set aside past an off-screen trim is no fragment: read back, it is whole, once (#2667)', async () => {
+    const s = 'h2667'
+    const mock = new MockPlatform()
+    mock.sessions.set(s, sessionInfo(s))
+    await useStore.getState().attach(mock)
+    const say = (text: string) => mock.emit({ sessionId: s, type: 'message_delta', role: 'assistant', text, messageId: 'msg_1' } as NormalizedEvent)
+    say('Running the suite')
+    for (let i = 0; i < 101; i++) mock.emit({ sessionId: s, type: 'tool_call', callId: `c${i}`, summary: { tool: 'Bash', title: `step ${i}`, paths: [] } } as NormalizedEvent)
+    // Trimmed out of sight: the message's row is above the window now
+    expect(useStore.getState().history[s]?.more).toBe(true)
+    expect(useStore.getState().chat[s]!.some((i) => i.kind === 'assistant')).toBe(false)
+    say(', then the checks.')
+    expect(useStore.getState().chat[s]!.some((i) => i.kind === 'assistant')).toBe(false)
+    const said = (await readAll(s)).filter((l) => !l.startsWith('step '))
+    expect(said).toEqual(['Running the suite, then the checks.'])
+  })
+
   // `oldestSeq === chat[0].seq` holds even when that `seq` is the render key and `loadOlder` reads from the wrong
   // place (#79), so the outcome is checked.
   it('a conversation built only from events still has every stored row exactly once when read back to the end', async () => {
