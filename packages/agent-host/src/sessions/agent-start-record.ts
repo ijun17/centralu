@@ -6,8 +6,7 @@ const optionalText = z.string().optional().catch(undefined)
 /**
  * A start_agent request waiting on the person's card (#673), as stored in `agent_start_requests`: everything the start needs
  * once allowed, so a host that takes over after a swap or restart can raise the card again and start the child. Read back
- * by docs/stored-shapes.md "The rules": an optional value this build cannot read is absent, alone, and fields a newer
- * build added are kept, since an open request is written back.
+ * by docs/stored-shapes.md "The rules"; a newer build's fields are kept, since an open request is written back.
  */
 export const AgentStartRequest = z.looseObject({
   requestId: z.string(),
@@ -23,12 +22,8 @@ export const AgentStartRequest = z.looseObject({
   lsp: z.boolean().optional().catch(undefined),
   /** The name the child starts with (#861): the caller's, or one made from its task; absent for a worktree child named by its branch */
   name: optionalText,
-  /**
-   * Allowed and waiting only for memory (#686): a host that takes it over starts it when memory allows, without a new
-   * card. Anything but `true` asks the person again
-   */
+  /** Allowed and waiting only for memory (#686): started without a new card. Anything but `true` asks again */
   allowed: z.literal(true).optional().catch(undefined),
-  /** The card as raised: one the protocol does not read as an `agent_start` card fails the request; it is kept as written */
   detail: z.custom<Extract<ApprovalDetail, { kind: 'agent_start' }>>((d) => ApprovalDetail.parse(d).kind === 'agent_start'),
 })
 export type AgentStartRequest = z.infer<typeof AgentStartRequest>
