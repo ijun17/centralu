@@ -15,7 +15,7 @@ import { expandHome } from '../os/rules.js'
 import { rpcError } from '../rpc-error.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { SessionTrashHost } from './session-trash.js'
-import { cardWithdrawn } from './tool-answers.js'
+import { cardWithdrawn } from '../tool-answers.js'
 import { realOs } from '../os/real.js'
 
 /**

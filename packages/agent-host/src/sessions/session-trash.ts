@@ -5,7 +5,7 @@ import type { SessionAppsHub } from './session-apps.js'
 import type { AgentRunWait } from './app-agents.js'
 import { basename } from 'node:path'
 import { isAssistantAgentFolder } from './assistant-home.js'
-import { plainQuoted } from './tool-answers.js'
+import { plainQuoted } from '../tool-answers.js'
 import { existsSync, statSync } from 'node:fs'
 import {
   atRest,

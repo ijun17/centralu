@@ -1,6 +1,6 @@
 import type { HousekeepingTexts } from '../../sessions/housekeeping-flow.js'
 import type { TrustTexts } from '../../sessions/trust-flow.js'
-import { cardWithdrawn } from '../../sessions/tool-answers.js'
+import { cardWithdrawn } from '../../tool-answers.js'
 import type { AppUpkeepTexts } from '../../sessions/app-upkeep-flow.js'
 import { APP_TRUST_TEXTS, APP_UPKEEP_TEXTS } from './apps.js'
 import type { PreferencesTexts } from '../../sessions/preferences-flow.js'

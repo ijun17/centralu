@@ -4,7 +4,7 @@ import { APP_SERVER_PREFIX, appKeyOf, appServerName, APP_CALL, errorMessage, isA
 import type { AppReach, ExternalAppInfo, PermissionPreset, SessionKind } from '@cc/protocol'
 import type { AppCallOpts, AppToolResult, AppToolSpec, SessionAppEntry, SessionApps, SessionAppTools } from '../adapters/contract.js'
 import { presetAsks, runsUnasked } from '../apps/contract.js'
-import { issuesText } from './tool-answers.js'
+import { issuesText } from '../tool-answers.js'
 import { unusableAs, type AppCallOutcome, type AppRef, type ExternalApps } from '../apps/external/runtime.js'
 import { LINKED_FRESH_MS, LinkedApps, type LinkedTool } from '../links/linked-apps.js'
 import { linkedRunStatus, runsNotHere, standIns, type GivenApp } from './linked-session-apps.js'

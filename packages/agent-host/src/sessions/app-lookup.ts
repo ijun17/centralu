@@ -1,6 +1,6 @@
 import type { ExternalAppInfo, MachineInfo, ProjectInfo } from '@cc/protocol'
 import { projectLabel, projectShortId } from '../session-ref.js'
-import { plainQuoted } from './tool-answers.js'
+import { plainQuoted } from '../tool-answers.js'
 import { callWindow, type WindowRpc } from './window-rpc.js'
 
 /**
@@ -23,12 +23,6 @@ export async function readProjects(rpc: WindowRpc): Promise<Projects> {
     // null: the linked machines could not be read, so whether a list is complete is not known either
     away: machines ? machines.filter((m) => m.status !== 'connected').map((m) => m.name) : null,
   }
-}
-
-/** A list's closing line when a linked machine is not connected: what it keeps is not in the list, and the list must not read as complete */
-export function awayLine(all: Projects, what: string): string[] {
-  if (all.away === null) return [`The linked machines could not be read just now, so ${what} on them may be missing.`]
-  return all.away.length ? [`Not listed: ${what} on ${all.away.map(shown).join(', ')}, which ${all.away.length === 1 ? 'is' : 'are'} not connected just now.`] : []
 }
 
 /** Where a project is, when it is not on this computer */

@@ -2,7 +2,7 @@ import { isAssistantKind } from '@cc/protocol'
 import type { SessionInfo } from '@cc/protocol'
 import type { Store } from '../dev-services/store.js'
 import { liveHeirOf } from './handoff-heirs.js'
-import { plainQuoted } from './tool-answers.js'
+import { plainQuoted } from '../tool-answers.js'
 
 /**
  * What to add to a "not a session" refusal when the id is not a live session (a caller kept it in memory past a deletion or a

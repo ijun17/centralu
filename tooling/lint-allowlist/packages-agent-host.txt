@@ -340,7 +340,7 @@ packages/agent-host/src/sessions/snippet.ts @typescript-eslint/no-non-null-asser
 packages/agent-host/src/sessions/start-agent-flow.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/sessions/start-agent-flow.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/sessions/start-agent.ts @typescript-eslint/no-non-null-assertion 2
-packages/agent-host/src/sessions/tool-answers.ts @typescript-eslint/no-non-null-assertion 1
+packages/agent-host/src/tool-answers.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/sessions/tool-queries.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/sessions/tool-queries.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/sessions/transcript-view.ts @typescript-eslint/no-base-to-string 3

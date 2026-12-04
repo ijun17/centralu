@@ -2,7 +2,7 @@ import { ASSISTANT_CHANGE, SessionId, type TrashedRun, type TrashedSession, type
 import type { TrashRequest } from '../adapters/contract.js'
 import type { HostCards } from './host-cards.js'
 import { bytesText } from '../bytes-text.js'
-import { plural } from './tool-answers.js'
+import { plural } from '../tool-answers.js'
 import { shown } from './app-lookup.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 import { Starred } from './starred.js'

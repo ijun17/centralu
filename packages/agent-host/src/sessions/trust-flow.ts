@@ -2,7 +2,7 @@ import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type Exte
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
 import type { HostCards } from './host-cards.js'
 import { appLabel, findApp, findProject, onMachine, projectPlace, readProjects, shown, whereText, type Projects } from './app-lookup.js'
-import { plainQuoted } from './tool-answers.js'
+import { plainQuoted } from '../tool-answers.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 import { levelsAllowed } from './levels.js'
 
@@ -112,11 +112,6 @@ const LIMITS: Limit[] = [
     means: 'A session the person starts is level 1 and its children level 2; no session starts a child past the last level.',
   },
 ]
-
-/** What a remembered consent of one project reaching another allows, in words */
-export function consentWords(kind: 'delegate' | 'apps' | 'agents'): string {
-  return kind === 'delegate' ? 'start sessions in' : kind === 'apps' ? 'attach the apps of' : 'start agents in'
-}
 
 /** How many apps `list_app_grants` reads the answers of; the rest are counted */
 const GRANT_ROWS = 50

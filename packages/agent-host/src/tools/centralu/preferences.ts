@@ -3,7 +3,7 @@ import { autoCompactOf, autoContinueOf, notifyPolicyOf, nudgeShares, presetIdRef
 import { trimmed } from '../../json-value.js'
 import type { PreferencesRequest, PreferencesTexts, PreferenceStays, PreferencePart } from '../../sessions/preferences-flow.js'
 import { levelsAllowed } from '../../sessions/levels.js'
-import { cardWithdrawn, plainQuoted } from '../../sessions/tool-answers.js'
+import { cardWithdrawn, plainQuoted } from '../../tool-answers.js'
 import { call, FILL } from '../../call-shape.js'
 import type { ToolContext } from '../context.js'
 import { answered, command } from './command.js'

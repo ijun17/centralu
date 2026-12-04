@@ -6,7 +6,7 @@ import { lastResponse } from './turn-answer.js'
 import { unfinished } from '../mail/linked-tasks.js'
 import { lastActiveOf } from './transcript-view.js'
 import { isOrdinary } from './session-facts.js'
-import { questionWithdrawn } from './tool-answers.js'
+import { questionWithdrawn } from '../tool-answers.js'
 
 /**
  * What a linked machine's ask reaches of the session manager (#550), typed as the manager declares each member. The

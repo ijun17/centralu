@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { MachineInfo } from '@cc/protocol'
 import { osOf, type MachineRequest, type MachineTexts } from '../../sessions/machine-flow.js'
-import { cardWithdrawn, plainQuoted } from '../../sessions/tool-answers.js'
+import { cardWithdrawn, plainQuoted } from '../../tool-answers.js'
 import { trimmed, trustedJsonText } from '../../json-value.js'
 import type { ToolContext } from '../context.js'
 import { answered, command } from './command.js'

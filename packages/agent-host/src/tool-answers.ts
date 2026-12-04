@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 import { oneLineText } from '@cc/protocol'
-import type { AppToolResult, AppToolSpec } from '../adapters/contract.js'
-import type { ToolOutput } from '../apps/contract.js'
+import type { AppToolResult, AppToolSpec } from './adapters/contract.js'
+import type { ToolOutput } from './apps/contract.js'
 
 
 /**

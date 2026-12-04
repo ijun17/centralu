@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { RpcMethods, errorMessage, sameApp } from '@cc/protocol'
 import type { WindowRpc } from './sessions/window-rpc.js'
-import { plainQuoted } from './sessions/tool-answers.js'
+import { plainQuoted } from './tool-answers.js'
 import { asObj, str } from './json-value.js'
 
 /**

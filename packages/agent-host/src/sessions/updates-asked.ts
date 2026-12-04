@@ -3,7 +3,7 @@ import type { UpdateApplyBroker } from '../update-apply.js'
 import type { UpdateService } from '../updates.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { RoutedCardsHost } from './routed-cards.js'
-import { questionWithdrawn } from './tool-answers.js'
+import { questionWithdrawn } from '../tool-answers.js'
 
 /**
  * What an agent's update_centralu reaches of the session manager (#428), typed as the manager declares each member.

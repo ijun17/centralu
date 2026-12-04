@@ -4,7 +4,7 @@ import type { HostRequest, HostRequestOutcome, NormalizedEvent } from '@cc/proto
 import { TrashFlow } from './sessions/trash-flow.js'
 import type { HostAskAnswer } from './sessions/host-cards.js'
 import type { WindowRpc } from './sessions/window-rpc.js'
-import { cardWithdrawn, plainQuoted } from './sessions/tool-answers.js'
+import { cardWithdrawn, plainQuoted } from './tool-answers.js'
 import { rpcError } from './rpc-error.js'
 import { asObj, str } from './json-value.js'
 import { asItRuns, effectOf, namedTargets } from './host-request-targets.js'

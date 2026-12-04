@@ -5,23 +5,7 @@ import type { SessionTrashHost } from './session-trash.js'
 import type { HandOverScope } from '../dev-services/store/mailbox.js'
 import type { HandedOverMessage } from '../mail/handoff.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
-
-/**
- * One piece of the original's work a handoff moved to its successor (#693): a session, a start request still waiting for the person
- * (its handle is the request id), a mail message, or an app. `can`: what the successor can do with it, by what moved
- */
-export type MovedChild = {
-  handle: string; name: string; state: string; can: MovedCan; project?: string; request?: boolean
-  /** A message the original held (#1574, mailbox §7.7): the handle is the message's id */
-  message?: boolean
-  /** An app the original attached itself (#1638): the name is its `app` find ref; the handle its server name, or that ref when it did not carry over */
-  app?: boolean
-  /** A finished child of the original's own project that it started (#1475), or an unread report of one: counted, not listed */
-  folded?: boolean
-}
-
-/** What the new session can do with a moved piece, which the note words */
-export type MovedCan = 'read' | 'stop' | 'none' | 'card' | 'callApp' | 'reachApp' | 'doTask' | 'answer'
+import type { MovedCan, MovedChild } from './session-texts.js'
 
 /** A moved child with nothing owed (#738): finished and reported */
 const SETTLED_CHILD = 'finished'

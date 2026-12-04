@@ -2,8 +2,7 @@ import { oneLineText } from '@cc/protocol'
 import { call, FILL } from '../call-shape.js'
 import { notice } from '../notice.js'
 import { label, shortId } from '../session-ref.js'
-import type { MovedChild } from '../sessions/handoff-children.js'
-import type { ReadStopped, SessionTexts } from '../sessions/session-texts.js'
+import type { MovedChild, ReadStopped, SessionTexts } from '../sessions/session-texts.js'
 
 /*
  * The sessions module's notes and notices that are no tool's answer, worded here from the facts it passes

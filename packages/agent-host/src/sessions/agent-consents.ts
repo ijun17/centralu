@@ -3,7 +3,7 @@ import type { ApprovalDetail } from '@cc/protocol'
 import type { DelegationHost } from './delegation-host.js'
 import type { HostAskAnswer } from './host-cards.js'
 import { ASK_THE_PERSON, ASSISTANT_PLACE } from './start-agent-terms.js'
-import { questionWithdrawn } from './tool-answers.js'
+import { questionWithdrawn } from '../tool-answers.js'
 
 /** The person's answer on a start_agent card, read as consent; a refusal says whether they refused or nobody answered */
 type AgentConsent = { ok: true } | { ok: false; error: string; why: 'denied' | 'withdrawn' }

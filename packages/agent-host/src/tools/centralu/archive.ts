@@ -4,7 +4,7 @@ import type { TrashedRun, TrashedSession, TrashedSubagentSteps } from '@cc/proto
 import { bytesText } from '../../bytes-text.js'
 import { shown } from '../../sessions/app-lookup.js'
 import { goesWith, where, type ArchiveTexts, type EmptyFailure, type TrashRequest } from '../../sessions/trash-flow.js'
-import { cardWithdrawn, plural } from '../../sessions/tool-answers.js'
+import { cardWithdrawn, plural } from '../../tool-answers.js'
 import { call } from '../../call-shape.js'
 import type { ToolContext } from '../context.js'
 import { answered, command } from './command.js'

@@ -4,7 +4,7 @@ import { raceTimeout } from '../timing.js'
 import { mailSwitchRollbackText, rollbackCrossesMailSwitch } from '../links/mail-switch.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { HostCards } from './host-cards.js'
-import { plainQuoted } from './tool-answers.js'
+import { plainQuoted } from '../tool-answers.js'
 
 /**
  * What the Assistant's machine commands reach of the hub's links (#1219), the same calls the window's `machines.*`
