@@ -139,6 +139,26 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
     expect(gh().dispatched).toHaveLength(2)
   })
 
+  // GitHub ends a job at its time limit as cancelled, with its word only in the job's annotation (#1503): no check failed
+  it("reruns a batch whose job was cancelled at its time limit once, then sends its pull requests back saying the limit was hit again", async () => {
+    const base = batchState()
+    runtime(
+      batchState({
+        annotations: { '62': [{ message: 'The job running on runner GitHub Actions 3 has exceeded the maximum execution time of 30 minutes.' }] },
+        on: {
+          ...base.on,
+          'dispatch:queue/batch-1': { runs: { [BATCH_HEAD]: [batchRun('cancelled')] }, checks: { [BATCH_HEAD]: batchChecks('cancelled') } },
+          'rerun:950': { runs: { [BATCH_HEAD]: [batchRun('cancelled', 2)] } },
+        },
+      }),
+    )
+    await call('queue_merge', { pr: 77, owner: 'tester' })
+    await call('queue_merge', { pr: 78, owner: 'tester' })
+    await until(() => batchesOnDisk()[0]?.state === 'dropped', 'the batch to be dropped')
+    expect(writes().map(short2).filter((w) => w.endsWith(' 950'))).toEqual(['rerun 950'])
+    expect(batchesOnDisk()[0].why).toContain('"windows tests" (job 62) hit its time limit again')
+  })
+
   it('makes no batch for an hour when CI cannot be started on it, cancels none of their own runs, and lists the queue in the order it was made', async () => {
     runtime(batchState({ dispatchError: "Workflow does not have 'workflow_dispatch' trigger (HTTP 422)" }))
     await call('queue_merge', { pr: 77, owner: 'tester' })

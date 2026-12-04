@@ -15,7 +15,7 @@
 import { readFileSync, unlinkSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { advanceClock, now as clock, systemNow } from './clock.mjs'
-import { canMerge, evaluateChecks, firstFailure, squashMessage, workflowCheckNames } from './ci.mjs'
+import { canMerge, endedUnpassed, evaluateChecks, firstFailure, squashMessage, workflowCheckNames } from './ci.mjs'
 import { CI, config, QUEUE } from './config.mjs'
 import {
   closePr,
@@ -738,7 +738,7 @@ async function pollItem(item, { now, ref, renew, save, landed = [], stillIntegra
     const checks = evaluateChecks({ required: required.names, reported: scoped.reported, alsoReported: required.unresolved.length > 0 })
     runs = latestRuns(scoped.runs, pr)
     // Why a finished run failed (its jobs and steps): only an infrastructure failure is rerun
-    const failures = checks.verdict === 'failing' ? await runFailures(repo, runs, view.failures) : {}
+    const failures = endedUnpassed(checks.verdict) ? await runFailures(repo, runs, view.failures) : {}
     base.failures = failures
     const canBatch = QUEUE.batch !== null && batchable(pr)
     // What a batch looks at (batch.mjs batchCandidates): its own CI on this head, and whether it has started

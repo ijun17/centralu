@@ -25,7 +25,7 @@ import {
   tierPhrase,
   tierToRun,
 } from './batch.mjs'
-import { canMerge, evaluateChecks, workflowCheckNames } from './ci.mjs'
+import { canMerge, endedUnpassed, evaluateChecks, workflowCheckNames } from './ci.mjs'
 import { CI, QUEUE } from './config.mjs'
 import {
   cancelWorkflowRun,
@@ -374,7 +374,7 @@ async function runCi(b, ctx) {
   const runs = latestRuns(scoped.runs, { headRefName: b.branch })
   const n = `Batch ${b.branch}`
   // Why a finished run failed: a real failure is split at once, only an infrastructure one rerun
-  const failures = checks.verdict === 'failing' ? await runFailures(repo, runs, b.failures) : {}
+  const failures = endedUnpassed(checks.verdict) ? await runFailures(repo, runs, b.failures) : {}
   /*
    * Landing after the fast tier (`ci.landTier: quick`, #1259): the batch's run is the quick tier, judged as a pull
    * request's own quick run is (`quickGreen`): every run finished, nothing it reported failed or is pending, the full

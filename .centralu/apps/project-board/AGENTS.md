@@ -115,6 +115,13 @@ intermittent failures (#368).
 - **Green means every required check is reported and passed.** No checks reported, a required check
   not reported yet, or one still running is not green (on 2026-10-05 a script read "no checks yet"
   as green and merged #380 before CI started). Skipped and neutral count as passed, as on GitHub.
+- **Cancelled is neither failed nor passed** (`evaluateChecks`, ci.mjs; #2311, #2257). A cancelled check ran to no result
+  (a draft flip, a duplicate run cancelled by hand, a batch, a job past its time limit): the verdict is `cancelled` when no
+  required check failed. Where several runs report one check on a head, the newest report counts; when it is cancelled, the
+  newest that ran to a result counts instead (a skip is none), so a cancelled duplicate does not hide the pull request's own
+  green run. The choice is made from all of a check's reports at once, never in the order GitHub lists them.
+  `mark_ready` refuses only on `failing`; the queue reruns a run whose required check was cancelled as it does a failed one
+  (`decideRun`, Reruns below).
 - **The required set** comes from branch protection and rulesets on the base branch when there are
   any, else from the jobs of the `ci.workflows` files read from the base branch (so a PR cannot make
   its own checks optional), with `${{ matrix.x }}` names filled in. A pull request's head adds the jobs it adds, and a job it still
@@ -130,7 +137,8 @@ intermittent failures (#368).
 - **`mark_ready`** (`pr`, `note?`, `detail?`): the end of a contributor's flow (#386 merge policy:
   merging is the maintainer's act, and `queue_merge` refuses without maintain or
   admin). Marks a draft ready for review (`gh pr ready`) unless a required check failed, which it
-  names as `ci_status` does; pending checks do not stop it, and the answer says CI goes on. `note`
+  names as `ci_status` does; pending or cancelled checks do not stop it, and the answer says CI goes on
+  (or, for a cancelled one, that it runs again: build.yml runs on `ready_for_review`). `note`
   becomes a comment for the maintainer under the public text rules (checked before anything is
   written), ending with the CI line. No permission check: anyone who may push to the pull request
   may mark it ready.
