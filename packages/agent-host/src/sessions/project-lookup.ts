@@ -1,8 +1,7 @@
-import { awayPhrase, type LinkedProject, type LinkedSessions } from '../adapters/contract.js'
-import { awayRefusal, tryAgainAfter } from '../links/machine-reach.js'
+import type { LinkedProject, LinkedSessions } from '../adapters/contract.js'
 import { find } from '../find.js'
-import { trustedJsonText } from '../json-value.js'
 import { awayFor, matchProjects } from './ask-project.js'
+import type { FlowTexts } from './flow-texts.js'
 
 /** A project of this computer as the lookup reads it */
 type HereProject = { id: string; name: string }
@@ -16,6 +15,7 @@ export async function projectNamed<P extends HereProject>(
   wanted: string,
   all: readonly P[],
   reader: LinkedSessions | null,
+  texts: FlowTexts,
 ): Promise<{ ok: true; here: P } | { ok: true; there: LinkedProject } | { ok: false; error: string; like?: string[] }> {
   const exactHere = all.some((p) => p.id === wanted)
   // The same match as ask_project's: the id, the exact name, `<machine>/<name>`, then the name in any case
@@ -36,27 +36,23 @@ export async function projectNamed<P extends HereProject>(
   const missing = there && !matched.length ? awayFor(wanted, there.away, there.machines.map((m) => m.machineId)) : []
   // Named with its machine, which is down: refused as ask_project refuses it
   const [down] = missing
-  if (down && missing.length === 1 && (wanted.includes('/') || wanted.startsWith(`${down.machineId}.`))) return { ok: false, error: awayRefusal(down.machine, down.why, `"${wanted}" cannot be created there`) }
-  if (missing.length) return { ok: false, error: `${noProjectNamed(wanted, [])} Not asked, and its projects may be missing: ${missing.map((a) => `${a.machine} (${a.why})`).join(', ')}.` }
+  if (down && missing.length === 1 && (wanted.includes('/') || wanted.startsWith(`${down.machineId}.`))) return { ok: false, error: texts.projectMachineDown(wanted, down.machine, down.why) }
+  if (missing.length) return { ok: false, error: texts.projectsMissing(wanted, missing) }
   if (local.length + remote.length > 1) {
     // One name on two machines: guessing would start the work on the wrong disk. A machine that cannot be asked just
     // now counts too (`away`): its project may be the one meant
-    const named = [...local.map((p) => `${p.name} [${p.id}] on this computer`), ...remote.map((p) => `${p.name} [${p.id}] on ${p.machine}${p.away ? ` (which ${awayPhrase(p.away)})` : ''}`)]
-    return { ok: false, error: `More than one project is called that; give its id: ${named.join('; ')}` }
+    const choices = [...local.map((p) => ({ name: p.name, id: p.id, machine: null })), ...remote.map((p) => ({ name: p.name, id: p.id, machine: p.machine, ...(p.away ? { away: p.away } : {}) }))]
+    return { ok: false, error: texts.projectAmbiguous(choices) }
   }
   const [one] = remote
   // Found only from the mirror: refused now, rather than a create sent over a link that did not answer a list
-  if (one?.away) return { ok: false, error: `${one.name} [${one.id}] is on ${one.machine}, which ${awayPhrase(one.away)}. ${tryAgainAfter(one.away)}` }
+  if (one?.away) return { ok: false, error: texts.projectAway({ name: one.name, id: one.id, machine: one.machine, away: one.away }) }
   if (one) return { ok: true, there: one }
   const [mine] = local
   if (mine) return { ok: true, here: mine }
-  if (!wanted) return { ok: false, error: 'Specify a project (name or id)' }
+  if (!wanted) return { ok: false, error: texts.noProjectGiven }
   // Each as it is given back: a linked machine's by `<machine>/<name>`
   const names = [...all.map((p) => p.name), ...(there?.projects ?? []).map((p) => `${p.machine}/${p.name}`)]
   const like = find(wanted, names, (n) => [n])
-  return { ok: false, error: noProjectNamed(wanted, like), like }
+  return { ok: false, error: texts.noProjectNamed(wanted, like), like }
 }
-
-/** Why no project was found by `ref`, with a line for each project named like it (W24) */
-export const noProjectNamed = (ref: string, like: readonly string[]) =>
-  `no project is named ${trustedJsonText(ref)}.${like.length ? ` Projects with similar names:\n${like.map((l) => `- ${l}`).join('\n')}` : ''}`

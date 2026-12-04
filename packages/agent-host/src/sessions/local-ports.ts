@@ -18,7 +18,7 @@ import { toolLinesOf } from './session-lines.js'
  * on the host's own operations for it.
  */
 
-export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader' | 'tellStart' | 'stoppedBy' | 'uiPreferences' | 'cwdFor'> & {
+export type LocalPortsHost = Pick<DelegationHost, 'flowTexts' | 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader' | 'tellStart' | 'stoppedBy' | 'uiPreferences' | 'cwdFor'> & {
   /** The one start entry (`AgentStartFlow.startAgent`) */
   startAgent: (callerId: string, opts: StartAgentOpts) => Promise<ChildRunResult>
   /** The one archive (`TrashFlow.archive`) */
@@ -46,7 +46,7 @@ export function localSessions(host: LocalPortsHost): SessionsPort {
     start: async (caller, o, consent) => {
       const me = host.meta.get(caller)
       const ref = o.project?.trim()
-      const named = ref ? await projectNamed(ref, host.store.projects.listProjects(), host.linkedReader) : null
+      const named = ref ? await projectNamed(ref, host.store.projects.listProjects(), host.linkedReader, host.flowTexts) : null
       if (named && !named.ok) return { state: 'refused', text: named.error, ...(named.like ? { like: named.like } : {}) }
       const there = named && 'there' in named ? named.there : undefined
       const project = named ? ('here' in named ? named.here : named.there) : host.store.projects.listProjects().find((p) => p.id === me?.projectId)

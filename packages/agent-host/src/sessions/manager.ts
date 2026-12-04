@@ -31,6 +31,7 @@ import { MACHINE_TEXTS } from '../tools/centralu/machines.js'
 import { APP_UPKEEP_ALL_TEXTS, HOUSEKEEPING_TEXTS, PREFERENCES_ALL_TEXTS, TRUST_TEXTS } from '../tools/centralu/texts.js'
 import { COMPACT_TEXTS } from '../tools/compact-texts.js'
 import { SESSION_TEXTS } from '../tools/session-texts.js'
+import { FLOW_TEXTS } from '../tools/flow-texts.js'
 import { localApps, localSessions, type LocalPortsHost } from './local-ports.js'
 import { HandoffNotes, type HandoffNotesHost } from './handoff-notes.js'
 import { SessionStarts, type SessionStartsHost } from './session-start.js'
@@ -1087,6 +1088,7 @@ export class SessionManager {
       tellStart: (callerId, told) => self.mail.notice(callerId, START_TEXTS.told(told)),
       startTexts: START_TEXTS,
       sessionTexts: SESSION_TEXTS,
+      flowTexts: FLOW_TEXTS,
       archiveTexts: ARCHIVE_TEXTS,
       trustTexts: TRUST_TEXTS,
       appUpkeepTexts: APP_UPKEEP_ALL_TEXTS,
@@ -1162,6 +1164,9 @@ export class SessionManager {
       projectTrusted: (...a) => parts.projectTrusted(...a),
       get sessionTexts() {
         return parts.sessionTexts
+      },
+      get flowTexts() {
+        return parts.flowTexts
       },
       routedCards: (...a) => parts.routedCards(...a),
       updateCentraluAsked: (...a) => this.updatesAsked.updateCentraluAsked(...a),

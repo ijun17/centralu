@@ -22,7 +22,7 @@ import { hinted, readable } from './session-reads.js'
  * tools stay one function over a narrow surface rather than a method that sees the whole class.
  */
 export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'askAppProject' | 'createProjectOnMachine' | 'addFolderAsked' | 'addFolderOnMachine'> &
-  Pick<AppSessions, 'createApp'> & Pick<DelegationHost, 'projectTrusted' | 'sessionTexts'> & {
+  Pick<AppSessions, 'createApp'> & Pick<DelegationHost, 'projectTrusted' | 'sessionTexts' | 'flowTexts'> & {
   /** Read when a tool runs, as every field here: what the manager holds is read now, never a copy kept from before */
   readonly store: Store
   readonly meta: ReadonlyMap<string, SessionInfo>
@@ -83,16 +83,16 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
   const machineNamed = (named: string | undefined): { reader: LinkedSessions; machine: { id: string; name: string } } | { error: string } | null => {
     if (!named?.trim() || /^this computer$/i.test(named.trim())) return null
     const reader = linked()
-    if (!reader) return { error: 'No machine is linked to this computer; leave machine out' }
+    if (!reader) return { error: host.flowTexts.noMachineLinked }
     const machine = reader.machineNamed(named)
-    return machine ? { reader, machine } : { error: `No linked machine is called ${named}; list_machines names them, and leaving machine out means this computer` }
+    return machine ? { reader, machine } : { error: host.flowTexts.noMachineNamed(named) }
   }
   /** The links, when this id names a linked machine's session */
   const remoteOf = (id: string) => {
     const reader = linked()
     return reader?.machineOf(id) ? reader : null
   }
-  const scopeError = (id: string, doing: 'send' | 'act' = 'act') => hinted(`No such session: ${id}`, staleSessionHint(host, id, readable, () => true, doing))
+  const scopeError = (id: string, doing: 'send' | 'act' = 'act') => hinted(host.flowTexts.noSuchSession(id), staleSessionHint(host, id, readable, () => true, doing))
 
   const tools: CentraluTools = {
     updateCentralu: async (action, signal) => host.updateCentraluAsked(assistantId, action, signal),
@@ -101,7 +101,7 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
       if (sessionId === assistantId) {
         // Changing its own settings restarts its own process — that would be suicide in the middle of a
         // tool call
-        return { ok: false, error: 'The person changes its own settings' }
+        return { ok: false, error: host.flowTexts.ownSettings }
       }
       const remote = remoteOf(sessionId)
       if (remote) {
@@ -210,9 +210,9 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
       let projectId: string | null = null
       if (spec.project) {
         // A project of this computer, read as a start reads one; an app is made only here
-        const named = await projectNamed(spec.project, host.store.projects.listProjects(), null)
+        const named = await projectNamed(spec.project, host.store.projects.listProjects(), null, host.flowTexts)
         if (!named.ok) return named
-        if (!('here' in named)) return { ok: false, error: 'an app is made in a project of this computer.' }
+        if (!('here' in named)) return { ok: false, error: host.flowTexts.appMadeHere }
         projectId = named.here.id
       } else {
         // Without a project it makes a folder and a project (#1141), asked about as create_project's folder is

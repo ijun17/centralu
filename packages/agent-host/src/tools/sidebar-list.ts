@@ -2,7 +2,7 @@ import { oneLineText } from '@cc/protocol'
 import { trustedJsonText } from '../json-value.js'
 import { find } from '../find.js'
 import { label, projectLabel, projectShortId, type ListedSession, type ProjectRow } from '../session-ref.js'
-import { noProjectNamed } from '../sessions/project-lookup.js'
+import { noProjectNamed } from './flow-texts.js'
 
 /*
  * `sessions find` as the sidebar shows it (docs/agent-host/tool-profiles.md "Finding sessions"): each project under its

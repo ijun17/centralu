@@ -15,14 +15,14 @@ import { expandHome } from '../os/rules.js'
 import { rpcError } from '../rpc-error.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { SessionTrashHost } from './session-trash.js'
-import { cardWithdrawn } from '../tool-answers.js'
+import type { FolderRefused } from './flow-texts.js'
 import { realOs } from '../os/real.js'
 
 /**
  * What making a project reaches of the session manager (#428), typed as the manager declares each member. The manager
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type ProjectCreationHost = Pick<DelegationHost, 'hostCards' | 'emit' | 'onEvent' | 'store'> & Pick<SessionTrashHost, 'appsHub' | 'projectInfo'>
+export type ProjectCreationHost = Pick<DelegationHost, 'flowTexts' | 'hostCards' | 'emit' | 'onEvent' | 'store'> & Pick<SessionTrashHost, 'appsHub' | 'projectInfo'>
 
 /** What a folder is, as `projects.inspect` answers (#1220) */
 export type FolderFacts = RpcResult<'projects.inspect'>
@@ -105,10 +105,11 @@ export class ProjectCreation {
   async addFolderAsked(sessionId: string, path: string, signal?: AbortSignal): Promise<FolderAdded> {
     try {
       const facts = await this.inspectFolder(path)
-      const refused = folderRefusal(facts) ?? (await this.askFolderAdd(sessionId, facts, undefined, signal))
+      const before = folderRefusal(facts)
+      const refused = before ? this.host.flowTexts.folderRefused(before) : await this.askFolderAdd(sessionId, facts, undefined, signal)
       if (refused) return { ok: false, error: refused }
       const changed = folderRefusal(await this.inspectFolder(facts.path))
-      if (changed) return { ok: false, error: `${changed} It changed while the card stood, so nothing was added.` }
+      if (changed) return { ok: false, error: this.host.flowTexts.folderChanged(changed) }
       const info = await this.registerFolder(facts.path)
       this.host.emit({ type: 'projects_changed', added: info.id })
       return { ok: true, projectId: info.id, name: info.name, path: info.path }
@@ -125,13 +126,14 @@ export class ProjectCreation {
   async addFolderOnMachine(sessionId: string, reader: LinkedSessions, machine: { id: string; name: string }, path: string, signal?: AbortSignal): Promise<FolderAdded> {
     const read = await reader.inspectFolder(machine.id, path)
     if (!read.ok) return read
-    const refused = folderRefusal(read.facts, machine.name) ?? (await this.askFolderAdd(sessionId, read.facts, machine.name, signal))
+    const before = folderRefusal(read.facts, machine.name)
+    const refused = before ? this.host.flowTexts.folderRefused(before) : await this.askFolderAdd(sessionId, read.facts, machine.name, signal)
     if (refused) return { ok: false, error: refused }
     // Read again, as here: a folder gone or added while the card stood is not added
     const again = await reader.inspectFolder(machine.id, read.facts.path)
     if (!again.ok) return again
     const changed = folderRefusal(again.facts, machine.name)
-    if (changed) return { ok: false, error: `${changed} It changed while the card stood, so nothing was added.` }
+    if (changed) return { ok: false, error: this.host.flowTexts.folderChanged(changed) }
     const added = await reader.addProject(machine.id, read.facts.path)
     if (!added.ok) return added
     this.host.emit({ type: 'projects_changed', added: added.projectId })
@@ -146,9 +148,7 @@ export class ProjectCreation {
   private async askFolderAdd(sessionId: string, facts: FolderFacts, machine: string | undefined, signal?: AbortSignal): Promise<string | null> {
     const card = { name: folderName(facts.path), path: facts.path, ...(machine ? { machine } : {}), exists: facts.exists, folder: facts.folder, git: facts.git, origin: facts.origin }
     const decision = await this.host.hostCards.askHost(sessionId, { kind: 'project_add', ...card, text: projectAddQuestion(card) }, signal, { alwaysAsk: true })
-    if (decision === 'deny') return 'The person did not approve it. Do not ask again unless they tell you to.'
-    if (decision === null) return cardWithdrawn('nothing was added')
-    return null
+    return decision === 'deny' || decision === null ? this.host.flowTexts.projectCard(decision, 'added') : null
   }
 
   /**
@@ -356,9 +356,8 @@ export class ProjectCreation {
     if (!ask) return null
     const { source } = spec
     const decision = await this.host.hostCards.askHost(sessionId, { kind: 'project_create', name: card.name, path: card.path, ...(source ? { source } : {}), ...(card.machine ? { machine: card.machine } : {}) }, signal, ask)
-    if (decision === 'deny') return 'The person did not approve it. Do not ask again unless they tell you to.'
-    if (decision === null) return cardWithdrawn('nothing was made')
-    if (source) this.host.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: 'cloning', text: `Cloning ${source.git} into ${where}…` })
+    if (decision === 'deny' || decision === null) return this.host.flowTexts.projectCard(decision, 'made')
+    if (source) this.host.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: 'cloning', text: this.host.flowTexts.cloning(source.git, where) })
     return null
   }
 }
@@ -379,11 +378,11 @@ function folderName(path: string): string {
   return path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path
 }
 
-/** Why add_project stops before the card (#1220), in words for the model; null when the person can be asked */
-function folderRefusal(facts: FolderFacts, machine?: string): string | null {
+/** Why add_project stops before the card (#1220); null when the person can be asked */
+function folderRefusal(facts: FolderFacts, machine?: string): FolderRefused | null {
   const where = machine ? `${facts.path} on ${machine}` : facts.path
-  if (!facts.exists) return `Nothing is at ${where}.`
-  if (!facts.folder) return `${where} is a file, not a folder.`
-  if (facts.project) return `${where} is already the project ${JSON.stringify(facts.project.name)} [${facts.project.id}].`
+  if (!facts.exists) return { where, why: 'missing' }
+  if (!facts.folder) return { where, why: 'file' }
+  if (facts.project) return { where, why: 'project', project: facts.project }
   return null
 }

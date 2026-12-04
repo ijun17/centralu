@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { LinkedSessions } from '../adapters/contract.js'
-import { projectNamed } from './project-lookup.js'
+import { FLOW_TEXTS } from '../tools/flow-texts.js'
+import { projectNamed as lookup } from './project-lookup.js'
+
+const projectNamed = (...a: Parameters<typeof lookup> extends [...infer A, unknown] ? A : never) => lookup(...a, FLOW_TEXTS)
 
 /** How a start reads the project it is given (sessions find shows each project with its name and short id) */
 
