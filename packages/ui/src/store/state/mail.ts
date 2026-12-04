@@ -39,9 +39,7 @@ export type MailSlice = {
    * 3.10). False, with the host's words toasted, when it did not close.
    */
   closeMail: (outcome?: 'finished' | 'failed' | 'stopped' | 'dropped', threadId?: string) => Promise<boolean>
-  /** Sends held mail now, or lets it go */
   heldMail: (action: 'release' | 'dismiss', row: Pick<MailHeldRow, 'recipient' | 'messageId'>) => Promise<boolean>
-  /** Lifts a pause for a thread's turns */
   resumeMail: (target: { threadId: string }) => Promise<boolean>
   /** Answers "N sessions have mail from while Centralu was off" */
   wakeMail: (wake: boolean) => Promise<boolean>

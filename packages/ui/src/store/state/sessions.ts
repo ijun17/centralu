@@ -127,6 +127,8 @@ export type SessionsSlice = {
   forkConversation(sessionId: string): Promise<void>
   reorderSessions(projectId: string, orderedIds: string[]): Promise<void>
   rename(sessionId: string, name: string): Promise<void>
+  /** The person's star (#2633): on top of its project's list, and not archived until it is taken off */
+  setStarred(sessionId: string, starred: boolean): Promise<void>
   markRead(sessionId: string): Promise<void>
   /**
    * Done (#669, #1549): reads a finished or stopped turn and clears an error, moving it to idle. The error line stays

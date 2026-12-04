@@ -122,13 +122,11 @@ export function claudeQueryOptions({ sessionId, opts, userSettings, executablePa
     // The person's installed `claude`, in dev too: a bundled host breaks the SDK's lookup ("Native CLI binary … not found")
     pathToClaudeCodeExecutable: executablePath,
     /*
-     * Under the keeper (#280 step 2) the CLI is spawned there, or a running one adopted. Measured (CLI 2.1.282, SDK
-     * 0.3.263, haiku, 2026-10-04): a new `query()` given another host's claude's pipes is accepted mid-turn; its
-     * re-`initialize` re-delivers a pending approval to the new `canUseTool`, and the rest of the turn arrives through it.
-     * Without a keeper the CLI is still spawned here, not by the SDK (which signals only the CLI's pid): in a process group
-     * of its own (Windows: a tree), stopping or exiting ends its helpers too (a language server and its `tsserver`, MCP
-     * servers; `local-process.ts`), and it ends with this host however the host ends (`endsWithHost`, #1654 Q3, as every
-     * tool: `startToolProcess`); the keeper's spawn leaves that flag out.
+     * Under the keeper (#280) the CLI is spawned there, or a running one adopted: measured (CLI 2.1.282, SDK 0.3.263), a new
+     * `query()` given another host's claude's pipes is accepted mid-turn and its `initialize` re-delivers a pending approval to
+     * the new `canUseTool`. Without a keeper the CLI is spawned here, not by the SDK (which signals only the CLI's pid): in a
+     * process group of its own, so stopping it ends its helpers too (`local-process.ts`), and it ends with this host however
+     * the host ends (`endsWithHost`, #1654 Q3); the keeper's spawn leaves that flag out.
      */
     spawnClaudeCodeProcess: spawn as (o: LocalSpawnSpec) => never,
     // Passed through: which models support it is the model list's to say (supportedModels)
@@ -137,12 +135,10 @@ export function claudeQueryOptions({ sessionId, opts, userSettings, executablePa
     // A subagent's text and thinking, not only its tool blocks (#222, sdk.d.ts); kept under the launch card (#98)
     forwardSubagentText: true,
     /*
-     * Thinking as readable text (#2062). Current models send thinking blocks with no text unless asked for a summary
-     * ("omitted" is their default). Measured (CLI 2.1.316, 2026-11-07): with
-     * the flag the blocks carry summarized text, and the output tokens stay as they were; the API documents `display` as
-     * what is shown, not what is thought or billed. A flag rather than the SDK's `thinking` option, which would also pass
-     * `--thinking adaptive` and so decide for the model whether it thinks. The CLI takes it since 2.1.100 at least (that
-     * version's SDK already passes it); an older CLI refuses an unknown option and would not start.
+     * Thinking as readable text (#2062): current models send thinking blocks with no text unless asked for a summary. Measured
+     * (CLI 2.1.316): with the flag the blocks carry summarized text and the output tokens stay the same. A flag rather than the
+     * SDK's `thinking` option, which would also pass `--thinking adaptive` and decide for the model whether it thinks. The CLI
+     * takes it since 2.1.100 at least; an older CLI refuses an unknown option and would not start.
      */
     extraArgs: { 'thinking-display': 'summarized' },
     ...(Object.keys(servers).length > 0 ? { mcpServers: servers } : {}),
@@ -179,7 +175,7 @@ export function claudeQueryOptions({ sessionId, opts, userSettings, executablePa
     // allowedTools is never set (M0: it would shadow canUseTool).
     /*
      * **The callback is passed even in auto** (#171): without it AskUserQuestion never reaches the person. Measured with
-     * bypassPermissions (probe-auto-callback.mts in git history, CLI 2.1.282, SDK 0.3.263, haiku, 2026-09-27):
+     * bypassPermissions (CLI 2.1.282, SDK 0.3.263):
      *   AskUserQuestion                             reaches the callback (a tool asked about even before bypass)
      *   ordinary Bash                                does not reach it — bypass just lets it through
      *   Bash caught by an `ask` rule in the settings file   reaches the callback → answering allow runs it

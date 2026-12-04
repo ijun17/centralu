@@ -112,6 +112,7 @@ export type AppUpkeepRequest =
 export type HousekeepingRequest =
   | { action: 'rename_session'; sessionId: string; name: string }
   | { action: 'clear_background_tasks'; sessionId: string }
+  | { action: 'star_session'; sessionId: string; starred: boolean }
   | { action: 'agent_status'; tool?: string }
   | { action: 'agent_models'; tool: string }
   | { action: 'git_status'; project: string }
@@ -121,7 +122,7 @@ export type HousekeepingRequest =
 export type AgentLimitChanges = {
   /** Running agents per project: a number (0 is unlimited), or 'preset' for the preset's own */
   agentCeiling?: number | 'preset'
-  /** How many levels of sessions may start agents, 1 to 3 */
+  /** The levels of sessions below the first, 1 to `AGENT_DEPTH_MAX` (levels.ts) */
   agentDepth?: number
 }
 

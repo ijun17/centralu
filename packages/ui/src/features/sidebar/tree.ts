@@ -1,5 +1,5 @@
 import { needsAnswer, type SessionSummary } from '@cc/core'
-import { sidebarParentOf } from '@cc/protocol'
+import { sidebarParentOf } from '@cc/protocol/client'
 
 export type ProjectAppSessions = {
   project: SessionSummary[]
@@ -52,7 +52,9 @@ export function orderAsTree(sessions: SessionSummary[]): { s: SessionSummary; ne
     out.push({ s, nested: depth > 0, depth })
     for (const c of kids.get(s.id) ?? []) place(c, depth + 1)
   }
-  for (const s of sessions) if (!parentOf(s)) place(s, 0)
+  // The person's starred sessions on top (#2633), each group in the list's own order
+  const roots = sessions.filter((s) => !parentOf(s))
+  for (const s of [...roots.filter((r) => r.starred), ...roots.filter((r) => !r.starred)]) place(s, 0)
   // Only a loop leaves a session unplaced: draw it at the top level, with what hangs under it
   for (const s of sessions) place(s, 0)
   return out

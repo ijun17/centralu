@@ -174,6 +174,8 @@ export const sessionsParams = {
   'sessions.reorder': z.object({ projectId: ProjectId, orderedIds: z.array(z.string()) }),
   'sessions.list': z.object({}),
   'sessions.rename': z.object({ sessionId: SessionId, name: z.string() }),
+  /** Marks a session with the person's star, or takes it off (#2633): a starred session stays on top and out of the archive. Never the Assistant */
+  'sessions.setStarred': z.object({ sessionId: SessionId, starred: z.boolean() }),
   // The name `sessions.setKind` is not reused (docs/protocol.md §4)
   'sessions.markRead': z.object({ sessionId: SessionId, seq: z.number() }),
   /**

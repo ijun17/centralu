@@ -28,7 +28,7 @@ export function command<S extends z.ZodRawShape>(
     args: z.ZodObject<S>
     example?: CallArgs
     tags?: readonly string[]
-    run(args: z.output<z.ZodObject<S>>, ctx: ToolContext): Promise<ToolOutput> | ToolOutput
+    run: (args: z.output<z.ZodObject<S>>, ctx: ToolContext) => Promise<ToolOutput> | ToolOutput
   },
 ): CommandSpec {
   const end = spec.about.indexOf('. ')

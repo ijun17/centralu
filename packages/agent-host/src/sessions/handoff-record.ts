@@ -1,7 +1,7 @@
 import { bytesText } from '../bytes-text.js'
 import { scriptLabel } from '../mail/script-label.js'
 import type { AgentLook, StoredMessage } from '@cc/protocol'
-import { trustedJsonText } from './tool-answers.js'
+import { trustedJsonText } from '../json-value.js'
 import { call, FILL } from '../tools/answer.js'
 
 /**

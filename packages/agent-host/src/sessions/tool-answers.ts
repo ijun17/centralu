@@ -3,19 +3,13 @@ import type { AppToolResult, AppToolSpec, SessionAppEntry } from '../adapters/co
 import type { ToolOutput } from '../apps/contract.js'
 import { call } from '../tools/answer.js'
 import { shortId } from '../tools/session-ref.js'
+import { trustedJsonText } from '../json-value.js'
+
 
 /**
- * Someone else's text as one JSON string on one line (#121). JSON.stringify escapes every control character but
- * leaves U+2028 and U+2029, which a reader may take for line breaks; they are escaped too.
- */
-export function trustedJsonText(value: string): string {
-  return JSON.stringify(value).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
-}
-
-/**
- * A name as one quoted line for a card the person reads before deleting or a line the model reads (#1219): JSON-quoted,
- * and every control and format character (bidi overrides, zero-width ones, C1 controls) written as an escape, so the
- * line reads as what it holds. Cut to `max` characters. `trustedJsonText` leaves the format characters alone.
+ * A name as one quoted line for a card the person reads before deleting or a line the model reads (#1219): every control and
+ * format character (bidi overrides, zero-width ones, C1 controls) is written as an escape, which `trustedJsonText` leaves alone.
+ * Cut to `max` characters.
  */
 export function plainQuoted(value: string, max = 60): string {
   const cut = value.length > max ? `${value.slice(0, max)}…` : value
@@ -26,10 +20,8 @@ export function plainQuoted(value: string, max = 60): string {
 }
 
 /**
- * Said wherever a child's answer reaches its parent (#690). On 2026-10-14 a parent used fourteen children's answers and
- * left every one of them in the person's list until told it could archive them: asked why, it said it forgot the last
- * step, and nothing it read named it. In the answer rather than a description, which rides in every request; the
- * answer is read exactly when the result is used.
+ * Said wherever a child's answer reaches its parent (#690): a parent left fourteen used children in the person's list.
+ * In the answer rather than a description, which rides in every request, so it is read when the result is used.
  */
 export function cleanUpLine(sessionId: string): string {
   return `Archive it once its answer is used: ${call('sessions', 'archive', { sessionId: shortId(sessionId) })}. Keep it only if more work on the same thing is coming soon, and archive it when that is done. Work not on the trunk is kept in the session archive.`
@@ -47,7 +39,6 @@ export const removedWhileCardStood = (what: string, notDone: string): string => 
 /** A card answered after what it named went away by other means */
 export const goneWhileCardStood = (what: string): string => `${what} was already gone while the card stood; nothing more was done.`
 
-/** "1 file", "3 files": a count with its noun, `many` where adding an s is not the plural */
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** A schema's complaints, one per argument, the same way for a tool, a command run through centralu_run and an app's tool (#2231) */

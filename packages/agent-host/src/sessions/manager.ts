@@ -1307,6 +1307,10 @@ export class SessionManager {
     return this.sessionSettings.rename(...a)
   }
 
+  setStarred(...a: Parameters<SessionSettings['setStarred']>): ReturnType<SessionSettings['setStarred']> {
+    return this.sessionSettings.setStarred(...a)
+  }
+
   /**
    * Done on a session in error (#1549): the person has read why, and nothing is left to do about the mark. It goes to `idle`
    * (the table allows error → idle) through the statement a resume makes, so every window hears it and a new error marks the

@@ -1,0 +1,90 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { NormalizedEvent, ProjectInfo, SessionInfo, ToolName } from '@cc/protocol'
+import type { AgentAdapter } from '../adapters/contract.js'
+import { Store } from '../dev-services/store.js'
+import { namedFolder, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
+import { createRpcHandler } from '../rpc.js'
+import { shortId } from '../tools/session-ref.js'
+import { SessionManager } from './manager.js'
+import { CrossAdapter } from './cross-project.test-helpers.js'
+
+/**
+ * The person's star (#2633, docs/agent-host/tool-profiles.md "Stars"): a session the person makes in their window has it, the
+ * Assistant never does; the window and the Assistant set it; and no one archives a starred session until it is taken off.
+ * Through the real RPC handler on a real store.
+ */
+
+let root: string
+let store: Store
+let mgr: SessionManager
+let rpc: (method: string, params: unknown, fromWindow?: boolean) => Promise<unknown>
+let dir: string
+let project: ProjectInfo
+const events: NormalizedEvent[] = []
+
+beforeEach(async () => {
+  root = tempRoot('cc-stars-')
+  store = new Store()
+  const agents = new Map<ToolName, CrossAdapter>([['claude', new CrossAdapter('claude')]]) as unknown as Map<ToolName, AgentAdapter>
+  events.length = 0
+  mgr = new SessionManager(store, agents, (e) => events.push(e))
+  const handler = createRpcHandler(mgr, agents)
+  rpc = (method, params, fromWindow = false) => handler(method, params, fromWindow ? { client: 1, rights: 'full' as const, window: true as const } : undefined)
+  mgr.useWindowRpc((method, params) => handler(method, params))
+  dir = namedFolder(root, 'proj')
+  project = (await rpc('projects.add', { path: dir })) as ProjectInfo
+  await rpc('projects.setTrusted', { projectId: project.id, trusted: true })
+})
+afterEach(async () => {
+  await mgr.tenure.disposeAll()
+  store.close()
+  await removeTree(root)
+})
+
+const create = async (fromWindow: boolean) => (await rpc('agents.createSession', { projectId: project.id, cwd: dir, tool: 'claude' }, fromWindow)) as SessionInfo
+const starredOf = (id: string) => store.sessions.listSessions().find((s) => s.id === id)?.starred
+const centralu = async (action: string, args: Record<string, unknown>) => mgr.runCentraluTool((await mgr.assistant()).id, 'centralu', { action, args })
+
+describe('the star', () => {
+  it('is on a session the person makes in their window, and on no other', async () => {
+    expect(starredOf((await create(true)).id)).toBe(true)
+    expect(starredOf((await create(false)).id)).toBe(false)
+    expect(starredOf((await mgr.assistant()).id)).toBe(false)
+  })
+
+  it('is set and taken off by the window, stored, and told to every window once', async () => {
+    const s = await create(false)
+    await rpc('sessions.setStarred', { sessionId: s.id, starred: true })
+    await rpc('sessions.setStarred', { sessionId: s.id, starred: true })
+    expect(starredOf(s.id)).toBe(true)
+    expect(events.filter((e) => e.type === 'session_starred')).toEqual([{ type: 'session_starred', sessionId: s.id, starred: true }])
+    await rpc('sessions.setStarred', { sessionId: s.id, starred: false })
+    expect(starredOf(s.id)).toBe(false)
+    await expect(rpc('sessions.setStarred', { sessionId: (await mgr.assistant()).id, starred: true })).rejects.toThrow('The Assistant is never starred')
+  })
+
+  it("is set by the Assistant's star and unstar, and the same twice is answered as already so", async () => {
+    const s = await create(false)
+    expect((await centralu('star', { sessionId: shortId(s.id) })).text).toMatch(/^Starred "New session" \[.+\]: it stays on top/)
+    expect(starredOf(s.id)).toBe(true)
+    const again = await centralu('star', { sessionId: shortId(s.id) })
+    expect(again.isError).toBeFalsy()
+    expect(again.text).toMatch(/is already starred; nothing changed\.$/)
+    expect((await centralu('unstar', { sessionId: shortId(s.id) })).text).toMatch(/^Unstarred .+: it can be archived now\.$/)
+    expect(starredOf(s.id)).toBe(false)
+  })
+})
+
+describe('a starred session is not archived until its star is off', () => {
+  it("refuses the window's archive and delete, and the Assistant's delete_session, then lets them through once unstarred", async () => {
+    const s = await create(true)
+    await expect(rpc('agents.deleteSession', { sessionId: s.id })).rejects.toThrow('This session is starred. Unstar it to archive it.')
+    await expect(rpc('agents.archiveIfAtRest', { sessionId: s.id })).rejects.toThrow('This session is starred')
+    const r = await centralu('delete_session', { sessionId: shortId(s.id) })
+    expect(r).toMatchObject({ isError: true, text: expect.stringContaining(`is starred. To archive it, unstar it first: centralu(action="unstar", args={sessionId: "${shortId(s.id)}"}).`) })
+    expect(store.trash.isTrashed(s.id)).toBe(false)
+    await rpc('sessions.setStarred', { sessionId: s.id, starred: false })
+    await rpc('agents.deleteSession', { sessionId: s.id })
+    expect(store.trash.isTrashed(s.id)).toBe(true)
+  })
+})

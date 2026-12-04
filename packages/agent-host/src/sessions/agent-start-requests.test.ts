@@ -54,7 +54,7 @@ const children = (mgr: SessionManager, id: string) => mgr.listSessions().filter(
 /** A `safe` session (which still asks in a trusted project) whose start card stands */
 async function asking(h: ReturnType<typeof host>) {
   const project = await h.mgr.projectCreation.addProject(root)
-  h.mgr.setProjectTrusted(project.id, true)
+  await h.mgr.setProjectTrusted(project.id, true)
   const parent = (await h.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'safe' })).id
   const call = h.mgr.startAgent(parent, { task: 'long work', wait: false })
   await eventually(() => !!card(h.mgr, parent))
@@ -152,7 +152,7 @@ describe('a start card nobody has answered yet (#673)', () => {
     const a = host()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const project = await a.mgr.projectCreation.addProject(root)
-    a.mgr.setProjectTrusted(project.id, true)
+    await a.mgr.setProjectTrusted(project.id, true)
     const parent = (await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'safe' })).id
     await a.mgr.inputs.send(parent, 'do the work, with a helper')
     const call = a.mgr.startAgent(parent, { task: 'long work', wait: false })
@@ -202,7 +202,7 @@ describe('a start allowed on the card that then fails (#2360)', () => {
   it('while a call that waits waits, its card says Failed with the reason: no line repeats it', async () => {
     const a = host()
     const project = await a.mgr.projectCreation.addProject(root)
-    a.mgr.setProjectTrusted(project.id, true)
+    await a.mgr.setProjectTrusted(project.id, true)
     const parent = (await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'safe' })).id
     const call = a.mgr.startAgent(parent, { task: 'long work' })
     await eventually(() => !!card(a.mgr, parent))

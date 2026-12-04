@@ -7,6 +7,7 @@ import { groupAttention } from '../fold.js'
 import { MAX_LEVEL, ROW_MENU_PAD, ROW_PAD, ROW_PAD_IDLE, type INDENT } from '../layout.js'
 import { GroupToggle } from './GroupToggle.jsx'
 import { FoldedMark } from '../marks/FoldedMark.jsx'
+import { StarMark } from '../marks/StarMark.jsx'
 import { foldKeys } from './groupFold.js'
 import { SessionRow } from './SessionRow.jsx'
 import { SessionNameInput } from './SessionNameInput.jsx'
@@ -129,6 +130,7 @@ function SessionListRowView({
             */}
             <ToolMark tool={s.tool} state={s.state} asleep={!s.live && !isMirrored(s, machines)} interruption={s.interruption ?? null} openQuestions={s.pendingQuestions.length} unread={isUnread(s)} background={{ tasks: s.backgroundTasks, testId: `background-mark-${s.id}` }} />
             <span className={`truncate ${unread && !focused ? 'text-ink' : ''}`}>{s.name}</span>
+            {s.starred && <StarMark testId={`star-mark-${s.id}`} />}
             {childrenFolded && (
               <FoldedMark count={children.length} attention={groupAttention(children)} testId={`children-folded-${s.id}`} />
             )}
@@ -197,6 +199,7 @@ function SessionListRowView({
               anchorEl={sessionMenu.el}
               onClose={() => setSessionMenu(null)}
               onRename={() => setRenaming(s.id)}
+              onStar={() => void useStore.getState().setStarred(s.id, !s.starred)}
               onHandoff={() => setHandingOff(s.id)}
               onDelete={() => setConfirming(s.id)}
             />

@@ -1,82 +1,48 @@
 import type { SessionKind } from '@cc/protocol'
-import { RESERVED_APP_IDS, isAssistantKind } from '@cc/protocol'
+import { RESERVED_APP_IDS } from '@cc/protocol'
 
-/** What tells a session apart from an ordinary one: its row's kind, project and app, and whether it builds that app */
+/** What tells a session apart from an ordinary one: its kind, project, creating app (#81) and whether it builds that app */
 export type SessionFacts = {
   kind: SessionKind
-  /** null for a session with no project (the Assistant, a user-folder app's builder) */
   projectId: string | null
-  /** The app that created this session (#81): a builder's own app, or the app that asked for an agent (M4 D-1) */
   appId: string | null
-  /** This session is that app's builder session (M4 C-3): the app's builder slot points at it */
   builder: boolean
 }
 
-/**
- * Is this an agent session stood up at an external app's request (M4 D-1): one of the workers an
- * external app owns (`appId`) that is not that app's own builder session. No separate marker exists
- * for this; ownership (`appId`) and the builder slot already say it. A row stamped with a reserved
- * id belongs to the removed control app (#372), never to an external app.
- */
+/** An agent session an external app asked for (M4 D-1): a worker the app owns that is not its builder; a reserved app id is never an external app (#372) */
 export function isAppAgent(f: Pick<SessionFacts, 'kind' | 'appId' | 'builder'>): boolean {
   return !!f.appId && f.kind === 'worker' && !RESERVED_APP_IDS.includes(f.appId) && !f.builder
 }
 
 /**
- * An ordinary project worker (#2162): a `worker` in a project that no external app owns, so neither a builder nor an app's
- * agent. The one answer for the reader set (#320: always, in a project, owner decision 2026-10-20), who ask_project and a
- * machine's ask may reach, a hub's list of a machine's sessions, and handoff. An app's agent is never one: it hands its answer
- * back to the app, so reading the project's conversations would carry them out to an app that was never given them (M4 D-1,
- * the same reason it gets no apps, `appsFor`).
- *
- * The builder rule: a builder is never ordinary. A caller that knows the builder slot says so (`builder`); a row alone says it
- * by its app id, which a builder always carries and which is never a reserved one (discovery refuses those, `newEntry`)
+ * An ordinary project worker (#2162): neither a builder nor an app's agent, the one answer for who ask_project and a machine's
+ * ask may reach (#320). An app's agent is never one: reading the project's conversations would carry them out to an app that
+ * was never given them (M4 D-1, `appsFor`). A row alone knows a builder by its app id (`newEntry`)
  */
 export function isOrdinary(f: { kind: unknown; builder?: boolean } & Pick<SessionFacts, 'projectId' | 'appId'>): boolean {
   const appOwned = !!f.appId && !RESERVED_APP_IDS.includes(f.appId)
   return f.kind === 'worker' && !!f.projectId && !appOwned && f.builder !== true
 }
 
-/**
- * What decides a session's code intelligence (#686): whether it is a child, and the caller's choice for it.
- */
+/** What decides a session's code intelligence (#686): whether it is a child, and the caller's choice for it */
 export type CodeIntelligenceFacts = Pick<SessionFacts, 'kind' | 'appId' | 'builder'> & {
-  /** The session that started it with start_agent (#561), or the requester of a fork (#677) */
   askedBy: string | null
-  /** The session whose conversation it copies (#677) */
   forkedFrom: string | null
-  /** start_agent's `lsp`; absent when the caller did not choose */
   lsp?: boolean
 }
 
-/**
- * Is this a child session: one an agent or an app started, not the person (#686)? A start_agent child (`askedBy`), a
- * fork of a busy session (`forkedFrom`), and an agent an app asked for (`isAppAgent`).
- */
 function isChildSession(f: CodeIntelligenceFacts): boolean {
   return !!f.askedBy || !!f.forkedFrom || isAppAgent(f)
 }
 
 /**
- * Whether this session starts with its code intelligence (the language servers its CLI's plugins declare, LSP) turned
- * off (#686, owner decision 2026-10-15). Decided once, when the session is created, and kept for every wake.
- *
- * Each child with code intelligence may run its own language server: `tsserver` measured 0.5–1.1 GB per child in this
- * monorepo, about twice the CLI itself. Most children's tasks (research, docs, small fixes, tests) do well with search
- * and a final typecheck, so a child starts without it unless its caller asks (`lsp: true`, for refactors and large
- * cross-file changes). The caller chooses per task; Centralu does not guess the kind of task from its words.
- *
- * Sessions the person starts keep the person's own setting, whatever they are; so does the Assistant. Only the
- * adapter knows what code intelligence is for its CLI (Claude: the plugins that declare `lspServers`); an adapter whose
- * CLI starts no language server (Codex) has nothing to turn off.
+ * Whether a session starts with its language servers off (#686), decided once at creation. `tsserver` measured 0.5–1.1 GB per
+ * child, about twice the CLI itself, and most children's tasks do well without: a child starts without unless its caller asks
+ * (`lsp: true`). A session the person starts keeps the person's setting.
  */
 export function codeIntelligenceOff(f: CodeIntelligenceFacts): boolean {
   return isChildSession(f) && f.lsp !== true
 }
 
-/**
- * A session created without code intelligence (#686, `codeIntelligenceOff`): `off`. Decided once at creation and read on
- * every wake, so a child keeps what it started with, and a session made before this build keeps the person's setting.
- * A setting rather than a column: it only matters to the adapter's launch, and needs no migration.
- */
+/** The setting holding `off` for a session created without code intelligence (#686): a setting, not a column, as only the launch reads it */
 export const codeIntelligenceKey = (sessionId: string) => `code_intelligence:${sessionId}`

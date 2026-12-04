@@ -1,8 +1,8 @@
 import { oneLineText } from '@cc/protocol'
-import { trustedJsonText } from '../sessions/tool-answers.js'
+import { trustedJsonText } from '../json-value.js'
 import { call } from './answer.js'
 import { find } from './find.js'
-import { label, type SessionRow } from './session-ref.js'
+import { label, type ListedSession, type ProjectRow } from './session-ref.js'
 
 /*
  * `sessions find` as the sidebar shows it (docs/agent-host/tool-profiles.md "Finding sessions"): each project under its
@@ -15,28 +15,6 @@ export const LIST_LINES = 40
 
 /** The session lines one project shows when several are listed, so the first does not crowd the rest out */
 export const LINES_PER_PROJECT = 8
-
-/** A project as a heading: this computer's or a linked machine's */
-export type ProjectRow = {
-  id: string
-  name: string
-  /** The name of the linked machine it is on, and that machine's id; null for this computer's */
-  machine: string | null
-  machineId: string | null
-  /** null when its machine does not say */
-  trusted: boolean | null
-  /** Why its machine could not be asked just now, so its sessions are what was last known */
-  away?: string
-}
-
-/** A session as the list places it */
-export type ListedSession = SessionRow & {
-  /** Its parent in the sidebar's tree (`sidebarParentOf`), among the sessions of its project */
-  parent: string | null
-  /** When it last said or did something, in ms; 0 when unknown */
-  lastActive: number
-  starred: boolean
-}
 
 export type ListQuery = { words?: string; project?: string; since?: number }
 

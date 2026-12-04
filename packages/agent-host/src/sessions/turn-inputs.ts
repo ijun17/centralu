@@ -28,35 +28,22 @@ export type TurnInputsHost = Pick<DelegationHost, 'children' | 'closing' | 'emit
 
 /**
  * What goes into a session's turn from outside its tool: a message, an app's message or notice, an approval or an answer, a Stop, and the
- * waits that read a turn as it runs (an app's agent run, an observer). Moved out of the session manager as it was (#1143); what it reaches of
+ * waits that read a turn as it runs (an app's agent run, an observer) (#1143); what it reaches of
  * the manager is `TurnInputsHost`.
  */
 export class TurnInputs {
   constructor(private readonly host: TurnInputsHost) {}
 
-  /**
-   * Agent sessions launched at an app's request that are **still waiting for an answer** (M4 D-1) —
-   * session id -> the wait. Removed once the turn ends, fails or is canceled. After it finishes the
-   * session stays in the list like any ordinary session (the archive feature was dropped — see the
-   * comment on `runAppAgent`).
-   */
+  /** Agent sessions launched at an app's request that are still waiting for an answer (M4 D-1): session id -> the wait, removed once the turn ends, fails or is canceled */
   readonly agentRuns = new Map<string, AgentRunWait>()
   /** Temporary readers of a person's turn; they never own work or pin the calling session awake. */
   readonly turnObservers = new Map<string, Set<AgentRunWait>>()
-  /**
-   * Sends a message. If there is no process, it is **resumed first and then sent.** It does not reply "this session is not
-   * running", which pushes a machine-side problem onto the person: all the person wants is to keep talking, and the means to
-   * continue (external_id) is already ours to use.
-   */
+  /** Sends a message. With no process it is resumed first and then sent, not refused as "not running": that would push a machine-side problem onto the person */
   async send(
     sessionId: string,
     text: string,
     attachments?: Attachment[],
-    /*
-     * Who sent this (FR-11). Empty when the person sent it — that is the default, so no migration was
-     * needed. Only the Assistant's send_to_session and a reportBack reply ever fill this in. The
-     * screen uses it to draw "what the person said" and "what another session instructed" differently.
-     */
+    /* Who sent this (FR-11): empty when the person did; the screen draws what the person said and what another session instructed differently */
     from?: { sessionId: string; name: string },
     /** The person's own typing, as the screen's composer sends it: the tool is told it is the person's (`InputOrigin`); `click`, as `deliverNow` takes it */
     fromPerson: PersonInput = false,
@@ -120,14 +107,9 @@ export class TurnInputs {
     }
 
     /*
-     * **Checks whether it actually landed, first.** If it did not land, no rule is recorded either —
-     * remembering a command that was never even run as 'always allow' would let it pass silently the next
-     * time.
-     */
-    /*
-     * What "always" remembers is the host's own key for the card it answers (#838), not what the window sent: a
-     * window from before #838 (during a swap) sends a command ending in `*`, or a flagged one, as its matcher, and the
-     * adapter and the store would keep it. A matcher that is not the card's key remembers nothing; the call is allowed once.
+     * No rule is recorded unless the answer landed: a command that never ran must not pass silently next time as 'always allow'.
+     * What "always" remembers is the host's own key for the card it answers (#838), not what the window sent: a matcher that is
+     * not the card's key remembers nothing, and the call is allowed once.
      */
     const pending = m?.pendingApproval
     const key = pending?.requestId === requestId ? alwaysAllowKey(pending.detail) : ''
@@ -146,12 +128,7 @@ export class TurnInputs {
     }
 
     if (!landed) {
-      /*
-       * No such request exists. Usually this means the process got swapped in the meantime (changing
-       * the permission preset does this). The card on screen is already unanswerable, so it is
-       * **removed first**, and only then is the error reported. Without removing it, an unresponsive
-       * card that does nothing when clicked would just stay there.
-       */
+      // No such request exists, usually as the process was swapped (a preset change does that): the card is unanswerable, so remove it before reporting, or it stays and does nothing when clicked
       this.host.emit({ type: 'approval_resolved', sessionId, requestId, decision: 'deny' })
       throw rpcError('That approval request is already gone (the agent restarted). The command was not run.', 'approval_gone')
     }
@@ -161,13 +138,7 @@ export class TurnInputs {
     if (decision === 'always' && m && remembered) this.host.approvalRules.rememberAlways(sessionId, m.projectId, scope, remembered)
   }
 
-  /**
-   * Answers a set of choices (AskUserQuestion).
-   *
-   * Keeps exactly what was learned from approvals — **if it did not land, it is never quietly treated
-   * as a success.** Leaving an unanswerable card on screen recreates the same "clicking it does nothing"
-   * state.
-   */
+  /** Answers a set of choices (AskUserQuestion): one that did not land is never treated as a success, and its unanswerable card does not stay on screen */
   answerQuestion(sessionId: string, requestId: string, answers: QuestionAnswer[]): void {
     const handle = this.host.requireHandle(sessionId)
     // Marked first: an answer the tool took and the mark lost would let a stop notice quote a turn that holds the person's answer (#1948)

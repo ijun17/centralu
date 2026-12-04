@@ -84,9 +84,13 @@ await rpc('agents.send', {
 await next((e) => e.sessionId === orc.id && e.type === 'turn_complete', 'turn end', 240000, before).catch(() => {})
 
 const mine = events.slice(before)
-const toolCalls = mine.filter((e) => e.sessionId === orc.id && e.type === 'tool_call').map((e) => e.summary.tool)
+// Each call's summary, read field by field: the events are the host's JSON
+const summaries: unknown[] = mine.filter((e) => e.sessionId === orc.id && e.type === 'tool_call').map((e) => e.summary)
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
+const text = (v: unknown): string => (typeof v === 'string' ? v : '')
+const toolCalls = summaries.map((s) => (isObj(s) ? text(s.tool) : ''))
 // Centralu's calls by what they did: the label each one's card shows
-const didWhat = mine.filter((e) => e.sessionId === orc.id && e.type === 'tool_call').map((e) => String(e.summary.centralu?.label ?? ''))
+const didWhat = summaries.map((s) => (isObj(s) && isObj(s.centralu) ? text(s.centralu.label) : ''))
 const workerGotWork = mine.some((e) => e.sessionId === worker.id && (e.type === 'state_change' || e.type === 'message_delta'))
 
 const said = mine.filter((e) => e.sessionId === orc.id && e.type === 'message_delta').map((e) => e.text).join('')

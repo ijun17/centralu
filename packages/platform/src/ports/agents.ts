@@ -118,6 +118,8 @@ export interface AgentPort {
   /** FR-7. The fields come from the protocol, so a field added there cannot drop out here */
   updateSettings(sessionId: string, settings: Omit<UpdateSettingsParams, 'sessionId'>): Promise<UpdateSettingsResult>
   rename(sessionId: string, name: string): Promise<void>
+  /** The person's star (#2633): a starred session stays on top and is not archived; the host refuses the Assistant */
+  setStarred(sessionId: string, starred: boolean): Promise<void>
   markRead(sessionId: string, seq: number): Promise<void>
   /**
    * An error session goes idle, read up to `seq` (#1549); the error line stays. `cleared: false` when a newer row

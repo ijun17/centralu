@@ -125,6 +125,7 @@ With the limited credential: runs.
 - `sessions.markRead`
 - `sessions.rename`
 - `sessions.reorder`
+- `sessions.setStarred`
 - `subagents.trash`
 - `subagents.usage`
 - `terminal.close`

@@ -138,7 +138,7 @@ describe('update_centralu', () => {
 describe('usage_history (docs/agent-host/usage.md "Usage over time")', () => {
   it('asks the host for the last days by what was asked, within 1 to 90 days, and answers in words', async () => {
     const usageHistory = vi.fn(async (_spec: { days: number; by: string }) => ({ by: 'session' as const, readings: [], rows: [] }))
-    const tools = toolsWith({ usageHistory } as Partial<CentraluTools>)
+    const tools = toolsWith({ usageHistory })
     expect((await run(tools, 'usage_history', {})).text).toContain('Usage over the last 7 days on this computer, by session')
     await run(tools, 'usage_history', { days: 30, by: 'model' })
     await run(tools, 'usage_history', { days: 500 })

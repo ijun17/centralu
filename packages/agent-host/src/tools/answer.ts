@@ -1,5 +1,5 @@
 import type { ToolOutput } from '../apps/contract.js'
-import { trustedJsonText } from '../sessions/tool-answers.js'
+import { trustedJsonText } from '../json-value.js'
 
 /*
  * Every answer a tool gives has one of four shapes (docs/agent-host/tool-profiles.md "Answers"): done, refused, someone
@@ -21,12 +21,10 @@ export function call(tool: string, action: string, args: CallArgs = {}): string 
   return `${tool}(action="${action}"${pairs.length ? `, args={${pairs.join(', ')}}` : ''})`
 }
 
-/** A result: what was done, the words it carries, and the next step */
 export function done(what: string, opts: { quote?: string; next?: string } = {}): ToolOutput {
   return { text: [what, opts.quote, opts.next ? `Next: ${opts.next}` : ''].filter(Boolean).join('\n') }
 }
 
-/** A refusal: what was not done, why, and what to do instead */
 export function refuse(what: string, why: string, instead?: string): ToolOutput {
   return { text: `Not ${what}: ${why}${instead ? `\nInstead: ${instead}` : ''}`, isError: true }
 }
@@ -40,7 +38,6 @@ export function quote(text: string, app?: string): string {
   return app === undefined ? lines : `From the app ${trustedJsonText(app)}:\n${lines}`
 }
 
-/** A card the person answers: the call ends here, and the caller is told when they do */
 export function asked(card: string): ToolOutput {
   return { text: `Asked the person ${card} (a card in their window). You are told when they answer; end your turn.` }
 }

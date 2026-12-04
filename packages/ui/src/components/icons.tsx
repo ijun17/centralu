@@ -508,3 +508,18 @@ export function PlanStepIcon({ status }: { status: 'pending' | 'inProgress' | 'c
     </CapIcon>
   )
 }
+
+/** The person's star on a session (#2633): filled, as a mark that is on */
+export function StarIcon({ size = 11 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden className="shrink-0">
+      <path
+        d="M8 1.8l1.85 3.95 4.3.5-3.18 2.95.85 4.25L8 11.3l-3.82 2.15.85-4.25L1.85 6.25l4.3-.5z"
+        fill="currentColor"
+        stroke="currentColor"
+        strokeWidth="0.8"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}

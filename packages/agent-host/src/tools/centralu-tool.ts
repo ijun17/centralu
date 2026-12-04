@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ToolOutput } from '../apps/contract.js'
-import { trustedJsonText } from '../sessions/tool-answers.js'
+import { trustedJsonText } from '../json-value.js'
 import { argsObject, lineOf, runAction, usage, type ToolSpec } from './action-tool.js'
 import { call, FILL, refuse, type CallArgs } from './answer.js'
 import { APPS } from './centralu/apps.js'

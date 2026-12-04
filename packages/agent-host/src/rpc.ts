@@ -340,6 +340,11 @@ export function createRpcHandler(
     return { apps: requireExternalApps(), views, builderOf: (ref) => mgr.appSessions.builderOf(ref), send: (id, t, a) => mgr.inputs.send(id, t, a, undefined, false, fromScript), byScript: fromScript !== undefined }
   }
 
+  /** The person's star keeps a session out of the archive until they take it off (#2633, docs/agent-host/tool-profiles.md "Stars") */
+  const unstarredFirst = (sessionId: string): void => {
+    if (mgr.sessionInfo(sessionId)?.starred) throw rpcError('This session is starred. Unstar it to archive it.')
+  }
+
   const handlers: { [M in Exclude<RpcMethodName, keyof typeof raw>]: (p: z.output<(typeof RpcMethods)[M]['params']>, ctx?: CallContext) => Promise<unknown> } = {
     // A script (the limited credential) that starts a session with a first message owes nobody a wait: the work is the person's, a task answered in their Inbox (docs/plans/mailbox.md §10.6.3)
     'agents.createSession': async (p, ctx) => {
@@ -372,9 +377,15 @@ export function createRpcHandler(
     'agents.stopBackgroundTask': async ({ sessionId, taskId }) => ack(await mgr.sessionSettings.stopBackgroundTask(sessionId, taskId)),
     'agents.clearBackgroundTasks': async (p) => ack(mgr.sessionSettings.clearBackgroundTasks(p.sessionId)),
     // Deleting moves the session to the trash (#204); only the trash.* methods below remove anything for good
-    'agents.deleteSession': async ({ sessionId, deleteWorktree, deleteExternal }) => ack(await mgr.trash.trashSession(sessionId, deleteWorktree, deleteExternal)),
+    'agents.deleteSession': async ({ sessionId, deleteWorktree, deleteExternal }) => {
+      unstarredFirst(sessionId)
+      return ack(await mgr.trash.trashSession(sessionId, deleteWorktree, deleteExternal))
+    },
     // The window's archive of a session that looks idle: only when nothing is lost (#1512)
-    'agents.archiveIfAtRest': async ({ sessionId, deleteExternal }) => mgr.trash.archiveIfAtRest(sessionId, deleteExternal),
+    'agents.archiveIfAtRest': async ({ sessionId, deleteExternal }) => {
+      unstarredFirst(sessionId)
+      return mgr.trash.archiveIfAtRest(sessionId, deleteExternal)
+    },
     // What the window's archive dialog lists before it moves anything (#1595)
     'agents.archiveLosses': async ({ sessionId }) => {
       return { asks: mgr.trash.archiveLosses(sessionId) }
@@ -772,6 +783,7 @@ export function createRpcHandler(
     },
     'sessions.list': async () => mgr.listSessions(),
     'sessions.rename': async ({ sessionId, name }) => ack(mgr.rename(sessionId, name)),
+    'sessions.setStarred': async ({ sessionId, starred }) => ack(mgr.setStarred(sessionId, starred)),
     'sessions.clearError': async ({ sessionId, seq }) => {
       return { ok: true as const, ...mgr.clearError(sessionId, seq) }
     },

@@ -87,6 +87,8 @@ export type SessionSummary = {
   unreachable?: boolean
   /** Decided by the host (#698); the state alone cannot tell a stopped turn from a finished one */
   interruption?: Interruption | null
+  /** The person's star (#2633): on top of its project's list, and not archived until it is taken off */
+  starred?: boolean
 }
 
 export function initialSession(init: Pick<SessionSummary, 'id' | 'projectId' | 'name' | 'tool'> & Partial<SessionSummary>): SessionSummary {

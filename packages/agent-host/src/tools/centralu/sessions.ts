@@ -1,8 +1,7 @@
 import { z } from 'zod'
 import { ToolName } from '@cc/protocol'
-import { trimmed } from '../../json-value.js'
+import { trimmed, trustedJsonText } from '../../json-value.js'
 import type { HousekeepingRequest } from '../../sessions/housekeeping-flow.js'
-import { trustedJsonText } from '../../sessions/tool-answers.js'
 import { call } from '../answer.js'
 import type { ToolContext } from '../context.js'
 import { answered, command } from './command.js'
@@ -43,6 +42,18 @@ export const SESSIONS = [
     about: "Renames a session, as the window's rename does; renaming it back sets the old name. Acts at once.",
     args: z.object({ sessionId: SESSION_ID, name: z.string().describe('The new name, one line.') }),
     run: ({ sessionId, name }, ctx) => housekeeping({ action: 'rename_session', sessionId, name }, ctx),
+  }),
+  command('sessions', {
+    name: 'star',
+    about: "Marks a session with the person's star, as the window's Star does: it stays on top of its project's list, and no session archives it until it is unstarred. Acts at once.",
+    args: z.object({ sessionId: SESSION_ID }),
+    run: ({ sessionId }, ctx) => housekeeping({ action: 'star_session', sessionId, starred: true }, ctx),
+  }),
+  command('sessions', {
+    name: 'unstar',
+    about: 'Takes the star off a session, so it can be archived. Acts at once.',
+    args: z.object({ sessionId: SESSION_ID }),
+    run: ({ sessionId }, ctx) => housekeeping({ action: 'star_session', sessionId, starred: false }, ctx),
   }),
   command('sessions', {
     name: 'clear_background_tasks',

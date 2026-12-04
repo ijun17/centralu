@@ -14,8 +14,7 @@ export type UpdatesAskedHost = Pick<DelegationHost, 'hostCards' | 'meta'> & Pick
 /**
  * An agent's update_centralu (#665): check and install through the same service the window calls, and apply through a
  * window's "Apply now", each behind the calling session's preset and the person's card. What a session was allowed
- * lasts for that session on this host. Moved out of the session manager as it was (#428); what it reaches of the
- * manager is `UpdatesAskedHost`.
+ * lasts for that session on this host (#428); what it reaches of the manager is `UpdatesAskedHost`.
  */
 export class UpdatesAsked {
   constructor(private readonly host: UpdatesAskedHost) {}
@@ -36,7 +35,6 @@ export class UpdatesAsked {
   /** Sessions whose "always" covers applying (#665), kept apart from check and install: a relaunch is the person's window */
   readonly updateApplyConsents = new Set<string>()
 
-  /** Update grants last only for the calling session on this host; they never change automatic application. */
   async updateCentraluAsked(
     sessionId: string,
     action: 'check' | 'install' | 'apply',
@@ -57,9 +55,8 @@ export class UpdatesAsked {
    * still makes every check its button makes (update-apply.ts), so an agent can only ask for what the person could click.
    *
    * No card either when the person's Automatic updates are on and nothing else runs (#1509, owner 2026-10-24): the window's own
-   * auto-apply would relaunch at that moment, so the card guards nothing. Judged in the consent step, after a window said
-   * it is ready, and again after the windows were asked a second time, right before the relaunch; the window also waits out
-   * someone typing (`update_apply_go.unasked`). `safe` is refused before that, as it was.
+   * auto-apply would relaunch at that moment, so the card guards nothing. Judged in the consent step and again right before
+   * the relaunch; the window also waits out someone typing (`update_apply_go.unasked`).
    */
   private async applyUpdateAsked(sessionId: string, signal?: AbortSignal): Promise<{ ok: boolean; error?: string; relaunched?: { version?: string } }> {
     const broker = this.updateApply

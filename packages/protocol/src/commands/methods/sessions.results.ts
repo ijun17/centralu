@@ -129,6 +129,7 @@ export const sessionsResults = {
   'sessions.reorder': z.array(SessionInfo),
   'sessions.list': z.array(SessionInfo),
   'sessions.rename': z.object({ ok: z.literal(true) }),
+  'sessions.setStarred': z.object({ ok: z.literal(true) }),
   'sessions.markRead': z.object({ ok: z.literal(true) }),
   'sessions.clearError': z.object({
     ok: z.literal(true),

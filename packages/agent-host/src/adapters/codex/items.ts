@@ -12,12 +12,9 @@ export const CHILD_AGENT = 'Child agent'
 
 
 /**
- * What the tool **actually answered** — the body that goes on the card. `aggregatedOutput`/`output` are
- * commandExecution's: **an MCP call carries its answer in `result` and `error`** (generated/v2/ThreadItem.ts), without
- * which a failed MCP call's card is a red line with not a single character of reason (dogfooding 2026-09-08).
- *
- * Order: command output, then error message, then result content. Error comes before result
- * because when both exist, the reason for failure is what a person needs to know first.
+ * What the tool actually answered, the body that goes on the card. `aggregatedOutput`/`output` are commandExecution's; an MCP
+ * call carries its answer in `result` and `error` (generated/v2/ThreadItem.ts). Error comes before result because when both
+ * exist, the reason for failure is what a person needs first.
  */
 export function resultSummary(item: Record<string, unknown>): string {
   const direct = str(item.aggregatedOutput) || str(item.output)
@@ -92,10 +89,7 @@ export function itemSummary(item: Record<string, unknown>): ToolSummary {
     return { tool: fileChangeTool(changes), title: paths.join(', ') || 'Edit files', paths }
   }
   if (type === 'mcpToolCall') {
-    /*
-     * The name lives in **the top-level server and tool** (generated/v2/ThreadItem.ts): `invocation.tool` alone
-     * collapses every one of Codex's MCP calls into a single 'MCP'.
-     */
+    // The name lives in the top-level server and tool (generated/v2/ThreadItem.ts): `invocation.tool` alone collapses every MCP call into one 'MCP'
     const tool = str(item.tool) || str(asObj(item.invocation).tool)
     const server = str(item.server)
     /*
@@ -109,11 +103,7 @@ export function itemSummary(item: Record<string, unknown>): ToolSummary {
         return itemSummary({ ...item, tool: run.command, arguments: run.args, invocation: { ...asObj(item.invocation), tool: run.command, arguments: run.args } })
       }
     }
-    /*
-     * **The arguments go on the title too** (dogfooding 2026-09-08): two calls of one tool can differ only in an
-     * argument name (`{message: …}` worked, `{query: …}` drew only "An unexpected error occurred"), and by the tool
-     * name alone they look identical.
-     */
+    // The arguments go on the title too: two calls of one tool can differ only in an argument name, and by the tool name alone they look identical
     const args = argsPreview(item.arguments ?? asObj(item.invocation).arguments)
     const name = [server, tool].filter(Boolean).join(': ') || str(item.title) || 'MCP tool'
     // Centralu's own servers (#730): marked, and titled by what the call does. Codex names the server apart, so the

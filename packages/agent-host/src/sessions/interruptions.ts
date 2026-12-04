@@ -25,11 +25,7 @@ export function interruptionAfter(
   const limit = session.limit ?? undefined
   switch (e.type) {
     case 'error':
-      /*
-       * Only an error that ended a running turn: one at rest (a failed resume, "Could not stop") stopped nothing, and
-       * a crash is the process going away, which the screen already says (asleep, `restart_failed`), with no turn to
-       * continue that a message would not start anyway.
-       */
+      // Only an error that ended a running turn: one at rest stopped nothing, and a crash is the process going away, which the screen already says
       if (!e.sessionId || !endedTurn || e.error.code === 'adapter_crashed') return undefined
       if (isNetworkFailure(e.error.message)) return { reason: 'network', at: now, detail: failureSentence(e.error.message).slice(0, 600) }
       return isPlanLimit(e.error.message) ? { reason: 'limit', at: now, detail: failureSentence(e.error.message).slice(0, 600), ...resetOf(e, limit, now) } : null
@@ -80,10 +76,9 @@ const resetOf = (e: NormalizedEvent, limit: SessionLimit | undefined, now: numbe
 }
 
 /**
- * How long the tool may stay `retrying` before the session is flagged `reconnecting` (#698). Codex waits for the
- * network without end ("Reconnecting... waiting for network", a turn sat `working` for hours); Claude Code gives up after
- * about three minutes and ends in a network error, so this bound mostly catches Codex. Silence alone is never flagged:
- * a session polling CI with 15–40 s sleeps looked frozen and was not (the issue's false alarm).
+ * How long the tool may stay `retrying` before the session is flagged `reconnecting` (#698). Codex waits for the network
+ * without end; Claude Code gives up after about three minutes, so this bound mostly catches Codex. Silence alone is never
+ * flagged: a session polling CI with 15–40 s sleeps is not frozen.
  */
 export const RECONNECTING_FLAG_MS = 5 * 60_000
 
@@ -111,7 +106,6 @@ export const wentWithItsProcess = (i: Interruption | null | undefined): boolean 
 /** A stop Centralu holds to continue by itself once its cause clears (#1415): told as a stop only when that wait ends without going on */
 export const heldToContinue = (i: Interruption | null | undefined): boolean => !!i?.autoContinue
 
-/** The line the conversation shows where that note went in */
 export const UPDATE_CONTINUE_LINE = 'Centralu was updated during this turn, which stopped it; Centralu continued it on the new version.'
 
 /** The line where a session at rest was told the update stopped its background tasks (#1902) */

@@ -32,3 +32,11 @@ export const tryParseJson = (text: string): unknown => {
 
 
 export const jsonObject = (v: unknown): Obj => (typeof v === 'string' ? jsonObject(tryParseJson(v)) : asObj(v))
+
+/**
+ * Someone else's text as one JSON string on one line (#121). JSON.stringify escapes every control character but
+ * leaves U+2028 and U+2029, which a reader may take for line breaks; they are escaped too.
+ */
+export function trustedJsonText(value: string): string {
+  return JSON.stringify(value).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
+}

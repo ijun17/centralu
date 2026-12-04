@@ -5,7 +5,7 @@ import { APP_TOOL } from './app-tool.js'
 import { CENTRALU_DESCRIPTION, runCentralu } from './centralu-tool.js'
 import type { ToolContext } from './context.js'
 import { MAIL_TOOL } from './mail-tool.js'
-import { FIRST_LEVEL, shownActions, TOOL_NAMES, ROLES, type RoleName, type Standing, type ToolName } from './roles.js'
+import { FIRST_LEVEL, shownActions, TOOL_NAMES, ROLES, type RoleName, type Standing, type CentraluToolName } from './roles.js'
 import { SESSIONS_TOOL } from './sessions-tool.js'
 
 /*
@@ -13,10 +13,10 @@ import { SESSIONS_TOOL } from './sessions-tool.js'
  * stdio bridge): what a role is shown is what it may call, both read from the role table.
  */
 
-const SPECS: Record<Exclude<ToolName, 'centralu'>, ToolSpec<ToolContext>> = { mail: MAIL_TOOL, sessions: SESSIONS_TOOL, app: APP_TOOL }
+const SPECS: Record<Exclude<CentraluToolName, 'centralu'>, ToolSpec<ToolContext>> = { mail: MAIL_TOOL, sessions: SESSIONS_TOOL, app: APP_TOOL }
 
 /** One tool as a path serves it: the zod shape for Claude's in-process server, the JSON schema for the bridge */
-export type ServedTool = { name: ToolName; description: string; shape: z.ZodRawShape; inputSchema: Record<string, unknown> }
+export type ServedTool = { name: CentraluToolName; description: string; shape: z.ZodRawShape; inputSchema: Record<string, unknown> }
 
 const CENTRALU_SHAPE = { action: z.string(), args: ACTION_ARGS }
 

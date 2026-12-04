@@ -283,6 +283,8 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
   // Who set the name travels with it: a receiver judging from its own autoNamed state drops every edit after a person's
   // first. `auto` false: a person's, never overwritten (FR-18); absent, as from an older host: automatic
   z.object({ ...base, type: z.literal('session_title'), title: z.string(), auto: z.boolean().default(true) }),
+  // The person's star went on or off (#2633), from a window or the Assistant
+  z.object({ ...base, type: z.literal('session_starred'), starred: z.boolean() }),
   z.object({ ...base, type: z.literal('files_touched'), paths: z.array(z.string()) }),
   // Null: an ordinary wait for a reply
   z.object({ ...base, type: z.literal('activity'), activity: SessionActivity.nullable() }),

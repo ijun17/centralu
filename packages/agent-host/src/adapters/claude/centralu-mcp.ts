@@ -3,6 +3,7 @@ import type { SessionToolCalls } from '../contract.js'
 import { CENTRALU_MCP_NAME } from '../../apps/contract.js'
 import { servedTools } from '../../tools/runner.js'
 import { DrainCut, drainToolResult, hostDrain } from '../../drain.js'
+import { isObj } from '../../json-value.js'
 
 /**
  * Attaches the Centralu tools to Claude (FR-11).
@@ -72,12 +73,17 @@ export function centraluMcp(tools: SessionToolCalls) {
  * serves is read through this, which drops it
  */
 function withoutSchemaLine(instance: unknown): void {
-  const handlers = (instance as { server?: { _requestHandlers?: Map<string, (...a: unknown[]) => Promise<unknown>> } }).server?._requestHandlers
-  const list = handlers?.get('tools/list')
-  if (!handlers || !list) return
+  const server = isObj(instance) ? instance.server : undefined
+  const handlers = isObj(server) ? server._requestHandlers : undefined
+  if (!(handlers instanceof Map)) return
+  const list: unknown = handlers.get('tools/list')
+  if (!isHandler(list)) return
   handlers.set('tools/list', async (...a: unknown[]) => {
-    const r = (await list(...a)) as { tools?: { inputSchema?: Record<string, unknown> }[] }
-    for (const t of r.tools ?? []) if (t.inputSchema) delete t.inputSchema.$schema
+    const r = await list(...a)
+    for (const t of isObj(r) && Array.isArray(r.tools) ? r.tools : []) if (isObj(t) && isObj(t.inputSchema)) delete t.inputSchema.$schema
     return r
   })
 }
+
+/** The SDK's request handler, as the server's map holds it */
+const isHandler = (f: unknown): f is (...a: unknown[]) => Promise<unknown> => typeof f === 'function'

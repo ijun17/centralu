@@ -118,6 +118,7 @@ type LifecycleActions = Pick<
   | 'archiveSession'
   | 'restoreFromTrash'
   | 'rename'
+  | 'setStarred'
   | 'markRead'
   | 'markDone'
   | 'stopContinue'
@@ -307,6 +308,19 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
         sessions: { ...s.sessions, [sessionId]: renamePure(cur, next) },
       })),
     )
+  },
+
+  /** The host first, the screen after, as `rename`; the host's session_starred tells the other windows */
+  async setStarred(sessionId, starred) {
+    const platform = get().platform
+    if (!platform) return
+    try {
+      await platform.agents.setStarred(sessionId, starred)
+    } catch (e) {
+      set({ toast: `Could not ${starred ? 'star' : 'unstar'} it: ${errorMessage(e)}` })
+      return
+    }
+    set(ifSessionStill(sessionId, (s, cur) => ({ sessions: { ...s.sessions, [sessionId]: { ...cur, starred } } })))
   },
 
   async markRead(sessionId) {

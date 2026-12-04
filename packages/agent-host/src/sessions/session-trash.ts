@@ -143,7 +143,8 @@ export class SessionTrash {
    * stays where it was
    */
   async trashIf(sessionId: string, removeExternal: boolean, onlyIf: () => boolean): Promise<'moved' | 'joined' | false> {
-    if (this.trashing.has(sessionId)) return false
+    // One the person starred is theirs to keep (#2633)
+    if (this.trashing.has(sessionId) || this.host.meta.get(sessionId)?.starred) return false
     const own: { joined: { removeExternal: boolean } | null } = { joined: null }
     this.hostDeletes.set(sessionId, own)
     try {

@@ -50,6 +50,8 @@ export class HousekeepingFlow {
           return await this.rename(rpc, caller, req.sessionId, req.name)
         case 'clear_background_tasks':
           return await this.clearTasks(rpc, req.sessionId)
+        case 'star_session':
+          return await this.star(rpc, caller, req.sessionId, req.starred)
         case 'agent_status':
           return await this.agentStatus(rpc, req.tool)
         case 'agent_models':
@@ -89,6 +91,17 @@ export class HousekeepingFlow {
     if (row.name === next) return { ok: true, text: `${shown(row.name)} [${row.id}] already has that name; nothing changed.` }
     await callWindow(rpc, 'sessions.rename', { sessionId: row.id, name: next })
     return { ok: true, text: `Renamed ${shown(row.name)} [${row.id}] to ${shown(next)}. Renaming it back sets the old name.` }
+  }
+
+  /** The person's star on a session (#2633): the same twice answers that it already is */
+  private async star(rpc: WindowRpc, caller: string, id: string, starred: boolean): Promise<HousekeepingAnswer> {
+    const found = await this.session(rpc, caller, id)
+    if ('error' in found) return { ok: false, error: found.error }
+    const { row } = found
+    const what = `${shown(row.name)} [${row.id}]`
+    if ((row.starred ?? false) === starred) return { ok: true, text: `${what} is already ${starred ? 'starred' : 'not starred'}; nothing changed.` }
+    await callWindow(rpc, 'sessions.setStarred', { sessionId: row.id, starred })
+    return { ok: true, text: starred ? `Starred ${what}: it stays on top of its project's list, and is not archived until it is unstarred.` : `Unstarred ${what}: it can be archived now.` }
   }
 
   private async clearTasks(rpc: WindowRpc, id: string): Promise<HousekeepingAnswer> {

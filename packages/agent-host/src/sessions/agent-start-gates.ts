@@ -12,10 +12,7 @@ import { call } from '../tools/answer.js'
 export class AgentStartGates {
   constructor(
     private readonly host: DelegationHost,
-    /**
-     * The children the project's sessions started on linked machines that are working now (#1038,
-     * `RemoteAgents.workingIn`): they count under the project's ceiling as its local children do
-     */
+    /** The children started on linked machines that are working now (#1038): they count under the ceiling like local ones */
     private readonly remoteWorking: (projectId: string) => number = () => 0,
   ) {}
 
@@ -47,9 +44,8 @@ export class AgentStartGates {
   }
 
   /**
-   * A saved ceiling overrides the caller's preset default: auto unlimited, otherwise AGENT_CEILING. A child on a
-   * linked machine counts under its parent's project (#1038): the ceiling bounds how much one project's sessions set
-   * going at once, wherever it runs, and the machine counts nothing for a session the hub started there
+   * A saved ceiling overrides the caller's preset default: auto unlimited, otherwise AGENT_CEILING. A child on a linked
+   * machine counts under its parent's project (#1038): the ceiling bounds one project's sessions wherever they run
    */
   agentCeilingError(callerId: string, projectId: string): string | null {
     const configured = this.host.uiPreferences().agentCeiling

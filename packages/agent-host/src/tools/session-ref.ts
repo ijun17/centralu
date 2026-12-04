@@ -1,7 +1,6 @@
 import { oneLineText } from '@cc/protocol'
-import { trustedJsonText } from '../sessions/tool-answers.js'
+import { trustedJsonText } from '../json-value.js'
 import { find } from './find.js'
-import type { ListedSession, ProjectRow } from './sidebar-list.js'
 
 /*
  * How every tool names a session (docs/agent-host/tool-profiles.md "Naming a session"): by its id, whole or as its short
@@ -20,6 +19,30 @@ export type SessionRow = {
   isAssistant: boolean
   /** The session that started it */
   startedBy: string | null
+  /** The person's star (#2633): no session archives it until it is taken off */
+  starred?: boolean
+}
+
+/** A project as a heading: this computer's or a linked machine's */
+export type ProjectRow = {
+  id: string
+  name: string
+  /** The name of the linked machine it is on, and that machine's id; null for this computer's */
+  machine: string | null
+  machineId: string | null
+  /** null when its machine does not say */
+  trusted: boolean | null
+  /** Why its machine could not be asked just now, so its sessions are what was last known */
+  away?: string
+}
+
+/** A session as the list places it */
+export type ListedSession = SessionRow & {
+  /** Its parent in the sidebar's tree (`sidebarParentOf`), among the sessions of its project */
+  parent: string | null
+  /** When it last said or did something, in ms; 0 when unknown */
+  lastActive: number
+  starred: boolean
 }
 
 /** What resolving reads: the sessions here, the archive, the linked machines' mirror and the handoff record */

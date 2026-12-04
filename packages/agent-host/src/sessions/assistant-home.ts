@@ -18,24 +18,19 @@ export function assistantHome(): string {
 }
 
 /**
- * Where the sessions the Assistant starts work (#853): each in a folder of its own under `<data>/orchestrator-agents` (or `assistant-agents`, `renamedFolder`),
- * never in the Assistant's. A child writes files; written into the Assistant's folder they would
- * reach the session that directs every other one (Codex loads `.agents/skills` from its folder whatever the trust,
- * `codex/launch-config.ts`), and children sharing one folder would write over each other. Removed when its session is
- * deleted for good (`purgeSession`).
+ * Where the sessions the Assistant starts work (#853): each in a folder of its own under `<data>/orchestrator-agents`
+ * (`renamedFolder`), never in the Assistant's: what a child writes there would reach the session that directs every other one
+ * (Codex loads `.agents/skills` from its folder whatever the trust, `codex/launch-config.ts`). Removed with `purgeSession`.
  */
 export function assistantAgentsRoot(): string {
   return renamedFolder('orchestrator-agents', 'assistant-agents')
 }
 
-/** The folders the Assistant's children may be in: under either name of `assistantAgentsRoot` */
 const AGENTS_ROOTS = ['orchestrator-agents', 'assistant-agents'] as const
 
 /**
- * A folder of the data root under the Assistant's new name (#2133, docs/plans/assistant-rename.md) when a later build
- * made it, else under its old name. Never makes or renames the new one: until step 4 the old name is the one every
- * build that can open this data knows. A session keeps the folder it started in (`cwdFor`, manager.ts), so this only
- * places sessions made from now on.
+ * A folder of the data root under the Assistant's new name when a later build made it, else under its old name, which every
+ * build that can open this data knows (#2133, docs/plans/assistant-rename.md). Never makes or renames the new one.
  */
 function renamedFolder(oldName: string, newName: string): string {
   const renamed = join(dataRoot(), newName)
@@ -50,7 +45,6 @@ function isFolder(path: string): boolean {
   }
 }
 
-/** A new, empty folder for one child of the Assistant */
 export function newAssistantAgentFolder(): string {
   const dir = join(assistantAgentsRoot(), randomUUID())
   mkdirSync(dir, { recursive: true })

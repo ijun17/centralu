@@ -1,5 +1,5 @@
 import { parseAppKey, type SessionSummary } from '@cc/core'
-import { sidebarParentOf } from '@cc/protocol'
+import { sidebarParentOf } from '@cc/protocol/client'
 
 // A folded group's key is remembered in `UiPreferences.foldedGroups` (#666), so it must name the group after a restart.
 export const FOLDED_GROUPS_MAX = 500

@@ -14,11 +14,7 @@ import type { SessionTrashHost } from './session-trash.js'
 import type { SessionToolsHost } from './session-tools.js'
 import { lastResponse, lastResponseSeq } from './turn-answer.js'
 
-/**
- * The most a hub's Assistant reads of this host in one call (`hostReader`, #82 phase 4): lines of one conversation
- * and hits of one search. Five times the tools' defaults (40 and 12), so no read a model makes is cut, while one call
- * cannot ask for a whole store over the link
- */
+/** The most a hub's Assistant reads of this host in one call (`hostReader`, #82): above the tools' defaults (40 lines, 12 hits), below a whole store over the link */
 const HOST_READ_MAX_LINES = 200
 /** The longest last response a hub reads of this host in one call (`host.lastAnswer`, #1186) */
 const HOST_ANSWER_MAX_CHARS = 100_000
@@ -98,8 +94,8 @@ export class LinkedHost {
   }
 
   /**
-   * A hub's Assistant's instruction to one of this host's sessions (`host.send`, #82 phase 4 step 2), as a hub from before #1948 step 6 sends work. Delivered as
-   * `send_to_session` delivers one here, recorded as sent by `fromName`, to a session a hub is shown and no other.
+   * A hub's Assistant's instruction to one of this host's sessions (`host.send`, #82), delivered as `send_to_session`
+   * delivers one here, recorded as sent by `fromName`, to a session a hub is shown and no other.
    *
    * It stays an instruction, not someone else's words (#120): the hub holds this host's token, so it could send the
    * same text as the person; marking it as a relay would only hide the words from a manager it was meant for.
@@ -107,7 +103,6 @@ export class LinkedHost {
   async sendFromHub(sessionId: string, text: string, fromName: string): Promise<void> {
     this.directedFromHub(sessionId)
     const name = oneLineText(fromName, 120) || 'Assistant on a linked computer'
-    // An older hub's ask_project task (#838) said a depth too: a level is fixed when a session is made, so it changes nothing here
     return this.host.send(sessionId, text, undefined, { sessionId: HUB_SENDER, name })
   }
 
@@ -126,15 +121,10 @@ export class LinkedHost {
     const view = this.host.centraluToolsFor('', true)
     return {
       /*
-       * A session's last response, whole (#1186): the hub read it from read's lines, which are cut at 2,000 characters,
-       * so a long answer came back as an older line or nothing. Only of a session a hub's window is shown.
-       *
-       * `turn` (#1604): the answer of the last turn that ended, from the row that turn began after, kept in the store as this host
-       * (or the one before it) saw it begin: a note stored during the turn before it, which that turn did not read and this one
-       * ran, is a row of the turn before's text, so reading the last response joined both turns' words; and a note in a turn
-       * splits its text. A turn that ended with nothing to say has no answer, never the turn before's. The next turn may have
-       * begun as the hub reads this one's end: then it is the turn before it that ended. A turn not seen to begin (before
-       * this build) reads as the last response does. `since` (#1812): the turn the hub was told ended, though a later one has
+       * A session's last response, whole (#1186), not read's lines, which are cut at 2,000 characters; only of a session a hub's
+       * window is shown. `turn` (#1604): the answer of the last turn that ended, from the row it began after, so a note stored
+       * between two turns joins neither's words; a turn with nothing to say has no answer, never the turn before's. `since`
+       * (#1812): the turn the hub was told ended, though a later one has
        */
       lastAnswer: async (sessionId, maxChars, turn, since) => {
         const m = this.host.meta.get(sessionId)

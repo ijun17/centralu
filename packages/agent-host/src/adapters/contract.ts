@@ -14,7 +14,6 @@ import type {
   ToolSetup,
 } from '@cc/protocol'
 import type { RoleName, Standing, ToolOutput } from '../apps/contract.js'
-import type { CentraluTools } from './contract/centralu-tools.js'
 import type { ProcessSource } from './contract/process.js'
 import type { SessionApps } from './contract/session-apps.js'
 import type { AdapterSurface } from './contract/surface.js'

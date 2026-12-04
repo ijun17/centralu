@@ -10,9 +10,9 @@ import { ARCHIVED, ASSISTANT, CHILD, OTHER, PARENT, SIBLING, contextFor, ops, wo
  */
 
 const readOk = async () => ({ ok: true as const, lines: ['{"role":"assistant","text":"done"}'], state: 'idle' })
-const run = (from: string, input: Record<string, unknown>, given: Parameters<typeof ops>[0] = {}) => {
+const run = (from: string, input: Record<string, unknown>, given: Parameters<typeof ops>[0] = {}, starred: readonly string[] = []) => {
   const calls: Calls = []
-  const w = world()
+  const w = world({ starred })
   return runTool(contextFor(from, w, ops(given, calls)), 'sessions', input).then((r) => ({ ...r, calls }))
 }
 
@@ -95,6 +95,29 @@ describe('sessions start', () => {
     expect(r.isError).toBe(true)
     expect(r.text).toBe('Not started: no project is named "web". Projects with similar names: web-shop.\nInstead: start again with project: "web-shop".')
     expect(r.calls.map((c) => c.name)).toEqual(['projectId'])
+  })
+})
+
+describe('a starred session (docs/agent-host/tool-profiles.md "Stars")', () => {
+  it('is archived by no session: the Assistant is told to unstar it first, any other session to leave it', async () => {
+    const mine = await run(PARENT, { action: 'archive', args: { sessionId: shortId(SIBLING) } }, {}, [SIBLING])
+    expect(mine).toMatchObject({ isError: true, text: 'Not archived: "docs" (c3000000) is starred by the person, who keeps it.\nInstead: leave it, or ask the person.' })
+    const assistant = await run(ASSISTANT, { action: 'archive', args: { sessionId: shortId(SIBLING) } }, {}, [SIBLING])
+    expect(assistant).toMatchObject({
+      isError: true,
+      text: 'Not archived: "docs" (c3000000) is starred.\nInstead: unstar it first, centralu(action="unstar", args={sessionId: "c3000000"}), then archive it.',
+    })
+    expect([...mine.calls, ...assistant.calls]).toEqual([])
+  })
+
+  it('is stopped like any other: a stop deletes nothing', async () => {
+    const r = await run(PARENT, { action: 'stop', args: { sessionId: shortId(CHILD) } }, { agentSession: async () => ({ ok: true, state: 'stopped', sessionId: CHILD, sessionName: 'fix tests', tool: 'claude' }) }, [CHILD])
+    expect(r.isError).toBeFalsy()
+  })
+
+  it('is listed first in its project, marked', async () => {
+    const r = await run(PARENT, { action: 'find' }, {}, [OTHER])
+    expect(r.text.split('\n')).toContain('  ★ "fix tests" (d4000000) · resting')
   })
 })
 

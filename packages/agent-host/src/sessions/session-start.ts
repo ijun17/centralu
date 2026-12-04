@@ -4,8 +4,7 @@ import { randomUUID } from 'node:crypto'
 import type { CreateSessionParams, SessionInfo, ToolName } from '@cc/protocol'
 import { autoCompactPlan } from './auto-compact.js'
 import { autoCompactOf, launchRefusal, sessionLiveDefaults, isAssistantKind } from '@cc/protocol'
-import type { AgentAdapter, CreateSessionOpts, EventSink, CentraluTools, SessionApps, SessionHandle } from '../adapters/contract.js'
-import type { RoleName } from '../apps/contract.js'
+import type { AgentAdapter, CreateSessionOpts, EventSink, SessionApps, SessionHandle } from '../adapters/contract.js'
 import type { AppRef } from '../apps/external/runtime.js'
 import type { ForkBase, Worktree } from '../dev-services/git-worktree.js'
 import { writeHandoffNoteSync } from '../dev-services/handoff-notes.js'
@@ -291,7 +290,8 @@ export class SessionStarts {
     }
     // Fixed now and never after (levels.ts); a session the person makes in their window is starred, the Assistant never
     info.level = from ? (from.level ?? null) : levelAtStart(info, this.host.meta)
-    if (params.personsPick && !isAssistantKind(info.kind)) info.starred = true
+    // A heir keeps its original's star
+    if ((params.personsPick || from?.starred) && !isAssistantKind(info.kind)) info.starred = true
     /*
      * The directory this session starts in. Remembered below, not derived again later —
      * the tool files the conversation under this exact path, so this is the only path that

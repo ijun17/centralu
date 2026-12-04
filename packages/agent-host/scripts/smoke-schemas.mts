@@ -59,6 +59,7 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'agents.switchTool': { sessionId: S, tool: 'claude' },
   'agents.updateSettings': { sessionId: S, model: null, effort: null, permissionPreset: 'normal' },
   'sessions.rename': { sessionId: S, name: 'for the check' },
+  'sessions.setStarred': { sessionId: S, starred: true },
   'sessions.markRead': { sessionId: S, seq: 0 },
   'agents.interrupt': { sessionId: S },
   'agents.clearBackgroundTasks': { sessionId: S },

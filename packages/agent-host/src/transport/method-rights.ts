@@ -150,6 +150,8 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   'sessions.reorder': 'everyday',
   'sessions.list': 'everyday',
   'sessions.rename': 'everyday',
+  // Archiving and deleting ask on their own; a star only orders the list and keeps the archive refusing
+  'sessions.setStarred': 'everyday',
   'sessions.markRead': 'everyday',
   // Hiding a failure is the person's (an agent's script may not clear what went wrong with it)
   'sessions.clearError': 'window',

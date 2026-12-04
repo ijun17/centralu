@@ -2753,7 +2753,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
   }
 
   it("starts it in the machine's checkout of the same repository, behind a card that names the machine, and waits for its answer", async () => {
-    const { remote, remoteStore, hub, answer, start, agent, list, nameOf, taskOf } = await rig()
+    const { remote, hub, answer, start, agent, list, nameOf, taskOf } = await rig()
     const call = start()
     const c = await answer('allow')
     expect(c.detail).toMatchObject({ kind: 'agent_start', machine: 'Remote box', project: { id: 'm1.p-app', name: await nameOf('p-app') }, preset: 'normal' })

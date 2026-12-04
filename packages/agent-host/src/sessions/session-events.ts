@@ -149,7 +149,7 @@ export class SessionEvents {
       this.host.emit({ type: 'interruption', sessionId: e.sessionId, interruption: nowInterrupted })
     }
     if (applied.endedTurn && e.sessionId) this.answerTurnEnd(e, e.sessionId, end, owned, nowInterrupted)
-    if (e.sessionId) this.afterEvent(e, e.sessionId, applied.endedTurn, end.ownTurn)
+    if (e.sessionId) this.afterEvent(e, e.sessionId, applied.endedTurn)
   }
 
   /** The event as it is to be applied, or null when it goes no further: dropped, kept for later, or recorded aside. Nothing of a session changes before */
@@ -370,7 +370,7 @@ export class SessionEvents {
   }
 
   /** What follows an event of a session once it is said: its cards, a turn's end, the mail and compaction rules, the context estimate */
-  private afterEvent(e: NormalizedEvent, id: string, endedTurn: boolean, ownTurn: boolean): void {
+  private afterEvent(e: NormalizedEvent, id: string, endedTurn: boolean): void {
     // A card goes to the givers of the session's open work too (#676, docs/plans/mailbox.md §10.6.4); one that is gone takes back a notice not given yet
     if (e.type === 'question_request' || e.type === 'approval_request') this.host.cards.routeCard(id, e.requestId, e.type === 'question_request' ? 'question' : 'approval')
     const cardClosed = e.type === 'question_resolved' || e.type === 'approval_resolved'

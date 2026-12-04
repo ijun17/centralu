@@ -65,7 +65,7 @@ export class DelegationWaits {
 
   /** A child with nothing of the caller's running: its last final answer (#561), and its own background work still running (#721) */
   agentAtRest(child: SessionInfo, callerId?: string): ChildRunResult {
-    const notice = callerId ? this.pausedNotice(child.id, callerId) : undefined
+    const notice = callerId ? this.pausedNotice(child.id) : undefined
     // It reads the last answer: the reports of that turn the mailbox holds for the caller are read with it
     if (callerId) this.host.children.answered(callerId, child.id)
     return {
@@ -86,7 +86,7 @@ export class DelegationWaits {
    * What the caller reads of a child whose own background work still runs (#721): the answer it has is from a turn that ended while that work
    * runs, and its last response answers the caller's task only once that work has ended (docs/plans/mailbox.md §10.6.3)
    */
-  private pausedNotice(childId: string, callerId: string): string | undefined {
+  private pausedNotice(childId: string): string | undefined {
     const running = this.host.ownTasksRunning(childId)
     if (!running.length) return undefined
     return (
@@ -180,7 +180,7 @@ export class DelegationWaits {
       ok: true, state: 'done', sessionId: d.sessionId, sessionName: name(),
       tool: this.host.meta.get(d.sessionId)?.tool ?? '', answer: this.clipped(d.sessionId, r.answer, name()), readable: [], outside: [],
     }
-    const notice = this.pausedNotice(d.sessionId, d.callerId)
+    const notice = this.pausedNotice(d.sessionId)
     // The call returned the answer: it answers the task, unless the turn left the child's own background work running (its last response answers it once that work ends).
     // A task that joined the turn is given again, and only a turn it starts answers it (#2369): the call reads as working, as past its bound
     if (!this.host.children.answered(d.callerId, d.sessionId, notice ? undefined : { ok: true, text: r.answer }, d.taskId)) return this.agentWorking(d, observing)

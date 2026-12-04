@@ -9,7 +9,7 @@ import type { Standing } from '../apps/contract.js'
 export type { Standing }
 
 export const TOOL_NAMES = ['mail', 'sessions', 'app', 'centralu'] as const
-export type ToolName = (typeof TOOL_NAMES)[number]
+export type CentraluToolName = (typeof TOOL_NAMES)[number]
 
 export const ROLE_NAMES = ['assistant', 'session'] as const
 export type RoleName = (typeof ROLE_NAMES)[number]
@@ -30,7 +30,7 @@ export type Target = {
 
 export type Role = {
   /** The tools it is shown, each with the actions it is shown or all of them; what is not shown cannot be called */
-  tools: Partial<Record<ToolName, readonly string[] | 'all'>>
+  tools: Partial<Record<CentraluToolName, readonly string[] | 'all'>>
   /** sessions read and find, conversation search, and what a report or stop notice may quote */
   reads(me: Seat, target: Target): boolean
   /** sessions stop and archive */
@@ -61,7 +61,7 @@ export const ROLES: Record<RoleName, Role> = {
 export const roleOf = (isAssistant: boolean): RoleName => (isAssistant ? 'assistant' : 'session')
 
 /** The actions of `tool` this role is shown, out of all of them; none when it is not shown the tool */
-export function shownActions<A extends { name: string }>(role: RoleName, tool: ToolName, actions: readonly A[]): A[] {
+export function shownActions<A extends { name: string }>(role: RoleName, tool: CentraluToolName, actions: readonly A[]): A[] {
   const shown = ROLES[role].tools[tool]
   if (!shown) return []
   return shown === 'all' ? [...actions] : actions.filter((a) => shown.includes(a.name))

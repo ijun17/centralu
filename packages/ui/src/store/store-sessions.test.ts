@@ -503,6 +503,8 @@ describe('the session archive (#204)', () => {
     const p = await trustedProject(mock, '/tmp/trash-a')
     await useStore.getState().attach(mock)
     const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+    // Made in the window it is starred, which the archive refuses (#2633): the person took the star off
+    await mock.agents.setStarred(s.id, false)
     useStore.getState().dispatchEvent({ type: 'session_created', sessionId: s.id, session: s } as NormalizedEvent)
 
     await useStore.getState().deleteSession(s.id)
@@ -528,6 +530,8 @@ describe('Undo on the archive toast (#1512)', () => {
     const p = await trustedProject(mock, '/tmp/undo-a')
     await useStore.getState().attach(mock)
     const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+    // Made in the window it is starred, which the archive refuses (#2633): the person took the star off
+    await mock.agents.setStarred(s.id, false)
     useStore.getState().dispatchEvent({ type: 'session_created', sessionId: s.id, session: s })
 
     await useStore.getState().deleteSession(s.id, false, true)
@@ -554,6 +558,8 @@ describe('Undo on the archive toast (#1512)', () => {
     const p = await trustedProject(mock, path)
     await useStore.getState().attach(mock)
     const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+    // Made in the window it is starred, which the archive refuses (#2633): the person took the star off
+    await mock.agents.setStarred(s.id, false)
     useStore.getState().dispatchEvent({ type: 'session_created', sessionId: s.id, session: s })
     return { mock, p, s }
   }

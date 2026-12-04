@@ -151,6 +151,12 @@ async function actOn(action: 'stop' | 'archive', args: { sessionId: string }, ct
   // The same call twice is no error: it is answered with how things stand
   if (s.archived) return done(`${label(s)} is already archived; nothing changed. It can still be read with ${sessionsCall('read', { sessionId: shortId(s.id) })}.`)
   if (action === 'stop' && !isInTurn(s.state)) return done(`${label(s)} is already resting; nothing changed.`)
+  // The person's star keeps it (docs/agent-host/tool-profiles.md "Stars"): the Assistant takes it off first, any other session leaves it
+  if (action === 'archive' && s.starred) {
+    return ctx.role === 'assistant'
+      ? refuse(verb, `${label(s)} is starred.`, `unstar it first, ${call('centralu', 'unstar', { sessionId: shortId(s.id) })}, then archive it.`)
+      : refuse(verb, `${label(s)} is starred by the person, who keeps it.`, 'leave it, or ask the person.')
+  }
   // Its own child in its own project goes the child's way (a worktree's branch is set aside); one it started in another project, the general way
   if (s.startedBy === ctx.sessionId && s.project === ctx.me.projectId) return childOutcome(await ctx.ops.agentSession({ sessionId: s.id, action: action === 'stop' ? 'stop' : 'delete' }, ctx.signal), verb)
   const r = action === 'stop' ? await ctx.ops.stopSession?.(s.id) : await ctx.ops.trash?.({ action: 'delete_session', sessionId: s.id }, ctx.signal)

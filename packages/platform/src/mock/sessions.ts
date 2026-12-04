@@ -14,6 +14,8 @@ import { mockError } from './mock-error.js'
 /** A name cut from a person's words as the host cuts it (`truncate`, external-conversations.ts, #999) */
 const autoName = (text: string) => oneLineText(text, 40)
 /** What the mock host says an archive would lose for a session an agent started: it owes that agent a report (#1512) */
+/** As the host's refusal of a starred session's archive (rpc.ts `unstarredFirst`) */
+const STARRED_REFUSAL = 'This session is starred. Unstar it to archive it.'
 const MOCK_LOSS = 'A session it started owes it a report; it will not be told, and the report is dropped.'
 
 /** `git check-ref-format --branch`'s rules, which the host asks git itself (`gitValidBranchName`) */
@@ -56,7 +58,7 @@ export class SessionsMock {
     s.live = true
     this.emit({ type: 'session_live', sessionId, live: true })
   }
-  readonly agents: Pick<AgentPort, 'createSession' | 'saveAttachment' | 'send' | 'reorderSessions' | 'switchTool' | 'worktreeStatus' | 'autoCompact' | 'deleteSession' | 'archiveIfAtRest' | 'archiveLosses' | 'updateSettings' | 'restartSession' | 'resumeSession' | 'forkConversation' | 'rename' | 'markRead' | 'clearError' | 'stopContinue' | 'listSessions' | 'loadMessages' | 'messageImage' | 'loadSubagentMessages' | 'subagentTrashed'> = {
+  readonly agents: Pick<AgentPort, 'createSession' | 'saveAttachment' | 'send' | 'reorderSessions' | 'switchTool' | 'worktreeStatus' | 'autoCompact' | 'deleteSession' | 'archiveIfAtRest' | 'archiveLosses' | 'updateSettings' | 'restartSession' | 'resumeSession' | 'forkConversation' | 'rename' | 'setStarred' | 'markRead' | 'clearError' | 'stopContinue' | 'listSessions' | 'loadMessages' | 'messageImage' | 'loadSubagentMessages' | 'subagentTrashed'> = {
     createSession: async (params: CreateSessionParams) => {
       this.lastCreateParams = params
       this.createParamsLog.push(params)
@@ -98,6 +100,8 @@ export class SessionsMock {
         createdAt: this.clock.now(),
         model: params.model ?? null,
         permissionPreset: params.permissionPreset ?? 'normal',
+        // As the host: a session the person makes is starred (#2633)
+        starred: true,
         importedFrom: params.importHistory ? (params.resumeExternalId ?? null) : null,
       })
       if (params.resumeExternalId) info.externalId = params.resumeExternalId
@@ -251,12 +255,14 @@ export class SessionsMock {
     deleteSession: async (sessionId: string, deleteWorktree = false, deleteExternal = false) => {
       // Archived or never here: the host says it is gone anyway, so a stale row lets go (#999)
       if (!this.store.sessions.has(sessionId)) return this.emit({ type: 'session_deleted', sessionId })
+      if (this.store.sessions.get(sessionId)?.starred) throw mockError(STARRED_REFUSAL)
       this.trashMock.moveToTrash(sessionId, deleteWorktree, deleteExternal)
     },
     // Not the host's rule: a session an agent started stands for "something it holds would be lost" (#1512)
     archiveIfAtRest: async (sessionId: string, deleteExternal = false) => {
       const s = this.store.sessions.get(sessionId)
       if (!s) return { archived: false as const, asks: [] }
+      if (s.starred) throw mockError(STARRED_REFUSAL)
       if (s.askedBy) return { archived: false as const, asks: [MOCK_LOSS] }
       this.trashMock.moveToTrash(sessionId, false, deleteExternal)
       return { archived: true as const }
@@ -342,6 +348,14 @@ export class SessionsMock {
       s.name = next
       s.autoNamed = false
       this.emit({ type: 'session_title', sessionId, title: next, auto: false })
+    },
+    // As SessionSettings.setStarred
+    setStarred: async (sessionId: string, starred: boolean) => {
+      const s = this.store.sessions.get(sessionId)
+      if (!s) throw mockError(`Session not found: ${sessionId}`, 'session_not_found')
+      if ((s.starred ?? false) === starred) return
+      s.starred = starred
+      this.emit({ type: 'session_starred', sessionId, starred })
     },
     markRead: async (sessionId: string, seq: number) => {
       const s = this.store.sessions.get(sessionId)

@@ -1,5 +1,5 @@
 import type { NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied } from '@cc/protocol'
-import { applyBackgroundTasks, oneLineText } from '@cc/protocol'
+import { applyBackgroundTasks, isAssistantKind, oneLineText } from '@cc/protocol'
 import { inTurn } from '../idle.js'
 import { rpcError } from '../rpc-error.js'
 import { unfitError } from './tool-fit.js'
@@ -211,6 +211,17 @@ export class SessionSettings {
     // auto:false — the receiving side needs to know "the person set this" in order to block the next
     // auto-name
     this.host.emit({ type: 'session_title', sessionId, title: next, auto: false })
+  }
+
+  /** The person's star on a session (#2633, docs/agent-host/tool-profiles.md "Stars"); the same twice changes nothing */
+  setStarred(sessionId: string, starred: boolean): void {
+    const m = this.host.sessionOf(sessionId)
+    // The Assistant is one, and never archived: a star would mark nothing
+    if (isAssistantKind(m.kind)) throw rpcError('The Assistant is never starred')
+    if ((m.starred ?? false) === starred) return
+    m.starred = starred
+    this.host.store.sessions.upsertSession(m)
+    this.host.emit({ type: 'session_starred', sessionId, starred })
   }
 
   markRead(sessionId: string, seq: number): void {

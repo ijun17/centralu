@@ -49,6 +49,7 @@ export const WINDOW_METHODS = [
   'projectConsents.revoke',
   'apps.setShared',
   'sessions.rename',
+  'sessions.setStarred',
   'agents.clearBackgroundTasks',
   'agents.detect',
   'agents.usage',

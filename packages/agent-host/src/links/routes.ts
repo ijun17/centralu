@@ -127,6 +127,7 @@ export const ROUTES: { readonly [M in RpcMethodName]: Route } = {
   'agents.commands': session(),
   'attachments.save': session(),
   'sessions.rename': session(),
+  'sessions.setStarred': session(),
   'sessions.markRead': session(),
   'sessions.clearError': session(),
   'sessions.stopContinue': session(),

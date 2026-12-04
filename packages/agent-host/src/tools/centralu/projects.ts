@@ -1,7 +1,6 @@
 import { z } from 'zod'
-import { trimmed } from '../../json-value.js'
+import { trimmed, trustedJsonText } from '../../json-value.js'
 import type { HousekeepingRequest } from '../../sessions/housekeeping-flow.js'
-import { trustedJsonText } from '../../sessions/tool-answers.js'
 import type { TrustRequest } from '../../sessions/trust-flow.js'
 import { call, FILL } from '../answer.js'
 import type { ToolContext } from '../context.js'

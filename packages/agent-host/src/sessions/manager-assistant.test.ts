@@ -96,11 +96,11 @@ describe("the Centralu tools see only this app's sessions", () => {
     return { p, a, orc, tools }
   }
 
-  it('itself does not appear in the list — telling itself to do something would create a loop', async () => {
+  it('marks itself in the list, so it sees where it stands and never takes itself for another session', async () => {
     const { a, orc, tools } = await setup()
     const list = (await act(tools, 'sessions', 'find')).text
     expect(list).toContain(shortId(a.id))
-    expect(list).not.toContain(shortId(orc.id))
+    expect(list).toContain(`(${shortId(orc.id)}) · resting · you`)
   })
 
   it('mail to a session by its id reaches it', async () => {
@@ -595,7 +595,7 @@ describe("an ordinary session's tools (#320)", () => {
     expect(viaBridge.text).toContain('zanzibar')
     const recalled = await mgr.runCentraluTool(a1.id, 'sessions', { action: 'find', args: { words: 'zanzibar' } })
     expect(recalled.text).toContain(`"other-project" (${shortId(b.id)})`)
-    expect(recalled.text).toMatch(new RegExp(`Next: sessions\\(action="read", args=\\{sessionId: "${shortId(b.id)}", around: \\d+\\}\\) opens one there\\.`))
+    expect(recalled.text).toMatch(new RegExp(`Next: sessions\\(action="read", args=\\{sessionId: "${shortId(b.id)}", around: \\d+\\}\\) opens it there\\.`))
     expect(recalled.text).not.toContain(shortId(orc.id))
   })
 

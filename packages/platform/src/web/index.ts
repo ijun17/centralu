@@ -184,6 +184,9 @@ class WebAgentPort implements AgentPort {
   rename(sessionId: string, name: string) {
     return done(this.rpc.call('sessions.rename', { sessionId, name }))
   }
+  setStarred(sessionId: string, starred: boolean) {
+    return done(this.rpc.call('sessions.setStarred', { sessionId, starred }))
+  }
   markRead(sessionId: string, seq: number) {
     return done(this.rpc.call('sessions.markRead', { sessionId, seq }))
   }
