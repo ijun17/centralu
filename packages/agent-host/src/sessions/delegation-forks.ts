@@ -1,6 +1,6 @@
 import type { SessionInfo } from '@cc/protocol'
 import type { BusyAnswer } from '../adapters/contract.js'
-import { agentDepthRefusal, recordAgentDepth } from './agent-depth.js'
+import { levelRefusal } from './levels.js'
 import { taskLine } from './ask-project.js'
 import type { Delegation } from './child-ownership.js'
 import type { DelegationHost, SendOrigin } from './delegation-host.js'
@@ -41,9 +41,9 @@ export class DelegationForks {
     const caller = this.host.meta.get(callerId)
     if (!caller) return 'the requesting session is gone'
     if (!this.host.meta.has(target.id)) return 'it is no longer here'
-    const deep = agentDepthRefusal(this.host, callerId, 'start a sub-session')
+    const deep = levelRefusal(caller, target.projectId, this.host.uiPreferences())
     // Worded for "No fork of …: <why>."
-    if (deep) return deep.replace(/^This/, 'this').replace(/\.$/, '')
+    if (deep) return deep.replace(/\.$/, '')
     if (!target.projectId) return NO_PROJECT
     if (!this.host.store.projects.listProjects().some((p) => p.id === target.projectId)) return 'its project is no longer registered'
     return this.host.trustGate(callerId, target.projectId, 'forking a session')
@@ -144,8 +144,6 @@ export class DelegationForks {
       } catch (e) {
         return { ok: false, error: `Could not start the fork of "${target.name}": ${(e as Error).message}` }
       }
-      // Its depth stays even when the requester is deleted later (#897)
-      recordAgentDepth(this.host, child.id, callerId)
       // Copying and making the session took a while: the gates are read again, with no wait before the delegation
       const lateGate = this.forkTrustError(callerId, target)
       const cap = lateGate ? undefined : lowestPreset(this.host.meta.get(callerId)!.permissionPreset, this.host.meta.get(target.id)!.permissionPreset)

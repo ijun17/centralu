@@ -38,6 +38,9 @@ export type HandoffFlowHost = {
     initialPrompt: string
     /** Who sent the opening: the Assistant, so it is stored and shown as its words, never the person's (FR-11) */
     initialFrom: { sessionId: string; name: string }
+    /** The original's parent, when it is still here, and its level: the heir stands where the original stood */
+    askedBy?: string
+    level: number | null
     handoff: { from: string; note: string; fromSessionId: string }
     handedOffBy: (successorId: string) => { opens: string; closes: string }
   }): Promise<SessionInfo>
@@ -311,6 +314,8 @@ export class HandoffFlow {
       permissionPreset: target.permissionPreset,
       initialPrompt: handoffOpening(target.name, note.text, note.path, instructions ? { from: `The Assistant (${JSON.stringify(callerName)})`, text: instructions } : undefined),
       initialFrom: { sessionId: callerId, name: callerName },
+      ...(target.askedBy && this.host.meta.get(target.askedBy)?.projectId === target.projectId ? { askedBy: target.askedBy } : {}),
+      level: target.level ?? null,
       handoff: { from: target.name, note: note.text, fromSessionId: target.id },
       // The original's one line about it, with what moved (#2360)
       handedOffBy: (id) => ({

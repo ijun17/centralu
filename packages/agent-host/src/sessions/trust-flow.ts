@@ -76,10 +76,11 @@ const LIMITS: Limit[] = [
   },
   {
     key: 'agentDepth',
-    name: 'Levels of sessions that may start agents',
-    value: (p) => String(p.agentDepth ?? DEFAULT_AGENT_DEPTH),
+    name: 'Levels of sessions in a project',
+    // Stored as the levels below the first (levels.ts)
+    value: (p) => String((p.agentDepth ?? DEFAULT_AGENT_DEPTH) + 1),
     words: (v) => v,
-    means: 'At 1 only a session the person started starts agents; at 2 its children do too, at 3 its grandchildren.',
+    means: 'A session the person starts is level 1 and its children level 2; no session starts a child past the last level.',
   },
 ]
 
@@ -427,7 +428,7 @@ export class TrustFlow {
     const patch: Record<string, unknown> = {}
     if (changes.agentCeiling !== undefined) patch.agentCeiling = changes.agentCeiling === 'preset' ? null : changes.agentCeiling
     if (changes.agentDepth !== undefined) patch.agentDepth = changes.agentDepth
-    if (!Object.keys(patch).length) return { ok: false, error: 'Give at least one of agentCeiling, agentDepth.' }
+    if (!Object.keys(patch).length) return { ok: false, error: 'Give at least one of agentCeiling, levels.' }
     // The window's own check of the values, before any card
     const checked = UiPreferencesPatch.safeParse(patch)
     if (!checked.success) return { ok: false, error: issuesOf(checked.error) }

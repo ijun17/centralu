@@ -13,7 +13,7 @@ import type {
   ToolDescriptor,
   ToolSetup,
 } from '@cc/protocol'
-import type { RoleName, ToolOutput } from '../apps/contract.js'
+import type { RoleName, Standing, ToolOutput } from '../apps/contract.js'
 import type { CentraluTools } from './contract/centralu-tools.js'
 import type { ProcessSource } from './contract/process.js'
 import type { SessionApps } from './contract/session-apps.js'
@@ -217,6 +217,8 @@ export function readsRepoFiles(opts: Pick<CreateSessionOpts, 'projectTrusted' | 
 /** A session's Centralu tools as an adapter serves them: its role (which tools it is served) and the one door every call goes through */
 export type SessionToolCalls = {
   role: RoleName
+  /** Where the session stands (its level), which its sessions tool's description says; a session the person started when absent */
+  standing?: Standing
   run(name: string, input: Record<string, unknown>, call?: { signal?: AbortSignal; callId?: string; waitMs?: number }): Promise<ToolOutput>
 }
 

@@ -2,13 +2,14 @@ import { isAssistantKind, sidebarParentOf, type SessionInfo } from '@cc/protocol
 import { isAssistantChild } from './assistant-home.js'
 import type { MailToolArgs } from '../mail/tool.js'
 import type { CentraluTools, LinkedSessions, SessionToolCalls } from '../adapters/contract.js'
-import type { RoleName } from '../apps/contract.js'
+import type { RoleName, Standing } from '../apps/contract.js'
+import { levelsAllowed } from './levels.js'
 import type { DelegationHost } from './delegation-flow.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
 import type { SelfCompaction } from './self-compaction.js'
 import type { GuideSeats } from './app-guide.js'
 import type { AppSessions } from './app-sessions.js'
-import { agentDepthRefusal, recordAgentDepth, startedByKey, starterOf } from './agent-depth.js'
+import { startedByKey, starterOf } from './starter.js'
 import { projectNamed } from './project-lookup.js'
 import { ROLES, roleOf } from '../tools/roles.js'
 import type { ToolContext } from '../tools/context.js'
@@ -135,14 +136,23 @@ export class SessionTools {
   }
 
   /** A session's tools as an adapter serves them: its role, and the one door its calls go through, read at each call */
-  calls(m: Pick<SessionInfo, 'id' | 'kind'>): SessionToolCalls {
+  calls(m: Pick<SessionInfo, 'id' | 'kind'> & Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>): SessionToolCalls {
     return {
       role: this.roleOfRow(m),
+      standing: this.standingOf(m),
       run: async (name, input, call) => {
         const ctx = this.context(m.id, call)
         return ctx ? runTool(ctx, name, input) : { text: 'This session is gone.', isError: true }
       },
     }
+  }
+
+  /**
+   * Where a session stands, as its sessions tool's description says it: its level, read when its tools are made, and the
+   * levels the person allows now (a later change is said by a refusal, as the description is not made again)
+   */
+  standingOf(m: Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>): Standing {
+    return { level: m.level ?? null, levels: levelsAllowed(this.host.uiPreferences()), byApp: !!m.appId && !m.askedBy }
   }
 
   /** What one call of a tool by this session runs with, or null when the session is gone */
@@ -186,9 +196,7 @@ export class SessionTools {
       },
       startIn: async ({ projectId, task, consent, tool, name, machine }, signal) => {
         if (machine) {
-          // On a linked machine: its host judges the project's trust and its own cards; here, the depth, the caller's trust and the pair's consent
-          const deep = agentDepthRefusal(this.host, sessionId, 'start sessions')
-          if (deep) return { ok: false, error: deep }
+          // On a linked machine: its host judges the project's trust and its own cards; here, the caller's trust and the pair's consent
           const refused = this.host.refusesDelegation(sessionId, { linked: true }, { tool: 'create_session', target: `${machine.project} on ${machine.name}`, text: task })
           if (refused) return { ok: false, error: refused }
           if (consent) {
@@ -202,8 +210,6 @@ export class SessionTools {
         if (!project) return { ok: false, error: 'that project is not on this computer.' }
         // Everything that would refuse the start is said before the person is asked: a card for a start that cannot happen asks for nothing
         if (!this.host.projectTrusted(projectId)) return { ok: false, error: `the project ${JSON.stringify(project.name)} is not trusted, and no session starts in an untrusted project. The person can trust it in Centralu.` }
-        const deep = agentDepthRefusal(this.host, sessionId, 'start sessions')
-        if (deep) return { ok: false, error: deep }
         const refused = this.host.refusesDelegation(sessionId, { projectId }, { tool: 'create_session', target: project.name, text: task })
         if (refused) return { ok: false, error: refused }
         if (consent) {
@@ -212,9 +218,8 @@ export class SessionTools {
         }
         const r = await base.createSession({ project: projectId, firstMessage: task, reportBack: true, ...(tool ? { tool } : {}), ...(name ? { name } : {}) })
         if (!r.ok || !r.sessionId) return { ok: false, error: r.error ?? 'the session could not be made.' }
-        // Its starter, which `askedBy` names only within one project: the role table's `acts` reads it, and it counts one deeper
+        // Its starter, which `askedBy` names only within one project: the role table's `acts` reads it
         this.host.store.settings.setAppSetting(startedByKey(r.sessionId), sessionId)
-        recordAgentDepth(this.host, r.sessionId, sessionId)
         return { ok: true, sessionId: r.sessionId, name: r.name ?? name ?? '' }
       },
     }

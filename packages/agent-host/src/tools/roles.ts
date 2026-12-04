@@ -4,11 +4,18 @@
  * anywhere is keyed on a tool's name. A future role is one more row.
  */
 
+import type { Standing } from '../apps/contract.js'
+
+export type { Standing }
+
 export const TOOL_NAMES = ['mail', 'sessions', 'app', 'centralu'] as const
 export type ToolName = (typeof TOOL_NAMES)[number]
 
 export const ROLE_NAMES = ['assistant', 'session'] as const
 export type RoleName = (typeof ROLE_NAMES)[number]
+
+/** A session the person started, under the default setting: what a role's cost and the app guide are measured with */
+export const FIRST_LEVEL: Standing = { level: 1, levels: 2, byApp: false }
 
 /** The session an action runs for */
 export type Seat = { id: string; projectId: string | null }

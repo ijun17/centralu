@@ -7,6 +7,7 @@ import { UNTRUSTED_LINES } from '../mail/frame.js'
 import { action, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { call, done, FILL, quote, refuse } from './answer.js'
 import { reads, roleOfCtx, sessionNamed, type ToolContext } from './context.js'
+import { FIRST_LEVEL, type Standing } from './roles.js'
 import { projectNamed, projectsLike, sidebarList, sinceOf } from './sidebar-list.js'
 import { label, shortId } from './session-ref.js'
 
@@ -249,11 +250,29 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   }),
 ]
 
+const OPENING = 'Use this to see and run sessions, across projects.'
+const GIVING =
+  'Give work to a resting session (mail it with needsReply: true) or to a child you start. ' +
+  'For long work, another tool or model, a worktree, or work the person will follow, start a child rather than using your own subagent tool.'
+
+/**
+ * What a session is told of its level (docs/agent-host/tool-profiles.md "Levels"): a session at level 1 how to give work
+ * and how deep it may go; a child, which does its own work, whether start is open to it
+ */
+export function sessionsPurpose({ level, levels, byApp }: Standing): string {
+  if (level === 1) return `${OPENING} ${GIVING} You are at level 1 of your project (started by the person); the person lets sessions start children down to level ${levels}.`
+  const own = 'As a child, do the work yourself:'
+  if (level === null) return `${OPENING} Your level could not be read, so you are held at the deepest the person allows, and start fails for you. ${own} start no subagents of your own and give no work to other sessions, unless your task says to.`
+  if (level >= levels) {
+    return `${OPENING} You are at level ${level} of your project${byApp ? ' (started by an app)' : ''}, the deepest the person allows, so start fails for you. ${own} start no subagents of your own and give no work to other sessions, unless your task says to.`
+  }
+  return `${OPENING} You are at level ${level} of your project${byApp ? ' (started by an app)' : ''}; the person lets sessions start children down to level ${levels}. ${own} start no subagents, Centralu's or your own, and give no work to other sessions, unless your task says to.`
+}
+
 export const SESSIONS_TOOL: ToolSpec<ToolContext> = {
   name: 'sessions',
   title: 'see and run sessions',
-  purpose:
-    'Use this to see and run sessions, across projects. Give work to a resting session (mail it with needsReply: true) or to a child you start. ' +
-    'For long work, another tool or model, a worktree, or work the person will follow, start a child rather than using your own subagent tool.',
+  purpose: sessionsPurpose(FIRST_LEVEL),
+  purposeFor: sessionsPurpose,
   actions: ACTIONS,
 }

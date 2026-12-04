@@ -5,7 +5,7 @@ import type { AgentStartRequest } from './agent-start-record.js'
 import { ASK_WAIT_MS, taskLine } from './ask-project.js'
 import { agentChoice, agentFrame, agentName, canMailParent, distinguishingText, givenAgentName, presetWithin } from './start-agent.js'
 import { labelOf } from './transcript-view.js'
-import { agentDepthRefusal, recordAgentDepth } from './agent-depth.js'
+import { levelRefusal } from './levels.js'
 import type {
   ApprovalDetail,
   PermissionPreset,
@@ -111,7 +111,7 @@ export class AgentStartFlow {
   /**
    * start_agent (#561): an ordinary session starts another agent in its own project on a task.
    *   1. Who may: an ordinary session of a trusted project (#382), not one deeper below a session the person started than the
-   *      agent depth allows (#867, `agentDepthRefusal`; 1 by default: only the person's own sessions). No preset opens it, `auto` too.
+   *      levels allow (levels.ts; 2 by default: only the person's own sessions start children). No preset opens it, `auto` too.
    *   2. How many: at most `AGENT_CEILING` children run at once in a project, over all its sessions.
    *   3. The person's consent (`ensureAgentConsent`): the project's trust for a `normal` caller (#673), else a card, answered
    *      once, always for this session, or always for this project.
@@ -206,8 +206,8 @@ export class AgentStartFlow {
     // The Assistant starts children outside any project (#853); any other session in its own project
     const fromAssistant = isAssistantKind(caller?.kind)
     if (!caller || (!caller.projectId && !fromAssistant)) return done({ ok: false, error: 'This session belongs to no project, so it cannot start agents.' })
-    // How deep agents may start agents (#867): a setting, read now, that no preset opens
-    const deep = agentDepthRefusal(this.host, callerId, 'start agents')
+    // How deep sessions may start others (levels.ts): a setting, read now, that no preset opens
+    const deep = levelRefusal(caller, caller.projectId, this.host.uiPreferences())
     if (deep) return done({ ok: false, error: deep })
     const project = fromAssistant ? assistantPlace(caller) : this.host.store.projects.listProjects().find((p) => p.id === caller.projectId)
     if (!project) return done({ ok: false, error: 'This session\'s project is no longer registered.' })
@@ -492,8 +492,6 @@ export class AgentStartFlow {
       if (scratch) await realOs().files.promises.rm(scratch, { recursive: true, force: true }).catch(() => {})
       return done({ ok: false, error: `Could not start the session: ${(e as Error).message}` })
     }
-    // Its depth stays even when the caller is deleted later (#897)
-    recordAgentDepth(this.host, child.id, callerId)
     // Making the session took a while: what the start rests on is read again, with no wait before the delegation
     const callerNow = this.host.meta.get(callerId)
     const withdrawn = requestId ? this.host.children.agentStarts.get(requestId)?.ended : undefined

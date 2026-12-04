@@ -39,7 +39,7 @@ export function centraluMcp(tools: SessionToolCalls) {
     name: CENTRALU_MCP_NAME,
     version: '1',
     // How each tool is used is in its description and its answers; the session's system prompt says the rest
-    tools: servedTools(tools.role).map((t) =>
+    tools: servedTools(tools.role, tools.standing).map((t) =>
       tool(t.name, t.description, t.shape, async (args: Record<string, unknown>, extra: unknown) =>
         // Served by the host itself, so a stop that drains first waits for it, within a bound (drain.ts)
         hostDrain

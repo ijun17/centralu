@@ -9,6 +9,12 @@ import { RESERVED_NAME_PREFIX, appIdProblemText, newAppIdProblem, serverNameProb
 export type RoleName = 'assistant' | 'session'
 
 /**
+ * Where a session stands, which its sessions tool's description tells it (docs/agent-host/tool-profiles.md "Levels"): its
+ * level (null when it cannot be read), how many levels the person allows, and whether an app started it
+ */
+export type Standing = { level: number | null; levels: number; byApp: boolean }
+
+/**
  * What a Centralu tool answers. `content` and `structuredContent` carry an app's own result through the `app` tool (#2231),
  * as the app gave it, so the agent reads it as it read an app tool's result before; `text` is its text blocks joined
  */

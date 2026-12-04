@@ -1008,9 +1008,6 @@ export class SessionManager {
       get handoffNotes() {
         return self.handoffNotes
       },
-      get hubAskTurns() {
-        return self.linkedHost.hubAskTurns
-      },
       get linkedReports() {
         return self.linkedReports
       },

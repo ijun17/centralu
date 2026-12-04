@@ -94,8 +94,6 @@ export class HostTenure {
     this.host.interruptions.markTurnLost(m, true)
     this.host.store.sessions.upsertSession(m)
     this.host.emit(change)
-    // The turn is over: so is a hub task's depth for it, as at any end of a turn (#2020)
-    this.host.events.endHubAsk(m.id)
     // This host did not see it begin, and the tool cannot say what it took: it reads as the work's
     this.host.children.turnEnded(m.id, null)
     // Centralu cut this turn and could not continue it: the senders of what it left open (the person for their own work), and the session that

@@ -194,7 +194,8 @@ export function createRpcHandler(
   /** The Centralu tools the bridge offers a session (`assistant.tools`): its role's, nothing for a session that is not here */
   const sessionToolSchemas = (sessionId: string | undefined) => {
     const role = sessionId ? mgr.tools.roleOf(sessionId) : null
-    return role ? servedTools(role).map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) : []
+    const m = sessionId ? mgr.listSessions().find((s) => s.id === sessionId) : undefined
+    return role ? servedTools(role, mgr.tools.standingOf(m ?? {})).map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) : []
   }
   const requireThemes = (): ThemeFiles => {
     if (!themes) throw rpcError('Theme files are unavailable')
@@ -1012,7 +1013,7 @@ export function createRpcHandler(
     // Who else holds full access here (#1405): the hub's machine row reads it between links
     // The hub's Settings → Machines sets it for a machine with no window of its own (#1273)
     'host.setHubAuto': async (p) => ({ allowed: hubAutoOf(mgr.prefs.setUiPreferences({ hubAuto: p.allowed }).saved) }),
-    'host.send': async ({ sessionId, text, from, ask }) => ack(await mgr.linkedHost.sendFromHub(sessionId, text, from.name, ask)),
+    'host.send': async ({ sessionId, text, from }) => ack(await mgr.linkedHost.sendFromHub(sessionId, text, from.name)),
     'updates.setAutoApply': async (p) => {
       const enabled = p.enabled
       const status = requireUpdates().setAutoApply(enabled)

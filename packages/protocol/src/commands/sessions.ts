@@ -110,6 +110,14 @@ export const SessionInfo = z.object({
   askedBy: z.string().nullable().optional(),
   /** The session this one was forked from (a busy session's copy of its conversation); the sidebar hangs it there */
   forkedFrom: z.string().nullable().optional(),
+  /**
+   * Its level in its project's sidebar, fixed when it was made (docs/agent-host/tool-profiles.md "Levels"): 1 directly under
+   * the project (the person's sessions, and any started there from another project), its children 2, and so on. null when
+   * it cannot be read: a session that starts others is then held at the limit. Absent from an older host
+   */
+  level: z.number().int().min(1).nullable().optional(),
+  /** The person marked it to keep (starred): it sorts to the top, and nothing archives it until it is unstarred */
+  starred: z.boolean().optional(),
   /** Started by a session on a linked computer (`CreateSessionParams.fromHub`): row and header show its preset */
   startedFromHub: z.boolean().optional(),
   ...machineField,

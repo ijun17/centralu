@@ -10,7 +10,7 @@ import type { AppRef } from '../apps/external/runtime.js'
 import type { ForkBase, Worktree } from '../dev-services/git-worktree.js'
 import { writeHandoffNoteSync } from '../dev-services/handoff-notes.js'
 import { rpcError } from '../rpc-error.js'
-import { agentDepthKey } from './agent-depth.js'
+import { levelAtStart } from './levels.js'
 import { presetFromHub, recordStartingHub, startedFromHubKey, type StartingHub } from './hub-preset.js'
 import { adoptOpenedSettings } from './opened-settings.js'
 import type { AppSessions } from './app-sessions.js'
@@ -160,7 +160,7 @@ export class SessionStarts {
       fromScript?: { credential: string }
       /**
        * The person picked this tool in their own window (`agents.createSession` on a call marked `window`, #2350): the only
-       * start that moves the project's default tool. Not in the RPC contract: the host sets it from the connection
+       * start that moves the project's default tool, and the start of a session the person made, which is starred. Not in the RPC contract: the host sets it from the connection
        */
       personsPick?: true
       /** The app that created this session (#81). Filled by the host's own paths for an app (builder, `run_agent`),
@@ -179,6 +179,8 @@ export class SessionStarts {
       appAgent?: { outputSchema?: Record<string, unknown> }
       /** The same-project session that started this agent (#561). */
       askedBy?: string
+      /** The level it takes instead of one under its parent: a handoff's heir stands where the session it takes over stood */
+      level?: number | null
       /** The session whose conversation this one is a copy of (#677, a fork of a busy session) */
       forkedFrom?: string
       /** start_agent's choice of code intelligence for its child (#686); absent: a child starts without it */
@@ -286,6 +288,9 @@ export class SessionStarts {
       // Started from what is installed now, until the process says (#297)
       agentVersion: this.host.versionHint?.(params.tool) ?? null,
     }
+    // Fixed now and never after (levels.ts); a session the person makes in their window is starred, the Assistant never
+    info.level = params.level !== undefined ? params.level : levelAtStart(info, this.host.meta)
+    if (params.personsPick && !isAssistantKind(info.kind)) info.starred = true
     /*
      * The directory this session starts in. Remembered below, not derived again later —
      * the tool files the conversation under this exact path, so this is the only path that
@@ -387,8 +392,6 @@ export class SessionStarts {
     this.host.apps.starting.delete(id)
     this.host.store.sessions.upsertSession(info)
     if (noCodeIntelligence) this.host.store.settings.setAppSetting(codeIntelligenceKey(id), 'off')
-    // Started by another machine's session (#1038): that depth is this session's own, kept as one started here keeps its
-    if (params.agentDepth) this.host.store.settings.setAppSetting(agentDepthKey(id), String(params.agentDepth))
     if (params.fromHub) this.host.store.settings.setAppSetting(startedFromHubKey(id), 'true')
     if (params.fromHub && params.startedByHub) recordStartingHub(this.host.store.settings, id, params.startedByHub)
     // The folder first: the records below ask for the profile, which the Assistant's child has by its folder (#2577)

@@ -7,7 +7,6 @@ import type { HubAskParams, HubAskResult } from '@cc/protocol'
 import type { AskProjectResult, LinkedProject, LinkedSessions, RoutedCard } from '../adapters/contract.js'
 import { frameField, liveBackgroundTasks } from '@cc/protocol'
 import type { DelegationFlow, DelegationHost } from './delegation-flow.js'
-import { agentDepthRefusal, depthOf } from './agent-depth.js'
 import { isOrdinary } from './session-facts.js'
 import { parseAddress, sessionAddress } from '../mail/address.js'
 import { heldLine } from '../mail/across-core.js'
@@ -62,12 +61,6 @@ export class AskProjectFlow {
   askGateError(callerId: string, trust = true): string | null {
     const caller = this.host.meta.get(callerId)
     if (!caller?.projectId) return 'This session belongs to no project, so it cannot ask another one'
-    /*
-     * The agent depth (#867): the task makes a session in the other project work one level below this one, so it is
-     * start_agent's limit too, and no preset opens it
-     */
-    const deep = agentDepthRefusal(this.host, callerId, 'ask a project')
-    if (deep) return deep
     /*
      * Not from an untrusted project (owner decision 2026-10-11, #382), the rule an `app` call already follows
      * (`AppAccess.gate`): text in a repository the person has not trusted could be what is asking, and the consent card
@@ -338,7 +331,7 @@ export class AskProjectFlow {
     // The machine counts its session one level below the caller while it works on this (#838): the depth holds across machines
     const asker = labelOf(this.host.store.messages, this.host.meta.get(callerId)!)
     const frame = askFrame(callerProject, opts.task, { name: asker, sessionId: callerId, mailable: false })
-    const sent = await tasks.send(callerId, chosen.id, frame, { origin: 'ask_project', depth: depthOf(this.host, callerId) + 1 })
+    const sent = await tasks.send(callerId, chosen.id, frame, { origin: 'ask_project' })
     if (!sent.ok) return { ok: false, error: `Could not hand the task to ${label}: ${sent.text}` }
     const ask = of({ taskId: sent.messageId, sessionId: chosen.id }, chosen.name)
     // Held for its link: nothing went, so there is nothing to wait for yet
@@ -384,8 +377,8 @@ export class AskProjectFlow {
         project: target.projectId,
         ...(session ? { session } : {}),
         ...(opts.task ? { task: opts.task } : {}),
-        // The hub counts its session one level below this caller while it works on the task (#867, #838)
-        depth: depthOf(this.host, callerId) + 1,
+        // A machine before levels counts its session at this depth while it works: 1, as a session started there from another project is level 1
+        depth: 1,
       },
       signal,
     )

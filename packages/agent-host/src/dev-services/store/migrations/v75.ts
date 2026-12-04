@@ -125,7 +125,54 @@ export class StepsV75 extends MigrationRange {
           if (cols.includes('role_append')) this.db.exec(`UPDATE sessions SET role_append = NULL WHERE role_append IS NOT NULL`)
         },
       },
+      {
+        to: 81,
+        breaksOlderReaders: false,
+        /**
+         * A session's level and star (#2633, docs/agent-host/tool-profiles.md "Levels" and "Stars"): `level`, fixed when a session is
+         * made, is its height in its project's sidebar, and how deep sessions may start others is counted by it; `starred` keeps a
+         * session the person marked on top and out of the archive. The levels of the sessions there are now are read once from the
+         * tree the sidebar draws (`sidebarParentOf`, frozen here): a session under another of its project is one deeper, one with
+         * none is 1, and an app's session with none is 2, as it hangs under its app. No session is starred yet.
+         *
+         * **Not breaking.** Two columns added; a build the floor admits names its columns and never these. A session such a build
+         * makes after a rollback has no level, which reads as unknown, so it starts no others until the person starts it again.
+         */
+        run: () => {
+          const cols = this.db.prepare<unknown[], { name: string }>(`PRAGMA table_info(sessions)`).all().map((c) => c.name)
+          if (!cols.includes('level')) this.db.exec(`ALTER TABLE sessions ADD COLUMN level INTEGER`)
+          if (!cols.includes('starred')) this.db.exec(`ALTER TABLE sessions ADD COLUMN starred INTEGER NOT NULL DEFAULT 0`)
+          this.levelsFromTheTree()
+        },
+      },
     ]
+  }
+
+  /** Step 81: each live session's level from the sidebar's tree as it is, parents before children */
+  private levelsFromTheTree(): void {
+    type Row = { id: string; projectId: string | null; appId: string | null; parentSessionId: string | null; askedBy: string | null; forkedFrom: string | null }
+    const rows = this.db
+      .prepare<unknown[], Row>(
+        `SELECT id, project_id as projectId, app_id as appId, parent_session_id as parentSessionId, asked_by_session_id as askedBy, forked_from_session_id as forkedFrom
+         FROM sessions WHERE deleted_at IS NULL`,
+      )
+      .all()
+    const byId = new Map(rows.map((r) => [r.id, r]))
+    const parentOf = (r: Row) =>
+      [r.forkedFrom, r.parentSessionId, r.askedBy].find((id): id is string => !!id && id !== r.id && byId.get(id)?.projectId === r.projectId) ?? null
+    const levels = new Map<string, number>()
+    const levelOf = (r: Row, path: Set<string>): number => {
+      const known = levels.get(r.id)
+      if (known !== undefined) return known
+      const parent = parentOf(r)
+      const above = parent && !path.has(parent) ? byId.get(parent) : undefined
+      // A loop, which no build made, is cut where it closes
+      const level = above ? levelOf(above, new Set(path).add(r.id)) + 1 : r.appId ? 2 : 1
+      levels.set(r.id, level)
+      return level
+    }
+    const set = this.db.prepare(`UPDATE sessions SET level = ? WHERE id = ?`)
+    for (const r of rows) set.run(levelOf(r, new Set([r.id])), r.id)
   }
 
   /** Step 75: every pending receipt of the thread tables written as mail, and the old receipt marked handled */

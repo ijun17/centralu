@@ -15,12 +15,13 @@ const trust = (req: TrustRequest, ctx: ToolContext) => answered(ctx.ops.trust?.(
 export const LIMITS = [
   command('limits', {
     name: 'set_agent_limits',
-    about: "Changes the limits on agents: running agents per project, levels of sessions that may start agents. Waits for the person's card.",
+    about: "Changes the limits on agents: running agents per project, and how many levels of sessions a project may have. Waits for the person's card.",
     args: z.object({
       agentCeiling: z.union([z.number().int().min(0), z.literal('preset')]).optional().describe('0 is unlimited; "preset" uses the preset\'s own.'),
-      agentDepth: z.number().int().optional().describe('1 to 3.'),
+      levels: z.number().int().optional().describe("2 to 4: a session the person starts is level 1, its children 2, and none starts a child past the last level."),
     }),
-    run: (changes, ctx) => trust({ action: 'set_limits', changes }, ctx),
+    // The setting is stored as the levels below the first, as the window sets it
+    run: ({ agentCeiling, levels }, ctx) => trust({ action: 'set_limits', changes: { ...(agentCeiling !== undefined ? { agentCeiling } : {}), ...(levels !== undefined ? { agentDepth: levels - 1 } : {}) } }, ctx),
   }),
   command('limits', {
     name: 'list_approval_rules',

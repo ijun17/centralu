@@ -2,7 +2,6 @@ import type { OrchestratedSession, RecallHit } from '../adapters/contract.js'
 import { oneLineText, isAssistantKind, isAssistantOrCoordinator } from '@cc/protocol'
 import { rpcError } from '../rpc-error.js'
 import { inTurn } from '../idle.js'
-import { hubAskDepthKey } from './agent-depth.js'
 import { budgetOf } from './session-lines.js'
 import type { DelegationHost } from './delegation-flow.js'
 import type { HandoffFlowHost } from './handoff-flow.js'
@@ -105,49 +104,12 @@ export class LinkedHost {
    * It stays an instruction, not someone else's words (#120): the hub holds this host's token, so it could send the
    * same text as the person; marking it as a relay would only hide the words from a manager it was meant for.
    */
-  async sendFromHub(sessionId: string, text: string, fromName: string, ask?: { depth: number }): Promise<void> {
+  async sendFromHub(sessionId: string, text: string, fromName: string): Promise<void> {
     this.directedFromHub(sessionId)
     const name = oneLineText(fromName, 120) || 'Assistant on a linked computer'
-    /*
-     * An ask_project task from such a hub (#838 item 12): the session works on it at the depth the hub counts, until the
-     * turn that consumes it is recorded (`hubAskDepthKey`), so its start_agent and ask_project read the same depth as a
-     * session asked here. Marked before the send, as the turn may end before it returns; taken back if the send fails.
-     * The input is tracked where the adapter can (`sendTracked`), so the mark goes with that turn and not with another
-     * turn that happens to end first; without tracking (or after a host swap) the next turn end takes it.
-     *
-     * A failure of the input is not always the task's end (#2015): Codex fails it as its turn ends with an error, before the
-     * host sees that error, and the host holds a capacity error and continues the turn after a wait (`TurnContinue`). So the
-     * failure takes the mark down only when no retry stands once the error has been seen (a step later); with one, the turn
-     * that is continued still runs the task, and the mark goes with the end it reaches (cancelled, retried, or spent).
-     */
-    if (!ask) return this.host.send(sessionId, text, undefined, { sessionId: HUB_SENDER, name })
-    const key = hubAskDepthKey(sessionId)
-    this.host.store.settings.setAppSetting(key, String(ask.depth))
-    const done = () => {
-      this.hubAskTurns.delete(sessionId)
-      this.host.store.settings.deleteAppSetting(key)
-    }
-    const failed = () => {
-      this.hubAskTurns.delete(sessionId)
-      queueMicrotask(() => {
-        if (!this.host.turnContinue.stands(sessionId)) this.host.store.settings.deleteAppSetting(key)
-      })
-    }
-    try {
-      await this.host.deliver(sessionId, text, undefined, { sessionId: HUB_SENDER, name }, false, undefined, 'inline', (h, t, inputId) => {
-        // Named, so the tool says which input a turn began from (`turnStartInputs`, #1604)
-        if (!h.sendTracked) return h.send(t, inputId ? { id: inputId } : undefined)
-        this.hubAskTurns.add(sessionId)
-        void h.sendTracked(t, { complete: done, fail: failed }, inputId ? { id: inputId } : undefined).catch(() => {})
-      })
-    } catch (e) {
-      done()
-      throw e
-    }
+    // An older hub's ask_project task (#838) said a depth too: a level is fixed when a session is made, so it changes nothing here
+    return this.host.send(sessionId, text, undefined, { sessionId: HUB_SENDER, name })
   }
-
-  /** Sessions whose hub task's input is tracked (`sendFromHub`): its own turn takes the depth mark down, no other */
-  readonly hubAskTurns = new Set<string>()
 
   /**
    * What this host answers a hub's Assistant about its own sessions (`host.sessions`, `host.readSession`,

@@ -5,7 +5,7 @@ import { APP_TOOL } from './app-tool.js'
 import { CENTRALU_DESCRIPTION, runCentralu } from './centralu-tool.js'
 import type { ToolContext } from './context.js'
 import { MAIL_TOOL } from './mail-tool.js'
-import { shownActions, TOOL_NAMES, ROLES, type RoleName, type ToolName } from './roles.js'
+import { FIRST_LEVEL, shownActions, TOOL_NAMES, ROLES, type RoleName, type Standing, type ToolName } from './roles.js'
 import { SESSIONS_TOOL } from './sessions-tool.js'
 
 /*
@@ -20,8 +20,8 @@ export type ServedTool = { name: ToolName; description: string; shape: z.ZodRawS
 
 const CENTRALU_SHAPE = { action: z.string(), args: ACTION_ARGS }
 
-/** The tools this role is served, each with the actions it is shown */
-export function servedTools(role: RoleName): ServedTool[] {
+/** The tools this role is served, each with the actions it is shown, described for a session that stands where `standing` says */
+export function servedTools(role: RoleName, standing: Standing = FIRST_LEVEL): ServedTool[] {
   return TOOL_NAMES.flatMap((name): ServedTool[] => {
     if (!ROLES[role].tools[name]) return []
     if (name === 'centralu') {
@@ -30,7 +30,7 @@ export function servedTools(role: RoleName): ServedTool[] {
     }
     const spec = SPECS[name]
     const shown = shownActions(role, name, spec.actions)
-    return [{ name, description: describe(spec, shown), shape: inputShape(shown), inputSchema: inputJsonSchema(shown) }]
+    return [{ name, description: describe(spec, shown, standing), shape: inputShape(shown), inputSchema: inputJsonSchema(shown) }]
   })
 }
 

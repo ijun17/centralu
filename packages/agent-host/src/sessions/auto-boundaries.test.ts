@@ -7,7 +7,7 @@ import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { ASK_THE_PERSON } from './start-agent-terms.js'
 
-const DEPTH_SETTING = 'How deep agents may start agents'
+const AT_LIMIT = 'the deepest the person allows'
 
 /** Every opened host boundary reads the caller's own preset; no global or project grant is manufactured. */
 describe('auto Centralu boundaries (#603)', () => {
@@ -124,14 +124,10 @@ describe('auto Centralu boundaries (#603)', () => {
     },
   )
 
-  it.each(['safe', 'normal'] as const)('%s refuses depth and untrusted delegation', async (preset) => {
+  it.each(['safe', 'normal'] as const)('%s refuses a start past the levels and untrusted delegation', async (preset) => {
     const parent = await session('auto')
     const child = await session(preset, parent)
-    expect(await start(child)).toMatchObject({ ok: false, error: expect.stringContaining(DEPTH_SETTING) })
-    expect(await w.mgr.askProject(child, { project: w.target.id, task: 'x' })).toMatchObject({
-      ok: false,
-      error: expect.stringContaining(DEPTH_SETTING),
-    })
+    expect(await start(child)).toMatchObject({ ok: false, error: expect.stringContaining(AT_LIMIT) })
     const own = await session(preset)
     w.mgr.setProjectTrusted(w.caller.id, false)
     expect(await start(own)).toMatchObject({ ok: false, error: expect.stringContaining('not trusted') })
@@ -152,47 +148,42 @@ describe('auto Centralu boundaries (#603)', () => {
   })
 
   /*
-   * How deep agents may start agents (#867). `auto` does not open this boundary (#862: round-4 refactor sessions under auto
-   * each started sessions of their own, twelve ran at once and the load average reached 216): a setting, 1 by default, that no
-   * preset crosses.
+   * How deep sessions may start others, by level (#867, levels.ts). `auto` does not open this boundary (#862: round-4 refactor
+   * sessions under auto each started sessions of their own, twelve ran at once and the load average reached 216): a setting,
+   * 2 levels by default, that no preset crosses.
    */
-  describe('the agent depth (#867)', () => {
-    const levelsBelow = (n: number) => `This session is ${n} level${n === 1 ? '' : 's'} below a session the person started`
-    /** An auto chain from a session the person started down to `depth`; the last one's id */
+  describe('the levels (#867)', () => {
+    const atLevel = (n: number) => `you are at level ${n} of your project, the deepest the person allows`
+    /** An auto chain from a session the person started down to `depth` children; the last one's id */
     const chainTo = async (depth: number) => {
       let id = await session('auto')
       for (let level = 1; level <= depth; level++) {
         const r = await start(id)
-        if (!r.ok) throw new Error(`level ${level}: ${r.error}`)
+        if (!r.ok) throw new Error(`level ${level + 1}: ${r.error}`)
         id = r.sessionId
       }
       return id
     }
+    const levelOf = (id: string) => w.mgr.listSessions().find((s) => s.id === id)?.level
 
-    it('at the default 1, an auto child cannot start agents nor ask a project, and is told the setting and where it is', async () => {
+    it('at the default 2 levels, an auto child cannot start agents, and is told why and what to do', async () => {
       expect(w.mgr.prefs.uiPreferences().agentDepth).toBeUndefined()
       const child = await chainTo(1)
-      const r = await start(child)
-      expect(r).toEqual({
-        ok: false,
-        error: `${levelsBelow(1)}, and "${DEPTH_SETTING}" in Settings → Agents is 1, so it cannot start agents. Say in your answer what is needed instead; the person can raise that setting.`,
-      })
-      expect(await w.mgr.askProject(child, { project: w.target.id, task: 'x' })).toMatchObject({
-        ok: false,
-        error: expect.stringContaining(`${levelsBelow(1)}, and "${DEPTH_SETTING}" in Settings → Agents is 1, so it cannot ask a project`),
-      })
+      expect(levelOf(child)).toBe(2)
+      expect(await start(child)).toEqual({ ok: false, error: `${atLevel(2)}. Do the work yourself, or say in your reply what is needed; the person can raise the limit.` })
       expect(w.mgr.listSessions().filter((s) => s.askedBy === child)).toEqual([])
       expect(w.events.filter((e) => e.type === 'approval_request')).toEqual([])
     })
 
     // Every value, each against the level right above it and the first one at it
-    it.each([1, 2, 3])('at %i, auto sessions above it start agents and the first one at it is refused', async (limit) => {
+    it.each([1, 2, 3])('at %i below the first, sessions above it start agents and the first one at it is refused', async (limit) => {
       w.mgr.prefs.setUiPreferences({ agentDepth: limit })
       const above = await chainTo(limit - 1)
       const r = await start(above)
       expect(r).toMatchObject({ ok: true, state: 'working' })
       const at = r.ok ? r.sessionId : ''
-      expect(await start(at)).toMatchObject({ ok: false, error: expect.stringContaining(`${levelsBelow(limit)}, and "${DEPTH_SETTING}" in Settings → Agents is ${limit}`) })
+      expect(levelOf(at)).toBe(limit + 1)
+      expect(await start(at)).toMatchObject({ ok: false, error: expect.stringContaining(atLevel(limit + 1)) })
       expect(w.mgr.listSessions().filter((s) => s.askedBy === at)).toEqual([])
     })
 
@@ -214,7 +205,7 @@ describe('auto Centralu boundaries (#603)', () => {
       log.mockClear()
       expect(await w.mgr.startAgent(child.sessionId, { task: 'deeper', model: 'm', wait: false }, AbortSignal.timeout(5000))).toMatchObject({
         ok: false,
-        error: expect.stringContaining(DEPTH_SETTING),
+        error: expect.stringContaining(AT_LIMIT),
       })
       expect(detect).not.toHaveBeenCalled()
       expect(models).not.toHaveBeenCalled()
@@ -222,61 +213,33 @@ describe('auto Centralu boundaries (#603)', () => {
       expect(log.mock.calls.flat().join('\n')).not.toContain('agent_start')
     })
 
-    /*
-     * A task a linked machine's session asked through ask_project (#838 item 12): the hub's caller is on another machine,
-     * so no link here leads to it, and the session counted as one the person started.
-     */
-    it('a session working on a task a linked machine asked counts at the depth the hub sent, until that turn ends', async () => {
+    // Mail and links change no level: work a linked machine's session gives is not a start
+    it('a task or instruction a linked machine’s assistant sends leaves the session at its own level', async () => {
       const s = await session('auto')
-      await w.mgr.linkedHost.sendFromHub(s, 'a task from the hub', 'Assistant on Hub mac', { depth: 1 })
-      expect(await start(s)).toMatchObject({ ok: false, error: expect.stringContaining(levelsBelow(1)) })
-      expect(await w.mgr.askProject(s, { project: w.target.id, task: 'x' })).toMatchObject({ ok: false, error: expect.stringContaining(levelsBelow(1)) })
-      handle(s).answer('done')
-      await w.until(() => w.store.settings.appSetting(`hub_ask_depth:${s}`) === null)
+      await w.mgr.linkedHost.sendFromHub(s, 'a task from the hub', 'Assistant on Hub mac')
+      expect(levelOf(s)).toBe(1)
       expect(await start(s)).toMatchObject({ ok: true, state: 'working' })
     })
 
-    // The mark goes with the turn that consumed the hub's task, not with another turn that happens to end first (#935)
-    it('a turn end that is not the hub task’s leaves the depth in place', async () => {
-      const s = await session('auto')
-      await w.mgr.linkedHost.sendFromHub(s, 'a task from the hub', 'Assistant on Hub mac', { depth: 1 })
-      // A turn ends without the hub's input being the one it consumed
-      handle(s).answer('an earlier turn', false)
-      expect(await start(s)).toMatchObject({ ok: false, error: expect.stringContaining(levelsBelow(1)) })
-      handle(s).answer('done')
-      await w.until(() => w.store.settings.appSetting(`hub_ask_depth:${s}`) === null)
-      expect(await start(s)).toMatchObject({ ok: true, state: 'working' })
-    })
-
-    it('an instruction a linked machine’s assistant sends is not an ask: the session keeps its own depth', async () => {
-      const s = await session('auto')
-      await w.mgr.linkedHost.sendFromHub(s, 'an instruction', 'Assistant on Hub mac')
-      expect(await start(s)).toMatchObject({ ok: true, state: 'working' })
-    })
-
-    it('deleting the middle of a chain does not let the grandchild start agents; its depth outlives the parent (#897 review)', async () => {
+    it('archiving the middle of a chain does not let the grandchild start agents: its level outlives its parent (#897 review)', async () => {
       w.mgr.prefs.setUiPreferences({ agentDepth: 2 })
       const top = await session('auto')
       const middle = await start(top)
       if (!middle.ok) throw new Error(middle.error)
       const bottom = await start(middle.sessionId)
       if (!bottom.ok) throw new Error(bottom.error)
-      expect(await start(bottom.sessionId)).toMatchObject({ ok: false, error: expect.stringContaining('2 levels below') })
+      expect(await start(bottom.sessionId)).toMatchObject({ ok: false, error: expect.stringContaining(atLevel(3)) })
       await w.mgr.trash.trashSession(middle.sessionId)
       expect(w.mgr.listSessions().some((s) => s.id === middle.sessionId)).toBe(false)
-      expect(w.mgr.listSessions().find((s) => s.id === bottom.sessionId)?.askedBy).toBe(middle.sessionId)
-      expect(await start(bottom.sessionId)).toMatchObject({ ok: false, error: expect.stringContaining('2 levels below') })
-      // The record goes with the session when the session archive is emptied of it, and only its own
-      expect(await w.store.trash.purgeSession(middle.sessionId)).toBe(true)
-      expect(w.store.settings.appSetting(`agent_depth:${middle.sessionId}`)).toBeNull()
-      expect(w.store.settings.appSetting(`agent_depth:${bottom.sessionId}`)).toBe('2')
+      expect(levelOf(bottom.sessionId)).toBe(3)
+      expect(await start(bottom.sessionId)).toMatchObject({ ok: false, error: expect.stringContaining(atLevel(3)) })
     })
 
     it('is read at each call: lowering it refuses the next start, raising it allows it again', async () => {
       w.mgr.prefs.setUiPreferences({ agentDepth: 3 })
       const grandchild = await chainTo(2)
       w.mgr.prefs.setUiPreferences({ agentDepth: 2 })
-      expect(await start(grandchild)).toMatchObject({ ok: false, error: expect.stringContaining(DEPTH_SETTING) })
+      expect(await start(grandchild)).toMatchObject({ ok: false, error: expect.stringContaining(AT_LIMIT) })
       w.mgr.prefs.setUiPreferences({ agentDepth: 3 })
       expect(await start(grandchild)).toMatchObject({ ok: true })
     })

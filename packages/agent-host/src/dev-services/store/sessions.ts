@@ -16,8 +16,8 @@ export class SessionRecords {
   upsertSession(s: SessionInfo): void {
     this.db
       .prepare(
-        `INSERT INTO sessions (id, project_id, tool, external_id, name, auto_named, state, is_assistant, last_read_seq, waiting_since, created_at, model, effort, verbosity, service_tier, permission_preset, imported_from, worktree_path, worktree_branch, worktree_base, parent_session_id, scope_session_ids, role_append, app_id, asked_by_session_id, forked_from_session_id, context_used, context_window, context_exactness, interruption)
-         VALUES (@id, @projectId, @tool, @externalId, @name, @autoNamed, @state, @isAssistant, @lastReadSeq, @waitingSince, @createdAt, @model, @effort, @verbosity, @serviceTier, @permissionPreset, @importedFrom, @worktreePath, @worktreeBranch, @worktreeBase, @parentSessionId, @scopeSessionIds, @roleAppend, @appId, @askedBy, @forkedFrom, @contextUsed, @contextWindow, @contextExactness, @interruption)
+        `INSERT INTO sessions (id, project_id, tool, external_id, name, auto_named, state, is_assistant, last_read_seq, waiting_since, created_at, model, effort, verbosity, service_tier, permission_preset, imported_from, worktree_path, worktree_branch, worktree_base, parent_session_id, scope_session_ids, role_append, app_id, asked_by_session_id, forked_from_session_id, context_used, context_window, context_exactness, interruption, level, starred)
+         VALUES (@id, @projectId, @tool, @externalId, @name, @autoNamed, @state, @isAssistant, @lastReadSeq, @waitingSince, @createdAt, @model, @effort, @verbosity, @serviceTier, @permissionPreset, @importedFrom, @worktreePath, @worktreeBranch, @worktreeBase, @parentSessionId, @scopeSessionIds, @roleAppend, @appId, @askedBy, @forkedFrom, @contextUsed, @contextWindow, @contextExactness, @interruption, @level, @starred)
          ON CONFLICT(id) DO UPDATE SET
            tool = excluded.tool,
            external_id = excluded.external_id, name = excluded.name, auto_named = excluded.auto_named,
@@ -37,7 +37,8 @@ export class SessionRecords {
            forked_from_session_id = excluded.forked_from_session_id,
            context_used = excluded.context_used, context_window = excluded.context_window,
            context_exactness = excluded.context_exactness,
-           interruption = excluded.interruption`,
+           interruption = excluded.interruption,
+           starred = excluded.starred`,
       )
       .run({
         ...s,
@@ -71,6 +72,9 @@ export class SessionRecords {
         contextExactness: s.context?.exactness ?? null,
         // `reconnecting` describes the running process and is not kept (#698)
         interruption: s.interruption && s.interruption.reason !== 'reconnecting' ? JSON.stringify(s.interruption) : null,
+        // Written when the row is made and never after: a session's level does not change
+        level: s.level ?? null,
+        starred: s.starred ? 1 : 0,
       })
   }
 
@@ -114,6 +118,8 @@ export class SessionRecords {
       contextExactness: string | null
       scopeSessionIdsJson: string | null
       interruptionJson: string | null
+      levelValue: unknown
+      starredValue: number
     })>(
         `SELECT s.id, s.project_id as projectId, s.tool, s.external_id as externalId, s.name,
                 s.auto_named as autoNamed, s.state, s.is_assistant as isAssistant,
@@ -129,6 +135,7 @@ export class SessionRecords {
                 s.context_used as contextUsed, s.context_window as contextWindow,
                 s.context_exactness as contextExactness,
                 s.interruption as interruptionJson,
+                s.level as levelValue, s.starred as starredValue,
                 COALESCE((SELECT MAX(seq) FROM messages m WHERE m.session_id = s.id), 0) as lastSeq
          FROM sessions s WHERE ${where} ORDER BY s.sidebar_order, s.created_at`,
       )
@@ -145,9 +152,14 @@ export class SessionRecords {
         isAssistant,
         scopeSessionIdsJson,
         interruptionJson,
+        levelValue,
+        starredValue,
         ...r
       }) => ({
         ...r,
+        // A level that does not read as one is unknown: the session is then held at the limit, never let past it
+        level: typeof levelValue === 'number' && Number.isSafeInteger(levelValue) && levelValue >= 1 ? levelValue : null,
+        starred: starredValue === 1,
         /*
          * A preset a newer build added reads as `safe` (#384): a permission that cannot be read is a refusal, and
          * `safe` asks about everything. Passed on as it was, every adapter and gate here took it for `normal`.

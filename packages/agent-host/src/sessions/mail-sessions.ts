@@ -17,7 +17,6 @@ import type { DelegationCall, DelegationTarget, SendOrigin } from './delegation-
 import type { SelfCompaction } from './self-compaction.js'
 import type { SessionEvents } from './session-events.js'
 import type { SessionTools } from './session-tools.js'
-import { hubAskDepthKey } from './agent-depth.js'
 
 /** What the mailbox hears from the manager (#1347): a session gone, a session that may now take mail, an event the guards count */
 export type MailHooks = {
@@ -240,19 +239,8 @@ export class MailSessionsView {
   mailSessions(): MailSessions {
     return {
       receiver: (id) => this.mailReceiver(id),
-      deliver: async (id, input, late) => {
-        // Work from another computer's session: the session counts that depth until the turn that takes it ends (`SessionEvents.endHubAsk`, #838)
-        const settings = this.host.store.settings
-        const before = settings.appSetting(hubAskDepthKey(id))
-        if (input.depth) settings.setAppSetting(hubAskDepthKey(id), String(Math.max(input.depth, Number(before) || 0)))
-        try {
-          await this.host.events.deliverMail(id, input, { leaving: () => this.host.closing, atRest: () => this.takesAsPlanned(id, input.joins === true), wanted: () => input.wanted?.() ?? true }, late)
-        } catch (e) {
-          if (input.depth && before === null) settings.deleteAppSetting(hubAskDepthKey(id))
-          else if (input.depth && before !== null) settings.setAppSetting(hubAskDepthKey(id), before)
-          throw e
-        }
-      },
+      deliver: (id, input, late) =>
+        this.host.events.deliverMail(id, input, { leaving: () => this.host.closing, atRest: () => this.takesAsPlanned(id, input.joins === true), wanted: () => input.wanted?.() ?? true }, late),
       note: (id, text) => {
         if (this.host.meta.has(id)) this.host.events.onEvent({ type: 'notice', sessionId: id, level: 'info', from: 'Centralu', label: 'mail', text })
       },

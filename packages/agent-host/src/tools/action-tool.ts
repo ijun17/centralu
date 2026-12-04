@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { ToolOutput } from '../apps/contract.js'
 import { call, type CallArgs } from './answer.js'
+import { FIRST_LEVEL, type Standing } from './roles.js'
 
 /*
  * One tool as a spec (docs/agent-host/tool-profiles.md "One spec per tool"): a purpose sentence and its actions. Everything
@@ -33,6 +34,8 @@ export type ToolSpec<C> = {
   title: string
   /** The one hand-written sentence or paragraph opening its description: what the tool is for, and the rules a caller must not lose */
   purpose: string
+  /** The purpose as one session reads it, where it depends on where the session stands */
+  purposeFor?: (standing: Standing) => string
   actions: readonly ActionSpec<C>[]
 }
 
@@ -54,8 +57,8 @@ export const lineOf = (a: ActionSpec<unknown>) => [a.name, argLine(a.args)].filt
  * The tool's description: its purpose, then one line per action it shows this seat, with the names of its arguments and
  * no types (`?` marks one that may be left out). The types, values and defaults are help's: they are read when needed
  */
-export function describe<C>(spec: ToolSpec<C>, shown: readonly ActionSpec<C>[]): string {
-  return `${spec.purpose}\nActions:\n${shown.map((a) => `- ${lineOf(a)}: ${a.summary}`).join('\n')}`
+export function describe<C>(spec: ToolSpec<C>, shown: readonly ActionSpec<C>[], standing: Standing = FIRST_LEVEL): string {
+  return `${spec.purposeFor?.(standing) ?? spec.purpose}\nActions:\n${shown.map((a) => `- ${lineOf(a)}: ${a.summary}`).join('\n')}`
 }
 
 /** The input schema every tool has: the actions it shows this seat, plus help */

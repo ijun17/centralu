@@ -15,7 +15,6 @@ import { takeInput } from './mail-accept.js'
 import type { StopTold, StopWhy } from '../mail/stop-notices.js'
 import type { TurnInputs } from '../mail/delivery.js'
 import { heldToContinue, stopOf } from './interruptions.js'
-import { hubAskDepthKey } from './agent-depth.js'
 import { ContextMeter } from './context-meter.js'
 import { scriptMessageFrame } from './script-messages.js'
 import { appMessageFrame, type AppMessageSource, type AppMessageVia } from './app-messages.js'
@@ -60,7 +59,6 @@ export type SessionEventsHost = Pick<DelegationHost, 'agentRuns' | 'children' | 
     /** Whether the session's tool reads the context size with every request, so a turn needs no estimate of it (`contextAtRequest`) */
     contextAtRequest(sessionId: string): boolean
     /** Sessions whose hub task's input is tracked (`sendFromHub`): its own turn takes the depth mark down, no other */
-    readonly hubAskTurns: Set<string>
     readonly interruptions: InterruptionWatch
     /** A stopped turn waiting for its cause to clear to be continued (turn-continue.ts) */
     readonly turnContinue: TurnContinue
@@ -378,7 +376,6 @@ export class SessionEvents {
     const cardClosed = e.type === 'question_resolved' || e.type === 'approval_resolved'
     if (endedTurn || cardClosed) this.host.cards.cardsEnded(id)
     // A hub's ask_project task ends with its turn, and the depth it gave the session with it (#838)
-    if (endedTurn && !ownTurn) this.endHubAsk(id)
     // The card slot is now empty — if a capability question was waiting, it is raised (D-4). Either the
     // adapter's card just closed, or a card that had been hiding ours just closed
     if (e.type === 'approval_resolved') this.host.hostCards.raiseHostAsks(id)
@@ -442,16 +439,6 @@ export class SessionEvents {
     const { compactAt: said, ...rest } = e
     const compactAt = said !== undefined && said > 0 && said < window ? said : null
     return { ...rest, window, ...(capped ? { capped: true } : {}), ...(compactAt !== null ? { compactAt } : {}) }
-  }
-
-  /**
-   * Work from another computer's session ends with its turn, and the depth it gave the session with it (#838): taken down at every end of a
-   * turn, here and by a turn the host ends itself (`HostTenure.turnLostInSwap`, #2020). Not while the task's own input is tracked: its end is
-   * the one that takes the mark (`LinkedHost.sendFromHub`)
-   */
-  endHubAsk(sessionId: string): void {
-    const key = hubAskDepthKey(sessionId)
-    if (!this.host.hubAskTurns.has(sessionId) && this.host.store.settings.appSetting(key) !== null) this.host.store.settings.deleteAppSetting(key)
   }
 
   /** A state hint, for storage: the core reducer's rules on the host's copy (`applySessionState`, protocol session-state.ts) */

@@ -5,7 +5,6 @@ import { Store } from '../dev-services/store.js'
 import type { LinkedTasks, TaskStanding } from '../mail/delegation.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { raceBound } from '../timing.js'
-import { AGENT_DEPTH_SETTING, agentDepthKey } from './agent-depth.js'
 import { ChildOwnership } from './child-ownership.js'
 import { RemoteAgents, REMOTE_AGENTS_KEY, linkedWords, type RemoteAgentsHost } from './remote-agents.js'
 import { NO_WORDS } from './ask-project.js'
@@ -440,7 +439,7 @@ describe('what a start on a linked machine rests on in the caller', () => {
     'an untrusted project, normal': { set: () => store.projects.setProjectTrusted('p1', false), refused: 'is not trusted, so starting agents is refused' },
     'an untrusted project, auto': { set: () => (store.projects.setProjectTrusted('p1', false), asAuto()), refused: 'is not trusted, so starting agents is refused' },
     'its project no longer registered': { set: () => meta.set(caller.id, { ...caller, projectId: 'p-gone' }), refused: 'no longer registered' },
-    'at the agent depth': { set: () => store.settings.setAppSetting(agentDepthKey(caller.id), '9'), refused: AGENT_DEPTH_SETTING },
+    'at the deepest level': { set: () => meta.set(caller.id, { ...caller, level: 2 }), refused: 'the deepest the person allows' },
   }
   const PATHS: Record<string, (set: () => void) => Promise<ChildRunResult>> = {
     'a start, before its card': async (set) => (set(), start(agents())),

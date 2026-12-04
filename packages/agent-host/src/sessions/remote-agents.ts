@@ -8,7 +8,6 @@ import { readJsonObjects } from '../dev-services/store/json.js'
 import { heldLine } from '../mail/across-core.js'
 import type { TaskStanding } from '../mail/delegation.js'
 import { inTurn } from '../idle.js'
-import { depthOf } from './agent-depth.js'
 import { agentStartGateError } from './agent-start-gates.js'
 import { ANSWER_READ_MAX_CHARS, ASK_WAIT_MS, clipAnswer, NO_WORDS, taskLine } from './ask-project.js'
 import type { DelegationHost } from './delegation-host.js'
@@ -354,7 +353,6 @@ export class RemoteAgents {
       ...(model ? { model } : {}),
       ...(effort ? { effort } : {}),
       ...(branch ? { worktreeBranch: branch } : {}),
-      agentDepth: depthOf(this.host, callerId) + 1,
     })
     if (!made.ok) return { ok: false, error: `Could not start ${tool} on ${machine.name}: ${bare(made.error)}. ${ASK_THE_PERSON}` }
     /*

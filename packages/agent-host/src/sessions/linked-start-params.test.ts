@@ -6,14 +6,12 @@ import { join } from 'node:path'
 import { Store } from '../dev-services/store.js'
 import { scriptedAdapters } from '../links/scripted-agent.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
-import { agentDepthRefusal } from './agent-depth.js'
 import { SessionManager } from './manager.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * What a machine answers a hub that starts a child there (#1038): its project's `origin` (`projects.origin`), by which
- * the hub finds its checkout of the caller's repository, and a new session kept at the agent depth the hub gives it
- * (`agents.createSession`'s `agentDepth`), so a child of a child stays within the setting on this machine too.
+ * the hub finds its checkout of the caller's repository, and a new session there, at level 1 of its project.
  */
 let root: string
 let store: Store
@@ -55,18 +53,12 @@ describe("a project's origin remote (#1038)", () => {
   })
 })
 
-describe('a session another machine starts, at the depth it gives (#1038)', () => {
-  it('keeps that depth as its own, so it starts agents here only as far as the setting allows', async () => {
+describe('a session another machine starts (#1038)', () => {
+  it('is level 1 here, as one the person starts, whatever depth an older hub sends', async () => {
     const project = (await trustedProject(rpc, repo('app', null))) as { id: string; path: string }
-    const child = (await rpc('agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal', agentDepth: 1 })) as { id: string }
-    expect(store.settings.appSetting(`agent_depth:${child.id}`)).toBe('1')
-    // The default setting lets only the person's own sessions start agents
-    const host = { meta: new Map(mgr.listSessions().map((s) => [s.id, s])), children: { delegations: new Map() }, uiPreferences: () => mgr.prefs.uiPreferences(), store }
-    expect(agentDepthRefusal(host, child.id, 'start agents')).toContain('1 level below')
-    // One the person makes there has none
-    const own = (await rpc('agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal' })) as { id: string }
-    expect(store.settings.appSetting(`agent_depth:${own.id}`)).toBeNull()
-    expect(agentDepthRefusal(host, own.id, 'start agents')).toBeNull()
+    const child = (await rpc('agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal', agentDepth: 1 })) as { id: string; level?: number | null }
+    expect(child.level).toBe(1)
+    expect(store.settings.appSetting(`agent_depth:${child.id}`)).toBeNull()
   })
 })
 

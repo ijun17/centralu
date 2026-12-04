@@ -1,5 +1,5 @@
 import { isAssistantKind } from '@cc/protocol'
-import { agentDepthRefusal } from './agent-depth.js'
+import { levelRefusal } from './levels.js'
 import type { DelegationHost } from './delegation-host.js'
 import { AGENT_CEILING } from './start-agent.js'
 import { ASSISTANT_PLACE } from './start-agent-terms.js'
@@ -72,16 +72,16 @@ export class AgentStartGates {
 
 /**
  * What a child's start rests on in its caller, read once the person allowed it and again once its session exists, right before
- * its delegation is registered: the caller is still here, its project still registered and trusted, and it is still above
- * the agent depth (#867), which `auto` does not open. A child on a linked machine rests on the same, after its card and
+ * its delegation is registered: the caller is still here, its project still registered and trusted, and the new session's level is
+ * allowed (levels.ts), which `auto` does not open. A child on a linked machine rests on the same, after its card and
  * before each send to it (`RemoteAgents`), where a caller with no project (`null`) has none registered.
  */
 export function agentStartGateError(host: Pick<DelegationHost, 'meta' | 'store' | 'children' | 'uiPreferences' | 'trustGate'>, callerId: string, projectId: string | null): string | null {
   const caller = host.meta.get(callerId)
   if (!caller) return 'The session that asked is no longer here.'
   // The Assistant's place is no project (#853): nothing to be registered or trusted
-  if (projectId === ASSISTANT_PLACE && isAssistantKind(caller.kind)) return agentDepthRefusal(host, callerId, 'start agents')
+  if (projectId === ASSISTANT_PLACE && isAssistantKind(caller.kind)) return levelRefusal(caller, null, host.uiPreferences())
   const now = host.store.projects.listProjects().find((p) => p.id === projectId)
   if (!now) return 'This session\'s project is no longer registered.'
-  return host.trustGate(callerId, now.id, 'starting agents') ?? agentDepthRefusal(host, callerId, 'start agents')
+  return host.trustGate(callerId, now.id, 'starting agents') ?? levelRefusal(caller, now.id, host.uiPreferences())
 }
