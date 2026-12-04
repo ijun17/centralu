@@ -593,7 +593,7 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
     checkApp: async (app) => {
       const self = host.meta.get(assistantId)
       const ref = self ? host.editableApp(self, app) : { refused: 'this session is gone.' }
-      if ('refused' in ref) return { ok: false, text: ref.refused }
+      if ('refused' in ref) return { ok: false, text: ref.refused, ...('notEditable' in ref && ref.notEditable ? { notEditable: true as const } : {}) }
       const r = await host.checkApp(ref)
       return { ok: r.ok, text: r.text }
     },

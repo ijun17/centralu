@@ -289,7 +289,7 @@ export class AppSessions {
    * The app `app check` restarts for a session: one it can edit, which is an app in its folder or the one it builds (design
    * §6 "app check"). Without a word, the one it builds or the only one in its folder; otherwise the refusal it reads
    */
-  editableApp(m: Pick<SessionInfo, 'id' | 'appId' | 'projectId'>, cwd: string, word?: string): AppRef | { refused: string } {
+  editableApp(m: Pick<SessionInfo, 'id' | 'appId' | 'projectId'>, cwd: string, word?: string): AppRef | { refused: string; notEditable?: true } {
     const all = (this.host.appsHub?.rt?.list() ?? []).filter((a) => !a.machine)
     const mine = this.builderRefOf(m)
     const editable = all.filter((a) => (mine && sameApp(a, mine)) || isInside(cwd, a.dir))
@@ -302,7 +302,7 @@ export class AppSessions {
     const named = (a: ExternalAppInfo) => a.appId.toLowerCase() === want || (a.name ?? '').trim().toLowerCase() === want
     const hit = editable.find(named)
     if (hit) return { projectId: hit.projectId, appId: hit.appId }
-    return { refused: `${JSON.stringify(given)} is not in your folder and you did not make it. You can check only apps you can edit.` }
+    return { refused: `${JSON.stringify(given)} is not in your folder and you did not make it. You can check only apps you can edit.`, notEditable: true }
   }
 
   /**

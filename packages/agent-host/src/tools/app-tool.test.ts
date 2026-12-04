@@ -1,0 +1,19 @@
+import { describe, expect, it } from 'vitest'
+import { runTool } from './runner.js'
+import { PARENT, contextFor, world } from './tools.test-helpers.js'
+
+/** app check's refusals (design §13 W24): only an app the caller cannot edit is pointed to a session of its project */
+
+const check = (answer: { ok: boolean; text: string; notEditable?: true }) =>
+  runTool(contextFor(PARENT, world(), { apps: { check: async () => answer } }), 'app', { action: 'check', args: { app: 'notes' } })
+
+describe('app check', () => {
+  it('points an app the caller cannot edit to a session of its project', async () => {
+    const r = await check({ ok: false, text: '"notes" is not in your folder and you did not make it. You can check only apps you can edit.', notEditable: true })
+    expect(r).toEqual({ isError: true, text: 'Not restarted: "notes" is not in your folder and you did not make it. You can check only apps you can edit.\nInstead: ask a session in its project.' })
+  })
+
+  it('says only why for any other failure', async () => {
+    expect(await check({ ok: false, text: 'no app is in your folder and you are building none.' })).toEqual({ isError: true, text: 'Not restarted: no app is in your folder and you are building none.' })
+  })
+})

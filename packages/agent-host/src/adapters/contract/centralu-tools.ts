@@ -679,7 +679,7 @@ export type CentraluTools = {
    * the calling session itself (the app it is creating): it takes no name, so there is no way to
    * probe someone else's app. `text` is the report meant for the agent to read.
    */
-  checkApp(app?: string): Promise<{ ok: boolean; text: string }>
+  checkApp(app?: string): Promise<{ ok: boolean; text: string; /** The app is one this session cannot edit */ notEditable?: true }>
   /**
    * Creates a new app from a template (M4 C-1b) — assistant only. The same path as the "New
    * app" button (`apps.create`).

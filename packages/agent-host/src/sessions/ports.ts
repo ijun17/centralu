@@ -52,5 +52,5 @@ export type AppsPort = {
   find(caller: string, words?: string): Promise<AppsFound>
   /** Reaches one of those, so it is among its live apps from then on */
   reach(caller: string, app: string): Promise<{ ok: true; server: string } | { ok: false; error: string }>
-  check(caller: string, app?: string): Promise<{ ok: boolean; text: string }>
+  check(caller: string, app?: string): Promise<{ ok: boolean; text: string; notEditable?: true }>
 }

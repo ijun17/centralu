@@ -96,7 +96,9 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     args: z.object({ app: z.string().optional().describe('the app; the one in this folder if left out') }),
     run: async (a, ctx) => {
       const r = await ctx.apps.check(ctx.sessionId, a.app)
-      return r.ok ? { text: r.text } : refuse('restarted', r.text, 'ask a session in its project.')
+      // W24: an app the caller cannot edit is another project's to check
+      if (r.ok) return { text: r.text }
+      return refuse('restarted', r.text, r.notEditable ? 'ask a session in its project.' : undefined)
     },
   }),
 ]
