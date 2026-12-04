@@ -240,7 +240,6 @@ packages/agent-host/src/project-settings-events.test.ts
 packages/agent-host/src/rpc.test.ts
 packages/agent-host/src/rpc.ts
 packages/agent-host/src/sessions/add-project.test.ts
-packages/agent-host/src/sessions/agent-observation.test.ts
 packages/agent-host/src/sessions/agent-start-requests.test.ts
 packages/agent-host/src/sessions/agent-versions-direct.test.ts
 packages/agent-host/src/sessions/agent-versions-restart.test.ts
@@ -255,14 +254,12 @@ packages/agent-host/src/sessions/app-host-data.test.ts
 packages/agent-host/src/sessions/app-upkeep-commands.test.ts
 packages/agent-host/src/sessions/ask-project.test.ts
 packages/agent-host/src/sessions/ask-project.ts
-packages/agent-host/src/sessions/assistant-asked.test.ts
 packages/agent-host/src/sessions/assistant-home.ts
 packages/agent-host/src/sessions/assistant-seat.test.ts
 packages/agent-host/src/sessions/auto-boundaries.test.ts
 packages/agent-host/src/sessions/auto-compact.test.ts
 packages/agent-host/src/sessions/background-tasks-swap.test.ts
 packages/agent-host/src/sessions/background-tasks.test.ts
-packages/agent-host/src/sessions/busy-requests.test.ts
 packages/agent-host/src/sessions/child-reports-held.test.ts
 packages/agent-host/src/sessions/clone-project.test.ts
 packages/agent-host/src/sessions/codex-seats.test.ts
@@ -288,7 +285,6 @@ packages/agent-host/src/sessions/machine-commands.test.ts
 packages/agent-host/src/sessions/mail-delivery.test.ts
 packages/agent-host/src/sessions/mail-readback.test.ts
 packages/agent-host/src/sessions/mail-trash.test.ts
-packages/agent-host/src/sessions/mail-turn-swap.test.ts
 packages/agent-host/src/sessions/manager-assistant.test.ts
 packages/agent-host/src/sessions/manager-handoff.test.ts
 packages/agent-host/src/sessions/manager-messages.test.ts

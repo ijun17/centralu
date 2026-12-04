@@ -6,11 +6,8 @@ import { DrainCut, drainToolResult, hostDrain } from '../../drain.js'
 import { isObj } from '../../json-value.js'
 
 /**
- * Attaches the Centralu tools to Claude (FR-11).
- *
- * **An in-process MCP**: no process, port or authentication. Every call goes through the session's one door
- * (`SessionToolCalls.run`), as a bridge's calls do; what each tool is comes from tools/runner.ts. SDK types do not leave
- * this file (anti-corruption).
+ * Centralu's tools for Claude as an in-process MCP: every call goes through the session's one door (`SessionToolCalls.run`),
+ * as a bridge's calls do. SDK types do not leave this file.
  */
 
 /** The approval exception and the check that blocks a proposed name look at this one string (#93) */
@@ -39,7 +36,6 @@ export function centraluMcp(tools: SessionToolCalls) {
   const server = createSdkMcpServer({
     name: CENTRALU_MCP_NAME,
     version: '1',
-    // How each tool is used is in its description and its answers; the session's system prompt says the rest
     tools: servedTools(tools.role, tools.standing).map((t) =>
       tool(t.name, t.description, t.shape, async (args: Record<string, unknown>, extra: unknown) =>
         // Served by the host itself, so a stop that drains first waits for it, within a bound (drain.ts)
@@ -85,5 +81,4 @@ function withoutSchemaLine(instance: unknown): void {
   })
 }
 
-/** The SDK's request handler, as the server's map holds it */
 const isHandler = (f: unknown): f is (...a: unknown[]) => Promise<unknown> => typeof f === 'function'
