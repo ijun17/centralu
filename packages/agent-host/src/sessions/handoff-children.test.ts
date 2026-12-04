@@ -11,7 +11,7 @@ import { crossWorld } from './cross-project.test-helpers.js'
 import { MemoryGate } from './memory-gate.js'
 import { SessionManager } from './manager.js'
 import { Adapter } from './fake-claude.test-helpers.js'
-import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
+import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 import { memoryUpdateFolder } from '../lifecycle/update-resume.test-helpers.js'
 import type { UpdateResumeFolder } from '../lifecycle/update-resume.js'
 import { eventually } from '../../../../tooling/test-timing.js'
@@ -95,15 +95,14 @@ async function handOff(h: ReturnType<typeof host>, project: string, parent: stri
   return heir
 }
 
-/** Centralu's reports to a session on the tasks it gave `child` */
 /** The child's turn ended and it is at rest */
 const atRest = (child: string) => ['idle', 'waiting_input'].includes(hosts.at(-1)?.sessionInfo(child)?.state ?? '')
-/** The sessions with a task to `child` still open (delivered, not settled, not released): whose answer its last response is */
+/** Who `child` still owes a reply: the senders of the open mail to it that needs one. Its reply to that mail, its result, goes to them */
 const owedTo = (child: string) =>
-  mailReader(store)
-    .to(addressOf(child))
-    .filter((x) => x.message.kind === 'task' && x.row.settled === null && x.row.releasedAt === null)
-    .map((x) => x.message.sender)
+  store.mailbox
+    .feedOf(addressOf(child), { limit: 500 })
+    .filter((m) => m.needsReply && store.mailbox.recipient(m.id, addressOf(child))?.settled === null)
+    .map((m) => m.sender)
 const marker = (sessionId: string) => store.messages.loadMessages(sessionId, 20).map((m) => m.payload as { type?: string; note?: string }).find((p) => p.type === 'handoff')
 const owner = (id: string) => store.sessions.listSessions().find((s) => s.id === id)?.askedBy
 
@@ -317,10 +316,8 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     await eventually(() => h.mgr.listSessions().find((s) => s.id === other)?.state === 'working')
     const heir = await handOff(h, project.id, parent, false)
     const note = readFileSync(handoffNotePath(project.id, parent), 'utf8')
-    expect(note).toContain(`"Docs" — working — handle: ${other}. Nothing about it comes to you unless you ask. You did not start it, so you cannot stop or archive it.`)
+    expect(note).toContain(`"Docs" — working — handle: ${other}. You did not start it, so you cannot stop or archive it.`)
     expect(store.sessions.listSessions().find((s) => s.id === other)).toMatchObject({ askedBy: null, parentSessionId: heir })
-    // It was not started by the original, so it is not told that the heir is its parent now (#2474)
-    expect(mailReader(store).to(addressOf(other)).filter((x) => x.message.body.includes('your parent now'))).toEqual([])
   })
 
   it('moves a start queued for memory (#686): it starts as the new session\'s child when memory recovers', async () => {
@@ -566,7 +563,7 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     expect(owner(child)).toBe(second)
   })
 
-  it('gives a removed original\'s working child to the new session, its report included', async () => {
+  it("gives a removed original's working child to the new session, which its reply reaches", async () => {
     const h = host()
     const { project, parent } = await parentOf(h)
     const heir = await handOff(h, project, parent, false)
@@ -576,9 +573,9 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
 
     expect(owner(child)).toBe(heir)
     expect(owedTo(child)).toEqual([addressOf(heir)])
-    h.claude.handles.get(child)!.answer('done here')
-    await eventually(() => atRest(child))
-    expect(await h.mgr.agentSession(heir, { sessionId: child, action: 'status' })).toMatchObject({ ok: true, answer: 'done here' })
+    const [task] = store.mailbox.feedOf(addressOf(child), { limit: 10 }).filter((m) => m.needsReply)
+    await h.mgr.runCentraluTool(child, 'mail', { action: 'reply', args: { mailId: task!.id, text: 'done here' } })
+    expect(store.mailbox.feedOf(addressOf(heir), { limit: 10 }).filter((m) => m.replyTo === task!.id).map((m) => m.body)).toEqual(['done here'])
   })
 
   it('withdraws a removed original\'s standing start card instead of raising it in the new session', async () => {

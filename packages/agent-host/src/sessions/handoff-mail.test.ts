@@ -98,20 +98,24 @@ const answer = (h: Host, from: string, to: string, text: string) => h.m.mailbox.
 const give = (h: Host, from: string, to: string, text: string) => h.m.mailbox.send(from === PERSON ? PERSON : at(from), { to: at(to), text, needsReply: true })
 /** Whether the message waits for `recipient`'s delivery (due by the time the debounce is over) */
 const pendingFor = (recipient: string, messageId: string) => store.mailbox.pendingFor(at(recipient), Date.now() + 10 * DEBOUNCE_MS).some((p) => p.message.id === messageId)
-/** Centralu's reports to a session on the tasks to the child: the answers of its work, by its last response (docs/plans/mailbox.md §10.6.3) */
-const reportsIn = (sessionId: string, child: string) =>
-  read.between('centralu', at(sessionId), 'report').filter((r) => r.replyTo !== null && read.row(r.replyTo, at(child)) !== undefined)
+/** The mail that started `child`, which needs its reply: from `sender` while it is theirs */
+const taskTo = (child: string, sender: string) => read.to(at(child)).filter((x) => x.message.needsReply && x.message.sender === at(sender)).map((x) => x.message)
+/** The child replies to the mail that started it, as the `mail` tool's reply does: its result */
+const replies = async (h: Host, child: string, text: string) => {
+  const [task] = read.to(at(child)).filter((x) => x.message.needsReply)
+  return h.m.mailbox.reply(at(child), { mailId: task!.message.id, text }).to
+}
 /** The note's line for a moved message, as `movedMessage` words it */
 const unreadLine = (firstLine: string, id: string) =>
   `- mail message "${firstLine}" — unread, now waiting for you — handle: ${id}. It was addressed to the previous session and is yours to read and answer now. Read it with the mail tool.`
 
 describe("a handoff moves the original's mail to the session that took over (#1574)", () => {
-  it("case 1, the original stays: the mail of the child that moved goes to the successor, the rest stays, and the child's end is told to the successor", async () => {
+  it("case 1, the original stays: the mail of the child that moved goes to the successor, the rest stays, and the child's reply goes to the successor", async () => {
     const h = host()
     const { project, parent } = await parentOf(h)
     const x = await session(h, project)
     const child = await startChild(h, parent, 'long work')
-    expect(read.tasks(at(parent), child)).toHaveLength(1)
+    expect(taskTo(child, parent)).toHaveLength(1)
     const fromChild = ask(h, child, [parent], 'Which branch?')
     const fromX = ask(h, x, [parent], 'X asks A')
     const heir = await handOff(h, project, parent, false)
@@ -127,20 +131,19 @@ describe("a handoff moves the original's mail to the session that took over (#15
     expect(note).toContain(unreadLine('Which branch?', fromChild.id))
     expect(note).not.toContain(fromX.id)
 
-    h.claude.handles.get(child)!.answer('done here')
-    await eventually(() => reportsIn(heir, child).length === 1)
-    expect(reportsIn(parent, child)).toEqual([])
+    // The mail that started the child is the successor's now: its reply goes there
+    expect(taskTo(child, heir)).toHaveLength(1)
+    expect(await replies(h, child, 'done here')).toBe(at(heir))
   })
 
-  it("case 2, the handoff removes the original: the successor is told of the child's end, not the person", async () => {
+  it("case 2, the handoff removes the original: the child's reply goes to the successor, not the person", async () => {
     const h = host()
     const { project, parent } = await parentOf(h)
     const child = await startChild(h, parent, 'long work')
     const heir = await handOff(h, project, parent)
     expect(store.sessions.listSessions().find((s) => s.id === child)?.askedBy).toBe(heir)
 
-    h.claude.handles.get(child)!.answer('done here')
-    await eventually(() => reportsIn(heir, child).length === 1)
+    expect(await replies(h, child, 'done here')).toBe(at(heir))
     expect(read.to(PERSON)).toEqual([])
   })
 
@@ -168,6 +171,9 @@ describe("a handoff moves the original's mail to the session that took over (#15
     const h = host()
     const { project, parent } = await parentOf(h)
     const g = await session(h, project)
+    // In a turn, the original takes no mail until it ends
+    await h.mgr.inputs.send(parent, 'work on it')
+    await eventually(() => h.mgr.sessionInfo(parent)?.state === 'working')
     const note = h.m.mailbox.send(at(g), { to: at(parent), text: 'one more thing', needsReply: false })
     expect(read.row(note.id, at(parent))).toMatchObject({ deliveredAt: null })
 
@@ -183,24 +189,6 @@ describe("a handoff moves the original's mail to the session that took over (#15
       return h.claude.handles.get(heir)!.sent.some((s) => s.includes(note.id))
     }, 5 * DEBOUNCE_MS)
   })
-
-  it("case 8 (#1932 review), a child started in a turn a report woke is no upstream work: it moves", async () => {
-    const h = host()
-    const { project, parent } = await parentOf(h)
-    // A's report wakes the original, which starts B in that turn: the cause of B's task is a report, which is never settled
-    const first = await startChild(h, parent, 'first piece')
-    h.claude.handles.get(first)!.answer('first done')
-    await eventually(async () => {
-      await h.m.delivery.process(at(parent))
-      return h.claude.handles.get(parent)!.sent.length > 0
-    }, 5 * DEBOUNCE_MS)
-    const second = await startChild(h, parent, 'second piece')
-    expect(store.mailbox.carriesUpstream(parent, second)).toBe(false)
-
-    const heir = await handOff(h, project, parent, false)
-    expect(h.mgr.listSessions().find((x) => x.id === second)!.askedBy).toBe(heir)
-    expect(readFileSync(handoffNotePath(project, parent), 'utf8')).not.toContain('stays with the previous session')
-  })
 })
 
 describe('the handoff mail move in the situations around it (#1574)', () => {
@@ -209,6 +197,9 @@ describe('the handoff mail move in the situations around it (#1574)', () => {
     const h = host(f)
     const { project, parent } = await parentOf(h)
     const child = await startChild(h, parent, 'long work')
+    // In a turn, the original takes no mail until it ends
+    await h.mgr.inputs.send(parent, 'work on it')
+    await eventually(() => h.mgr.sessionInfo(parent)?.state === 'working')
     const fromChild = ask(h, child, [parent], 'Which branch?')
     const heir = await handOff(h, project, parent, false)
     // An update stops the host while the child works: the next host continues its turn
@@ -220,9 +211,7 @@ describe('the handoff mail move in the situations around it (#1574)', () => {
     expect(read.row(fromChild.id, at(heir))).toMatchObject({ settled: null })
     expect(pendingFor(heir, fromChild.id)).toBe(true)
     expect(pendingFor(parent, fromChild.id)).toBe(false)
-    next.claude.handles.get(child)!.answer('finished under the next host')
-    await eventually(() => reportsIn(heir, child).length === 1)
-    expect(reportsIn(parent, child)).toEqual([])
+    expect(await replies(next, child, 'finished under the next host')).toBe(at(heir))
   })
 
   it('follows two handoffs in a row, and an original removed last gives its mail to the newest heir alive', async () => {
@@ -245,7 +234,7 @@ describe('the handoff mail move in the situations around it (#1574)', () => {
     expect(read.row(given.id, at(parent))).toBeUndefined()
     expect(read.to(PERSON)).toEqual([])
     // The heir is told in its conversation, with the message among what it now follows
-    expect(events.some((e) => e.type === 'notice' && e.sessionId === second && e.text.includes('mail message "G gives A work" (work given to the previous session, now yours)'))).toBe(true)
+    expect(events.some((e) => e.type === 'notice' && e.sessionId === second && e.text.includes('mail message "G gives A work" (unread, now waiting for you)'))).toBe(true)
   })
 
   it('does not give the mail back to an original restored from the archive', async () => {
@@ -282,9 +271,9 @@ describe('the handoff mail move in the situations around it (#1574)', () => {
     expect(read.row(fromChild.id, at(parent))).toMatchObject({ settled: null })
     expect(read.row(fromChild.id, at(heir))).toBeUndefined()
     expect(store.sessions.listSessions().find((s) => s.id === child)?.askedBy).toBe(parent)
-    // The task it gave stays the original's, as the child does
-    expect(read.tasks(at(parent), child)).toHaveLength(1)
-    expect(read.tasks(at(heir), child)).toEqual([])
+    // The mail that started the child stays the original's, as the child does
+    expect(taskTo(child, parent)).toHaveLength(1)
+    expect(taskTo(child, heir)).toEqual([])
   })
 
   it('keeps the moved mail on the heir when the archive fails after the move, the original standing', async () => {
@@ -308,23 +297,11 @@ describe('the handoff mail move in the situations around it (#1574)', () => {
     const heir = await handOff(h, project, parent, false)
     h.mgr.rename(heir, 'Successor')
     const asks = (await h.mgr.trash.archiveIfAtRest(parent)) as { archived: false; asks: string[] }
-    expect(asks.asks).toContain('It holds a task it was given ("G gives A work"); it goes to "Successor", which took over from it, and stays there if it is restored.')
+    expect(asks.asks).toContain('It holds a message waiting for it ("G gives A work"); it goes to "Successor", which took over from it, and stays there if it is restored.')
   })
 })
 
 describe('mail the move cannot simply re-point (#1580 review)', () => {
-  it('F1: leaves nothing waiting for an original whose copy the heir already has, even once it is restored', async () => {
-    const h = host()
-    const { project, parent } = await parentOf(h)
-    const x = await session(h, project)
-    const heir = await handOff(h, project, parent, false)
-    const both = ask(h, x, [parent, heir], 'which?')
-    await h.mgr.trash.trashSession(parent)
-    await h.mgr.trash.restoreSession(parent)
-    expect(pendingFor(parent, both.id)).toBe(false)
-    expect(pendingFor(heir, both.id)).toBe(true)
-  })
-
   it('F2: does not give the heir a row for its own answer', async () => {
     const h = host()
     const { project, parent } = await parentOf(h)
@@ -351,7 +328,7 @@ describe('mail the move cannot simply re-point (#1580 review)', () => {
     await h.mgr.trash.trashSession(parent)
     const notice = events.find((e) => e.type === 'notice' && e.sessionId === heir)
     const text = notice && 'text' in notice ? notice.text : ''
-    expect(text).toContain('mail message "X asks A" (unread, now waiting for you)')
+    expect(text).toContain('mail message "X asks A" (waiting for an answer)')
     expect(text).not.toContain('A gives B work')
   })
 })
@@ -388,7 +365,7 @@ describe('the re-check of the review fixes (#1580)', () => {
     ask(h, g, [parent], 'G asks A')
     const more = (await h.mgr.trash.archiveIfAtRest(parent)) as { archived: false; asks: string[] }
     expect(more.asks).toContain(
-      'It holds a task it was given and 2 messages waiting for it ("X answers: that", "G gives A work", "G asks A"); they go to "Successor", which took over from it, and stay there if it is restored.',
+      'It holds 3 messages waiting for it ("X answers: that", "G gives A work", "G asks A"); they go to "Successor", which took over from it, and stay there if it is restored.',
     )
   })
 })

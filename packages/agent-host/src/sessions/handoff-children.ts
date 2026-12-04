@@ -114,9 +114,9 @@ export class HandoffChildren {
 
   /**
    * A handoff moves the original's children to the session that took over (#693, #738, #1475): left with the original, their
-   * reports would wake a session the person no longer works in, the new session could not stop or archive them (only
+   * replies would go to a session the person no longer works in, the new session could not stop or archive them (only
    * the starter can), and once the original was deleted they would have nobody. Every child moves, the settled ones too (often
-   * still in use), with what else is owed: a report not yet delivered, another project's answer not yet read, a start
+   * still in use), with what else is owed: the mail they still owe a reply to, another project's answer not yet read, a start
    * request whose card still stands. `scope` is whether the original goes, and so what of its mail moves: `kept` (the original
    * stays: the mail those children sent it moves, the rest stays with it to read and answer), `goes` (the window removes it
    * next: all its unsettled mail moves too), `removed` (it is being removed now, see below). Everything stored moves in one
@@ -156,28 +156,7 @@ export class HandoffChildren {
       ...delegated.map((d) => d.sessionId),
       ...childIds,
     ])
-    /*
-     * A child doing the work the original owes its own giver stays with an original that stays (#1932): its report is what finishes that task, and
-     * the task, with the report owed for it, is the original's. Moved, the report would go to the successor and the giver would never be told the end.
-     * It answers to the original as before; the note says so. An original that goes (`goes`) gives its tasks away with it
-     */
-    const staying = new Set<string>()
-    if (scope === 'kept') {
-      for (const id of linked) {
-        if (!this.host.store.mailbox.carriesUpstream(from, id)) continue
-        staying.add(id)
-        linked.delete(id)
-      }
-    }
     const moved: MovedChild[] = []
-    // They are the note's lines only: nothing about them moves, so they are no part of the notice or the counts
-    const stays = [...staying].flatMap((id): MovedChild[] =>
-      this.host.meta.has(id)
-        ? [{
-            handle: id, name: this.host.nameOf(id), state: 'stays with the previous session',
-            can: 'It does work the previous session was given by someone else, and its report finishes that task, so it keeps answering to the previous session. You do not follow it; do not stop it.',
-          }]
-        : [])
     const sessions: string[] = []
     const projects = new Map(this.host.store.projects.listProjects().map((p) => [p.id, p.name]))
     for (const id of linked) {
@@ -219,8 +198,6 @@ export class HandoffChildren {
      */
     const mailChildren = [...sessions, ...remote]
     const mailWhich = scope === 'kept' ? (mailChildren.length ? { senders: mailChildren } : null) : 'all'
-    // The original is told of a child that stays, also when nothing else moves
-    const stayText = stays.length ? `Still with this session, since their reports finish a task it was given: ${stays.map((c) => `“${c.name}” [${c.handle}]`).join('; ')}.` : ''
     let threads: HandedOverMessage[] = []
     try {
       this.host.store.children.moveChildren(
@@ -245,8 +222,8 @@ export class HandoffChildren {
     const foldedSessions = new Set(moved.filter((c) => c.folded).map((c) => c.handle))
     moved.push(...threads.map((t) => movedMessage(t, t.kind === 'report' && t.about !== undefined && foldedSessions.has(t.about))))
     if (!moved.length) {
-      if (stays.length || handedOffBy) tellOriginal(handedOffBy ? '' : `Nothing moved to “${heir.name}” [${to}].`, stayText)
-      return stays
+      if (handedOffBy) tellOriginal()
+      return []
     }
     /*
      * The unread mail that moved waits for the successor. One being created takes it at the end of its first turn, after the note;
@@ -298,10 +275,10 @@ export class HandoffChildren {
           ? `Handed over to “${heir.name}” [${to}], which follows them from now on: ${items.join('; ')}.`
           : `${finished} moved to “${heir.name}” [${to}], which follows ${folded === 1 ? 'it' : 'them'} from now on.`
       const alsoMoved = !handedOffBy && items.length && folded ? ` ${finished} also moved to “${heir.name}”.` : ''
-      tellOriginal(`${what} This session no longer does.${alsoMoved}`, stayText)
+      tellOriginal(`${what} This session no longer does.${alsoMoved}`)
     }
     console.error(`[agent-host] handoff ${from.slice(0, 8)} -> ${to.slice(0, 8)} (${scope}): moved ${sessions.length} session(s), ${starts.length} start request(s), ${threads.length} mail message(s)`)
-    return [...moved, ...stays]
+    return moved
   }
 
   /**
@@ -326,13 +303,13 @@ export class HandoffChildren {
 
 /**
  * A message the handoff moved (#1574, docs/plans/mailbox.md §7.7), as the note lists it: its first line, whether it waits for the successor's
- * answer or report, and what to do with it. The handle is the message's id, for the `mail` tool
+ * answer, and what to do with it. The handle is the message's id, for the `mail` tool
  */
 function movedMessage(m: HandedOverMessage, folded = false): MovedChild {
   const state = m.kind === 'task' ? 'work given to the previous session, now yours' : m.unread ? 'unread, now waiting for you' : 'waiting for an answer'
   const can =
     m.kind === 'task'
-      ? 'The work is yours to do now, and its report goes to whoever gave it. Read it with the mail tool.'
+      ? 'The work is yours to do now: reply to whoever gave it. Read it with the mail tool.'
       : 'It was addressed to the previous session and is yours to read and answer now. Read it with the mail tool.'
   return { handle: m.messageId, name: m.firstLine, state, can, message: true, ...(folded ? { folded: true } : {}) }
 }

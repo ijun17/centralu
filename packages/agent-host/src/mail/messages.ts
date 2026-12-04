@@ -50,8 +50,7 @@ export class MessageService {
     this.now = opts.now ?? Date.now
     this.ulids = opts.ids ?? new UlidMaker()
     this.handoffs = new Handoffs({
-      records, reach, now: this.now, run: (fn) => this.run(fn), put: (m, rows) => this.put(m, rows), row: (to, over) => this.row(to, over),
-      notice: (to, n) => this.notice(to, n), centralu: (to, n) => this.centralu(to, n), labelOf: (a) => this.labelOf(a), shownId: (a) => this.shownId(a), across: (a) => this.across(a),
+      records, reach, now: this.now, run: (fn) => this.run(fn), centralu: (to, n) => this.centralu(to, n), across: (a) => this.across(a),
     })
   }
 

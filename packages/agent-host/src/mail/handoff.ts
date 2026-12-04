@@ -1,27 +1,22 @@
 /**
- * A party that goes and one that takes over (docs/plans/mailbox.md §7.7, §10.6.5): a handoff's one move of the original's mail and of the tasks it gave
+ * A party that goes and one that takes over (docs/plans/mailbox.md §7.7, §10.6.5): a handoff's one move of the original's mail and of the mail it sent
  * the children that move, the Assistant's role moving, and on a machine a hub's handoff of what it sent there (`MessageService.handoffs`). Each runs in
  * the service's transaction (`run`), since what it writes is told to the listeners only once that commits
  */
-import type { HandOverScope, MailFacts, MailKind, MailRow, MailboxRecords, NewMail, NewRecipient, StoredMail } from '../dev-services/store/mailbox.js'
+import type { HandOverScope, MailFacts, MailKind, MailRow, MailboxRecords } from '../dev-services/store/mailbox.js'
 import { parseAddress } from './address.js'
 import type { MailReach } from './reach.js'
 import { firstLineOf, hash16 } from './rules.js'
 
 export type HandedOverMessage = { messageId: string; firstLine: string; kind: MailKind; unread: boolean; /** The session (its address) a Centralu message is about: a report's child */ about?: string }
 
-/** What it writes with: the service's records, reach, clock and transaction, its writers of messages and rows, and how it names a party */
+/** What it writes with: the service's records, reach, clock and transaction, and its writer of Centralu's messages */
 type HandoffDeps = {
   records: MailboxRecords
-  reach: Pick<MailReach, 'parentOf' | 'projectOf'>
+  reach: Pick<MailReach, 'projectOf'>
   now: () => number
   run: <T>(fn: () => T) => T
-  put: (mail: Partial<NewMail> & Pick<NewMail, 'sender' | 'kind' | 'body' | 'origin'>, rows: NewRecipient[]) => StoredMail
-  row: (recipient: string, over: Partial<NewRecipient> & Pick<NewRecipient, 'dueAt'>) => NewRecipient
-  notice: (recipient: string, input: { body: string; facts: MailFacts; dedupeKey: string }) => unknown
   centralu: (recipient: string, m: { kind: MailKind; body: string; facts: MailFacts; dedupeKey: string }) => unknown
-  labelOf: (address: string) => string
-  shownId: (address: string) => string
   /** Whether an address is a session on another computer (`MessageService.across`) */
   across: (address: string) => boolean
 }
@@ -33,8 +28,8 @@ export class Handoffs {
   constructor(private readonly d: HandoffDeps) {}
 
   /**
-   * The handoff (§7.7, §10.6.5), its one move: `from`'s unsettled watched rows and unread mail move to `to`, and the tasks `from` gave the sessions that
-   * move (`children`) become `to`'s; the successor is told of each message. Called inside the children's move
+   * The handoff (§7.7, §10.6.5), its one move: `from`'s unsettled watched rows and unread mail move to `to`, and the mail `from` sent the sessions that
+   * move (`children`) and still waits for their reply becomes `to`'s; the successor is told of each message. Called inside the children's move
    */
   handOver(from: string, to: string, scope: HandOverScope, children: readonly string[] = scope === 'all' ? [] : scope.senders): HandedOverMessage[] {
     return this.d.run(() => {
@@ -43,38 +38,20 @@ export class Handoffs {
       const fresh = plan.filter((p) => this.d.records.recipient(p.messageId, to) === undefined)
       this.d.records.moveRows(from, to, scope)
       /*
-       * Each task `from` gave a child that is not settled is withdrawn and goes again from `to` with the same words, cause and delivery (#1936): the child's
-       * reply or last response answers `to`, and a task `to` took over that the work was handed on from waits for that answer (`handedOn`). Its words
-       * are `from`'s, not `to`'s: fact `handedOver` says so, and keeps an heir that is the Assistant from passing them off as the person's (`forPersonOf`)
+       * Mail `from` sent the children that move and still waits for their reply becomes `to`'s, its one id kept: the reply the child writes to it, its
+       * result, goes to `to`, the session that is its parent now (`to: "parent"` names it too). Not mail that also went to a session that stays. Its
+       * words are `from`'s, not `to`'s: fact `handedOver` says so, and keeps an heir that is the Assistant from passing them off as the person's
+       * (`forPersonOf`). Across a link (#1948 step 6) the machine is told (`movedAcross`)
        */
       const across: string[] = []
+      const taken = new Set<string>()
       for (const row of this.d.records.watchedFrom(from)) {
-        const m = children.includes(row.recipient) ? this.d.records.message(row.messageId) : undefined
-        if (m?.kind !== 'task') continue
-        /*
-         * A task across a link (#1948 step 6) keeps its one id on both sides: the child's turn there is that task's, and a task sent again would leave its
-         * answer to a withdrawn one. It is the heir's here at once (the report that comes back is written to its sender), and the machine is told (`movedAcross`)
-         */
-        if (this.d.across(row.recipient)) {
-          this.d.records.repoint(m.id, to, this.d.reach.projectOf(to), { ...m.facts, handedOver: true })
-          across.push(m.id)
-          continue
-        }
-        this.d.records.settle(m.id, row.recipient, 'withdrawn', this.d.now())
-        const again = this.d.put({ sender: to, kind: 'task', body: m.body, causeId: m.causeId, origin: m.origin, facts: { ...m.facts, handedOver: true } }, [this.d.row(row.recipient, { dueAt: row.dueAt, deliveredAt: row.deliveredAt, readAt: row.readAt })])
-        // A task a stop released stays released: its sender was told, and no one is owed it twice
-        if (row.releasedAt !== null && row.releasedWhy !== null) this.d.records.markReleased(again.id, row.recipient, row.releasedAt, row.releasedWhy)
-      }
-      /*
-       * A child `from` started that moved is told by Centralu who its parent is now (#2474): its conversation names the session that started it, and
-       * without this it took the heir's work as a stranger's. Not one `from` only gave work to, or one across a link (no starter here). Quiet, so it
-       * comes with the heir's first mail rather than as a turn of its own. Keyed by the time too: a later handoff back to `to` is news again
-       */
-      const name = (address: string) => `“${this.d.labelOf(address)}” [${this.d.shownId(address)}]`
-      for (const child of children) {
-        if (this.d.reach.parentOf(child) !== from) continue
-        const body = `[Centralu] ${name(from)}, which started you, handed over to ${name(to)}: that session is your parent now, and its work and mail for you are your parent's.`
-        this.d.notice(child, { body, facts: { quiet: true }, dedupeKey: `parent:${child}:${to}:${this.d.now()}` })
+        if (!children.includes(row.recipient) || taken.has(row.messageId)) continue
+        const m = this.d.records.message(row.messageId)
+        if (!m || this.d.records.recipients(m.id).some((r) => !children.includes(r.recipient))) continue
+        taken.add(m.id)
+        this.d.records.repoint(m.id, to, this.d.reach.projectOf(to), { ...m.facts, handedOver: true })
+        if (this.d.across(row.recipient)) across.push(m.id)
       }
       this.movedNotice(to, fresh.map((p) => p.messageId), this.foldReports(to, fresh.map((p) => p.messageId)))
       // The start_agent task that started a child across a link names its parent there (`ReachHost.starterElsewhere`, #2520): it moves with the child once reported too
