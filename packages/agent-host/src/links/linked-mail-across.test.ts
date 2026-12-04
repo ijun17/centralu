@@ -219,6 +219,10 @@ describe('what a linked machine may say about who wrote what (#2067 review)', ()
 describe('what became of crossing mail is told after the link or the host was away (#2067 review)', () => {
   it('a message read while the link was down is told to the sender once the link is back, with no other mail', async () => {
     const { machine, hub } = await rig()
+    // w1 is in a turn its tool takes no mail into, so the mail waits unread: a resting w1 is given it whole at once, which reads it, and that
+    // read reached the hub before the link went down (the run-20 and run-21 failures)
+    await machine.mgr.inputs.send(W1, 'a long job')
+    await eventually(() => machine.mgr.sessionInfo(W1)?.state === 'working')
     const id = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'look at this when you can', needsReply: true }))
     // The machine has the hub's offer first: before it, no hub is listed there, and "every hub away" holds of none
     await eventually(() => machine.hubs.peer(hub.id)?.reachable === true)
