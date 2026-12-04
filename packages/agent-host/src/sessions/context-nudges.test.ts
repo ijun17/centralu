@@ -6,6 +6,7 @@ import { DEFAULT_AUTO_COMPACT, nudgeShares, readAutoCompact } from '@cc/protocol
 import { managerWorld, projectDirs } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { ContextNudges, type ContextNudgesHost } from './context-nudges.js'
+import { COMPACT_TEXTS } from '../tools/compact-texts.js'
 
 /**
  * Telling a growing session to compact itself (#1492). The first part reads the rule on a fake host; the second runs it
@@ -35,6 +36,7 @@ function world(over: { window?: number | null; setting?: Partial<typeof DEFAULT_
     answers: null as null | ((ok: boolean) => void)[],
   }
   const host: ContextNudgesHost = {
+    texts: COMPACT_TEXTS,
     session: () => session,
     window: () => state.modelWindow,
     setting: () => state.setting,

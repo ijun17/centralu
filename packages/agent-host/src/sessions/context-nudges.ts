@@ -1,9 +1,7 @@
 import { nudgeShares, type AutoCompact, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
 import { COMPACT_FLOOR_TOKENS, COMPACT_LABELS } from './self-compaction.js'
-import { call, FILL } from '../call-shape.js'
 
 /** The call every notice here names: compacting with the next step set */
-const COMPACT_CALL = call('sessions', 'compact', { then: FILL })
 
 /**
  * Telling a session its context is growing (#1492, docs/agent-host/context-compaction.md). An agent cannot see how full its
@@ -18,7 +16,19 @@ const COMPACT_CALL = call('sessions', 'compact', { then: FILL })
  * shares a session's stored reading was past when it first heard of it as told (#1913), so a woken session is not told again.
  */
 
+/** How full a session's context is, for its note (W25): the second note also says where the tool compacts by itself (`point`) */
+export type ContextFilling = { second: boolean; percent: number; used: string; point: number | null }
+
+/** The words of the compaction module's facts, which the MCP module writes (design §10: `COMPACT_TEXTS`, tools/compact-texts.ts) */
+export type CompactTexts = {
+  /** W25: the note the session is given */
+  contextFilling(fact: ContextFilling): string
+  /** The person's line that the note was taken */
+  toldLine(percent: number): string
+}
+
 export type ContextNudgesHost = {
+  readonly texts: CompactTexts
   session(sessionId: string): SessionInfo | undefined
   /** The model's own context window when Centralu has read it, else null (`ModelWindows.of`, #1553): the record for this tool and model, which a floor is never written to */
   window(session: SessionInfo): number | null
@@ -146,10 +156,7 @@ export class ContextNudges {
     if (!which || c.sending) return
     const percent = Math.round((c.size / window) * 100)
     const used = `${Math.round(c.size / 1000)}k of ${Math.round(window / 1000)}k tokens`
-    const text =
-      which === 'second' && c.point !== null
-        ? `[Centralu] Notice: Your context is now about ${percent}% full (${used}), and the tool compacts it by itself in the middle of work at ${Math.round(c.point * 100)}%. When the current step is done, at the latest, call ${COMPACT_CALL} with then set to what you do next, and end your turn; do not stop what you are doing for it.`
-        : `[Centralu] Notice: Your context is now about ${percent}% full (${used}). When this step of the work is done, call ${COMPACT_CALL} with then set to what you do next, and end your turn, so the next step starts from a summary; do not stop what you are doing for it.`
+    const text = this.host.texts.contextFilling({ second: which === 'second', percent, used, point: c.point })
     const failed = (err: unknown) => {
       // Not told: the share stays told, so a failing send is not repeated with every request
       c.waiting = null
@@ -159,7 +166,7 @@ export class ContextNudges {
       // Not taken (a turn that has ended, or none that can be steered): it waits for a later request of a running turn
       if (!took) return
       c.waiting = null
-      this.host.notice(id, `Centralu told it its context is ${percent}% full: call ${COMPACT_CALL} with then set to its next step`, COMPACT_LABELS.contextFilling)
+      this.host.notice(id, this.host.texts.toldLine(percent), COMPACT_LABELS.contextFilling)
     }
     let took: boolean | Promise<boolean>
     try {
