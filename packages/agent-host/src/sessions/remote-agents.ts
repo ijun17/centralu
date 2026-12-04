@@ -273,7 +273,7 @@ export class RemoteAgents {
     // The card stands for the person: the call answers at once (design §3), and the caller hears how it ended by a notice (design §12)
     void decided.then((r) => {
       this.host.notice(callerId, r.ok && r.state === 'working'
-        ? startedLine({ session: { id: r.sessionId, name: r.sessionName }, ...(r.taskMail ? { taskMail: r.taskMail } : {}), project: target.name, machine: machine.name, worktree: !!branch })
+        ? startedLine({ session: { id: r.sessionId, name: r.sessionName }, ...(r.taskMail ? { taskMail: r.taskMail } : {}), ...(r.notice ? { note: r.notice } : {}), project: target.name, machine: machine.name, worktree: !!branch })
         : notStartedLine(opts.task, r.ok ? 'No session was created.' : r.error))
     })
     return { ok: true, state: 'pending', sessionId: '', sessionName: '', tool }

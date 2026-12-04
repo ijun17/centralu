@@ -223,7 +223,7 @@ export class AgentStartFlow {
     // A handoff while the card stood moved the request to the session that took over (#693): the child is that session's
     const r = await this.createAgentChild(request?.callerId ?? callerId, { id: project.id, name: project.name, path: project.path }, choice, progress, request?.detail.preset, request?.requestId)
     if (request) {
-      if ('key' in r) this.endAgentStart(request.requestId, { childId: r.d.sessionId, ...(r.taskMail ? { taskMail: r.taskMail } : {}) })
+      if ('key' in r) this.endAgentStart(request.requestId, { childId: r.d.sessionId, ...(r.taskMail ? { taskMail: r.taskMail } : {}), ...(r.notice ? { note: r.notice } : {}) })
       else {
         const error = r.done.ok ? 'No session was created.' : r.done.error
         this.endAgentStart(request.requestId, { error, person: agentStartPersonText(request, 'failed', error) })

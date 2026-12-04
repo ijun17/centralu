@@ -57,7 +57,7 @@ export class AgentStartRequests {
    * The call answered "pending" (design §3: a start never waits), so the caller hears how it ended by a notice (design §12).
    * `onCard`: the card says how it ended, and no line repeats it (#2360).
    */
-  endAgentStart(requestId: string | undefined, ended: { childId: string; taskMail?: string } | { error: string; person: string; onCard?: boolean }): void {
+  endAgentStart(requestId: string | undefined, ended: { childId: string; taskMail?: string; note?: string } | { error: string; person: string; onCard?: boolean }): void {
     const rec = requestId ? this.host.children.agentStarts.get(requestId) : undefined
     if (!rec || rec.ended) return
     rec.ended = 'childId' in ended ? { childId: ended.childId } : { error: ended.error }
@@ -67,7 +67,7 @@ export class AgentStartRequests {
     if ('childId' in ended) {
       const child = this.host.meta.get(ended.childId)
       const project = child?.projectId ? this.host.store.projects.listProjects().find((p) => p.id === child.projectId)?.name ?? null : null
-      if (child) this.host.notice(callerId, startedLine({ session: { id: child.id, name: child.name }, ...(ended.taskMail ? { taskMail: ended.taskMail } : {}), project, machine: null, worktree: !!rec.req.worktreeBranch }))
+      if (child) this.host.notice(callerId, startedLine({ session: { id: child.id, name: child.name }, ...(ended.taskMail ? { taskMail: ended.taskMail } : {}), ...(ended.note ? { note: ended.note } : {}), project, machine: null, worktree: !!rec.req.worktreeBranch }))
       return
     }
     if (!ended.onCard) {
@@ -190,7 +190,7 @@ export class AgentStartRequests {
     const r = project
       ? await this.starts.createAgentChild(req.callerId, { id: project.id, name: project.name, path: project.path }, req, {}, req.detail.preset, req.requestId)
       : { done: { ok: false as const, error: "This session's project is no longer registered." } }
-    if ('key' in r) this.endAgentStart(req.requestId, { childId: r.d.sessionId, ...(r.taskMail ? { taskMail: r.taskMail } : {}) })
+    if ('key' in r) this.endAgentStart(req.requestId, { childId: r.d.sessionId, ...(r.taskMail ? { taskMail: r.taskMail } : {}), ...(r.notice ? { note: r.notice } : {}) })
     else {
       const error = r.done.ok ? 'No session was created.' : r.done.error
       this.endAgentStart(req.requestId, { error, person: agentStartPersonText(req, 'failed', error) })

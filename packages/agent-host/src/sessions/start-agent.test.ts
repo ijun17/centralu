@@ -375,6 +375,13 @@ describe('starting another agent in the same project', () => {
       expect(bad).toMatchObject({ isError: true, text: expect.stringContaining('Wrong arguments for sessions start (difficulty: Invalid option: expected one of "light"|"standard"|"heavy")') })
       expect(childrenOf(s)).toHaveLength(1)
     })
+    // A start says what it chose instead of what was asked, on one line after W20 (#2633)
+    it('says, after the start line, which model a difficulty with no setting ran on', async () => {
+      const s = await session()
+      const r = await startTool(s, { task: 'check it', tool: 'claude', difficulty: 'standard' })
+      expect(r.isError).not.toBe(true)
+      expect(r.text).toMatch(/^Started .*\nNote: no standard model is set for /)
+    })
   })
 
   describe('what an approval rests on, read again when the person answers (#673 review)', () => {

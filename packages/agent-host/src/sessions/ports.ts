@@ -17,7 +17,7 @@ export type SessionReadOpts = { turns?: number; before?: number; around?: number
 
 /** What a start did: it never waits (design §3); one that waits on a card or memory is told later by a notice */
 export type StartOutcome =
-  | { state: 'started'; session: { id: string; name: string }; taskMail?: string; project: string | null; machine: string | null; worktree: boolean }
+  | { state: 'started'; session: { id: string; name: string }; taskMail?: string; project: string | null; machine: string | null; worktree: boolean; note?: string }
   | { state: 'waiting'; lowMemory?: { available: string; floor: string } }
   /** `like`: the projects named like the word given, when none was named by it */
   | { state: 'refused'; text: string; like?: string[] }
