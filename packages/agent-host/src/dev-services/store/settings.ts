@@ -216,6 +216,11 @@ export class SettingsRecords {
     return this.db.prepare<unknown[], { value: string }>(`SELECT value FROM app_settings WHERE key = ?`).get(key)?.value ?? null
   }
 
+  /** The setting read by `storedWholeNumber` */
+  wholeNumberSetting(key: string): number | null {
+    return storedWholeNumber(this.appSetting(key))
+  }
+
   setAppSetting(key: string, value: string): void {
     this.db.prepare(`INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(key, value)
   }

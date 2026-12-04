@@ -9,7 +9,6 @@ import type { ToolProfile } from '../apps/contract.js'
 import type { AppRef } from '../apps/external/runtime.js'
 import type { ForkBase, Worktree } from '../dev-services/git-worktree.js'
 import { writeHandoffNoteSync } from '../dev-services/handoff-notes.js'
-import { storedWholeNumber } from '../dev-services/store/settings.js'
 import { rpcError } from '../rpc-error.js'
 import { agentDepthKey } from './agent-depth.js'
 import { presetFromHub, recordStartingHub, startedFromHubKey, type StartingHub } from './hub-preset.js'
@@ -724,7 +723,7 @@ export class SessionStarts {
        * does have an externalId.)
        */
       // A boundary that does not read is none: the history it would excuse counts as lost (docs/stored-shapes.md rule 3)
-      const boundary = storedWholeNumber(this.host.store.settings.appSetting(freshStartKey(m.id))) ?? -1
+      const boundary = this.host.store.settings.wholeNumberSetting(freshStartKey(m.id)) ?? -1
       const newest = this.host.store.messages.loadMessages(m.id, 1)[0]
       if (newest && newest.seq > boundary) {
         return {

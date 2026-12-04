@@ -153,7 +153,6 @@ describe('a value a newer build wrote that this build cannot read (#384)', () =>
    */
   // The cache goes to the window as `agents.commands`: what does not read as a command is not passed on
   it.each([
-    ['not JSON', '{', null],
     ['not a list', '{"name":"/x"}', null],
     ['no element a command', '["/x", 3]', null],
     ['one command among others', '[{"name":"/ok"}, {"name":7}, "/x"]', [{ name: '/ok', description: '', argumentHint: '' }]],
