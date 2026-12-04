@@ -4,8 +4,19 @@ import type { UpdateService } from '../updates.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { RoutedCardsHost } from './routed-cards.js'
 
+/** The update commands' refusals an agent reads, which the MCP module words (`UPDATES_ASKED_TEXTS`, tools/seat-texts.ts) */
+export type UpdatesAskedTexts = {
+  updatesUnavailable: string
+  applyUnavailable: string
+  callerGone: string
+  appAgentCannotApply: string
+  safeCannotApply: string
+  applyAnswer(decision: 'deny' | null): string
+  busyWhileAsked: string
+}
+
 /** What an agent's update_centralu reaches of the session manager (#428), read through `SessionManager.parts` when used */
-export type UpdatesAskedHost = Pick<DelegationHost, 'flowTexts' | 'hostCards' | 'meta'> & Pick<RoutedCardsHost, 'apps' | 'roleOf'>
+export type UpdatesAskedHost = Pick<DelegationHost, 'hostCards' | 'meta'> & Pick<RoutedCardsHost, 'apps' | 'roleOf'> & { readonly updatesTexts: UpdatesAskedTexts }
 
 /**
  * An agent's update_centralu (#665): check and install through the same service the window calls, and apply through a
@@ -37,7 +48,7 @@ export class UpdatesAsked {
   ): Promise<{ ok: boolean; error?: string; status?: import('@cc/protocol').UpdateStatus; relaunched?: { version?: string } }> {
     if (action === 'apply') return this.applyUpdateAsked(sessionId, signal)
     const updates = this.updates
-    if (!updates) return { ok: false, error: this.host.flowTexts.updatesUnavailable }
+    if (!updates) return { ok: false, error: this.host.updatesTexts.updatesUnavailable }
     return { ok: true, status: action === 'check' ? await updates.check(true) : await updates.apply() }
   }
 
@@ -55,11 +66,11 @@ export class UpdatesAsked {
    */
   private async applyUpdateAsked(sessionId: string, signal?: AbortSignal): Promise<{ ok: boolean; error?: string; relaunched?: { version?: string } }> {
     const broker = this.updateApply
-    if (!broker) return { ok: false, error: this.host.flowTexts.applyUnavailable }
+    if (!broker) return { ok: false, error: this.host.updatesTexts.applyUnavailable }
     const m = this.host.meta.get(sessionId)
-    if (!m) return { ok: false, error: this.host.flowTexts.callerGone }
-    if (this.host.apps.isAppAgentSession(m)) return { ok: false, error: this.host.flowTexts.appAgentCannotApply }
-    if (m.permissionPreset === 'safe') return { ok: false, error: this.host.flowTexts.safeCannotApply }
+    if (!m) return { ok: false, error: this.host.updatesTexts.callerGone }
+    if (this.host.apps.isAppAgentSession(m)) return { ok: false, error: this.host.updatesTexts.appAgentCannotApply }
+    if (m.permissionPreset === 'safe') return { ok: false, error: this.host.updatesTexts.safeCannotApply }
     // Whether the consent went with no card because the host is at rest (#1509); judged again right before the relaunch
     let uncarded = false
     // Whether a go was sent with no card, and for which installed version
@@ -74,11 +85,11 @@ export class UpdatesAsked {
       // As `other` with its whole question as the text: a released window drops a detail it cannot parse (#665)
       const decision = await this.host.hostCards.askHost(sessionId, { kind: 'other', raw: CENTRALU_APPLY_QUESTION, about: CENTRALU_APPLY }, signal)
       if (decision === 'always') this.updateApplyConsents.add(sessionId)
-      else if (decision !== 'allow') return this.host.flowTexts.applyAnswer(decision === null ? null : 'deny')
+      else if (decision !== 'allow') return this.host.updatesTexts.applyAnswer(decision === null ? null : 'deny')
       return null
     }, () => {
       if (!uncarded) return undefined
-      if (this.updateAtRest?.(sessionId) !== true) return this.host.flowTexts.busyWhileAsked
+      if (this.updateAtRest?.(sessionId) !== true) return this.host.updatesTexts.busyWhileAsked
       wentUncarded = true
       return null
     })

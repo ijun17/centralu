@@ -1,15 +1,33 @@
 import { isRecord } from '@cc/protocol'
 import type { AppToolResult } from '../adapters/contract.js'
 import type { AppCallOutcome } from '../apps/external/runtime.js'
-import type { FlowTexts } from './flow-texts.js'
 
 /*
  * What an agent receives from an app call, for a session's apps here (session-apps.ts) and on a linked host
  * (linked-session-apps.ts), which share it without importing each other.
  */
 
+/** An app call's refusals and run answers an agent reads, which the MCP module words (`APP_CALL_TEXTS`, tools/app-call-texts.ts) */
+export type AppCallTexts = {
+  appNotHere(app: string): string
+  appNoTool(app: string, tool: string, tools: readonly string[]): string
+  appWrongArgs(tool: string, issues: string, schema: unknown): string
+  appCallDenied: string
+  /** The card for an app call not answered within `seconds`, so withdrawn */
+  appCardLate(seconds: number): string
+  appCardWithdrawn: string
+  runNeedsId: string
+  runRunning(runId: string, seconds: number): string
+  runFinished(runId: string, status: string, durationMs: number): string
+  runUnknown(runId: string): string
+  /** A run whose result is no longer kept: its status from the app's run log */
+  runLogged(runId: string, status: string, error: string | null): string
+  /** An app call that ended with no result of the app's: cancelled, refused or failed */
+  appCallEnded(status: string, error: string | null): string
+}
+
 /** A runtime outcome → the tool result an agent receives */
-export function toResult(o: AppCallOutcome, texts: Pick<FlowTexts, 'appCallEnded'>): AppToolResult {
+export function toResult(o: AppCallOutcome, texts: Pick<AppCallTexts, 'appCallEnded'>): AppToolResult {
   if (o.result) {
     return {
       content: o.result.content,

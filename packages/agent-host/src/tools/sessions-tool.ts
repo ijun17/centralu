@@ -12,7 +12,7 @@ import { reads, roleOfCtx, sessionNamed, type ToolContext } from './context.js'
 import { FIRST_LEVEL, type Standing } from './roles.js'
 import { likeHeadings, projectNamed, sidebarList } from './sidebar-list.js'
 import { SINCE_FORMS, sinceOf, sinceRefused } from './since.js'
-import { noProjectNamed } from './flow-texts.js'
+import { noProjectNamed } from './project-texts.js'
 import { label, shortId } from '../session-ref.js'
 import { startedText, waitingText } from './start-texts.js'
 

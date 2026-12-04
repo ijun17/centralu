@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { shown } from './words.js'
+import { shown } from '../../place-labels.js'
 import { trustedJsonText } from '../../json-value.js'
 import type { TrashedRun, TrashedSession, TrashedSubagentSteps } from '@cc/protocol'
 import { bytesText } from '../../bytes-text.js'

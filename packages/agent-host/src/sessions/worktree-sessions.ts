@@ -117,10 +117,15 @@ function childFolders(dir: string): string[] {
   }
 }
 
+/** The problems a partial setup names: the first 8, and how many more host.log holds (#841 item 3), for the person's line and the child's notice alike */
+export function setupProblemsShown(problems: readonly string[]): { shown: readonly string[]; more: number } {
+  const shown = problems.slice(0, 8)
+  return { shown, more: problems.length - shown.length }
+}
+
 /** The line a new session shows when its worktree was set up only in part (#841 item 3); `problems` from `createWorktree` */
 export function worktreeSetupNotice(problems: readonly string[]): string {
-  const shown = problems.slice(0, 8)
-  const more = problems.length - shown.length
+  const { shown, more } = setupProblemsShown(problems)
   return `This worktree was set up only in part (the setup is edited in the new-session window): ${shown.join('; ')}${more > 0 ? `; and ${more} more in host.log` : ''}. Files or dependencies the work needs may be missing.`
 }
 

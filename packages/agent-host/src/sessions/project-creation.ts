@@ -15,14 +15,27 @@ import { expandHome } from '../os/rules.js'
 import { rpcError } from '../rpc-error.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { SessionTrashHost } from './session-trash.js'
-import type { FolderRefused } from './flow-texts.js'
 import { realOs } from '../os/real.js'
+
+/** Why add_project stops before the card: where, and what is there */
+export type FolderRefused = { where: string; why: 'missing' | 'file' } | { where: string; why: 'project'; project: { name: string; id: string } }
+
+/** Project creation's refusals and notice an agent reads, which the MCP module words (`PROJECT_CREATION_TEXTS`, tools/project-texts.ts) */
+export type ProjectCreationTexts = {
+  folderRefused(fact: FolderRefused): string
+  folderChanged(fact: FolderRefused): string
+  /** The person's answer to add_project's or create_project's card: denied, or withdrawn (null) */
+  projectCard(decision: 'deny' | null, nothing: 'added' | 'made'): string
+  cloning(git: string, where: string): string
+}
 
 /**
  * What making a project reaches of the session manager (#428), typed as the manager declares each member. The manager
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type ProjectCreationHost = Pick<DelegationHost, 'flowTexts' | 'hostCards' | 'emit' | 'onEvent' | 'store'> & Pick<SessionTrashHost, 'appsHub' | 'projectInfo'>
+export type ProjectCreationHost = Pick<DelegationHost, 'hostCards' | 'emit' | 'onEvent' | 'store'> & Pick<SessionTrashHost, 'appsHub' | 'projectInfo'> & {
+  readonly creationTexts: ProjectCreationTexts
+}
 
 /** What a folder is, as `projects.inspect` answers (#1220) */
 export type FolderFacts = RpcResult<'projects.inspect'>
@@ -106,10 +119,10 @@ export class ProjectCreation {
     try {
       const facts = await this.inspectFolder(path)
       const before = folderRefusal(facts)
-      const refused = before ? this.host.flowTexts.folderRefused(before) : await this.askFolderAdd(sessionId, facts, undefined, signal)
+      const refused = before ? this.host.creationTexts.folderRefused(before) : await this.askFolderAdd(sessionId, facts, undefined, signal)
       if (refused) return { ok: false, error: refused }
       const changed = folderRefusal(await this.inspectFolder(facts.path))
-      if (changed) return { ok: false, error: this.host.flowTexts.folderChanged(changed) }
+      if (changed) return { ok: false, error: this.host.creationTexts.folderChanged(changed) }
       const info = await this.registerFolder(facts.path)
       this.host.emit({ type: 'projects_changed', added: info.id })
       return { ok: true, projectId: info.id, name: info.name, path: info.path }
@@ -127,13 +140,13 @@ export class ProjectCreation {
     const read = await reader.inspectFolder(machine.id, path)
     if (!read.ok) return read
     const before = folderRefusal(read.facts, machine.name)
-    const refused = before ? this.host.flowTexts.folderRefused(before) : await this.askFolderAdd(sessionId, read.facts, machine.name, signal)
+    const refused = before ? this.host.creationTexts.folderRefused(before) : await this.askFolderAdd(sessionId, read.facts, machine.name, signal)
     if (refused) return { ok: false, error: refused }
     // Read again, as here: a folder gone or added while the card stood is not added
     const again = await reader.inspectFolder(machine.id, read.facts.path)
     if (!again.ok) return again
     const changed = folderRefusal(again.facts, machine.name)
-    if (changed) return { ok: false, error: this.host.flowTexts.folderChanged(changed) }
+    if (changed) return { ok: false, error: this.host.creationTexts.folderChanged(changed) }
     const added = await reader.addProject(machine.id, read.facts.path)
     if (!added.ok) return added
     this.host.emit({ type: 'projects_changed', added: added.projectId })
@@ -148,7 +161,7 @@ export class ProjectCreation {
   private async askFolderAdd(sessionId: string, facts: FolderFacts, machine: string | undefined, signal?: AbortSignal): Promise<string | null> {
     const card = { name: folderName(facts.path), path: facts.path, ...(machine ? { machine } : {}), exists: facts.exists, folder: facts.folder, git: facts.git, origin: facts.origin }
     const decision = await this.host.hostCards.askHost(sessionId, { kind: 'project_add', ...card, text: projectAddQuestion(card) }, signal, { alwaysAsk: true })
-    return decision === 'deny' || decision === null ? this.host.flowTexts.projectCard(decision, 'added') : null
+    return decision === 'deny' || decision === null ? this.host.creationTexts.projectCard(decision, 'added') : null
   }
 
   /**
@@ -356,8 +369,8 @@ export class ProjectCreation {
     if (!ask) return null
     const { source } = spec
     const decision = await this.host.hostCards.askHost(sessionId, { kind: 'project_create', name: card.name, path: card.path, ...(source ? { source } : {}), ...(card.machine ? { machine: card.machine } : {}) }, signal, ask)
-    if (decision === 'deny' || decision === null) return this.host.flowTexts.projectCard(decision, 'made')
-    if (source) this.host.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: 'cloning', text: this.host.flowTexts.cloning(source.git, where) })
+    if (decision === 'deny' || decision === null) return this.host.creationTexts.projectCard(decision, 'made')
+    if (source) this.host.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: 'cloning', text: this.host.creationTexts.cloning(source.git, where) })
     return null
   }
 }

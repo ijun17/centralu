@@ -1,8 +1,11 @@
 import { oneLineText } from '@cc/protocol'
-import type { AskedHere, FlowTexts } from './flow-texts.js'
 import { projectShortId } from '../session-ref.js'
 
 /** The task line a card shows, the cut of a long answer, and project names matched */
+
+export type AskedHere = { project: string; here: string }
+
+export type AskNoSession = (to: AskedHere, wanted: string | undefined, sessions: readonly { id: string; name: string; state: string; lastActive: string | null }[]) => string
 
 /** How long a machine's ask waits for its turn before it answers "still working": under Codex's 300 s ceiling for an MCP call */
 export const ASK_WAIT_MS = 240_000
@@ -99,14 +102,14 @@ export function awayFor<A extends { machine: string; machineId: string }>(wanted
 
 /**
  * The ordinary session an ask names: by id, or by name (any case) when exactly one has it, and when none is named the only one there
- * is. Otherwise the refusal that lists them with when each last moved (`FlowTexts.askNoSession`). `lastActive` reads a session's time
+ * is. Otherwise the refusal that lists them with when each last moved (`MachineAskTexts.askNoSession`). `lastActive` reads a session's time
  * lazily (only a refusal lists it); absent, the session's own `lastActive`
  */
 export function pickAskedSession<S extends { id: string; name: string; state: string; lastActive?: string }>(
   sessions: readonly S[],
   wanted: string | undefined,
   to: AskedHere,
-  texts: Pick<FlowTexts, 'askNoSession'>,
+  texts: { askNoSession: AskNoSession },
   lastActive: (s: S) => string | undefined = (s) => s.lastActive,
 ): { chosen: S } | { error: string } {
   const named = wanted ? sessions.filter((s) => s.name.toLowerCase() === wanted.toLowerCase()) : sessions

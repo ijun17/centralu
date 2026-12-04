@@ -7,7 +7,7 @@ import { withTimeout } from '../timing.js'
 import { listSetting } from '../dev-services/store/settings.js'
 import { LinkedApps } from '../links/linked-apps.js'
 import { matchProjects } from './ask-project.js'
-import type { FlowTexts } from './flow-texts.js'
+import type { ProjectChoice } from './project-lookup.js'
 
 /**
  * Another project's app tools, on demand (#371 part A): `app` find and an `app` call. A session reaches further
@@ -43,9 +43,17 @@ export type AppAccessStore = {
   permissions: { getProjectConsent(from: string, to: string, kind: 'apps'): unknown }
 }
 
+/** Why an app is not attached, as an agent reads it; the MCP module words it (`ATTACH_TEXTS`, tools/app-call-texts.ts) */
+export type AttachTexts = {
+  cannotAttach: string
+  attachNeedsProject: string
+  appAmbiguous(id: string, refs: readonly string[]): string
+  appProjectAmbiguous(project: string, choices: readonly ProjectChoice[]): string
+}
+
 export type AppAccessDeps = {
   hub: SessionAppsHub
-  texts: Pick<FlowTexts, 'cannotAttach' | 'attachNeedsProject' | 'appAmbiguous' | 'appProjectAmbiguous'>
+  texts: AttachTexts
   /** The manager reads the calling session's preset at each boundary. */
   boundaryOpen?(sessionId: string, boundary?: string): boolean
   /** The project-trust gate (`ProjectRegistry.trustGate`, #2159) */

@@ -3,11 +3,12 @@ import { isObj } from '../json-value.js'
 import { USER_APP_SCOPE, appKeyOf, oneLineText, type AppReach, type LinkedAppNoticeParams, type NormalizedEvent, type PermissionPreset, type SessionInfo, isAssistantKind, sameApp } from '@cc/protocol'
 import { LINKED_FRESH_MS } from '../links/linked-apps.js'
 import { qualify } from '../links/machine-ids.js'
-import type { SessionApps } from '../adapters/contract.js'
+import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
 import type { RoleName } from '../apps/contract.js'
 import type { AppRef, BrokerHost, ExternalApps } from '../apps/external/runtime.js'
 import { rpcError } from '../rpc-error.js'
-import { AppAccess, writeAppFlag, type AppFlag } from './app-access.js'
+import { AppAccess, writeAppFlag, type AppFlag, type AttachTexts } from './app-access.js'
+import type { AppCallTexts } from './app-results.js'
 import type { AppSessions, AppSessionsHost } from './app-sessions.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { HostCards } from './host-cards.js'
@@ -26,7 +27,7 @@ export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
  * What the app wiring reaches of the session manager (#428), typed as the manager declares each member. The manager
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionAppWiringHost = Pick<DelegationHost, 'adapters' | 'autoBoundaryOpen' | 'trustGate' | 'builderRefOf' | 'ensureProjectAccess' | 'handles' | 'meta' | 'onEvent' | 'sessionTexts' | 'flowTexts' | 'store'> &
+export type SessionAppWiringHost = Pick<DelegationHost, 'adapters' | 'autoBoundaryOpen' | 'trustGate' | 'builderRefOf' | 'ensureProjectAccess' | 'handles' | 'meta' | 'onEvent' | 'sessionTexts' | 'store'> &
   Pick<AppSessionsHost, 'defaultToolFor'> &
   Pick<SessionTrashHost, 'restartPolicy'> &
   Pick<RestartHost, 'restartSession'> &
@@ -39,6 +40,10 @@ export type SessionAppWiringHost = Pick<DelegationHost, 'adapters' | 'autoBounda
     appNotice: (sessionId: string, text: string, app: { appId: string; projectId: string | null; name: string }) => Promise<void>
     readonly hostCards: Pick<HostCards, 'askCapability' | 'askHost'>
     migrateApprovedMcpServers: AssistantProposals['migrateApprovedMcpServers']
+    /** The MCP module's words for an app call and an attach, and the `run_status` tool it adds to every app (tools/app-call-texts.ts) */
+    readonly appCallTexts: AppCallTexts
+    readonly attachTexts: AttachTexts
+    readonly runStatusSpec: AppToolSpec
   }
 
 /**
@@ -101,7 +106,7 @@ export class SessionAppWiring {
     if (!hub.refsFor(key).some((h) => sameApp(h.ref, ref))) throw rpcError('That session does not use this app')
     await this.host.appNotice(m.id, p.text, { appId: p.appId, projectId: ref.projectId, name: oneLineText(p.name, 120) || p.appId })
   }
-  useExternalApps(rt: ExternalApps, opts?: Omit<ConstructorParameters<typeof SessionAppsHub>[1], 'onDemand' | 'texts'>): void {
+  useExternalApps(rt: ExternalApps, opts?: Omit<ConstructorParameters<typeof SessionAppsHub>[1], 'onDemand' | 'texts' | 'runStatus'>): void {
     this.appAccess?.dispose()
     this.appsHub?.dispose()
     /*
@@ -111,7 +116,8 @@ export class SessionAppWiring {
     const settings = this.host.store.settings
     this.appsHub = new SessionAppsHub(rt, {
       ...opts,
-      texts: this.host.flowTexts,
+      texts: this.host.appCallTexts,
+      runStatus: this.host.runStatusSpec,
       // The person's say on an app call, at the call (#2231): the preset now, the person's own bypass on the live agent, the host's card
       approval: {
         preset: (id) => (this.host.meta.get(id) ?? this.starting.get(id))?.permissionPreset ?? 'safe',
@@ -143,7 +149,7 @@ export class SessionAppWiring {
       },
     })
     this.appAccess = new AppAccess({
-      texts: this.host.flowTexts,
+      texts: this.host.attachTexts,
       boundaryOpen: (id, boundary) => this.host.autoBoundaryOpen(id, boundary),
       trustGate: (...a) => this.host.trustGate(...a),
       hub: this.appsHub,

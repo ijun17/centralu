@@ -7,7 +7,7 @@ import { labelOf } from './transcript-view.js'
 import type { AppAccess } from './app-access.js'
 import type { AppSessions } from './app-sessions.js'
 import type { DelegationHost } from './delegation-host.js'
-import { projectNamed } from './project-lookup.js'
+import { projectNamed, type ProjectLookupTexts } from './project-lookup.js'
 import type { SelfCompaction } from './self-compaction.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
 import type { ActOutcome, AppsPort, SessionsPort, StartOutcome } from './ports.js'
@@ -17,8 +17,9 @@ import { toolLinesOf } from './session-lines.js'
  * The sessions and apps ports on this computer (design §10), over the session manager: each call runs for its caller's session
  * on the host's own operations for it.
  */
-
-export type LocalPortsHost = Pick<DelegationHost, 'flowTexts' | 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader' | 'tellStart' | 'stoppedBy' | 'uiPreferences' | 'cwdFor'> & {
+export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader' | 'tellStart' | 'stoppedBy' | 'uiPreferences' | 'cwdFor'> & {
+  readonly localPortsTexts: LocalPortsTexts
+  readonly projectLookupTexts: ProjectLookupTexts
   /** The one start entry (`AgentStartFlow.startAgent`) */
   startAgent: (callerId: string, opts: StartAgentOpts) => Promise<ChildRunResult>
   /** The one archive (`TrashFlow.archive`) */
@@ -46,7 +47,7 @@ export function localSessions(host: LocalPortsHost): SessionsPort {
     start: async (caller, o, consent) => {
       const me = host.meta.get(caller)
       const ref = o.project?.trim()
-      const named = ref ? await projectNamed(ref, host.store.projects.listProjects(), host.linkedReader, host.flowTexts) : null
+      const named = ref ? await projectNamed(ref, host.store.projects.listProjects(), host.linkedReader, host.projectLookupTexts) : null
       if (named && !named.ok) return { state: 'refused', text: named.error, ...(named.like ? { like: named.like } : {}) }
       const there = named && 'there' in named ? named.there : undefined
       const project = named ? ('here' in named ? named.here : named.there) : host.store.projects.listProjects().find((p) => p.id === me?.projectId)
@@ -130,9 +131,9 @@ async function act(host: LocalPortsHost, caller: string, sessionId: string, acti
   const linked = host.linkedReader
   if (linked?.machineOf(sessionId)) {
     const r = await linked.interrupt(sessionId)
-    return r.ok ? { state: 'done', session: named } : { state: 'refused', text: r.error ?? host.flowTexts.notStopped }
+    return r.ok ? { state: 'done', session: named } : { state: 'refused', text: r.error ?? host.localPortsTexts.notStopped }
   }
-  if (!target) return { state: 'refused', text: host.flowTexts.notRunningHere }
+  if (!target) return { state: 'refused', text: host.localPortsTexts.notRunningHere }
   host.stoppedBy(sessionId, caller)
   host.interrupt(sessionId)
   return { state: 'done', session: named }
@@ -155,10 +156,17 @@ export function localApps(host: LocalPortsHost): AppsPort {
     // An app it can edit (design §6 "app check"), which the runtime's own gate checks
     check: async (caller, app) => {
       const self = host.meta.get(caller)
-      const ref = self ? host.appSessions.editableApp(self, host.cwdFor(self), app) : { refused: host.flowTexts.callerGoneLower }
+      const ref = self ? host.appSessions.editableApp(self, host.cwdFor(self), app) : { refused: host.localPortsTexts.callerGoneLower }
       if ('refused' in ref) return { ok: false, text: ref.refused, ...('notEditable' in ref && ref.notEditable ? { notEditable: true as const } : {}) }
       const r = await host.appSessions.checkApp(ref)
       return { ok: true, checked: { app: ref.appId, restarted: r.restarted, findings: r.findings, notes: r.notes } }
     },
   }
+}/** A ports call's refusals an agent reads, which the MCP module words (`LOCAL_PORTS_TEXTS`, tools/seat-texts.ts) */
+export type LocalPortsTexts = {
+  notStopped: string
+  notRunningHere: string
+  callerGoneLower: string
 }
+
+

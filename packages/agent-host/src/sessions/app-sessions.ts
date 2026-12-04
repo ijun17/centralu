@@ -32,7 +32,6 @@ import { parseJson } from '../dev-services/store/json.js'
 import { isInside } from '../dev-services/path-guard.js'
 import { asObj } from '../json-value.js'
 import { rpcError } from '../rpc-error.js'
-import type { FlowTexts } from './flow-texts.js'
 import { realOs } from '../os/real.js'
 
 /** Key for the builder-session directory (APP_BUILDERS_KEY) — an app is identified by (project, id) */
@@ -47,12 +46,18 @@ const builderKey = (ref: AppRef): string => appKeyOf(ref)
  */
 const APP_BUILDERS_KEY = 'apps.builders'
 
+/** Why app check has no app to check, as an agent reads it; the MCP module words it (`APP_CHECK_TEXTS`, tools/app-call-texts.ts) */
+export type AppCheckTexts = {
+  noAppToCheck: string
+  notEditable(given: string): string
+}
+
 /**
  * What the app sessions reach of the session manager (#428), typed as the manager declares each member. The manager
  * builds it with getters for its fields, so each is read when used, never kept.
  */
 export type AppSessionsHost = {
-  readonly flowTexts: Pick<FlowTexts, 'noAppToCheck' | 'notEditable'>
+  readonly appCheckTexts: AppCheckTexts
   readonly adapters: Map<string, AgentAdapter>
   readonly agentRuns: Map<string, AgentRunWait>
   readonly appsHub: SessionAppsHub | null
@@ -296,12 +301,12 @@ export class AppSessions {
     const want = given.toLowerCase()
     if (!want) {
       const one = mine ? editable.find((a) => sameApp(a, mine)) : editable.length === 1 ? editable[0] : undefined
-      return one ? { projectId: one.projectId, appId: one.appId } : { refused: this.host.flowTexts.noAppToCheck }
+      return one ? { projectId: one.projectId, appId: one.appId } : { refused: this.host.appCheckTexts.noAppToCheck }
     }
     const named = (a: ExternalAppInfo) => a.appId.toLowerCase() === want || (a.name ?? '').trim().toLowerCase() === want
     const hit = editable.find(named)
     if (hit) return { projectId: hit.projectId, appId: hit.appId }
-    return { refused: this.host.flowTexts.notEditable(given), notEditable: true }
+    return { refused: this.host.appCheckTexts.notEditable(given), notEditable: true }
   }
 
   /**

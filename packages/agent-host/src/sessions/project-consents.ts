@@ -3,11 +3,19 @@ import type { DelegationHost } from './delegation-host.js'
 import type { SessionTrashHost } from './session-trash.js'
 import { listedProject } from './listed-project.js'
 
+/** The cross-project gate's refusals an agent reads, which the MCP module words (`CONSENT_TEXTS`, tools/project-texts.ts) */
+export type ConsentTexts = {
+  callerGone: string
+  projectGone: string
+  /** The person's answer to a cross-project card (#371), for a project here or on a linked machine: denied, or withdrawn (null) */
+  reachAnswer(from: string, to: { project: string; machine?: string }, decision: 'deny' | null): string
+}
+
 /**
  * What the cross-project consents reach of the session manager (#428), typed as the manager declares each member. The
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type ProjectConsentsHost = Pick<DelegationHost, 'flowTexts' | 'hostCards' | 'emit' | 'meta' | 'store'> &
+export type ProjectConsentsHost = Pick<DelegationHost, 'hostCards' | 'emit' | 'meta' | 'store'> & { readonly consentTexts: ConsentTexts } &
   Pick<SessionTrashHost, 'appsHub'>
 
 /**
@@ -50,7 +58,7 @@ export class ProjectConsents {
     signal?: AbortSignal,
   ): Promise<{ ok: true } | { ok: false; error: string }> {
     const caller = this.host.meta.get(callerSessionId)
-    if (!caller) return { ok: false, error: this.host.flowTexts.callerGone }
+    if (!caller) return { ok: false, error: this.host.consentTexts.callerGone }
     const fromId = caller.projectId
     if (fromId === toProjectId) return { ok: true }
     const projects = this.host.store.projects.listProjects()
@@ -58,7 +66,7 @@ export class ProjectConsents {
     const from = fromId ? projects.find((p) => p.id === fromId) : { id: '', name: caller.name }
     if (from && what.machine) return this.ensureLinkedAccess(callerSessionId, from, toProjectId, access, { ...what, machine: what.machine }, signal)
     const to = projects.find((p) => p.id === toProjectId)
-    if (!from || !to) return { ok: false, error: this.host.flowTexts.projectGone }
+    if (!from || !to) return { ok: false, error: this.host.consentTexts.projectGone }
     if (this.given(callerSessionId, toProjectId, access, false)) return { ok: true }
     const decision = await this.host.hostCards.askHost(
       callerSessionId,
@@ -77,7 +85,7 @@ export class ProjectConsents {
     // Either project may have been removed while the card stood: nothing is remembered for a pair that no longer exists
     const both = this.host.store.projects.listProjects()
     if (decision !== null && ((fromId && !both.some((p) => p.id === fromId)) || !both.some((p) => p.id === toProjectId))) {
-      return { ok: false, error: this.host.flowTexts.projectGone }
+      return { ok: false, error: this.host.consentTexts.projectGone }
     }
     if (!fromId && (decision === 'always' || decision === 'allow')) {
       this.projectless.add(`${callerSessionId}>${toProjectId}`)
@@ -89,7 +97,7 @@ export class ProjectConsents {
       return { ok: true }
     }
     if (decision === 'allow') return { ok: true }
-    return { ok: false, error: this.host.flowTexts.reachAnswer(from.name, { project: to.name }, decision === 'deny' ? 'deny' : null) }
+    return { ok: false, error: this.host.consentTexts.reachAnswer(from.name, { project: to.name }, decision === 'deny' ? 'deny' : null) }
   }
 
   /**
@@ -118,7 +126,7 @@ export class ProjectConsents {
       signal,
     )
     if (decision === 'allow' || decision === 'always') return { ok: true }
-    return { ok: false, error: this.host.flowTexts.reachAnswer(from.name, { project: what.machine.project, machine: what.machine.name }, decision === 'deny' ? 'deny' : null) }
+    return { ok: false, error: this.host.consentTexts.reachAnswer(from.name, { project: what.machine.project, machine: what.machine.name }, decision === 'deny' ? 'deny' : null) }
   }
 
   /** Every remembered cross-project consent, with the projects' names as they are now (#371, Settings) */

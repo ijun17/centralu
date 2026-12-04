@@ -70,8 +70,8 @@ export class AgentConsents {
     }
     if (decision === 'allow') return { ok: true }
     if (decision === 'deny') {
-      return { ok: false, why: 'denied', error: this.host.flowTexts.startDenied }
+      return { ok: false, why: 'denied', error: this.host.startTexts.startDenied }
     }
-    return { ok: false, why: 'withdrawn', error: this.host.flowTexts.startWithdrawn }
+    return { ok: false, why: 'withdrawn', error: this.host.startTexts.startWithdrawn }
   }
 }

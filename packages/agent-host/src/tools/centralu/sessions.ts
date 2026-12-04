@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { shown } from './words.js'
+import { shown } from '../../place-labels.js'
 import { ToolName } from '@cc/protocol'
 import { trustedJsonText } from '../../json-value.js'
 import type { HousekeepingRequest, HousekeepingTexts } from '../../sessions/housekeeping-flow.js'

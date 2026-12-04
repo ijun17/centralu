@@ -73,7 +73,7 @@ export const NOTHING_SENT_NO_MAIL = `Nothing was sent: ${NO_MAIL}.`
  */
 export type RemoteAgentsHost = Pick<
   DelegationHost,
-  'hostCards' | 'autoBoundaryOpen' | 'trustGate' | 'children' | 'closing' | 'emit' | 'linkedReader' | 'linkedTasks' | 'meta' | 'store' | 'notice' | 'tellStart' | 'startTexts' | 'flowTexts' | 'uiPreferences' | 'ensureProjectAccess' | 'files' | 'linkedReports' | 'adapters'
+  'hostCards' | 'autoBoundaryOpen' | 'trustGate' | 'children' | 'closing' | 'emit' | 'linkedReader' | 'linkedTasks' | 'meta' | 'store' | 'notice' | 'tellStart' | 'startTexts' | 'uiPreferences' | 'ensureProjectAccess' | 'files' | 'linkedReports' | 'adapters'
 >
 
 /**

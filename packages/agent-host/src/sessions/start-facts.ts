@@ -18,6 +18,33 @@ export type StartTexts = {
   told(fact: StartTold): string
   /** Why a caller at the deepest level starts no session */
   levelHeld(fact: LevelHeld): string
+  startDenied: string
+  startWithdrawn: string
+  startUntrusted: string
+  askerGone: string
+  notGitRepo: string
+  badBranch(asked: string): string
+  noModel(tool: string, asked: string, models: readonly string[]): string
+  noEffort(model: string, asked: string, efforts: readonly string[]): string
+  startWithoutIt: string
+  /** A named model or effort not checked: no list in time, an empty list, or a saved list that lacks it and no new one in time */
+  choiceUnchecked(fact: { tool: string; model?: string; effort?: string; why: 'late' | 'empty' | 'stale' }, remedy: string): string
+  startMachineWithProject: string
+  startNoProject: string
+  startProjectGone(elsewhere: boolean): string
+  /** Rides with the start's answer: a session outside any project asked for a worktree */
+  startNoWorktree: string
+  startNoAdapter: string
+  startNoTool(tool: string, installed: readonly string[]): string
+  startCannotOutside(label: string, can: readonly string[]): string
+  /** The remedy a retired model chosen by the person's setting for `difficulty` names, and the refusal that names the setting */
+  startSettingRemedy(difficulty: string): string
+  startSettingRefused(error: string, difficulty: string): string
+  startCannotTake(label: string, detail: string): string
+  noSessionCreated: string
+  couldNotStart(error: string): string
+  /** What a worktree's setup could not do, as Centralu's notice to the child (#841) */
+  worktreeSetup(problems: readonly string[]): string
 }
 
 /** The task mail of a start that worked: every start gives its task as mail that needs the child's reply (design §6), so one without is a fault of the flow */

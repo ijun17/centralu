@@ -1,7 +1,19 @@
 import type { LinkedProject, LinkedSessions } from '../adapters/contract.js'
 import { find } from '../find.js'
 import { awayFor, matchProjects } from './ask-project.js'
-import type { FlowTexts } from './flow-texts.js'
+
+/** A project of a lookup's answer, with the machine it is on (null: this computer) and why that machine cannot be asked */
+export type ProjectChoice = { name: string; id: string; machine: string | null; away?: string }
+
+/** A project lookup's refusals, which the MCP module words (`PROJECT_LOOKUP_TEXTS`, tools/project-texts.ts) */
+export type ProjectLookupTexts = {
+  noProjectGiven: string
+  noProjectNamed(ref: string, like: readonly string[]): string
+  projectsMissing(ref: string, missing: readonly { machine: string; why: string }[]): string
+  projectMachineDown(ref: string, machine: string, why: string): string
+  projectAmbiguous(choices: readonly ProjectChoice[]): string
+  projectAway(one: ProjectChoice & { machine: string; away: string }): string
+}
 
 /** A project of this computer as the lookup reads it */
 type HereProject = { id: string; name: string }
@@ -15,7 +27,7 @@ export async function projectNamed<P extends HereProject>(
   wanted: string,
   all: readonly P[],
   reader: LinkedSessions | null,
-  texts: FlowTexts,
+  texts: ProjectLookupTexts,
 ): Promise<{ ok: true; here: P } | { ok: true; there: LinkedProject } | { ok: false; error: string; like?: string[] }> {
   const exactHere = all.some((p) => p.id === wanted)
   // The same match as ask_project's: the id, the exact name, `<machine>/<name>`, then the name in any case

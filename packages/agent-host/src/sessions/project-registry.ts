@@ -9,11 +9,18 @@ import type { DelegationHost } from './delegation-host.js'
 import { assistantHome } from './assistant-home.js'
 import type { MergeChecks } from './merge-checks.js'
 
+/** The project-trust gate's refusal, which the MCP module words (`REGISTRY_TEXTS`, tools/project-texts.ts) */
+export type ProjectRegistryTexts = {
+  /** The refusal of `boundary` in an untrusted project; `toAgent`: a session asked, not the person */
+  untrusted(project: string | null, boundary: string, toAgent: boolean): string
+}
+
 /**
  * What the project registry reaches of the session manager (#1143), typed as the manager declares each member. The
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type ProjectRegistryHost = Pick<DelegationHost, 'store' | 'emit' | 'firstTool' | 'flowTexts'> & {
+export type ProjectRegistryHost = Pick<DelegationHost, 'store' | 'emit' | 'firstTool'> & {
+  readonly registryTexts: ProjectRegistryTexts
   /** Root under which worktrees are created, one of "our own folders" (`folderRoots`) */
   readonly worktreeRoot: string
   /** Merge detection (#69, merge-checks.ts), started without waiting for it */
@@ -61,7 +68,7 @@ export class ProjectRegistry {
   trustGate(callerId: string | null, projectId: string | null, boundary: string): string | null {
     if (this.projectTrusted(projectId)) return null
     const name = this.projectRow(projectId)?.name ?? projectId
-    return this.host.flowTexts.untrusted(name, boundary, callerId !== null)
+    return this.host.registryTexts.untrusted(name, boundary, callerId !== null)
   }
 
   /**

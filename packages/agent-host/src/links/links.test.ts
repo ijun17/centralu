@@ -2449,7 +2449,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
 
     expect(await tool('centralu', 'create_project', { name: 'x', machine: 'Nowhere' })).toMatchObject({
       isError: true,
-      text: expect.stringContaining('No linked machine is called Nowhere'),
+      text: expect.stringContaining('No linked machine is called "Nowhere"'),
     })
   })
 

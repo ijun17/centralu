@@ -1,7 +1,7 @@
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FLOW_TEXTS } from '../tools/flow-texts.js'
+import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../tools/app-call-texts.js'
 import { APP_CALL, type PermissionPreset } from '@cc/protocol'
 import { MANIFEST_FILE } from '../apps/external/manifest.js'
 import * as kit from '../apps/external/test-helpers.js'
@@ -35,7 +35,7 @@ beforeEach(() => {
   w.plant('user', 'helper')
   w.rt.refresh()
   // So an unmatched call (B-1) is not waited on for long — the production value is 5 seconds
-  hub = new SessionAppsHub(w.rt, { texts: FLOW_TEXTS, toolListWaitMs: 10_000, callJoinWaitMs: 300 })
+  hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 300 })
 })
 
 afterEach(async () => {
@@ -287,7 +287,7 @@ describe('joining a call to its card id (B-1)', () => {
 
   it('is null if a match never arrives — the call still finishes normally', async () => {
     hub.dispose()
-    hub = new SessionAppsHub(w.rt, { texts: FLOW_TEXTS, toolListWaitMs: 10_000, callJoinWaitMs: 100 })
+    hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 100 })
     const calls = heard()
     const a = hub.attach(worker('p1'))
     // A start with a different tool or different args is not a match for this call
@@ -317,7 +317,7 @@ describe("the person's say on an app call, at the call (#2231)", () => {
     preset = 'safe'
     bypassed = false
     hub.dispose()
-    hub = new SessionAppsHub(w.rt, { texts: FLOW_TEXTS,
+    hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
       toolListWaitMs: 10_000,
       callJoinWaitMs: 100,
       approval: {

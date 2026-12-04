@@ -5,6 +5,7 @@ import { cardWithdrawn, plainQuoted } from '../../tool-answers.js'
 import { trimmed, trustedJsonText } from '../../json-value.js'
 import type { ToolContext } from '../context.js'
 import { answered, command } from './command.js'
+import { NO_MACHINE_LINKED, noMachineCalled } from './words.js'
 
 /*
  * The linked machines, as the Machines screen manages them (#1219). A change to a machine or to this computer's reach
@@ -24,7 +25,7 @@ export const MACHINES = [
     args: z.object({}),
     run: (_a, ctx) => {
       const machines = ctx.ops.listMachines?.() ?? []
-      if (!machines.length) return { text: 'No machine is linked to this computer. The person links one in Settings, Machines.' }
+      if (!machines.length) return { text: `${NO_MACHINE_LINKED}. The person links one in Settings, Machines.` }
       return { text: `${machines.map(machineLine).join('\n')}\nPass a machine's name as machine to create_project or add_project.` }
     },
   }),
@@ -146,7 +147,7 @@ const shownVersion = (version: string): string => plainQuoted(version, 80)
 export const MACHINE_TEXTS: MachineTexts = {
   done: (text, m) => `${text}\nNow:\n${machineLine(m)}`,
   noLinks: 'This computer links no machines here.',
-  notNamed: (ref) => `No linked machine is called ${JSON.stringify(ref)}; list_machines names them.`,
+  notNamed: (ref) => `${noMachineCalled(ref)}.`,
   alreadyConnected: (m) => `${m.name} is already connected; nothing was done.`,
   starting: (m) => `Starting Centralu on ${m.name}.`,
   reconnecting: (m) => `Reconnecting ${m.name}.`,

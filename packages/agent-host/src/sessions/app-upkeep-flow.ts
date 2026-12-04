@@ -1,7 +1,8 @@
 import { ASSISTANT_CHANGE, errorMessage, type ExternalAppInfo, type RpcResult } from '@cc/protocol'
 import type { AppUpkeepRequest } from '../adapters/contract.js'
 import type { HostCards } from './host-cards.js'
-import { appLabel, findApp, onMachine, readProjects, shown, type Projects, type LookupTexts } from './app-lookup.js'
+import { findApp, onMachine, readProjects, type Projects, type LookupTexts } from './app-lookup.js'
+import { appLabel, shown } from '../place-labels.js'
 import { callWindow, type WindowRpc } from './window-rpc.js'
 
 export type { AppUpkeepRequest }
@@ -77,7 +78,7 @@ export class AppUpkeepFlow {
       const found = findApp(apps, all, req.app, req.project, this.texts, this.texts.findHint)
       if ('error' in found) return { ok: false, error: found.error }
       const app = found.app
-      const label = this.texts.appLabel(app, all)
+      const label = appLabel(app, all)
       const ref = { appId: app.appId, projectId: app.projectId, ...onMachine(app) }
       switch (req.action) {
         case 'versions':

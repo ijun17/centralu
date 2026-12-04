@@ -22,9 +22,9 @@ export class AgentChoices {
    */
   async agentWorktreeBranch(project: { id: string; path: string }, opts: StartAgentOpts, basis = opts.task): Promise<{ branch: string } | { error: string }> {
     const summary = await gitSummary(project.path, this.host.gitTrust(project.id))
-    if (!summary.isRepo) return { error: this.host.flowTexts.notGitRepo }
+    if (!summary.isRepo) return { error: this.host.startTexts.notGitRepo }
     const asked = opts.branch?.trim()
-    if (asked) return (await gitValidBranchName(asked)) ? { branch: asked } : { error: this.host.flowTexts.badBranch(asked) }
+    if (asked) return (await gitValidBranchName(asked)) ? { branch: asked } : { error: this.host.startTexts.badBranch(asked) }
     return { branch: agentBranch(basis, randomUUID()) }
   }
 
@@ -39,7 +39,7 @@ export class AgentChoices {
     askedEffort: string | undefined,
     model: string | undefined,
     /** What to do if the first turn fails on a name that could not be checked; the caller's own names can be left out */
-    remedy = this.host.flowTexts.startWithoutIt,
+    remedy = this.host.startTexts.startWithoutIt,
   ): Promise<{ error: string | null; on?: 'model' | 'effort'; unchecked?: string }> {
     if (!askedModel && !askedEffort) return { error: null }
     /*
@@ -49,16 +49,16 @@ export class AgentChoices {
      */
     const adapter = this.host.adapters.get(tool)
     if (!adapter?.listModels) return { error: null }
-    const notChecked = (why: 'late' | 'empty' | 'stale') => ({ error: null, unchecked: this.host.flowTexts.choiceUnchecked({ tool, model: askedModel, effort: askedEffort, why }, remedy) })
+    const notChecked = (why: 'late' | 'empty' | 'stale') => ({ error: null, unchecked: this.host.startTexts.choiceUnchecked({ tool, model: askedModel, effort: askedEffort, why }, remedy) })
     const mismatch = (models: ModelOption[]): { error: string; on: 'model' | 'effort' } | null => {
       const find = (name: string) => {
         const n = name.toLowerCase()
         return listedModel(models, name) ?? models.find((m) => m.id.toLowerCase() === n) ?? models.find((m) => m.id.toLowerCase().includes(n) || m.label.toLowerCase().includes(n))
       }
-      if (askedModel && !find(askedModel)) return { error: this.host.flowTexts.noModel(tool, askedModel, models.map((m) => m.id)), on: 'model' }
+      if (askedModel && !find(askedModel)) return { error: this.host.startTexts.noModel(tool, askedModel, models.map((m) => m.id)), on: 'model' }
       if (askedEffort) {
         const m = model ? find(model) : models[0]
-        if (m && m.efforts.length > 0 && !m.efforts.includes(askedEffort)) return { error: this.host.flowTexts.noEffort(m.id, askedEffort, m.efforts), on: 'effort' }
+        if (m && m.efforts.length > 0 && !m.efforts.includes(askedEffort)) return { error: this.host.startTexts.noEffort(m.id, askedEffort, m.efforts), on: 'effort' }
       }
       return null
     }

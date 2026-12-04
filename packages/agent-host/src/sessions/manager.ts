@@ -31,7 +31,10 @@ import { MACHINE_TEXTS } from '../tools/centralu/machines.js'
 import { APP_UPKEEP_ALL_TEXTS, HOUSEKEEPING_TEXTS, PREFERENCES_ALL_TEXTS, TRUST_TEXTS } from '../tools/centralu/texts.js'
 import { COMPACT_TEXTS } from '../tools/compact-texts.js'
 import { SESSION_TEXTS } from '../tools/session-texts.js'
-import { FLOW_TEXTS } from '../tools/flow-texts.js'
+import { CONSENT_TEXTS, PROJECT_CREATION_TEXTS, PROJECT_LOOKUP_TEXTS, REGISTRY_TEXTS } from '../tools/project-texts.js'
+import { MACHINE_ASK_TEXTS } from '../tools/machine-ask-texts.js'
+import { APP_CALL_TEXTS, APP_CHECK_TEXTS, ATTACH_TEXTS, RUN_STATUS_SPEC } from '../tools/app-call-texts.js'
+import { LOCAL_PORTS_TEXTS, MAIL_SESSION_TEXTS, SEAT_TEXTS, UPDATES_ASKED_TEXTS } from '../tools/seat-texts.js'
 import { CARD_TEXTS } from '../tools/card-texts.js'
 import { localApps, localSessions, type LocalPortsHost } from './local-ports.js'
 import { HandoffNotes, type HandoffNotesHost } from './handoff-notes.js'
@@ -92,7 +95,7 @@ import { ProjectFiles } from '../dev-services/project-files.js'
 import { HandoffFlow, type HandoffFlowHost, type HandoffTimings } from './handoff-flow.js'
 import { DelegationFlow } from './delegation-flow.js'
 import type { DelegationHost } from './delegation-host.js'
-import { agentStartPersonText } from './start-agent-flow.js'
+import { agentStartPersonText } from './start-agent-terms.js'
 import type { AgentStartFlow } from './start-agent-flow.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
 import { WorktreeSessions, type WorktreeHost } from './worktree-sessions.js'
@@ -103,13 +106,13 @@ import { SessionRecord, type SessionRecordHost } from './session-record.js'
 import { ToolQueries, type ToolQueriesHost } from './tool-queries.js'
 import { AppSessions, type AppSessionsHost } from './app-sessions.js'
 import { SessionTrash, type SessionTrashHost } from './session-trash.js'
-import { MachineAsks } from './machine-asks.js'
+import { MachineAsks, type MachineAsksHost } from './machine-asks.js'
 import { listedProject } from './listed-project.js'
 
 
 /** What the modules moved out of the manager reach of it (`SessionManager.parts`): every module's host type at once */
 type ManagerParts = HandoffFlowHost & HostCardsHost & WorktreeHost & RestartHost & SessionTrashHost & AppSessionsHost & ToolQueriesHost &
-  SessionRecordHost & ExternalConversationsHost & LinkedReportsHost & DelegationHost & RoutedCardsHost & HandoffChildrenHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & ProjectConsentsHost & UiPreferenceStoreHost & SessionAppWiringHost & SessionToolsHost & LocalPortsHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrashFlowHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost
+  SessionRecordHost & ExternalConversationsHost & LinkedReportsHost & DelegationHost & RoutedCardsHost & HandoffChildrenHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & ProjectConsentsHost & UiPreferenceStoreHost & SessionAppWiringHost & SessionToolsHost & LocalPortsHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrashFlowHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost & MachineAsksHost
 
 /**
  * Session lifecycle plus persistence. Adapters hold no state (docs/agent-host/adapters/contract.md), so all state
@@ -551,7 +554,7 @@ export class SessionManager {
         if (rec.req.projectId !== projectId) continue
         this.delegationFlow.starts.withdrawAgentStart(
           rec.req.requestId,
-          this.parts().flowTexts.startUntrusted,
+          this.parts().startTexts.startUntrusted,
           agentStartPersonText(rec.req, 'untrusted'),
         )
       }
@@ -1090,7 +1093,18 @@ export class SessionManager {
       tellStart: (callerId, told) => self.mail.notice(callerId, START_TEXTS.told(told)),
       startTexts: START_TEXTS,
       sessionTexts: SESSION_TEXTS,
-      flowTexts: FLOW_TEXTS,
+      projectLookupTexts: PROJECT_LOOKUP_TEXTS,
+      creationTexts: PROJECT_CREATION_TEXTS,
+      consentTexts: CONSENT_TEXTS,
+      registryTexts: REGISTRY_TEXTS,
+      updatesTexts: UPDATES_ASKED_TEXTS,
+      machineAskTexts: MACHINE_ASK_TEXTS,
+      mailSessionTexts: MAIL_SESSION_TEXTS,
+      localPortsTexts: LOCAL_PORTS_TEXTS,
+      appCallTexts: APP_CALL_TEXTS,
+      attachTexts: ATTACH_TEXTS,
+      appCheckTexts: APP_CHECK_TEXTS,
+      runStatusSpec: RUN_STATUS_SPEC,
       cardTexts: CARD_TEXTS,
       archiveTexts: ARCHIVE_TEXTS,
       trustTexts: TRUST_TEXTS,
@@ -1168,8 +1182,9 @@ export class SessionManager {
       get sessionTexts() {
         return parts.sessionTexts
       },
-      get flowTexts() {
-        return parts.flowTexts
+      seatTexts: SEAT_TEXTS,
+      get projectLookupTexts() {
+        return parts.projectLookupTexts
       },
       routedCards: (...a) => parts.routedCards(...a),
       updateCentraluAsked: (...a) => this.updatesAsked.updateCentraluAsked(...a),

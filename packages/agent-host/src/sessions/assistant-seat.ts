@@ -1,5 +1,5 @@
 import type { MachineInfo, NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied, ToolName, UpdateStatus, UsageHistory, UsageHistoryBy } from '@cc/protocol'
-import { projectNamed } from './project-lookup.js'
+import { projectNamed, type ProjectLookupTexts } from './project-lookup.js'
 import type { HandoffRefused, HandoffResult, LinkedSessions, CentraluTools, RoutedCard } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import type { ChildOwnership } from './child-ownership.js'
@@ -16,13 +16,22 @@ import type { HousekeepingAnswer, HousekeepingRequest } from './housekeeping-flo
 import { staleSessionHint } from './stale-session-id.js'
 import { hinted, readable } from './session-reads.js'
 
+/** The seat's refusals an agent reads, which the MCP module words (`SEAT_TEXTS`, tools/seat-texts.ts) */
+export type SeatTexts = {
+  noMachineLinked: string
+  noMachineNamed(named: string): string
+  ownSettings: string
+  noSuchSession(id: string): string
+  appMadeHere: string
+}
+
 /**
  * What the Centralu tools reach of the session manager (#428): its sessions and store, who owns whose work, and
  * the manager's own operations they call. The manager hands itself over through this (`SessionManager.seat`), so the
  * tools stay one function over a narrow surface rather than a method that sees the whole class.
  */
 export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'askAppProject' | 'createProjectOnMachine' | 'addFolderAsked' | 'addFolderOnMachine'> &
-  Pick<AppSessions, 'createApp'> & Pick<DelegationHost, 'projectTrusted' | 'sessionTexts' | 'flowTexts'> & {
+  Pick<AppSessions, 'createApp'> & Pick<DelegationHost, 'projectTrusted' | 'sessionTexts'> & { readonly seatTexts: SeatTexts; readonly projectLookupTexts: ProjectLookupTexts } & {
   /** Read when a tool runs, as every field here: what the manager holds is read now, never a copy kept from before */
   readonly store: Store
   readonly meta: ReadonlyMap<string, SessionInfo>
@@ -83,16 +92,16 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
   const machineNamed = (named: string | undefined): { reader: LinkedSessions; machine: { id: string; name: string } } | { error: string } | null => {
     if (!named?.trim() || /^this computer$/i.test(named.trim())) return null
     const reader = linked()
-    if (!reader) return { error: host.flowTexts.noMachineLinked }
+    if (!reader) return { error: host.seatTexts.noMachineLinked }
     const machine = reader.machineNamed(named)
-    return machine ? { reader, machine } : { error: host.flowTexts.noMachineNamed(named) }
+    return machine ? { reader, machine } : { error: host.seatTexts.noMachineNamed(named) }
   }
   /** The links, when this id names a linked machine's session */
   const remoteOf = (id: string) => {
     const reader = linked()
     return reader?.machineOf(id) ? reader : null
   }
-  const scopeError = (id: string, doing: 'send' | 'act' = 'act') => hinted(host.flowTexts.noSuchSession(id), staleSessionHint(host, id, readable, () => true, doing))
+  const scopeError = (id: string, doing: 'send' | 'act' = 'act') => hinted(host.seatTexts.noSuchSession(id), staleSessionHint(host, id, readable, () => true, doing))
 
   const tools: CentraluTools = {
     updateCentralu: async (action, signal) => host.updateCentraluAsked(assistantId, action, signal),
@@ -101,7 +110,7 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
       if (sessionId === assistantId) {
         // Changing its own settings restarts its own process — that would be suicide in the middle of a
         // tool call
-        return { ok: false, error: host.flowTexts.ownSettings }
+        return { ok: false, error: host.seatTexts.ownSettings }
       }
       const remote = remoteOf(sessionId)
       if (remote) {
@@ -210,9 +219,9 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
       let projectId: string | null = null
       if (spec.project) {
         // A project of this computer, read as a start reads one; an app is made only here
-        const named = await projectNamed(spec.project, host.store.projects.listProjects(), null, host.flowTexts)
+        const named = await projectNamed(spec.project, host.store.projects.listProjects(), null, host.projectLookupTexts)
         if (!named.ok) return named
-        if (!('here' in named)) return { ok: false, error: host.flowTexts.appMadeHere }
+        if (!('here' in named)) return { ok: false, error: host.seatTexts.appMadeHere }
         projectId = named.here.id
       } else {
         // Without a project it makes a folder and a project (#1141), asked about as create_project's folder is

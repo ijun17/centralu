@@ -2,14 +2,13 @@ import { z } from 'zod'
 import { createListeners } from '@cc/common'
 import { APP_SERVER_PREFIX, appKeyOf, appServerName, APP_CALL, errorMessage, isAssistantKind, sameApp } from '@cc/protocol'
 import type { AppReach, ExternalAppInfo, PermissionPreset, SessionKind } from '@cc/protocol'
-import type { FlowTexts } from './flow-texts.js'
 import type { AppCallOpts, AppToolResult, AppToolSpec, SessionAppEntry, SessionApps, SessionAppTools } from '../adapters/contract.js'
 import { presetAsks, runsUnasked } from '../apps/contract.js'
 import { issuesText } from '../tool-answers.js'
 import { unusableAs, type AppCallOutcome, type AppRef, type ExternalApps } from '../apps/external/runtime.js'
 import { LINKED_FRESH_MS, LinkedApps, type LinkedTool } from '../links/linked-apps.js'
 import { linkedRunStatus, runsNotHere, standIns, type GivenApp } from './linked-session-apps.js'
-import { failure, toResult } from './app-results.js'
+import { failure, toResult, type AppCallTexts } from './app-results.js'
 import { raceTimeout, withTimeout } from '../timing.js'
 import { DETACHED_KEEP_MS, RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS } from './app-call-bounds.js'
 
@@ -182,8 +181,10 @@ export class SessionAppsHub {
   constructor(
     readonly rt: ExternalApps,
     readonly opts: {
-      /** The words of a call's refusals (tools/flow-texts.ts) */
-      texts: Pick<FlowTexts, 'appNotHere' | 'appNoTool' | 'appWrongArgs' | 'appCallDenied' | 'appCardLate' | 'appCardWithdrawn' | 'runStatusSpec' | 'runNeedsId' | 'runRunning' | 'runFinished' | 'runUnknown' | 'runLogged' | 'appCallEnded'>
+      /** The words of a call's refusals (tools/app-call-texts.ts) */
+      texts: AppCallTexts
+      /** The host's `run_status` tool, added to every app's list (tools/app-call-texts.ts `RUN_STATUS_SPEC`) */
+      runStatus: AppToolSpec
       toolListWaitMs?: number
       callJoinWaitMs?: number
       onDemand?: OnDemandApps
@@ -510,7 +511,7 @@ class Attachment implements SessionAppAttachment {
         appId: ref.appId,
         title: info?.name ?? ref.appId,
         description: info?.description ?? '',
-        tools: withheld ? [] : known ? withRunStatus(known.map(toSpec), this.hub.opts.texts.runStatusSpec) : null,
+        tools: withheld ? [] : known ? withRunStatus(known.map(toSpec), this.hub.opts.runStatus) : null,
       }
     })
   }
@@ -520,17 +521,17 @@ class Attachment implements SessionAppAttachment {
     if (!hit) throw new Error(this.hub.opts.texts.appNotHere(appNameOf(server)))
     if (hit.withheld) return []
     const known = LinkedApps.owns(hit.ref) ? null : this.hub.knownTools(this.session.id, hit.ref)
-    if (known) return withRunStatus(known.map(toSpec), this.hub.opts.texts.runStatusSpec)
+    if (known) return withRunStatus(known.map(toSpec), this.hub.opts.runStatus)
     /*
      * This is the first moment it is needed — spin up the app and read its list. If the cap is exceeded or it fails to
      * start, answer with an empty list and log the reason. Starting itself keeps going in the background, and the next
      * listing has the tools.
      */
     try {
-      return withRunStatus((await withTimeout(this.hub.listTools(this.session.id, hit.ref), this.hub.opts.toolListWaitMs ?? TOOL_LIST_WAIT_MS, 'Its tool list')).map(toSpec), this.hub.opts.texts.runStatusSpec)
+      return withRunStatus((await withTimeout(this.hub.listTools(this.session.id, hit.ref), this.hub.opts.toolListWaitMs ?? TOOL_LIST_WAIT_MS, 'Its tool list')).map(toSpec), this.hub.opts.runStatus)
     } catch (err) {
       console.error(`[apps] ${server} listed no tools for now: ${errorMessage(err).split('\n')[0]}`)
-      return withRunStatus([], this.hub.opts.texts.runStatusSpec)
+      return withRunStatus([], this.hub.opts.runStatus)
     }
   }
 

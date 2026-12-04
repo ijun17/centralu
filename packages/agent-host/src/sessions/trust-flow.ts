@@ -1,7 +1,8 @@
 import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences, sameApp } from '@cc/protocol'
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
 import type { CardShows, HostCards } from './host-cards.js'
-import { appLabel, findApp, findProject, onMachine, readProjects, shown, whereText, type Projects, type LookupTexts } from './app-lookup.js'
+import { findApp, findProject, onMachine, readProjects, type Projects, type LookupTexts } from './app-lookup.js'
+import { appLabel, projectPlace, shown, whereText } from '../place-labels.js'
 import { plainQuoted } from '../tool-answers.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 import { levelsAllowed } from './levels.js'
@@ -199,7 +200,7 @@ export class TrustFlow {
     const found = findProject(all, named, this.texts)
     if ('error' in found) return { ok: false, error: found.error }
     const p = found.project
-    const label = this.texts.projectPlace(p, all.machines)
+    const label = projectPlace(p, all.machines)
     // A machine not reachable: its row is what the hub last knew, and nothing there can be changed or listed now
     if (p.unreachable) return { ok: false, error: this.texts.projectUnreachable(label) }
     if (p.trusted === trusted) return { ok: true, text: this.texts.alreadyTrusted(label, trusted) }
@@ -308,7 +309,7 @@ export class TrustFlow {
     const found = findApp(apps, all, named, project, this.texts)
     if ('error' in found) return { ok: false, error: found.error }
     const a = found.app
-    const label = this.texts.appLabel(a, all)
+    const label = appLabel(a, all)
     const remembered = async () =>
       (await callWindow(rpc, 'apps.permissions', { appId: a.appId, projectId: a.projectId, ...onMachine(a) })).find((p) => p.capability === capability.trim())
     const answer = await remembered()
@@ -347,7 +348,7 @@ export class TrustFlow {
     const found = findApp(apps, all, named, project, this.texts)
     if ('error' in found) return { ok: false, error: found.error }
     const a = found.app
-    const label = this.texts.appLabel(a, all)
+    const label = appLabel(a, all)
     if (!a.projectId) return { ok: false, error: this.texts.shareUserFolder(label) }
     if (a.root) return { ok: false, error: this.texts.shareRoot(label) }
     if (!!a.shared === shared) return { ok: true, text: this.texts.alreadyShared(label, shared) }

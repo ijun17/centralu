@@ -1,4 +1,3 @@
-import type { FlowTexts } from './flow-texts.js'
 import type { SessionTexts } from './session-texts.js'
 import type { WorktreeRecovery } from '../dev-services/worktree-recovery.js'
 import type { ChildOwnership } from './child-ownership.js'
@@ -61,12 +60,10 @@ export type DelegationHost = {
   notice: (sessionId: string, text: string) => void
   /** Tells a start's caller how a start that answered before it ended came out, in the MCP module's words (design §5.8) */
   tellStart: (callerId: string, told: StartTold) => void
-  /** The MCP module's words for what a start rests on (sessions/start-facts.ts) */
-  readonly startTexts: Pick<StartTexts, 'levelHeld'>
+  /** The MCP module's words for what a start rests on and why it is refused (sessions/start-facts.ts) */
+  readonly startTexts: StartTexts
   /** The MCP module's words for the notes and notices of the sessions module (sessions/session-texts.ts) */
   readonly sessionTexts: SessionTexts
-  /** The MCP module's words for the refusals and notices of the sessions module's flows (sessions/flow-texts.ts) */
-  readonly flowTexts: FlowTexts
   /** A session's role in the role table (tools/roles.ts) */
   roleOf: (sessionId: string) => RoleName | null
   deliver: (sessionId: string, text: string, attachments: Attachment[] | undefined, from: { sessionId: string; name: string } | undefined, relayed: boolean, fromApp?: undefined, fromAppVia?: 'inline', sendInput?: (handle: SessionHandle, text: string, inputId?: string) => void, stillAllowed?: () => string | null, relayedText?: string) => Promise<void>
