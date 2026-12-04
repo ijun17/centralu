@@ -1023,6 +1023,7 @@ export class SessionManager {
       assistantMemory: (...a) => self.launchInputs.assistantMemory(...a),
       centraluToolsFor: (...a) => self.centraluToolsFor(...a),
       sessionReads: (...a) => self.sessionReads(...a),
+      startAgent: (...a) => self.startAgent(...a),
       onEvent: (e: NormalizedEvent, from?: SessionHandle | null) => self.events.onEvent(e, from),
       // The background work the session's tool lists as running, which a turn ending now does not end (#721); a timer it holds is not work
       ownTasksRunning: (id) => workTasks(self.meta.get(id)?.backgroundTasks ?? []),

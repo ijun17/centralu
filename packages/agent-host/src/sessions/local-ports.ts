@@ -1,4 +1,4 @@
-import type { ChildRunResult, CentraluTools, SessionReads } from '../adapters/contract.js'
+import type { ChildRunResult, CentraluTools, SessionReads, StartAgentOpts } from '../adapters/contract.js'
 import { isAssistantKind, sidebarParentOf, type SessionInfo } from '@cc/protocol'
 import type { ListedSession, ProjectRow, SessionDirectory, SessionRow } from '../session-ref.js'
 import { labelOf } from './transcript-view.js'
@@ -7,9 +7,8 @@ import type { DelegationHost } from './delegation-host.js'
 import { projectNamed } from './project-lookup.js'
 import type { SelfCompaction } from './self-compaction.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
-import type { ActOutcome, AppsPort, SessionsPort, StartOpts, StartOutcome } from './ports.js'
+import type { ActOutcome, AppsPort, SessionsPort, StartOutcome } from './ports.js'
 import { toolLinesOf } from './session-lines.js'
-import { agentChoice } from './start-agent.js'
 
 /*
  * The sessions and apps ports on this computer (design §10), over the session manager: each call runs for its caller's session
@@ -17,6 +16,8 @@ import { agentChoice } from './start-agent.js'
  */
 
 export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader' | 'tellStart' | 'stoppedBy' | 'uiPreferences'> & {
+  /** The one start entry (`AgentStartFlow.startAgent`) */
+  startAgent: (callerId: string, opts: StartAgentOpts) => Promise<ChildRunResult>
   /** The operations the host runs for a session (assistant-seat.ts) */
   centraluToolsFor: (sessionId: string, hubView?: boolean) => CentraluTools
   /** What a session reads of the others (session-reads.ts); `hubView`: a hub's window, with no calling session */
@@ -48,23 +49,15 @@ export function localSessions(host: LocalPortsHost): SessionsPort {
       const ref = o.project?.trim()
       const named = ref ? await projectNamed(ref, host.store.projects.listProjects(), host.linkedReader) : null
       if (named && !named.ok) return { state: 'refused', text: named.error, ...(named.like ? { like: named.like } : {}) }
-      const projectId = named?.ok ? ('here' in named ? named.here.id : named.there.id) : (me?.projectId ?? null)
-      // W20 names the project the session went to, as the person's sidebar does
-      const projectName = named?.ok ? ('here' in named ? named.here.name : named.there.name) : (host.store.projects.listProjects().find((p) => p.id === projectId)?.name ?? null)
-      const own = projectId === (me?.projectId ?? null) || projectId === null
-      if (!own && o.machine) return { state: 'refused', text: 'machine is for a session in your own project.' }
-      const there = named?.ok && 'there' in named ? named.there : undefined
-      if (there) {
-        // The link carries no worktree for a session it makes there
-        if (o.worktree) return { state: 'refused', text: `a worktree is made only in a project on this computer; ${JSON.stringify(there.name)} is on ${there.machine}.` }
-        return startThere(host, ops(caller), caller, o, { id: there.id, name: there.name, machine: there.machine, defaultTool: there.defaultTool }, consent(there.id))
-      }
-      // One start for the caller's own project, another on this computer and none (design §6): the child is the caller's, given its task as mail
-      const r = await ops(caller).startAgent({
+      const there = named && 'there' in named ? named.there : undefined
+      const project = named ? ('here' in named ? named.here : named.there) : host.store.projects.listProjects().find((p) => p.id === me?.projectId)
+      const elsewhere = project && project.id !== (me?.projectId ?? null) ? { id: project.id, consent: consent(project.id), ...(there ? { there } : {}) } : undefined
+      const r = await host.startAgent(caller, {
         task: o.task, ...(o.worktree ? { worktree: true } : {}), ...(o.tool ? { tool: o.tool } : {}), ...(o.difficulty ? { difficulty: o.difficulty } : {}), ...(o.machine ? { machine: o.machine } : {}), ...(o.name ? { name: o.name } : {}), ...(o.lsp ? { lsp: true } : {}),
-        ...(!own && projectId ? { project: { id: projectId, consent: consent(projectId) } } : {}),
+        ...(elsewhere ? { project: elsewhere } : {}),
       })
-      return startOutcome(r, { project: projectName, machine: o.machine ?? null, worktree: o.worktree === true })
+      // W20 names the project the session went to, as the person's sidebar does
+      return startOutcome(r, there ? { project: there.name, machine: there.machine, worktree: false } : { project: project?.name ?? null, machine: o.machine ?? null, worktree: o.worktree === true })
     },
     stop: (caller, sessionId) => act(host, ops(caller), caller, sessionId, 'stop'),
     archive: (caller, sessionId) => act(host, ops(caller), caller, sessionId, 'delete'),
@@ -120,34 +113,6 @@ function startOutcome(r: ChildRunResult, where: { project: string | null; machin
   if (!r.ok) return { state: 'refused', text: r.error }
   if (r.state === 'pending') return { state: 'waiting', ...(r.lowMemory ? { lowMemory: { available: r.lowMemory.available, floor: r.lowMemory.floor } } : {}), ...(r.settingUp ? { settingUp: true } : {}) }
   return { state: 'started', session: { id: r.sessionId, name: r.sessionName }, ...(r.taskMail ? { taskMail: r.taskMail } : {}), ...(r.notice ? { note: r.notice } : {}), ...where }
-}
-
-/**
- * A session started on a task in a project of a linked machine, made over the link: a child there is level 1 there (design §6). Behind the pair
- * card it answers at once (design §3), and the caller hears how it ended by a notice (design §12)
- */
-async function startThere(
-  host: LocalPortsHost,
-  base: CentraluTools,
-  caller: string,
-  o: StartOpts,
-  there: { id: string; name: string; machine: string; defaultTool?: string | null },
-  consent: boolean,
-): Promise<StartOutcome> {
-  // The difficulty's model the person chose in Settings, as for a child on this computer
-  const tool = o.tool ?? there.defaultTool ?? undefined
-  const { model, effort } = o.difficulty && tool ? agentChoice({ difficulty: o.difficulty }, undefined, host.uiPreferences().agentModels?.[tool], tool) : {}
-  const make = async (): Promise<StartOutcome> => {
-    const r = await base.createSession({ project: there.id, firstMessage: o.task, reportBack: true, ...(o.tool ? { tool: o.tool } : {}), ...(o.name ? { name: o.name } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}) })
-    // The task went as mail from the caller across the link, which needs the session's reply (design §6), as W20 names it
-    return r.ok && r.sessionId
-      ? { state: 'started', session: { id: r.sessionId, name: r.name ?? o.name ?? '' }, ...(r.taskMail ? { taskMail: r.taskMail } : {}), project: there.name, machine: there.machine, worktree: false }
-      : { state: 'refused', text: r.error ?? 'the session could not be made there.' }
-  }
-  if (!consent) return make()
-  const told = (r: StartOutcome) => host.tellStart(caller, r.state === 'started' ? { started: r } : { notStarted: { task: o.task, why: r.state === 'refused' ? r.text : 'No session was created.' } })
-  void host.ensureProjectAccess(caller, there.id, 'delegate', { text: o.task, machine: { name: there.machine, project: there.name } }).then(async (asked) => told(asked.ok ? await make() : { state: 'refused', text: asked.error }))
-  return { state: 'waiting' }
 }
 
 /**

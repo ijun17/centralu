@@ -181,6 +181,52 @@ const start = async (ra: RemoteAgents, o: Record<string, unknown> = {}): Promise
 const act = (ra: RemoteAgents, action: string, o: Record<string, unknown> = {}): Promise<ChildRunResult> =>
   ra.agentSession('h1', ra.of(CHILD)!, { sessionId: CHILD, action, ...o } as never)
 
+/*
+ * A start in a linked machine's project (design §6): a session there, never above the caller's preset and `normal` at most on the link, with the
+ * task as mail across the link that needs its reply
+ */
+describe("a start in a linked machine's project", () => {
+  const far = { id: 'm1.p9', name: 'far', machine: 'Box', machineId: 'm1', path: '/x', defaultTool: null }
+  const made = (ra: RemoteAgents, o: Record<string, unknown> = {}, consent = false) => ra.startInProject('h1', { task: 'go', ...o }, far, consent)
+
+  it("sends the task as mail that needs its reply, and names that mail; the caller's preset goes with the request", async () => {
+    const ra = agents()
+    meta.set('h1', { ...caller, permissionPreset: 'safe' })
+    expect(await made(ra)).toMatchObject({ ok: true, state: 'working', sessionId: CHILD, taskMail: 'hub.m_1' })
+    expect(tasks.sent).toEqual([{ callerId: 'h1', childId: CHILD, text: 'go', task: { origin: 'create_session' } }])
+  })
+
+  it("carries an auto caller's auto for that machine's own switch to take, normal at most otherwise", async () => {
+    const seen: unknown[] = []
+    const reader = machine.reader()
+    more = { linkedReader: { ...reader, createSession: async (_p: unknown, o: unknown) => (seen.push(o), { ok: true, sessionId: CHILD, name: 'Child' }) } }
+    const ra = agents()
+    meta.set('h1', { ...caller, permissionPreset: 'auto' })
+    await made(ra)
+    meta.set('h1', { ...caller, permissionPreset: 'safe' })
+    await made(ra)
+    expect(seen).toEqual([{ tool: undefined, name: undefined, preset: 'normal', callerPreset: 'auto' }, { tool: undefined, name: undefined, preset: 'safe' }])
+  })
+
+  it('makes no worktree over the link, and asks nothing', async () => {
+    const askHost = vi.fn(async () => 'allow')
+    more = { hostCards: { askHost } }
+    expect(await made(agents(), { worktree: true }, true)).toEqual({ ok: false, error: 'a worktree is made only in a project on this computer; "far" is on Box.' })
+    expect(machine.made).toBe(0)
+  })
+
+  it('behind the pair card answers at once, and tells the caller how it ended', async () => {
+    let allow: (v: { ok: true }) => void = () => {}
+    more = { ensureProjectAccess: () => new Promise((resolve) => (allow = resolve)) }
+    const ra = agents()
+    expect(await made(ra, {}, true)).toMatchObject({ ok: true, state: 'pending' })
+    expect(machine.made).toBe(0)
+    allow({ ok: true })
+    await vi.waitFor(() => expect(told).toHaveLength(1))
+    expect(told[0]).toMatch(/^Started "Child" \(m1\.c1\) in far on Box, as your child\. The task went to it as hub\.m_1/)
+  })
+})
+
 describe('the work a start gives a child on a linked machine (#1948 step 6)', () => {
   it("gives the start's task as it was written, as a task across the link from the caller (design §12: no frame)", async () => {
     const ra = agents()

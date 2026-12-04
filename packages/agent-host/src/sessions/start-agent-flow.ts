@@ -39,7 +39,7 @@ export type StartAgentDelegations = {
   delegate(w: DelegatedWork): Delegation
   agentWorking(d: Delegation): ChildRunResult
   /** start_agent on a linked machine (#1038) */
-  readonly remote: Pick<RemoteAgents, 'startAgent'>
+  readonly remote: Pick<RemoteAgents, 'startAgent' | 'startInProject'>
 }
 
 /**
@@ -70,7 +70,9 @@ export class AgentStartFlow {
   }
 
   /**
-   * A start (#561; design §3, §6): an ordinary session starts another agent in its own project on a task.
+   * A start (#561; design §3, §6), the one entry for every place a session starts: here (its own project, another or none), on a
+   * linked machine (`machine`), or in a linked machine's project (`project.there`); the last two are made over the link (remote-agents.ts).
+   * Here:
    *   1. Who may: an ordinary session of a trusted project (#382), not one deeper than the levels allow (levels.ts).
    *   2. The person's consent (`ensureAgentConsent`): the project's trust for a `normal` caller (#673), else a card.
    *   3. The child: a visible session in the caller's folder, marked `askedBy` the caller, under the caller's own permission preset.
@@ -78,9 +80,11 @@ export class AgentStartFlow {
    *      the setup goes on, and the caller hears how it ended by a notice (agent-start-requests.ts).
    */
   async startAgent(callerId: string, opts: StartAgentOpts): Promise<ChildRunResult> {
-    // A child on a linked machine (#1038) is made over the link, behind its own card that names the machine
     const machine = opts.machine?.trim()
+    if (machine && opts.project) return { ok: false, error: 'machine is for a session in your own project.' }
+    // A child on a linked machine (#1038) is made over the link, behind its own card that names the machine
     if (machine) return this.flow.remote.startAgent(callerId, { ...opts, machine })
+    if (opts.project?.there) return this.flow.remote.startInProject(callerId, opts, opts.project.there, opts.project.consent)
     const progress: StartProgress = {}
     const asked = new Promise<ChildRunResult>((resolve) => {
       progress.onAsking = () => {

@@ -11,7 +11,7 @@ import { agentStartGateError } from './agent-start-gates.js'
 import { ANSWER_READ_MAX_CHARS, clipAnswer, NO_WORDS, taskLine } from './ask-project.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { LinkedEvent } from './linked-reports.js'
-import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName, presetWithin } from './start-agent.js'
+import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName, lowestPreset, presetWithin } from './start-agent.js'
 import { autoNotice, bare, carriedPreset, remotePreset, remoteWorktreeLine, shownRemote, type AutoThere } from './remote-agent-words.js'
 import { ASK_THE_PERSON } from './start-agent-terms.js'
 import { call, FILL } from '../call-shape.js'
@@ -72,7 +72,7 @@ export const NOTHING_SENT_NO_MAIL = `Nothing was sent: ${NO_MAIL}.`
  */
 export type RemoteAgentsHost = Pick<
   DelegationHost,
-  'hostCards' | 'autoBoundaryOpen' | 'trustGate' | 'children' | 'closing' | 'emit' | 'linkedReader' | 'linkedTasks' | 'meta' | 'store' | 'notice' | 'tellStart' | 'startTexts' | 'uiPreferences' | 'files' | 'linkedReports' | 'adapters'
+  'hostCards' | 'autoBoundaryOpen' | 'trustGate' | 'children' | 'closing' | 'emit' | 'linkedReader' | 'linkedTasks' | 'meta' | 'store' | 'notice' | 'tellStart' | 'startTexts' | 'uiPreferences' | 'ensureProjectAccess' | 'files' | 'linkedReports' | 'adapters'
 >
 
 /**
@@ -245,6 +245,43 @@ export class RemoteAgents {
     return { ok: true, state: 'pending', sessionId: '', sessionName: '', tool }
   }
 
+
+  /**
+   * A session started on a task in a project of a linked machine, made over the link: a child there is level 1 there (design §6). Behind the pair
+   * card it answers at once (design §3), and the caller hears how it ended by a notice (design §12)
+   */
+  async startInProject(callerId: string, opts: StartAgentOpts, there: LinkedProject, consent: boolean): Promise<ChildRunResult> {
+    // The link carries no worktree for a session it makes there
+    if (opts.worktree || opts.branch) return { ok: false, error: `a worktree is made only in a project on this computer; ${JSON.stringify(there.name)} is on ${there.machine}.` }
+    // The difficulty's model the person chose in Settings, as for a child on this computer
+    const tool = opts.tool ?? there.defaultTool ?? undefined
+    const { model, effort } = opts.difficulty && tool ? agentChoice({ difficulty: opts.difficulty }, undefined, this.host.uiPreferences().agentModels?.[tool], tool) : {}
+    const make = () => this.makeInProject(callerId, opts.task, there, { ...(opts.tool ? { tool: opts.tool } : {}), ...(opts.name ? { name: opts.name } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}) })
+    if (!consent) return make()
+    void this.host.ensureProjectAccess(callerId, there.id, 'delegate', { text: opts.task, machine: { name: there.machine, project: there.name } }).then(async (asked) => {
+      const r = asked.ok ? await make() : { ok: false as const, error: asked.error }
+      this.host.tellStart(callerId, r.ok && r.state === 'working'
+        ? { started: { session: { id: r.sessionId, name: r.sessionName }, ...(r.taskMail ? { taskMail: r.taskMail } : {}), project: there.name, machine: there.machine, worktree: false } }
+        : { notStarted: { task: opts.task, why: r.ok ? 'No session was created.' : r.error } })
+    })
+    return { ok: true, state: 'pending', sessionId: '', sessionName: '', tool: tool ?? '' }
+  }
+
+  /**
+   * The session made in a linked machine's project, never above the caller's own preset and `normal` at most on the link: an `auto` one is
+   * carried as the caller's, so it runs `auto` there only while that machine's own "Allow auto from a linked computer" switch is on
+   * (#1273). Its task goes as mail across the link that needs its reply (design §6)
+   */
+  private async makeInProject(callerId: string, task: string, there: LinkedProject, o: { tool?: string; name?: string; model?: string; effort?: string }): Promise<ChildRunResult> {
+    const reader = this.host.linkedReader
+    if (!reader) return { ok: false, error: 'the session could not be made there.' }
+    const preset = this.callerPreset(callerId)
+    const r = await reader.createSession(there, { tool: o.tool, name: o.name, preset: lowestPreset(preset, 'normal'), ...(preset === 'auto' ? { callerPreset: 'auto' as const } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}) })
+    if (!r.ok) return { ok: false, error: r.error ?? 'the session could not be made there.' }
+    const sent = this.host.linkedTasks ? await this.host.linkedTasks.send(callerId, r.sessionId, task, { origin: 'create_session' }) : { ok: false as const, text: NOTHING_SENT_NO_MAIL }
+    if (!sent.ok) return { ok: false, error: `Created ${r.sessionId} on ${there.machine}, but the first instruction did not go: ${sent.text}` }
+    return { ok: true, state: 'working', reported: true, sessionId: r.sessionId, sessionName: r.name ?? o.name ?? '', tool: o.tool ?? '', taskMail: sent.messageId }
+  }
 
   /** The child made on the machine once allowed, its task sent as mail, and its report waited for (`startAgent`) */
   private async makeChild(
