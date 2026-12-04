@@ -2,7 +2,7 @@ import { oneLineText } from '@cc/protocol'
 import { trustedJsonText } from '../json-value.js'
 import { find } from '../find.js'
 import { label, projectLabel, projectShortId, type ListedSession, type ProjectRow } from '../session-ref.js'
-import { namesLike, noProjectNamed } from '../sessions/project-lookup.js'
+import { noProjectNamed } from '../sessions/project-lookup.js'
 
 /*
  * `sessions find` as the sidebar shows it (docs/agent-host/tool-profiles.md "Finding sessions"): each project under its
@@ -95,7 +95,7 @@ export function sidebarList(listedProjects: readonly ProjectRow[], sessions: rea
     const named = new Set(find(q.words, shown, (p) => [p.name]).map((p) => keyOf(p)))
     for (const p of shown) {
       const k = keyOf(p)
-      if (!named.has(k)) inProject.set(k, find(q.words, inProject.get(k) ?? [], (s) => [s.name, s.state, s.machine], Number.MAX_SAFE_INTEGER))
+      if (!named.has(k)) inProject.set(k, find(q.words, inProject.get(k) ?? [], (s) => [s.name, s.state, s.machine]))
     }
     shown = shown.filter((p) => named.has(keyOf(p)) || (inProject.get(keyOf(p)) ?? []).length)
   }
@@ -136,7 +136,7 @@ export function projectNamed(projects: readonly ProjectRow[], ref: string): Proj
   const [one] = hits
   if (one && hits.length === 1) return one
   if (hits.length > 1) return `${hits.length} projects are named ${trustedJsonText(ref)}:\n${hits.map((p) => `- ${heading(p)}`).join('\n')}\nGive its id as the list shows it.`
-  return noProjectNamed(ref, likeHeadings(projects, namesLike(projects.map(nameAsTaken), ref)))
+  return noProjectNamed(ref, likeHeadings(projects, find(ref, projects.map(nameAsTaken), (n) => [n])))
 }
 
 /** A project's name as `project` takes it: a linked machine's as `<machine>/<name>` */

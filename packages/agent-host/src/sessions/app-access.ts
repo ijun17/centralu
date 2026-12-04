@@ -155,7 +155,7 @@ export class AppAccess implements OnDemandApps {
     const gate = this.gate(sessionId)
     if (!gate.ok) return gate
     const all = this.candidates(gate.session).map((a) => this.describe(gate.session.id, a))
-    return { ok: true, apps: find(words, all, (f) => [f.ref, f.name, f.project, f.description, ...(f.tools ?? [])], Infinity) }
+    return { ok: true, apps: find(words, all, (f) => [f.ref, f.name, f.project, f.description, ...(f.tools ?? [])]) }
   }
 
   async attach(sessionId: string, ref: string, signal?: AbortSignal): Promise<AttachOutcome> {

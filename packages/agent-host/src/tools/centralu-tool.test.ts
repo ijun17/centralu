@@ -25,7 +25,7 @@ const run = (tools: CentraluTools, name: string, args: unknown = {}) => runCentr
 describe('find and help', () => {
   it('finds commands by any of a list of words, best first, with the call that runs the first', async () => {
     const r = await run(toolsWith({}), 'find', { words: ['link', 'home', 'computer', 'pc', 'machine', 'remote', 'ssh'] })
-    expect(r.text).toMatch(/^\d commands match:\n- add_machine \{sshTarget, name\?, wslDistro\?\}: Links another computer/)
+    expect(r.text).toMatch(/^\d+ commands match:\n- add_machine \{sshTarget, name\?, wslDistro\?\}: Links another computer/)
     expect(r.text).toContain('Next: centralu(action="add_machine", args={sshTarget: "…"}); its arguments: centralu(action="help", args={action: "add_machine"}).')
   })
 
@@ -69,9 +69,10 @@ describe('find and help', () => {
 
   it('answers a name that is no command with the commands like it, as an error, and runs nothing', async () => {
     const tools = fakeTools()
-    const r = await run(tools, 'remove_machines')
+    // The one closeness rule (design §3): the name as written, never split into parts
+    const r = await run(tools, 'remove_mach')
     expect(r.isError).toBe(true)
-    expect(r.text).toMatch(/^No command "remove_machines"\. \d commands? match/)
+    expect(r.text).toMatch(/^No command "remove_mach"\. \d commands? match/)
     expect(r.text).toContain('- remove_machine {machine}')
   })
 })

@@ -125,7 +125,7 @@ export function resolve(dir: SessionDirectory, word: string, reads: (s: SessionR
     const heir = heirId ? dir.here().find((s) => s.id === heirId && reads(s)) : undefined
     return { ok: true, session: only, ...(heir ? { heir } : {}) }
   }
-  const named = find(w, [...dir.here(), ...dir.remote()].filter(reads), (s) => [s.name, shortId(s.id)], 8)
+  const named = find(w, [...dir.here(), ...dir.remote()].filter(reads), (s) => [s.name, shortId(s.id)])
   return { ok: false, why: 'name', word: w, candidates: named }
 }
 

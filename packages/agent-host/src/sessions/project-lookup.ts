@@ -53,14 +53,8 @@ export async function projectNamed<P extends HereProject>(
   if (!wanted) return { ok: false, error: 'Specify a project (name or id)' }
   // Each as it is given back: a linked machine's by `<machine>/<name>`
   const names = [...all.map((p) => p.name), ...(there?.projects ?? []).map((p) => `${p.machine}/${p.name}`)]
-  const like = namesLike(names, wanted)
+  const like = find(wanted, names, (n) => [n])
   return { ok: false, error: noProjectNamed(wanted, like), like }
-}
-
-/** The names like `ref`, best first, for a refusal: none is named it exactly */
-export function namesLike(names: readonly string[], ref: string): string[] {
-  // Each part of the name on its own, so a project named like any of them is offered
-  return find(ref.split(/[^\p{L}\p{N}]+/u).filter(Boolean), names, (n) => [n], 5)
 }
 
 /** Why no project was found by `ref`, with a line for each project named like it (W24) */

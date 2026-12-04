@@ -34,9 +34,6 @@ const SPEC: ToolSpec<ToolContext> = {
   actions: COMMANDS,
 }
 
-/** How many commands a find lists */
-const FIND_LIMIT = 5
-
 /** find {words}, as the description lists it (W6) */
 const FIND = action({
   name: 'find',
@@ -57,14 +54,11 @@ export const CENTRALU_DESCRIPTION = [
 
 const centraluCall = (action: string, args: Parameters<typeof call>[2] = {}) => call('centralu', action, args)
 const commandLine = (c: CommandSpec) => `- ${lineOf(c)}: ${c.summary}`
-const searched = (c: CommandSpec) => [c.name.replace(/_/g, ' '), c.summary, c.detail, c.area, ...(c.tags ?? [])]
-
-/** An unknown command's name as the list of words its parts are, so a command named like any of them is offered */
-const partsOf = (name: string): string[] => name.split(/[_\s]+/).filter(Boolean)
+const searched = (c: CommandSpec) => [c.name, c.name.replace(/_/g, ' '), c.summary, c.detail, c.area, ...(c.tags ?? [])]
 
 /** Commands for `words`, best first, each with its line, after `lead` when the call named no command; the areas when none matches */
 function findCommands(words: string | readonly string[], lead?: string): ToolOutput {
-  const hits = find(words, COMMANDS, searched, FIND_LIMIT)
+  const hits = find(words, COMMANDS, searched)
   const [first] = hits
   if (!first) return { text: `${lead ?? `No command matches ${typeof words === 'string' ? trustedJsonText(words) : JSON.stringify(words)}.`} The areas: ${AREAS.join(', ')}.\nNext: ${centraluCall('help', { area: FILL })} lists one area's commands.` }
   const [arg] = Object.keys(first.args.shape)
@@ -84,7 +78,7 @@ function help(args: unknown): ToolOutput {
   const { area, action } = read.success ? read.data : {}
   if (action) {
     const c = COMMANDS.find((x) => x.name === action.trim())
-    return c ? { text: usage('centralu', c) } : { ...findCommands(partsOf(action), `No command ${trustedJsonText(action)}.`), isError: true }
+    return c ? { text: usage('centralu', c) } : { ...findCommands(action.trim(), `No command ${trustedJsonText(action)}.`), isError: true }
   }
   if (area) {
     const a = AREAS.find((x) => x === area.trim().toLowerCase())
@@ -105,7 +99,7 @@ export async function runCentralu(ctx: ToolContext, action: string, args: unknow
   if (name === 'help') return help(args)
   // A wrong call is answered with its usage, as every action's is (W1)
   if (name === 'find') return runAction(SPEC, [FIND], { action: name, args }, ctx)
-  if (!COMMANDS.some((c) => c.name === name)) return { ...findCommands(partsOf(name), `No command ${trustedJsonText(name)}.`), isError: true }
+  if (!COMMANDS.some((c) => c.name === name)) return { ...findCommands(name, `No command ${trustedJsonText(name)}.`), isError: true }
   // A session is named as every tool names it, by its id as results show it: the commands take its whole id
   const raw = argsObject(args)
   const given = z.object({ sessionId: z.string() }).loose().safeParse(raw)
@@ -118,9 +112,9 @@ export async function runCentralu(ctx: ToolContext, action: string, args: unknow
   return behindCard(ctx, name, asksFor(name, raw), (c) => runAction(SPEC, COMMANDS, { action: name, args: raw }, c))
 }
 
-/** What a command's card asks, in its answer (W24); a command that words none is named */
-function asksFor(name: string, args: unknown): string {
-  return COMMANDS.find((c) => c.name === name)?.asks?.(args) ?? `to allow ${name}`
+/** What a command's card asks, in its answer (W24); null for a command that raises none, or arguments that do not parse */
+function asksFor(name: string, args: unknown): string | null {
+  return COMMANDS.find((c) => c.name === name)?.asks?.(args) ?? null
 }
 
 /**
@@ -128,9 +122,9 @@ function asksFor(name: string, args: unknown): string {
  * person answers (§12 "카드 답 알림"). It runs on a signal of its own, which follows the call's only until then: the card
  * outlives the call and stands again when the turn ends (#673)
  */
-async function behindCard(ctx: ToolContext, name: string, asks: string, run: (ctx: ToolContext) => Promise<ToolOutput>): Promise<ToolOutput> {
+async function behindCard(ctx: ToolContext, name: string, asks: string | null, run: (ctx: ToolContext) => Promise<ToolOutput>): Promise<ToolOutput> {
   const cards = ctx.cards
-  if (!cards) return run(ctx)
+  if (!cards || asks === null) return run(ctx)
   const own = new AbortController()
   const follow = () => own.abort(ctx.signal?.reason)
   if (ctx.signal?.aborted) follow()

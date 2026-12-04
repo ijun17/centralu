@@ -640,7 +640,7 @@ export function linkedSessions(
             return []
           }
           try {
-            const answer = await boundedAsk(m, 'host.recall', { query, limit })
+            const answer = await boundedAsk(m, 'host.recall', { query, ...(limit !== undefined ? { limit } : {}) })
             if (!Array.isArray(answer)) return []
             const out: RecallHit[] = []
             for (const raw of answer) {
@@ -656,7 +656,7 @@ export function linkedSessions(
                 machine: m.name,
               })
             }
-            return out.slice(0, limit)
+            return limit === undefined ? out : out.slice(0, limit)
           } catch (err) {
             notSearched.push(`${m.name} (${cause(err)})`)
             return []

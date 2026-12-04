@@ -341,7 +341,7 @@ export type LinkedSessions = {
     opts?: { around?: number; tools?: boolean | 'none' | 'titles' | 'full'; offset?: number; maxChars?: number; before?: number; from?: number },
   ): Promise<{ ok: boolean; error?: string; lines?: string[]; state?: string }>
   /** Each machine's hits in its own rank order, one list per machine, and the machines that could not be searched, as `<name> (<why>)` */
-  recall(query: string, limit: number): Promise<{ hits: RecallHit[][]; notSearched: string[] }>
+  recall(query: string, limit?: number): Promise<{ hits: RecallHit[][]; notSearched: string[] }>
 }
 
 /**

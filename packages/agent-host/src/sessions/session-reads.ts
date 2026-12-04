@@ -92,11 +92,15 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
       return [...mine, ...theirs]
     },
 
-    recall: async (query, limit = 12) => {
+    recall: async (query, limit) => {
       const byId = projects()
-      // Fetches generously, dedupes overlapping hits, then trims — trimming before dedupe would let `limit`
-      // get eaten by duplicates
-      const raw = host.store.messages.searchMessages(query, limit * 12)
+      /*
+       * No limit: every hit (owner 12-05 Q5; the store's -1 is SQLite's "no limit"). With one, it fetches generously, dedupes
+       * overlapping hits, then trims: trimming before dedupe would let `limit` get eaten by duplicates
+       */
+      const cap = limit ?? Infinity
+      const fetched = (times: number) => (limit === undefined ? -1 : limit * times)
+      const raw = host.store.messages.searchMessages(query, fetched(12))
       const cut = ownCut()
       const mine = raw.filter((h) => {
         // Its own words only earlier than its last compaction (#974): the model's context lost those and our record
@@ -115,10 +119,10 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
        * predecessor would never show.
        */
       const lineage = ownLineage()
-      const earlier = dedupeNearbyHits(host.store.messages.searchSessions(lineage, query, limit * 4))
+      const earlier = dedupeNearbyHits(host.store.messages.searchSessions(lineage, query, fetched(4)))
       const live = dedupeNearbyHits(mine.filter((h) => !lineage.includes(h.sessionId)))
-      const chosen = live.slice(0, limit - Math.min(earlier.length, limit >= 2 ? Math.max(1, Math.floor(limit / 4)) : 0))
-      chosen.push(...earlier.slice(0, limit - chosen.length))
+      const chosen = live.slice(0, cap - Math.min(earlier.length, cap >= 2 ? Math.max(1, Math.floor(cap / 4)) : 0))
+      chosen.push(...earlier.slice(0, cap - chosen.length))
       const out: RecallHit[] = []
       // Asked at once, while this host's own search runs: each machine is a round trip
       const links = linked()
@@ -168,7 +172,7 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
           return !seen ? [] : seen.untrusted ? [{ ...h, project: h.project + NOT_TRUSTED }] : [h]
         }),
       )
-      return { hits: takeInTurns([out, ...theirs], limit), ...(notSearched.length ? { notSearched } : {}) }
+      return { hits: takeInTurns([out, ...theirs], cap), ...(notSearched.length ? { notSearched } : {}) }
     },
 
     readSession: async (sessionId, limit = 40, opts) => {

@@ -10,7 +10,6 @@ import { call } from '../call-shape.js'
 import type { ToolContext } from './context.js'
 import type { AppChecked } from '../sessions/ports.js'
 import { find, wordsOf, wordsTooLong } from '../find.js'
-import { namesLike } from '../sessions/project-lookup.js'
 
 const appCall = (action: string, args: Parameters<typeof call>[2] = {}) => call('app', action, args)
 
@@ -63,7 +62,7 @@ async function unusable(verb: string, app: string, reached: { error: string } | 
   // An unknown name runs nothing and shows the apps named like it, as an unknown project or session does (design §3, W24)
   const more = await ctx.apps.find(ctx.sessionId)
   const names = [...(ctx.apps.live(ctx.sessionId)?.current() ?? []).map((a) => a.name), ...(more.ok ? more.apps.map((a) => a.ref) : [])]
-  const like = namesLike(names, app)
+  const like = find(app, names, (n) => [n])
   return refuse(verb, `no app is named ${trustedJsonText(app)}.${like.length ? ` Apps with similar names:\n${like.map((l) => `- ${l}`).join('\n')}` : ''}`, `${appCall('find')} lists them.`)
 }
 

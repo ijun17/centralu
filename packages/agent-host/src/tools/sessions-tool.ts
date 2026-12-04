@@ -60,7 +60,7 @@ async function pastMatches(words: readonly string[], ctx: ToolContext): Promise<
     const key = `${h.sessionId}:${h.seq}`
     byPlace.set(key, { hit: h, words: (byPlace.get(key)?.words ?? 0) + 1 })
   }
-  const hits = [...byPlace.values()].sort((a, b) => b.words - a.words).slice(0, 8).map((x) => x.hit)
+  const hits = [...byPlace.values()].sort((a, b) => b.words - a.words).map((x) => x.hit)
   const unsearched = [...new Set(found.flatMap((r) => r.notSearched ?? []))]
   const out: string[] = []
   const [first] = hits

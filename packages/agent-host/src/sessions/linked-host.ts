@@ -10,7 +10,7 @@ import type { SessionTrashHost } from './session-trash.js'
 import type { LocalPortsHost } from './local-ports.js'
 import { lastResponse, lastResponseSeq } from './turn-answer.js'
 
-/** The most a hub's Assistant reads of this host in one call (`hostReader`, #82): above the tools' defaults (40 lines, 12 hits), below a whole store over the link */
+/** The most a hub's Assistant reads of this host in one call (`hostReader`, #82): above the tools' default of 40 lines, below a whole store over the link */
 const HOST_READ_MAX_LINES = 200
 /** The longest last response a hub reads of this host in one call (`host.lastAnswer`, #1186) */
 const HOST_ANSWER_MAX_CHARS = 100_000
@@ -126,7 +126,7 @@ export class LinkedHost {
         if (!r.ok) throw rpcError(r.error ?? 'Could not read it')
         return { state: r.state ?? 'idle', lines: r.lines ?? [], maxChars: budgetOf(opts?.maxChars) }
       },
-      recall: async (query, limit) => (await view.recall(query, Math.min(limit ?? 12, HOST_RECALL_MAX_HITS))).hits,
+      recall: async (query, limit) => (await view.recall(query, Math.min(limit ?? HOST_RECALL_MAX_HITS, HOST_RECALL_MAX_HITS))).hits,
     }
   }
 }

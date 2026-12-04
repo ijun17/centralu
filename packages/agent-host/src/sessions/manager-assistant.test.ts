@@ -778,9 +778,9 @@ describe('assistant skills — propose -> approve -> load into prompt (#71)', ()
 
   it('refuses a command there is not, with the commands like it', async () => {
     const orc = await mgr.assistant()
-    const outside = await command(orc.id, 'delete_worktree_session', { sessionId: orc.id })
+    const outside = await command(orc.id, 'project_trus', { sessionId: orc.id })
     expect(outside).toMatchObject({ isError: true })
-    expect(outside.text).toMatch(/^No command "delete_worktree_session"\. \d commands match:\n- delete_session \{sessionId\}: /)
+    expect(outside.text).toMatch(/^No command "project_trus"\. 1 command matches:\n- set_project_trust \{project, trusted\}: /)
   })
 
   /*

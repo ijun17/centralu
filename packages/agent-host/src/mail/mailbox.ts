@@ -388,7 +388,7 @@ export class Mailbox {
             ...(q.since !== undefined ? { since: q.since } : {}),
             ...(q.unanswered === 'by me' ? { unansweredBy: reader } : q.unanswered === 'by them' ? { unansweredFrom: reader } : {}),
           })
-    const ranked = q.words?.length ? find(q.words, rows, (m) => [m.body, this.reach.labelOf(m.sender, reader)], Infinity) : rows
+    const ranked = q.words?.length ? find(q.words, rows, (m) => [m.body, this.reach.labelOf(m.sender, reader)]) : rows
     return ranked.map((m) => this.item(m, reader))
   }
 
