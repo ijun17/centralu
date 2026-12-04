@@ -92,7 +92,10 @@ async function startThere(
   const { model, effort } = o.difficulty && tool ? agentChoice({ difficulty: o.difficulty }, undefined, host.uiPreferences().agentModels?.[tool], tool) : {}
   const make = async (): Promise<StartOutcome> => {
     const r = await base.createSession({ project: there.id, firstMessage: o.task, reportBack: true, ...(o.tool ? { tool: o.tool } : {}), ...(o.name ? { name: o.name } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}) })
-    return r.ok && r.sessionId ? { state: 'started', session: { id: r.sessionId, name: r.name ?? o.name ?? '' }, project: there.name, machine: there.machine, worktree: false } : { state: 'refused', text: r.error ?? 'the session could not be made there.' }
+    // The task went as mail from the caller across the link, which needs the session's reply (design §6), as W20 names it
+    return r.ok && r.sessionId
+      ? { state: 'started', session: { id: r.sessionId, name: r.name ?? o.name ?? '' }, ...(r.taskMail ? { taskMail: r.taskMail } : {}), project: there.name, machine: there.machine, worktree: false }
+      : { state: 'refused', text: r.error ?? 'the session could not be made there.' }
   }
   if (!consent) return make()
   const told = (r: StartOutcome) => host.notice(caller, r.state === 'started' ? startedLine(r) : notStartedLine(o.task, r.state === 'refused' ? r.text : 'No session was created.'))

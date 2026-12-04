@@ -152,15 +152,15 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
    * back to this seat as a local session's does; without `reportBack`, a note that asks for nothing back. Only this host's Assistant's
    * send_to_session is said to be for the person (`forPerson`), as its own is here (#2258)
    */
-  const sendLinked = async (sessionId: string, text: string, reportBack: boolean | undefined, reader?: LinkedSessions): Promise<{ ok: boolean; error?: string; busy?: BusyAnswer; held?: string }> => {
+  const sendLinked = async (sessionId: string, text: string, reportBack: boolean | undefined, reader?: LinkedSessions): Promise<{ ok: boolean; error?: string; messageId?: string; busy?: BusyAnswer; held?: string }> => {
     if (!host.linkedTasks) return { ok: false, error: NOTHING_SENT_NO_MAIL }
     // Where the session stands, as its machine says now: one in a turn is answered as a busy one here is. Unknown (the read failed) says nothing of it
     const now = reader ? await reader.read(sessionId, 1).catch(() => null) : null
     const r = await host.linkedTasks.send(assistantId, sessionId, text, { origin: 'create_session', ...(reportBack ? {} : { note: true as const }) })
     if (!r.ok) return { ok: false, error: r.text }
-    if (r.held) return { ok: true, held: `Held ${r.messageId}: ${heldLine(r.computer)}` }
+    if (r.held) return { ok: true, messageId: r.messageId, held: `Held ${r.messageId}: ${heldLine(r.computer)}` }
     // Mailed, waiting there until it is free
-    return now?.ok && isInTurn(now.state) ? { ok: true, busy: { state: 'mailed', sessionId, sessionName: r.to, messageId: r.messageId, ...(reportBack ? {} : { note: true as const }) } } : { ok: true }
+    return now?.ok && isInTurn(now.state) ? { ok: true, messageId: r.messageId, busy: { state: 'mailed', sessionId, sessionName: r.to, messageId: r.messageId, ...(reportBack ? {} : { note: true as const }) } } : { ok: true, messageId: r.messageId }
   }
 
   const tools: CentraluTools = {
@@ -277,7 +277,8 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
           // On a linked machine as a task across the link, as send_to_session's (#1948 step 6)
           const sent = await sendLinked(r.sessionId, opts.firstMessage, reportBack)
           if (!sent.ok) return { ok: false, error: `Created ${r.sessionId} on ${remote[0].machine}, but the first instruction did not go: ${sent.error}` }
-          if (sent.held) return { ok: true, sessionId: r.sessionId, name: r.name, held: sent.held }
+          const taskMail = reportBack && sent.messageId ? { taskMail: sent.messageId } : {}
+          return { ok: true, sessionId: r.sessionId, name: r.name, ...taskMail, ...(sent.held ? { held: sent.held } : {}) }
         }
         return { ok: true, sessionId: r.sessionId, name: r.name }
       }

@@ -558,8 +558,8 @@ export type CentraluTools = {
     effort?: string
     /** Its code intelligence on this computer (`codeIntelligenceOff`); absent: as the session's facts decide */
     lsp?: boolean
-    /** In the answer, `held`: as `sendToSession`'s, for the first instruction */
-  }): Promise<{ ok: boolean; error?: string; sessionId?: string; name?: string; held?: string }>
+    /** In the answer, `held`: as `sendToSession`'s, for the first instruction; `taskMail`: the mail a linked machine's session was given it as, which needs its reply */
+  }): Promise<{ ok: boolean; error?: string; sessionId?: string; name?: string; held?: string; taskMail?: string }>
   /**
    * Changes a session's performance settings (#30).
    *

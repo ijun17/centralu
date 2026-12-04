@@ -431,7 +431,8 @@ describe('a session the Assistant creates', () => {
     seatUnder('safe')
     const createSession = vi.fn(async () => ({ ok: true as const, sessionId: 'm1/s', name: 's' }))
     linked = { projects: async () => ({ projects: [{ id: 'm1.p9', name: 'far', machine: 'Far', path: '/x', trusted: true }], away: [] }), createSession } as unknown as LinkedSessions
-    expect(await centraluToolsFor(host, 'orch').createSession({ project: 'far', firstMessage: 'go' })).toMatchObject({ ok: true })
+    // Design §6: the task goes as mail that needs the session's reply, and the answer names that mail (W20)
+    expect(await centraluToolsFor(host, 'orch').createSession({ project: 'far', firstMessage: 'go' })).toMatchObject({ ok: true, taskMail: 'hub.m_1' })
     expect(createSession).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ preset: 'safe' }))
     expect(createSession).toHaveBeenCalledWith(expect.anything(), expect.not.objectContaining({ callerPreset: expect.anything() }))
     // Its first message is a task across the link (#1948 step 6), not said to be for the person: that is send_to_session's alone
