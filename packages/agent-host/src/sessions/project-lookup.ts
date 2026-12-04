@@ -1,5 +1,6 @@
 import { awayPhrase, type LinkedProject, type LinkedSessions } from '../adapters/contract.js'
 import { awayRefusal, tryAgainAfter } from '../links/machine-reach.js'
+import { namesLike, noProjectNamed } from '../tools/sidebar-list.js'
 import { awayFor, matchProjects } from './ask-project.js'
 
 /** A project of this computer as the lookup reads it */
@@ -14,7 +15,7 @@ export async function projectNamed<P extends HereProject>(
   wanted: string,
   all: readonly P[],
   reader: LinkedSessions | null,
-): Promise<{ ok: true; here: P } | { ok: true; there: LinkedProject } | { ok: false; error: string }> {
+): Promise<{ ok: true; here: P } | { ok: true; there: LinkedProject } | { ok: false; error: string; like?: string[] }> {
   const exactHere = all.some((p) => p.id === wanted)
   // The same match as ask_project's: the id, the exact name, `<machine>/<name>`, then the name in any case
   const found = (machineProjects: readonly LinkedProject[]) =>
@@ -35,7 +36,7 @@ export async function projectNamed<P extends HereProject>(
   // Named with its machine, which is down: refused as ask_project refuses it
   const [down] = missing
   if (down && missing.length === 1 && (wanted.includes('/') || wanted.startsWith(`${down.machineId}.`))) return { ok: false, error: awayRefusal(down.machine, down.why, `"${wanted}" cannot be created there`) }
-  if (missing.length) return { ok: false, error: `No such project: ${wanted}. Not asked, and its projects may be missing: ${missing.map((a) => `${a.machine} (${a.why})`).join(', ')}.` }
+  if (missing.length) return { ok: false, error: `${noProjectNamed(wanted, [])} Not asked, and its projects may be missing: ${missing.map((a) => `${a.machine} (${a.why})`).join(', ')}.` }
   if (local.length + remote.length > 1) {
     // One name on two machines: guessing would start the work on the wrong disk. A machine that cannot be asked just
     // now counts too (`away`): its project may be the one meant
@@ -47,5 +48,10 @@ export async function projectNamed<P extends HereProject>(
   if (one?.away) return { ok: false, error: `${one.name} [${one.id}] is on ${one.machine}, which ${awayPhrase(one.away)}. ${tryAgainAfter(one.away)}` }
   if (one) return { ok: true, there: one }
   const [mine] = local
-  return mine ? { ok: true, here: mine } : { ok: false, error: wanted ? `No such project: ${wanted}` : 'Specify a project (name or id)' }
+  if (mine) return { ok: true, here: mine }
+  if (!wanted) return { ok: false, error: 'Specify a project (name or id)' }
+  // Each as it is given back: a linked machine's by `<machine>/<name>`
+  const names = [...all.map((p) => p.name), ...(there?.projects ?? []).map((p) => `${p.machine}/${p.name}`)]
+  const like = namesLike(names, wanted)
+  return { ok: false, error: noProjectNamed(wanted, like), like }
 }

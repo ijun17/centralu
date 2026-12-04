@@ -238,9 +238,9 @@ describe('deleting a session', () => {
       grid: ((await rpc('grid.get', { tagged: true })) as GridPanel[]).some((x) => x.kind === 'session' && x.sessionId === s.id),
       search: ((await rpc('messages.search', { query: 'BLUEBIRD' })) as unknown[]).length > 0,
       listTool: (await mgr.runCentraluTool(orch.id, 'sessions', { action: 'find' })).text.includes(`(${s.id.slice(0, 8)})`),
-      recall: /In past conversations, \d+ matches:\n- .*\(/.test((await mgr.runCentraluTool(orch.id, 'sessions', { action: 'find', args: { words: 'BLUEBIRD' } })).text),
+      recall: /In past conversations, \d+ matches in \d+:\n- .*\(/.test((await mgr.runCentraluTool(orch.id, 'sessions', { action: 'find', args: { words: 'BLUEBIRD' } })).text),
       // An archived session stays readable, and says it is archived
-      read: ((r) => (r.isError ? 'refused' : r.text.includes(`(${s.id.slice(0, 8)}), archived:`) ? 'archived' : 'live'))(await mgr.runCentraluTool(orch.id, 'sessions', { action: 'read', args: { id: s.id } })),
+      read: ((r) => (r.isError ? 'refused' : r.text.includes(`(${s.id.slice(0, 8)}), archived:`) ? 'archived' : 'live'))(await mgr.runCentraluTool(orch.id, 'sessions', { action: 'read', args: { sessionId: s.id } })),
     })
     expect(await reach()).toEqual({ sessions: true, grid: true, search: true, listTool: true, recall: true, read: 'live' })
 

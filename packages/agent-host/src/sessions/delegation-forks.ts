@@ -41,7 +41,7 @@ export class DelegationForks {
     const caller = this.host.meta.get(callerId)
     if (!caller) return 'the requesting session is gone'
     if (!this.host.meta.has(target.id)) return 'it is no longer here'
-    const deep = levelRefusal(caller, target.projectId, this.host.uiPreferences())
+    const deep = levelRefusal(caller, this.host.uiPreferences())
     // Worded for "No fork of …: <why>."
     if (deep) return deep.replace(/\.$/, '')
     if (!target.projectId) return NO_PROJECT

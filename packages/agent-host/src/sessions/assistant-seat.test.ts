@@ -583,14 +583,14 @@ describe('create_session by name across machines (#1547)', () => {
   it("a qualified id of a machine that is up with no projects speaks of no other machine", async () => {
     rig([], [laptopDown])
     const r = await centraluToolsFor(host, 'orch').createSession({ project: 'm2.typo' })
-    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('No such project') })
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('no project is named') })
     expect((r as { error: string }).error).not.toContain('Laptop')
   })
 
   it('a qualified name that is nowhere speaks only of its own machine, not of another that is down', async () => {
     rig([desk('apps')], [laptopDown])
     const r = await centraluToolsFor(host, 'orch').createSession({ project: 'Desk/typo' })
-    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('No such project') })
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('no project is named') })
     expect((r as { error: string }).error).not.toContain('Laptop')
   })
 })
@@ -807,7 +807,7 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
     put('big', Array.from({ length: 24 }, (_, i): ['user' | 'assistant', string] => (i % 2 ? ['assistant', `${i}`.padEnd(900, 'z')] : ['user', `q${i}`])))
     meta.set('big', session('big'))
     const direct = await centraluToolsFor(host, 'orch').readSession('big', 40, { maxChars: 2000 })
-    expect(JSON.parse(direct.lines![0]!).note).toMatch(/sessions\(action="read", args=\{id: "…", before: \d+\}\) reads on, back from the oldest line shown\.$/)
+    expect(JSON.parse(direct.lines![0]!).note).toMatch(/sessions\(action="read", args=\{sessionId: "…", before: \d+\}\) reads on, back from the oldest line shown\.$/)
     expect(JSON.parse(direct.lines![0]!).note).not.toContain('hub')
     const viaHub = await centraluToolsFor(host, '', true).readSession('big', 40, { maxChars: 2000 })
     expect(JSON.parse(viaHub.lines![0]!).note).toMatch(/before: \d+\}\) reads on.*the hub needs an update to read on; until then around=\d+ reads near the same spot/)

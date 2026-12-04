@@ -233,7 +233,7 @@ describe('streaming and tool calls', () => {
 
   it('an action of the tools there are is drawn by its words, and the session it names by id rides apart (#2633)', () => {
     const started = (tool: string, args: unknown) => n('item/started', { item: { type: 'mcpToolCall', id: 'm2', server: 'centralu', tool, status: 'inProgress', arguments: args } })[0]
-    expect(started('sessions', { action: 'read', args: { id: '9b3e10f2' } })).toMatchObject({ summary: { tool: 'sessions', title: 'Read a session', centralu: { tool: 'sessions', label: 'Read a session', sessionId: '9b3e10f2' } } })
+    expect(started('sessions', { action: 'read', args: { sessionId: '9b3e10f2' } })).toMatchObject({ summary: { tool: 'sessions', title: 'Read a session', centralu: { tool: 'sessions', label: 'Read a session', sessionId: '9b3e10f2' } } })
     expect(started('sessions', { action: 'start', args: '{"task":"Summarize the notes","tool":"codex"}' })).toMatchObject({ summary: { title: 'Summarize the notes (codex)', centralu: { label: 'Started a session' } } })
   })
 

@@ -1,3 +1,4 @@
+import { AGENT_DEPTH_MAX } from '@cc/protocol'
 import { z } from 'zod'
 import { trimmed } from '../../json-value.js'
 import type { TrustRequest } from '../../sessions/trust-flow.js'
@@ -18,7 +19,8 @@ export const LIMITS = [
     about: "Changes the limits on agents: running agents per project, and how many levels of sessions a project may have. Waits for the person's card.",
     args: z.object({
       agentCeiling: z.union([z.number().int().min(0), z.literal('preset')]).optional().describe('0 is unlimited; "preset" uses the preset\'s own.'),
-      levels: z.number().int().optional().describe("2 to 4: a session the person starts is level 1, its children 2, and none starts a child past the last level."),
+      // The first level and at least one below it, up to the deepest the setting allows
+      levels: z.number().int().min(2).max(AGENT_DEPTH_MAX + 1).optional().describe("2 to 4: a session the person starts is level 1, its children 2, and none starts a child past the last level."),
     }),
     // The setting is stored as the levels below the first, as the window sets it
     run: ({ agentCeiling, levels }, ctx) => trust({ action: 'set_limits', changes: { ...(agentCeiling !== undefined ? { agentCeiling } : {}), ...(levels !== undefined ? { agentDepth: levels - 1 } : {}) } }, ctx),

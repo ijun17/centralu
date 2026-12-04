@@ -1,9 +1,10 @@
-import { DEFAULT_AGENT_DEPTH, ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences, sameApp } from '@cc/protocol'
+import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences, sameApp } from '@cc/protocol'
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
 import type { HostCards } from './host-cards.js'
 import { appLabel, awayLine, findApp, findProject, onMachine, readProjects, shown, whereText, type Projects } from './app-lookup.js'
 import { cardWithdrawn, plainQuoted, removedWhileCardStood } from './tool-answers.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
+import { levelsAllowed } from './levels.js'
 
 export type { TrustRequest }
 
@@ -78,7 +79,7 @@ const LIMITS: Limit[] = [
     key: 'agentDepth',
     name: 'Levels of sessions in a project',
     // Stored as the levels below the first (levels.ts)
-    value: (p) => String((p.agentDepth ?? DEFAULT_AGENT_DEPTH) + 1),
+    value: (p) => String(levelsAllowed(p)),
     words: (v) => v,
     means: 'A session the person starts is level 1 and its children level 2; no session starts a child past the last level.',
   },

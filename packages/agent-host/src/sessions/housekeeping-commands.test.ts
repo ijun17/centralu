@@ -224,7 +224,7 @@ describe('who may run them', () => {
       'agent_status', 'agent_models', 'project_git_status', 'search_project_files', 'list_app_versions', 'restore_app_version', 'restart_app', 'check_app',
       'list_app_runs', 'list_app_errors', 'app_usage', 'remove_app', 'apply_agent_versions', 'get_preferences', 'set_preferences', 'list_archive',
     ]
-    for (const name of added) expect(found, name).toContain(`- ${name}:`)
+    for (const name of added) expect(found, name).toContain(name)
   })
 
   it('only the Assistant: they are commands of its centralu tool', () => {

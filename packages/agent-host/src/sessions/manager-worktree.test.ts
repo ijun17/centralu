@@ -960,7 +960,7 @@ describe('worktree sessions', () => {
       })
       return { s, managerId: parent.id }
     }
-    const remove = (s: SessionInfo, parent: string) => wtMgr.runCentraluTool(parent, 'sessions', { action: 'archive', args: { id: s.id } })
+    const remove = (s: SessionInfo, parent: string) => wtMgr.runCentraluTool(parent, 'sessions', { action: 'archive', args: { sessionId: s.id } })
     const saved = (s: SessionInfo) => {
       const recovery = store.trash.trashedSession(s.id)!.record.recovery!
       return { recovery, dir: join(worktreeRecoveryDir(s.id), recovery.snapshot) }
@@ -1204,13 +1204,13 @@ describe('worktree sessions', () => {
       const next = new SessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e), undefined, { worktreeRoot: wtRoot })
       try {
         expect(next.listSessions().find((x) => x.id === helper.id)!.live).toBe(false)
-        const r = await next.runCentraluTool(managerId, 'sessions', { action: 'archive', args: { id: s.id } })
+        const r = await next.runCentraluTool(managerId, 'sessions', { action: 'archive', args: { sessionId: s.id } })
         expect(r.isError).toBe(true)
         expect(r.text).toContain('"helper" is still in the worktree')
         expect(existsSync(s.worktree!.path)).toBe(true)
         expect(store.trash.isTrashed(s.id)).toBe(false)
         await next.trash.trashSession(helper.id)
-        expect((await next.runCentraluTool(managerId, 'sessions', { action: 'archive', args: { id: s.id } })).isError).not.toBe(true)
+        expect((await next.runCentraluTool(managerId, 'sessions', { action: 'archive', args: { sessionId: s.id } })).isError).not.toBe(true)
         expect(existsSync(s.worktree!.path)).toBe(false)
       } finally {
         await next.tenure.disposeAll()
@@ -1878,9 +1878,9 @@ describe('after the worktree manager (#561 part 3)', () => {
     // Its name stays what it was; nothing renames it now
     expect(m2.listSessions().find((s) => s.id === OLD_MGR)?.name).toBe('Worktree manager')
     // It acts on its child as on a session it started, by the path of work it gave (idle, so nothing to stop), and on nobody else's
-    const stopped = await m2.runCentraluTool(OLD_MGR, 'sessions', { action: 'stop', args: { id: WT_A } })
-    expect(stopped.text).toContain(`Nothing you gave "${WT_A}" is running.`)
-    const notMine = await m2.runCentraluTool(OLD_MGR, 'sessions', { action: 'stop', args: { id: OTHER } })
+    const stopped = await m2.runCentraluTool(OLD_MGR, 'sessions', { action: 'stop', args: { sessionId: WT_A } })
+    expect(stopped.text).toMatch(/ is already resting; nothing changed\.$/)
+    const notMine = await m2.runCentraluTool(OLD_MGR, 'sessions', { action: 'stop', args: { sessionId: OTHER } })
     expect(notMine).toMatchObject({ isError: true, text: expect.stringContaining('was not started by you') })
     // The manager's own verbs are gone
     expect(await m2.runCentraluTool(OLD_MGR, 'propose_worktree_session', { branch: 'feat/x' })).toMatchObject({ isError: true, text: expect.stringMatching(/^No tool "propose_worktree_session"/) })

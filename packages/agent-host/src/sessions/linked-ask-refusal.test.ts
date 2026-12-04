@@ -29,7 +29,7 @@ async function hub(away?: string) {
       ...s, tool: 'claude', externalId: `ext-${s.id}`, autoNamed: false,
       state: 'idle', lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
       serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null,
-      roleAppend: null, appId: null, ...sessionLiveDefaults(),
+      roleAppend: null, appId: null, level: 1, ...sessionLiveDefaults(),
     })
   session({ id: 'h1', projectId: 'p-hub', kind: 'worker', name: 'Asker' })
   const mgr = new SessionManager(store, scriptedAdapters(), () => {})

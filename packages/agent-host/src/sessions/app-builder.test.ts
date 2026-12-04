@@ -234,7 +234,7 @@ describe('it is found by that app\'s building session', () => {
     const orch = await mgr.assistant()
     const r = await mgr.runCentraluTool(orch.id, 'centralu', { action: 'create_app', args: { id: 'board', name: 'Board', project: projectId } })
     const b = (await rpc('apps.builder', { appId: 'board', projectId })) as SessionInfo
-    expect(r.text).toContain(`Building session: "Board · builder" (${shortId(b.id)}). Mail it what to build, the person's request exactly as given: mail(action="send", args={to: "${shortId(b.id)}", text: "…"}).`)
+    expect(r.text).toContain(`Building session: "Board · builder" (${shortId(b.id)}). Mail it what to build, the person's request exactly as given: mail(action="send", args={to: "${shortId(b.id)}", text: "…", needsReply: true}).`)
   })
 })
 

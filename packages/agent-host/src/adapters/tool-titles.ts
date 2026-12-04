@@ -119,7 +119,7 @@ export function centraluMark(server: string, tool: string, args: Record<string, 
   const action = trimmed(args.action)
   if (tool === 'app' && action === 'call') return appMark(args)
   const a = jsonObject(args.args)
-  const sessionId = tool === 'mail' ? (action === 'send' ? sessionAddressed(trimmed(a.to)) : undefined) : tool === 'sessions' ? sessionAddressed(trimmed(a.id)) : trimmed(args.sessionId)
+  const sessionId = tool === 'mail' ? (action === 'send' ? sessionAddressed(trimmed(a.to)) : undefined) : tool === 'sessions' ? sessionAddressed(trimmed(a.sessionId)) : (trimmed(args.sessionId) ?? trimmed(a.sessionId))
   const base = { tool, ...(sessionId ? { sessionId } : {}) }
   const text = (v: unknown) => {
     const t = trimmed(v)

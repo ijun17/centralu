@@ -49,7 +49,7 @@ const directory: SessionDirectory = {
   remote: () => [],
   heir: () => null,
   sidebar: async () => ({
-    projects: [{ id: 'demo', name: 'demo', machine: null, trusted: true }],
+    projects: [{ id: 'demo', name: 'demo', machine: null, machineId: null, trusted: true }],
     sessions: directory.here().map((s) => ({ ...s, parent: null, lastActive: 0, starred: false })),
   }),
 }

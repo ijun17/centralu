@@ -614,22 +614,22 @@ describe('set_agent_limits', () => {
 
   it('asks before any change, naming each limit as it is and as it becomes, and changes them once allowed', async () => {
     const orc = await mgr.assistant()
-    const { question, r } = await answered(orc.id, 'set_agent_limits', { agentCeiling: 8, agentDepth: 2 }, 'allow')
+    const { question, r } = await answered(orc.id, 'set_agent_limits', { agentCeiling: 8, levels: 3 }, 'allow')
     expect(question).toContain('Change the limits on what agents may do?')
     expect(question).toContain('- Running agents per project: by preset (auto unlimited, otherwise 4) → 8.')
-    expect(question).toContain('- Levels of sessions that may start agents: 1 → 2.')
+    expect(question).toContain('- Levels of sessions in a project: 2 → 3.')
     expect(question).not.toContain('look at other sessions')
     expect(question).not.toContain('read-only tools')
     expect(r.isError).toBeFalsy()
-    expect(r.text).toBe('Changed: Running agents per project 8; Levels of sessions that may start agents 2. A session reads them when it starts or calls a tool.')
+    expect(r.text).toBe('Changed: Running agents per project 8; Levels of sessions in a project 3. A session reads them when it starts or calls a tool.')
     expect(await prefs()).toMatchObject({ agentCeiling: 8, agentDepth: 2 })
   })
 
   it('asks for a change that narrows too, and changes nothing when the person denies it', async () => {
     await rpc('prefs.set', { patch: { agentDepth: 2 } })
     const orc = await mgr.assistant()
-    const { question, r } = await answered(orc.id, 'set_agent_limits', { agentDepth: 1 }, 'deny')
-    expect(question).toContain('- Levels of sessions that may start agents: 2 → 1.')
+    const { question, r } = await answered(orc.id, 'set_agent_limits', { levels: 2 }, 'deny')
+    expect(question).toContain('- Levels of sessions in a project: 3 → 2.')
     expect(r.isError).toBe(true)
     expect(r.text).toContain('The person did not approve it, so nothing was changed.')
     expect((await prefs()).agentDepth).toBe(2)
@@ -655,7 +655,7 @@ describe('set_agent_limits', () => {
 
   it('asks nothing when the limits already are as asked', async () => {
     const orc = await mgr.assistant()
-    const r = await run(orc.id, 'set_agent_limits', { agentCeiling: 'preset', agentDepth: 1 })
+    const r = await run(orc.id, 'set_agent_limits', { agentCeiling: 'preset', levels: 2 })
     expect(card(orc.id)).toBeUndefined()
     expect(r.isError).toBeFalsy()
     expect(r.text).toContain('The limits already are as asked')
@@ -663,9 +663,10 @@ describe('set_agent_limits', () => {
 
   it('refuses a value the window would not take, before any card', async () => {
     const orc = await mgr.assistant()
-    const r = await run(orc.id, 'set_agent_limits', { agentDepth: 4 })
+    const r = await run(orc.id, 'set_agent_limits', { levels: 5 })
     expect(r.isError).toBe(true)
-    expect(r.text).toContain('agentDepth')
+    expect(r.text).toContain('levels')
+    expect(r.text).not.toContain('agentDepth')
     expect(card(orc.id)).toBeUndefined()
     expect((await run(orc.id, 'set_agent_limits', {})).isError).toBe(true)
     expect((await prefs()).agentDepth ?? 1).toBe(1)
@@ -673,11 +674,11 @@ describe('set_agent_limits', () => {
 
   it('changes nothing when the person changed a limit in Settings while the card stood', async () => {
     const orc = await mgr.assistant()
-    const { r } = await answered(orc.id, 'set_agent_limits', { agentDepth: 3 }, 'allow', async () => {
+    const { r } = await answered(orc.id, 'set_agent_limits', { levels: 4 }, 'allow', async () => {
       await rpc('prefs.set', { patch: { agentDepth: 2 } })
     })
     expect(r.isError).toBe(true)
-    expect(r.text).toContain('Levels of sessions that may start agents changed while the card stood')
+    expect(r.text).toContain('Levels of sessions in a project changed while the card stood')
     expect((await prefs()).agentDepth).toBe(2)
   })
 

@@ -41,22 +41,14 @@ describe('the gates read before anything is asked', () => {
     expect(await flow.askProject('loose', { project: 'p2', task: 'x' })).toEqual({ ok: false, error: 'This session belongs to no project, so it cannot ask another one' })
   })
 
-  it('a session as deep as the agent depth cannot ask a project, auto included; the depth read at each call lets it (#867)', () => {
-    meta.set('asked', session('asked', { askedBy: 'caller', permissionPreset: 'auto' }))
+  it('an ask is mail to a session there, not a start: a session at the deepest level asks, behind its project\'s trust (#2633)', () => {
+    meta.set('asked', session('asked', { askedBy: 'caller', permissionPreset: 'auto', level: 2 }))
     const opened: string[] = []
-    let agentDepth: number | undefined
     const flow = new AskProjectFlow(hostWith({
       meta, children, store,
-      uiPreferences: () => ({ agentDepth }) as never,
+      uiPreferences: () => ({ agentDepth: 1 }) as never,
       trustGate: (id, _projectId, boundary) => (opened.push(`${id}:${boundary}`), null),
     }))
-    // No depth saved reads as 1; auto is never asked about the depth
-    expect(flow.askGateError('asked')).toMatch(/^This session is 1 level below a session the person started, and "How deep agents may start agents" in Settings → Agents is 1, so it cannot ask a project\./)
-    agentDepth = 1
-    expect(flow.askGateError('asked')).toMatch(/so it cannot ask a project/)
-    expect(opened).toEqual([])
-    agentDepth = 2
-    // Past the depth, the project's trust is the next gate
     expect(flow.askGateError('asked')).toBeNull()
     expect(opened).toEqual(['asked:asking another project'])
   })

@@ -299,7 +299,7 @@ describe('the owner reads the child instead', () => {
     await turnEnds(child, 'all merged')
     await turnEnds(other, 'tests pass')
     const note = m.service.send(addr(child), { to: [addr(parent)], text: 'by the way', note: true })
-    const readOf = (id: string, more: Record<string, unknown> = {}) => w.mgr.runCentraluTool(parent, 'sessions', { action: 'read', args: { id, ...more } })
+    const readOf = (id: string, more: Record<string, unknown> = {}) => w.mgr.runCentraluTool(parent, 'sessions', { action: 'read', args: { sessionId: id, ...more } })
     expect(await readOf('00000000-0000-4000-8000-000000000000')).toMatchObject({ isError: true })
     // A read of an earlier part shows nothing of how the work ended
     expect(await readOf(child, { turns: 20, around: 1 })).not.toHaveProperty('isError')

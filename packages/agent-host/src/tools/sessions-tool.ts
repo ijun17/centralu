@@ -8,7 +8,7 @@ import { action, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { call, done, FILL, quote, refuse } from './answer.js'
 import { reads, roleOfCtx, sessionNamed, type ToolContext } from './context.js'
 import { FIRST_LEVEL, type Standing } from './roles.js'
-import { projectNamed, projectsLike, sidebarList, sinceOf } from './sidebar-list.js'
+import { projectNamed, sidebarList, sinceOf } from './sidebar-list.js'
 import { label, shortId } from './session-ref.js'
 
 const SESSION_ID = z.string().describe("a session's id as find, start or mail showed it (ijun1.c07d91e5)")
@@ -112,19 +112,12 @@ async function startSession(args: StartArgs, ctx: ToolContext): Promise<ToolOutp
   const task = args.task.trim()
   if (!task) return refuse('started', 'task is empty.', 'give the whole task the new session should do.')
   const ref = args.project?.trim()
-  let wanted = ref
-  if (ref) {
-    // A project as the list shows it, by its name or its short id; an unknown one starts nothing and is answered with the projects like it
-    const { projects } = await ctx.dir.sidebar()
-    const named = projectNamed(projects, ref)
-    if (typeof named === 'string') {
-      const [like] = projectsLike(projects, ref)
-      return refuse('started', named, like ? `start again with project: ${JSON.stringify(like.name)}.` : `${sessionsCall('find')} lists the projects.`)
-    }
-    wanted = named.machine ? `${named.machine}/${named.name}` : named.id
+  // A project as find shows it, by its name or its short id; an unknown one starts nothing and is answered with the names like it
+  const project = ref ? await ctx.ops.projectId?.(ref) : null
+  if (project && !project.ok) {
+    const [like] = project.like ?? []
+    return refuse('started', project.error, like ? `start again with project: ${JSON.stringify(like)}.` : `${sessionsCall('find')} lists the projects.`)
   }
-  const project = wanted ? await ctx.ops.projectId?.(wanted) : null
-  if (project && !project.ok) return refuse('started', project.error, `${sessionsCall('find')} lists the projects.`)
   const projectId = project?.ok ? project.id : ctx.me.projectId
   const where = (more: string) => `${ref ? ` in ${ref}` : ''}${more}`
   if (projectId === ctx.me.projectId || projectId === null) {

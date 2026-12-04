@@ -575,7 +575,8 @@ describe('step 76: what only migration steps name goes', () => {
     stores.push(build)
     expect([build.migrationsRun, build.schemaVersion, floor(build.raw), moved(build.raw)]).toEqual([0, 76, '75', after])
     // What that build reads at a start, and what it deletes when a session leaves the trash
-    expect(build.sessions.listSessions().map((x) => x.id)).toEqual(['s1', 's2'])
+    // As it reads them, by the columns it knows
+    expect(rows<{ id: string }>(build.raw, `SELECT id FROM sessions WHERE deleted_at IS NULL ORDER BY id`).map((x) => x.id)).toEqual(['s1', 's2'])
     expect(build.mailbox.openTurns().map((t) => [t.sessionId, t.turnSeq])).toEqual([['s1', 1]])
     expect(await build.trash.purgeSession('s3')).toBe(true)
     expect(build.trash.isTrashed('s3')).toBe(false)

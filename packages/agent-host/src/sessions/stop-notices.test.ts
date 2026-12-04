@@ -223,7 +223,7 @@ describe('a turn ends without finishing', () => {
     // The Assistant's conversation, which no other session reads: it is the person's own talk with it
     const assistant = (await w.mgr.assistant()).id
     const { asker, child } = await askedOwnTurn(assistant)
-    const reads = async (target: string) => !(await w.mgr.runCentraluTool(asker, 'sessions', { action: 'read', args: { id: target } })).isError
+    const reads = async (target: string) => !(await w.mgr.runCentraluTool(asker, 'sessions', { action: 'read', args: { sessionId: target } })).isError
     expect([w.mgr.mail.readsSession(asker, child) !== null, await reads(child)]).toEqual([false, false])
     // A session of its own project it reads, by both
     const readable = await w.callerSession()

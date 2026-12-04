@@ -687,9 +687,11 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
     createApp: async (spec, signal) => {
       let projectId: string | null = null
       if (spec.project) {
-        const project = host.store.projects.listProjects().find((p) => p.id === spec.project || p.name === spec.project)
-        if (!project) return { ok: false, error: `No such project: ${spec.project}` }
-        projectId = project.id
+        // A project of this computer, read as a start reads one; an app is made only here
+        const named = await projectNamed(spec.project, host.store.projects.listProjects(), null)
+        if (!named.ok) return named
+        if (!('here' in named)) return { ok: false, error: 'an app is made in a project of this computer.' }
+        projectId = named.here.id
       } else {
         // Without a project it makes a folder and a project (#1141), asked about as create_project's folder is
         const refused = await host.askAppProject(assistantId, { id: spec.id, ...(spec.parent ? { parent: spec.parent } : {}) }, signal)

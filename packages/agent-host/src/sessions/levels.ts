@@ -4,8 +4,10 @@ import { agentDepthOf, sidebarParentOf, type SessionInfo, type UiPreferences } f
  * How deep sessions may start others (#867, docs/agent-host/tool-profiles.md "Levels"): by a session's level, its height in
  * its project's sidebar, fixed when it is made. A session directly under its project is level 1 (the person's sessions, and
  * one another project's session started there), a child of a session of the same project one deeper, and an app's session
- * that hangs under no session 2, under its app. Mail, links and machines change no level. A start whose new session would
- * be deeper than the person allows is refused; a level that cannot be read is held at the limit.
+ * that hangs under no session 2, under its app. Mail, links and machines change no level. A session at the deepest level the
+ * person allows starts no session anywhere: not in its own project, where the new one would be deeper, nor in another
+ * project or on a linked machine, where it would be level 1 and could start more again (#2633, a default the owner may
+ * loosen). A level that cannot be read is held at the limit.
  */
 
 type Placed = Pick<SessionInfo, 'id' | 'projectId' | 'appId' | 'forkedFrom' | 'parentSessionId' | 'askedBy'>
@@ -21,11 +23,9 @@ export function levelAtStart(s: Placed, meta: ReadonlyMap<string, Pick<SessionIn
 /** How many levels the person lets a project have: the stored setting counts the levels below the first, so its default 1 is 2 */
 export const levelsAllowed = (prefs: Pick<UiPreferences, 'agentDepth'>): number => agentDepthOf(prefs) + 1
 
-/** Why a start by `caller` into `projectId` is refused by the levels, or null when the new session's level is allowed */
-export function levelRefusal(caller: Pick<SessionInfo, 'projectId' | 'level'> | undefined, projectId: string | null, prefs: Pick<UiPreferences, 'agentDepth'>): string | null {
+/** Why `caller` may start no session by the levels, or null when it may */
+export function levelRefusal(caller: Pick<SessionInfo, 'level'> | undefined, prefs: Pick<UiPreferences, 'agentDepth'>): string | null {
   const allowed = levelsAllowed(prefs)
-  // Another project's session is level 1 there, whatever the caller's level here
-  if (caller && caller.projectId !== projectId) return null
   const level = caller?.level
   if (typeof level === 'number' && level + 1 <= allowed) return null
   const where = typeof level === 'number' ? `you are at level ${level} of your project, the deepest the person allows` : 'your level could not be read, so you are held at the deepest the person allows'

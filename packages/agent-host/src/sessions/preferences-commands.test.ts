@@ -152,7 +152,7 @@ describe('get_preferences', () => {
     // Always on (2026-10-20): not a setting, so the inventory does not list it
     expect(r.text).not.toContain('read-only tools')
     expect(r.text).not.toMatch(/sessionTools/)
-    expect(r.text).toContain('levels that may start agents 1')
+    expect(r.text).toContain('levels of sessions in a project 2')
     expect(r.text).not.toContain('the window keeps these switches')
   })
 
@@ -718,11 +718,11 @@ describe('who may run them', () => {
     const orc = await mgr.assistant()
     const help = (await mgr.runCentraluTool(orc.id, 'centralu', { action: 'help' })).text
     for (const name of ['add_machine', 'install_machine', 'remove_machine', 'reconnect_machine', 'set_machine_auto_reconnect', 'set_machine_autostart', 'list_archive', 'restore_archived', 'archive_subagent_steps', 'delete_archived', 'delete_all_archived', 'get_preferences', 'set_preferences']) {
-      expect(help, name).toContain(`- ${name}:`)
+      expect(help, name).toContain(name)
     }
-    const one = (await mgr.runCentraluTool(orc.id, 'centralu', { action: 'help', args: { command: 'set_preferences' } })).text
-    expect(one).toMatch(/^set_preferences: /)
-    expect(one).toContain('Arguments (JSON schema):')
+    const one = (await mgr.runCentraluTool(orc.id, 'centralu', { action: 'help', args: { action: 'set_preferences' } })).text
+    expect(one).toMatch(/^## set_preferences\n/)
+    expect(one).toContain('Arguments:')
   })
 
   it('only the Assistant: commands of its centralu tool, which no other role is shown', () => {

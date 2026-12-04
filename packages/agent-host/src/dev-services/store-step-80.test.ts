@@ -4,7 +4,6 @@
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import type Database from 'better-sqlite3'
-import { sessionLiveDefaults } from '@cc/protocol'
 import { Store } from './store.js'
 import type { MigrationStep } from './store/migrations/context.js'
 
@@ -43,12 +42,11 @@ afterEach(() => {
   for (const s of stores.splice(0)) s.close()
 })
 
-function seed(store: Build, id: string, kind: 'worker' | 'coordinator', appId: string | null) {
-  store.sessions.upsertSession({
-    id, projectId: 'p1', kind, tool: 'claude', externalId: `ext-${id}`, name: id, autoNamed: false, state: 'idle', lastReadSeq: 0, lastSeq: 0,
-    createdAt: 1, waitingSince: null, live: false, model: 'opus', effort: null, verbosity: null, serviceTier: null, permissionPreset: 'normal',
-    importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId, ...sessionLiveDefaults(),
-  })
+/** A session as the build of v79 writes it: only the columns it knows */
+function seed(store: Build, id: string, appId: string | null) {
+  store.raw
+    .prepare(`INSERT INTO sessions (id, project_id, tool, external_id, name, created_at, model, permission_preset, app_id) VALUES (?, 'p1', 'claude', ?, ?, 1, 'opus', 'normal', ?)`)
+    .run(id, `ext-${id}`, id, appId)
 }
 
 type Row = Record<string, unknown>
@@ -59,9 +57,9 @@ describe('store step 80', () => {
     const before = open(79)
     stores.push(before)
     before.projects.addProject({ id: 'p1', path: '/tmp/p1', name: 'p1' })
-    seed(before, 'coord', 'coordinator', null)
-    seed(before, 'builder', 'worker', 'notes')
-    seed(before, 'plain', 'worker', null)
+    seed(before, 'coord', null)
+    seed(before, 'builder', 'notes')
+    seed(before, 'plain', null)
     // What a build of v79 wrote for them: the coordinator's members and the builder's role text
     before.raw.prepare(`UPDATE sessions SET scope_session_ids = ?, role_append = ? WHERE id = 'coord'`).run('["plain","builder"]', 'You lead the team.')
     before.raw.prepare(`UPDATE sessions SET role_append = ? WHERE id = 'builder'`).run('You build the notes app.')

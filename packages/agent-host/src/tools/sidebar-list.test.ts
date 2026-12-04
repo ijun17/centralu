@@ -3,7 +3,7 @@ import { LINES_PER_PROJECT, LIST_LINES, sidebarList, sinceOf, type ListedSession
 
 /** How `sessions find` folds what does not fit (docs/agent-host/tool-profiles.md "Finding sessions"): never a silent cut */
 
-const project = (n: number): ProjectRow => ({ id: `${n}`.padStart(8, '0') + '-0000-4000-8000-000000000000', name: `project-${n}`, machine: null, trusted: true })
+const project = (n: number): ProjectRow => ({ id: `${n}`.padStart(8, '0') + '-0000-4000-8000-000000000000', name: `project-${n}`, machine: null, machineId: null, trusted: true })
 const session = (p: ProjectRow, n: number, o: Partial<ListedSession> = {}): ListedSession => ({
   id: `${p.id.slice(0, 4)}${`${n}`.padStart(4, '0')}-0000-4000-8000-000000000000`,
   name: `s${n}`,

@@ -460,10 +460,10 @@ describe('asking another project', () => {
     const r = await p
     if (!r.ok || r.state !== 'done') throw new Error(JSON.stringify(r))
     expect(r.answer).not.toContain('MIDDLE-START')
-    const call = /sessions\(action="read", args=\{id: "([^"]+)", around: (\d+), offset: (\d+)\}\)/.exec(r.answer)
+    const call = /sessions\(action="read", args=\{sessionId: "([^"]+)", around: (\d+), offset: (\d+)\}\)/.exec(r.answer)
     expect(call?.[1]).toBe(targetSession.slice(0, 8))
     // The caller's own sessions read, through the runner as the model calls it
-    const read = await w.mgr.runCentraluTool(s, 'sessions', { action: 'read', args: { id: call![1], around: Number(call![2]), offset: Number(call![3]) } })
+    const read = await w.mgr.runCentraluTool(s, 'sessions', { action: 'read', args: { sessionId: call![1], around: Number(call![2]), offset: Number(call![3]) } })
     expect(read.isError).not.toBe(true)
     const line = JSON.parse(read.text.trim().split('\n').at(-1)!) as { text: string; readOn?: string }
     expect(line.text.startsWith('MIDDLE-START')).toBe(true)
@@ -697,22 +697,13 @@ describe('asking another project', () => {
     await q
   })
 
-  it('refuses its own project, an unknown one (naming the others), and an ask from a session that was itself asked', async () => {
+  // An ask from a session that was itself asked is mail like any other, which the levels do not limit (#2633)
+  it('refuses its own project, and an unknown one, naming the others', async () => {
     const s = await w.callerSession()
     const own = await w.mgr.askProject(s, { project: w.caller.name, task: 'x' })
     expect(!own.ok && own.error).toContain("this session's own project")
     const unknown = await w.mgr.askProject(s, { project: 'nowhere', task: 'x' })
     expect(!unknown.ok && unknown.error).toContain(`The other projects are: ${w.target.name}`)
-
-    w.store.permissions.setProjectConsent(w.caller.id, w.target.id, 'delegate')
-    const p = w.mgr.askProject(s, { project: w.target.name, task: 'export' })
-    await w.until(() => !!delegatedIn(s)[0] && !!handleOf(delegatedIn(s)[0]!.id)?.sent.length)
-    const d = delegatedIn(s)[0]!.id
-    w.store.permissions.setProjectConsent(w.target.id, w.caller.id, 'delegate')
-    const back = await w.mgr.askProject(d, { project: w.caller.name, task: 'do it for me' })
-    expect(!back.ok && back.error).toContain('cannot ask a project')
-    handleOf(d)!.answer('done')
-    await p
   })
 
   describe('what an ask rests on, read again once its card is answered', () => {

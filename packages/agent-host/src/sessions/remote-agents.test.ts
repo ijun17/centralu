@@ -17,7 +17,7 @@ import { ProjectRegistry, type ProjectRegistryHost } from './project-registry.js
  */
 
 const CHILD = 'm1.c1'
-const caller = { id: 'h1', name: 'Parent', projectId: 'p1', kind: 'worker', tool: 'claude', permissionPreset: 'normal', ...sessionLiveDefaults() } as unknown as SessionInfo
+const caller = { id: 'h1', name: 'Parent', projectId: 'p1', kind: 'worker', tool: 'claude', permissionPreset: 'normal', level: 1, ...sessionLiveDefaults() } as unknown as SessionInfo
 
 /** The machine as the hub's reader sees it: one child, its state there and its background work as relayed */
 class Machine {

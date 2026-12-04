@@ -1,3 +1,4 @@
+import { oneLineText } from '@cc/protocol'
 import { trustedJsonText } from '../sessions/tool-answers.js'
 import { call } from './answer.js'
 import { find } from './find.js'
@@ -19,8 +20,9 @@ export const LINES_PER_PROJECT = 8
 export type ProjectRow = {
   id: string
   name: string
-  /** The linked machine it is on; null for this computer's */
+  /** The name of the linked machine it is on, and that machine's id; null for this computer's */
   machine: string | null
+  machineId: string | null
   /** null when its machine does not say */
   trusted: boolean | null
   /** Why its machine could not be asked just now, so its sessions are what was last known */
@@ -41,13 +43,13 @@ export type ListQuery = { words?: string; project?: string; since?: number }
 /** The key a session's project and a project row share: one id can be on two machines */
 const projectKey = (id: string | null, machine: string | null | undefined) => `${machine ?? ''}|${id ?? ''}`
 
-/** A project's short id, as sessions' are shortened: what `project` takes back */
-export function projectShortId(p: Pick<ProjectRow, 'id' | 'machine'>): string {
-  return p.machine ? `${p.machine}.${p.id.slice(0, 8)}` : p.id.slice(0, 8)
+/** A project's short id, as sessions' are shortened (`matchProjects` reads it back): what `project` takes */
+export function projectShortId(p: Pick<ProjectRow, 'id' | 'machineId'>): string {
+  return p.machineId ? `${p.machineId}.${p.id.slice(0, 8)}` : p.id.slice(0, 8)
 }
 
 const heading = (p: ProjectRow) =>
-  [`${p.name} (${projectShortId(p)})`, p.machine ?? 'this machine', p.trusted === null ? null : p.trusted ? 'trusted' : 'not trusted', p.away ? `away: ${p.away}` : null].filter(Boolean).join(' · ')
+  [p.id ? `${p.name} (${projectShortId(p)})` : p.name, p.machine ?? 'this machine', p.trusted === null ? null : p.trusted ? 'trusted' : 'not trusted', p.away ? `away: ${p.away}` : null].filter(Boolean).join(' · ')
 
 /** Whether `ref` names the project as a heading shows it: its name, its id or its short id */
 export const namesProject = (p: ProjectRow, ref: string) => {
@@ -94,23 +96,35 @@ function foldedLine(rest: Tree[], project: ProjectRow, alone: boolean): string {
  * The list: the caller's project first, then the others by their latest activity. Each project shows its trees whole while
  * they fit, the rest folded into one line; the projects that do not fit fold into the last line
  */
-export function sidebarList(projects: readonly ProjectRow[], sessions: readonly ListedSession[], q: ListQuery, mine: string | null): string[] {
+export function sidebarList(listedProjects: readonly ProjectRow[], sessions: readonly ListedSession[], q: ListQuery, mine: string | null): string[] {
   const inProject = new Map<string, ListedSession[]>()
+  const projects = [...listedProjects]
+  const keys = new Map(projects.map((p) => [p, projectKey(p.id, p.machine)]))
+  const known = new Set(keys.values())
   for (const s of sessions) {
     if (q.since !== undefined && s.lastActive < q.since) continue
     const k = projectKey(s.project, s.machine)
     inProject.set(k, [...(inProject.get(k) ?? []), s])
+    // A session in no project, or in one its machine has not listed, keeps a heading of its own rather than leaving the list.
+    // Its project is only the id a machine wrote, so the heading has no id to take back and is held to one line
+    if (!known.has(k)) {
+      known.add(k)
+      const row: ProjectRow = { id: '', name: s.project ? oneLineText(s.project, 80) : 'no project', machine: s.machine ?? null, machineId: null, trusted: null }
+      projects.push(row)
+      keys.set(row, k)
+    }
   }
-  const latest = (p: ProjectRow) => Math.max(0, ...(inProject.get(projectKey(p.id, p.machine)) ?? []).map((s) => s.lastActive))
-  let shown = projects.filter((p) => (q.project ? namesProject(p, q.project) : q.since === undefined || inProject.has(projectKey(p.id, p.machine))))
+  const keyOf = (p: ProjectRow) => keys.get(p) ?? projectKey(p.id, p.machine)
+  const latest = (p: ProjectRow) => Math.max(0, ...(inProject.get(keyOf(p)) ?? []).map((s) => s.lastActive))
+  let shown = projects.filter((p) => (q.project ? namesProject(p, q.project) : q.since === undefined || inProject.has(keyOf(p))))
   if (q.words) {
     // A project whose name matches shows all its sessions; any other shows only those that match
-    const named = new Set(find(q.words, shown, (p) => [p.name]).map((p) => projectKey(p.id, p.machine)))
+    const named = new Set(find(q.words, shown, (p) => [p.name]).map((p) => keyOf(p)))
     for (const p of shown) {
-      const k = projectKey(p.id, p.machine)
+      const k = keyOf(p)
       if (!named.has(k)) inProject.set(k, find(q.words, inProject.get(k) ?? [], (s) => [s.name, s.state, s.machine], Number.MAX_SAFE_INTEGER))
     }
-    shown = shown.filter((p) => named.has(projectKey(p.id, p.machine)) || (inProject.get(projectKey(p.id, p.machine)) ?? []).length)
+    shown = shown.filter((p) => named.has(keyOf(p)) || (inProject.get(keyOf(p)) ?? []).length)
   }
   const ordered = [...shown].sort((a, b) => Number(b.id === mine && !b.machine) - Number(a.id === mine && !a.machine) || latest(b) - latest(a))
   const alone = ordered.length === 1
@@ -122,7 +136,7 @@ export function sidebarList(projects: readonly ProjectRow[], sessions: readonly 
       out.push(`+${ordered.length - at} more projects: ${call('sessions', 'find', { words: '…' })}`)
       break
     }
-    const all = trees(inProject.get(projectKey(p.id, p.machine)) ?? [])
+    const all = trees(inProject.get(keyOf(p)) ?? [])
     if (!all.length) {
       out.push(`${heading(p)} · no sessions`)
       continue
@@ -152,10 +166,14 @@ export function sinceOf(text: string, now: number): number | null {
   return Number.isNaN(t) ? null : t
 }
 
-/** The projects with a name like `ref`, best first, for a refusal: none is named it exactly */
-export function projectsLike(projects: readonly ProjectRow[], ref: string): ProjectRow[] {
-  return find(ref.replace(/[^\p{L}\p{N}]+/gu, ' '), projects, (p) => [p.name], 5)
+/** The names like `ref`, best first, for a refusal: none is named it exactly */
+export function namesLike(names: readonly string[], ref: string): string[] {
+  return find(ref.replace(/[^\p{L}\p{N}]+/gu, ' '), names, (n) => [n], 5)
 }
+
+/** Why no project was found by `ref`, with the names like it as `project` takes them */
+export const noProjectNamed = (ref: string, like: readonly string[]) =>
+  `no project is named ${trustedJsonText(ref)}.${like.length ? ` Projects with similar names: ${like.join(', ')}.` : ''}`
 
 /** The project `ref` names as a heading shows it, or why none */
 export function projectNamed(projects: readonly ProjectRow[], ref: string): ProjectRow | string {
@@ -163,7 +181,6 @@ export function projectNamed(projects: readonly ProjectRow[], ref: string): Proj
   const [one] = hits
   if (one && hits.length === 1) return one
   if (hits.length > 1) return `${hits.length} projects are named ${trustedJsonText(ref)}:\n${hits.map((p) => `- ${heading(p)}`).join('\n')}\nGive its id as the list shows it.`
-  const like = projectsLike(projects, ref).map((p) => `- ${heading(p)}`)
-  return `no project is named ${trustedJsonText(ref)}.${like.length ? ` Projects with similar names:\n${like.join('\n')}` : ''}`
+  return noProjectNamed(ref, namesLike(projects.map((p) => (p.machine ? `${p.machine}/${p.name}` : p.name)), ref))
 }
 

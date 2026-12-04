@@ -67,7 +67,7 @@ const act = (tools: SessionToolCalls, tool: string, action: string, args: Record
 
 /** The lines of a `sessions read` (each a JSON object, its notes among them), without its head */
 const readLines = async (tools: SessionToolCalls, id: string, args: Record<string, unknown> = {}) =>
-  (await act(tools, 'sessions', 'read', { id, ...args })).text.split('\n').filter((l) => l.startsWith('{'))
+  (await act(tools, 'sessions', 'read', { sessionId: id, ...args })).text.split('\n').filter((l) => l.startsWith('{'))
 
 /** A session the caller starts in a project on a task, which the adapter made last */
 const startIn = async (tools: SessionToolCalls, projectId: string, task: string, name?: string) => {
@@ -136,7 +136,7 @@ describe("the Centralu tools see only this app's sessions", () => {
     const { reportsTo } = mailOn()
     const { p, orc, tools } = await setup()
     const child = await startIn(tools, p.id, 'let me know when it is done')
-    expect(child.text).toContain('Its report comes to you by mail')
+    expect(child.text).toContain('Its reply comes to you by mail')
     child.h.finishTurn()
     await eventually(() => reportsTo(orc.id, child.id).length === 1)
     expect(reportsTo(orc.id, child.id)[0]!.facts.about).toEqual({ session: addressOf(child.id) })
@@ -234,14 +234,14 @@ describe("the Centralu tools see only this app's sessions", () => {
         text: `Not sent: "Step one" (${shortId(a)}) was handed off and is archived.\nInstead: send to the session that took over, "Step two" (${shortId(b)}).`,
         isError: true,
       })
-      const read = await act(tools, 'sessions', 'read', { id: a })
+      const read = await act(tools, 'sessions', 'read', { sessionId: a })
       expect(read.isError).toBeFalsy()
       expect(read.text.split('\n')[0]).toBe(`"Step one" (${shortId(a)}), archived, handed off to "Step two" (${shortId(b)}):`)
     })
 
     it('sessions read reads it, said to be archived', async () => {
       const { old, tools } = await staleWorld()
-      const r = await act(tools, 'sessions', 'read', { id: old })
+      const r = await act(tools, 'sessions', 'read', { sessionId: old })
       expect(r.isError).toBeFalsy()
       expect(r.text.split('\n')[0]).toBe(`"Fix login" (${shortId(old)}), archived:`)
     })
@@ -249,7 +249,7 @@ describe("the Centralu tools see only this app's sessions", () => {
     // #2594: a name runs nothing; it is answered with the live sessions of that name, never an archived one
     it("the Assistant's sessions read answers a name with the live sessions it may mean", async () => {
       const { old, now, tools } = await staleWorld()
-      const r = await act(tools, 'sessions', 'read', { id: 'Fix login' })
+      const r = await act(tools, 'sessions', 'read', { sessionId: 'Fix login' })
       expect(r.isError).toBe(true)
       expect(r.text).toContain(`"Fix login" (${shortId(now)})`)
       expect(r.text).not.toContain(shortId(old))
@@ -328,7 +328,7 @@ describe("the Centralu tools see only this app's sessions", () => {
       let lines = await readLines(tools, a.id, { turns: 20 })
       expect(total(lines)).toBeLessThanOrEqual(12_000)
       expect(lines.at(-1)).toContain('echo:message #30 ')
-      expect(JSON.parse(lines[0]!).note).toMatch(/^Stopped at the 12000-character budget: \d+ older lines of this read are not shown\. sessions\(action="read", args=\{id: "…", before: \d+\}\) reads on/)
+      expect(JSON.parse(lines[0]!).note).toMatch(/^Stopped at the 12000-character budget: \d+ older lines of this read are not shown\. sessions\(action="read", args=\{sessionId: "…", before: \d+\}\) reads on/)
       // Each note names where the next read starts; the lines of all of them, put together, are the session once over
       const seen: string[] = []
       for (let reads = 0; reads < 20; reads++) {
@@ -378,8 +378,8 @@ describe("the Centralu tools see only this app's sessions", () => {
 
   it("sessions read also only reads this app's sessions, and not itself", async () => {
     const { orc, tools } = await setup()
-    expect((await act(tools, 'sessions', 'read', { id: 'someone-elses-session' })).text).toMatch(/^Not read: a session is named by its id, and no session you can see matches "someone-elses-session"\./)
-    expect((await act(tools, 'sessions', 'read', { id: orc.id })).text).toMatch(new RegExp(`^Not read: no session you can see has the id "${orc.id}"\\.`))
+    expect((await act(tools, 'sessions', 'read', { sessionId: 'someone-elses-session' })).text).toMatch(/^Not read: a session is named by its id, and no session you can see matches "someone-elses-session"\./)
+    expect((await act(tools, 'sessions', 'read', { sessionId: orc.id })).text).toMatch(new RegExp(`^Not read: no session you can see has the id "${orc.id}"\\.`))
   })
 
   /*
@@ -406,7 +406,7 @@ describe("the Centralu tools see only this app's sessions", () => {
     await rpc('prefs.set', { patch: { sessionTools: false } })
     expect(await mgr.runCentraluTool(a.id, 'centralu', { action: 'list_projects' })).toEqual(refused)
     // It does not see the Assistant, so it cannot stop it
-    expect((await mgr.runCentraluTool(a.id, 'sessions', { action: 'stop', args: { id: orc.id } })).isError).toBe(true)
+    expect((await mgr.runCentraluTool(a.id, 'sessions', { action: 'stop', args: { sessionId: orc.id } })).isError).toBe(true)
     expect((await mgr.runCentraluTool(orc.id, 'sessions', { action: 'find' })).text).toContain(shortId(a.id))
     expect((await mgr.runCentraluTool(orc.id, 'centralu', { action: 'list_projects' })).text).not.toMatch(/^No tool/)
   })
@@ -581,28 +581,28 @@ describe("an ordinary session's tools (#320)", () => {
     expect(listed.indexOf(shortId(a2.id))).toBeLessThan(listed.indexOf(shortId(b.id)))
     expect(listed).not.toContain(shortId(orc.id))
 
-    expect((await act(a1.tools, 'sessions', 'read', { id: a2.id })).isError).toBeFalsy()
-    expect((await act(a1.tools, 'sessions', 'read', { id: b.id })).text).toContain('zanzibar')
-    expect((await act(a1.tools, 'sessions', 'read', { id: orc.id })).text).toMatch(new RegExp(`^Not read: no session you can see has the id "${orc.id}"\\.`))
+    expect((await act(a1.tools, 'sessions', 'read', { sessionId: a2.id })).isError).toBeFalsy()
+    expect((await act(a1.tools, 'sessions', 'read', { sessionId: b.id })).text).toContain('zanzibar')
+    expect((await act(a1.tools, 'sessions', 'read', { sessionId: orc.id })).text).toMatch(new RegExp(`^Not read: no session you can see has the id "${orc.id}"\\.`))
 
     const pgdump = (await act(a1.tools, 'sessions', 'find', { words: 'pgdump' })).text
-    expect(pgdump).toContain('In past conversations, 1 matches:')
+    expect(pgdump).toContain('In past conversations, 1 matches in 1:')
     expect(pgdump).toContain(`"sibling" (${shortId(a2.id)})`)
 
     // The same through the bridge's door — what a Codex session would call
-    const viaBridge = await mgr.runCentraluTool(a1.id, 'sessions', { action: 'read', args: { id: shortId(b.id) } })
+    const viaBridge = await mgr.runCentraluTool(a1.id, 'sessions', { action: 'read', args: { sessionId: shortId(b.id) } })
     expect(viaBridge.isError).toBeFalsy()
     expect(viaBridge.text).toContain('zanzibar')
     const recalled = await mgr.runCentraluTool(a1.id, 'sessions', { action: 'find', args: { words: 'zanzibar' } })
     expect(recalled.text).toContain(`"other-project" (${shortId(b.id)})`)
-    expect(recalled.text).toMatch(new RegExp(`Next: sessions\\(action="read", args=\\{id: "${shortId(b.id)}", around: \\d+\\}\\) opens one there\\.`))
+    expect(recalled.text).toMatch(new RegExp(`Next: sessions\\(action="read", args=\\{sessionId: "${shortId(b.id)}", around: \\d+\\}\\) opens one there\\.`))
     expect(recalled.text).not.toContain(shortId(orc.id))
   })
 
   // #2594: a name runs nothing; it is answered with the sessions it reads of that name, and the Assistant is none of them
   it('answers a name with the sessions it reads of that name, and reads an archived one by its id', async () => {
     const { shop, a1, a2, b, orc } = await setup()
-    const read = async (id: string) => mgr.runCentraluTool(a1.id, 'sessions', { action: 'read', args: { id } })
+    const read = async (id: string) => mgr.runCentraluTool(a1.id, 'sessions', { action: 'read', args: { sessionId: id } })
     const sibling = await read('sibling')
     expect(sibling.isError).toBe(true)
     expect(sibling.text).toContain(`"sibling" (${shortId(a2.id)})`)
@@ -622,7 +622,7 @@ describe("an ordinary session's tools (#320)", () => {
   it('stops and archives only the sessions it started, and has no Centralu commands', async () => {
     const { a1, a2 } = await setup()
     for (const action of ['stop', 'archive'] as const) {
-      const r = await act(a1.tools, 'sessions', action, { id: a2.id })
+      const r = await act(a1.tools, 'sessions', action, { sessionId: a2.id })
       expect(r.isError).toBe(true)
       expect(r.text).toMatch(new RegExp(`^Not (stopped|archived): "sibling" \\(${shortId(a2.id)}\\) was not started by you\\. You can ${action} only sessions you started\\.`))
     }
@@ -653,7 +653,7 @@ describe("an ordinary session's tools (#320)", () => {
     const { shop, a1, a2 } = await setup()
     await rpc('prefs.set', { patch: { sessionTools: false } })
     expect((await act(a1.tools, 'sessions', 'find')).text).toContain(shortId(a2.id))
-    expect((await act(a1.tools, 'sessions', 'read', { id: a2.id })).isError).toBeFalsy()
+    expect((await act(a1.tools, 'sessions', 'read', { sessionId: a2.id })).isError).toBeFalsy()
     expect(mgr.tools.roleOf(a1.id)).toBe('session')
     expect(await rpc('assistant.tools', { sessionId: a1.id })).not.toEqual([])
 

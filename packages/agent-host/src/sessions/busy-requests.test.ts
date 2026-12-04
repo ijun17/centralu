@@ -184,7 +184,7 @@ describe('requests to a busy session (#677)', () => {
      * A fork starts an agent, so it keeps to the agent depth (#867) under every preset, auto included: the requester B is
      * itself a child here, and A is B's child the person is using.
      */
-    it('follows the agent depth: a requester at it is refused fork and fork_read under auto, and allowed once it is raised', async () => {
+    it('follows the levels: a requester at the deepest level is refused fork and fork_read under auto, and allowed once they are raised', async () => {
       w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
       w.mgr.prefs.setUiPreferences({ agentDepth: 2 })
       const top = await session('auto')
@@ -199,12 +199,12 @@ describe('requests to a busy session (#677)', () => {
       await w.mgr.agentSession(b, { sessionId: a, action: 'wait' })
       await w.mgr.inputs.send(a, "the person's own work")
 
+      // b is level 2, the deepest of two levels
       w.mgr.prefs.setUiPreferences({ agentDepth: 1 })
-      const setting = 'How deep agents may start agents'
       for (const ifBusy of ['fork', 'fork_read'] as const) {
         expect(await askFork(b, a, 'x', ifBusy)).toMatchObject({
           ok: false,
-          error: expect.stringContaining(`No fork of "${info(a).name}": this session is 1 level below a session the person started, and "${setting}"`),
+          error: expect.stringContaining(`No fork of "${info(a).name}": you are at level 2 of your project, the deepest the person allows`),
         })
       }
       expect(w.mgr.listSessions().filter((s) => s.forkedFrom)).toEqual([])
@@ -216,12 +216,12 @@ describe('requests to a busy session (#677)', () => {
       await w.until(() => handleOf(fork.id).sent.length === 1)
       handleOf(fork.id).answer('read')
       expect(await forking).toMatchObject({ ok: true, fork: { id: fork.id } })
-      // The fork is two levels down, and keeps that when B is deleted
-      w.mgr.prefs.setUiPreferences({ agentDepth: 3 })
+      // The fork hangs under A in the sidebar, at level 4, the deepest the setting reaches, and keeps it when B is deleted
+      expect(info(fork.id).level).toBe(4)
       await w.mgr.trash.trashSession(b)
-      expect(await w.mgr.startAgent(fork.id, { task: 'deeper', wait: false })).toMatchObject({ ok: true })
-      w.mgr.prefs.setUiPreferences({ agentDepth: 2 })
-      expect(await w.mgr.startAgent(fork.id, { task: 'deeper still', wait: false })).toMatchObject({ ok: false, error: expect.stringContaining('2 levels below') })
+      expect(info(fork.id).level).toBe(4)
+      w.mgr.prefs.setUiPreferences({ agentDepth: 3 })
+      expect(await w.mgr.startAgent(fork.id, { task: 'deeper', wait: false })).toMatchObject({ ok: false, error: expect.stringContaining('you are at level 4 of your project') })
     })
 
     it("withdraws a fork's card when the project loses trust, and makes no fork", async () => {

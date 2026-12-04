@@ -149,6 +149,9 @@ export function settledAutoCompact(c: AutoCompact): AutoCompact {
 export const LineHeight = z.enum(['compact', 'normal', 'relaxed'])
 export type LineHeight = z.infer<typeof LineHeight>
 
+/** The most levels below the first the agent-depth setting allows */
+export const AGENT_DEPTH_MAX = 3
+
 export const UiPreferences = z.object({
   /**
    * Enter writes a newline and ⌘/Ctrl+Enter sends, for paragraph writers, whose slip sends a half-written prompt. Off
@@ -175,10 +178,10 @@ export const UiPreferences = z.object({
   /** Running children per project: null uses preset defaults (auto unlimited, otherwise 4); 0 is unlimited. */
   agentCeiling: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).nullable().optional(),
   /**
-   * Levels of sessions that may start agents (start_agent, a fork, ask_project): 1 only a person-started session, 2 its
-   * children too, 3 its grandchildren. Every preset keeps to it, `auto` included.
+   * The levels of sessions a project may have below the first (#2633): a session the person starts is level 1, and one at
+   * the last level, 1 + this, starts no session. Every preset keeps to it, `auto` included.
    */
-  agentDepth: z.number().int().min(1).max(3).optional(),
+  agentDepth: z.number().int().min(1).max(AGENT_DEPTH_MAX).optional(),
   /** start_agent's model and effort per tool and difficulty, else the project's choice; the patch carries the whole map */
   agentModels: AgentModels.optional(),
   /**

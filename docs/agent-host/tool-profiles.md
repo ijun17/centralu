@@ -115,12 +115,45 @@ type Role = {
   of projects: the card that asking another project raised. A start in an untrusted project is refused (#2654). The
   session made there is given the task as mail from the caller, whose report comes back the same way. The caller is
   recorded as its starter (`starterOf`: `askedBy` names a same-project starter only), so it may stop or archive it; mail
-  to it is plain mail, as to any session (#2633). What would refuse the start (an untrusted target, the agent depth) is said before the card.
+  to it is plain mail, as to any session (#2633). What would refuse the start (an untrusted target, the caller's level) is said before the card.
   Only this machine's projects are found by `project`.
-- How many sessions may run and how deep children may start others is the person's setting (agent limits), not a role's.
+- How many sessions may run, and how many levels of sessions a project may have, are the person's settings (agent limits,
+  [Levels](#levels)), not a role's.
 
 A session's role is `roleOf` in `tools/roles.ts`: the Assistant's kind is `assistant`, every other session's is `session`.
 Store step 80 clears the row facts older builds read their profiles from ([store-migrations.md](store-migrations.md)).
+
+## Levels
+
+How deep sessions may start others is counted by a session's **level** (`sessions/levels.ts`): its height in its project's
+sidebar, fixed when it is made and stored (`sessions.level`, store step 81).
+
+- A session directly under its project is level 1: the person's sessions, and a session another project's session or a
+  linked machine's started there. A child of a session of the same project (`sidebarParentOf`, the sidebar's own rule) is
+  one deeper. An app's session that hangs under no session is level 2, under its app; so is a child of the Assistant with
+  no project.
+- Mail, links and machines change no level: a level is read off the sidebar, and a task given by mail starts nothing.
+  Asking another project is mail to a session there, so the levels do not limit it.
+- The person's setting is how many levels a project may have: 2 by default, 2 to 4 (stored as the levels below the first,
+  `agentDepth`, which the window's setting already wrote). `set_agent_limits` takes it as `levels`.
+- **A session at the last level starts no session anywhere**: not in its own project, where the new one would be deeper,
+  nor in another project or on a linked machine, where the new one would be level 1 and could start more again. This is a
+  default of #2633 the person may loosen.
+- A level that cannot be read (null: a row an older build wrote after a rollback) is held at the last level, so such a
+  session starts none until the person starts it again.
+- A handoff's heir stands where its original stood: under the original's parent when that is still here, at its level
+  (`SessionStarts.createSession`), from the window's handoff and from `handoff_session` alike.
+- The level reaches the agent in the `sessions` tool's description (`sessionsPurpose`): where it stands and how deep the
+  person lets it go; at the last level, that a start fails for it.
+
+Store step 81 read the levels of the sessions already there once, from the tree the sidebar draws, archived ones included.
+
+## Stars
+
+A session the person marks with a star stays at the top of its project's list and out of the archive (`sessions.starred`,
+store step 81; protocol `SessionInfo.starred`, false when absent). A session the person makes in their window is starred
+when it is made; the Assistant never is. `sessions find` lists starred sessions first, marked `★`. Marking and unmarking,
+and the archive's refusal of a starred session, come with the rest of #2633.
 
 ## Naming a session
 
@@ -159,6 +192,20 @@ one function, and a refusal never points at a tool that is gone.
 `find` (`tools/find.ts`) is the one search behind `sessions find`, `app find` and the session candidates of a name: the
 words are split, an item matches when any word is in any of its fields, and the more words it matches the higher it ranks.
 Models give several words, synonyms included, so one that misses costs nothing.
+
+## Finding sessions
+
+`sessions find` lists sessions as the sidebar shows them (`tools/sidebar-list.ts`): each project under a heading (its name,
+short id, machine and trust; `no sessions` when it has none), its sessions under it nested as the sidebar nests them, each
+`"name" (short id) · working|resting`, the caller's own marked `· you`. The caller's project comes first, then the others
+by their latest activity; within a project starred sessions, then working ones, then the most recent, each tree kept whole.
+A session in no project, or in one its machine has not listed, keeps a heading of its own rather than leaving the list.
+
+The list keeps to 40 lines (about 1,000 tokens), and one project to 8 when several are listed. What does not fit is never
+cut silently: a project's rest folds into `+N more [state]: sessions(action="find", args={project: "…"})`, and the projects
+that do not fit into `+N more projects: …`. `project` takes a name or a short id as the heading shows it, the same reading a
+start uses (`projectNamed`); one no project has is answered with the names like it. `words` also searches past
+conversations; `since` ("30m", "2h", "3d" or a date) keeps the sessions active since then.
 
 ## One system prompt
 

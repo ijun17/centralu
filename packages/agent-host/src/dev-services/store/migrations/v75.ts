@@ -142,19 +142,23 @@ export class StepsV75 extends MigrationRange {
           const cols = this.db.prepare<unknown[], { name: string }>(`PRAGMA table_info(sessions)`).all().map((c) => c.name)
           if (!cols.includes('level')) this.db.exec(`ALTER TABLE sessions ADD COLUMN level INTEGER`)
           if (!cols.includes('starred')) this.db.exec(`ALTER TABLE sessions ADD COLUMN starred INTEGER NOT NULL DEFAULT 0`)
-          this.levelsFromTheTree()
+          this.levelsFromTheTree(cols)
         },
       },
     ]
   }
 
-  /** Step 81: each live session's level from the sidebar's tree as it is, parents before children */
-  private levelsFromTheTree(): void {
+  /** Step 81: each session's level from the sidebar's tree as it is, the archived ones too, parents before children */
+  private levelsFromTheTree(cols: readonly string[]): void {
     type Row = { id: string; projectId: string | null; appId: string | null; parentSessionId: string | null; askedBy: string | null; forkedFrom: string | null }
+    // A column a partial schema (a test's) lacks reads as null
+    const col = (name: string, as: keyof Row) => (cols.includes(name) ? `${name} as ${as}` : `NULL as ${as}`)
+    // Archived sessions too, under the parents they were made under, so one restored keeps the level it was made at
     const rows = this.db
       .prepare<unknown[], Row>(
-        `SELECT id, project_id as projectId, app_id as appId, parent_session_id as parentSessionId, asked_by_session_id as askedBy, forked_from_session_id as forkedFrom
-         FROM sessions WHERE deleted_at IS NULL`,
+        `SELECT id, ${col('project_id', 'projectId')}, ${col('app_id', 'appId')}, ${col('parent_session_id', 'parentSessionId')},
+                ${col('asked_by_session_id', 'askedBy')}, ${col('forked_from_session_id', 'forkedFrom')}
+         FROM sessions`,
       )
       .all()
     const byId = new Map(rows.map((r) => [r.id, r]))

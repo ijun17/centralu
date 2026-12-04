@@ -2276,17 +2276,16 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
 
   it('lists a linked machine’s sessions beside this computer’s, named by the machine, with its coordinators but never its Assistant (#1941)', async () => {
     const { tool } = await rig()
-    const lines = (await tool('sessions', 'find')).text.split('\n').filter((l) => l.startsWith('- '))
-    expect(lines).toEqual([
-      `- ${here('h1', H1)} · idle · hub-project (not trusted)`,
-      `- ${there('w1', W1)} · idle · remote-project · on Remote box`,
-      `- ${there('coord', COORD)} · idle · remote-project · on Remote box`,
-    ])
+    const text = (await tool('sessions', 'find')).text
+    // Each under its project's heading, the machine's with the machine's name
+    expect(text).toContain(`hub-project (p-hub) · this machine · not trusted\n  ${here('h1', H1)} · resting\n`)
+    expect(text).toContain(`· Remote box\n  ${there('w1', W1)} · resting\n  ${there('coord', COORD)} · resting\n`)
+    expect(text).not.toContain(ORCH.slice(0, 8))
   })
 
   it('reads a linked machine’s conversation there, around the spot a find found', async () => {
     const { tool } = await rig()
-    const end = await tool('sessions', 'read', { id: onM1(W1), turns: 2 })
+    const end = await tool('sessions', 'read', { sessionId: onM1(W1), turns: 2 })
     expect(end.isError).toBeFalsy()
     expect(end.text.startsWith(`${there('w1', W1)}:`)).toBe(true)
     expect(end.text).toContain('done 29')
@@ -2300,7 +2299,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     const hit = found.text.split('\n').find((l) => l.startsWith(`- ${there('w1', W1)}`))
     const around = / at (\d+): /.exec(hit ?? '')
     expect(around).not.toBeNull()
-    const at = await tool('sessions', 'read', { id: onM1(W1), around: Number(around![1]), turns: 2 })
+    const at = await tool('sessions', 'read', { sessionId: onM1(W1), around: Number(around![1]), turns: 2 })
     expect(at.text).toContain('The zebracrossing job now runs at 02:00.')
   })
 
@@ -2316,15 +2315,15 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
       [there('loose', LOOSE), onM1(LOOSE)],
     ]
     for (const [label, id] of readable) {
-      const r = await as('read', { id })
+      const r = await as('read', { sessionId: id })
       expect(r.isError, `${id} ${r.text}`).toBeFalsy()
       expect(r.text.startsWith(`${label}:`), id).toBe(true)
     }
     for (const id of [HUB_ORCH.slice(0, 8), onM1(ORCH)]) {
-      expect(await as('read', { id }), id).toMatchObject({ isError: true, text: expect.stringContaining(`no session you can see has the id "${id}"`) })
+      expect(await as('read', { sessionId: id }), id).toMatchObject({ isError: true, text: expect.stringContaining(`no session you can see has the id "${id}"`) })
     }
     const listed = (await as('find')).text
-    for (const [label] of readable) expect(listed, label).toContain(`- ${label}`)
+    for (const [label] of readable) expect(listed, label).toContain(`  ${label} · resting`)
     expect(listed).not.toMatch(/"(hub-orch|orch)"/)
     const found = (await as('find', { words: 'zebracrossing' })).text
     for (const label of [here('hcoord', HCOORD), there('coord', COORD), there('app1', APP1), there('loose', LOOSE)]) expect(found, label).toContain(`- ${label}`)
@@ -2334,7 +2333,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
   it('neither reads nor directs the machine’s assistant', async () => {
     const { tool, remote } = await rig()
     const id = onM1(ORCH)
-    expect(await tool('sessions', 'read', { id })).toMatchObject({ isError: true, text: expect.stringContaining(`no session you can see has the id "${id}"`) })
+    expect(await tool('sessions', 'read', { sessionId: id })).toMatchObject({ isError: true, text: expect.stringContaining(`no session you can see has the id "${id}"`) })
     const sent = await tool('mail', 'send', { to: id, text: 'do it' })
     expect(sent).toMatchObject({ isError: true, text: expect.stringContaining(`no session you can see has the id "${id}"`) })
     // Named, never by an address
@@ -2389,7 +2388,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
   it('creates a session in a machine’s project with its first instruction, and asks for the id when two machines share the name (step 2)', async () => {
     const { tool, remote, hub, answered } = await rig()
     const made = await tool('sessions', 'start', { project: 'm1.p-remote', name: 'Backups', task: 'hello there' })
-    expect(made.text).toMatch(/^Started "Backups" \(m1\.[0-9a-f]{8}\) in m1\.p-remote\. Its report comes to you by mail/)
+    expect(made.text).toMatch(/^Started "Backups" \(m1\.[0-9a-f]{8}\) in m1\.p-remote\. Its reply comes to you by mail/)
     const s = remote.mgr.listSessions().find((x) => x.name === 'Backups')!
     expect(s).toMatchObject({ projectId: 'p-remote', permissionPreset: 'normal' })
     await eventually(() => answered(s.id, 'hello there'))
@@ -2408,7 +2407,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
   it('tells the hub’s assistant when the first turn of a session it made on a machine ends', async () => {
     const { tool, remote, hub, given } = await rig()
     const made = await tool('sessions', 'start', { project: 'm1.p-remote', name: 'Loud', task: 'say when done' })
-    expect(made.text).toContain('Its report comes to you by mail')
+    expect(made.text).toContain('Its reply comes to you by mail')
     const l = remote.mgr.listSessions().find((x) => x.name === 'Loud')!
     const [task] = given(l.id)
     expect(task).toMatchObject({ kind: 'task', body: 'say when done' })
@@ -2500,11 +2499,11 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     await eventually(() => status(hub) !== 'connected')
     const list = (await tool('sessions', 'find')).text
     // From the headers mirror, which names a project as the window does (its folder's name; the seed's folder is a temporary one)
-    expect(list).toMatch(/^- "w1" \(m1\.a1000001\) · idle · cc-links-\w+ · on Remote box$/m)
+    expect(list).toMatch(/· Remote box\n {2}"w1" \(m1\.a1000001\) · resting$/m)
     const found = await tool('sessions', 'find', { words: 'zebracrossing' })
     expect(found.text).toContain(`- ${here('h1', H1)}`)
     expect(found.text).toContain('Not searched: Remote box (not reachable right now).')
-    const read = await tool('sessions', 'read', { id: onM1(W1) })
+    const read = await tool('sessions', 'read', { sessionId: onM1(W1) })
     expect(read).toMatchObject({ isError: true, text: expect.stringContaining('Remote box is not reachable right now') })
   })
 })
@@ -2573,10 +2572,10 @@ describe('ask_project reaches the projects of linked machines (#700)', () => {
     if (!r.ok || r.state !== 'done') throw new Error(JSON.stringify(r))
     expect(r.answer.startsWith('echo: ')).toBe(true)
     expect(r.answer).not.toContain('MIDDLE-END')
-    const read = /sessions\(action="read", args=\{id: "([^"]+)", around: (\d+), offset: (\d+)\}\)/.exec(r.answer)
+    const read = /sessions\(action="read", args=\{sessionId: "([^"]+)", around: (\d+), offset: (\d+)\}\)/.exec(r.answer)
     expect(read?.[1]).toBe(`m1.${W1.slice(0, 8)}`)
     // The caller's own sessions read, as the model calls it, read on that machine from the cut
-    const shown = await hub.mgr.runCentraluTool('h1', 'sessions', { action: 'read', args: { id: read![1], around: Number(read![2]), offset: Number(read![3]) } })
+    const shown = await hub.mgr.runCentraluTool('h1', 'sessions', { action: 'read', args: { sessionId: read![1], around: Number(read![2]), offset: Number(read![3]) } })
     expect(shown.isError).not.toBe(true)
     const line = JSON.parse(shown.text.trim().split('\n').at(-1)!) as { text: string }
     expect(line.text).toContain('MIDDLE-START')
@@ -2762,10 +2761,9 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect(r).toMatchObject({ ok: true, state: 'done', notice: expect.stringContaining('works on Remote box') })
     if (!r.ok) return
     expect((r as { answer: string }).answer).toContain('[A session working on this repository on another computer')
-    // It is a session of that project there, recorded on that machine one level below the caller; its task came as mail (#1948 step 6)
+    // It is a session of that project there, at its top (level 1): levels are counted in a machine's own sidebar; its task came as mail (#1948 step 6)
     const child = remote.mgr.listSessions().find((s) => `m1.${s.id}` === r.sessionId)!
-    expect(child).toMatchObject({ projectId: 'p-app', permissionPreset: 'normal' })
-    expect(remoteStore.settings.appSetting(`agent_depth:${child.id}`)).toBe('1')
+    expect(child).toMatchObject({ projectId: 'p-app', permissionPreset: 'normal', level: 1 })
     expect(taskOf(child.id)).toMatchObject({ kind: 'task', origin: 'start_agent', body: expect.stringContaining('say hello') })
     // The caller's own: listed with its machine, and followed through the link
     expect(await list()).toEqual([expect.objectContaining({ sessionId: r.sessionId, machine: 'Remote box', state: 'finished' })])

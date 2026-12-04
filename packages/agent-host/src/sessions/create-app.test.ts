@@ -191,9 +191,9 @@ describe('create_app (the Assistant)', () => {
 
     const again = await createApp(orch.id, { id: 'board', name: 'Board', project: name })
     expect(again).toMatchObject({ isError: true })
-    expect(again.text).toContain('Could not create it — An app "board" already exists')
+    expect(again.text).toContain('Could not create it: An app "board" already exists')
     const nowhere = await createApp(orch.id, { id: 'x', name: 'X', project: 'no-such-project' })
-    expect(nowhere.text).toBe('Could not create it — No such project: no-such-project')
+    expect(nowhere.text).toBe('Could not create it: no project is named "no-such-project".')
 
     await rpc('projects.setTrusted', { projectId, trusted: false })
     const untrusted = await createApp(orch.id, { id: 'later', name: 'Later', project: projectId })

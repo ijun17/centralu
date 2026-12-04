@@ -3,6 +3,7 @@ import type { PreferenceChanges, PreferencesRequest } from '../adapters/contract
 import type { HostCards } from './host-cards.js'
 import { cardWithdrawn, plainQuoted } from './tool-answers.js'
 import { call } from '../tools/answer.js'
+import { levelsAllowed } from './levels.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 
 export type { PreferencesRequest }
@@ -118,7 +119,7 @@ export class PreferencesFlow {
       `- Send with Ctrl+Enter instead of Enter: ${onOff(p.sendWithModifierEnter)} (set_preferences sendWithModifierEnter)`,
       `- Sidebar groups folded: ${p.foldedGroups.length} (set_preferences foldedGroups folds or unfolds a session's children)`,
       'Limits on agents (set_agent_limits changes them, behind the person\'s card)',
-      `- Agents: running per project ${p.agentCeiling === undefined || p.agentCeiling === null ? 'by preset' : p.agentCeiling === 0 ? 'unlimited' : p.agentCeiling}; levels of sessions in a project ${(p.agentDepth ?? 1) + 1}`,
+      `- Agents: running per project ${p.agentCeiling === undefined || p.agentCeiling === null ? 'by preset' : p.agentCeiling === 0 ? 'unlimited' : p.agentCeiling}; levels of sessions in a project ${levelsAllowed(p)}`,
     ]
     return { ok: true, text: lines.join('\n') }
   }

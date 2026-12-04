@@ -108,6 +108,8 @@ export function matchProjects(asked: string, projects: readonly AskableProject[]
   }
   const tiers: (() => AskableProject[])[] = [
     () => projects.filter((p) => p.id === wanted),
+    // As sessions find shows it: the first 8 characters of its id, after its machine's id for a linked machine's
+    () => projects.filter((p) => wanted.length >= 8 && (p.machineId ? `${p.machineId}.${p.id.slice(0, 8)}` : p.id.slice(0, 8)) === wanted),
     () => projects.filter((p) => p.name === wanted),
     () => {
       const slash = wanted.indexOf('/')

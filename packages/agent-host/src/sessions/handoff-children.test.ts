@@ -109,6 +109,20 @@ const marker = (sessionId: string) => store.messages.loadMessages(sessionId, 20)
 const owner = (id: string) => store.sessions.listSessions().find((s) => s.id === id)?.askedBy
 
 describe('a handoff moves the live children to the new session (#693)', () => {
+  it('stands the heir where its original stood: under its parent, at its level (#2633)', async () => {
+    const h = host()
+    const { project, parent } = await parentOf(h)
+    const child = await startChild(h, parent, 'long work')
+    const row = (id: string) => store.sessions.listSessions().find((s) => s.id === id)
+    const heir = await handOff(h, project, child, false)
+    expect(row(child)).toMatchObject({ askedBy: parent, level: 2 })
+    expect(row(heir)).toMatchObject({ askedBy: parent, level: 2 })
+    // A session at the top of its project hands off to one at the top
+    const top = await handOff(h, project, parent, false)
+    expect(row(top)).toMatchObject({ level: 1 })
+    expect(row(top)?.askedBy ?? null).toBeNull()
+  })
+
   it("delivers a working child's report to the new session, not the original", async () => {
     const h = host()
     const { project, parent } = await parentOf(h)
@@ -211,7 +225,7 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     const stranger = (await h.mgr.createSession({ projectId: project, cwd: root, tool: 'claude', permissionPreset: 'normal' })).id
     const heir = await handOff(h, project, parent, false)
 
-    const archive = (id: string) => h.mgr.runCentraluTool(heir, 'sessions', { action: 'archive', args: { id: shortId(id) } })
+    const archive = (id: string) => h.mgr.runCentraluTool(heir, 'sessions', { action: 'archive', args: { sessionId: shortId(id) } })
     for (const id of finished) expect(await archive(id)).toMatchObject({ text: expect.stringContaining(`Archived "`) })
     expect(h.mgr.listSessions().some((s) => finished.includes(s.id))).toBe(false)
     expect(h.mgr.listSessions().some((s) => s.id === working)).toBe(true)
@@ -554,7 +568,7 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     expect(note).toContain('- 1 finished session — finished. sessions(action="find") lists it')
     expect(note).toContain(`"Port the parser" — working — handle: ${live}. Its report comes to you.`)
     // The list gives what the folded line does not: its name, its id and its state
-    expect((await h.mgr.runCentraluTool(heir, 'sessions', { action: 'find' })).text).toContain(`- "Release notes" (${shortId(settled)}) · `)
+    expect((await h.mgr.runCentraluTool(heir, 'sessions', { action: 'find' })).text).toContain(`"Release notes" (${shortId(settled)}) · `)
     expect(note.endsWith('NOTE BODY: where things stand')).toBe(true)
     expect(marker(heir)?.note).toBe(note)
     expect(owner(live)).toBe(heir)

@@ -47,14 +47,14 @@ async function asksRig(o: { machineMail?: boolean } = {}) {
 }
 
 describe("a hub session's ask_project of a machine's project (#1948 step 6)", { timeout: 60_000 * SLOW }, () => {
-  it('goes as a task across at one level below the asker, and answers with its report', async () => {
+  it('goes as a task across, and answers with its report', async () => {
     const { machine, hub, at, project, taskTo } = await asksRig()
     const call = hub.mgr.askProject('h1', { project, task: 'say hello' })
     await hub.answer('allow')
     const r = await call
     expect(r).toMatchObject({ ok: true, state: 'done', project: `m1/${project}`, sessionId: 'm1.w1', readable: [], answer: expect.stringContaining('say hello') })
     const task = taskTo(machine, at.machine('w1'), at.hub('h1'))!
-    expect(task).toMatchObject({ origin: 'ask_project', facts: { agentDepth: 1 } })
+    expect(task).toMatchObject({ origin: 'ask_project' })
     expect(task.body).toContain('[A session in the project "hub-project" asks this project')
     // The hub's copy is answered by the report that came back, which the call gave the caller: it does not wake it again
     const [report] = hub.store.mailbox.reportsOn(task.id)
@@ -203,21 +203,6 @@ describe("a hub session's ask_project of a machine's project (#1948 step 6)", { 
     expect(await hub.mgr.agentSession('h2', { sessionId: 'm1.w1', action: 'status' })).toMatchObject({ ok: false })
   })
 
-  it('makes the session there work at that depth: at the default of 1 it starts no agent and asks no project until the turn ends', async () => {
-    const { machine, hub, project } = await asksRig()
-    // Its turn waits on the person's approval there, so it is still working on the hub's task
-    const call = hub.mgr.askProject('h1', { project, task: 'please approve this step' })
-    await hub.answer('allow')
-    await eventually(() => machine.mgr.listSessions().find((s) => s.id === 'w1')?.state === 'waiting_approval', 10_000 * SLOW)
-    expect(machine.store.settings.appSetting('hub_ask_depth:w1')).toBe('1')
-    expect(await machine.mgr.startAgent('w1', { task: 'help me', wait: false })).toMatchObject({ ok: false, error: expect.stringContaining('so it cannot start agents') })
-    expect(await machine.mgr.askProject('w1', { project: 'hub-project', task: 'help me' })).toMatchObject({ ok: false, error: expect.stringContaining('so it cannot ask a project') })
-    const card = machine.mgr.listSessions().find((s) => s.id === 'w1')!.pendingApproval!
-    machine.mgr.inputs.respondApproval('w1', card.requestId, 'allow')
-    await eventually(() => machine.store.settings.appSetting('hub_ask_depth:w1') === null, 10_000 * SLOW)
-    await call
-  })
-
   it('its link dropping while the card stands: the task is held, and the call answers working at once, saying so (#2354)', async () => {
     const { machine, hub, at, project, taskTo } = await asksRig()
     const call = hub.mgr.askProject('h1', { project, task: 'say hello' })
@@ -246,7 +231,7 @@ describe("a machine session's ask_project of a hub's project (#1948 step 6)", { 
     const call = machine.ask({ project: 'hub-project', task: 'review the branch' })
     await eventually(() => !!taskTo(hub, at.hub('h1'), at.hub('m1.w1')))
     const task = taskTo(hub, at.hub('h1'), at.hub('m1.w1'))!
-    expect(task).toMatchObject({ origin: 'ask_project', facts: { agentDepth: 1 } })
+    expect(task).toMatchObject({ origin: 'ask_project' })
     expect(hub.store.mailbox.recipient(task.id, at.hub('h1'))?.deliveredAt).toBeNull()
     free()
     expect(await call).toMatchObject({ ok: true, state: 'done', sessionId: 'hub-mac.h1', answer: expect.stringContaining('review the branch') })

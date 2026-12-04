@@ -3,7 +3,7 @@ import { isAssistantChild } from './assistant-home.js'
 import type { MailToolArgs } from '../mail/tool.js'
 import type { CentraluTools, LinkedSessions, SessionToolCalls } from '../adapters/contract.js'
 import type { RoleName, Standing } from '../apps/contract.js'
-import { levelsAllowed } from './levels.js'
+import { levelRefusal, levelsAllowed } from './levels.js'
 import type { DelegationHost } from './delegation-flow.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
 import type { SelfCompaction } from './self-compaction.js'
@@ -115,14 +115,14 @@ export class SessionTools {
     sidebar: async () => {
       const linked = await this.host.linkedReader?.projects()
       const projects: ProjectRow[] = [
-        ...this.host.store.projects.listProjects().map((p) => ({ id: p.id, name: p.name, machine: null, trusted: p.trusted })),
-        ...(linked?.projects ?? []).map((p) => ({ id: p.id, name: p.name, machine: p.machine, trusted: p.trusted ?? null, ...(p.away ? { away: p.away } : {}) })),
+        ...this.host.store.projects.listProjects().map((p) => ({ id: p.id, name: p.name, machine: null, machineId: null, trusted: p.trusted })),
+        ...(linked?.projects ?? []).map((p) => ({ id: p.id, name: p.name, machine: p.machine, machineId: p.machineId, trusted: p.trusted ?? null, ...(p.away ? { away: p.away } : {}) })),
       ]
       const live = [...this.host.meta.values()]
       // The window's tree, among the sessions of the same project
       const inProjectOf = (s: SessionInfo) => (id: string) => this.host.meta.get(id)?.projectId === s.projectId
       const sessions: ListedSession[] = [
-        ...live.map((s) => ({ ...this.liveRow(s), parent: sidebarParentOf(s, inProjectOf(s)), lastActive: this.lastActive(s.id), starred: false })),
+        ...live.map((s) => ({ ...this.liveRow(s), parent: sidebarParentOf(s, inProjectOf(s)), lastActive: this.lastActive(s.id), starred: s.starred === true })),
         ...(this.host.linkedReader?.mirrored() ?? []).map((r) => ({ ...r, parent: r.startedBy, lastActive: 0, starred: false })),
       ]
       return { projects, sessions }
@@ -195,6 +195,8 @@ export class SessionTools {
         return 'here' in r ? { ok: true, id: r.here.id } : { ok: true, id: r.there.id, machine: { name: r.there.machine, project: r.there.name } }
       },
       startIn: async ({ projectId, task, consent, tool, name, machine }, signal) => {
+        const deep = levelRefusal(this.host.meta.get(sessionId), this.host.uiPreferences())
+        if (deep) return { ok: false, error: deep }
         if (machine) {
           // On a linked machine: its host judges the project's trust and its own cards; here, the caller's trust and the pair's consent
           const refused = this.host.refusesDelegation(sessionId, { linked: true }, { tool: 'create_session', target: `${machine.project} on ${machine.name}`, text: task })

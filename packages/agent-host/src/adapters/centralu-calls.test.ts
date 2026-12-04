@@ -28,11 +28,11 @@ describe.each([
   })
 
   it('sessions stop, archive and read: the action in words, the session it names by id apart; a name has no chip', () => {
-    const s = summary('centralu', 'sessions', { action: 'archive', args: { id: '9b3e10f2' } })
+    const s = summary('centralu', 'sessions', { action: 'archive', args: { sessionId: '9b3e10f2' } })
     expect(s.centralu).toEqual({ tool: 'sessions', label: 'Archived a session', sessionId: '9b3e10f2' })
     expect(s.title).toBe('Archived a session')
-    expect(summary('centralu', 'sessions', { action: 'stop', args: { id: CHILD } }).centralu).toEqual({ tool: 'sessions', label: 'Stopped a session', sessionId: CHILD })
-    expect(summary('centralu', 'sessions', { action: 'read', args: { id: 'docs worker' } }).centralu).toEqual({ tool: 'sessions', label: 'Read a session' })
+    expect(summary('centralu', 'sessions', { action: 'stop', args: { sessionId: CHILD } }).centralu).toEqual({ tool: 'sessions', label: 'Stopped a session', sessionId: CHILD })
+    expect(summary('centralu', 'sessions', { action: 'read', args: { sessionId: 'docs worker' } }).centralu).toEqual({ tool: 'sessions', label: 'Read a session' })
     expect(summary('centralu', 'sessions', { action: 'find', args: { words: 'release notes' } })).toMatchObject({ title: 'release notes', centralu: { label: 'Looked for sessions' } })
   })
 

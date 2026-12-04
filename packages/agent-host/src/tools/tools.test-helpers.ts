@@ -36,8 +36,8 @@ export function world(o: { remote?: SessionRow[] } = {}) {
     heir: (id) => (id === ARCHIVED ? HEIR : null),
     sidebar: async () => ({
       projects: [
-        { id: 'p1', name: 'web-shop', machine: null, trusted: true },
-        { id: 'p2', name: 'notes', machine: null, trusted: true },
+        { id: 'p1', name: 'web-shop', machine: null, machineId: null, trusted: true },
+        { id: 'p2', name: 'notes', machine: null, machineId: null, trusted: true },
       ],
       sessions: here.map((s, at) => ({ ...s, parent: s.startedBy, lastActive: at, starred: false })),
     }),

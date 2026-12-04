@@ -80,8 +80,8 @@ export function agentStartGateError(host: Pick<DelegationHost, 'meta' | 'store' 
   const caller = host.meta.get(callerId)
   if (!caller) return 'The session that asked is no longer here.'
   // The Assistant's place is no project (#853): nothing to be registered or trusted
-  if (projectId === ASSISTANT_PLACE && isAssistantKind(caller.kind)) return levelRefusal(caller, null, host.uiPreferences())
+  if (projectId === ASSISTANT_PLACE && isAssistantKind(caller.kind)) return levelRefusal(caller, host.uiPreferences())
   const now = host.store.projects.listProjects().find((p) => p.id === projectId)
   if (!now) return 'This session\'s project is no longer registered.'
-  return host.trustGate(callerId, now.id, 'starting agents') ?? levelRefusal(caller, now.id, host.uiPreferences())
+  return host.trustGate(callerId, now.id, 'starting agents') ?? levelRefusal(caller, host.uiPreferences())
 }

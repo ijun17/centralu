@@ -385,7 +385,7 @@ describe('a request’s citation is evidence for the Assistant, checked by the h
     await due(orc.id)
     const [request] = requestsOf(asker)
     const text = (await tool('mail', 'read', { thread: request!.id })).text
-    expect(text).toMatch(/It cites the person's message \d+ of that session, verified by Centralu: typed \d+s ago\. Judge from it, and from around it \(sessions\(action="read", args=\{id: "[0-9a-f]{8}", around: \d+\}\)\), what the person wants\.\n/)
+    expect(text).toMatch(/It cites the person's message \d+ of that session, verified by Centralu: typed \d+s ago\. Judge from it, and from around it \(sessions\(action="read", args=\{sessionId: "[0-9a-f]{8}", around: \d+\}\)\), what the person wants\.\n/)
     expect(text).toContain(`what the person wants.\n${JUDGE_REQUEST}\nThe person's message`)
     expect(text).toContain('> please: register the app folder as a project')
   })

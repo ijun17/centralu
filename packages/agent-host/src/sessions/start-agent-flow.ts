@@ -207,7 +207,7 @@ export class AgentStartFlow {
     const fromAssistant = isAssistantKind(caller?.kind)
     if (!caller || (!caller.projectId && !fromAssistant)) return done({ ok: false, error: 'This session belongs to no project, so it cannot start agents.' })
     // How deep sessions may start others (levels.ts): a setting, read now, that no preset opens
-    const deep = levelRefusal(caller, caller.projectId, this.host.uiPreferences())
+    const deep = levelRefusal(caller, this.host.uiPreferences())
     if (deep) return done({ ok: false, error: deep })
     const project = fromAssistant ? assistantPlace(caller) : this.host.store.projects.listProjects().find((p) => p.id === caller.projectId)
     if (!project) return done({ ok: false, error: 'This session\'s project is no longer registered.' })

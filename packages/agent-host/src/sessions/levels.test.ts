@@ -33,21 +33,17 @@ describe('levelAtStart', () => {
 
 describe('levelRefusal', () => {
   const prefs = {}
-  it('allows a start whose new session is within the levels, and refuses one past them', () => {
+  it('lets a session above the deepest level start others, and refuses one at it, wherever the new one would be', () => {
     expect(levelsAllowed(prefs)).toBe(2)
-    expect(levelRefusal({ projectId: 'p', level: 1 }, 'p', prefs)).toBeNull()
-    expect(levelRefusal({ projectId: 'p', level: 2 }, 'p', prefs)).toBe(
+    expect(levelRefusal({ level: 1 }, prefs)).toBeNull()
+    expect(levelRefusal({ level: 2 }, prefs)).toBe(
       'you are at level 2 of your project, the deepest the person allows. Do the work yourself, or say in your reply what is needed; the person can raise the limit.',
     )
-    expect(levelRefusal({ projectId: 'p', level: 2 }, 'p', { agentDepth: 2 })).toBeNull()
-  })
-
-  it('lets a start into another project through, where the new session is level 1', () => {
-    expect(levelRefusal({ projectId: 'p', level: 2 }, 'q', prefs)).toBeNull()
+    expect(levelRefusal({ level: 2 }, { agentDepth: 2 })).toBeNull()
   })
 
   it('holds a caller whose level cannot be read at the limit', () => {
-    expect(levelRefusal({ projectId: 'p', level: null }, 'p', prefs)).toMatch(/^your level could not be read, so you are held at the deepest the person allows\./)
-    expect(levelRefusal(undefined, 'p', prefs)).toMatch(/^your level could not be read/)
+    expect(levelRefusal({ level: null }, prefs)).toMatch(/^your level could not be read, so you are held at the deepest the person allows\./)
+    expect(levelRefusal(undefined, prefs)).toMatch(/^your level could not be read/)
   })
 })

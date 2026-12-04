@@ -179,8 +179,6 @@ export class SessionStarts {
       appAgent?: { outputSchema?: Record<string, unknown> }
       /** The same-project session that started this agent (#561). */
       askedBy?: string
-      /** The level it takes instead of one under its parent: a handoff's heir stands where the session it takes over stood */
-      level?: number | null
       /** The session whose conversation this one is a copy of (#677, a fork of a busy session) */
       forkedFrom?: string
       /** start_agent's choice of code intelligence for its child (#686); absent: a child starts without it */
@@ -208,6 +206,9 @@ export class SessionStarts {
     if (original && (!params.projectId || this.host.meta.get(original)?.projectId !== params.projectId)) {
       throw rpcError('A handoff comes from a live session of the same project')
     }
+    // A handoff's heir stands where its original stood (levels.ts): under the original's parent, when that is still here, at its level
+    const from = original ? this.host.meta.get(original) : undefined
+    const askedBy = params.askedBy ?? (from?.askedBy && this.host.meta.get(from.askedBy)?.projectId === params.projectId ? from.askedBy : undefined)
     if (!params.tool) {
       throw rpcError('No agent adapter is available. Install and configure an agent CLI before creating a session.', 'tool_not_installed')
     }
@@ -263,7 +264,7 @@ export class SessionStarts {
       id, projectId: params.projectId, kind: params.kind ?? 'worker', tool: params.tool, externalId: null,
       scopeSessionIds: null, roleAppend: null,
       appId: params.appId ?? null,
-      ...(params.askedBy ? { askedBy: params.askedBy } : {}),
+      ...(askedBy ? { askedBy } : {}),
       name:
         namedByBranch ??
         // Not named from a script's message (§8.1): the person's own words name a session
@@ -289,7 +290,7 @@ export class SessionStarts {
       agentVersion: this.host.versionHint?.(params.tool) ?? null,
     }
     // Fixed now and never after (levels.ts); a session the person makes in their window is starred, the Assistant never
-    info.level = params.level !== undefined ? params.level : levelAtStart(info, this.host.meta)
+    info.level = from ? (from.level ?? null) : levelAtStart(info, this.host.meta)
     if (params.personsPick && !isAssistantKind(info.kind)) info.starred = true
     /*
      * The directory this session starts in. Remembered below, not derived again later —

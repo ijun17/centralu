@@ -90,10 +90,11 @@ describe('sessions start', () => {
   })
 
   it('starts nothing for a project no one is named, and lists the projects like it', async () => {
-    const r = await run(PARENT, { action: 'start', args: { task: 'Check the API', project: 'web' } })
+    const given = { projectId: async () => ({ ok: false as const, error: 'no project is named "web". Projects with similar names: web-shop.', like: ['web-shop'] }) }
+    const r = await run(PARENT, { action: 'start', args: { task: 'Check the API', project: 'web' } }, given)
     expect(r.isError).toBe(true)
-    expect(r.text).toBe('Not started: no project is named "web". Projects with similar names:\n- web-shop (p1) · this machine · trusted\nInstead: start again with project: "web-shop".')
-    expect(r.calls).toEqual([])
+    expect(r.text).toBe('Not started: no project is named "web". Projects with similar names: web-shop.\nInstead: start again with project: "web-shop".')
+    expect(r.calls.map((c) => c.name)).toEqual(['projectId'])
   })
 })
 
@@ -128,6 +129,6 @@ describe('sessions find', () => {
 
   it('refuses a since it cannot read, and a project no one is named', async () => {
     expect((await run(PARENT, { action: 'find', args: { since: 'yesterday-ish' } })).text).toMatch(/^Not listed: since takes "30m", "2h", "3d" or a date/)
-    expect((await run(PARENT, { action: 'find', args: { project: 'web' } })).text).toMatch(/^Not listed: no project is named "web"\. Projects with similar names:\n- web-shop/)
+    expect((await run(PARENT, { action: 'find', args: { project: 'web' } })).text).toBe('Not listed: no project is named "web". Projects with similar names: web-shop.')
   })
 })

@@ -1027,15 +1027,13 @@ describe('starting another agent in the same project', () => {
     expect(await pending).toMatchObject({ ok: true, state: wait ? 'done' : 'working', notice: 'this child cannot reach the network under safe' })
   })
 
-  it('depth one: a child cannot start agents or ask another project', async () => {
+  // Asking a project is mail, which the levels do not limit (ask-project-flow.test.ts)
+  it('two levels: a child, at level 2, starts no agent', async () => {
     allowProject()
     const s = await session()
     const c = await startRunning(s)
     const r = await w.mgr.startAgent(c, { task: 'and another', wait: false })
-    expect(!r.ok && r.error).toContain('cannot start agents')
-    w.store.permissions.setProjectConsent(w.caller.id, w.target.id, 'delegate')
-    const q = await w.mgr.askProject(c, { project: w.target.name, task: 'x' })
-    expect(!q.ok && q.error).toContain('cannot ask a project')
+    expect(!r.ok && r.error).toContain('you are at level 2 of your project, the deepest the person allows')
     expect(childrenOf(c)).toEqual([])
   })
 
@@ -1202,7 +1200,7 @@ describe('starting another agent in the same project', () => {
       await w.mgr.agentSession(s, { sessionId: c, action: 'wait' })
       expect(childrenOf(s)[0]).toMatchObject({ worktree: null, parentSessionId: null, askedBy: s })
 
-      const result = await w.mgr.runCentraluTool(s, 'sessions', { action: 'archive', args: { id: c } })
+      const result = await w.mgr.runCentraluTool(s, 'sessions', { action: 'archive', args: { sessionId: c } })
       expect(result).toEqual({ text: expect.stringContaining(`Archived "write it" (${c.slice(0, 8)}); it stays readable.`) })
       expect(result.text).not.toMatch(/worktree|branch|undefined/)
       expect(w.mgr.listSessions().some((child) => child.id === c)).toBe(false)
@@ -1397,10 +1395,10 @@ describe('starting another agent in the same project', () => {
       await tools.startAgent({ task: 'second lookup', wait: false })
       const [kid, sib] = childrenOf(orch.id)
       const run = async (name: string, action: string, args: Record<string, unknown>) => w.mgr.runCentraluTool(kid!.id, name, { action, args })
-      expect(await run('sessions', 'read', { id: sib!.id.slice(0, 8) })).not.toHaveProperty('isError')
-      expect(await run('sessions', 'read', { id: orch.id })).toEqual({ isError: true, text: expect.stringContaining(`no session you can see has the id "${orch.id}"`) })
+      expect(await run('sessions', 'read', { sessionId: sib!.id.slice(0, 8) })).not.toHaveProperty('isError')
+      expect(await run('sessions', 'read', { sessionId: orch.id })).toEqual({ isError: true, text: expect.stringContaining(`no session you can see has the id "${orch.id}"`) })
       expect(await run('mail', 'send', { to: 'parent', text: 'which release?', kind: 'question' })).not.toHaveProperty('isError')
-      expect(await run('sessions', 'stop', { id: sib!.id })).toEqual({ isError: true, text: expect.stringContaining('You can stop only sessions you started.') })
+      expect(await run('sessions', 'stop', { sessionId: sib!.id })).toEqual({ isError: true, text: expect.stringContaining('You can stop only sessions you started.') })
       expect(handleOf(sib!.id)!.interrupted).toBe(0)
       // The Assistant's own tool is not served to it
       expect(await run('centralu', 'help', {})).toEqual({ isError: true, text: 'No tool "centralu" in Centralu. The tools you have: mail, sessions, app.' })

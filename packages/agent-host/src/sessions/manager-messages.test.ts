@@ -502,7 +502,7 @@ describe('a tool call is kept whole in the store and leaves it only as its card 
     const orc = await mgr.assistant()
     const tools = adapter.lastCentraluTools!
     // Read in process and through the bridge: the card's title is there, its input and output are not
-    for (const read of [await tools.run('sessions', { action: 'read', args: { id: a.id } }), await mgr.runCentraluTool(orc.id, 'sessions', { action: 'read', args: { id: a.id } })]) {
+    for (const read of [await tools.run('sessions', { action: 'read', args: { sessionId: a.id } }), await mgr.runCentraluTool(orc.id, 'sessions', { action: 'read', args: { sessionId: a.id } })]) {
       expect(read.isError).toBeFalsy()
       expect(read.text).toContain('npm run build')
       expect(leaks(read.text)).toEqual([])
@@ -626,7 +626,7 @@ describe("a subagent's steps are kept under its launch card and read by nothing 
     const orc = await mgr.assistant()
     const tools = adapter.lastCentraluTools!
     // Read in process and through the bridge: the parent's words are there, its subagent's are not
-    for (const read of [await tools.run('sessions', { action: 'read', args: { id: a.id } }), await mgr.runCentraluTool(orc.id, 'sessions', { action: 'read', args: { id: a.id } })]) {
+    for (const read of [await tools.run('sessions', { action: 'read', args: { sessionId: a.id } }), await mgr.runCentraluTool(orc.id, 'sessions', { action: 'read', args: { sessionId: a.id } })]) {
       expect(read.text).toContain('here is what I know.')
       expect(leaks(read.text)).toEqual([])
     }

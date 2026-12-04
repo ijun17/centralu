@@ -74,6 +74,8 @@ export function seedSession(
     scopeSessionIds: kind === 'coordinator' ? ['worker1'] : null,
     roleAppend: null,
     appId: null,
+    // A session directly under its project, as the person starts one
+    level: 1,
     ...sessionLiveDefaults(),
     ...over,
   })

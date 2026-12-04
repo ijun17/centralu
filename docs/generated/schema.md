@@ -2,7 +2,7 @@
 
 # Store schema
 
-The tables of the host's store (`store.db`) at schema version 80, as a new store has them once
+The tables of the host's store (`store.db`) at schema version 81, as a new store has them once
 schema.sql and every migration step have run. Generated from a real `Store`
 (`packages/agent-host/src/dev-services/schema-doc.ts`); a test fails when this file and the migrations disagree.
 
@@ -319,6 +319,8 @@ erDiagram
     TEXT forked_from_session_id
     TEXT interruption
     INTEGER is_assistant
+    INTEGER level
+    INTEGER starred
   }
   subagent_messages {
     TEXT session_id PK, FK
@@ -817,6 +819,8 @@ Added in schema.sql.
 | `forked_from_session_id` | TEXT | yes |  |  | v52 |
 | `interruption` | TEXT | yes |  |  | v53 |
 | `is_assistant` | INTEGER | no | `0` |  | v68 |
+| `level` | INTEGER | yes |  |  | v81 |
+| `starred` | INTEGER | no | `0` |  | v81 |
 
 Indexes:
 
