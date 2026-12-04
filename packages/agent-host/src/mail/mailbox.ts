@@ -56,7 +56,7 @@ export type StopReason =
   | { why: 'limit' }
   | { why: 'archived' }
   | { why: 'deleted' }
-  /** A session stopped it: `by` its address; `you` when the sender told is that session (owner answer Q3) */
+  /** A session stopped it: `by` its address; `you` when the sender told is that session (provisional, owner question Q3) */
   | { why: 'stoppedBy'; by: string; you?: boolean }
 
 /** What Centralu says to an agent about mail, in the MCP module's words (docs/agent-host/tool-profiles.md "Mail"); the mailbox gives the facts */

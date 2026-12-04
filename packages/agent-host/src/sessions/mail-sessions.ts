@@ -80,7 +80,7 @@ export class MailSessionsView {
     return this.host.linkedChild(sessionId)
   }
 
-  /** The session that stopped another's turn, until that stop is told (`mailStopped`): W19 names it (owner answer Q3) */
+  /** The session that stopped another's turn, until that stop is told (`mailStopped`): W19 names it (provisional, owner question Q3) */
   private readonly stoppers = new Map<string, string>()
 
   /** `by` stops `sessionId`'s turn now */

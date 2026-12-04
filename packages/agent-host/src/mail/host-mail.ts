@@ -166,12 +166,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     rest: (address) => {
       const party = parseAddress(address)
       if (party?.kind !== 'session' || party.host !== hostId || across.foreign(address)) return null
-      const s = sessions.sessionInfo(party.sessionId)
-      if (!s) return null
-      return {
-        receiver: mailSessions.receiver(party.sessionId),
-        error: s.state === 'error',
-      }
+      return sessions.sessionInfo(party.sessionId) ? { receiver: mailSessions.receiver(party.sessionId) } : null
     },
     remind: async (address, text) => {
       const party = parseAddress(address)

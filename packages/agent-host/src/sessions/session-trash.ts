@@ -135,7 +135,7 @@ export class SessionTrash {
     return this.host.meta.get(sessionId)?.starred === true
   }
 
-  /** A session removed with its project: no star keeps it, as removing a project is not an archive (owner answer Q1, provisional) */
+  /** A session removed with its project: no star keeps it, as removing a project is not an archive (provisional, owner question Q1) */
   async trashWithProject(sessionId: string): Promise<void> {
     await this.trashShared(sessionId, false, false, undefined, false, undefined, 'ignore', true)
   }
@@ -173,7 +173,7 @@ export class SessionTrash {
     recovery: WorktreeRecovery | undefined,
     fromCleanup: boolean,
     onlyIf?: () => boolean,
-    /** A star refuses an archive the person or a session asked for, and an automatic one skips it (owner answer Q1, provisional) */
+    /** A star refuses an archive the person or a session asked for, and an automatic one skips it (provisional, owner question Q1) */
     star: 'refuse' | 'skip' | 'ignore' = 'refuse',
     /** Removed with its project, not archived: W19 says "it was deleted" */
     deleted = false,

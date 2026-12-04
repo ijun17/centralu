@@ -11,12 +11,11 @@ import type { Mailbox } from './mailbox.js'
 
 export const REMINDER_MS = { first: 5 * 60_000, again: 20 * 60_000, last: 20 * 60_000 }
 
-/** A session as the reminder reads it now: whether it takes a turn of its own */
-export type RestFacts = {
-  receiver: ReceiverState
-  /** In error: its senders were told it stopped (W19, design §5.7), so it is not reminded */
-  error: boolean
-}
+/**
+ * A session as the reminder reads it now: whether it takes a turn of its own. One in error owes nothing to be reminded of: W19 marked the
+ * mail it owed handled when it stopped
+ */
+export type RestFacts = { receiver: ReceiverState }
 
 export class MailReminders {
   /** When each session last came to rest, as this host saw it: a host that starts counts its sessions at rest from then */
@@ -48,7 +47,7 @@ export class MailReminders {
     const now = this.now()
     for (const address of this.records.awaitingRecipients()) {
       const f = this.host.rest(address)
-      if (!f || f.receiver.kind !== 'ready' || f.receiver.joins || f.error) continue
+      if (!f || f.receiver.kind !== 'ready' || f.receiver.joins) continue
       const restSince = this.restedAt.get(address) ?? this.startedAt
       const rows = this.mailbox.unanswered(address)
       // After two reminders: handled for it, and its sender told

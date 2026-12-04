@@ -954,6 +954,17 @@ describe('starting another agent in the same project', () => {
       expect(there()).toHaveLength(2)
     })
 
+    it('is not held by the caller\'s level, before or after the pair card: the child is at level 1 there (design §6)', async () => {
+      allowProject()
+      // A child at level 2, the deepest the default allows
+      const s = await startRunning(await session())
+      expect((await startTool(s, { task: 'here' })).text).toMatch(/^Not started: you are at level 2 of your project/)
+      await startTool(s, { task: 'port the lexer', project: w.target.name })
+      w.mgr.inputs.respondApproval(s, card(s)!.requestId, 'allow')
+      await w.until(() => there().length === 1)
+      expect(there()[0]).toMatchObject({ askedBy: s, level: 1 })
+    })
+
     it('starts nothing when the person denies the pair card, and the caller hears why by a notice', async () => {
       const s = await session()
       await startTool(s, { task: 'port the lexer', project: w.target.name })

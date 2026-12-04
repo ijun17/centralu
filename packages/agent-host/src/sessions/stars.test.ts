@@ -94,13 +94,13 @@ describe('a starred session is not archived until its star is off', () => {
     expect(store.trash.isTrashed(s.id)).toBe(false)
   })
 
-  it('is skipped by an automatic archive, which leaves it where it is (owner answer Q1)', async () => {
+  it('is skipped by an automatic archive, which leaves it where it is (provisional, owner question Q1)', async () => {
     const s = await create(true)
     expect(await mgr.trash.trashIf(s.id, false, () => true)).toBe(false)
     expect(store.trash.isTrashed(s.id)).toBe(false)
   })
 
-  it('goes with its project when the project is removed: that is not an archive (owner answer Q1)', async () => {
+  it('goes with its project when the project is removed: that is not an archive (provisional, owner question Q1)', async () => {
     const s = await create(true)
     await mgr.deleteProject(project.id)
     expect(mgr.sessionInfo(s.id)).toBeUndefined()

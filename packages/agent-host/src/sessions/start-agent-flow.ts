@@ -5,7 +5,6 @@ import type { AgentStartRequest } from './agent-start-record.js'
 import { taskLine } from './ask-project.js'
 import { agentChoice, agentName, distinguishingText, givenAgentName, presetWithin } from './start-agent.js'
 import { worktreeSetupFrame } from './worktree-sessions.js'
-import { levelRefusal } from './levels.js'
 import type {
   ApprovalDetail,
   PermissionPreset,
@@ -122,9 +121,6 @@ export class AgentStartFlow {
     const fromAssistant = isAssistantKind(caller?.kind)
     const elsewhere = opts.project && opts.project.id !== caller?.projectId ? opts.project : null
     if (!caller || (!caller.projectId && !fromAssistant && !elsewhere)) return done({ ok: false, error: 'This session belongs to no project, so it cannot start agents.' })
-    // How deep sessions may start others (levels.ts): a setting, read now, that no preset opens. A child in another project is at its level 1
-    const deep = elsewhere ? null : levelRefusal(caller, this.host.uiPreferences())
-    if (deep) return done({ ok: false, error: deep })
     const listed = (id: string | null) => this.host.store.projects.listProjects().find((p) => p.id === id)
     const project = elsewhere ? listed(elsewhere.id) : fromAssistant ? assistantPlace(caller) : listed(caller.projectId)
     if (!project) return done({ ok: false, error: elsewhere ? 'That project is not on this computer.' : 'This session\'s project is no longer registered.' })
@@ -132,8 +128,9 @@ export class AgentStartFlow {
     if (outside && (opts.worktree || opts.branch)) {
       return done({ ok: false, error: `A session the Assistant starts works outside any project, so it has no worktree. Start it without one, or mail the work to a project's session: ${call('mail', 'send', { to: FILL, text: FILL })}.` })
     }
-    const untrusted = outside ? null : this.host.trustGate(callerId, project.id, 'starting agents')
-    if (untrusted) return done({ ok: false, error: untrusted })
+    // Trust and level, the gate a card answered later reads again (`agentStartGateError`)
+    const gated = agentStartGateError(this.host, callerId, project.id)
+    if (gated) return done({ ok: false, error: gated })
     const tool = opts.tool ?? this.host.firstTool(project.defaultTool)
     if (!tool) return done({ ok: false, error: 'No agent adapter is available. Install and configure an agent CLI before starting an agent.' })
     const adapter = this.host.adapters.get(tool)

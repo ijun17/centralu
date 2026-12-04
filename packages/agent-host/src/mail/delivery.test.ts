@@ -172,7 +172,7 @@ describe('a reader that stops owing replies (W19)', () => {
     expect(notices(w, A).map((x) => x.body)).toContainEqual(expect.stringContaining('(it was deleted) without answering your'))
   })
 
-  it('names the session that stopped it: "you stopped it" to that one, "its parent stopped it" to the others (owner answer Q3)', async () => {
+  it('names the session that stopped it: "you stopped it" to that one, "its parent stopped it" to the others (provisional, owner question Q3)', async () => {
     const w = world()
     const mine = send(w, 'Which branch?', true, A, B)
     const theirs = send(w, 'And the docs?', true, C, B)

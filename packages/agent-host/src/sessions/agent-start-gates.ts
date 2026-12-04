@@ -79,5 +79,6 @@ export function agentStartGateError(host: Pick<DelegationHost, 'meta' | 'store' 
   if (projectId === ASSISTANT_PLACE && isAssistantKind(caller.kind)) return levelRefusal(caller, host.uiPreferences())
   const now = host.store.projects.listProjects().find((p) => p.id === projectId)
   if (!now) return 'This session\'s project is no longer registered.'
-  return host.trustGate(callerId, now.id, 'starting agents') ?? levelRefusal(caller, host.uiPreferences())
+  // A child in another project is at its level 1 there (design §6): only a start in the caller's own project is held by its level
+  return host.trustGate(callerId, now.id, 'starting agents') ?? (now.id === caller.projectId ? levelRefusal(caller, host.uiPreferences()) : null)
 }

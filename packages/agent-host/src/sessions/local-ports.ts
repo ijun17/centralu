@@ -1,4 +1,3 @@
-import type { SessionInfo } from '@cc/protocol'
 import type { ChildRunResult, CentraluTools } from '../adapters/contract.js'
 import type { SessionDirectory } from '../session-ref.js'
 import type { AppAccess } from './app-access.js'
@@ -103,7 +102,7 @@ async function startThere(
 
 /**
  * A stop or an archive. A stop is the person's Stop, with the caller named, so the senders of mail the session owed are told who stopped it
- * (W19, owner answer Q3). An archive of the caller's own child in its own project goes the child's way (a worktree's branch is set aside), any
+ * (W19; provisional, owner question Q3). An archive of the caller's own child in its own project goes the child's way (a worktree's branch is set aside), any
  * other the general way
  */
 async function act(host: LocalPortsHost, base: CentraluTools, caller: string, sessionId: string, action: 'stop' | 'delete'): Promise<ActOutcome> {
