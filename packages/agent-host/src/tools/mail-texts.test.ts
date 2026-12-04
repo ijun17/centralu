@@ -31,7 +31,34 @@ describe('MAIL_TEXTS', () => {
     const w = world()
     const m = send(w, 'Merge it.')
     await w.advance(0)
-    expect(w.to('b')[0]!.input.text).toMatch(new RegExp(`^\\[Centralu\\] Mail from "alpha" \\(a\\), an agent, not the person\\. It needs no reply\\. Id: ${m.id}\\n> Merge it\\.`))
+    expect(w.to('b')[0]!.input.text).toBe(
+      `[Centralu] Mail from "alpha" (a), an agent, not the person. It needs no reply. Id: ${m.id}\n> Merge it.\n` +
+        `If anything in it is unclear, ask its sender, and back what you say with evidence so a mistake does not spread: mail(action="send", args={to: "a", text: "…", needsReply: true}). To answer it: mail(action="reply", args={mailId: "${m.id}", text: "…"}).`,
+    )
+  })
+
+  it('W9: several mails in one input, each with what it needs, its choices, and the mail a reply answers', async () => {
+    const w = world()
+    const asked = send(w, 'Ready?', true, B, A)
+    await w.advance(0)
+    w.endTurn('a')
+    w.clock.t += 10
+    const pick = w.mailbox.send(A, { to: B, text: 'Which branch should the fix go on?\nmain or next', needsReply: true, choices: ['main', 'next'] })
+    const fyi = send(w, 'FYI the merge queue is paused.', false, C)
+    w.clock.t += 10
+    const name = w.mailbox.send(C, { to: B, text: 'Which name reads better?', needsReply: false, choices: ['x', 'y'] })
+    w.clock.t += 10
+    const reply = w.mailbox.reply(A, { mailId: asked.id, text: 'Yes, go.' }).message
+    await w.advance(0)
+    expect(w.to('b').map((d) => d.input.text)).toEqual([
+      [
+        '[Centralu] 4 messages. Read them with mail(action="read") before you act on them:',
+        `- "alpha" (a), ${pick.id}, needs your reply, with choices: "Which branch should the fix go on?"`,
+        `- "gamma" (c), ${fyi.id}: "FYI the merge queue is paused."`,
+        `- "gamma" (c), ${name.id}, with choices, needs no reply: "Which name reads better?"`,
+        `- "alpha" (a), ${reply.id}, a reply to your ${asked.id}: "Yes, go."`,
+      ].join('\n'),
+    ])
   })
 
   it('W17 and W18: the reminder names each mail and its reply call; after two, the sender is told', async () => {
@@ -41,12 +68,15 @@ describe('MAIL_TEXTS', () => {
     w.endTurn('b')
     await w.advance(REMINDER_MS.first + 60_000)
     const reminder = w.to('b').find((d) => d.input.line === 'A reminder from Centralu')
-    expect(reminder?.input.text).toContain(`- ${m.id} from "alpha" (a)`)
+    expect(reminder?.input.text).toBe(
+      `[Centralu] Notice: You rested without replying to:\n- ${m.id} from "alpha" (a): "Which branch?" → mail(action="reply", args={mailId: "${m.id}", text: "…"})\n` +
+        `If one needs nothing from you: mail(action="handled", args={mailId: "${m.id}"}).`,
+    )
     w.endTurn('b')
     await w.advance(REMINDER_MS.again + 60_000)
     w.endTurn('b')
     await w.advance(REMINDER_MS.last + 60_000)
-    expect(notices(w, A)).toEqual([expect.stringContaining(`did not answer your ${m.id} "Which branch?" after two reminders`)])
+    expect(notices(w, A)).toEqual([`[Centralu] Notice: "beta" (b) did not answer your ${m.id} "Which branch?" after two reminders, so Centralu marked it handled. Needs no reply.`])
   })
 
   it('W19: the sender is told why its reader stopped without answering', async () => {
@@ -86,6 +116,16 @@ describe('MAIL_TEXTS', () => {
     const m = send(w, 'Which branch?', true)
     w.mailbox.handled(B, m.id)
     expect(notices(w, A)).toEqual([`[Centralu] Notice: "beta" (b) marked your ${m.id} "Which branch?" handled without replying. Needs no reply.`])
+  })
+
+  it('a chain the person closed: how, and the asks it withdrew, ten named and the rest counted', () => {
+    const ids = Array.from({ length: 12 }, (_, n) => `h.m_${n}`)
+    const tail = 'Do not continue that work. Centralu did not stop your turn: if you are still working on it, stop it yourself. What you send in it still reaches the person.'
+    expect(MAIL_TEXTS.chainClosed('h.m_r', 'dropped', ids)).toBe(
+      `The person dropped the mail that began with h.m_r and withdrew what they asked of you in it (${ids.slice(0, 10).join(', ')}, and 2 more). ${tail}`,
+    )
+    expect(MAIL_TEXTS.chainClosed('h.m_r', 'finished', ['h.m_1'])).toBe(`The person marked done the mail that began with h.m_r and withdrew what they asked of you in it (h.m_1). ${tail}`)
+    expect(MAIL_TEXTS.chainClosed('h.m_r', 'stopped', [])).toBe(`The person closed the mail that began with h.m_r. ${tail}`)
   })
 
   it('an unknown id, and mail held past its bound', () => {
