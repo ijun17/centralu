@@ -56,10 +56,10 @@ describe('the version check before a link connects (docs/plans/remote-hub.md §4
     expect(old).toMatchObject({ compatible: false, accepted: false, older: 'remote' })
     expect(mayConnect(old)).toBe(false)
     expect(mayConnect(compareVersions(side('0.1.0-beta.70'), side(MIN_SUPPORTED_VERSION), false))).toBe(true)
-    // The cut-off itself (#2532): beta.57 is the first build that reads the Assistant's new names; beta.56 does not
-    expect(MIN_SUPPORTED_VERSION).toBe('0.1.0-beta.57')
-    expect(mayConnect(compareVersions(side('0.1.0-beta.85'), side('0.1.0-beta.56'), true))).toBe(false)
-    expect(mayConnect(compareVersions(side('0.1.0-beta.85'), side('0.1.0-beta.57'), false))).toBe(true)
+    // The cut-off itself (#2276): beta.73 is the first build with both #1948 step 6 and #2314; beta.72 lacks #2314
+    expect(MIN_SUPPORTED_VERSION).toBe('0.1.0-beta.73')
+    expect(mayConnect(compareVersions(side('0.1.0-beta.85'), side('0.1.0-beta.72'), true))).toBe(false)
+    expect(mayConnect(compareVersions(side('0.1.0-beta.85'), side('0.1.0-beta.73'), false))).toBe(true)
     // A local build of the minimum is the minimum; a remote run from source has no release to check
     expect(mayConnect(compareVersions(side('0.1.0-beta.70'), side(`${MIN_SUPPORTED_VERSION}.local.1`), false))).toBe(true)
     expect(mayConnect(compareVersions(side('0.1.0-beta.70'), side('0.1.0-beta.44', 1, true), false))).toBe(true)

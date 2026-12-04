@@ -55,10 +55,11 @@ const LOCAL_BUILD =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*\.local\.[1-9]\d*$/
 
 /**
- * The oldest peer this build works with (docs/protocol.md §4). beta.57 since #2532: a peer before it lacks the Assistant's
- * new names this build sends and calls (docs/plans/assistant-rename.md §3.4)
+ * The oldest peer this build works with (docs/protocol.md §4), by the owner's decision on #2276: from beta.71 a hub gives
+ * a machine's sessions work as mail, not `host.send` (#1948 step 6), and from beta.73 a stopping host lists no `woken`
+ * turns (#2314). A peer before beta.57 also lacks the Assistant's new names (docs/plans/assistant-rename.md §3.4).
  */
-export const MIN_SUPPORTED_VERSION = '0.1.0-beta.57'
+export const MIN_SUPPORTED_VERSION = '0.1.0-beta.73'
 
 /**
  * A local build counts as the release it was cut from. A build from source (`0.0.0-dev`) or a version that is no
