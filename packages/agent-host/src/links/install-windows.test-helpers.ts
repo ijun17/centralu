@@ -109,17 +109,23 @@ export function windowsRemote() {
     const spec: RemoteSpec = o.spec ?? { shell: 'powershell' }
     const t = tunnel(env, spec)
     const seen: string[] = []
+    let stopping = () => {}
+    const stopped = new Promise<void>((resolve) => (stopping = resolve))
     const c: HostControl = {
       exec: o.exec ?? recorded(t),
       spec,
       target: 'box',
       script: installScript(),
       hold: () => void seen.push('hold'),
-      step: (s: UpdateStep) => void (seen.at(-1) !== s && seen.push(s)),
+      step: (s: UpdateStep) => {
+        if (seen.at(-1) !== s) seen.push(s)
+        // `handOver` says `stop` right before the command that hands the switch over
+        if (s === 'stop') stopping()
+      },
       pollMs: 100,
       ...(o.followMs ? { followMs: o.followMs } : {}),
     }
-    return { c, seen, t }
+    return { c, seen, t, stopped }
   }
   /**
    * What the fake versions are told (`FAKE_*`), in the data folder as well as the session's environment: a switcher
@@ -129,10 +135,24 @@ export function windowsRemote() {
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'fake-env.json'), JSON.stringify(env))
   }
+  /**
+   * `handover` settles once the hub's own steps are done and it hands the switch over, and rejects if the update ends before.
+   * A wait for what the machine does next starts there (`held`): the steps before it are bounded by the test's limit, as an
+   * update awaited whole is, and took 20-40 s of a 9 s test on a loaded Windows machine (#2315)
+   */
   const update = (version: string, env: Record<string, string> = {}, o: { exec?: HostControl['exec']; followMs?: number } = {}) => {
     tell(env)
-    const { c, seen } = control(env, o)
-    return { seen, done: updateRemote(c, { version, runtime, registry: { registry: reg.url }, nodeDist: `${reg.url}/dist` }) }
+    const { c, seen, stopped } = control(env, o)
+    const done = updateRemote(c, { version, runtime, registry: { registry: reg.url }, nodeDist: `${reg.url}/dist` })
+    const handover = Promise.race([stopped, done.then(() => Promise.reject(new Error(`the update to ${version} ended before it handed the switch over`)))])
+    // Awaited only by a test that waits on the machine; the update's own failure is the test's to read from `done`
+    handover.catch(() => {})
+    return { seen, done, handover }
+  }
+  /** The machine's switcher, after `handover`, at the step a fake version holds it at (`FAKE_HOLD`); 60 s × SLOW is for the switch alone */
+  const held = async (handover: Promise<void>) => {
+    await handover
+    await eventually(() => existsSync(data('holding')), 60_000)
   }
   /** `serve --detach` through the link's lookup, as a reconnecting hub runs it */
   const startThere = async (spec?: RemoteSpec) => {
@@ -159,9 +179,10 @@ export function windowsRemote() {
       return r
     }
   }
-  /** Ends the switcher held at `step` (its pid in switch.json, a process this test's fakes started), then what it held */
-  const killSwitcher = async (step: string) => {
-    await eventually(() => existsSync(data('holding')), 60_000)
+  /** Ends the switcher of `u`, whose end the hub never reads, held at `step` (its pid in switch.json, a process this test's fakes started), then what it held */
+  const killSwitcher = async (step: string, u: ReturnType<typeof update>) => {
+    void u.done.catch(() => undefined)
+    await held(u.handover)
     expect(switchNow().step).toBe(step)
     const pid = switchNow().pid
     process.kill(pid)
@@ -204,6 +225,7 @@ export function windowsRemote() {
     installedAndRunning,
     switchNow,
     goneAfterHandover,
+    held,
     killSwitcher,
   }
 }
