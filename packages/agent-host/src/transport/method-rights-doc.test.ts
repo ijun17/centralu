@@ -57,12 +57,6 @@ function cardedBefore(lines: string[], start: number, at: number): boolean {
 }
 
 /**
- * Calls the Assistant cards in some cases that the limited credential runs, each with why. Anything else the
- * assistant cards and the limited credential would run fails the test below: decide its class, or add it here.
- */
-const CARDED_YET_EVERYDAY: Record<string, string> = {}
-
-/**
  * Window calls whose method the flow picks from a list (`callWindow(rpc, method, …)`), which the scan does not see, with
  * the file that names them and the parameters they are carded for
  */
@@ -83,22 +77,15 @@ describe('the limited credential never runs what the Assistant asks the person f
     expect(calls.find((c) => c.method === 'trash.list')?.carded).toBe(false)
   })
 
-  it('classifies every call made after a card as asks (or asks for some parameters), unless excused with a reason', () => {
+  it('classifies every call made after a card as asks (or asks for some parameters)', () => {
     const wrong = calls
-      .filter((c) => c.carded && !(c.method in CARDED_YET_EVERYDAY))
+      .filter((c) => c.carded)
       .filter((c) => {
         const table: Readonly<Record<string, unknown>> = METHOD_RIGHTS
         const rights = table[c.method]
         return rights === 'everyday' || rights === undefined
       })
     expect(wrong.map((c) => `${c.method} (${c.at})`), 'carded by the Assistant yet everyday for the limited credential').toEqual([])
-  })
-
-  it('keeps every excuse current: each is still carded somewhere and still everyday', () => {
-    for (const m of Object.keys(CARDED_YET_EVERYDAY)) {
-      expect(calls.some((c) => c.method === m && c.carded), `${m} is no longer carded: drop its excuse`).toBe(true)
-      expect(limitedRight(m, {}), `${m} is no longer everyday: drop its excuse`).toBe('everyday')
-    }
   })
 
   it('accounts for every method the Assistant may reach through the window', () => {
