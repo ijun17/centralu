@@ -35,19 +35,31 @@ export function projectPlace(p: Pick<ProjectInfo, 'id' | 'name' | 'machine'>, ma
   return `${projectLabel(p)}${whereText(p, machines)}`
 }
 
+/** A lookup's refusals, which the MCP module words (tools/centralu/words.ts); `places` and `labels` name each match */
+export type LookupTexts = {
+  noProjectArg: string
+  projectsCalled(want: string, places: readonly string[]): string
+  noProjectCalled(want: string): string
+  /** The command that lists the apps a trust command names */
+  appsListedBy: string
+  noAppArg(listedBy: string): string
+  noAppCalled(named: string, project: string | undefined, listedBy: string): string
+  appsCalled(named: string, labels: readonly string[]): string
+}
+
 /** The project an argument names: its id, or its name when exactly one project has it */
-export function findProject(all: Projects, named: string): { project: ProjectInfo } | { error: string } {
+export function findProject(all: Projects, named: string, texts: LookupTexts): { project: ProjectInfo } | { error: string } {
   const want = named.trim()
-  if (!want) return { error: 'Give project: its name or id, from list_projects.' }
+  if (!want) return { error: texts.noProjectArg }
   const byId = all.projects.find((p) => p.id === want || projectShortId(p) === want.toLowerCase())
   if (byId) return { project: byId }
   const byName = all.projects.filter((p) => p.name.trim().toLowerCase() === want.toLowerCase())
   const only = byName[0]
   if (byName.length === 1 && only) return { project: only }
   if (byName.length > 1) {
-    return { error: `${byName.length} projects are called ${shown(want)}: ${byName.map((p) => projectPlace(p, all.machines)).join(', ')}. Give its id.` }
+    return { error: texts.projectsCalled(want, byName.map((p) => projectPlace(p, all.machines))) }
   }
-  return { error: `No project is called ${shown(want)}; list_projects names them.` }
+  return { error: texts.noProjectCalled(want) }
 }
 
 /** An app as one name: its title and id, and the project or user folder it is in */
@@ -62,12 +74,14 @@ export function appLabel(a: ExternalAppInfo, all: Projects): string {
  * The app an argument names: its id or name, in the named project when one is given; refused when several match.
  * `listedBy` is the command that lists them, named in the refusal
  */
-export function findApp(apps: readonly ExternalAppInfo[], all: Projects, named: string, project?: string, listedBy = 'list_app_grants'): { app: ExternalAppInfo } | { error: string } {
+export function findApp(
+  apps: readonly ExternalAppInfo[], all: Projects, named: string, project: string | undefined, texts: LookupTexts, listedBy = texts.appsListedBy,
+): { app: ExternalAppInfo } | { error: string } {
   const want = named.trim().toLowerCase()
-  if (!want) return { error: `Give app: its id or name, from ${listedBy}.` }
+  if (!want) return { error: texts.noAppArg(listedBy) }
   let pool = apps
   if (project?.trim()) {
-    const found = findProject(all, project)
+    const found = findProject(all, project, texts)
     if ('error' in found) return { error: found.error }
     pool = apps.filter((a) => a.projectId === found.project.id && (a.machine ?? null) === (found.project.machine ?? null))
   }
@@ -75,8 +89,8 @@ export function findApp(apps: readonly ExternalAppInfo[], all: Projects, named: 
   const matches = byId.length ? byId : pool.filter((a) => (a.name ?? '').trim().toLowerCase() === want)
   const only = matches[0]
   if (matches.length === 1 && only) return { app: only }
-  if (!matches.length) return { error: `No app is called ${shown(named.trim())}${project ? ` in ${shown(project.trim())}` : ''}; ${listedBy} names them.` }
-  return { error: `${matches.length} apps are called ${shown(named.trim())}: ${matches.map((a) => appLabel(a, all)).join(', ')}. Give project too.` }
+  if (!matches.length) return { error: texts.noAppCalled(named.trim(), project, listedBy) }
+  return { error: texts.appsCalled(named.trim(), matches.map((a) => appLabel(a, all))) }
 }
 
 /** The window's call for one app, routed to its machine as the window routes it */

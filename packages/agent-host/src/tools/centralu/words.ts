@@ -1,4 +1,4 @@
-import { shown, type Projects } from '../../sessions/app-lookup.js'
+import { shown, type LookupTexts, type Projects } from '../../sessions/app-lookup.js'
 
 /** A list's closing line when a linked machine is not connected: what it keeps is not in the list, and the list must not read as complete */
 export function awayLine(all: Projects, what: string): string[] {
@@ -9,4 +9,15 @@ export function awayLine(all: Projects, what: string): string[] {
 /** What a remembered consent of one project reaching another allows, in words */
 export function consentWords(kind: 'delegate' | 'apps' | 'agents'): string {
   return kind === 'delegate' ? 'start sessions in' : kind === 'apps' ? 'attach the apps of' : 'start agents in'
+}
+
+/** How the trust, app upkeep and housekeeping commands refuse a project or app their words do not name (sessions/app-lookup.ts) */
+export const LOOKUP_TEXTS: LookupTexts = {
+  noProjectArg: 'Give project: its name or id, from list_projects.',
+  projectsCalled: (want, places) => `${places.length} projects are called ${shown(want)}: ${places.join(', ')}. Give its id.`,
+  noProjectCalled: (want) => `No project is called ${shown(want)}; list_projects names them.`,
+  appsListedBy: 'list_app_grants',
+  noAppArg: (listedBy) => `Give app: its id or name, from ${listedBy}.`,
+  noAppCalled: (named, project, listedBy) => `No app is called ${shown(named)}${project ? ` in ${shown(project.trim())}` : ''}; ${listedBy} names them.`,
+  appsCalled: (named, labels) => `${labels.length} apps are called ${shown(named)}: ${labels.join(', ')}. Give project too.`,
 }

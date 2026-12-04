@@ -5,7 +5,7 @@ import type { AppUpkeepRequest, AppUpkeepTexts } from '../../sessions/app-upkeep
 import { durationText } from '../../timing.js'
 import type { TrustRequest, TrustTexts } from '../../sessions/trust-flow.js'
 import { awayLine, consentWords } from './words.js'
-import { appLabel, projectPlace, shown } from '../../sessions/app-lookup.js'
+import { appLabel, projectPlace, shown, type LookupTexts } from '../../sessions/app-lookup.js'
 import { cardWithdrawn, plainQuoted, plural } from '../../tool-answers.js'
 import { rows } from './projects.js'
 import { call, FILL } from '../../call-shape.js'
@@ -214,7 +214,7 @@ const day = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace('T',
 const fromApp = (text: string, max = 300): string => plainQuoted(text, max)
 
 /** The app upkeep answers of the apps area: versions, restarts, checks, runs, errors, usage and removal */
-export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow'> = {
+export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTexts> = {
   findHint: `${call('app', 'find')} or ${call('centralu', 'list_app_grants')}`,
   busy: (label, calls, tools) =>
     `${label} has ${plural(calls, 'call')} in progress (${tools.map(shown).join(', ')}) from another session, screen or app; stopping the app would end ${calls === 1 ? 'it' : 'them'}. Try again when they are done, or leave it to the person.`,

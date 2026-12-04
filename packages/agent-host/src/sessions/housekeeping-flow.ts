@@ -1,6 +1,6 @@
 import { SessionId, errorMessage, type RpcResult, type SessionInfo } from '@cc/protocol'
 import type { HousekeepingRequest } from '../adapters/contract.js'
-import { findProject, projectPlace, readProjects } from './app-lookup.js'
+import { findProject, projectPlace, readProjects, type LookupTexts } from './app-lookup.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 
 export type { HousekeepingRequest }
@@ -18,7 +18,7 @@ export type GitFacts = { label: string; path: string; status: RpcResult<'project
  * The words of the housekeeping commands' answers, which the MCP module writes (design §10: the sessions, updates and projects areas
  * of tools/centralu); the flow passes the facts
  */
-export type HousekeepingTexts = {
+export type HousekeepingTexts = LookupTexts & {
   noWindow: string
   askingSelf: string
   notListed(id: string): string
@@ -160,7 +160,7 @@ export class HousekeepingFlow {
 
   private async gitStatus(rpc: WindowRpc, named: string): Promise<HousekeepingAnswer> {
     const all = await readProjects(rpc)
-    const found = findProject(all, named)
+    const found = findProject(all, named, this.texts)
     if ('error' in found) return { ok: false, error: found.error }
     const p = found.project
     const [status, origin] = await Promise.all([callWindow(rpc, 'projects.gitStatus', { projectId: p.id }), callWindow(rpc, 'projects.origin', { projectId: p.id }).catch(() => null)])
@@ -172,7 +172,7 @@ export class HousekeepingFlow {
     if (!q) return { ok: false, error: this.texts.queryMissing }
     if (HIDDEN.test(q)) return { ok: false, error: this.texts.queryHidden }
     const all = await readProjects(rpc)
-    const found = findProject(all, named)
+    const found = findProject(all, named, this.texts)
     if ('error' in found) return { ok: false, error: found.error }
     const n = Math.min(Math.max(Math.trunc(limit ?? 20), 1), 50)
     const hits = await callWindow(rpc, 'files.search', { projectId: found.project.id, query: q, limit: n })

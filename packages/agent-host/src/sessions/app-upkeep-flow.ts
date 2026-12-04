@@ -1,7 +1,7 @@
 import { ASSISTANT_CHANGE, errorMessage, type ExternalAppInfo, type RpcResult } from '@cc/protocol'
 import type { AppUpkeepRequest } from '../adapters/contract.js'
 import type { HostCards } from './host-cards.js'
-import { appLabel, findApp, onMachine, readProjects, shown, type Projects } from './app-lookup.js'
+import { appLabel, findApp, onMachine, readProjects, shown, type Projects, type LookupTexts } from './app-lookup.js'
 import { callWindow, type WindowRpc } from './window-rpc.js'
 
 export type { AppUpkeepRequest }
@@ -15,7 +15,7 @@ type Snapshot = Extract<RpcResult<'apps.versions'>, { kind: 'snapshots' }>['snap
  * The words of the app upkeep commands' answers, which the MCP module writes (design §10: the apps area of tools/centralu); the flow
  * passes the facts. The person's card is worded here
  */
-export type AppUpkeepTexts = {
+export type AppUpkeepTexts = LookupTexts & {
   noWindow: string
   /** The calls that list the apps, for an app no name matches */
   findHint: string
@@ -74,7 +74,7 @@ export class AppUpkeepFlow {
     if (!rpc) return { ok: false, error: this.texts.noWindow }
     try {
       const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), readProjects(rpc)])
-      const found = findApp(apps, all, req.app, req.project, this.texts.findHint)
+      const found = findApp(apps, all, req.app, req.project, this.texts, this.texts.findHint)
       if ('error' in found) return { ok: false, error: found.error }
       const app = found.app
       const label = appLabel(app, all)

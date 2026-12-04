@@ -1,7 +1,7 @@
 import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences } from '@cc/protocol'
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
 import type { HostCards } from './host-cards.js'
-import { appLabel, findApp, findProject, onMachine, projectPlace, readProjects, shown, whereText, type Projects } from './app-lookup.js'
+import { appLabel, findApp, findProject, onMachine, projectPlace, readProjects, shown, whereText, type Projects, type LookupTexts } from './app-lookup.js'
 import { plainQuoted } from '../tool-answers.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 import { levelsAllowed } from './levels.js'
@@ -27,7 +27,7 @@ export type LimitValue = { name: string; value: string }
  * The words of the trust commands' answers, which the MCP module writes (design §10: the projects, apps and limits areas of
  * tools/centralu); the flow passes the facts. The person's cards are worded here
  */
-export type TrustTexts = {
+export type TrustTexts = LookupTexts & {
   noWindow: string
   denied(notDone: string): string
   withdrawn(notDone: string): string
@@ -192,7 +192,7 @@ export class TrustFlow {
 
   private async projectTrust(rpc: WindowRpc, caller: string, named: string, trusted: boolean, signal?: AbortSignal): Promise<TrustAnswer> {
     const all = await readProjects(rpc)
-    const found = findProject(all, named)
+    const found = findProject(all, named, this.texts)
     if ('error' in found) return { ok: false, error: found.error }
     const p = found.project
     const label = projectPlace(p, all.machines)
@@ -254,7 +254,7 @@ export class TrustFlow {
   private async listRules(rpc: WindowRpc, named?: string): Promise<TrustAnswer> {
     const [rules, o] = await Promise.all([this.rules(rpc), this.owners(rpc)])
     if (!named?.trim()) return { ok: true, text: this.texts.rules({ rules, owners: o, of: null }) }
-    const found = findProject(o.all, named)
+    const found = findProject(o.all, named, this.texts)
     if ('error' in found) return { ok: false, error: found.error }
     return { ok: true, text: this.texts.rules({ rules: rules.filter((r) => r.projectId === found.project.id), owners: o, of: found.project.name }) }
   }
@@ -279,11 +279,11 @@ export class TrustFlow {
     const [apps, all, consents] = await Promise.all([callWindow(rpc, 'apps.list', {}), readProjects(rpc), callWindow(rpc, 'projectConsents.list', {}).catch(() => [])])
     let pool = apps
     if (named?.trim()) {
-      const found = findApp(apps, all, named, project)
+      const found = findApp(apps, all, named, project, this.texts)
       if ('error' in found) return { ok: false, error: found.error }
       pool = [found.app]
     } else if (project?.trim()) {
-      const found = findProject(all, project)
+      const found = findProject(all, project, this.texts)
       if ('error' in found) return { ok: false, error: found.error }
       pool = apps.filter((a) => a.projectId === found.project.id && (a.machine ?? null) === (found.project.machine ?? null))
     }
@@ -300,7 +300,7 @@ export class TrustFlow {
    */
   private async forgetAnswer(rpc: WindowRpc, caller: string, named: string, project: string | undefined, capability: string, signal?: AbortSignal): Promise<TrustAnswer> {
     const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), readProjects(rpc)])
-    const found = findApp(apps, all, named, project)
+    const found = findApp(apps, all, named, project, this.texts)
     if ('error' in found) return { ok: false, error: found.error }
     const a = found.app
     const label = appLabel(a, all)
@@ -325,7 +325,7 @@ export class TrustFlow {
   private async revokeConsent(rpc: WindowRpc, from: string, to: string, kind: 'delegate' | 'apps' | 'agents'): Promise<TrustAnswer> {
     const [consents, all] = await Promise.all([callWindow(rpc, 'projectConsents.list', {}), readProjects(rpc)])
     const idOf = (named: string) => {
-      const found = findProject(all, named)
+      const found = findProject(all, named, this.texts)
       return 'error' in found ? null : found.project.id
     }
     const match = (named: string, id: string, name: string) => named.trim() === id || idOf(named) === id || name.trim().toLowerCase() === named.trim().toLowerCase()
@@ -339,7 +339,7 @@ export class TrustFlow {
 
   private async shareApp(rpc: WindowRpc, caller: string, named: string, project: string | undefined, shared: boolean, signal?: AbortSignal): Promise<TrustAnswer> {
     const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), readProjects(rpc)])
-    const found = findApp(apps, all, named, project)
+    const found = findApp(apps, all, named, project, this.texts)
     if ('error' in found) return { ok: false, error: found.error }
     const a = found.app
     const label = appLabel(a, all)

@@ -7,6 +7,7 @@ import type { PreferencesTexts } from '../../sessions/preferences-flow.js'
 import { PREFERENCES_TEXTS } from './preferences.js'
 import { LIMIT_TRUST_TEXTS } from './limits.js'
 import { PROJECT_HOUSEKEEPING_TEXTS, PROJECT_TRUST_TEXTS } from './projects.js'
+import { LOOKUP_TEXTS } from './words.js'
 import { SESSION_HOUSEKEEPING_TEXTS } from './sessions.js'
 import { AGENT_HOUSEKEEPING_TEXTS } from './updates.js'
 
@@ -15,7 +16,7 @@ import { AGENT_HOUSEKEEPING_TEXTS } from './updates.js'
  * and the host is given them whole here
  */
 
-export const HOUSEKEEPING_TEXTS: HousekeepingTexts = { ...SESSION_HOUSEKEEPING_TEXTS, ...AGENT_HOUSEKEEPING_TEXTS, ...PROJECT_HOUSEKEEPING_TEXTS }
+export const HOUSEKEEPING_TEXTS: HousekeepingTexts = { ...LOOKUP_TEXTS, ...SESSION_HOUSEKEEPING_TEXTS, ...AGENT_HOUSEKEEPING_TEXTS, ...PROJECT_HOUSEKEEPING_TEXTS }
 
 /** What every card-asking flow answers when the person denies its card or it is withdrawn */
 const CARD_ANSWERS = {
@@ -25,12 +26,13 @@ const CARD_ANSWERS = {
 }
 
 export const TRUST_TEXTS: TrustTexts = {
+  ...LOOKUP_TEXTS,
   ...CARD_ANSWERS,
   ...PROJECT_TRUST_TEXTS,
   ...APP_TRUST_TEXTS,
   ...LIMIT_TRUST_TEXTS,
 }
 
-export const APP_UPKEEP_ALL_TEXTS: AppUpkeepTexts = { noWindow: CARD_ANSWERS.noWindow, ...APP_UPKEEP_TEXTS }
+export const APP_UPKEEP_ALL_TEXTS: AppUpkeepTexts = { noWindow: CARD_ANSWERS.noWindow, ...LOOKUP_TEXTS, ...APP_UPKEEP_TEXTS }
 
 export const PREFERENCES_ALL_TEXTS: PreferencesTexts = { noWindow: CARD_ANSWERS.noWindow, ...PREFERENCES_TEXTS }
