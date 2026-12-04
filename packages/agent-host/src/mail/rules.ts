@@ -5,11 +5,8 @@ import { rpcError, type RpcError } from '../rpc-error.js'
 
 /**
  * The rules of the mailbox that need no store (docs/plans/mailbox.md §3.2, §3.3, §9.4): who may send which kind, who may
- * move a thread's state, how big a post may be. `MailService` asks them; they are here so each is read and tested alone.
+ * move a thread's state. `MailService` asks them; they are here so each is read and tested alone.
  */
-
-/** What a sender is, from its address */
-export type SenderClass = 'session' | 'app' | 'person' | 'centralu'
 
 /** Why a call was refused, for the caller to act on (the message says it in words) */
 const REFUSALS = [
@@ -57,15 +54,6 @@ export function refusalReason(err: unknown): MailRefusal | undefined {
   return REFUSALS.find((r) => r === reason)
 }
 
-/** A body's longest, by sender: 16,000 characters from a session or the person, 4,000 from an app, as `notify` (§3.2) */
-export function bodyLimit(sender: SenderClass): number {
-  return sender === 'app' ? 4_000 : 16_000
-}
-
-/** The words of a `too_long` refusal, as the mailbox says them (`MessageService` and a mail to a parent on a hub, #2067) */
-export function tooLongText(sender: SenderClass): string {
-  return `a body from ${sender === 'app' ? 'an app' : 'this sender'} is at most ${bodyLimit(sender)} characters`
-}
 
 // ── Mail without threads (docs/plans/mailbox.md §1, §8.2, §15; M2). The constants of the design are here and nowhere else ──
 

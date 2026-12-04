@@ -138,10 +138,6 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
     // The same error that no one answered (a timeout, a closed connection) stays a lost link
     answer.fn = () => Promise.reject(rpcError('The other side did not answer hub.mail in time', 'internal', { retryable: true }))
     expect(await across(hubs, MAC)('hello')).toMatchObject({ ok: false, why: 'link_down' })
-    // Over the mailbox's limit for a session: refused here, in its words, and the hub is not called
-    calls.length = 0
-    expect(await across(hubs, MAC)('x'.repeat(16_001))).toEqual({ ok: false, why: 'too_long', text: 'a body from this sender is at most 16000 characters' })
-    expect(calls).toEqual([])
     // Its connection gone, the hub is not called at all
     calls.length = 0
     hubs.gone(7)

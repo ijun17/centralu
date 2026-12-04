@@ -2,8 +2,8 @@ import { HostMailParams, HubMailResult, type HubFindResult, errorMessage, oneLin
 import { CENTRALU, PERSON, PERSON_ID, isPerson, parseAddress, sessionAddress } from './address.js'
 import { named, ranked } from './find.js'
 import type { TaskAcross } from './mailbox.js'
-import { bodyLimit, refusalReason, refuse, tooLongText } from './rules.js'
-import { MailRefused, type Mailbox, type Refusal } from './mailbox.js'
+import { refusalReason, refuse } from './rules.js'
+import { BODY_CHARS, MailRefused, type Mailbox, type Refusal } from './mailbox.js'
 import { LINK_HOLD_MS, unreachable, type AcrossMachine, type AcrossPeer, type AcrossSent, type Answer, type Kept, type Work } from './across-core.js'
 import { AcrossReceipts } from './across-receipts.js'
 import { MAILBOX_RETENTION, type MailRow, type PendingRow } from '../dev-services/store/mailbox.js'
@@ -88,7 +88,6 @@ export class MailAcross extends AcrossReceipts {
     const there = this.taskPeer(to)
     if ('why' in there) return { ok: false, ...there }
     const { m, sessionId } = there
-    if (text.length > bodyLimit('session')) return { ok: false, why: 'too_long', text: tooLongText('session') }
     const origin = task.origin === 'script' ? 'send_to_session' : task.origin
     const fields = { text, needsReply: false }
     const work = workOf({ ...task, origin })
@@ -239,7 +238,6 @@ export class MailAcross extends AcrossReceipts {
 
   /** `send` from any sender here: a session, or on a hub the person, whose answer in the Inbox goes to a machine's session that wrote to them (#1987) */
   async sendFrom(sender: string, input: SendInput): Promise<AcrossSent> {
-    if (input.text.length > bodyLimit('session')) return { ok: false, why: 'too_long', text: tooLongText('session') }
     if (!input.text.trim()) return { ok: false, why: 'empty', text: 'a post says something' }
     if (input.to !== 'parent' && !mayReachAcross(sender, input.to)) return { ok: false, why: 'not_allowed', text: `this session may not mail ${this.nameOf(input.to)}.` }
     const fields = { text: input.text, needsReply: input.needsReply, ...(input.replyTo ? { replyTo: input.replyTo } : {}), ...(input.choice !== undefined ? { choice: input.choice } : {}) }
@@ -298,7 +296,7 @@ export class MailAcross extends AcrossReceipts {
    * already: that one stands, and its answer or the other side's rows settle it, so nothing more is held
    */
   private hold(sender: string, to: string, copy: Kept & Extra & { task?: GivenTask }, peer: AcrossPeer): AcrossSent {
-    if (writtenLate(this.now(), this.selfName(), copy.text).length > bodyLimit('session')) return { ok: false, why: 'too_long', text: `${tooLongText('session')}, with the line held mail goes with` }
+    if (writtenLate(this.now(), this.selfName(), copy.text).length > BODY_CHARS) return { ok: false, why: 'too_long', text: `a body is at most ${BODY_CHARS} characters, with the line held mail goes with` }
     const { subject: _s, choices: _c, task, ...fields } = copy
     const id = this.idFor(sender, to, fields, peer.name, task && workOf(task))
     if (this.d.records.message(id)) return { ok: false, why: 'link_down', text: `${peer.name} is not reachable right now. Your earlier send of this may have arrived there; it is followed up when the link is back, so nothing more was sent.` }

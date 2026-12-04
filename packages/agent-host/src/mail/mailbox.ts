@@ -559,7 +559,8 @@ export class Mailbox {
   }
 }
 
-function checkedText(text: string): string {
+/** The body of a new mail, or the refusal: at most `BODY_CHARS` (design §5.3), on this computer and toward a linked one alike */
+export function checkedText(text: string): string {
   if (text.length > BODY_CHARS) throw refused({ why: 'too_long', limit: BODY_CHARS })
   return text
 }

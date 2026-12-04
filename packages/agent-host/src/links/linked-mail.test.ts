@@ -1,4 +1,5 @@
 import { mailInput } from '../mail/mail-tool.test-helpers.js'
+import { BODY_CHARS } from '../mail/mailbox.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost, W1, C1, C2, H1, remoteChild } from './reverse-link.test-helpers.js'
@@ -96,11 +97,11 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
 
   it('a body over the mailbox limit is refused here in its words and never crosses; an error the hub answers is its refusal, not a lost link', async () => {
     const { machine, hub } = await rig()
-    expect(await send(machine, 'x'.repeat(250_000))).toEqual({ text: 'Not sent: a body from this sender is at most 16000 characters', isError: true })
-    expect(await send(machine, 'y'.repeat(16_001))).toMatchObject({ text: expect.stringMatching(/^Not sent: a body from this sender/) })
+    // One limit, the mailbox's (design §5.3), here and across
+    for (const n of [250_000, BODY_CHARS + 1]) expect(await send(machine, 'x'.repeat(n))).toMatchObject({ text: expect.stringMatching(/^Not sent: mail holds at most 19,000 characters\./), isError: true })
     expect(hub.heard).toEqual([])
-    expect(await send(machine, 'z'.repeat(16_000))).toMatchObject({ text: expect.stringMatching(/^Sent /) })
-    expect(received(hub).map((m) => m.body.length)).toEqual([16_000])
+    expect(await send(machine, 'z'.repeat(BODY_CHARS))).toMatchObject({ text: expect.stringMatching(/^Sent /) })
+    expect(received(hub).map((m) => m.body.length)).toEqual([BODY_CHARS])
   })
 
   it('a session the hub no longer knows is refused as gone, and nothing is written on either side', async () => {
