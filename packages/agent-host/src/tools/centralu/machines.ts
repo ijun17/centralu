@@ -33,6 +33,7 @@ export const MACHINES = [
     about:
       'Links another computer this one reaches over ssh. It is probed first (one ssh, nothing changed there); the person approves a card ' +
       'naming the target, what runs there and what linking does. Nothing is installed.',
+    asks: (a) => `to link ${trustedJsonText(a.sshTarget)}`,
     args: z.object({
       sshTarget: z.string().describe("A host alias from this computer's ~/.ssh/config, or user@host."),
       name: z.string().optional().describe('What to call it; the host name if omitted.'),
@@ -44,12 +45,14 @@ export const MACHINES = [
   command('machines', {
     name: 'install_machine',
     about: "Installs this computer's Centralu version on a linked machine, or updates it (stopping and restarting the Centralu there). The person approves a card first.",
+    asks: (a) => `to ${a.action ?? 'install'} Centralu on ${trustedJsonText(a.machine)}`,
     args: z.object({ machine: MACHINE, action: z.enum(['install', 'update']).optional().describe('install (the default) or update.') }),
     run: ({ machine, action }, ctx) => flow({ action: action ?? 'install', machine }, ctx),
   }),
   command('machines', {
     name: 'remove_machine',
     about: "Unlinks a machine after the person's card: its sessions and projects leave this computer's lists. Nothing on the machine changes.",
+    asks: (a) => `to unlink ${trustedJsonText(a.machine)}`,
     args: z.object({ machine: MACHINE }),
     run: ({ machine }, ctx) => flow({ action: 'remove', machine }, ctx),
   }),
@@ -57,6 +60,7 @@ export const MACHINES = [
     name: 'reconnect_machine',
     about:
       'Tries the link to a machine again now. No card for a machine that is away on its own with Auto reconnect on. The person approves a card to start Centralu on a machine where it is stopped, and to connect a machine they disconnected or turned Auto reconnect off for.',
+    asks: (a) => `to reconnect ${trustedJsonText(a.machine)}`,
     args: z.object({ machine: MACHINE }),
     run: ({ machine }, ctx) => flow({ action: 'reconnect', machine }, ctx),
   }),
@@ -64,30 +68,35 @@ export const MACHINES = [
     name: 'set_machine_auto_reconnect',
     about:
       "Turns a machine's Auto reconnect on or off. On: this computer connects when it starts and again after every drop. Off: it tries once at start, then only when the person presses Connect; nothing here connects it for you. Turning it off needs no card; turning it back on does, since the person turned it off.",
+    asks: (a) => `to turn Auto reconnect ${a.on ? 'on' : 'off'} for ${trustedJsonText(a.machine)}`,
     args: z.object({ machine: MACHINE, on: z.boolean() }),
     run: ({ machine, on }, ctx) => flow({ action: 'auto_reconnect', machine, on }, ctx),
   }),
   command('machines', {
     name: 'set_machine_autostart',
     about: 'Turns on or off a machine starting Centralu when it boots. The person approves a card first.',
+    asks: (a) => `to turn ${a.on ? 'on' : 'off'} starting Centralu with ${trustedJsonText(a.machine)}`,
     args: z.object({ machine: MACHINE, on: z.boolean() }),
     run: ({ machine, on }, ctx) => flow({ action: 'autostart', machine, on }, ctx),
   }),
   command('machines', {
     name: 'disconnect_machine',
     about: 'Closes the link to a machine and tries none until the person connects it again. Acts at once; the machine and its sessions stay listed.',
+    asks: (a) => `to disconnect ${trustedJsonText(a.machine)}`,
     args: z.object({ machine: MACHINE }),
     run: ({ machine }, ctx) => flow({ action: 'disconnect', machine }, ctx),
   }),
   command('machines', {
     name: 'rollback_machine',
     about: 'Puts the machine back on the Centralu version installed there before the last update, one step. The person approves a card first.',
+    asks: (a) => `to roll ${trustedJsonText(a.machine)} back to its previous Centralu`,
     args: z.object({ machine: MACHINE }),
     run: ({ machine }, ctx) => flow({ action: 'rollback', machine }, ctx),
   }),
   command('machines', {
     name: 'uninstall_machine',
     about: 'Stops Centralu on a machine and removes what this computer installed there; its data stays and it stays linked. The person approves a card first.',
+    asks: (a) => `to uninstall Centralu from ${trustedJsonText(a.machine)}`,
     args: z.object({ machine: MACHINE }),
     run: ({ machine }, ctx) => flow({ action: 'uninstall', machine }, ctx),
   }),

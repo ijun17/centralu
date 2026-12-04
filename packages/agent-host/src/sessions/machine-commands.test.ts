@@ -445,12 +445,12 @@ describe('remove_machine', () => {
     expect(ops.ops.list()).toEqual([])
   })
 
-  it("answers at once that it asked the person, and tells the outcome as Centralu's notice in its mail once they answer (design §4 ⑤, §12)", async () => {
+  it("answers at once that it asked the person, in its command's words (W24), and tells the outcome as Centralu's notice in its mail once they answer (design §4 ⑤, §12)", async () => {
     wireHostMail(mgr, store)
     const orc = await mgr.assistant()
     const notices = () => store.mailbox.feedOf(addressOf(orc.id), { limit: 50 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice')
     const first = await run(orc.id, 'remove_machine', { machine: 'Laptop' })
-    expect(first).toEqual({ text: 'Asked the person to allow remove_machine (a card in their window). You are told when they answer; end your turn.' })
+    expect(first).toEqual({ text: 'Asked the person to unlink "Laptop" (a card in their window). You are told when they answer; end your turn.' })
     // The card stands past the call, and nothing changed yet
     expect(card(orc.id)).toBeDefined()
     expect(ops.changes()).toEqual([])

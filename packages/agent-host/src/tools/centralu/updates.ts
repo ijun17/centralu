@@ -19,6 +19,7 @@ export const UPDATES = [
     name: 'update_centralu',
     about:
       "Checks for or installs a Centralu update, or applies the installed one (the window relaunches and the agent host restarts; running turns, yours too, go on once it is back). Never changes the person's automatic-update setting.",
+    asks: (a) => `to ${a.action} the Centralu update`,
     args: z.object({ action: z.enum(['check', 'install', 'apply']) }),
     run: async ({ action }, ctx) => {
       const r = ctx.ops.updateCentralu ? await ctx.ops.updateCentralu(action, ctx.signal) : { ok: false, error: 'Update checks are unavailable' }
@@ -53,6 +54,7 @@ export const UPDATES = [
     name: 'apply_agent_versions',
     about:
       'Restarts the idle sessions that run an older agent CLI than the one installed, on the installed one. A session that is busy, or said something within the last minute, is left as it is. Acts at once.',
+    asks: () => 'to restart idle sessions on the installed agent CLI',
     args: z.object({}),
     run: (_a, ctx) => answered(ctx.ops.preferences?.({ action: 'apply_agent_versions' }, ctx.signal), 'This session cannot change preferences.'),
   }),

@@ -2,12 +2,13 @@ import { z } from 'zod'
 import type { ToolOutput } from '../apps/contract.js'
 import { appGuide } from '../sessions/app-guide.js'
 import { namedApp } from '../sessions/session-apps.js'
-import { appToolsText, toolOutputOf } from '../sessions/tool-answers.js'
+import { appToolsText, plural, toolOutputOf } from '../sessions/tool-answers.js'
 import { trustedJsonText } from '../json-value.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { done, quote, refuse, wordsRefused } from './answer.js'
 import { call } from '../call-shape.js'
 import type { ToolContext } from './context.js'
+import type { AppChecked } from '../sessions/ports.js'
 import { find, wordsOf, wordsTooLong } from '../find.js'
 import { namesLike } from '../sessions/project-lookup.js'
 
@@ -77,6 +78,23 @@ async function callApp(args: { app: string; tool: string; input?: Record<string,
   return { ...r, text: from, ...(r.content ? { content: [{ type: 'text', text: from.split('\n')[0] }, ...r.content] } : {}) }
 }
 
+/** What a check found (design §13 W24): its problems, then the step after them */
+function checkedText(c: AppChecked): string {
+  const name = trustedJsonText(c.app)
+  const head = c.restarted ? `Restarted ${name} from the current files.` : `Did not restart ${name}${c.notes.length ? `: ${c.notes.join('; ')}` : ''}.`
+  const line = (f: AppChecked['findings'][number]) => `- ${f.where}: ${f.message}`
+  const problems = c.findings.filter((f) => f.level === 'problem')
+  const warnings = c.findings.filter((f) => f.level === 'warning')
+  return [
+    problems.length ? `${head} ${plural(problems.length, 'problem')}:` : `${head} No problems.`,
+    ...problems.map(line),
+    ...(warnings.length ? [`${plural(warnings.length, 'warning')}:`, ...warnings.map(line)] : []),
+    problems.length
+      ? `Next: fix them and call ${appCall('check')} again; when it reports none, tell the person in one line what changed.`
+      : 'Next: tell the person in one line what changed.',
+  ].join('\n')
+}
+
 const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   action({
     name: 'find',
@@ -104,7 +122,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     run: async (a, ctx) => {
       const r = await ctx.apps.check(ctx.sessionId, a.app)
       // W24: an app the caller cannot edit is another project's to check
-      if (r.ok) return { text: r.text }
+      if (r.ok) return { text: checkedText(r.checked) }
       return refuse('restarted', r.text, r.notEditable ? 'ask a session in its project.' : undefined)
     },
   }),

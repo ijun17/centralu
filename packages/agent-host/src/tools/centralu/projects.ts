@@ -33,6 +33,7 @@ export const PROJECTS = [
     about:
       'Makes a new project: an empty folder, or a clone of git, in ~/Centralu or in parent. The person approves a clone, or any folder in parent, on a card first; ' +
       'the call waits for the answer.',
+    asks: (a) => (a.name ? `to create the project ${trustedJsonText(a.name)}` : 'to create a project'),
     args: z.object({
       name: z.string().optional().describe("Folder and project name; with git, the repository's if omitted."),
       parent: z.string().optional().describe('Full path of the folder to make it in.'),
@@ -64,6 +65,7 @@ export const PROJECTS = [
       'Adds a folder that already exists, on this computer or a linked machine, as a project. The person approves it on a card ' +
       'showing the machine, the full path and whether it is a git repository; the call waits for the answer. A missing path, a file ' +
       'or a folder that is already a project is refused first.',
+    asks: (a) => `to add ${trustedJsonText(a.path)} as a project`,
     args: z.object({
       path: z.string().describe("The folder's full path on that machine; ~ is that machine's home."),
       machine: z.string().optional().describe('A linked machine, by the name list_machines gives; this computer if omitted.'),
@@ -87,12 +89,14 @@ export const PROJECTS = [
   command('projects', {
     name: 'set_project_trust',
     about: "Trusts a project (its apps run, its settings apply) or takes trust away. Either waits for the person's card.",
+    asks: (a) => `to ${a.trusted ? 'trust' : 'stop trusting'} ${trustedJsonText(a.project)}`,
     args: z.object({ project: PROJECT, trusted: z.boolean() }),
     run: ({ project, trusted }, ctx) => trust({ action: 'project_trust', project, trusted }, ctx),
   }),
   command('projects', {
     name: 'revoke_project_consent',
     about: 'Revokes a grant of one project reaching another (a remembered consent), so the next reach asks again. Acts at once.',
+    asks: (a) => `to take back what ${trustedJsonText(a.from)} may do in ${trustedJsonText(a.to)}`,
     args: z.object({ from: z.string().describe('Project name or id.'), to: z.string().describe('Project name or id.'), kind: z.enum(['delegate', 'apps', 'agents']) }),
     run: ({ from, to, kind }, ctx) => trust({ action: 'revoke_consent', from, to, kind }, ctx),
   }),

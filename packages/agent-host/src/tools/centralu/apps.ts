@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { ToolName } from '@cc/protocol'
-import { trimmed } from '../../json-value.js'
+import { trimmed, trustedJsonText } from '../../json-value.js'
 import type { AppUpkeepRequest, AppUpkeepTexts } from '../../sessions/app-upkeep-flow.js'
 import { durationText } from '../../timing.js'
 import { consentWords, type TrustRequest, type TrustTexts } from '../../sessions/trust-flow.js'
@@ -36,12 +36,14 @@ export const APPS = [
   command('apps', {
     name: 'restore_app_version',
     about: 'Restores a user-folder app to a kept version; the code it replaces is kept as a version first, so it can be undone. Acts at once.',
+    asks: (a) => `to restore an earlier version of ${trustedJsonText(a.app)}`,
     args: z.object({ app: APP, project: PROJECT, id: z.string().describe('The id list_app_versions gives.') }),
     run: ({ app, project, id }, ctx) => upkeep({ action: 'restore_version', app, id, ...inProject(project) }, ctx),
   }),
   command('apps', {
     name: 'restart_app',
     about: 'Stops an app (a call in progress ends) and clears its failures; it starts again the first time something calls it. Acts at once.',
+    asks: (a) => `to restart ${trustedJsonText(a.app)}`,
     args: z.object({ app: APP, project: PROJECT }),
     run: ({ app, project }, ctx) => upkeep({ action: 'restart', app, ...inProject(project) }, ctx),
   }),
@@ -72,12 +74,14 @@ export const APPS = [
   command('apps', {
     name: 'remove_app',
     about: 'Removes a user-folder app: its folder moves to app-trash/ and no session reaches it any more. The person approves a card first. A project app is withdrawn through git.',
+    asks: (a) => `to remove ${trustedJsonText(a.app)}`,
     args: z.object({ app: APP, project: PROJECT }),
     run: ({ app, project }, ctx) => upkeep({ action: 'remove', app, ...inProject(project) }, ctx),
   }),
   command('apps', {
     name: 'share_app',
     about: "Grants a project's inner app to the other projects (shares it), or stops. Sharing waits for the person's card; stopping acts at once.",
+    asks: (a) => `to ${a.shared ? 'share' : 'stop sharing'} ${trustedJsonText(a.app)}`,
     args: z.object({ app: APP, project: PROJECT, shared: z.boolean() }),
     run: ({ app, project, shared }, ctx) => trust({ action: 'share_app', app, ...inProject(project), shared }, ctx),
   }),
@@ -90,6 +94,7 @@ export const APPS = [
   command('apps', {
     name: 'forget_app_answer',
     about: "Forgets an app grant, the person's answer to one thing an app asked for: an allow at once, a deny once the person agrees.",
+    asks: (a) => `to forget their answer to ${trustedJsonText(a.app)} for ${trustedJsonText(a.capability)}`,
     args: z.object({ app: APP, project: PROJECT, capability: z.string().describe('As list_app_grants names it.') }),
     run: ({ app, project, capability }, ctx) => trust({ action: 'forget_app_answer', app, ...inProject(project), capability }, ctx),
   }),
@@ -101,6 +106,7 @@ export const APPS = [
       '(`.centralu/apps/<id>/`, committed to the repository and shared with the team); without, it becomes a new project of its own, a folder <parent>/<id> ' +
       '(~/Centralu unless parent is given, which the person allows on a card first) whose root is the app. It can only be made in a trusted project, and an id that already exists is ' +
       "not overwritten. Deleting it is the person's job.",
+    asks: (a) => `to create the app ${trustedJsonText(a.name)}`,
     args: z.object({
       id: z.string().describe('App id (for example, resource-search): lowercase letters, digits and hyphens, 32 characters or fewer, not starting with "centralu" or "app-". Its folder name and the name the app tool calls it by.'),
       name: z.string().describe('The name shown to the person (for example, Resource Search).'),

@@ -45,6 +45,14 @@ export type AppsFound =
   | { ok: true; apps: { ref: string; name: string; project: string | null; machine?: string; description: string; tools: string[] | null }[]; away?: { name: string; why: string }[] }
   | { ok: false; error: string }
 
+/** What `app` check found of an app the caller can edit: the facts its answer words (design §13 W24) */
+export type AppChecked = {
+  app: string
+  restarted: boolean
+  findings: { level: 'problem' | 'warning'; where: string; message: string }[]
+  notes: string[]
+}
+
 export type AppsPort = {
   /** The caller's live apps: what it lists and calls; null when it has no live agent or the host runs no apps */
   live(caller: string): SessionAppTools | null
@@ -53,7 +61,7 @@ export type AppsPort = {
   /** Reaches one of those, so it is among its live apps from then on */
   /** `unknown`: no app has that name, so the caller is shown the names like it */
   reach(caller: string, app: string): Promise<{ ok: true; server: string } | { ok: false; error: string; unknown?: true }>
-  check(caller: string, app?: string): Promise<{ ok: boolean; text: string; notEditable?: true }>
+  check(caller: string, app?: string): Promise<{ ok: true; checked: AppChecked } | { ok: false; text: string; notEditable?: true }>
 }
 
 /** What the sessions module reaches of the MCP module (tools/session-tools.ts): a session's role, and the door its tool calls go through */

@@ -23,6 +23,7 @@ export const SESSIONS = [
     name: 'update_session_settings',
     about:
       "Changes a session's model, reasoning effort, or response length. Permission (approval) settings are not here: only the person changes those. A working session's change applies once its turn ends.",
+    asks: (a) => `to change the settings of ${trustedJsonText(a.sessionId)}`,
     args: z.object({
       sessionId: SESSION_ID,
       model: z.string().nullable().optional().describe(`Model id, as ${call('centralu', 'agent_models')} lists them. If null, the tool's default.`),
@@ -44,6 +45,7 @@ export const SESSIONS = [
   command('sessions', {
     name: 'rename_session',
     about: "Renames a session, as the window's rename does; renaming it back sets the old name. Acts at once.",
+    asks: (a) => `to rename ${trustedJsonText(a.sessionId)}`,
     args: z.object({ sessionId: SESSION_ID, name: z.string().describe('The new name, one line.') }),
     run: ({ sessionId, name }, ctx) => housekeeping({ action: 'rename_session', sessionId, name }, ctx),
   }),
@@ -62,6 +64,7 @@ export const SESSIONS = [
   command('sessions', {
     name: 'clear_background_tasks',
     about: "Takes the ended background jobs off a session's list. Jobs still running stay. Acts at once.",
+    asks: (a) => `to clear the background tasks of ${trustedJsonText(a.sessionId)}`,
     args: z.object({ sessionId: SESSION_ID }),
     run: ({ sessionId }, ctx) => housekeeping({ action: 'clear_background_tasks', sessionId }, ctx),
   }),
@@ -70,6 +73,7 @@ export const SESSIONS = [
     about:
       'Hands a session off to a fresh one that starts from a note: built from its stored conversation by default, or written by the session (mode "agent"). ' +
       'Its children move under the new session and the apps it reached go with it (one it was allowed only once does not); the original stays. Refused while it is mid-turn; asks the person unless you are auto or the session runs under a preset no higher than yours.',
+    asks: (a) => `to hand off ${trustedJsonText(a.sessionId)}`,
     args: z.object({
       sessionId: SESSION_ID,
       tool: ToolName.optional().describe("The new session's tool. If omitted, the same tool."),

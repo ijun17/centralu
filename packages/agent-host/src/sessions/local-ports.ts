@@ -158,7 +158,7 @@ export function localApps(host: LocalPortsHost): AppsPort {
       const ref = self ? host.appSessions.editableApp(self, host.cwdFor(self), app) : { refused: 'this session is gone.' }
       if ('refused' in ref) return { ok: false, text: ref.refused, ...('notEditable' in ref && ref.notEditable ? { notEditable: true as const } : {}) }
       const r = await host.appSessions.checkApp(ref)
-      return { ok: r.ok, text: r.text }
+      return { ok: true, checked: { app: ref.appId, restarted: r.restarted, findings: r.findings, notes: r.notes } }
     },
   }
 }

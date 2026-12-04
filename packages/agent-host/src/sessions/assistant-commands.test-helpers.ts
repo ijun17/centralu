@@ -42,7 +42,9 @@ export async function centraluOutcome(mgr: SessionManager, sessionId: string, in
   try {
     const first = await mgr.runCentraluTool(sessionId, 'centralu', input)
     if (!first.text.startsWith('Asked the person ')) return first
-    expect(first.text).toBe(`Asked the person to allow ${input.action} (a card in their window). You are told when they answer; end your turn.`)
+    // Every command that raises a card says in its own words what the card asks (design §13 W24), never the command's name
+    expect(first.text).toMatch(/^Asked the person to .+ \(a card in their window\)\. You are told when they answer; end your turn\.$/)
+    expect(first.text).not.toContain(`to allow ${input.action}`)
     const told = () => {
       for (const [id, t] of notice.mock.calls) {
         const end = id === sessionId && /^centralu\(action="([^"]+)"\) (ended|failed) after the person's card: /.exec(t)

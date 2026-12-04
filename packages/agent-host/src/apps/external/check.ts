@@ -34,7 +34,11 @@ export type AppCheckReport = {
   tools: CheckedTool[]
   /** The screens that were read — uri and character count */
   screens: { uri: string; chars: number }[]
-  /** The text for the building agent to read */
+  /** The app was started again from the files on disk */
+  restarted: boolean
+  /** What the check could not do, such as a restart that waited too long for calls to end */
+  notes: string[]
+  /** The report in full, as the window shows it */
   text: string
 }
 
@@ -151,8 +155,8 @@ export function checkScreen(uri: string, read: ReadResourceResult | Error): { fi
 /** The report's wording — written so the building agent can read it and fix things: the problem first, where, and what to do */
 export function formatReport(
   label: string,
-  r: Omit<AppCheckReport, 'text' | 'ok'>,
-  context: { process: string | null; notes: string[]; stderr: string | null },
+  r: Omit<AppCheckReport, 'text' | 'ok' | 'notes' | 'restarted'>,
+  context: { process: string | null; notes: string[]; stderr: string | null; restarted: boolean },
 ): AppCheckReport {
   const problems = r.findings.filter((f) => f.level === 'problem')
   const warnings = r.findings.filter((f) => f.level === 'warning')
@@ -177,5 +181,5 @@ export function formatReport(
   for (const s of r.screens) lines.push(`Screen ${s.uri}: ${count(s.chars, 'character')}`)
   if (context.process) lines.push(`Process: ${context.process}`)
   if (!ok && context.stderr) lines.push(`The app's stderr (last lines):\n${context.stderr}`)
-  return { ok, ...r, text: lines.join('\n') }
+  return { ok, ...r, restarted: context.restarted, notes: context.notes, text: lines.join('\n') }
 }

@@ -1,16 +1,29 @@
 import { describe, expect, it } from 'vitest'
 import { runTool } from './runner.js'
 import { PARENT, contextFor, world } from './tools.test-helpers.js'
+import type { AppsPort } from '../sessions/ports.js'
 
 /** app check's refusals (design §13 W24): only an app the caller cannot edit is pointed to a session of its project */
 
-const check = (answer: { ok: boolean; text: string; notEditable?: true }) =>
+const check = (answer: Awaited<ReturnType<AppsPort['check']>>) =>
   runTool(contextFor(PARENT, world(), { apps: { check: async () => answer } }), 'app', { action: 'check', args: { app: 'notes' } })
 
 describe('app check', () => {
   it('points an app the caller cannot edit to a session of its project', async () => {
     const r = await check({ ok: false, text: '"notes" is not in your folder and you did not make it. You can check only apps you can edit.', notEditable: true })
     expect(r).toEqual({ isError: true, text: 'Not restarted: "notes" is not in your folder and you did not make it. You can check only apps you can edit.\nInstead: ask a session in its project.' })
+  })
+
+  it('reports the problems of a restarted app and the step after them, as W24 writes it', async () => {
+    const findings = [
+      { level: 'problem' as const, where: 'tool add__note', message: '"__" is not allowed in a tool name' },
+      { level: 'problem' as const, where: 'screen ui://home', message: 'did not load: timed out' },
+    ]
+    expect(await check({ ok: true, checked: { app: 'notes', restarted: true, findings, notes: [] } })).toEqual({
+      text:
+        'Restarted "notes" from the current files. 2 problems:\n- tool add__note: "__" is not allowed in a tool name\n- screen ui://home: did not load: timed out\n' +
+        'Next: fix them and call app(action="check") again; when it reports none, tell the person in one line what changed.',
+    })
   })
 
   it('says only why for any other failure', async () => {

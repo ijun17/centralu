@@ -112,9 +112,15 @@ export async function runCentralu(ctx: ToolContext, action: string, args: unknow
   if (given.success && given.data.sessionId.trim() && given.data.sessionId.trim() !== ctx.sessionId) {
     const named = sessionNamed(ctx, given.data.sessionId)
     if (!named.ok) return refuse('run', named.why)
-    return behindCard(ctx, name, (c) => runAction(SPEC, COMMANDS, { action: name, args: { ...given.data, sessionId: named.session.id } }, c))
+    // The card's answer names the session as the person sees it
+    return behindCard(ctx, name, asksFor(name, { ...given.data, sessionId: named.session.name }), (c) => runAction(SPEC, COMMANDS, { action: name, args: { ...given.data, sessionId: named.session.id } }, c))
   }
-  return behindCard(ctx, name, (c) => runAction(SPEC, COMMANDS, { action: name, args: raw }, c))
+  return behindCard(ctx, name, asksFor(name, raw), (c) => runAction(SPEC, COMMANDS, { action: name, args: raw }, c))
+}
+
+/** What a command's card asks, in its answer (W24); a command that words none is named */
+function asksFor(name: string, args: unknown): string {
+  return COMMANDS.find((c) => c.name === name)?.asks?.(args) ?? `to allow ${name}`
 }
 
 /**
@@ -122,7 +128,7 @@ export async function runCentralu(ctx: ToolContext, action: string, args: unknow
  * person answers (§12 "카드 답 알림"). It runs on a signal of its own, which follows the call's only until then: the card
  * outlives the call and stands again when the turn ends (#673)
  */
-async function behindCard(ctx: ToolContext, name: string, run: (ctx: ToolContext) => Promise<ToolOutput>): Promise<ToolOutput> {
+async function behindCard(ctx: ToolContext, name: string, asks: string, run: (ctx: ToolContext) => Promise<ToolOutput>): Promise<ToolOutput> {
   const cards = ctx.cards
   if (!cards) return run(ctx)
   const own = new AbortController()
@@ -142,5 +148,5 @@ async function behindCard(ctx: ToolContext, name: string, run: (ctx: ToolContext
   }
   const told = (failed: boolean, text: string) => cards.notice(`${call('centralu', name)} ${failed ? 'failed' : 'ended'} after the person's card: ${text}`)
   void out.then((r) => told(!!r.isError, r.text), (e: unknown) => told(true, errorMessage(e)))
-  return asked(`to allow ${name}`)
+  return asked(asks)
 }

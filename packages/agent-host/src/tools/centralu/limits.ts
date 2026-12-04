@@ -20,6 +20,7 @@ export const LIMITS = [
   command('limits', {
     name: 'set_agent_limits',
     about: "Changes how many levels of sessions a project may have. Waits for the person's card.",
+    asks: () => 'to change the limits on agents',
     args: z.object({
       // The first level and at least one below it, up to the deepest the setting allows
       levels: z.number().int().min(2).max(AGENT_DEPTH_MAX + 1).describe("2 to 4: a session the person starts is level 1, its children 2, and none starts a child past the last level."),
@@ -36,6 +37,7 @@ export const LIMITS = [
   command('limits', {
     name: 'remove_approval_rule',
     about: 'Removes an approval rule, so that action asks again. Acts at once. No command adds a rule: only the person\'s "always" on a card does.',
+    asks: (a) => `to remove approval rule ${a.id}`,
     args: z.object({ id: z.number().int().describe('The id list_approval_rules gives.') }),
     run: ({ id }, ctx) => trust({ action: 'remove_rule', id }, ctx),
   }),

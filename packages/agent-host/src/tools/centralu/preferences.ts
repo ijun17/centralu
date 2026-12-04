@@ -95,6 +95,7 @@ export const PREFERENCES = [
     about:
       'Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices). ' +
       'Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.',
+    asks: () => 'to change their settings',
     args: CHANGES,
     run: (changes, ctx) =>
       Object.values(changes).some((v) => v !== undefined && !(typeof v === 'object' && Object.values(v).every((x) => x === undefined)))

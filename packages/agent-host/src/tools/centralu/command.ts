@@ -14,7 +14,8 @@ import type { ToolContext } from '../context.js'
 export const AREAS = ['updates', 'projects', 'sessions', 'archive', 'machines', 'apps', 'preferences', 'limits'] as const
 export type Area = (typeof AREAS)[number]
 
-export type CommandSpec = ActionSpec<ToolContext> & { area: Area; tags?: readonly string[] }
+/** `asks`: what the person's card asks, for the answer given while it stands (design §13 W24: `to unlink "lab"`), or null for arguments it cannot read */
+export type CommandSpec = ActionSpec<ToolContext> & { area: Area; tags?: readonly string[]; asks?: (args: unknown) => string | null }
 
 /**
  * A command: its `about` text's first sentence is its summary (the line find and help list), the rest its detail (what
@@ -28,6 +29,8 @@ export function command<S extends z.ZodRawShape>(
     args: z.ZodObject<S>
     example?: CallArgs
     tags?: readonly string[]
+    /** What the person's card asks, as "to …", for a command that can raise one */
+    asks?: (args: z.output<z.ZodObject<S>>) => string
     run: (args: z.output<z.ZodObject<S>>, ctx: ToolContext) => Promise<ToolOutput> | ToolOutput
   },
 ): CommandSpec {
@@ -37,6 +40,14 @@ export function command<S extends z.ZodRawShape>(
     ...action({ name: spec.name, summary, ...(detail ? { detail } : {}), args: spec.args.strict(), ...(spec.example ? { example: spec.example } : {}), run: spec.run }),
     area,
     ...(spec.tags ? { tags: spec.tags } : {}),
+    ...(spec.asks ? { asks: asksOf(spec.args, spec.asks) } : {}),
+  }
+}
+
+function asksOf<S extends z.ZodRawShape>(schema: z.ZodObject<S>, asks: (args: z.output<z.ZodObject<S>>) => string): (args: unknown) => string | null {
+  return (raw) => {
+    const given = schema.safeParse(raw)
+    return given.success ? asks(given.data) : null
   }
 }
 
