@@ -53,9 +53,7 @@
    A scenario
    that needs Centralu's own tools or an attached app runs with the fixed answers of `frames/fakes.test-helpers.ts` (the
    tool and its calls are real, the host behind the tools is not), the same in a recording run and in its replay.
-   A conversation whose app-server outlives a host (a swap under the keeper) is recorded from the swap on
-   (`codex/swap-scenarios.test-helpers.ts`, `adopt-running` and `adopt-failed`) and replayed by `codex/adopt.test.ts`: the second
-   `initialize` is refused, `thread/resume` answers `active` for a running turn and `systemError` for a failed one. A scenario with
+   A scenario with
    `settings: 'mcp'` runs against an MCP server of its own in the private `CODEX_HOME`. Codex 0.160's default tool set offers no
    plan tool, so no plan update is recorded.
    Codex's calls to Centralu's own tools need a real host behind the bridge, so they are recorded through one
@@ -104,9 +102,7 @@
    message, which a host does, so `codexCodec(cwd, { host: true })` accepts the name and gives it back on the app-server's echo of
    the message; a recording made through a host holds the names its host gave and is compared as it is. The host asks for the
    command list (`skills/list`) when it likes, so that is a probe (`skills`): answered from the recording if it holds an answer, else with the
-   result an app-server answered a host with. The recordings of a kept
-   app-server (`adopt-running`, `adopt-failed`) are not played: a replay host starts its processes itself and has no keeper to hold one;
-   nor is `centralu-compact-real`, whose compaction the host starts after `compact_self`, a call a replay host never serves.
+   result an app-server answered a host with. `centralu-compact-real` is not played: its compaction the host starts after `compact_self`, a call a replay host never serves.
 
    **What a replay compares (#2068).** Every line the adapter sends the tool is compared with the recorded one, and a difference
    fails the run at once, naming the recording, its line and the JSON path (`claude-code-2.1.296/centralu-mail.jsonl line 26: the
