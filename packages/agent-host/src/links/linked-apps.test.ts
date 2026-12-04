@@ -6,6 +6,8 @@ import { LinkedApps, type LinkedTool } from './linked-apps.js'
 import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost } from './reverse-link.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
+import { runTool } from '../tools/runner.js'
+import { PARENT, contextFor, world as toolsWorld } from '../tools/tools.test-helpers.js'
 
 /**
  * A project's app used from another machine (#1938, docs/plans/remote-hub.md §13): a hub's session finds, attaches and
@@ -156,10 +158,12 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     const attaching = access.attach('h1', 'Remote box/remote-project/board')
     await hub.answer('allow')
     await attaching
-    const holding = live.call('app-board', 'hold', {}, { waitMs: 3_000 })
+    // Through the app tool, which words the run id the link handed back (tools/app-tool.ts)
+    const app = live.current().find((a) => a.server === 'app-board')!.name
+    const holding = runTool({ ...contextFor(PARENT, toolsWorld(), { apps: { live: () => live } }), waitMs: 3_000 }, 'app', { action: 'call', args: { app, tool: 'hold' } })
     await hub.answer('allow')
     const first = await holding
-    expect(text(first)).toContain('still running')
+    expect(first.text).toContain('This call is still running (past 3 s).')
     const runId = (first.structuredContent as { runId: string }).runId
     machine.apps!.open('board')
     await eventually(() => machine.apps!.rt.runs({ projectId: 'p-remote', appId: 'board' })[0]?.status === 'ok')
