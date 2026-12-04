@@ -2,7 +2,10 @@ import { z } from 'zod'
 import { ToolName } from '@cc/protocol'
 import { trimmed } from '../../json-value.js'
 import type { AppUpkeepRequest } from '../../sessions/app-upkeep-flow.js'
-import type { TrustRequest } from '../../sessions/trust-flow.js'
+import { consentWords, type TrustRequest, type TrustTexts } from '../../sessions/trust-flow.js'
+import { appLabel, awayLine, projectLabel as projectPlace, shown } from '../../sessions/app-lookup.js'
+import { plainQuoted } from '../../sessions/tool-answers.js'
+import { rows } from './projects.js'
 import { call, FILL } from '../../call-shape.js'
 import type { ToolContext } from '../context.js'
 import { label, shortId } from '../../session-ref.js'
@@ -151,3 +154,45 @@ export const APPS = [
     },
   }),
 ]
+
+/** The trust answers of the apps area: the answers the person gave apps, and sharing a project app */
+export const APP_TRUST_TEXTS = {
+  grants: ({ apps, more, all, consents }) => {
+    const out: string[] = []
+    for (const { app: a, answers } of apps) {
+      const sharing = a.root ? "reached through its project's trust" : a.projectId ? (a.shared ? 'shared with your other projects' : 'not shared') : 'a user-folder app, available everywhere'
+      out.push(`- ${appLabel(a, all)}: ${a.trusted ? 'trusted' : 'untrusted'}; ${sharing}`)
+      if (answers === null) out.push('  Its remembered answers could not be read just now.')
+      for (const p of answers ?? []) {
+        out.push(`  ${p.decision === 'allow' ? 'Allowed' : 'Denied'}: ${shown(p.capability)} (${plainQuoted(p.text, 300)}), since ${new Date(p.decidedAt).toISOString().slice(0, 10)}${p.current ? '' : '; its uses changed, so a calling session under safe is asked again'}`)
+      }
+    }
+    if (more) out.push(`- and ${more} more apps`)
+    const count = apps.length + more
+    const lines = [
+      count ? `${count} ${count === 1 ? 'app' : 'apps'}, with the answers the person gave when asked (only a calling session under safe asks; forget_app_answer forgets one; share_app shares a project app):` : 'No app.',
+      ...out,
+    ]
+    if (consents) {
+      lines.push(
+        consents.length ? `${consents.length} remembered ${consents.length === 1 ? 'consent' : 'consents'} of one project reaching another (revoke_project_consent revokes one, so the next reach asks again):` : 'No remembered consent of one project reaching another.',
+        ...rows(consents, (c) => `- ${projectPlace({ id: c.fromProjectId, name: c.fromName }, all.machines)} may ${consentWords(c.kind)} ${projectPlace({ id: c.toProjectId, name: c.toName, machine: c.machine ?? null }, all.machines)}, since ${new Date(c.decidedAt).toISOString().slice(0, 10)}`),
+      )
+    }
+    lines.push(...awayLine(all, 'the apps and answers kept'))
+    return lines.join('\n')
+  },
+  noAnswer: (label, capability) => `${label} has no remembered answer for ${shown(capability)}; list_app_grants names them.`,
+  answerChanged: (label, capability) => `The answer for ${shown(capability)} of ${label} changed while the card stood, so nothing was forgotten.`,
+  forgot: (label, answer) => {
+    const after = answer.decision === 'allow' ? 'a calling session under safe is asked again before the app uses that' : 'the app can use that again, asked first only when a calling session is under safe'
+    return `Forgot the answer ${answer.decision === 'allow' ? 'allowing' : 'denying'} ${shown(answer.capability)} for ${label}: ${after}.`
+  },
+  shareUserFolder: (label) => `${label} is a user-folder app, available to every project already; it has no share switch.`,
+  shareRoot: (label) => `${label} is its project's root app: it is reached through its project's trust (set_project_trust) and has no share switch.`,
+  alreadyShared: (label, shared) => `${label} is already ${shared ? 'shared' : 'not shared'}; nothing changed.`,
+  unshared: (label) => `${label} is not shared any more: it is detached from every session of another project that attached it.`,
+  sharedWhileCard: (label) => `${label} was shared while the card stood; nothing more changed.`,
+  canChanged: (label) => `What ${label} can do changed while the card stood, so it is not what the card named and nothing was shared. Ask again to show the person what it can do now.`,
+  shared: (label) => `${label} is shared now: a session in another project can attach it once the person allows that pair of projects.`,
+} satisfies Partial<TrustTexts>

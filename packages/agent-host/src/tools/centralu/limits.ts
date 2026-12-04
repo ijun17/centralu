@@ -1,7 +1,10 @@
 import { AGENT_DEPTH_MAX } from '@cc/protocol'
 import { z } from 'zod'
 import { trimmed } from '../../json-value.js'
-import type { TrustRequest } from '../../sessions/trust-flow.js'
+import type { ApprovalRuleRow, RuleOwners, TrustRequest, TrustTexts } from '../../sessions/trust-flow.js'
+import { awayLine, shown } from '../../sessions/app-lookup.js'
+import { label, projectLabel as projectRef, projectShortId, shortId } from '../../session-ref.js'
+import { rows } from './projects.js'
 import { usageHistoryText } from '../../sessions/usage-history.js'
 import type { ToolContext } from '../context.js'
 import { answered, command } from './command.js'
@@ -50,3 +53,38 @@ export const LIMITS = [
     },
   }),
 ]
+
+/** One approval rule: what it answers, for whom, where and since when */
+function ruleLine(r: ApprovalRuleRow, o: RuleOwners): string {
+  const project = r.projectId ? o.all.projects.find((p) => p.id === r.projectId) : undefined
+  const sessionName = r.sessionId ? o.sessions.get(r.sessionId) : undefined
+  const owner = r.sessionId
+    ? `the session ${sessionName !== undefined ? label({ id: r.sessionId, name: sessionName }) : `(${shortId(r.sessionId)})`}`
+    : project
+      ? `the project ${projectRef(project)}`
+      : r.projectId
+        ? `a project no longer registered (${projectShortId({ id: r.projectId })})`
+        : 'nothing (it applies to no session)'
+  const machine = r.machine ? ` on the linked machine ${shown(o.all.machines.get(r.machine) ?? r.machine)}` : ''
+  const decision = r.decision === 'allow' || r.decision === 'deny' ? r.decision : shown(r.decision)
+  return `- [${r.id}] ${decision} ${shown(r.matcher)} for ${owner}${machine}, since ${new Date(r.createdAt).toISOString().slice(0, 10)}`
+}
+
+/** The trust answers of the limits area: the approval rules and the limits on agents */
+export const LIMIT_TRUST_TEXTS = {
+  rules: ({ rules, owners, of }) => {
+    const ofText = of === null ? '' : ` of ${shown(of)}`
+    const away = awayLine(owners.all, 'the rules kept')
+    if (!rules.length) return [`No approval rule${ofText}${away.length ? ' was listed' : ': every action that asks, asks'}.`, ...away].join('\n')
+    return [
+      `${rules.length} approval ${rules.length === 1 ? 'rule' : 'rules'}${ofText}, each a standing answer the person gave on a card (remove_approval_rule removes one; adding one is the person's own "always" on a card):`,
+      ...rows(rules, (r) => ruleLine(r, owners)),
+      ...away,
+    ].join('\n')
+  },
+  noRule: (id) => `No approval rule has the id ${id}; list_approval_rules shows them.`,
+  ruleRemoved: (rule, owners) => `Removed the approval rule ${ruleLine(rule, owners).slice(2)}. That action asks again from now on (a running session takes it at its next start).`,
+  limitsAsAsked: (limits) => `The limits already are as asked: ${limits.map((l) => `${l.name} ${l.value}`).join('; ')}. Nothing changed.`,
+  limitsMoved: (names) => `${names.join(' and ')} changed while the card stood, so the card's "from" is not what is set and nothing was changed. Ask again to show the person the limits as they are now.`,
+  limitsChanged: (limits) => `Changed: ${limits.map((l) => `${l.name} ${l.value}`).join('; ')}. A session reads them when it starts or calls a tool.`,
+} satisfies Partial<TrustTexts>

@@ -1,5 +1,9 @@
 import type { HousekeepingTexts } from '../../sessions/housekeeping-flow.js'
-import { PROJECT_HOUSEKEEPING_TEXTS } from './projects.js'
+import type { TrustTexts } from '../../sessions/trust-flow.js'
+import { cardWithdrawn, removedWhileCardStood } from '../../sessions/tool-answers.js'
+import { APP_TRUST_TEXTS } from './apps.js'
+import { LIMIT_TRUST_TEXTS } from './limits.js'
+import { PROJECT_HOUSEKEEPING_TEXTS, PROJECT_TRUST_TEXTS } from './projects.js'
 import { SESSION_HOUSEKEEPING_TEXTS } from './sessions.js'
 import { AGENT_HOUSEKEEPING_TEXTS } from './updates.js'
 
@@ -9,3 +13,18 @@ import { AGENT_HOUSEKEEPING_TEXTS } from './updates.js'
  */
 
 export const HOUSEKEEPING_TEXTS: HousekeepingTexts = { ...SESSION_HOUSEKEEPING_TEXTS, ...AGENT_HOUSEKEEPING_TEXTS, ...PROJECT_HOUSEKEEPING_TEXTS }
+
+/** What every card-asking flow answers when the person denies its card or it is withdrawn */
+const CARD_ANSWERS = {
+  noWindow: 'This host has no window calls to make.',
+  denied: (notDone: string) => `The person did not approve it, so nothing was ${notDone}. Do not ask again unless they tell you to.`,
+  withdrawn: (notDone: string) => cardWithdrawn(notDone),
+}
+
+export const TRUST_TEXTS: TrustTexts = {
+  ...CARD_ANSWERS,
+  removedWhileCard: (label, notDone) => removedWhileCardStood(label, notDone),
+  ...PROJECT_TRUST_TEXTS,
+  ...APP_TRUST_TEXTS,
+  ...LIMIT_TRUST_TEXTS,
+}

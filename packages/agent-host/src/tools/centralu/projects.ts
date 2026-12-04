@@ -3,7 +3,8 @@ import { trimmed, trustedJsonText } from '../../json-value.js'
 import type { HousekeepingRequest, HousekeepingTexts } from '../../sessions/housekeeping-flow.js'
 import { shown } from '../../sessions/app-lookup.js'
 import { plainQuoted, plural } from '../../sessions/tool-answers.js'
-import type { TrustRequest } from '../../sessions/trust-flow.js'
+import { consentWords, type TrustRequest, type TrustTexts } from '../../sessions/trust-flow.js'
+import { awayLine, projectLabel as projectPlace } from '../../sessions/app-lookup.js'
 import { call, FILL } from '../../call-shape.js'
 import { projectLabel } from '../../session-ref.js'
 import type { ToolContext } from '../context.js'
@@ -128,3 +129,38 @@ export const PROJECT_HOUSEKEEPING_TEXTS = {
   files: ({ label, query, paths }) =>
     paths.length ? [`${plural(paths.length, 'file')} of ${label} match ${shown(query)}:`, ...paths.map((p) => `- ${shownPath(p)}`)].join('\n') : `No file of ${label} matches ${shown(query)}.`,
 } satisfies Partial<HousekeepingTexts>
+
+/** How many rows of a list name their items; the rest are counted */
+const ROWS = 50
+
+/** The first rows of a list, then how many more */
+export function rows<T>(items: readonly T[], line: (t: T) => string): string[] {
+  return [...items.slice(0, ROWS).map(line), ...(items.length > ROWS ? [`- and ${items.length - ROWS} more`] : [])]
+}
+
+/** The trust answers of the projects area: the projects, their trust, and the consents between them */
+export const PROJECT_TRUST_TEXTS = {
+  projects: (all) => {
+    const away = awayLine(all, 'the projects')
+    if (!all.projects.length) return ['No project is registered. add_project and create_project make one.', ...away].join('\n')
+    const line = (p: (typeof all.projects)[number]) =>
+      `- ${projectPlace(p, all.machines)}: ${shownPath(p.path)}; ${p.trusted ? 'trusted' : 'untrusted'}${p.unreachable ? ' (its machine is not reachable: as last known)' : ''}`
+    return [`${all.projects.length} ${all.projects.length === 1 ? 'project' : 'projects'} (set_project_trust changes trust):`, ...rows(all.projects, line), ...away].join('\n')
+  },
+  projectUnreachable: (label) => `The machine of ${label} cannot be reached just now, so its trust is not changed from here; list_projects shows it as last known.`,
+  alreadyTrusted: (label, trusted) => `${label} is already ${trusted ? 'trusted' : 'untrusted'}; nothing changed.`,
+  appsNotListed: (label) => `The apps of ${label} could not be listed just now (its machine did not answer for them), so its trust is not changed from here: the card has to name what trusting covers.`,
+  movedTrust: (label) => `${label} is not in the folder the card named any more, so nothing was trusted. Ask again to show the person where it is now.`,
+  movedUntrust: (label) => `${label} is not in the folder the card named any more, so nothing was changed.`,
+  unreachableAfter: (label, notDone) => `The machine of ${label} could not be reached after the card was answered, so nothing was ${notDone}.`,
+  trustedWhileCard: (label) => `${label} was trusted while the card stood; nothing more changed.`,
+  appsNotListedAgain: (label) => `The apps of ${label} could not be listed again after the card was answered, so nothing was trusted.`,
+  appsChanged: (label) => `The apps of ${label} changed while the card stood, so it is not what the card named and nothing was trusted. Ask again to show the person its apps as they are now.`,
+  trusted: (label) => `${label} is trusted now: its apps may run and its settings apply.`,
+  untrustedWhileCard: (label) => `${label} was untrusted while the card stood; nothing more changed.`,
+  untrusted: (label) =>
+    `${label} is untrusted now: its apps stop and attach nowhere, and its sessions stop (an idle one now, a busy one when its turn ends) and cannot start until it is trusted again. set_project_trust with trusted true asks the person to trust it again.`,
+  noConsent: ({ from, to, kind }) => `No remembered consent lets ${shown(from)} ${consentWords(kind)} ${shown(to)}; list_app_grants lists them.`,
+  consentsMatch: (n) => `${n} remembered consents match; give the project ids list_app_grants shows.`,
+  revoked: (c) => `Revoked: ${shown(c.fromName)} may no longer ${consentWords(c.kind)} ${shown(c.toName)} unasked; the next time it does, the person is asked again.`,
+} satisfies Partial<TrustTexts>
