@@ -5,8 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
-import { setupOfDetection, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
-import { signInRecheckFor, ToolSignIns } from '../tool-sign-ins.js'
+import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import type { InputObserver } from '../adapters/contract.js'
 import { PERSON } from '../mail/address.js'
 import type { HostMail } from '../mail/host-mail.js'
@@ -177,8 +176,9 @@ describe('what a session is to the delivery', () => {
     expect(port.receiver(s.id)).toEqual({ kind: 'ready', live: true, quiet: true, auto: false })
     handleOf(s.id).send('go')
     expect(port.receiver(s.id)).toEqual({ kind: 'busy', why: 'turn' })
+    // A standing card is a turn: mail waits for its end, as the person's typing does into a tool that takes none mid-turn
     handleOf(s.id).emitApproval('r')
-    expect(port.receiver(s.id)).toEqual({ kind: 'busy', why: 'card' })
+    expect(port.receiver(s.id)).toEqual({ kind: 'busy', why: 'turn' })
     handleOf(s.id).respondApproval('r', 'deny')
     handleOf(s.id).finishTurn()
     // "Awaiting input": the turn is over
@@ -224,57 +224,17 @@ describe('what a session is to the delivery', () => {
 
 })
 
-/** A tool a turn found signed out holds the mail to its sessions until it is signed in again (#2445), rather than failing turn after turn */
-describe('mail to a session whose tool is signed out', () => {
-  it('waits, starting no turn, and goes once a detect finds the tool signed in', async () => {
-    const tools = { sessions: () => w.mgr.listSessions(), adapters: new Map(), mail: () => w.mgr.mail.hooks }
-    const recheck = signInRecheckFor(tools)
-    const signIns = new ToolSignIns(() => {}, (id) => w.mgr.sessionInfo(id)?.tool, recheck)
-    m.delivery.stop()
-    w = managerWorld({ signIns })
-    m = wireHostMail(w.mgr, w.store, { now: () => clock.t })
-    m.delivery.start()
+/** A usage limit or a tool signed out holds back no typing, so no mail either (design §5.3): it goes in, and the tool's refusal is the tool's */
+describe('mail to a session at its usage limit or signed out', () => {
+  it('goes in as the person\'s typing does, with no hold of its own', async () => {
     const worker = await create()
-    handleOf(worker.id).finishTurn()
-    signIns.observe({ type: 'error', sessionId: worker.id, error: { code: 'not_logged_in', message: 'Not signed in.', retryable: false } })
-    expect(w.mgr.mail.mailSessions().receiver(worker.id)).toEqual({ kind: 'busy', why: 'signed_out' })
-    const before = handleOf(worker.id).sent.length
+    handleOf(worker.id).send('go')
+    w.mgr.events.onEvent({ type: 'state_change', sessionId: worker.id, state: 'limited' })
+    expect(w.mgr.sessionInfo(worker.id)?.state).toBe('limited')
+    expect(w.mgr.mail.mailSessions().receiver(worker.id)).toMatchObject({ kind: 'ready' })
+    w.mgr.events.onEvent({ type: 'error', sessionId: worker.id, error: { code: 'not_logged_in', message: 'Not signed in.', retryable: false } })
+    expect(w.mgr.mail.mailSessions().receiver(worker.id)).toMatchObject({ kind: 'ready' })
     personTask(worker.id, 'land it')
-    await due(worker.id)
-    expect(handleOf(worker.id).sent).toHaveLength(before)
-    // The re-check sees it waiting; a detect that cannot tell keeps it held
-    expect(recheck.held('claude')).toBe(true)
-    signIns.detected('claude', setupOfDetection(false, false))
-    expect(w.mgr.mail.mailSessions().receiver(worker.id)).toEqual({ kind: 'busy', why: 'signed_out' })
-    // Signed in from a terminal, as the next detect finds: the mail goes
-    signIns.detected('claude', setupOfDetection(true, true))
-    await due(worker.id)
-    expect(handleOf(worker.id).sent.some((t) => t.includes('> land it'))).toBe(true)
-  })
-
-  /*
-   * A host that starts while the store holds mail for a session of a tool still signed out (#2614): its sign-in record is new, as a
-   * restart's or an update's is, so only the start's own detect can hold the mail before delivery gives it to a turn that ends signed out
-   */
-  it('a new host holds mail waiting for a tool still signed out until a detect finds it signed in', async () => {
-    let signedIn = false
-    const claude = { detect: async () => ({ tool: 'claude' as const, installed: true, loggedIn: signedIn, detail: '' }) }
-    const signIns = new ToolSignIns(() => {}, (id) => w.mgr.sessionInfo(id)?.tool, signInRecheckFor({ sessions: () => w.mgr.listSessions(), adapters: new Map([['claude', claude]]), mail: () => w.mgr.mail.hooks }))
-    m.delivery.stop()
-    w = managerWorld({ signIns })
-    m = wireHostMail(w.mgr, w.store, { now: () => clock.t })
-    const worker = await create()
-    handleOf(worker.id).finishTurn()
-    const before = handleOf(worker.id).sent.length
-    personTask(worker.id, 'land it')
-    const checked = signIns.checkAtStart(['claude'])
-    m.delivery.start()
-    await checked
-    await due(worker.id)
-    expect(handleOf(worker.id).sent).toHaveLength(before)
-    expect(w.mgr.mail.mailSessions().receiver(worker.id)).toEqual({ kind: 'busy', why: 'signed_out' })
-    signedIn = true
-    signIns.detected('claude', setupOfDetection(true, true))
     await due(worker.id)
     expect(handleOf(worker.id).sent.some((t) => t.includes('> land it'))).toBe(true)
   })

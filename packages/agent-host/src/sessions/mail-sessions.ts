@@ -1,4 +1,4 @@
-import type { SessionInfo, ToolName } from '@cc/protocol'
+import type { SessionInfo } from '@cc/protocol'
 import type { BusyAnswer } from '../adapters/contract.js'
 import { cardOrTurn, errorMessage } from '@cc/protocol'
 import type { MailSessions, ReceiverState } from '../mail/delivery.js'
@@ -33,8 +33,6 @@ export type MailHooks = {
   compactCycles?(sessionId: string, count: number): void
   /** Mail waits for the session: its turn is coming, and a note of the host's (`sessions` compact's `then`) follows it */
   waiting?(sessionId: string): boolean
-  /** Any mail waits for the session: what a tool's sign-in holds (#2445) */
-  undelivered?(sessionId: string): boolean
   sessionChanged(sessionId: string): void
   /** Centralu's own word to a session, stored as a notice in its mail (design §0A, `notice`) */
   notice?(sessionId: string, text: string): void
@@ -63,8 +61,6 @@ export type MailSessionsHost = Pick<DelegationHost, 'adapters' | 'agentRuns' | '
   linkedChild(sessionId: string): { name: string } | undefined
   /** Whether the session's tool takes a message into the turn it is running, rather than holding it for the next (`midTurnInput`) */
   joinsRunningTurn(sessionId: string): boolean
-  /** Whether mail to a session of the tool waits for its sign-in (`ToolSignIns.holds`, #2445) */
-  signedOut(tool: ToolName): boolean
   /** A compact Centralu sent and that is not over, during which no mail joins a turn */
   readonly selfCompaction: Pick<SelfCompaction, 'compacts'>
 }
@@ -169,15 +165,17 @@ export class MailSessionsView {
     if (!m) return { kind: 'gone' }
     // A host that is leaving tells nobody anything: the next one delivers
     if (this.host.closing) return { kind: 'busy', why: 'turn' }
-    // A card is standing: mail is never taken as its answer. The session's own background work does not hold mail back (`cardOrTurn`)
-    const busy = cardOrTurn(m)
     const live = this.host.handles.has(id)
     const quiet = live && this.host.adapters.get(m.tool)?.quietInput === true
-    // In a turn its tool takes input into, mail joins that turn, as the person's typing does; not while a compact Centralu sent is not over
-    if (busy === 'turn' && live && this.host.joinsRunningTurn(id) && !this.host.selfCompaction.compacts(id)) return { kind: 'ready', live, quiet, auto: m.permissionPreset === 'auto', joins: true }
-    if (busy !== null) return { kind: 'busy', why: busy === 'turn' ? 'turn' : 'card' }
-    if (m.state === 'limited') return { kind: 'busy', why: 'limited' }
-    if (this.host.signedOut(m.tool)) return { kind: 'busy', why: 'signed_out' }
+    /*
+     * Mail goes in as the person's typing does (design §5.3): into a turn its tool takes input into, after the turn for one that does not,
+     * and not while a compact Centralu sent is not over. A card, a usage limit or a signed-out tool holds back no typing, so no mail either:
+     * a delivery the tool refuses is tried again at the next sweep
+     */
+    if (cardOrTurn(m) !== null) {
+      if (live && this.host.joinsRunningTurn(id) && !this.host.selfCompaction.compacts(id)) return { kind: 'ready', live, quiet, auto: m.permissionPreset === 'auto', joins: true }
+      return { kind: 'busy', why: 'turn' }
+    }
     return { kind: 'ready', live, quiet, auto: m.permissionPreset === 'auto' }
   }
 

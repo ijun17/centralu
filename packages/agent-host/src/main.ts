@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import { mkdirSync, readFileSync, writeSync } from 'node:fs'
-import { APP_VERSION, errorMessage, PROTOCOL_VERSION, RESERVED_APP_IDS, type HostHandover, type HostLogon, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
+import { APP_VERSION, errorMessage, PROTOCOL_VERSION, RESERVED_APP_IDS, type HostHandover, type HostLogon, type NormalizedEvent, type ToolName } from '@cc/protocol'
 import { hostBuild, startActivityReport } from './keeper-link.js'
 import { activityCounts, updateAtRest as updateAtRestOf, type ActivitySnapshot } from './idle.js'
 import { chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, privateDataFolderFor } from './data-dir.js'
@@ -44,7 +44,7 @@ import { hubUpdatesMachines, realUpdateService } from './updates.js'
 import { copyFollowsHost, installsByDefault, updateSwitches } from './update-switches.js'
 import { copySwapMayPrompt, familyOf, installedCopyPath } from './os.js'
 import { AgentVersionService } from './agent-versions.js'
-import { signInRecheckFor, ToolSignIns } from './tool-sign-ins.js'
+import { ToolSignIns } from './tool-sign-ins.js'
 import { parseSleepSetting, SessionSleeper, sleepOverrideFrom, storedSleepSetting } from './sessions/sleep.js'
 import { acquireInstanceLock, lockConflictMessage } from './dev-services/instance-lock.js'
 import { markOwnChildren } from './dev-services/strays.js'
@@ -387,14 +387,10 @@ const events = new Gate<NormalizedEvent>()
 const versionsRef: { current?: AgentVersionService } = {}
 // Putting idle sessions to sleep (#568) hears every session event too: a session that said anything is not quiet
 const sleeperRef: { current?: SessionSleeper } = {}
-/*
- * A turn that found its tool signed out tells every window's tool line at once, and holds the mail to that tool's sessions until a detect
- * finds it signed in, the host's own every few minutes while some waits (tool-sign-ins.ts, #2445); the manager it asks is made below
- */
+// A turn that found its tool signed out tells every window's tool line at once (tool-sign-ins.ts); the manager it asks is made below
 const signIns: ToolSignIns = new ToolSignIns(
   (e) => events.push(e),
   (sessionId): ToolName | undefined => mgr.sessionInfo(sessionId)?.tool,
-  signInRecheckFor({ sessions: (): SessionInfo[] => mgr.listSessions(), adapters, mail: () => mgr.mail.hooks }),
 )
 /*
  * The manager is told the host's own address as a function: the bridge of an adapter that cannot
@@ -415,7 +411,6 @@ const mgr = new SessionManager(
     ...(updateResume ? { updateResume } : {}),
     // The last host recorded that the system was ending (#1397)
     ...(systemEnd ? { systemEnd } : {}),
-    signIns,
   },
 )
 // A new project's default home is this machine's ~/Centralu (#515); wired here, never in tests
@@ -1047,8 +1042,6 @@ setTimeout(() => {
  * is gone, so only one host delivers (§4.2). The sweep is delivery's own, every 60 s.
  */
 setTimeout(() => {
-  // A tool the host before this one held mail for is held until its detect answers, before delivery starts (tool-sign-ins.ts)
-  void signIns.checkAtStart(adapters.keys())
   // What an older build left (§6.3, §9.5): its pending thread mail moves, its report marks and tasks come in step, then delivery starts
   hostMailbox.afterReady()
   // What the folder move could not do, or kept both copies of, reaches the person once; its waits are taken back once it finishes

@@ -92,7 +92,6 @@ import { ToolQueries, type ToolQueriesHost } from './tool-queries.js'
 import { AppSessions, type AppSessionsHost } from './app-sessions.js'
 import { SessionTrash, type SessionTrashHost } from './session-trash.js'
 import { MachineAsks } from './machine-asks.js'
-import type { ToolSignIns } from '../tool-sign-ins.js'
 import { listedProject } from './listed-project.js'
 
 
@@ -249,8 +248,6 @@ export class SessionManager {
       systemEnd?: SystemEnd | null
       /** How handoff_session waits for an agent's note (#694); tests shorten it */
       handoffTimings?: HandoffTimings
-      /** The tools a turn found signed out, whose sessions' mail waits (tool-sign-ins.ts, #2445) */
-      signIns?: Pick<ToolSignIns, 'holds'>
     } = {},
   ) {
     this.worktreeRoot = keeperOpts.worktreeRoot ?? worktreesFolder()
@@ -869,7 +866,6 @@ export class SessionManager {
       get cards() {
         return self.cards
       },
-      signedOut: (tool) => self.keeperOpts.signIns?.holds(tool) ?? false,
       joinsRunningTurn: (sessionId) => {
         const tool = self.meta.get(sessionId)?.tool
         return tool !== undefined && self.adapters.get(tool)?.capabilities.midTurnInput === true

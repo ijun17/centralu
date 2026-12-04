@@ -550,26 +550,10 @@ export class SessionEvents {
      * from the connection, not from a field of the call */
     fromScript?: { credential: string },
   ): Promise<void> {
-    const restarting = this.host.restartPolicy.deferredRestarts.get(sessionId)
-    if (restarting) await restarting
-    const m = this.host.openSession(sessionId)
-
-    // A wake in progress is waited out, through the same call as the send that woke it (#839): its process is registered before the catch-up,
-    // and the message that woke it goes in only after that. A second send going straight to the process would overtake it
-    if (this.host.resuming.has(sessionId) && this.host.handles.has(sessionId)) await this.host.resumeSession(sessionId)
-    if (!this.host.handles.has(sessionId)) {
-      const r = await this.host.resumeSession(sessionId)
-      if (!r.resumed) {
-        throw rpcError(`Could not resume the conversation: ${r.reason ?? 'unknown reason'}`, 'session_not_found')
-      }
-    }
-    const refused = stillAllowed?.()
-    if (refused) throw rpcError(refused)
-
-    this.host.notBeingRemoved(sessionId)
-    const h = this.host.requireHandle(sessionId)
-    // A message from the person is always a message boundary: continuing after an interrupt, everything before it is one chunk (#66)
-    this.host.record.closeStream(sessionId)
+    const { m, h } = await this.awake(sessionId, () => {
+      const refused = stillAllowed?.()
+      if (refused) throw rpcError(refused)
+    })
     const seq = this.host.store.messages.nextSeq(sessionId)
     // Every message goes in named, so the tool says which turn runs it (#1639, `turnStartInputs`, `turnInputs`), with Centralu's mark as every
     // input the adapter names itself, so its line reads back as one Centralu wrote (`centraluInputId`)
@@ -639,6 +623,28 @@ export class SessionEvents {
   }
 
   /**
+   * The way in a message and mail share: a restart under way is waited out, a wake in progress too, through the same call as the send that
+   * woke it (#839: its process is registered before the catch-up, and a second send going straight to it would overtake it), and the session
+   * is resumed if it sleeps. `check` is what the input rests on, read once it is awake and before anything is written: it throws to refuse.
+   * The input that follows is a message boundary: continuing after an interrupt, everything before it is one chunk (#66)
+   */
+  private async awake(sessionId: string, check: () => void): Promise<{ m: SessionInfo; h: SessionHandle }> {
+    const restarting = this.host.restartPolicy.deferredRestarts.get(sessionId)
+    if (restarting) await restarting
+    const m = this.host.openSession(sessionId)
+    if (this.host.resuming.has(sessionId) && this.host.handles.has(sessionId)) await this.host.resumeSession(sessionId)
+    if (!this.host.handles.has(sessionId)) {
+      const r = await this.host.resumeSession(sessionId)
+      if (!r.resumed) throw rpcError(`Could not resume the conversation: ${r.reason ?? 'unknown reason'}`, 'session_not_found')
+    }
+    check()
+    this.host.notBeingRemoved(sessionId)
+    const h = this.host.requireHandle(sessionId)
+    this.host.record.closeStream(sessionId)
+    return { m, h }
+  }
+
+  /**
    * The mailbox's delivery to a session (#1347, docs/plans/mailbox.md §7.1): the wake frame, as the CLI's input stamped as the
    * channel of Centralu, and a compact line in the conversation (§9.2). Never a message of the person's: no user row is written,
    * so nothing in the conversation reads as them. `quiet` goes into a live process without a turn; otherwise the session is woken
@@ -656,26 +662,17 @@ export class SessionEvents {
       if (gate.leaving()) throw rpcError('Centralu is restarting: the mail waits for the next host')
       if (!gate.atRest()) throw new MailNotAtRest()
     }
-    const restarting = this.host.restartPolicy.deferredRestarts.get(sessionId)
-    if (restarting) await restarting
-    this.host.openSession(sessionId)
     if (input.quiet) {
+      const restarting = this.host.restartPolicy.deferredRestarts.get(sessionId)
+      if (restarting) await restarting
+      this.host.openSession(sessionId)
       const handle = this.host.handles.get(sessionId)
       if (!handle) throw rpcError('The session is not running: quiet mail waits for its next wake')
       clear()
       handle.send(input.text, { origin: { kind: 'channel', server: 'centralu' }, quiet: true })
     } else {
-      // A wake in progress is waited out, then the session is woken if it sleeps, as for any message (#839)
-      if (this.host.resuming.has(sessionId) && this.host.handles.has(sessionId)) await this.host.resumeSession(sessionId)
-      if (!this.host.handles.has(sessionId)) {
-        const r = await this.host.resumeSession(sessionId)
-        if (!r.resumed) throw rpcError(`Could not resume the conversation: ${r.reason ?? 'unknown reason'}`, 'session_not_found')
-      }
-      // The host started to leave while the session was waking, or the person started a turn in it: the mail waits, and this sends nothing
-      clear()
-      this.host.notBeingRemoved(sessionId)
-      const handle = this.host.requireHandle(sessionId)
-      this.host.record.closeStream(sessionId)
+      // The person's typing's own way in (design §5.3); the host started to leave meanwhile, or the session went into a turn it cannot join: the mail waits
+      const { h: handle } = await this.awake(sessionId, clear)
       // A turn is asked for now, whether or not the tool announces it before its first card (`CardRests`)
       this.host.cardRests.turnAsked(sessionId)
       await takeInput(handle, this.withRootAppsNotice(sessionId, input.text).input, { ...(late ? { late } : {}), ...(input.id ? { id: input.id } : {}), ...(input.taken ? { taken: input.taken } : {}) })

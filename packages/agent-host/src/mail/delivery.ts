@@ -14,8 +14,8 @@ import { WARNING_TEXT, WARN_HOST_TURNS_PER_HOUR, WARN_PAIR_TURNS_PER_HOUR, hourl
 export type ReceiverState =
   /** Not here: in the trash or deleted. Its mail waits, and goes with it if it is purged */
   | { kind: 'gone' }
-  /** In a turn its tool takes no input into (mail waits for its end), waiting on a card, at its usage limit, or on a tool signed out */
-  | { kind: 'busy'; why: 'turn' | 'card' | 'limited' | 'signed_out' }
+  /** In a turn its tool takes no input into: mail waits for its end, as the person's typing does */
+  | { kind: 'busy'; why: 'turn' }
   /**
    * At rest (idle or in error), or in a turn its tool takes input into (`joins`). `live`: its process runs; asleep, it is resumed.
    * `quiet`: it can take input without a turn
