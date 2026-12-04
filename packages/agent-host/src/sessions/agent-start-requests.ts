@@ -186,7 +186,7 @@ export class AgentStartRequests {
     const caller = this.host.meta.get(req.callerId)
     const project = req.projectId === ASSISTANT_PLACE && caller && isAssistantKind(caller.kind) ? assistantPlace(caller) : this.host.store.projects.listProjects().find((p) => p.id === req.projectId)
     const r = project
-      ? await this.starts.createAgentChild(req.callerId, { id: project.id, name: project.name, path: project.path }, req, req.detail.preset, req.requestId)
+      ? await this.starts.createAgentChild(req.callerId, { id: project.id, name: project.name, path: project.path }, req, req.detail.preset)
       : { done: { ok: false as const, error: "This session's project is no longer registered." } }
     if ('key' in r) this.endAgentStart(req.requestId, { childId: r.d.sessionId, taskMail: r.taskMail, ...(r.notice ? { note: r.notice } : {}) })
     else {

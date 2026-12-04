@@ -281,7 +281,7 @@ export class RemoteAgents {
     if (!r.ok) return { ok: false, error: r.error ?? 'the session could not be made there.' }
     const sent = this.host.linkedTasks ? await this.host.linkedTasks.send(callerId, r.sessionId, task, { origin: 'create_session' }) : { ok: false as const, text: NOTHING_SENT_NO_MAIL }
     if (!sent.ok) return { ok: false, error: `Created ${r.sessionId} on ${there.machine}, but the first instruction did not go: ${sent.text}` }
-    return { ok: true, state: 'working', reported: true, sessionId: r.sessionId, sessionName: r.name ?? o.name ?? '', tool: o.tool ?? '', taskMail: sent.messageId }
+    return { ok: true, state: 'working', sessionId: r.sessionId, sessionName: r.name ?? o.name ?? '', tool: o.tool ?? '', taskMail: sent.messageId }
   }
 
   /** The child made on the machine once allowed, its task sent as mail, and its report waited for (`startAgent`) */
@@ -348,7 +348,7 @@ export class RemoteAgents {
       // As the machine started it: a switch turned off after its answer leaves a carded start under normal (#1273)
       there ? autoNotice(machine.name, there.auto && childPreset !== 'auto' ? { auto: false, withheld: 'machine_off' } : there) : '',
     ].filter(Boolean).join('; ') || undefined
-    const result: ChildRunResult = { ...this.working(rec, true), taskMail: sent.messageId }
+    const result: ChildRunResult = { ...this.working(rec), taskMail: sent.messageId }
     return result.ok && unchecked ? { ...result, notice: [result.notice, unchecked].filter(Boolean).join('; ') } : result
   }
 
@@ -443,8 +443,8 @@ export class RemoteAgents {
     return !listed.some((s) => s.sessionId === rec.sessionId)
   }
 
-  private working(rec: CardHolder, reported: boolean): Extract<ChildRunResult, { state: 'working' }> {
-    return { ok: true, state: 'working', sessionId: rec.sessionId, sessionName: rec.name, tool: rec.tool, reported }
+  private working(rec: CardHolder): Extract<ChildRunResult, { state: 'working' }> {
+    return { ok: true, state: 'working', sessionId: rec.sessionId, sessionName: rec.name, tool: rec.tool }
   }
 
   // ── The link ────────────────────────────────────────────────────────────────────────────

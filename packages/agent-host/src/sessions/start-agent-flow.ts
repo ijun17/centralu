@@ -244,7 +244,7 @@ export class AgentStartFlow {
       progress.onAsking?.()
     }
     // A handoff while the card stood moved the request to the session that took over (#693): the child is that session's
-    const r = await this.createAgentChild(request?.callerId ?? callerId, { id: project.id, name: project.name, path: project.path }, choice, request?.detail.preset, request?.requestId)
+    const r = await this.createAgentChild(request?.callerId ?? callerId, { id: project.id, name: project.name, path: project.path }, choice, request?.detail.preset)
     if (request) {
       if ('key' in r) this.endAgentStart(request.requestId, { childId: r.d.sessionId, taskMail: r.taskMail, ...(r.notice ? { note: r.notice } : {}) })
       else {
@@ -266,8 +266,6 @@ export class AgentStartFlow {
     project: { id: string; name: string; path: string },
     choice: Pick<AgentStartRequest, 'tool' | 'model' | 'effort' | 'worktreeBranch' | 'task' | 'unchecked' | 'lsp' | 'name'>,
     approvedPreset?: PermissionPreset,
-    /** The start request this child is made for, if one stood: withdrawn while the child is made, it gets no task (#839) */
-    requestId?: string,
   ): Promise<{ done: ChildRunResult } | { key: string; d: Delegation; notice: string | undefined; taskMail: string }> {
     const done = (r: ChildRunResult) => ({ done: r })
     const refused = agentStartGateError(this.host, callerId, project.id)
@@ -320,17 +318,8 @@ export class AgentStartFlow {
       if (scratch) await realOs().files.promises.rm(scratch, { recursive: true, force: true }).catch(() => {})
       return done({ ok: false, error: `Could not start the session: ${(e as Error).message}` })
     }
-    // Making the session took a while: what the start rests on is read again, with no wait before the delegation
-    const callerNow = this.host.meta.get(callerId)
-    const withdrawn = requestId ? this.host.children.agentStarts.get(requestId)?.ended : undefined
-    const late = (withdrawn && 'error' in withdrawn ? `The request was withdrawn while its session was being made. ${withdrawn.error}` : null) ??
-      agentStartGateError(this.host, callerId, project.id) ??
-      (callerNow && !presetWithin(child.permissionPreset, callerNow.permissionPreset)
-        ? `This session's permissions were lowered to ${callerNow.permissionPreset} while the session was being made.`
-        : null)
     // A request stored by an older host carries no name: named from its task, as that host did
     const name = choice.name ?? (worktree ? undefined : agentName(choice.task))
-    if (late) return done(await this.abandonChild(child, late, name))
     // A worktree session is named by its branch, as every worktree session is, unless the caller named it (#861)
     if (name) this.host.rename(child.id, name)
     const key = `${callerId}>${child.id}`
@@ -350,36 +339,6 @@ export class AgentStartFlow {
     const d = this.flow.delegate({ key, callerId, sessionId: child.id, target, agent: true, via: 'start_agent', task: choice.task })
     const notice = this.host.handles.get(child.id)?.delegationNotice?.()
     return { key, d, notice: [unchecked, forkNote, notice].filter(Boolean).join('; ') || undefined, taskMail: mailed.messageId }
-  }
-
-  /**
-   * A session made for a child or a fork whose gates no longer pass once it exists: it gets no task, named for what it
-   * was made for, and goes to the session archive (a worktree stays, as for any archived session); the call reads why. A session
-   * the session archive refuses has its process stopped instead, and the call says so.
-   */
-  async abandonChild(child: SessionInfo, why: string, name?: string): Promise<{ ok: false; error: string }> {
-    if (name) this.host.rename(child.id, name)
-    const called = this.host.meta.get(child.id)?.name ?? child.name
-    try {
-      await this.host.trashSession(child.id)
-      return { ok: false, error: `${why} The session "${called}" made for it got no task and was archived.` }
-    } catch (e) {
-      const running = this.host.handles.has(child.id)
-      let stopped = running && (await this.host.sleepSession(child.id).catch(() => false))
-      // A fresh session has no turn to wait out: one sleep refuses is stopped all the same
-      const h = this.host.handles.get(child.id)
-      if (running && !stopped && h) {
-        this.host.handles.delete(child.id)
-        this.host.running.delete(child.id)
-        this.host.emit({ type: 'session_live', sessionId: child.id, live: false, reason: 'asleep' })
-        stopped = await h.dispose().then(() => true, () => false)
-      }
-      const left = !running ? 'no process of its was running' : stopped ? 'its process was stopped' : 'its process could not be stopped'
-      return {
-        ok: false,
-        error: `${why} The session "${called}" [${child.id}] made for it got no task, but could not be archived (${(e as Error).message}); ${left}. Tell the person.`,
-      }
-    }
   }
 
   /** How a start that answered while its pair card stood ended, as Centralu's notice to the caller (W20, or why none started) */

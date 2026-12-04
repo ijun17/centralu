@@ -53,7 +53,7 @@
       "tier": "deep",
       "paths": [
         "packages/agent-host/src/tools/{roles,context}.ts",
-        "packages/agent-host/src/sessions/session-tools.ts",
+        "packages/agent-host/src/tools/session-tools.ts",
         "packages/agent-host/src/sessions/*-consents.ts",
         "packages/agent-host/src/sessions/app-access.ts",
         "packages/agent-host/src/sessions/agent-start-gates.ts",

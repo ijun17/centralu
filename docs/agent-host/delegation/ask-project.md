@@ -9,7 +9,7 @@ refused here. The tool's code is `startSession` in `tools/sessions-tool.ts`; who
 
 What one start in another project does:
 
-1. **The project.** A name or id of a project registered on this computer (`projectId` in `sessions/session-tools.ts`,
+1. **The project.** A name or id of a project registered on this computer (`projectId` in `tools/session-tools.ts`,
    `matchProjects`). A name two projects share is refused with each as `name [id]`; an unknown one is refused with the
    call that lists sessions. The caller's own project is an ordinary start ([start-agent-steps.md](start-agent-steps.md)).
 2. **Consent** (`ensureProjectAccess`, kind `delegate`). For the session role the first start from one project into

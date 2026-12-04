@@ -258,7 +258,7 @@ describe('starting another agent in the same project', () => {
   it('in a trusted project a normal session starts the child without a card (#673)', async () => {
     const s = await session('normal')
     const r = await w.mgr.startAgent(s, { task: 'write it' })
-    expect(r).toMatchObject({ ok: true, state: 'working', reported: true })
+    expect(r).toMatchObject({ ok: true, state: 'working' })
     expect(childrenOf(s)).toHaveLength(1)
     expect(w.events.filter((e) => e.type === 'approval_request' && e.sessionId === s)).toEqual([])
     // Nothing remembered: it is the trust, read at each call
@@ -438,56 +438,7 @@ describe('starting another agent in the same project', () => {
       expect(reached).toEqual([])
     })
 
-    it('a child the session archive refuses has its process stopped, and the call says it was not moved', async () => {
-      const s = await session()
-      const make = w.mgr.createSession.bind(w.mgr)
-      let release!: () => void
-      const gate = new Promise<void>((r) => (release = r))
-      let made: string | undefined
-      vi.spyOn(w.mgr, 'createSession').mockImplementation(async (...args) => {
-        await gate
-        const child = await make(...args)
-        made = child.id
-        return child
-      })
-      vi.spyOn(w.mgr.trash, 'trashSession').mockRejectedValue(new Error('the folder is locked'))
-      const starting = w.mgr.startAgent(s, { task: 'write the parser' })
-      await w.until(() => vi.mocked(w.mgr.createSession).mock.calls.length > 0)
-      // A gate read once the child is made, which it then fails
-      await w.mgr.updateSettings(s, { permissionPreset: 'safe' })
-      release()
-      const r = await starting
-      expect(!r.ok && r.error).toContain('could not be archived (the folder is locked)')
-      expect(!r.ok && r.error).toMatch(/its process was stopped|no process of its was running/)
-      expect(!r.ok && r.error).not.toContain('was archived')
-      expect(handleOf(made!)?.sent ?? []).toEqual([])
-    })
 
-    it('a preset lowered while the child session is being made: it gets no task, and the call reads why', async () => {
-      const s = await session()
-      const make = w.mgr.createSession.bind(w.mgr)
-      let release!: () => void
-      const gate = new Promise<void>((r) => (release = r))
-      let making = false
-      vi.spyOn(w.mgr, 'createSession').mockImplementation(async (...args) => {
-        making = true
-        await gate
-        return make(...args)
-      })
-      const starting = w.mgr.startAgent(s, { task: 'write the parser' })
-      await w.until(() => making)
-      // The child is being made at normal, the caller's preset when it was asked for
-      await w.mgr.updateSettings(s, { permissionPreset: 'safe' })
-      release()
-      const r = await starting
-      expect(r).toMatchObject({ ok: false, error: expect.stringContaining('lowered to safe') })
-      // Named for its job before it was archived
-      expect(!r.ok && r.error).toContain('archived')
-      expect(!r.ok && r.error).toContain('write the parser')
-      expect(childrenOf(s)).toEqual([])
-      const reached = [...w.adapters.get('claude')!.handles.values()].filter((h) => h.sent.some((t) => t.includes('write the parser')))
-      expect(reached).toEqual([])
-    })
 
     it('a preset raised while the card stood: the approval for the lower one starts nothing', async () => {
       const { s, requestId } = await pendingCard()

@@ -91,6 +91,6 @@ export class DelegationFlow {
   /** A child given its task: it works, and its reply comes to the caller by mail */
   agentWorking(d: Delegation): ChildRunResult {
     const child = this.host.meta.get(d.sessionId)
-    return { ok: true, state: 'working', sessionId: d.sessionId, sessionName: child?.name ?? d.sessionId, tool: child?.tool ?? '', reported: true }
+    return { ok: true, state: 'working', sessionId: d.sessionId, sessionName: child?.name ?? d.sessionId, tool: child?.tool ?? '' }
   }
 }

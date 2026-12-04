@@ -67,7 +67,7 @@ const CASES: { name: string; paths: string[]; tier: string; rule: string | null;
   { name: 'a store migration', paths: ['packages/agent-host/src/dev-services/store/migrations/v58.ts'], tier: 'deep', rule: 'store' },
   { name: 'a test under the store, which guards it', paths: ['packages/agent-host/src/dev-services/store/json.test.ts'], tier: 'deep', rule: 'store' },
   { name: 'the store\'s entry', paths: ['packages/agent-host/src/dev-services/store.ts'], tier: 'deep', rule: 'store' },
-  { name: 'which tools a role has, and what it reads and acts on', paths: ['packages/agent-host/src/tools/roles.ts', 'packages/agent-host/src/tools/context.ts', 'packages/agent-host/src/sessions/session-tools.ts'], tier: 'deep', rule: 'trust' },
+  { name: 'which tools a role has, and what it reads and acts on', paths: ['packages/agent-host/src/tools/roles.ts', 'packages/agent-host/src/tools/context.ts', 'packages/agent-host/src/tools/session-tools.ts'], tier: 'deep', rule: 'trust' },
   { name: 'a project consent', paths: ['packages/agent-host/src/sessions/project-consents.ts'], tier: 'deep', rule: 'trust' },
   { name: 'Codex\'s launch trust', paths: ['packages/agent-host/src/adapters/codex/launch-config.ts'], tier: 'deep', rule: 'trust' },
   {

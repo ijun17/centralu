@@ -66,7 +66,7 @@ async function parentOf(h: ReturnType<typeof host>, preset: 'normal' | 'safe' = 
 async function startChild(h: ReturnType<typeof host>, parent: string, task: string) {
   const started = await h.mgr.startAgent(parent, { task })
   if (!started.ok) throw new Error(started.error)
-  expect(started).toMatchObject({ state: 'working', reported: true })
+  expect(started).toMatchObject({ state: 'working' })
   await taken(h, started.sessionId)
   return started.sessionId
 }

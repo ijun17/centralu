@@ -370,7 +370,7 @@ export type TurnProgress = { quietFor: string; lastStep?: string }
  * What start_agent and agent_session come back with (#561) — rendered for the model by runCentraluTool.
  *
  *   done      the turn the caller gave it ended; `answer` is its final text, cut in the middle when long
- *   working   still running past the wait's bound (or not waited on); `reported` says the caller will be told when it ends
+ *   working   still running past the wait's bound (or not waited on)
  *   at_rest   nothing the caller gave it is running (agent_session status/wait); `answer` is its last final text
  *   asking    the turn the caller gave it waits on a card, which only the person answers (#2633)
  *   busy      the session is busy with a turn that is not the caller's: nothing was sent, the choices are listed (#677)
@@ -396,7 +396,7 @@ export type ChildRunResult =
        * only observes or reads under `auto`, a turn cut short, or a report still owed over its background work
        */
       | { state: 'done'; answer: string; readable: string[]; outside: string[]; cleanUp?: boolean }
-      | { state: 'working'; reported: boolean; progress?: TurnProgress }
+      | { state: 'working'; progress?: TurnProgress }
       | { state: 'at_rest'; answer: string; sessionState: string; interruption?: Interruption; cleanUp?: boolean }
       | { state: 'asking'; cards: RoutedCard[] }
       | { state: 'stopped' }
