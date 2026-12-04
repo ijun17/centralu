@@ -1,7 +1,8 @@
 import { durationText } from '../timing.js'
 import type { AutoCompact, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import { inTurn, type SessionIdle } from '../idle.js'
-import { thenTurn, type StoredThen, type ThenKeep, type ThenStage } from './then-keep.js'
+import type { StoredThen, ThenKeep, ThenStage } from './then-keep.js'
+import type { CompactTexts } from './context-nudges.js'
 
 /**
  * Compacting at the turn's end (#1451; rules and measured runs: docs/agent-host/context-compaction.md). The CLI's own auto
@@ -72,6 +73,8 @@ const REFUSED_AGAIN_TOKENS = 2_000
 export const THEN_KEEP_MS = 60 * 60_000
 
 export type SelfCompactionHost = {
+  /** The words of the session's answers and notes (`COMPACT_TEXTS`, tools/compact-texts.ts) */
+  readonly texts: CompactTexts
   sessions(): SessionInfo[]
   session(sessionId: string): SessionInfo | undefined
   /** `SessionProcesses.sessionIdle`: in a turn, a card, a question or background work make it not idle */
@@ -173,16 +176,18 @@ export class SelfCompaction {
     return this.host.command(id, tool, 'focus') !== this.host.command(id, tool, null)
   }
 
+  private get texts(): CompactTexts {
+    return this.host.texts
+  }
+
   /** The answer to `sessions` compact. Says what will happen */
   request(sessionId: string, focus?: string, then?: string): { text: string; isError?: boolean } {
     const m = this.host.session(sessionId)
-    if (!m) return { text: 'This session is not known to Centralu.', isError: true }
-    if (this.host.command(sessionId, m.tool, null) === null) {
-      return { text: 'This tool has no compact command, so Centralu cannot compact this conversation. Nothing was asked; carry on as usual.', isError: true }
-    }
+    if (!m) return { text: this.texts.notKnown, isError: true }
+    if (this.host.command(sessionId, m.tool, null) === null) return { text: this.texts.noCommand, isError: true }
     const next = then?.trim() || null
     if (next && next.length > THEN_MAX_CHARS) {
-      return { text: `\`then\` is ${next.length} characters, over the ${THEN_MAX_CHARS} a request takes. Nothing was asked: put the plan in a file and name it in a shorter \`then\`.`, isError: true }
+      return { text: this.texts.thenTooLong(next.length, THEN_MAX_CHARS), isError: true }
     }
     const line = focus?.replace(/\s+/g, ' ').trim().slice(0, FOCUS_MAX_CHARS) || null
     // Refused at this size a moment ago and asked again with the context where it was: the answer is this one, in the tool result. No turn is made for it, so an
@@ -192,9 +197,7 @@ export class SelfCompaction {
       const size = this.lastRequest.get(sessionId) ?? this.reading(sessionId, m)
       // Under the floor the answer is true only while the size is: a refusal at 99k and a request at 100.5k is not the same request
       const same = size === null ? again.used === null : again.used !== null && Math.abs(size - again.used) < REFUSED_AGAIN_TOKENS && (again.used >= COMPACT_FLOOR_TOKENS || size < COMPACT_FLOOR_TOKENS)
-      if (same) {
-        return { text: `Not compacted (${again.why}); nothing has changed since your last request, so no new turn is made for it. Continue in this turn.` }
-      }
+      if (same) return { text: this.texts.refusedAgain(again.why) }
     }
     // One compaction per session at a time. One on its way (its command sent, in the tool's queue or running) is not asked for again: the request joins it
     // and only its `then` is its own, so two compact commands are never queued
@@ -204,8 +207,7 @@ export class SelfCompaction {
       flight.then = next
       if (next) this.stage(sessionId, flight, flight.compacted ? 'compacted' : 'sent')
       else if (earlier) this.erase(sessionId)
-      const own = next ? `Your \`then\` ${earlier ? 'replaces the earlier one and ' : ''}goes after it.` : earlier ? 'The earlier `then` is dropped: this call has none.' : 'Nothing more is asked.'
-      return { text: `A compaction is already on its way, asked for earlier, so none is asked for again${line ? ' and the focus line comes too late for it' : ''}. ${own}${next ? ' End your turn now.' : ''}` }
+      return { text: this.texts.joined({ focus: line !== null, then: next ? (earlier ? 'replaces' : 'new') : earlier ? 'dropped' : 'none' }) }
     }
     // A step held for the turn of someone else's that goes first is replaced by this request, whose own `then` it may be
     const heldThen = flight?.ended ? flight.then : null
@@ -220,12 +222,8 @@ export class SelfCompaction {
     if (next) this.save(sessionId, { stage: 'asked', then: next, focusAside: null, ahead: false, why: null, at: this.now() })
     else if (earlierThen) this.erase(sessionId)
     const aside = line !== null && !this.takesFocus(sessionId, m.tool)
-    const after = next
-      ? `The next turn starts from the summary with your \`then\`${aside ? ' (the focus line at its head: this tool\'s compact takes none)' : ''}. If nothing is compacted, \`then\` still comes as your next turn, with a line saying why. End your turn now.`
-      : `The next turn starts from the summary.${aside ? ' This tool\'s compact takes no focus, so the focus line is not applied.' : ''} Finish and answer as usual.`
-    const text = `Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over ${COMPACT_FLOOR_TOKENS / 1000}k tokens. ${after}`
-    const replaced = [line ? 'the focus line' : null, next || earlierThen ? '`then`' : null].filter(Boolean)
-    return { text: before || heldThen ? `Already asked${replaced.length ? ` (${replaced.join(' and ')} ${replaced.length > 1 ? 'are' : 'is'} replaced)` : ''}. ${text}` : text }
+    const replaced = before || heldThen ? { focus: line !== null, then: Boolean(next || earlierThen) } : null
+    return { text: this.texts.asked({ then: next !== null, aside, replaced }) }
   }
 
   /**
@@ -606,7 +604,7 @@ export class SelfCompaction {
     if (!won) return
     try {
       // A refused request said so when it was refused (`refusal`): its step's turn adds no line (an empty one is none, `deliverMail`)
-      await this.goOn(id, thenTurn(rec), rec.why === null ? 'Centralu sent the agent its next step after the compaction' : '', COMPACT_LABELS.stepAfter)
+      await this.goOn(id, this.texts.stepTurn(rec), rec.why === null ? 'Centralu sent the agent its next step after the compaction' : '', COMPACT_LABELS.stepAfter)
       this.erase(id)
       this.counted(id)
     } catch (err) {
@@ -631,19 +629,18 @@ export class SelfCompaction {
     this.erase(id)
     if (done) {
       this.host.notice(id, `The compaction is done, but the next step the agent set was not sent (${why})`, COMPACT_LABELS.stepNotSent)
-      this.deliver(id, `[Centralu] Notice: The compaction you asked for is done, but your \`then\` was not sent (${why}). It was: ${then}`)
+      this.deliver(id, this.texts.stepNotSent(then, why, true))
       return
     }
     this.host.notice(id, `The compaction did not happen (${why}): the next step the agent set was not sent`, COMPACT_LABELS.refusedStepLost)
-    this.deliver(id, `[Centralu] Notice: Your request to compact did not compact (${why}), so your \`then\` was not sent. It was: ${then}`)
+    this.deliver(id, this.texts.stepNotSent(then, why, false))
   }
 
   /** The step could not be given to the session: said as it was, for what it did (a compaction that happened is not said to have not) */
   private notTaken(id: string, rec: StoredThen): void {
     this.erase(id)
-    const what = rec.why === null ? 'The compaction you asked for is done' : `Your request to compact did not compact (${rec.why})`
     this.host.notice(id, `${rec.why === null ? 'The compaction is done' : 'The compaction did not happen'}, but the next step the agent set could not be sent`, rec.why === null ? COMPACT_LABELS.stepNotSent : COMPACT_LABELS.refusedStepLost)
-    this.deliver(id, `[Centralu] Notice: ${what}, but the session could not take your \`then\`. If you were not continued, go on with it yourself. It was: ${rec.then}`)
+    this.deliver(id, this.texts.stepNotTaken(rec.then, rec.why))
   }
 
   /**
@@ -652,8 +649,7 @@ export class SelfCompaction {
    */
   private async unknown(id: string, then: string, how: string): Promise<void> {
     this.erase(id)
-    const text = `[Centralu] Notice: Centralu changed hosts while your request to compact was pending (${how}), so it cannot tell whether the conversation was compacted or your \`then\` was sent. If you were not continued, go on with it yourself. It was: ${then}`
-    const reached = await this.reach(id, text)
+    const reached = await this.reach(id, this.texts.hostChanged(then, how))
     const outcome = { turn: 'the agent was woken with its next step', note: 'the agent was told its next step', held: 'the agent is told its next step at its next input' }[reached]
     this.host.notice(id, `Centralu restarted while a compaction was asked for (${how}): ${outcome}`, COMPACT_LABELS.restarted)
   }

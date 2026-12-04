@@ -6,6 +6,7 @@ import type { SessionToolCalls } from '../adapters/contract.js'
 import { managerWorld, projectDirs } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { settingThenKeep } from './then-keep.js'
+import { COMPACT_TEXTS } from '../tools/compact-texts.js'
 import { COMPACT_FLOOR_TOKENS, COMPACT_LABELS, IDLE_COMPACT_MINUTES, SelfCompaction, THEN_KEEP_MS, THEN_QUEUE_MAX_MS, THEN_SETTLE_MS, WARN_COMPACT_CYCLES_PER_HOUR, type SelfCompactionHost } from './self-compaction.js'
 
 /**
@@ -45,6 +46,7 @@ function world(initial: Partial<SessionInfo> = {}, settings = memorySettings()) 
   const warned: [string, number][] = []
   const state = { now: 1_000_000, idle: { idle: true } as SessionIdle, running: true, ready: true, setting: { ...DEFAULT_AUTO_COMPACT, idleShare: 0.3 }, failSend: false, queued: false as boolean | null, failThen: false, thenGate: null as Promise<void> | null, nudgeTaken: true as boolean, modelWindow: undefined as number | null | undefined, noCompact: false }
   const host: SelfCompactionHost = {
+    texts: COMPACT_TEXTS,
     sessions: () => [...sessions.values()],
     session: (id) => sessions.get(id),
     idle: () => state.idle,

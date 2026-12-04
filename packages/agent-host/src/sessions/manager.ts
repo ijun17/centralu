@@ -353,6 +353,7 @@ export class SessionManager {
     // Centralu's own housekeeping, which asks nothing of the person: placed for Centralu, so the line starts closed and its capsule says what happened (#2338)
     const compactNotice = (id: string, text: string, label: string) => this.events.onEvent({ type: 'notice', sessionId: id, level: 'info', from: 'Centralu', label, audience: 'centralu', text })
     this.selfCompaction = new SelfCompaction({
+      texts: COMPACT_TEXTS,
       sessions: () => this.listSessions(),
       session: (id) => this.meta.get(id),
       idle: (id) => this.processes.sessionIdle(id),
