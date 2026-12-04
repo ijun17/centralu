@@ -394,7 +394,9 @@ export class TrustFlow {
     ].join('\n')
     // A limit the person changed in Settings while the card stood is not overwritten
     const values = (prefs: Partial<UiPreferences>) => new Map(changed.map((l) => [l.name, String(l.value(prefs))]))
-    const refused = await this.ask(caller, question, signal, 'changed', { shown: values(before), now: async () => values(await callWindow(rpc, 'prefs.get', {})) })
+    // A read to compare with what the card showed, not what the card asks for: `prefs.set` below is
+    const now = async () => values(await callWindow(rpc, 'prefs.get', {}))
+    const refused = await this.ask(caller, question, signal, 'changed', { shown: values(before), now })
     if (refused) return { ok: false, error: refused }
     const after = await callWindow(rpc, 'prefs.set', { patch: Object.fromEntries(changed.map((l) => [l.key, patch[l.key]])) as UiPreferencesPatch })
     return { ok: true, text: this.texts.limitsChanged(changed.map((l) => ({ key: l.key, value: l.words(l.value(after)) }))) }
