@@ -75,7 +75,7 @@ export function hubUpdatesMachines(f: { build: string; current: string; autoAppl
 /**
  * What the service reaches of the machine, each given and none defaulted (#2299): the registry, `npm i -g`, the global npm
  * package and the app copy. A defaulted one reached the real machine from any test that left it out, and a test passed or
- * failed by what was installed there. The host gets the real ones from `realUpdateService`, a test fakes them
+ * failed by what was installed there. The host gets the real ones from `hostUpdateService`, a test fakes them
  * (`isolatedUpdateService`, `updates.test-helpers.ts`); a seam added here is required, so a type error finds every builder
  */
 export type UpdateMachine = {
@@ -782,19 +782,32 @@ export class UpdateService {
   }
 }
 
+/** Set to `1` by whatever starts a host for a test (`e2e/fixtures/real-host.ts`): that host gets `offlineUpdateMachine` whatever its stored settings (#2301) */
+export const OFFLINE_UPDATES_ENV = 'CC_UPDATES_OFFLINE'
+
+/** No registry and no npm: a check fails, an install runs nothing, and neither a global package nor an installed copy is found */
+export const offlineUpdateMachine: UpdateMachine = {
+  fetchLatest: async () => ({ ok: false, reason: 'Could not reach the registry: this host has none' }),
+  run: async () => {},
+  installedCopy: () => null,
+  installedCopyVersion: () => null,
+  globalPackage: async () => null,
+}
+
+const realUpdateMachine: UpdateMachine = {
+  fetchLatest: fetchLatestFromRegistry,
+  run: runCommand,
+  installedCopy: () => existingCopy(installedCopyPath()),
+  installedCopyVersion: (copy) => readInstalledCopyVersion(copy),
+  globalPackage: npmGlobalPackage,
+}
+
 /**
- * The service of the host: the real registry, `npm i -g`, global package and installed copy (`UpdateMachine`), named only here;
- * a bare `new UpdateService` reaches none of them (#2299)
+ * The service of the host: the real registry, `npm i -g`, global package and installed copy (`UpdateMachine`), named only here,
+ * unless `env` says the host is a test's (`OFFLINE_UPDATES_ENV`); a bare `new UpdateService` reaches none of them (#2299)
  */
-export function realUpdateService(publish: (status: UpdateStatus) => void, options: UpdateServiceOptions = {}): UpdateService {
-  return new UpdateService(publish, {
-    ...options,
-    fetchLatest: fetchLatestFromRegistry,
-    run: runCommand,
-    installedCopy: () => existingCopy(installedCopyPath()),
-    installedCopyVersion: (copy) => readInstalledCopyVersion(copy),
-    globalPackage: npmGlobalPackage,
-  })
+export function hostUpdateService(publish: (status: UpdateStatus) => void, env: Record<string, string | undefined>, options: UpdateServiceOptions = {}): UpdateService {
+  return new UpdateService(publish, { ...options, ...(env[OFFLINE_UPDATES_ENV] === '1' ? offlineUpdateMachine : realUpdateMachine) })
 }
 
 class PlatformPackageMissing extends Error {}

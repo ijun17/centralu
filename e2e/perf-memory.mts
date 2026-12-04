@@ -105,7 +105,7 @@ import {
 import { errorMessage } from '@cc/protocol'
 import { seedBoardApp } from './fixtures/board-app.js'
 import { screenshotPng, seedHeavyStore, type SeedSummary, type StoreProfile } from './fixtures/heavy-store.js'
-import { freePort } from './fixtures/real-host.js'
+import { freePort, TEST_HOST_ENV } from './fixtures/real-host.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 
@@ -796,7 +796,7 @@ async function startHost(
     ],
     {
       cwd: root,
-      env: { ...process.env, CC_DATA_DIR: dataDir, HOME: home, CC_HOST_ALLOWED_ORIGINS: origin, CI: '1' },
+      env: { ...process.env, CC_DATA_DIR: dataDir, HOME: home, CC_HOST_ALLOWED_ORIGINS: origin, ...TEST_HOST_ENV },
       stdio: ['ignore', 'pipe', 'pipe'],
     },
   )

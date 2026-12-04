@@ -17,6 +17,7 @@ import { acquireInstanceLock } from '../dev-services/instance-lock.js'
 import { Store } from '../dev-services/store.js'
 import { SYSTEM_END_FILE } from './system-end.js'
 import { LAUNCH_VARIABLES } from './launch-env.js'
+import { OFFLINE_UPDATES_ENV } from '../updates.js'
 import { OWNER_MARK, ownerMarkFor } from '../dev-services/strays.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
@@ -67,7 +68,7 @@ function setup() {
 }
 
 function env(s: ReturnType<typeof setup>, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
-  return { ...withoutPath(process.env), PATH: process.env.PATH, CC_DATA_DIR: s.dir, SHELL: s.shell, APPDATA: s.appData, CI: '1', ...extra }
+  return { ...withoutPath(process.env), PATH: process.env.PATH, CC_DATA_DIR: s.dir, SHELL: s.shell, APPDATA: s.appData, CI: '1', [OFFLINE_UPDATES_ENV]: '1', ...extra }
 }
 
 /**

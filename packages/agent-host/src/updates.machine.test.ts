@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTree, tempRoot } from './temp-dir.test-helpers.js'
-import { realUpdateService, UpdateService } from './updates.js'
+import { hostUpdateService, OFFLINE_UPDATES_ENV, UpdateService } from './updates.js'
 
 /** What reached the machine through the process runner (a process the service started), the folder the installed copy is taken to be in, and the version a program that reads it prints */
 const reached = vi.hoisted(() => ({ calls: [] as string[], copy: '', version: '' }))
@@ -43,8 +43,8 @@ describe('the machine of the update service (#2299)', () => {
     expect(reached.calls).toEqual([])
   })
 
-  it('realUpdateService, the host’s, is wired to the real ones: the registry for a check, npm for an install, then npm for the global package', async () => {
-    const updates = realUpdateService(() => {})
+  it('hostUpdateService, the host’s, is wired to the real ones: the registry for a check, npm for an install, then npm for the global package', async () => {
+    const updates = hostUpdateService(() => {}, {})
     expect(await updates.check(true)).toMatchObject({ latest: '9999.0.0', newer: true })
     expect(fetched).toHaveBeenCalledTimes(1)
     expect(String(fetched.mock.calls[0]?.[0])).toMatch(/registry\.npmjs\.org\/centralu\/latest/)
@@ -57,13 +57,13 @@ describe('the machine of the update service (#2299)', () => {
     updates.stop()
   })
 
-  it('realUpdateService reads the installed copy and its version where the host keeps them: an older copy is brought up to the host, a newer one is left, none is not looked for', async () => {
+  it('hostUpdateService reads the installed copy and its version where the host keeps them: an older copy is brought up to the host, a newer one is left, none is not looked for', async () => {
     const copy = tempRoot('cc-machine-copy-')
     const run = async (at: string, version: string) => {
       reached.calls.length = 0
       reached.copy = at
       reached.version = version
-      const updates = realUpdateService(() => {}, { current: '0.1.0' })
+      const updates = hostUpdateService(() => {}, {}, { current: '0.1.0' })
       await updates.followHost()
       updates.stop()
       return reached.calls.filter((c) => /\bi -g\b/.test(c))
@@ -77,6 +77,26 @@ describe('the machine of the update service (#2299)', () => {
       expect(await run(`${copy}-gone`, '0.0.1')).toEqual([])
     } finally {
       await removeTree(copy)
+    }
+  })
+
+  it('hostUpdateService of a host a test started (CC_UPDATES_OFFLINE=1) reaches neither the registry nor npm, a check and an install included (#2301)', async () => {
+    const updates = hostUpdateService(() => {}, { [OFFLINE_UPDATES_ENV]: '1' }, { current: '0.1.0' })
+    expect(await updates.check(true)).toMatchObject({ latest: null, error: expect.stringMatching(/registry/) })
+    await updates.apply()
+    await updates.followHost()
+    updates.stop()
+    expect(fetched).not.toHaveBeenCalled()
+    expect(reached.calls).toEqual([])
+  })
+
+  it('hostUpdateService with CC_UPDATES_OFFLINE set to anything but 1 is the real one', async () => {
+    for (const value of ['0', '', 'true']) {
+      fetched.mockClear()
+      const updates = hostUpdateService(() => {}, { [OFFLINE_UPDATES_ENV]: value })
+      expect(await updates.check(true)).toMatchObject({ latest: '9999.0.0' })
+      updates.stop()
+      expect(fetched).toHaveBeenCalledTimes(1)
     }
   })
 })
