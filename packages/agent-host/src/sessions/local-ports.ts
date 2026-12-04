@@ -10,7 +10,8 @@ import { startedByKey } from './starter.js'
 import type { ActOutcome, AppsPort, SessionsPort, StartOutcome } from './ports.js'
 import { toolLinesOf } from './session-lines.js'
 import { notStartedLine, startedLine } from '../start-texts.js'
-import { agentChoice } from './start-agent.js'
+import { randomUUID } from 'node:crypto'
+import { agentBranch, agentChoice } from './start-agent.js'
 
 /*
  * The sessions and apps ports on this computer (design §10), over the session manager: each call runs for its caller's session
@@ -54,13 +55,15 @@ export function localSessions(host: LocalPortsHost, directory: SessionDirectory)
         const r = await ops(caller).startAgent({ task: o.task, ...(o.worktree ? { worktree: true } : {}), ...(o.tool ? { tool: o.tool } : {}), ...(o.difficulty ? { difficulty: o.difficulty } : {}), ...(o.machine ? { machine: o.machine } : {}), ...(o.name ? { name: o.name } : {}), ...(o.lsp ? { lsp: true } : {}) })
         return startOutcome(r, { project: projectName, machine: o.machine ?? null, worktree: o.worktree === true })
       }
-      if (o.worktree || o.machine) return { state: 'refused', text: 'worktree and machine are for a session in your own project.' }
+      if (o.machine) return { state: 'refused', text: 'machine is for a session in your own project.' }
       const there = named?.ok && 'there' in named ? named.there : undefined
+      // The link carries no worktree for a session it makes there
+      if (there && o.worktree) return { state: 'refused', text: `a worktree is made only in a project on this computer; ${JSON.stringify(there.name)} is on ${there.machine}.` }
       const machine = there ? { name: there.machine, project: there.name } : undefined
       // The difficulty's model the person chose in Settings, and code intelligence off unless asked, as for a child in the caller's own project
       const tool = o.tool ?? (there ? there.defaultTool : host.firstTool(host.store.projects.listProjects().find((p) => p.id === projectId)?.defaultTool))
       const { model, effort } = o.difficulty && tool ? agentChoice({ difficulty: o.difficulty }, undefined, host.uiPreferences().agentModels?.[tool], tool) : {}
-      const choice = { ...(o.tool ? { tool: o.tool } : {}), ...(o.name ? { name: o.name } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(there ? {} : { lsp: o.lsp === true }) }
+      const choice = { ...(o.tool ? { tool: o.tool } : {}), ...(o.name ? { name: o.name } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(there ? {} : { lsp: o.lsp === true }), ...(o.worktree ? { worktree: { branch: agentBranch(o.name ?? o.task, randomUUID()) } } : {}) }
       return startIn(host, ops(caller), caller, { projectId, task: o.task, consent: consent(projectId), ...(machine ? { machine } : {}), choice }, projectName)
     },
     stop: (caller, sessionId) => act(host, ops(caller), caller, sessionId, 'stop'),
@@ -70,7 +73,7 @@ export function localSessions(host: LocalPortsHost, directory: SessionDirectory)
 }
 
 /** What a session in another project starts on: the caller's tool and name, the difficulty's model, and code intelligence here */
-type StartChoice = Pick<Parameters<CentraluTools['createSession']>[0], 'tool' | 'name' | 'model' | 'effort' | 'lsp'>
+type StartChoice = Pick<Parameters<CentraluTools['createSession']>[0], 'tool' | 'name' | 'model' | 'effort' | 'lsp' | 'worktree'>
 
 function startOutcome(r: ChildRunResult, where: { project: string | null; machine: string | null; worktree: boolean }): StartOutcome {
   if (!r.ok) return { state: 'refused', text: r.error }
@@ -103,11 +106,14 @@ async function startIn(
     if (!host.projectTrusted(o.projectId)) return refused(`the project ${JSON.stringify(project.name)} is not trusted, and no session starts in an untrusted project. The person can trust it in Centralu.`)
     make = () => makeIn(host, base, caller, o, ref)
   }
-  if (!o.consent || host.projectAccessGiven(caller, o.projectId, 'delegate', !!machine)) return make()
-  void host.ensureProjectAccess(caller, o.projectId, 'delegate', { text: o.task, ...(machine ? { machine } : {}) }).then(async (asked) => {
-    const r = asked.ok ? await make() : refused(asked.error)
-    host.notice(caller, r.state === 'started' ? startedLine(r) : notStartedLine(o.task, r.state === 'refused' ? r.text : 'No session was created.'))
-  })
+  const told = (r: StartOutcome) => host.notice(caller, r.state === 'started' ? startedLine(r) : notStartedLine(o.task, r.state === 'refused' ? r.text : 'No session was created.'))
+  if (!o.consent || host.projectAccessGiven(caller, o.projectId, 'delegate', !!machine)) {
+    if (!o.choice.worktree) return make()
+    // A new worktree is set up before its session starts: the call answers now (design §3) and the caller hears how it ended
+    void make().then(told)
+    return { state: 'waiting', settingUp: true }
+  }
+  void host.ensureProjectAccess(caller, o.projectId, 'delegate', { text: o.task, ...(machine ? { machine } : {}) }).then(async (asked) => told(asked.ok ? await make() : refused(asked.error)))
   return { state: 'waiting' }
 }
 
@@ -122,7 +128,7 @@ async function makeIn(host: LocalPortsHost, base: CentraluTools, caller: string,
   // The task is mail from the caller that needs the new session's reply, which the delivery gives it as its first input
   const mailed = host.mailTask(caller, made, o.task)
   if ('error' in mailed) return refused(`the session ${JSON.stringify(made.name)} was made, but its task could not be given: ${mailed.error}`)
-  return { state: 'started', session: { id: made.id, name: made.name }, taskMail: mailed.messageId, project: ref, machine: null, worktree: false }
+  return { state: 'started', session: { id: made.id, name: made.name }, taskMail: mailed.messageId, project: ref, machine: null, worktree: !!o.choice.worktree }
 }
 
 /**

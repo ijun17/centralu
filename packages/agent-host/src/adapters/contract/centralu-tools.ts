@@ -558,6 +558,8 @@ export type CentraluTools = {
     effort?: string
     /** Its code intelligence on this computer (`codeIntelligenceOff`); absent: as the session's facts decide */
     lsp?: boolean
+    /** A new worktree of a project on this computer, on this branch */
+    worktree?: { branch: string }
     /** In the answer, `held`: as `sendToSession`'s, for the first instruction */
   }): Promise<{ ok: boolean; error?: string; sessionId?: string; name?: string; held?: string }>
   /**

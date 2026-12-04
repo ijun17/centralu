@@ -941,6 +941,21 @@ describe('starting another agent in the same project', () => {
       return r
     }
 
+    // D25: a worktree in another project of this computer, as in the caller's own
+    it('starts in a new worktree of another project too, answering at once and telling W20 once it is set up', async () => {
+      git(w.target.path, 'init', '-q', '-b', 'main')
+      writeFileSync(join(w.target.path, 'README.md'), 'x')
+      git(w.target.path, 'add', '.')
+      git(w.target.path, 'commit', '-qm', 'init')
+      w.store.permissions.setProjectConsent(w.caller.id, w.target.id, 'delegate')
+      const s = await session()
+      const r = await startTool(s, { task: 'port the lexer', project: w.target.name, worktree: true })
+      expect(r.text).toBe('No session yet: its new worktree is being set up. You are told when it starts or is refused; meanwhile do other work or end your turn.')
+      await w.until(() => notices(s).some((t) => t.includes(` in ${w.target.name}, in a new worktree, as your child.`)))
+      const child = w.mgr.listSessions().find((x) => x.projectId === w.target.id && x.worktree)
+      expect(child?.worktree?.branch).toMatch(/^centralu\/port-the-lexer-/)
+    })
+
     it('answers at once while the worktree is set up, and the caller hears W20 by a notice once it is (design §3)', async () => {
       repo()
       allowProject()

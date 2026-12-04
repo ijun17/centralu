@@ -60,7 +60,7 @@ export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'as
     s: { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null; permissionPreset?: PermissionPreset },
     by: 'person' | 'assistant',
   ): Promise<SessionInfo & { applied: SettingsApplied }>
-  createSession(params: { projectId: string; cwd: string; tool: ToolName | null; permissionPreset: PermissionPreset; model?: string; effort?: string; lsp?: boolean }): Promise<SessionInfo>
+  createSession(params: { projectId: string; cwd: string; tool: ToolName | null; permissionPreset: PermissionPreset; model?: string; effort?: string; lsp?: boolean; worktree?: boolean; worktreeBranch?: string }): Promise<SessionInfo>
   firstTool(preferred?: ToolName | null): ToolName | null
   rename(sessionId: string, name: string): void
   send(sessionId: string, text: string, attachments?: Attachment[], from?: { sessionId: string; name: string }): Promise<void>
@@ -295,6 +295,7 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
           ...(opts.model ? { model: opts.model } : {}),
           ...(opts.effort ? { effort: opts.effort } : {}),
           ...(opts.lsp !== undefined ? { lsp: opts.lsp } : {}),
+          ...(opts.worktree ? { worktree: true, worktreeBranch: opts.worktree.branch } : {}),
         })
         if (opts.name) host.rename(info.id, opts.name)
         if (opts.firstMessage) await host.send(info.id, opts.firstMessage, undefined, sender)
