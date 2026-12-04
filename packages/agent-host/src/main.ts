@@ -769,7 +769,6 @@ hostMailbox.across.usePeers(
 )
 // Work for a linked machine's sessions goes as tasks when it takes them (#1948 step 6)
 mgr.useMachineTasks((id) => links.get(id)?.takesTasks)
-mgr.useLinkedHubs(hubs)
 // The hosts whose apps a session here uses (#1938): this hub's machines, and the hub that started a session here
 linkedApps.usePeers(appsPeers({ machines: links, hubs, settings: store.settings }), appsBackNotice(hostMailbox.service, hubSelfId(store)))
 mgr.apps.useLinkedNotices(linkedNotices({ machines: links, hubs }))

@@ -7,7 +7,6 @@ import type { NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { handoffNotePath, writeHandoffNote } from '../dev-services/handoff-notes.js'
 import { Store } from '../dev-services/store.js'
-import { crossWorld } from './cross-project.test-helpers.js'
 import { MemoryGate } from './memory-gate.js'
 import { SessionManager } from './manager.js'
 import { Adapter } from './fake-claude.test-helpers.js'
@@ -362,47 +361,6 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     expect(await next.mgr.agentSession(heir, { sessionId: child, action: 'status' })).toMatchObject({ ok: true, sessionId: child })
     next.claude.handles.get(child)!.answer('finished under the next host')
     await eventually(() => atRest(child))
-  })
-})
-
-describe("a handoff moves the original's ask_project delegations (#693)", () => {
-  it('lets the new session wait on the answer the original never read', async () => {
-    const w = await crossWorld()
-    try {
-      const target = (await w.mgr.createSession({ projectId: w.target.id, cwd: w.target.path, tool: 'claude', permissionPreset: 'normal' })).id
-      w.mgr.rename(target, 'Sprites')
-      const caller = await w.callerSession()
-      w.store.permissions.setProjectConsent(w.caller.id, w.target.id, 'delegate')
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-      const call = w.mgr.askProject(caller, { project: w.target.id, session: target, task: 'export the sprites' })
-      // The bound passes: the call answers "working" and the original never comes back for the answer
-      for (let i = 0; i < 50 && !w.adapters.get('claude')!.handles.get(target)?.sent.length; i++) await vi.advanceTimersByTimeAsync(0)
-      await vi.advanceTimersByTimeAsync(10 * 60_000)
-      expect(await call).toMatchObject({ ok: true, state: 'working' })
-      vi.useRealTimers()
-
-      await writeHandoffNote(w.caller.id, caller, 'NOTE')
-      const heir = (await w.mgr.createSession({
-        projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: 'normal',
-        initialPrompt: 'Take over.', handoff: { from: 'Caller', note: 'NOTE', fromSessionId: caller },
-      })).id
-      const note = readFileSync(handoffNotePath(w.caller.id, caller), 'utf8')
-      // Another project's session: the new session reads its answer, and has no stop or archive of it (#693)
-      expect(note).toContain(`"Sprites" (project ${w.target.name}) — working — handle: ${target}. It is that project's session: sessions(action="read", args={sessionId: "${shortId(target)}"}) shows its answer.`)
-      expect(note).not.toContain('as on a session you started')
-      // The other project's session is not the new session's child: its owner on the row stays as it was
-      expect(w.store.sessions.listSessions().find((s) => s.id === target)?.askedBy ?? null).toBeNull()
-      // The original, kept, is told where its delegation went rather than waiting on it
-      expect(await w.mgr.askProject(caller, { project: w.target.id })).toMatchObject({ ok: false, error: expect.stringContaining(`[${heir}]`) })
-      await w.mgr.trash.trashSession(caller)
-
-      const waiting = w.mgr.askProject(heir, { project: w.target.id })
-      w.adapters.get('claude')!.handles.get(target)!.answer('exported to out/')
-      expect(await waiting).toMatchObject({ ok: true, state: 'done', answer: 'exported to out/' })
-    } finally {
-      vi.useRealTimers()
-      await w.dispose()
-    }
   })
 })
 

@@ -38,7 +38,7 @@ function createdPreset(seat: PermissionPreset, named?: PermissionPreset): Permis
  * tools stay one function over a narrow surface rather than a method that sees the whole class.
  */
 export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'askAppProject' | 'createProjectOnMachine' | 'addFolderAsked' | 'addFolderOnMachine'> &
-  Pick<AppSessions, 'builderRefOf' | 'checkApp' | 'createApp'> & Pick<DelegationHost, 'refusesDelegation' | 'projectTrusted' | 'takesSendNow' | 'mailTask' | 'linkedTasks'> & {
+  Pick<AppSessions, 'builderRefOf' | 'checkApp' | 'createApp'> & Pick<DelegationHost, 'projectTrusted' | 'takesSendNow' | 'mailTask' | 'linkedTasks'> & {
   /** Read when a tool runs, as every field here: what the manager holds is read now, never a copy kept from before */
   readonly store: Store
   readonly meta: ReadonlyMap<string, SessionInfo>
@@ -253,7 +253,6 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
        */
       const seat = host.meta.get(assistantId)
       const own = seat?.permissionPreset ?? 'safe'
-      const target = remote[0] ?? local[0]
       const preset = createdPreset(own, opts.preset)
       if (preset === null) {
         return {
@@ -267,13 +266,6 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
        * start_agent's caller is. It used to be a plain send, owed to nobody, and the Assistant heard nothing.
        */
       const reportBack = opts.reportBack !== false
-      // §7.4: work given with the new session is the mailbox's to refuse before the session is made
-      if (opts.firstMessage && target) {
-        const refused = host.refusesDelegation(assistantId, remote[0] ? { linked: true } : { projectId: target.id }, {
-          tool: 'create_session', target: remote[0] ? `a session on ${remote[0].machine}` : target.name, text: opts.firstMessage,
-        })
-        if (refused) return { ok: false, error: refused }
-      }
       if (reader && remote[0]) {
         /*
          * `normal` at most on the link, as start_agent's child there (`remotePreset`): an `auto` one is carried as the
@@ -494,7 +486,6 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
 
     // Only an ordinary session asks another project (#371): the Assistant, managers and coordinators already
     // direct sessions with send_to_session, inside their own view
-    askProject: async () => ({ ok: false, error: 'Only an ordinary project session can ask another project' }),
     /*
      * Starting agents (#561): every session's (the role table says where it starts at once), the Assistant's too (#853), which hands
      * light work outside any project to a child the person can watch. A hub's view of a machine's session starts none here
@@ -503,7 +494,6 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
       !hubView ? host.startAgent(assistantId, opts, signal) : { ok: false, error: "a hub's view starts no session here" },
     agentSession: async (opts, signal) =>
       !hubView ? host.agentSession(assistantId, opts, signal) : { ok: false, error: "a hub's view acts on no session here" },
-    listAgents: async () => (!hubView ? { ok: true, agents: await host.listAgents(assistantId) } : { ok: false, error: "a hub's view lists no session here" }),
 
     /*
      * Only proposes (propose-not-power). Installing and restarting only happen when the person's

@@ -378,49 +378,6 @@ export type BusyAnswer =
  */
 export type TurnProgress = { quietFor: string; lastStep?: string }
 
-/** What one ask_project call comes back with (#371 part B) — rendered for the model by runCentraluTool */
-export type AskProjectResult =
-  | {
-      ok: true
-      state: 'done'
-      project: string
-      sessionId: string
-      sessionName: string
-      /** The delegated turn's final answer, cut in the middle when long */
-      answer: string
-      /** Named paths inside the target project the caller may now read (files, or output folders) */
-      readable: string[]
-      /** Named paths outside it: listed, not granted */
-      outside: string[]
-      /**
-       * The turn ended while the session's own background work still runs there (#1457, a linked machine's): `answer` is
-       * what it said so far, and a report follows when that work's last turn ends
-       */
-      paused?: string
-    }
-  | {
-      ok: true
-      state: 'working'
-      project: string
-      sessionId: string
-      sessionName: string
-      /** What the delegated session waits on, when it waits on the person (an approval, a question) */
-      notice?: string
-      /** Where its turn is (#1186), when this host records it */
-      progress?: TurnProgress
-    }
-  | {
-      ok: true
-      /** The delegated turn stopped on a card, which only the person answers (#2633) */
-      state: 'asking'
-      project: string
-      sessionId: string
-      sessionName: string
-      cards: RoutedCard[]
-    }
-  | ({ ok: true; project: string } & Extract<BusyAnswer, { state: 'mailed' }>)
-  | { ok: false; error: string }
-
 /**
  * What start_agent and agent_session come back with (#561) — rendered for the model by runCentraluTool.
  *
@@ -541,7 +498,7 @@ export type CentraluTools = {
     action: 'check' | 'install' | 'apply',
     signal?: AbortSignal,
   ): Promise<{ ok: boolean; error?: string; status?: UpdateStatus; relaunched?: { version?: string } }>
-  /** Sessions this app currently manages (excludes the Assistant itself and archived sessions); `project` narrows by name or id */
+  /** Sessions this app currently manages, as a hub's window lists a linked machine's (`LinkedHost`); no tool lists them this way (excludes the Assistant itself and archived sessions); `project` narrows by name or id */
   listSessions(opts?: { project?: string }): Promise<OrchestratedSession[]>
   /**
    * Reads a session's recent conversation.
@@ -642,14 +599,6 @@ export type CentraluTools = {
     s: { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null },
   ): Promise<{ ok: boolean; error?: string; /** takes effect once the running turn ends (#164) */ deferred?: boolean }>
   /**
-   * Asks another project to do a task (#371 part B, ask_project) — an ordinary session's only reach outside its own
-   * project, and only with the person's consent for the pair. Selects an existing ordinary session in the target
-   * project with that project's folder, instructions, tool and permissions, sends the task, and waits for the turn,
-   * up to a bound (`ASK_WAIT_MS`): past it, the answer is "still working" and a call with no task waits again.
-   * `signal` is the caller's tool call: aborted, the delegated turn is stopped too.
-   */
-  askProject(opts: { project: string; session?: string; task?: string }, signal?: AbortSignal): Promise<AskProjectResult>
-  /**
    * Starts another agent in the caller's own project (#561, start_agent): a visible session marked `askedBy` the
    * caller, under the caller's permission preset, behind the person's consent. Waits like askProject unless
    * `wait` is false; `signal` is the caller's tool call, and aborted it stops the turn being waited on.
@@ -666,8 +615,6 @@ export type CentraluTools = {
   compactSelf?(focus?: string, then?: string): { text: string; isError?: boolean }
   /** Works with a session the caller started (#561, agent_session): status, wait, stop, delete */
   agentSession(opts: AgentSessionOpts, signal?: AbortSignal): Promise<ChildRunResult>
-  /** The sessions the caller started with start_agent that are still here (#690, agent_session list) */
-  listAgents(): Promise<{ ok: true; agents: AgentListRow[] } | { ok: false; error: string }>
   recall(
     query: string,
     limit?: number,

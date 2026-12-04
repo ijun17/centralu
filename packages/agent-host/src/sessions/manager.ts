@@ -78,7 +78,6 @@ import { rpcError, sessionNotFound } from '../rpc-error.js'
 import { gitWorktreeDirty } from '../dev-services/git-worktree.js'
 import { gitBranchPr, type BranchPr } from '../dev-services/git-pr.js'
 import { ProjectFiles } from '../dev-services/project-files.js'
-import { AskProjectFlow, type AskProjectHost } from './ask-project-flow.js'
 import { HandoffFlow, type HandoffFlowHost, type HandoffTimings } from './handoff-flow.js'
 import { DelegationFlow, type DelegationHost, ASK_THE_PERSON, agentStartPersonText } from './delegation-flow.js'
 import type { AgentStartFlow } from './start-agent-flow.js'
@@ -92,14 +91,13 @@ import { ToolQueries, type ToolQueriesHost } from './tool-queries.js'
 import { AppSessions, type AppSessionsHost } from './app-sessions.js'
 import { SessionTrash, type SessionTrashHost } from './session-trash.js'
 import { MachineAsks } from './machine-asks.js'
-import type { HubsReader } from './ask-project-flow.js'
 import type { ToolSignIns } from '../tool-sign-ins.js'
 import { listedProject } from './listed-project.js'
 
 
 /** What the modules moved out of the manager reach of it (`SessionManager.parts`): every module's host type at once */
 type ManagerParts = HandoffFlowHost & HostCardsHost & WorktreeHost & RestartHost & SessionTrashHost & AppSessionsHost & ToolQueriesHost &
-  SessionRecordHost & ExternalConversationsHost & AskProjectHost & LinkedReportsHost & DelegationHost & RoutedCardsHost & HandoffChildrenHost & ChildReportsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & ProjectConsentsHost & UiPreferenceStoreHost & SessionAppWiringHost & SessionToolsHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost
+  SessionRecordHost & ExternalConversationsHost & LinkedReportsHost & DelegationHost & RoutedCardsHost & HandoffChildrenHost & ChildReportsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & ProjectConsentsHost & UiPreferenceStoreHost & SessionAppWiringHost & SessionToolsHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost
 
 /**
  * Session lifecycle plus persistence. Adapters hold no state (docs/agent-host/adapters/contract.md), so all state
@@ -181,7 +179,6 @@ export class SessionManager {
   /** A handoff's note: written, read by a successor, swept when nobody owns it (handoff-notes.ts) */
   readonly handoffNotes: HandoffNotes
   /** ask_project, here or on a linked machine (ask-project-flow.ts) */
-  private readonly askProjectFlow: AskProjectFlow
   /** A linked machine's sessions asking this computer's projects (#550) */
   readonly machineAsks: MachineAsks
   /** This computer's name as a linked machine's session reads it (#550); main.ts gives the host name */
@@ -305,7 +302,6 @@ export class SessionManager {
     this.modelWindows = new ModelWindows(store.settings)
     this.delegationFlow = new DelegationFlow(this.parts())
     this.handoffFlow = new HandoffFlow(this.parts(), keeperOpts.handoffTimings)
-    this.askProjectFlow = new AskProjectFlow(this.parts())
     this.machineAsks = new MachineAsks(this.parts(), () => this.hubName())
     this.externals = new ExternalConversations(this.parts())
     this.record = new SessionRecord(this.parts())
@@ -392,7 +388,7 @@ export class SessionManager {
       session: (id) => this.meta.get(id),
       window: (m) => this.modelWindows.of(m),
       setting: compactSetting,
-      // The two seats that have the tool (tool-seats.ts): an ordinary session and the Assistant
+      // Every session has the sessions tool, whose compact action this nudges toward
       hasCompactTool: (id) => this.mail.canReadMail(id),
       nudge: (id, text) => this.handles.get(id)?.nudge?.(text) ?? false,
       notice: compactNotice,
@@ -599,10 +595,6 @@ export class SessionManager {
     this.delegationFlow.remote.machineTasks = takesTasks
   }
 
-  /** The hubs linked to this host that let its sessions ask their projects (#550, links/linked-hubs.ts) */
-  useLinkedHubs(hubs: HubsReader): void {
-    this.askProjectFlow.hubs = hubs
-  }
 
   /** This computer's name, as a linked machine's session reads it in an answer or a refusal (#550) */
   useHubName(name: () => string): void {
@@ -815,7 +807,6 @@ export class SessionManager {
       },
       interrupt: (id) => self.inputs.interrupt(id),
       mailbox: (id) => self.mail.hooks?.mailbox?.(id),
-      refusesDelegation: (callerId, target, call) => self.mail.hooks?.refusesDelegation?.(callerId, target, call) ?? null,
       roleMoved: (toId) => self.mail.hooks?.roleMoved?.(toId),
       compactEvent: (e, ended) => {
         try {
@@ -1174,7 +1165,6 @@ export class SessionManager {
       firstTool: (...a) => parts.firstTool(...a),
       mailTask: (...a) => parts.mailTask(...a),
       projectTrusted: (...a) => parts.projectTrusted(...a),
-      refusesDelegation: (...a) => parts.refusesDelegation(...a),
       rename: (...a) => parts.rename(...a),
       routedCards: (...a) => parts.routedCards(...a),
       send: (...a) => this.inputs.send(...a),
@@ -1221,10 +1211,6 @@ export class SessionManager {
     return true
   }
 
-  /** `AskProjectFlow.askProject` (ask-project-flow.ts), kept on the manager for its callers */
-  askProject(...a: Parameters<AskProjectFlow['askProject']>): ReturnType<AskProjectFlow['askProject']> {
-    return this.askProjectFlow.askProject(...a)
-  }
 
   /** `AgentStartFlow.startAgent` (start-agent-flow.ts), kept on the manager for its callers */
   startAgent(...a: Parameters<AgentStartFlow['startAgent']>): ReturnType<AgentStartFlow['startAgent']> {

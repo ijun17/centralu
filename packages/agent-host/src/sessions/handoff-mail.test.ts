@@ -8,7 +8,6 @@ import type { AgentAdapter } from '../adapters/contract.js'
 import { handoffNotePath, writeHandoffNote } from '../dev-services/handoff-notes.js'
 import { Store } from '../dev-services/store.js'
 import { PERSON } from '../mail/address.js'
-import { DEBOUNCE_MS } from '../mail/rules.js'
 import { SessionManager } from './manager.js'
 import { Adapter } from './fake-claude.test-helpers.js'
 import { memoryUpdateFolder } from '../lifecycle/update-resume.test-helpers.js'
@@ -97,7 +96,7 @@ const answer = (h: Host, from: string, to: string, text: string) => h.m.mailbox.
 /** Work given by mail: a task, delivered and read as a delegation writes it */
 const give = (h: Host, from: string, to: string, text: string) => h.m.mailbox.send(from === PERSON ? PERSON : at(from), { to: at(to), text, needsReply: true })
 /** Whether the message waits for `recipient`'s delivery (due by the time the debounce is over) */
-const pendingFor = (recipient: string, messageId: string) => store.mailbox.pendingFor(at(recipient), Date.now() + 10 * DEBOUNCE_MS).some((p) => p.message.id === messageId)
+const pendingFor = (recipient: string, messageId: string) => store.mailbox.pendingFor(at(recipient), Number.MAX_SAFE_INTEGER).some((p) => p.message.id === messageId)
 /** The mail that started `child`, which needs its reply: from `sender` while it is theirs */
 const taskTo = (child: string, sender: string) => read.to(at(child)).filter((x) => x.message.needsReply && x.message.sender === at(sender)).map((x) => x.message)
 /** The child replies to the mail that started it, as the `mail` tool's reply does: its result */
@@ -187,7 +186,7 @@ describe("a handoff moves the original's mail to the session that took over (#15
     await eventually(async () => {
       await h.m.delivery.process(at(heir))
       return h.claude.handles.get(heir)!.sent.some((s) => s.includes(note.id))
-    }, 5 * DEBOUNCE_MS)
+    }, 10_000)
   })
 })
 
@@ -310,7 +309,7 @@ describe('mail the move cannot simply re-point (#1580 review)', () => {
     const own = answer(h, heir, asked.id, 'this')
     await h.mgr.trash.trashSession(parent)
     expect(read.row(own.id, at(heir))).toBeUndefined()
-    expect(store.mailbox.pendingFor(at(heir), Date.now() + 10 * DEBOUNCE_MS).filter((p) => p.message.sender === at(heir))).toEqual([])
+    expect(store.mailbox.pendingFor(at(heir), Number.MAX_SAFE_INTEGER).filter((p) => p.message.sender === at(heir))).toEqual([])
   })
 
   it("F4: the archive preview and the heir's notice say exactly what goes where", async () => {

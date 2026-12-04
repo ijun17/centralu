@@ -1,16 +1,14 @@
 /**
- * Who may write to whom, what trust means and the one hold (docs/plans/mailbox.md §7.1 to §7.4), asked of the host's table.
+ * Who may write to whom, and what trust means (docs/plans/mailbox.md §7.1, §7.2), asked of the host's table.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { A, B, C, ORC, W, X, Y, addr, world } from './messages.test-helpers.js'
+import { A, B, C, ORC, W, addr, world } from './messages.test-helpers.js'
 import { PERSON, sessionAddress } from './address.js'
 
 afterEach(() => {
   vi.doUnmock('./rules.js')
   vi.resetModules()
 })
-
-const message = (sender: string, senderProject: string | null, depth = 0, kind: 'message' | 'task' | 'report' | 'notice' = 'message') => ({ kind, sender, senderProject, depth })
 
 describe('trust (§7.2)', () => {
   it('untrusted: no project is trusted, a known project reads its flag, an unknown id is untrusted', () => {
@@ -74,61 +72,6 @@ describe('who may write to whom (§7.1)', () => {
     expect(reach.mayWrite(app, A)).toBeNull()
     expect(reach.mayWrite(app, B)).toBe('not_allowed')
     expect(reach.mayWrite(app, PERSON)).toBe('not_allowed')
-  })
-})
-
-describe('the one hold (§7.4)', () => {
-  it('an untrusted project’s session to another project’s session and to the Assistant is held policy; to its own project and to the person it is not', () => {
-    const { reach } = world()
-    const m = message(X, 'px')
-    expect(reach.holdFor(m, C)).toBe('policy')
-    expect(reach.holdFor(m, A)).toBe('policy')
-    expect(reach.holdFor(m, ORC)).toBe('policy')
-    expect(reach.holdFor(m, Y)).toBeNull()
-    expect(reach.holdFor(m, PERSON)).toBeNull()
-    // A session of no project is outside every project
-    expect(reach.holdFor(m, addr('nobody'))).toBeNull()
-  })
-
-  it('a trusted project’s session, a session of none and anything that is not a message are never held', () => {
-    const { reach } = world()
-    expect(reach.holdFor(message(A, 'p1'), X)).toBeNull()
-    expect(reach.holdFor(message(ORC, null), X)).toBeNull()
-    expect(reach.holdFor(message(PERSON, null), X)).toBeNull()
-    for (const kind of ['task', 'report', 'notice'] as const) expect(reach.holdFor(message(X, 'px', 0, kind), C), kind).toBeNull()
-  })
-
-  it('holdFor holds only for the one hold, whatever the depth an earlier build wrote (#2014)', () => {
-    const { reach } = world()
-    expect(reach.holdFor(message(A, 'p1', 5), C)).toBeNull()
-    expect(reach.holdFor(message(X, 'px', 5), C)).toBe('policy')
-    expect(reach.holdFor(message(X, 'px', 5), Y)).toBeNull()
-  })
-
-  it('refusesDelegation names the caller’s untrusted project for a target outside it, and nothing within it', () => {
-    const { reach } = world()
-    expect(reach.refusesDelegation('x', { sessionId: 'c' })).toBe('px')
-    expect(reach.refusesDelegation('x', { sessionId: 'y' })).toBeNull()
-    expect(reach.refusesDelegation('x', { projectId: 'p2' })).toBe('px')
-    expect(reach.refusesDelegation('x', { projectId: 'px' })).toBeNull()
-    expect(reach.refusesDelegation('x', { projectId: null })).toBe('px')
-    expect(reach.refusesDelegation('x', { assistant: true })).toBe('px')
-    expect(reach.refusesDelegation('x', { linked: true })).toBe('px')
-    // A trusted caller, a caller with no project and a caller nobody knows are never refused
-    expect(reach.refusesDelegation('a', { sessionId: 'c' })).toBeNull()
-    expect(reach.refusesDelegation('orc', { sessionId: 'c' })).toBeNull()
-    expect(reach.refusesDelegation('ghost', { sessionId: 'c' })).toBeNull()
-    // A target nobody knows is outside the project
-    expect(reach.refusesDelegation('x', { sessionId: 'ghost' })).toBe('px')
-  })
-
-  it('HOLD_UNTRUSTED_OUT false holds nothing and refuses nothing', async () => {
-    vi.resetModules()
-    vi.doMock('./rules.js', async (original) => ({ ...(await original<typeof import('./rules.js')>()), HOLD_UNTRUSTED_OUT: false }))
-    const { world: freshWorld } = await import('./messages.test-helpers.js')
-    const { reach } = freshWorld()
-    expect(reach.holdFor(message(X, 'px'), C)).toBeNull()
-    expect(reach.refusesDelegation('x', { sessionId: 'c' })).toBeNull()
   })
 })
 

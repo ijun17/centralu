@@ -21,7 +21,7 @@ import { labelOf } from './transcript-view.js'
  * What a session's tools reach of the session manager, typed as the manager declares each member. The manager builds it
  * with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionToolsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader' | 'cwdFor' | 'projectTrusted' | 'uiPreferences' | 'children' | 'refusesDelegation' | 'mailTask'> & {
+export type SessionToolsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader' | 'cwdFor' | 'projectTrusted' | 'uiPreferences' | 'children' | 'mailTask'> & {
   readonly appSessions: Pick<AppSessions, 'buildingTextOf'>
   /** The operations a session's actions run, built over the manager for that session (assistant-seat.ts) */
   centraluToolsFor: (sessionId: string, hubView?: boolean) => CentraluTools
@@ -187,8 +187,6 @@ export class SessionTools {
         if (deep) return { ok: false, error: deep }
         if (machine) {
           // On a linked machine: its host judges the project's trust and its own cards; here, the caller's trust and the pair's consent
-          const refused = this.host.refusesDelegation(sessionId, { linked: true }, { tool: 'create_session', target: `${machine.project} on ${machine.name}`, text: task })
-          if (refused) return { ok: false, error: refused }
           if (consent) {
             const asked = await this.host.ensureProjectAccess(sessionId, projectId, 'delegate', { text: task, machine }, signal)
             if (!asked.ok) return asked
@@ -200,8 +198,6 @@ export class SessionTools {
         if (!project) return { ok: false, error: 'that project is not on this computer.' }
         // Everything that would refuse the start is said before the person is asked: a card for a start that cannot happen asks for nothing
         if (!this.host.projectTrusted(projectId)) return { ok: false, error: `the project ${JSON.stringify(project.name)} is not trusted, and no session starts in an untrusted project. The person can trust it in Centralu.` }
-        const refused = this.host.refusesDelegation(sessionId, { projectId }, { tool: 'create_session', target: project.name, text: task })
-        if (refused) return { ok: false, error: refused }
         if (consent) {
           const asked = await this.host.ensureProjectAccess(sessionId, projectId, 'delegate', { text: task }, signal)
           if (!asked.ok) return asked

@@ -79,65 +79,6 @@ describe('auto Centralu boundaries (#603)', () => {
     },
   )
 
-  it('auto children cascade into agents and projects, as deep as the agent depth', async () => {
-    // A child starts agents and asks projects only from an agent depth of 2 (#867)
-    w.mgr.prefs.setUiPreferences({ agentDepth: 2 })
-    const parent = await session()
-    w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
-    const first = await start(parent)
-    expect(first.ok).toBe(true)
-    if (!first.ok) return
-    const grandchild = await start(first.sessionId)
-    expect(grandchild).toMatchObject({ ok: true, state: 'working' })
-    const target = await w.mgr.createSession({ projectId: w.target.id, cwd: w.target.path, tool: 'claude', permissionPreset: 'normal' })
-    const asking = w.mgr.askProject(
-      first.sessionId,
-      { project: w.target.id, task: 'check' },
-      AbortSignal.timeout(1000),
-    )
-    expect(target.permissionPreset).toBe('normal')
-    await w.until(() => !!handle(target.id)?.sent.length)
-    handle(target.id).answer('checked')
-    expect(await asking).toMatchObject({ ok: true, answer: 'checked' })
-    expect(w.events.filter((e) => e.type === 'approval_request')).toEqual([])
-    expect(
-      w.mgr
-        .listSessions()
-        .filter((s) => s.askedBy)
-        .every((s) => s.permissionPreset === 'auto'),
-    ).toBe(true)
-    // Auto carries no further than trust (#2643): once the person takes it away, an auto child starts nothing
-    await w.mgr.setProjectTrusted(w.caller.id, false)
-    expect(await start(first.sessionId)).toMatchObject({ ok: false, error: expect.stringContaining('is not trusted') })
-  })
-
-  it.each(['safe', 'normal'] as const)(
-    '%s: ask_project preserves the target preset',
-    async (preset) => {
-      const id = await session(preset)
-      w.store.permissions.setProjectConsent(w.caller.id, w.target.id, 'delegate')
-      const child = await w.mgr.createSession({ projectId: w.target.id, cwd: w.target.path, tool: 'claude', permissionPreset: 'auto' })
-      const call = w.mgr.askProject(id, { project: w.target.id, task: 'check' }, AbortSignal.timeout(1000))
-      expect(child.permissionPreset).toBe('auto')
-      await w.until(() => !!handle(child.id)?.sent.length)
-      handle(child.id).answer('done')
-      expect((await call).ok).toBe(true)
-    },
-  )
-
-  it.each(['safe', 'normal'] as const)('%s refuses a start past the levels and untrusted delegation', async (preset) => {
-    const parent = await session('auto')
-    const child = await session(preset, parent)
-    expect(await start(child)).toMatchObject({ ok: false, error: expect.stringContaining(AT_LIMIT) })
-    const own = await session(preset)
-    await w.mgr.setProjectTrusted(w.caller.id, false)
-    expect(await start(own)).toMatchObject({ ok: false, error: expect.stringContaining('not trusted') })
-    expect(await w.mgr.askProject(own, { project: w.target.id, task: 'x' })).toMatchObject({
-      ok: false,
-      error: expect.stringContaining('not trusted'),
-    })
-  })
-
   it("does not open the project-trust gate under auto: trust is the person's alone (#2643)", async () => {
     await w.mgr.setProjectTrusted(w.caller.id, false)
     // Until its row is saved, a new session's preset is only in `starting` (#1638)

@@ -7,7 +7,6 @@ import type { LinkedTasks } from '../mail/linked-tasks.js'
 import type { MailOps } from '../mail/session-mail.js'
 import type { HandOverScope } from '../dev-services/store/mailbox.js'
 import type { DelegationHost } from './delegation-flow.js'
-import type { DelegationCall, DelegationTarget } from './delegation-host.js'
 import type { StopWhy } from './interruptions.js'
 import type { SelfCompaction } from './self-compaction.js'
 import type { SessionEvents } from './session-events.js'
@@ -53,8 +52,6 @@ export type MailHooks = {
   roleMoved?(toSessionId: string): void
   /** Work given a session on a linked machine, as a task across the link (#1948 step 6) */
   linkedTasks?: LinkedTasks
-  /** §7.4: work out of the caller's untrusted project is refused: the whole refusal the tool answers, or null when it may go */
-  refusesDelegation?(callerId: string, target: DelegationTarget, call: DelegationCall): string | null
 }
 
 /**

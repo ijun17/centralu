@@ -12,7 +12,7 @@ import { MailDelivery, type MailDeliveryOptions, type MailSessions } from './del
 import type { HandedOverMessage } from './handoff.js'
 import { MessageService } from './messages.js'
 import { mailReach, type MailReach } from './reach.js'
-import { REFUSAL_TEXT, WARNING_TEXT, firstLineOf, hourlyKey } from './rules.js'
+import { WARNING_TEXT, firstLineOf, hourlyKey } from './rules.js'
 import { Mailbox, type StopReason } from './mailbox.js'
 import { sessionMail, type SessionMailHost } from './session-mail.js'
 import { MAIL_TEXTS } from '../tools/mail-tool.js'
@@ -241,10 +241,6 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       if (service.handoffs.roleMoved(addressOf(to)) > 0) delivery.poke(to)
     },
     linkedTasks: linkedTasksOf(service, mailbox, records, across, (listener) => service.onChange(() => listener())),
-    refusesDelegation: (callerId, target, call) => {
-      const projectId = reach.refusesDelegation(callerId, target)
-      return projectId === null ? null : `Refused (untrusted_project): ${REFUSAL_TEXT.untrusted_project(reach.projectLabel(projectId), call.target)}`
-    },
   }
 
   return {

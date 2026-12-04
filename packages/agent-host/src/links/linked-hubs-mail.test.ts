@@ -25,7 +25,6 @@ describe('a linked machine keeps the hubs that take mail (#2067 item 1)', () => 
     await eventually(() => known(machine.hubs) === 1)
     expect(hub.machine().asks).toEqual({ on: false, note: null })
     expect(machine.hubs.any).toBe(false)
-    expect(await machine.ask({ project: `Hub mac/${hub.projectName}`, task: 'x' })).toMatchObject({ ok: false, error: expect.stringContaining('No project named') })
     // Removed while connected, the hub withdraws its offer though its switch was never on
     await hub.router.handle('machines.remove', { machineId: 'm1' })
     await eventually(() => known(machine.hubs) === 0)

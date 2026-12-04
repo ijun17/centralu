@@ -1,9 +1,8 @@
-import type { MailRow } from '../dev-services/store/mailbox.js'
 import { isPerson, parseAddress, sessionAddress } from './address.js'
-import { HOLD_UNTRUSTED_OUT, type MailRefusal } from './rules.js'
+import type { MailRefusal } from './rules.js'
 
 /*
- * Who may write to whom, which project is trusted, and the one hold (docs/plans/mailbox.md §7.1 to §7.4), in one module so each rule has one
+ * Who may write to whom, and which project is trusted (docs/plans/mailbox.md §7.1, §7.2), in one module so each rule has one
  * definition. The host answers what it knows (`ReachHost`); nothing here is cached, so trust read at a check is trust now.
  */
 
@@ -33,18 +32,12 @@ export type ReachHost = {
   shown(address: string, reader?: string): string
 }
 
-/** Where a delegation goes, as far as the hold goes: a session, a project (to create one in, or `ask_project`), the Assistant or a linked machine */
-export type DelegationTarget = { sessionId?: string; projectId?: string | null; assistant?: boolean; linked?: boolean }
 
 export type MailReach = {
   /** Why `from` may not write to `to` (§7.1), or null */
   mayWrite(from: string, to: string): RefusalReason | null
   /** Whether the project is untrusted (§7.2): none is not, a project of this host is by its flag, one this host does not know is (fail closed) */
   untrusted(projectId: string | null): boolean
-  /** `policy` (§7.4): the one hold; null when nothing holds. Mail is never held for how much of it there is (#2014) */
-  holdFor(m: Pick<MailRow, 'kind' | 'senderProject'>, recipient: string): 'policy' | null
-  /** The untrusted project a delegation by `callerId` to `target` leaves, or null (§7.4): the tool refuses it, S15 */
-  refusesDelegation(callerId: string, target: DelegationTarget): string | null
   isAssistant(address: string): boolean
   /** The project id of a session address, or null for a session of none or an address that is not a session here */
   projectOf(address: string): string | null
@@ -72,8 +65,6 @@ export function mailReach(host: ReachHost): MailReach {
   }
   const shownId = (address: string, reader?: string) => host.shown(address, reader)
   const untrusted = (projectId: string | null): boolean => (projectId === null ? false : !(host.project(projectId)?.trusted ?? false))
-  /** The one test of leaving: an untrusted project's mail or work to a place that is not that project */
-  const leaves = (senderProject: string | null, recipientProject: string | null): boolean => HOLD_UNTRUSTED_OUT && untrusted(senderProject) && recipientProject !== senderProject
 
   return {
     untrusted,
@@ -121,34 +112,5 @@ export function mailReach(host: ReachHost): MailReach {
       // From here on the sender is a session, which must still be here
       return sessionOf(from)?.info?.here ? null : 'gone'
     },
-
-    holdFor(m, recipient) {
-      if (m.kind !== 'message') return null
-      const receiver = sessionOf(recipient)
-      return receiver?.info && leaves(m.senderProject, receiver.info.projectId) ? 'policy' : null
-    },
-
-    refusesDelegation(callerId, target) {
-      const project = host.session(callerId)?.projectId ?? null
-      if (project === null) return null
-      const targetProject = target.linked || target.assistant ? null : target.sessionId !== undefined ? (host.session(target.sessionId)?.projectId ?? null) : (target.projectId ?? null)
-      return leaves(project, targetProject) ? project : null
-    },
   }
-}
-
-/** A session as a sentence names it with the id to write to: its name, and its id when the name is not that */
-export function nameWithId(name: string, id: string): string {
-  return name === id ? id : `${name} (${id})`
-}
-
-/** S13: the person dismissed what a sender had waiting for a project to be trusted */
-export function droppedText(ids: readonly string[], project: string): string {
-  const shown = ids.slice(0, 10).join(', ') + (ids.length > 10 ? `, and ${ids.length - 10} more` : '')
-  return `The person dismissed ${ids.length} of your messages that were waiting for project ${project} to be trusted (${shown}). They were not delivered and will not be.`
-}
-
-/** S16: the project is trusted, and these refused calls may be given again */
-export function trustedText(project: string, calls: readonly string[]): string {
-  return `${project} is trusted now. The calls refused for it can be given again: ${calls.slice(0, 10).join(', ')}${calls.length > 10 ? `, and ${calls.length - 10} more` : ''}`
 }

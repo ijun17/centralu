@@ -27,16 +27,9 @@ import type { LinkedReports } from './linked-reports.js'
 import type { LinkedTasks } from '../mail/linked-tasks.js'
 import type { SelfCompaction } from './self-compaction.js'
 
-/** The tool a send to another session came through, the task's origin when it goes as mail */
-export type SendOrigin = 'ask_project' | 'send_to_session'
 
 /** Work one session gives another through `DelegationFlow.delegate`: the words that go in (`frame`) and the caller's own (`task`, its thread) */
 export type DelegatedWork = { key: string; callerId: string; sessionId: string; target: { id: string; name: string; path: string }; agent: boolean; via: ThreadOrigin; task: string; /** What is delivered as the turn's input; none when the task went as mail, which the delivery gives */ frame?: string; stillAllowed?: () => string | null }
-
-/** Where a delegation goes (docs/plans/mailbox.md §7.4): a session, a project (null: outside any), the Assistant, or a linked machine's session */
-export type DelegationTarget = { sessionId?: string; projectId?: string | null; assistant?: boolean; linked?: boolean }
-/** The delegation call as S15 names it: the tool, the target as the sentence names it, and the words given */
-export type DelegationCall = { tool: 'start_agent' | 'create_session' | 'mail' | 'send_to_session' | 'ask_project'; target: string; text: string }
 
 /**
  * What the delegation flow reaches of the session manager (#428), typed as the manager declares each member. The
@@ -71,7 +64,7 @@ export type DelegationHost = {
   tellSession: (sessionId: string, text: string, from: { sessionId: string; name: string }, relayed: boolean, forModel?: string) => Promise<boolean>
   /** Centralu's own word to a session: in its mail when its seat reads mail, else in its conversation (`ChildReports.tellFromCentralu`); never throws */
   tellFromCentralu: (sessionId: string, text: string, dedupeKey: string, relayed: boolean) => Promise<boolean>
-  /** The seat a session's tools are, which decides the form an answer names a call in (`namedCall`, tool-seats.ts) */
+  /** A session's role in the role table (tools/roles.ts) */
   roleOf: (sessionId: string) => RoleName | null
   deliver: (sessionId: string, text: string, attachments: Attachment[] | undefined, from: { sessionId: string; name: string } | undefined, relayed: boolean, fromApp?: undefined, fromAppVia?: 'inline', sendInput?: (handle: SessionHandle, text: string, inputId?: string) => void, stillAllowed?: () => string | null, relayedText?: string) => Promise<void>
   readonly disposing: boolean
@@ -108,9 +101,4 @@ export type DelegationHost = {
   readonly files: Pick<ProjectFiles, 'projectOrigin'>
   /** A linked machine's session's own background work there, as the hub last heard it (`LinkedReports`, #723) */
   readonly linkedReports: Pick<LinkedReports, 'tasksOf'>
-  /**
-   * §7.4: asked before a delegation creates, starts or delivers anything. S15, the whole refusal the tool answers, when
-   * the mailbox refuses it (it has written the record S16 is built from); null when it may go, or with no mailbox
-   */
-  refusesDelegation: (callerId: string, target: DelegationTarget, call: DelegationCall) => string | null
 }

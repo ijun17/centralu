@@ -187,7 +187,6 @@ describe("a child's turn and the call waiting on it", () => {
       untilCard: () => ({ asked: new Promise<'asked'>((resolve) => (raiseCard = () => resolve('asked'))), done: () => {} }),
       ownTasksRunning: () => running,
       roleOf: () => 'session',
-      refusesDelegation: () => null,
       withdrawMail: () => 0,
       // No compaction with a next step: a turn's end is the work's (#2164)
       selfCompaction: { goesOn: () => false },

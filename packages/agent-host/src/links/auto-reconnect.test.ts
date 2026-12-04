@@ -814,24 +814,11 @@ describe("an agent's call on a machine nothing here will connect is answered at 
     expect(hub.tunnel().opens).toBe(opens)
   })
 
-  it('ask_project names its project as last listed, and says the machine is not connected', async () => {
-    const { hub, opens, name } = await rig()
-    expect(await hub.mgr.askProject('h1', { project: `Laptop/${name}`, task: 'say hello' })).toMatchObject({ ok: false, error: askThePerson })
-    expect(hub.tunnel().opens).toBe(opens)
-  })
-
   it('reading a session there and its last words say so too', async () => {
     const { hub, opens, reader } = await rig()
     for (const r of [await reader.read('m1.w1', 1), await reader.lastWords('m1.w1', 100)]) {
       expect(r).toMatchObject({ ok: false, error: askThePerson })
     }
-    expect(hub.tunnel().opens).toBe(opens)
-  })
-
-  it('looking a project name up lists its projects as away, and connects nothing', async () => {
-    const { hub, opens, name } = await rig()
-    const r = await hub.mgr.askProject('h1', { project: 'no-such-project' })
-    expect(r).toMatchObject({ ok: false, error: expect.stringContaining(`${name} (on Laptop, not connected until the person connects it)`) })
     expect(hub.tunnel().opens).toBe(opens)
   })
 
@@ -1198,15 +1185,6 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
     hub.mgr.useLinkedReader(linkedSessions(() => [...hub.links.all(), desk, ...(o.dead ? [dead] : [])], (method, params) => hub.call(method, params)))
     return { hub, remote, opens: hub.tunnel().opens, deskLists, deadWaits: () => deadWaits }
   }
-  const notFound = expect.stringContaining('No project named')
-
-  it('ask_project tries the down machine and finds the project there', async () => {
-    const { hub, opens } = await rig()
-    const r = await hub.mgr.askProject('h1', { project: 'newproj', task: 'say hello' })
-    expect(r).not.toMatchObject({ ok: false, error: notFound })
-    expect(hub.tunnel().opens).toBe(opens + 1)
-    expect(hub.row().status).toBe('connected')
-  })
 
   it('sessions start by the bare name tries it too', async () => {
     const { hub, opens, remote } = await rig()
@@ -1215,35 +1193,6 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
     expect(r).toMatchObject({ text: expect.stringMatching(/Created m1\.[0-9a-f-]+ on /) })
     expect(hub.tunnel().opens).toBe(opens + 1)
     expect(remote.mgr.listSessions().filter((s) => s.projectId === 'p-new')).toHaveLength(1)
-  })
-
-  it('a name that is nowhere is answered as missing after the machine is tried once, and not tried again inside the window', async () => {
-    const { hub, opens } = await rig()
-    expect(await hub.mgr.askProject('h1', { project: 'typo', task: 'say hello' })).toMatchObject({ ok: false, error: notFound })
-    expect(hub.tunnel().opens).toBe(opens + 1)
-    // The machine is up now, so a second call has nothing to try; the window is for one that stays down (the next test)
-    expect(await hub.mgr.askProject('h1', { project: 'typo', task: 'say hello' })).toMatchObject({ ok: false, error: notFound })
-    expect(hub.tunnel().opens).toBe(opens + 1)
-  })
-
-  it('a second unknown name inside the window does not wait again on a machine with an attempt under way', async () => {
-    const { hub, deadWaits } = await rig({ dead: true })
-    expect(await hub.mgr.askProject('h1', { project: 'typo1', task: 'say hello' })).toMatchObject({ ok: false, error: notFound })
-    const waited = deadWaits()
-    expect(waited).toBeGreaterThan(0)
-    const r = await hub.mgr.askProject('h1', { project: 'typo2', task: 'say hello' })
-    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('Dead') })
-    expect(await hub.mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'typo3', task: 'say hello' } })).toMatchObject({ isError: true, text: expect.stringContaining('Dead') })
-    expect(deadWaits()).toBe(waited)
-  })
-
-  it('a name found nowhere lists a machine that is up once, with a machine down', async () => {
-    const { hub, deskLists } = await rig()
-    await hub.mgr.askProject('h1', { project: 'typo', task: 'say hello' })
-    expect(deskLists.count).toBe(1)
-    deskLists.count = 0
-    await hub.mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'typo', task: 'say hello' } })
-    expect(deskLists.count).toBe(1)
   })
 
   it('sessions start names the machine it could not ask, as ask_project does', async () => {
@@ -1263,31 +1212,11 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
     expect(hub.tunnel().opens).toBe(opens)
   })
 
-  it('a name that a machine that is up holds waits on no down machine and tries none', async () => {
-    const { hub, opens } = await rig({ deskHas: 'deskproj' })
-    hub.tunnel().openMs = 5_000 * SLOW
-    const at = Date.now()
-    const r = await hub.mgr.askProject('h1', { project: 'deskproj', task: 'say hello' })
-    expect(r).not.toMatchObject({ ok: false, error: notFound })
-    expect(Date.now() - at).toBeLessThan(2_000 * SLOW)
-    expect(hub.tunnel().opens).toBe(opens)
-  })
-
   it('a project of this computer waits on no down machine and tries none', async () => {
     const { hub, opens } = await rig()
     hub.tunnel().openMs = 5_000 * SLOW
     const at = Date.now()
     expect(await hub.mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'site', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })
-    expect(Date.now() - at).toBeLessThan(2_000 * SLOW)
-    expect(hub.tunnel().opens).toBe(opens)
-  })
-
-  it('a name qualified with a machine that is up tries no other machine', async () => {
-    const { hub, opens } = await rig()
-    hub.tunnel().openMs = 5_000 * SLOW
-    const at = Date.now()
-    const r = await hub.mgr.askProject('h1', { project: 'Desk/newproj', task: 'say hello' })
-    expect(r).toMatchObject({ ok: false, error: notFound })
     expect(Date.now() - at).toBeLessThan(2_000 * SLOW)
     expect(hub.tunnel().opens).toBe(opens)
   })

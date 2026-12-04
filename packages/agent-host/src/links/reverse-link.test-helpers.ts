@@ -117,7 +117,6 @@ export async function machineHost(
       ...(o.askHoldMaxMs ? { askHoldMaxMs: o.askHoldMaxMs } : {}),
       ...(o.mailTimeoutMs ? { mailTimeoutMs: o.mailTimeoutMs } : {}),
     })
-    mgr.useLinkedHubs(hubs)
     const mail: HostMail | null = o.mail ? delivering(wireHostMail(mgr, store, { hostId: id, ...(o.mail === 'delivered' ? { delivery: LIVE } : {}) }), o.mail === 'delivered') : null
     mail?.across.usePeers(mailPeers({ hostId: id, selfName: () => 'Remote box', hubs, settings: store.settings }))
     const apps = o.apps ? hostApps(store, mgr) : null
@@ -156,7 +155,6 @@ export async function machineHost(
     await server.close()
   }
   cleanups.push(close)
-  const ask = (opts: { project: string; session?: string; task?: string }, signal?: AbortSignal) => host.mgr.askProject('w1', opts, signal)
   /** Its answers to a hub's offers from now on wait for `until` */
   const holdOffer = (until: Promise<void>) => void (held = until)
   /** Its answers to `method` from now on wait for `until` */
@@ -191,7 +189,6 @@ export async function machineHost(
     get hubs() { return host.hubs },
     port,
     close,
-    ask,
     get mail() { return host.mail },
     id,
     get apps() { return host.apps },

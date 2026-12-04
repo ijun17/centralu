@@ -124,9 +124,6 @@ export class AgentStartFlow {
     // A child on a linked machine (#1038) is made over the link, behind its own card that names the machine
     const machine = opts.machine?.trim()
     if (machine) {
-      // §7.4: asked before anything is made there
-      const refused = this.host.refusesDelegation(callerId, { linked: true }, { tool: 'start_agent', target: `a session on ${this.host.linkedReader?.machineNamed(machine)?.name ?? machine}`, text: opts.task })
-      if (refused) return { ok: false, error: refused }
       return this.flow.remote.startAgent(callerId, { ...opts, machine }, signal)
     }
     /*
@@ -212,9 +209,6 @@ export class AgentStartFlow {
     if (deep) return done({ ok: false, error: deep })
     const project = fromAssistant ? assistantPlace(caller) : this.host.store.projects.listProjects().find((p) => p.id === caller.projectId)
     if (!project) return done({ ok: false, error: 'This session\'s project is no longer registered.' })
-    // §7.4: the mailbox decides before anything is asked or made (the child is made in `project`)
-    const refused = this.host.refusesDelegation(callerId, { projectId: fromAssistant ? null : project.id }, { tool: 'start_agent', target: project.name, text: opts.task })
-    if (refused) return done({ ok: false, error: refused })
     if (fromAssistant && (opts.worktree || opts.branch)) {
       return done({ ok: false, error: `A session the Assistant starts works outside any project, so it has no worktree. Start it without one, or mail the work to a project's session: ${call('mail', 'send', { to: FILL, text: FILL })}.` })
     }
