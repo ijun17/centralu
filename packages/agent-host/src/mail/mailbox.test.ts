@@ -53,7 +53,7 @@ describe('a mail that needs a reply', () => {
   it('a reply to the caller\'s own mail goes on to the one it was sent to, takes its mark off, and names that one', async () => {
     const w = world()
     const id = sentId((await w.tool(A, 'send', { to: B, text: 'Which branch?', needsReply: true })).text)
-    expect((await w.tool(A, 'reply', { mailId: id, text: 'And which tag?' })).text).toBe(`Replied to your ${id} to "beta" (b2222222).`)
+    expect((await w.tool(A, 'reply', { mailId: id, text: 'And which tag?' })).text).toBe(`Replied to ${id} from "beta" (b2222222).`)
     expect(w.row(id, at(B))).toMatchObject({ settled: 'answered' })
     expect(newest(w, at(B))).toMatchObject({ sender: at(A), replyTo: id, body: 'And which tag?' })
   })
@@ -63,6 +63,20 @@ describe('a mail that needs a reply', () => {
     const r = await w.tool(A, 'send', { to: B, text: 'Which name reads better?', needsReply: false, choices: ['short', 'long'] })
     expect(r.text).toMatch(/ It needs no reply\.$/)
     expect(newest(w, at(B))).toMatchObject({ needsReply: false, choices: ['short', 'long'] })
+  })
+
+  // Design §5.3: what the agent is given, Centralu's head, end line and all, fits one read: the longest fixed text + the body limit <= 20,000
+  it('gives one mail of the longest body whole, with everything Centralu adds, within 20,000 characters', async () => {
+    const w = world()
+    const asked = sentId((await w.tool(A, 'send', { to: B, text: `${'q'.repeat(300)}\nmore`, needsReply: true })).text)
+    await w.tool(B, 'reply', { mailId: asked, text: 'r'.repeat(BODY_CHARS) })
+    await w.tool(B, 'send', { to: A, text: 's'.repeat(BODY_CHARS), needsReply: true })
+    for (const item of w.mail.pending(at(A))) {
+      const { text } = w.mail.input(at(A), [item])
+      expect(text).toContain(item.message.body)
+      expect(text.length).toBeLessThanOrEqual(20_000)
+    }
+    expect(w.mail.pending(at(A))).toHaveLength(2)
   })
 
   it('refuses a body over the limit', async () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { MailTo, MailPort } from '../mail/port.js'
 import { runTool } from './runner.js'
 import { MAIL_TEXTS } from './mail-tool.js'
+import { MailRefused } from '../mail/mailbox.js'
 import type { MailRow } from '../dev-services/store/mailbox.js'
 import { shortId } from '../session-ref.js'
 import { ARCHIVED, ASSISTANT, CHILD, HEIR, PARENT, contextFor, world, type Calls } from './tools.test-helpers.js'
@@ -85,5 +86,18 @@ describe('mail send', () => {
     const r = await send(PARENT, shortId(ASSISTANT))
     expect(r.isError).toBe(true)
     expect(r.calls).toEqual([])
+  })
+})
+
+/** W24's one refusal for mail to an archived session, also when the mailbox finds it archived (a reply to its mail, `parent`) */
+describe('mail to an archived session', () => {
+  it('is refused in W24\'s words, with how to read it, wherever the mailbox finds it archived', async () => {
+    const box = mailbox([])
+    box.reply = () => Promise.reject(new MailRefused({ why: 'cannot_write', to: addressOf('5e0c91aa-0000-4000-8000-000000000000'), reason: 'gone' }))
+    const r = await runTool(contextFor(PARENT, world(), { mail: box }), 'mail', { action: 'reply', args: { mailId: 'h.m_9', text: 'done' } })
+    expect(r).toEqual({
+      isError: true,
+      text: 'Not sent: "worker" (5e0c91aa) is archived, and an archived session gets no mail. It can still be read with sessions(action="read", args={sessionId: "5e0c91aa"}).\nInstead: start a new session, or ask the person to restore it.',
+    })
   })
 })

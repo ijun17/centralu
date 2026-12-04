@@ -82,9 +82,7 @@ function recipient(ctx: ToolContext, to: string): { to: MailTo; note?: string } 
   if (!r.ok) return { refused: refuse('sent', unresolvedText(r), first ? `send again with to: ${JSON.stringify(shortId(first.id))}.` : undefined) }
   // Mail to a session that was handed off goes to the one that took over from it, and the answer says so
   if (r.heir) return { to: { sessionId: r.heir.id }, note: `it took over from ${shortId(r.session.id)} by handoff, so use ${shortId(r.heir.id)} from now on.` }
-  if (r.session.archived) {
-    return { refused: refuse('sent', `${label(r.session)} is archived, and an archived session gets no mail. It can still be read with ${call('sessions', 'read', { sessionId: shortId(r.session.id) })}.`, 'start a new session, or ask the person to restore it.') }
-  }
+  if (r.session.archived) return { refused: archivedRefusal('sent', r.session) }
   return { to: { sessionId: r.session.id } }
 }
 
@@ -166,9 +164,8 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     run: (a, ctx) =>
       withOps(ctx, 'reply', async (ops) => {
         const r = await ops.reply({ mailId: a.mailId, text: a.text, ...(a.choice !== undefined ? { choice: a.choice } : {}) })
-        // W13; on one's own mail the reply went to the one it was sent to, who is named instead
-        const other = partyText(r.to, ops)
-        return r.answers.sender === ops.me ? `Replied to your ${r.answers.id} to ${other}.` : `Replied to ${r.answers.id} from ${other}.`
+        // W13, one text for every reply: the other side of the mail it answers is the one the reply went to
+        return `Replied to ${r.answers.id} from ${partyText(r.to, ops)}.`
       }),
   }),
   action({
@@ -306,15 +303,21 @@ function refusal(r: Refusal, verb: Verb, ops: MailOps): ToolOutput {
       return refuse(what, "the Assistant's mail is read only by the Assistant.")
     case 'across':
       return refuse(what, r.text)
-    case 'cannot_write':
-      return refuse(what, cannotWrite(r.to, r.reason, ops))
+    case 'cannot_write': {
+      const gone = r.reason === 'gone' && r.to !== 'assistant' ? ops.party(r.to) : undefined
+      return gone ? archivedRefusal(what, gone) : refuse(what, cannotWrite(r.to, r.reason, ops))
+    }
   }
+}
+
+/** W24's one refusal for mail to an archived session, with how to read it */
+function archivedRefusal(what: string, s: { id: string; name: string }): ToolOutput {
+  return refuse(what, `${label(s)} is archived, and an archived session gets no mail. It can still be read with ${call('sessions', 'read', { sessionId: shortId(s.id) })}.`, 'start a new session, or ask the person to restore it.')
 }
 
 function cannotWrite(to: string, reason: Extract<Refusal, { why: 'cannot_write' }>['reason'], ops: MailOps): string {
   if (to === 'assistant') return 'there is no Assistant to ask yet: write to the person instead.'
   const who = partyText(to, ops)
-  if (reason === 'gone') return `${who} is archived and reads no mail.`
   if (reason === 'elsewhere') return `${who} is on another computer that mail from here does not reach.`
   if (reason === 'bad_address') return `${JSON.stringify(oneLineText(to, 80))} names no session; give a session id as find shows it.`
   return `you may not mail ${who}.`

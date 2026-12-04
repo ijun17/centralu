@@ -12,7 +12,7 @@ import type { Started, StartTexts, StartTold } from '../sessions/start-facts.js'
 /** W20: where the session went, and the task's mail, whose reply wakes the caller */
 export function startedText(r: Started): string {
   const where = `${r.project ? ` in ${r.project}` : ''}${r.machine ? ` on ${r.machine}` : ''}${r.worktree ? ', in a new worktree' : ''}`
-  const task = r.taskMail ? `The task went to it as ${r.taskMail}, which needs its reply; you are woken when it answers, so meanwhile do other work or end your turn.` : 'Its reply comes to you by mail; meanwhile do other work or end your turn.'
+  const task = `The task went to it as ${r.taskMail}, which needs its reply; you are woken when it answers, so meanwhile do other work or end your turn.`
   const note = r.note ? `\nNote: ${oneLineText(r.note, 400)}` : ''
   return `Started ${label(r.session)}${where}, as your child. ${task} When it has finished, archive it: ${call('sessions', 'archive', { sessionId: shortId(r.session.id) })}.${note}`
 }

@@ -1,3 +1,4 @@
+import { taskMailOf } from './start-facts.js'
 import type { AgentSessionOpts, ChildRunResult, SessionReads, StartAgentOpts } from '../adapters/contract.js'
 import type { TrashAnswer, TrashRequest } from './trash-flow.js'
 import { isAssistantKind, sidebarParentOf, type SessionInfo } from '@cc/protocol'
@@ -116,7 +117,7 @@ function localDirectory(host: LocalPortsHost): SessionDirectory {
 function startOutcome(r: ChildRunResult, where: { project: string | null; machine: string | null; worktree: boolean }): StartOutcome {
   if (!r.ok) return { state: 'refused', text: r.error }
   if (r.state === 'pending') return { state: 'waiting', ...(r.lowMemory ? { lowMemory: { available: r.lowMemory.available, floor: r.lowMemory.floor } } : {}), ...(r.settingUp ? { settingUp: true } : {}) }
-  return { state: 'started', session: { id: r.sessionId, name: r.sessionName }, ...(r.taskMail ? { taskMail: r.taskMail } : {}), ...(r.notice ? { note: r.notice } : {}), ...where }
+  return { state: 'started', session: { id: r.sessionId, name: r.sessionName }, taskMail: taskMailOf(r), ...(r.notice ? { note: r.notice } : {}), ...where }
 }
 
 /**

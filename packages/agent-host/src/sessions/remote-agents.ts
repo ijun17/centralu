@@ -1,3 +1,4 @@
+import { taskMailOf } from './start-facts.js'
 import { randomUUID } from 'node:crypto'
 import { gitRemoteKey, type ApprovalDetail, type PermissionPreset, type SessionInfo, type SessionState, isAssistantKind, oneLineText } from '@cc/protocol'
 import type { AgentSessionOpts, ChildRunResult, LinkedProject, LinkedSessions, OrchestratedSession, StartAgentOpts } from '../adapters/contract.js'
@@ -239,7 +240,7 @@ export class RemoteAgents {
     // The card stands for the person: the call answers at once (design §3), and the caller hears how it ended by a notice (design §12)
     void decided.then((r) => {
       this.host.tellStart(callerId, r.ok && r.state === 'working'
-        ? { started: { session: { id: r.sessionId, name: r.sessionName }, ...(r.taskMail ? { taskMail: r.taskMail } : {}), ...(r.notice ? { note: r.notice } : {}), project: target.name, machine: machine.name, worktree: !!branch } }
+        ? { started: { session: { id: r.sessionId, name: r.sessionName }, taskMail: taskMailOf(r), ...(r.notice ? { note: r.notice } : {}), project: target.name, machine: machine.name, worktree: !!branch } }
         : { notStarted: { task: opts.task, why: r.ok ? 'No session was created.' : r.error } })
     })
     return { ok: true, state: 'pending', sessionId: '', sessionName: '', tool }
@@ -261,7 +262,7 @@ export class RemoteAgents {
     void this.host.ensureProjectAccess(callerId, there.id, 'delegate', { text: opts.task, machine: { name: there.machine, project: there.name } }).then(async (asked) => {
       const r = asked.ok ? await make() : { ok: false as const, error: asked.error }
       this.host.tellStart(callerId, r.ok && r.state === 'working'
-        ? { started: { session: { id: r.sessionId, name: r.sessionName }, ...(r.taskMail ? { taskMail: r.taskMail } : {}), project: there.name, machine: there.machine, worktree: false } }
+        ? { started: { session: { id: r.sessionId, name: r.sessionName }, taskMail: taskMailOf(r), project: there.name, machine: there.machine, worktree: false } }
         : { notStarted: { task: opts.task, why: r.ok ? 'No session was created.' : r.error } })
     })
     return { ok: true, state: 'pending', sessionId: '', sessionName: '', tool: tool ?? '' }

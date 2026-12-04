@@ -113,7 +113,7 @@ export class AgentStartFlow {
     callerId: string,
     opts: StartAgentOpts,
     progress: StartProgress,
-  ): Promise<{ done: ChildRunResult } | { key: string; d: Delegation; notice: string | undefined; taskMail?: string }> {
+  ): Promise<{ done: ChildRunResult } | { key: string; d: Delegation; notice: string | undefined; taskMail: string }> {
     const done = (r: ChildRunResult) => ({ done: r })
     const caller = this.host.meta.get(callerId)
     // The Assistant starts children outside any project (#853); any session in another project (design §6), any other in its own
@@ -247,7 +247,7 @@ export class AgentStartFlow {
     // A handoff while the card stood moved the request to the session that took over (#693): the child is that session's
     const r = await this.createAgentChild(request?.callerId ?? callerId, { id: project.id, name: project.name, path: project.path }, choice, request?.detail.preset, request?.requestId)
     if (request) {
-      if ('key' in r) this.endAgentStart(request.requestId, { childId: r.d.sessionId, ...(r.taskMail ? { taskMail: r.taskMail } : {}), ...(r.notice ? { note: r.notice } : {}) })
+      if ('key' in r) this.endAgentStart(request.requestId, { childId: r.d.sessionId, taskMail: r.taskMail, ...(r.notice ? { note: r.notice } : {}) })
       else {
         const error = r.done.ok ? 'No session was created.' : r.done.error
         this.endAgentStart(request.requestId, { error, person: agentStartPersonText(request, 'failed', error) })
@@ -269,7 +269,7 @@ export class AgentStartFlow {
     approvedPreset?: PermissionPreset,
     /** The start request this child is made for, if one stood: withdrawn while the child is made, it gets no task (#839) */
     requestId?: string,
-  ): Promise<{ done: ChildRunResult } | { key: string; d: Delegation; notice: string | undefined; taskMail?: string }> {
+  ): Promise<{ done: ChildRunResult } | { key: string; d: Delegation; notice: string | undefined; taskMail: string }> {
     const done = (r: ChildRunResult) => ({ done: r })
     const refused = agentStartGateError(this.host, callerId, project.id)
     if (refused) return done({ ok: false, error: refused })
@@ -392,7 +392,7 @@ export class AgentStartFlow {
     const child = this.host.meta.get(r.d.sessionId)
     if (!child) return
     const project = this.host.store.projects.listProjects().find((p) => p.id === child.projectId)?.name ?? null
-    this.host.tellStart(callerId, { started: { session: { id: child.id, name: child.name }, ...(r.taskMail ? { taskMail: r.taskMail } : {}), ...(r.notice ? { note: r.notice } : {}), project, machine: null, worktree: !!child.worktree } })
+    this.host.tellStart(callerId, { started: { session: { id: child.id, name: child.name }, taskMail: r.taskMail, ...(r.notice ? { note: r.notice } : {}), project, machine: null, worktree: !!child.worktree } })
   }
 
   /** `AgentChoices.agentWorktreeBranch` (agent-choices.ts), kept on the flow for its callers */
