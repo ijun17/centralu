@@ -1,7 +1,7 @@
 import { rpcError } from '../../rpc-error.js'
 import { waitForExit } from '../../timing.js'
 import { lineSplitter } from '../../transport/json-lines.js'
-import type { AgentProcess, AgentSpawnSpec, ProcessSource } from '../contract.js'
+import type { AgentProcess, AgentSpawnSpec } from '../contract.js'
 import { frameRecorder, type FrameRecorder } from '../frames/recorder.js'
 import { spawnLocalAgent, type LocalSpawnSpec } from '../local-process.js'
 
@@ -64,9 +64,7 @@ const STOP_GRACE_MS = 2_000
 export type ToolStart = {
   /** The session it serves: its frames are recorded under it (`CC_RECORD_FRAMES`). None for a lookup process, which records nothing */
   sessionId?: string
-  /** Under the keeper: the keeper's child, which outlives this host by design and so starts without the host watch */
-  source?: ProcessSource
-  /** This host's own start, `spawnLocalAgent` unless a test or an adapter passes another */
+  /** This host's own start, `spawnLocalAgent` unless a test (`CreateSessionOpts.spawn`) or an adapter passes another */
   spawn?: (spec: LocalSpawnSpec) => AgentProcess
   /**
    * A stderr line as it may be read back (`stderrTail`, which a crash message carries to the screen): changed, or null to
@@ -77,12 +75,12 @@ export type ToolStart = {
 
 /**
  * Starts a tool's process: the one start for every tool (Codex, ACP; Claude through the SDK's `spawnClaudeCodeProcess`, whose `signal` stops it).
- * Started by this host, it ends with this host however the host ends (`endsWithHost`, #1654 Q3: every tool, not ACP alone);
- * started in the keeper, it is the keeper's. Tapped before anyone reads it, so the wire's reader comes after the tap.
+ * It ends with this host however the host ends (`endsWithHost`, #1654 Q3: every tool, not ACP alone). Tapped before anyone
+ * reads it, so the wire's reader comes after the tap.
  */
 export function startToolProcess(spec: LocalSpawnSpec, how: ToolStart = {}): AgentProcess {
   const plain: AgentSpawnSpec = { command: spec.command, args: spec.args, env: spec.env, ...(spec.cwd === undefined ? {} : { cwd: spec.cwd }) }
-  const proc = how.source ? how.source.spawn(plain) : (how.spawn ?? spawnLocalAgent)({ ...plain, ...(spec.signal ? { signal: spec.signal } : {}), endsWithHost: true })
+  const proc = (how.spawn ?? spawnLocalAgent)({ ...plain, ...(spec.signal ? { signal: spec.signal } : {}), endsWithHost: true })
   if (how.stderrLine) redactStderrTail(proc, how.stderrLine)
   return how.sessionId ? tapSessionProcess(proc, how.sessionId) : proc
 }
@@ -107,11 +105,6 @@ export function redactLines(text: string, line: (line: string) => string | null)
       return kept === null ? [] : [kept]
     })
     .join('\n')
-}
-
-/** A process a previous host left running, taken over as it is (the keeper's `adopt`): tapped from the adoption on */
-export function adoptToolProcess(proc: AgentProcess, sessionId: string | undefined): AgentProcess {
-  return sessionId ? tapSessionProcess(proc, sessionId) : proc
 }
 
 /** The host log's line for what a tool writes to stderr, cut at 500 characters (the tail for messages is `stderrTail`) */
@@ -140,12 +133,6 @@ export async function stopToolProcess(proc: AgentProcess, opts: { graceMs?: numb
   proc.stdin.end()
   const gone = opts.exited === true || (await waitForExit(proc, opts.graceMs ?? STOP_GRACE_MS))
   if (!gone) proc.kill('SIGKILL')
-}
-
-/** Ends a process outright with its tree and waits up to `boundMs` for it to go (an adopted process a tool cannot take over) */
-export async function endToolProcess(proc: AgentProcess, boundMs: number): Promise<void> {
-  proc.kill('SIGKILL')
-  await waitForExit(proc, boundMs)
 }
 
 /**

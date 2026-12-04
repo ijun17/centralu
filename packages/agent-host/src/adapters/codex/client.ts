@@ -1,10 +1,9 @@
-import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import { codexLaunch } from './native.js'
 import { toolCommand } from '../../tool-launch.js'
 import { errnoCode } from '../../os/errors.js'
-import type { AgentProcess, ProcessSource } from '../contract.js'
-import { adoptToolProcess, logToolStderr, startToolProcess, stopToolProcess } from '../core/tool-process.js'
+import type { AgentProcess, AgentSpawnSpec } from '../contract.js'
+import { logToolStderr, startToolProcess, stopToolProcess } from '../core/tool-process.js'
 import { PendingRequests } from '@cc/common'
 import { lineSplitter } from '../../transport/json-lines.js'
 
@@ -50,13 +49,6 @@ const RPC_FRAME = z.looseObject({
 export class CodexClient {
   private proc: AgentProcess
   private nextId = 1
-  /**
-   * Request ids carry a per-client prefix (#280 step 2). A client that adopts an app-server another
-   * host was talking to can receive answers to that host's requests, still in flight when it left;
-   * with plain counters both hosts would have sent `1`, `2`, … and an old answer would resolve a new
-   * request. codex echoes string ids back as given.
-   */
-  private readonly idPrefix = `${randomBytes(3).toString('hex')}-`
   private pending = new PendingRequests()
   private closed = false
   /** A flag to call onExit only once (both 'error' and 'exit' can fire) */
@@ -68,35 +60,29 @@ export class CodexClient {
       command?: string
       args?: string[]
       cwd?: string
-      /** An app-server a previous host left running, taken over as it is (#280 step 2). Same stdio, same protocol */
-      process?: AgentProcess
-      /** Under the keeper (#280 step 2): the app-server is started there, to outlive this host */
-      source?: ProcessSource
+      /** The app-server's start in place of this host's own (`CreateSessionOpts.spawn`) */
+      spawn?: (spec: AgentSpawnSpec) => AgentProcess
       /** The session this app-server serves: its frames are recorded under it when `CC_RECORD_FRAMES` is set (`core/tool-process.ts`) */
       sessionId?: string
       /** Variables added to the app-server's environment (#1405: the host's address and the session's credential) */
       env?: Record<string, string>
     } = {},
   ) {
-    if (opts.process) {
-      this.proc = adoptToolProcess(opts.process, opts.sessionId)
-    } else {
-      /*
-       * The platform binary npm's package ships rather than its `node` wrapper (#568, native.ts); otherwise as found, a
-       * Windows `.cmd` shim read for what it starts (tool-launch.ts)
-       */
-      const launch = codexLaunch(opts.command ?? toolCommand('codex'))
-      /*
-       * Started here: in a process group of its own (Windows: a tree), so stopping it also ends what it started and what
-       * it left running after it exited (`local-process.ts`), and behind the host watch, so it ends with this host even
-       * when the host is killed outright and stdin's end never reaches a wedged codex (#1654 Q3). Under the keeper: the
-       * keeper's. Tapped (`sessionId`) before the reader below is attached
-       */
-      this.proc = startToolProcess(
-        { command: launch.command, args: [...launch.args, ...(opts.args ?? ['app-server'])], ...(opts.cwd === undefined ? {} : { cwd: opts.cwd }), env: { ...launch.env(process.env), ...opts.env } },
-        { ...(opts.sessionId ? { sessionId: opts.sessionId } : {}), ...(opts.source ? { source: opts.source } : {}) },
-      )
-    }
+    /*
+     * The platform binary npm's package ships rather than its `node` wrapper (#568, native.ts); otherwise as found, a
+     * Windows `.cmd` shim read for what it starts (tool-launch.ts)
+     */
+    const launch = codexLaunch(opts.command ?? toolCommand('codex'))
+    /*
+     * Started here: in a process group of its own (Windows: a tree), so stopping it also ends what it started and what
+     * it left running after it exited (`local-process.ts`), and behind the host watch, so it ends with this host even
+     * when the host is killed outright and stdin's end never reaches a wedged codex (#1654 Q3). Tapped (`sessionId`)
+     * before the reader below is attached
+     */
+    this.proc = startToolProcess(
+      { command: launch.command, args: [...launch.args, ...(opts.args ?? ['app-server'])], ...(opts.cwd === undefined ? {} : { cwd: opts.cwd }), env: { ...launch.env(process.env), ...opts.env } },
+      { ...(opts.sessionId ? { sessionId: opts.sessionId } : {}), ...(opts.spawn ? { spawn: opts.spawn } : {}) },
+    )
 
     /**
      * A spawn failure (ENOENT — when the path is off because of an nvm switch or codex being
@@ -189,7 +175,7 @@ export class CodexClient {
 
   request<T = unknown>(method: string, params?: unknown, timeoutMs = 120_000): Promise<T> {
     if (this.closed) return Promise.reject(new Error('codex app-server has already exited'))
-    const id = `${this.idPrefix}${this.nextId++}`
+    const id = String(this.nextId++)
     this.write({ id, method, params })
     /*
      * The timer goes with the request however it settles (`PendingRequests`). Left running after an answer, every

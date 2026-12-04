@@ -110,39 +110,6 @@ describe('the process going away', () => {
   })
 })
 
-describe('a process adopted from a previous host (#280)', () => {
-  // Hand-written: a conversation an earlier host left with timers pending (#280); recording it needs the timers above
-  it('reads its pending timers back from the conversation: the last wake-up and the cron jobs not deleted', () => {
-    const t = new ClaudeBackgroundTracker('s1', () => 0)
-    const transcript = [
-      call('w1', 'ScheduleWakeup', { delaySeconds: 300, reason: 'first', prompt: 'p' }),
-      result('w1'),
-      call('w2', 'ScheduleWakeup', { delaySeconds: 900, reason: 'second', prompt: 'p' }),
-      result('w2'),
-      call('c1', 'CronCreate', { cron: '*/10 * * * *', prompt: 'a' }),
-      result('c1'),
-      call('c2', 'CronCreate', { cron: '0 * * * *', prompt: 'b' }),
-      result('c2'),
-      // The transcript has no structured results: the id deleted was never seen, so the oldest unnamed job goes
-      call('d1', 'CronDelete', { id: 'abc123' }),
-      result('d1'),
-    ]
-    const live = liveOf(t.recover(transcript))!
-    expect(live).toHaveLength(2)
-    expect(live[0]!.description).toMatch(/^Wakes itself at \d\d:\d\d \(\/loop\): second$/)
-    expect(live[1]!.description).toBe('Scheduled prompt, 0 * * * *')
-    expect(t.nextDue()).toBe(900_000)
-  })
-
-  // Hand-written: a /loop stopped by the model (ScheduleWakeup stop), as above
-  it('a loop that was stopped leaves nothing', () => {
-    const t = new ClaudeBackgroundTracker('s1', () => 0)
-    expect(
-      t.recover([call('w1', 'ScheduleWakeup', { delaySeconds: 300, reason: 'r', prompt: 'p' }), result('w1'), call('w2', 'ScheduleWakeup', { stop: true }), result('w2')]),
-    ).toEqual([])
-  })
-})
-
 describe('through the stream normalizer, as the adapter reads the CLI', () => {
   // Hand-written: ScheduleWakeup, as above
   it('a /loop turn that schedules its next wake-up leaves the session not idle after the turn ends', () => {

@@ -84,7 +84,7 @@ async function replay(name: string) {
     tool: 'codex',
     session: {
       ...CODEX_REPLAY_SESSION,
-      processSource: { spawn },
+      spawn,
       centraluTools: {} as CentraluTools,
       centraluBridge: { url: 'ws://127.0.0.1:1', token: 'replay' },
     },

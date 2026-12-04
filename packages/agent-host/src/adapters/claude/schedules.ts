@@ -111,29 +111,6 @@ export class ClaudeSchedules {
     return false
   }
 
-  /**
-   * Replays a conversation's last messages (the SDK's transcript, which has no structured results: a wake-up's time is
-   * its asked delay from now, an overestimate of at most an hour). Only the last wake-up counts: each one a loop set
-   * before it has fired, or the loop would not have gone on. What the live stream already knows is kept as it is.
-   */
-  recover(messages: readonly Json[]): boolean {
-    const past = new ClaudeSchedules(this.now)
-    for (const m of messages) past.push(m)
-    const lastWakeup = [...past.wakeups.entries()].at(-1)
-    let changed = false
-    if (lastWakeup && this.wakeups.size === 0) {
-      this.wakeups.set(lastWakeup[0], lastWakeup[1])
-      changed = true
-    }
-    for (const [id, t] of past.crons) {
-      if (this.crons.has(id)) continue
-      this.crons.set(id, t)
-      if (past.unnamed.has(id)) this.unnamed.add(id)
-      changed = true
-    }
-    return changed
-  }
-
   /** Drops what is past its time; true when anything went */
   prune(): boolean {
     const now = this.now()

@@ -43,7 +43,7 @@ async function replay(name: string) {
   const spawn = (s: AgentSpawnSpec) => (started.push(s), replayed(s))
   const events: NormalizedEvent[] = await drive(new ClaudeAdapter({ platform: 'linux', executable: () => '/usr/local/bin/claude' }), scenario, cwd, `replay-${name}`, 10_000, () => peers.at(-1)?.kill('SIGKILL'), {
     tool: 'claude',
-    session: { model: 'haiku', processSource: { spawn }, centraluTools: notingCentraluTools(handed), toolProfile: 'reader' },
+    session: { model: 'haiku', spawn, centraluTools: notingCentraluTools(handed), toolProfile: 'reader' },
     replay: state,
   }).finally(() => folder.remove())
   return { events, problems: state.problems, left: state.left(), started, handed, waitingFor: peers.at(-1)?.waitingFor() }

@@ -9,17 +9,15 @@ import type {
   ExternalSessionList,
   HistoryMessage,
   LocalUsage,
-  ProcessSource,
   SessionHandle,
 } from '../contract.js'
 import { forkConversation, listConversations, readConversation } from './conversations.js'
 import { withAcpLookup, type AcpLookup } from './lookup.js'
 import { lastLines } from '../history-events.js'
-import { toolResultEvent } from '../tool-result.js'
 import { spawnLocalAgent } from '../local-process.js'
 import { launchedIn, newLookupId, type AcpProfile } from './profile.js'
 import { STOP_CONFIRM_MS } from '../core/ledger.js'
-import { endToolProcess, toolNotInstalled } from '../core/tool-process.js'
+import { toolNotInstalled } from '../core/tool-process.js'
 import { AcpSession } from './session.js'
 import type { ToolCallFields } from './wire.js'
 
@@ -126,19 +124,15 @@ export abstract class AcpAdapter implements AgentAdapter {
 
   async createSession(opts: CreateSessionOpts, emit: EventSink): Promise<SessionHandle> {
     const label = this.profile.descriptor.label
-    const source = opts.processSource
-    // Ended and waited for before the launch, whose sweep may take the folder a previous host's process still runs in
-    if (source?.adopt) await closeAdopted(source.adopt, opts.sessionId, emit)
     const launch = await this.profile.launch(opts)
     if (!launch) throw toolNotInstalled(label, this.profile.descriptor.install)
     const spec = launchedIn(launch, opts.cwd)
     const shape = this.profile.shape
-    // Under the keeper the process is the keeper's child, which it sweeps with its tree if this host goes (§3.3); started
-    // here, it ends with this host however the host ends (`startToolProcess`, #1562). The session core starts it
+    // It ends with this host however the host ends (`startToolProcess`, #1562). The session core starts it
     const session = new AcpSession(opts, emit, {
       label,
       spec,
-      start: { spawn: this.spawn, ...(source ? { source } : {}), ...(shape?.stderrLine ? { stderrLine: (l: string) => shape.stderrLine?.(l) ?? null } : {}) },
+      start: { spawn: opts.spawn ?? this.spawn, ...(shape?.stderrLine ? { stderrLine: (l: string) => shape.stderrLine?.(l) ?? null } : {}) },
       install: this.profile.descriptor.install,
       login: this.profile.descriptor.login,
       version: () => this.profile.installedVersion(),
@@ -172,18 +166,4 @@ function once<T>(asked: Map<string, Promise<T>>, key: string, run: () => Promise
   const answer = run().finally(() => asked.delete(key))
   asked.set(key, answer)
   return answer
-}
-
-/** A killed process is gone in well under this; the bound only keeps a stuck one from holding the session's start */
-const ADOPTED_EXIT_MS = 5_000
-
-/**
- * A process the previous host left running (a swap or a crash under the keeper, §4.4): this adapter does not take over a
- * running ACP connection yet, so it is ended with its tree, and waited for (the new one loads the same conversation); the
- * tool calls it left open are closed as failed (their cards would spin forever), and the conversation is opened again in
- * a new process with `session/load`.
- */
-async function closeAdopted(adopt: NonNullable<ProcessSource['adopt']>, sessionId: string, emit: EventSink): Promise<void> {
-  await endToolProcess(adopt.process, ADOPTED_EXIT_MS)
-  for (const call of adopt.openCalls) emit(toolResultEvent(sessionId, call.callId, false, '', 'Centralu restarted while this call ran; it was stopped'))
 }

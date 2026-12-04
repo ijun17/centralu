@@ -91,18 +91,6 @@ export async function listClaudeSessions(cwd: string, limit: number): Promise<Ex
 }
 
 /**
- * The last `last` messages of a conversation as the SDK reads its transcript (`type` and the API `message`), for a
- * process adopted from a previous host to recover what it was told only on that host's stream: the timers it holds
- * (#568, `ClaudeSchedules`). Empty when the SDK cannot read it.
- */
-export async function readClaudeTranscriptTail(externalId: string, cwd: string, last: number): Promise<{ type?: unknown; message?: unknown }[]> {
-  const sdk = await sessionApi()
-  if (!sdk?.getSessionMessages) return []
-  const rows = await sdk.getSessionMessages(externalId, { dir: cwd }).catch(() => [])
-  return Array.isArray(rows) ? rows.slice(-last) : []
-}
-
-/**
  * The opening of the summary a compaction leaves as a user turn (#843). The transcript marks that row
  * `isCompactSummary` and writes a `compact_boundary` system row before it, but the SDK's `getSessionMessages` keeps
  * neither (SDK 0.3.263: a row is cut to `type`, `uuid`, `message`; a system row has no `message`, so even

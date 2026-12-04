@@ -229,7 +229,7 @@ describe('a request timer', () => {
   it('is cleared when the request is answered, with a result or with an error', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const { proc, sent, reply } = fakeProcess()
-    const client = new CodexClient(quiet, { process: proc })
+    const client = new CodexClient(quiet, { spawn: () => proc })
 
     const ok = client.request('probe')
     const failed = client.request('probe')
@@ -246,7 +246,7 @@ describe('a request timer', () => {
   it('is cleared when the process ends with the request still waiting', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const { proc, emitter } = fakeProcess()
-    const client = new CodexClient(quiet, { process: proc })
+    const client = new CodexClient(quiet, { spawn: () => proc })
 
     const waiting = client.request('probe')
     emitter.emit('exit', 1, null)
@@ -260,7 +260,7 @@ describe('a frame that is JSON but not a JSON-RPC message (#1339)', () => {
   it('is passed by, and the next frame is read: a line of `null` threw on reading its id', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { proc, emitter, sent, reply } = fakeProcess()
-    const client = new CodexClient(quiet, { process: proc })
+    const client = new CodexClient(quiet, { spawn: () => proc })
     const answered = client.request('probe')
     await vi.waitFor(() => expect(sent).toHaveLength(1))
     for (const line of ['null', '7', '"words"', '[1,2]', '{"id":true,"result":1}']) emitter.stdout.write(`${line}
@@ -278,7 +278,7 @@ describe('a frame with a null id (#1383 review)', () => {
     const notified: { method: string; params?: unknown }[] = []
     const requested: unknown[] = []
     const { proc, emitter, sent, reply } = fakeProcess()
-    const client = new CodexClient({ ...quiet, onNotification: (n) => notified.push(n), onServerRequest: (r) => requested.push(r) }, { process: proc })
+    const client = new CodexClient({ ...quiet, onNotification: (n) => notified.push(n), onServerRequest: (r) => requested.push(r) }, { spawn: () => proc })
     const answered = client.request('probe')
     await vi.waitFor(() => expect(sent).toHaveLength(1))
     // A JSON-RPC error answer to a request the server could not read carries a null id: it belongs to no request here
@@ -299,7 +299,7 @@ describe('closing a codex app-server', () => {
    */
   it('does not wait for or kill a process that a signal already ended', async () => {
     const { proc } = fakeProcess({ signalCode: 'SIGTERM' })
-    const client = new CodexClient(quiet, { process: proc })
+    const client = new CodexClient(quiet, { spawn: () => proc })
 
     await client.dispose()
     expect(proc.kill).not.toHaveBeenCalled()

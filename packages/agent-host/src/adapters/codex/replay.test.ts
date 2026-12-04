@@ -1,14 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { PermissionPreset } from '@cc/protocol'
 import type { AgentSpawnSpec } from '../contract.js'
 import { callOrder, codexCodec, loadRecording, newestVersion, of, recordedFolders, replaySpawner, temporaryFolder } from '../frames/replay.test-helpers.js'
 import { drive, scenariosFor } from '../frames/scenarios.test-helpers.js'
 import { CodexAdapter } from './index.js'
-import type { CodexClient } from './client.js'
 import { CODEX_RECORDINGS, CODEX_REPLAY_SESSION, recordedAnswers, recordedNotifications, recordedVersion } from './recorded.test-helpers.js'
-import { latestRunningTurn } from './thread-open.js'
-import { runningTurnOf } from './turn-reads.js'
 
 /**
  * The Codex adapter against recordings of the real app-server (#1498): its JSON-RPC lines, recorded at the process by
@@ -32,7 +29,7 @@ async function replay(dir: string, name: string): Promise<Replayed> {
   const spawn = (spec: AgentSpawnSpec) => (started.push(spec), replayed(spec))
   const events = await drive(new CodexAdapter(), scenario, cwd, `replay-${name}`, 10_000, () => peers.at(-1)?.kill('SIGKILL'), {
     tool: 'codex',
-    session: { ...CODEX_REPLAY_SESSION, processSource: { spawn } },
+    session: { ...CODEX_REPLAY_SESSION, spawn },
     replay: state,
   }).finally(() => folder.remove())
   return { events, problems: state.problems, left: state.left(), spawned: state.spawned, started }
@@ -282,13 +279,9 @@ describe('a thread opened again after a turn that ended in each way', () => {
   const dig = (v: unknown, path: string): unknown => path.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), v)
 
   for (const [name, how] of [['resume', 'completed'], ['resume-interrupted', 'stopped'], ['resume-failed', 'failed']] as const) {
-    it(`${name}: after a ${how} turn it is idle, names no running turn, and asks no one about it`, async () => {
+    it(`${name}: after a ${how} turn it is idle`, () => {
       const [answer] = recordedAnswers(name, 'thread/resume')
       expect(statusOf(answer!)).toBe('idle')
-      expect(runningTurnOf(answer!.result)).toBeNull()
-      const request = vi.fn()
-      expect(await latestRunningTurn({ request } as unknown as CodexClient, 'record-session', 'thread', answer!.result!)).toBeNull()
-      expect(request).not.toHaveBeenCalled()
     })
   }
 
