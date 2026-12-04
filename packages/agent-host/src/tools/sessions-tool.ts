@@ -121,17 +121,17 @@ async function actOn(action: 'stop' | 'archive', args: { sessionId: string }, ct
   // The same call twice is no error: it is answered with how things stand
   if (s.archived) return done(`${label(s)} is already archived; nothing changed. It can still be read with ${sessionsCall('read', { sessionId: shortId(s.id) })}.`)
   if (action === 'stop' && !isInTurn(s.state)) return done(`${label(s)} is already resting; nothing changed.`)
-  // The person's star keeps it (docs/agent-host/tool-profiles.md "Stars"): the Assistant takes it off first, any other session leaves it
-  if (action === 'archive' && s.starred) {
-    return ctx.role === 'assistant'
-      ? refuse(verb, `${label(s)} is starred.`, `unstar it first, ${call('centralu', 'unstar', { sessionId: shortId(s.id) })}, then archive it.`)
-      : refuse(verb, `${label(s)} is starred by the person, who keeps it.`, 'leave it, or ask the person.')
-  }
-  return actedText(action === 'stop' ? await ctx.sessions.stop(ctx.sessionId, s.id) : await ctx.sessions.archive(ctx.sessionId, s.id), verb)
+  return actedText(action === 'stop' ? await ctx.sessions.stop(ctx.sessionId, s.id) : await ctx.sessions.archive(ctx.sessionId, s.id), verb, s, ctx)
 }
 
-function actedText(r: ActOutcome, verb: string): ToolOutput {
+function actedText(r: ActOutcome, verb: string, s: { id: string; name: string }, ctx: ToolContext): ToolOutput {
   if (r.state === 'refused') return refuse(verb, r.text)
+  // W24: the person's star keeps it; the Assistant takes it off first, any other session asks
+  if (r.state === 'starred') {
+    return ctx.role === 'assistant'
+      ? refuse(verb, `${label(s)} is starred. To archive it, unstar it first: ${call('centralu', 'unstar', { sessionId: shortId(s.id) })}.`)
+      : refuse(verb, `${label(s)} is starred by the person.`, `mail them, ${call('mail', 'send', { to: shortId(s.id), text: FILL, needsReply: true })}, or ask the person.`)
+  }
   const who = label(r.session)
   if (verb === 'stopped') return done(`Stopped ${who}.`, { next: `${sessionsCall('archive', { sessionId: shortId(r.session.id) })} once you no longer need it.` })
   const kept = r.kept ? ` Its branch ${r.kept.branch} (${r.kept.commits} commits, ${r.kept.changedFiles} changed files) is kept in the session archive.` : ''

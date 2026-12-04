@@ -87,4 +87,22 @@ describe('a starred session is not archived until its star is off', () => {
     await rpc('agents.deleteSession', { sessionId: s.id })
     expect(store.trash.isTrashed(s.id)).toBe(true)
   })
+  it("refuses the Assistant's sessions archive in W24's words, before anything moves", async () => {
+    const s = await create(true)
+    const r = await mgr.runCentraluTool((await mgr.assistant()).id, 'sessions', { action: 'archive', args: { sessionId: shortId(s.id) } })
+    expect(r).toMatchObject({ isError: true, text: expect.stringContaining(`is starred. To archive it, unstar it first: centralu(action="unstar", args={sessionId: "${shortId(s.id)}"}).`) })
+    expect(store.trash.isTrashed(s.id)).toBe(false)
+  })
+
+  it('is skipped by an automatic archive, which leaves it where it is (owner answer Q1)', async () => {
+    const s = await create(true)
+    expect(await mgr.trash.trashIf(s.id, false, () => true)).toBe(false)
+    expect(store.trash.isTrashed(s.id)).toBe(false)
+  })
+
+  it('goes with its project when the project is removed: that is not an archive (owner answer Q1)', async () => {
+    const s = await create(true)
+    await mgr.deleteProject(project.id)
+    expect(mgr.sessionInfo(s.id)).toBeUndefined()
+  })
 })

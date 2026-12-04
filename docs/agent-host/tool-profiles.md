@@ -152,8 +152,11 @@ Store step 81 read the levels of the sessions already there once, from the tree 
 
 A session the person marks with a star stays at the top of its project's list and out of the archive (`sessions.starred`,
 store step 81; protocol `SessionInfo.starred`, false when absent). A session the person makes in their window is starred
-when it is made; the Assistant never is. `sessions find` lists starred sessions first, marked `★`. Marking and unmarking,
-and the archive's refusal of a starred session, come with the rest of #2633.
+when it is made; the Assistant never is. `sessions find` lists starred sessions first, marked `★`. The window and the
+Assistant (`centralu star`/`unstar`) mark and unmark it. One rule keeps it out of the archive, `SessionTrash.keptByStar`, read
+by every archive: the window's, the Assistant's `delete_session` and `sessions archive` (refused, in W24's words), a worktree
+child's cleanup (refused before anything is touched), and an automatic archive (skipped). Removing its project removes it:
+that is not an archive.
 
 ## Naming a session
 

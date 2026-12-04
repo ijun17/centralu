@@ -24,7 +24,7 @@ type Private = {
 const privates = (t: SessionTrash) => t as unknown as Private
 
 function trashWith(host: Partial<SessionTrashHost>): SessionTrash {
-  return new SessionTrash(host as SessionTrashHost)
+  return new SessionTrash({ meta: new Map(), ...host } as SessionTrashHost)
 }
 
 describe('deleting', () => {

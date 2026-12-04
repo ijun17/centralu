@@ -16,6 +16,8 @@ export type TrashFlowHost = { readonly hostCards: Pick<HostCards, 'askHost'> } &
 
 /** What `delete_session` reaches of this host's own sessions (`SessionTrash`): what a delete drops, and the delete decided in the step that moves the session */
 export type SessionOps = {
+  /** `SessionTrash.keptByStar`: the person's star, read before a card is raised for nothing */
+  keptByStar(sessionId: string): boolean
   lossesOf(sessionId: string): string[]
   deleteIfQuiet(sessionId: string, also: () => boolean): Promise<boolean>
 }
@@ -169,7 +171,6 @@ export class TrashFlow {
     if (!row) return { ok: false, error: `No session [${id}] is listed; ${call('sessions', 'find')} shows them. Nothing was deleted.` }
     const name = shown(row.name)
     if (row.kind !== 'worker') return { ok: false, error: `${name} is ${isAssistantKind(row.kind) ? 'an Assistant' : 'a coordinator'}; only the person deletes those.` }
-    if (row.starred) return { ok: false, error: `${name} is starred. To archive it, unstar it first: ${call('centralu', 'unstar', { sessionId: shortId(id) })}.` }
     if (row.askedBy === caller) return { ok: false, error: `${name} is a session you started; ${call('sessions', 'archive', { sessionId: shortId(id) })} archives it and settles its report and its worktree.` }
     if (row.unreachable) return { ok: false, error: `${name} is on a machine that cannot be reached just now; try again when it answers.` }
     const busy = busyWith(row)
@@ -183,6 +184,7 @@ export class TrashFlow {
     const ops = this.sessions
     const local = !row.machine
     if (local && !ops) return { ok: false, error: 'This host cannot archive a session from here.' }
+    if (local && ops?.keptByStar(id)) return { ok: false, error: `${name} is starred. To archive it, unstar it first: ${call('centralu', 'unstar', { sessionId: shortId(id) })}.` }
     const lost = local && ops ? ops.lossesOf(id) : []
     const yours = row.askedBy == null && row.parentSessionId == null
     const question = [

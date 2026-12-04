@@ -54,6 +54,7 @@ import { durationText, sleep } from '../timing.js'
 import { realOs } from '../os/real.js'
 import { isUuid } from '../uuid.js'
 import { call } from '../call-shape.js'
+import { Starred } from './starred.js'
 import { shortId } from '../session-ref.js'
 
 /** How long a project's setup command may run in a new worktree, within what its provisioning has left */
@@ -162,6 +163,8 @@ export type WorktreeHost = {
   sessionsInside: (target: SessionInfo) => SessionInfo[]
   readonly store: Store
   trashSession: (sessionId: string, removeWorktree?: boolean, removeExternal?: boolean, recovery?: WorktreeRecovery, fromCleanup?: boolean) => Promise<void>
+  /** `SessionTrash.keptByStar`: read before anything of a starred session's worktree is touched */
+  keptByStar: (sessionId: string) => boolean
   readonly trashing: Map<string, Promise<void>>
   trunkOf: (projectId: string) => string | null
   readonly worktreeRoot: string
@@ -584,6 +587,7 @@ export class WorktreeSessions {
 
   /** #608: the parent decides; local work follows the session into the session archive in every preset. */
   async cleanUpWorktreeChild(target: SessionInfo): Promise<{ ok: true; branch: string; setAside: { changedFiles: number; commits: number }; warning?: string; note?: string } | { ok: false; error: string }> {
+    if (this.host.keptByStar(target.id)) throw new Starred()
     if (!target.worktree?.base || !target.projectId) {
       return { ok: false, error: `"${target.name}" works in no worktree of its own, so there is nothing to clean up — the person deletes a session` }
     }

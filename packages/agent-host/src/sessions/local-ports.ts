@@ -23,6 +23,8 @@ export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProj
   readonly selfCompaction: Pick<SelfCompaction, 'request'>
   /** Stops a session's turn, as the person's Stop does */
   interrupt: (sessionId: string) => void
+  /** `SessionTrash.keptByStar`: the one rule an archive reads */
+  keptByStar: (sessionId: string) => boolean
 }
 
 export function localSessions(host: LocalPortsHost, directory: SessionDirectory): SessionsPort {
@@ -112,6 +114,7 @@ async function makeIn(host: LocalPortsHost, base: CentraluTools, caller: string,
 
 /** A stop or an archive: the caller's own child in its own project goes the child's way (a worktree's branch is set aside), any other the general way */
 async function act(host: LocalPortsHost, base: CentraluTools, caller: string, sessionId: string, action: 'stop' | 'delete'): Promise<ActOutcome> {
+  if (action === 'delete' && host.keptByStar(sessionId)) return { state: 'starred' }
   const target = host.meta.get(sessionId)
   const named = { id: sessionId, name: target?.name ?? sessionId }
   if (target?.askedBy === caller && target.projectId === host.meta.get(caller)?.projectId) {

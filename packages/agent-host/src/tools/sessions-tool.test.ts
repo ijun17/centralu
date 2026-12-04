@@ -101,15 +101,24 @@ describe('sessions start', () => {
 })
 
 describe('a starred session (docs/agent-host/tool-profiles.md "Stars")', () => {
-  it('is archived by no session: the Assistant is told to unstar it first, any other session to leave it', async () => {
-    const mine = await run(PARENT, { action: 'archive', args: { sessionId: shortId(SIBLING) } }, {}, [SIBLING])
-    expect(mine).toMatchObject({ isError: true, text: 'Not archived: "docs" (c3000000) is starred by the person, who keeps it.\nInstead: leave it, or ask the person.' })
-    const assistant = await run(ASSISTANT, { action: 'archive', args: { sessionId: shortId(SIBLING) } }, {}, [SIBLING])
+  it('is archived by no session: the Assistant is told to unstar it first, any other session to mail them or ask the person (W24)', async () => {
+    const starred = { archive: async () => ({ state: 'starred' as const }) }
+    const mine = await run(PARENT, { action: 'archive', args: { sessionId: shortId(SIBLING) } }, starred, [SIBLING])
+    expect(mine).toMatchObject({
+      isError: true,
+      text: 'Not archived: "docs" (c3000000) is starred by the person.\nInstead: mail them, mail(action="send", args={to: "c3000000", text: "…", needsReply: true}), or ask the person.',
+    })
+    const assistant = await run(ASSISTANT, { action: 'archive', args: { sessionId: shortId(SIBLING) } }, starred, [SIBLING])
     expect(assistant).toMatchObject({
       isError: true,
-      text: 'Not archived: "docs" (c3000000) is starred.\nInstead: unstar it first, centralu(action="unstar", args={sessionId: "c3000000"}), then archive it.',
+      text: 'Not archived: "docs" (c3000000) is starred. To archive it, unstar it first: centralu(action="unstar", args={sessionId: "c3000000"}).',
     })
-    expect([...mine.calls, ...assistant.calls]).toEqual([])
+  })
+
+  it('a session never stops or archives itself: it does not resolve its own id (design §6)', async () => {
+    const r = await run(ASSISTANT, { action: 'stop', args: { sessionId: shortId(ASSISTANT) } })
+    expect(r).toMatchObject({ isError: true, text: 'Not stopped: no session you can see has the id "a0000000".' })
+    expect(r.calls).toEqual([])
   })
 
   it('is stopped like any other: a stop deletes nothing', async () => {

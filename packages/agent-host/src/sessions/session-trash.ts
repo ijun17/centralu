@@ -27,6 +27,7 @@ import type { AgentAdapter, SessionHandle } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { gitWorktreeRemove } from '../dev-services/git-worktree.js'
 import { branchWasThereKey } from './worktree-sessions.js'
+import { Starred } from './starred.js'
 import { attachmentBytes, clearAttachments } from '../dev-services/attachments.js'
 import { withHubMark } from './hub-preset.js'
 import { handoffNoteBytes } from '../dev-services/handoff-notes.js'
@@ -47,6 +48,7 @@ import type { TurnContinue } from './turn-continue.js'
  * What the session archive reaches of the session manager (#428), typed as the manager declares each member. The manager builds
  * it with getters for its fields, so each is read when used, never kept.
  */
+
 export type SessionTrashHost = {
   readonly adapters: Map<string, AgentAdapter>
   readonly agentRuns: Map<string, AgentRunWait>
@@ -128,6 +130,16 @@ export class SessionTrash {
     await this.trashShared(sessionId, removeWorktree, removeExternal, recovery, fromCleanup)
   }
 
+  /** Whether the person's star keeps this session out of the archive: the one rule every archive reads (design §6 "별") */
+  keptByStar(sessionId: string): boolean {
+    return this.host.meta.get(sessionId)?.starred === true
+  }
+
+  /** A session removed with its project: no star keeps it, as removing a project is not an archive (owner answer Q1, provisional) */
+  async trashWithProject(sessionId: string): Promise<void> {
+    await this.trashShared(sessionId, false, false, undefined, false, undefined, 'ignore')
+  }
+
   /**
    * A delete the host makes on its own (#378: a finished app-agent session), archived only if `onlyIf` says
    * so. It is asked at the last moment, with nothing of the session touched yet and nothing awaited from there until
@@ -140,12 +152,11 @@ export class SessionTrash {
    * stays where it was
    */
   async trashIf(sessionId: string, removeExternal: boolean, onlyIf: () => boolean): Promise<'moved' | 'joined' | false> {
-    // One the person starred is theirs to keep (#2633)
-    if (this.trashing.has(sessionId) || this.host.meta.get(sessionId)?.starred) return false
+    if (this.trashing.has(sessionId)) return false
     const own: { joined: { removeExternal: boolean } | null } = { joined: null }
     this.hostDeletes.set(sessionId, own)
     try {
-      if (!(await this.trashShared(sessionId, false, removeExternal, undefined, false, onlyIf))) return false
+      if (!(await this.trashShared(sessionId, false, removeExternal, undefined, false, onlyIf, 'skip'))) return false
     } finally {
       if (this.hostDeletes.get(sessionId) === own) this.hostDeletes.delete(sessionId)
     }
@@ -162,6 +173,8 @@ export class SessionTrash {
     recovery: WorktreeRecovery | undefined,
     fromCleanup: boolean,
     onlyIf?: () => boolean,
+    /** A star refuses an archive the person or a session asked for, and an automatic one skips it (owner answer Q1, provisional) */
+    star: 'refuse' | 'skip' | 'ignore' = 'refuse',
   ): Promise<boolean> {
     /*
      * A restore or a purge still running (#839): a restore makes the session live only at its end, so a delete now found
@@ -183,6 +196,10 @@ export class SessionTrash {
       if (host) host.joined = { removeExternal: (host.joined?.removeExternal ?? false) || removeExternal }
       await pending
       return false
+    }
+    if (star !== 'ignore' && this.keptByStar(sessionId)) {
+      if (star === 'skip') return false
+      throw new Starred()
     }
     // The first request owns the options; concurrent sidebar/agent deletes share its result.
     let moved = false

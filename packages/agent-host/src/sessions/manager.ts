@@ -437,7 +437,7 @@ export class SessionManager {
   useWindowRpc(rpc: WindowRpc): void {
     this.preferencesFlow.useRpc(rpc)
     this.trashFlow.useRpc(rpc)
-    this.trashFlow.useSessions({ lossesOf: (id) => this.trash.lossesOf(id), deleteIfQuiet: (id, also) => this.trash.trashIfQuiet(id, also) })
+    this.trashFlow.useSessions({ lossesOf: (id) => this.trash.lossesOf(id), deleteIfQuiet: (id, also) => this.trash.trashIfQuiet(id, also), keptByStar: (id) => this.trash.keptByStar(id) })
     this.trustFlow.useRpc(rpc)
     this.appUpkeepFlow.useRpc(rpc)
     this.housekeepingFlow.useRpc(rpc)
@@ -509,7 +509,7 @@ export class SessionManager {
     const leavesFirst = [...mine].sort(
       (a, b) => Number(!!b.parentSessionId) - Number(!!a.parentSessionId),
     )
-    for (const s of leavesFirst) await this.trash.trashSession(s.id).catch(() => {})
+    for (const s of leavesFirst) await this.trash.trashWithProject(s.id).catch(() => {})
     const row = this.projectRegistry.projectRow(projectId)
     const root = row?.path
     this.store.trash.deleteProject(projectId)
@@ -798,6 +798,7 @@ export class SessionManager {
         return self.adapters
       },
       interrupt: (id) => self.inputs.interrupt(id),
+      keptByStar: (id) => self.trash.keptByStar(id),
       mailPort: () => self.mail.hooks?.mail ?? null,
       roleMoved: (toId) => self.mail.hooks?.roleMoved?.(toId),
       compactEvent: (e, ended) => {
