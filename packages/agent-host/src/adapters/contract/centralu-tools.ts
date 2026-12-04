@@ -458,16 +458,11 @@ export type HandoffResult =
  * Kept tool-neutral. Claude exposes it through an in-process MCP server; other tools can expose
  * it their own way — SDK types must not step even one foot outside adapters/<tool>/.
  */
-export type CentraluTools = {
-  /**
-   * Checks or starts installing Centralu itself; ordinary sessions need the person's consent first. "apply" (#665) asks
-   * a window to relaunch into the installed build, by the caller's own preset: auto applies, normal asks, safe is
-   * refused. `relaunched` says a relaunch started, with the version it starts when known.
-   */
-  updateCentralu?(
-    action: 'check' | 'install' | 'apply',
-    signal?: AbortSignal,
-  ): Promise<{ ok: boolean; error?: string; status?: UpdateStatus; relaunched?: { version?: string } }>
+/**
+ * What a session reads of the others (sessions/session-reads.ts): the sessions port's reads, and what a hub's window reads of a
+ * linked machine
+ */
+export type SessionReads = {
   /** Sessions this app currently manages, as a hub's window lists a linked machine's (`LinkedHost`); no tool lists them this way (excludes the Assistant itself and archived sessions); `project` narrows by name or id */
   listSessions(opts?: { project?: string }): Promise<OrchestratedSession[]>
   /**
@@ -519,6 +514,26 @@ export type CentraluTools = {
    * remember, and a distilled summary stays frozen even after the original changes. We never
    * delete a single conversation, so **being findable is already being remembered.**
    */
+  recall(
+    query: string,
+    limit?: number,
+  ): Promise<{
+    hits: RecallHit[]
+    /** Linked machines that could not be searched just now, each with why (#82: one that is off says so instead of finding nothing) */
+    notSearched?: string[]
+  }>
+}
+
+export type CentraluTools = {
+  /**
+   * Checks or starts installing Centralu itself; ordinary sessions need the person's consent first. "apply" (#665) asks
+   * a window to relaunch into the installed build, by the caller's own preset: auto applies, normal asks, safe is
+   * refused. `relaunched` says a relaunch started, with the version it starts when known.
+   */
+  updateCentralu?(
+    action: 'check' | 'install' | 'apply',
+    signal?: AbortSignal,
+  ): Promise<{ ok: boolean; error?: string; status?: UpdateStatus; relaunched?: { version?: string } }>
   /**
    * Archives or restores a session.
    *
@@ -581,14 +596,6 @@ export type CentraluTools = {
   startAgent(opts: StartAgentOpts): Promise<ChildRunResult>
   /** Archives a session the caller started (#561) */
   agentSession(opts: AgentSessionOpts): Promise<ChildRunResult>
-  recall(
-    query: string,
-    limit?: number,
-  ): Promise<{
-    hits: RecallHit[]
-    /** Linked machines that could not be searched just now, each with why (#82: one that is off says so instead of finding nothing) */
-    notSearched?: string[]
-  }>
   /**
    * **Proposes to the person** that an MCP server be installed (a dogfooding request — wanting to
    * equip itself with a capability like Playwright). Follows the propose-not-power rule exactly:

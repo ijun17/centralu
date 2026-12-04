@@ -1,5 +1,5 @@
 import type { AgentDifficulty, SessionInfo } from '@cc/protocol'
-import type { CentraluTools, RecallHit, SessionAppTools, SessionToolCalls } from '../adapters/contract.js'
+import type { RecallHit, SessionAppTools, SessionReads, SessionToolCalls } from '../adapters/contract.js'
 import type { RoleName } from '../apps/contract.js'
 import type { SessionDirectory } from '../session-ref.js'
 
@@ -12,7 +12,7 @@ import type { SessionDirectory } from '../session-ref.js'
 export type StartOpts = { task: string; project?: string; worktree?: boolean; tool?: string; difficulty?: AgentDifficulty; machine?: string; name?: string; lsp?: boolean }
 
 /** A session's turns, as `sessions read` shows them */
-export type SessionRead = Awaited<ReturnType<CentraluTools['readSession']>>
+export type SessionRead = Awaited<ReturnType<SessionReads['readSession']>>
 
 export type SessionReadOpts = { turns?: number; before?: number; around?: number; from?: number; full?: boolean }
 

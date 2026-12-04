@@ -334,7 +334,7 @@ describe('a turn a quit stopped (#698)', () => {
     const { parent, child } = await parentAndChild(a)
     const b = host()
     expect(info(b, child).interruption).toMatchObject({ reason: 'quit' })
-    const row = (await b.mgr.centraluToolsFor(parent).listSessions()).find((r) => r.sessionId === child)
+    const row = (await b.mgr.sessionReads(parent).listSessions()).find((r) => r.sessionId === child)
     expect(row?.interruption).toMatchObject({ reason: 'quit' })
   })
 })

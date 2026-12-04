@@ -23,7 +23,7 @@ const HOST_RECALL_MAX_HITS = 50
 export type LinkedHostHost = Pick<DelegationHost, 'meta' | 'store' | 'children' | 'routedCards'> &
   Pick<SessionTrashHost, 'delegationFlow'> &
   Pick<HandoffFlowHost, 'send'> &
-  Pick<LocalPortsHost, 'centraluToolsFor'> & {
+  Pick<LocalPortsHost, 'sessionReads'> & {
     /** Each linked machine's session's own background work, as the hub last heard it (linked-reports.ts) */
     readonly linkedReports: LinkedReports
   }
@@ -104,7 +104,7 @@ export class LinkedHost {
     recall(query: string, limit?: number): Promise<RecallHit[]>
     lastAnswer(sessionId: string, maxChars?: number, turn?: boolean, since?: number): Promise<{ text: string; length: number; seq: number | null }>
   } {
-    const view = this.host.centraluToolsFor('', true)
+    const view = this.host.sessionReads('', true)
     return {
       /*
        * A session's last response, whole (#1186), not read's lines, which are cut at 2,000 characters; only of a session a hub's

@@ -1,4 +1,4 @@
-import type { ChildRunResult, CentraluTools } from '../adapters/contract.js'
+import type { ChildRunResult, CentraluTools, SessionReads } from '../adapters/contract.js'
 import { isAssistantKind, sidebarParentOf, type SessionInfo } from '@cc/protocol'
 import type { ListedSession, ProjectRow, SessionDirectory, SessionRow } from '../session-ref.js'
 import { labelOf } from './transcript-view.js'
@@ -19,6 +19,8 @@ import { agentChoice } from './start-agent.js'
 export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader' | 'tellStart' | 'stoppedBy' | 'uiPreferences'> & {
   /** The operations the host runs for a session (assistant-seat.ts) */
   centraluToolsFor: (sessionId: string, hubView?: boolean) => CentraluTools
+  /** What a session reads of the others (session-reads.ts); `hubView`: a hub's window, with no calling session */
+  sessionReads: (callerId: string, hubView?: boolean) => SessionReads
   readonly apps: Pick<SessionAppWiring, 'requireAppAccess' | 'appsHub'>
   readonly selfCompaction: Pick<SelfCompaction, 'request'>
   /** Stops a session's turn, as the person's Stop does */
@@ -33,9 +35,9 @@ export function localSessions(host: LocalPortsHost): SessionsPort {
   const ops = (caller: string) => host.centraluToolsFor(caller)
   return {
     directory: localDirectory(host),
-    recall: (caller, word, limit) => ops(caller).recall(word, limit),
+    recall: (caller, word, limit) => host.sessionReads(caller).recall(word, limit),
     read: (caller, sessionId, o) =>
-      ops(caller).readSession(sessionId, o.turns === undefined ? undefined : o.turns * 2, {
+      host.sessionReads(caller).readSession(sessionId, o.turns === undefined ? undefined : o.turns * 2, {
         tools: toolLinesOf(o.full === true),
         ...(o.around !== undefined ? { around: o.around } : {}),
         ...(o.before !== undefined ? { before: o.before } : {}),

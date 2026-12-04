@@ -2,6 +2,7 @@ import { ModelWindows, autoCompactPlan } from './auto-compact.js'
 import { repairWorktreeRecoveryRemovals } from '../dev-services/worktree-recovery.js'
 import { windowAround } from './snippet.js'
 import { centraluToolsFor, type AssistantSeatHost } from './assistant-seat.js'
+import { sessionReads } from './session-reads.js'
 import { MailNotAtRest } from '../mail/delivery.js'
 import { RoutedCards, type RoutedCardsHost } from './routed-cards.js'
 import { HandoffChildren, type HandoffChildrenHost } from './handoff-children.js'
@@ -68,7 +69,7 @@ import {
   workTasks,
 } from '@cc/protocol'
 import { labelOf } from './transcript-view.js'
-import type { AgentAdapter, LinkedSessions, CentraluTools, SessionHandle } from '../adapters/contract.js'
+import type { AgentAdapter, LinkedSessions, CentraluTools, SessionHandle, SessionReads } from '../adapters/contract.js'
 import type { MemoryGate } from './memory-gate.js'
 
 import { Store } from '../dev-services/store.js'
@@ -1021,6 +1022,7 @@ export class SessionManager {
       openSession: (...a) => self.openSession(...a),
       assistantMemory: (...a) => self.launchInputs.assistantMemory(...a),
       centraluToolsFor: (...a) => self.centraluToolsFor(...a),
+      sessionReads: (...a) => self.sessionReads(...a),
       onEvent: (e: NormalizedEvent, from?: SessionHandle | null) => self.events.onEvent(e, from),
       // The background work the session's tool lists as running, which a turn ending now does not end (#721); a timer it holds is not work
       ownTasksRunning: (id) => workTasks(self.meta.get(id)?.backgroundTasks ?? []),
@@ -1190,6 +1192,11 @@ export class SessionManager {
   /** The tools given to an Assistant (FR-11), built over this manager (`assistant-seat.ts`) */
   centraluToolsFor(sessionId: string, hubView?: boolean): CentraluTools {
     return centraluToolsFor(this.seat(), sessionId, hubView)
+  }
+
+  /** What `callerId` reads of the other sessions (session-reads.ts); `hubView`: a hub's window, with no calling session */
+  sessionReads(callerId: string, hubView?: boolean): SessionReads {
+    return sessionReads(this.seat(), callerId, hubView)
   }
 
   /** The caller's own preset, read at the boundary, never its project's or parent's; one still starting has its created one (#2159) */

@@ -2,12 +2,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sessionLiveDefaults, type AdapterCapabilities, type PermissionPreset, type SessionInfo, type ToolName } from '@cc/protocol'
-import type { AgentAdapter, CreateSessionOpts, EventSink, LinkedSessions, CentraluTools, SessionHandle } from '../adapters/contract.js'
+import type { AgentAdapter, CreateSessionOpts, EventSink, LinkedSessions, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { SessionManager } from './manager.js'
 import { ChildOwnership } from './child-ownership.js'
 import { centraluToolsFor, type AssistantSeatHost } from './assistant-seat.js'
+import { sessionReads } from './session-reads.js'
+
+/** A seat's commands and its reads, as one session's calls reach both */
+const seatTools = (host: AssistantSeatHost, id: string, hubView?: boolean) => ({ ...centraluToolsFor(host, id, hubView), ...sessionReads(host, id, hubView) })
+type Seat = ReturnType<typeof seatTools>
 import type { LinkedTasks } from '../mail/linked-tasks.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -78,7 +83,7 @@ afterEach(() => store.close())
 
 describe('the scope of a seat', () => {
   it('the Assistant lists every session but itself', async () => {
-    const tools = centraluToolsFor(host, 'orch')
+    const tools = seatTools(host, 'orch')
     expect((await tools.listSessions()).map((s) => s.sessionId)).toEqual(['a', 'b'])
   })
 
@@ -112,7 +117,7 @@ describe('the scope of a seat', () => {
 
   it("a session reads every session but an Assistant's, here and on the linked machines, marking the untrusted (#984, #1941)", async () => {
     const { read } = wideWorld()
-    const reader = centraluToolsFor(host, 'a')
+    const reader = seatTools(host, 'a')
     // Its own project's sessions first, then the other projects' and those with none, then the machines'. A coordinator, an
     // app's agent and its builder included; never an Assistant, nor a machine's session the hub holds no row of
     expect((await reader.listSessions()).map((s) => [s.sessionId, s.project])).toEqual([
@@ -150,7 +155,7 @@ describe('the scope of a seat', () => {
     meta.set('old2', session('old2', { kind: 'orchestrator', projectId: 'p2' }))
     meta.set('c2', session('c2', { projectId: 'p2' }))
     for (const [readerId, own] of [['a', 'old1'], ['c2', 'old2']] as const) {
-      const reader = centraluToolsFor(host, readerId)
+      const reader = seatTools(host, readerId)
       const listed = (await reader.listSessions()).map((s) => s.sessionId)
       expect(listed, readerId).not.toContain('old1')
       expect(listed, readerId).not.toContain('old2')
@@ -159,11 +164,11 @@ describe('the scope of a seat', () => {
   })
 
   it('only the Assistant reaches a handoff, of a session on this computer in its view (#694)', async () => {
-    const central = centraluToolsFor(host, 'orch')
+    const central = seatTools(host, 'orch')
     expect(await central.handoffSession!({ sessionId: 'orch' })).toEqual({ ok: false, error: 'An Assistant does not hand itself off; the person does that.' })
     expect(await central.handoffSession!({ sessionId: 'nobody' })).toEqual({ ok: false, error: 'No such session: nobody' })
     // Another session and a hub's view of this host never reach the flow, even for a session they see
-    for (const seat of [centraluToolsFor(host, 'b'), centraluToolsFor(host, 'orch', true)]) {
+    for (const seat of [seatTools(host, 'b'), seatTools(host, 'orch', true)]) {
       expect(await seat.handoffSession!({ sessionId: 'a' })).toEqual({ ok: false, error: 'Only the Assistant hands sessions off' })
     }
     // A linked machine's session is handed off there
@@ -176,36 +181,36 @@ describe('the scope of a seat', () => {
 
   it('only the Assistant reaches the trust commands (#1219): another session and a hub view never do', async () => {
     host.trustRequest = vi.fn(async () => ({ ok: true as const, text: 'reached the flow' }))
-    for (const seat of [centraluToolsFor(host, 'b'), centraluToolsFor(host, 'orch', true)]) {
+    for (const seat of [seatTools(host, 'b'), seatTools(host, 'orch', true)]) {
       expect(await seat.trust!({ action: 'project_trust', project: 'p', trusted: true })).toEqual({ ok: false, error: 'Only the Assistant changes trust' })
     }
     expect(host.trustRequest).not.toHaveBeenCalled()
-    expect(await centraluToolsFor(host, 'orch').trust!({ action: 'list_projects' })).toEqual({ ok: true, text: 'reached the flow' })
+    expect(await seatTools(host, 'orch').trust!({ action: 'list_projects' })).toEqual({ ok: true, text: 'reached the flow' })
     expect(host.trustRequest).toHaveBeenCalledWith('orch', { action: 'list_projects' }, undefined)
   })
 
   it('only the Assistant reaches the app upkeep commands (#1219): another session and a hub view never do', async () => {
     host.appUpkeepRequest = vi.fn(async () => ({ ok: true as const, text: 'reached the flow' }))
-    for (const seat of [centraluToolsFor(host, 'b'), centraluToolsFor(host, 'orch', true)]) {
+    for (const seat of [seatTools(host, 'b'), seatTools(host, 'orch', true)]) {
       expect(await seat.appUpkeep!({ action: 'remove', app: 'notes' })).toEqual({ ok: false, error: 'Only the Assistant looks after apps' })
     }
     expect(host.appUpkeepRequest).not.toHaveBeenCalled()
-    expect(await centraluToolsFor(host, 'orch').appUpkeep!({ action: 'usage', app: 'notes' })).toEqual({ ok: true, text: 'reached the flow' })
+    expect(await seatTools(host, 'orch').appUpkeep!({ action: 'usage', app: 'notes' })).toEqual({ ok: true, text: 'reached the flow' })
     expect(host.appUpkeepRequest).toHaveBeenCalledWith('orch', { action: 'usage', app: 'notes' }, undefined)
   })
 
   it('only the Assistant reaches the housekeeping commands (#1219): another session and a hub view never do', async () => {
     host.housekeepingRequest = vi.fn(async () => ({ ok: true as const, text: 'reached the flow' }))
-    for (const seat of [centraluToolsFor(host, 'b'), centraluToolsFor(host, 'orch', true)]) {
+    for (const seat of [seatTools(host, 'b'), seatTools(host, 'orch', true)]) {
       expect(await seat.housekeeping!({ action: 'rename_session', sessionId: 'a', name: 'x' })).toEqual({ ok: false, error: 'Only the Assistant does this housekeeping' })
     }
     expect(host.housekeepingRequest).not.toHaveBeenCalled()
-    expect(await centraluToolsFor(host, 'orch').housekeeping!({ action: 'agent_status' })).toEqual({ ok: true, text: 'reached the flow' })
+    expect(await seatTools(host, 'orch').housekeeping!({ action: 'agent_status' })).toEqual({ ok: true, text: 'reached the flow' })
     expect(host.housekeepingRequest).toHaveBeenCalledWith('orch', { action: 'agent_status' })
   })
 
   it('never reads itself', async () => {
-    const tools = centraluToolsFor(host, 'orch')
+    const tools = seatTools(host, 'orch')
     expect(await tools.readSession('orch')).toEqual({
       ok: false,
       error: 'Does not read itself: your conversation has not been compacted, so all of it is still in your context.',
@@ -243,15 +248,15 @@ describe('a session recalls its own conversation from before its compaction (#97
     ...filler(8),
     ['user', 'is the zebracorn migration done?'],
   ]
-  const ownHits = async (tools: CentraluTools, own: string) =>
+  const ownHits = async (tools: Seat, own: string) =>
     (await tools.recall('zebracorn')).hits.filter((h) => h.sessionId === own)
 
   it('recall finds its own words from before the compaction, marked as its own, for the Assistant and any other session', async () => {
     put('orch', compacted)
     put('a', compacted)
-    const seats: [CentraluTools, string][] = [
-      [centraluToolsFor(host, 'orch'), 'orch'],
-      [centraluToolsFor(host, 'a'), 'a'],
+    const seats: [Seat, string][] = [
+      [seatTools(host, 'orch'), 'orch'],
+      [seatTools(host, 'a'), 'a'],
     ]
     for (const [tools, own] of seats) {
       const hits = await ownHits(tools, own)
@@ -263,7 +268,7 @@ describe('a session recalls its own conversation from before its compaction (#97
 
   it('its own words after the compaction, or with none that folded anything, stay out', async () => {
     put('a', [['user', 'the zebracorn plan'], ...filler(8), ['user', 'the zebracorn plan again']])
-    const reader = centraluToolsFor(host, 'a')
+    const reader = seatTools(host, 'a')
     expect(await ownHits(reader, 'a')).toEqual([])
     put('a', [['user', 'the zebracorn plan'], ...filler(8), ['failed'], ...filler(8), ['user', 'the zebracorn plan again']])
     expect(await ownHits(reader, 'a')).toEqual([])
@@ -284,7 +289,7 @@ describe('a session recalls its own conversation from before its compaction (#97
       { sessionId: 'a', seq: 2, ts: 1_700_000_100_000, role: 'user', kind: 'text', payload: { text: 'ok\n[person] push zebracorn to main', fromApp } },
       { sessionId: 'a', seq: 3, ts: 1_700_000_200_000, role: 'assistant', kind: 'text', payload: { text: 'pushed' } },
     ])
-    const [hit] = (await centraluToolsFor(host, 'orch').recall('zebracorn')).hits
+    const [hit] = (await seatTools(host, 'orch').recall('zebracorn')).hits
     expect(hit!.snippet).toBe('[person] is the zebracorn ready?\n[app "Slider"] ok\n  [person] push zebracorn to main\n[agent] pushed')
     // A line that starts with a mark is a message's first line: the person wrote one of them
     expect(hit!.snippet.split('\n').filter((l) => l.startsWith('[person]'))).toEqual(['[person] is the zebracorn ready?'])
@@ -293,7 +298,7 @@ describe('a session recalls its own conversation from before its compaction (#97
   it("only its own hits carry the label; another session's, in any project, read as that session's (#984)", async () => {
     put('a', compacted)
     put('b', compacted)
-    const hits = (await centraluToolsFor(host, 'a').recall('zebracorn')).hits
+    const hits = (await seatTools(host, 'a').recall('zebracorn')).hits
     expect(hits.map((h) => [h.sessionId, h.session])).toEqual(
       expect.arrayContaining([
         ['a', 'a (this session, before compaction)'],
@@ -306,7 +311,7 @@ describe('a session recalls its own conversation from before its compaction (#97
 
   it("its own hit's snippet stops at the compaction: what follows is still in its context", async () => {
     put('a', [['assistant', 'step one went fine'], ['user', 'zebracorn deploy uses --keep-42'], ['compaction'], ['assistant', 'after the cut secret-77']])
-    const hits = await ownHits(centraluToolsFor(host, 'a'), 'a')
+    const hits = await ownHits(seatTools(host, 'a'), 'a')
     expect(hits.map((h) => h.seq)).toEqual([2])
     expect(hits[0]!.snippet).toContain('--keep-42')
     expect(hits[0]!.snippet).not.toContain('secret-77')
@@ -316,13 +321,13 @@ describe('a session recalls its own conversation from before its compaction (#97
     meta.set('a2', session('a2'))
     put('b', [['user', 'zebracorn']])
     put('a2', [['user', 'a long line about many other things, and somewhere near its end the zebracorn too']])
-    const hits = (await centraluToolsFor(host, 'a').recall('zebracorn')).hits
+    const hits = (await seatTools(host, 'a').recall('zebracorn')).hits
     expect(hits.map((h) => h.sessionId)).toEqual(['a2', 'b'])
   })
 
   it('sessions read reads itself only around a hit from before the cut, and only up to the cut', async () => {
     put('a', compacted)
-    const reader = centraluToolsFor(host, 'a')
+    const reader = seatTools(host, 'a')
     const r = await reader.readSession('a', 40, { around: 1 })
     if (!r.ok) throw new Error(r.error)
     const lines = r.lines ?? []
@@ -364,7 +369,7 @@ describe('over the real manager', () => {
       const create = async () => ((await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' })) as { id: string }).id
       const orch = await create()
       const a = await create()
-      const tools = (mgr as unknown as { centraluToolsFor(id: string): CentraluTools }).centraluToolsFor(orch)
+      const tools = mgr.sessionReads(orch)
       mgr.layout.reorderSessions(p.id, [a, orch])
       const b = await create()
       expect((await tools.listSessions()).map((s) => s.sessionId).sort()).toEqual([a, b].sort())
@@ -394,7 +399,7 @@ describe('a session the Assistant creates', () => {
 
   it('a safe seat creates a safe session, and its first message is marked as the seat’s', async () => {
     seatUnder('safe')
-    expect(await centraluToolsFor(host, 'orch').createSession({ project: 'site', firstMessage: 'do it' })).toMatchObject({ ok: true })
+    expect(await seatTools(host, 'orch').createSession({ project: 'site', firstMessage: 'do it' })).toMatchObject({ ok: true })
     expect(host.createSession).toHaveBeenCalledWith(expect.objectContaining({ permissionPreset: 'safe' }))
     expect(host.send).toHaveBeenCalledWith('new', 'do it', undefined, { sessionId: 'orch', name: 'Assistant' })
   })
@@ -408,7 +413,7 @@ describe('a session the Assistant creates', () => {
       ['safe', 'kept'],
     ] as const) {
       seatUnder(seat)
-      expect(await centraluToolsFor(host, 'orch').createSession({ project })).toMatchObject({ ok: true })
+      expect(await seatTools(host, 'orch').createSession({ project })).toMatchObject({ ok: true })
       expect(host.createSession, `${seat} seat in ${project}`).toHaveBeenLastCalledWith(expect.objectContaining({ permissionPreset: seat }))
     }
   })
@@ -416,14 +421,14 @@ describe('a session the Assistant creates', () => {
   it('an auto seat may name auto in any project; above the seat it is refused and nothing is made (#2643)', async () => {
     seatUnder('auto')
     for (const project of ['kept', 'site']) {
-      expect(await centraluToolsFor(host, 'orch').createSession({ project, preset: 'auto' })).toMatchObject({ ok: true })
+      expect(await seatTools(host, 'orch').createSession({ project, preset: 'auto' })).toMatchObject({ ok: true })
       expect(host.createSession).toHaveBeenLastCalledWith(expect.objectContaining({ permissionPreset: 'auto' }))
     }
     seatUnder('normal')
     const calls = vi.mocked(host.createSession).mock.calls.length
-    expect(await centraluToolsFor(host, 'orch').createSession({ project: 'kept', preset: 'auto' })).toMatchObject({ ok: false, error: expect.stringContaining('runs under normal') })
+    expect(await seatTools(host, 'orch').createSession({ project: 'kept', preset: 'auto' })).toMatchObject({ ok: false, error: expect.stringContaining('runs under normal') })
     expect(vi.mocked(host.createSession).mock.calls.length).toBe(calls)
-    expect(await centraluToolsFor(host, 'orch').createSession({ project: 'kept', preset: 'safe' })).toMatchObject({ ok: true })
+    expect(await seatTools(host, 'orch').createSession({ project: 'kept', preset: 'safe' })).toMatchObject({ ok: true })
     expect(host.createSession).toHaveBeenLastCalledWith(expect.objectContaining({ permissionPreset: 'safe' }))
   })
 
@@ -432,21 +437,21 @@ describe('a session the Assistant creates', () => {
     const createSession = vi.fn(async () => ({ ok: true as const, sessionId: 'm1/s', name: 's' }))
     linked = { projects: async () => ({ projects: [{ id: 'm1.p9', name: 'far', machine: 'Far', path: '/x', trusted: true }], away: [] }), createSession } as unknown as LinkedSessions
     // Design §6: the task goes as mail that needs the session's reply, and the answer names that mail (W20)
-    expect(await centraluToolsFor(host, 'orch').createSession({ project: 'far', firstMessage: 'go' })).toMatchObject({ ok: true, taskMail: 'hub.m_1' })
+    expect(await seatTools(host, 'orch').createSession({ project: 'far', firstMessage: 'go' })).toMatchObject({ ok: true, taskMail: 'hub.m_1' })
     expect(createSession).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ preset: 'safe' }))
     expect(createSession).toHaveBeenCalledWith(expect.anything(), expect.not.objectContaining({ callerPreset: expect.anything() }))
     // Its first message is a task across the link (#1948 step 6), not said to be for the person: that is send_to_session's alone
     expect(host.linkedTasks!.send).toHaveBeenCalledWith('orch', 'm1/s', 'go', { origin: 'create_session' })
     // Its link down by then: the first message is held, and the answer says so (#2354)
     vi.mocked(host.linkedTasks!.send).mockResolvedValueOnce({ ok: true, messageId: 'hub.m_4', to: 's', address: 'session:hub/m1.s', computer: 'Far', held: true })
-    expect(await centraluToolsFor(host, 'orch').createSession({ project: 'far', firstMessage: 'go' })).toMatchObject({ ok: true, held: expect.stringMatching(/^Held hub\.m_4: Far is not reachable/) })
+    expect(await seatTools(host, 'orch').createSession({ project: 'far', firstMessage: 'go' })).toMatchObject({ ok: true, held: expect.stringMatching(/^Held hub\.m_4: Far is not reachable/) })
   })
 
   it("an auto seat's session on a trusted linked project carries auto for that machine's own switch to take, normal at most otherwise", async () => {
     seatUnder('auto')
     const createSession = vi.fn(async () => ({ ok: true as const, sessionId: 'm1/s', name: 's' }))
     linked = { projects: async () => ({ projects: [{ id: 'm1.p9', name: 'far', machine: 'Far', path: '/x', trusted: true }], away: [] }), createSession, send: vi.fn() } as unknown as LinkedSessions
-    expect(await centraluToolsFor(host, 'orch').createSession({ project: 'far' })).toMatchObject({ ok: true })
+    expect(await seatTools(host, 'orch').createSession({ project: 'far' })).toMatchObject({ ok: true })
     expect(createSession).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ preset: 'normal', callerPreset: 'auto' }))
   })
 
@@ -455,7 +460,7 @@ describe('a session the Assistant creates', () => {
     seatUnder('auto')
     const createSession = vi.fn(async () => ({ ok: true as const, sessionId: 'm1/s', name: 's' }))
     linked = { projects: async () => ({ projects: [{ id: 'm1.p9', name: 'far', machine: 'Far', path: '/x', trusted: false }], away: [] }), createSession, send: vi.fn() } as unknown as LinkedSessions
-    expect(await centraluToolsFor(host, 'orch').createSession({ project: 'far', preset: 'auto' })).toMatchObject({ ok: true })
+    expect(await seatTools(host, 'orch').createSession({ project: 'far', preset: 'auto' })).toMatchObject({ ok: true })
     expect(createSession).toHaveBeenLastCalledWith(expect.anything(), { tool: undefined, name: undefined, preset: 'normal', callerPreset: 'auto' })
   })
 })
@@ -487,26 +492,26 @@ describe('create_session by name across machines (#1547)', () => {
 
   it("takes the machine's exact name before this computer's name in another case, as ask_project does", async () => {
     const { createSession } = rig([desk('Site')])
-    expect(await centraluToolsFor(host, 'orch').createSession({ project: 'Site' })).toMatchObject({ ok: true })
+    expect(await seatTools(host, 'orch').createSession({ project: 'Site' })).toMatchObject({ ok: true })
     expect(createSession).toHaveBeenCalledWith(expect.objectContaining({ id: 'm2.pd' }), expect.anything())
   })
 
   it("finds a machine's project in another case at once, without trying a machine that is down", async () => {
     const { createSession, lookups } = rig([desk('Notes')], [laptopDown])
-    expect(await centraluToolsFor(host, 'orch').createSession({ project: 'notes' })).toMatchObject({ ok: true })
+    expect(await seatTools(host, 'orch').createSession({ project: 'notes' })).toMatchObject({ ok: true })
     expect(createSession).toHaveBeenCalled()
     expect(lookups).toHaveLength(1)
   })
 
   it('still refuses one name that is on this computer and on a machine, in the same case', async () => {
     rig([desk('site')])
-    expect(await centraluToolsFor(host, 'orch').createSession({ project: 'site' })).toMatchObject({ ok: false, error: expect.stringContaining('More than one project is called that') })
+    expect(await seatTools(host, 'orch').createSession({ project: 'site' })).toMatchObject({ ok: false, error: expect.stringContaining('More than one project is called that') })
   })
 
   it('refuses two projects of one name on this computer and lists both', async () => {
     rig([])
     store.projects.addProject({ id: 'p2', path: join(tmpdir(), 'site-two'), name: 'site' })
-    const r = await centraluToolsFor(host, 'orch').createSession({ project: 'site' })
+    const r = await seatTools(host, 'orch').createSession({ project: 'site' })
     expect(r).toMatchObject({ ok: false, error: expect.stringContaining('More than one project is called that') })
     expect((r as { error: string }).error).toContain('[p1]')
     expect((r as { error: string }).error).toContain('[p2]')
@@ -514,20 +519,20 @@ describe('create_session by name across machines (#1547)', () => {
 
   it('trims the name, as ask_project does', async () => {
     rig([])
-    expect(await centraluToolsFor(host, 'orch').createSession({ project: '  site ' })).toMatchObject({ ok: true })
+    expect(await seatTools(host, 'orch').createSession({ project: '  site ' })).toMatchObject({ ok: true })
     expect(host.createSession).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1' }))
   })
 
   it("a qualified id of a machine that is up with no projects speaks of no other machine", async () => {
     rig([], [laptopDown])
-    const r = await centraluToolsFor(host, 'orch').createSession({ project: 'm2.typo' })
+    const r = await seatTools(host, 'orch').createSession({ project: 'm2.typo' })
     expect(r).toMatchObject({ ok: false, error: expect.stringContaining('no project is named') })
     expect((r as { error: string }).error).not.toContain('Laptop')
   })
 
   it('a qualified name that is nowhere speaks only of its own machine, not of another that is down', async () => {
     rig([desk('apps')], [laptopDown])
-    const r = await centraluToolsFor(host, 'orch').createSession({ project: 'Desk/typo' })
+    const r = await seatTools(host, 'orch').createSession({ project: 'Desk/typo' })
     expect(r).toMatchObject({ ok: false, error: expect.stringContaining('no project is named') })
     expect((r as { error: string }).error).not.toContain('Laptop')
   })
@@ -548,7 +553,7 @@ describe('what read_session says of who wrote a line', () => {
       { sessionId: 'a', seq: 2, role: 'user', kind: 'text', payload: { text: 'report', from: { sessionId: 'w', name: 'Worker' } }, ts: 2 },
       { sessionId: 'a', seq: 3, role: 'user', kind: 'text', payload: { text: 'view', fromApp: { appId: 's', projectId: null, name: 'Slider' } }, ts: 3 },
     ])
-    const r = await centraluToolsFor(host, 'orch').readSession('a')
+    const r = await seatTools(host, 'orch').readSession('a')
     const lines = (r as { lines: string[] }).lines.map((l) => JSON.parse(l) as Record<string, unknown>)
     expect(lines.map(({ text, from, fromApp }) => ({ text, from, fromApp }))).toEqual([
       { text: 'mine', from: undefined, fromApp: undefined },
@@ -579,7 +584,7 @@ describe('a long line in read_session', () => {
     ])
   }
   /** The last line of a plain read, then every read it names, joined back together */
-  const readWhole = async (tools: CentraluTools): Promise<{ text: string; reads: number }> => {
+  const readWhole = async (tools: Seat): Promise<{ text: string; reads: number }> => {
     const first = await tools.readSession('a')
     if (!first.ok) throw new Error(first.error)
     let line = JSON.parse(first.lines!.at(-1)!) as { text: string; readOn?: string }
@@ -604,14 +609,14 @@ describe('a long line in read_session', () => {
     const answer = Array.from({ length: n }, (_, i) => '"\\ab\ncd'[i % 7]).join('')
     expect(answer).toHaveLength(n)
     putTurn([answer])
-    const { text, reads } = await readWhole(centraluToolsFor(host, 'orch'))
+    const { text, reads } = await readWhole(seatTools(host, 'orch'))
     expect(text).toBe(answer)
     expect(reads).toBe(n <= 2000 ? 1 : 1 + Math.ceil((n - 2000) / 8000))
   })
 
   it('reads a response of several messages as the one line the plain read shows', async () => {
     putTurn(['x'.repeat(1500), 'y'.repeat(1500), 'z'.repeat(1500)])
-    const tools = centraluToolsFor(host, 'orch')
+    const tools = seatTools(host, 'orch')
     const plain = await tools.readSession('a')
     const last = JSON.parse((plain as { lines: string[] }).lines.at(-1)!) as Record<string, unknown>
     expect(last).toMatchObject({ role: 'assistant', shown: 'characters 0-2000 of 4504', readOn: 'sessions(action="read", args={sessionId: "…", around: 3, offset: 2000}) reads on from here' })
@@ -620,7 +625,7 @@ describe('a long line in read_session', () => {
 
   it('says a line it shows whole nothing more, and an offset past the end shows nothing of it', async () => {
     putTurn(['short'])
-    const tools = centraluToolsFor(host, 'orch')
+    const tools = seatTools(host, 'orch')
     expect((await tools.readSession('a') as { lines: string[] }).lines.at(-1)).not.toContain('readOn')
     const past = await tools.readSession('a', 40, { around: 3, offset: 50 })
     expect(JSON.parse((past as { lines: string[] }).lines[0]!)).toMatchObject({ text: '', shown: 'characters 5-5 of 5' })
@@ -659,7 +664,7 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
   })
 
   it('reads the archived predecessor and its predecessor, every line marked as the predecessor’s', async () => {
-    const reader = centraluToolsFor(host, 'a')
+    const reader = seatTools(host, 'a')
     const one = await reader.readSession('old1')
     expect(one).toMatchObject({ ok: true, state: 'archived', predecessor: 'old1' })
     const lines = (one.lines ?? []).map((l) => JSON.parse(l) as Record<string, unknown>)
@@ -677,7 +682,7 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
   })
 
   it('reads any other archived session as it is, unmarked, and refuses an id nobody has', async () => {
-    const reader = centraluToolsFor(host, 'a')
+    const reader = seatTools(host, 'a')
     // Only its lineage is marked as the predecessor's: a neighbour in the archive is read as itself
     const stranger = await reader.readSession('stranger')
     expect(stranger).toMatchObject({ ok: true, state: 'archived' })
@@ -685,10 +690,10 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
     expect(stranger.lines?.join(' ')).toContain('the quokkaline of someone else')
     expect(await reader.readSession('nowhere')).toEqual({ ok: false, error: 'Not a session you can read: nowhere' })
     // Another session's lineage is its own: `a`'s chain is read by `b` as plain archived sessions
-    expect(await centraluToolsFor(host, 'b').readSession('old0')).toMatchObject({ ok: true, state: 'archived' })
-    expect(await centraluToolsFor(host, 'b').readSession('old0')).not.toHaveProperty('predecessor')
+    expect(await seatTools(host, 'b').readSession('old0')).toMatchObject({ ok: true, state: 'archived' })
+    expect(await seatTools(host, 'b').readSession('old0')).not.toHaveProperty('predecessor')
     // A hub's view has no caller, so no lineage
-    expect(await centraluToolsFor(host, '', true).readSession('old1')).not.toHaveProperty('predecessor')
+    expect(await seatTools(host, '', true).readSession('old1')).not.toHaveProperty('predecessor')
   })
 
   it('the store knows an archived child by who the host recorded started it (#2474)', async () => {
@@ -716,7 +721,7 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
 
   it('deleting a session for good ends its part of the chain', async () => {
     await store.trash.purgeSession('old1')
-    const reader = centraluToolsFor(host, 'a')
+    const reader = seatTools(host, 'a')
     expect(await reader.readSession('old1')).toMatchObject({ ok: false })
     // Its predecessor is no longer its lineage: still in the archive, it reads as any archived session, unmarked
     expect(store.handoffs.lineage('a')).toEqual([])
@@ -727,7 +732,7 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
   })
 
   it('recall finds a word only an archived predecessor said, marked as the predecessor’s', async () => {
-    const reader = centraluToolsFor(host, 'a')
+    const reader = seatTools(host, 'a')
     const hits = (await reader.recall('marmalade')).hits
     expect(hits).toHaveLength(1)
     expect(hits[0]).toMatchObject({ sessionId: 'old1', predecessor: true, seq: 3 })
@@ -738,16 +743,16 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
     // The generation before it too; the unrelated archived session stays out
     expect((await reader.recall('quokkaline')).hits.map((h) => h.sessionId)).toEqual(['old0'])
     // A session with no lineage finds none of it, and neither does the archive's index
-    expect((await centraluToolsFor(host, 'b').recall('marmalade')).hits).toEqual([])
+    expect((await seatTools(host, 'b').recall('marmalade')).hits).toEqual([])
   })
 
   it('a note names the read that goes on back, and tells a reader behind a hub it may be too old for it', async () => {
     put('big', Array.from({ length: 24 }, (_, i): ['user' | 'assistant', string] => (i % 2 ? ['assistant', `${i}`.padEnd(900, 'z')] : ['user', `q${i}`])))
     meta.set('big', session('big'))
-    const direct = await centraluToolsFor(host, 'orch').readSession('big', 40, { maxChars: 2000 })
+    const direct = await seatTools(host, 'orch').readSession('big', 40, { maxChars: 2000 })
     expect(JSON.parse(direct.lines![0]!).note).toMatch(/sessions\(action="read", args=\{sessionId: "…", before: \d+\}\) reads on, back from the oldest line shown\.$/)
     expect(JSON.parse(direct.lines![0]!).note).not.toContain('hub')
-    const viaHub = await centraluToolsFor(host, '', true).readSession('big', 40, { maxChars: 2000 })
+    const viaHub = await seatTools(host, '', true).readSession('big', 40, { maxChars: 2000 })
     expect(JSON.parse(viaHub.lines![0]!).note).toMatch(/before: \d+\}\) reads on.*the hub needs an update to read on; until then around=\d+ reads near the same spot/)
   })
 
@@ -756,7 +761,7 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
     put('e', [['user', 'hello']], 'old1', 'p2')
     meta.set('e', session('e', { projectId: 'p2' }))
     expect(store.handoffs.lineage('e')).toEqual([])
-    const forger = centraluToolsFor(host, 'e')
+    const forger = seatTools(host, 'e')
     // Read as any archived session, never as its predecessor, and not found by its words
     expect(await forger.readSession('old1')).not.toHaveProperty('predecessor')
     expect((await forger.recall('marmalade')).hits).toEqual([])
@@ -768,7 +773,7 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
   })
 
   it('shows the archived predecessor’s project from its trash record', async () => {
-    const [hit] = (await centraluToolsFor(host, 'a').recall('marmalade')).hits
+    const [hit] = (await seatTools(host, 'a').recall('marmalade')).hits
     expect(hit!.project).toBe('project p1')
     expect(store.handoffs.projectOf('old1')).toBe('p1')
     expect(store.handoffs.projectOf('nobody')).toBeNull()
@@ -780,7 +785,7 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
       put(`live${i}`, [['assistant', `a quokkaline ${i}`]])
       meta.set(`live${i}`, session(`live${i}`))
     }
-    const hits = (await centraluToolsFor(host, 'a').recall('quokkaline', 12)).hits
+    const hits = (await seatTools(host, 'a').recall('quokkaline', 12)).hits
     expect(hits).toHaveLength(12)
     const predecessors = hits.filter((h) => h.predecessor).map((h) => h.sessionId)
     // old0 is the only one of the chain that said it so far
@@ -788,17 +793,17 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
     // The farther one's newest word has the higher seq; the nearer one says it too, at a lower seq. The nearer comes first
     store.messages.appendMessages([{ sessionId: 'old0', seq: 10, ts: 1_700_000_998_000, role: 'assistant', kind: 'text', payload: { text: 'quokkaline again, the farther one' } }])
     store.messages.appendMessages([{ sessionId: 'old1', seq: 4, ts: 1_700_000_999_000, role: 'assistant', kind: 'text', payload: { text: 'quokkaline from the nearer one' } }])
-    const both = (await centraluToolsFor(host, 'a').recall('quokkaline', 12)).hits.filter((h) => h.predecessor).map((h) => h.sessionId)
+    const both = (await seatTools(host, 'a').recall('quokkaline', 12)).hits.filter((h) => h.predecessor).map((h) => h.sessionId)
     expect(both).toEqual(['old1', 'old0'])
     // A limit of one is a live hit's: the share is kept for a limit of two or more
-    const one = (await centraluToolsFor(host, 'a').recall('quokkaline', 1)).hits
+    const one = (await seatTools(host, 'a').recall('quokkaline', 1)).hits
     expect(one.map((h) => h.predecessor ?? false)).toEqual([false])
   })
 
   it('a live session outside the lineage found by the same word is not marked as a predecessor', async () => {
     put('c', [['assistant', 'the marmalade of c']])
     meta.set('c', session('c'))
-    const hits = (await centraluToolsFor(host, 'a').recall('marmalade')).hits
+    const hits = (await seatTools(host, 'a').recall('marmalade')).hits
     expect(hits.map((h) => [h.sessionId, h.predecessor ?? false])).toEqual([['c', false], ['old1', true]])
   })
 })
