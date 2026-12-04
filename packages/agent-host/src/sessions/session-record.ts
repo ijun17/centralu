@@ -49,6 +49,8 @@ type StreamRun = OpenStreamRow & {
   text: string
   written: number
   lastWrite: number
+  /** The length of the text the search index holds; -1 none */
+  indexed: number
 }
 
 /**
@@ -85,7 +87,8 @@ export class SessionRecord {
    * Now that the unit of storage changed from delta to message, this is where we hold "which row
    * is this session's open message". As deltas arrive the body grows (periodic flush), and when a
    * boundary is hit (tool call, turn end, the person's message, process exit) it closes and gets
-   * indexed exactly once at that point. A tool's row only sets aside a message that names itself (`setsAsideStreamRow`).
+   * indexed at that point. A tool's row only sets aside a message that names itself (`setsAsideStreamRow`), which
+   * indexes it as it stands then.
    */
   readonly streams = new Map<string, StreamRun>()
 
@@ -105,8 +108,8 @@ export class SessionRecord {
    * grows the row already open** (#66). A row per delta would make one sentence nine rows, 84% of the DB fragments, pagination
    * meaningless while it counts rows, and the trigram index could not index a 1-2 character body, which kills search. So a
    * single row is created when a message starts (the first chunk is written there and then, so at least the start survives a
-   * crash), and every chunk after that is appended to the body and flushed only periodically. It is indexed exactly once, when
-   * the stream closes.
+   * crash), and every chunk after that is appended to the body and flushed only periodically. It is indexed when the stream
+   * closes, and when a tool's row sets it aside.
    */
   persistMessage(e: NormalizedEvent, m: SessionInfo): number | null {
     // Which chunks grow a row and where a message ends are shared with the mock (protocol transcript-rows.ts)
@@ -137,7 +140,7 @@ export class SessionRecord {
       // empty rows
       if (!first) return null
       const seq = this.host.store.messages.nextSeq(m.id)
-      const fresh = { seq, kind: streamKind, payload: { ...e } as Record<string, unknown>, text: first, written: 0, lastWrite: 0 }
+      const fresh = { seq, kind: streamKind, payload: { ...e } as Record<string, unknown>, text: first, written: 0, lastWrite: 0, indexed: -1 }
       this.streams.set(m.id, fresh)
       this.flushStream(m.id, fresh)
       m.lastSeq = seq
@@ -150,8 +153,11 @@ export class SessionRecord {
       const run = this.streams.get(m.id)
       if (run && setsAsideStreamRow(run, e)) {
         run.aside = true
-        // A read of the rows while the tool runs (minutes, maybe) gets the message as written so far
-        this.flushStream(m.id, run)
+        /*
+         * Written and searchable as it stands (#2666): the row may stay open while tools run for minutes, and a crash
+         * then would leave it out of search. Once per new text: tool rows in a row with no chunk between are not re-indexed
+         */
+        if (run.indexed !== run.text.length) this.writeIndexed(m.id, run)
       } else this.closeStream(m.id)
     }
     if (e.type === 'message_image') return this.persistImage(e, m)
@@ -224,8 +230,7 @@ export class SessionRecord {
     this.host.emit({ ...e, stepSeq })
   }
 
-  /** Writes an open stream row to disk exactly as it stands right now — indexed only once, when it closes
-   * (#66) */
+  /** Writes an open stream row to disk exactly as it stands right now, not indexed (#66) */
   flushStream(sessionId: string, run: StreamRun): void {
     this.host.store.messages.upsertMessageNoIndex({
       sessionId, seq: run.seq, role: 'assistant', kind: run.kind,
@@ -240,12 +245,18 @@ export class SessionRecord {
     const run = this.streams.get(sessionId)
     if (!run) return
     this.streams.delete(sessionId)
+    this.writeIndexed(sessionId, run)
+  }
+
+  private writeIndexed(sessionId: string, run: StreamRun): void {
     this.host.store.messages.appendMessages([
       {
         sessionId, seq: run.seq, role: 'assistant', kind: run.kind,
         payload: { ...run.payload, text: run.text }, ts: Date.now(),
       },
     ])
+    run.written = run.indexed = run.text.length
+    run.lastWrite = Date.now()
   }
 
   saveAttachment(sessionId: string, name: string, mime: string, dataBase64: string) {
