@@ -6,7 +6,7 @@ import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { tempRoot } from '../temp-dir.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { Adapter } from './turn-continue.test-helpers.js'
 import { MAX_FAILED_PROBES, MAX_TRIES, PROBE_STEPS_MS, RESET_MARGIN_MS, STAGGER_MS, TICK_MS } from './turn-continue.js'
 
@@ -48,7 +48,7 @@ function host() {
   const adapter = new Adapter()
   adapter.apiUrl = () => API
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-  const mgr = new SessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: dir })
+  const mgr = new HostSessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: dir })
   const session = (id: string): SessionInfo => mgr.listSessions().find((s) => s.id === id)!
   return { mgr, adapter, session, rpc: createRpcHandler(mgr, adapters) }
 }

@@ -18,7 +18,7 @@ import { ViewHost } from './views/view-host.js'
 import { attachInlineViews } from './inline-views.js'
 import { OriginPorts, parsePortBook, type PortBook } from './views/origin-ports.js'
 import { UserAppAdoption, adoptedProjectOf, adoptedUserApp } from './user-app-adoption.js'
-import { SessionManager } from './sessions/manager.js'
+import { HostSessionManager } from './host-session-manager.js'
 import { MailPerson, personSessions } from './mail/person.js'
 import { hostMail, mailSessionsOf } from './mail/host-mail.js'
 import { PERSON } from './mail/address.js'
@@ -396,7 +396,7 @@ const signIns: ToolSignIns = new ToolSignIns(
  * attach a tool in-process connects back through it, and the port is only known after listen().
  */
 let port: number | undefined
-const mgr = new SessionManager(
+const mgr = new HostSessionManager(
   store,
   adapters,
   (e) => {

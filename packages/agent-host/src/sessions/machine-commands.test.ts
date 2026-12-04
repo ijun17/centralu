@@ -6,7 +6,7 @@ import { MACHINE_CHANGE, type HostActivity, type MachineInfo, type MachineProbe,
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { commandRig, expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
 import type { MachineOps } from './machine-flow.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
@@ -35,7 +35,7 @@ const COMMANDS = [
 
 let root: string
 let store: Store
-let mgr: SessionManager
+let mgr: HostSessionManager
 let rpc: (method: string, params: unknown) => Promise<unknown>
 let ops: ReturnType<typeof fakeOps>
 
@@ -197,7 +197,7 @@ beforeEach(() => {
   store = new Store()
   const adapters = new Map<ToolName, CrossAdapter>([['claude', new CrossAdapter('claude')]])
   const agents = adapters as unknown as Map<ToolName, AgentAdapter>
-  mgr = new SessionManager(store, agents, () => {})
+  mgr = new HostSessionManager(store, agents, () => {})
   ops = fakeOps()
   mgr.useMachineOps(ops.ops)
   mgr.useMachineList(() => ops.ops.list())

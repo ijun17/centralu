@@ -9,7 +9,7 @@ import type { NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { centraluOutcome } from './assistant-commands.test-helpers.js'
@@ -97,7 +97,7 @@ afterAll(async () => {
 let centralu: string
 let store: Store
 let events: NormalizedEvent[]
-let mgr: SessionManager
+let mgr: HostSessionManager
 let rpc: (method: string, params: unknown) => Promise<unknown>
 
 beforeEach(() => {
@@ -105,7 +105,7 @@ beforeEach(() => {
   store = new Store()
   events = []
   const agents = new Map<ToolName, CrossAdapter>([['claude', new CrossAdapter('claude')]]) as unknown as Map<ToolName, AgentAdapter>
-  mgr = new SessionManager(store, agents, (e) => events.push(e))
+  mgr = new HostSessionManager(store, agents, (e) => events.push(e))
   mgr.projectCreation.useProjectsHome(() => centralu)
   const handler = createRpcHandler(mgr, agents)
   rpc = (method, params) => handler(method, params)

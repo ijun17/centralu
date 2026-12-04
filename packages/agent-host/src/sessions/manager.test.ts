@@ -1,5 +1,5 @@
 /**
- * SessionManager through RPC with an in-memory adapter: creating, running, restarting and deleting sessions.
+ * HostSessionManager through RPC with an in-memory adapter: creating, running, restarting and deleting sessions.
  * Shared fakes and the world each test starts from are in manager.test-helpers.ts.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,7 +10,7 @@ import type { GridPanel, NormalizedEvent, SessionInfo, StoredMessage, ToolName, 
 import { NormalizedEvent as NormalizedEventSchema } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { createRpcHandler } from '../rpc.js'
 import { FakeAdapter, managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
@@ -18,7 +18,7 @@ import { trustedProject } from './trusted-project.test-helpers.js'
 let store: Store
 let adapter: FakeAdapter
 let codexAdapter: FakeAdapter
-let mgr: SessionManager
+let mgr: HostSessionManager
 let events: NormalizedEvent[]
 let rpc: ReturnType<typeof createRpcHandler>
 
@@ -31,7 +31,7 @@ const addProject = () => trustedProject(rpc, tmpdir())
 describe('registry defaults', () => {
   it('serves projects with no adapters and rejects session creation only when requested', async () => {
     const adapters = new Map<ToolName, AgentAdapter>()
-    const emptyManager = new SessionManager(store, adapters, (e) => events.push(e))
+    const emptyManager = new HostSessionManager(store, adapters, (e) => events.push(e))
     const emptyRpc = createRpcHandler(emptyManager, adapters)
     const project = (await trustedProject(emptyRpc, tmpdir())) as { id: string; path: string }
 
@@ -53,7 +53,7 @@ describe('registry defaults', () => {
     third.tool = 'fixture-agent'
     third.descriptor = { ...third.descriptor, name: third.tool, label: 'Fixture agent' }
     const adapters = new Map<ToolName, AgentAdapter>([[third.tool, third]])
-    const thirdManager = new SessionManager(store, adapters, (e) => events.push(e))
+    const thirdManager = new HostSessionManager(store, adapters, (e) => events.push(e))
     const thirdRpc = createRpcHandler(thirdManager, adapters)
     const project = (await trustedProject(thirdRpc, tmpdir())) as { id: string; path: string }
 
@@ -77,7 +77,7 @@ describe('session lifecycle', () => {
     expect((store.sessions.listSessions().find((s) => s.id === live.id)!).state).toBe('working')
 
     // Restart the host — create a new manager with the same store (there is not a single process).
-    const restarted = new SessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e))
+    const restarted = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e))
     const after = (await createRpcHandler(restarted, new Map<ToolName, AgentAdapter>([['claude', adapter]]))('sessions.list', {})) as {
       id: string
       state: string
@@ -105,7 +105,7 @@ describe('session lifecycle', () => {
 
     // Restart the host — create a new manager with the same store (everything that was in memory is gone).
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter], ['codex', codexAdapter]])
-    const restarted = new SessionManager(store, adapters, () => {})
+    const restarted = new HostSessionManager(store, adapters, () => {})
     const after = (await createRpcHandler(restarted, adapters)('sessions.list', {})) as SessionInfo[]
 
     expect(after.find((x) => x.id === s.id)!.context).toEqual({ used: 168_000, window: 200_000, exactness: 'exact' })
@@ -689,7 +689,7 @@ describe("deleting the tool's own original too (deleteExternal)", () => {
 
   async function setupWith(a: FakeAdapter) {
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new SessionManager(store, adapters, (e) => events.push(e))
+    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
     const r = createRpcHandler(m, adapters)
     const p = (await trustedProject(r, tmpdir())) as { id: string; path: string }
     const s = (await r('agents.createSession', {

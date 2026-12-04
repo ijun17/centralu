@@ -11,7 +11,7 @@ import type { AdapterCapabilities, NormalizedEvent, Question, ToolName } from '@
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { hostBusy } from '../idle.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { ASK_WINDOW_MS, CARD_RESTS_KEY } from './card-rest.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -75,7 +75,7 @@ class Adapter implements AgentAdapter {
 let store: Store
 let root: string
 let events: NormalizedEvent[]
-const hosts: SessionManager[] = []
+const hosts: HostSessionManager[] = []
 
 beforeEach(() => {
   store = new Store()
@@ -91,7 +91,7 @@ afterEach(async () => {
 
 function host() {
   const claude = new Adapter()
-  const mgr = new SessionManager(store, new Map<ToolName, AgentAdapter>([['claude', claude]]), (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
+  const mgr = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', claude]]), (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
   hosts.push(mgr)
   return { mgr, claude }

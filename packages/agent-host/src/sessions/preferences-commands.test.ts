@@ -9,7 +9,7 @@ import { createRpcHandler } from '../rpc.js'
 import { ThemeFiles } from '../themes.js'
 import type { UpdateService } from '../updates.js'
 import type { AgentVersionService } from '../agent-versions.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { commandRig, expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
 import type { SessionSleeper } from './sleep.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
@@ -26,7 +26,7 @@ let root: string
 /** What the host announced, to see that a change reaches every window */
 let announced: string[]
 let store: Store
-let mgr: SessionManager
+let mgr: HostSessionManager
 let rpc: (method: string, params: unknown) => Promise<unknown>
 let updates: ReturnType<typeof fakeUpdates>
 let sleeper: ReturnType<typeof fakeSleeper>
@@ -97,7 +97,7 @@ beforeEach(() => {
   const adapters = new Map<ToolName, CrossAdapter>([['claude', claude]])
   const agents = adapters as unknown as Map<ToolName, AgentAdapter>
   announced = []
-  mgr = new SessionManager(store, agents, (e) => announced.push(e.type))
+  mgr = new HostSessionManager(store, agents, (e) => announced.push(e.type))
   updates = fakeUpdates()
   sleeper = fakeSleeper()
   versions = fakeVersions()

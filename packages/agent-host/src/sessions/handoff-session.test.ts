@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { handoffPrompt, SESSION_HANDOFF, type AdapterCapabilities, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { HandoffFlow, type HandoffFlowHost } from './handoff-flow.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { centraluOutcome } from './assistant-commands.test-helpers.js'
@@ -87,7 +87,7 @@ async function pastTheBound<T>(call: () => Promise<T>): Promise<T> {
 
 let store: Store
 let root: string
-let mgr: SessionManager
+let mgr: HostSessionManager
 let claude: Adapter
 let codex: Adapter
 
@@ -98,7 +98,7 @@ beforeEach(() => {
   claude = new Adapter('claude')
   codex = new Adapter('codex')
   const adapters = new Map<ToolName, AgentAdapter>([['claude', claude], ['codex', codex]])
-  mgr = new SessionManager(store, adapters, (_e: NormalizedEvent) => {}, undefined, {
+  mgr = new HostSessionManager(store, adapters, (_e: NormalizedEvent) => {}, undefined, {
     worktreeRoot: join(root, 'worktrees'),
     handoffTimings: timings,
   })

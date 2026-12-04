@@ -5,7 +5,7 @@ import { sessionLiveDefaults, type AdapterCapabilities, type SessionInfo, type T
 import type { AgentAdapter, CreateSessionOpts, EventSink, LinkedSessions, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { ChildOwnership } from './child-ownership.js'
 import { centraluToolsFor, type AssistantSeatHost } from './assistant-seat.js'
 import { sessionReads } from './session-reads.js'
@@ -330,7 +330,7 @@ describe('over the real manager', () => {
   it('reads the sessions as they are now, after the person reorders them (#757 review)', async () => {
     const real = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new Adapter()]])
-    const mgr = new SessionManager(real, adapters, () => {})
+    const mgr = new HostSessionManager(real, adapters, () => {})
     const rpc = createRpcHandler(mgr, adapters)
     try {
       const p = await trustedProject(rpc, tmpdir())

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SYSTEM_END_LEAD_MS, SYSTEM_END_TAIL_MS, type SystemEnd } from '../lifecycle/system-end.js'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 
 /*
  * #1397: a shutdown, restart or sign-out ends the agents' processes. Codex's app-servers got the system's termination and exited 0
@@ -14,7 +14,7 @@ const MIN = 60_000
 const HOUR = 60 * MIN
 
 let w: CrossWorld
-const later: SessionManager[] = []
+const later: HostSessionManager[] = []
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -28,7 +28,7 @@ afterEach(async () => {
   await w.dispose()
 })
 
-const info = (h: SessionManager, id: string) => h.listSessions().find((s) => s.id === id)!
+const info = (h: HostSessionManager, id: string) => h.listSessions().find((s) => s.id === id)!
 const rowsOf = (id: string) => w.store.messages.loadMessages(id, 20).map((m) => JSON.stringify(m.payload))
 const handleOf = (id: string) => w.adapters.get('claude')!.handles.get(id)!
 const crash = (id: string) =>
@@ -60,7 +60,7 @@ async function lastHost(crashedAt: number, o: { queued?: boolean } = {}) {
 /** The start after, an hour on: `systemEnd` is what the last host's record said, or `null` when it said nothing of the system */
 function nextStart(systemEnd: SystemEnd | null) {
   vi.setSystemTime(T0 + HOUR)
-  const mgr = new SessionManager(w.store, w.adapters, () => {}, undefined, systemEnd ? { systemEnd } : {})
+  const mgr = new HostSessionManager(w.store, w.adapters, () => {}, undefined, systemEnd ? { systemEnd } : {})
   mgr.prLookup = async () => null
   later.push(mgr)
   return mgr

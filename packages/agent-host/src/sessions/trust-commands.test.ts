@@ -10,7 +10,7 @@ import { storePermissionBook } from '../app-permission-book.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { readAppFlag } from './app-access.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { commandRig, expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 import { COMMAND_NAMES } from '../tools/centralu-tool.js'
@@ -25,7 +25,7 @@ type Command = (typeof COMMANDS)[number]
 
 let root: string
 let store: Store
-let mgr: SessionManager
+let mgr: HostSessionManager
 let rt: ExternalApps
 let rpc: (method: string, params: unknown) => Promise<unknown>
 
@@ -35,7 +35,7 @@ beforeEach(() => {
   store = new Store()
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(root, 'data'), reservedIds: ['control'], permissions: storePermissionBook(store), shared: (ref) => readAppFlag(store.settings, 'shared', ref) })
   const agents = new Map<ToolName, CrossAdapter>([['claude', new CrossAdapter('claude')]]) as unknown as Map<ToolName, AgentAdapter>
-  mgr = new SessionManager(store, agents, () => {})
+  mgr = new HostSessionManager(store, agents, () => {})
   mgr.apps.useExternalApps(rt)
   const handler = createRpcHandler(mgr, agents, { externalApps: rt })
   rpc = (method, params) => handler(method, params)

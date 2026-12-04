@@ -1,5 +1,5 @@
 /**
- * SessionManager through RPC with an in-memory adapter: the Assistant, its tools and sight.
+ * HostSessionManager through RPC with an in-memory adapter: the Assistant, its tools and sight.
  * Shared fakes and the world each test starts from are in manager.test-helpers.ts.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import type { NormalizedEvent, SessionInfo, ToolName, Attachment } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, SessionToolCalls } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { COMMANDS } from '../tools/centralu-tool.js'
 import { servedTools } from '../tools/runner.js'
 import { shortId } from '../session-ref.js'
@@ -22,7 +22,7 @@ import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js
 let store: Store
 let adapter: FakeAdapter
 let codexAdapter: FakeAdapter
-let mgr: SessionManager
+let mgr: HostSessionManager
 let events: NormalizedEvent[]
 let rpc: ReturnType<typeof createRpcHandler>
 
@@ -868,7 +868,7 @@ describe('after the control app was removed (#372)', () => {
   it('its stored rows are left in place across a restart, for an older build that may still read them', async () => {
     const doc = JSON.stringify({ notifies: [{ id: 'n1', text: 'done' }] })
     store.settings.setAppSetting('app:control:doc', doc)
-    new SessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), () => {})
+    new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), () => {})
     expect(store.settings.appSetting('app:control:doc')).toBe(doc)
   })
 })
@@ -885,7 +885,7 @@ describe('coordinator sessions an older build left — an ordinary session now (
     // woken without one would take its members' and they could not be woken beside it
     const id = plantOldCoordinator(store, { ...o, tool: 'claude', externalId: 'ext-old-coordinator' })
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter], ['codex', codexAdapter]])
-    mgr = new SessionManager(store, adapters, (e) => events.push(e))
+    mgr = new HostSessionManager(store, adapters, (e) => events.push(e))
     rpc = createRpcHandler(mgr, adapters)
     await rpc('agents.resumeSession', { sessionId: id })
     return mgr.listSessions().find((s) => s.id === id)!
@@ -937,7 +937,7 @@ describe('coordinator sessions an older build left — an ordinary session now (
     const c = await oldCoordinator({ name: 'Surviving coordinator', memberSessionIds: [a.id], roleAppend: 'Pinned role' })
 
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-    const restarted = new SessionManager(store, adapters, () => {})
+    const restarted = new HostSessionManager(store, adapters, () => {})
     const row = restarted.listSessions().find((x) => x.id === c.id)!
     expect(row.kind).toBe('coordinator') // Derived from sight relationships, not a marker column (a lesson from #13).
     expect(row.scopeSessionIds).toEqual([a.id])

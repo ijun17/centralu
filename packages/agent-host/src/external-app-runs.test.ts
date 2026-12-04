@@ -10,7 +10,7 @@ import { ExternalApps, type AppRef } from './apps/external/runtime.js'
 import { PROJECT_APPS, plantApp, until } from './apps/external/test-helpers.js'
 import { canonicalJson } from './apps/external/runs.js'
 import { Store } from './dev-services/store.js'
-import { SessionManager } from './sessions/manager.js'
+import { HostSessionManager } from './host-session-manager.js'
 import { createRpcHandler } from './rpc.js'
 
 /**
@@ -203,7 +203,7 @@ describe('cleanup at startup', () => {
 describe('RPC and project deletion', () => {
   it('apps.runs returns the record, and deleting a project also erases the records for its apps', async () => {
     const adapters = new Map<ToolName, AgentAdapter>()
-    const mgr = new SessionManager(store, adapters, () => {})
+    const mgr = new HostSessionManager(store, adapters, () => {})
     const { id } = await mgr.projectCreation.addProject(projRoot)
     store.projects.setProjectTrusted(id, true)
     rt = new ExternalApps({

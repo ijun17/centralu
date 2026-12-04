@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { sessionLiveDefaults } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
-import { SessionManager } from '../sessions/manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { takeInTurns } from '../sessions/snippet.js'
 import { NOT_CONNECTED_PHRASE, type LinkedSessions } from '../adapters/contract.js'
 import { sidebarList } from '../tools/sidebar-list.js'
@@ -498,7 +498,7 @@ describe('the projects of linked machines, for ask_project (#700)', () => {
           return new Promise(() => {})
         },
       }
-      const mgr = new SessionManager(store, scriptedAdapters(), () => {})
+      const mgr = new HostSessionManager(store, scriptedAdapters(), () => {})
       // sessions start gives its task as mail
       wireHostMail(mgr, store)
       mgr.useLinkedReader(linkedSessions(() => [stalled], undefined, { lookupMs: 30 }))
@@ -761,7 +761,7 @@ describe('a project lookup connects only the machine the act needs (#1532)', () 
       })
       store.projects.addProject({ id: 'p-here', path: tmpdir(), name: 'site', trusted: true })
       const { m: far, tried } = downMachine('far', 'Far box', 600 * SLOW)
-      const mgr = new SessionManager(store, scriptedAdapters(), () => {})
+      const mgr = new HostSessionManager(store, scriptedAdapters(), () => {})
       // sessions start gives its task as mail
       wireHostMail(mgr, store)
       mgr.useLinkedReader(linkedSessions(() => [far]))

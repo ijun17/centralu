@@ -9,7 +9,7 @@ import { ExternalApps } from '../apps/external/runtime.js'
 import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { expectOnlyAssistantRuns, centraluOutcome } from './assistant-commands.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { CapturingAdapter } from './session-apps.test-helpers.js'
@@ -30,7 +30,7 @@ let repo = ''
 let dataRoot = ''
 let store: Store
 let rt: ExternalApps
-let mgr: SessionManager
+let mgr: HostSessionManager
 let rpc: ReturnType<typeof createRpcHandler>
 let projectId = ''
 /** This test's `~/Centralu`: where a new app project goes by default (#1141) */
@@ -50,7 +50,7 @@ beforeEach(async () => {
   store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', new FakeAdapter('claude')]])
   events = []
-  mgr = new SessionManager(store, adapters, (e) => events.push(e), () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
+  mgr = new HostSessionManager(store, adapters, (e) => events.push(e), () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   home = join(root, 'Centralu')
   mgr.projectCreation.useProjectsHome(() => home)
   mgr.prLookup = async () => null

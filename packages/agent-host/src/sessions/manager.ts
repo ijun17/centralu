@@ -1,7 +1,7 @@
 import { ModelWindows, autoCompactPlan } from './auto-compact.js'
 import { repairWorktreeRecoveryRemovals } from '../dev-services/worktree-recovery.js'
 import { windowAround } from './snippet.js'
-import { centraluToolsFor, type AssistantSeatHost } from './assistant-seat.js'
+import { centraluToolsFor, type AssistantSeatHost, type SeatTexts } from './assistant-seat.js'
 import { sessionReads } from './session-reads.js'
 import { MailNotAtRest } from '../mail/delivery.js'
 import { RoutedCards, type RoutedCardsHost } from './routed-cards.js'
@@ -16,7 +16,8 @@ import { PreferencesFlow, type PreferencesFlowHost } from './preferences-flow.js
 import { TrashFlow, type TrashFlowHost } from './trash-flow.js'
 import { TrustFlow, type TrustFlowHost } from './trust-flow.js'
 import { AppUpkeepFlow, type AppUpkeepFlowHost } from './app-upkeep-flow.js'
-import { HousekeepingFlow } from './housekeeping-flow.js'
+import { HousekeepingFlow, type HousekeepingTexts } from './housekeeping-flow.js'
+import type { CompactTexts } from './context-nudges.js'
 import type { WindowRpc } from './window-rpc.js'
 import { ProjectCreation, type ProjectCreationHost } from './project-creation.js'
 import { UpdatesAsked, type UpdatesAskedHost } from './updates-asked.js'
@@ -24,23 +25,11 @@ import { ProjectConsents, type ProjectConsentsHost } from './project-consents.js
 import { UiPreferenceStore, type UiPreferenceStoreHost } from './ui-preferences.js'
 import { SessionAppWiring, type SessionAppWiringHost } from './session-app-wiring.js'
 // The MCP module (design §10), plugged in where the sessions module is built: a session's tools over the ports, and the words of a start's facts
-import { SessionTools, type SessionToolsHost } from '../tools/session-tools.js'
-import { START_TEXTS } from '../tools/start-texts.js'
-import { REMOTE_START_TEXTS } from '../tools/remote-texts.js'
-import { ARCHIVE_TEXTS } from '../tools/centralu/archive.js'
-import { MACHINE_TEXTS } from '../tools/centralu/machines.js'
-import { APP_UPKEEP_ALL_TEXTS, HOUSEKEEPING_TEXTS, PREFERENCES_ALL_TEXTS, TRUST_TEXTS } from '../tools/centralu/texts.js'
-import { COMPACT_TEXTS } from '../tools/compact-texts.js'
-import { SESSION_TEXTS } from '../tools/session-texts.js'
-import { CONSENT_TEXTS, PROJECT_CREATION_TEXTS, PROJECT_LOOKUP_TEXTS, REGISTRY_TEXTS } from '../tools/project-texts.js'
-import { MACHINE_ASK_TEXTS } from '../tools/machine-ask-texts.js'
-import { APP_CALL_TEXTS, APP_CHECK_TEXTS, ATTACH_TEXTS, RUN_STATUS_SPEC } from '../tools/app-call-texts.js'
-import { LOCAL_PORTS_TEXTS, MAIL_SESSION_TEXTS, SEAT_TEXTS, UPDATES_ASKED_TEXTS } from '../tools/seat-texts.js'
-import { CARD_TEXTS } from '../tools/card-texts.js'
 import { localApps, localSessions, type LocalPortsHost } from './local-ports.js'
 import { remoteSessions } from './remote-sessions.js'
 import { sessionsAcross, type AcrossHost } from './sessions-across.js'
-import type { SessionsPort } from './ports.js'
+import type { AgentTools, AppsPort, SessionsPort } from './ports.js'
+import type { MailPort } from '../mail/port.js'
 import { HandoffNotes, type HandoffNotesHost } from './handoff-notes.js'
 import { SessionStarts, type SessionStartsHost } from './session-start.js'
 import { SessionEvents, type SessionEventsHost } from './session-events.js'
@@ -115,8 +104,20 @@ import { listedProject } from './listed-project.js'
 
 
 /** What the modules moved out of the manager reach of it (`SessionManager.parts`): every module's host type at once */
-type ManagerParts = HandoffFlowHost & HostCardsHost & WorktreeHost & RestartHost & SessionTrashHost & AppSessionsHost & ToolQueriesHost &
-  SessionRecordHost & ExternalConversationsHost & LinkedReportsHost & DelegationHost & RoutedCardsHost & HandoffChildrenHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & ProjectConsentsHost & UiPreferenceStoreHost & SessionAppWiringHost & SessionToolsHost & LocalPortsHost & AcrossHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrashFlowHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost & MachineAsksHost
+/**
+ * What the host plugs in where it wires the ports (design §10 "의존 역전 … 호스트가 시작할 때 꽂아 줌"): each module's words, which the MCP
+ * module writes (tools/), and the MCP module itself over the ports. The sessions module imports neither
+ */
+export type ManagerWiring = {
+  texts: { parts: Pick<ManagerParts, 'startTexts' | 'remoteTexts' | 'sessionTexts' | 'projectLookupTexts' | 'creationTexts' | 'consentTexts' | 'registryTexts' | 'updatesTexts' | 'machineAskTexts' | 'mailSessionTexts' | 'localPortsTexts' | 'appCallTexts' | 'attachTexts' | 'appCheckTexts' | 'runStatusSpec' | 'cardTexts' | 'archiveTexts' | 'trustTexts' | 'appUpkeepTexts' | 'preferencesTexts' | 'machineTexts'>; seat: SeatTexts; housekeeping: HousekeepingTexts; compact: CompactTexts }
+  tools(parts: ManagerParts, ports: { sessions: SessionsPort; apps: AppsPort }): AgentTools
+}
+
+/** What the MCP module reads of the manager besides the hosts above: the mail port its `mail` tool calls, the Assistant's commands */
+type ToolsParts = { mailPort: () => MailPort | null; centraluToolsFor: (sessionId: string) => CentraluTools }
+
+export type ManagerParts = ToolsParts & HandoffFlowHost & HostCardsHost & WorktreeHost & RestartHost & SessionTrashHost & AppSessionsHost & ToolQueriesHost &
+  SessionRecordHost & ExternalConversationsHost & LinkedReportsHost & DelegationHost & RoutedCardsHost & HandoffChildrenHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & ProjectConsentsHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrashFlowHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost & MachineAsksHost
 
 /**
  * Session lifecycle plus persistence. Adapters hold no state (docs/agent-host/adapters/contract.md), so all state
@@ -180,7 +181,7 @@ export class SessionManager {
   /** The Assistant's app upkeep commands (app-upkeep-flow.ts) */
   private readonly appUpkeepFlow: AppUpkeepFlow
   /** The Assistant's housekeeping and read commands (housekeeping-flow.ts) */
-  private readonly housekeepingFlow = new HousekeepingFlow(HOUSEKEEPING_TEXTS)
+  private readonly housekeepingFlow: HousekeepingFlow
   /** An agent's update_centralu: check, install and apply, behind its preset and the person's card (updates-asked.ts) */
   private readonly updatesAsked: UpdatesAsked
   /** Compacting at a turn's end: the agent's `sessions` compact and a session at rest over the lower share (#1451, self-compaction.ts) */
@@ -194,7 +195,7 @@ export class SessionManager {
   /** The external app runtime as the sessions meet it: attached apps, on-demand access, the broker (session-app-wiring.ts) */
   readonly apps: SessionAppWiring
   /** The tools a session receives: its profile, its bundle, the reader's set (session-tools.ts) */
-  readonly tools: SessionTools
+  readonly tools: AgentTools
   /** A handoff's note: written, read by a successor, swept when nobody owns it (handoff-notes.ts) */
   readonly handoffNotes: HandoffNotes
   /** ask_project, here or on a linked machine (ask-project-flow.ts) */
@@ -243,6 +244,7 @@ export class SessionManager {
   private readonly worktreeRoot: string
 
   constructor(
+    private readonly wiring: ManagerWiring,
     private store: Store,
     private adapters: Map<ToolName, AgentAdapter>,
     private emit: (e: NormalizedEvent) => void,
@@ -271,6 +273,7 @@ export class SessionManager {
       handoffTimings?: HandoffTimings
     } = {},
   ) {
+    this.housekeepingFlow = new HousekeepingFlow(wiring.texts.housekeeping)
     this.worktreeRoot = keeperOpts.worktreeRoot ?? worktreesFolder()
     this.tenure = new HostTenure(this.parts())
     this.files = new ProjectFiles({
@@ -293,7 +296,7 @@ export class SessionManager {
     this.startUsageHistory()
     this.handoffNotes = new HandoffNotes(this.parts())
     this.sessions = this.sessionsPort()
-    this.tools = new SessionTools(this.parts(), { sessions: this.sessions, apps: localApps(this.parts()) })
+    this.tools = this.wiring.tools(this.parts(), { sessions: this.sessions, apps: localApps(this.parts()) })
     this.apps = new SessionAppWiring(this.parts())
     this.prefs = new UiPreferenceStore(this.parts())
     this.consents = new ProjectConsents(this.parts())
@@ -329,7 +332,7 @@ export class SessionManager {
     this.inputs = new TurnInputs(this.parts())
     this.processes = new SessionProcesses(this.parts())
     this.turnContinue = new TurnContinue({
-      texts: SESSION_TEXTS,
+      texts: this.wiring.texts.parts.sessionTexts,
       meta: this.meta,
       leaving: () => this.tenure.disposing,
       compactTurn: (id) => this.selfCompaction.compactTurn(id),
@@ -369,7 +372,7 @@ export class SessionManager {
     // Centralu's own housekeeping, which asks nothing of the person: placed for Centralu, so the line starts closed and its capsule says what happened (#2338)
     const compactNotice = (id: string, text: string, label: string) => this.events.onEvent({ type: 'notice', sessionId: id, level: 'info', from: 'Centralu', label, audience: 'centralu', text })
     this.selfCompaction = new SelfCompaction({
-      texts: COMPACT_TEXTS,
+      texts: this.wiring.texts.compact,
       sessions: () => this.listSessions(),
       session: (id) => this.meta.get(id),
       idle: (id) => this.processes.sessionIdle(id),
@@ -398,7 +401,7 @@ export class SessionManager {
       notice: compactNotice,
     })
     this.contextNudges = new ContextNudges({
-      texts: COMPACT_TEXTS,
+      texts: this.wiring.texts.compact,
       session: (id) => this.meta.get(id),
       window: (m) => this.modelWindows.of(m),
       setting: compactSetting,
@@ -1091,28 +1094,8 @@ export class SessionManager {
       },
       sweepOrphanHandoffNotes: (...a) => self.handoffNotes.sweepOrphanHandoffNotes(...a),
       notice: (...a) => self.mail.notice(...a),
-      tellStart: (callerId, told) => self.mail.notice(callerId, START_TEXTS.told(told)),
-      startTexts: START_TEXTS,
-      remoteTexts: REMOTE_START_TEXTS,
-      sessionTexts: SESSION_TEXTS,
-      projectLookupTexts: PROJECT_LOOKUP_TEXTS,
-      creationTexts: PROJECT_CREATION_TEXTS,
-      consentTexts: CONSENT_TEXTS,
-      registryTexts: REGISTRY_TEXTS,
-      updatesTexts: UPDATES_ASKED_TEXTS,
-      machineAskTexts: MACHINE_ASK_TEXTS,
-      mailSessionTexts: MAIL_SESSION_TEXTS,
-      localPortsTexts: LOCAL_PORTS_TEXTS,
-      appCallTexts: APP_CALL_TEXTS,
-      attachTexts: ATTACH_TEXTS,
-      appCheckTexts: APP_CHECK_TEXTS,
-      runStatusSpec: RUN_STATUS_SPEC,
-      cardTexts: CARD_TEXTS,
-      archiveTexts: ARCHIVE_TEXTS,
-      trustTexts: TRUST_TEXTS,
-      appUpkeepTexts: APP_UPKEEP_ALL_TEXTS,
-      preferencesTexts: PREFERENCES_ALL_TEXTS,
-      machineTexts: MACHINE_TEXTS,
+      tellStart: (callerId, told) => self.mail.notice(callerId, self.wiring.texts.parts.startTexts.told(told)),
+      ...self.wiring.texts.parts,
       roleOf: (...a) => self.tools.roleOf(...a),
       toolLabel: (...a) => self.toolRegistry.toolLabel(...a),
       get tools() {
@@ -1170,6 +1153,7 @@ export class SessionManager {
       get meta() {
         return parts.meta
       },
+      seatTexts: this.wiring.texts.seat,
       get children() {
         return parts.children
       },
@@ -1184,7 +1168,6 @@ export class SessionManager {
       get sessionTexts() {
         return parts.sessionTexts
       },
-      seatTexts: SEAT_TEXTS,
       get projectLookupTexts() {
         return parts.projectLookupTexts
       },
@@ -1223,7 +1206,7 @@ export class SessionManager {
   /** The sessions port (design §10): this computer's sessions and the linked machines', one port over both */
   private sessionsPort(): SessionsPort {
     const parts = this.parts()
-    const remote = remoteSessions({ reader: () => this.linkedReader, remote: () => this.delegationFlow.remote, sessionTexts: SESSION_TEXTS, noLinks: REMOTE_START_TEXTS.noLinks })
+    const remote = remoteSessions({ reader: () => this.linkedReader, remote: () => this.delegationFlow.remote, sessionTexts: this.wiring.texts.parts.sessionTexts, noLinks: this.wiring.texts.parts.remoteTexts.noLinks })
     return sessionsAcross(localSessions(parts), remote, parts)
   }
 

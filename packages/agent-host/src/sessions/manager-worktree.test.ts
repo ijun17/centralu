@@ -1,5 +1,5 @@
 /**
- * SessionManager through RPC with an in-memory adapter: worktree sessions.
+ * HostSessionManager through RPC with an in-memory adapter: worktree sessions.
  * Shared fakes and the world each test starts from are in manager.test-helpers.ts.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -31,7 +31,7 @@ import { sessionLiveDefaults } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { WORKTREE_RECOVERY_MAX_BYTES, worktreeRecoveryDir } from '../dev-services/worktree-recovery.js'
 import { Store } from '../dev-services/store.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { createRpcHandler } from '../rpc.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { CwdFiledAdapter, FakeAdapter, managerWorld } from './manager.test-helpers.js'
@@ -58,7 +58,7 @@ describe('worktree sessions', () => {
   let root = ''
   let repo = ''
   let wtRoot = ''
-  let wtMgr: SessionManager
+  let wtMgr: HostSessionManager
   let wtRpc: ReturnType<typeof createRpcHandler>
   let project: { id: string; path: string }
 
@@ -83,7 +83,7 @@ describe('worktree sessions', () => {
     cpSync(template, repo, { recursive: true })
 
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-    wtMgr = new SessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: wtRoot })
+    wtMgr = new HostSessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: wtRoot })
     // Default to "unknown" — calling the real gh would make the test depend on whether gh is installed on
     // this machine (#76 stage 3).
     wtMgr.prLookup = async () => null
@@ -136,7 +136,7 @@ describe('worktree sessions', () => {
 
     // Simulates a host restart — calling resume on an already-live session does nothing.
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-    const restarted = new SessionManager(store, adapters, () => {}, undefined, { worktreeRoot: wtRoot })
+    const restarted = new HostSessionManager(store, adapters, () => {}, undefined, { worktreeRoot: wtRoot })
     // Not the real gh, like every other manager here (#368; why: 'remembers the worktree even after the host restarts')
     restarted.prLookup = async () => null
     const restartedRpc = createRpcHandler(restarted, adapters)
@@ -159,7 +159,7 @@ describe('worktree sessions', () => {
   it("the wake-up catch-up also reads from the worktree's history", async () => {
     const a = new CwdFiledAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const first = new SessionManager(store, adapters, () => {}, undefined, { worktreeRoot: wtRoot })
+    const first = new HostSessionManager(store, adapters, () => {}, undefined, { worktreeRoot: wtRoot })
     first.prLookup = async () => null
     const s = (await createRpcHandler(first, adapters)('agents.createSession', {
       projectId: project.id, cwd: repo, tool: 'claude', worktree: true,
@@ -167,7 +167,7 @@ describe('worktree sessions', () => {
     await first.tenure.disposeAll()
 
     a.toolHistory = [{ role: 'user', text: 'something said in the worktree terminal' }]
-    const restarted = new SessionManager(store, adapters, () => {}, undefined, { worktreeRoot: wtRoot })
+    const restarted = new HostSessionManager(store, adapters, () => {}, undefined, { worktreeRoot: wtRoot })
     restarted.prLookup = async () => null
     await restarted.processes.resumeSession(s.id)
 
@@ -180,7 +180,7 @@ describe('worktree sessions', () => {
     const s = await create(true)
     const path = s.worktree!.path
 
-    const restarted = new SessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), () => {}, undefined, { worktreeRoot: wtRoot })
+    const restarted = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), () => {}, undefined, { worktreeRoot: wtRoot })
     /*
      * Not the real gh (#368). A manager that comes up with a worktree session checks for its merge at once and does
      * not wait for it (#69), and that check ends in `gh pr view` in the repository. On windows-2022 that gh took 10 s,
@@ -479,7 +479,7 @@ describe('worktree sessions', () => {
       const old = await archived('pr/moved-root')
       await wtMgr.tenure.disposeAll()
       const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-      const next = new SessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: join(root, 'data', 'worktrees') })
+      const next = new HostSessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: join(root, 'data', 'worktrees') })
       next.prLookup = async () => null
       try {
         const s = (await createRpcHandler(next, adapters)('agents.createSession', { projectId: project.id, cwd: repo, tool: 'claude', worktree: true, worktreeBranch: 'pr/moved-root' })) as SessionInfo
@@ -959,7 +959,7 @@ describe('worktree sessions', () => {
       return { s, managerId: parent.id }
     }
     /** A worktree child's cleanup, its work saved as a recovery first (#608): an archive keeps the worktree, so the cleanup is called itself */
-    const remove = async (s: SessionInfo, _parent: string, m: SessionManager = wtMgr): Promise<{ isError?: true; text: string; setAside?: { commits: number; changedFiles: number } }> => {
+    const remove = async (s: SessionInfo, _parent: string, m: HostSessionManager = wtMgr): Promise<{ isError?: true; text: string; setAside?: { commits: number; changedFiles: number } }> => {
       const now = m.listSessions().find((x) => x.id === s.id) ?? s
       const r = await m.worktrees.cleanUpWorktreeChild(now)
       return r.ok ? { text: [r.warning, r.note].filter(Boolean).join(' '), setAside: r.setAside } : { isError: true, text: r.error }
@@ -1206,7 +1206,7 @@ describe('worktree sessions', () => {
       const helper = await wtMgr.createSession({ projectId: project.id, cwd: s.worktree!.path, tool: 'claude', permissionPreset: 'normal', askedBy: s.id })
       wtMgr.rename(helper.id, 'helper')
       await wtMgr.tenure.disposeAll()
-      const next = new SessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e), undefined, { worktreeRoot: wtRoot })
+      const next = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e), undefined, { worktreeRoot: wtRoot })
       try {
         expect(next.listSessions().find((x) => x.id === helper.id)!.live).toBe(false)
         const r = await remove(s, managerId, next)
@@ -1295,7 +1295,7 @@ describe('worktree sessions', () => {
         await gate
         return repair(...args)
       })
-      const next = new SessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e), undefined, { worktreeRoot: wtRoot })
+      const next = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e), undefined, { worktreeRoot: wtRoot })
       spy.mockRestore()
       try {
         const restoring = next.trash.restoreSession(s.id)
@@ -1320,7 +1320,7 @@ describe('worktree sessions', () => {
       renameSync(worktreeRecoveryDir(gone.s.id), `${worktreeRecoveryDir(gone.s.id)}.purging-2`)
       await store.trash.purgeSession(gone.s.id)
       await wtMgr.tenure.disposeAll()
-      const next = new SessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e), undefined, { worktreeRoot: wtRoot })
+      const next = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e), undefined, { worktreeRoot: wtRoot })
       try {
         await vi.waitFor(() => expect(existsSync(`${worktreeRecoveryDir(gone.s.id)}.purging-2`)).toBe(false))
         await vi.waitFor(() => expect(existsSync(saved(kept.s).dir)).toBe(true))
@@ -1353,7 +1353,7 @@ describe('worktree sessions', () => {
       expect(store.trash.isTrashed(s.id)).toBe(true)
       expect(existsSync(worktreeRecoveryDir(s.id))).toBe(false)
       await wtMgr.tenure.disposeAll()
-      const next = new SessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e), undefined, { worktreeRoot: wtRoot })
+      const next = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e), undefined, { worktreeRoot: wtRoot })
       try {
         await vi.waitFor(() => expect(existsSync(saved(s).dir)).toBe(true))
         const back = await next.trash.restoreSession(s.id)
@@ -1675,7 +1675,7 @@ describe('worktree sessions', () => {
     vi.stubEnv('HOME', home)
     vi.stubEnv('USERPROFILE', home)
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-    const mgr = new SessionManager(store, adapters, () => {})
+    const mgr = new HostSessionManager(store, adapters, () => {})
     mgr.prLookup = async () => null
     const s = (await createRpcHandler(mgr, adapters)('agents.createSession', { projectId: project.id, cwd: repo, tool: 'claude', worktree: true })) as SessionInfo
 
@@ -1723,7 +1723,7 @@ describe('worktree sessions', () => {
     const unknownProject = join(wtRoot, randomUUID(), randomUUID())
     mkdirSync(unknownProject, { recursive: true })
 
-    const restarted = new SessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), () => {}, undefined, { worktreeRoot: wtRoot })
+    const restarted = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), () => {}, undefined, { worktreeRoot: wtRoot })
     restarted.prLookup = async () => null
     await restarted.worktreeSweep
 
@@ -1846,7 +1846,7 @@ describe('after the worktree manager (#561 part 3)', () => {
     ...sessionLiveDefaults(), ...over,
   })
   const boot = () =>
-    new SessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e))
+    new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e))
   /** Ids as the tools name a session: by its id, never by a name */
   const OLD_MGR = '0ad00000-0000-4000-8000-000000000001'
   const WT_A = '0ad00000-0000-4000-8000-00000000000a'

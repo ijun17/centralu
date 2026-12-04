@@ -5,7 +5,7 @@ import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '
 import { AgentVersionService } from '../agent-versions.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
@@ -79,7 +79,7 @@ function host() {
   const events: NormalizedEvent[] = []
   const ref: { svc?: AgentVersionService } = {}
   // No keeper: no process source, the adapter starts its own process
-  const mgr = new SessionManager(store, adapters, (e) => {
+  const mgr = new HostSessionManager(store, adapters, (e) => {
     events.push(e)
     ref.svc?.observe(e)
   }, undefined, { worktreeRoot: tmpdir() })

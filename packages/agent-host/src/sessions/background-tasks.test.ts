@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { BackgroundTask, NormalizedEvent } from '@cc/protocol'
 import type { AgentAdapter, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { hostBusy } from '../idle.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -47,7 +47,7 @@ const agent = (id: string, extra: Partial<BackgroundTask> = {}): BackgroundTask 
 async function setup(opts: { reports?: boolean; stoppable?: boolean } = {}) {
   const handles: Fake[] = []
   const events: NormalizedEvent[] = []
-  const mgr = new SessionManager(new Store(), new Map([['claude', fakeAdapter(handles, opts)]]), (e) => events.push(e))
+  const mgr = new HostSessionManager(new Store(), new Map([['claude', fakeAdapter(handles, opts)]]), (e) => events.push(e))
   const project = await trustedProject(mgr, process.cwd())
   const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal' })
   const info = () => mgr.listSessions().find((s) => s.id === session.id)!

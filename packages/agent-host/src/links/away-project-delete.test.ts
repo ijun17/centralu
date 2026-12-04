@@ -7,7 +7,7 @@ import { storeProjectDeletes } from './stored.js'
 import { TRIES } from './pending-project-deletes.js'
 import { Store } from '../dev-services/store.js'
 import { realOs } from '../os/real.js'
-import { SessionManager } from '../sessions/manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { isObj } from '../json-value.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
@@ -284,7 +284,7 @@ describe('a project deleted on a linked machine itself (#2330)', () => {
     store.projects.addProject({ id: 'p1', path: folder(), name: 'one' })
     seedSession(store, 'p1', 's1')
     const said: string[] = []
-    const mgr = new SessionManager(store, scriptedAdapters(), (e) => {
+    const mgr = new HostSessionManager(store, scriptedAdapters(), (e) => {
       if (e.type === 'projects_changed') said.push(`projects_changed with ${store.projects.listProjects().length} projects`)
       else if (e.type === 'session_deleted') said.push(`session_deleted ${e.sessionId}`)
     })

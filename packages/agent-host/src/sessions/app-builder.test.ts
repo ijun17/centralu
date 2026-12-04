@@ -11,7 +11,7 @@ import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { until } from '../apps/external/test-helpers.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { CapturingAdapter } from './session-apps.test-helpers.js'
 import { shortId } from '../session-ref.js'
 
@@ -66,7 +66,7 @@ let store: Store
 let rt: ExternalApps
 let claude: FakeAdapter
 let codex: FakeAdapter
-let mgr: SessionManager
+let mgr: HostSessionManager
 let rpc: ReturnType<typeof createRpcHandler>
 let projectId = ''
 
@@ -87,7 +87,7 @@ beforeEach(async () => {
     ['claude', claude],
     ['codex', codex],
   ])
-  mgr = new SessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
+  mgr = new HostSessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
   // Where an app made without a project goes (#1141): this test's ~/Centralu
   mgr.projectCreation.useProjectsHome(() => join(root, 'Centralu'))

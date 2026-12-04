@@ -10,7 +10,7 @@ import { antigravityProfile } from '../adapters/antigravity/index.js'
 import { CrossAdapter, crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { START_TEXTS } from '../tools/start-texts.js'
 import { agentBranch, agentChoice, distinguishingText, givenAgentName, lowestPreset, presetWithin } from './start-agent.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { createRpcHandler } from '../rpc.js'
 import { START_AGENT_MODEL_CHECK_MS } from './start-agent-terms.js'
 import type { ModelOption } from '@cc/protocol'
@@ -146,7 +146,7 @@ describe('starting another agent in the same project', () => {
   }
 
   /** `sessions archive` as the session's agent calls it: the one archive (design §6) */
-  const archiveBy = (m: SessionManager, caller: string, sessionId: string) => m.runCentraluTool(caller, 'sessions', { action: 'archive', args: { sessionId } })
+  const archiveBy = (m: HostSessionManager, caller: string, sessionId: string) => m.runCentraluTool(caller, 'sessions', { action: 'archive', args: { sessionId } })
   /** `sessions start` as the session's agent calls it, through the same door as the adapter */
   const startTool = (s: string, args: Record<string, unknown>) => w.mgr.runCentraluTool(s, 'sessions', { action: 'start', args })
 
@@ -641,14 +641,14 @@ describe('starting another agent in the same project', () => {
       await w.mgr.tenure.disposeAll()
       const row = w.store.sessions.listSessions().find((child) => child.id === c)!
       w.store.sessions.upsertSession({ ...row, parentSessionId: null, [link]: s })
-      const next = new SessionManager(w.store, w.adapters, (e) => w.events.push(e))
+      const next = new HostSessionManager(w.store, w.adapters, (e) => w.events.push(e))
       try {
         expect(await archiveBy(next, s, c)).not.toHaveProperty('isError')
         expect(w.store.trash.trashedSession(c)?.session).toMatchObject({ [link]: s })
       } finally {
         await next.tenure.disposeAll()
       }
-      const reloaded = new SessionManager(w.store, w.adapters, () => {})
+      const reloaded = new HostSessionManager(w.store, w.adapters, () => {})
       try {
         expect(reloaded.listSessions().some((child) => child.id === c)).toBe(false)
         expect(reloaded.listSessions().some((parent) => parent.id === s)).toBe(true)
@@ -1003,7 +1003,7 @@ describe('starting another agent in the same project', () => {
       const s = await session()
       await startedIn(s, { task: 'worktree task', branch: 'feat/checked' })
       await w.mgr.tenure.disposeAll()
-      const next = new SessionManager(w.store, w.adapters, () => {})
+      const next = new HostSessionManager(w.store, w.adapters, () => {})
       let asked = false
       let stopped: boolean | undefined
       let answered = false

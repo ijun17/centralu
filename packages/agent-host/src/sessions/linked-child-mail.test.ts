@@ -10,13 +10,13 @@ import { Store } from '../dev-services/store.js'
 import type { HostMail } from '../mail/host-mail.js'
 import { scriptedAdapters } from '../links/scripted-agent.test-helpers.js'
 import { addressOf as addr, wireHostMail } from './host-mail.test-helpers.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { REMOTE_AGENTS_KEY } from './remote-agents.js'
 
 const CHILD = { sessionId: 'm1.c1', callerId: 'h1', machineId: 'm1', machine: 'Box', name: 'Child', tool: 'claude', project: 'api', startedAt: 1, sent: 'TASK' }
 
 let store: Store
-let mgr: SessionManager
+let mgr: HostSessionManager
 let m: HostMail
 
 beforeEach(() => {
@@ -29,7 +29,7 @@ beforeEach(() => {
   })
   // The hub's record of the child it started on the linked machine, as a hub restart reads it back
   store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify([CHILD]))
-  mgr = new SessionManager(store, scriptedAdapters(), () => {})
+  mgr = new HostSessionManager(store, scriptedAdapters(), () => {})
   m = wireHostMail(mgr, store)
 })
 afterEach(async () => {

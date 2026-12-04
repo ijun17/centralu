@@ -13,7 +13,7 @@ import { ExternalApps, type RuntimeTiming } from './apps/external/runtime.js'
 import { PROJECT_APPS, plantApp, until } from './apps/external/test-helpers.js'
 import { Store } from './dev-services/store.js'
 import { createRpcHandler } from './rpc.js'
-import { SessionManager } from './sessions/manager.js'
+import { HostSessionManager } from './host-session-manager.js'
 import { HostServer } from './transport/server.js'
 import { OriginPorts } from './views/origin-ports.js'
 import { ViewHost } from './views/view-host.js'
@@ -77,7 +77,7 @@ async function start(timing: Partial<RuntimeTiming> = {}, leaseGraceMs?: number)
     ...(leaseGraceMs === undefined ? {} : { leaseGraceMs }),
   })
   const adapters = new Map<ToolName, AgentAdapter>()
-  rpc = createRpcHandler(new SessionManager(store, adapters, () => {}), adapters, { externalApps: rt, views })
+  rpc = createRpcHandler(new HostSessionManager(store, adapters, () => {}), adapters, { externalApps: rt, views })
   // Wired as main.ts wires it: a window's connection ending lets go of the views it leased (#392)
   server = new HostServer({
     port: 0,

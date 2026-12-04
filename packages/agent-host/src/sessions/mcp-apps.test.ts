@@ -10,7 +10,7 @@ import { ExternalApps } from '../apps/external/runtime.js'
 import { PROJECT_APPS, plantApp, until } from '../apps/external/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { CapturingAdapter, FIXTURE_APP } from './session-apps.test-helpers.js'
 
 /**
@@ -30,7 +30,7 @@ let repo = ''
 let store: Store
 let rt: ExternalApps
 let adapter: CapturingAdapter
-let mgr: SessionManager
+let mgr: HostSessionManager
 let rpc: ReturnType<typeof createRpcHandler>
 
 /** Connects the manager to the runtime — this is also the moment the legacy registry is migrated (the same seam as the host's main) */
@@ -49,7 +49,7 @@ beforeEach(() => {
   store = new Store()
   adapter = new CapturingAdapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-  mgr = new SessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
+  mgr = new HostSessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
   rt = new ExternalApps({
     projects: () => store.projects.projectRoots(),

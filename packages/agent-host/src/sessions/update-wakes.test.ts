@@ -7,7 +7,7 @@ import { recordUpdateCut, type UpdateResumeFolder } from '../lifecycle/update-re
 import { memoryUpdateFolder } from '../lifecycle/update-resume.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { TurnContinue, UPDATE_SLOT_MS, UPDATE_WAKES_AT_ONCE } from './turn-continue.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
@@ -81,7 +81,7 @@ const dir = (prefix: string) => {
   dirs.push(d)
   return d
 }
-const hosts: SessionManager[] = []
+const hosts: HostSessionManager[] = []
 afterEach(async () => {
   for (const m of hosts.splice(0)) await m.tenure.disposeAll()
   for (const d of dirs.splice(0)) await removeTree(d)
@@ -91,7 +91,7 @@ function host(store: Store, folder: UpdateResumeFolder) {
   const adapter = new Adapter()
   const events: NormalizedEvent[] = []
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-  const mgr = new SessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: dir('wakes-data-'), updateResume: folder })
+  const mgr = new HostSessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: dir('wakes-data-'), updateResume: folder })
   hosts.push(mgr)
   const session = (id: string) => mgr.listSessions().find((s) => s.id === id)!
   return { mgr, adapter, events, session, rpc: createRpcHandler(mgr, adapters) }

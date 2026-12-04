@@ -9,7 +9,7 @@ import { CodexAdapter } from '../adapters/codex/index.js'
 import { ExternalApps } from '../apps/external/runtime.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../tools/system-prompt.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -65,7 +65,7 @@ let root = ''
 let repo = ''
 let store: Store
 let rt: ExternalApps
-let mgr: SessionManager
+let mgr: HostSessionManager
 let rpc: ReturnType<typeof createRpcHandler>
 let projectId = ''
 
@@ -88,7 +88,7 @@ beforeEach(async () => {
   const adapters = new Map<ToolName, AgentAdapter>([['codex', codex]])
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], builderBusy: (ref) => mgr.appSessions.builderBusy(ref) })
   rt.refresh()
-  mgr = new SessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
+  mgr = new HostSessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   // Where an app made without a project goes (#1141): this test's ~/Centralu
   mgr.projectCreation.useProjectsHome(() => join(root, 'Centralu'))
   mgr.prLookup = async () => null

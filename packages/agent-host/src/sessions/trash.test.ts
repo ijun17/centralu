@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ApprovalDecision, ProjectInfo, SessionInfo, ToolName, TrashedSession } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { createRpcHandler } from '../rpc.js'
 import { COMMAND_NAMES } from '../tools/centralu-tool.js'
 import { expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
@@ -58,7 +58,7 @@ beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-trash-')))
   const store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-  const mgr = new SessionManager(store, adapters, () => {})
+  const mgr = new HostSessionManager(store, adapters, () => {})
   rpc = createRpcHandler(mgr, adapters)
 })
 

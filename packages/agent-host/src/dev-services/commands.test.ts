@@ -11,7 +11,7 @@ import { SLOW } from '../../../../tooling/test-timing.js'
 import type { ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from './store.js'
-import { SessionManager } from '../sessions/manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { createRpcHandler } from '../rpc.js'
 import { ownProcesses } from '../process.test-helpers.js'
 import { removeTree } from '../temp-dir.test-helpers.js'
@@ -434,7 +434,7 @@ const deafProcesses: PtyModule = {
 async function project(ptys: PtyModule) {
   removeDir = realpathSync(mkdtempSync(join(tmpdir(), 'cc-cmd-remove-')))
   const adapters = new Map<ToolName, AgentAdapter>()
-  const rpc = createRpcHandler(new SessionManager(new Store(), adapters, () => {}), adapters, { commands: new CommandRunner(() => {}, ptys) })
+  const rpc = createRpcHandler(new HostSessionManager(new Store(), adapters, () => {}), adapters, { commands: new CommandRunner(() => {}, ptys) })
   const { id } = (await rpc('projects.add', { path: removeDir })) as { id: string }
   const saved = [{ command: 'pnpm dev' }, { command: 'pnpm test' }]
   await rpc('projects.setCommands', { projectId: id, commands: saved })

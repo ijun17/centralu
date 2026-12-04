@@ -9,7 +9,7 @@ import { heldFileIndexes, invalidateFileIndex } from './dev-services/file-search
 import { Store } from './dev-services/store.js'
 import { TerminalService } from './dev-services/terminal.js'
 import type { MailPerson } from './mail/person.js'
-import { SessionManager } from './sessions/manager.js'
+import { HostSessionManager } from './host-session-manager.js'
 import { createRpcHandler } from './rpc.js'
 
 /**
@@ -44,7 +44,7 @@ function fakePtyModule(spawned: FakePty[]) {
 let fixture = ''
 let spawned: FakePty[] = []
 let rpc: ReturnType<typeof createRpcHandler>
-let mgr: SessionManager
+let mgr: HostSessionManager
 
 beforeEach(() => {
   fixture = realpathSync(mkdtempSync(join(tmpdir(), 'cc-proj-del-')))
@@ -53,7 +53,7 @@ beforeEach(() => {
   spawned = []
   const store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>()
-  mgr = new SessionManager(store, adapters, () => {})
+  mgr = new HostSessionManager(store, adapters, () => {})
   const terminals = new TerminalService(() => {})
   const commands = new CommandRunner(() => {})
   for (const svc of [terminals, commands]) {
@@ -137,7 +137,7 @@ describe('watch sets per window, through the RPC door (#842 item 6)', () => {
  */
 function withMail() {
   const store = new Store()
-  const manager = new SessionManager(store, new Map<ToolName, AgentAdapter>(), () => {})
+  const manager = new HostSessionManager(store, new Map<ToolName, AgentAdapter>(), () => {})
   const there = (projectId: string) => store.projects.listProjects().find((p) => p.id === projectId)
   const calls: { call: string; projectId: string; name?: string; projectThere: boolean; trusted?: boolean }[] = []
   const mail = {

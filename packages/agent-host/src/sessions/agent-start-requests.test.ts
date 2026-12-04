@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { Adapter } from './fake-claude.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
@@ -18,7 +18,7 @@ import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 let store: Store
 let root: string
 let events: NormalizedEvent[]
-const hosts: SessionManager[] = []
+const hosts: HostSessionManager[] = []
 
 beforeEach(() => {
   store = new Store()
@@ -35,7 +35,7 @@ afterEach(async () => {
 function host() {
   const claude = new Adapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', claude]])
-  const mgr = new SessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
+  const mgr = new HostSessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
   // The host's mail, as main.ts wires it: a start gives its task as mail
   wireHostMail(mgr, store)
@@ -43,11 +43,11 @@ function host() {
   return { mgr, claude }
 }
 
-const card = (mgr: SessionManager, id: string) => {
+const card = (mgr: HostSessionManager, id: string) => {
   const p = mgr.listSessions().find((s) => s.id === id)?.pendingApproval
   return p?.detail.kind === 'agent_start' ? p : undefined
 }
-const children = (mgr: SessionManager, id: string) => mgr.listSessions().filter((s) => s.askedBy === id)
+const children = (mgr: HostSessionManager, id: string) => mgr.listSessions().filter((s) => s.askedBy === id)
 
 /** A `safe` session (which still asks in a trusted project) whose start card stands */
 async function asking(h: ReturnType<typeof host>) {

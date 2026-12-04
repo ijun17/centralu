@@ -4,7 +4,7 @@ import { relative } from 'node:path'
 import type { z } from 'zod'
 import { ThemeFiles } from './themes.js'
 import { RpcMethods, handoffPrompt, hubAutoOf, noSuchAppText, type LinkedAppNoticeParams, type RpcMethodName, sameApp } from '@cc/protocol'
-import type { SessionManager } from './sessions/manager.js'
+import type { HostSessionManager } from './host-session-manager.js'
 import { searchFiles } from './dev-services/file-search.js'
 import type { TerminalHandle, TerminalService } from './dev-services/terminal.js'
 import type { CommandRunner } from './dev-services/commands.js'
@@ -186,7 +186,7 @@ export type MachinesPort = {
 
 /** RPC routing. Parameters are validated exactly once, at the boundary (docs/protocol.md §4) */
 export function createRpcHandler(
-  mgr: SessionManager,
+  mgr: HostSessionManager,
   adapters: Map<ToolName, AgentAdapter>,
   { settleDeletedProjects, deleteOutlook, terminals, updates, commands, externalApps, views, inlineViews, themes, agentVersions, signIns, sleeper, machines, stopHost, stopGate, handover, systemEnding, devTabs, activity, updateApply, hubs, mailAcross, appsAcross, mail, requests, serveCredentials }: RpcServices = {},
 ) {

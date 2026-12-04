@@ -11,7 +11,7 @@ import { storeRunLedger } from '../app-run-ledger.js'
 import { ExternalApps, type RuntimeTiming } from '../apps/external/runtime.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { appNameOf } from './session-apps.js'
 import { FIXTURE_APP, type PlantKit } from './session-apps.test-helpers.js'
 
@@ -152,7 +152,7 @@ export type BrokerWorld = {
   rt: ExternalApps
   claude: FakeAdapter
   codex: FakeAdapter
-  mgr: SessionManager
+  mgr: HostSessionManager
   rpc: ReturnType<typeof createRpcHandler>
   events: NormalizedEvent[]
   projectId: string
@@ -235,7 +235,7 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
       })
     }
   }
-  const mgr = new SessionManager(store, adapters, onEvent, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
+  const mgr = new HostSessionManager(store, adapters, onEvent, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
   const rt = new ExternalApps({
     projects: () => store.projects.projectRoots(),

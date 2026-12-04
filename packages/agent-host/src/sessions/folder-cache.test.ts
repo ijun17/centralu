@@ -7,7 +7,7 @@ import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { FOLDER_CACHE_KEYS, remember } from './folder-cache.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 describe('the per-folder caches keep the most recently used tool-and-folder keys only (#392)', () => {
@@ -76,7 +76,7 @@ const FOLDERS = FOLDER_CACHE_KEYS + 8
 let root = ''
 let store: Store
 let adapter: Adapter
-let mgr: SessionManager
+let mgr: HostSessionManager
 let rpc: ReturnType<typeof createRpcHandler>
 
 /** What the manager holds in one of its caches — reached past its interface on purpose: the size is invisible through it */
@@ -92,7 +92,7 @@ beforeEach(() => {
   store = new Store()
   adapter = new Adapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-  mgr = new SessionManager(store, adapters, () => {})
+  mgr = new HostSessionManager(store, adapters, () => {})
   rpc = createRpcHandler(mgr, adapters)
 })
 

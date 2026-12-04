@@ -10,7 +10,7 @@ import { ExternalApps } from '../../apps/external/runtime.js'
 import { PROJECT_APPS, plantApp, until } from '../../apps/external/test-helpers.js'
 import { Store } from '../../dev-services/store.js'
 import { createRpcHandler } from '../../rpc.js'
-import { SessionManager } from '../../sessions/manager.js'
+import { HostSessionManager } from '../../host-session-manager.js'
 import { FIXTURE_APP } from '../../sessions/session-apps.test-helpers.js'
 import { HostServer } from '../../transport/server.js'
 import type { AgentAdapter, CreateSessionOpts, SessionHandle } from '../contract.js'
@@ -62,7 +62,7 @@ const handedBridge = new Map<string, { url: string; token: string }>()
 let root = ''
 let store: Store
 let rt: ExternalApps
-let mgr: SessionManager
+let mgr: HostSessionManager
 let server: HostServer
 let port = 0
 /** The host's RPC handler, called directly: what the person's own app can do */
@@ -116,7 +116,7 @@ beforeEach(async () => {
   // `opencode` stands for an ACP agent, which reaches Centralu's tools through the same bridge (#2231)
   const adapters = new Map<ToolName, AgentAdapter>([['codex', new NullAdapter()], ['opencode', new NullAdapter('opencode')]])
   // The host's own wiring (main.ts): each session's bridge gets its own credential, not TOKEN
-  mgr = new SessionManager(store, adapters, () => {}, (sessionId) => bridgeAddress(undefined, port, TOKEN, sessionId))
+  mgr = new HostSessionManager(store, adapters, () => {}, (sessionId) => bridgeAddress(undefined, port, TOKEN, sessionId))
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], runs: storeRunLedger(store) })
   mgr.apps.useExternalApps(rt)
   const rpc = createRpcHandler(mgr, adapters, { externalApps: rt })

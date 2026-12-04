@@ -11,7 +11,7 @@ import { memoryUpdateFolder } from '../lifecycle/update-resume.test-helpers.js'
 import { HOST_FAMILY } from '../os/real.js'
 import { isNetworkFailure } from './error-kind.js'
 import { RECONNECTING_FLAG_MS, interruptionAfter, stopOf } from './interruptions.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -118,7 +118,7 @@ const ECONNREFUSED = 'API Error: Connection refused — a firewall or proxy may 
 let store: Store
 let root: string
 let events: NormalizedEvent[]
-const hosts: SessionManager[] = []
+const hosts: HostSessionManager[] = []
 
 beforeEach(() => {
   store = new Store()
@@ -136,7 +136,7 @@ afterEach(async () => {
 function host(o: { updateResume?: UpdateResumeFolder } = {}) {
   const claude = new Adapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', claude]])
-  const mgr = new SessionManager(store, adapters, (e) => events.push(e), undefined, {
+  const mgr = new HostSessionManager(store, adapters, (e) => events.push(e), undefined, {
     worktreeRoot: join(root, 'worktrees'),
     ...(o.updateResume ? { updateResume: o.updateResume } : {}),
   })

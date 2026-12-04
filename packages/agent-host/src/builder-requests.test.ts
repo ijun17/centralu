@@ -12,7 +12,7 @@ import { ExternalApps } from './apps/external/runtime.js'
 import { PROJECT_APPS, plantApp } from './apps/external/test-helpers.js'
 import { Store } from './dev-services/store.js'
 import { createRpcHandler } from './rpc.js'
-import { SessionManager } from './sessions/manager.js'
+import { HostSessionManager } from './host-session-manager.js'
 import { OriginPorts } from './views/origin-ports.js'
 import { ViewHost } from './views/view-host.js'
 
@@ -59,7 +59,7 @@ let repo = ''
 let store: Store
 let rt: ExternalApps
 let views: ViewHost
-let mgr: SessionManager
+let mgr: HostSessionManager
 let rpc: ReturnType<typeof createRpcHandler>
 let projectId = ''
 let events: NormalizedEvent[] = []
@@ -79,7 +79,7 @@ beforeEach(async () => {
   events = []
   store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', new FakeAdapter()]])
-  mgr = new SessionManager(store, adapters, (e) => events.push(e), () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
+  mgr = new HostSessionManager(store, adapters, (e) => events.push(e), () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
   rt = new ExternalApps({
     projects: () => store.projects.projectRoots(),

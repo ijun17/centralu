@@ -6,7 +6,7 @@ import { createRpcHandler } from '../rpc.js'
 import { tempRoot } from '../temp-dir.test-helpers.js'
 import { FakeAdapter, FakeHandle, projectDirs } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { THEN_SETTLE_MS } from './self-compaction.js'
 
 /**
@@ -19,7 +19,7 @@ const STEP = 'Continue with step 3 of the plan in docs/x.md'
 
 let store: Store
 let events: NormalizedEvent[]
-const hosts: SessionManager[] = []
+const hosts: HostSessionManager[] = []
 const dir = projectDirs()
 
 beforeEach(() => {
@@ -40,7 +40,7 @@ function host() {
   claude.compactCommand = (focus) => (focus ? `/compact ${focus}` : '/compact')
   ;(claude.capabilities as { backgroundTasks: boolean }).backgroundTasks = true
   const adapters = new Map<ToolName, AgentAdapter>([['claude', claude]])
-  const mgr = new SessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: tempRoot('compact-then-home-') })
+  const mgr = new HostSessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: tempRoot('compact-then-home-') })
   hosts.push(mgr)
   return { mgr, claude, rpc: createRpcHandler(mgr, adapters) }
 }

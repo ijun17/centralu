@@ -12,7 +12,7 @@ import { SECRETS_FILE } from './apps/external/secrets.js'
 import { PROJECT_APPS, plantApp, until } from './apps/external/test-helpers.js'
 import { Store } from './dev-services/store.js'
 import { createRpcHandler } from './rpc.js'
-import { SessionManager } from './sessions/manager.js'
+import { HostSessionManager } from './host-session-manager.js'
 
 /**
  * The secrets field (M4 E) — does a value the person enters **leak nowhere inside the host**, and
@@ -60,7 +60,7 @@ function plant(args: string[], secrets = ['API_KEY']) {
 function make(timing: Record<string, number> = {}) {
   store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>()
-  const mgr = new SessionManager(store, adapters, (e) => events.push(e))
+  const mgr = new HostSessionManager(store, adapters, (e) => events.push(e))
   rt = new ExternalApps({
     projects: () => [{ id: 'p1', path: projRoot, trusted: true }],
     dataRoot,

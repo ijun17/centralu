@@ -1,5 +1,5 @@
 /**
- * SessionManager through RPC with an in-memory adapter: past sessions, resuming and catching up on a conversation.
+ * HostSessionManager through RPC with an in-memory adapter: past sessions, resuming and catching up on a conversation.
  * Shared fakes and the world each test starts from are in manager.test-helpers.ts.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,14 +11,14 @@ import { sessionLiveDefaults } from '@cc/protocol'
 import { RETRY_NOTE, UPDATE_CONTINUE_TEXT } from '../adapters/input-receipts.js'
 import type { AgentAdapter, CreateSessionOpts, EventSink, HistoryEvent, HistoryMessage } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { createRpcHandler } from '../rpc.js'
 import { CwdFiledAdapter, FakeAdapter, managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 let store: Store
 let adapter: FakeAdapter
-let mgr: SessionManager
+let mgr: HostSessionManager
 let events: NormalizedEvent[]
 let rpc: ReturnType<typeof createRpcHandler>
 
@@ -59,7 +59,7 @@ describe('loading past sessions', () => {
   const withListing = () => {
     const a = new ListingAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new SessionManager(store, adapters, (e) => events.push(e))
+    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
     return { a, m, rpc: createRpcHandler(m, adapters) }
   }
 
@@ -170,7 +170,7 @@ describe('a record unchanged outside is not read again', () => {
   /** Standing a new manager up on the same store = turning the app off and on (the cache is empty, but the marker remains). */
   const relaunch = (a: AgentAdapter) => {
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new SessionManager(store, adapters, (e) => events.push(e))
+    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
     return { m, call: createRpcHandler(m, adapters) }
   }
 
@@ -314,7 +314,7 @@ describe('a deleted session can be recovered from the past-conversations list', 
   it('is shown as "already imported" while in the list, and can be pulled in again once deleted', async () => {
     const a = new ListingAdapter2()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new SessionManager(store, adapters, (e) => events.push(e))
+    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
     const call = createRpcHandler(m, adapters)
     const p = (await trustedProject(call, tmpdir())) as { id: string }
 
@@ -379,7 +379,7 @@ describe('when the tool cannot find the conversation', () => {
   const setup = () => {
     const a = new GoneAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new SessionManager(store, adapters, (e) => events.push(e))
+    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
     return { a, m, call: createRpcHandler(m, adapters) }
   }
 
@@ -494,7 +494,7 @@ describe('when the tool cannot find the conversation', () => {
     const open = async (imported?: string) => {
       const a = new CursorLike()
       const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-      const m = new SessionManager(store, adapters, (e) => events.push(e))
+      const m = new HostSessionManager(store, adapters, (e) => events.push(e))
       const call = createRpcHandler(m, adapters)
       const p = (await trustedProject(call, tmpdir())) as { id: string }
       const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', ...(imported ? { resumeExternalId: imported, importHistory: true } : {}) })) as { id: string }
@@ -601,7 +601,7 @@ describe('when the tool cannot find the conversation', () => {
   it('switches no tool in a project no longer trusted: the session keeps its tool and conversation (#2643)', async () => {
     const other = new GoneAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new GoneAdapter()], ['codex', other]])
-    const m = new SessionManager(store, adapters, (e) => events.push(e))
+    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
     const call = createRpcHandler(m, adapters)
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
@@ -660,7 +660,7 @@ describe('the same conversation is not opened by two at once', () => {
   const setup = () => {
     const a = new ResumeAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new SessionManager(store, adapters, (e) => events.push(e))
+    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
     return { a, m, call: createRpcHandler(m, adapters) }
   }
 
@@ -716,7 +716,7 @@ describe('catching up on a conversation continued outside', () => {
   const setup = () => {
     const a = new SyncAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new SessionManager(store, adapters, (e) => events.push(e))
+    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
     return { a, m, call: createRpcHandler(m, adapters) }
   }
   const texts = async (call: ReturnType<typeof createRpcHandler>, id: string) =>
@@ -1026,7 +1026,7 @@ describe('catches up a session even when its cwd differs from the project path (
   it("a session born in a folder outside the project catches up from that folder's history", async () => {
     const a = new CwdFiledAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new SessionManager(store, adapters, (e) => events.push(e))
+    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
     const call = createRpcHandler(m, adapters)
     const projectDir = mkdtempSync(join(tmpdir(), 'cc-p6-project-'))
     const appDir = mkdtempSync(join(tmpdir(), 'cc-p6-app-'))
@@ -1114,7 +1114,7 @@ describe('when the resume identifier does not exist yet', () => {
   const setup = () => {
     const a = new LateIdAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new SessionManager(store, adapters, (e) => events.push(e))
+    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
     return { a, m, call: createRpcHandler(m, adapters) }
   }
 
@@ -1170,7 +1170,7 @@ describe('resumes from the original it was imported from when there is no identi
   it('continues via importedFrom even without an external_id', async () => {
     const a = new NoIdAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new SessionManager(store, adapters, (e) => events.push(e))
+    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
     const call = createRpcHandler(m, adapters)
     const p = (await trustedProject(call, tmpdir())) as { id: string }
 
@@ -1214,7 +1214,7 @@ describe('resuming happens once even with simultaneous messages', () => {
   it('two sends wait on the same resume — only one process starts', async () => {
     const a = new SlowAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new SessionManager(store, adapters, (e) => events.push(e))
+    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
     const call = createRpcHandler(m, adapters)
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
@@ -1252,7 +1252,7 @@ describe('catches up even from history accumulated as deltas', () => {
   it('reassembles the last response from its chunks to match, and appends only what follows', async () => {
     const a = new SyncAdapter2()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new SessionManager(store, adapters, (e) => events.push(e))
+    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
     const call = createRpcHandler(m, adapters)
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     a.toolHistory = [{ role: 'user', text: 'Question' }]
@@ -1304,7 +1304,7 @@ describe('resuming returns to where it was created', () => {
 
     // Restart the host — checks whether it reads the stored fact, not something left in memory.
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-    const restarted = new SessionManager(store, adapters, () => {})
+    const restarted = new HostSessionManager(store, adapters, () => {})
     adapter.lastCwd = null
 
     await createRpcHandler(restarted, adapters)('agents.resumeSession', { sessionId: s.id })
@@ -1334,7 +1334,7 @@ describe('resuming returns to where it was created', () => {
     expect(store.sessions.sessionCwd('old')).toBeNull()
 
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-    await new SessionManager(store, adapters, () => {}).processes.resumeSession('old')
+    await new HostSessionManager(store, adapters, () => {}).processes.resumeSession('old')
 
     expect(store.sessions.sessionCwd('old')).toBe(p.path)
   })

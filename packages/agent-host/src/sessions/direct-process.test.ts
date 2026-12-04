@@ -7,7 +7,7 @@ import { spawnLocalAgent, type LocalAgentProcess } from '../adapters/local-proce
 import { AgentVersionService } from '../agent-versions.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -97,7 +97,7 @@ function host() {
   const adapter = new Adapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
   const ref: { svc?: AgentVersionService } = {}
-  const mgr = new SessionManager(store, adapters, (e: NormalizedEvent) => ref.svc?.observe(e), undefined, { worktreeRoot: tmpdir() })
+  const mgr = new HostSessionManager(store, adapters, (e: NormalizedEvent) => ref.svc?.observe(e), undefined, { worktreeRoot: tmpdir() })
   const svc = new AgentVersionService({
     tools: () => [{ tool: 'claude', installedVersion: () => adapter.installedVersion() }],
     sessions: mgr,

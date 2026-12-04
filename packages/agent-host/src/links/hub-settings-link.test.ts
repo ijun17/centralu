@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { APP_VERSION, HUB_PATH_MAX, HubSettingsStamp, PROTOCOL_VERSION, type UiPreferencesPatch } from '@cc/protocol'
 import { hubOffer, hubSettingsOf, setPreferences } from './hub-settings.js'
 import { Store } from '../dev-services/store.js'
-import { SessionManager } from '../sessions/manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { createRpcHandler } from '../rpc.js'
 import { HostServer } from '../transport/server.js'
 import { Links } from './links.js'
@@ -26,7 +26,7 @@ async function machineHost(o: { older?: boolean } = {}) {
   store.projects.addProject({ id: 'p-remote', path: folder(), name: 'remote-project' })
   seedSession(store, 'p-remote', 'w1', 'worker', 'ext-w1', { model: 'sonnet' })
   const adapters = scriptedAdapters()
-  const mgr = new SessionManager(store, adapters, (e) => server.broadcast(e))
+  const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
   const handler = createRpcHandler(mgr, adapters)
   const onRpc: typeof handler = (method, ...rest) =>
     o.older && (method === 'agents.autoCompact' || method === 'prefs.set')
@@ -47,7 +47,7 @@ async function machineHost(o: { older?: boolean } = {}) {
 async function hubHost(machinePort: number, prefs: UiPreferencesPatch = {}) {
   const store = new Store()
   const adapters = scriptedAdapters()
-  const mgr = new SessionManager(store, adapters, (e) => server.broadcast(e))
+  const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
   const registry = storeRegistry(store)
   registry.add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
   const links = new Links({
@@ -134,7 +134,7 @@ describe('when agents compact on a linked machine (#1376)', () => {
 
 /** How deep agents may start agents (#2621): a machine judges its sessions' starts by its own preferences */
 describe("the hub's agent limits on a linked machine (#2621)", () => {
-  const limits = (m: { mgr: SessionManager }) => {
+  const limits = (m: { mgr: HostSessionManager }) => {
     const { agentDepth } = m.mgr.prefs.uiPreferences()
     return { agentDepth }
   }
@@ -186,7 +186,7 @@ describe("the hub's agent limits on a linked machine (#2621)", () => {
 async function meshHost() {
   const store = new Store()
   const adapters = scriptedAdapters()
-  const mgr = new SessionManager(store, adapters, (e) => server.broadcast(e))
+  const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
   const registry = storeRegistry(store)
   const ports = new Map<string, number>()
   const links = new Links({
@@ -344,7 +344,7 @@ describe('a chain of linked hosts (#2632)', () => {
 describe('an offer and the hosts it passed through (#2632)', () => {
   /** The preferences of a host that links machines, as `prefs.set` sees them */
   function prefsHere() {
-    const mgr = new SessionManager(new Store(), scriptedAdapters(), () => {})
+    const mgr = new HostSessionManager(new Store(), scriptedAdapters(), () => {})
     cleanups.push(() => mgr.tenure.disposeAll())
     return mgr.prefs
   }

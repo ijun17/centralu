@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ApprovalDecision, ProjectInfo, SessionInfo, StoredMessage, SubagentStepsHeld, ToolName, TrashedSession, TrashedSubagentSteps } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { createRpcHandler } from '../rpc.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -51,7 +51,7 @@ beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-subagent-trash-')))
   store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', new QuietAdapter()]])
-  rpc = createRpcHandler(new SessionManager(store, adapters, () => {}), adapters)
+  rpc = createRpcHandler(new HostSessionManager(store, adapters, () => {}), adapters)
 })
 
 afterEach(() => {

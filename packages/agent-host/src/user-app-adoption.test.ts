@@ -9,7 +9,7 @@ import { MANIFEST_VERSION } from './apps/external/manifest.js'
 import { Store } from './dev-services/store.js'
 import { ADOPTED_USER_APPS_KEY } from './dev-services/store/user-app-adoption.js'
 import { createRpcHandler } from './rpc.js'
-import { SessionManager } from './sessions/manager.js'
+import { HostSessionManager } from './host-session-manager.js'
 import type { AppSessionKey } from './sessions/session-apps.js'
 import { removeTree, tempRoot } from './temp-dir.test-helpers.js'
 import { SLOW } from '../../../tooling/test-timing.js'
@@ -25,7 +25,7 @@ let root = ''
 let dataRoot = ''
 let store: Store
 let rt: ExternalApps
-let mgr: SessionManager
+let mgr: HostSessionManager
 let adoption: UserAppAdoption
 let changed = 0
 
@@ -74,7 +74,7 @@ function makeRuntime(): void {
  */
 function startHost(): void {
   emitted = []
-  mgr = new SessionManager(store, new Map<ToolName, AgentAdapter>(), (e) => emitted.push(e))
+  mgr = new HostSessionManager(store, new Map<ToolName, AgentAdapter>(), (e) => emitted.push(e))
   mgr.apps.useExternalApps(rt)
   adoption = new UserAppAdoption({ rt, store, sessionsMoved: (ids, pid) => mgr.sessionsMovedToProject(ids, pid), changed: () => changed++ })
 }
