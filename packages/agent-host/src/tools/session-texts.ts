@@ -5,6 +5,7 @@ import { label, shortId } from '../session-ref.js'
 import type { ForkNote, ForkRefused, HandedOffBy, MovedChild, MovedState, ReadStopped, RetryEnded, SessionTexts, StaleId, WakeRefused } from '../sessions/session-texts.js'
 import { RATE_LIMITED, SERVER_OVERLOADED } from '../adapters/overloaded.js'
 import { appMessageFrame } from './app-messages.js'
+import { buildHandoffRecord, shiftPartLines } from './handoff-record.js'
 import { scriptMessageFrame } from './script-messages.js'
 import { plainQuoted } from '../tool-answers.js'
 
@@ -250,6 +251,9 @@ export const SESSION_TEXTS: SessionTexts = {
   retryEnded,
   wakeRefused,
   forkRefused,
+  handoffRecord: buildHandoffRecord,
+  shiftPartLines,
+  assistantFrom: (name) => `The Assistant (${JSON.stringify(name)})`,
   appMessageFrame,
   scriptMessageFrame,
 }

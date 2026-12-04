@@ -17,7 +17,6 @@ import type { DelegationHost } from './delegation-host.js'
 import type { HandedOffBy, WakeRefused } from './session-texts.js'
 import { truncate, type ExternalConversations } from './external-conversations.js'
 import type { HandoffChildren } from './handoff-children.js'
-import { shiftPartLines } from './handoff-record.js'
 import type { HandoffNotes } from './handoff-notes.js'
 import type { HostCardsHost } from './host-cards.js'
 import type { LaunchRecords, LaunchRecordsHost } from './launch-records.js'
@@ -506,7 +505,7 @@ export class SessionStarts {
       if (moved.length) {
         const movedBlock = this.host.sessionTexts.movedWork(moved)
         // The record's table of parts names lines; they move down by the block put above them (#1481)
-        note = movedBlock + shiftPartLines(note, movedBlock.split('\n').length - 1)
+        note = movedBlock + this.host.sessionTexts.shiftPartLines(note, movedBlock.split('\n').length - 1)
         try {
           if (fromSessionId && params.projectId) writeHandoffNoteSync(params.projectId, fromSessionId, note)
         } catch (e) {

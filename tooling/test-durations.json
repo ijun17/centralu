@@ -420,7 +420,7 @@
     "packages/agent-host/src/sessions/handoff-children.test.ts": 6.7,
     "packages/agent-host/src/sessions/handoff-flow.test.ts": 1,
     "packages/agent-host/src/sessions/handoff-mail.test.ts": 15.8,
-    "packages/agent-host/src/sessions/handoff-record.test.ts": 0.1,
+    "packages/agent-host/src/tools/handoff-record.test.ts": 0.1,
     "packages/agent-host/src/sessions/handoff-session.test.ts": 4.7,
     "packages/agent-host/src/sessions/host-cards.test.ts": 0.3,
     "packages/agent-host/src/sessions/host-leaving.test.ts": 1,

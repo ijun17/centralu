@@ -4,6 +4,7 @@ import { Store } from '../dev-services/store.js'
 import type { AgentRunWait } from './app-agents.js'
 import type { HostAskAnswer } from './host-cards.js'
 import { HandoffFlow, type HandoffFlowHost } from './handoff-flow.js'
+import { SESSION_TEXTS } from '../tools/session-texts.js'
 
 /*
  * The Assistant's handoff_session on its own (#694): the steps a handoff takes, in order, and what each failure on
@@ -43,6 +44,7 @@ beforeEach(() => {
   host = {
     meta,
     store,
+    sessionTexts: SESSION_TEXTS,
     turnObservers,
     toolProblem: async (tool) => {
       steps.push(`toolProblem ${tool}`)

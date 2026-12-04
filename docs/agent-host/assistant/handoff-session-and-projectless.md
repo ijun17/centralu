@@ -5,7 +5,7 @@ so it can replace a session that has drifted, or move its work to the other CLI,
 **from the record by default**, in the tool and in the window alike (owner decision on #694; the window archives
 the original by default, #1477): the session being
 replaced is the one least likely to summarize correctly (repeated compaction, stale state, a summary carrying injected
-text), and the record mode asks it nothing (`exportHandoffRecord`, `sessions/handoff-record.ts`; the note opens (#1481) with a contents section built without a model: the
+text), and the record mode asks it nothing (`exportHandoffRecord`, `tools/handoff-record.ts`; the note opens (#1481) with a contents section built without a model: the
 the reply that ended each of its last turns in full, the sessions the predecessor started by state with ids, its running background work and a table of the note's
 parts with line numbers; the name of the note the predecessor itself took over from is in the header; and a tool result is cut to
 its first 500 characters with a marker, every call keeping its input). Asking

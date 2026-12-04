@@ -1,6 +1,7 @@
 import { bytesText } from '../bytes-text.js'
 import { scriptLabel } from '../mail/script-label.js'
-import type { AgentLook, StoredMessage } from '@cc/protocol'
+import type { StoredMessage } from '@cc/protocol'
+import type { HandoffRecordFacts, RecordBackground, RecordChild } from '../sessions/session-texts.js'
 import { trustedJsonText } from '../json-value.js'
 
 /**
@@ -194,15 +195,6 @@ function endingReplies(entries: Entry[]): { seq: number; text: string }[] {
   return out
 }
 
-/** A session the predecessor started (start_agent, or a worktree child of it), as the contents section lists it (#1481) */
-export type RecordChild = {
-  id: string
-  name: string
-  state: Exclude<AgentLook, 'waiting'> | 'waiting for the person'
-}
-/** A background task of the predecessor that is running now (#1481) */
-export type RecordBackground = { id: string; kind: string; description: string; timer?: boolean }
-
 /** The first `n` UTF-16 units of `s`, never ending between the two halves of a surrogate pair */
 function cut(s: string, n: number): string {
   const last = s.charCodeAt(n - 1)
@@ -268,34 +260,7 @@ function contentsSection(c: {
   return out.join('\n')
 }
 
-export function buildHandoffRecord(opts: {
-  name: string
-  tool: string
-  /** The tool the successor will use. Omit if unknown — the header then writes only the predecessor's tool, with no arrow */
-  toTool?: string
-  /** The tool's last compaction-summary text (from a codex rollout). null means no summary section */
-  summary: string | null
-  /** **All** of the session's rows, in time order — handling before and after the pivot happens here */
-  rows: StoredMessage[]
-  /**
-   * The seq of the last successful compaction marker. null means only the recency cap is applied. A session has none when it
-   * was stored before Codex left one from its `contextCompaction` item (`thread/compacted` is sent by no measured CLI, #303),
-   * or was imported from a tool whose record names no compaction; a remote (encrypted) codex compaction has no summary (#267)
-   */
-  pivotSeq: number | null
-  cap?: number
-  /** The note of the session the predecessor itself took over from (#1481), named in the header so the chain can be followed; never copied in */
-  previousNote?: string | null
-  /**
-   * The line naming this session's id and the ids it took over from, nearest first (#1487), in the header; never copied in.
-   * The successor reads them with `sessions` read and find, archived or not (`SessionTexts.lineage`)
-   */
-  lineage?: string
-  /** The sessions the predecessor started, for the contents section (#1481) */
-  children?: RecordChild[]
-  /** The predecessor's running background work, for the contents section (#1481) */
-  background?: RecordBackground[]
-}): string {
+export function buildHandoffRecord(opts: HandoffRecordFacts): string {
   const cap = opts.cap ?? RECORD_CAP
   const all = toEntries(opts.rows)
   const lastSeq = opts.rows.length ? opts.rows[opts.rows.length - 1]!.seq : 0

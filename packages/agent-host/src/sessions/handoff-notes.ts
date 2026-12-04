@@ -6,7 +6,7 @@ import { asObj } from '../json-value.js'
 import { rpcError } from '../rpc-error.js'
 import type { DelegationHost } from './delegation-host.js'
 import { agentLook, errorMessage, liveBackgroundTasks } from '@cc/protocol'
-import { buildHandoffRecord, type RecordChild } from './handoff-record.js'
+import type { RecordChild } from './session-texts.js'
 import type { SessionAppWiringHost } from './session-app-wiring.js'
 
 /**
@@ -134,7 +134,7 @@ export class HandoffNotes {
         return { id: s.id, name: s.name, state: look === 'waiting' ? 'waiting for the person' : look }
       })
     const background = liveBackgroundTasks(m.backgroundTasks ?? []).map((t) => ({ id: t.id, kind: t.kind, description: t.description, ...(t.timer ? { timer: true } : {}) }))
-    const text = buildHandoffRecord({ name: m.name, tool: m.tool, toTool, summary, rows, pivotSeq, previousNote, lineage: this.host.sessionTexts.lineage(this.lineageOf(sessionId)), children, background })
+    const text = this.host.sessionTexts.handoffRecord({ name: m.name, tool: m.tool, toTool, summary, rows, pivotSeq, previousNote, lineage: this.host.sessionTexts.lineage(this.lineageOf(sessionId)), children, background })
     // Written into the data folder (#142) — nothing at all is written into the user's own repository
     return { text, path: await writeHandoffNote(m.projectId, sessionId, text) }
   }

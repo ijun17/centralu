@@ -3,7 +3,7 @@ import type { HandoffRefused, HandoffResult } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { AgentRunWait } from './app-agents.js'
 import type { HostAsk, HostAskAnswer } from './host-cards.js'
-import type { HandedOffBy } from './session-texts.js'
+import type { HandedOffBy, SessionTexts } from './session-texts.js'
 import { trustedJsonText } from '../json-value.js'
 import { presetWithin } from './start-agent.js'
 import { raceBound } from '../timing.js'
@@ -14,6 +14,7 @@ import { isOrdinary } from './session-facts.js'
  * getters for its fields, never a copy of them.
  */
 export type HandoffFlowHost = {
+  readonly sessionTexts: Pick<SessionTexts, 'assistantFrom'>
   readonly meta: ReadonlyMap<string, SessionInfo>
   readonly store: Store
   /** `log`: what the auto log line names instead of the card's kind */
@@ -277,7 +278,7 @@ export class HandoffFlow {
       ...(same && target.verbosity ? { verbosity: target.verbosity } : {}),
       ...(same && target.serviceTier ? { serviceTier: target.serviceTier } : {}),
       permissionPreset: target.permissionPreset,
-      initialPrompt: handoffOpening(target.name, note.text, note.path, instructions ? { from: `The Assistant (${JSON.stringify(callerName)})`, text: instructions } : undefined),
+      initialPrompt: handoffOpening(target.name, note.text, note.path, instructions ? { from: this.host.sessionTexts.assistantFrom(callerName), text: instructions } : undefined),
       initialFrom: { sessionId: callerId, name: callerName },
       handoff: { from: target.name, note: note.text, fromSessionId: target.id },
       // The original's one line about it, with what moved (#2360)

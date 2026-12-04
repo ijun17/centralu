@@ -291,9 +291,6 @@ packages/agent-host/src/sessions/handoff-flow.test.ts @typescript-eslint/no-unne
 packages/agent-host/src/sessions/handoff-flow.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/sessions/handoff-flow.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/sessions/handoff-notes.ts @typescript-eslint/no-unsafe-type-assertion 3
-packages/agent-host/src/sessions/handoff-record.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
-packages/agent-host/src/sessions/handoff-record.ts @typescript-eslint/no-non-null-assertion 7
-packages/agent-host/src/sessions/handoff-record.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/sessions/handoff-session.test.ts @typescript-eslint/no-floating-promises 1
 packages/agent-host/src/sessions/host-cards.test.ts @typescript-eslint/no-unnecessary-type-assertion 4
 packages/agent-host/src/sessions/host-cards.ts @typescript-eslint/no-unsafe-type-assertion 1
@@ -363,6 +360,9 @@ packages/agent-host/src/this-machine.ts @typescript-eslint/no-unsafe-type-assert
 packages/agent-host/src/timing.ts @typescript-eslint/no-unnecessary-type-assertion 2
 packages/agent-host/src/tool-launch.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/tools/app-guide.ts @typescript-eslint/no-unsafe-type-assertion 1
+packages/agent-host/src/tools/handoff-record.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
+packages/agent-host/src/tools/handoff-record.ts @typescript-eslint/no-non-null-assertion 7
+packages/agent-host/src/tools/handoff-record.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/transport/bridge-token.ts @typescript-eslint/no-non-null-assertion 2
 packages/agent-host/src/transport/bridge-token.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/transport/event-log.ts @typescript-eslint/no-non-null-assertion 1

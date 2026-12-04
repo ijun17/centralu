@@ -1,3 +1,4 @@
+import type { AgentLook, StoredMessage } from '@cc/protocol'
 import type { RetryLaterReason } from '../adapters/overloaded.js'
 // The sessions module's notes and notices that are no tool's answer, as facts the MCP module words (design §10, `SESSION_TEXTS`)
 
@@ -63,6 +64,37 @@ export type AppMessageSource = { appId: string; projectId: string | null; name: 
 export type AppMessageVia = AppViewPlace | 'request' | 'notice'
 export type AppViewPlace = 'inline' | 'pinned'
 
+/** A session the predecessor started (start_agent, or a worktree child of it), as the contents section lists it (#1481) */
+export type RecordChild = {
+  id: string
+  name: string
+  state: Exclude<AgentLook, 'waiting'> | 'waiting for the person'
+}
+/** A background task of the predecessor that is running now (#1481) */
+export type RecordBackground = { id: string; kind: string; description: string; timer?: boolean }
+
+/** What a handoff record is built from (tools/handoff-record.ts) */
+export type HandoffRecordFacts = {
+  name: string
+  tool: string
+  /** The successor's tool, when known: the header names it after an arrow */
+  toTool?: string
+  /** The tool's last compaction summary (a codex rollout's), or null for no summary section */
+  summary: string | null
+  /** All of the session's rows, in time order */
+  rows: StoredMessage[]
+  /** The seq of the last compaction marker (#303, #267), or null for the recency cap alone */
+  pivotSeq: number | null
+  cap?: number
+  /** The note the predecessor itself took over from (#1481), named in the header, never copied in */
+  previousNote?: string | null
+  /** The header's line of this session's id and the ids it took over from (#1487, `SessionTexts.lineage`) */
+  lineage?: string
+  /** For the contents section (#1481): the sessions the predecessor started and its running background work */
+  children?: RecordChild[]
+  background?: RecordBackground[]
+}
+
 export type SessionTexts = {
   lineReadOn(seq: number, offset: number): string
   lineShown(start: number, end: number, total: number): string
@@ -92,6 +124,12 @@ export type SessionTexts = {
   retryEnded(fact: RetryEnded): string
   wakeRefused(fact: WakeRefused): string
   forkRefused(fact: ForkRefused): string
+  /** The handoff record (#78), with no model */
+  handoffRecord(fact: HandoffRecordFacts): string
+  /** The record's table of parts after `by` lines were put above it */
+  shiftPartLines(note: string, by: number): string
+  /** Who gives a handoff's instructions: the Assistant, by its name */
+  assistantFrom(name: string): string
   appMessageFrame(app: AppMessageSource, text: string, via?: AppMessageVia): string
   scriptMessageFrame(credential: string, text: string): string
 }
