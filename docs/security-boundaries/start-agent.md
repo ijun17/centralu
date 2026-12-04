@@ -56,9 +56,8 @@ apply to `safe` and `normal`; `auto` opens the consent card (#603), with a log l
   can run it (`launchRefusal`, read in `StartAgentFlow`). The consent is a card under `safe` and `normal` (no
   project's trust stands in for it), with "always for this project" kept as always for the Assistant while the host
   serves it, since there is no project to remember it for; `auto` opens it. The depth binds as for any caller: the Assistant is at 0.
-- **A ceiling**: Settings → Agents → Running agents per project (`prefs.agentCeiling`).
-  Empty uses the preset default: no ceiling under `auto`, 4 otherwise (`AGENT_CEILING`); zero
-  explicitly removes the ceiling, and a positive integer limits all running children in each project.
+- **No ceiling**: nothing limits how many children run at once (design §6, a warning only). `prefs.agentCeiling`, which
+  Settings still sets, is read by nothing.
 - **Visible**: each child is an ordinary session in the sidebar with its own approval cards and Stop, and outlives
   the caller's deletion. Its task is recorded as sent by the caller (`from`), not by the person.
   The parent's later mail to it is plain mail (#2633): it gives no work and no report follows it. Only the start's

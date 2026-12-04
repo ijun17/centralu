@@ -15,18 +15,11 @@ refusal/card rules below for `safe` and `normal`:
    under every preset, `auto` included, with an error that names the setting and where it is; at 1, a child cannot
    start agents, and neither can a session handling a task another session gave it. The setting is read at each call
    (and again after the card, below), so lowering it applies to the next start. Forks read the same.
-2. **How many.** Settings → Agents → Running agents per project persists `prefs.agentCeiling`,
-   read at call time. Empty/null means no ceiling under `auto`, `AGENT_CEILING` (4) otherwise;
-   zero is unlimited, and a positive integer sets a ceiling per project over all its sessions.
-   A child counts while a delegated turn runs; a child on a linked machine (#1038) counts under its parent's project
-   while a task its parent gave it is open (`RemoteAgents.workingIn`, #1948 step 6); a removed machine's child holds no place,
-   and one deleted there while the link was down is forgotten when the link is back (`caughtUp`). Checked before the card and again after it,
-   and for a new turn given by `mail` send. The check after the card also takes the place (#673 review,
-   `agentStartReserved`): one synchronous step, held through `createSession` until the child's delegation counts it,
-   given back if the start fails, so calls at once cannot pass the ceiling together. A fork takes its place the same way
-   (`reservePlace`). Once the child's session exists, the caller's gates (`agentStartGateError`) and the preset rule
-   are read again with no wait before its delegation; a session that fails them gets no task and goes to the session archive. A request still waiting on the
-   person's card holds no place: it may stand for hours, and is counted when it is approved.
+2. **How many.** No limit counts the children running at once (design §6, a warning only: the hourly count of turns
+   mail started). `prefs.agentCeiling`, which Settings → Agents still sets, is read by nothing; removing that control is a UI
+   change and a protocol step. Once the child's session exists, the caller's gates (`agentStartGateError`) and the preset rule
+   are read again with no wait before its delegation; a session that fails them gets no task and goes to the session archive.
+   One whose task mail cannot be written stays the caller's child, and the start says so with the call that sends the task.
 3. **Choice.** `tool` defaults to the project's tool; the model and effort to that tool's remembered choice for the
    project (#107), or the person's choice for the `difficulty` (below). A model or effort the tool's list does not have is refused with the list (`agentChoiceError`;
    an alias the ids or labels contain passes, and a tool that cannot list passes all). The check never holds the call

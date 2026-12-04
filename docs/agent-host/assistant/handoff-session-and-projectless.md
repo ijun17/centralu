@@ -49,14 +49,14 @@ the session to write it (`mode: "agent"`) stays an option in both.
   tool titles and paths stay on one line, and the predecessor's name is JSON-quoted (#797), so no line of the
   session's own text can start a row either. Creating it
   moves the original's children ([handoff.md](handoff.md), scope `kept`): **the original always stays**, and is told in its
-  conversation, in one line, who took over and what moved with it (#2360). The person removes it.
+  conversation, in one line, who took over and what moved with it (#2360). The person or the Assistant archives it.
 - **Agent mode** sends the window's prompt (`handoffPrompt`, now in the protocol) as the Assistant's message, waits
   for the turn to end and reads the note from the store (`exportHandoffNote`). The turn's end is read as the delegation flow
   reads a child's (`AgentRunWait` among `turnObservers`, #428): a turn that fails, hits a limit or is stopped, or ends
   with no note, answers at once and says which, instead of the bound's "wrote no note". The call waits up to 240 seconds, under
-  the Codex bridge's 280; past that it answers "still running" with a handle, the handoff goes on, and calling again
-  with `waitFor` set to that handle waits on that run. The handle's result is read once and kept at most ten minutes;
-  a run nobody waits on frees its session when it ends, so a later call on that session is a new handoff. One handoff
+  the Codex bridge's 280; past that it answers "still running", the handoff goes on by itself, and the answer names
+  `sessions find` to see the new session. There is no handle to wait on; the run frees its session when it ends, so a
+  later call on that session is a new handoff. One handoff
   per session at a time: the session is claimed before anything is awaited and freed when the whole run ends, and a
   call that finds it claimed is refused. The note may take ten minutes, as in the window.
 - **Not done**: the grid slot is not swapped (the window does that for its own handoff), and a host swap while an agent
@@ -88,8 +88,7 @@ the Assistant's own lines say to do small things outside any project itself rath
   answer from an older window, is kept as always for the Assistant while this host serves it, which the card says
   ("lasts until Centralu restarts"). `auto` opens it. The depth binds as for any caller; the Assistant is at 0, so
   its child starts none.
-- **The rest is the same**: the per-place ceiling (`agentCeilingError`, counted over the Assistant's children that
-  are still here, and worded as "agents you started"), the
+- **The rest is the same**: the
   finish notice through the report path, a request kept across a swap (its `projectId` is the empty place id), and
   and `sessions` stop and archive.
 

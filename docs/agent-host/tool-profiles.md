@@ -199,14 +199,16 @@ Models give several words, synonyms included, so one that misses costs nothing.
 ## Finding sessions
 
 `sessions find` lists sessions as the sidebar shows them (`tools/sidebar-list.ts`): each project under a heading (its name,
-short id, machine and trust; `no sessions` when it has none), its sessions under it nested as the sidebar nests them, each
+short id, machine and trust; `no sessions` when it has none). A project is shown everywhere as `web-shop (p_3f2a91c0)`
+(`projectLabel`): `p_` and the first 8 characters of its own id, on a linked machine too, which tells it from a session's id, its sessions under it nested as the sidebar nests them, each
 `"name" (short id) · working|resting`, the caller's own marked `· you`. The caller's project comes first, then the others
 by their latest activity; within a project starred sessions, then working ones, then the most recent, each tree kept whole.
 A session in no project, or in one its machine has not listed, keeps a heading of its own rather than leaving the list.
 
 The list keeps to 40 lines (about 1,000 tokens), and one project to 8 when several are listed. What does not fit is never
-cut silently: a project's rest folds into `+N more [state]: sessions(action="find", args={project: "…"})`, and the projects
-that do not fit into `+N more projects: …`. `project` takes a name or a short id as the heading shows it, the same reading a
+cut silently: a project's rest folds into `+N more [state]: sessions(action="find", args={project: "…"})`, a single
+project's into `+N older: add words or since`, and the projects that do not fit into `+N more projects: …`. `project`
+takes a name, a whole id or the `p_` short id as the heading shows it, the same reading a
 start uses (`projectNamed`); one no project has is answered with the names like it. `words` also searches past
 conversations; `since` ("30m", "2h", "3d" or a date) keeps the sessions active since then.
 
