@@ -622,6 +622,19 @@ describe('the Assistant', () => {
     expect(adapter.handleOf(worker!.id)!.sent[0]).toContain('> do the work')
   })
 
+  it("sessions start in a project — the difficulty runs on the person's model for it, and code intelligence is off unless asked", async () => {
+    mailOn()
+    const p = await addProject()
+    const orc = await mgr.assistant()
+    const projName = ((await rpc('projects.list', {})) as { id: string; name: string }[]).find((x) => x.id === p.id)!.name
+    mgr.prefs.setUiPreferences({ agentModels: { claude: { heavy: { model: 'opus', effort: 'max' } } } })
+
+    await mgr.runCentraluTool(orc.id, 'sessions', { action: 'start', args: { task: 'hard work', project: projName, difficulty: 'heavy' } })
+    expect(adapter.lastOpts).toMatchObject({ model: 'opus', effort: 'max', noCodeIntelligence: true })
+    await mgr.runCentraluTool(orc.id, 'sessions', { action: 'start', args: { task: 'typed work', project: projName, lsp: true } })
+    expect(adapter.lastOpts?.noCodeIntelligence).toBeFalsy()
+  })
+
   /**
    * There is no project boundary in its sight. This is a property that must remain after the
    * project stage was removed, and reintroducing a boundary would get caught here — the manager's

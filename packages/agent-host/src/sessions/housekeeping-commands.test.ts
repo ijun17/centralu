@@ -1,3 +1,4 @@
+import { shortId } from '../session-ref.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -81,7 +82,7 @@ describe('rename_session', () => {
     const s = await newSession('Old name')
     const r = await run(orc.id, 'rename_session', { sessionId: s.id, name: ' New "name" ' })
     expect(r.isError).toBeFalsy()
-    expect(r.text).toBe(`Renamed "Old name" [${s.id}] to "New \\"name\\"". Renaming it back sets the old name.`)
+    expect(r.text).toBe(`Renamed "Old name" (${shortId(s.id)}) to "New \\"name\\"". Renaming it back sets the old name.`)
     expect(await nameOf(s.id)).toBe('New "name"')
     expect(asking(orc.id)).toBe(false)
     expect((await run(orc.id, 'rename_session', { sessionId: s.id, name: 'New "name"' })).text).toContain('already has that name; nothing changed.')
@@ -118,9 +119,9 @@ describe('rename_session and clear_background_tasks: which sessions they act on'
     meta(far.id).unreachable = true
     for (const command of ['rename_session', 'clear_background_tasks'] as const) {
       const a = await run(orc.id, command, command === 'rename_session' ? { sessionId: lead.id, name: 'Taken' } : { sessionId: lead.id })
-      expect(a.text, command).toContain('"Lead" is a coordinator; only the person changes those.')
+      expect(a.text, command).toMatch(/"Lead" \([0-9a-f]{8}\) is a coordinator; only the person changes those\./)
       const b = await run(orc.id, command, command === 'rename_session' ? { sessionId: far.id, name: 'Taken' } : { sessionId: far.id })
-      expect(b.text, command).toContain('"Far" is on a machine that cannot be reached just now')
+      expect(b.text, command).toContain(`"Far" (${shortId(far.id)}) is on a machine that cannot be reached just now`)
     }
     expect(await nameOf(lead.id)).toBe('Lead')
     expect(await nameOf(far.id)).toBe('Far')

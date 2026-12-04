@@ -33,6 +33,13 @@ describe('find and help', () => {
     expect((await run(toolsWith({}), 'find', { words: 'zzz' })).text).toContain(`The areas: ${AREAS.join(', ')}.`)
   })
 
+  it('answers a find with wrong arguments with its usage, as every action is answered (W1)', async () => {
+    const r = await run(toolsWith({}), 'find', { words: ['link', 'machine'] })
+    expect(r.isError).toBe(true)
+    expect(r.text).toMatch(/^Wrong arguments for centralu find \(words: .+\)\. It takes: find \{words\}\.\n\n## find\n/)
+    expect(r.text).toContain('Example: centralu(action="find", args={words: "link machine remote ssh"})')
+  })
+
   it('lists every command under its area, one area with each line, and one command with its arguments and their types', async () => {
     const all = (await run(toolsWith({}), 'help')).text
     for (const c of COMMANDS) expect(all).toContain(c.name)

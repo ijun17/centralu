@@ -105,11 +105,12 @@ describe('codeIntelligenceOff — which sessions start without a language server
   it("its caller can keep it on for the task (lsp: true); false is the default said aloud", () => {
     expect(codeIntelligenceOff(ci({ askedBy: 'parent', lsp: true }))).toBe(false)
     expect(codeIntelligenceOff(ci({ askedBy: 'parent', lsp: false }))).toBe(true)
+    // A child started in another project has no askedBy there: the start's false is what makes it one
+    expect(codeIntelligenceOff(ci({ lsp: false }))).toBe(true)
   })
 
   it("sessions the person starts keep the person's own setting, whatever else they are", () => {
     expect(codeIntelligenceOff(ci())).toBe(false)
-    expect(codeIntelligenceOff(ci({ lsp: false }))).toBe(false)
     expect(codeIntelligenceOff(ci({ kind: 'orchestrator' }))).toBe(false)
     // A builder session is the person's own work on their app, not an app's agent
     expect(codeIntelligenceOff(ci({ appId: 'app-notes', builder: true }))).toBe(false)

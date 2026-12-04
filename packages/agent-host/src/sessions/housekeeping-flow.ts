@@ -3,6 +3,7 @@ import type { HousekeepingRequest } from '../adapters/contract.js'
 import { findProject, readProjects, shown, whereText } from './app-lookup.js'
 import { plainQuoted, plural } from './tool-answers.js'
 import { call } from '../call-shape.js'
+import { label, shortId } from '../session-ref.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 
 export type { HousekeepingRequest }
@@ -72,9 +73,9 @@ export class HousekeepingFlow {
     if (!checked.success) return { error: issuesOf(checked.error) }
     if (checked.data === caller) return { error: 'This session is the one asking; it does not change itself.' }
     const row = (await callWindow(rpc, 'sessions.list', {})).find((s) => s.id === checked.data)
-    if (!row) return { error: `No session [${checked.data}] is listed; ${call('sessions', 'find')} shows them.` }
-    if (row.kind !== 'worker') return { error: `${shown(row.name)} is ${isAssistantKind(row.kind) ? 'an Assistant' : 'a coordinator'}; only the person changes those.` }
-    if (row.unreachable) return { error: `${shown(row.name)} is on a machine that cannot be reached just now; try again when it answers.` }
+    if (!row) return { error: `No session ${shortId(checked.data)} is listed; ${call('sessions', 'find')} shows them.` }
+    if (row.kind !== 'worker') return { error: `${label(row)} is ${isAssistantKind(row.kind) ? 'an Assistant' : 'a coordinator'}; only the person changes those.` }
+    if (row.unreachable) return { error: `${label(row)} is on a machine that cannot be reached just now; try again when it answers.` }
     return { row }
   }
 
@@ -88,9 +89,9 @@ export class HousekeepingFlow {
     const found = await this.session(rpc, caller, id)
     if ('error' in found) return { ok: false, error: found.error }
     const { row } = found
-    if (row.name === next) return { ok: true, text: `${shown(row.name)} [${row.id}] already has that name; nothing changed.` }
+    if (row.name === next) return { ok: true, text: `${label(row)} already has that name; nothing changed.` }
     await callWindow(rpc, 'sessions.rename', { sessionId: row.id, name: next })
-    return { ok: true, text: `Renamed ${shown(row.name)} [${row.id}] to ${shown(next)}. Renaming it back sets the old name.` }
+    return { ok: true, text: `Renamed ${label(row)} to ${shown(next)}. Renaming it back sets the old name.` }
   }
 
   /** The person's star on a session (#2633): the same twice answers that it already is */
@@ -98,10 +99,9 @@ export class HousekeepingFlow {
     const found = await this.session(rpc, caller, id)
     if ('error' in found) return { ok: false, error: found.error }
     const { row } = found
-    const what = `${shown(row.name)} [${row.id}]`
-    if ((row.starred ?? false) === starred) return { ok: true, text: `${what} is already ${starred ? 'starred' : 'not starred'}; nothing changed.` }
+        if ((row.starred ?? false) === starred) return { ok: true, text: `${label(row)} is already ${starred ? 'starred' : 'not starred'}; nothing changed.` }
     await callWindow(rpc, 'sessions.setStarred', { sessionId: row.id, starred })
-    return { ok: true, text: starred ? `Starred ${what}: it stays on top of its project's list, and is not archived until it is unstarred.` : `Unstarred ${what}: it can be archived now.` }
+    return { ok: true, text: starred ? `Starred ${label(row)}: it stays on top of its project's list, and is not archived until it is unstarred.` : `Unstarred ${label(row)}: it can be archived now.` }
   }
 
   private async clearTasks(rpc: WindowRpc, id: string): Promise<HousekeepingAnswer> {
@@ -109,9 +109,9 @@ export class HousekeepingFlow {
     if ('error' in found) return { ok: false, error: found.error }
     const { row } = found
     const ended = (row.backgroundTasks ?? []).filter((t) => t.status !== 'running').length
-    if (!ended) return { ok: true, text: `${shown(row.name)} [${row.id}] has no ended background task on its list; nothing changed.` }
+    if (!ended) return { ok: true, text: `${label(row)} has no ended background task on its list; nothing changed.` }
     await callWindow(rpc, 'agents.clearBackgroundTasks', { sessionId: row.id })
-    return { ok: true, text: `Took ${plural(ended, 'ended background task')} off the list of ${shown(row.name)} [${row.id}]. Tasks still running stay; they are the tool's to end.` }
+    return { ok: true, text: `Took ${plural(ended, 'ended background task')} off the list of ${label(row)}. Tasks still running stay; they are the tool's to end.` }
   }
 
   private async agentStatus(rpc: WindowRpc, tool?: string): Promise<HousekeepingAnswer> {

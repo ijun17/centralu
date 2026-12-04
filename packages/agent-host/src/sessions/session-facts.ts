@@ -38,10 +38,10 @@ function isChildSession(f: CodeIntelligenceFacts): boolean {
 /**
  * Whether a session starts with its language servers off (#686), decided once at creation. `tsserver` measured 0.5–1.1 GB per
  * child, about twice the CLI itself, and most children's tasks do well without: a child starts without unless its caller asks
- * (`lsp: true`). A session the person starts keeps the person's setting.
+ * (`lsp: true`). A session the person starts keeps the person's setting; `lsp: false` marks a child started in another project.
  */
 export function codeIntelligenceOff(f: CodeIntelligenceFacts): boolean {
-  return isChildSession(f) && f.lsp !== true
+  return f.lsp === false || (isChildSession(f) && f.lsp !== true)
 }
 
 /** The setting holding `off` for a session created without code intelligence (#686): a setting, not a column, as only the launch reads it */

@@ -57,7 +57,7 @@ export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'as
     s: { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null; permissionPreset?: PermissionPreset },
     by: 'person' | 'assistant',
   ): Promise<SessionInfo & { applied: SettingsApplied }>
-  createSession(params: { projectId: string; cwd: string; tool: ToolName | null; permissionPreset: PermissionPreset }): Promise<SessionInfo>
+  createSession(params: { projectId: string; cwd: string; tool: ToolName | null; permissionPreset: PermissionPreset; model?: string; effort?: string; lsp?: boolean }): Promise<SessionInfo>
   firstTool(preferred?: ToolName | null): ToolName | null
   rename(sessionId: string, name: string): void
   send(sessionId: string, text: string, attachments?: Attachment[], from?: { sessionId: string; name: string }): Promise<void>
@@ -271,7 +271,7 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
          * caller's (`fromHub`), so it runs `auto` there only while that machine's own "Allow auto from a linked computer"
          * switch is on (#1273), and `edits` never goes on the link (a build from before it refuses the start)
          */
-        const r = await reader.createSession(remote[0], { tool: opts.tool, name: opts.name, preset: lowestPreset(preset, 'normal'), ...(preset === 'auto' ? { callerPreset: 'auto' as const } : {}) })
+        const r = await reader.createSession(remote[0], { tool: opts.tool, name: opts.name, preset: lowestPreset(preset, 'normal'), ...(preset === 'auto' ? { callerPreset: 'auto' as const } : {}), ...(opts.model ? { model: opts.model } : {}), ...(opts.effort ? { effort: opts.effort } : {}) })
         if (!r.ok) return r
         if (opts.firstMessage) {
           // On a linked machine as a task across the link, as send_to_session's (#1948 step 6)
@@ -289,6 +289,9 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
           cwd: project.path,
           tool: opts.tool ?? host.firstTool(project.defaultTool),
           permissionPreset: preset,
+          ...(opts.model ? { model: opts.model } : {}),
+          ...(opts.effort ? { effort: opts.effort } : {}),
+          ...(opts.lsp !== undefined ? { lsp: opts.lsp } : {}),
         })
         if (opts.name) host.rename(info.id, opts.name)
         if (opts.firstMessage) await host.send(info.id, opts.firstMessage, undefined, sender)

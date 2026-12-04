@@ -10,13 +10,14 @@ import { startedByKey } from './starter.js'
 import type { ActOutcome, AppsPort, SessionsPort, StartOutcome } from './ports.js'
 import { toolLinesOf } from './session-lines.js'
 import { notStartedLine, startedLine } from '../start-texts.js'
+import { agentChoice } from './start-agent.js'
 
 /*
  * The sessions and apps ports on this computer (design §10), over the session manager: each call runs for its caller's session
  * on the host's own operations for it.
  */
 
-export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'projectAccessGiven' | 'linkedReader' | 'projectTrusted' | 'notice' | 'mailTask' | 'stoppedBy'> & {
+export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'projectAccessGiven' | 'linkedReader' | 'projectTrusted' | 'notice' | 'mailTask' | 'stoppedBy' | 'uiPreferences' | 'firstTool'> & {
   /** The operations the host runs for a session (assistant-seat.ts) */
   centraluToolsFor: (sessionId: string, hubView?: boolean) => CentraluTools
   readonly apps: Pick<SessionAppWiring, 'requireAppAccess' | 'appsHub'>
@@ -54,14 +55,22 @@ export function localSessions(host: LocalPortsHost, directory: SessionDirectory)
         return startOutcome(r, { project: projectName, machine: o.machine ?? null, worktree: o.worktree === true })
       }
       if (o.worktree || o.machine) return { state: 'refused', text: 'worktree and machine are for a session in your own project.' }
-      const machine = named?.ok && 'there' in named ? { name: named.there.machine, project: named.there.name } : undefined
-      return startIn(host, ops(caller), caller, { projectId, task: o.task, consent: consent(projectId), ...(machine ? { machine } : {}), ...(o.tool ? { tool: o.tool } : {}), ...(o.name ? { name: o.name } : {}) }, projectName)
+      const there = named?.ok && 'there' in named ? named.there : undefined
+      const machine = there ? { name: there.machine, project: there.name } : undefined
+      // The difficulty's model the person chose in Settings, and code intelligence off unless asked, as for a child in the caller's own project
+      const tool = o.tool ?? (there ? there.defaultTool : host.firstTool(host.store.projects.listProjects().find((p) => p.id === projectId)?.defaultTool))
+      const { model, effort } = o.difficulty && tool ? agentChoice({ difficulty: o.difficulty }, undefined, host.uiPreferences().agentModels?.[tool], tool) : {}
+      const choice = { ...(o.tool ? { tool: o.tool } : {}), ...(o.name ? { name: o.name } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(there ? {} : { lsp: o.lsp === true }) }
+      return startIn(host, ops(caller), caller, { projectId, task: o.task, consent: consent(projectId), ...(machine ? { machine } : {}), choice }, projectName)
     },
     stop: (caller, sessionId) => act(host, ops(caller), caller, sessionId, 'stop'),
     archive: (caller, sessionId) => act(host, ops(caller), caller, sessionId, 'delete'),
     compact: (caller, focus, then) => host.selfCompaction.request(caller, focus, then),
   }
 }
+
+/** What a session in another project starts on: the caller's tool and name, the difficulty's model, and code intelligence here */
+type StartChoice = Pick<Parameters<CentraluTools['createSession']>[0], 'tool' | 'name' | 'model' | 'effort' | 'lsp'>
 
 function startOutcome(r: ChildRunResult, where: { project: string | null; machine: string | null; worktree: boolean }): StartOutcome {
   if (!r.ok) return { state: 'refused', text: r.error }
@@ -77,7 +86,7 @@ async function startIn(
   host: LocalPortsHost,
   base: CentraluTools,
   caller: string,
-  o: { projectId: string; task: string; consent: boolean; tool?: string; name?: string; machine?: { name: string; project: string } },
+  o: { projectId: string; task: string; consent: boolean; choice: StartChoice; machine?: { name: string; project: string } },
   ref: string | null,
 ): Promise<StartOutcome> {
   const refused = (text: string): StartOutcome => ({ state: 'refused', text })
@@ -85,8 +94,8 @@ async function startIn(
   let make: () => Promise<StartOutcome>
   if (machine) {
     make = async () => {
-      const r = await base.createSession({ project: o.projectId, firstMessage: o.task, reportBack: true, ...(o.tool ? { tool: o.tool } : {}), ...(o.name ? { name: o.name } : {}) })
-      return r.ok && r.sessionId ? { state: 'started', session: { id: r.sessionId, name: r.name ?? o.name ?? '' }, project: ref, machine: machine.name, worktree: false } : refused(r.error ?? 'the session could not be made there.')
+      const r = await base.createSession({ project: o.projectId, firstMessage: o.task, reportBack: true, ...o.choice })
+      return r.ok && r.sessionId ? { state: 'started', session: { id: r.sessionId, name: r.name ?? o.choice.name ?? '' }, project: ref, machine: machine.name, worktree: false } : refused(r.error ?? 'the session could not be made there.')
     }
   } else {
     const project = host.store.projects.listProjects().find((p) => p.id === o.projectId)
@@ -103,9 +112,9 @@ async function startIn(
 }
 
 /** The session itself in a project on this computer: made, recorded as the caller's start, and given the task as mail */
-async function makeIn(host: LocalPortsHost, base: CentraluTools, caller: string, o: { projectId: string; task: string; tool?: string; name?: string }, ref: string | null): Promise<StartOutcome> {
+async function makeIn(host: LocalPortsHost, base: CentraluTools, caller: string, o: { projectId: string; task: string; choice: StartChoice }, ref: string | null): Promise<StartOutcome> {
   const refused = (text: string): StartOutcome => ({ state: 'refused', text })
-  const r = await base.createSession({ project: o.projectId, ...(o.tool ? { tool: o.tool } : {}), ...(o.name ? { name: o.name } : {}) })
+  const r = await base.createSession({ project: o.projectId, ...o.choice })
   const made: SessionInfo | undefined = r.ok && r.sessionId ? host.meta.get(r.sessionId) : undefined
   if (!made) return refused(r.error ?? 'the session could not be made.')
   // Its starter, which `askedBy` names only within one project: the role table's `acts` reads it

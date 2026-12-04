@@ -3,7 +3,8 @@ import { ToolName } from '@cc/protocol'
 import { trimmed, trustedJsonText } from '../../json-value.js'
 import type { HousekeepingRequest } from '../../sessions/housekeeping-flow.js'
 import { call } from '../../call-shape.js'
-import type { ToolContext } from '../context.js'
+import { sessionNamed, type ToolContext } from '../context.js'
+import { label, shortId } from '../../session-ref.js'
 import { answered, command } from './command.js'
 
 /*
@@ -34,7 +35,8 @@ export const SESSIONS = [
       })
       // A change never cuts off the running turn (#164), and never goes without a trace on screen (#30)
       if (!r.ok) return { text: `Could not change it: ${r.error}`, isError: true }
-      return { text: `Changed: ${args.sessionId}${r.deferred ? ', from when the turn now running ends' : ''}. The person's window shows it too.` }
+      const named = sessionNamed(ctx, args.sessionId)
+      return { text: `Changed: ${named.ok ? label(named.session) : shortId(args.sessionId)}${r.deferred ? ', from when the turn now running ends' : ''}. The person's window shows it too.` }
     },
   }),
   command('sessions', {
@@ -86,13 +88,13 @@ export const SESSIONS = [
       if (r.state === 'writing') {
         return {
           text:
-            `The handoff of ${trustedJsonText(r.sessionName)} [${r.sessionId}] is still running (its note is being written). ` +
+            `The handoff of ${label({ id: r.sessionId, name: r.sessionName })} is still running (its note is being written). ` +
             `Call ${call('centralu', 'handoff_session', { waitFor: r.handle })} to keep waiting; the new session starts when the note is written, whether or not you wait.`,
         }
       }
       return {
         text:
-          `Handed off ${trustedJsonText(r.sessionName)} [${r.from}] to a fresh ${r.tool} session [${r.sessionId}] of the same name, ` +
+          `Handed off ${label({ id: r.from, name: r.sessionName })} to a fresh ${r.tool} session ${shortId(r.sessionId)} of the same name, ` +
           `starting from a note ${r.mode === 'record' ? 'built from the record' : 'the session wrote'} (${trustedJsonText(r.path)}). ` +
           "The sessions the original started are now the new session's children, and the apps it reached go with it (one it was allowed only once does not: the note says so). The original stays; archiving it is the person's call.",
       }

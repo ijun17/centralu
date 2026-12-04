@@ -65,7 +65,7 @@ describe('the star', () => {
 
   it("is set by the Assistant's star and unstar, and the same twice is answered as already so", async () => {
     const s = await create(false)
-    expect((await centralu('star', { sessionId: shortId(s.id) })).text).toMatch(/^Starred "New session" \[.+\]: it stays on top/)
+    expect((await centralu('star', { sessionId: shortId(s.id) })).text).toMatch(/^Starred "New session" \([0-9a-f]{8}\): it stays on top/)
     expect(starredOf(s.id)).toBe(true)
     const again = await centralu('star', { sessionId: shortId(s.id) })
     expect(again.isError).toBeFalsy()

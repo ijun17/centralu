@@ -553,6 +553,11 @@ export type CentraluTools = {
      * work it hears the end of, as start_agent's is. Means nothing without `firstMessage`
      */
     reportBack?: boolean
+    /** The model and effort it starts on; absent: the project's remembered choice, else the tool's default */
+    model?: string
+    effort?: string
+    /** Its code intelligence on this computer (`codeIntelligenceOff`); absent: as the session's facts decide */
+    lsp?: boolean
     /** In the answer, `held`: as `sendToSession`'s, for the first instruction */
   }): Promise<{ ok: boolean; error?: string; sessionId?: string; name?: string; held?: string }>
   /**

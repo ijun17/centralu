@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ToolOutput } from '../apps/contract.js'
 import { trustedJsonText } from '../json-value.js'
-import { argsObject, lineOf, runAction, usage, type ToolSpec } from './action-tool.js'
+import { action, argsObject, lineOf, runAction, usage, type ToolSpec } from './action-tool.js'
 import { refuse } from './answer.js'
 import { call, FILL, type CallArgs } from '../call-shape.js'
 import { APPS } from './centralu/apps.js'
@@ -36,10 +36,19 @@ const SPEC: ToolSpec<ToolContext> = {
 /** How many commands a find lists */
 const FIND_LIMIT = 5
 
+/** find {words}, as the description lists it (W6) */
+const FIND = action<{ words: z.ZodString }, ToolContext>({
+  name: 'find',
+  summary: 'commands for what you want to do. Give several words, synonyms included.',
+  args: z.object({ words: z.string().describe('what you want to do, in several words') }),
+  example: { words: 'link machine remote ssh' },
+  run: ({ words }) => findCommands(words),
+})
+
 export const CENTRALU_DESCRIPTION = [
   SPEC.purpose,
   'Actions:',
-  '- find {words}: commands for what you want to do. Give several words, synonyms included.',
+  `- ${lineOf(FIND)}: ${FIND.summary}`,
   '- help {area?, action?}: the areas, one area\'s commands, or one command\'s arguments.',
   '- <command> {its args}: any command by name. A command that cannot be undone asks the person first.',
   `Areas: ${AREAS.join(', ')}.`,
@@ -90,12 +99,8 @@ function help(args: unknown): ToolOutput {
 export async function runCentralu(ctx: ToolContext, action: string, args: unknown): Promise<ToolOutput> {
   const name = action.trim()
   if (name === 'help') return help(args)
-  if (name === 'find') {
-    const read = z.object({ words: z.union([z.string(), z.array(z.string())]) }).safeParse(argsObject(args))
-    if (!read.success) return { text: `Wrong arguments for centralu find: give words. It takes: find {words}.`, isError: true }
-    const words = Array.isArray(read.data.words) ? read.data.words.join(' ') : read.data.words
-    return findCommands(words)
-  }
+  // A wrong call is answered with its usage, as every action's is (W1)
+  if (name === 'find') return runAction(SPEC, [FIND], { action: name, args }, ctx)
   if (!COMMANDS.some((c) => c.name === name)) return { ...findCommands(name.replace(/_/g, ' '), `No command ${trustedJsonText(name)}.`), isError: true }
   // A session is named as every tool names it, by its id as results show it: the commands take its whole id
   const raw = argsObject(args)

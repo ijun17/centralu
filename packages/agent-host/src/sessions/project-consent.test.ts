@@ -106,12 +106,15 @@ describe('consent from one project to another', () => {
     expect(w.events.some((e) => e.type === 'approval_resolved' && e.requestId === requestId)).toBe(true)
   })
 
-  it('needs no consent inside its own project, and none from a session with no project', async () => {
+  it('needs no consent inside its own project, and asks for a session with no project too (design §12)', async () => {
     const s = await w.callerSession()
     expect(await w.mgr.consents.ensureProjectAccess(s, w.caller.id, 'delegate', what)).toEqual({ ok: true })
     expect(w.card(s)).toBeUndefined()
     const orc = await w.mgr.assistant()
-    expect((await w.mgr.consents.ensureProjectAccess(orc.id, w.target.id, 'delegate', what)).ok).toBe(false)
+    const asked = w.mgr.consents.ensureProjectAccess(orc.id, w.target.id, 'delegate', what)
+    await w.until(() => !!w.card(orc.id))
+    w.mgr.inputs.respondApproval(orc.id, w.card(orc.id)!.requestId, 'deny')
+    expect((await asked).ok).toBe(false)
   })
 
   it('lists and revokes through the RPC Settings uses', async () => {
