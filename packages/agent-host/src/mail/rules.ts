@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto'
 import { oneLineText } from '@cc/protocol'
 import { asObj } from '../json-value.js'
 import { rpcError, type RpcError } from '../rpc-error.js'
-import { call } from '../call-shape.js'
 
 /**
  * The rules of the mailbox that need no store (docs/plans/mailbox.md §3.2, §3.3, §9.4): who may send which kind, who may
@@ -84,7 +83,6 @@ export const WARN_HOST_TURNS_PER_HOUR = 60
 /** The words of the refusals mail itself raises (§15, S9 and S15), without the `Refused (<reason>): ` the tool puts in front. A session is named by its shown id (`MailReach.shownId`) */
 export const REFUSAL_TEXT = {
   answered: (id: string) => `${id} is answered already: a question is answered once. Write to say more.`,
-  unknown_message: (id: string) => `there is no message ${id} you can read; check the id with ${call('mail', 'read')}.`,
 } as const
 
 /** Centralu's warning to the person (#2014): what ran on, and that nothing was stopped */

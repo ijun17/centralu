@@ -18,7 +18,7 @@ import { UlidMaker, messageIdOf } from './ids.js'
 import type { MailReach } from './reach.js'
 import { shortId } from '../session-ref.js'
 import { find } from '../find.js'
-import { REFUSAL_TEXT, refuse } from './rules.js'
+import { refuse } from './rules.js'
 
 /*
  * The mailbox (#2633, docs/agent-host/tool-profiles.md "Mail"): mail between parties, each one needing a reply or not, a reply
@@ -77,6 +77,10 @@ export type MailTexts = {
   stoppedWithout(mail: MailRow, by: { name: string; id: string }, reason: StopReason): string
   /** `by`, the sender of `mail`, was archived without a handoff, so its mail was withdrawn (design §12) */
   senderArchived(mail: MailRow, by: { name: string; id: string }): string
+  /** A reply whose `id` this host does not keep, refused as `unknown_message` */
+  unknownMessage(id: string): string
+  /** The sender's mail held for its link longer than `holdMs` when the link is back: each with its id, recipient's name and body */
+  heldTooLong(held: readonly { id: string; to: string; body: string }[], holdMs: number): string
 }
 
 /** Why a call was refused, as facts: the MCP module says each in its words */
@@ -120,6 +124,11 @@ export class Mailbox {
   private running = false
   /** A party that goes and one that takes over (§7.7): a handoff, the Assistant's role, and on a machine a hub's handoff */
   readonly handoffs: Handoffs
+
+  /** Centralu's words about mail (`MailTexts`), for the parts of the mail module that write a notice */
+  get texts(): MailTexts {
+    return this.opts.texts
+  }
 
   constructor(
     private readonly records: MailboxRecords,
@@ -260,7 +269,7 @@ export class Mailbox {
         rows,
       )
     } catch (e) {
-      if (e instanceof MailTargetMissing) throw refuse('unknown_message', REFUSAL_TEXT.unknown_message(e.replyTo))
+      if (e instanceof MailTargetMissing) throw refuse('unknown_message', this.opts.texts.unknownMessage(e.replyTo))
       throw e
     }
     if (!stored.duplicate) this.queued.push({ messageId: stored.id, rootId: stored.rootId, recipients: rows.map((r) => r.recipient), arrived: true })

@@ -4,9 +4,8 @@ import { FIND_LIMIT, named, ranked, type FoundEntry } from './find.js'
 import type { TaskAcross } from './mailbox.js'
 import { durationText, withTimeout } from '../timing.js'
 import { bodyLimit, refusalReason, refuse, tooLongText } from './rules.js'
-import { MailRefused, type Refusal } from './mailbox.js'
-import { MAIL_CALLS } from './frame.js'
-import { LINK_HOLD_MS, older, sendOrDrop, unreachable, type AcrossMachine, type AcrossPeer, type AcrossSent, type Answer, type Kept, type Work } from './across-core.js'
+import { MailRefused, type Mailbox, type Refusal } from './mailbox.js'
+import { LINK_HOLD_MS, older, unreachable, type AcrossMachine, type AcrossPeer, type AcrossSent, type Answer, type Kept, type Work } from './across-core.js'
 import { AcrossReceipts } from './across-receipts.js'
 import { MAILBOX_RETENTION, type MailRow, type PendingRow } from '../dev-services/store/mailbox.js'
 
@@ -60,7 +59,7 @@ const ASKED_WITHIN = MAILBOX_RETENTION.settledMs - 24 * 60 * 60 * 1000
 /** The most task ids a machine remembers as never arrived from one hub (`lacking`), the oldest forgotten first */
 const LACKED_MAX = 5000
 /** The most tasks one notice that they did not arrive names; the rest are counted */
-const NAMED_MAX = 10
+export const NAMED_MAX = 10
 
 export class MailAcross extends AcrossReceipts {
   /** Sends under way now: on a hub tasks, whose `host.mail` an offer neither asks about nor deletes; and mail held for its link that goes (`resend`) */
@@ -346,7 +345,7 @@ export class MailAcross extends AcrossReceipts {
       }
     })()
     for (const [sender, rows] of late) {
-      this.d.mailbox.notice(sender, heldTooLong(rows.map((p) => ({ id: p.message.id, to: this.nameOf(p.row.recipient), body: p.message.body }))))
+      this.d.mailbox.notice(sender, heldTooLong(this.d.mailbox, rows.map((p) => ({ id: p.message.id, to: this.nameOf(p.row.recipient), body: p.message.body }))))
       this.d.records.markTold(rows.map((p) => p.row), this.now())
     }
   }
@@ -711,13 +710,8 @@ const writtenLate = (at: number, computer: string, body: string): string =>
  * The notice to a sender whose mail held for its link is older than `LINK_HOLD_MS` when the link is back: one per sender and round, naming each
  * (id, recipient, first line) with the two things it can do. Its rows are marked told, so none is named again
  */
-function heldTooLong(held: readonly { id: string; to: string; body: string }[]): { body: string; facts: Record<string, never>; dedupeKey: string } {
-  const calls = MAIL_CALLS
-  const each = held.slice(0, NAMED_MAX).map((h) => `${h.id} to ${oneLineText(h.to, 200)}: ${JSON.stringify(oneLineText(h.body, 120))}`)
-  const more = held.length > NAMED_MAX ? `, and ${held.length - NAMED_MAX} more, which your inbox lists` : ''
-  const what = held.length === 1 ? 'Your message held while the link was down was' : `${held.length} of your messages held while the link was down were`
-  const body = `[Centralu] The link is back. ${what} written more than ${durationText(LINK_HOLD_MS)} ago, so it did not go by itself: it may be out of date. ${each.join('; ')}${more}. For each, ${sendOrDrop(calls, '<id>')}.`
-  return { body, facts: {}, dedupeKey: `held-too-long:${held.map((h) => h.id).join(',')}` }
+function heldTooLong(mailbox: Mailbox, held: readonly { id: string; to: string; body: string }[]): { body: string; facts: Record<string, never>; dedupeKey: string } {
+  return { body: mailbox.texts.heldTooLong(held, LINK_HOLD_MS), facts: {}, dedupeKey: `held-too-long:${held.map((h) => h.id).join(',')}` }
 }
 
 /**

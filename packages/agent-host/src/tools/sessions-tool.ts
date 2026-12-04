@@ -15,7 +15,7 @@ import { likeHeadings, projectNamed, sidebarList } from './sidebar-list.js'
 import { SINCE_FORMS, sinceOf, sinceRefused } from './since.js'
 import { noProjectNamed } from '../sessions/project-lookup.js'
 import { label, shortId } from '../session-ref.js'
-import { startedText } from './start-texts.js'
+import { startedText, waitingText } from './start-texts.js'
 
 const SESSION_ID = z.string().describe("a session's id as find, start or mail showed it (ijun1.c07d91e5)")
 
@@ -100,10 +100,7 @@ async function startAnswer(r: StartOutcome, project: string | undefined, ctx: To
     const why = noProjectNamed(project ?? '', likeHeadings((await ctx.sessions.directory.sidebar()).projects, r.like))
     return refuse('started', why, like ? `start again with project: ${JSON.stringify(like)}.` : `${sessionsCall('find')} lists the projects.`)
   }
-  if (r.state === 'waiting') {
-    const why = r.settingUp ? 'its new worktree is being set up' : "it waits for the person's answer on a card"
-    return done(`No session yet: ${why}. You are told when it starts or is refused; meanwhile do other work or end your turn.`)
-  }
+  if (r.state === 'waiting') return done(waitingText(r.settingUp === true))
   return done(startedText(r))
 }
 
