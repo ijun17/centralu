@@ -16,8 +16,7 @@ import { START_AGENT_MODEL_CHECK_MS } from './start-agent-terms.js'
 import type { ModelOption } from '@cc/protocol'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { assistantAgentsRoot, assistantHome, isAssistantAgentFolder } from './assistant-home.js'
-import { addressOf as addr, wireHostMail } from './host-mail.test-helpers.js'
-import { AgentRunWait } from './app-agents.js'
+import { addressOf as addr } from './host-mail.test-helpers.js'
 import { fakeTool } from '../fake-exe.test-helpers.js'
 
 /**
@@ -129,9 +128,8 @@ describe('starting another agent in the same project', () => {
   const allowProject = () => w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
   /** The host's mail, wired as main.ts wires it. `openTasks`: the caller's mail to the child that waits for its reply */
   const mailOn = () => {
-    const m = wireHostMail(w.mgr, w.store)
     return {
-      delivery: m.delivery,
+      delivery: w.mail.delivery,
       openTasks: (caller: string, child: string) =>
         w.store.mailbox.feedOf(addr(child), { limit: 50 }).filter((m) => m.sender === addr(caller) && m.needsReply && w.store.mailbox.recipient(m.id, addr(child))?.settled === null),
     }
@@ -543,18 +541,15 @@ describe('starting another agent in the same project', () => {
   })
 
   describe('the whole call stays inside the bridge bound (#660)', () => {
-    // #1948: start_agent gives work through DelegationFlow.delegate, which fails the wait as every giver's (#839)
-    it('a task that could not go in fails the wait on it, so nothing waits on a turn that never starts', async () => {
+    // The task is mail (design §5.3): one that cannot be written leaves no session behind
+    it('a task that could not be mailed archives the session made for it, and the start says why', async () => {
       allowProject()
       const s = await session()
-      vi.spyOn(w.mgr.events, 'deliver').mockRejectedValue(new Error('the tool did not start'))
-      const fail = vi.spyOn(AgentRunWait.prototype, 'fail')
-      try {
-        expect(await w.mgr.startAgent(s, { task: 'never given' })).toMatchObject({ ok: false })
-        expect(fail).toHaveBeenCalledWith(expect.objectContaining({ message: 'the tool did not start' }))
-      } finally {
-        fail.mockRestore()
-      }
+      vi.spyOn(w.mgr.mail, 'mailTask').mockReturnValue({ error: 'the mailbox is closed' })
+      const r = await w.mgr.startAgent(s, { task: 'never given' })
+      expect(r).toMatchObject({ ok: false, error: expect.stringContaining('Could not give the task to the new session: the mailbox is closed.') })
+      expect(r.ok ? '' : r.error).toContain('got no task and was archived')
+      expect(childrenOf(s)).toEqual([])
     })
   })
 
@@ -799,7 +794,8 @@ describe('starting another agent in the same project', () => {
       expect(parentDispose).not.toHaveBeenCalled()
       expect(handleOf(s)!.interrupted).toBe(0)
       expect(w.mgr.listSessions().find((row) => row.id === s)?.state).toBe('working')
-      expect(handleOf(s)!.sent).toEqual(['coordinate the research'])
+      // The archive settled the task mail the child owed, which the parent hears in its turn (W19)
+      expect(handleOf(s)!.sent).toEqual(['coordinate the research', expect.stringContaining('stopped (it was archived) without answering your')])
       handleOf(s)!.answer('Coordination complete.')
     })
   })
@@ -1318,7 +1314,7 @@ describe('starting another agent in the same project', () => {
     expect(w.store.children.listAgentStartRequests()).toEqual([])
   })
 
-  it('opens a visible child in the same folder on the tool asked for, its task recorded as sent by the parent', async () => {
+  it('opens a visible child in the same folder on the tool asked for, its task mail from the parent', async () => {
     const s = await session('safe')
     expect(await w.mgr.startAgent(s, { task: 'implement the parser', tool: 'codex' })).toMatchObject({ ok: true, state: 'pending' })
     await w.until(() => !!agentCard(s))
@@ -1329,8 +1325,8 @@ describe('starting another agent in the same project', () => {
     const h = handleOf(c.id)!
     expect(h.opts.cwd).toBe(w.caller.path)
     expect(h.sent[0]).toContain('implement the parser')
-    const sent = w.store.messages.loadMessages(c.id, 10).find((m) => m.role === 'user')
-    expect((sent?.payload as { from?: { sessionId: string } }).from?.sessionId).toBe(s)
+    // The task is the parent's mail, which needs the child's reply
+    expect(mailOn().openTasks(s, c.id)).toEqual([expect.objectContaining({ body: 'implement the parser', needsReply: true })])
   })
 })
 

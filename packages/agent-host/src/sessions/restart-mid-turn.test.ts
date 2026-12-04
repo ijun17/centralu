@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { HostMail } from '../mail/host-mail.js'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
-import { wireHostMail } from './host-mail.test-helpers.js'
+import { addressOf } from './host-mail.test-helpers.js'
 
 /**
  * A restart or a tool switch in the middle of a turn ends that turn (#839, item 1). The old process goes, and Claude's
@@ -16,7 +16,7 @@ describe('a turn its process took with it (#839)', () => {
   beforeEach(async () => {
     w = await crossWorld()
     w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
-    m = wireHostMail(w.mgr, w.store)
+    m = w.mail
   })
   afterEach(async () => {
     m.delivery.stop()
@@ -33,24 +33,24 @@ describe('a turn its process took with it (#839)', () => {
     h.event({ type: 'message_delta', sessionId: child, role: 'assistant', text: 'Reading the grammar…' })
     return child
   }
-  /** A waited start_agent whose child is mid-turn */
-  const waitedChild = async (s: string) => {
-    const call = w.mgr.startAgent(s, { task: 'write the parser' })
+  /** A start_agent whose child is mid-turn on the task mail */
+  const startedChild = async (s: string) => {
+    expect(await w.mgr.startAgent(s, { task: 'write the parser' })).toMatchObject({ ok: true })
     await w.until(() => childrenOf(s).length === 1 && !!handleOf(childrenOf(s)[0]!.id)?.sent.length)
-    return { call, child: named(childrenOf(s)[0]!.id) }
+    return named(childrenOf(s)[0]!.id)
   }
+  /** Centralu's notices in a session's mail */
+  const notices = (id: string) => w.store.mailbox.feedOf(addressOf(id), { limit: 50 }).filter((x) => x.sender === 'centralu').map((x) => x.body)
 
   it.each([
     ['a restart', (w: CrossWorld, id: string) => w.mgr.processes.restartSession(id)],
     ['a tool switch', (w: CrossWorld, id: string) => w.mgr.processes.switchTool(id, 'codex')],
-  ])('%s settles a waited start_agent as stopped', async (_, swap) => {
+  ])('%s settles the task the child owed, and its starter is told (W19)', async (_, swap) => {
     const s = await parent()
-    const { call, child } = await waitedChild(s)
+    const child = await startedChild(s)
     expect(w.mgr.listSessions().find((x) => x.id === child)?.state).toBe('working')
     await swap(w, child)
-    const r = await call
-    expect(r.ok).toBe(false)
-    expect(!r.ok && r.error).toContain('stopped before it finished')
+    await w.until(() => notices(s).some((t) => t.includes('without answering your')))
   })
 
 })

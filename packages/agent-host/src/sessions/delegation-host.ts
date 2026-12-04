@@ -29,7 +29,7 @@ import type { SelfCompaction } from './self-compaction.js'
 
 
 /** Work one session gives another through `DelegationFlow.delegate`: the words that go in (`frame`) and the caller's own (`task`, its thread) */
-export type DelegatedWork = { key: string; callerId: string; sessionId: string; target: { id: string; name: string; path: string }; agent: boolean; via: ThreadOrigin; task: string; /** What is delivered as the turn's input; none when the task went as mail, which the delivery gives */ frame?: string; stillAllowed?: () => string | null }
+export type DelegatedWork = { key: string; callerId: string; sessionId: string; target: { id: string; name: string; path: string }; agent: boolean; via: ThreadOrigin; task: string }
 
 /**
  * What the delegation flow reaches of the session manager (#428), typed as the manager declares each member. The

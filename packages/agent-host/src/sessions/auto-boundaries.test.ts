@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ModelOption, PermissionPreset } from '@cc/protocol'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
-import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
+import { addressOf } from './host-mail.test-helpers.js'
 import { ASK_THE_PERSON } from './start-agent-terms.js'
 
 const AT_LIMIT = 'the deepest the person allows'
@@ -199,7 +199,6 @@ describe('auto Centralu boundaries (#603)', () => {
 
   // #2133: a child's question to its parent (or to any other session) is delivered as mail, never given to it as a task
   it("keeps a child's mail to its parent mail under auto: the parent reads it as mail", async () => {
-    wireHostMail(w.mgr, w.store)
     w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
     const owner = await session()
     const child = await start(owner)
@@ -300,7 +299,6 @@ describe('auto Centralu boundaries (#603)', () => {
   })
 
   it("keeps a parent's mail to a child it started plain mail, as to any other session", async () => {
-    wireHostMail(w.mgr, w.store)
     w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
     const owner = await session()
     const child = await start(owner)

@@ -1,8 +1,6 @@
-import { errorMessage } from '@cc/protocol'
 import type { ChildRunResult } from '../adapters/contract.js'
 import type { Delegation } from './child-ownership.js'
 import type { DelegatedWork } from './delegation-host.js'
-import { labelOf } from './transcript-view.js'
 import { AgentRunWait } from './app-agents.js'
 import { turnAnswer } from './turn-answer.js'
 import type { DelegationHost } from './delegation-host.js'
@@ -46,29 +44,9 @@ export class DelegationFlow {
     }
   }
 
-  /**
-   * Gives a session the caller's work, the one way start_agent, ask_project, a fork and a mail send do: the wait on its turn, the caller's thread
-   * written before the words go in so a card the turn raises at once finds the work open (docs/plans/mailbox.md §10.6.4), and all of it undone
-   * when they do not go in, the wait failed too (#839: a wait of the caller's may have joined it while the session woke). `delivered` is the
-   * error text when they did not go in
-   */
-  delegate(w: DelegatedWork): { d: Delegation; delivered: Promise<string | null> } {
-    const d = this.startDelegation(w.key, w.callerId, w.sessionId, w.target, w.agent)
-    const caller = this.host.meta.get(w.callerId)
-    const frame = w.frame
-    if (frame === undefined) return { d, delivered: Promise.resolve(null) }
-    const delivered = (async () => {
-      try {
-        await this.host.deliver(w.sessionId, frame, undefined, { sessionId: w.callerId, name: caller ? labelOf(this.host.store.messages, caller) : w.callerId }, false, undefined, 'inline', undefined, w.stillAllowed)
-        return null
-      } catch (e) {
-        d.wait.fail(e instanceof Error ? e : new Error(errorMessage(e)))
-        this.host.children.dropDelegation(w.key, d)
-        if (this.host.agentRuns.get(w.sessionId) === d.wait) this.host.agentRuns.delete(w.sessionId)
-        return errorMessage(e)
-      }
-    })()
-    return { d, delivered }
+  /** Records the caller's work on a session: the wait on its turn. The task itself is mail, which the delivery gives it (design §5.3) */
+  delegate(w: DelegatedWork): Delegation {
+    return this.startDelegation(w.key, w.callerId, w.sessionId, w.target, w.agent)
   }
 
   /** Registers the wait on the delegated session's turn (the same watcher an app's agent uses, `AgentRunWait`); only `delegate` calls it, tests aside */

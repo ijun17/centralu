@@ -7,6 +7,8 @@ import { Store } from '../dev-services/store.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { SessionManager } from './manager.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
+import type { HostMail } from '../mail/host-mail.js'
+import { wireHostMail } from './host-mail.test-helpers.js'
 
 /**
  * Two projects and a manager for the cross-project tests (#371): a caller project and a target project, each a real
@@ -115,6 +117,8 @@ export class CrossAdapter implements AgentAdapter {
 export type CrossWorld = {
   mgr: SessionManager
   store: Store
+  /** The host's mail, wired as main.ts wires it: a start gives its task as mail */
+  mail: HostMail
   events: NormalizedEvent[]
   adapters: Map<ToolName, CrossAdapter>
   caller: { id: string; name: string; path: string }
@@ -143,6 +147,7 @@ export async function crossWorld(): Promise<CrossWorld> {
   // Worktrees (start_agent's, #561) go under the temp root, never the data folder's; no gh is asked about pull requests
   const mgr = new SessionManager(store, adapters as unknown as Map<ToolName, AgentAdapter>, (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
+  const mail = wireHostMail(mgr, store)
   // Both trusted: no session starts in an untrusted project (#2643); a test about one takes trust away and says so
   const caller = await trustedProject(mgr, callerPath)
   const target = await trustedProject(mgr, targetPath)
@@ -153,6 +158,7 @@ export async function crossWorld(): Promise<CrossWorld> {
   return {
     mgr,
     store,
+    mail,
     events,
     adapters,
     caller: { id: caller.id, name: caller.name, path: callerPath },

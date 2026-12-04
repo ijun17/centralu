@@ -3,7 +3,7 @@ import { inTurn } from '../idle.js'
 import type { PermissionPreset } from '@cc/protocol'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { MemoryGate } from './memory-gate.js'
-import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
+import { addressOf } from './host-mail.test-helpers.js'
 import { runTool } from '../tools/runner.js'
 import { PARENT, contextFor, world } from '../tools/tools.test-helpers.js'
 
@@ -97,7 +97,6 @@ describe('child sessions and the machine (#686)', () => {
     it('gives up after the bound, and the caller and the person are told', async () => {
       gate(150)
       allowProject()
-      wireHostMail(w.mgr, w.store)
       const s = await session()
       free = 0.5 * GB
       await w.mgr.startAgent(s, { task: 'long job' })
@@ -149,7 +148,6 @@ describe('child sessions and the machine (#686)', () => {
     it('queues a start below the floor, with a notice, and starts it when memory recovers', async () => {
       gate()
       allowProject()
-      wireHostMail(w.mgr, w.store)
       const s = await session()
       free = 1 * GB
       const r = await w.mgr.startAgent(s, { task: 'refactor the parser', lsp: true })

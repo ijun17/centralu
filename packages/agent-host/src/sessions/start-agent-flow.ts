@@ -36,7 +36,7 @@ export { ASK_THE_PERSON, agentStartPending, agentStartPersonText } from './start
 /** What start_agent reaches of the rest of the delegation flow (`DelegationFlow`): the child's run, its wait, its answers */
 export type StartAgentDelegations = {
   /** `DelegationFlow.delegate`: the one way a session is given work */
-  delegate(w: DelegatedWork): { d: Delegation; delivered: Promise<string | null> }
+  delegate(w: DelegatedWork): Delegation
   agentWorking(d: Delegation): ChildRunResult
   /** start_agent on a linked machine (#1038) */
   readonly remote: Pick<RemoteAgents, 'startAgent' | 'workingIn'>
@@ -385,16 +385,14 @@ export class AgentStartFlow {
     const target = { id: project.id, name: project.name, path: child.worktree?.path ?? cwd }
     // What its setup could not do reaches it first, as Centralu's notice (#841 item 3: an agent met a missing `.env` as a failing command)
     if (setupProblems.length) this.host.notice(child.id, worktreeSetupFrame(setupProblems))
-    // The task is mail from its starter that needs the child's reply (#2633): the delivery gives it as the child's first input. A manager with
-    // no mailbox gives the task's words as its first message
+    // The task is mail from its starter that needs the child's reply (design §5.3): the delivery gives it as the child's first input
     const mailed = this.host.mailTask(callerId, child, choice.task)
-    const given = this.flow.delegate({ key, callerId, sessionId: child.id, target, agent: true, via: 'start_agent', task: choice.task, ...('error' in mailed ? { frame: choice.task } : {}) })
+    if ('error' in mailed) return done(await this.abandonChild(child, `Could not give the task to the new session: ${mailed.error}.`))
+    const d = this.flow.delegate({ key, callerId, sessionId: child.id, target, agent: true, via: 'start_agent', task: choice.task })
     // The delegation counts the child now
     release()
-    const failed = await given.delivered
-    if (failed) return done({ ok: false, error: `Could not give the task to the new session: ${failed}` })
     const notice = this.host.handles.get(child.id)?.delegationNotice?.()
-    return { key, d: given.d, notice: [unchecked, forkNote, notice].filter(Boolean).join('; ') || undefined, ...('error' in mailed ? {} : { taskMail: mailed.messageId }) }
+    return { key, d, notice: [unchecked, forkNote, notice].filter(Boolean).join('; ') || undefined, taskMail: mailed.messageId }
   }
 
   /** `AgentChoices.agentWorktreeBranch` (agent-choices.ts), kept on the flow for its callers */

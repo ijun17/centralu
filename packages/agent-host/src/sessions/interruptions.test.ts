@@ -261,6 +261,7 @@ describe('a turn its tool interrupted (#698)', () => {
 
   it('stays marked when output comes after it: only a new turn clears it (#1830)', async () => {
     const a = host()
+    wireHostMail(a.mgr, store)
     const { child } = await parentAndChild(a)
     const h = a.claude.handles.get(child)!
     h.emit({ type: 'state_change', sessionId: child, state: 'waiting_input', reason: INTERRUPTED_BY_TOOL })
@@ -312,6 +313,7 @@ describe('a turn a quit stopped (#698)', () => {
 
   it('a requester the same quit cut is not woken at launch: its own Continue covers its children', async () => {
     const a = host()
+    wireHostMail(a.mgr, store)
     const { parent, child } = await parentAndChild(a)
     // The Assistant was mid-turn too, waiting on its child, when the app quit
     await a.mgr.inputs.send(parent, 'keep going while the child works')
@@ -328,6 +330,7 @@ describe('a turn a quit stopped (#698)', () => {
 
   it("the list of sessions a session's tools read says which children stopped and why", async () => {
     const a = host()
+    wireHostMail(a.mgr, store)
     const { parent, child } = await parentAndChild(a)
     const b = host()
     expect(info(b, child).interruption).toMatchObject({ reason: 'quit' })
@@ -428,6 +431,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
   it('a host stopped again before the Continue went in leaves the turn listed, and the one after it continues it once (#1618 review D2)', async () => {
     const f = folder()
     const a = host({ updateResume: f })
+    wireHostMail(a.mgr, store)
     const { child } = await parentAndChild(a)
     await stopForUpdate(a)
     // The new version's host comes up, then is stopped at once (its check failed, and the update puts the old one back)
@@ -451,6 +455,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const f = folder()
     const a = host({ updateResume: f })
+    wireHostMail(a.mgr, store)
     const { child } = await parentAndChild(a)
     await stopForUpdate(a)
     // A virus scanner holds the list when the next host is done with it: it cannot be removed
@@ -504,6 +509,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
   it('a list a host from before #1618 never read (a rollback) continues no turn that host or a later stop began (#1626 review)', async () => {
     const f = folder()
     const a = host({ updateResume: f })
+    wireHostMail(a.mgr, store)
     const { child } = await parentAndChild(a)
     await stopForUpdate(a)
     // Rolled back to a host that knows no list: the turn ends as a quit's there, and the person continues it by hand
@@ -591,6 +597,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
   it("a Continue the tool takes as the person quits is recorded by its line, so the list left standing names no turn that quit cut (#1626 review)", async () => {
     const f = folder()
     const a = host({ updateResume: f })
+    wireHostMail(a.mgr, store)
     const { child } = await parentAndChild(a)
     await stopForUpdate(a)
     const b = host({ updateResume: f })
@@ -629,6 +636,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
   it('a host that starts to leave while the session wakes sends it no note, and the next host sends the one (#1626 review)', async () => {
     const f = folder()
     const a = host({ updateResume: f })
+    wireHostMail(a.mgr, store)
     const { child } = await parentAndChild(a)
     await stopForUpdate(a)
     const b = host({ updateResume: f })

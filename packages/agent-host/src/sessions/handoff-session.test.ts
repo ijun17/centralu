@@ -1,3 +1,4 @@
+import { wireHostMail } from './host-mail.test-helpers.js'
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -101,6 +102,8 @@ beforeEach(() => {
     handoffTimings: timings,
   })
   mgr.prLookup = async () => null
+  // The host's mail, as main.ts wires it: a start gives its task as mail
+  wireHostMail(mgr, store)
 })
 afterEach(async () => {
   await mgr.tenure.disposeAll()

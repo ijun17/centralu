@@ -39,6 +39,8 @@ function host() {
   const adapters = new Map<ToolName, AgentAdapter>([['claude', claude]])
   const mgr = new SessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
+  // The host's mail, as main.ts wires it: a start gives its task as mail
+  wireHostMail(mgr, store)
   hosts.push(mgr)
   return { mgr, claude }
 }
@@ -76,7 +78,6 @@ describe('a start card nobody has answered yet (#673)', () => {
     const { parent, requestId } = await asking(a)
     await a.mgr.tenure.disposeAll()
     const b = host()
-    wireHostMail(b.mgr, store)
     b.mgr.inputs.respondApproval(parent, requestId, 'deny')
     const mailed = () => store.mailbox.feedOf(addressOf(parent), { limit: 50 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice' && m.body.startsWith('[Centralu] Notice: The session you started on'))
     await eventually(() => mailed().length === 1)
@@ -104,7 +105,6 @@ describe('a start card nobody has answered yet (#673)', () => {
     expect(store.messages.loadMessages(parent, 20).map((m) => JSON.stringify(m.payload)).filter((t) => t.includes('No agent was started'))).toEqual([])
 
     const b = host()
-    wireHostMail(b.mgr, store)
     expect(card(b.mgr, parent)?.requestId).toBe(requestId)
     // The conversation already has the card: raised again for the windows, it is not recorded a second time
     const raised = events.filter((e) => e.type === 'approval_request' && e.sessionId === parent)
@@ -138,8 +138,8 @@ describe('a start card nobody has answered yet (#673)', () => {
     expect(a.mgr.listSessions().find((s) => s.id === parent)!.state).toBe('waiting_approval')
     a.mgr.inputs.respondApproval(parent, requestId, 'allow')
     await eventually(() => children(a.mgr, parent).length === 1)
-    // No call waits on that card: the session goes back to where its turn left it, not to a "working" nothing ends
-    expect(a.mgr.listSessions().find((s) => s.id === parent)!.state).toBe('waiting_input')
+    // No call waits on that card: the session's next turn is the start's notice (W20), which its mail gives it
+    await eventually(() => (h.sent.at(-1) ?? '').includes('[Centralu] Notice: Started '))
   })
 })
 
@@ -185,7 +185,6 @@ describe('a start allowed but waiting for memory (#686)', () => {
     expect(store.children.listAgentStartRequests()).toHaveLength(1)
 
     const b = host()
-    wireHostMail(b.mgr, store)
     b.mgr.useMemoryGate(gate())
     await new Promise((r) => setTimeout(r, 100))
     // The person already answered: no card again, and nothing starts while memory is short

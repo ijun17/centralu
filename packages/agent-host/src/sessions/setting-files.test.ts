@@ -1,3 +1,4 @@
+import { wireHostMail } from './host-mail.test-helpers.js'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -128,6 +129,8 @@ beforeEach(async () => {
 function openManager(): void {
   mgr = new SessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
+  // The host's mail, as main.ts wires it: a start gives its task as mail
+  wireHostMail(mgr, store)
   mgr.apps.useExternalApps(rt)
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
 }
