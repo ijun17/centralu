@@ -1,5 +1,29 @@
 import type { ProposalRefused } from '../../adapters/contract.js'
-import { shown, type LookupTexts, type Projects } from '../../sessions/app-lookup.js'
+import type { ExternalAppInfo, ProjectInfo } from '@cc/protocol'
+import type { LookupTexts, Projects } from '../../sessions/app-lookup.js'
+import { projectLabel, projectShortId } from '../../session-ref.js'
+import { plainQuoted } from '../../tool-answers.js'
+
+/** A name as one quoted line the model reads (`plainQuoted`) */
+export const shown = (name: string): string => plainQuoted(name)
+
+/** Where a project is, when it is not on this computer */
+export function whereText(p: { machine?: string | null }, machines: Map<string, string>): string {
+  return p.machine ? ` on the linked machine ${shown(machines.get(p.machine) ?? p.machine)}` : ''
+}
+
+/** `web-shop (p_3f2a91c0)` and where it is: how every answer shows a project, with the short id `findProject` takes back */
+export function projectPlace(p: Pick<ProjectInfo, 'id' | 'name' | 'machine'>, machines: Map<string, string>): string {
+  return `${projectLabel(p)}${whereText(p, machines)}`
+}
+
+/** An app as one name: its title and id, and the project or user folder it is in */
+export function appLabel(a: ExternalAppInfo, all: Projects): string {
+  const title = a.name?.trim() ? a.name : a.appId
+  const project = a.projectId ? all.projects.find((p) => p.id === a.projectId) : undefined
+  const home = a.projectId ? (project ? `of the project ${shown(project.name)}` : `of the project (${projectShortId({ id: a.projectId })})`) : 'in the user folder'
+  return `${shown(title)} (id ${shown(a.appId)}) ${home}${whereText(a, all.machines)}`
+}
 
 /** A list's closing line when a linked machine is not connected: what it keeps is not in the list, and the list must not read as complete */
 export function awayLine(all: Projects, what: string): string[] {
@@ -14,6 +38,8 @@ export function consentWords(kind: 'delegate' | 'apps' | 'agents'): string {
 
 /** How the trust, app upkeep and housekeeping commands refuse a project or app their words do not name (sessions/app-lookup.ts) */
 export const LOOKUP_TEXTS: LookupTexts = {
+  projectPlace,
+  appLabel,
   noProjectArg: 'Give project: its name or id, from list_projects.',
   projectsCalled: (want, places) => `${places.length} projects are called ${shown(want)}: ${places.join(', ')}. Give its id.`,
   noProjectCalled: (want) => `No project is called ${shown(want)}; list_projects names them.`,

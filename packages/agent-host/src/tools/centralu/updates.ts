@@ -1,7 +1,7 @@
 import { z } from 'zod'
+import { shown } from './words.js'
 import type { UsageWindow } from '@cc/protocol'
 import type { HousekeepingRequest, HousekeepingTexts } from '../../sessions/housekeeping-flow.js'
-import { shown } from '../../sessions/app-lookup.js'
 import { plainQuoted } from '../../tool-answers.js'
 import { call } from '../../call-shape.js'
 import type { ToolContext } from '../context.js'

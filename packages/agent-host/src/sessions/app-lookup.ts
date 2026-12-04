@@ -1,5 +1,5 @@
 import type { ExternalAppInfo, MachineInfo, ProjectInfo } from '@cc/protocol'
-import { projectLabel, projectShortId } from '../session-ref.js'
+import { projectShortId } from '../session-ref.js'
 import { plainQuoted } from '../tool-answers.js'
 import { callWindow, type WindowRpc } from './window-rpc.js'
 
@@ -9,7 +9,7 @@ import { callWindow, type WindowRpc } from './window-rpc.js'
  * commands and the app upkeep commands, so one name means the same thing to both.
  */
 
-/** A name as one quoted line the person or the model reads (`plainQuoted`) */
+/** A name as one quoted line on the person's card (`plainQuoted`); an agent's answer is worded in tools/centralu/words.ts */
 export const shown = (name: string): string => plainQuoted(name)
 
 /** The projects and machines as the window reads them, for naming and finding a project */
@@ -25,18 +25,15 @@ export async function readProjects(rpc: WindowRpc): Promise<Projects> {
   }
 }
 
-/** Where a project is, when it is not on this computer */
+/** Where a project is on the person's card, when it is not on this computer */
 export function whereText(p: { machine?: string | null }, machines: Map<string, string>): string {
   return p.machine ? ` on the linked machine ${shown(machines.get(p.machine) ?? p.machine)}` : ''
 }
 
-/** `web-shop (p_3f2a91c0)` and where it is: how every answer shows a project, with the short id `findProject` takes back */
-export function projectPlace(p: Pick<ProjectInfo, 'id' | 'name' | 'machine'>, machines: Map<string, string>): string {
-  return `${projectLabel(p)}${whereText(p, machines)}`
-}
-
-/** A lookup's refusals, which the MCP module words (tools/centralu/words.ts); `places` and `labels` name each match */
+/** A lookup's refusals and the labels its answers name a project or an app by, which the MCP module words (tools/centralu/words.ts) */
 export type LookupTexts = {
+  projectPlace(p: Pick<ProjectInfo, 'id' | 'name' | 'machine'>, machines: Map<string, string>): string
+  appLabel(a: ExternalAppInfo, all: Projects): string
   noProjectArg: string
   projectsCalled(want: string, places: readonly string[]): string
   noProjectCalled(want: string): string
@@ -57,12 +54,12 @@ export function findProject(all: Projects, named: string, texts: LookupTexts): {
   const only = byName[0]
   if (byName.length === 1 && only) return { project: only }
   if (byName.length > 1) {
-    return { error: texts.projectsCalled(want, byName.map((p) => projectPlace(p, all.machines))) }
+    return { error: texts.projectsCalled(want, byName.map((p) => texts.projectPlace(p, all.machines))) }
   }
   return { error: texts.noProjectCalled(want) }
 }
 
-/** An app as one name: its title and id, and the project or user folder it is in */
+/** An app as the person's card names it: its title and id, and the project or user folder it is in */
 export function appLabel(a: ExternalAppInfo, all: Projects): string {
   const title = a.name?.trim() ? a.name : a.appId
   const project = a.projectId ? all.projects.find((p) => p.id === a.projectId) : undefined
@@ -90,7 +87,7 @@ export function findApp(
   const only = matches[0]
   if (matches.length === 1 && only) return { app: only }
   if (!matches.length) return { error: texts.noAppCalled(named.trim(), project, listedBy) }
-  return { error: texts.appsCalled(named.trim(), matches.map((a) => appLabel(a, all))) }
+  return { error: texts.appsCalled(named.trim(), matches.map((a) => texts.appLabel(a, all))) }
 }
 
 /** The window's call for one app, routed to its machine as the window routes it */

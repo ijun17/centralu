@@ -1,7 +1,7 @@
 import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences } from '@cc/protocol'
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
 import type { HostCards } from './host-cards.js'
-import { appLabel, findApp, findProject, onMachine, projectPlace, readProjects, shown, whereText, type Projects, type LookupTexts } from './app-lookup.js'
+import { appLabel, findApp, findProject, onMachine, readProjects, shown, whereText, type Projects, type LookupTexts } from './app-lookup.js'
 import { plainQuoted } from '../tool-answers.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 import { levelsAllowed } from './levels.js'
@@ -195,7 +195,7 @@ export class TrustFlow {
     const found = findProject(all, named, this.texts)
     if ('error' in found) return { ok: false, error: found.error }
     const p = found.project
-    const label = projectPlace(p, all.machines)
+    const label = this.texts.projectPlace(p, all.machines)
     // A machine not reachable: its row is what the hub last knew, and nothing there can be changed or listed now
     if (p.unreachable) return { ok: false, error: this.texts.projectUnreachable(label) }
     if (p.trusted === trusted) return { ok: true, text: this.texts.alreadyTrusted(label, trusted) }
@@ -303,14 +303,14 @@ export class TrustFlow {
     const found = findApp(apps, all, named, project, this.texts)
     if ('error' in found) return { ok: false, error: found.error }
     const a = found.app
-    const label = appLabel(a, all)
+    const label = this.texts.appLabel(a, all)
     const remembered = async () =>
       (await callWindow(rpc, 'apps.permissions', { appId: a.appId, projectId: a.projectId, ...onMachine(a) })).find((p) => p.capability === capability.trim())
     const answer = await remembered()
     if (!answer) return { ok: false, error: this.texts.noAnswer(label, capability.trim()) }
     if (answer.decision !== 'allow') {
       const question = [
-        `Forget that you denied ${label} to ${plainQuoted(answer.text, 300)} (${shown(answer.capability)})?`,
+        `Forget that you denied ${appLabel(a, all)} to ${plainQuoted(answer.text, 300)} (${shown(answer.capability)})?`,
         'The app declares it, so it can then do it without asking, unless a session set to Safe calls it.',
       ].join('\n')
       const refused = await this.ask(caller, question, signal, 'forgotten')
@@ -342,7 +342,7 @@ export class TrustFlow {
     const found = findApp(apps, all, named, project, this.texts)
     if ('error' in found) return { ok: false, error: found.error }
     const a = found.app
-    const label = appLabel(a, all)
+    const label = this.texts.appLabel(a, all)
     if (!a.projectId) return { ok: false, error: this.texts.shareUserFolder(label) }
     if (a.root) return { ok: false, error: this.texts.shareRoot(label) }
     if (!!a.shared === shared) return { ok: true, text: this.texts.alreadyShared(label, shared) }
@@ -353,7 +353,7 @@ export class TrustFlow {
     }
     const home = all.projects.find((x) => x.id === a.projectId)
     const question = [
-      `Share the app ${label} with your other projects?`,
+      `Share the app ${appLabel(a, all)} with your other projects?`,
       'A session in another project can then find and use it, after you allow that pair of projects once.',
       ...(home && !home.trusted ? [`Its project is untrusted, so it attaches nowhere until you trust ${shown(home.name)}.`] : []),
       ...canLines(a, ''),
