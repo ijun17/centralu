@@ -932,6 +932,24 @@ describe('starting another agent in the same project', () => {
   })
 
   describe('in a new worktree (part 2)', () => {
+    /** A worktree start answers "pending" at once (design §3), and its child comes once the worktree is set up */
+    const startedIn = async (s: string, opts: Parameters<typeof w.mgr.startAgent>[1]) => {
+      const before = childrenOf(s).length
+      const r = await w.mgr.startAgent(s, opts)
+      expect(r).toMatchObject({ ok: true, state: 'pending' })
+      await w.until(() => childrenOf(s).length > before && !!handleOf(childrenOf(s).at(-1)!.id)?.sent.length)
+      return r
+    }
+
+    it('answers at once while the worktree is set up, and the caller hears W20 by a notice once it is (design §3)', async () => {
+      repo()
+      allowProject()
+      const s = await session()
+      const r = await startTool(s, { task: 'build the lexer', worktree: true })
+      expect(r.text).toBe('No session yet: its new worktree is being set up. You are told when it starts or is refused; meanwhile do other work or end your turn.')
+      await w.until(() => notices(s).some((t) => t.startsWith('[Centralu] Notice: Started ') && t.includes(', in a new worktree')))
+      expect(childrenOf(s)).toHaveLength(1)
+    })
     const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd, encoding: 'utf8' }).trim()
     const repo = () => {
       git(w.caller.path, 'init', '-q', '-b', 'main')
@@ -945,7 +963,7 @@ describe('starting another agent in the same project', () => {
       /** A worktree child on `branch` whose task is done and read */
       const doneChild = async (branch: string) => {
         const s = await session()
-        await w.mgr.startAgent(s, { task: `work on ${branch}`, branch })
+        await startedIn(s, { task: `work on ${branch}`, branch })
         const c = childrenOf(s).find((x) => x.worktree?.branch === branch)!
         handleOf(c.id)!.answer('done')
         await rested(c.id)
@@ -1005,7 +1023,7 @@ describe('starting another agent in the same project', () => {
       repo()
       allowProject()
       const s = await session()
-      await w.mgr.startAgent(s, { task: 'worktree task', branch: 'feat/checked' })
+      await startedIn(s, { task: 'worktree task', branch: 'feat/checked' })
       await w.mgr.tenure.disposeAll()
       const next = new SessionManager(w.store, w.adapters, () => {})
       let asked = false
@@ -1032,7 +1050,7 @@ describe('starting another agent in the same project', () => {
         repo()
         allowProject()
         const s = await session()
-        await w.mgr.startAgent(s, { task: 'worktree task', branch })
+        await startedIn(s, { task: 'worktree task', branch })
         const c = childrenOf(s)[0]!
         handleOf(c.id)!.answer('done')
         await rested(c.id)
@@ -1145,7 +1163,7 @@ describe('starting another agent in the same project', () => {
       allowProject()
       const s = await session()
       try {
-        expect(await w.mgr.startAgent(s, { task: 'test it', tool: 'codex', worktree: true })).toMatchObject({ ok: true })
+        expect(await startedIn(s, { task: 'test it', tool: 'codex', worktree: true })).toMatchObject({ ok: true })
       } finally {
         vi.unstubAllEnvs()
       }
@@ -1160,7 +1178,7 @@ describe('starting another agent in the same project', () => {
       try {
         mailOn()
         const s = await session()
-        expect(await w.mgr.startAgent(s, { task: 'Write the parser', worktree: true })).toMatchObject({ ok: true })
+        expect(await startedIn(s, { task: 'Write the parser', worktree: true })).toMatchObject({ ok: true })
         const c = childrenOf(s)[0]!
         // A notice in the child's mail, written before its task
         await w.until(() => notices(c.id).length > 0)
@@ -1197,8 +1215,8 @@ describe('starting another agent in the same project', () => {
       repo()
       allowProject()
       const s = await session()
-      await w.mgr.startAgent(s, { task: 'Round 4 refactor of Centralu, area C (stored data)', worktree: true })
-      await w.mgr.startAgent(s, { task: 'Round 4 refactor of Centralu, area D (the apps runtime)', worktree: true })
+      await startedIn(s, { task: 'Round 4 refactor of Centralu, area C (stored data)', worktree: true })
+      await startedIn(s, { task: 'Round 4 refactor of Centralu, area D (the apps runtime)', worktree: true })
       const [first, second] = childrenOf(s)
       expect(first!.name).toMatch(/^centralu\/round-4-refactor-of-centralu-area-c-[a-z0-9]{4}$/)
       expect(second!.name).toMatch(/^centralu\/d-the-apps-runtime-[a-z0-9]{4}$/)
@@ -1236,7 +1254,7 @@ describe('starting another agent in the same project', () => {
       repo()
       allowProject()
       const s = await session()
-      const first = await w.mgr.startAgent(s, { task: 'x', branch: 'feat/parser' })
+      const first = await startedIn(s, { task: 'x', branch: 'feat/parser' })
       expect(first.ok).toBe(true)
       const parentInWorktree = childrenOf(s)[0]!
       writeFileSync(join(parentInWorktree.worktree!.path, 'parser.ts'), 'x')
@@ -1247,7 +1265,7 @@ describe('starting another agent in the same project', () => {
       writeFileSync(join(own.worktree!.path, 'lexer.ts'), 'x')
       git(own.worktree!.path, 'add', '.')
       git(own.worktree!.path, 'commit', '-qm', 'lexer')
-      expect(await w.mgr.startAgent(own.id, { task: 'tests for the lexer', branch: 'feat/lexer-tests' })).toMatchObject({ ok: true })
+      expect(await startedIn(own.id, { task: 'tests for the lexer', branch: 'feat/lexer-tests' })).toMatchObject({ ok: true })
       const c = childrenOf(own.id)[0]!
       expect(c.worktree?.branch).toBe('feat/lexer-tests')
       expect(existsSync(join(c.worktree!.path, 'lexer.ts'))).toBe(true)
@@ -1268,7 +1286,7 @@ describe('starting another agent in the same project', () => {
       repo()
       allowProject()
       const s = await session()
-      await w.mgr.startAgent(s, { task: 'worktree task', branch: 'feat/missing' })
+      await startedIn(s, { task: 'worktree task', branch: 'feat/missing' })
       const c = childrenOf(s)[0]!
       const worktree = c.worktree!
       rmSync(worktree.path, { recursive: true, force: true })

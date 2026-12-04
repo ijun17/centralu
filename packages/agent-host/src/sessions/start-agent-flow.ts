@@ -90,7 +90,7 @@ export class AgentStartFlow {
     const asked = new Promise<ChildRunResult>((resolve) => {
       progress.onAsking = () => {
         const standing = progress.requestId ? this.host.children.agentStarts.get(progress.requestId) : undefined
-        if (standing && !standing.ended) resolve(agentStartPending(standing.req, standing.lowMemory))
+        if (standing && !standing.ended) resolve({ ...agentStartPending(standing.req, standing.lowMemory), ...(progress.settingUp ? { settingUp: true as const } : {}) })
       }
     })
     const set = await Promise.race([this.setUpAgent(callerId, opts, progress), asked.then((r) => ({ done: r }))])
@@ -219,6 +219,15 @@ export class AgentStartFlow {
     if (short) {
       const req = request ?? { requestId: `ag-${randomUUID()}`, callerId, projectId: project.id, ...choice, detail }
       return done(this.queueAgentStart(req, short))
+    }
+    // A new worktree is set up before its session starts, which can take minutes: the call answers "pending" now (design §3) and the
+    // caller hears how it ended by a notice, as after a card
+    if (worktree && !request) {
+      request = { requestId: `ag-${randomUUID()}`, callerId, projectId: project.id, ...choice, detail }
+      this.openAgentStart(request)
+      progress.requestId = request.requestId
+      progress.settingUp = true
+      progress.onAsking?.()
     }
     // A handoff while the card stood moved the request to the session that took over (#693): the child is that session's
     const r = await this.createAgentChild(request?.callerId ?? callerId, { id: project.id, name: project.name, path: project.path }, choice, progress, request?.detail.preset, request?.requestId)

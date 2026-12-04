@@ -406,7 +406,7 @@ export type ChildRunResult =
        * No session yet (#673): the person has not answered the card; or, with `lowMemory`, the start is allowed and
        * queued until memory recovers (#686)
        */
-      | { state: 'pending'; lowMemory?: { available: string; floor: string; maxWaitMinutes: number } }
+      | { state: 'pending'; lowMemory?: { available: string; floor: string; maxWaitMinutes: number }; /** No card: its new worktree is being set up */ settingUp?: true }
       | { state: 'deleted'; branch?: undefined; setAside?: undefined; warning?: undefined; note?: undefined }
       | { state: 'deleted'; branch: string; warning?: string; note?: string; setAside: { changedFiles: number; commits: number } }
     ))

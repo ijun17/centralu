@@ -64,4 +64,6 @@ export function assistantPlace(caller: SessionInfo): { id: string; name: string;
 export type StartProgress = {
   requestId?: string
   onAsking?: () => void
+  /** No card: the call answered while the child's new worktree is set up */
+  settingUp?: true
 }

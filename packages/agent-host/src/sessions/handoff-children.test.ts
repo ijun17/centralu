@@ -397,9 +397,10 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     git('init', '-q', '-b', 'main')
     git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init')
     const { project, parent } = await parentOf(h)
-    const started = await h.mgr.startAgent(parent, { task: 'write the notes', worktree: true })
-    if (!started.ok) throw new Error(started.error)
-    const child = started.sessionId
+    // A worktree start answers "pending" at once (design §3); the child comes once its worktree is set up
+    expect(await h.mgr.startAgent(parent, { task: 'write the notes', worktree: true })).toMatchObject({ ok: true, state: 'pending' })
+    await eventually(() => h.mgr.listSessions().some((s) => s.askedBy === parent))
+    const child = h.mgr.listSessions().find((s) => s.askedBy === parent)!.id
     await taken(h, child)
     expect(store.sessions.listSessions().find((s) => s.id === child)!.parentSessionId).toBe(parent)
     h.claude.handles.get(child)!.answer('done')
