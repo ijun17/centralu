@@ -10,7 +10,7 @@ import type { MailImpl } from './port.js'
 export function remoteMail(across: Pick<MailAcross, 'send'>, records: Pick<MailboxRecords, 'message'>): MailImpl {
   const send = async (caller: string, input: { to: string; text: string; needsReply: boolean; replyTo?: string; choices?: readonly string[]; choice?: number }) => {
     const r = await across.send(caller, { to: input.to, text: checkedText(input.text), needsReply: input.needsReply, ...(input.replyTo ? { replyTo: input.replyTo } : {}), ...(input.choices ? { choices: [...input.choices] } : {}), ...(input.choice !== undefined ? { choice: input.choice } : {}) })
-    if (!r.ok) throw new MailRefused({ why: 'across', text: r.text })
+    if (!r.ok) throw new MailRefused({ why: 'across', to: input.to, said: r.said })
     return { id: r.messageId, to: r.address || input.to }
   }
   return {

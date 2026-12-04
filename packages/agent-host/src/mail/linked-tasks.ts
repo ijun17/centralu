@@ -43,8 +43,6 @@ export type LinkedTasks = {
   asks(callerId: string): { taskId: string; sessionId: string; to: string; name: string }[]
   /** A session's address as this host prints it, as `asks` does */
   shown(address: string): string
-  /** Why work cannot go to a linked machine's session now (`MailAcross.taskRefusal`), or null */
-  refusal(childId: string): string | null
   /** On a machine: the copy of the task a hub wrote for the caller's ask (`HubAskResult.taskId`) to its session `to`, so the report it sends answers it */
   keep(callerId: string, to: string, taskId: string, text: string): void
   /** As `MailAcross.holdReports` */
@@ -62,7 +60,7 @@ export type LinkedTasks = {
 /** How many of the latest messages to or from a linked child `lastAnswer` reads for the caller's newest task */
 const LAST_ANSWER_SCAN = 50
 
-export function linkedTasksOf(mail: Mailbox, mailbox: Pick<Mailbox, 'stopped'>, records: MailboxRecords, across: Pick<MailAcross, 'sendTask' | 'taskRefusal' | 'keepAsk' | 'holdReports'>, changes: (listener: () => void) => () => void): LinkedTasks {
+export function linkedTasksOf(mail: Mailbox, mailbox: Pick<Mailbox, 'stopped'>, records: MailboxRecords, across: Pick<MailAcross, 'sendTask' | 'keepAsk' | 'holdReports'>, changes: (listener: () => void) => () => void): LinkedTasks {
   const tasksTo = (caller: string, child: string) => records.watchedFrom(caller).filter((r) => r.recipient === child && records.message(r.messageId)?.kind === 'task')
   const standing = (taskId: string): TaskStanding => {
     const report = records.reportsOn(taskId).at(-1)
@@ -114,7 +112,6 @@ export function linkedTasksOf(mail: Mailbox, mailbox: Pick<Mailbox, 'stopped'>, 
       return found.filter((a, i) => found.findIndex((b) => b.taskId === a.taskId) === i).sort((a, b) => b.at - a.at).map(({ at: _at, ...a }) => a)
     },
     shown: (address) => mail.shownId(address),
-    refusal: (childId) => across.taskRefusal(mail.sessionAddress(childId))?.text ?? null,
     keep: (callerId, to, taskId, text) => across.keepAsk(mail.sessionAddress(callerId), to, taskId, text),
     holdReports: (taskId) => across.holdReports(taskId),
     withdrawAsks: (prefix) => {

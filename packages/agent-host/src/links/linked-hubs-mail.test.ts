@@ -112,28 +112,28 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
     expect(await across(hubs, null)('hello')).toEqual({
       ok: false,
       why: 'elsewhere',
-      text: 'your parent is a session on another computer, and this session was started before this computer recorded which computer that was, so nothing was sent. End your turn with the answer: that is how your parent hears from you.',
+      said: { fact: 'parent_unknown' },
     })
     expect(await across(hubs, LAPTOP)('hello')).toEqual({
       ok: false,
       why: 'link_down',
-      text: 'Laptop, which started this session, is not linked to this computer right now (or runs a Centralu from before mail crossed computers), so nothing was sent. Send it again once the link is back.',
+      said: { fact: 'unlinked', computer: 'Laptop' },
     })
     expect(calls).toEqual([])
     answer.fn = () => Promise.reject(new Error('Unknown method: hub.mail'))
-    expect(await across(hubs, MAC)('hello')).toMatchObject({ ok: false, why: 'older', text: expect.stringMatching(/^Hub mac runs an older Centralu, which mail does not reach\./) })
+    expect(await across(hubs, MAC)('hello')).toEqual({ ok: false, why: 'older', said: { fact: 'older', computer: 'Hub mac' } })
     answer.fn = () => Promise.reject(new Error('the connection closed'))
     expect(await across(hubs, MAC)('hello')).toEqual({
       ok: false,
       why: 'link_down',
-      text: 'the link to Hub mac failed during the send (the connection closed), so it is not known whether the message arrived. Send it again with the same words: if it did arrive, it is not written there twice, and this computer keeps its copy then.',
+      said: { fact: 'unsure', computer: 'Hub mac', error: 'the connection closed' },
     })
     // An error the hub answered itself: it was there, and whether it wrote before the error cannot be told, so nothing is promised
     answer.fn = () => Promise.reject(peerAnswer(rpcError('Too many calls at once; try again shortly', 'internal', { retryable: true })))
     expect(await across(hubs, MAC)('hello')).toEqual({
       ok: false,
       why: 'refused',
-      text: 'Hub mac answered the send with an error: Too many calls at once; try again shortly. It may not have taken the message. Send it again with the same words: if it did arrive, it is not written there twice, and this computer keeps its copy then.',
+      said: { fact: 'unsure', computer: 'Hub mac', error: 'Too many calls at once; try again shortly' },
     })
     // The same error that no one answered (a timeout, a closed connection) stays a lost link
     answer.fn = () => Promise.reject(rpcError('The other side did not answer hub.mail in time', 'internal', { retryable: true }))
@@ -141,7 +141,7 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
     // Its connection gone, the hub is not called at all
     calls.length = 0
     hubs.gone(7)
-    expect(await across(hubs, MAC)('hello')).toEqual({ ok: false, why: 'link_down', text: 'Hub mac is not reachable right now, so nothing was sent. Send it again once the link is back.' })
+    expect(await across(hubs, MAC)('hello')).toEqual({ ok: false, why: 'link_down', said: { fact: 'away', computer: 'Hub mac' } })
     expect(calls).toEqual([])
   })
 

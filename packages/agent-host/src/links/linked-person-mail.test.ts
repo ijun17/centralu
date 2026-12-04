@@ -104,7 +104,7 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
     const { machine, person } = await rig()
     const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which branch?', needsReply: true }))
     await machine.mgr.trash.trashSession(W1)
-    await expect(person.reply(id, 'main', 'answer')).rejects.toThrow(`${W1} on Remote box is in the session archive there or was deleted, so your answer was not sent.`)
+    await expect(person.reply(id, 'main', 'answer')).rejects.toThrow(/^"[^"]+" is archived or deleted on Remote box\.$/)
   })
 
   it('a machine started again while its hub is away still knows the hub: the person’s mail is not kept in this computer’s Inbox', async () => {
@@ -132,7 +132,7 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
   it("an older hub, which reads `person` as no address, is named as older and nothing is kept here", async () => {
     const { machine, hub } = await rig()
     hub.mail!.across.fromMachine = async () => ({ ok: false, why: 'bad_address', text: 'Not a mail address: "person"' })
-    expect(await tool(machine, W1, 'send', { to: 'person', text: 'hello', needsReply: true })).toEqual({ text: 'Not sent: Hub mac runs an older Centralu, which takes no mail to the person from here. Update it there.', isError: true })
+    expect(await tool(machine, W1, 'send', { to: 'person', text: 'hello', needsReply: true })).toEqual({ text: 'Not sent: Hub mac runs an older Centralu, which this mail does not reach. Update it there.', isError: true })
     expect(machine.store.mailbox.postsSince(at(machine, W1), 0)).toBe(0)
   })
 

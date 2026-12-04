@@ -1,6 +1,7 @@
 import { gitRemoteKey } from '@cc/protocol'
 import { call, FILL } from '../call-shape.js'
 import { awayRefusal } from '../links/machine-reach.js'
+import type { AcrossFact } from '../mail/across-core.js'
 import { shortId } from '../session-ref.js'
 import type { RemoteStartTexts } from '../sessions/remote-agents.js'
 import { ASK_THE_PERSON } from './start-texts.js'
@@ -56,4 +57,43 @@ export const REMOTE_START_TEXTS: RemoteStartTexts = {
     return `${machine} has no checkout of ${key}, so nothing was started there.${listed ? ` Its projects: ${listed}.` : ' It has no projects.'} The person can clone it there first.`
   },
   away: (machine, why) => awayRefusal(machine, why, 'nothing was started there'),
+  taskRefused: (said) => `its task did not go: ${acrossRefused(said)}`,
+}
+
+/** Why the other side refused a send, by its word (`HubMailResult.why`); a word not listed is named as it is */
+const REFUSED_WHY: Record<string, (computer: string, to: string) => string> = {
+  gone: (c, to) => `${to} is archived or deleted on ${c}.`,
+  untrusted_project: (c, to) => `${to} is in a project the person does not trust on ${c}.`,
+  unknown_message: (c) => `${c} has no record of the mail you answer (it arrived while the link failed). Send your answer as new mail, saying what it answers.`,
+}
+
+/**
+ * A send to another computer that did not go (`AcrossFact`), as the reason in a refusal (§0B); the mail tool, the person's window and a remote start.
+ * `to`: the recipient's name, where the reason is about it
+ */
+export function acrossRefused(said: AcrossFact, to = 'that session'): string {
+  switch (said.fact) {
+    case 'away':
+      return `${said.computer} is not reachable right now. Send it again once the link is back.`
+    case 'unlinked':
+      return `${said.computer} is not linked to this computer now.`
+    case 'connecting':
+      return `${said.computer} is still connecting to this computer. Try again in a moment.`
+    case 'older':
+      return `${said.computer} runs an older Centralu, which this mail does not reach. Update it there.`
+    case 'unsure':
+      return `the send to ${said.computer} did not finish${said.error ? ` (${said.error})` : ''}, so it may have arrived. Send it again with the same words: it is never written there twice.`
+    case 'refused':
+      return REFUSED_WHY[said.why]?.(said.computer, to) ?? `${said.computer} refused it (${said.why}).`
+    case 'parent_gone':
+      return `${said.computer} no longer has the session that started you, so no one there waits for your answer.`
+    case 'parent_unknown':
+      return 'your parent is on another computer that this one did not record. End your turn with the answer: that is how your parent hears from you.'
+    case 'no_session':
+      return 'that is not a session on another computer.'
+    case 'not_kept':
+      return `this computer could not keep its copy: ${said.error}`
+    case 'empty':
+      return 'it says nothing.'
+  }
 }

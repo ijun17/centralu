@@ -84,7 +84,7 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
     const { machine, hub } = await rig()
     await hub.router.handle('machines.disconnect', { machineId: 'm1' })
     await eventually(() => (machine.hubs as unknown as { hubs: Map<string, { client: number | null }> }).hubs.values().next().value?.client === null)
-    expect(await send(machine, 'are you there?')).toEqual({ text: 'Not sent: Hub mac is not reachable right now, so nothing was sent. Send it again once the link is back.', isError: true })
+    expect(await send(machine, 'are you there?')).toEqual({ text: 'Not sent: Hub mac is not reachable right now. Send it again once the link is back.', isError: true })
     expect(received(hub)).toEqual([])
     expect(sentBy(machine, C1)).toBe(0)
     // The retry rule: the refused send counted nowhere, so the same words are not a repeat
@@ -105,7 +105,7 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
 
   it('a session the hub no longer knows is refused as gone, and nothing is written on either side', async () => {
     const { machine, hub } = await rig({ records: false })
-    expect(await send(machine, 'hello parent')).toEqual({ text: `Not sent: Hub mac no longer has the session that started this one (it was archived or deleted there, or its record of this session is gone), so nothing was sent. No session there waits for this one's answer.`, isError: true })
+    expect(await send(machine, 'hello parent')).toEqual({ text: 'Not sent: Hub mac no longer has the session that started you, so no one there waits for your answer.', isError: true })
     expect([sentBy(hub, `m1.${C1}`), sentBy(machine, C1)]).toEqual([0, 0])
   })
 
@@ -135,14 +135,14 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
     const { machine, hub } = await rig()
     expect(await send(machine, 'before')).toMatchObject({ text: expect.stringMatching(/^Sent /) })
     await hub.mgr.trash.trashSession(H1)
-    expect(await send(machine, 'after')).toEqual({ text: `Not sent: hub-mac.${H1} is gone from Hub mac: it is in the session archive there or deleted, so nothing was written.`, isError: true })
+    expect(await send(machine, 'after')).toEqual({ text: 'Not sent: Hub mac no longer has the session that started you, so no one there waits for your answer.', isError: true })
     expect(hub.heard.map((p) => p.text)).toEqual(['before', 'after'])
   })
 
   it('a hub from before it is named as the cause while its asks switch is on; while it is off it never offered, and is said as not linked or older', async () => {
     const on = await rig({ asks: true, hub: { mail: 'before' } })
     expect(await send(on.machine, 'hello')).toEqual({
-      text: "Not sent: Hub mac runs an older Centralu, which mail does not reach. Update it there.",
+      text: "Not sent: Hub mac runs an older Centralu, which this mail does not reach. Update it there.",
       isError: true,
     })
     expect(sentBy(on.hub, `m1.${C1}`)).toBe(0)
@@ -150,7 +150,7 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
 
     const off = await rig({ hub: { mail: 'before' } })
     expect(await send(off.machine, 'hello')).toEqual({
-      text: 'Not sent: Hub mac, which started this session, is not linked to this computer right now (or runs a Centralu from before mail crossed computers), so nothing was sent. Send it again once the link is back.',
+      text: 'Not sent: Hub mac is not linked to this computer now.',
       isError: true,
     })
   })

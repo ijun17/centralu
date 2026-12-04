@@ -51,7 +51,7 @@ export function mailPorts(local: LocalMail, remote: MailImpl, host: MailPortsHos
     }
     const hub = across?.personTarget(caller, host.caller(caller)?.fromHub ?? false)
     if (hub && 'address' in hub) return { impl: remote, to: hub.address }
-    if (hub && 'refused' in hub) throw new MailRefused({ why: 'across', text: hub.refused.text })
+    if (hub && 'refused' in hub) throw new MailRefused({ why: 'across', to: PERSON, said: hub.refused.said })
     return { impl: local, to: PERSON }
   }
   return {

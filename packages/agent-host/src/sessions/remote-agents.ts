@@ -7,6 +7,7 @@ import { readJsonObjects } from '../dev-services/store/json.js'
 import { agentStartGateError } from './agent-start-gates.js'
 import { taskLine } from './ask-project.js'
 import type { DelegationHost } from './delegation-host.js'
+import type { AcrossFact } from '../mail/across-core.js'
 import type { LinkedEvent } from './linked-reports.js'
 import type { StartOpts, StartPlace } from './ports.js'
 import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName, lowestPreset, presetWithin } from './start-agent.js'
@@ -90,6 +91,8 @@ export type RemoteStartTexts = {
   noCheckout(machine: string, key: string, projects: readonly { name: string; origin: string | null | undefined }[]): string
   /** The machine cannot be asked (`why`: NOT_REACHABLE, NOT_CONNECTED or a plain cause) */
   away(machine: string, why: string): string
+  /** The task mail to the child did not go */
+  taskRefused(said: AcrossFact): string
 }
 
 /**
@@ -294,8 +297,9 @@ export class RemoteAgents {
       ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.branch ? { worktreeBranch: o.branch } : {}),
     })
     if (!r.ok) return { ok: false, error: r.error }
-    const sent = this.host.linkedTasks ? await this.host.linkedTasks.send(callerId, r.sessionId, task, { origin: 'create_session' }) : { ok: false as const, text: this.texts.noMail(there.machine) }
-    if (!sent.ok) return { ok: false, error: sent.text }
+    if (!this.host.linkedTasks) return { ok: false, error: this.texts.noMail(there.machine) }
+    const sent = await this.host.linkedTasks.send(callerId, r.sessionId, task, { origin: 'create_session' })
+    if (!sent.ok) return { ok: false, error: this.texts.taskRefused(sent.said) }
     return { ok: true, state: 'working', sessionId: r.sessionId, sessionName: r.name, tool: o.tool ?? '', taskMail: sent.messageId, ...(r.worktreeBase ? { notice: r.worktreeBase } : {}) }
   }
 
@@ -344,9 +348,10 @@ export class RemoteAgents {
     // Its row came to the windows before the hub knew whose it is: now it names the caller as its `askedBy`, and the caller points to it (#1038, #1416)
     this.owned(rec.sessionId, callerId)
     const tasks = this.host.linkedTasks
-    const sent = tasks ? await tasks.send(callerId, rec.sessionId, opts.task, { origin: 'start_agent' }) : { ok: false as const, text: this.texts.noMail(machine.name) }
+    if (!tasks) return { ok: false, error: this.texts.noMail(machine.name) }
+    const sent = await tasks.send(callerId, rec.sessionId, opts.task, { origin: 'start_agent' })
     // Its error as it is: the session stays, the caller's child (owner 12-05 Q2)
-    if (!sent.ok) return { ok: false, error: sent.text }
+    if (!sent.ok) return { ok: false, error: this.texts.taskRefused(sent.said) }
     const notes = [
       fellBack ?? '',
       // Where its worktree forked from, as the machine said (#1488)

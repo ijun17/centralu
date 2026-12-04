@@ -4,7 +4,7 @@ import { named, ranked } from './find.js'
 import type { TaskAcross } from './mailbox.js'
 import { refusalReason } from './rules.js'
 import { MailRefused, type Refusal } from './mailbox.js'
-import { unreachable, type AcrossMachine, type AcrossPeer, type AcrossSent, type Answer, type Kept, type Work } from './across-core.js'
+import { unreachable, type AcrossFact, type AcrossMachine, type AcrossPeer, type AcrossSent, type Answer, type Kept, type Work } from './across-core.js'
 import { AcrossReceipts } from './across-receipts.js'
 import { MAILBOX_RETENTION } from '../dev-services/store/mailbox.js'
 
@@ -18,15 +18,6 @@ import { MAILBOX_RETENTION } from '../dev-services/store/mailbox.js'
  * **Receipts** go back as the state of the rows (`*.mailRows`), merged forward only. A host may be a hub and a machine at
  * once: which one an address calls on is read off the address.
  */
-
-/**
- * Whether `from` may mail `to` across a link. **Every pair may** (owner decision 2026-11-09): every agent reaches every other,
- * both ways, whichever machine each runs on, whatever the asks switch says. The one place per-direction trust would change, if
- * it comes
- */
-export function mayReachAcross(_from: string, _to: string): boolean {
-  return true
-}
 
 /** A send across: its fields, and what only the recipient's side reads (the person's Inbox shows a subject and a question's choices) */
 type SendInput = { to: string; text: string; needsReply: boolean; replyTo?: string; choices?: string[]; choice?: number }
@@ -101,7 +92,7 @@ export class MailAcross extends AcrossReceipts {
         this.d.mailbox.sentAcross(sender, { id, to, ...fields, task: given })
       } catch (e) {
         this.unsure.delete(id)
-        return { ok: false, why: 'failed', text: `this computer could not keep its copy of the task, so nothing was sent: ${oneLineText(errorMessage(e), 500)}` }
+        return { ok: false, why: 'failed', said: { fact: 'not_kept', error: oneLineText(errorMessage(e), 500) } }
       }
     }
     this.sending.add(id)
@@ -109,7 +100,7 @@ export class MailAcross extends AcrossReceipts {
     if (!r.ok) {
       // Refused there: nothing there answers the copy. One that may have arrived keeps it, as the task it may be
       if (!r.maybe) this.d.records.deleteRows([{ messageId: id, recipient: to }])
-      return { ok: false, why: r.why, text: r.text }
+      return { ok: false, why: r.why, said: r.said }
     }
     this.names.set(to, `${r.to} on ${m.name}`)
     return { ok: true, messageId: id, to: r.to, address: to, computer: m.name }
@@ -173,19 +164,14 @@ export class MailAcross extends AcrossReceipts {
     return lacks
   }
 
-  /** Why a task to `to` cannot go now (`sendTask` says the same), or null: not a linked machine's session, no such machine, or one that takes no tasks yet or at all */
-  taskRefusal(to: string): { why: string; text: string } | null {
-    const there = this.taskPeer(to)
-    return 'why' in there ? there : null
-  }
-
-  private taskPeer(to: string): { m: AcrossMachine; sessionId: string } | { why: string; text: string } {
+  /** Why a task to `to` cannot go now, or where it goes: not a linked machine's session, no such machine, or one that takes no tasks yet or at all */
+  private taskPeer(to: string): { m: AcrossMachine; sessionId: string } | { why: string; said: AcrossFact } {
     const route = this.route(to)
-    if (route?.kind !== 'machine') return { why: 'bad_address', text: `${this.nameOf(to)} is not a session on a machine this computer links.` }
+    if (route?.kind !== 'machine') return { why: 'bad_address', said: { fact: 'no_session' } }
     const m = this.peers?.machine?.(route.machineId)
-    if (!m) return { why: 'link_down', text: 'That computer is no longer linked to this one, so nothing was sent.' }
-    if (m.reachable && m.tasks === undefined) return { why: 'link_down', text: `${m.name} is still connecting to this computer, so nothing was sent. Try again in a moment.` }
-    if (m.reachable && m.tasks !== true) return { why: 'older', text: `${m.name} runs an older Centralu, which takes no work from this computer. Update Centralu on ${m.name}.` }
+    if (!m) return { why: 'link_down', said: { fact: 'unlinked', computer: this.computers.get(route.machineId) ?? 'that computer' } }
+    if (m.reachable && m.tasks === undefined) return { why: 'link_down', said: { fact: 'connecting', computer: m.name } }
+    if (m.reachable && m.tasks !== true) return { why: 'older', said: { fact: 'older', computer: m.name } }
     return { m, sessionId: route.sessionId }
   }
 
@@ -215,14 +201,14 @@ export class MailAcross extends AcrossReceipts {
     if (started) {
       if (this.peers?.hub?.(started.id)) return { address: sessionAddress(started.id, PERSON_ID) }
       const name = oneLineText(started.name, 120) || 'the computer that started this session'
-      return { refused: { ok: false, why: 'link_down', text: `the person works on ${name}, which started this session and is not linked to this computer right now (or runs a Centralu from before mail crossed computers), so nothing was sent. Send it again once the link is back.` } }
+      return { refused: { ok: false, why: 'link_down', said: { fact: 'unlinked', computer: name } } }
     }
     const hubs = this.peers?.hubs?.() ?? []
     const [only] = hubs
     if (only && hubs.length === 1) return { address: sessionAddress(only.id, PERSON_ID) }
     // Started by a hub before this computer recorded which: mail to the person written here is never seen there
     if (fromHub) {
-      return { refused: { ok: false, why: 'elsewhere', text: 'the person works on the computer that started this session, which this computer did not record, and mail to the person written here is not seen there, so nothing was sent. End your turn with the answer: that is how your parent hears from you.' } }
+      return { refused: { ok: false, why: 'elsewhere', said: { fact: 'parent_unknown' } } }
     }
     return hubs.length > 1 ? { several: true } : null
   }
@@ -236,14 +222,13 @@ export class MailAcross extends AcrossReceipts {
 
   /** `send` from any sender here: a session, or on a hub the person, whose answer in the Inbox goes to a machine's session that wrote to them (#1987) */
   async sendFrom(sender: string, input: SendInput): Promise<AcrossSent> {
-    if (!input.text.trim()) return { ok: false, why: 'empty', text: 'a post says something' }
-    if (input.to !== 'parent' && !mayReachAcross(sender, input.to)) return { ok: false, why: 'not_allowed', text: `this session may not mail ${this.nameOf(input.to)}.` }
+    if (!input.text.trim()) return { ok: false, why: 'empty', said: { fact: 'empty' } }
     const fields = { text: input.text, needsReply: input.needsReply, ...(input.replyTo ? { replyTo: input.replyTo } : {}), ...(input.choice !== undefined ? { choice: input.choice } : {}) }
     const kept: Kept = fields
     // The choices go with the mail; the copy here keeps them too (`wrote`)
     const extra = input.choices ? { choices: input.choices } : {}
     const sessionId = sessionIdOf(sender)
-    if (input.to === 'parent') return sessionId ? this.toParent(sessionId, sender, kept) : { ok: false, why: 'bad_address', text: 'only a session has a parent.' }
+    if (input.to === 'parent') return sessionId ? this.toParent(sessionId, sender, kept) : { ok: false, why: 'bad_address', said: { fact: 'no_session' } }
     const way = this.way(sender, input.to, fields, extra)
     if ('why' in way) return { ok: false, ...way }
     if (!way.peer.reachable) return unreachable(way.peer)
@@ -256,33 +241,33 @@ export class MailAcross extends AcrossReceipts {
    * How mail from `sender` reaches `to` on another host: the side it is on, the call, its params under an id and with the words that go, and how a
    * refusal from a build from before the person's mail crossed reads. Or why it cannot, with nothing written
    */
-  private way(sender: string, to: string, fields: Fields, extra: Extra): Way | { why: string; text: string } {
+  private way(sender: string, to: string, fields: Fields, extra: Extra): Way | { why: string; said: AcrossFact } {
     const route = this.route(to)
-    if (!route || route.kind === 'here') return { why: 'bad_address', text: `${this.d.reach.shownId(to)} is not a session on another computer.` }
+    if (!route || route.kind === 'here') return { why: 'bad_address', said: { fact: 'no_session' } }
     if (route.kind === 'machine') {
       const m = this.peers?.machine?.(route.machineId)
-      if (!m) return { why: 'link_down', text: 'That computer is no longer linked to this one, so nothing was sent.' }
+      if (!m) return { why: 'link_down', said: { fact: 'unlinked', computer: this.computers.get(route.machineId) ?? 'that computer' } }
       return {
         peer: m,
         method: 'host.mail',
         // The machine shows the sender as it reads here, with this computer's name
         params: (id, text) => ({ from: sender, name: `${sender === PERSON ? 'the person' : this.d.reach.labelOf(sender)} on ${this.selfName()}`, to: route.sessionId, ...fields, ...extra, text, id }) satisfies HostMailParams,
         // A machine from before the person's mail crossed takes mail from the hub's sessions only
-        older: (r) => (!r.ok && r.why === 'not_allowed' && sender === PERSON ? { ok: false, why: 'older', text: `${m.name} runs an older Centralu, which takes no answer from the person here. Update it there.` } : r),
+        older: (r) => (!r.ok && r.why === 'not_allowed' && sender === PERSON ? { ok: false, why: 'older', said: { fact: 'older', computer: m.name } } : r),
       }
     }
     const sessionId = sessionIdOf(sender)
-    if (!sessionId) return { why: 'not_allowed', text: `only a session here writes to ${this.d.reach.shownId(to)}.` }
+    if (!sessionId) return { why: 'not_allowed', said: { fact: 'no_session' } }
     const h = this.peers?.hub?.(route.hubId)
-    if (!h) return { why: 'link_down', text: `${this.computers.get(route.hubId) ?? 'the computer of that session'} is not linked to this one right now (or runs a Centralu from before mail crossed computers), so nothing was sent.` }
-    if (!h.you) return { why: 'older', text: `${h.name} runs an older Centralu, which takes mail only for the session that started one of its children here. Update it there.` }
+    if (!h) return { why: 'link_down', said: { fact: 'unlinked', computer: this.computers.get(route.hubId) ?? 'that computer' } }
+    if (!h.you) return { why: 'older', said: { fact: 'older', computer: h.name } }
     const toPerson = to === sessionAddress(route.hubId, PERSON_ID)
     return {
       peer: h,
       method: 'hub.mail',
       params: (id, text) => ({ sessionId, to: this.asHubNames(route.hubId, to), name: this.d.reach.labelOf(sender), ...fields, ...extra, text, id }) satisfies HubMailParams,
       // A hub from before the person's mail crossed reads `person` as no address
-      older: (r) => (!r.ok && r.why === 'bad_address' && toPerson ? { ok: false, why: 'older', text: `${h.name} runs an older Centralu, which takes no mail to the person from here. Update it there.` } : r),
+      older: (r) => (!r.ok && r.why === 'bad_address' && toPerson ? { ok: false, why: 'older', said: { fact: 'older', computer: h.name } } : r),
     }
   }
 
@@ -300,28 +285,22 @@ export class MailAcross extends AcrossReceipts {
   private async toParent(sessionId: string, sender: string, kept: Kept): Promise<AcrossSent> {
     const { question: _question, ...fields } = kept
     const started = this.startedBy(sessionId)
-    if (!started) {
-      return {
-        ok: false,
-        why: 'elsewhere',
-        text: 'your parent is a session on another computer, and this session was started before this computer recorded which computer that was, so nothing was sent. End your turn with the answer: that is how your parent hears from you.',
-      }
-    }
+    if (!started) return { ok: false, why: 'elsewhere', said: { fact: 'parent_unknown' } }
     const h = this.peers?.hub?.(started.id)
     const name = h?.name ?? (oneLineText(started.name, 120) || 'the computer that started this session')
-    if (!h) return { ok: false, why: 'link_down', text: `${name}, which started this session, is not linked to this computer right now (or runs a Centralu from before mail crossed computers), so nothing was sent. Send it again once the link is back.` }
+    if (!h) return { ok: false, why: 'link_down', said: { fact: 'unlinked', computer: name } }
     // Its address there is the hub's to say: a second send of the same words reuses the id, and the hub takes it as the one it has
     const id = this.idFor(sender, 'parent', kept, name)
     const r = this.settle(id, await this.ask(h, 'hub.mail', { sessionId, name: this.d.reach.labelOf(sender), ...fields, id }))
-    if (!r.ok && r.why === 'not_yours') return { ok: false, why: 'gone', text: `${name} no longer has the session that started this one (it was archived or deleted there, or its record of this session is gone), so nothing was sent. No session there waits for this one's answer.` }
-    if (!r.ok && r.why === 'older') return { ok: false, why: 'older', text: `${name} runs an older Centralu, which mail does not reach. Update it there.` }
+    if (!r.ok && (r.why === 'not_yours' || r.why === 'gone')) return { ok: false, why: 'gone', said: { fact: 'parent_gone', computer: name } }
+    if (!r.ok && r.why === 'older') return { ok: false, why: 'older', said: { fact: 'older', computer: name } }
     // A hub from before item 2 does not say the parent's address: nothing to keep a copy under, and it took the message as a note
     return this.wrote(sender, r.ok ? (r.address ?? null) : null, kept, name, r)
   }
 
   /** The other host's answer: on success the copy is written here, under its id */
   private wrote(sender: string, to: string | null, fields: Kept, computer: string, r: Answer): AcrossSent {
-    if (!r.ok) return { ok: false, why: r.why, text: r.text }
+    if (!r.ok) return { ok: false, why: r.why, said: r.said }
     const address = to && this.route(to) && this.foreign(to) ? to : null
     if (address) {
       this.names.set(address, `${r.to} on ${computer}`)
@@ -369,7 +348,7 @@ export class MailAcross extends AcrossReceipts {
       const m = this.peers?.machine?.(route.machineId)
       if (!m) return { ok: false, why: 'link_down', text: `No machine linked to ${this.selfName()} now goes by ${route.machineId}, and no computer that links yours does either, so nothing was sent.` }
       const r = await this.ask(m, 'host.mail', { from: sender, name: this.names.get(sender) ?? p.name, to: route.sessionId, text: p.text, ...pick(p) } satisfies HostMailParams)
-      return r.ok ? { ok: true, messageId: r.messageId, to: `${r.to} on ${m.name}`, address: to } : r
+      return r.ok ? { ok: true, messageId: r.messageId, to: `${r.to} on ${m.name}`, address: to } : { ok: false, why: r.why, text: r.text ?? `${m.name} did not take it (${r.why}).` }
     }
     return this.write(sender, to, p)
   }

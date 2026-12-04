@@ -12,8 +12,19 @@ import type { RefComputers } from './shown-ids.js'
  * its failure in the sender's words, and the sends from here whose answer did not come back (`unsure`), kept by their id
  */
 
+/**
+ * Why a send across did not go, as facts (design §10: sessions/ and mail/ pass facts, tools/ words them, tools/remote-texts.ts `acrossRefused`).
+ * `refused`: the other side refused it, `why` its word (`HubMailResult.why`); `unsure`: the link failed during the send, so it may have arrived
+ */
+export type AcrossFact =
+  | { fact: 'away' | 'unlinked' | 'connecting' | 'older' | 'parent_gone'; computer: string }
+  | { fact: 'unsure'; computer: string; error: string | null }
+  | { fact: 'refused'; computer: string; why: string }
+  | { fact: 'parent_unknown' | 'empty' | 'no_session' }
+  | { fact: 'not_kept'; error: string }
+
 /** What a send across came to: the message id on both sides, the recipient's name and computer; or why not, with nothing written */
-export type AcrossSent = { ok: true; messageId: string; to: string; address: string; computer: string } | { ok: false; why: string; text: string }
+export type AcrossSent = { ok: true; messageId: string; to: string; address: string; computer: string } | { ok: false; why: string; said: AcrossFact }
 
 /** One side of a link this host calls: a hub that offered on a connection here, or a machine this hub links */
 export type AcrossPeer = {
@@ -103,13 +114,12 @@ const UNSURE_MAX = 500
 export type Kept = { text: string; needsReply: boolean; urgent?: boolean; replyTo?: string; question?: true; choice?: number }
 
 /** The other side's answer to one call (`AcrossCore.ask`): written there, or refused; `maybe`: it may have been written there */
-export type Answer = { ok: true; messageId: string; to: string; address?: string } | { ok: false; why: string; text: string; maybe?: boolean }
+export type Answer = { ok: true; messageId: string; to: string; address?: string } | { ok: false; why: string; said: AcrossFact; text?: string; maybe?: boolean }
 
 /** A send to a side not connected now: not sent */
-export const unreachable = (peer: AcrossPeer) => ({ ok: false as const, why: 'link_down', text: `${peer.name} is not reachable right now, so nothing was sent. Send it again once the link is back.` })
+export const unreachable = (peer: AcrossPeer) => ({ ok: false as const, why: 'link_down', said: { fact: 'away' as const, computer: peer.name } })
 
 /** What a send whose answer was lost says to do */
-const AGAIN = 'Send it again with the same words: if it did arrive, it is not written there twice, and this computer keeps its copy then.'
 
 export class AcrossCore {
   protected peers: AcrossPeers | null = null
@@ -244,7 +254,7 @@ export class AcrossCore {
     }
   }
 
-  /** One call to the other side, its failure in the words the sender reads; `maybe`: it may have been written there */
+  /** One call to the other side, its failure as facts (`AcrossFact`), with the other side's own words (`text`) when it refused; `maybe`: it may have been written there */
   protected async ask(peer: AcrossPeer, method: string, params: unknown): Promise<Answer> {
     if (!peer.reachable) return unreachable(peer)
     let raw: unknown
@@ -252,15 +262,15 @@ export class AcrossCore {
       raw = await peer.call(method, params)
     } catch (err) {
       const said = oneLineText(errorMessage(err), 500).replace(/\.$/, '')
-      if (older(err)) return { ok: false, why: 'older', text: `${peer.name} runs an older Centralu, which this mail does not reach. Update it there.` }
+      if (older(err)) return { ok: false, why: 'older', said: { fact: 'older', computer: peer.name } }
       // It answered with an error of its own: it was there, and an error raised after it wrote cannot be told from one before
-      if (isPeerAnswer(err)) return { ok: false, why: 'refused', maybe: true, text: `${peer.name} answered the send with an error: ${said}. It may not have taken the message. ${AGAIN}` }
-      return { ok: false, why: 'link_down', maybe: true, text: `the link to ${peer.name} failed during the send (${said}), so it is not known whether the message arrived. ${AGAIN}` }
+      return { ok: false, why: isPeerAnswer(err) ? 'refused' : 'link_down', maybe: true, said: { fact: 'unsure', computer: peer.name, error: said } }
     }
     const parsed = HubMailResult.safeParse(raw)
-    if (!parsed.success) return { ok: false, why: 'link_down', maybe: true, text: `${peer.name} answered in a form this computer does not read, so it is not known whether the message arrived. ${AGAIN}` }
+    if (!parsed.success) return { ok: false, why: 'link_down', maybe: true, said: { fact: 'unsure', computer: peer.name, error: null } }
     const r = parsed.data
-    if (!r.ok) return { ok: false, why: /^[a-z_]{1,40}$/.test(r.why) ? r.why : 'refused', text: r.text.length > 4000 ? `${r.text.slice(0, 4000)}…` : r.text }
+    const why = !r.ok && /^[a-z_]{1,40}$/.test(r.why) ? r.why : 'refused'
+    if (!r.ok) return { ok: false, why, said: { fact: 'refused', computer: peer.name, why }, text: r.text.length > 4000 ? `${r.text.slice(0, 4000)}…` : r.text }
     return { ok: true, messageId: oneLineText(r.messageId, 200), to: oneLineText(r.to, 120), ...(r.address ? { address: r.address } : {}) }
   }
 

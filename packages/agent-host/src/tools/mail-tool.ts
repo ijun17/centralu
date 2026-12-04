@@ -12,6 +12,7 @@ import { call, FILL } from '../call-shape.js'
 import { reads, type ToolContext } from './context.js'
 import { label, resolve, shortId, unresolvedText } from '../session-ref.js'
 import { notice } from '../notice.js'
+import { acrossRefused } from './remote-texts.js'
 import { SINCE_FORMS, sinceOf, sinceRefused } from './since.js'
 
 /*
@@ -309,8 +310,11 @@ function refusal(r: Refusal, verb: Verb, ops: MailOps): ToolOutput {
         : refuse(what, 'the person started you, so you have no parent.', 'send to "person".', true)
     case 'assistant_mail':
       return refuse(what, "the Assistant's mail is read only by the Assistant.")
-    case 'across':
-      return refuse(what, r.text)
+    case 'across': {
+      // W24: a session archived there is refused as one archived here
+      const gone = r.said.fact === 'refused' && r.said.why === 'gone' ? ops.party(r.to) : undefined
+      return gone ? archivedRefusal(what, gone) : refuse(what, acrossRefused(r.said, partyText(r.to, ops)))
+    }
     case 'unknown_session':
       return refuse(what, unresolvedText({ ok: false, why: 'unknown', word: r.word, candidates: [] }))
     case 'cannot_write': {
@@ -383,4 +387,5 @@ export const MAIL_TEXTS: MailTexts = {
   stoppedWithout: (m, by, reason) => notice(`${label(by)} stopped (${STOPPED[reason.why](reason)}) without answering your ${m.id} ${firstLine(m)}, so Centralu marked it handled. Needs no reply.`),
   senderArchived: (m, by) => notice(`${label(by)} was archived, so Centralu withdrew its ${m.id} ${firstLine(m)}. Needs no reply.`),
   unknownMessage: (id) => `there is no message ${id} you can read; check the id with ${call('mail', 'read')}.`,
+  acrossRefused,
 }

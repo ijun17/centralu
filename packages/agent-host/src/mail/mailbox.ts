@@ -15,6 +15,7 @@ import { CENTRALU, PERSON, isPerson, parseAddress, senderKind, sessionAddress } 
 import { Handoffs } from './handoff.js'
 import { UlidMaker, messageIdOf } from './ids.js'
 import type { MailReach } from './reach.js'
+import type { AcrossFact } from './across-core.js'
 import { shortId } from '../session-ref.js'
 import { find } from '../find.js'
 import { refuse } from './rules.js'
@@ -75,6 +76,8 @@ export type MailTexts = {
   senderArchived(mail: MailRow, by: { name: string; id: string }): string
   /** A reply whose `id` this host does not keep, refused as `unknown_message` */
   unknownMessage(id: string): string
+  /** A send to another computer that did not go, as the person's window shows it; `to`: the recipient's name */
+  acrossRefused(said: AcrossFact, to?: string): string
 }
 
 /** Why a call was refused, as facts: the MCP module says each in its words */
@@ -91,7 +94,8 @@ export type Refusal =
   | { why: 'assistant_mail' }
   /** `app`: the id of the app that started the caller, which takes no new mail (W22) */
   | { why: 'no_parent'; app: string | null }
-  | { why: 'across'; text: string }
+  /** A send to another computer that did not go (`to`: the address it was for) */
+  | { why: 'across'; to: string; said: AcrossFact }
   /** A `<computer>.<id>` that names no computer linked to this one */
   | { why: 'unknown_session'; word: string }
 

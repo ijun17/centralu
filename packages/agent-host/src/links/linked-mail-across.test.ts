@@ -101,7 +101,7 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     const id = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'is the build green?', needsReply: true }))
     machine.mail!.across.usePeers({ selfName: () => 'Remote box', hub: () => undefined, hubs: () => [] })
     expect(await tool(machine, W1, 'reply', { mailId: id, text: 'yes' })).toEqual({
-      text: 'Not sent: Hub mac is not linked to this one right now (or runs a Centralu from before mail crossed computers), so nothing was sent.',
+      text: 'Not sent: Hub mac is not linked to this computer now.',
       isError: true,
     })
   })
@@ -136,7 +136,7 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     const { machine, hub } = await rig()
     await machine.mgr.trash.trashSession(W1)
     expect(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'still there?', needsReply: true })).toEqual({
-      text: `Not sent: m1.${W1} is gone from Remote box: it is in the session archive there or deleted, so nothing was written.`,
+      text: `Not sent: "a session on Remote box" (m1.${W1.slice(0, 8)}) is archived, and an archived session gets no mail. It can still be read with sessions(action="read", args={sessionId: "m1.${W1.slice(0, 8)}"}).\nInstead: start a new session, or ask the person to restore it.`,
       isError: true,
     })
   })
@@ -158,7 +158,7 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     await machine.mgr.setProjectTrusted('p-remote', false)
     expect((await tool(machine, W1, 'send', { to: `hub-mac.${H1}`, text: 'hello', needsReply: true })).text).toMatch(/^Sent to /)
     const r = await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'hello back', needsReply: true })
-    expect(r).toEqual({ text: expect.stringMatching(/^Not sent: .*untrusted_project/), isError: true })
+    expect(r).toEqual({ text: expect.stringMatching(/^Not sent: ".+" \(m1\.[0-9a-f]{8}\) is in a project the person does not trust on Remote box\.$/), isError: true })
     expect(machine.store.mailbox.feedOf(at(machine, W1), { limit: 10 }).map((m) => m.body)).toEqual(['hello'])
   })
 })
@@ -316,7 +316,7 @@ describe('a send that arrived but whose answer was lost (#2067 review)', () => {
     const { machine, hub } = await rig()
     losesNextAnswer(hub)
     const first = await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'did this arrive?', needsReply: true })
-    expect(first).toEqual({ text: expect.stringMatching(/^Not sent: the link to Remote box failed during the send .*Send it again with the same words: if it did arrive, it is not written there twice/), isError: true })
+    expect(first).toEqual({ text: expect.stringMatching(/^Not sent: the send to Remote box did not finish .*, so it may have arrived\. Send it again with the same words: it is never written there twice\.$/), isError: true })
     const again = await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'did this arrive?', needsReply: true })
     expect(again.text).toMatch(/^Sent /)
     expect(machine.store.mailbox.feedOf(at(machine, W1), { limit: 10 }).map((m) => m.body)).toEqual(['did this arrive?'])

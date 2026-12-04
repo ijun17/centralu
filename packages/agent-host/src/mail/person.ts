@@ -79,7 +79,7 @@ export class MailPerson {
   constructor(
     private readonly service: Mailbox,
     private readonly records: MailboxRecords,
-    private readonly mail: { delivery: Pick<MailDelivery, 'poke'>; mailbox: Pick<Mailbox, 'reply'> },
+    private readonly mail: { delivery: Pick<MailDelivery, 'poke'>; mailbox: Pick<Mailbox, 'reply' | 'texts'> },
     private readonly host: PersonHost,
   ) {}
 
@@ -209,7 +209,11 @@ export class MailPerson {
       const [address] = far
       if (!address || to.length > 1) throw refuse('recipients', 'an answer to a session on another computer goes to that session alone.')
       const r = await across.sendFrom(PERSON, { to: address, text, needsReply: kind === 'question', replyTo: target.id })
-      if (!r.ok) throw refuseAcross(r.why, r.text)
+      if (!r.ok) {
+        const party = parseAddress(address)
+        const name = party?.kind === 'session' ? this.host.session(party.sessionId)?.name : undefined
+        throw refuseAcross(r.why, this.mail.mailbox.texts.acrossRefused(r.said, name ? JSON.stringify(name) : undefined))
+      }
       sentId = r.messageId
     } else {
       // A pick is one of the mail's own choices, by its number; any other words are the person's own answer, choice 0 where it offered choices

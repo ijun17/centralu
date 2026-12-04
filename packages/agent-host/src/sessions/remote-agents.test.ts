@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { START_TEXTS } from '../tools/start-texts.js'
 import { REMOTE_START_TEXTS } from '../tools/remote-texts.js'
+import type { AcrossFact } from '../mail/across-core.js'
 import type { StartTold } from './start-facts.js'
 import { sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
 import type { ChildRunResult, LinkedSessions } from '../adapters/contract.js'
@@ -13,6 +14,9 @@ import { RemoteAgents, REMOTE_AGENTS_KEY, type RemoteAgentsHost } from './remote
 import type { StartPlace } from './ports.js'
 import { REGISTRY_TEXTS } from '../tools/project-texts.js'
 import { ProjectRegistry, type ProjectRegistryHost } from './project-registry.js'
+
+/** The task mail's link dropped */
+const DROPPED: AcrossFact = { fact: 'away', computer: 'Box' }
 
 /**
  * A child on a linked machine as the hub keeps it (#1038), over stand-ins for the link and the mailbox: what a start and a send rest on in the
@@ -65,7 +69,7 @@ class Tasks {
   readonly standing = new Map<string, TaskStanding>()
   readonly withdrawn: string[] = []
   readonly gone: string[] = []
-  refusal: string | null = null
+  refusal: AcrossFact | null = null
   private readonly listeners = new Set<() => void>()
   private n = 0
   /** The report on task `id` comes back */
@@ -76,7 +80,7 @@ class Tasks {
   api(): LinkedTasks {
     return {
       send: async (callerId, childId, text, task) => {
-        if (this.refusal) return { ok: false, why: 'older', text: this.refusal }
+        if (this.refusal) return { ok: false, why: 'link_down', said: this.refusal }
         const id = `hub.m_${++this.n}`
         this.sent.push({ callerId, childId, text, task })
         this.standing.set(id, { state: 'open' })
@@ -95,7 +99,6 @@ class Tasks {
       },
       asks: () => [],
       shown: (address) => address,
-      refusal: () => this.refusal,
       keep: () => {},
       holdReports: () => () => {},
       withdrawAsks: () => 0,
@@ -223,8 +226,8 @@ describe("a start in a linked machine's project", () => {
   })
 
   it("answers a task mail that failed with its error as it is (owner 12-05 Q2)", async () => {
-    tasks.refusal = 'the link dropped'
-    expect(await made(agents())).toEqual({ ok: false, error: 'the link dropped' })
+    tasks.refusal = DROPPED
+    expect(await made(agents())).toEqual({ ok: false, error: REMOTE_START_TEXTS.taskRefused(DROPPED) })
   })
 
   it('behind the pair card answers at once, and tells the caller how it ended', async () => {
@@ -264,8 +267,8 @@ describe('the work a start gives a child on a linked machine (#1948 step 6)', ()
 
   it('keeps the child it made and answers the task mail that failed with its error as it is (owner 12-05 Q2)', async () => {
     const ra = agents()
-    tasks.refusal = 'the link dropped'
-    expect(await start(ra)).toEqual({ ok: false, error: START_TEXTS.told({ notStarted: { task: 'TASK-TEXT', why: 'the link dropped' } }) })
+    tasks.refusal = DROPPED
+    expect(await start(ra)).toEqual({ ok: false, error: START_TEXTS.told({ notStarted: { task: 'TASK-TEXT', why: REMOTE_START_TEXTS.taskRefused(DROPPED) } }) })
     expect(ra.of(CHILD)).toBeTruthy()
   })
 })

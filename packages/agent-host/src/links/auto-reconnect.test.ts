@@ -1190,7 +1190,7 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
     const { hub, opens, remote } = await rig()
     // The project is found on the machine and the session made there; this rig runs no mail across, so the task mail fails, said as it is (owner 12-05 Q2)
     const r = await hub.mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'newproj', task: 'say hello' } })
-    expect(r).toMatchObject({ text: 'Not started: That computer is no longer linked to this one, so nothing was sent.' })
+    expect(r).toMatchObject({ text: 'Not started: its task did not go: that computer is not linked to this computer now.' })
     expect(hub.tunnel().opens).toBe(opens + 1)
     expect(remote.mgr.listSessions().filter((s) => s.projectId === 'p-new')).toHaveLength(1)
   })

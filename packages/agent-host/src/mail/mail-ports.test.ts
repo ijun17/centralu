@@ -42,7 +42,7 @@ function remoteWorld(): World {
         const m = input.replyTo ? there.mail.send(addr(caller), { to: input.to, text: input.text, needsReply: false }) : there.mail.send(addr(caller), input)
         return { ok: true as const, messageId: m.id, to: 'beta', address: input.to, computer: 'Box' }
       } catch (e) {
-        return { ok: false as const, why: e instanceof MailRefused ? e.refusal.why : 'failed', text: 'refused there' }
+        return { ok: false as const, why: e instanceof MailRefused ? e.refusal.why : 'failed', said: { fact: 'refused' as const, computer: 'Box', why: e instanceof MailRefused ? e.refusal.why : 'failed' } }
       }
     },
   }

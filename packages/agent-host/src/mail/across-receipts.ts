@@ -308,7 +308,7 @@ export class AcrossReceipts extends AcrossCore {
         // Not known to have arrived: tried again at the next change or connect. A notice the other side answered with an error is not: it is news, and a
         // side that takes no mail from this one answers every try so
         if (!sent.ok && (sent.why === 'link_down' || (report && sent.maybe))) continue
-        if (!sent.ok) this.d.log?.(`[mail] ${peer.name} refused the ${m.kind} ${m.id}: ${sent.text}`)
+        if (!sent.ok) this.d.log?.(`[mail] ${peer.name} refused the ${m.kind} ${m.id}: ${sent.text ?? sent.why}`)
         this.passed(row.recipient, m.id)
       }
     } finally {
