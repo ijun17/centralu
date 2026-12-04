@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { START_TEXTS } from '../tools/start-texts.js'
+import type { StartTold } from './start-facts.js'
 import { sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
 import type { ChildRunResult, LinkedSessions } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
@@ -130,6 +132,8 @@ function agents(): RemoteAgents {
     meta,
     linkedReports: { tasksOf: () => linkedWork },
     notice: (_to: string, text: string) => void told.push(text),
+    tellStart: (_to: string, t: StartTold) => void told.push(START_TEXTS.told(t)),
+    startTexts: START_TEXTS,
     autoBoundaryOpen: () => false,
     emit: () => {},
     uiPreferences: () => ({}),

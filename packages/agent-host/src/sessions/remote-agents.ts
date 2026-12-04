@@ -14,7 +14,6 @@ import type { LinkedEvent } from './linked-reports.js'
 import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName, presetWithin } from './start-agent.js'
 import { autoNotice, bare, carriedPreset, remotePreset, remoteWorktreeLine, shownRemote, type AutoThere } from './remote-agent-words.js'
 import { ASK_THE_PERSON } from './start-agent-terms.js'
-import { notStartedLine, startedLine } from '../start-texts.js'
 import { call, FILL } from '../call-shape.js'
 import { shortId } from '../session-ref.js'
 
@@ -73,7 +72,7 @@ export const NOTHING_SENT_NO_MAIL = `Nothing was sent: ${NO_MAIL}.`
  */
 export type RemoteAgentsHost = Pick<
   DelegationHost,
-  'hostCards' | 'autoBoundaryOpen' | 'trustGate' | 'children' | 'closing' | 'emit' | 'linkedReader' | 'linkedTasks' | 'meta' | 'store' | 'notice' | 'uiPreferences' | 'files' | 'linkedReports' | 'adapters'
+  'hostCards' | 'autoBoundaryOpen' | 'trustGate' | 'children' | 'closing' | 'emit' | 'linkedReader' | 'linkedTasks' | 'meta' | 'store' | 'notice' | 'tellStart' | 'startTexts' | 'uiPreferences' | 'files' | 'linkedReports' | 'adapters'
 >
 
 /**
@@ -239,9 +238,9 @@ export class RemoteAgents {
     if (unasked) return decided
     // The card stands for the person: the call answers at once (design §3), and the caller hears how it ended by a notice (design §12)
     void decided.then((r) => {
-      this.host.notice(callerId, r.ok && r.state === 'working'
-        ? startedLine({ session: { id: r.sessionId, name: r.sessionName }, ...(r.taskMail ? { taskMail: r.taskMail } : {}), ...(r.notice ? { note: r.notice } : {}), project: target.name, machine: machine.name, worktree: !!branch })
-        : notStartedLine(opts.task, r.ok ? 'No session was created.' : r.error))
+      this.host.tellStart(callerId, r.ok && r.state === 'working'
+        ? { started: { session: { id: r.sessionId, name: r.sessionName }, ...(r.taskMail ? { taskMail: r.taskMail } : {}), ...(r.notice ? { note: r.notice } : {}), project: target.name, machine: machine.name, worktree: !!branch } }
+        : { notStarted: { task: opts.task, why: r.ok ? 'No session was created.' : r.error } })
     })
     return { ok: true, state: 'pending', sessionId: '', sessionName: '', tool }
   }

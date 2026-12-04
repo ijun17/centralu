@@ -6,7 +6,6 @@ import type { Delegation } from './child-ownership.js'
 import type { AgentStartRecord, AgentStartRequest, LowMemory } from './agent-start-record.js'
 import type { DelegationHost } from './delegation-host.js'
 import { bytesText } from '../bytes-text.js'
-import { notStartedLine, startedLine } from '../start-texts.js'
 import type { MemoryShortfall } from './memory-gate.js'
 import { call, FILL } from '../call-shape.js'
 import { ASK_THE_PERSON, ASSISTANT_PLACE, agentStartPending, agentStartPersonText, assistantPlace } from './start-agent-terms.js'
@@ -66,13 +65,13 @@ export class AgentStartRequests {
     if ('childId' in ended) {
       const child = this.host.meta.get(ended.childId)
       const project = child?.projectId ? this.host.store.projects.listProjects().find((p) => p.id === child.projectId)?.name ?? null : null
-      if (child) this.host.notice(callerId, startedLine({ session: { id: child.id, name: child.name }, ...(ended.taskMail ? { taskMail: ended.taskMail } : {}), ...(ended.note ? { note: ended.note } : {}), project, machine: null, worktree: !!rec.req.worktreeBranch }))
+      if (child) this.host.tellStart(callerId, { started: { session: { id: child.id, name: child.name }, ...(ended.taskMail ? { taskMail: ended.taskMail } : {}), ...(ended.note ? { note: ended.note } : {}), project, machine: null, worktree: !!rec.req.worktreeBranch } })
       return
     }
     if (!ended.onCard) {
       this.host.onEvent({ type: 'notice', sessionId: callerId, level: 'warning', from: 'Centralu', label: 'agent request', audience: 'you', text: ended.person })
     }
-    this.host.notice(callerId, notStartedLine(rec.req.task, ended.error))
+    this.host.tellStart(callerId, { notStarted: { task: rec.req.task, why: ended.error } })
   }
 
   /**

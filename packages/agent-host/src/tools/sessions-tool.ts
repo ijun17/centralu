@@ -13,7 +13,7 @@ import { likeHeadings, projectNamed, sidebarList } from './sidebar-list.js'
 import { SINCE_FORMS, sinceOf, sinceRefused } from './since.js'
 import { noProjectNamed } from '../sessions/project-lookup.js'
 import { label, shortId } from '../session-ref.js'
-import { startedLine } from '../start-texts.js'
+import { startedText } from './start-texts.js'
 
 const SESSION_ID = z.string().describe("a session's id as find, start or mail showed it (ijun1.c07d91e5)")
 
@@ -92,7 +92,7 @@ async function readSession(args: { sessionId: string; turns?: number; before?: n
 }
 
 /** What a start answers: at once (design §3); the reply comes by mail */
-async function startedText(r: StartOutcome, project: string | undefined, ctx: ToolContext): Promise<ToolOutput> {
+async function startAnswer(r: StartOutcome, project: string | undefined, ctx: ToolContext): Promise<ToolOutput> {
   if (r.state === 'refused') {
     if (!r.like) return refuse('started', r.text)
     const [like] = r.like
@@ -107,12 +107,12 @@ async function startedText(r: StartOutcome, project: string | undefined, ctx: To
         : "it waits for the person's answer on a card"
     return done(`No session yet: ${why}. You are told when it starts or is refused; meanwhile do other work or end your turn.`)
   }
-  return done(startedLine(r))
+  return done(startedText(r))
 }
 
 /** sessions start: a child session on a task, which never waits */
 async function startSession(args: StartOpts, ctx: ToolContext): Promise<ToolOutput> {
-  return startedText(await ctx.sessions.start(ctx.sessionId, args, (projectId) => roleOfCtx(ctx).startsIn(ctx.me, projectId) === 'consent'), args.project?.trim(), ctx)
+  return startAnswer(await ctx.sessions.start(ctx.sessionId, args, (projectId) => roleOfCtx(ctx).startsIn(ctx.me, projectId) === 'consent'), args.project?.trim(), ctx)
 }
 
 /** stop and archive: a session the caller's role may act on */

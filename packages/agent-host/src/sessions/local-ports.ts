@@ -7,7 +7,6 @@ import type { SelfCompaction } from './self-compaction.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
 import type { ActOutcome, AppsPort, SessionsPort, StartOpts, StartOutcome } from './ports.js'
 import { toolLinesOf } from './session-lines.js'
-import { notStartedLine, startedLine } from '../start-texts.js'
 import { agentChoice } from './start-agent.js'
 
 /*
@@ -15,7 +14,7 @@ import { agentChoice } from './start-agent.js'
  * on the host's own operations for it.
  */
 
-export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader' | 'notice' | 'stoppedBy' | 'uiPreferences'> & {
+export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader' | 'tellStart' | 'stoppedBy' | 'uiPreferences'> & {
   /** The operations the host runs for a session (assistant-seat.ts) */
   centraluToolsFor: (sessionId: string, hubView?: boolean) => CentraluTools
   readonly apps: Pick<SessionAppWiring, 'requireAppAccess' | 'appsHub'>
@@ -98,7 +97,7 @@ async function startThere(
       : { state: 'refused', text: r.error ?? 'the session could not be made there.' }
   }
   if (!consent) return make()
-  const told = (r: StartOutcome) => host.notice(caller, r.state === 'started' ? startedLine(r) : notStartedLine(o.task, r.state === 'refused' ? r.text : 'No session was created.'))
+  const told = (r: StartOutcome) => host.tellStart(caller, r.state === 'started' ? { started: r } : { notStarted: { task: o.task, why: r.state === 'refused' ? r.text : 'No session was created.' } })
   void host.ensureProjectAccess(caller, there.id, 'delegate', { text: o.task, machine: { name: there.machine, project: there.name } }).then(async (asked) => told(asked.ok ? await make() : { state: 'refused', text: asked.error }))
   return { state: 'waiting' }
 }

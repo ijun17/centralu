@@ -29,7 +29,6 @@ import {
 import { realOs } from '../os/real.js'
 import { call, FILL } from '../call-shape.js'
 import { label, shortId } from '../session-ref.js'
-import { notStartedLine, startedLine } from '../start-texts.js'
 
 // Moved to the terms start_agent's modules share (#428); still importable from here
 export { ASK_THE_PERSON, agentStartPending, agentStartPersonText } from './start-agent-terms.js'
@@ -383,13 +382,13 @@ export class AgentStartFlow {
   /** How a start that answered while its pair card stood ended, as Centralu's notice to the caller (W20, or why none started) */
   private tellPairStart(callerId: string, task: string, r: Awaited<ReturnType<AgentStartFlow['setUpAgent']>>): void {
     if ('done' in r) {
-      if (!r.done.ok) this.host.notice(callerId, notStartedLine(task, r.done.error))
+      if (!r.done.ok) this.host.tellStart(callerId, { notStarted: { task, why: r.done.error } })
       return
     }
     const child = this.host.meta.get(r.d.sessionId)
     if (!child) return
     const project = this.host.store.projects.listProjects().find((p) => p.id === child.projectId)?.name ?? null
-    this.host.notice(callerId, startedLine({ session: { id: child.id, name: child.name }, ...(r.taskMail ? { taskMail: r.taskMail } : {}), ...(r.notice ? { note: r.notice } : {}), project, machine: null, worktree: !!child.worktree }))
+    this.host.tellStart(callerId, { started: { session: { id: child.id, name: child.name }, ...(r.taskMail ? { taskMail: r.taskMail } : {}), ...(r.notice ? { note: r.notice } : {}), project, machine: null, worktree: !!child.worktree } })
   }
 
   /** `AgentChoices.agentWorktreeBranch` (agent-choices.ts), kept on the flow for its callers */

@@ -18,6 +18,7 @@ import type {
 } from '@cc/protocol'
 import type { AgentAdapter, BusyAnswer, RoutedCard, LinkedSessions, SessionHandle } from '../adapters/contract.js'
 import type { MemoryGate } from './memory-gate.js'
+import type { StartTexts, StartTold } from './start-facts.js'
 import type { Store } from '../dev-services/store.js'
 import type { HostCards } from './host-cards.js'
 import type { RestartPolicy } from './restart-policy.js'
@@ -62,6 +63,10 @@ export type DelegationHost = {
   nameOf: (sessionId: string) => string
   /** Centralu's own word to a session, stored as a notice in its mail (design §0A, `MailSessionsView.notice`); never throws */
   notice: (sessionId: string, text: string) => void
+  /** Tells a start's caller how a start that answered before it ended came out, in the MCP module's words (design §5.8) */
+  tellStart: (callerId: string, told: StartTold) => void
+  /** The MCP module's words for what a start rests on (sessions/start-facts.ts) */
+  readonly startTexts: Pick<StartTexts, 'levelHeld'>
   /** A session's role in the role table (tools/roles.ts) */
   roleOf: (sessionId: string) => RoleName | null
   deliver: (sessionId: string, text: string, attachments: Attachment[] | undefined, from: { sessionId: string; name: string } | undefined, relayed: boolean, fromApp?: undefined, fromAppVia?: 'inline', sendInput?: (handle: SessionHandle, text: string, inputId?: string) => void, stillAllowed?: () => string | null, relayedText?: string) => Promise<void>

@@ -21,7 +21,7 @@ import { labelOf } from './transcript-view.js'
  * with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
 export type SessionToolsHost = LocalPortsHost &
-  Pick<DelegationHost, 'cwdFor' | 'children' | 'uiPreferences'> & {
+  Pick<DelegationHost, 'cwdFor' | 'children' | 'uiPreferences' | 'notice'> & {
     readonly appSessions: Pick<AppSessions, 'buildingTextOf'>
     readonly hostCards: Pick<HostCards, 'watchRaised'>
     /** The mail port the `mail` tool calls; null in a manager that has no mailbox */

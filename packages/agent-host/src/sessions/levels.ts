@@ -1,4 +1,5 @@
 import { agentDepthOf, sidebarParentOf, type SessionInfo, type UiPreferences } from '@cc/protocol'
+import type { LevelHeld } from './start-facts.js'
 
 /*
  * How deep sessions may start others (#867, docs/agent-host/tool-profiles.md "Levels"): by a session's level, its height in
@@ -23,11 +24,10 @@ export function levelAtStart(s: Placed, meta: ReadonlyMap<string, Pick<SessionIn
 /** How many levels the person lets a project have: the stored setting counts the levels below the first, so its default 1 is 2 */
 export const levelsAllowed = (prefs: Pick<UiPreferences, 'agentDepth'>): number => agentDepthOf(prefs) + 1
 
-/** Why `caller` may start no session by the levels, or null when it may */
-export function levelRefusal(caller: Pick<SessionInfo, 'level'> | undefined, prefs: Pick<UiPreferences, 'agentDepth'>): string | null {
+/** Where `caller` stands when the levels let it start no session, or null when they do */
+export function levelRefusal(caller: Pick<SessionInfo, 'level'> | undefined, prefs: Pick<UiPreferences, 'agentDepth'>): LevelHeld | null {
   const allowed = levelsAllowed(prefs)
   const level = caller?.level
   if (typeof level === 'number' && level + 1 <= allowed) return null
-  const where = typeof level === 'number' ? `you are at level ${level} of your project, the deepest the person allows` : 'your level could not be read, so you are held at the deepest the person allows'
-  return `${where}. Do the work yourself, or say in your reply what is needed; the person can raise the limit.`
+  return { level: typeof level === 'number' ? level : null, allowed }
 }

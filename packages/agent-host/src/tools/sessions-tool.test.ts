@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { runTool } from './runner.js'
 import { shortId } from '../session-ref.js'
+import { START_TEXTS } from './start-texts.js'
 import { ARCHIVED, ASSISTANT, CHILD, OTHER, PARENT, SIBLING, contextFor, world, type Calls, type GivenPorts } from './tools.test-helpers.js'
 
 /**
@@ -97,6 +98,12 @@ describe('sessions start', () => {
     const r = await run(PARENT, { action: 'start', args: { task: 'Check the API', project: 'web' } }, given)
     expect(r.isError).toBe(true)
     expect(r.text).toBe('Not started: no project is named "web". Projects with similar names:\n- web-shop (p_p1) · this machine · trusted\nInstead: start again with project: "web-shop".')
+  })
+  it('words a caller held by the levels from the fact the sessions module passes', () => {
+    expect(START_TEXTS.levelHeld({ level: 2, allowed: 2 })).toBe(
+      'you are at level 2 of your project, the deepest the person allows. Do the work yourself, or say in your reply what is needed; the person can raise the limit.',
+    )
+    expect(START_TEXTS.levelHeld({ level: null, allowed: 2 })).toMatch(/^your level could not be read, so you are held at the deepest the person allows\./)
   })
 })
 

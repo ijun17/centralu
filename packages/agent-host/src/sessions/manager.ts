@@ -23,6 +23,8 @@ import { ProjectConsents, type ProjectConsentsHost } from './project-consents.js
 import { UiPreferenceStore, type UiPreferenceStoreHost } from './ui-preferences.js'
 import { SessionAppWiring, type SessionAppWiringHost } from './session-app-wiring.js'
 import { SessionTools, type SessionToolsHost } from './session-tools.js'
+// The MCP module's words for a start's facts (design §10): plugged in where the sessions module is built
+import { START_TEXTS } from '../tools/start-texts.js'
 import { HandoffNotes, type HandoffNotesHost } from './handoff-notes.js'
 import { SessionStarts, type SessionStartsHost } from './session-start.js'
 import { SessionEvents, type SessionEventsHost } from './session-events.js'
@@ -1074,6 +1076,8 @@ export class SessionManager {
       },
       sweepOrphanHandoffNotes: (...a) => self.handoffNotes.sweepOrphanHandoffNotes(...a),
       notice: (...a) => self.mail.notice(...a),
+      tellStart: (callerId, told) => self.mail.notice(callerId, START_TEXTS.told(told)),
+      startTexts: START_TEXTS,
       roleOf: (...a) => self.tools.roleOf(...a),
       toolLabel: (...a) => self.toolRegistry.toolLabel(...a),
       get tools() {
