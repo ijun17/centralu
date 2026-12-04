@@ -1,7 +1,7 @@
 import { expect } from 'vitest'
 import { eventually } from '../../../../tooling/test-timing.js'
 import type { SessionManager } from './manager.js'
-import { COMMAND_NAMES } from './centralu-commands.js'
+import { COMMAND_NAMES } from '../tools/centralu-tool.js'
 import { ROLES } from '../tools/roles.js'
 
 /**

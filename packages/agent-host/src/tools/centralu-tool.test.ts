@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { UpdateStatus } from '@cc/protocol'
 import type { CentraluTools } from '../adapters/contract.js'
-import { COMMAND_NAMES, commandHelp, runCommand } from './centralu-commands.js'
+import { COMMANDS, runCentralu } from './centralu-tool.js'
+import { AREAS } from './centralu/command.js'
+import { ASSISTANT, contextFor, world } from './tools.test-helpers.js'
 
 /*
- * The Assistant's commands (the `centralu` tool, docs/agent-host/tool-profiles.md "The centralu tool"): how one is listed,
- * described and run, a wrong call answered with its schema, and the answers of the commands whose text is pinned here.
- * Which role is shown the tool is the role table's (tools/roles.ts); the commands that raise cards have their own
+ * The Assistant's commands (the `centralu` tool, docs/agent-host/tool-profiles.md "The centralu tool"): how they are
+ * found and helped with, a wrong call answered with its usage, and the answers of the commands whose text is pinned here.
+ * Which role is shown the tool is the role table's (roles.ts); the commands that raise cards have their own
  * `*-commands.test.ts` through the manager.
  */
 
@@ -18,31 +20,36 @@ function fakeTools() {
 }
 
 const toolsWith = (partial: Partial<CentraluTools>) => partial as CentraluTools
-const run = (tools: CentraluTools, name: string, args: unknown = {}) => runCommand(tools, name, args, 'orc')
+const run = (tools: CentraluTools, name: string, args: unknown = {}) => runCentralu(contextFor(ASSISTANT, world(), tools, null), name, args)
 
-describe('help', () => {
-  it('lists every command in one line, its first sentence without issue numbers or bold', () => {
-    const all = commandHelp().text
-    expect(all.split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2, l.indexOf(':')))).toEqual([...COMMAND_NAMES])
-    expect(all).not.toMatch(/\*\*|#\d+/)
-    expect(all).toContain('- usage_history: Tokens and cache hit rate per session')
-    expect(all).toContain(`One's arguments: centralu(action="help", args={command: "…"}).`)
+describe('find and help', () => {
+  it('finds commands by any of several words, best first, with the call that runs the first', async () => {
+    const r = await run(toolsWith({}), 'find', { words: 'link home computer pc machine remote ssh' })
+    expect(r.text).toMatch(/^\d commands match:\n- add_machine \{sshTarget, name\?, wslDistro\?\}: Links another computer/)
+    expect(r.text).toContain('Next: centralu(action="add_machine", args={sshTarget: "…"}); its arguments: centralu(action="help", args={action: "add_machine"}).')
   })
 
-  it('describes one command with its schema and the call that runs it', () => {
-    const help = commandHelp('create_app')
-    expect(help.isError).toBeFalsy()
-    expect(help.text).toMatch(/^create_app: Creates a new app/)
-    expect(help.text).toContain('"required":["id","name"]')
-    expect(help.text).toContain('"additionalProperties":false')
-    expect(help.text).not.toContain('$schema')
-    expect(help.text).toContain('Run it with centralu(action="create_app", args={')
+  it('answers a find that matches nothing with the areas', async () => {
+    expect((await run(toolsWith({}), 'find', { words: 'zzz' })).text).toContain(`The areas: ${AREAS.join(', ')}.`)
   })
 
-  it('answers a name that is no command with the list, as an error', async () => {
-    const r = await run(fakeTools(), 'start_agent')
+  it('lists every command under its area, one area with each line, and one command with its arguments and their types', async () => {
+    const all = (await run(toolsWith({}), 'help')).text
+    for (const c of COMMANDS) expect(all).toContain(c.name)
+    const area = (await run(toolsWith({}), 'help', { area: 'machines' })).text
+    expect(area).toContain('- remove_machine {machine}: Unlinks a machine')
+    const one = (await run(toolsWith({}), 'help', { action: 'create_app' })).text
+    expect(one).toMatch(/^## create_app\nCreates a new app/)
+    expect(one).toContain('  - id (string, required): App id')
+    expect(one).not.toContain('$schema')
+  })
+
+  it('answers a name that is no command with the commands like it, as an error, and runs nothing', async () => {
+    const tools = fakeTools()
+    const r = await run(tools, 'remove_machines')
     expect(r.isError).toBe(true)
-    expect(r.text).toMatch(/^No command "start_agent"\. The commands:\n- /)
+    expect(r.text).toMatch(/^No command "remove_machines"\. \d commands? match/)
+    expect(r.text).toContain('- remove_machine {machine}')
   })
 })
 
@@ -51,13 +58,12 @@ describe('a run', () => {
     const tools = fakeTools()
     const missing = await run(tools, 'create_app', { name: 'Shopping list' })
     expect(missing.isError).toBe(true)
-    expect(missing.text).toMatch(/^Wrong arguments for create_app: id: /)
-    expect(missing.text).toContain('Arguments (JSON schema): {')
-    expect(missing.text).toContain('"required":["id","name"]')
+    expect(missing.text).toMatch(/^Wrong arguments for centralu create_app \(id: /)
+    expect(missing.text).toContain('  - id (string, required)')
     // A key the command does not take is wrong, not dropped: propose_mcp_server would otherwise propose a server with no arguments
     const extra = await run(tools, 'propose_mcp_server', { name: 'pw', command: 'npx', arguments: ['-y', '@playwright/mcp'] })
     expect(extra.isError).toBe(true)
-    expect(extra.text).toMatch(/^Wrong arguments for propose_mcp_server: \(args\): Unrecognized key/)
+    expect(extra.text).toMatch(/^Wrong arguments for centralu propose_mcp_server \(args: Unrecognized key/)
     expect(tools.createApp).not.toHaveBeenCalled()
     expect(tools.proposeMcpServer).not.toHaveBeenCalled()
   })

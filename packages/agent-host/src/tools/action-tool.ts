@@ -13,8 +13,12 @@ export type ActionSpec<C> = {
   name: string
   /** One line: in the description, in help and in find */
   summary: string
+  /** What help adds below the summary: rules and effects too long for every request */
+  detail?: string
   args: z.ZodObject<z.ZodRawShape>
   example?: CallArgs
+  /** Other words a model calls it by ("list" for find): an unknown action that is one of them is answered with this one */
+  aliases?: readonly string[]
   run(args: unknown, ctx: C): Promise<ToolOutput> | ToolOutput
 }
 
@@ -25,7 +29,9 @@ export function action<S extends z.ZodRawShape, C>(spec: Omit<ActionSpec<C>, 'ar
 
 export type ToolSpec<C> = {
   name: string
-  /** The one hand-written sentence: what the tool is for */
+  /** What it is for in a few words, heading its help: "see and run sessions" */
+  title: string
+  /** The one hand-written sentence or paragraph opening its description: what the tool is for, and the rules a caller must not lose */
   purpose: string
   actions: readonly ActionSpec<C>[]
 }
@@ -42,11 +48,14 @@ export function argLine(schema: z.ZodObject<z.ZodRawShape>): string {
   return `{${ordered.map(([k, f]) => (optional(f) ? `${k}?` : k)).join(', ')}}`
 }
 
-const lineOf = (a: ActionSpec<unknown>) => [a.name, argLine(a.args)].filter(Boolean).join(' ')
+export const lineOf = (a: ActionSpec<unknown>) => [a.name, argLine(a.args)].filter(Boolean).join(' ')
 
-/** The tool's description: its purpose, then each action it shows this seat with its arguments and summary */
+/**
+ * The tool's description: its purpose, then one line per action it shows this seat, with the names of its arguments and
+ * no types (`?` marks one that may be left out). The types, values and defaults are help's: they are read when needed
+ */
 export function describe<C>(spec: ToolSpec<C>, shown: readonly ActionSpec<C>[]): string {
-  return `${spec.purpose}\nActions: ${shown.map((a) => `${lineOf(a)}: ${a.summary}`).join('; ')}.`
+  return `${spec.purpose}\nActions:\n${shown.map((a) => `- ${lineOf(a)}: ${a.summary}`).join('\n')}`
 }
 
 /** The input schema every tool has: the actions it shows this seat, plus help */
@@ -67,7 +76,7 @@ type FieldJson = z.infer<typeof FieldJson>
 const SchemaJson = z.object({ properties: z.record(z.string(), FieldJson).optional(), required: z.array(z.string()).optional() })
 
 /** One action's usage: its summary, its arguments with their types and descriptions, and an example call */
-function usage(tool: string, a: ActionSpec<unknown>): string {
+export function usage(tool: string, a: ActionSpec<unknown>): string {
   const read = SchemaJson.safeParse(z.toJSONSchema(a.args, { io: 'input' }))
   const json = read.success ? read.data : {}
   const required = new Set(json.required ?? [])
@@ -76,12 +85,12 @@ function usage(tool: string, a: ActionSpec<unknown>): string {
   const fields = Object.entries(json.properties ?? {}).map(
     ([k, p]) => `  - ${k} (${typeOf(p)}${required.has(k) ? ', required' : ''})${p.description ? `: ${p.description}` : ''}`,
   )
-  return [`## ${a.name}`, a.summary, fields.length ? `Arguments:\n${fields.join('\n')}` : 'Arguments: none.', `Example: ${call(tool, a.name, a.example ?? {})}`].join('\n')
+  return [`## ${a.name}`, a.summary, ...(a.detail ? [a.detail] : []), fields.length ? `Arguments:\n${fields.join('\n')}` : 'Arguments: none.', `Example: ${call(tool, a.name, a.example ?? {})}`].join('\n')
 }
 
 /** `help {action?}`: every shown action's usage, or one's */
 export function helpText<C>(spec: ToolSpec<C>, shown: readonly ActionSpec<C>[], only?: string): string {
-  const head = `${spec.name}: ${spec.purpose} Call it as ${spec.name}(action="<action>", args={…}).`
+  const head = `${spec.name}: ${spec.title}. Call it as ${spec.name}(action="<action>", args={…}).`
   const one = only === undefined ? undefined : shown.find((a) => a.name === only)
   return [head, ...(one ? [one] : shown).map((a) => usage(spec.name, a))].join('\n\n')
 }
@@ -114,7 +123,7 @@ export function argsObject(raw: unknown, schema?: z.ZodObject<z.ZodRawShape>): u
 const HELP_ARGS = z.object({ action: z.string().optional() }).strict()
 
 /** The edit distance of two short words: how the nearest action to a mistyped one is chosen */
-function distance(a: string, b: string): number {
+export function distance(a: string, b: string): number {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i)
   for (let i = 1; i <= a.length; i++) {
     const next = [i]
@@ -124,12 +133,16 @@ function distance(a: string, b: string): number {
   return row[b.length] ?? 0
 }
 
-/** The refusal of an action this seat was not shown: the actions it has, and the nearest one when the name was close */
+/**
+ * The refusal of an action this seat was not shown: the actions it has, and the one it may have meant, by a name a typo
+ * away or by another word for it, with its line as the description gives it
+ */
 export function unknownAction<C>(spec: ToolSpec<C>, shown: readonly ActionSpec<C>[], action: string): ToolOutput {
-  const names = shown.map((a) => a.name)
-  const near = names.find((n) => distance(n, action.toLowerCase()) <= 2)
+  const word = action.toLowerCase()
+  const near = shown.find((a) => a.aliases?.includes(word)) ?? shown.find((a) => distance(a.name, word) <= 2)
+  const names = [...shown.map((a) => a.name), 'help'].join(', ')
   return {
-    text: `No action ${JSON.stringify(action)} in ${spec.name}. The actions you have: ${[...names, 'help'].join(', ')}.${near ? ` Did you mean ${JSON.stringify(near)}?` : ''}`,
+    text: `No action ${JSON.stringify(action)} in ${spec.name}. The actions you have: ${names}.${near ? `\nYou may mean ${lineOf(near)}: ${near.summary}` : ''}`,
     isError: true,
   }
 }

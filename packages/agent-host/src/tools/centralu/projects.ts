@@ -1,0 +1,106 @@
+import { z } from 'zod'
+import { trimmed } from '../../json-value.js'
+import type { HousekeepingRequest } from '../../sessions/housekeeping-flow.js'
+import { trustedJsonText } from '../../sessions/tool-answers.js'
+import type { TrustRequest } from '../../sessions/trust-flow.js'
+import { call, FILL } from '../answer.js'
+import type { ToolContext } from '../context.js'
+import { answered, command } from './command.js'
+
+/*
+ * Projects: making and adding them, their trust, and reading one's files and git. The card is the permission for a new
+ * project (#515, #1220): the manager makes or registers nothing until the person approves, so an instruction carried in
+ * through a session read or search reaches, at most, a card with the full path on it.
+ */
+
+const PROJECT = z.string().describe('Its name or id, from list_projects.')
+
+const trust = (req: TrustRequest, ctx: ToolContext) => answered(ctx.ops.trust?.(req, ctx.signal), 'This session cannot change trust.')
+const housekeeping = (req: HousekeepingRequest, ctx: ToolContext) => answered(ctx.ops.housekeeping?.(req, ctx.signal), 'This session cannot do this housekeeping.')
+
+/** Where to start work in a project just made or added */
+const startIn = (projectId: string) => `Start work in it with ${call('sessions', 'start', { project: projectId, task: FILL })}.`
+
+export const PROJECTS = [
+  command('projects', {
+    name: 'create_project',
+    about:
+      'Makes a new project: an empty folder, or a clone of git, in ~/Centralu or in parent. The person approves a clone, or any folder in parent, on a card first; ' +
+      'the call waits for the answer.',
+    args: z.object({
+      name: z.string().optional().describe("Folder and project name; with git, the repository's if omitted."),
+      parent: z.string().optional().describe('Full path of the folder to make it in.'),
+      git: z.string().optional().describe('Repository to clone: https, ssh or user@host:path.'),
+      branch: z.string().optional(),
+      machine: z.string().optional().describe('A linked machine to make it on, by the name list_machines gives; this computer if omitted.'),
+    }),
+    run: async (args, ctx) => {
+      // An empty folder in the default location holds nothing to run and sits in no one's repository, so it is made at once (#2643)
+      const folder = args.name ?? ''
+      const git = trimmed(args.git)
+      if (!folder.trim() && !git) return { text: 'Give a name: the new folder is named by it, and so is the project.', isError: true }
+      const parent = trimmed(args.parent)
+      const branch = git ? trimmed(args.branch) : undefined
+      const source = git ? { git, ...(branch ? { branch } : {}) } : undefined
+      const machine = trimmed(args.machine)
+      const r = await ctx.ops.createProject({ name: folder, ...(parent ? { parent } : {}), ...(source ? { source } : {}), ...(machine ? { machine } : {}) }, ctx.signal)
+      if (!r.ok) return { text: `No project was made: ${r.error}`, isError: true }
+      // The names come back JSON-quoted: the folder's name is whatever the model was given
+      return {
+        text:
+          `Made the project ${trustedJsonText(r.name)} [${r.projectId}], ${git ? `a clone of ${trustedJsonText(git)}` : 'an empty folder'} at ${trustedJsonText(r.path)}` +
+          `${r.machine ? ` on ${r.machine}` : ''}. ${startIn(r.projectId)}`,
+      }
+    },
+  }),
+  command('projects', {
+    name: 'add_project',
+    about:
+      'Adds a folder that already exists, on this computer or a linked machine, as a project. The person approves it on a card ' +
+      'showing the machine, the full path and whether it is a git repository; the call waits for the answer. A missing path, a file ' +
+      'or a folder that is already a project is refused first.',
+    args: z.object({
+      path: z.string().describe("The folder's full path on that machine; ~ is that machine's home."),
+      machine: z.string().optional().describe('A linked machine, by the name list_machines gives; this computer if omitted.'),
+    }),
+    run: async (args, ctx) => {
+      const path = trimmed(args.path)
+      if (!path) return { text: "Give path: the folder's full path on that machine.", isError: true }
+      if (!ctx.ops.addProject) return { text: 'This session cannot add projects.', isError: true }
+      const machine = trimmed(args.machine)
+      const r = await ctx.ops.addProject({ path, ...(machine ? { machine } : {}) }, ctx.signal)
+      if (!r.ok) return { text: `No project was added: ${r.error}`, isError: true }
+      return { text: `Added the folder ${trustedJsonText(r.path)}${r.machine ? ` on ${r.machine}` : ''} as the project ${trustedJsonText(r.name)} [${r.projectId}]. ${startIn(r.projectId)}` }
+    },
+  }),
+  command('projects', {
+    name: 'list_projects',
+    about: 'Lists the projects with their id, folder, machine and whether each is trusted.',
+    args: z.object({}),
+    run: (_a, ctx) => trust({ action: 'list_projects' }, ctx),
+  }),
+  command('projects', {
+    name: 'set_project_trust',
+    about: "Trusts a project (its apps run, its settings apply) or takes trust away. Either waits for the person's card.",
+    args: z.object({ project: PROJECT, trusted: z.boolean() }),
+    run: ({ project, trusted }, ctx) => trust({ action: 'project_trust', project, trusted }, ctx),
+  }),
+  command('projects', {
+    name: 'revoke_project_consent',
+    about: 'Revokes a grant of one project reaching another (a remembered consent), so the next reach asks again. Acts at once.',
+    args: z.object({ from: z.string().describe('Project name or id.'), to: z.string().describe('Project name or id.'), kind: z.enum(['delegate', 'apps', 'agents']) }),
+    run: ({ from, to, kind }, ctx) => trust({ action: 'revoke_consent', from, to, kind }, ctx),
+  }),
+  command('projects', {
+    name: 'project_git_status',
+    about: "Says a project's branch, how many files changed and its origin. Reads only.",
+    args: z.object({ project: PROJECT }),
+    run: ({ project }, ctx) => housekeeping({ action: 'git_status', project }, ctx),
+  }),
+  command('projects', {
+    name: 'search_project_files',
+    about: "Finds files of a project by part of their name, as the composer's @ does. Reads only.",
+    args: z.object({ project: PROJECT, query: z.string(), limit: z.number().int().optional().describe('1 to 50; 20 by default.') }),
+    run: ({ project, query, limit }, ctx) => housekeeping({ action: 'search_files', project, query, ...(limit !== undefined ? { limit } : {}) }, ctx),
+  }),
+]

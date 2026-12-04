@@ -10,7 +10,7 @@ import type { NormalizedEvent, SessionInfo, ToolName, Attachment } from '@cc/pro
 import type { AgentAdapter, CreateSessionOpts, SessionToolCalls } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { SessionManager } from './manager.js'
-import { COMMAND_ARGS } from './centralu-command-defs.js'
+import { COMMANDS } from '../tools/centralu-tool.js'
 import { servedTools } from '../tools/runner.js'
 import { shortId } from '../tools/session-ref.js'
 import { plantOldCoordinator } from './old-coordinator.test-helpers.js'
@@ -803,7 +803,7 @@ describe("the Assistant's app guide and settings (#30)", () => {
    * even be expressed is what makes this break the moment someone adds it back "for convenience."
    */
   it('update_session_settings schema has no permission preset — blocking backdoor approval', () => {
-    expect(Object.keys(COMMAND_ARGS.update_session_settings.shape).sort()).toEqual(['effort', 'model', 'sessionId', 'verbosity'])
+    expect(Object.keys(COMMANDS.find((c) => c.name === 'update_session_settings')?.args.shape ?? {}).sort()).toEqual(['effort', 'model', 'sessionId', 'verbosity'])
   })
 })
 
@@ -855,11 +855,11 @@ describe('assistant skills — propose -> approve -> load into prompt (#71)', ()
     expect(mgr.assistantSlot.skillProposals()).toEqual([])
   })
 
-  it('refuses a command there is not, with the list of those there are', async () => {
+  it('refuses a command there is not, with the commands like it', async () => {
     const orc = await mgr.assistant()
     const outside = await command(orc.id, 'delete_worktree_session', { sessionId: orc.id })
     expect(outside).toMatchObject({ isError: true })
-    expect(outside.text).toMatch(/^No command "delete_worktree_session"\. The commands:\n- update_centralu: /)
+    expect(outside.text).toMatch(/^No command "delete_worktree_session"\. \d commands match:\n- delete_session \{sessionId\}: /)
   })
 
   /*

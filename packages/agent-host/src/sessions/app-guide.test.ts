@@ -4,7 +4,7 @@ import { servedTools } from '../tools/runner.js'
 import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../tools/system-prompt.js'
 import { APP_GUIDE_TOPICS, appGuide, type GuideSeats } from './app-guide.js'
 import { BUILD_RULES } from './app-builder.js'
-import { COMMAND_NAMES } from './centralu-commands.js'
+import { COMMAND_NAMES } from '../tools/centralu-tool.js'
 
 /**
  * The guide does not speak of a tool that does not exist (M4 P-4).

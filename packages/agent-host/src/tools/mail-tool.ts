@@ -69,6 +69,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
 
 export const MAIL_TOOL: ToolSpec<ToolContext> = {
   name: 'mail',
+  title: 'messages between agents and the person',
   purpose:
     'Every message between sessions and the person. Mail is never a task: nothing reports at a turn\'s end; only a sessions start task does. Mail that needs a reply, left unanswered while its reader rests, wakes it to reply; the reply wakes you. To ask the person, send kind "question" with choices.',
   actions: ACTIONS,

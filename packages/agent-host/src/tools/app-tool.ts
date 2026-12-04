@@ -69,27 +69,28 @@ async function callApp(args: { app: string; tool: string; input?: Record<string,
 const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   action({
     name: 'find',
-    summary: "the apps you can use, or one app's tools",
-    args: z.object({ words: z.string().optional().describe('several words; any one may match'), app: z.string().optional().describe("one app: its tools and their arguments") }),
+    summary: "the apps you can use. With app: that app's tools.",
+    args: z.object({ words: z.string().optional().describe('several words, synonyms included; any one may match'), app: z.string().optional().describe("one app's name, as find lists it: its tools and their arguments") }),
+    aliases: ['list', 'tools', 'search'],
     run: (a, ctx) => findApps(a, ctx),
   }),
   action({
     name: 'call',
-    summary: "one of an app's tools",
-    args: z.object({ app: z.string(), tool: z.string(), input: z.record(z.string(), z.unknown()).optional().describe("the tool's arguments") }),
+    summary: "run one of an app's tools.",
+    args: z.object({ app: z.string().describe("the app's name, as find lists it"), tool: z.string().describe("the tool's name, as find {app} lists it"), input: z.record(z.string(), z.unknown()).optional().describe("the tool's arguments") }),
     example: { app: 'project-board', tool: 'help', input: {} },
     run: (a, ctx) => callApp(a, ctx),
   }),
   action({
     name: 'guide',
-    summary: 'how to build one, read before building',
-    args: z.object({ topic: z.string().optional().describe('one section; the overview and the list if left out') }),
+    summary: 'how to build or change an app. Read it before you do.',
+    args: z.object({ topic: z.string().optional().describe('one section; the overview and the list of sections if left out') }),
     run: (a, ctx) => appGuide(a.topic, ctx.guide(), ctx.building()),
   }),
   action({
     name: 'check',
-    summary: 'restart an app you can edit and report its problems',
-    args: z.object({ app: z.string().optional().describe('the app; the one you build if left out') }),
+    summary: 'restart an app you can edit and report its problems. With no app: the app in this folder.',
+    args: z.object({ app: z.string().optional().describe('the app; the one in this folder if left out') }),
     run: async (a, ctx) => {
       const r = await ctx.ops.checkApp(a.app)
       return r.ok ? { text: r.text } : refuse('restarted', r.text, 'ask a session in its project.')
@@ -99,6 +100,9 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
 
 export const APP_TOOL: ToolSpec<ToolContext> = {
   name: 'app',
-  purpose: 'Use this for Centralu apps: programs that run inside Centralu, with tools agents call and screens the person uses.',
+  title: 'use and build Centralu apps',
+  purpose:
+    'Use this for Centralu apps: programs that run inside Centralu, with tools agents call and screens the person uses. ' +
+    'Before doing by hand what an app may do (pull requests, CI, merges, releases), look for one with find.',
   actions: ACTIONS,
 }

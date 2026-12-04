@@ -30,8 +30,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import type { z } from 'zod'
 import { execTool } from '../src/tool-run.js'
-import { COMMAND_ARGS } from '../src/sessions/centralu-command-defs.js'
-import { COMMAND_NAMES } from '../src/sessions/centralu-commands.js'
+import { COMMAND_NAMES, COMMANDS } from '../src/tools/centralu-tool.js'
 import { TOOL_ROLES, residentCost, type ResidentCost } from '../src/sessions/tool-cost.js'
 import { argsObject } from '../src/tools/action-tool.js'
 import { APP_TOOL } from '../src/tools/app-tool.js'
@@ -103,7 +102,7 @@ function callsOf(role: RoleName): ActionSchemas {
   for (const [name, spec] of [['mail', MAIL_TOOL], ['sessions', SESSIONS_TOOL], ['app', APP_TOOL]] as const) {
     for (const a of shownActions(role, name, spec.actions)) out[`${name}.${a.name}`] = a.args
   }
-  if (role === 'assistant') for (const c of COMMAND_NAMES) out[`centralu.${c}`] = COMMAND_ARGS[c]
+  if (role === 'assistant') for (const c of COMMANDS) out[`centralu.${c.name}`] = c.args
   return out
 }
 const CALLS = { assistant: callsOf('assistant'), session: callsOf('session') } satisfies Record<RoleName, ActionSchemas>
@@ -457,7 +456,7 @@ type Resolved = Call & { bare: string; inner: unknown }
 function resolveCall(c: Call): Resolved {
   const name = bareName(c.name)
   const a = typeof c.args === 'object' && c.args !== null ? (c.args as Json) : null
-  if ((COMMAND_NAMES as readonly string[]).includes(name)) return { ...c, bare: `centralu.${name}`, inner: a ? argsObject(a.args) : undefined }
+  if (COMMAND_NAMES.includes(name)) return { ...c, bare: `centralu.${name}`, inner: a ? argsObject(a.args) : undefined }
   const action = typeof a?.action === 'string' ? a.action.trim() : null
   if (!(TOOL_NAMES as readonly string[]).includes(name) || action === null) return { ...c, bare: name, inner: undefined }
   return { ...c, bare: `${name}.${action}`, inner: argsObject(a?.args) }
@@ -471,7 +470,7 @@ const answers = (bare: string, expect: string) => bare === expect || (!bare.incl
 
 /** Whether a call is to Centralu's tools, by either CLI's name for it */
 const isOurs = (name: string) =>
-  name.startsWith('mcp__centralu__') || (TOOL_NAMES as readonly string[]).includes(name) || (COMMAND_NAMES as readonly string[]).includes(name)
+  name.startsWith('mcp__centralu__') || (TOOL_NAMES as readonly string[]).includes(name) || COMMAND_NAMES.includes(name)
 
 /**
  * Leaves the world as a fresh assistant prompt found it (#512): every session but the seed, every app but the

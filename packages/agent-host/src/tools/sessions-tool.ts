@@ -197,6 +197,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
 
 export const SESSIONS_TOOL: ToolSpec<ToolContext> = {
   name: 'sessions',
+  title: 'see and run sessions',
   purpose: 'Use this to see and run sessions, across projects. Work goes to a new session through start: only its task reports back. How many may run, and how deep they may start others, is set by the person.',
   actions: ACTIONS,
 }

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { UiPreferences, UiPreferencesPatch } from '@cc/protocol'
 import type { z } from 'zod'
-import { CENTRALU_TOOLS } from './centralu-command-defs.js'
+import { COMMANDS } from '../tools/centralu-tool.js'
 import { NOTIFY_SWITCHES_RETIRED, PREFERENCE_COVERAGE } from './preferences-coverage.js'
 
 const fieldsOf = (tool: string): z.ZodObject<Record<string, z.ZodTypeAny>> => {
-  const t = CENTRALU_TOOLS.find((x) => x.name === tool)
-  if (!t) throw new Error(`no tool ${tool}`)
-  return t.schema
+  const t = COMMANDS.find((x) => x.name === tool)
+  if (!t) throw new Error(`no command ${tool}`)
+  return t.args as z.ZodObject<Record<string, z.ZodTypeAny>>
 }
 const unwrap = (s: z.ZodTypeAny): z.ZodTypeAny => ('unwrap' in s && typeof s.unwrap === 'function' ? unwrap(s.unwrap()) : s)
 

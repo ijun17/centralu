@@ -51,7 +51,7 @@ describe('a call', () => {
   it('answers an unknown action with the actions there are and the nearest one', async () => {
     const r = await call(PARENT, 'sessions', { action: 'reed', args: {} })
     expect(r).toMatchObject({ isError: true })
-    expect(r.text).toContain('Did you mean "read"?')
+    expect(r.text).toContain('The actions you have: find, read, start, stop, archive, compact, help.\nYou may mean read {')
     expect(r.calls).toEqual([])
   })
 
