@@ -694,19 +694,8 @@ class Attachment implements SessionAppAttachment {
     const entry: Detached = { sessionId: this.session.id, server, startedAt: Date.now() - opts.waitMs, outcome: null }
     this.hub.remember(runId!, entry)
     void pending.then((o) => (entry.outcome = o))
-    const seconds = Math.round(opts.waitMs / 1000)
-    return {
-      content: [
-        {
-          type: 'text',
-          text:
-            `This call is still running (past ${seconds} s). Run id: ${runId}\n` +
-            `The call has not stopped and carries on. Do not call it again: app(action="call", app=${JSON.stringify(appNameOf(server))}, tool="${RUN_STATUS_TOOL}", args={"run_id": ${JSON.stringify(runId)}}) gives its result.`,
-        },
-      ],
-      isError: false,
-      structuredContent: { runId, status: 'running' },
-    }
+    // The app tool words it from the run id (tools/app-tool.ts stillRunningText)
+    return { content: [], isError: false, structuredContent: { runId, status: 'running' } }
   }
 
   /**

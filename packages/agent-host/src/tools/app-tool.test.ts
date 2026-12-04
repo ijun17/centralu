@@ -45,6 +45,24 @@ describe('an app named by a name no app has', () => {
   })
 })
 
+/** A call past its bound (sessions/long-calls.test.ts): the app tool words the run id the hub handed back */
+describe('a call still running past its bound', () => {
+  it('gives the run id and the run_status call, in the one call shape', async () => {
+    const apps = {
+      live: () => ({
+        ready: async () => {},
+        current: () => [{ name: 'notes', server: 'app-notes' }],
+        tools: async () => [],
+        call: async () => ({ content: [], isError: false, structuredContent: { runId: 'run_1', status: 'running' } }),
+      }),
+    }
+    const r = await runTool({ ...contextFor(PARENT, world(), { apps }), waitMs: 240_000 }, 'app', { action: 'call', args: { app: 'notes', tool: 'hold' } })
+    expect(r.text).toContain('This call is still running (past 240 s). Run id: run_1\n')
+    expect(r.text).toContain('Do not call it again: app(action="call", args={app: "notes", tool: "run_status", input: {"run_id":"run_1"}}) gives its result.')
+    expect(r.structuredContent).toEqual({ runId: 'run_1', status: 'running' })
+  })
+})
+
 /** Why an app cannot be attached, as the app tool words what the sessions module found */
 describe('an app the caller cannot attach', () => {
   const callWith = (notAttachable: NotAttachable) => {

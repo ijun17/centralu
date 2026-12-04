@@ -69,9 +69,8 @@ describe('240 seconds — hand back an early result, and the call keeps going', 
     expect(before).toBe(false)
     expect(r.isError).toBe(false)
     expect(runId).toMatch(/^run_/)
-    expect(text(r)).toContain(runId)
-    // The follow-up, written as the `app` call that makes it
-    expect(text(r)).toContain(`app(action="call", app="notes", tool="run_status", args={"run_id": "${runId}"})`)
+    // The run id as a fact; the app tool words the follow-up (tools/app-tool.test.ts)
+    expect(text(r)).toBe('')
     expect(r.structuredContent).toEqual({ runId, status: 'running' })
 
     // The call keeps going — the record still says running, and the app never received a cancellation

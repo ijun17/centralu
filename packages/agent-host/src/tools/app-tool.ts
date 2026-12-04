@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { ToolOutput } from '../apps/contract.js'
 import { appGuide } from '../sessions/app-guide.js'
 import { namedApp } from '../sessions/session-apps.js'
+import { RUN_STATUS_TOOL } from '../sessions/app-call-bounds.js'
 import { appToolsText, plural, toolOutputOf } from '../tool-answers.js'
 import { trustedJsonText } from '../json-value.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
@@ -88,13 +89,21 @@ async function unusable(verb: string, app: string, reached: { error: string } | 
   return refuse(verb, `no app is named ${trustedJsonText(app)}.${like.length ? ` Apps with similar names:\n${like.map((l) => `- ${l}`).join('\n')}` : ''}`, `${appCall('find')} lists them.`)
 }
 
+/** A call past its bound, left running (session-apps.ts): its run id and the run_status call that gives its result */
+const stillRunningText = (waitMs: number, app: string, runId: string) =>
+  `This call is still running (past ${Math.round(waitMs / 1000)} s). Run id: ${runId}\n` +
+  `The call has not stopped and carries on. Do not call it again: ${appCall('call', { app, tool: RUN_STATUS_TOOL, input: { run_id: runId } })} gives its result.`
+
 async function callApp(args: { app: string; tool: string; input?: Record<string, unknown> }, ctx: ToolContext): Promise<ToolOutput> {
   const live = ctx.apps.live(ctx.sessionId)
   await live?.ready?.()
   const reached = namedApp(live?.current() ?? [], args.app) ?? (await attached(args.app, ctx))
   const entry = reached && !('error' in reached) ? reached : undefined
   if (!entry || !live) return unusable('called', args.app, reached, ctx)
-  const r = toolOutputOf(await live.call(entry.server, args.tool, args.input ?? {}, { ...(ctx.signal ? { signal: ctx.signal } : {}), ...(ctx.callId ? { callId: ctx.callId } : {}), ...(ctx.waitMs ? { waitMs: ctx.waitMs } : {}) }))
+  const out = toolOutputOf(await live.call(entry.server, args.tool, args.input ?? {}, { ...(ctx.signal ? { signal: ctx.signal } : {}), ...(ctx.callId ? { callId: ctx.callId } : {}), ...(ctx.waitMs ? { waitMs: ctx.waitMs } : {}) }))
+  const runId = out.structuredContent?.status === 'running' ? out.structuredContent.runId : undefined
+  const still = typeof runId === 'string' && ctx.waitMs ? stillRunningText(ctx.waitMs, entry.name, runId) : null
+  const r = still === null ? out : { ...out, text: still, content: [{ type: 'text', text: still }] }
   const from = quote(r.text, entry.name)
   return { ...r, text: from, ...(r.content ? { content: [{ type: 'text', text: from.split('\n')[0] }, ...r.content] } : {}) }
 }
