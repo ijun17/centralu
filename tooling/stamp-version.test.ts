@@ -5,6 +5,7 @@
  * repositories and copies of this repository's carriers, so nothing here touches the checkout.
  */
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { gitAsT as git } from './git-fixture.test-helpers.js'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { constants as osConstants, tmpdir } from 'node:os'
@@ -130,23 +131,26 @@ describe('stamping the carriers (stamp-version.mjs)', () => {
     'on %s to the runner alone, stops the running step, puts the placeholder back and runs nothing after',
     async (signal) => {
       const root = carriers()
-      const step = `require('fs').writeFileSync('started', String(process.pid)); setTimeout(() => {}, 60000)`
+      const step = `process.stdout.write(String(process.pid)); setTimeout(() => {}, 600000)`
       const runner = `import { runSteps } from ${JSON.stringify(pathToFileURL(resolve('scripts/stamp-version.mjs')).href)}
 await runSteps(process.cwd(), '0.2.0-beta.4', [[process.execPath, ['-e', ${JSON.stringify(step)}]], [process.execPath, ['-e', "require('fs').writeFileSync('after', '')"]]])`
-      const child = spawn(process.execPath, ['--input-type=module', '-e', runner], { cwd: root, stdio: 'ignore' })
+      const child = spawn(process.execPath, ['--input-type=module', '-e', runner], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] })
       const exited = new Promise<number | null>((done) => child.on('exit', (code) => done(code)))
-      const deadline = Date.now() + 20_000
-      while (!existsSync(join(root, 'started')) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50))
+      // The step inherits this pipe, so it closes once the runner and the step have both ended. kill(pid, 0) cannot say
+      // that: an ended step its new parent has not reaped yet still answers it (#2674)
+      const closed = new Promise<void>((done) => child.stdout.on('close', done))
+      const [pid] = (await once(child.stdout, 'data')) as [Buffer]
+      const stepPid = Number(String(pid))
       expect(read(root, 'packages/protocol/src/version.generated.ts')).toContain("'0.2.0-beta.4'")
-      const stepPid = Number(read(root, 'started'))
       child.kill(signal as NodeJS.Signals)
       expect(await exited).toBe(128 + osConstants.signals[signal as NodeJS.Signals])
-      expect(git(root, 'status', '--porcelain')).toBe('?? started')
+      expect(git(root, 'status', '--porcelain')).toBe('')
       expect(existsSync(join(root, 'after'))).toBe(false)
-      const gone = Date.now() + 10_000
-      const alive = () => { try { process.kill(stepPid, 0); return true } catch { return false } }
-      while (alive() && Date.now() < gone) await new Promise((r) => setTimeout(r, 50))
-      expect(alive()).toBe(false)
+      let timer: NodeJS.Timeout | undefined
+      const stepLeft = await Promise.race([closed.then(() => false), new Promise<boolean>((r) => (timer = setTimeout(() => r(true), 20_000)))])
+      clearTimeout(timer)
+      if (stepLeft) process.kill(stepPid, 'SIGKILL')
+      expect(stepLeft).toBe(false)
     },
     30_000 * SLOW,
   )
