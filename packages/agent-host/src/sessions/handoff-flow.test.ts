@@ -374,33 +374,15 @@ describe('from a note the session writes', () => {
     expect(turnObservers.size).toBe(0)
   })
 
-  it('past the call bound the handle is the caller\'s alone, read once, and the session stays claimed until the run ends', async () => {
+  it('past the call bound it answers "still running" and goes on by itself, the session claimed until the run ends', async () => {
     quiet()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const flow = flowOf({ callMs: 1_000, noteMs: 10 * 60_000 })
     const first = flow.handoff('orch', meta.get('t1')!, { mode: 'agent' })
     await vi.advanceTimersByTimeAsync(1_000)
-    const writing = await first
-    expect(writing).toMatchObject({ ok: true, state: 'writing', sessionId: 't1', sessionName: 'Long run' })
-    const handle = (writing as { handle: string }).handle
+    expect(await first).toEqual({ ok: true, state: 'writing', sessionId: 't1', sessionName: 'Long run' })
     expect(await flow.handoff('orch', meta.get('t1')!, { mode: 'agent' })).toMatchObject({ ok: false, error: '"Long run" is already being handed off.' })
-    expect(await flow.wait('orch2', handle)).toMatchObject({ ok: false, error: expect.stringContaining('No handoff of yours has the handle') })
     turnEvent({ type: 'turn_complete' })
-    expect(await flow.wait('orch', handle)).toMatchObject({ ok: true, state: 'done', sessionId: 'heir' })
-    expect(await flow.wait('orch', handle)).toMatchObject({ ok: false, error: expect.stringContaining('No handoff of yours has the handle') })
-    expect(created).toHaveLength(1)
-  })
-
-  it('a result nobody comes back for expires with the note\'s bound', async () => {
-    quiet()
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const flow = flowOf({ callMs: 1_000, noteMs: 10 * 60_000 })
-    const first = flow.handoff('orch', meta.get('t1')!, { mode: 'agent' })
-    await vi.advanceTimersByTimeAsync(1_000)
-    const { handle } = (await first) as { handle: string }
-    turnEvent({ type: 'turn_complete' })
-    await vi.advanceTimersByTimeAsync(10 * 60_000)
-    expect(await flow.wait('orch', handle)).toMatchObject({ ok: false, error: expect.stringContaining('it finished and its result was read, or it expired') })
-    expect(created).toHaveLength(1)
+    await vi.waitFor(() => expect(created).toHaveLength(1))
   })
 })

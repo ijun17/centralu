@@ -51,6 +51,15 @@ describe('find and help', () => {
     expect(one).not.toContain('$schema')
   })
 
+  // Design §4 ⑥: a call inside a text is written by call(); handoff_session takes no handle (sessions find shows the new session)
+  it('writes the calls it names in help as calls, and has no handle to wait on', async () => {
+    const one = (await run(toolsWith({}), 'help', { action: 'update_session_settings' })).text
+    expect(one).toContain('as centralu(action="agent_models") lists them')
+    const handoff = (await run(toolsWith({}), 'help', { action: 'handoff_session' })).text
+    expect(handoff).toContain('  - sessionId (string, required)')
+    expect(handoff).not.toContain('waitFor')
+  })
+
   it('answers a name that is no command with the commands like it, as an error, and runs nothing', async () => {
     const tools = fakeTools()
     const r = await run(tools, 'remove_machines')

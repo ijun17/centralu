@@ -446,7 +446,7 @@ export type AgentSessionOpts = {
 export type HandoffResult =
   | { ok: false; error: string }
   | { ok: true; state: 'done'; sessionId: string; sessionName: string; tool: ToolName; mode: 'record' | 'agent'; from: string; path: string }
-  | { ok: true; state: 'writing'; sessionId: string; sessionName: string; handle: string }
+  | { ok: true; state: 'writing'; sessionId: string; sessionName: string }
 
 /**
  * The tools given only to the Assistant (FR-11).
@@ -666,7 +666,7 @@ export type CentraluTools = {
    * The rules of who may hand off what are `HandoffFlow`'s (handoff-flow.ts). Absent on seats that cannot hand off.
    */
   handoffSession?(
-    spec: { sessionId?: string; tool?: ToolName; mode?: 'record' | 'agent'; instructions?: string; waitFor?: string },
+    spec: { sessionId: string; tool?: ToolName; mode?: 'record' | 'agent'; instructions?: string },
     signal?: AbortSignal,
   ): Promise<HandoffResult>
   /**

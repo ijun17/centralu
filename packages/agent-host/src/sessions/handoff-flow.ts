@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { busyWith, handoffOpening, handoffPrompt, SESSION_HANDOFF, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { HandoffResult } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
@@ -64,14 +63,9 @@ const TIMINGS: HandoffTimings = { callMs: 240_000, noteMs: 10 * 60_000 }
  * second call that finds it waits on the same work and never starts another successor.
  */
 type Run = {
-  /** The handle a "still running" answer gives, for waiting on this run and no other */
-  id: string
   callerId: string
   targetId: string
   done: Promise<HandoffResult>
-  /** A call answered "still running": the result is kept for that handle until read, or until it expires */
-  detached?: boolean
-  result?: HandoffResult
 }
 
 /**
@@ -84,13 +78,11 @@ type Run = {
  * logged), the person answered "always" on an earlier card (which lasts while this host serves that Assistant), or the handoff
  * guards nothing (`covered`, #1509, owner 2026-10-24). The checks run again after the card: the target may have started a turn
  * meanwhile. What moves is what the person's own handoff moves; `moveChildren` checks no authority itself, so every check above
- * precedes it. The original stays (the person removes it); the successor runs with the original's preset, which the card names.
+ * precedes it. The original stays; the successor runs with the original's preset, which the card names.
  */
 export class HandoffFlow {
   /** Handoffs running now, by the session being handed off: two at once would start two successors */
   private readonly running = new Map<string, Run>()
-  /** Runs by handle: running ones, and finished ones a call was told to wait on, until read or expired */
-  private readonly runs = new Map<string, Run>()
   /** Assistants the person told "always" on a handoff card, while this host serves them */
   private readonly always = new Set<string>()
 
@@ -131,13 +123,6 @@ export class HandoffFlow {
   private refuse(callerId: string, targetId: string, error: string): HandoffResult {
     console.error(`[agent-host] handoff_session by ${callerId.slice(0, 8)} of ${targetId.slice(0, 8)} refused: ${error}`)
     return { ok: false, error }
-  }
-
-  /** Waits again on a run a "still running" answer named, which only its caller may do */
-  async wait(callerId: string, handle: string, signal?: AbortSignal): Promise<HandoffResult> {
-    const run = this.runs.get(handle)
-    if (!run || run.callerId !== callerId) return { ok: false, error: `No handoff of yours has the handle ${trustedJsonText(handle)}: it finished and its result was read, or it expired.` }
-    return this.waitOn(run, Date.now(), signal)
   }
 
   async handoff(
@@ -187,23 +172,15 @@ export class HandoffFlow {
     if (always) this.always.add(callerId)
 
     // Claimed before anything is awaited, and held until the whole handoff ends
-    const run: Run = { id: `ho-${randomUUID().slice(0, 8)}`, callerId, targetId: now.id, done: Promise.resolve({ ok: false, error: '' }) }
+    const run: Run = { callerId, targetId: now.id, done: Promise.resolve({ ok: false, error: '' }) }
     this.running.set(now.id, run)
-    this.runs.set(run.id, run)
     // Read again with the log: an Assistant moved off `auto` meanwhile was never asked, so it gets nothing
     if (viaAuto && !this.host.autoBoundaryOpen(callerId, `${SESSION_HANDOFF} of ${now.id} (${mode}, to ${tool})`)) {
       this.running.delete(now.id)
-      this.runs.delete(run.id)
       return this.refuse(callerId, now.id, 'This session left the auto preset while the handoff was being checked; call again to be asked.')
     }
     run.done = (mode === 'record' ? this.fromRecord(callerId, now, tool, instructions, uncarded) : this.fromAgent(callerId, now, tool, instructions, uncarded)).then((r) => {
       if (this.running.get(now.id) === run) this.running.delete(now.id)
-      if (!run.detached) this.runs.delete(run.id)
-      else {
-        run.result = r
-        // Kept for its handle, not forever: unread past the note's own bound, it goes
-        setTimeout(() => this.runs.get(run.id) === run && this.runs.delete(run.id), this.timings.noteMs).unref?.()
-      }
       return r
     })
     return this.waitOn(run, started, signal)
@@ -242,21 +219,13 @@ export class HandoffFlow {
     }
   }
 
-  /** Waits on a run for what is left of the call's bound: its result once (then forgotten), or "still running" with its handle */
+  /** Waits on a run for what is left of the call's bound: its result, or "still running" while the run goes on by itself */
   private async waitOn(run: Run, started: number, signal?: AbortSignal): Promise<HandoffResult> {
-    if (run.result) {
-      this.runs.delete(run.id)
-      return run.result
-    }
     const left = Math.max(0, this.timings.callMs - (Date.now() - started))
     const r = await raceBound(run.done, left, signal)
-    if (r !== 'bound' && r !== 'aborted') {
-      this.runs.delete(run.id)
-      return r
-    }
-    run.detached = true
+    if (r !== 'bound' && r !== 'aborted') return r
     const target = this.host.meta.get(run.targetId)
-    return { ok: true, state: 'writing', sessionId: run.targetId, sessionName: target?.name ?? run.targetId, handle: run.id }
+    return { ok: true, state: 'writing', sessionId: run.targetId, sessionName: target?.name ?? run.targetId }
   }
 
   /**

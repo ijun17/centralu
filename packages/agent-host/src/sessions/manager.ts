@@ -1170,7 +1170,6 @@ export class SessionManager {
       appUpkeepRequest: (sessionId, req, signal) => this.appUpkeepFlow.run(sessionId, req, signal),
       housekeepingRequest: (sessionId, req) => this.housekeepingFlow.run(sessionId, req),
       handoff: (callerId, target, opts, signal) => this.handoffFlow.handoff(callerId, target, opts, signal),
-      handoffWait: (callerId, handle, signal) => this.handoffFlow.wait(callerId, handle, signal),
       usageHistory: (p) => this.usageHistory(p),
       checkApp: (ref) => this.appSessions.checkApp(ref),
       editableApp: (m, word) => this.appSessions.editableApp(m, this.cwdFor(m), word),

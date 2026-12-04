@@ -150,6 +150,8 @@ describe('handoff_session (#694)', () => {
     const r = await handoff(orch, { sessionId: target, tool: 'codex', instructions: 'Finish the parser, then stop.' })
     expect(r.isError).toBeFalsy()
     expect(r.text).toContain('built from the record')
+    // Design §6: the Assistant archives any session, so the answer leaves archiving to no one
+    expect(r.text.endsWith('The original stays.')).toBe(true)
     // No card was raised: auto opens this boundary (#603)
     expect(info(orch).pendingApproval).toBeFalsy()
     const both = named('Long run')
@@ -337,27 +339,20 @@ describe('handoff_session (#694)', () => {
     expect(named('Long run')).toHaveLength(1)
   })
 
-  it('mode agent past the call bound: "still running" with a handle, which picks up that handoff and no later one', async () => {
+  it('mode agent past the call bound: "still running", how to find the new session, and no handle to wait on', async () => {
     const { target, orch } = await world('auto')
     const first = await pastTheBound(() => handoff(orch, { sessionId: target, mode: 'agent' }))
-    expect(first.text).toContain('is still running')
-    // Named the way the Assistant calls it (#850): a command of its centralu tool
-    const handle = /Call centralu\(action="handoff_session", args=\{waitFor: "(ho-[^"]+)"\}\) to keep waiting/.exec(first.text)![1]!
-    // Another call meanwhile does not start a second handoff
+    expect(first.text).toBe(
+      `The handoff of "Long run" (${target.slice(0, 8)}) is still running (its note is being written). The new session starts when the note is written; sessions(action="find", args={words: "Long run"}) shows it then.`,
+    )
+    // Another call meanwhile does not start a second handoff, and the call takes no handle
     const h = claude.handles.get(target)!
-    expect(h.sent).toHaveLength(2)
     const busy = await handoff(orch, { sessionId: target, mode: 'agent' })
     expect(busy.text).toContain('is already being handed off')
-    const second = handoff(orch, { waitFor: handle })
+    expect((await handoff(orch, { waitFor: 'ho-12345678' })).isError).toBe(true)
     h.answer('The note.')
-    expect((await second).text).toContain('Handed off')
+    await eventually(() => named('Long run').length === 2)
     expect(h.sent).toHaveLength(2)
-    expect(named('Long run')).toHaveLength(2)
-    // Read once: the handle is spent, and a later call on that session is a new handoff, not the old answer
-    expect((await handoff(orch, { waitFor: handle })).text).toContain('No handoff of yours has the handle')
-    const later = await handoff(orch, { sessionId: target })
-    expect(later.text).toContain('built from the record')
-    expect(named('Long run')).toHaveLength(3)
   })
 
   it('a finished run nobody waited on does not answer a later call on the same session (#694 review)', async () => {

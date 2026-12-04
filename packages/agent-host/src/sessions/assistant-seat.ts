@@ -21,7 +21,6 @@ import { NOTHING_SENT_NO_MAIL } from './remote-agents.js'
 import { dedupeNearbyHits, takeInTurns, windowAround, windowAroundLines } from './snippet.js'
 import { LINE_WINDOW_CHARS, asPredecessor, budgetOf, fitLines, lineText, sessionLines, type SessionLine } from './session-lines.js'
 import { contextAt, labelOf, lastActiveOf, previewOf, timeOf } from './transcript-view.js'
-import { call } from '../call-shape.js'
 
 /**
  * The preset of a session create_session makes (owner decision 2026-11-05): the one named, else the seat's own. Never
@@ -92,8 +91,6 @@ export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'as
   ): Promise<HandoffResult>
   /** usage_history (§6.2): `SessionManager.usageHistory` */
   usageHistory(p: { from: string; to: string; groupBy: 'day' | 'hour'; by: UsageHistoryBy }): UsageHistory
-  /** handoff_session's waitFor (#694): `HandoffFlow.wait` */
-  handoffWait(callerId: string, handle: string, signal?: AbortSignal): Promise<HandoffResult>
 }
 
 /** The rows one read from an offset loads (#1186): a response's messages, merged into the one line it reads */
@@ -578,9 +575,6 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
         console.error(`[agent-host] handoff_session by ${assistantId.slice(0, 8)} refused: not the Assistant`)
         return { ok: false, error: 'Only the Assistant hands sessions off' }
       }
-      // Waiting on a run a "still running" answer named: its own runs only (`HandoffFlow.wait`)
-      if (spec.waitFor) return host.handoffWait(assistantId, spec.waitFor, signal)
-      if (!spec.sessionId) return { ok: false, error: `Give sessionId: the session to hand off, as ${call('sessions', 'find')} gives it.` }
       const id = spec.sessionId
       // Every refusal is logged with who asked and for which session, as the flow's are (#694 review)
       const refuse = (error: string) => {
