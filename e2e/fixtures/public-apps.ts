@@ -17,6 +17,7 @@ import {
 import { MANIFEST_FILE } from '../../packages/agent-host/src/apps/external/manifest.js'
 import { InlineViews } from '../../packages/agent-host/src/inline-views.js'
 import { SessionAppsHub, type SessionAppAttachment } from '../../packages/agent-host/src/sessions/session-apps.js'
+import { FLOW_TEXTS } from '../../packages/agent-host/src/tools/flow-texts.js'
 import { HostServer } from '../../packages/agent-host/src/transport/server.js'
 import { OriginPorts, type PortBook } from '../../packages/agent-host/src/views/origin-ports.js'
 import { ViewHost } from '../../packages/agent-host/src/views/view-host.js'
@@ -235,7 +236,7 @@ export async function startPublicAppsHost(
   })
   port = await server.listen()
 
-  const hub = new SessionAppsHub(runtime)
+  const hub = new SessionAppsHub(runtime, { texts: FLOW_TEXTS })
   /*
    * Events leave in the order the host made them. The mock applies each one with a page.evaluate,
    * and the `result` of a fast call must not overtake its `open`.

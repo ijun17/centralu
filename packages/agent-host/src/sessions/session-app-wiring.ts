@@ -101,7 +101,7 @@ export class SessionAppWiring {
     if (!hub.refsFor(key).some((h) => sameApp(h.ref, ref))) throw rpcError('That session does not use this app')
     await this.host.appNotice(m.id, p.text, { appId: p.appId, projectId: ref.projectId, name: oneLineText(p.name, 120) || p.appId })
   }
-  useExternalApps(rt: ExternalApps, opts?: Omit<NonNullable<ConstructorParameters<typeof SessionAppsHub>[1]>, 'onDemand'>): void {
+  useExternalApps(rt: ExternalApps, opts?: Omit<ConstructorParameters<typeof SessionAppsHub>[1], 'onDemand' | 'texts'>): void {
     this.appAccess?.dispose()
     this.appsHub?.dispose()
     /*
@@ -111,6 +111,7 @@ export class SessionAppWiring {
     const settings = this.host.store.settings
     this.appsHub = new SessionAppsHub(rt, {
       ...opts,
+      texts: this.host.flowTexts,
       // The person's say on an app call, at the call (#2231): the preset now, the person's own bypass on the live agent, the host's card
       approval: {
         preset: (id) => (this.host.meta.get(id) ?? this.starting.get(id))?.permissionPreset ?? 'safe',

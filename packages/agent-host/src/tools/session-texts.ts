@@ -2,7 +2,8 @@ import { oneLineText } from '@cc/protocol'
 import { call, FILL } from '../call-shape.js'
 import { notice } from '../notice.js'
 import { label, shortId } from '../session-ref.js'
-import type { ForkNote, HandedOffBy, MovedChild, MovedState, ReadStopped, SessionTexts, StaleId } from '../sessions/session-texts.js'
+import type { ForkNote, HandedOffBy, MovedChild, MovedState, ReadStopped, RetryEnded, SessionTexts, StaleId } from '../sessions/session-texts.js'
+import { RATE_LIMITED, SERVER_OVERLOADED } from '../adapters/overloaded.js'
 import { plainQuoted } from '../tool-answers.js'
 
 /*
@@ -154,6 +155,26 @@ function staleId({ doing, trashed, heir, named }: StaleId): string {
   return ' ' + parts.join(' ')
 }
 
+const RETRY_SPENT = {
+  [SERVER_OVERLOADED]: { stayed: 'the servers stayed at capacity', then: 'try again later or pick another model' },
+  [RATE_LIMITED]: { stayed: 'the provider kept limiting its requests', then: 'try again later' },
+}
+
+function retryEnded(f: RetryEnded): string {
+  switch (f.how) {
+    case 'spent': {
+      const words = RETRY_SPENT[f.reason]
+      return `Centralu retried this turn ${f.tries} ${f.tries === 1 ? 'time' : 'times'} and ${words.stayed}. This is not a usage limit: ${words.then}.`
+    }
+    case 'preempted':
+      return 'Centralu was going to retry this turn, but a message to the session came first and was not delivered. Send a message to go on.'
+    case 'restarted':
+      return 'Centralu was going to retry this turn, but it restarted first. Send a message to go on.'
+    case 'failed':
+      return `Centralu could not retry the turn: ${f.error}`
+  }
+}
+
 export const SESSION_TEXTS: SessionTexts = {
   lineReadOn: (seq, offset) => `${call('sessions', 'read', { sessionId: FILL, around: seq, offset })} reads on from here`,
   lineShown: (start, end, total) => `characters ${start}-${end} of ${total}`,
@@ -198,4 +219,5 @@ export const SESSION_TEXTS: SessionTexts = {
   notTrusted: ' (not trusted)',
   predecessor: (label, archived) => `${label} (your predecessor${archived ? ', archived' : ''})`,
   beforeCompaction: (label) => `${label} (this session, before compaction)`,
+  retryEnded,
 }

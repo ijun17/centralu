@@ -4,7 +4,6 @@ import type { AgentRunRequest, AgentRunResult, AppCheckReport, AppRef, HostCapab
 import { lowestPreset } from './start-agent.js'
 import { AgentRunWait } from './app-agents.js'
 import { turnAnswer } from './turn-answer.js'
-import { buildingText } from './app-builder.js'
 import type {
   Attachment,
   CreateSessionParams,
@@ -278,11 +277,11 @@ export class AppSessions {
     return this.builderMap()[builderKey(ref)] === m.id ? ref : null
   }
 
-  /** Which app a builder builds, as `app guide` opens for it (`buildingText`); null for another session, or an app not listed or unreadable */
-  buildingTextOf(m: Pick<SessionInfo, 'id' | 'appId' | 'projectId'>, cwd: string): string | null {
+  /** Which app a builder builds, for `app guide` to open with (tools/app-builder.ts); null for another session, or an app not listed or unreadable */
+  buildingAppOf(m: Pick<SessionInfo, 'id' | 'appId' | 'projectId'>): ExternalAppInfo | null {
     const ref = this.builderRefOf(m)
     const app = ref ? this.host.appsHub?.rt?.list().find((a) => sameApp(a, ref)) : undefined
-    return app && app.status !== 'invalid' ? buildingText(app, cwd) : null
+    return app && app.status !== 'invalid' ? app : null
   }
 
   /**

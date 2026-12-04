@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RpcMethods, type ExternalAppInfo, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { ExternalApps } from '../apps/external/runtime.js'
-import { BUILD_RULES, buildingText } from './app-builder.js'
+import { BUILD_RULES, buildingText } from '../tools/app-builder.js'
 import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
@@ -166,7 +166,8 @@ describe('creating an app stands up its building session', () => {
 
   it("names its app as it is at each read of the guide, and nothing once the manifest does not read; another session's guide names none", async () => {
     const { app, builder } = await create({ projectId, id: 'notes', name: 'Notes' })
-    expect(mgr.appSessions.buildingTextOf(mgr.sessionInfo(builder!.id)!, repo)).toBe(buildingText(app, repo))
+    expect(mgr.appSessions.buildingAppOf(mgr.sessionInfo(builder!.id)!)).toMatchObject({ appId: app.appId, name: 'Notes' })
+    expect(await guideOf(builder!.id)).toContain(buildingText(app, repo))
     const manifest = join(app.dir, 'centralu.app.json')
     writeFileSync(manifest, readFileSync(manifest, 'utf8').replace('"Notes"', '"Renamed notes"'))
     rt.refresh()
@@ -176,7 +177,7 @@ describe('creating an app stands up its building session', () => {
     expect(rt.list().find((a) => a.appId === 'notes')?.status).toBe('invalid')
     expect((await guideOf(builder!.id)).startsWith(BUILD_RULES)).toBe(true)
     const worker = (await rpc('agents.createSession', { projectId, cwd: repo, tool: 'claude' })) as { id: string }
-    expect(mgr.appSessions.buildingTextOf(mgr.sessionInfo(worker.id)!, repo)).toBeNull()
+    expect(mgr.appSessions.buildingAppOf(mgr.sessionInfo(worker.id)!)).toBeNull()
     expect((await guideOf(worker.id)).startsWith(BUILD_RULES)).toBe(true)
   })
 

@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FLOW_TEXTS } from '../tools/flow-texts.js'
 import { BRIDGE_ANSWER_MS, type AppToolResult } from '../adapters/contract.js'
 import * as kit from '../apps/external/test-helpers.js'
 import { SessionAppsHub, type AppSessionKey } from './session-apps.js'
@@ -53,7 +54,7 @@ beforeEach(() => {
   w = attachWorld(kit)
   w.plant('p1', 'notes')
   w.rt.refresh()
-  hub = new SessionAppsHub(w.rt, { toolListWaitMs: 10_000 })
+  hub = new SessionAppsHub(w.rt, { texts: FLOW_TEXTS, toolListWaitMs: 10_000 })
 })
 
 afterEach(async () => {
@@ -127,7 +128,7 @@ describe('what run_status shows', () => {
   it('appears read-only in every app\'s list, and is called with no approval', async () => {
     // A preset that asks about every write, and a person who denies each card
     const asked: string[] = []
-    const gated = new SessionAppsHub(w.rt, {
+    const gated = new SessionAppsHub(w.rt, { texts: FLOW_TEXTS,
       toolListWaitMs: 10_000,
       approval: { preset: () => 'safe', bypassed: () => false, ask: async (_id, detail) => (asked.push(detail.raw), 'deny') },
     })

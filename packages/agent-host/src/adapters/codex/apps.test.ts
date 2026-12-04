@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FLOW_TEXTS } from '../../tools/flow-texts.js'
 import type { NormalizedEvent, PermissionPreset } from '@cc/protocol'
 import * as kit from '../../apps/external/test-helpers.js'
 import { SessionAppsHub, type AppSessionKey } from '../../sessions/session-apps.js'
@@ -90,7 +91,7 @@ beforeEach(() => {
   w.plant('user', 'helper')
   w.rt.refresh()
   // So a call that never finds its match (B-1) is not waited on for too long — the product's own value is 5 seconds
-  hub = new SessionAppsHub(w.rt, { toolListWaitMs: 10_000, callJoinWaitMs: 300 })
+  hub = new SessionAppsHub(w.rt, { texts: FLOW_TEXTS, toolListWaitMs: 10_000, callJoinWaitMs: 300 })
 })
 
 afterEach(async () => {
@@ -233,7 +234,7 @@ describe('the in-conversation screen card id — Codex', () => {
   it('a card that has already ended does not get matched, and a call to another server, an app the session lacks, or another thread is not recorded', async () => {
     const ids: Promise<string | null>[] = []
     hub.dispose()
-    hub = new SessionAppsHub(w.rt, { toolListWaitMs: 10_000, callJoinWaitMs: 150 })
+    hub = new SessionAppsHub(w.rt, { texts: FLOW_TEXTS, toolListWaitMs: 10_000, callJoinWaitMs: 150 })
     hub.onCall((c) => ids.push(c.callId))
     const c = await start(WORKER)
     // A call refused before it ran — starts and ends immediately

@@ -1,3 +1,4 @@
+import type { RetryLaterReason } from '../adapters/overloaded.js'
 // The sessions module's notes and notices that are no tool's answer, as facts the MCP module words (design §10, `SESSION_TEXTS`)
 
 /**
@@ -40,6 +41,9 @@ export type ForkNote =
  */
 export type StaleId = { doing: 'send' | 'read' | 'act'; trashed: string | null; heir: { name: string; id: string } | null; named: { name: string; id: string }[] }
 
+/** How a held retry of a turn ended without the turn going on (turn-continue.ts): tries spent, a message or a restart first, or the send failed */
+export type RetryEnded = { how: 'spent'; tries: number; reason: RetryLaterReason } | { how: 'preempted' | 'restarted' } | { how: 'failed'; error: string }
+
 export type SessionTexts = {
   lineReadOn(seq: number, offset: number): string
   lineShown(start: number, end: number, total: number): string
@@ -65,4 +69,6 @@ export type SessionTexts = {
   notTrusted: string
   predecessor(label: string, archived: boolean): string
   beforeCompaction(label: string): string
+  /** The line added to the turn's error */
+  retryEnded(fact: RetryEnded): string
 }

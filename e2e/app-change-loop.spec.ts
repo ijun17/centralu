@@ -6,6 +6,7 @@ import { expect, test, type FrameLocator, type Page } from '@playwright/test'
 import { APP_CHANGE_WINDOW_MS, broadcastAppChanges, broadcastAppRuns } from '../packages/agent-host/src/app-change-events.js'
 import { openHomeView } from '../packages/agent-host/src/app-home-view.js'
 import { storeRunLedger } from '../packages/agent-host/src/app-run-ledger.js'
+import { FLOW_TEXTS } from '../packages/agent-host/src/tools/flow-texts.js'
 import { runtimeViewSource } from '../packages/agent-host/src/app-view-source.js'
 import { ExternalApps, type AppRef } from '../packages/agent-host/src/apps/external/runtime.js'
 import { appTemplateDir, scaffoldApp } from '../packages/agent-host/src/apps/external/scaffold.js'
@@ -140,7 +141,7 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
   })
   const server = new HostServer({ port: 0, token: 'e2e-token', onRpc: async () => ({}), http: { secret, routes: views.routes } })
   port = await server.listen()
-  const hub = new SessionAppsHub(rt)
+  const hub = new SessionAppsHub(rt, { texts: FLOW_TEXTS })
   const inline = attachInlineViews({ sessionAppsHub: () => hub, recordAppView: toPage }, rt, views, { log: () => {} })
   const ref: AppRef = { projectId, appId: APP }
 

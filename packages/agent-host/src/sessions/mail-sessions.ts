@@ -52,7 +52,7 @@ export type MailHooks = {
  * What the mailbox's view of sessions reaches of the session manager (#1143), typed as the manager declares each member. The manager builds it
  * with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type MailSessionsHost = Pick<DelegationHost, 'adapters' | 'agentRuns' | 'closing' | 'handles' | 'meta' | 'restartPolicy' | 'store' | 'projectTrusted'> & {
+export type MailSessionsHost = Pick<DelegationHost, 'adapters' | 'agentRuns' | 'closing' | 'flowTexts' | 'handles' | 'meta' | 'restartPolicy' | 'store' | 'projectTrusted'> & {
   /** What a session's tool says and what goes into its conversation: the mail's delivery and its notes */
   readonly events: SessionEvents
   /** The tools a session receives: its profile, and what it may read */
@@ -196,11 +196,11 @@ export class MailSessionsView {
   /** Work for a session that cannot take it now: mail from the caller that needs its reply, which the delivery gives it once it can */
   mailTask(callerId: string, target: SessionInfo, text: string): Extract<BusyAnswer, { state: 'mailed' }> | { error: string } {
     const hooks = this.hooks
-    if (!hooks?.task || !this.canReadMail(target.id)) return { error: `"${target.name}" takes no mail on this host.` }
+    if (!hooks?.task || !this.canReadMail(target.id)) return { error: this.host.flowTexts.takesNoMail(target.name) }
     try {
       return { state: 'mailed', sessionId: target.id, sessionName: target.name, messageId: hooks.task(callerId, target.id, text) }
     } catch (e) {
-      return { error: `Could not send it to "${target.name}": ${errorMessage(e)}` }
+      return { error: this.host.flowTexts.mailNotSent(target.name, errorMessage(e)) }
     }
   }
 

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FLOW_TEXTS } from '../../tools/flow-texts.js'
 import * as kit from '../../apps/external/test-helpers.js'
 import { SessionAppsHub, type AppSessionKey } from '../../sessions/session-apps.js'
 import { attachWorld, type AttachWorld } from '../../sessions/session-apps.test-helpers.js'
@@ -118,7 +119,7 @@ beforeEach(() => {
   w.plant('user', 'helper')
   w.rt.refresh()
   // So an unmatched call (B-1) does not wait long — the product's own value is 5 seconds.
-  hub = new SessionAppsHub(w.rt, { toolListWaitMs: 10_000, callJoinWaitMs: 300 })
+  hub = new SessionAppsHub(w.rt, { texts: FLOW_TEXTS, toolListWaitMs: 10_000, callJoinWaitMs: 300 })
 })
 
 afterEach(async () => {

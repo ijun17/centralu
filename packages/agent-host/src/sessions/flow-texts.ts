@@ -81,6 +81,15 @@ export type FlowTexts = {
   couldNotStart(error: string): string
   /** What a worktree's setup could not do, as Centralu's notice to the child (#841) */
   worktreeSetup(problems: readonly string[]): string
+  takesNoMail(session: string): string
+  mailNotSent(session: string, error: string): string
+  appNotHere(app: string): string
+  appNoTool(app: string, tool: string, tools: readonly string[]): string
+  appWrongArgs(tool: string, issues: string, schema: unknown): string
+  appCallDenied: string
+  /** The card for an app call not answered within `seconds`, so withdrawn */
+  appCardLate(seconds: number): string
+  appCardWithdrawn: string
   notStopped: string
   notRunningHere: string
   callerGoneLower: string

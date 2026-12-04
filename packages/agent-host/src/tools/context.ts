@@ -1,7 +1,7 @@
 import type { CentraluTools } from '../adapters/contract.js'
 import type { MailPort } from '../mail/port.js'
 import type { AppsPort, SessionsPort } from '../sessions/ports.js'
-import type { GuideSeats } from '../sessions/app-guide.js'
+import type { GuideSeats } from './app-guide.js'
 import { ROLES, type Role, type RoleName, type Seat } from './roles.js'
 import { resolve, unresolvedText, type SessionRow } from '../session-ref.js'
 

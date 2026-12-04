@@ -318,6 +318,7 @@ export class SessionManager {
     this.inputs = new TurnInputs(this.parts())
     this.processes = new SessionProcesses(this.parts())
     this.turnContinue = new TurnContinue({
+      texts: SESSION_TEXTS,
       meta: this.meta,
       leaving: () => this.tenure.disposing,
       compactTurn: (id) => this.selfCompaction.compactTurn(id),

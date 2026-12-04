@@ -2,7 +2,8 @@ import { isAssistantKind, type SessionInfo } from '@cc/protocol'
 import type { CentraluTools, SessionToolCalls } from '../adapters/contract.js'
 import type { RoleName, Standing } from '../apps/contract.js'
 import type { MailPort } from '../mail/port.js'
-import type { GuideSeats } from '../sessions/app-guide.js'
+import type { GuideSeats } from './app-guide.js'
+import { buildingText } from './app-builder.js'
 import type { AppSessions } from '../sessions/app-sessions.js'
 import type { DelegationHost } from '../sessions/delegation-host.js'
 import type { HostCards } from '../sessions/host-cards.js'
@@ -20,7 +21,7 @@ import { runTool, servedTools } from './runner.js'
  */
 export type SessionToolsHost = Pick<DelegationHost, 'meta' | 'uiPreferences' | 'notice' | 'cwdFor'> & {
   readonly hostCards: Pick<HostCards, 'watchRaised'>
-  readonly appSessions: Pick<AppSessions, 'buildingTextOf'>
+  readonly appSessions: Pick<AppSessions, 'buildingAppOf'>
   /** The mail port the `mail` tool calls; null in a manager that has no mailbox */
   mailPort: () => MailPort | null
   /** The Assistant's centralu commands (sessions/assistant-seat.ts) */
@@ -86,7 +87,8 @@ export class SessionTools implements AgentTools {
     const cards = { raised: (fn: () => void) => this.host.hostCards.watchRaised(sessionId, fn), notice: (text: string) => this.host.notice(sessionId, text) }
     const building = () => {
       const m = this.host.meta.get(sessionId)
-      return m ? this.host.appSessions.buildingTextOf(m, this.host.cwdFor(m)) : null
+      const app = m && this.host.appSessions.buildingAppOf(m)
+      return m && app ? buildingText(app, this.host.cwdFor(m)) : null
     }
     const me = { id: sessionId, projectId: this.host.meta.get(sessionId)?.projectId ?? null }
     return { sessionId, role, me, mail: this.host.mailPort(), ...this.ports, ops: this.host.centraluToolsFor(sessionId), guide: guideSeats, building, cards, ...call }

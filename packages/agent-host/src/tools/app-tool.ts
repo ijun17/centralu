@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ToolOutput } from '../apps/contract.js'
-import { appGuide } from '../sessions/app-guide.js'
+import { appGuide } from './app-guide.js'
 import { namedApp } from '../sessions/session-apps.js'
 import { RUN_STATUS_TOOL } from '../sessions/app-call-bounds.js'
 import { appToolsText, plural, toolOutputOf } from '../tool-answers.js'

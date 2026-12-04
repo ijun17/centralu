@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { createListeners } from '@cc/common'
 import { APP_SERVER_PREFIX, appKeyOf, appServerName, APP_CALL, errorMessage, isAssistantKind, sameApp } from '@cc/protocol'
 import type { AppReach, ExternalAppInfo, PermissionPreset, SessionKind } from '@cc/protocol'
+import type { FlowTexts } from './flow-texts.js'
 import type { AppCallOpts, AppToolResult, AppToolSpec, SessionAppEntry, SessionApps, SessionAppTools } from '../adapters/contract.js'
 import { presetAsks, runsUnasked } from '../apps/contract.js'
 import { issuesText } from '../tool-answers.js'
@@ -194,6 +195,8 @@ export class SessionAppsHub {
   constructor(
     readonly rt: ExternalApps,
     readonly opts: {
+      /** The words of a call's refusals (tools/flow-texts.ts) */
+      texts: Pick<FlowTexts, 'appNotHere' | 'appNoTool' | 'appWrongArgs' | 'appCallDenied' | 'appCardLate' | 'appCardWithdrawn'>
       toolListWaitMs?: number
       callJoinWaitMs?: number
       onDemand?: OnDemandApps
@@ -211,7 +214,7 @@ export class SessionAppsHub {
        * hub's apps a session it started on a machine is given. Absent: this host's apps only
        */
       linked?: LinkedApps
-    } = {},
+    },
   ) {}
 
   /** The apps a session may be given or attach: this host's, and what its linked hosts last listed for it (#1938) */
@@ -556,7 +559,7 @@ class Attachment implements SessionAppAttachment {
       await this.ready()
       hit = this.find(server)
     }
-    if (!hit) return failure(`This session has no app named ${appNameOf(server)}.`)
+    if (!hit) return failure(this.hub.opts.texts.appNotHere(appNameOf(server)))
     if (hit.withheld) {
       this.hub.opts.linked?.withheldCall(this.session.id, appNameOf(server))
       return failure(hit.withheld)
@@ -571,10 +574,10 @@ class Attachment implements SessionAppAttachment {
       const refused = await this.callNow(server, tool, args, { notListed: true, ...(opts.callId ? { callId: opts.callId } : {}) })
       // A linked host's app with no list here (its host away since this host started): that host's answer says why
       if (LinkedApps.owns(hit.ref) && tools.every((t) => t.name === RUN_STATUS_TOOL)) return refused
-      return failure(`${appNameOf(server)} has no tool ${JSON.stringify(tool)}. Nothing ran. Its tools: ${tools.map((t) => t.name).join(', ') || '(none listed yet)'}.`)
+      return failure(this.hub.opts.texts.appNoTool(appNameOf(server), tool, tools.map((t) => t.name)))
     }
     const issues = schemaIssues(spec.inputSchema, args)
-    if (issues) return failure(`Wrong arguments for ${tool}: ${issues}. Nothing ran. Its arguments: ${JSON.stringify(spec.inputSchema)}`)
+    if (issues) return failure(this.hub.opts.texts.appWrongArgs(tool, issues, spec.inputSchema))
     const abort = new AbortController()
     const onUp = () => abort.abort()
     if (opts.signal?.aborted) abort.abort()
@@ -609,11 +612,10 @@ class Attachment implements SessionAppAttachment {
     try {
       const raw = `${appNameOf(server)}: ${tool} ${JSON.stringify(args).slice(0, 300)}`
       const answer = await approval.ask(this.session.id, { kind: 'other', raw, about: APP_CALL }, card.signal)
-      if (answer === 'deny') return 'The person denied this call. Nothing ran.'
+      const texts = this.hub.opts.texts
+      if (answer === 'deny') return texts.appCallDenied
       if (answer !== null) return null
-      return late
-        ? `The person did not answer the card for this call within ${Math.round(waitMs! / 1000)} s, so it was withdrawn and nothing ran. Tell them what you want to do, and call again once they agree.`
-        : 'The card for this call was withdrawn. Nothing ran.'
+      return late ? texts.appCardLate(Math.round(waitMs! / 1000)) : texts.appCardWithdrawn
     } finally {
       if (timer) clearTimeout(timer)
       signal.removeEventListener('abort', withdraw)
@@ -628,7 +630,7 @@ class Attachment implements SessionAppAttachment {
   ): Promise<AppToolResult> {
     const hit = this.find(server)
     // An unattached app never reaches the runtime — the only apps this session can call are the ones decision 4 gave it
-    if (!hit) return failure(`This session has no app named ${appNameOf(server)}.`)
+    if (!hit) return failure(this.hub.opts.texts.appNotHere(appNameOf(server)))
     if (hit.withheld) return failure(hit.withheld)
     if (tool === RUN_STATUS_TOOL) return await this.runStatus(hit, args)
 

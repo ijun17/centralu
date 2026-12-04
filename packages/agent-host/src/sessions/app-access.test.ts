@@ -82,7 +82,7 @@ beforeEach(() => {
   asks = []
   answer = 'always'
   sessions.clear()
-  hub = new SessionAppsHub(w.rt, {
+  hub = new SessionAppsHub(w.rt, { texts: FLOW_TEXTS,
     toolListWaitMs: 10_000,
     callJoinWaitMs: 300,
     onDemand: { attached: (id) => access.attached(id), allowed: (s, a) => access.allowed(s, a) },
@@ -328,7 +328,7 @@ describe('a project that is an app (#1141)', () => {
     // Every session's boundary is open (auto): #603 opened an untrusted project's apps to its own sessions, and no longer does
     access.dispose()
     hub.dispose()
-    hub = new SessionAppsHub(w.rt, {
+    hub = new SessionAppsHub(w.rt, { texts: FLOW_TEXTS,
       toolListWaitMs: 10_000,
       callJoinWaitMs: 300,
       onDemand: { attached: (id) => access.attached(id), allowed: (s, a) => access.allowed(s, a) },
@@ -392,7 +392,7 @@ describe('stable app names (#1141)', () => {
     const projectName = (id: string) => projects.find((p) => p.id === id)?.name
     access.dispose()
     hub.dispose()
-    hub = new SessionAppsHub(w.rt, {
+    hub = new SessionAppsHub(w.rt, { texts: FLOW_TEXTS,
       toolListWaitMs: 10_000,
       callJoinWaitMs: 300,
       names,
@@ -414,7 +414,7 @@ describe('stable app names (#1141)', () => {
     expect(Object.fromEntries(hub.refsFor(assistant).map((h) => [h.server, h.ref.projectId]))).toEqual({ 'app-helper': null, 'app-kit-user': null })
     expect(await access.attach('o', 'Beta/kit')).toMatchObject({ ok: true, server: 'app-kit' })
     // A new hub (a host restart, a swap) reads the same names back
-    const next = new SessionAppsHub(w.rt, { names, projectName, onDemand: { attached: (id) => access.attached(id), allowed: (s, a) => access.allowed(s, a) } })
+    const next = new SessionAppsHub(w.rt, { texts: FLOW_TEXTS, names, projectName, onDemand: { attached: (id) => access.attached(id), allowed: (s, a) => access.allowed(s, a) } })
     expect(Object.fromEntries(next.refsFor(assistant).map((h) => [h.server, h.ref.projectId]))).toEqual({ 'app-helper': null, 'app-kit': 'p2', 'app-kit-user': null })
     next.dispose()
   })
@@ -429,7 +429,7 @@ describe('stable app names (#1141)', () => {
     projects[1]!.name = 'A project whose name goes on and on'
     access.dispose()
     hub.dispose()
-    hub = new SessionAppsHub(w.rt, {
+    hub = new SessionAppsHub(w.rt, { texts: FLOW_TEXTS,
       projectName: (pid) => projects.find((p) => p.id === pid)?.name,
       onDemand: { attached: (sid) => access.attached(sid), allowed: (s, a) => access.allowed(s, a) },
     })

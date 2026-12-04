@@ -68,7 +68,7 @@ function world(rootApps: number, extra: FakeApp[] = []): World {
   const projects = apps.filter((a) => a.projectId !== null).map((a) => ({ id: a.projectId!, name: `Project ${a.projectId}`, trusted: a.status !== 'untrusted' }))
   const settings = new Map<string, string>()
   const holder: { access?: AppAccess } = {}
-  const hub = new SessionAppsHub(fakeRuntime(apps), {
+  const hub = new SessionAppsHub(fakeRuntime(apps), { texts: FLOW_TEXTS,
     onDemand: { attached: (id) => holder.access?.attached(id) ?? [], allowed: (s, a) => holder.access?.allowed(s, a) ?? false },
   })
   const access = (holder.access = new AppAccess({
