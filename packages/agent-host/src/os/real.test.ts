@@ -1,4 +1,4 @@
-import { copyFileSync, mkdtempSync, realpathSync } from 'node:fs'
+import { copyFileSync, linkSync, mkdtempSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { posix, win32 } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -31,6 +31,18 @@ afterAll(async () => {
   for (const r of roots) await removeTree(r)
 })
 
+/**
+ * A program at `path`: a hard link to this Node, which starts as fast as Node does. A fresh copy's first start waits for the scan
+ * of a new executable: 1.6 to 5.7 s against 1.05 s for the link, on a Windows machine under load (#2236). A copy where no link can be made
+ */
+function nodeAt(path: string): void {
+  try {
+    linkSync(process.execPath, path)
+  } catch {
+    copyFileSync(process.execPath, path)
+  }
+}
+
 describe('the real OS and the in-memory one answer the contract alike', () => {
   for (const c of CONTRACT) {
     it.skipIf((c.symlinks && !canSymlink) || (c.linux && process.platform === 'darwin'))(
@@ -48,7 +60,7 @@ describe('the real OS and the in-memory one answer the contract alike', () => {
                   { cwd, stdio: ['ignore', 'pipe', 'ignore'] },
                 ),
               ),
-            program: (path) => copyFileSync(process.execPath, path),
+            program: nodeAt,
             cat: { command: process.execPath, args: ['-e', 'process.stdin.pipe(process.stdout)'] },
             pass: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
           }),
