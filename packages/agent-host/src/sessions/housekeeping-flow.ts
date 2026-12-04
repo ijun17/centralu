@@ -1,6 +1,6 @@
 import { SessionId, errorMessage, type SessionInfo, type UsageWindow, isAssistantKind } from '@cc/protocol'
 import type { HousekeepingRequest } from '../adapters/contract.js'
-import { findProject, readProjects, shown, whereText } from './app-lookup.js'
+import { findProject, projectLabel, readProjects, shown } from './app-lookup.js'
 import { plainQuoted, plural } from './tool-answers.js'
 import { call } from '../call-shape.js'
 import { label, shortId } from '../session-ref.js'
@@ -152,7 +152,7 @@ export class HousekeepingFlow {
     const p = found.project
     const [status, origin] = await Promise.all([callWindow(rpc, 'projects.gitStatus', { projectId: p.id }), callWindow(rpc, 'projects.origin', { projectId: p.id }).catch(() => null)])
     const g = status.git
-    const label = `${shown(p.name)} [${p.id}]${whereText(p, all.machines)}`
+    const label = projectLabel(p, all.machines)
     if (status.unreachable) return { ok: true, text: `${label}: its machine cannot be reached just now, so its git state is not known.` }
     // The host says no git state for a folder that is no repository
     if (!g) return { ok: true, text: `${label}: ${shownPath(p.path)} is not a git repository.` }
@@ -170,7 +170,7 @@ export class HousekeepingFlow {
     if ('error' in found) return { ok: false, error: found.error }
     const n = Math.min(Math.max(Math.trunc(limit ?? 20), 1), 50)
     const hits = await callWindow(rpc, 'files.search', { projectId: found.project.id, query: q, limit: n })
-    const label = `${shown(found.project.name)} [${found.project.id}]${whereText(found.project, all.machines)}`
+    const label = projectLabel(found.project, all.machines)
     if (!hits.length) return { ok: true, text: `No file of ${label} matches ${shown(q)}.` }
     return { ok: true, text: [`${plural(hits.length, 'file')} of ${label} match ${shown(q)}:`, ...hits.map((h) => `- ${shownPath(h.path)}`)].join('\n') }
   }

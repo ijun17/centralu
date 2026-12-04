@@ -1,7 +1,7 @@
 import { oneLineText } from '@cc/protocol'
 import { trustedJsonText } from '../json-value.js'
 import { find } from '../find.js'
-import { label, type ListedSession, type ProjectRow } from '../session-ref.js'
+import { label, projectShortId, type ListedSession, type ProjectRow } from '../session-ref.js'
 import { namesLike, noProjectNamed } from '../sessions/project-lookup.js'
 
 /*
@@ -20,11 +20,6 @@ export type ListQuery = { words?: string; project?: string; since?: number }
 
 /** The key a session's project and a project row share: one id can be on two machines */
 const projectKey = (id: string | null, machine: string | null | undefined) => `${machine ?? ''}|${id ?? ''}`
-
-/** A project's short id, as sessions' are shortened (`matchProjects` reads it back): what `project` takes */
-export function projectShortId(p: Pick<ProjectRow, 'id' | 'machineId'>): string {
-  return p.machineId ? `${p.machineId}.${p.id.slice(0, 8)}` : p.id.slice(0, 8)
-}
 
 const heading = (p: ProjectRow) =>
   [p.id ? `${p.name} (${projectShortId(p)})` : p.name, p.machine ?? 'this machine', p.trusted === null ? null : p.trusted ? 'trusted' : 'not trusted', p.away ? `away: ${p.away}` : null].filter(Boolean).join(' · ')

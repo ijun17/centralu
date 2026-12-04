@@ -1,7 +1,8 @@
 import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences, sameApp } from '@cc/protocol'
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
 import type { HostCards } from './host-cards.js'
-import { appLabel, awayLine, findApp, findProject, onMachine, readProjects, shown, whereText, type Projects } from './app-lookup.js'
+import { appLabel, awayLine, findApp, findProject, onMachine, projectLabel, readProjects, shown, whereText, type Projects } from './app-lookup.js'
+import { label, projectShortId, shortId } from '../session-ref.js'
 import { cardWithdrawn, plainQuoted, removedWhileCardStood } from './tool-answers.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 import { levelsAllowed } from './levels.js'
@@ -151,7 +152,7 @@ export class TrustFlow {
     const away = awayLine(all, 'the projects')
     if (!all.projects.length) return { ok: true, text: ['No project is registered. add_project and create_project make one.', ...away].join('\n') }
     const line = (p: ProjectInfo) =>
-      `- ${shown(p.name)} [${p.id}]${whereText(p, all.machines)}: ${shownPath(p.path)}; ${p.trusted ? 'trusted' : 'untrusted'}${p.unreachable ? ' (its machine is not reachable: as last known)' : ''}`
+      `- ${projectLabel(p, all.machines)}: ${shownPath(p.path)}; ${p.trusted ? 'trusted' : 'untrusted'}${p.unreachable ? ' (its machine is not reachable: as last known)' : ''}`
     return { ok: true, text: [`${all.projects.length} ${all.projects.length === 1 ? 'project' : 'projects'} (set_project_trust changes trust):`, ...rows(all.projects, line), ...away].join('\n') }
   }
 
@@ -174,7 +175,7 @@ export class TrustFlow {
     const found = findProject(all, named)
     if ('error' in found) return { ok: false, error: found.error }
     const p = found.project
-    const label = `${shown(p.name)} [${p.id}]${whereText(p, all.machines)}`
+    const label = projectLabel(p, all.machines)
     // A machine not reachable: its row is what the hub last knew, and nothing there can be changed or listed now
     if (p.unreachable) return { ok: false, error: `The machine of ${label} cannot be reached just now, so its trust is not changed from here; list_projects shows it as last known.` }
     if (p.trusted === trusted) return { ok: true, text: `${label} is already ${trusted ? 'trusted' : 'untrusted'}; nothing changed.` }
@@ -255,11 +256,11 @@ export class TrustFlow {
   private ruleLine(r: ApprovalRuleRow, o: { all: Projects; sessions: Map<string, string> }): string {
     const project = r.projectId ? o.all.projects.find((p) => p.id === r.projectId) : undefined
     const owner = r.sessionId
-      ? `the session ${o.sessions.has(r.sessionId) ? `${shown(o.sessions.get(r.sessionId)!)} ` : ''}[${r.sessionId}]`
+      ? `the session ${o.sessions.has(r.sessionId) ? label({ id: r.sessionId, name: o.sessions.get(r.sessionId)! }) : `(${shortId(r.sessionId)})`}`
       : project
-        ? `the project ${shown(project.name)} [${project.id}]`
+        ? `the project ${shown(project.name)} (${projectShortId({ id: project.id, machineId: project.machine ?? null })})`
         : r.projectId
-          ? `a project no longer registered [${r.projectId}]`
+          ? `a project no longer registered (${projectShortId({ id: r.projectId, machineId: r.machine ?? null })})`
           : 'nothing (it applies to no session)'
     const machine = r.machine ? ` on the linked machine ${shown(o.all.machines.get(r.machine) ?? r.machine)}` : ''
     const decision = r.decision === 'allow' || r.decision === 'deny' ? r.decision : shown(r.decision)
@@ -334,7 +335,7 @@ export class TrustFlow {
     if (!named?.trim() && !project?.trim()) {
       lines.push(
         consents.length ? `${consents.length} remembered ${consents.length === 1 ? 'consent' : 'consents'} of one project reaching another (revoke_project_consent revokes one, so the next reach asks again):` : 'No remembered consent of one project reaching another.',
-        ...rows(consents, (c) => `- ${shown(c.fromName)} [${c.fromProjectId}] may ${consentWords(c.kind)} ${shown(c.toName)} [${c.toProjectId}]${whereText(c, all.machines)}, since ${new Date(c.decidedAt).toISOString().slice(0, 10)}`),
+        ...rows(consents, (c) => `- ${projectLabel({ id: c.fromProjectId, name: c.fromName }, all.machines)} may ${consentWords(c.kind)} ${projectLabel({ id: c.toProjectId, name: c.toName, machine: c.machine ?? null }, all.machines)}, since ${new Date(c.decidedAt).toISOString().slice(0, 10)}`),
       )
     }
     lines.push(...awayLine(all, 'the apps and answers kept'))

@@ -82,7 +82,7 @@ describe('add_project on this computer', () => {
     expect(r.isError).toBeFalsy()
     const listed = (await rpc('projects.list', {})) as { id: string; path: string; name: string; trusted: boolean }[]
     expect(listed.map((p) => [p.path, p.name, p.trusted])).toEqual([[site, 'site', false]])
-    expect(r.text).toContain(`[${listed[0]!.id}]`)
+    expect(r.text).toContain(`"site" (${listed[0]!.id.slice(0, 8)})`)
     expect(r.text).toContain(JSON.stringify(site))
     // The windows hear which project it is, to ask about its trust as the sidebar's Add project does
     expect(events).toContainEqual({ type: 'projects_changed', added: listed[0]!.id })

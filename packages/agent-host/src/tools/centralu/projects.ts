@@ -3,6 +3,7 @@ import { trimmed, trustedJsonText } from '../../json-value.js'
 import type { HousekeepingRequest } from '../../sessions/housekeeping-flow.js'
 import type { TrustRequest } from '../../sessions/trust-flow.js'
 import { call, FILL } from '../../call-shape.js'
+import { projectShortId } from '../../session-ref.js'
 import type { ToolContext } from '../context.js'
 import { answered, command } from './command.js'
 
@@ -18,6 +19,9 @@ const trust = (req: TrustRequest, ctx: ToolContext) => answered(ctx.ops.trust?.(
 const housekeeping = (req: HousekeepingRequest, ctx: ToolContext) => answered(ctx.ops.housekeeping?.(req, ctx.signal), 'This session cannot do this housekeeping.')
 
 /** Where to start work in a project just made or added */
+/** `"web-shop" (3f2a91c0)` (design §4③); a linked machine's project by its full id, as its machine's id is not in the answer */
+const made = (r: { projectId: string; name: string; machine?: string }) => `${trustedJsonText(r.name)} (${r.machine ? r.projectId : projectShortId({ id: r.projectId, machineId: null })})${r.machine ? ` on ${r.machine}` : ''}`
+
 const startIn = (projectId: string) => `Start work in it with ${call('sessions', 'start', { project: projectId, task: FILL })}.`
 
 export const PROJECTS = [
@@ -47,8 +51,7 @@ export const PROJECTS = [
       // The names come back JSON-quoted: the folder's name is whatever the model was given
       return {
         text:
-          `Made the project ${trustedJsonText(r.name)} [${r.projectId}], ${git ? `a clone of ${trustedJsonText(git)}` : 'an empty folder'} at ${trustedJsonText(r.path)}` +
-          `${r.machine ? ` on ${r.machine}` : ''}. ${startIn(r.projectId)}`,
+          `Made the project ${made(r)}, ${git ? `a clone of ${trustedJsonText(git)}` : 'an empty folder'} at ${trustedJsonText(r.path)}. ${startIn(r.projectId)}`,
       }
     },
   }),
@@ -69,7 +72,7 @@ export const PROJECTS = [
       const machine = trimmed(args.machine)
       const r = await ctx.ops.addProject({ path, ...(machine ? { machine } : {}) }, ctx.signal)
       if (!r.ok) return { text: `No project was added: ${r.error}`, isError: true }
-      return { text: `Added the folder ${trustedJsonText(r.path)}${r.machine ? ` on ${r.machine}` : ''} as the project ${trustedJsonText(r.name)} [${r.projectId}]. ${startIn(r.projectId)}` }
+      return { text: `Added the folder ${trustedJsonText(r.path)} as the project ${made(r)}. ${startIn(r.projectId)}` }
     },
   }),
   command('projects', {

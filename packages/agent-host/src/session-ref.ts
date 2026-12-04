@@ -71,6 +71,11 @@ export function shortId(id: string): string {
   return dot < 0 ? id.slice(0, SHORT_ID_CHARS) : `${id.slice(0, dot)}.${id.slice(dot + 1, dot + 1 + SHORT_ID_CHARS)}`
 }
 
+/** A project's id as its heading shows it: the first characters, after its machine's id for a linked machine's */
+export function projectShortId(p: Pick<ProjectRow, 'id' | 'machineId'>): string {
+  return p.machineId ? `${p.machineId}.${p.id.slice(0, SHORT_ID_CHARS)}` : p.id.slice(0, SHORT_ID_CHARS)
+}
+
 /** `"dev: mail" (9b3e10f2)`: how every answer and notice shows a session */
 export function label(s: Pick<SessionRow, 'id' | 'name'>): string {
   return `${trustedJsonText(oneLineText(s.name || 'Untitled', 80))} (${shortId(s.id)})`
