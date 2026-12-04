@@ -14,7 +14,7 @@ import { BUILD_RULES } from './app-builder.js'
  * too), and tool names left in the hand-written text are checked against it by app-guide.test.ts.
  */
 
-export const APP_GUIDE_TOPICS = ['overview', 'sessions', 'assistant', 'apps', 'approvals', 'settings', 'updates'] as const
+const APP_GUIDE_TOPICS = ['overview', 'sessions', 'assistant', 'apps', 'approvals', 'settings', 'updates'] as const
 type AppGuideTopic = (typeof APP_GUIDE_TOPICS)[number]
 
 /** One tool entry from the registry — the name and description (the same description given to the model) */
@@ -175,27 +175,9 @@ ${toolLines(seats.session)}`
 }
 
 /**
- * Given a topic, returns that section; given none, returns the overview and the topic list.
- * An unknown topic is rejected along with the list — better than a quiet, empty answer.
+ * The whole guide (design §3 guide: what an app is, the check rules, the manifest, tools, screens and themes, and how an app gives
+ * sessions work): how an app is built first (docs/agent-host/tool-profiles.md "One system prompt"), after which app a builder builds
  */
-export function appGuide(topic: string | undefined, seats: GuideSeats, building: string | null = null): { text: string; isError?: boolean } {
-  // With no topic, how an app is built comes first (docs/agent-host/tool-profiles.md "One system prompt"), and for an app's builder which app
-  if (!topic) {
-    return {
-      text: [building, BUILD_RULES, STATIC.overview, `Other topics: ${APP_GUIDE_TOPICS.filter((t) => t !== 'overview').join(', ')}`].filter(Boolean).join('\n\n'),
-    }
-  }
-  const t = topic.trim().toLowerCase()
-  const section = (k: AppGuideTopic) => (k === 'assistant' ? assistantTopic(seats) : STATIC[k])
-  if ((APP_GUIDE_TOPICS as readonly string[]).includes(t)) return { text: section(t as AppGuideTopic) }
-  /*
-   * The schema offers the topics as an enum (#523), but a caller that does not check it (Codex calls MCP tools from
-   * code in its `exec` tool) can still send its own words. One that names a topic, even in the singular ("session
-   * settings", "approval"), gets that topic and the list rather than a failed first call. The last such word wins,
-   * as the head of an English phrase comes last ("session settings" is about settings).
-   */
-  const words = t.split(/[^a-z]+/).filter(Boolean).reverse()
-  const near = words.map((w) => APP_GUIDE_TOPICS.find((k) => w === k || w === k.replace(/s$/, ''))).find((k) => k !== undefined)
-  if (near) return { text: `(Read as "${near}". Topics: ${APP_GUIDE_TOPICS.join(', ')})\n\n${section(near)}` }
-  return { text: `No such topic: ${topic}. Available topics: ${APP_GUIDE_TOPICS.join(', ')}`, isError: true }
+export function appGuide(seats: GuideSeats, building: string | null = null): string {
+  return [building, BUILD_RULES, ...APP_GUIDE_TOPICS.map((k) => (k === 'assistant' ? assistantTopic(seats) : STATIC[k]))].filter(Boolean).join('\n\n')
 }

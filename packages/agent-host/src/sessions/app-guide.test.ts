@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ROLE_NAMES, TOOL_NAMES, type RoleName } from '../tools/roles.js'
 import { servedTools } from '../tools/runner.js'
 import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../tools/system-prompt.js'
-import { APP_GUIDE_TOPICS, appGuide, type GuideSeats } from './app-guide.js'
+import { appGuide, type GuideSeats } from './app-guide.js'
 import { BUILD_RULES } from './app-builder.js'
 import { COMMAND_NAMES } from '../tools/centralu-tool.js'
 
@@ -27,13 +27,7 @@ const SEATS: GuideSeats = {
   session: servedTools('session').map((t) => ({ name: t.name, description: t.description })),
 }
 
-function guide(topic?: string, building: string | null = null): string {
-  const r = appGuide(topic, SEATS, building)
-  expect(r.isError).toBeFalsy()
-  return r.text
-}
-
-const wholeGuide = () => [guide(), ...APP_GUIDE_TOPICS.map((t) => guide(t))].join('\n')
+const guide = (building: string | null = null): string => appGuide(SEATS, building)
 
 /** Every tool and every command of the `centralu` tool */
 const KNOWN = new Set<string>([...TOOL_NAMES, ...COMMAND_NAMES])
@@ -54,7 +48,7 @@ const HEADINGS: Record<RoleName, string> = { assistant: 'Tools the Assistant cal
 
 describe('the app guide speaks only of tools that exist', () => {
   it('no topic contains a command name that is not one', () => {
-    const unknown = toolLikeWords(wholeGuide()).filter((w) => !KNOWN.has(w))
+    const unknown = toolLikeWords(guide()).filter((w) => !KNOWN.has(w))
     expect(unknown).toEqual([])
   })
 
@@ -64,7 +58,7 @@ describe('the app guide speaks only of tools that exist', () => {
   })
 
   it('every role lists, without omission, every tool it is served, and no other', () => {
-    const text = guide('assistant')
+    const text = guide()
     for (const role of ROLE_NAMES) {
       const section = seatSection(text, HEADINGS[role])
       const served = servedTools(role).map((t) => t.name)
@@ -75,35 +69,16 @@ describe('the app guide speaks only of tools that exist', () => {
   })
 
   it('says nothing of the removed control rail, its tasks or their foremen (#97)', () => {
-    expect(wholeGuide()).not.toMatch(/control rail|control_|board_read|board_update|foreman|\btasks?\b/i)
+    expect(guide()).not.toMatch(/control rail|control_|board_read|board_update|foreman|\btasks?\b/i)
   })
 })
 
-describe('the guide with no topic', () => {
-  it('starts with how an app is built, after which app a builder builds, then the overview and the topics', () => {
+describe('the guide', () => {
+  it('is how an app is built, after which app a builder builds, then every section (design §3 guide)', () => {
     const plain = guide()
     expect(plain.startsWith(BUILD_RULES)).toBe(true)
-    expect(plain).toContain('# Centralu overview')
-    expect(plain).toContain(`Other topics: ${APP_GUIDE_TOPICS.filter((t) => t !== 'overview').join(', ')}`)
-    const builder = guide(undefined, 'You are the session that builds the Centralu app "Timer" (id timer).')
+    for (const heading of ['# Centralu overview', '## Tools the Assistant calls']) expect(plain).toContain(heading)
+    const builder = guide('You are the session that builds the Centralu app "Timer" (id timer).')
     expect(builder).toBe(`You are the session that builds the Centralu app "Timer" (id timer).\n\n${plain}`)
-    // A topic is that section alone, without the building rules
-    expect(guide('settings')).not.toContain(BUILD_RULES)
-  })
-})
-
-describe("the guide's topic", () => {
-  it('reads a topic named in other words as that topic, with the list, and refuses one that names none', () => {
-    const settings = guide('settings')
-    for (const [asked, topic] of [['Session settings', 'settings'], ['approval', 'approvals'], ['sharing apps between projects', 'apps']] as const) {
-      const r = appGuide(asked, SEATS)
-      expect(r.isError, asked).toBeFalsy()
-      expect(r.text, asked).toContain(`Read as "${topic}"`)
-      expect(r.text, asked).toContain(APP_GUIDE_TOPICS.join(', '))
-    }
-    expect(appGuide('Session settings', SEATS).text).toContain(settings)
-    const none = appGuide('keyboard', SEATS)
-    expect(none.isError).toBe(true)
-    expect(none.text).toContain(APP_GUIDE_TOPICS.join(', '))
   })
 })

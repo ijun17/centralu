@@ -661,18 +661,13 @@ describe("the Assistant's app guide and settings (#30)", () => {
   /** A Centralu command, run by the Assistant through the bridge's door */
   const command = async (orcId: string, name: string, args: Record<string, unknown>) => mgr.runCentraluTool(orcId, 'centralu', { action: name, args })
 
-  it('app guide — called with no topic gives an overview and topic list; an unknown topic is refused with the list', async () => {
+  it('app guide — takes no args and gives the whole guide; an argument is answered with its usage', async () => {
     const orc = await mgr.assistant()
     const top = await mgr.runCentraluTool(orc.id, 'app', { action: 'guide' })
-    expect(top.text).toContain('Centralu')
-    expect(top.text).toContain('assistant')
-
-    const sec = await mgr.runCentraluTool(orc.id, 'app', { action: 'guide', args: { topic: 'approvals' } })
-    expect(sec.text).toContain('Approval')
-
-    const bad = await mgr.runCentraluTool(orc.id, 'app', { action: 'guide', args: { topic: 'no-such' } })
+    expect(top.text).toContain('# Centralu overview')
+    expect(top.text).toContain('Approval')
+    const bad = await mgr.runCentraluTool(orc.id, 'app', { action: 'guide', args: { topic: 'approvals' } })
     expect(bad.isError).toBe(true)
-    expect(bad.text).toContain('overview')
   })
 
   it('update_session_settings — changes, and is reported to the screen as an event (no change without a trace)', async () => {

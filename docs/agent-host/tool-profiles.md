@@ -39,7 +39,7 @@ now is in [tool-cost.md](../tool-cost.md) "Budgets".
 |---|---|---|
 | `mail` | every session | `read {thread?}`: one thread, or your unread mail · `send {to, text, kind?, choices?, cite?}` · `reply {thread, text, cite?}` · `handled {thread}`: a message that needs nothing from you |
 | `sessions` | every session | `find {words?}` · `read {id, turns?, before?, around?, from?, offset?}` · `start {task, project?, worktree?, tool?, difficulty?, machine?, name?}` · `stop {id}` · `archive {id}` · `compact {focus?, then?}` |
-| `app` | every session | `find {words?, app?}`: the apps you can use, or one app's tools · `call {app, tool, input?}` · `guide {topic?}` · `check {app?}` |
+| `app` | every session | `find {words?, app?}`: the apps you can use, or one app's tools · `call {app, tool, input?}` · `guide` · `check {app?}` |
 | `centralu` | the Assistant | a command by name with its args; `help {command?}` ([The centralu tool](#the-centralu-tool)) |
 
 Every tool also has `help {action?}`. Its purpose sentence says when to use it; for example `sessions`: "Use this to see
