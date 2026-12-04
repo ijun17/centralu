@@ -14,6 +14,35 @@ import { holdList, resetStore, sessionInfo } from './store.test-helpers.js'
 
 beforeEach(resetStore)
 
+describe('a store listener that throws during a conversation event (#2070)', () => {
+  it('leaves the other listeners and the event\'s own steps after it running: the card is raised', async () => {
+    const s = 'throwing-listener'
+    const mock = new MockPlatform()
+    mock.sessions.set(s, { ...sessionInfo(s), state: 'working' })
+    await useStore.getState().attach(mock)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const later: (() => void)[] = []
+    vi.spyOn(globalThis, 'queueMicrotask').mockImplementation((f) => void later.push(f))
+    const seen: string[] = []
+    const stops = [
+      useStore.subscribe(() => {
+        throw new Error('a view failed')
+      }),
+      useStore.subscribe((st) => void seen.push(st.sessions[s]!.state)),
+    ]
+    try {
+      useStore.getState().dispatchEvent({ sessionId: s, type: 'state_change', state: 'waiting_approval' })
+    } finally {
+      for (const stop of stops) stop()
+      vi.restoreAllMocks()
+    }
+    expect(seen).toContain('waiting_approval')
+    // `notifyStateChange`, the last step of `conversationEvent`
+    expect(useStore.getState().notices.filter((n) => n.sessionId === s).map((n) => n.kind)).toEqual(['approval'])
+    expect(later.length).toBeGreaterThan(0)
+  })
+})
+
 // `dispatchEvent` drops an event with no session silently: an app-wide event handled after that guard arrives and
 // does nothing, with no error (#43). The order is the contract.
 describe('update status (#43)', () => {
