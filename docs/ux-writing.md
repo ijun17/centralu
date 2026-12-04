@@ -113,7 +113,7 @@ The common shape is "Could not <verb> <what>: <reason>", with a way to try again
   or a log line. The host words every wait in a message through `durationText` (`agent-host/src/timing.ts`): whole minutes say minutes
   ("2 minutes", not "120 seconds"), other times up to three minutes say seconds ("150 seconds").
 - Breaks it: "2 error", "3 limit reached" (`sidebar/marks/FoldSummary.tsx`, the state label lower-cased
-  and not pluralised); "Reconnecting for 5+ min" (`components/primitives.tsx`), the one "min" among "m".
+  and not pluralised); "Retrying for 5+ min" (`components/primitives.tsx`), the one "min" among "m".
 
 ### 1.8 Tool, machine and product names
 

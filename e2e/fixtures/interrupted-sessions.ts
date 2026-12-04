@@ -143,7 +143,7 @@ export function interruptedSessionTests() {
       { type: 'interruption', sessionId: s, interruption: { reason: 'reconnecting', at: Date.now() - 6 * 60_000 } },
     ])
     await openInbox(page)
-    await expect(item(page, s)).toContainText('Reconnecting for 5+ min')
+    await expect(item(page, s)).toContainText('Retrying for 5+ min')
     await expect(page.getByTestId(`inbox-continue-${s}`)).toHaveCount(0)
 
     await emit(page, [{ type: 'interruption', sessionId: s, interruption: null }])

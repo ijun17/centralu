@@ -304,8 +304,8 @@ test('Compacting looks different from waiting for a response', async ({ page }) 
   await expect(page.getByTestId('activity-label')).toHaveText('Waiting for response')
 })
 
-// Codex reconnecting on its own (#168) is a wait of several attempts, not a failure — it says so while it lasts
-test('Reconnecting looks different from waiting for a response, and leaves no failure line', async ({ page }) => {
+// A tool retrying on its own (#168: a dropped connection, a 429) is a wait of several attempts, not a failure — it says so while it lasts
+test('Retrying looks different from waiting for a response, and leaves no failure line', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'Start')
 
@@ -314,7 +314,7 @@ test('Reconnecting looks different from waiting for a response, and leaves no fa
   await expect(page.getByTestId('activity-label')).toHaveText('Waiting for response')
 
   await emitEvent(page, 0, { type: 'activity', activity: 'retrying' })
-  await expect(page.getByTestId('activity-label')).toHaveText('Reconnecting')
+  await expect(page.getByTestId('activity-label')).toHaveText('Retrying')
 
   await emitEvent(page, 0, { type: 'activity', activity: null })
   await expect(page.getByTestId('activity-label')).toHaveText('Waiting for response')
