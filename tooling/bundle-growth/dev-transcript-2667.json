@@ -1,0 +1,4 @@
+{
+  "bytes": 100,
+  "reason": "A chunk of a row older than the screen starts no fragment bubble (#2667): one condition in the transcript's appendText. Measured 1,974,092 B, 22 B over the ceiling of 1,974,070 B (Windows production build). Plain code with no dependency."
+}
