@@ -1,0 +1,4 @@
+{
+  "bytes": 350,
+  "reason": "One message is one bubble while tools run (#2657): the shared transcript rule that sets a named message's row aside across tool rows (protocol transcript-rows.ts, in the client bundle for the mock), and the transcript joining a chunk to the bubble holding its row number. Measured 1,974,009 B, 289 B over the ceiling of 1,973,720 B (Windows production build). Plain code with no dependency; lazy loading would not lower the total, which counts every chunk."
+}

@@ -34,6 +34,15 @@ describe("a turn's response, read from where the turn began (#1604)", () => {
     expect(lastResponseSeq(split, { after: 1 })).toBe(2)
   })
 
+  it('reads past the tool rows the answer was still written after, and only those (#2657)', () => {
+    const answer = row(2, 'assistant', 'text', 'the whole answer', { grewAfter: 4 })
+    const result = row(4, 'system', 'tool_result')
+    expect(turnAnswer([asked(1, 'task'), answer, tool(3), result])).toBe('the whole answer')
+    // A call after the message's last words ends the turn on a tool call, as before
+    expect(turnAnswer([asked(1, 'task'), answer, tool(3), result, tool(5)])).toBe('')
+    expect(turnAnswer([asked(1, 'task'), said(2, 'a plan'), tool(3)])).toBe('')
+  })
+
   it('stops at a tool call all the same: text before one is a plan, not the answer', () => {
     const rows = [asked(1, 'task'), said(2, 'a plan'), tool(3), said(4, 'the answer'), asked(5, 'a note'), said(6, 'and more')]
     expect(lastResponse(rows, { after: 1 })).toBe('the answer\n\nand more')

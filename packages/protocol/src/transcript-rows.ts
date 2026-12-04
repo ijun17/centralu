@@ -17,18 +17,33 @@ export function streamRowKind(e: NormalizedEvent): StreamRowKind | null {
   return null
 }
 
-export type OpenStreamRow = { kind: StoredMessage['kind']; payload: unknown }
+/** `aside`: rows were recorded after it (`setsAsideStreamRow`) */
+export type OpenStreamRow = { kind: StoredMessage['kind']; payload: unknown; aside?: boolean }
+
+const namedMessage = (payload: unknown): string | undefined =>
+  isRecord(payload) && typeof payload.messageId === 'string' ? payload.messageId : undefined
 
 /**
  * One row is one message. A chunk naming another message starts a new row: Codex can say two things with nothing
- * recorded between them (a poll of a running command is not an item), which would merge into one (#212).
+ * recorded between them (a poll of a running command is not an item), which would merge into one (#212). A row set
+ * aside grows only by a chunk naming its message: an unnamed one cannot be told from the next message's.
  */
 export function continuesStreamRow(open: OpenStreamRow | undefined, e: NormalizedEvent): boolean {
   const kind = streamRowKind(e)
   if (!open || !kind || open.kind !== kind) return false
-  const messageId = e.type === 'message_delta' ? e.messageId : undefined
-  const openId = isRecord(open.payload) ? open.payload.messageId : undefined
-  return !(messageId && typeof openId === 'string' && openId !== messageId)
+  const messageId = namedMessage(e)
+  const openId = namedMessage(open.payload)
+  if (open.aside) return messageId !== undefined && messageId === openId
+  return !(messageId && openId !== undefined && openId !== messageId)
+}
+
+/**
+ * A tool's row does not end a message that names itself, it sets it aside (#2657): Codex runs tools while it writes one
+ * agentMessage, and Claude closes a background agent's card mid-write. The message stays one row, above the tool rows
+ * that came while it was written.
+ */
+export function setsAsideStreamRow(open: OpenStreamRow, e: NormalizedEvent): boolean {
+  return (e.type === 'tool_call' || e.type === 'tool_result') && namedMessage(open.payload) !== undefined
 }
 
 /**

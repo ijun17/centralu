@@ -100,6 +100,31 @@ describe('appendChat — live events', () => {
     ])
   })
 
+  it('a chunk of a message tools interrupted grows its own bubble above them, as a re-read draws it (#2657)', () => {
+    const say = (text: string) => ({ type: 'message_delta', role: 'assistant', text, seq: 1, messageId: 'msg_1' })
+    const live = feed([
+      say('I’ll run'),
+      { type: 'tool_call', callId: 'exec-1', seq: 2, summary: { tool: 'Bash', title: 'sleep 1', paths: [] } },
+      say(' the command'),
+      { type: 'tool_result', callId: 'exec-1', seq: 3, ok: true, summary: '' },
+      say(' and wait.'),
+      { type: 'message_delta', role: 'assistant', text: 'done', seq: 4, messageId: 'msg_2' },
+    ])
+    const drawn = (items: ChatItem[]) => items.map((i) => [i.kind, i.storedSeq, i.kind === 'tool' ? i.tool : (i as { text: string }).text])
+    expect(drawn(live)).toEqual([
+      ['assistant', 1, 'I’ll run the command and wait.'],
+      ['tool', 2, 'Bash'],
+      ['assistant', 4, 'done'],
+    ])
+    const stored = messagesToChat([
+      row(1, 'text', { type: 'message_delta', text: 'I’ll run the command and wait.', messageId: 'msg_1' }, 'assistant'),
+      row(2, 'tool_call', { type: 'tool_call', callId: 'exec-1', summary: { tool: 'Bash', title: 'sleep 1' } }),
+      row(3, 'tool_result', { type: 'tool_result', callId: 'exec-1', ok: true, summary: '' }),
+      row(4, 'text', { type: 'message_delta', text: 'done', messageId: 'msg_2' }, 'assistant'),
+    ])
+    expect(drawn(stored)).toEqual(drawn(live))
+  })
+
   it('a live key is always above every key brought in from the store', () => {
     bumpChatKeysAbove([{ seq: 100_000 }])
     const [item] = feed([{ type: 'message_delta', role: 'assistant', text: 'hi' }])

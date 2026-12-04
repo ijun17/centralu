@@ -181,8 +181,8 @@ function readingOf(events: readonly NormalizedEvent[]): TokenUsage | undefined {
  * - A background agent's card (#98) stays open past its launch's `tool_result` (`backgroundLaunch`) until
  *   `system/task_notification` (measured: `tool_use_id`, `status`, `summary`, `usage{tool_uses, duration_ms}`), which
  *   also comes for a background Bash and a subagent's Bash (`owned_by_subagent`): only a card left open is closed.
- * - That closing waits while the parent is mid-write: a `tool_result` is a row boundary in the store
- *   (`SessionRecord.persistMessage`) and would split the parent's paragraph; it goes out after the chunk's message.
+ *   It can come while the parent is mid-write, so every chunk names its model call (`messageId`), which keeps the
+ *   parent's paragraph one row (protocol transcript-rows.ts `setsAsideStreamRow`).
  */
 export class ClaudeStreamNormalizer {
   private textStreamed = false
@@ -195,8 +195,6 @@ export class ClaudeStreamNormalizer {
    */
   private stopping = false
   private readonly background = new Set<string>()
-  /** Agent card closures waiting for the parent's text chunk to close. */
-  private deferred: NormalizedEvent[] = []
   /** The id of the model call whose chunks are streaming now (`message_start`). */
   private streamMessageId: string | undefined
   /**
@@ -420,10 +418,7 @@ export class ClaudeStreamNormalizer {
        * <summary> and <result>, the SDK message has one field). So all of it is the result's record, as for a foreground agent.
        */
       const output = agentReport(str(msg.summary), agentStats(usage.tool_uses, usage.duration_ms, status))
-      const done = toolResultEvent(this.sessionId, callId, status === 'completed', output)
-      if (!this.textStreamed && !this.reasoningStreamed) return [...tasks, done]
-      this.deferred.push(done)
-      return tasks
+      return [...tasks, toolResultEvent(this.sessionId, callId, status === 'completed', output)]
     }
 
     if (msg.type === 'user' && !subagent) {
@@ -487,7 +482,7 @@ export class ClaudeStreamNormalizer {
     if (type === 'result') events = [...this.releaseRequest(), ...events]
     const wholeId = msg.type === 'assistant' ? str(msg.message?.id) || undefined : undefined
     const messageId = type === 'stream_event' ? this.streamMessageId : wholeId
-    if (messageId) events = events.map((e) => (e.type === 'message_delta' && !e.messageId ? { ...e, messageId } : e))
+    if (messageId) events = events.map((e) => ((e.type === 'message_delta' || e.type === 'reasoning_delta') && !e.messageId ? { ...e, messageId } : e))
     events.push(
       ...this.goal.push(msg, {
         streamed: wholeId !== undefined && wholeId === this.streamMessageId,
@@ -510,8 +505,6 @@ export class ClaudeStreamNormalizer {
       this.stopping = false
       if (msg.subtype === 'error_during_execution') events = events.filter((e) => e.type !== 'error')
     }
-    // The chunk closed (or the turn ended with no body) — the deferred card closures are emitted now.
-    if ((type === 'assistant' || type === 'result') && this.deferred.length > 0) events.push(...this.deferred.splice(0))
     return events
   }
 
@@ -526,9 +519,8 @@ export class ClaudeStreamNormalizer {
    * approval and question cards).
    */
   release(why: string): NormalizedEvent[] {
-    // Something that already reported back but was waiting for the parent's text to close is closed with its own result — it already finished.
     // A request held for its output count still counts when the process ends mid-stream (#2135)
-    const out: NormalizedEvent[] = [...this.releaseRequest(), ...this.deferred.splice(0)]
+    const out: NormalizedEvent[] = [...this.releaseRequest()]
     this.held = null
     for (const callId of this.background) out.push({ type: 'tool_result', sessionId: this.sessionId, callId, ok: false, summary: why })
     // The reason above names an agent's card; a background shell went the same way, so its ending says what happened. An agent's card says it already

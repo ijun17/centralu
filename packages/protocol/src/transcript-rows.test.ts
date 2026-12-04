@@ -5,6 +5,7 @@ import {
   endsStreamRow,
   keepsSubagentStep,
   recordedRowKind,
+  setsAsideStreamRow,
   streamRowKind,
   subagentStepRow,
 } from './transcript-rows.js'
@@ -26,6 +27,24 @@ describe('transcript rows', () => {
     expect(continuesStreamRow({ kind: 'text', payload: delta('a') }, delta('b', 'm2'))).toBe(true)
     expect(continuesStreamRow({ kind: 'reasoning', payload: {} }, delta('b'))).toBe(false)
     expect(continuesStreamRow(undefined, delta('b'))).toBe(false)
+  })
+
+  it('a tool\'s row sets aside a message that names itself, which only a chunk naming it grows again (#2657)', () => {
+    const call: NormalizedEvent = { type: 'tool_call', sessionId: 's', callId: 'c', summary: { tool: 'Read', title: 'Read', paths: [] } }
+    const result: NormalizedEvent = { type: 'tool_result', sessionId: 's', callId: 'c', ok: true, summary: 'ok' }
+    const notice: NormalizedEvent = { type: 'notice', sessionId: 's', level: 'info', text: 'n' }
+    const named = { kind: 'text' as const, payload: delta('a', 'm1') }
+    expect(setsAsideStreamRow(named, call)).toBe(true)
+    expect(setsAsideStreamRow(named, result)).toBe(true)
+    expect(setsAsideStreamRow(named, notice)).toBe(false)
+    expect(setsAsideStreamRow({ kind: 'text', payload: delta('a') }, call)).toBe(false)
+    const aside = { ...named, aside: true }
+    expect(continuesStreamRow(aside, delta('b', 'm1'))).toBe(true)
+    expect(continuesStreamRow(aside, delta('b'))).toBe(false)
+    expect(continuesStreamRow(aside, delta('b', 'm2'))).toBe(false)
+    const thinking = { kind: 'reasoning' as const, payload: { messageId: 'm1' }, aside: true }
+    expect(continuesStreamRow(thinking, { type: 'reasoning_delta', sessionId: 's', text: 'x', messageId: 'm1' })).toBe(true)
+    expect(continuesStreamRow(thinking, { type: 'reasoning_delta', sessionId: 's', text: 'x' })).toBe(false)
   })
 
   it('a reasoning chunk with no text is not a recorded chunk (#58)', () => {

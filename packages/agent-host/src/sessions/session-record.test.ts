@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { sessionLiveDefaults } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
+import { normalizeNotification } from '../adapters/codex/normalize.js'
+import { recordedNotifications } from '../adapters/codex/recorded.test-helpers.js'
 import { SessionRecord, STREAM_FLUSH_CHARS, STREAM_FLUSH_MS, type SessionRecordHost } from './session-record.js'
 
 /*
@@ -137,5 +139,68 @@ describe('a message still streaming when the host dies', () => {
     vi.setSystemTime(1_000_000 + 2 * STREAM_FLUSH_MS - 1)
     rec.persistMessage(delta('.'), m)
     expect(onDisk(seq)).toBe('slow answer arrives')
+  })
+})
+
+/*
+ * A message written while tools run (#2657): Codex sends the chunks of one agentMessage with tool calls starting and
+ * ending between them. The order is the one #2657 read in a real session's stored rows; the notifications are the real
+ * app-server's (long-command recording), only reordered to it.
+ */
+describe('a message that tools interrupt', () => {
+  const call = { type: 'tool_call', sessionId: 's', callId: 'c1', summary: { tool: 'Read', title: 'Read' } } as NormalizedEvent
+  const kinds = () => store.messages.loadMessages('s', 50).map((r) => r.kind)
+
+  it('stays one row above the tool rows when Codex runs a command while writing it', () => {
+    const notes = recordedNotifications('long-command')
+    const chunks = notes.filter((x) => x.method === 'item/agentMessage/delta')
+    const command = (method: string) =>
+      notes.find((x) => x.method === method && (x.params as { item: { type: string } }).item.type === 'commandExecution')!
+    const first = chunks.filter((x) => (x.params as { itemId: string }).itemId === 'msg_000001')
+    const order = [
+      ...first.slice(0, 4), command('item/started'), ...first.slice(4, 8), command('item/completed'), ...first.slice(8),
+      ...chunks.filter((x) => (x.params as { itemId: string }).itemId === 'msg_000002'),
+    ]
+    const seqs = order.flatMap((x) => normalizeNotification('s', x)).map((e) => rec.persistMessage(e, m))
+    rec.closeStream('s')
+    expect(texts()).toEqual(['I’ll run the command and wait for it to complete.', 'done'])
+    expect(kinds()).toEqual(['text', 'tool_call', 'tool_result', 'text'])
+    // Every chunk of the first message carries its row's number, which the screen joins it by
+    expect(new Set(seqs.filter((_, i) => order[i]!.method === 'item/agentMessage/delta').slice(0, first.length))).toEqual(new Set([1]))
+    expect(m.lastSeq).toBe(4)
+  })
+
+  it('is taken back only by a chunk naming it, after a tool\'s row only', () => {
+    rec.persistMessage(delta('a', 'm1'), m)
+    rec.persistMessage(call, m)
+    rec.persistMessage(delta('b', 'm1'), m)
+    rec.persistMessage(call, m)
+    // Unnamed: it could be the next message's
+    rec.persistMessage(delta('c'), m)
+    rec.persistMessage(call, m)
+    rec.persistMessage(delta('d', 'm3'), m)
+    rec.persistMessage(call, m)
+    rec.persistMessage(delta('e', 'm2'), m)
+    rec.persistMessage(delta('f', 'm3'), m)
+    rec.persistMessage({ type: 'notice', sessionId: 's', level: 'info', text: 'n' }, m)
+    rec.persistMessage(delta('g', 'm3'), m)
+    rec.closeStream('s')
+    expect(texts()).toEqual(['ab', 'c', 'd', 'e', 'f', 'g'])
+  })
+
+  it('is written out and searchable once the turn ends', () => {
+    const seq = rec.persistMessage(delta('needle', 'm1'), m)
+    rec.persistMessage(delta(' is', 'm1'), m)
+    rec.persistMessage(call, m)
+    // On disk as written so far while the tool runs, not only its first chunk
+    expect(texts()).toEqual(['needle is'])
+    expect(rec.persistMessage(delta(' found', 'm1'), m)).toBe(seq)
+    // The session's last row is still the tool's, below it
+    expect(m.lastSeq).toBe(seq! + 1)
+    rec.persistMessage({ type: 'turn_complete', sessionId: 's' }, m)
+    expect(rec.streams.has('s')).toBe(false)
+    expect(store.messages.searchMessages('needle is found', 5).map((h) => h.seq)).toEqual([seq])
+    // The tool's row came while it was written, so the turn's answer reads past it
+    expect(store.messages.loadMessages('s', 50)[0]!.payload).toMatchObject({ grewAfter: seq! + 1 })
   })
 })
