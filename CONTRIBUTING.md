@@ -623,10 +623,12 @@ running, possibly the very session doing the work.
 - **Never stop what you did not start.** Signal only process ids you started yourself. No
   `pkill`/`killall` by name: the installed app, its keeper and its host match the same names.
 - **One `pnpm e2e` per machine at a time**; parallel runs share ports and fail each other. `pnpm e2e`, `ux`, `perf` and
-  `perf:memory` take one lock themselves (`tooling/e2e-lock.ts`: `/tmp/centralu-e2e-lock.json.<n>` on macOS and Linux and
-  `centralu-e2e-lock.json.<n>` in `C:\ProgramData` on Windows, naming the holder's process id and when it started; WSL and
-  native Windows are two machines to it, so a run in each does not wait for the other). A second run waits and prints who holds it; a lock whose holder
-  is gone (killed) is taken over, with a line saying so. There is no time limit: a long run holds it as long as it runs.
+  `perf:memory` take one lock themselves (`tooling/e2e-lock.ts`: a listening socket on `127.0.0.1:29173`, or the port
+  `E2E_LOCK_PORT` names where that one is taken or reserved). The OS frees it when its holder is gone, however it ended; a
+  runner killed while Playwright runs on leaves it held until Playwright ends (on Windows Playwright ends with the runner).
+  WSL in its default networking has a `127.0.0.1` of its own, so WSL and native Windows are two machines to it and a run in
+  each does not wait for the other. A second run waits and prints who holds it, or, when the holder does not answer, the
+  command that shows which process has the port. There is no time limit: a long run holds it as long as it runs.
   Run `CI=1 pnpm e2e`; do not start `playwright` by hand, which skips the lock, and do not wrap the runners in a
   waiting loop of your own: the runners' lock is the only one. Every checkout's `pnpm dev` takes the suite's port 5174:
   a local run reuses that server only when it serves this checkout, and refuses any other (`tooling/dev-server-checkout.ts`).

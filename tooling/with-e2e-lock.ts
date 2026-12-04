@@ -25,7 +25,7 @@ import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { relative, resolve } from 'node:path'
 import { AFFECTED, changedFiles, configOf, configReached, engineOutput, mergeBase, reachesScreen, readListing, runAffected, specFilter, specsReaching, type Engine, type Listing } from './e2e-affected.js'
-import { acquireLock, passesSignalOn, runsInTurn, signalExit, withoutSeparator, type Held } from './e2e-lock.js'
+import { acquireLock, passesSignalOn, signalExit, withoutSeparator, type Held } from './e2e-lock.js'
 import { tellMainServer } from './dev-server-checkout.js'
 
 const [program, ...rest] = process.argv.slice(2)
@@ -82,30 +82,26 @@ console.error('e2e lock: taken')
 try {
   if (program === 'playwright') await tellMainServer(commandArgs, configOf, process.env)
 } catch (err) {
-  held.release()
+  await held.release()
   console.error(`e2e: ${err instanceof Error ? err.message : String(err)}`)
   process.exit(1)
 }
 
-// Each run named in the lock at once, and its start time filled in as soon as it is known (on Windows that takes seconds):
-// a runner killed in between must not leave Playwright running with the lock free
-const inTurn = runsInTurn(held)
-
-/** Runs the command once, with `more` arguments and `env` added; answers its exit code, as this process would report it. */
+/**
+ * Runs the command once, with `more` arguments and `env` added; answers its exit code, as this process would report it. The
+ * command is handed the lock's socket (`held.inherit`): a runner killed while it runs leaves the lock held until it ends.
+ */
 function runOnce(more: string[] = [], env: Record<string, string> = {}): Promise<number> {
-  return inTurn(() => {
-    child = spawn(process.execPath, [...argv, ...more], { stdio: 'inherit', env: { ...process.env, ...env } })
-    if (passedOn !== null && passesSignalOn()) child.kill(passedOn)
-    // A run that cannot be started gives the lock back before it fails
-    child.on('error', (err) => {
-      held.release()
-      console.error(`e2e lock: could not start ${program}: ${err.message}`)
-      process.exit(1)
-    })
-    const done = new Promise<number>((resolve) => {
-      child?.on('close', (exitCode, signal) => resolve(passedOn !== null ? signalExit(passedOn) : exitCode ?? signalExit(signal)))
-    })
-    return { pid: child.pid, done }
+  child = spawn(process.execPath, [...argv, ...more], { stdio: ['inherit', 'inherit', 'inherit', ...held.inherit], env: { ...process.env, ...env } })
+  if (child.pid !== undefined) held.setChild(child.pid)
+  if (passedOn !== null && passesSignalOn()) child.kill(passedOn)
+  // A run that cannot be started gives the lock back before it fails
+  child.on('error', (err) => {
+    console.error(`e2e lock: could not start ${program}: ${err.message}`)
+    void held.release().then(() => process.exit(1))
+  })
+  return new Promise<number>((resolve) => {
+    child?.on('close', (exitCode, signal) => resolve(passedOn !== null ? signalExit(passedOn) : exitCode ?? signalExit(signal)))
   })
 }
 
@@ -146,5 +142,5 @@ const code = base
       })
     })()
   : await runOnce()
-held.release()
+await held.release()
 process.exit(code)

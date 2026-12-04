@@ -230,7 +230,8 @@ script rehearses by default and why nothing publishes automatically.
   So what differs there must not decide a result: `pnpm typecheck` gives tsc a fixed 4 GB heap
   (package.json), not Node's default of a quarter of the machine's memory, which on the 7 GB
   macOS runners is under what tsc needs (0.1.0-beta.43's rehearsal ran out of heap on `macos-14`; `macos-15` has the same
-  7 GB).
+  7 GB). The limit is fixed on purpose: a caller's `NODE_OPTIONS` cannot raise it (the flag on the command line, and in
+  pre-pr the one appended after the caller's, wins), and its other options still apply (#1696).
 
 A push to a branch or a merge still publishes nothing. **A `v*` tag now does** — that is what
 the tag is for.

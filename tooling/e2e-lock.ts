@@ -1,67 +1,49 @@
 /**
- * The e2e lock (#1632): one run of `pnpm e2e`, `pnpm ux`, `pnpm perf` or `pnpm perf:memory` per machine at a time.
+ * The e2e lock (#1632, #1642): one run of `pnpm e2e`, `pnpm ux`, `pnpm perf` or `pnpm perf:memory` per machine at a time.
+ * Two runs share ports and browsers and fail each other in ways that look like flakes.
  *
- * Two runs share ports and browsers and fail each other in ways that look like flakes. The lock used to be a line in each
- * agent's shell (`until mkdir /tmp/centralu-e2e.lock …`), and `/tmp` is a different folder in Git Bash, WSL and PowerShell,
- * so two runs overlapped; a run that was killed left the folder behind and every later run waited for ever. Now the
- * runners take it (tooling/with-e2e-lock.ts), in a folder every shell on the machine sees (`lockFile`).
- *
- * The lock names its holder: the runner's process id and a stamp of when that process started (`Started`), and the command
- * it runs (a Playwright process the runner started is named too, since a runner that is killed does not take its child
- * with it on every OS). A holder is gone when its process does not exist, or exists with another start stamp (the id was
- * reused). Only then is the lock taken over, and it says so. There is no expiry by time: a run that takes an hour holds it
- * for an hour. While it waits, a run prints who holds it.
- *
- * Taking it is a compare-and-swap on a name. The lock is a set of files `<file>.<generation>`; the one with the highest
- * generation is the lock. A file is written whole under a private name and hard-linked to `<file>.<top + 1>`, which fails if
- * that name exists. So of any number of runs that judged the same holder gone, one creates the next generation and the
- * others fail and look again; a late run that judged an old holder gone can never move a lock that was taken since, because
- * the name it aims at is taken, and the lock file is never absent between holders. A run that did create a name checks that
- * it is the highest and that no other lock below it is held (the case of a number that was free again), and withdraws if
- * not. The files below the lock are stale and removed. A file that names no holder is never removed.
- *
- * It asks the OS what no Node API tells: when a process started. This module is in the OS layer (tooling/os-layer.js), and
- * its tests run on every OS.
+ * The lock is a listening socket on 127.0.0.1 at one port (`lockPort`): the OS lets one process listen there, and frees it when
+ * the last process holding the socket is gone, however it ended. No file and no process id is judged alive or dead. The
+ * holder answers each connection with who it is (`Holder`), so a waiting run says what it waits for. On POSIX the command the
+ * runner starts is handed the socket (`Held.inherit`), so a runner that is killed leaves the lock held until its command ends;
+ * on Windows Node's job object ends the command with the runner.
  */
-import { execFile, execFileSync } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
-import { linkSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { createConnection, createServer, type Server } from 'node:net'
 import { constants } from 'node:os'
-import { posix, win32, dirname, basename, join } from 'node:path'
 
+/** What a holder says it is, so that another program on the port is not taken for one */
+export const LOCK_ID = 'centralu-e2e'
 /**
- * When a process started, as a stamp that does not move while it runs and tells it from another that got its id later:
- * milliseconds since the epoch (macOS, Windows), or on Linux `<boot id>:<ticks since boot>`, a string compared whole
+ * Below every OS's ephemeral range (Linux from 32768, macOS and Windows from 49152), so no outgoing connection is given it,
+ * and outside the ranges Windows reserves for Hyper-V, which fall in the ephemeral range
  */
-export type Started = number | string
-/** A process: its id and the stamp of when it started (null while it is not known) */
-export type Proc = { pid: number; started: Started | null }
-/** What a lock names: the runner, what it runs, the child it started */
-export type Holder = Proc & { at: number; command: string; cwd: string; child?: Proc }
+export const DEFAULT_PORT = 29173
+const HOST = '127.0.0.1'
+/** How long a holder has to answer; a run whose event loop is busy answers within this on a loaded machine */
+const ANSWER_MS = 3000
 
-/** The OS's answers about other processes; replaced in tests */
-export type Probe = {
-  alive: (pid: number) => boolean
-  startOf: (pid: number) => Started | null
+/** The port of the lock: `E2E_LOCK_PORT` when set (the tests, or a machine where the default is taken or reserved) */
+export function lockPort(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.E2E_LOCK_PORT
+  if (raw === undefined || raw === '') return DEFAULT_PORT
+  const port = Number(raw)
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error(`E2E_LOCK_PORT must be a port number, not ${JSON.stringify(raw)}`)
+  return port
 }
 
-const LOCK_NAME = 'centralu-e2e-lock.json'
+/** What a holder answers: its runner, what it runs and the command's pid once it started */
+export type Holder = { pid: number; command: string; cwd: string; at: number; child?: number }
+/** Who holds the port: a holder; one that does not answer (a runner killed while its command runs on); or another program */
+export type Occupant = { holder: Holder } | { silent: true } | { other: string }
 
-/**
- * The lock's file name (its generations are `<name>.<n>`): `E2E_LOCK_FILE` when set (the tests), otherwise one place for the
- * whole machine, the same from every shell and sandbox, and not one that follows a variable. On POSIX a fixed `/tmp`:
- * `os.tmpdir()` follows `$TMPDIR`, which macOS sets per user and not at all under ssh, cron or `env -i`. On Windows the
- * folder `%ProgramData%` names (`C:\ProgramData`, which every user may create files in), not `%TEMP%`, which a shell, a
- * sandbox or a service can set to its own. A WSL shell and native Windows are two machines to this lock: WSL's `/tmp` is not
- * a Windows folder, so a run in each does not wait for the other.
- */
-export const lockFile = (env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string => {
-  if (env.E2E_LOCK_FILE) return env.E2E_LOCK_FILE
-  return platform === 'win32' ? win32.join(env.ProgramData || 'C:\\ProgramData', LOCK_NAME) : posix.join('/tmp', LOCK_NAME)
+export type Held = {
+  readonly holder: Holder
+  readonly port: number
+  /** The file descriptors to hand the command (stdio from index 3), so that it holds the lock while it runs on */
+  readonly inherit: number[]
+  setChild: (pid: number) => void
+  release: () => Promise<void>
 }
-
-/** The error code (`ENOENT`, `EPERM`) of what was thrown, when it has one */
-const code = (err: unknown): string | undefined => (typeof err === 'object' && err !== null && 'code' in err && typeof err.code === 'string' ? err.code : undefined)
 
 /** What a shell reports for a process a signal ended: 128 plus the signal's number (137 for SIGKILL, 143 for SIGTERM, 130 for SIGINT) */
 export const signalExit = (signal: string | null): number => 128 + (Object.entries(constants.signals).find(([name]) => name === signal)?.[1] ?? 1)
@@ -82,465 +64,138 @@ export const withoutSeparator = (args: string[]): string[] => {
   return at < 0 ? args : args.filter((_, i) => i !== at)
 }
 
-/** How the start time is asked of the OS: the program and its arguments, per platform */
-export function startTimeCommand(pid: number, platform: NodeJS.Platform = process.platform): { file: string; args: string[] } {
-  if (platform === 'win32') {
-    // Milliseconds since the epoch, an integer: the answer does not follow the user's locale or time zone
-    return { file: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-Command', `([DateTimeOffset](Get-Process -Id ${pid} -ErrorAction Stop).StartTime).ToUnixTimeMilliseconds()`] }
-  }
-  return { file: 'ps', args: ['-o', 'lstart=', '-p', String(pid)] }
+/** The command that shows which process listens on `port`, for a waiting run to print */
+export function findHolderCommand(port: number, platform: NodeJS.Platform = process.platform): string {
+  if (platform === 'win32') return `netstat -ano | findstr :${port}`
+  if (platform === 'linux') return `ss -ltnp 'sport = :${port}'`
+  return `lsof -nP -iTCP:${port} -sTCP:LISTEN`
 }
 
-/** Runs a program with this environment added to the process's, and returns what it printed, or null when it failed; replaced in tests */
-export type Run = (file: string, args: string[], env: Record<string, string>) => string | null
-export type RunAsync = (file: string, args: string[], env: Record<string, string>) => Promise<string | null>
-/** Reads a text file, or null when it cannot be read; replaced in tests */
-export type ReadText = (path: string) => string | null
+/** The error code (`EADDRINUSE`, `EACCES`) of what was thrown, when it has one */
+const code = (err: unknown): string | undefined => (err instanceof Error && 'code' in err && typeof err.code === 'string' ? err.code : undefined)
 
-/**
- * What `ps` is run with: `lstart` is written in local time and in the locale's words ("2026년 9월 27일 …"), so two runs in
- * another time zone or locale would read the same process as having started at another time and take over a live lock.
- * Both are pinned: `UTC0` is a POSIX time zone (no daylight saving), `C` the one locale with English names.
- */
-export const PS_ENV = { LC_ALL: 'C', TZ: 'UTC0' }
-
-const run: Run = (file, args, env) => {
+/** The holder a line names, or null when the line is not one a holder writes */
+export function parseHolder(line: string): Holder | null {
   try {
-    const out = execFileSync(file, args, { encoding: 'utf8', windowsHide: true, timeout: 15_000, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, ...env } })
-    return out.trim() || null
+    const v: unknown = JSON.parse(line)
+    if (typeof v !== 'object' || v === null || Reflect.get(v, 'lock') !== LOCK_ID) return null
+    const pid: unknown = Reflect.get(v, 'pid')
+    const command: unknown = Reflect.get(v, 'command')
+    const cwd: unknown = Reflect.get(v, 'cwd')
+    const at: unknown = Reflect.get(v, 'at')
+    const child: unknown = Reflect.get(v, 'child')
+    if (typeof pid !== 'number' || typeof command !== 'string' || typeof cwd !== 'string' || typeof at !== 'number') return null
+    return { pid, command, cwd, at, ...(typeof child === 'number' ? { child } : {}) }
   } catch {
     return null
   }
 }
 
-const runAsync: RunAsync = (file, args, env) =>
-  new Promise((resolve) => {
-    try {
-      execFile(file, args, { encoding: 'utf8', windowsHide: true, timeout: 30_000, env: { ...process.env, ...env } }, (err, stdout) => resolve(err ? null : stdout.trim() || null))
-    } catch {
-      resolve(null)
+/**
+ * Who holds `port`: connects and reads one line. The asker closes first, so the connection's TIME_WAIT is on the asker's
+ * port and never on the lock's. `free` when nothing listens (the holder let go between the bind and this question).
+ */
+export function askHolder(port: number, answerMs = ANSWER_MS): Promise<Occupant | 'free'> {
+  return new Promise((resolve) => {
+    const socket = createConnection({ host: HOST, port })
+    let text = ''
+    const done = (r: Occupant | 'free') => {
+      clearTimeout(timer)
+      socket.destroy()
+      resolve(r)
     }
+    const timer = setTimeout(() => done(text ? { other: text } : { silent: true }), answerMs)
+    socket.setEncoding('utf8')
+    socket.on('data', (d: string) => {
+      text += d
+      const nl = text.indexOf('\n')
+      if (nl < 0 && text.length < 4096) return
+      const line = nl < 0 ? text : text.slice(0, nl)
+      const holder = parseHolder(line)
+      done(holder ? { holder } : { other: line })
+    })
+    socket.on('end', () => done(text ? { other: text } : { silent: true }))
+    socket.on('error', (err) => done(code(err) === 'ECONNREFUSED' ? 'free' : { silent: true }))
   })
-
-const readText: ReadText = (path) => {
-  try {
-    return readFileSync(path, 'utf8')
-  } catch {
-    return null
-  }
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
-/** `Mon Oct 26 10:00:00 2026` (`ps -o lstart=` in the C locale, in UTC) as milliseconds since the epoch; null if it is not that */
-export function parseLstart(text: string): number | null {
-  const m = /^[A-Za-z]{3}\s+([A-Za-z]{3})\s+(\d{1,2})\s+(\d{1,2}):(\d{2}):(\d{2})\s+(\d{4})$/.exec(text.trim())
-  const month = m ? MONTHS.indexOf(m[1] ?? '') : -1
-  if (!m || month < 0) return null
-  return Date.UTC(Number(m[6]), month, Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5]))
+/** Listens on 127.0.0.1:`port`; null when another process listens there */
+function listen(port: number): Promise<Server | null> {
+  return new Promise((resolve, reject) => {
+    const server = createServer()
+    server.once('error', (err) => {
+      if (code(err) === 'EADDRINUSE') return resolve(null)
+      if (code(err) === 'EACCES') return reject(new Error(`port ${port} on ${HOST} cannot be used on this machine (EACCES: below 1024, or in a range the OS reserves); set E2E_LOCK_PORT to another port`))
+      reject(err)
+    })
+    server.listen({ host: HOST, port, exclusive: true }, () => resolve(server))
+  })
 }
 
-/**
- * Linux: `<boot id>:<starttime>` from `/proc/<pid>/stat` (field 22, in clock ticks since boot). `ps -o lstart` adds that to the
- * boot time, which is the clock minus the uptime, so it moves when the clock is stepped (a VM resumed, an NTP step) and a live
- * holder would look like a reused id. Ticks since boot do not move; the boot id keeps one boot's ticks from another's.
- */
-export function procStamp(pid: number, read: ReadText = readText): string | null {
-  const stat = read(`/proc/${pid}/stat`)
-  const boot = read('/proc/sys/kernel/random/boot_id')?.trim()
-  if (stat === null || !boot) return null
-  // `pid (comm) state …`: the name can hold spaces and brackets, so count from the last `)`
-  const rest = stat.slice(stat.lastIndexOf(')') + 1).trim().split(/\s+/)
-  const ticks = rest[19] // field 22 overall; `state` is the first of these, field 3
-  return ticks !== undefined && /^\d+$/.test(ticks) ? `${boot}:${ticks}` : null
+/** The socket's file descriptor on POSIX, to hand a child; none on Windows, where a handle is not a descriptor */
+function descriptorOf(server: Server): number[] {
+  if (process.platform === 'win32') return []
+  const handle: unknown = Reflect.get(server, '_handle')
+  const fd: unknown = typeof handle === 'object' && handle !== null ? Reflect.get(handle, 'fd') : undefined
+  return typeof fd === 'number' && fd >= 0 ? [fd] : []
 }
 
-const parseStart = (out: string | null, platform: NodeJS.Platform): number | null => {
-  if (out === null) return null
-  if (platform === 'win32') {
-    const ms = Number(out)
-    return Number.isFinite(ms) && ms > 0 ? ms : null
-  }
-  return parseLstart(out)
-}
-
-/**
- * When `pid` started, as a stamp that is the same whatever the asker's time zone and locale and does not move with the
- * clock: `/proc` on Linux, otherwise (and where `/proc` cannot be read) milliseconds since the epoch from `ps` (macOS: the time
- * the kernel recorded at the process's creation) or PowerShell (Windows: its creation time). null when the OS cannot say.
- */
-export function processStartTime(pid: number, ask: Run = run, platform: NodeJS.Platform = process.platform, read: ReadText = readText): Started | null {
-  if (platform === 'linux') {
-    const stamp = procStamp(pid, read)
-    if (stamp !== null) return stamp
-  }
-  const { file, args } = startTimeCommand(pid, platform)
-  return parseStart(ask(file, args, platform === 'win32' ? {} : PS_ENV), platform)
-}
-
-/** `processStartTime` without holding the event loop: a PowerShell run takes seconds */
-export async function processStartTimeAsync(pid: number, ask: RunAsync = runAsync, platform: NodeJS.Platform = process.platform, read: ReadText = readText): Promise<Started | null> {
-  if (platform === 'linux') {
-    const stamp = procStamp(pid, read)
-    if (stamp !== null) return stamp
-  }
-  const { file, args } = startTimeCommand(pid, platform)
-  return parseStart(await ask(file, args, platform === 'win32' ? {} : PS_ENV), platform)
-}
-
-/**
- * This process's own start stamp. On Windows from the uptime Node keeps (a few hundred milliseconds off the process's creation
- * time, well within the tolerance), since asking PowerShell takes seconds before every run; elsewhere asked of the OS.
- */
-export function ownStart(platform: NodeJS.Platform = process.platform, uptime: number = process.uptime(), now: number = Date.now()): Started | null {
-  return platform === 'win32' ? Math.round(now - uptime * 1000) : processStartTime(process.pid, run, platform)
-}
-
-/** `ps` rounds to the second, and the clocks of Node and Windows differ a little: starts this close are the same process */
-export const START_TOLERANCE_MS = 2000
-/** Are these the same process? Epoch times within the tolerance; stamps whole. Two kinds that cannot be compared (a Linux host that sometimes could not read `/proc`) are taken as the same: a live process is never called gone for that */
-const sameStart = (a: Started, b: Started): boolean => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= START_TOLERANCE_MS : typeof a !== typeof b || a === b)
-
-/** Does a process with this id exist? One that exists but is not ours to signal does too */
-export function isAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (err) {
-    return code(err) === 'EPERM'
-  }
-}
-
-export const realProbe: Probe = { alive: isAlive, startOf: (pid) => (pid === process.pid ? ownStart() : processStartTime(pid)) }
-
-/** Is this process gone: no such id, or the id now belongs to a process that started at another time? */
-export function procGone(p: Proc, probe: Probe): boolean {
-  if (!probe.alive(p.pid)) return true
-  if (p.started === null) return false // it was not known when it was written: only its absence tells
-  const now = probe.startOf(p.pid)
-  return now !== null && !sameStart(now, p.started)
-}
-
-/**
- * A probe that asks for a start stamp only when it has none for that process yet, or the one it has is a minute old. A
- * waiting run looks at the lock every second, and on Windows a start time is a PowerShell process; an id is reused only
- * after its process has died, which `alive` shows, and that forgets the answer.
- */
-export function cachedProbe(probe: Probe, now: () => number = Date.now, ttlMs = 60_000): Probe {
-  const known = new Map<number, { at: number; value: Started | null }>()
-  return {
-    alive(pid) {
-      const alive = probe.alive(pid)
-      if (!alive) known.delete(pid)
-      return alive
-    },
-    startOf(pid) {
-      const seen = known.get(pid)
-      if (seen && now() - seen.at < ttlMs) return seen.value
-      const value = probe.startOf(pid)
-      known.set(pid, { at: now(), value })
-      return value
-    },
-  }
-}
-
-/** Is the holder gone: the runner and, if it started one, its child */
-export function holderGone(h: Holder, probe: Probe): boolean {
-  return procGone(h, probe) && (!h.child || procGone(h.child, probe))
-}
-
-const field = (v: unknown, name: string): unknown => {
-  if (typeof v !== 'object' || v === null) return undefined
-  const value: unknown = Reflect.get(v, name)
-  return value
-}
-
-const asProc = (v: unknown): Proc | null => {
-  if (typeof v !== 'object' || v === null) return null
-  const pid = field(v, 'pid')
-  const started = field(v, 'started')
-  if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return null
-  return { pid, started: (typeof started === 'number' && Number.isFinite(started)) || (typeof started === 'string' && started !== '' && started.length <= 200) ? started : null }
-}
-
-/** The holder a lock file names; null when the file is not there; `'unreadable'` when it says nothing usable */
-export function readHolder(path: string): Holder | null | 'unreadable' {
-  let text = ''
-  for (let attempt = 0; ; attempt++) {
-    try {
-      text = readFileSync(path, 'utf8')
-      break
-    } catch (err) {
-      if (code(err) === 'ENOENT') return null
-      // The file is being replaced (Windows refuses a read for an instant): look again before calling it unreadable
-      if (attempt >= 10) return 'unreadable'
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
-    }
-  }
-  try {
-    const v: unknown = JSON.parse(text)
-    const p = asProc(v)
-    if (!p) return 'unreadable'
-    const child = asProc(field(v, 'child'))
-    const at = field(v, 'at')
-    const command = field(v, 'command')
-    const cwd = field(v, 'cwd')
-    return { ...p, at: typeof at === 'number' ? at : 0, command: typeof command === 'string' ? command : '', cwd: typeof cwd === 'string' ? cwd : '', ...(child ? { child } : {}) }
-  } catch {
-    return 'unreadable'
-  }
-}
-
-/** One generation of the lock: its number and its path */
-export type Generation = { gen: number; path: string }
-
-/** The generations that exist for `file`, lowest first */
-export function generations(file: string): Generation[] {
-  const folder = dirname(file)
-  const prefix = `${basename(file)}.`
-  let names: string[] = []
-  try {
-    names = readdirSync(folder)
-  } catch (err) {
-    if (code(err) !== 'ENOENT') throw err
-    mkdirSync(folder, { recursive: true })
-  }
-  const found: Generation[] = []
-  for (const name of names) {
-    const rest = name.startsWith(prefix) ? name.slice(prefix.length) : ''
-    if (/^\d{1,15}$/.test(rest)) found.push({ gen: Number(rest), path: join(folder, name) })
-  }
-  return found.sort((a, b) => a.gen - b.gen)
-}
-
-export type Held = {
-  release: () => void
-  setChild: (child: Proc) => void
-  holder: Holder
-  readonly released: boolean
-}
-/** One try at the lock: taken, or who holds it (and in which file) */
-export type Attempt = { ok: true; held: Held; tookOver: Holder[] } | { ok: false; holder: Holder | null | 'unreadable'; path: string; tookOver: Holder[] }
-
-/** The holder a runner writes for itself */
-export function describeSelf(command: string, probe: Probe = realProbe, now: () => number = Date.now): Holder {
-  // One line, and short enough to print: a `node -e` script can be long
-  const line = command.replace(/\s+/g, ' ').trim()
-  return { pid: process.pid, started: probe.startOf(process.pid), at: now(), command: line.length > 160 ? `${line.slice(0, 157)}...` : line, cwd: process.cwd() }
-}
-
-/** Writes `holder` whole under a private name and links it to `path`; fails with EEXIST when that name exists */
-function linkNew(path: string, holder: Holder, link: (existing: string, created: string) => void = linkSync): void {
-  const tmp = `${path}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
-  const data = JSON.stringify(holder)
-  writeFileSync(tmp, data)
-  try {
-    try {
-      link(tmp, path)
-    } catch (err) {
-      const c = code(err)
-      if (c === 'EEXIST') throw err
-      // A folder that has no hard links (some network volumes): create the file in one call; it is empty for an instant
-      if (c !== 'EPERM' && c !== 'ENOTSUP' && c !== 'EXDEV' && c !== 'ENOSYS') {
-        // FAT and exFAT answer EISDIR: say which folder and what it must do, not a bare failure
-        throw new Error(`cannot create the lock ${path} (${c ?? (err instanceof Error ? err.message : String(err))}): the folder must support hard links (FAT and exFAT volumes do not); point E2E_LOCK_FILE at a file on another volume`)
-      }
-      writeFileSync(path, data, { flag: 'wx' })
-    }
-  } finally {
-    try {
-      unlinkSync(tmp)
-    } catch {
-      // gone already
-    }
-  }
-}
-
-const remove = (path: string) => {
-  try {
-    unlinkSync(path)
-  } catch {
-    // gone already
-  }
-}
-
-/** Hooks for the tests: run at the moments a race has to be made */
-export type Hooks = { afterJudged?: (judged: Holder | null) => void; link?: (existing: string, created: string) => void }
-
-/**
- * One try at the lock: taken, or who holds it. A holder that is gone is taken over (it is in `tookOver`). The lock is the
- * highest generation; taking it is creating the next one, which only one of any number of takers can.
- */
-export function tryAcquire(file: string, self: Holder, probe: Probe = realProbe, hooks: Hooks = {}): Attempt {
-  for (let attempt = 0; attempt < 12; attempt++) {
-    const all = generations(file)
-    const top = all[all.length - 1]
-    let judged: Holder | null = null
-    if (top) {
-      const holder = readHolder(top.path)
-      if (holder === null) continue // released between the two calls
-      // A file that names no holder is not ours to remove: a person looks at it
-      if (holder === 'unreadable' || !holderGone(holder, probe)) return { ok: false, holder, path: top.path, tookOver: [] }
-      judged = holder
-    }
-    hooks.afterJudged?.(judged)
-    const next = (top?.gen ?? 0) + 1
-    const mine = `${file}.${next}`
-    try {
-      linkNew(mine, self, hooks.link)
-    } catch (err) {
-      if (code(err) !== 'EEXIST') throw err
-      continue // someone else made the next generation first: look at theirs
-    }
-    // Only the highest generation is the lock, and no other lock may be held below it. Both hold unless this number had been
-    // free again: a run that judged a holder gone long ago, after that holder's lock and the ones after it were all given back.
-    // Ours is told from the others by its number: `file` may be written with `//`, `./` or mixed slashes, and a listing gives
-    // the path normalised, so the paths of one file differ as strings.
-    const others = generations(file).filter((g) => g.gen !== next)
-    let withdraw = false
-    for (const g of others) {
-      // A lock above ours: the next taker looks at the highest, so a lock held below it is not held. A live holder above is
-      // caught by the liveness test below too, and a dead one is removed with the other stale files; what only this line
-      // catches is a file above that names no holder (the empty instant of a lock made without a hard link, or a stray file):
-      // it is skipped below, and we would hold a lock under it.
-      if (g.gen > next) {
-        withdraw = true
-        break
-      }
-      const h = readHolder(g.path)
-      if (h === null || h === 'unreadable') continue
-      if (!holderGone(h, probe)) withdraw = true
-    }
-    if (withdraw) {
-      remove(mine)
-      continue
-    }
-    for (const g of others) {
-      const o = readHolder(g.path)
-      if (o !== null && o !== 'unreadable' && holderGone(o, probe)) remove(g.path)
-    }
-    return { ok: true, held: held(mine, self), tookOver: judged === null ? [] : [judged] }
-  }
-  const all = generations(file)
-  const top = all[all.length - 1]
-  return { ok: false, holder: top ? readHolder(top.path) : null, path: top?.path ?? file, tookOver: [] }
-}
-
-function held(path: string, self: Holder): Held {
-  let current = self
-  let released = false
-  const ours = () => {
-    const r = readHolder(path)
-    return r !== null && r !== 'unreadable' && r.pid === current.pid && r.started === current.started && r.at === current.at
-  }
-  /** Replaces the lock file with this record (atomically), when the lock is still ours; says whether it did */
-  const replace = (next: Holder): boolean => {
-    if (released || !ours()) return false
-    const data = JSON.stringify(next)
-    // Replacing the file can be refused for an instant while another run is reading it (Windows): try again
-    for (let attempt = 0; attempt < 40; attempt++) {
-      const tmp = `${path}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
-      try {
-        writeFileSync(tmp, data)
-        renameSync(tmp, path)
-        current = next
-        return true
-      } catch {
-        remove(tmp)
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25)
-      }
-    }
-    return false
-  }
+function held(server: Server, port: number, self: Holder): Held {
+  let holder = self
+  server.on('connection', (socket) => {
+    socket.on('error', () => {})
+    // Written, not ended: the asker closes first (askHolder) and this end follows it (allowHalfOpen is off), so the
+    // TIME_WAIT is the asker's. Closing first here left the lock's port unusable for about 60 s on Linux (#1642)
+    socket.write(`${JSON.stringify({ lock: LOCK_ID, ...holder })}\n`)
+    socket.setTimeout(ANSWER_MS, () => socket.destroy())
+  })
   return {
     get holder() {
-      return current
+      return holder
     },
-    get released() {
-      return released
-    },
-    // The child the runner started, so that the lock is not free while it runs on after a runner that was killed
+    port,
+    inherit: descriptorOf(server),
     setChild(child) {
-      replace({ ...current, child })
+      holder = { ...holder, child }
     },
-    release() {
-      if (released) return
-      released = true
-      // Only our own record is removed: a lock that is not ours any more is someone else's
-      const own = ours()
-      if (own) remove(path)
-    },
+    release: () => new Promise<void>((resolve) => server.close(() => resolve())),
   }
 }
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
-
-export type TrackOptions = {
-  /** Asks when the child started; may take seconds */
-  ask?: (pid: number) => Promise<Started | null>
-  alive?: (pid: number) => boolean
-  /** First wait before asking again; doubles up to ten seconds */
-  retryMs?: number
+/** The holder a runner answers with */
+export function describeSelf(command: string, now: () => number = Date.now): Holder {
+  // One line, and short enough to print: a `node -e` script can be long
+  const line = command.replace(/\s+/g, ' ').trim()
+  return { pid: process.pid, at: now(), command: line.length > 160 ? `${line.slice(0, 157)}...` : line, cwd: process.cwd() }
 }
 
-/**
- * Names the child the runner started in the lock at once, without a start time, and fills the start time in when it is
- * known, asking again until it is (or the child is gone, or the lock was given back). A runner killed in between still
- * leaves the child named, so the lock is not free while Playwright runs.
- */
-export async function trackChild(h: Held, pid: number, opts: TrackOptions = {}): Promise<void> {
-  const ask = opts.ask ?? ((p: number) => processStartTimeAsync(p))
-  const alive = opts.alive ?? isAlive
-  h.setChild({ pid, started: null })
-  let wait = opts.retryMs ?? 500
-  while (!h.released) {
-    const started = await ask(pid)
-    if (started !== null) {
-      h.setChild({ pid, started })
-      return
-    }
-    if (!alive(pid)) return
-    await sleep(wait)
-    wait = Math.min(wait * 2, 10_000)
-  }
-}
-
-/** A run the runner started: its pid (none when it could not be started) and its exit code to come */
-export type StartedRun = { pid: number | undefined; done: Promise<number> }
-
-/**
- * Starts the runner's runs one after another, each named in the lock (`track`, trackChild): a run starts only once the
- * previous run's start-time lookup has settled, so a late answer about the previous run never names it over the next.
- * That lookup sleeps between tries (up to ten seconds) and a signal does not cut it short; a signal starts no further run,
- * so nothing waits on it then.
- */
-export function runsInTurn(h: Held, track: (h: Held, pid: number) => Promise<void> = trackChild): (start: () => StartedRun) => Promise<number> {
-  let tracking: Promise<void> = Promise.resolve()
-  return async (start) => {
-    await tracking
-    const run = start()
-    if (run.pid !== undefined) tracking = track(h, run.pid)
-    return run.done
+/** One try at the lock: taken, or who holds it */
+export async function tryAcquire(port: number, self: Holder): Promise<{ held: Held } | Occupant> {
+  for (;;) {
+    const server = await listen(port)
+    if (server) return { held: held(server, port, self) }
+    const occupant = await askHolder(port)
+    if (occupant !== 'free') return occupant
   }
 }
 
 const minutes = (ms: number) => (ms < 90_000 ? `${Math.max(0, Math.round(ms / 1000))} s` : `${Math.round(ms / 60_000)} min`)
 
-/** What a waiting run says about the holder: who, doing what, where, since when */
-export function waitingLine(holder: Holder | null | 'unreadable', path: string, now: number = Date.now()): string {
-  if (holder === 'unreadable') return `waiting for the e2e lock: ${path} is not a lock this tool wrote (it names no holder); delete it if no run holds it`
-  if (holder === null) return 'waiting for the e2e lock'
-  const since = holder.at > 0 ? ` since ${new Date(holder.at).toTimeString().slice(0, 8)} (${minutes(now - holder.at)} ago)` : ''
-  const child = holder.child ? `, running as pid ${holder.child.pid}` : ''
-  return `waiting for the e2e lock: held by pid ${holder.pid}${child}${holder.command ? ` (${holder.command})` : ''}${holder.cwd ? ` in ${holder.cwd}` : ''}${since}`
+/** What a waiting run says about who holds the lock */
+export function waitingLine(occupant: { holder: Holder } | { silent: true }, port: number, now: number = Date.now(), platform: NodeJS.Platform = process.platform): string {
+  if ('silent' in occupant) {
+    return `waiting for the e2e lock: port ${port} on ${HOST} is held, and its holder does not answer: a run whose runner was killed while its command runs on, or another program. See which process it is with: ${findHolderCommand(port, platform)}`
+  }
+  const h = occupant.holder
+  const since = h.at > 0 ? ` since ${new Date(h.at).toTimeString().slice(0, 8)} (${minutes(now - h.at)} ago)` : ''
+  const child = h.child !== undefined ? `, running as pid ${h.child}` : ''
+  return `waiting for the e2e lock: held by pid ${h.pid}${child}${h.command ? ` (${h.command})` : ''}${h.cwd ? ` in ${h.cwd}` : ''}${since}`
 }
 
 export type AcquireOptions = {
-  file?: string
   command: string
-  probe?: Probe
-  /** How often a waiting run looks again */
+  port?: number
+  /** How often a waiting run tries again */
   pollMs?: number
   /** Where lines for the person go */
   say?: (line: string) => void
@@ -549,24 +204,27 @@ export type AcquireOptions = {
   signal?: AbortSignal
 }
 
-/** Waits for the lock, saying who holds it when it first waits, when the holder changes, and every minute */
+/**
+ * Waits for the lock, saying who holds it when it first waits, when that changes, and every minute. Another program on the
+ * port is not waited for: it rejects, naming the port and `E2E_LOCK_PORT`.
+ */
 export async function acquireLock(opts: AcquireOptions): Promise<Held> {
-  const file = opts.file ?? lockFile()
+  const port = opts.port ?? lockPort()
   const now = opts.now ?? Date.now
-  // A start time is asked for once per process, not at every look (on Windows it is a PowerShell process)
-  const probe = cachedProbe(opts.probe ?? realProbe, now)
   const say = opts.say ?? ((line: string) => console.error(`e2e lock: ${line}`))
-  const self = describeSelf(opts.command, probe, now)
+  const self = describeSelf(opts.command, now)
   let shown = ''
   let shownAt = 0
   for (;;) {
-    const r = tryAcquire(file, self, probe)
-    for (const gone of r.tookOver) say(`the holder, pid ${gone.pid}${gone.command ? ` (${gone.command})` : ''}, is gone; taking the lock over`)
-    if (r.ok) return r.held
-    const line = waitingLine(r.holder, r.path, now())
-    if (line.replace(/ \(\d+ (s|min) ago\)/, '') !== shown || now() - shownAt >= 60_000) {
+    if (opts.signal?.aborted) throw new Error('stopped while waiting for the e2e lock')
+    const r = await tryAcquire(port, self)
+    if ('held' in r) return r.held
+    if ('other' in r) throw new Error(`port ${port} on ${HOST} is used by another program (it answered ${JSON.stringify(r.other.slice(0, 80))}); set E2E_LOCK_PORT to a free port`)
+    const line = waitingLine(r, port, now())
+    const stable = line.replace(/ \(\d+ (s|min) ago\)/, '')
+    if (stable !== shown || now() - shownAt >= 60_000) {
       say(line)
-      shown = line.replace(/ \(\d+ (s|min) ago\)/, '')
+      shown = stable
       shownAt = now()
     }
     await new Promise<void>((resolve, reject) => {
