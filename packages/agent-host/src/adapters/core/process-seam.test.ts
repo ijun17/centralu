@@ -74,14 +74,6 @@ describe('starting a tool', () => {
     expect(specs).toEqual([{ ...spec, signal, endsWithHost: true }])
   })
 
-  it('under the keeper, is the keeper’s, which outlives the host by design: no host watch', () => {
-    const specs: AgentSpawnSpec[] = []
-    const local = vi.fn()
-    startToolProcess({ ...spec, endsWithHost: true }, { spawn: local, source: { spawn: (s) => (specs.push(s), new FakeProc([])) } })
-    expect(specs).toEqual([spec])
-    expect(local).not.toHaveBeenCalled()
-  })
-
   it('records a session’s process before anyone reads it, and a lookup process not at all', () => {
     const tapped = new FakeProc([])
     startToolProcess(spec, { sessionId: 's1', spawn: () => tapped })

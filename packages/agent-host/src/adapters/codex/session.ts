@@ -24,8 +24,8 @@ import { CodexRequests } from './server-requests.js'
 import { CodexServers } from './thread-servers.js'
 import { CodexChildThreads } from './child-threads.js'
 import { CodexSlashCommands } from './slash-commands.js'
-import { runningTurnOf, threadIdOf, turnIdOf } from './turn-reads.js'
-import { codexCompactAt, initializeAppServer, latestRunningTurn, networkAccessOf, resumeFailure, resumeThreadParams, startThreadParams } from './thread-open.js'
+import { threadIdOf, turnIdOf } from './turn-reads.js'
+import { initializeAppServer, networkAccessOf, resumeFailure, resumeThreadParams, startThreadParams } from './thread-open.js'
 import { watchBackgroundResume } from './background-resume.js'
 import { keepAttachedAppMarks } from '../tool-titles.js'
 import { MidTurnLedger } from '../core/mid-turn-ledger.js'
@@ -160,9 +160,7 @@ export class CodexSession implements SessionHandle {
         cwd: opts.cwd,
         command: toolCommand('codex'),
         sessionId: opts.sessionId,
-        // Under the keeper (#280 step 2) the app-server is spawned there, or adopted from a previous host
-        ...(opts.processSource ? { source: opts.processSource } : {}),
-        ...(opts.processSource?.adopt ? { process: opts.processSource.adopt.process } : {}),
+        ...(opts.spawn ? { spawn: opts.spawn } : {}),
         // The host's address and this session's credential, for a script the agent writes (#1405)
         env: hostAccessEnv(opts.hostAccess),
       },
@@ -217,8 +215,7 @@ export class CodexSession implements SessionHandle {
   }
 
   private async start(): Promise<void> {
-    const adopted = !!this.opts.processSource?.adopt
-    await initializeAppServer(this.client, this.sessionId, adopted, (e) => this.emit(e))
+    await initializeAppServer(this.client, this.sessionId, (e) => this.emit(e))
 
     const workspaceConfig = await sandboxConfig(this.opts.cwd, this.opts.permissionPreset, () => this.threadServers.personsConfig())
     if (this.opts.resumeExternalId) {
@@ -241,8 +238,6 @@ export class CodexSession implements SessionHandle {
       }
       this.threadServers.noteThreadPolicy(res)
       this.networkAccess = networkAccessOf(res)
-      // An adopted thread may be mid-turn: Stop needs that turn's id (#313)
-      if (adopted && this.ledger.taken([], runningTurnOf(res) ?? (await latestRunningTurn(this.client, this.sessionId, this.threadId, res)))) this.threadWritten()
       /*
        * The goal is a live field (2026-09-07) — for the badge to stay accurate after a restart,
        * we ask again on resume. Older codex has no such method: a failure lies down quietly as
@@ -374,8 +369,8 @@ export class CodexSession implements SessionHandle {
        * take it for a compaction it asked for
        */
       const sort = said.type === 'compaction' ? { ...said, trigger: this.compactTurn ? ('manual' as const) : ('auto' as const) } : said
-      // The point a thread of this process was started to compact at, with its window readings (#1553); an adopted one was started with a limit this host did not keep
-      const compactAt = codexCompactAt(this.opts)
+      // The point a thread of this process was started to compact at, with its window readings (#1553)
+      const compactAt = this.opts.autoCompactTokens
       const e = sort.type === 'context_update' && compactAt !== undefined ? { ...sort, compactAt } : sort
       /*
        * An image that arrived carrying only a path gets its bytes filled in here (#40). normalize

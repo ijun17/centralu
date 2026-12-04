@@ -22,7 +22,8 @@
   dropped when it names another (the alias, the project default or the person's own setting moved), so the next start passes nothing and
   learns the real window (a record that was too small can rise). The ceiling a process was started with is kept with the session
   (`auto_compact_ceiling:<id>`) and read back when a host swap adopts the process, since the process keeps its original flags whatever the
-  setting says by then; one adopted without a kept ceiling (a host from before) can only say "at least". The row is dropped when the session has no process to adopt: when it sleeps, is deleted, or its start fails (a purge of the trash takes any left, by its `<name>:<id>` shape). The adopted process is handed the ceiling (`CreateSessionOpts.autoCompactCeiling`), and the adapter's once-only log of a compaction point that differs from the one asked for compares against it, not against what the setting gives now. Codex reports the model's own window, so its readings always replace the
+  setting says by then; one adopted without a kept ceiling (a host from before) can only say "at least". No host adopts a process since
+  #1895, so the kept row is read by nothing; its removal is #2662. The row is dropped when the session has no process to adopt: when it sleeps, is deleted, or its start fails (a purge of the trash takes any left, by its `<name>:<id>` shape). Codex reports the model's own window, so its readings always replace the
   known one. A model nobody has read a window from passes nothing at its first start and the value from the next (Settings, and the
   session's own settings menu, say so).
   **One context share (#1553).** The share shown anywhere is used / the model's full window, for Claude and Codex alike: 100% is the whole window
@@ -33,8 +34,8 @@
   window is not known (a reading at the ceiling with no record for that model: an adopted process without a kept ceiling, or a model name that moved to another
   model); then `window` is only the tool's reading, a floor under the model's. **`compactAt` is said by the adapter, per reading, for a process Centralu's control
   started** (`claudeCompactAt`: the CLI's own `getContextUsage().autoCompactThreshold`, which is not the tokens asked for when the CLI clamps them to its
-  range and the model's window: asked 40k on a 200k model it compacts at 67k; an adopted process counts as controlled only with the ceiling its host kept.
-  `codexCompactAt`: the limit the thread was started with, Codex not reporting one; none for an adopted thread). Nothing is stored for it, so a rollback to a build that
+  range and the model's window: asked 40k on a 200k model it compacts at 67k.
+  Codex's: the limit the thread was started with, Codex not reporting one). Nothing is stored for it, so a rollback to a build that
   writes no such row cannot leave a stale one, and the point belongs to the process: a new process clears the host's copy at its start (`autoCompactFor`),
   and its first reading says the new one. The host drops a `compactAt` that is not under `window`. A screen or a text for an agent turns the reading into a
   share with `contextShare` (protocol) and divides by nothing else. The nudges and the rest rule take the model's window from `ModelWindows.of`: the record kept for this tool and model, which a floor is never written to (a capped reading drops it). **A stored reading is never one**, because `capped`

@@ -108,7 +108,7 @@ describe('the frame tap', () => {
 describe('Codex records through the tap', () => {
   it('records the app-server’s lines both ways under the session, with the client still answering', async () => {
     const proc = new FakeProc()
-    const client = new CodexClient({ onNotification: () => {}, onServerRequest: () => {}, onExit: () => {} }, { process: proc, sessionId: 'codex-s' })
+    const client = new CodexClient({ onNotification: () => {}, onServerRequest: () => {}, onExit: () => {} }, { spawn: () => proc, sessionId: 'codex-s' })
     const answer = client.request('thread/start', { a: 1 })
     await settle()
     const sent = JSON.parse(Buffer.concat(proc.written).toString().trim())
@@ -121,7 +121,7 @@ describe('Codex records through the tap', () => {
   })
 
   it('records nothing for a client that serves no session', () => {
-    new CodexClient({ onNotification: () => {}, onServerRequest: () => {}, onExit: () => {} }, { process: new FakeProc() })
+    new CodexClient({ onNotification: () => {}, onServerRequest: () => {}, onExit: () => {} }, { spawn: () => new FakeProc() })
     expect(sessions).toEqual([])
   })
 })

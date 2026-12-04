@@ -5,8 +5,8 @@ import { codexCodec, loadRecording, recordedFolders, ReplayPeer, replaySpawner, 
 import { CODEX_RECORDINGS, CODEX_REPLAY_SESSION, recordedVersion } from './recorded.test-helpers.js'
 
 /**
- * A Codex app-server that exits on its own, on the path every session takes: the host starts the process itself (no
- * keeper, no `processSource`). A process that goes while nothing is in flight is asleep, not crashed (#1397: a Codex
+ * A Codex app-server that exits on its own, on the path every session takes: the host starts the process itself. A
+ * process that goes while nothing is in flight is asleep, not crashed (#1397: a Codex
  * session keeps its app-server while idle, #568, so a shutdown or a kill lands on idle sessions too); an exit with a turn
  * open, before `turn/start` is answered, during a compact, or before the thread is open is a crash, and the crash says
  * what the process printed last (#428).
