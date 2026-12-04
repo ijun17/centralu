@@ -141,8 +141,6 @@ export class TurnInputs {
   /** Answers a set of choices (AskUserQuestion): one that did not land is never treated as a success, and its unanswerable card does not stay on screen */
   answerQuestion(sessionId: string, requestId: string, answers: QuestionAnswer[]): void {
     const handle = this.host.requireHandle(sessionId)
-    // Marked first: an answer the tool took and the mark lost would let a stop notice quote a turn that holds the person's answer (#1948)
-    this.host.children.noteQuestionAnswered(sessionId)
     const landed = handle.answerQuestion?.(requestId, answers) ?? false
     if (!landed) {
       this.host.emit({ type: 'question_resolved', sessionId, requestId })

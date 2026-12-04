@@ -7,7 +7,6 @@ import { heldLine } from '../mail/across-core.js'
 import { lowestPreset, presetWithin } from './start-agent.js'
 import type { ChildOwnership } from './child-ownership.js'
 import type { AssistantProposals } from './assistant-proposals.js'
-import type { DelegationForks } from './delegation-forks.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { AppSessions } from './app-sessions.js'
 import type { ProjectCreation } from './project-creation.js'
@@ -38,8 +37,7 @@ function createdPreset(seat: PermissionPreset, named?: PermissionPreset): Permis
  * the manager's own operations they call. The manager hands itself over through this (`SessionManager.seat`), so the
  * tools stay one function over a narrow surface rather than a method that sees the whole class.
  */
-export type AssistantSeatHost = Pick<DelegationForks, 'forkFor'> &
-  Pick<ProjectCreation, 'createProjectAsked' | 'askAppProject' | 'createProjectOnMachine' | 'addFolderAsked' | 'addFolderOnMachine'> &
+export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'askAppProject' | 'createProjectOnMachine' | 'addFolderAsked' | 'addFolderOnMachine'> &
   Pick<AppSessions, 'builderRefOf' | 'checkApp' | 'createApp'> & Pick<DelegationHost, 'refusesDelegation' | 'projectTrusted' | 'takesSendNow' | 'mailTask' | 'linkedTasks'> & {
   /** Read when a tool runs, as every field here: what the manager holds is read now, never a copy kept from before */
   readonly store: Store
@@ -155,11 +153,11 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
    * back to this seat as a local session's does; without `reportBack`, a note that asks for nothing back. Only this host's Assistant's
    * send_to_session is said to be for the person (`forPerson`), as its own is here (#2258)
    */
-  const sendLinked = async (sessionId: string, text: string, reportBack: boolean | undefined, origin: 'send_to_session' | 'create_session', reader?: LinkedSessions): Promise<{ ok: boolean; error?: string; busy?: BusyAnswer; held?: string }> => {
+  const sendLinked = async (sessionId: string, text: string, reportBack: boolean | undefined, reader?: LinkedSessions): Promise<{ ok: boolean; error?: string; busy?: BusyAnswer; held?: string }> => {
     if (!host.linkedTasks) return { ok: false, error: NOTHING_SENT_NO_MAIL }
     // Where the session stands, as its machine says now: one in a turn is answered as a busy one here is. Unknown (the read failed) says nothing of it
     const now = reader ? await reader.read(sessionId, 1).catch(() => null) : null
-    const r = await host.linkedTasks.send(assistantId, sessionId, text, { origin, ...(reportBack ? {} : { note: true as const }), ...(origin === 'send_to_session' ? { forPerson: true as const } : {}) })
+    const r = await host.linkedTasks.send(assistantId, sessionId, text, { origin: 'create_session', ...(reportBack ? {} : { note: true as const }) })
     if (!r.ok) return { ok: false, error: r.text }
     if (r.held) return { ok: true, held: `Held ${r.messageId}: ${heldLine(r.computer)}` }
     // Mailed, waiting there until it is free
@@ -286,7 +284,7 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
         if (!r.ok) return r
         if (opts.firstMessage) {
           // On a linked machine as a task across the link, as send_to_session's (#1948 step 6)
-          const sent = await sendLinked(r.sessionId, opts.firstMessage, reportBack, 'create_session')
+          const sent = await sendLinked(r.sessionId, opts.firstMessage, reportBack)
           if (!sent.ok) return { ok: false, error: `Created ${r.sessionId} on ${remote[0].machine}, but the first instruction did not go: ${sent.error}` }
           if (sent.held) return { ok: true, sessionId: r.sessionId, name: r.name, held: sent.held }
         }
@@ -302,16 +300,7 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
           permissionPreset: preset,
         })
         if (opts.name) host.rename(info.id, opts.name)
-        if (opts.firstMessage) {
-          // Written before the words go in, so a card the turn raises at once finds this seat's work open (docs/plans/mailbox.md §10.6.4)
-          const given = reportBack ? host.children.delegated(assistantId, info.id, 'create_session', opts.firstMessage) : undefined
-          try {
-            await host.send(info.id, opts.firstMessage, undefined, sender)
-          } catch (e) {
-            given?.withdraw()
-            throw e
-          }
-        }
+        if (opts.firstMessage) await host.send(info.id, opts.firstMessage, undefined, sender)
         return { ok: true, sessionId: info.id, name: host.meta.get(info.id)?.name ?? info.name }
       } catch (e) {
         return { ok: false, error: (e as Error).message }
@@ -516,64 +505,6 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
       !hubView ? host.agentSession(assistantId, opts, signal) : { ok: false, error: "a hub's view acts on no session here" },
     listAgents: async () => (!hubView ? { ok: true, agents: await host.listAgents(assistantId) } : { ok: false, error: "a hub's view lists no session here" }),
 
-    sendToSession: async (sessionId, text, reportBack, ifBusy) => {
-      /*
-       * Never fails silently. If the Assistant names the wrong session and nothing happens, the
-       * person only sees "I told it to and it did not" — returning the reason lets the Assistant
-       * ask again or fix it itself.
-       */
-      if (sessionId === assistantId) {
-        return { ok: false, error: 'Cannot send to itself' }
-      }
-      const remote = remoteOf(sessionId)
-      if (remote) {
-        // §7.4: asked before anything goes over the link
-        const refused = host.refusesDelegation(assistantId, { sessionId, linked: true }, { tool: 'send_to_session', target: `a session on ${remote.machineOf(sessionId) ?? 'a linked machine'}`, text })
-        if (refused) return { ok: false, error: refused }
-        return sendLinked(sessionId, text, reportBack, 'send_to_session', remote)
-      }
-      const target = host.meta.get(sessionId)
-      if (!target || !readable(target)) return { ok: false, error: scopeError(sessionId, 'send') }
-      // §7.4: work given with a report asked is a delegation, the mailbox's to refuse before anything is sent, mailed or forked
-      if (reportBack) {
-        const refused = host.refusesDelegation(assistantId, { sessionId, projectId: target.projectId }, { tool: 'send_to_session', target: target.name || target.id, text })
-        if (refused) return { ok: false, error: refused }
-      }
-      // A session that cannot take it now is sent it as mail, which starts a turn of its own once it is free (docs/plans/mailbox.md §10.6.2); a fork if asked
-      const atRest = host.takesSendNow(sessionId)
-      if (!atRest && ifBusy) {
-        const f = await host.forkFor(assistantId, target, text, ifBusy === 'fork_read', 'send_to_session')
-        if (!f.ok) return f
-        if ('mailed' in f) return { ok: true, busy: f.mailed }
-        return { ok: true, busy: { state: 'forked', sessionId: f.fork.id, sessionName: host.meta.get(f.fork.id)?.name ?? f.fork.name, forkedFrom: target.id } }
-      }
-      // Without reportBack it is a note, at rest too (#2258): mail that needs no reply, shown as this seat's message, and no report wakes it.
-      // A seat without the mail tool at rest takes the words directly, as before mail
-      if (!atRest || !reportBack) {
-        const mailed = host.mailTask(assistantId, target, 'send_to_session', text, !reportBack)
-        if (!('error' in mailed)) return atRest ? { ok: true } : { ok: true, busy: mailed }
-        if (!atRest) return { ok: false, error: mailed.error }
-      }
-
-      // Only comes back when asked for, silent by default: a task is the request, and its reply or last response comes back (mailbox.md §10.6.3).
-      // Written before the words go in, so a card the turn raises at once finds this seat's work open (§10.6.4)
-      const given = reportBack ? host.children.delegated(assistantId, sessionId, 'send_to_session', text) : undefined
-      try {
-        // Tagged with its source and kept in the store/UI. The adapter's reporting gate only ever fires for
-        // a lower-privilege reportBack.
-        const orch = host.meta.get(assistantId)
-        await host.send(sessionId, text, undefined, {
-          sessionId: assistantId,
-          name: orch?.name ?? 'Assistant',
-        })
-      } catch (e) {
-        given?.withdraw()
-        return { ok: false, error: (e as Error).message }
-      }
-      return { ok: true }
-    },
-
-
     /*
      * Only proposes (propose-not-power). Installing and restarting only happen when the person's
      * approval click drives them through resolveMcpProposal — registering an MCP server is
@@ -720,17 +651,5 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
     findApps: async () => ({ ok: false, error: 'Only a session in a project attaches apps this way' }),
     attachApp: async () => ({ ok: false, error: 'Only a session in a project attaches apps this way' }),
   }
-  /*
-   * Reading a child's end at rest is how its parent learns what became of the work it gave: the reports about that child count as read.
-   * A read of an earlier part shows none of that, and a child still in a turn has not ended it: its report must still wake the parent
-   */
-  return {
-    ...tools,
-    readSession: async (sessionId, limit, opts) => {
-      const r = await tools.readSession(sessionId, limit, opts)
-      const end = opts?.around == null && opts?.before == null && opts?.from == null && opts?.offset == null
-      if (r.ok && assistantId && end && r.state !== undefined && !isInTurn(r.state)) host.children.answered(assistantId, sessionId)
-      return r
-    },
-  }
+  return tools
 }

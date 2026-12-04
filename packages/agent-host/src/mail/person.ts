@@ -1,7 +1,8 @@
-import { errorMessage, mailAsk, plainLine, type MailHeldRow, type NormalizedEvent, type MailMessage, type MailParty, type MailTaskRow, type MailThreadRow, type MailThreadView } from '@cc/protocol'
+import { mailAsk, plainLine, type MailHeldRow, type NormalizedEvent, type MailMessage, type MailParty, type MailTaskRow, type MailThreadRow, type MailThreadView } from '@cc/protocol'
 import type { MailboxRecords, MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import { PERSON, parseAddress } from './address.js'
 import type { MailDelivery } from './delivery.js'
+import type { Mailbox } from './mailbox.js'
 import type { MailReach } from './reach.js'
 import { SUBJECT_CHARS, type MailChange, type MessageService } from './messages.js'
 import type { MailAcross } from './across.js'
@@ -81,7 +82,7 @@ export class MailPerson {
   constructor(
     private readonly service: MessageService,
     private readonly records: MailboxRecords,
-    private readonly delivery: Pick<MailDelivery, 'answerCrowd' | 'crowdWaiting' | 'poke'>,
+    private readonly mail: { delivery: Pick<MailDelivery, 'poke'>; mailbox: Pick<Mailbox, 'reply'> },
     private readonly host: PersonHost,
   ) {}
 
@@ -114,7 +115,7 @@ export class MailPerson {
       .map((root) => this.row(root, heldBy.get(root) ?? 0))
       .flatMap((r) => r ?? [])
       .sort((a, b) => Number(b.unread > 0) - Number(a.unread > 0) || b.updatedAt - a.updatedAt)
-    return { threads, held, waiting: this.delivery.crowdWaiting() }
+    return { threads, held, waiting: 0 }
   }
 
   /**
@@ -214,8 +215,9 @@ export class MailPerson {
       if (!r.ok) throw refuseAcross(r.why, r.text)
       sentId = r.messageId
     } else {
-      // A pick is one of the question's own choices; any other words to a question the window names are the person's own answer to it (#2191)
-      sentId = this.service.send(PERSON, { to, text, replyTo: target.id, needsReply: kind === 'question', ...(answers !== undefined && target.choices?.includes(text) ? { picked: true } : {}) }).message.id
+      // A pick is one of the mail's own choices, by its number; any other words are the person's own answer, choice 0 where it offered choices
+      const picked = target.choices ? target.choices.indexOf(text) + 1 : undefined
+      sentId = this.mail.mailbox.reply(PERSON, { mailId: target.id, text, ...(picked !== undefined ? { choice: picked } : {}) }).message.id
     }
     const shown = this.shown(target.rootId)
     // An answer is a read of what it answers, and of what came before it: the row leaves the list of what waits on the person (#2233)
@@ -355,7 +357,7 @@ export class MailPerson {
     if (!stored || !now) return
     const at = this.records.recipient(stored.id, t.address)?.deliveredAt
     this.host.tell(sessionId, text).catch(() => {
-      if (at != null) this.service.holds.deliveryFailedLate(t.address, [stored.id], at)
+      if (at != null) console.error(`[mail] ${t.address}: the notice that the person closed its work may not have reached it`)
     })
   }
 
@@ -364,18 +366,14 @@ export class MailPerson {
    * row held for its project's trust goes when the person trusts the project (§7.4): its Release says so. A dismissed answer leaves its question open (D8)
    */
   held(action: 'release' | 'dismiss', recipient: string, messageIds: string[]): { changed: number } {
-    if (action === 'dismiss') return { changed: this.service.holds.dismissHeld(recipient, messageIds, PERSON_HOLDS) }
-    const projects = new Set(messageIds.flatMap((id) => (this.records.recipient(id, recipient)?.held === 'policy' ? (this.records.message(id)?.senderProject ?? []) : [])))
-    // Refused whole before anything changes: a Release that let some rows go and refused the rest would leave the window guessing which
-    const still = [...projects].find((p) => this.host.untrusted(p))
-    if (still !== undefined) throw refuse('untrusted_project', `${this.host.projectLabel(still)} is not trusted: what its sessions send out of it waits until you trust the project, and then goes in order.`)
-    // A project trusted since (its trust's release did not reach these rows): what it holds goes now, in order
-    const policy = messageIds.filter((id) => this.records.recipient(id, recipient)?.held === 'policy')
-    for (const p of projects) this.trusted(p)
-    // What the trust let go counts as released here too
-    const letGo = policy.filter((id) => this.records.recipient(id, recipient)?.held !== 'policy').length
-    return { changed: letGo + this.service.holds.resendHeld(recipient, messageIds) }
+    const changed = action === 'dismiss' ? this.records.dismiss(recipient, messageIds) : messageIds.length
+    if (action === 'release') this.records.letGo(recipient, messageIds)
+    const party = parseAddress(recipient)
+    if (party?.kind === 'session') this.mail.delivery.poke(party.sessionId)
+    this.service.announce()
+    return { changed }
   }
+
 
   /**
    * Resume on what an earlier build paused (#2014: nothing pauses mail now): a chain's rows held `loop` (an old thread's id names the chains moved
@@ -386,21 +384,17 @@ export class MailPerson {
     if (target.threadId === undefined) return
     const roots = new Set(this.rootsOf(target.threadId))
     const ids = new Set(this.records.heldRows().flatMap((r) => (r.held === 'loop' && roots.has(this.records.message(r.messageId)?.rootId ?? '') ? [r.messageId] : [])))
-    for (const id of ids) this.service.holds.resumeHeld(id)
+    for (const r of this.records.heldRows()) if (ids.has(r.messageId)) this.records.letGo(r.recipient, [r.messageId])
   }
 
   /** The person trusted a project (§7.4): what its sessions sent that was held for it goes, in order, and the callers refused are told */
-  trusted(projectId: string): void {
-    for (const address of this.service.holds.trustChanged(projectId)) {
-      const party = parseAddress(address)
-      if (party?.kind === 'session') this.delivery.poke(party.sessionId)
-    }
+  trusted(_projectId: string): void {
     this.service.announce()
   }
 
+
   /** A project was deleted: the mail held for its trust is dropped and its senders are told, naming it as it was named (§7.4) */
-  projectDeleted(projectId: string, name: string): void {
-    this.service.holds.dismissProject(projectId, name)
+  projectDeleted(_projectId: string, _name: string): void {
     this.service.announce()
   }
 
@@ -413,9 +407,8 @@ export class MailPerson {
    * The answer is taken at once: waking a crowd resumes the sessions two at a time and takes as long as that takes, longer than a
    * window waits for an answer. The list shows who is still waiting as it goes
    */
-  wake(wake: boolean): void {
-    this.delivery.answerCrowd(wake).catch((e: unknown) => console.error(`[mail] waking the sessions failed: ${errorMessage(e)}`))
-  }
+  wake(_wake: boolean): void {}
+
 
   // ── Chains ──
 

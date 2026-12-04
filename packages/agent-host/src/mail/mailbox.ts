@@ -24,10 +24,24 @@ const READ_REPLIES = 10
 /** How much unread mail one read shows: about one read's limit */
 const READ_UNREAD_CHARS = 20_000
 
-/** What Centralu says in a notice the mailbox writes, in the MCP module's words (docs/agent-host/tool-profiles.md "Mail") */
+/** How a reader names parties: its address, and each party's name and the id it writes it with (null for the person) */
+export type MailView = { me: string; party(address: string): { name: string; id: string } | null }
+
+/** Why a session that owed replies stopped answering them (W19) */
+export type StopReason = { why: 'person' } | { why: 'error'; error: string } | { why: 'limit' } | { why: 'archived' }
+
+/** What Centralu says to an agent about mail, in the MCP module's words (docs/agent-host/tool-profiles.md "Mail"); the mailbox gives the facts */
 export type MailTexts = {
   /** W16: the recipient of `mail` marked it handled without replying; `by` is the session's label and id, or null for the person */
   handledWithoutReply(mail: MailRow, by: { name: string; id: string } | null): string
+  /** W7 to W11: mail given to its reader in one input, one mail whole or a list of several */
+  delivered(items: readonly MailItem[], view: MailView): string
+  /** W17: the reader rested without replying to these */
+  reminder(items: readonly MailItem[], view: MailView): string
+  /** W18: `by` did not answer `mail` after two reminders, so Centralu marked it handled */
+  unansweredAfterReminders(mail: MailRow, by: { name: string; id: string }): string
+  /** W19: `by` stopped without answering `mail`, so Centralu marked it handled */
+  stoppedWithout(mail: MailRow, by: { name: string; id: string }, reason: StopReason): string
 }
 
 /** Why a call was refused, as facts: the MCP module says each in its words */
@@ -196,6 +210,85 @@ export class Mailbox {
       .filter((m) => !seen.has(m.id) && seen.add(m.id))
       .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
       .slice(0, limit)
+  }
+
+  /** How `reader` names parties, for the words given to it */
+  view(reader: string): MailView {
+    return { me: reader, party: (address) => (isPerson(address) ? null : { name: this.reach.labelOf(address, reader), id: shortId(this.reach.shownId(address, reader)) }) }
+  }
+
+  /** The mail waiting to go to `recipient` now, oldest first: all of it goes in one input (docs/agent-host/tool-profiles.md "Mail") */
+  pending(recipient: string): MailItem[] {
+    return this.records
+      .pendingFor(recipient, this.now())
+      .filter(({ message }) => message.sender !== recipient)
+      .map(({ message }) => this.item(message, recipient))
+  }
+
+  /** The input that gives `items` to `recipient`: its words, and which mails it gives whole (one mail alone is read by it) */
+  input(recipient: string, items: readonly MailItem[]): { text: string; whole: string[] } {
+    return { text: this.opts.texts.delivered(items, this.view(recipient)), whole: items.length === 1 ? items.map((i) => i.message.id) : [] }
+  }
+
+  /** The reader took `ids` in: delivered, and read when given whole */
+  delivered(recipient: string, ids: readonly string[], whole: readonly string[], at: number): void {
+    this.writes.run(() => {
+      this.records.markDelivered(recipient, ids, at, null)
+      if (whole.length > 0) this.records.markRead(recipient, whole, at)
+    })
+  }
+
+  /**
+   * The mail `recipient` was given and has not answered, which a reminder may name now: delivered, its mark on, and not set aside by the
+   * cycle rule. A mail waits on its own answer when the reader, after it got it, sent mail that needs a reply and has none yet: only the one
+   * that got its mail last in a ring of sessions is reminded
+   */
+  unanswered(recipient: string): { row: RecipientRow; item: MailItem }[] {
+    return this.records.awaitingAnswer(recipient).flatMap((row) => {
+      const m = this.records.message(row.messageId)
+      if (!m) return []
+      const asked = this.records.search({ unansweredFrom: recipient, since: row.deliveredAt ?? m.createdAt, limit: 1 })
+      return asked.length > 0 ? [] : [{ row, item: this.item(m, recipient) }]
+    })
+  }
+
+  /** W17's words for these rows, each counted as reminded once more */
+  remind(recipient: string, rows: readonly { row: RecipientRow; item: MailItem }[]): string {
+    const now = this.now()
+    this.writes.run(() => {
+      for (const { row } of rows) this.records.countReminder(row.messageId, recipient, now)
+    })
+    return this.opts.texts.reminder(rows.map((r) => r.item), this.view(recipient))
+  }
+
+  /** Two reminders went unanswered: the mail is marked handled for its reader, and its sender told (W18) */
+  handledAfterReminders(recipient: string, row: RecipientRow): void {
+    const m = this.records.message(row.messageId)
+    if (!m) return
+    this.writes.run(() => {
+      if (this.records.settle(m.id, recipient, 'done', this.now()) === 0) return
+      this.writes.changed(m, [recipient])
+      this.notice(m.sender, `unanswered:${m.id}:${hash16([recipient])}`, (by) => this.opts.texts.unansweredAfterReminders(m, by), recipient)
+    })
+  }
+
+  /** `session` stopped or was archived owing replies: each mail it owed one is marked handled for it, and each sender told why (W19) */
+  stopped(session: string, reason: StopReason): void {
+    this.writes.run(() => {
+      for (const row of this.records.owedBy(session)) {
+        const m = this.records.message(row.messageId)
+        if (!m || this.records.settle(m.id, session, 'done', this.now()) === 0) continue
+        this.writes.changed(m, [session])
+        this.notice(m.sender, `stopped:${m.id}:${hash16([session])}`, (by) => this.opts.texts.stoppedWithout(m, by, reason), session)
+      }
+    })
+  }
+
+  /** A notice from Centralu to a session `to` about `about`, named as `to` names it; none to the person, an app or another computer's party */
+  private notice(to: string, dedupeKey: string, body: (about: { name: string; id: string }) => string, about: string): void {
+    if (parseAddress(to)?.kind !== 'session' || isPerson(to)) return
+    const by = this.view(to).party(about) ?? { name: 'the person', id: 'person' }
+    this.writes.put({ sender: CENTRALU, kind: 'notice', body: body(by), facts: {}, dedupeKey, origin: 'centralu' }, [this.writes.row(to, { dueAt: this.now() })])
   }
 
   /** W16 to a session that sent mail its recipient marked handled without replying; the person and an app see it on the mail */

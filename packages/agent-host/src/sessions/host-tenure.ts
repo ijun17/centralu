@@ -98,7 +98,7 @@ export class HostTenure {
     this.host.children.turnEnded(m.id, null)
     // Centralu cut this turn and could not continue it: the senders of what it left open (the person for their own work), and the session that
     // started it, are told (mailbox.md "The stop notice")
-    this.host.mail.mailStopped(m.id, 'uncontinued', { starter: m.askedBy ?? null })
+    this.host.mail.mailStopped(m.id, 'uncontinued')
   }
 
   /**
@@ -240,8 +240,6 @@ export class HostTenure {
   private leaveHost(why: string): void {
     // Reconnect clocks die with the host (#698); the next one starts its own from the session's next event
     this.host.interruptions.stopAll()
-    // So do the waits for a session's own background work to settle (#721): the next start settles every session at rest again
-    this.host.reports.stopSettling()
     // So does a start waiting for memory (#686)
     this.host.memoryGate?.close()
     this.host.files.close()

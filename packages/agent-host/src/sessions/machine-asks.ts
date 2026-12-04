@@ -3,7 +3,7 @@ import { oneLineText } from '@cc/protocol'
 import { ASK_WAIT_MS, askFrame, clipAnswer, pickAskedSession, taskLine } from './ask-project.js'
 import type { DelegationHost } from './delegation-host.js'
 import { lastResponse } from './turn-answer.js'
-import { unfinished } from '../mail/delegation.js'
+import { unfinished } from '../mail/linked-tasks.js'
 import { lastActiveOf } from './transcript-view.js'
 import { isOrdinary } from './session-facts.js'
 import { questionWithdrawn } from './tool-answers.js'
@@ -147,7 +147,7 @@ export class MachineAsks {
     const now = this.ordinary(target.id).some((s) => s.id === chosen.id) ? this.host.meta.get(chosen.id) : undefined
     if (!now) return { ok: false, error: `The session "${chosen.name}" in ${label} is no longer available; nothing was sent.` }
     const from = `${oneLineText(p.caller.name, 120) || 'A session'} on ${machine.name}`
-    const mailed = this.host.mailTask(caller, now, 'ask_project', askFrame(`${oneLineText(p.caller.project, 120) || 'a project'} on ${machine.name}`, p.task, { name: from }), false, p.depth)
+    const mailed = this.host.mailTask(caller, now, askFrame(`${oneLineText(p.caller.project, 120) || 'a project'} on ${machine.name}`, p.task, { name: from }))
     if ('error' in mailed) return { ok: false, error: `Could not hand the task to ${label}: ${mailed.error}` }
     return this.answer(mailed.messageId, chosen, target.name, signal)
   }

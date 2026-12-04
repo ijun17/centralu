@@ -148,7 +148,7 @@ export const HOLD_UNTRUSTED_OUT = true
  * and across the host. Mail is never held or deferred for them
  */
 export const WARN_PAIR_TURNS_PER_HOUR = 20
-export const WARN_HOST_TURNS_PER_HOUR = 120
+export const WARN_HOST_TURNS_PER_HOUR = 60
 /** The unanswered reminder's limits (§10.4), counted from the store so a swap or restart does not reset them */
 export const REMINDER = {
   /** After a session came to rest, before the first reminder */

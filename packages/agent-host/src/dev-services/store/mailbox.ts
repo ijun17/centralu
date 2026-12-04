@@ -952,6 +952,16 @@ export class MailboxRecords {
     return this.rows(`r.recipient = ? AND ${AWAITING} ORDER BY r.delivered_at, m.id`, recipient)
   }
 
+  /** One more reminder of a row (#2633: at most two, then it is handled for its reader): counted, and when */
+  countReminder(messageId: string, recipient: string, at: number): void {
+    this.db.prepare(`UPDATE mail_recipients SET reminded = reminded + 1, reminded_at = ? WHERE message_id = ? AND recipient = ?`).run(at, messageId, recipient)
+  }
+
+  /** The rows to `recipient` that still wait for its reply, delivered or not: what a stop or an archive of it ends */
+  owedBy(recipient: string): RecipientRow[] {
+    return this.rows(`r.recipient = ? AND m.needs_reply = 1 AND r.settled IS NULL AND r.answer_id IS NULL ORDER BY m.created_at, m.id`, recipient)
+  }
+
   /** The sessions with a row the unanswered reminder watches (`awaitingAnswer`), as addresses */
   awaitingRecipients(): string[] {
     return this.db

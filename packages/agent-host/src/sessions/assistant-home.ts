@@ -56,16 +56,3 @@ export function isAssistantAgentFolder(path: string): boolean {
   const p = resolve(path)
   return AGENTS_ROOTS.some((root) => dirname(p) === resolve(dataRoot(), root)) && /^[0-9a-f-]{36}$/.test(basename(p))
 }
-
-/**
- * Whether a session is a child the Assistant started (#853, #2577): no project, started by an Assistant, working in a child's folder
- * of its own. The one answer for its seat (`helper`), what it reads and whom its mail reaches. `cwd` is asked last: it is a store read
- */
-export function isAssistantChild(
-  s: { projectId?: string | null; askedBy?: string | null; cwd: () => string | null },
-  isAssistant: (id: string) => boolean,
-): boolean {
-  if (s.projectId || !s.askedBy || !isAssistant(s.askedBy)) return false
-  const cwd = s.cwd()
-  return cwd !== null && isAssistantAgentFolder(cwd)
-}

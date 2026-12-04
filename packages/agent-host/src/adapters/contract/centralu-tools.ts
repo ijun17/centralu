@@ -368,16 +368,8 @@ export type RoutedCard = {
   requestId: string
 } & ({ kind: 'question'; questions: Question[] } | { kind: 'approval'; detail: ApprovalDetail })
 
-/**
- * A send_to_session to a session that cannot take it now (docs/plans/mailbox.md §10.6.2) goes as a mail task, which waits until the session is free.
- * `fork` asks for something else instead: a sub-session started from a copy of the session's conversation now, linked to the requester, in a
- * worktree of its own (`fork_read`: read-only work, in the session's folder, under at most `safe`)
- */
-export type IfBusy = 'fork' | 'fork_read'
 export type BusyAnswer =
-  /** `lowMemory` (#686): mailed instead of the fork asked for, since memory was low; what was read */
-  | { state: 'mailed'; sessionId: string; sessionName: string; messageId: string; lowMemory?: string; /** A note that owes no answer (#2258): nobody is told when its turn ends */ note?: true }
-  | { state: 'forked'; sessionId: string; sessionName: string; forkedFrom: string }
+  | { state: 'mailed'; sessionId: string; sessionName: string; messageId: string; /** A note that owes no answer (#2258): nobody is told when its turn ends */ note?: true }
 
 /**
  * Where a running turn is, as a wait past its bound and a busy answer tell the caller (#1186): how long the session has
@@ -451,6 +443,8 @@ export type ChildRunResult =
       notice?: string
       /** A session the caller gave ask_project work, as ask_project names its project (#2485): ask_project with no task waits on it, and agent_session neither waits nor stops it */
       askedOf?: string
+      /** The mail a start gave the child its task as (#2633), which needs the child's reply */
+      taskMail?: string
     } & (
       /**
        * `cleanUp` (#690): the caller's own child, its work over, so the answer names its delete. Not for a session it
@@ -549,24 +543,6 @@ export type CentraluTools = {
   ): Promise<{ ok: boolean; error?: string; status?: UpdateStatus; relaunched?: { version?: string } }>
   /** Sessions this app currently manages (excludes the Assistant itself and archived sessions); `project` narrows by name or id */
   listSessions(opts?: { project?: string }): Promise<OrchestratedSession[]>
-  /**
-   * Sends work to a session. Returns a reason if the target does not exist — does not fail silently.
-   *
-   * With `reportBack`, the Assistant is notified once when that session's turn ends. Off by
-   * default, because waking it up on every turn end would create a loop where they wake each
-   * other, and would also double the turn cost.
-   *
-   * A session that cannot take it now (in a turn, on a card, at a limit) is sent it as mail (`busy.state` `mailed`,
-   * docs/plans/mailbox.md §10.6.2): a task with `reportBack`, reported as any task's; without it a note that needs no reply, at rest too (#2258).
-   * On a linked machine, a new instruction without `reportBack` still replaces this Assistant's earlier request (#166). `held`: why it waits here
-   */
-  sendToSession(
-    sessionId: string,
-    text: string,
-    reportBack?: boolean,
-    /** A fork instead of mail when the session cannot take it now */
-    ifBusy?: IfBusy,
-  ): Promise<{ ok: boolean; error?: string; busy?: BusyAnswer; held?: string }>
   /**
    * Reads a session's recent conversation.
    *
@@ -802,7 +778,7 @@ export type CentraluTools = {
   startIn?(
     opts: { projectId: string; task: string; consent: boolean; tool?: ToolName; name?: string; machine?: { name: string; project: string } },
     signal?: AbortSignal,
-  ): Promise<{ ok: true; sessionId: string; name: string } | { ok: false; error: string }>
+  ): Promise<{ ok: true; sessionId: string; name: string; taskMail?: string } | { ok: false; error: string }>
   /**
    * Creates a new app from a template (M4 C-1b) — assistant only. The same path as the "New
    * app" button (`apps.create`).

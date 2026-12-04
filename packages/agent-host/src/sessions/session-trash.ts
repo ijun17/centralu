@@ -235,8 +235,6 @@ export class SessionTrash {
     const out: string[] = []
     const waiting = [...c.delegations.values()].filter((d) => d.sessionId === sessionId && !d.settled)
     if (waiting.length) out.push(`${waiting.length === 1 ? 'A session is' : `${waiting.length} sessions are`} waiting for its answer (${[...new Set(waiting.map((d) => name(d.callerId)))].join(', ')}); the answer will not come.`)
-    const owe = c.openTasks(sessionId, 'from').length
-    if (owe) out.push(`${owe === 1 ? 'A session it started owes' : `${owe} sessions it started owe`} it a report; ${owe === 1 ? 'it' : 'they'} will not be told, and the report is dropped.`)
     const asked = [...c.delegations.values()].filter((d) => d.callerId === sessionId && !d.settled)
     if (asked.length) out.push(`It waits on ${asked.length === 1 ? 'a session' : `${asked.length} sessions`} of other projects it asked; the wait and what the person allowed for it are dropped.`)
     const starts = [...c.agentStarts.values()].filter((r) => r.req.callerId === sessionId).length

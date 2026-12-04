@@ -22,8 +22,6 @@ export type ReachHost = {
   appCalledBy(app: string, session: string): boolean
   /** A project of this host: whether it is trusted. Undefined: this host does not know it (a deleted project) */
   project(projectId: string): { trusted: boolean; name?: string } | undefined
-  /** The session addresses of the group a session's requests to the Assistant are counted with, as `relations.ts` groups today */
-  askGroupMembers(address: string): string[]
   /**
    * A session of another host this one reaches over a link (#2067 item 2): its name as last heard. Mail from it is taken as
    * from a session that is alive elsewhere; mail to it is the link's to carry, never written here. Undefined: not reached
@@ -48,7 +46,6 @@ export type MailReach = {
   /** The untrusted project a delegation by `callerId` to `target` leaves, or null (§7.4): the tool refuses it, S15 */
   refusesDelegation(callerId: string, target: DelegationTarget): string | null
   isAssistant(address: string): boolean
-  askGroupMembers(address: string): string[]
   /** The project id of a session address, or null for a session of none or an address that is not a session here */
   projectOf(address: string): string | null
   /** The address of the session that started this one (`askedBy`), or null */
@@ -85,7 +82,6 @@ export function mailReach(host: ReachHost): MailReach {
       const party = parseAddress(address)
       return party?.kind === 'session' && party.host === host.hostId && host.assistantId() === party.sessionId
     },
-    askGroupMembers: (address) => host.askGroupMembers(address),
     projectOf: (address) => sessionOf(address)?.info?.projectId ?? null,
     parentOf: (address) => {
       const s = sessionOf(address)

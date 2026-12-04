@@ -33,7 +33,7 @@ const idOf = (r: { text: string }) => /^Sent (\S+) /.exec(r.text)?.[1] ?? ''
 /** The person's side of the hub's mailbox, as main.ts wires it */
 function personOf(hub: Hub): MailPerson {
   const m = hub.mail!
-  return new MailPerson(m.service, m.records, m.delivery, {
+  return new MailPerson(m.service, m.records, m, {
     session: personSessions((id) => (id === 'h1' ? { name: 'h1', state: 'idle' } : undefined), m),
     projectLabel: (p) => p,
     untrusted: () => false,

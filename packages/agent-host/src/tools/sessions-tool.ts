@@ -100,9 +100,9 @@ function startedText(r: ChildRunResult, where: string): ToolOutput {
     const why = r.lowMemory ? `memory is low (${r.lowMemory.available} free, ${r.lowMemory.floor} needed); it starts when memory frees up` : "it waits for the person's answer on a card"
     return done(`No session yet: ${why} (request ${r.sessionId}). You are told when it starts or is refused; meanwhile do other work or end your turn.`, { next: `${stop} withdraws it.` })
   }
-  return done(`Started ${label({ id: r.sessionId, name: r.sessionName })}${where}. Its reply comes to you by mail; meanwhile do other work or end your turn.`, {
-    next: `When it has finished, archive it: ${sessionsCall('archive', { sessionId: shortId(r.sessionId) })}.`,
-  })
+  // W20: where it went, and the task's mail, whose reply wakes the caller
+  const task = r.taskMail ? `The task went to it as ${r.taskMail}, which needs its reply; you are woken when it answers, so meanwhile do other work or end your turn.` : 'Its reply comes to you by mail; meanwhile do other work or end your turn.'
+  return done(`Started ${label({ id: r.sessionId, name: r.sessionName })}${where}, as your child. ${task} When it has finished, archive it: ${sessionsCall('archive', { sessionId: shortId(r.sessionId) })}.`)
 }
 
 type StartArgs = { task: string; project?: string; worktree?: boolean; tool?: string; difficulty?: AgentDifficulty; machine?: string; name?: string; lsp?: boolean }
@@ -125,7 +125,7 @@ async function startSession(args: StartArgs, ctx: ToolContext): Promise<ToolOutp
       { task, wait: false, ...(args.worktree ? { worktree: true } : {}), ...(args.tool ? { tool: args.tool } : {}), ...(args.difficulty ? { difficulty: args.difficulty } : {}), ...(args.machine ? { machine: args.machine } : {}), ...(args.name ? { name: args.name } : {}), ...(args.lsp ? { lsp: true } : {}) },
       ctx.signal,
     )
-    return startedText(r, where(args.worktree ? ', in a new worktree' : ''))
+    return startedText(r, where(`${args.machine ? ` on ${args.machine}` : ''}${args.worktree ? ', in a new worktree' : ''}`))
   }
   if (args.worktree || args.machine) return refuse('started', 'worktree and machine are for a session in your own project.', 'start it without them.')
   const consent = roleOfCtx(ctx).startsIn(ctx.me, projectId) === 'consent'
@@ -133,7 +133,7 @@ async function startSession(args: StartArgs, ctx: ToolContext): Promise<ToolOutp
   const r = await ctx.ops.startIn?.({ projectId, task, consent, ...(machine ? { machine } : {}), ...(args.tool ? { tool: args.tool } : {}), ...(args.name ? { name: args.name } : {}) }, ctx.signal)
   if (!r) return refuse('started', 'this session cannot start one in another project.')
   if (!r.ok) return refuse('started', r.error)
-  return startedText({ ok: true, state: 'working', reported: true, sessionId: r.sessionId, sessionName: r.name, tool: args.tool ?? '' }, where(''))
+  return startedText({ ok: true, state: 'working', reported: true, sessionId: r.sessionId, sessionName: r.name, tool: args.tool ?? '', ...(r.taskMail ? { taskMail: r.taskMail } : {}) }, where(machine ? ` on ${machine.name}` : ''))
 }
 
 /** stop and archive: a session the caller's role may act on, by its own path when the caller started it */

@@ -4,7 +4,6 @@ import { ASK_WAIT_MS, answerAt, clipAnswer, pathsIn, readableGrants } from './as
 import { taskList } from './background-stops.js'
 import type { Delegation } from './child-ownership.js'
 import type { DelegationHost } from './delegation-host.js'
-import { errorKindWord } from './error-kind.js'
 import { cleanUpDue } from './own-agents.js'
 import { progressOf } from './transcript-view.js'
 import { turnAnswer } from './turn-answer.js'
@@ -67,7 +66,6 @@ export class DelegationWaits {
   agentAtRest(child: SessionInfo, callerId?: string): ChildRunResult {
     const notice = callerId ? this.pausedNotice(child.id) : undefined
     // It reads the last answer: the reports of that turn the mailbox holds for the caller are read with it
-    if (callerId) this.host.children.answered(callerId, child.id)
     return {
       ok: true,
       state: 'at_rest',
@@ -173,7 +171,6 @@ export class DelegationWaits {
       case 'bound':
         return this.agentWorking(d, observing)
       case 'failed':
-        if (!observing) this.host.children.answered(d.callerId, d.sessionId, { ok: false, error: errorKindWord(r.error) }, d.taskId)
         return { ok: false, error: `"${name()}" [${d.sessionId}] did not finish: ${r.error}. Tell the person, or give it a clearer task.` }
     }
     if (observing) return {
@@ -183,7 +180,6 @@ export class DelegationWaits {
     const notice = this.pausedNotice(d.sessionId)
     // The call returned the answer: it answers the task, unless the turn left the child's own background work running (its last response answers it once that work ends).
     // A task that joined the turn is given again, and only a turn it starts answers it (#2369): the call reads as working, as past its bound
-    if (!this.host.children.answered(d.callerId, d.sessionId, notice ? undefined : { ok: true, text: r.answer }, d.taskId)) return this.agentWorking(d, observing)
     const { granted, outside } = this.grantReads(d.callerId, r.answer, d.target.path)
     const child = this.host.meta.get(d.sessionId)
     return {

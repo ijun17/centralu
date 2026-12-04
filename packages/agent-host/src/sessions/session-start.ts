@@ -547,9 +547,8 @@ export class SessionStarts {
       this.host.emit({ type: 'user_message', sessionId: id, seq, text: params.initialPrompt, ...(from ? { from } : {}), ...(params.fromScript ? { fromScript: params.fromScript } : {}) })
       this.host.cardRests.turnAsked(id)
       // Never stamped: its only producer is a handoff, whose opening quotes a note written by an agent, not the person's typing
-      // A script's message reaches the session framed as the script's, never stamped as the person's, and its work is the person's
-      const first = params.fromScript ? scriptMessageFrame(params.fromScript.credential, params.initialPrompt) : params.initialPrompt
-      this.host.children.firstMessage(id, params.initialPrompt, params.fromScript, () => handle.send(first))
+      // A script's message reaches the session framed as the script's, never stamped as the person's
+      handle.send(params.fromScript ? scriptMessageFrame(params.fromScript.credential, params.initialPrompt) : params.initialPrompt)
     }
     return info
   }
@@ -644,6 +643,7 @@ export class SessionStarts {
       systemPromptAppend: sessionRole(m, {
         skills: () => this.host.skillsPrompt(),
         past,
+        instructions: () => (m.projectId ? this.host.store.projects.agentInstructions(m.projectId) : ''),
       }),
       // The path back to the host — used by the Centralu tools' bridge and an external app's bridge
       // (M4 A-5)

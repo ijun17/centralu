@@ -1,6 +1,5 @@
 import { type Interruption, type NormalizedEvent } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL } from '../adapters/contract.js'
-import type { StopWhy } from '../mail/stop-notices.js'
 import { failureSentence, isNetworkFailure, isPlanLimit, planLimitResetAt } from './error-kind.js'
 
 /**
@@ -81,6 +80,9 @@ const resetOf = (e: NormalizedEvent, limit: SessionLimit | undefined, now: numbe
  * flagged: a session polling CI with 15–40 s sleeps is not frozen.
  */
 export const RECONNECTING_FLAG_MS = 5 * 60_000
+
+/** Why a session stopped: the person's Stop, an error, a usage limit, or a cut the host made (the network, a quit, a lost process) */
+export type StopWhy = 'stopped' | 'error' | 'limit' | 'network' | 'interrupted' | 'quit' | 'shutdown' | 'uncontinued'
 
 /**
  * Why the turn this event ended did not finish, for the senders of the questions it left unanswered (docs/plans/turn-owned-by-no-one.md §4.1); null when

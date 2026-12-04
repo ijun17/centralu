@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto'
 import type { Delegation } from './child-ownership.js'
 import type { AgentStartRequest } from './agent-start-record.js'
 import { ASK_WAIT_MS, taskLine } from './ask-project.js'
-import { agentChoice, agentFrame, agentName, canMailParent, distinguishingText, givenAgentName, presetWithin } from './start-agent.js'
-import { labelOf } from './transcript-view.js'
+import { agentChoice, agentName, distinguishingText, givenAgentName, presetWithin } from './start-agent.js'
+import { worktreeSetupFrame } from './worktree-sessions.js'
 import { levelRefusal } from './levels.js'
 import type {
   ApprovalDetail,
@@ -71,6 +71,8 @@ function startAgentLate(progress: StartProgress): ChildRunResult {
 export type StartAgentDelegations = Pick<DelegationWaits, 'agentWorking'> & {
   /** `DelegationFlow.delegate`: the one way a session is given work */
   delegate(w: DelegatedWork): { d: Delegation; delivered: Promise<string | null> }
+  /** `DelegationFlow.startDelegation`: the wait on a child whose task went as mail */
+  startDelegation(key: string, callerId: string, sessionId: string, target: { id: string; name: string; path: string }, agent?: boolean): Delegation
   awaitAgent(key: string, d: Delegation, signal?: AbortSignal, observing?: boolean, boundMs?: number): Promise<ChildRunResult>
   handedOverAnswer(callerId: string, id: string): { ok: false; error: string } | undefined
   /** start_agent on a linked machine (#1038) */
@@ -187,11 +189,12 @@ export class AgentStartFlow {
     }
     // A start still in flight past the bound is not left without its answer: the task is written as its session takes it (`createReservedChild`)
     if ('done' in set) return set.done
-    const { key, d, notice } = set
+    const { key, d, notice, taskMail } = set
     // What the setup used comes off the wait, so the whole call ends inside the bridge's bound
     const left = Math.max(1_000, START_AGENT_CALL_MS - (Date.now() - startedAt))
     const result = opts.wait === false ? this.flow.agentWorking(d) : await this.flow.awaitAgent(key, d, signal, false, Math.min(ASK_WAIT_MS, left))
-    return result.ok && notice ? { ...result, notice: [result.notice, notice].filter(Boolean).join('; ') } : result
+    if (!result.ok) return result
+    return { ...result, ...(notice ? { notice: [result.notice, notice].filter(Boolean).join('; ') } : {}), ...(taskMail ? { taskMail } : {}) }
   }
 
   /** Everything start_agent does before it waits on the child's turn (#660); `done` is a final answer, otherwise the child works */
@@ -200,7 +203,7 @@ export class AgentStartFlow {
     opts: StartAgentOpts,
     signal: AbortSignal,
     progress: StartProgress,
-  ): Promise<{ done: ChildRunResult } | { key: string; d: Delegation; notice: string | undefined }> {
+  ): Promise<{ done: ChildRunResult } | { key: string; d: Delegation; notice: string | undefined; taskMail?: string }> {
     const done = (r: ChildRunResult) => ({ done: r })
     const caller = this.host.meta.get(callerId)
     // The Assistant starts children outside any project (#853); any other session in its own project
@@ -373,7 +376,7 @@ export class AgentStartFlow {
     approvedPreset?: PermissionPreset,
     /** The start request this child is made for, if one stood: withdrawn while the child is made, it gets no task (#839) */
     requestId?: string,
-  ): Promise<{ done: ChildRunResult } | { key: string; d: Delegation; notice: string | undefined }> {
+  ): Promise<{ done: ChildRunResult } | { key: string; d: Delegation; notice: string | undefined; taskMail?: string }> {
     const done = (r: ChildRunResult) => ({ done: r })
     const refused = agentStartGateError(this.host, callerId, project.id)
     if (refused) return done({ ok: false, error: refused })
@@ -453,7 +456,7 @@ export class AgentStartFlow {
     progress: StartProgress,
     release: () => void,
     requestId?: string,
-  ): Promise<{ done: ChildRunResult } | { key: string; d: Delegation; notice: string | undefined }> {
+  ): Promise<{ done: ChildRunResult } | { key: string; d: Delegation; notice: string | undefined; taskMail?: string }> {
     const done = (r: ChildRunResult) => ({ done: r })
     const { tool, model, effort, unchecked } = choice
 
@@ -508,21 +511,20 @@ export class AgentStartFlow {
     // A worktree session is named by its branch, as every worktree session is, unless the caller named it (#861)
     if (name) this.host.rename(child.id, name)
     const key = `${callerId}>${child.id}`
-    // The project's instructions for started agents (#1161 item 2), read now: a card may have stood while they changed
-    const instructions = project.id === ASSISTANT_PLACE ? '' : this.host.store.projects.agentInstructions(project.id)
-    /*
-     * The mailbox writes the task down as a thread the caller owns (docs/plans/mailbox.md §8.1, §10.6.3): the caller's own words, not the frame. Before
-     * they go in, which can outlast the call's bound: a host that goes meanwhile leaves the task to the next one, whose start answers it
-     */
-    const frame = agentFrame(labelOf(this.host.store.messages, caller), choice.task, setupProblems, instructions, canMailParent(child, callerId, this.host.assistantChild(child, cwd)))
-    const { d, delivered } = this.flow.delegate({ key, callerId, sessionId: child.id, target: { id: project.id, name: project.name, path: child.worktree?.path ?? cwd }, agent: true, via: 'start_agent', task: choice.task, frame })
+    const target = { id: project.id, name: project.name, path: child.worktree?.path ?? cwd }
+    // What its setup could not do reaches it first, as Centralu's notice (#841 item 3: an agent met a missing `.env` as a failing command)
+    if (setupProblems.length) await this.host.tellFromCentralu(child.id, worktreeSetupFrame(setupProblems), `setup:${child.id}`, false)
+    // The task is mail from its starter that needs the child's reply (#2633): the delivery gives it as the child's first input. A manager with
+    // no mailbox gives the task's words as its first message
+    const mailed = this.host.mailTask(callerId, child, choice.task)
+    const given = 'error' in mailed ? this.flow.delegate({ key, callerId, sessionId: child.id, target, agent: true, via: 'start_agent', task: choice.task, frame: choice.task }) : { d: this.flow.startDelegation(key, callerId, child.id, target, true), delivered: Promise.resolve(null) }
     // The delegation counts the child now
     release()
-    progress.d = d
-    const failed = await delivered
+    progress.d = given.d
+    const failed = await given.delivered
     if (failed) return done({ ok: false, error: `Could not give the task to the new session: ${failed}` })
     const notice = this.host.handles.get(child.id)?.delegationNotice?.()
-    return { key, d, notice: [unchecked, forkNote, notice].filter(Boolean).join('; ') || undefined }
+    return { key, d: given.d, notice: [unchecked, forkNote, notice].filter(Boolean).join('; ') || undefined, ...('error' in mailed ? {} : { taskMail: mailed.messageId }) }
   }
 
   /** `AgentChoices.agentWorktreeBranch` (agent-choices.ts), kept on the flow for its callers */

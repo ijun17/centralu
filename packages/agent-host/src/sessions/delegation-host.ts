@@ -24,7 +24,7 @@ import type { RestartPolicy } from './restart-policy.js'
 import type { WorktreeSessions } from './worktree-sessions.js'
 import type { ProjectFiles } from '../dev-services/project-files.js'
 import type { LinkedReports } from './linked-reports.js'
-import type { LinkedTasks } from '../mail/delegation.js'
+import type { LinkedTasks } from '../mail/linked-tasks.js'
 import type { SelfCompaction } from './self-compaction.js'
 
 /** The tool a send to another session came through, the task's origin when it goes as mail */
@@ -57,10 +57,10 @@ export type DelegationHost = {
   builderRefOf: (m: Pick<SessionInfo, "id" | "appId" | "projectId">) => AppRef | null
   /** Whether a send reaches the session as a turn it starts now; otherwise it goes as mail (`MailSessionsView.takesSendNow`) */
   takesSendNow: (sessionId: string) => boolean
-  /** A send to a session that cannot take it now, as a mail task, or a note that needs no reply (`MailSessionsView.mailTask`) */
-  mailTask: (callerId: string, target: SessionInfo, origin: SendOrigin, text: string, note?: boolean, depth?: number) => Extract<BusyAnswer, { state: 'mailed' }> | { error: string }
-  /** The caller's tasks to the session not delivered yet, withdrawn (`MailSessionsView.withdrawTasks`); how many */
-  withdrawTasks: (callerId: string, sessionId: string) => number
+  /** Work for a session that cannot take it now: mail from the caller that needs its reply (`MailSessionsView.mailTask`) */
+  mailTask: (callerId: string, target: SessionInfo, text: string) => Extract<BusyAnswer, { state: 'mailed' }> | { error: string }
+  /** The caller's mail to the session that waits for its reply, withdrawn (`MailSessionsView.withdrawMail`); how many */
+  withdrawMail: (callerId: string, sessionId: string) => number
   readonly children: ChildOwnership
   readonly worktrees: Pick<WorktreeSessions, 'cleanUpWorktreeChild'>
   createSession: (params: Omit<CreateSessionParams, "projectId" | "tool"> & { projectId: string | null; tool: ToolName | null; kind?: Exclude<SessionInfo["kind"], "coordinator">; roleAppend?: string; appId?: string | null; builderOf?: AppRef; appAgent?: { outputSchema?: Record<string, unknown>; }; askedBy?: string; forkedFrom?: string; lsp?: boolean; onSetupProblems?: (problems: string[]) => void; onWorktreeBase?: (note: string) => void; }) => Promise<SessionInfo>
@@ -73,8 +73,6 @@ export type DelegationHost = {
   tellFromCentralu: (sessionId: string, text: string, dedupeKey: string, relayed: boolean) => Promise<boolean>
   /** The seat a session's tools are, which decides the form an answer names a call in (`namedCall`, tool-seats.ts) */
   roleOf: (sessionId: string) => RoleName | null
-  /** Whether a session is the Assistant's child (`SessionTools.assistantChild`): `cwd` for one not stored yet */
-  assistantChild: (m: Pick<SessionInfo, 'id' | 'projectId' | 'askedBy'>, cwd?: string) => boolean
   deliver: (sessionId: string, text: string, attachments: Attachment[] | undefined, from: { sessionId: string; name: string } | undefined, relayed: boolean, fromApp?: undefined, fromAppVia?: 'inline', sendInput?: (handle: SessionHandle, text: string, inputId?: string) => void, stillAllowed?: () => string | null, relayedText?: string) => Promise<void>
   readonly disposing: boolean
   readonly emit: (e: NormalizedEvent) => void

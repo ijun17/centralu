@@ -1,5 +1,4 @@
 import { isAssistantKind, sidebarParentOf, type SessionInfo } from '@cc/protocol'
-import { isAssistantChild } from './assistant-home.js'
 import type { MailOps } from '../mail/session-mail.js'
 import type { CentraluTools, LinkedSessions, SessionToolCalls } from '../adapters/contract.js'
 import type { RoleName, Standing } from '../apps/contract.js'
@@ -22,7 +21,7 @@ import { labelOf } from './transcript-view.js'
  * What a session's tools reach of the session manager, typed as the manager declares each member. The manager builds it
  * with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionToolsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader' | 'cwdFor' | 'projectTrusted' | 'uiPreferences' | 'children' | 'refusesDelegation'> & {
+export type SessionToolsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader' | 'cwdFor' | 'projectTrusted' | 'uiPreferences' | 'children' | 'refusesDelegation' | 'mailTask'> & {
   readonly appSessions: Pick<AppSessions, 'buildingTextOf'>
   /** The operations a session's actions run, built over the manager for that session (assistant-seat.ts) */
   centraluToolsFor: (sessionId: string, hubView?: boolean) => CentraluTools
@@ -51,17 +50,6 @@ export class SessionTools {
   /** The role of a session row that may not be stored yet */
   roleOfRow(m: Pick<SessionInfo, 'kind'>): RoleName {
     return roleOf(isAssistantKind(m.kind))
-  }
-
-  /**
-   * `isAssistantChild` over this host's rows: the Assistant is told by its row's kind, the folder by the stored one, or by `cwd` from a
-   * caller that is making the session and has not stored it yet
-   */
-  assistantChild(m: Pick<SessionInfo, 'id' | 'projectId' | 'askedBy'>, cwd?: string): boolean {
-    return isAssistantChild(
-      { projectId: m.projectId, askedBy: m.askedBy ?? null, cwd: () => cwd ?? this.host.store.sessions.sessionCwd(m.id) },
-      (id) => isAssistantKind(this.host.meta.get(id)?.kind),
-    )
   }
 
   /** Whether a session directs others, for provenance (#90): the Assistant does */
@@ -218,11 +206,15 @@ export class SessionTools {
           const asked = await this.host.ensureProjectAccess(sessionId, projectId, 'delegate', { text: task }, signal)
           if (!asked.ok) return asked
         }
-        const r = await base.createSession({ project: projectId, firstMessage: task, reportBack: true, ...(tool ? { tool } : {}), ...(name ? { name } : {}) })
-        if (!r.ok || !r.sessionId) return { ok: false, error: r.error ?? 'the session could not be made.' }
+        const r = await base.createSession({ project: projectId, ...(tool ? { tool } : {}), ...(name ? { name } : {}) })
+        const made = r.ok && r.sessionId ? this.host.meta.get(r.sessionId) : undefined
+        if (!made) return { ok: false, error: r.error ?? 'the session could not be made.' }
         // Its starter, which `askedBy` names only within one project: the role table's `acts` reads it
-        this.host.store.settings.setAppSetting(startedByKey(r.sessionId), sessionId)
-        return { ok: true, sessionId: r.sessionId, name: r.name ?? name ?? '' }
+        this.host.store.settings.setAppSetting(startedByKey(made.id), sessionId)
+        // The task is mail from the caller that needs the new session's reply (#2633), which the delivery gives it as its first input
+        const mailed = this.host.mailTask(sessionId, made, task)
+        if ('error' in mailed) return { ok: false, error: `the session ${JSON.stringify(made.name)} was made, but its task could not be given: ${mailed.error}` }
+        return { ok: true, sessionId: made.id, name: made.name, taskMail: mailed.messageId }
       },
     }
   }

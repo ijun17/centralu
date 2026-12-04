@@ -1,5 +1,5 @@
 import type { SessionInfo } from '@cc/protocol'
-import { busyWith, oneLineText, pausedOnBackground } from '@cc/protocol'
+import { busyWith, oneLineText } from '@cc/protocol'
 import type { DelegationHost } from './delegation-flow.js'
 import type { SessionTrashHost } from './session-trash.js'
 import type { HandOverScope } from '../dev-services/store/mailbox.js'
@@ -140,16 +140,11 @@ export class HandoffChildren {
     const remote = this.host.delegationFlow.remote.moveCaller(from, to)
     const removed = scope === 'removed'
     const delegated = [...this.host.children.delegations.values()].filter((d) => d.callerId === from)
-    /** The sessions with a task of the original's open: their report is the original's to hear, and the successor's once moved */
-    const owing = new Set(this.host.children.openTasks(from, 'from'))
     const stateOf = (s: SessionInfo): string => {
       // A card first, named as the busy rule names it (`busyWith`): a question blocks the session as an approval does
       const card = busyWith(s)
       if (card === 'question' || card === 'approval') return card === 'question' ? 'waiting on a question' : 'waiting for an approval'
       if (this.host.turnRunning(s)) return 'working'
-      // Work the original gave it is open (docs/plans/mailbox.md §10.6.3): while its own background work runs (#721) its last response waits for that work's end
-      if (owing.has(s.id) && pausedOnBackground(s)) return 'paused on its own background work; its report comes when that work ends'
-      if (owing.has(s.id)) return 'finished; its report has not been delivered yet'
       // Work given another project (a delegation that is not an agent) tells nobody when it ends: an answer the original never read is still owed
       if (delegated.some((d) => d.sessionId === s.id && d.settled && !d.agent)) return 'finished; its answer has not been read yet'
       // Settled: nothing is owed, and it is often still in use, so it moves with the rest (#738, #1475)
@@ -159,7 +154,6 @@ export class HandoffChildren {
     // A removed original gives only its children; work it gave another session, or another project's, is let go
     const linked = removed ? new Set(childIds) : new Set<string>([
       ...delegated.map((d) => d.sessionId),
-      ...owing,
       ...childIds,
     ])
     /*
@@ -193,12 +187,11 @@ export class HandoffChildren {
       sessions.push(id)
       const project = s.projectId !== original.projectId ? (projects.get(s.projectId ?? '') ?? s.projectId ?? '') : undefined
       // What the new session can actually do with it, by what moved (#693)
-      const told = owing.has(id)
       const can = project !== undefined
-        ? `It is that project's session: ${call('sessions', 'read', { sessionId: shortId(id) })} shows its answer${told ? ', and its report and its cards come to you' : ''}.`
+        ? `It is that project's session: ${call('sessions', 'read', { sessionId: shortId(id) })} shows its answer.`
         : s.askedBy === from
-          ? `${told ? 'Its report comes to you. ' : ''}You can stop or archive it, as a session you started: ${call('sessions', 'stop', { sessionId: shortId(id) })}.`
-          : `${told ? 'Its report and its cards come to you' : 'Nothing about it comes to you unless you ask'}. You did not start it, so you cannot stop or archive it.`
+          ? `You can stop or archive it, as a session you started: ${call('sessions', 'stop', { sessionId: shortId(id) })}.`
+          : 'You did not start it, so you cannot stop or archive it.'
       const folded = state === SETTLED_CHILD && project === undefined && s.askedBy === from
       moved.push({ handle: id, name: this.host.nameOf(id), state, can, ...(project !== undefined ? { project } : {}), ...(folded ? { folded: true } : {}) })
     }

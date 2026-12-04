@@ -1,15 +1,11 @@
 import type { OrchestratedSession, RecallHit } from '../adapters/contract.js'
 import { oneLineText, isAssistantKind, isAssistantOrCoordinator } from '@cc/protocol'
 import { rpcError } from '../rpc-error.js'
-import { inTurn } from '../idle.js'
 import { budgetOf } from './session-lines.js'
 import type { DelegationHost } from './delegation-flow.js'
 import type { HandoffFlowHost } from './handoff-flow.js'
 import { HUB_SENDER } from './hub-sender.js'
 import type { LinkedEvent, LinkedReports } from './linked-reports.js'
-import type { TurnContinue } from './turn-continue.js'
-import type { TurnInputs } from './turn-inputs.js'
-import type { MailSessionsView } from './mail-sessions.js'
 import type { SessionTrashHost } from './session-trash.js'
 import type { SessionToolsHost } from './session-tools.js'
 import { lastResponse, lastResponseSeq } from './turn-answer.js'
@@ -24,16 +20,12 @@ const HOST_RECALL_MAX_HITS = 50
  * What the linked-machine side reaches of the session manager (#1143), typed as the manager declares each member. The
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type LinkedHostHost = Pick<DelegationHost, 'meta' | 'store' | 'children' | 'deliver' | 'routedCards'> &
+export type LinkedHostHost = Pick<DelegationHost, 'meta' | 'store' | 'children' | 'routedCards'> &
   Pick<SessionTrashHost, 'delegationFlow'> &
   Pick<HandoffFlowHost, 'send'> &
   Pick<SessionToolsHost, 'centraluToolsFor'> & {
     /** Each linked machine's session's own background work, as the hub last heard it (linked-reports.ts) */
     readonly linkedReports: LinkedReports
-    /** A turn the provider ended for want of capacity, kept waiting to be continued (turn-continue.ts) */
-    readonly turnContinue: Pick<TurnContinue, 'stands' | 'waitsToContinue'>
-    readonly mail: Pick<MailSessionsView, 'cancelGiven'>
-    readonly inputs: Pick<TurnInputs, 'interrupt'>
   }
 
 /**
@@ -73,24 +65,18 @@ export class LinkedHost {
   }
 
   /**
-   * The cards of a session here that a hub's session reads as a giver of work it gave here (`host.cards`, #1948 step 6), so it knows the session
-   * waits on the person: this host judges which, by its own rule for its own givers (`RoutedCards.routedCards`, docs/plans/mailbox.md §10.6.4), the
-   * hub's session named by its address. None for a session a hub is not shown, or one that giver has no work open in. `answerable` is always false
-   * (only the person answers a card, #2633): the result's shape still has it, which a hub from before that reads
+   * The cards of a session here that a hub's session it started reads (`host.cards`, #1948 step 6), by this host's rule (`RoutedCards.routedCards`).
+   * `answerable` is always false (only the person answers a card, #2633), kept for a hub from before that
    */
   hubCards(sessionId: string, giver: string): { card: string; requestId: string; kind: 'question' | 'approval'; answerable: false }[] {
     this.directedFromHub(sessionId)
     return this.host.routedCards(sessionId, giver).map(({ card, requestId, kind }) => ({ card, requestId, kind, answerable: false }))
   }
 
-  /** `host.stopTask` (#2485), as `MailHooks.cancelGiven` decides */
-  hubStopTask(sessionId: string, giver: string, taskId: string): { stopped: boolean } {
+  /** `host.stopTask` (#2485) from an older hub: no turn is a task's any more (#2633), so none is stopped for one */
+  hubStopTask(sessionId: string): { stopped: boolean } {
     this.directedFromHub(sessionId)
-    const running = inTurn(this.host.meta.get(sessionId)?.state ?? 'idle') || this.host.turnContinue.waitsToContinue(sessionId)
-    const alone = this.host.mail.cancelGiven(sessionId, giver, taskId)
-    if (!running || !alone) return { stopped: false }
-    this.host.inputs.interrupt(sessionId)
-    return { stopped: true }
+    return { stopped: false }
   }
 
   /**

@@ -7,6 +7,7 @@ import { named, type FoundEntry } from './find.js'
 import type { MessageCalls } from './frame.js'
 import type { DelegationOrigin, MessageService } from './messages.js'
 import type { MailReach } from './reach.js'
+import type { Mailbox } from './mailbox.js'
 import type { RefComputers } from './session-refs.js'
 
 /**
@@ -82,6 +83,8 @@ export type AcrossPeers = {
 export type MailAcrossDeps = {
   hostId: string
   service: MessageService
+  /** Mail from the other side is written here as the mailbox writes any: a send, or a reply to the mail it names */
+  mailbox: Pick<Mailbox, 'send' | 'reply'>
   records: MailboxRecords
   reach: Pick<MailReach, 'labelOf' | 'projectOf' | 'untrusted' | 'projectLabel' | 'mayWrite' | 'isAssistant' | 'gone' | 'shownId'>
   /** This host's own sessions as the directory lists them */
@@ -118,7 +121,7 @@ const UNSURE_MS = 24 * 60 * 60_000
 const UNSURE_MAX = 500
 
 /** What a send across keeps in its copy here: the fields that cross, and that its sender marked it as a question (#2348, `MailFacts.question`), which only this side reads */
-export type Kept = { text: string; needsReply: boolean; urgent?: boolean; replyTo?: string; question?: true }
+export type Kept = { text: string; needsReply: boolean; urgent?: boolean; replyTo?: string; question?: true; choice?: number }
 
 /** The other side's answer to one call (`AcrossCore.ask`): written there, or refused; `maybe`: it may have been written there */
 export type Answer = { ok: true; messageId: string; to: string; address?: string; quiet?: true } | { ok: false; why: string; text: string; maybe?: boolean }

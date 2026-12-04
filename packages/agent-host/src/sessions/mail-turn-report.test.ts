@@ -202,7 +202,7 @@ describe('new work sent by mail after the first was reported', () => {
 describe('the person closing a chain whose work is going, over the real manager (3.10 as on main; owner decisions on #1914)', () => {
   /** The person's window wired as main.ts wires it */
   const personOf = () =>
-    new MailPerson(m.service, w.store.mailbox, m.delivery, {
+    new MailPerson(m.service, w.store.mailbox, m, {
       session: (id) => {
         const s = w.mgr.sessionInfo(id)
         return s ? { name: s.name, state: s.state } : undefined

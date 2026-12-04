@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path'
 import { mkdirSync, readFileSync, writeSync } from 'node:fs'
 import { APP_VERSION, errorMessage, PROTOCOL_VERSION, RESERVED_APP_IDS, type HostHandover, type HostLogon, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import { hostBuild, startActivityReport } from './keeper-link.js'
-import { activityCounts, inTurn, updateAtRest as updateAtRestOf, type ActivitySnapshot } from './idle.js'
+import { activityCounts, updateAtRest as updateAtRestOf, type ActivitySnapshot } from './idle.js'
 import { chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, privateDataFolderFor } from './data-dir.js'
 import { DEFAULT_ALLOWED_ORIGINS, HostServer, parseAllowedOrigins } from './transport/server.js'
 import { deriveHttpSecret } from './transport/http.js'
@@ -480,22 +480,17 @@ const userAppAdoption = new UserAppAdoption({
  * wakes a receiver with its mail and the version-1 tool mapped onto the message service. Delivery starts once the host is ready (below).
  */
 const hostMailbox = hostMail(store, mailSessionsOf(mgr), { hostId: hubSelfId(store) })
-const mailDelivery = hostMailbox.delivery
 mgr.mail.useMail(hostMailbox.hooks)
 // The person's side of the mailbox (§12, M3a-person): the window reads and writes the message tables through the host's one message service
-const mailPerson = new MailPerson(hostMailbox.service, store.mailbox, mailDelivery, {
+const mailPerson = new MailPerson(hostMailbox.service, store.mailbox, hostMailbox, {
   session: personSessions((id) => {
     const s = mgr.sessionInfo(id)
     return s ? { name: s.name, state: s.state } : undefined
   }, hostMailbox),
   projectLabel: (projectId) => hostMailbox.reach.projectLabel(projectId),
   untrusted: (projectId) => hostMailbox.reach.untrusted(projectId),
-  // A session's turn on a chain, from the turn records while the session is in a turn: the session Mark done and Drop tell, though they stop nothing (C12)
-  turnOn: (id) => {
-    const s = mgr.sessionInfo(id)
-    const turn = s && inTurn(s.state) ? hostMailbox.turns.current(id) : undefined
-    return turn && { work: turn.messageId ?? turn.starter }
-  },
+  // No turn is any mail's work (#2633): the chain view that reads it goes with step 7
+  turnOn: () => undefined,
   tellsNow: (id) => mgr.mail.tellsMailNow(id),
   tell: (id, text) => mgr.mail.tellMailNow(id, text),
   across: hostMailbox.across,
@@ -996,7 +991,7 @@ const shutdown = new Shutdown({
       agentVersions,
       sleeper,
       compaction: { stop: () => mgr.stopSelfCompaction() },
-      mailDelivery,
+      mailDelivery: hostMailbox.delivery,
       stopActivity: () => stopActivity(),
       stops: { settled: () => stopsSettled() },
       git: { stopAll: () => stopGitChildren() },

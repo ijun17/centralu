@@ -1,15 +1,7 @@
 import { APP_SLUG, frameField, oneLineText, type AgentDifficulty, type AgentModels, type PermissionPreset, type ToolDefaults } from '@cc/protocol'
 import { ANSWER_GROUNDS, askBeforeFinish } from './ask-project.js'
-import { worktreeSetupFrame } from './worktree-sessions.js'
 
-/**
- * start_agent and agent_session (#561) — an ordinary session starts another agent (Claude or Codex) in its own
- * project and works with it: gives it a task, waits for its answer, sends it more, stops it.
- *
- * Standing the child up, the consent, the ceiling and the waits are the manager's (`SessionManager.startAgent`,
- * `agentSession`), on ask_project's machinery (`Delegation`, `AgentRunWait`). What lives here is the pure part: the
- * ceiling, the preset rule and the frame the task travels in.
- */
+/** The pure part of starting an agent (#561): the ceiling, the preset rule, the names and the frame a linked machine's task travels in */
 
 /**
  * The default ceiling under safe/normal (auto has none; prefs.agentCeiling overrides either).
@@ -33,50 +25,10 @@ export function presetWithin(child: PermissionPreset, parent: PermissionPreset):
   return PRESET_RANK[child] <= PRESET_RANK[parent]
 }
 
-/**
- * How a child reaches its parent before it finishes (#1984): the address `mail` resolves to the session that started it, which nothing else the child
- * sees names. Said before it sends (#2133): a child that read "assistant" as the session that gave it the job mailed progress there, and its answer
- * reaches the parent by itself
- */
+/** How a child reaches its parent before it finishes (#1984, #2133): "parent", which nothing else the child sees names */
 const PARENT_MAIL = `No progress reports needed. ${askBeforeFinish('parent')} ("assistant" is someone else). `
 
-const ASSISTANT_PARENT_MAIL = `No progress reports needed. ${askBeforeFinish('parent')} ("assistant" is the same session). `
-
-/** Whether `child` can mail `senderId` as its `parent` (#1984): started by it, with the mail tool (a project's session, or the Assistant's child, #2577) */
-export function canMailParent(child: { askedBy?: string | null; projectId?: string | null }, senderId: string, assistantChild: boolean): false | 'parent' | 'assistant' {
-  if (child.askedBy !== senderId) return false
-  if (child.projectId) return 'parent'
-  return assistantChild ? 'assistant' : false
-}
-
-/**
- * The message a child receives. It says who asks and how the answer travels back, as `askFrame` does: the
- * child cannot see its parent, and its final text is all the parent reads; so the answer waits for the child's own
- * background work rather than ending the turn on "waiting for it" (#729). It directs nothing else (product-spec.md
- * §1.2): the task is the parent's words, and the child works under its own approvals.
- */
-export function agentFrame(parentName: string, task: string, setupProblems: readonly string[] = [], instructions = '', mailParent: false | 'parent' | 'assistant' = false): string {
-  return [
-    `[Another session in this project, "${frameField(parentName)}", gives you this task through Centralu. ` +
-      'Your final message goes back to it as the answer: keep it short, and name the files it should read by their absolute paths. ' +
-      `${ANSWER_GROUNDS} ` +
-      (mailParent === 'parent' ? PARENT_MAIL : mailParent === 'assistant' ? ASSISTANT_PARENT_MAIL : '') +
-      // #729: children that backgrounded their verify and ended the turn "waiting for it" left the parent unanswered (#721)
-      'Wait for your own background work that ends (a test run, a build) inside your turn before you answer.]',
-    // #841 item 3: the agent does not read the session's notices, and met a missing `.env` as a failing command
-    ...(setupProblems.length ? ['', worktreeSetupFrame(setupProblems)] : []),
-    '',
-    task,
-    ...projectInstructions(instructions),
-  ].join('\n')
-}
-
-/**
- * The person's instructions for agents started in the project (#1161 item 2, `ProjectInfo.agentInstructions`), after
- * the task: the rules every brief repeated (worktrees, stacking, what never to run), set once in the project's
- * settings. Said to be the person's, from the project's settings on the computer the child runs on, so the child tells
- * them apart from the parent's task. Nothing when none are set.
- */
+/** The person's instructions for agents started in the project (#1161 item 2), after the task and said to be the person's; nothing when none are set */
 function projectInstructions(text: string): string[] {
   const t = text.trim()
   return t ? ['', "[The person's standing instructions for agents started in this project, from the project's settings on this computer:]", '', t] : []
@@ -119,7 +71,7 @@ export function agentChoice(
 }
 
 /**
- * The task of a child started on a linked machine (#1038): as `agentFrame`, said as from a session of the same
+ * The task of a child started on a linked machine (#1038), said as from a session of the same
  * repository on another computer, whose name the link already gives as "<name> on <hub>". It goes as a task by mail
  * (#1948 step 6) to a machine that takes the hub's mail, so the child can mail its parent mid-task (#2067 item 2)
  */

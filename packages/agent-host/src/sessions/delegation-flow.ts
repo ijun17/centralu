@@ -8,7 +8,6 @@ import type { DelegationHost } from './delegation-host.js'
 import { AgentStartFlow } from './start-agent-flow.js'
 import { BackgroundStops } from './background-stops.js'
 import { DelegationWaits } from './delegation-waits.js'
-import { DelegationForks } from './delegation-forks.js'
 import { ObservedTurns } from './observed-turns.js'
 import { AgentSessionActions } from './agent-session-actions.js'
 import { RemoteAgents } from './remote-agents.js'
@@ -29,8 +28,6 @@ export class DelegationFlow {
   private readonly stops: BackgroundStops
   /** The waits on a delegated turn and the answers they give (delegation-waits.ts) */
   private readonly waits: DelegationWaits
-  /** A fork of a busy session for a requester (delegation-forks.ts) */
-  private readonly forks: DelegationForks
   /** Turns read by a session that does not own them, and an observer's note (observed-turns.ts) */
   private readonly observed: ObservedTurns
   /** agent_session's actions (agent-session-actions.ts) */
@@ -42,7 +39,6 @@ export class DelegationFlow {
     this.starts = new AgentStartFlow(host, this)
     this.stops = new BackgroundStops(host)
     this.waits = new DelegationWaits(host)
-    this.forks = new DelegationForks(host, this)
     this.observed = new ObservedTurns(host)
     this.actions = new AgentSessionActions(host, this)
     this.remote = new RemoteAgents(host, this.starts)
@@ -70,15 +66,12 @@ export class DelegationFlow {
    */
   delegate(w: DelegatedWork): { d: Delegation; delivered: Promise<string | null> } {
     const d = this.startDelegation(w.key, w.callerId, w.sessionId, w.target, w.agent)
-    const { taskId, withdraw } = this.host.children.delegated(w.callerId, w.sessionId, w.via, w.task)
-    if (taskId) d.taskId = taskId
     const caller = this.host.meta.get(w.callerId)
     const delivered = (async () => {
       try {
         await this.host.deliver(w.sessionId, w.frame, undefined, { sessionId: w.callerId, name: caller ? labelOf(this.host.store.messages, caller) : w.callerId }, false, undefined, 'inline', undefined, w.stillAllowed)
         return null
       } catch (e) {
-        withdraw()
         d.wait.fail(e instanceof Error ? e : new Error(errorMessage(e)))
         this.host.children.dropDelegation(w.key, d)
         if (this.host.agentRuns.get(w.sessionId) === d.wait) this.host.agentRuns.delete(w.sessionId)
@@ -147,10 +140,6 @@ export class DelegationFlow {
     return this.waits.agentAsking(...a)
   }
 
-  /** `DelegationForks.forkFor` (delegation-forks.ts), kept on the flow for its callers */
-  forkFor(...a: Parameters<DelegationForks['forkFor']>): ReturnType<DelegationForks['forkFor']> {
-    return this.forks.forkFor(...a)
-  }
 
   /** `DelegationWaits.agentAtRest` (delegation-waits.ts), kept on the flow for its callers */
   agentAtRest(...a: Parameters<DelegationWaits['agentAtRest']>): ReturnType<DelegationWaits['agentAtRest']> {

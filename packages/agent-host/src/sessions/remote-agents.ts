@@ -6,7 +6,7 @@ import { awayRefusal } from '../links/machine-reach.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
 import { readJsonObjects } from '../dev-services/store/json.js'
 import { heldLine } from '../mail/across-core.js'
-import type { TaskStanding } from '../mail/delegation.js'
+import type { TaskStanding } from '../mail/linked-tasks.js'
 import { inTurn } from '../idle.js'
 import { agentStartGateError } from './agent-start-gates.js'
 import { ANSWER_READ_MAX_CHARS, ASK_WAIT_MS, clipAnswer, NO_WORDS, taskLine } from './ask-project.js'
@@ -470,7 +470,6 @@ export class RemoteAgents {
         // In a turn none of the caller's tasks started: its state word, nothing of the turn
         if (inTurn(now.state)) return this.working(rec, false)
         // Reading where it stands reads the reports the caller holds of it, as a local child's status does
-        this.host.children.answered(callerId, rec.sessionId)
         return { ok: true, state: 'at_rest', sessionId: rec.sessionId, sessionName: rec.name, tool: rec.tool, answer: this.host.linkedTasks?.lastAnswer(callerId, rec.sessionId) ?? NOTHING_REPORTED, sessionState: now.state }
       }
       case 'stop': {
@@ -596,7 +595,6 @@ export class RemoteAgents {
    */
   private async reported(rec: RemoteAgent, callerId: string, taskId: string, s: TaskStanding): Promise<ChildRunResult> {
     if (this.of(rec.sessionId)?.callerId !== callerId) return this.working(rec, false)
-    this.host.children.answered(callerId, rec.sessionId)
     if (s.state === 'open') return this.working(rec, true)
     if (s.state === 'ended') return { ok: false, error: `"${rec.name}" [${rec.sessionId}] on ${rec.machine} did not finish: its task there ended with no report (${s.why}).` }
     if (s.outcome === 'waiting') {

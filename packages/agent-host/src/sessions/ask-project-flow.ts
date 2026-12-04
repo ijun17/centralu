@@ -1,5 +1,4 @@
 import type { Delegation } from './child-ownership.js'
-import { errorKindWord } from './error-kind.js'
 import { ASK_WAIT_MS, answerAt, askFrame, awayFor, clipAnswer, matchProjects, pathsIn, pickAskedSession, projectChoice, taskLine, type AskableProject } from './ask-project.js'
 import { awayRefusal } from '../links/machine-reach.js'
 import { labelOf, lastActiveOf, progressOf } from './transcript-view.js'
@@ -11,7 +10,7 @@ import { isOrdinary } from './session-facts.js'
 import { parseAddress, sessionAddress } from '../mail/address.js'
 import { heldLine } from '../mail/across-core.js'
 import { linkedWords, NOTHING_SENT_NO_MAIL, type RemoteAgents } from './remote-agents.js'
-import { unfinished } from '../mail/delegation.js'
+import { unfinished } from '../mail/linked-tasks.js'
 import { questionWithdrawn } from './tool-answers.js'
 import { call } from '../tools/answer.js'
 import { shortId } from '../tools/session-ref.js'
@@ -238,7 +237,7 @@ export class AskProjectFlow {
     if (current && current !== pending && !current.settled) return stillWorking
     // A session that cannot take it now is sent it as mail, which starts a turn of its own once it is free (docs/plans/mailbox.md §10.6.2)
     if (!this.host.takesSendNow(chosen.id)) {
-      const mailed = this.host.mailTask(callerId, this.host.meta.get(chosen.id)!, 'ask_project', opts.task)
+      const mailed = this.host.mailTask(callerId, this.host.meta.get(chosen.id)!, opts.task)
       return 'error' in mailed ? { ok: false, error: mailed.error } : { ok: true, project: target.name, ...mailed }
     }
     if (pending) this.host.children.dropDelegation(key)
@@ -391,7 +390,6 @@ export class AskProjectFlow {
     }
     const answer = r.answer ?? ''
     // The answer is the report on the task: a copy kept of it here is answered, so no report comes for it again
-    if (r.taskId) this.host.children.answered(callerId, there, { ok: true, text: answer })
     // Paths in the answer are the hub's files: listed, not opened to the caller
     return { ok: true, state: 'done', ...base, answer: clipAnswer(answer, r.sessionName), readable: [], outside: pathsIn(answer) }
   }
@@ -426,7 +424,6 @@ export class AskProjectFlow {
       return cards.length ? asking(cards) : { ok: true, state: 'working', ...base }
     }
     // The call gives the caller the report: it does not wake it again
-    this.host.children.answered(callerId, ask.child)
     const failed = unfinished(s)
     if (failed !== null || s.state !== 'reported') return { ok: false, error: `${ask.project}'s session "${ask.sessionName}" [${ask.sessionId}] did not finish: ${failed}. Tell the person, or ask again with a clearer task.` }
     const answer = await linkedWords(reader, ask.sessionId, ask.sessionName, s.answer)
@@ -477,7 +474,6 @@ export class AskProjectFlow {
       case 'cancelled':
         return { ok: false, error: `The call was cancelled, so ${d.target.name}'s session "${sessionName()}" was stopped.` }
       case 'failed':
-        this.host.children.answered(d.callerId, d.sessionId, { ok: false, error: errorKindWord(r.error) }, d.taskId)
         return {
           ok: false,
           error: `${d.target.name}'s session "${sessionName()}" [${d.sessionId}] did not finish: ${r.error}. Tell the person, or ask again with a clearer task.`,
@@ -490,7 +486,6 @@ export class AskProjectFlow {
      */
     const running = this.host.ownTasksRunning(d.sessionId)
     const paused = running.length ? running : undefined
-    this.host.children.answered(d.callerId, d.sessionId, paused ? undefined : { ok: true, text: r.answer }, d.taskId)
     return {
       ok: true, state: 'done', ...base, sessionName: sessionName(), answer: clipAnswer(r.answer, sessionName(), answerAt(this.host.store.messages, d.sessionId, r.answer)), readable: granted, outside,
       ...(paused ? { paused: pausedWords(paused, d.sessionId) } : {}),

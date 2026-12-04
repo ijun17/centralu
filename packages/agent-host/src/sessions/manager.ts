@@ -336,7 +336,6 @@ export class SessionManager {
         this.store.sessions.upsertSession(m)
         this.emit({ type: 'interruption', sessionId: m.id, interruption: m.interruption ?? null })
       },
-      waitEnded: (id, cause, end) => this.mail.mailWaitEnded(id, cause, this.meta.get(id)?.askedBy ?? null, end),
       updateStep: (cut, step, err) => this.tenure.updateStep(cut, step, err),
       // Through Centralu's channel: sent only while the wait still stands (a Stop or a message of the person's takes it away, even while a restart is waited out)
       send: (id, note, gate) => {
@@ -851,7 +850,7 @@ export class SessionManager {
       builderRefOf: (...a) => self.appSessions.builderRefOf(...a),
       takesSendNow: (...a) => self.mail.takesSendNow(...a),
       mailTask: (...a) => self.mail.mailTask(...a),
-      withdrawTasks: (...a) => self.mail.withdrawTasks(...a),
+      withdrawMail: (...a) => self.mail.withdrawMail(...a),
       get linkedTasks() {
         return self.mail.linkedTasks
       },
@@ -942,18 +941,9 @@ export class SessionManager {
           console.error(`[mail] ${id.slice(0, 8)}: ${errorMessage(e)}`)
         }
       },
-      mailStopped: (id, why, o) => self.mail.mailStopped(id, why, o),
-      mailRequestTurnEnded: (id) => self.mail.mailRequestTurnEnded(id),
-      mailLastResponse: (id, last) => self.mail.mailLastResponse(id, last),
+      mailStopped: (id, why, error) => self.mail.mailStopped(id, why, error),
       mailNotice: (...a) => self.mail.mailNotice(...a),
-      mailTurnInputs: (id, turn) => self.mail.mailTurnInputs(id, turn),
-      mailEvent: (e, ended) => {
-        try {
-          self.mail.hooks?.sessionEvent?.(e, ended)
-        } catch (err) {
-          console.error(`[mail] ${e.sessionId?.slice(0, 8) ?? '?'}: ${errorMessage(err)}`)
-        }
-      },
+      mailTurnEnded: (id) => self.mail.mailTurnEnded(id),
       mailWork: (id) => {
         try {
           return self.mail.hooks?.openWork?.(id) ?? { unanswered: [], owed: [] }
@@ -1112,7 +1102,6 @@ export class SessionManager {
       tellSession: (...a) => self.reports.tellSession(...a),
       tellFromCentralu: (...a) => self.reports.tellFromCentralu(...a),
       roleOf: (...a) => self.tools.roleOf(...a),
-      assistantChild: (...a) => self.tools.assistantChild(...a),
       toolLabel: (...a) => self.toolRegistry.toolLabel(...a),
       get tools() {
         return self.tools
@@ -1194,7 +1183,6 @@ export class SessionManager {
       updateCentraluAsked: (...a) => this.updatesAsked.updateCentraluAsked(...a),
       linkedReader: () => this.linkedReader,
       updateSettings: (sessionId, settings, by) => this.updateSettings(sessionId, settings, by),
-      forkFor: (callerId, target, text, readOnly, via, signal) => this.delegationFlow.forkFor(callerId, target, text, readOnly, via, signal),
       listAgents: (...a) => this.delegationFlow.listAgents(...a),
       createProjectAsked: (sessionId, spec, signal) => this.projectCreation.createProjectAsked(sessionId, spec, signal),
       askAppProject: (sessionId, spec, signal) => this.projectCreation.askAppProject(sessionId, spec, signal),

@@ -50,9 +50,9 @@ export function sessionMail(sessionId: string, mailbox: Mailbox, records: Mailbo
   const me = host.caller(sessionId)
   if (!me) return undefined
   const across = host.across
-  const far = async (to: string, input: { text: string; needsReply: boolean; replyTo?: string; choices?: readonly string[] }): Promise<MailSent> => {
+  const far = async (to: string, input: { text: string; needsReply: boolean; replyTo?: string; choices?: readonly string[]; choice?: number }): Promise<MailSent> => {
     if (!across) throw new MailRefused({ why: 'cannot_write', to, reason: 'elsewhere' })
-    const r = await across.send(sessionId, { to, text: input.text, needsReply: input.needsReply, ...(input.replyTo ? { replyTo: input.replyTo } : {}), ...(input.choices ? { choices: [...input.choices] } : {}) })
+    const r = await across.send(sessionId, { to, text: input.text, needsReply: input.needsReply, ...(input.replyTo ? { replyTo: input.replyTo } : {}), ...(input.choices ? { choices: [...input.choices] } : {}), ...(input.choice !== undefined ? { choice: input.choice } : {}) })
     if (!r.ok) throw new MailRefused({ why: 'across', text: r.text })
     return { id: r.messageId, to: r.address ?? to, computer: r.computer }
   }
@@ -95,7 +95,9 @@ export function sessionMail(sessionId: string, mailbox: Mailbox, records: Mailbo
       const answers = records.message(input.mailId.trim())
       const other = answers && answers.sender !== me.address ? answers.sender : undefined
       if (answers && other && across?.foreign(other) && records.recipient(answers.id, me.address)) {
-        const sent = await far(other, { text: input.text ?? '', needsReply: false, replyTo: answers.id })
+        // A pick with no words of its own says its choice's words, as a reply here does
+        const words = input.text?.trim() ? input.text : input.choice ? (answers.choices?.[input.choice - 1] ?? '') : ''
+        const sent = await far(other, { text: words, needsReply: false, replyTo: answers.id, ...(input.choice !== undefined ? { choice: input.choice } : {}) })
         return { ...sent, answers }
       }
       const r = mailbox.reply(me.address, input)

@@ -1,21 +1,11 @@
-import { errorMessage, TurnOrigin } from '@cc/protocol'
+import { TurnOrigin } from '@cc/protocol'
 import type { StoredMessage } from '@cc/protocol'
 import type { Store } from '../dev-services/store.js'
 import type { AgentRunWait } from './app-agents.js'
 import { asObj, tryParseJson } from '../json-value.js'
 import { isHubSender } from './hub-sender.js'
 import { isSessionId } from '../mail/address.js'
-import type { ThreadOrigin } from '../dev-services/store/mail-types.js'
-import type { AnswerGiven, GivenTask } from '../mail/delegation.js'
-import type { TurnSource, TurnStart } from '../mail/turns.js'
 import type { AgentStartRecord } from './agent-start-record.js'
-
-/**
- * How long a session whose own background work (#721) ended with no turn running, here or on a linked machine (#723), waits for the turn that
- * work's end may start before its last response answers (docs/plans/mailbox.md §10.6.3). Claude starts that turn within a second of the task's end
- * (its task-notification); a task the person stopped by hand starts none, and the last response then answers.
- */
-export const OWN_WORK_SETTLE_MS = 60_000
 
 /** One ask_project call's work in the target project (#371 part B) — see `ChildOwnership.delegations` */
 export type Delegation = {
@@ -33,8 +23,6 @@ export type Delegation = {
   stop(why: string): void
   /** A child start_agent started in the caller's own project (#561), rather than ask_project's delegated session */
   agent?: boolean
-  /** The caller's task this delegation gave, when the mailbox wrote it down: the one its calls wait on (`ChildOwnership.answered`) */
-  taskId?: string
   /** How many of the caller's calls are waiting on it right now (`awaitAgent`, `awaitDelegation`) */
   waiters?: number
   /** The owner's calls waiting on it now, ended when a handoff gives it to another session (#693) */
@@ -42,17 +30,12 @@ export type Delegation = {
 }
 
 /**
- * Whose a turn is (#1377): the person's (it ran for the person's own messages), or the work's (a caller's message, an app's or
- * Centralu's, or none: the CLI's own). A turn belongs to no one (docs/plans/mailbox.md §10.6.3); this survives only as what a hub is
- * told of a turn's end (`LinkedReports`) and the mailbox's `mail_turns.started_by`. `wrote`: the person's message went into a turn of
- * the work. `cut`: an update of Centralu cut the turn and Centralu continued it (#1966): its end says so.
+ * Whose a turn is (#1377), as a hub is told of a turn's end (`LinkedReports`): the person's or the work's. `wrote`: the person's message went
+ * into a turn of the work. `cut`: an update of Centralu cut the turn and Centralu continued it (#1966)
  */
 export type TurnStarter = { by: 'person' | 'work'; wrote?: true; cut?: true }
-/**
- * A message given the tool, as its user row keeps it (#1639): the input id it went in under, whose it is, and a hub's message's origin (#1604).
- * `from`: the session that sent it; `unowned`: its sender is no session (`isSessionId`: a hub's Assistant, Centralu's own notice), so a turn it
- * starts has no owner here and is no task's, not even the person's (#2290)
- */
+/** What a message of the work that starts a turn is: a caller's own, a report or notice about another session (Centralu's), or an app's */
+type TurnSource = 'caller' | 'report' | 'app'
 type Entry = { id: string; by: 'person' | 'work'; source: TurnSource; origin?: TurnOrigin; from?: string; unowned?: true }
 /**
  * The entry a user row is, when it went in under an input id (#1639): the person's when no one else is named on it. A first prompt and the
@@ -85,20 +68,11 @@ function starterFor(ran: readonly Entry[]): Decided {
   return { turn: { by: 'work', ...(ran.some((e) => e.by === 'person') ? { wrote: true as const } : {}) }, cli: false, source: work.source, ...(work.from ? { from: work.from } : {}), ...(work.unowned ? { unowned: true as const } : {}) }
 }
 /**
- * Where the turns of a session a hub gives messages began (#1604), in `turn_span:<session>`, kept in the store because a hub reads a turn's words
- * after the turn: by then the next one may have begun, and a host that takes the session over after a swap must know where the running turn began.
- * `latest`: the row the last turn that began began after, and whether it has ended; `previous`: the same for the turn before it. `starts` (#1812):
- * the rows the last turns began after, oldest first, up to `TURN_STARTS_KEPT`, so a turn a hub reads after more than one turn has followed it ends
- * where the next began. Kept beside `latest` and `previous`, which a build before it reads; a list that does not end at `latest` (that build wrote
- * the span since) is not read
+ * Where a session's turns began (#1604, #1812), in `turn_span:<session>`, so a hub reads a turn's words after the next began, also across a
+ * host swap. `starts`: the last `TURN_STARTS_KEPT` starts, kept beside `latest` and `previous`, which older builds read
  */
 const turnSpanKey = (sessionId: string) => `turn_span:${sessionId}`
 const TURN_STARTS_KEPT = 8
-/**
- * The last row stored when a question card of the session was last answered (#1948), in `question_answered:<session>`: the answer goes
- * to the tool and is stored nowhere else, so a stop notice that quotes the turn knows the turn took the person's answer in
- */
-const questionAnsweredKey = (sessionId: string) => `question_answered:${sessionId}`
 type TurnSpan = { latest?: { since: number; ended?: true }; previous?: { since: number }; starts?: readonly number[] }
 function readTurnSpan(raw: string | null): TurnSpan {
   if (raw === null) return {}
@@ -127,11 +101,8 @@ export type OwnerMove = {
 type OwnershipStore = Pick<Store, 'children' | 'settings' | 'mailbox' | 'messages'>
 
 /**
- * Who owns a child session's work (#428): the delegations and start requests a session made, and what a handoff gave away. What a session
- * owes the sessions that gave it work is the mailbox's open tasks (`openTasks`, docs/plans/mailbox.md §10.6.3). Each change that has a store
- * mirror writes it here, so memory and store do not drift apart; reads go through the read-only maps. A handoff's move of what only memory
- * holds is one operation (`moveOwner`); the stored move is the mail's (`Handoffs.handOver`) with the parent link and the start
- * requests in one transaction (`Store.moveChildren`, docs/plans/mailbox.md §10.6.5).
+ * Who owns a child session's work (#428): the delegations and start requests a session made, and what a handoff gave away. A change with a
+ * store mirror writes it here; a handoff's move of what only memory holds is `moveOwner`, the stored move `Store.moveChildren`
  */
 export class ChildOwnership {
   /**
@@ -167,130 +138,9 @@ export class ChildOwnership {
   readonly handedOver: ReadonlyMap<string, { from: string; to: string }> = this.given
   constructor(private readonly store: OwnershipStore) {}
 
-  /** The mailbox's way of hearing that a session gave another one work (docs/plans/mailbox.md §8.1), set by the host when it has one */
-  private delegatedHook: ((callerId: string, childId: string, origin: ThreadOrigin, task: string) => GivenTask | undefined) | undefined
-  onDelegated(hook: ChildOwnership['delegatedHook']): void {
-    this.delegatedHook = hook
-  }
-
-  /** The mailbox's open tasks between a session and others (docs/plans/mailbox.md §10.6.3), set by the host when it has one */
-  private openTasksHook: ((sessionId: string, side: 'to' | 'from') => string[]) | undefined
-  onOpenTasks(hook: ChildOwnership['openTasksHook']): void {
-    this.openTasksHook = hook
-  }
-
-  /**
-   * The sessions with a task open between them and `sessionId` (delivered, not settled, not released): the senders of its tasks (`to`, whom it
-   * owes an answer; `PERSON` for the person's own work), or the receivers of its own (`from`, whose answer it waits for). None with no mailbox. Never throws
-   */
-  openTasks(sessionId: string, side: 'to' | 'from'): string[] {
-    try {
-      return this.openTasksHook?.(sessionId, side) ?? []
-    } catch (e) {
-      console.error(`[mail] could not read the tasks open with ${sessionId.slice(0, 8)} (${errorMessage(e)})`)
-      return []
-    }
-  }
-
-  /**
-   * The mailbox's way of keeping work the person owns (§8.1): a session a script or the RPC started with a first message. `started` writes it down
-   * before the message goes in, `withdrawn` takes it back when the message could not go in. The task is answered as any task is (mailbox.md §10.6.3).
-   * Set by the host when it has a mailbox
-   */
-  private personWork: { started(sessionId: string, text: string, fromScript?: { credential: string }): void; withdrawn(sessionId: string): void } | undefined
-  onPersonWork(hooks: ChildOwnership['personWork']): void {
-    this.personWork = hooks
-  }
-
-  /**
-   * A new session's first message `text`, sent by `send`. A script's (`fromScript`) is work the person owns, written down first; when
-   * `send` throws, no turn will come of it and the person's task is withdrawn (#1463) before the error goes on
-   */
-  firstMessage(sessionId: string, text: string, fromScript: { credential: string } | undefined, send: () => void): void {
-    if (!fromScript) return send()
-    this.personCall('write down the work for the person started in', sessionId, (w) => w.started(sessionId, text, fromScript))
-    try {
-      send()
-    } catch (e) {
-      this.personCall('withdraw the work for the person started in', sessionId, (w) => w.withdrawn(sessionId))
-      throw e
-    }
-  }
-
-  private personCall(what: string, sessionId: string, call: (w: NonNullable<ChildOwnership['personWork']>) => void): void {
-    try {
-      if (this.personWork) call(this.personWork)
-    } catch (e) {
-      console.error(`[mail] could not ${what} ${sessionId.slice(0, 8)} (${errorMessage(e)})`)
-    }
-  }
-
-  /** The mailbox's way of hearing that a session is done with work it gave (it deletes the session that did it), set by the host when it has one */
-  private finishedHook: ((callerId: string, childId: string) => void) | undefined
-  onFinishedWith(hook: ChildOwnership['finishedHook']): void {
-    this.finishedHook = hook
-  }
-
-  /** `callerId` is done with what `childId` did for it, and deletes the session: a thread whose work was reported is closed. Never throws */
-  finishedWith(callerId: string, childId: string): void {
-    if (callerId === childId || !this.finishedHook) return
-    try {
-      this.finishedHook(callerId, childId)
-    } catch (e) {
-      console.error(`[mail] could not close the work ${childId.slice(0, 8)} did for ${callerId.slice(0, 8)} (${errorMessage(e)})`)
-    }
-  }
-
-  /** The mailbox's way of hearing that a call returned the answer of work it gave (§8.1), set by the host when it has one */
-  private answeredHook: ((callerId: string, childId: string, how?: AnswerGiven, taskId?: string) => boolean) | undefined
-  onAnswered(hook: ChildOwnership['answeredHook']): void {
-    this.answeredHook = hook
-  }
-
-  /**
-   * A call of `callerId` returned what `childId` answered (`how`: it finished with this text, or its turn failed with this reason), or read where it
-   * stands without one: the reports the mailbox holds for the caller are settled, and the thread is reported on by the call. Returns false when that
-   * turn does not answer the task the call waited on (`taskId`, else the caller's newest): it joined the turn and is given again (#2369). Never throws
-   */
-  answered(callerId: string, childId: string, how?: AnswerGiven, taskId?: string): boolean {
-    if (callerId === childId || !this.answeredHook) return true
-    try {
-      return this.answeredHook(callerId, childId, how, taskId)
-    } catch (e) {
-      console.error(`[mail] could not settle what ${callerId.slice(0, 8)} read of ${childId.slice(0, 8)} (${errorMessage(e)})`)
-      return true
-    }
-  }
-
-  /**
-   * `callerId` gave `childId` this task by `origin`, delivered by the host: the mailbox writes it down, in step with the old path
-   * (a thread the caller owns and the child is assigned, `running`). Returns the task's id, none when nothing was written, and how to withdraw it,
-   * for a task written before its words go in (start_agent's) that could not go in. Neither throws: the mailbox must not break a delegation
-   */
-  delegated(callerId: string, childId: string, origin: ThreadOrigin, task: string): GivenTask {
-    if (callerId === childId || !this.delegatedHook) return { withdraw: () => {} }
-    try {
-      const given = this.delegatedHook(callerId, childId, origin, task)
-      return {
-        ...(given?.taskId ? { taskId: given.taskId } : {}),
-        withdraw: () => {
-          try {
-            given?.withdraw()
-          } catch (e) {
-            console.error(`[mail] could not withdraw the work ${callerId.slice(0, 8)} gave ${childId.slice(0, 8)} (${errorMessage(e)})`)
-          }
-        },
-      }
-    } catch (e) {
-      console.error(`[mail] could not write down the work ${callerId.slice(0, 8)} gave ${childId.slice(0, 8)} (${errorMessage(e)})`)
-      return { withdraw: () => {} }
-    }
-  }
-
   /** The session is deleted: nothing kept of its turns (for a hub that followed them) is kept (`purgeSession` removes the same keys by their shape) */
   forgetTurns(sessionId: string): void {
     this.store.settings.deleteAppSetting(turnSpanKey(sessionId))
-    this.store.settings.deleteAppSetting(questionAnsweredKey(sessionId))
     this.starters.delete(sessionId)
     this.named.delete(sessionId)
   }
@@ -320,11 +170,8 @@ export class ChildOwnership {
     })
   }
   /**
-   * The rows of the last turn that ended, when this session's turns were seen to begin (#1604): the latest when it has ended, else the one before
-   * it up to where the latest began (a hub reads a turn's end after the next one has begun). A turn that ended with nothing to say has no words,
-   * and never the turn before's. None recorded (a turn from before this build, a session no hub gives messages): undefined. `since` (#1812): the
-   * turn that began after that row, the one a hub was told ended, up to where the next began. A row that is not a start kept (one more than
-   * `TURN_STARTS_KEPT` turns ago, or a span a build before it wrote) reads as with none: the last turn that ended
+   * The rows of the last turn that ended (#1604): the latest when it has ended, else the one before it up to where the latest began. `since`
+   * (#1812): the turn that began after that row, while it is a start kept. Undefined when no turn was seen to begin
    */
   turnRows(sessionId: string, since?: number): { after: number; through?: number } | undefined {
     const span = readTurnSpan(this.store.settings.appSetting(turnSpanKey(sessionId)))
@@ -342,35 +189,6 @@ export class ChildOwnership {
     const since = readTurnSpan(this.store.settings.appSetting(turnSpanKey(sessionId))).latest?.since
     return since === undefined ? undefined : { after: since }
   }
-  /** A question card of the session was answered (#1948): the answer went to the tool, into the turn running (`latestTurnInputs`) */
-  noteQuestionAnswered(sessionId: string): void {
-    this.store.settings.setAppSetting(questionAnsweredKey(sessionId), String(this.store.messages.nextSeq(sessionId) - 1))
-  }
-  /**
-   * Who gave each thing that may have entered the session's latest turn (#1948): every user row stored since the turn before it began (every row,
-   * with no turn before), as the session id that sent it, or null for one no session sent (the person, an app, a script, a relayed report, words
-   * read back from the tool's own record), and a null for a question card answered since. The turn before's own rows count too. Mail given in
-   * leaves no user row (the mailbox has those) but a delegated task's, which names its sender (`SessionEvents.deliverMail`). No turn seen to begin: one null
-   */
-  latestTurnInputs(sessionId: string): (string | null)[] {
-    const span = readTurnSpan(this.store.settings.appSetting(turnSpanKey(sessionId)))
-    if (!span.latest) return [null]
-    const from = span.previous?.since ?? 0
-    const answered = Number(this.store.settings.appSetting(questionAnsweredKey(sessionId)) ?? NaN)
-    const rows = this.store.messages.loadUserRowsFrom(sessionId, from).map((row) => {
-      const p = asObj(row.payload)
-      const sender = asObj(p.from).sessionId
-      // Only a session's own message names it (`from`): the person's, an app's, a script's, a hub's Assistant's, Centralu's and the tool's own record's rows name none
-      return isSessionId(sender) && p.relayed !== true ? sender : null
-    })
-    return answered >= from ? [...rows, null] : rows
-  }
-  /** The mailbox's way of hearing that a turn started (§6), set by the host when it has one */
-  private turnStartedHook: ((sessionId: string, turn: TurnStart) => void) | undefined
-  onTurnStarted(hook: ChildOwnership['turnStartedHook']): void {
-    this.turnStartedHook = hook
-  }
-
   /** Whose a turn is is read from the store's user rows (#1639, docs/plans/turn-starter.md "After #1948 step 3"): the session's entries after row `after` */
   private entries(sessionId: string, after: number, inputs?: readonly string[]): Entry[] {
     return this.store.messages.loadUserRowsFrom(sessionId, after).flatMap((row) => {
@@ -404,22 +222,11 @@ export class ChildOwnership {
     this.decide(sessionId, starterFor(ran), true)
     return ran.at(-1)?.origin
   }
-  /** Records whose the running turn is and tells the mailbox; `again`: it was guessed before, and is only told when it differs */
+  /** Records whose the running turn is; `again`: it was guessed before, and is only recorded when it differs */
   private decide(sessionId: string, decided: Decided, again: boolean): void {
     const was = this.starters.get(sessionId)
     if (again && was && was.turn.by === decided.turn.by && !!was.turn.wrote === !!decided.turn.wrote && was.cli === decided.cli) return
     this.starters.set(sessionId, decided)
-    if (!this.turnStartedHook) return
-    // Whose request the turn runs for: the session its opening message names, else a delegation still running there (its first prompt); `unowned`: none
-    const ownerId = decided.unowned ? undefined : (decided.from ?? [...this.runs.values()].find((d) => d.sessionId === sessionId && !d.settled)?.callerId)
-    try {
-      this.turnStartedHook(sessionId, {
-        by: decided.turn.by, cli: decided.cli, source: decided.source,
-        ...(ownerId ? { ownerId } : {}), ...(decided.unowned ? { unowned: true as const } : {}), ...(again ? { again: true as const } : {}),
-      })
-    } catch (e) {
-      console.error(`[mail] could not record a turn of ${sessionId.slice(0, 8)} (${errorMessage(e)})`)
-    }
   }
   /**
    * The turn ends (#1377): whose it was, kept nowhere after. `taken`: the inputs the tool says the turn took in (`SessionHandle.turnInputs`); undefined

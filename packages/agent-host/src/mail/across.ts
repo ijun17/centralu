@@ -1,10 +1,10 @@
-import { HostMailParams, HubFindResult, HubMailResult, TASK_REPORT_ANSWER_MAX, errorMessage, oneLineText, type HubFindParams, type HubMailParams, type TaskReport } from '@cc/protocol'
+import { HostMailParams, HubFindResult, HubMailResult, errorMessage, oneLineText, type HubFindParams, type HubMailParams } from '@cc/protocol'
 import { CENTRALU, PERSON, PERSON_ID, isPerson, parseAddress, sessionAddress } from './address.js'
 import { FIND_LIMIT, named, ranked, type FoundEntry } from './find.js'
 import type { TaskAcross } from './messages.js'
 import { durationText, withTimeout } from '../timing.js'
 import { bodyLimit, refusalReason, refuse, tooLongText } from './rules.js'
-import { answerKept, reportWords } from './last-response.js'
+import { MailRefused, type Refusal } from './mailbox.js'
 import { MAIL_CALLS } from './frame.js'
 import { LINK_HOLD_MS, older, sendOrDrop, unreachable, type AcrossMachine, type AcrossPeer, type AcrossSent, type Answer, type Kept, type Work } from './across-core.js'
 import { AcrossReceipts } from './across-receipts.js'
@@ -31,7 +31,7 @@ export function mayReachAcross(_from: string, _to: string): boolean {
 }
 
 /** A send across: its fields, and what only the recipient's side reads (the person's Inbox shows a subject and a question's choices) */
-type SendInput = { to: string; text: string; needsReply: boolean; urgent?: boolean; replyTo?: string; subject?: string; choices?: string[]; question?: true }
+type SendInput = { to: string; text: string; needsReply: boolean; replyTo?: string; choices?: string[]; choice?: number }
 /** The fields of a send that cross, but its words, which `Way.params` takes */
 type Fields = Omit<Kept, 'question' | 'text'>
 /** What only the recipient's side reads, on a hub's side: the person's Inbox shows a subject and a question's choices */
@@ -100,7 +100,7 @@ export class MailAcross extends AcrossReceipts {
     const fields = { text, needsReply: false }
     const work = workOf({ ...task, origin })
     // For the person only as `forPersonOf` reads it here: this host's own Assistant's send_to_session (#2258, #2274)
-    const given = { ...work, origin, ...(task.forPerson && origin === 'send_to_session' && this.d.reach.isAssistant(sender) ? { forPerson: true as const } : {}), ...(task.depth ? { depth: task.depth } : {}) }
+    const given = { ...work, origin, ...(task.forPerson && origin === 'send_to_session' && this.d.reach.isAssistant(sender) ? { forPerson: true as const } : {})}
     if (away || !m.reachable) return this.hold(sender, to, { ...fields, task: given }, m)
     const id = this.idFor(sender, to, fields, m.name, work)
     const params = this.taskParams(sender, sessionId, text, id, given)
@@ -129,7 +129,7 @@ export class MailAcross extends AcrossReceipts {
   private taskParams(sender: string, sessionId: string, text: string, id: string, task: GivenTask): HostMailParams {
     return {
       from: sender, name: `${this.d.reach.labelOf(sender)} on ${this.selfName()}`, to: sessionId, text, id,
-      task: { origin: task.origin, ...(task.note ? { note: true as const } : {}), ...(task.forPerson ? { forPerson: true as const } : {}), ...(task.depth ? { depth: task.depth } : {}) },
+      task: { origin: task.origin, ...(task.note ? { note: true as const } : {}), ...(task.forPerson ? { forPerson: true as const } : {}) },
     }
   }
 
@@ -248,10 +248,10 @@ export class MailAcross extends AcrossReceipts {
       const p = this.d.reach.projectLabel(project)
       return { ok: false, why: 'untrusted_project', text: `your project ${p} is not trusted, and mail out of it to another computer cannot wait for the person as it does here, so nothing was sent. Ask the person to trust ${p}, then send it again.` }
     }
-    const fields = { text: input.text, needsReply: input.needsReply, ...(input.urgent ? { urgent: true } : {}), ...(input.replyTo ? { replyTo: input.replyTo } : {}) }
-    const kept: Kept = { ...fields, ...(input.question ? { question: true } : {}) }
-    // What only the recipient's side reads (the person's Inbox): the copy here keeps the message without them
-    const extra = { ...(input.subject ? { subject: input.subject } : {}), ...(input.choices ? { choices: input.choices } : {}) }
+    const fields = { text: input.text, needsReply: input.needsReply, ...(input.replyTo ? { replyTo: input.replyTo } : {}), ...(input.choice !== undefined ? { choice: input.choice } : {}) }
+    const kept: Kept = fields
+    // The choices go with the mail; the copy here keeps them too (`wrote`)
+    const extra = input.choices ? { choices: input.choices } : {}
     const sessionId = sessionIdOf(sender)
     if (input.to === 'parent') return sessionId ? this.toParent(sessionId, sender, kept) : { ok: false, why: 'bad_address', text: 'only a session has a parent.' }
     const way = this.way(sender, input.to, fields, extra)
@@ -277,7 +277,7 @@ export class MailAcross extends AcrossReceipts {
         peer: m,
         method: 'host.mail',
         // The machine shows the sender as it reads here, with this computer's name
-        params: (id, text) => ({ from: sender, name: `${sender === PERSON ? 'the person' : this.d.reach.labelOf(sender)} on ${this.selfName()}`, to: route.sessionId, ...fields, text, id }) satisfies HostMailParams,
+        params: (id, text) => ({ from: sender, name: `${sender === PERSON ? 'the person' : this.d.reach.labelOf(sender)} on ${this.selfName()}`, to: route.sessionId, ...fields, ...extra, text, id }) satisfies HostMailParams,
         // A machine from before the person's mail crossed takes mail from the hub's sessions only
         older: (r) => (!r.ok && r.why === 'not_allowed' && sender === PERSON ? { ok: false, why: 'older', text: `${m.name} runs an older Centralu, which takes no answer from the person here. Update it there.` } : r),
       }
@@ -364,7 +364,7 @@ export class MailAcross extends AcrossReceipts {
     if (held.length === 0) return false
     if (this.sending.has(id)) throw refuse('busy', `${id} is being sent now, so it can no longer be dropped.`)
     if (this.mayHaveGone.has(id)) throw refuse('busy', `${id} may have arrived there already, so it can no longer be dropped: it is sent again under its id when the link is back, which never writes it twice.`)
-    if (this.d.service.done(sender, id).settled === 0) this.d.records.deleteRows(held.map((h) => ({ messageId: id, recipient: h.row.recipient })))
+    if (this.d.records.settle(id, 'all', 'withdrawn', this.now()) === 0) this.d.records.deleteRows(held.map((h) => ({ messageId: id, recipient: h.row.recipient })))
     return true
   }
 
@@ -393,7 +393,7 @@ export class MailAcross extends AcrossReceipts {
       const there = this.taskPeer(to)
       if ('why' in there) return this.refusedHeld(m, to, there)
       peer = there.m
-      r = await this.ask(peer, 'host.mail', this.taskParams(m.sender, there.sessionId, text, m.id, { origin: origin.data, ...(m.kind === 'message' ? { note: true as const } : {}), ...(m.facts.hubAssistant ? { forPerson: true as const } : {}), ...(m.facts.agentDepth ? { depth: m.facts.agentDepth } : {}) }))
+      r = await this.ask(peer, 'host.mail', this.taskParams(m.sender, there.sessionId, text, m.id, { origin: origin.data, ...(m.kind === 'message' ? { note: true as const } : {}), ...(m.facts.hubAssistant ? { forPerson: true as const } : {}) }))
     } else {
       const way = this.way(m.sender, to, fields, extra)
       if ('why' in way) return this.refusedHeld(m, to, way)
@@ -482,7 +482,7 @@ export class MailAcross extends AcrossReceipts {
    */
   async fromMachine(machine: { id: string; name: string }, p: HubMailParams): Promise<HubMailResult & { address?: string }> {
     this.computers.set(machine.id, machine.name)
-    if (p.report) return this.reportFrom({ machine: machine.id }, machine.name, p.report, { ...p, centralu: p.sessionId === CENTRALU })
+    if (p.report) return this.reportFrom(machine.name)
     const sender = this.d.service.sessionAddress(`${machine.id}.${p.sessionId}`)
     if (p.name) this.names.set(sender, `${oneLineText(p.name, 120)} on ${machine.name}`)
     // A machine's notice is its Centralu's, read as that computer's words (`write`)
@@ -515,7 +515,7 @@ export class MailAcross extends AcrossReceipts {
    */
   fromHub(hub: { id: string; name: string }, p: HostMailParams): HubMailResult & { address?: string } {
     this.computers.set(hub.id, hub.name)
-    if (p.report) return this.reportFrom({ hub: hub.id }, hub.name, p.report, { ...p, centralu: p.from === CENTRALU })
+    if (p.report) return this.reportFrom(hub.name)
     const from = p.from === CENTRALU ? CENTRALU : this.fromHubNames(hub.id, p.from)
     const party = parseAddress(from)
     if (from !== CENTRALU && (party?.kind !== 'session' || party.host !== hub.id)) return { ok: false, why: 'not_allowed', text: `${hub.name} may send mail only from its own side.` }
@@ -527,9 +527,8 @@ export class MailAcross extends AcrossReceipts {
   }
 
   /**
-   * On a machine: work a session of the hub gives one here, written as the task it is under the hub's id and given by this
-   * host's own delivery (held while the session is busy, as here). `forPerson` is the hub's word for its Assistant's
-   * `send_to_session`, taken from this link only
+   * On a machine: work an older hub's session gives one here (`HostMailParams.task`), written under the hub's id as mail to its
+   * session, given by this host's own delivery
    */
   private taskFrom(hub: { id: string; name: string }, from: string, to: string, p: HostMailParams & { task: NonNullable<HostMailParams['task']> }): HubMailResult & { address?: string } {
     if (from === CENTRALU || isPerson(from)) return { ok: false, why: 'not_allowed', text: `${hub.name} gives work here only from its sessions.` }
@@ -541,38 +540,16 @@ export class MailAcross extends AcrossReceipts {
     const had = this.d.records.message(p.id)
     if (had) return had.sender === from && this.d.records.recipient(p.id, to) ? { ok: true, messageId: p.id, to: this.label(to, from), address: to } : { ok: false, why: 'bad_value', text: `${oneLineText(p.id, 200)} is the id of another message on ${this.selfName()}.` }
     if (this.d.reach.mayWrite(from, to) === 'gone') return { ok: false, why: 'gone', text: `${this.label(to, from)} is gone from ${this.selfName()}: it is in the session archive there or deleted, so nothing was written.` }
-    try {
-      const m = this.d.service.task(from, to, { text: p.text, origin: p.task.origin, delivered: false, ...(p.task.note ? { note: true as const } : {}), across: { id: p.id, ...(p.task.forPerson ? { forPerson: true as const } : {}) }, ...(p.task.depth ? { depth: p.task.depth } : {}) })
-      return { ok: true, messageId: m.id, to: this.label(to), address: to }
-    } catch (e) {
-      return { ok: false, why: refusalReason(e) ?? 'failed', text: oneLineText(errorMessage(e), 4000) }
-    }
+    // A task from an older hub is mail that needs a reply (a note, none): nothing reports a turn's end any more
+    return this.write(from, to, { text: p.text, needsReply: p.task.note !== true, id: p.id })
   }
 
-  /**
-   * Centralu's report on a task a session here gave one on the other side: on a hub, a machine's session; on a machine, the
-   * hub's session its ask_project went to. Taken only from the side that task went to (its copy's one row is a session there)
-   * and written here as this host's report on its copy: the task's sender here (the heir, after a handoff) reads it as a local
-   * child's, answering the task. The same report again is the one written (`MessageService.report` dedupes it)
-   */
-  private reportFrom(side: { hub: string } | { machine: string }, name: string, report: TaskReport, p: { replyTo?: string | undefined; text: string; centralu: boolean }): HubMailResult {
-    const task = p.replyTo === undefined ? undefined : this.d.records.message(p.replyTo)
-    const row = task ? this.d.records.recipients(task.id)[0] : undefined
-    if (!task || !p.centralu || task.kind !== 'task' || !this.tells(side, row?.recipient)) {
-      this.d.log?.(`[mail] ${name} sent a report on ${oneLineText(p.replyTo ?? '(none)', 200)}, which is no task this computer gave it: refused`)
-      return { ok: false, why: 'not_allowed', text: `${this.selfName()} gave ${name} no such task, so nothing was written.` }
-    }
-    try {
-      // Centralu's words are this host's own, from the report's facts: the other side's text is never written as Centralu's (#120). The session it is
-      // about by the id the task's sender reads it under (`MailReach.shownId`)
-      const childId = row && parseAddress(row.recipient)?.kind === 'session' ? this.d.reach.shownId(row.recipient) : task.id
-      const body = reportWords(childId, { outcome: report.outcome, answer: answerKept(report.answer, TASK_REPORT_ANSWER_MAX), ...(report.personSince ? { personSince: true } : {}), ...(report.after ? { after: true } : {}) })
-      const written = this.d.service.report(task.id, { ...report, body })
-      return { ok: true, messageId: 'message' in written ? written.message.id : task.id, to: this.label(task.sender) }
-    } catch (e) {
-      return { ok: false, why: refusalReason(e) ?? 'failed', text: oneLineText(errorMessage(e), 4000) }
-    }
+  /** An older computer's report on a task this one gave it (`HubMailParams.report`) */
+  private reportFrom(name: string): HubMailResult {
+    // Centralu reports no turn's end any more (#2633): an older computer's report on a task given before is not taken
+    return { ok: false, why: 'not_allowed', text: `${this.selfName()} takes no reports on tasks: ${name} runs an older Centralu.` }
   }
+
 
   /**
    * The message written here, by this host's one send and its guards; or its refusal, nothing written. Only `from` set to
@@ -583,7 +560,7 @@ export class MailAcross extends AcrossReceipts {
   private write(
     from: string,
     to: string,
-    p: { text: string; needsReply?: boolean | undefined; urgent?: boolean | undefined; replyTo?: string | undefined; notice?: boolean | undefined; id?: string | undefined; subject?: string | undefined; choices?: string[] | undefined },
+    p: { text: string; needsReply?: boolean | undefined; replyTo?: string | undefined; notice?: boolean | undefined; id?: string | undefined; choices?: string[] | undefined; choice?: number | undefined },
   ): HubMailResult & { address?: string } {
     if (p.id !== undefined) {
       if (!FOREIGN_ID.test(p.id) || p.id.startsWith(`${this.d.hostId}.`)) return { ok: false, why: 'bad_value', text: `${oneLineText(p.id, 200)} is not an id another computer may give a message.` }
@@ -605,11 +582,14 @@ export class MailAcross extends AcrossReceipts {
       if (p.notice && !this.d.records.sentToward(to, sideOf(from))) {
         return { ok: false, why: 'not_allowed', text: `${oneLineText(this.nameOf(from), 200)} may send a notice only to a session that mailed it, and ${this.label(to, from)} did not, so nothing was written.` }
       }
-      const sent = this.d.service.send(from, { to: [to], text: p.text, needsReply: p.notice ? false : (p.needsReply ?? true), ...(p.urgent && !p.notice ? { urgent: true } : {}), ...(p.replyTo && !p.notice ? { replyTo: p.replyTo } : {}), ...(p.id ? { id: p.id } : {}), ...(p.subject ? { subject: p.subject } : {}), ...(p.choices ? { choices: p.choices } : {}) })
-      // This side owns the receiver's wake, so its decision is the one its sender is told
-      return { ok: true, messageId: sent.message.id, to: this.label(to), address: to, ...(sent.quiet ? { quiet: true as const } : {}) }
+      const id = p.id ? { id: p.id } : {}
+      const sent =
+        p.replyTo && !p.notice
+          ? this.d.mailbox.reply(from, { mailId: p.replyTo, text: p.text, ...(p.choice !== undefined ? { choice: p.choice } : {}), ...id }).message
+          : this.d.mailbox.send(from, { to, text: p.text, needsReply: p.notice ? false : (p.needsReply ?? true), ...(p.choices ? { choices: p.choices } : {}), ...id })
+      return { ok: true, messageId: sent.id, to: this.label(to), address: to }
     } catch (e) {
-      const why = refusalReason(e)
+      const why = e instanceof MailRefused ? acrossWhy(e.refusal) : refusalReason(e)
       // A reply to a message this side never kept: one that arrived there while the link failed during its send
       const lost = why === 'unknown_message' && p.replyTo !== undefined && !this.d.records.message(p.replyTo)
       const text = why === 'gone'
@@ -619,7 +599,9 @@ export class MailAcross extends AcrossReceipts {
           : `${this.d.reach.shownId(to, from)} is gone from ${this.selfName()}: it is in the session archive there or deleted, so nothing was written.`
         : lost
         ? `${this.selfName()} has no record of ${oneLineText(p.replyTo ?? '', 200)}: it most likely reached you while the link failed during its sending, so ${this.selfName()} never kept its copy, and nothing was written. Send your answer again as a new message (without replying to that one), saying what it answers.`
-        : why
+        : e instanceof MailRefused
+          ? `${this.selfName()} refused the message (${why ?? 'refused'}), so nothing was written.`
+          : why
           ? errorMessage(e)
           : `${this.selfName()} could not take the message: ${oneLineText(errorMessage(e), 500)}`
       return { ok: false, why: why ?? 'failed', text: text.slice(0, 4000) }
@@ -707,8 +689,8 @@ function sideOf(address: string): string {
   return dot < 0 ? `session:${p.host}/` : `session:${p.host}/${p.sessionId.slice(0, dot + 1)}`
 }
 
-function pick(p: { needsReply?: boolean | undefined; urgent?: boolean | undefined; replyTo?: string | undefined; notice?: boolean | undefined; id?: string | undefined }) {
-  return { ...(p.needsReply !== undefined ? { needsReply: p.needsReply } : {}), ...(p.urgent ? { urgent: true } : {}), ...(p.replyTo ? { replyTo: p.replyTo } : {}), ...(p.notice ? { notice: true } : {}), ...(p.id ? { id: p.id } : {}) }
+function pick(p: { needsReply?: boolean | undefined; replyTo?: string | undefined; notice?: boolean | undefined; id?: string | undefined; choices?: string[] | undefined; choice?: number | undefined }) {
+  return { ...(p.needsReply !== undefined ? { needsReply: p.needsReply } : {}), ...(p.replyTo ? { replyTo: p.replyTo } : {}), ...(p.notice ? { notice: true } : {}), ...(p.id ? { id: p.id } : {}), ...(p.choices ? { choices: p.choices } : {}), ...(p.choice !== undefined ? { choice: p.choice } : {}) }
 }
 
 const noAnswer = (ms: number): string => `no answer within ${durationText(ms)}`
@@ -752,4 +734,10 @@ function notArrived(tasks: readonly { id: string; name: string }[]): { body: str
       ? `[Centralu] Your task to ${tasks[0]?.name} did not arrive: the link failed while it was being sent, and nobody is working on it. Give it again if it is still needed.`
       : `[Centralu] ${tasks.length} of your tasks did not arrive: ${named.join(', ')}${more}. The link failed while they were being sent, and nobody is working on them. Give them again if they are still needed.`
   return { body, facts: { notArrived: { messages: ids } }, dedupeKey: `not-arrived:${ids[0]}` }
+}
+
+/** A mailbox refusal in the word that crosses a link (`HubMailResult.why`) */
+function acrossWhy(r: Refusal): string {
+  if (r.why === 'cannot_write') return r.reason
+  return r.why === 'untrusted' ? 'untrusted_project' : r.why
 }

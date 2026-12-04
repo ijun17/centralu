@@ -4,7 +4,6 @@ import { LIMIT_NOTE, NETWORK_NOTE, RETRY_NOTE } from '../adapters/input-receipts
 import { RATE_LIMITED, RETRY_LATER_REASONS, SERVER_OVERLOADED, type RetryLaterReason } from '../adapters/overloaded.js'
 import { inTurn } from '../idle.js'
 import { updateNote, type Stopped } from '../lifecycle/update-stopped.js'
-import type { WaitEnd } from '../mail/stop-notices.js'
 import { UPDATE_CONTINUE_LINE, UPDATE_TASKS_LINE } from './interruptions.js'
 
 /**
@@ -116,11 +115,6 @@ export type TurnContinueHost = {
   note(e: NormalizedEvent): void
   /** The session's interruption changed outside an event of its: stored and said to the windows */
   changed(m: SessionInfo): void
-  /**
-   * A stop's wait ended: `continued` when its continue went in (`first` of a run of stops), else it was dropped (Stop, a message, Don't continue,
-   * the trash, the setting, the tries spent). Who the stop's notice was held from hears it now, once (the stop notice path, #1948)
-   */
-  waitEnded(sessionId: string, cause: StopCause, end: WaitEnd): void
   /** An update's wake moved (`UpdateStep`): its owner keeps the list and tells whoever is owed */
   updateStep(cut: UpdateCut, step: UpdateStep, err?: unknown): void
 }
@@ -257,11 +251,11 @@ export class TurnContinue {
     if (u?.phase === 'waking' && wakeEnded(e)) this.endUpdate(id, u, null)
     else if (u && e.type === 'session_deleted') this.endUpdate(id, u, 'dropped')
     if (e.type === 'turn_complete' || e.type === 'error' || e.type === 'limit_reached' || e.type === 'session_deleted' || (e.type === 'state_change' && e.state !== 'working')) this.cancelHeld(id)
-    if (e.type === 'session_deleted') this.dropStop(id, false)
+    if (e.type === 'session_deleted') this.dropStop(id)
     // A turn starts that is not this engine's continue (that one's wait went when it was handed): mail the mailbox gave, a wake. It carries
     // the work on, so the wait goes, and who the stop's notice was held from hears it now (#2239). Before the interruption is
     // cleared (`trackInterruption` runs after this), so the stored wait is still there to say it
-    if (e.type === 'state_change' && e.state === 'working' && this.stops.has(id)) this.dropStop(id, 'went on')
+    if (e.type === 'state_change' && e.state === 'working' && this.stops.has(id)) this.dropStop(id)
     // Codex says a credits limit when it likes, also after the turn it ended (#1415): a wait armed on the error's words goes
     if (e.type === 'limit_reached' && e.credits && this.stops.get(id)?.cause === 'limit') this.stopContinue(id)
     if (e.type !== 'turn_complete') return
@@ -328,7 +322,7 @@ export class TurnContinue {
   /** Don't continue (`sessions.stopContinue`), or the person acted on the session: its stop waits for the person. Whether a wait stood */
   stopContinue(sessionId: string): boolean {
     this.stopTries.delete(sessionId)
-    return this.dropStop(sessionId, 'stopped')
+    return this.dropStop(sessionId)
   }
 
   /**
@@ -336,14 +330,13 @@ export class TurnContinue {
    * once the message went in (`ok`: the work went on) or did not (the stop). Null when no wait stood. Any other message of the person's is them
    * taking the work over: told as the stop (`supersede`)
    */
-  personContinues(sessionId: string): ((ok: boolean) => void) | null {
+  personContinues(sessionId: string): void {
     const i = this.host.meta.get(sessionId)?.interruption
-    if (!this.stops.has(sessionId) || !i?.autoContinue || (i.reason !== 'network' && i.reason !== 'limit')) return null
-    const cause = i.reason
-    const first = this.endRun(sessionId)
-    this.dropStop(sessionId, false)
-    return (ok) => this.host.waitEnded(sessionId, cause, ok ? { continued: 'other', first } : { continued: false, first: false })
+    if (!this.stops.has(sessionId) || !i?.autoContinue || (i.reason !== 'network' && i.reason !== 'limit')) return
+    this.stopTries.delete(sessionId)
+    this.dropStop(sessionId)
   }
+
 
   /** The work went on in a turn of its own: the run of continues ends; whether this engine had continued none of it (the starter hears of the first) */
   private endRun(sessionId: string): boolean {
@@ -401,8 +394,7 @@ export class TurnContinue {
    * continue (`stopped`) or that the work went on in a turn of its own (`went on`, with the starter on the first of a run); false: the caller tells,
    * or nobody is owed
    */
-  private dropStop(sessionId: string, tell: false | 'stopped' | 'went on'): boolean {
-    const first = tell === 'went on' && this.endRun(sessionId)
+  private dropStop(sessionId: string): boolean {
     const had = this.stops.delete(sessionId)
     const m = this.host.meta.get(sessionId)
     const i = m?.interruption
@@ -410,11 +402,11 @@ export class TurnContinue {
       const { autoContinue: _, ...stop } = i
       m.interruption = stop
       this.host.changed(m)
-      if (tell && (i.reason === 'network' || i.reason === 'limit')) this.host.waitEnded(sessionId, i.reason, tell === 'went on' ? { continued: 'other', first } : { continued: false, first: false })
     }
     if (!this.stops.size) this.idle()
     return had
   }
+
 
   private wait(sessionId: string, w: StopWait): void {
     this.stops.set(sessionId, w)
@@ -505,7 +497,7 @@ export class TurnContinue {
         // Handed: the stored wait goes before the tool has it, so a host that starts after this one does not continue the turn again
         handed: () => {
           handed = true
-          this.dropStop(id, false)
+          this.dropStop(id)
         },
       })
     } catch (err) {
@@ -514,7 +506,6 @@ export class TurnContinue {
       if (handed) {
         this.stopTries.delete(id)
         this.host.note({ type: 'notice', sessionId: id, level: 'warning', from: 'Centralu', label: 'continue', text: words })
-        this.host.waitEnded(id, w.cause, { continued: false, first: false })
         return
       }
       if (!standing()) return
@@ -524,7 +515,6 @@ export class TurnContinue {
     }
     // Not handed and still standing: the gate said no at the last check (the setting went off, the session was taken over), so the wait ends without a continue
     if (standing()) this.stopContinue(id)
-    if (handed) this.host.waitEnded(id, w.cause, { continued: 'centralu', first: n === 1 })
   }
 
   /** The sessions an update's stop left, once this host's start is done (`HostTenure.restoreAtStart`): cut turns first, then the ones at rest */

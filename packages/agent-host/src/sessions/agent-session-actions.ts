@@ -96,17 +96,6 @@ export class AgentSessionActions {
     }
     const caller = this.host.meta.get(callerId)
     const child = this.host.meta.get(opts.sessionId)
-    /*
-     * A session of another project this caller has work open in (#676, ask_project; docs/plans/mailbox.md §10.6.4): whether it waits on the
-     * person is the caller's to read. Nothing else of that session is; its report comes by mail.
-     */
-    if (caller && child && child.projectId !== caller.projectId && this.host.children.openTasks(child.id, 'to').includes(callerId)) {
-      if (opts.action !== 'status' && opts.action !== 'wait') return { ok: false, error: `"${child.name}" is another project's session: you did not start it, so you cannot stop or archive it. Its report on the work you gave it comes to you by mail; ${call('mail', 'send', { to: FILL, text: FILL })} asks it something.` }
-      const cards = this.host.routedCards(child.id, callerId)
-      return cards.length
-        ? { ok: true, state: 'asking', sessionId: child.id, sessionName: child.name, tool: child.tool, cards }
-        : { ok: true, state: 'working', sessionId: child.id, sessionName: child.name, tool: child.tool, reported: false }
-    }
     const deletingWithoutWorktree = opts.action === 'delete' && !child?.worktree
     // Beyond its own: a child of the former worktree manager's link to delete (#637), or under auto any session of its project (#603)
     const mayWork = (c: SessionInfo, ch: SessionInfo) =>
@@ -140,8 +129,8 @@ export class AgentSessionActions {
         case 'wait':
           return d ? await this.flow.awaitAgent(key, d, signal, observing) : this.flow.agentAtRest(child, callerId)
         case 'stop': {
-          // What it sent as mail and the session was not given yet is withdrawn first, whatever else runs (docs/plans/mailbox.md §10.6.2)
-          const withdrawn = this.host.withdrawTasks(callerId, child.id)
+          // The mail it sent that waits for the child's reply is withdrawn first, whatever else runs: the child is not told (W15)
+          const withdrawn = this.host.withdrawMail(callerId, child.id)
           if ((!d || d.settled) && withdrawn > 0) {
             return { ok: true, state: 'stopped', sessionId: child.id, sessionName: child.name, tool: child.tool }
           }
@@ -160,8 +149,6 @@ export class AgentSessionActions {
             if (!this.host.trashing.has(child.id) && busy && (!d || d.settled || d.callerId !== callerId)) {
               return { ok: false, error: `"${child.name}" is busy with something else; the person may be using it. Wait for that turn, its pending approval or question, and its background work to finish before archiving it (${call('sessions', 'stop', { sessionId: FILL })} ends background work you started).` }
             }
-            // The caller is done with the work: a thread whose work was reported is closed, before the session goes
-            if (!observing) this.host.children.finishedWith(callerId, child.id)
             // Use the sidebar's stop/flush/trash path, including pending waits and wake withdrawal.
             await this.host.trashSession(child.id)
             if (d) this.host.children.dropDelegation(key, d)
@@ -170,7 +157,6 @@ export class AgentSessionActions {
           if (d && !d.settled) return { ok: false, error: `"${child.name}" is still working on what you gave it — stop it or wait first.` }
           // A timer the tool held (`/loop`) does not hold the cleanup (#718): it ends with the process, and the caller is told
           const timers = this.host.handles.has(child.id) ? liveBackgroundTasks(child.backgroundTasks).filter((t) => t.timer) : []
-          if (!observing) this.host.children.finishedWith(callerId, child.id)
           const r = await this.host.worktrees.cleanUpWorktreeChild(child)
           if (!r.ok) return r
           if (d) this.host.children.dropDelegation(key, d)

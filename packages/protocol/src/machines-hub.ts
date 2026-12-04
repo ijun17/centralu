@@ -94,6 +94,8 @@ export const HubMailParams = z.object({
   /** With `to: 'person'` (#1987); an older hub refuses `person` as `bad_address` */
   subject: z.string().max(500).optional(),
   choices: z.array(z.string().max(500)).max(10).optional(),
+  /** On a reply to mail with choices (#2633): the number picked, 0 for none of them */
+  choice: z.number().int().min(0).max(10).optional(),
   /** With `sessionId: 'centralu'`, `replyTo` the task; taken only from the machine the task went to */
   report: TaskReport.optional(),
 })
@@ -121,6 +123,9 @@ export const HostMailParams = z.object({
   notice: z.boolean().optional(),
   /** As `HubMailParams.id` */
   id: z.string().min(1).max(200).optional(),
+  /** As `HubMailParams.choices` and `.choice` (#2633) */
+  choices: z.array(z.string().max(500)).max(10).optional(),
+  choice: z.number().int().min(0).max(10).optional(),
   /**
    * Work a hub's session gives (#1948). `forPerson`: the hub's Assistant's `send_to_session`, acting for the person
    * (#2258), read only from the hub on whose link it came

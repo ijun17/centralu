@@ -979,7 +979,7 @@ export function createRpcHandler(
     'host.stopTask': async (p, ctx) => {
       const hub = ctx ? hubs?.on?.(ctx.client) : undefined
       if (!hub) throw rpcError('Only a hub that offered on this connection stops the work it gave here')
-      return mgr.linkedHost.hubStopTask(p.sessionId, sessionAddress(hub.id, p.caller), p.task)
+      return mgr.linkedHost.hubStopTask(p.sessionId)
     },
     'host.apps': async (p, ctx) => {
       const { hub, calls } = appsHub(ctx)
