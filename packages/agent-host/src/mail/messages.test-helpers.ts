@@ -3,7 +3,7 @@ import { Store } from '../dev-services/store.js'
 import type { MailRow } from '../dev-services/store/mailbox.js'
 import { sessionAddress } from './address.js'
 import { Mailbox } from './mailbox.js'
-import { MAIL_TEXTS } from '../tools/mail-tool.js'
+import { FAKE_MAIL_TEXTS } from './mail-texts.test-helpers.js'
 import { mailReach, type ReachHost } from './reach.js'
 import { refusalReason } from './rules.js'
 import { ShownIds } from './shown-ids.js'
@@ -56,7 +56,7 @@ export function world() {
   const refs = new ShownIds({ hostId: HOST, computers: () => ({ machine: () => false, label: () => null, hubs: () => hubs }) })
   const clock = { t: NOW }
   const reach = mailReach(host)
-  const mail = new Mailbox(store.mailbox, reach, { hostId: HOST, texts: MAIL_TEXTS, now: () => clock.t, assistant: () => sessionAddress(HOST, 'orc') })
+  const mail = new Mailbox(store.mailbox, reach, { hostId: HOST, texts: FAKE_MAIL_TEXTS, now: () => clock.t, assistant: () => sessionAddress(HOST, 'orc') })
 
   const message = (id: string): MailRow => {
     const m = store.mailbox.message(id)

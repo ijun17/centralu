@@ -1,6 +1,7 @@
 import type { SessionInfo } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
-import { MAIL_TEXTS } from '../tools/mail-tool.js'
+import { FAKE_MAIL_TEXTS } from './mail-texts.test-helpers.js'
+import type { MailTexts } from './mailbox.js'
 import { sessionAddress } from './address.js'
 import { deliveryCore } from './delivery.test-helpers.js'
 import { hostMail, type HostMailSessions } from './host-mail.js'
@@ -25,7 +26,7 @@ const SESSIONS: Record<string, Sess> = {
  * The host's mail as `main.ts` wires it (`hostMail`), over a real store and a table of sessions the test edits, with a clock and a scheduler that move
  * only when the test moves them. Pass the store of an earlier world to start "the next host" on it (a restart, an update's stop and continue)
  */
-export function hostWorld(opts: { store?: Store; clock?: { t: number }; fromHub?: readonly string[]; extra?: Record<string, Sess>} = {}) {
+export function hostWorld(opts: { store?: Store; clock?: { t: number }; fromHub?: readonly string[]; extra?: Record<string, Sess>; texts?: MailTexts } = {}) {
   const store = opts.store ?? new Store()
   for (const [id, trusted] of [['p1', true], ['p2', true], ['px', false]] as const) {
     if (!store.projects.listProjects().some((p) => p.id === id)) store.projects.addProject({ id, path: `/${id}`, name: id === 'px' ? 'Pex' : id, trusted })
@@ -55,7 +56,8 @@ export function hostWorld(opts: { store?: Store; clock?: { t: number }; fromHub?
   }
   const m = hostMail(store, sessions, {
     hostId: HOST,
-    texts: MAIL_TEXTS,
+    // The mailbox's tests read facts (`FAKE_MAIL_TEXTS`); tools/mail-texts.test.ts gives the real words
+    texts: opts.texts ?? FAKE_MAIL_TEXTS,
     now: () => clock.t,
     delivery: { schedule },
   })

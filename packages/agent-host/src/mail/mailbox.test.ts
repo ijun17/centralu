@@ -138,7 +138,7 @@ describe('handled', () => {
     expect(w.row(id, at(B))).toMatchObject({ settled: 'done' })
     const notice = newest(w, at(A))
     expect(notice).toMatchObject({ sender: CENTRALU, needsReply: false })
-    expect(notice.body).toBe(`[Centralu] Notice: "beta" (b2222222) marked your ${id} "Which branch?" handled without replying. Needs no reply.`)
+    expect(notice.body).toBe(`handled-without-reply ${id} by b2222222`)
     expect((await w.tool(B, 'handled', { mailId: id })).text).toBe(`${id} is already handled; nothing changed.`)
     expect((await w.tool(A, 'reply', { mailId: notice.id, text: 'ok' })).text).toBe(`Not sent: ${notice.id} is a notice from Centralu, which takes no reply. If someone needs to hear about it, mail them.`)
   })

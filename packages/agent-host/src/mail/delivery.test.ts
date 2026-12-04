@@ -26,12 +26,12 @@ const send = (w: ReturnType<typeof world>, text: string, needsReply = false, fro
 const notices = (w: ReturnType<typeof world>, to: string) => w.store.mailbox.feedOf(to, { limit: 20 }).filter((m) => m.sender === CENTRALU)
 
 describe('delivery', () => {
-  it('gives one mail whole, as W7, and marks it read', async () => {
+  it('gives one mail whole and marks it read', async () => {
     const w = world()
     const m = send(w, 'Merge it.')
     await w.advance(0)
     expect(w.to('b')).toHaveLength(1)
-    expect(w.to('b')[0]!.input.text).toMatch(new RegExp(`^\\[Centralu\\] Mail from "alpha" \\(a\\), an agent, not the person\\. It needs no reply\\. Id: ${m.id}\\n> Merge it\\.`))
+    expect(w.to('b')[0]!.input.text).toBe(`delivered ${m.id}: Merge it.`)
     expect(w.row(m.id, B)).toMatchObject({ deliveredAt: expect.any(Number), readAt: expect.any(Number) })
   })
 
@@ -95,7 +95,7 @@ describe('the unanswered reminder', () => {
     // The sweep that runs once a minute finds it due
     await w.advance(2 * 60_000)
     expect(reminders(w)).toHaveLength(1)
-    expect(reminders(w)[0]!.input.text).toContain(`- ${m.id} from "alpha" (a)`)
+    expect(reminders(w)[0]!.input.text).toBe(`reminder ${m.id}`)
     w.endTurn('b')
     await w.advance(REMINDER_MS.again + 60_000)
     expect(reminders(w)).toHaveLength(2)
@@ -104,7 +104,7 @@ describe('the unanswered reminder', () => {
     await w.advance(REMINDER_MS.last + 60_000)
     expect(reminders(w)).toHaveLength(2)
     expect(w.row(m.id, B)).toMatchObject({ settled: 'done' })
-    expect(notices(w, A).map((n) => n.body)).toEqual([expect.stringContaining(`did not answer your ${m.id} "Which branch?" after two reminders`)])
+    expect(notices(w, A).map((n) => n.body)).toEqual([`unanswered ${m.id} by b`])
   })
 
   it('counts a reminder only once the reader was given it, and tries one that failed at the next sweep', async () => {
@@ -157,7 +157,7 @@ describe('a reader that stops owing replies (W19)', () => {
     await w.advance(0)
     w.hooks.stopped?.('b', 'stopped')
     expect(w.row(m.id, B)).toMatchObject({ settled: 'done' })
-    expect(notices(w, A).map((n) => n.body)).toEqual([`[Centralu] Notice: "beta" (b) stopped (the person stopped it) without answering your ${m.id} "Which branch?", so Centralu marked it handled. Needs no reply.`])
+    expect(notices(w, A).map((n) => n.body)).toEqual([`stopped ${m.id} by b: person`])
   })
 
   it('marks its mail handled and tells each sender when the reader is archived, or deleted', async () => {
@@ -165,11 +165,11 @@ describe('a reader that stops owing replies (W19)', () => {
     const m = send(w, 'Which branch?', true)
     w.hooks.sessionGone('b', { deleted: false, heir: true })
     expect(w.row(m.id, B)).toMatchObject({ settled: 'done' })
-    expect(notices(w, A).map((n) => n.body)).toEqual([expect.stringContaining('(it was archived) without answering your')])
+    expect(notices(w, A).map((n) => n.body)).toEqual([`stopped ${m.id} by b: archived`])
     const n = send(w, 'And the tests?', true, A, C)
     w.hooks.sessionGone('c', { deleted: true, heir: true })
     expect(w.row(n.id, C)).toMatchObject({ settled: 'done' })
-    expect(notices(w, A).map((x) => x.body)).toContainEqual(expect.stringContaining('(it was deleted) without answering your'))
+    expect(notices(w, A).map((x) => x.body)).toContainEqual(`stopped ${n.id} by c: deleted`)
   })
 
   it('names the session that stopped it: "you stopped it" to that one, "its parent stopped it" to the others (provisional, owner question Q3)', async () => {
@@ -180,8 +180,8 @@ describe('a reader that stops owing replies (W19)', () => {
     w.hooks.stopped?.('b', 'stopped', undefined, 'a')
     expect(w.row(mine.id, B)).toMatchObject({ settled: 'done' })
     expect(w.row(theirs.id, B)).toMatchObject({ settled: 'done' })
-    expect(notices(w, A).map((n) => n.body)).toEqual([expect.stringContaining('stopped (you stopped it) without answering your')])
-    expect(notices(w, C).map((n) => n.body)).toEqual([expect.stringContaining('stopped (its parent stopped it) without answering your')])
+    expect(notices(w, A).map((n) => n.body)).toEqual([`stopped ${mine.id} by b: you`])
+    expect(notices(w, C).map((n) => n.body)).toEqual([`stopped ${theirs.id} by b: parent`])
   })
 
   it('withdraws the mail an archived sender with no heir waits a reply to, and tells each reader once (design §12)', async () => {
@@ -189,7 +189,7 @@ describe('a reader that stops owing replies (W19)', () => {
     const m = send(w, 'Which branch?', true, A, B)
     w.hooks.sessionGone('a', { deleted: false, heir: false })
     expect(w.row(m.id, B)).toMatchObject({ settled: 'withdrawn' })
-    expect(notices(w, B).map((n) => n.body)).toEqual([`[Centralu] Notice: "alpha" (a) was archived, so Centralu withdrew its ${m.id} "Which branch?". Needs no reply.`])
+    expect(notices(w, B).map((n) => n.body)).toEqual([`sender-archived ${m.id} by a`])
   })
 
   it('leaves the mail of an archived sender that has an heir: replies go to the heir', async () => {
