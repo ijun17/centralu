@@ -272,8 +272,8 @@ export type LinkedSessions = {
   origin(project: LinkedProject): Promise<Outcome<{ origin: string | null }>>
   /** Stops a machine's session's running turn (`agents.interrupt` there, #1038); `by`: the mail address of the session that stops it */
   interrupt(sessionId: string, by?: string): Promise<Outcome>
-  /** Moves a machine's session to that machine's session archive, its worktree left in place (`agents.deleteSession` there, #1038) */
-  deleteSession(sessionId: string): Promise<Outcome>
+  /** Moves a machine's session to that machine's session archive, its worktree left in place (`agents.deleteSession` there, #1038); `starred`: the person's star there kept it */
+  deleteSession(sessionId: string): Promise<Outcome | { ok: false; starred: true }>
   /**
    * A start_agent child deleted there with the worktree made for it on `branch`, when nothing would be lost
    * (`agents.deleteAgentChild` there, #1161 item 3)

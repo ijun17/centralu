@@ -338,7 +338,7 @@ export class RemoteAgents {
     const above = !presetWithin(childPreset, now)
     if (above || (unasked && childPreset !== 'auto')) {
       const gone = await reader.deleteSession(made.sessionId)
-      return { ok: false, error: this.texts.madeAbove({ machine: machine.name, name: made.name, ...(above ? { now } : {}), preset: childPreset, ...(gone.ok ? {} : { kept: gone.error }) }) }
+      return { ok: false, error: this.texts.madeAbove({ machine: machine.name, name: made.name, ...(above ? { now } : {}), preset: childPreset, ...(gone.ok ? {} : { kept: 'error' in gone ? gone.error : 'starred' }) }) }
     }
     const rec: RemoteAgent = {
       sessionId: made.sessionId, callerId, machineId: machine.id, machine: machine.name, name: made.name, tool,

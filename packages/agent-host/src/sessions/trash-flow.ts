@@ -5,7 +5,7 @@ import { bytesText } from '../bytes-text.js'
 import { plural } from '../tool-answers.js'
 import { shown } from '../place-labels.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
-import { Starred } from './starred.js'
+import { isStarred } from './starred.js'
 import type { SessionTrash } from './session-trash.js'
 
 export type { TrashRequest }
@@ -141,17 +141,14 @@ export class TrashFlow {
     const row = here ? { name: here.name, machine: null, worktree: here.worktree, unreachable: false } : rpc ? (await callWindow(rpc, 'sessions.list', {})).find((s) => s.id === id) : undefined
     if (!row) return { ok: false, error: this.texts.notListed(id) }
     if (row.unreachable) return { ok: false, error: this.texts.unreachable(row.name) }
-    if (row.machine && rpc) {
-      await callWindow(rpc, 'agents.deleteSession', { sessionId: id, deleteWorktree: false, deleteExternal: false })
-    } else {
-      const trash = this.host.trash
-      if (!trash) return { ok: false, error: this.texts.cannotArchive }
-      try {
-        await trash.trashSession(id)
-      } catch (e) {
-        if (e instanceof Starred) return { ok: false, starred: true }
-        throw e
-      }
+    const trash = this.host.trash
+    if (!(row.machine && rpc) && !trash) return { ok: false, error: this.texts.cannotArchive }
+    try {
+      if (row.machine && rpc) await callWindow(rpc, 'agents.deleteSession', { sessionId: id, deleteWorktree: false, deleteExternal: false })
+      else await trash?.trashSession(id)
+    } catch (e) {
+      if (isStarred(e)) return { ok: false, starred: true }
+      throw e
     }
     return { ok: true, text: this.texts.archived({ name: row.name, id, machine: row.machine ?? null, worktree: !!row.worktree }) }
   }

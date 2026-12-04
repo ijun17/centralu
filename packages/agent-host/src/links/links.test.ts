@@ -2772,6 +2772,21 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect([existsSync(path), remote.mgr.listSessions().some((s) => `m1.${s.id}` === r.sessionId), records()]).toEqual([true, false, []])
   })
 
+  // Design §6 "별", W24: the machine's star refuses it there, and the hub words that fact, never the machine's sentence
+  it('refuses it in W24\'s words when the person starred it on its machine, and nothing moves', async () => {
+    const { remote, answer, start, agent, records } = await rig()
+    const call = start()
+    await answer('allow')
+    const r = await call
+    if (!r.ok) throw new Error(r.error)
+    const id = r.sessionId.slice('m1.'.length)
+    remote.mgr.setStarred(id, true)
+    const refused = await agent(r.sessionId)
+    expect(refused.text).toMatch(/^Not archived: ".+" \(m1\.[0-9a-f]{8}\) is starred by the person\.\nInstead: mail them, mail\(action="send"/)
+    expect(refused.text).not.toContain('Unstar it to archive it')
+    expect([remote.mgr.listSessions().some((s) => s.id === id), records().length]).toEqual([true, 1])
+  })
+
   // #1038 review: a child deleted there while the link was down, or on a removed machine, was kept for good
   it("forgets a child deleted on its machine while the link was down, and a removed machine's child", async () => {
     const { remote, remoteStore, hub, answer, start, records } = await rig()

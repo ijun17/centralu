@@ -83,7 +83,7 @@ export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & { rows(
       if (!reader) return { state: 'refused', text: host.noLinks }
       const session = named(sessionId)
       const r = await reader.deleteSession(sessionId)
-      if (!r.ok) return { state: 'refused', text: r.error }
+      if (!r.ok) return 'starred' in r ? { state: 'starred' } : { state: 'refused', text: r.error }
       host.remote().archived(sessionId)
       return { state: 'done', session }
     },

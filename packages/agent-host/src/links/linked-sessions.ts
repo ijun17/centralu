@@ -12,6 +12,7 @@ import type { RoutedMachine, RpcHandler } from './router.js'
 import { isObj, tryParseJson, trustedJsonText } from '../json-value.js'
 import { durationText, withTimeout } from '../timing.js'
 import { rpcError } from '../rpc-error.js'
+import { isStarred } from '../sessions/starred.js'
 
 /** A machine's last-known session row's project id, which arrives unchecked */
 const projectIdOf = (s: Record<string, unknown>): string | null => (typeof s.projectId === 'string' ? s.projectId : null)
@@ -402,11 +403,19 @@ export function linkedSessions(
       })
     },
 
-    deleteSession(sessionId) {
-      return viaSession(sessionId, async () => {
-        await route('agents.deleteSession', { sessionId })
+    async deleteSession(sessionId) {
+      let starred = false
+      const r = await viaSession(sessionId, async () => {
+        try {
+          await route('agents.deleteSession', { sessionId })
+        } catch (e) {
+          // The fact, not the machine's sentence: the hub words it (W24)
+          if (!isStarred(e)) throw e
+          starred = true
+        }
         return {}
       })
+      return starred ? { ok: false, starred: true } : r
     },
 
     deleteAgentChild(sessionId, branch) {
