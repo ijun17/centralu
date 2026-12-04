@@ -98,11 +98,6 @@ async function handOff(h: ReturnType<typeof host>, project: string, parent: stri
 /** Centralu's reports to a session on the tasks it gave `child` */
 /** The child's turn ended and it is at rest */
 const atRest = (child: string) => ['idle', 'waiting_input'].includes(hosts.at(-1)?.sessionInfo(child)?.state ?? '')
-/** Whether a call waits on `child`'s delegation now */
-const waitedOn = (h: ReturnType<typeof host>, child: string) =>
-  [...(h.mgr as unknown as { children: { delegations: ReadonlyMap<string, { sessionId: string; waiters?: number }> } }).children.delegations.values()].some(
-    (d) => d.sessionId === child && (d.waiters ?? 0) > 0,
-  )
 /** The sessions with a task to `child` still open (delivered, not settled, not released): whose answer its last response is */
 const owedTo = (child: string) =>
   mailReader(store)
