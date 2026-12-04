@@ -45,9 +45,9 @@ describe('history cursor', () => {
     const mock = new MockPlatform()
     mock.sessions.set(s, sessionInfo(s))
     await useStore.getState().attach(mock)
-    const say = (text: string) => mock.emit({ sessionId: s, type: 'message_delta', role: 'assistant', text, messageId: 'msg_1' } as NormalizedEvent)
+    const say = (text: string) => mock.emit({ sessionId: s, type: 'message_delta', role: 'assistant', text, messageId: 'msg_1' })
     say('Running the suite')
-    for (let i = 0; i < 101; i++) mock.emit({ sessionId: s, type: 'tool_call', callId: `c${i}`, summary: { tool: 'Bash', title: `step ${i}`, paths: [] } } as NormalizedEvent)
+    for (let i = 0; i < 101; i++) mock.emit({ sessionId: s, type: 'tool_call', callId: `c${i}`, summary: { tool: 'Bash', title: `step ${i}`, paths: [] } })
     // Trimmed out of sight: the message's row is above the window now
     expect(useStore.getState().history[s]?.more).toBe(true)
     expect(useStore.getState().chat[s]!.some((i) => i.kind === 'assistant')).toBe(false)
