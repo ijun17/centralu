@@ -20,6 +20,12 @@ describe('naming a session', () => {
     expect(r.ok && r.session.id).toBe(CHILD)
   })
 
+  it('reads only the short id or the whole id as shown: a longer part of an id is answered with the sessions it may mean (design §4)', () => {
+    const r = resolve(world().dir, CHILD.slice(0, 12), all)
+    expect(r.ok).toBe(false)
+    expect(!r.ok && r.why).toBe('name')
+  })
+
   it('answers a name with the sessions of that name and resolves nothing, so a guess never reaches the wrong one', () => {
     const r = resolve(world().dir, 'fix tests', all)
     expect(r.ok).toBe(false)

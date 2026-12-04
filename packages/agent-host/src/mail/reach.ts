@@ -13,7 +13,7 @@ export type ReachHost = {
   /** This host's id: an address names the computer its session is on, and only the sessions of this one are looked up here */
   hostId: string
   /** A session: its project, the session that started it, whether it is here (not in the trash or deleted), whether its seat has the `mail` tool, and which computer. Undefined: never here */
-  session(id: string): { projectId: string | null; askedBy: string | null; here: boolean; canReadMail: boolean; host: 'here' | 'elsewhere'; name?: string } | undefined
+  session(id: string): { projectId: string | null; askedBy: string | null; here: boolean; host: 'here' | 'elsewhere'; name?: string } | undefined
   /** The session on another computer that started session `id` here (a hub's start_agent, #2520), by its address: its parent, as `askedBy` is one here */
   starterElsewhere?(id: string): string | null
   /** The Assistant's session id, or null before it exists */
@@ -61,7 +61,7 @@ export function mailReach(host: ReachHost): MailReach {
     if (party?.kind !== 'session') return undefined
     if (party.host === host.hostId) return { id: party.sessionId, info: host.session(party.sessionId) }
     const far = host.foreign?.(address)
-    return far ? { id: party.sessionId, info: { projectId: null, askedBy: null, here: true, canReadMail: false, host: 'elsewhere' as const, name: far.name } } : undefined
+    return far ? { id: party.sessionId, info: { projectId: null, askedBy: null, here: true, host: 'elsewhere' as const, name: far.name } } : undefined
   }
   const shownId = (address: string, reader?: string) => host.shown(address, reader)
   const untrusted = (projectId: string | null): boolean => (projectId === null ? false : !(host.project(projectId)?.trusted ?? false))
@@ -104,7 +104,6 @@ export function mailReach(host: ReachHost): MailReach {
       if (receiver) {
         if (!receiver.info?.here) return 'gone'
         if (receiver.info.host === 'elsewhere') return 'elsewhere'
-        if (!receiver.info.canReadMail) return 'no_mailbox'
       }
       if (f.kind === 'centralu' || f.kind === 'person') return null
       // An app writes to a session that called it, and to nobody else yet

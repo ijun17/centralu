@@ -30,8 +30,6 @@ import { linkedTasksOf } from './linked-tasks.js'
 export type HostMailSessions = {
   sessionInfo(id: string): SessionInfo | undefined
   listSessions(): SessionInfo[]
-  /** Whether the session has the `mail` tool: every session here does */
-  canReadMail(id: string): boolean
   assistantId(): string | null
   mailSessions(): MailSessions
   /** Whether the project is trusted, read now (`ProjectRegistry.projectTrusted`, #2159) */
@@ -45,7 +43,6 @@ export function mailSessionsOf(mgr: Pick<SessionManager, 'sessionInfo' | 'listSe
   return {
     sessionInfo: (id) => mgr.sessionInfo(id),
     listSessions: () => mgr.listSessions(),
-    canReadMail: (id) => mgr.mail.hasMail(id),
     assistantId: () => mgr.assistantId(),
     mailSessions: () => mgr.mail.mailSessions(),
     projectTrusted: (projectId) => mgr.projectRegistry.projectTrusted(projectId),
@@ -97,11 +94,11 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     session: (id) => {
       const s = sessions.sessionInfo(id)
       // Named as `sessions` read lists it: a conversation compaction renamed goes by its first instruction
-      if (s) return { projectId: s.projectId ?? null, askedBy: s.askedBy ?? null, here: true, canReadMail: sessions.canReadMail(id), host: 'here', name: labelOf(store.messages, s) }
+      if (s) return { projectId: s.projectId ?? null, askedBy: s.askedBy ?? null, here: true, host: 'here', name: labelOf(store.messages, s) }
       // A child started on a linked machine (#2067): alive there, so not gone, and refused as elsewhere until mail crosses a link. Its
       // mail to its parent here (item 1) shows it by its name on that machine
       const linked = sessions.onLinkedMachine?.(id) ?? (id.includes('.') ? far.across?.foreignName(addressOf(id)) : undefined)
-      return linked ? { projectId: null, askedBy: null, here: true, canReadMail: false, host: 'elsewhere', name: linked.name } : undefined
+      return linked ? { projectId: null, askedBy: null, here: true, host: 'elsewhere', name: linked.name } : undefined
     },
     // A session of a hub this host is linked to (#2067 item 2), by the name it was last heard by
     foreign: (address) => far.across?.foreignName(address),

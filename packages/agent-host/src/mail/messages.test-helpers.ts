@@ -20,7 +20,7 @@ export const Y = addr('y')
 export const ORC = addr('orc')
 export const W = addr('w')
 
-type Sess = { projectId: string | null; askedBy?: string | null; here?: boolean; canReadMail?: boolean; name?: string }
+type Sess = { projectId: string | null; askedBy?: string | null; here?: boolean; name?: string }
 
 /** A real in-memory store under a message service whose host is a table the test edits */
 export function world() {
@@ -44,7 +44,7 @@ export function world() {
     hostId: HOST,
     session: (id) => {
       const s = sessions.get(id)
-      return s && { projectId: s.projectId, askedBy: s.askedBy ?? null, here: s.here ?? true, canReadMail: s.canReadMail ?? true, host: 'here', ...(s.name ? { name: s.name } : {}) }
+      return s && { projectId: s.projectId, askedBy: s.askedBy ?? null, here: s.here ?? true, host: 'here', ...(s.name ? { name: s.name } : {}) }
     },
     assistantId: () => 'orc',
     appCalledBy: () => false,

@@ -85,7 +85,7 @@ export type Refusal =
   | { why: 'choice_zero_text' }
   | { why: 'too_long'; limit: number }
   | { why: 'untrusted'; to: string; projectName: string }
-  | { why: 'cannot_write'; to: string; reason: 'gone' | 'no_mailbox' | 'not_allowed' | 'elsewhere' | 'bad_address' }
+  | { why: 'cannot_write'; to: string; reason: 'gone' | 'not_allowed' | 'elsewhere' | 'bad_address' }
   | { why: 'assistant_mail' }
   /** `app`: the id of the app that started the caller, which takes no new mail (W22) */
   | { why: 'no_parent'; app: string | null }
@@ -417,7 +417,6 @@ export class Mailbox {
   pending(recipient: string): MailItem[] {
     return this.records
       .pendingFor(recipient, this.now())
-      .filter(({ message }) => message.sender !== recipient)
       .map(({ message }) => this.item(message, recipient))
   }
 
@@ -508,7 +507,7 @@ export class Mailbox {
   /** The address a mail to `to` goes to, or the refusal: the party must take mail, and a session in a project the person does not trust takes none */
   private writable(from: string, to: string): string {
     const why = this.reach.mayWrite(from, to)
-    if (why !== null) throw refused({ why: 'cannot_write', to, reason: why === 'gone' || why === 'no_mailbox' || why === 'elsewhere' || why === 'bad_address' ? why : 'not_allowed' })
+    if (why !== null) throw refused({ why: 'cannot_write', to, reason: why === 'gone' || why === 'elsewhere' || why === 'bad_address' ? why : 'not_allowed' })
     const project = this.reach.projectOf(to)
     if (project !== null && this.reach.untrusted(project)) throw refused({ why: 'untrusted', to, projectName: this.reach.projectLabel(project) })
     return to

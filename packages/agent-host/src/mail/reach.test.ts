@@ -37,15 +37,12 @@ describe('who may write to whom (§7.1)', () => {
     expect(reach.mayWrite('centralu', A)).toBeNull()
   })
 
-  it('refuses a session that is gone, one whose seat has no mail tool, one on another computer, and a sender that is gone', () => {
+  it('refuses a session that is gone, one on another computer, and a sender that is gone', () => {
     const { reach, sessions } = world()
     sessions.set('away', { projectId: 'p1', here: false })
-    sessions.set('nomail', { projectId: 'p1', canReadMail: false })
     expect(reach.mayWrite(A, addr('never'))).toBe('gone')
     expect(reach.mayWrite(A, addr('away'))).toBe('gone')
     expect(reach.mayWrite(PERSON, addr('away'))).toBe('gone')
-    expect(reach.mayWrite(A, addr('nomail'))).toBe('no_mailbox')
-    expect(reach.mayWrite('centralu', addr('nomail'))).toBe('no_mailbox')
     expect(reach.mayWrite(addr('away'), A)).toBe('gone')
     expect(reach.mayWrite(addr('never'), A)).toBe('gone')
   })
@@ -63,7 +60,7 @@ describe('who may write to whom (§7.1)', () => {
     const app = 'app:hub-aaaaaaaa/p1/board'
     const reach = mailReach({
       hostId: 'hub-aaaaaaaa',
-      session: (id) => (id === 'a' || id === 'b' ? { projectId: 'p1', askedBy: null, here: true, canReadMail: true, host: 'here' } : undefined),
+      session: (id) => (id === 'a' || id === 'b' ? { projectId: 'p1', askedBy: null, here: true, host: 'here' } : undefined),
       assistantId: () => null,
       appCalledBy: (_app, session) => session === 'a',
       project: () => ({ trusted: true }),
@@ -79,7 +76,7 @@ describe('what the service reads of a session', () => {
   it("a session of this host with no starter here has the session of another computer that started it as its parent; none elsewhere does (#2520)", async () => {
     const { mailReach } = await import('./reach.js')
     const starter = sessionAddress('hub-bbbbbbbb', 'h1')
-    const session = (host: 'here' | 'elsewhere', askedBy: string | null = null) => ({ projectId: 'p1', askedBy, here: true, canReadMail: true, host })
+    const session = (host: 'here' | 'elsewhere', askedBy: string | null = null) => ({ projectId: 'p1', askedBy, here: true, host })
     const reach = mailReach({
       hostId: 'hub-aaaaaaaa',
       session: (id) => ({ w: session('here'), asked: session('here', 'a'), 'm1.x': session('elsewhere') })[id],

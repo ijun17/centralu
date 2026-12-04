@@ -221,8 +221,4 @@ export class MailSessionsView {
     return this.host.tools.roleOf(sessionId) !== null
   }
 
-  /** `canReadMail`, as host mail names it */
-  hasMail(sessionId: string): boolean {
-    return this.canReadMail(sessionId)
-  }
 }

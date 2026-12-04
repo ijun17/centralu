@@ -107,9 +107,7 @@ async function startedText(r: StartOutcome, project: string | undefined, ctx: To
 
 /** sessions start: a child session on a task, which never waits */
 async function startSession(args: StartOpts, ctx: ToolContext): Promise<ToolOutput> {
-  const task = args.task.trim()
-  if (!task) return refuse('started', 'task is empty.', 'give the whole task the new session should do.')
-  return startedText(await ctx.sessions.start(ctx.sessionId, { ...args, task }, (projectId) => roleOfCtx(ctx).startsIn(ctx.me, projectId) === 'consent'), args.project?.trim(), ctx)
+  return startedText(await ctx.sessions.start(ctx.sessionId, args, (projectId) => roleOfCtx(ctx).startsIn(ctx.me, projectId) === 'consent'), args.project?.trim(), ctx)
 }
 
 /** stop and archive: a session the caller's role may act on */

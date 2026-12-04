@@ -321,7 +321,6 @@ function cannotWrite(to: string, reason: Extract<Refusal, { why: 'cannot_write' 
   if (to === 'assistant') return 'there is no Assistant to ask yet: write to the person instead.'
   const who = partyText(to, ops)
   if (reason === 'gone') return `${who} is archived and reads no mail.`
-  if (reason === 'no_mailbox') return `${who} has no mailbox.`
   if (reason === 'elsewhere') return `${who} is on another computer that mail from here does not reach.`
   if (reason === 'bad_address') return `${JSON.stringify(oneLineText(to, 80))} names no session; give a session id as find shows it.`
   return `you may not mail ${who}.`

@@ -38,7 +38,7 @@ export function localMail(mailbox: Mailbox, records: MailboxRecords, host: Local
     }
     if (to === 'assistant') {
       const a = host.assistantAddress()
-      if (!a) throw new MailRefused({ why: 'cannot_write', to: 'assistant', reason: 'no_mailbox' })
+      if (!a) throw new MailRefused({ why: 'cannot_write', to: 'assistant', reason: 'gone' })
       return { here: a, via: ROLE_VIA }
     }
     if (to === 'parent') {

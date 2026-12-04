@@ -63,6 +63,7 @@ export type SessionDirectory = {
 export const SHORT_ID_CHARS = 8
 
 const UUID_PART = /^[0-9a-f-]+$/i
+const FULL_ID_CHARS = 36
 
 /** `9b3e10f2`, or `lab.9b3e10f2` for a session on another machine */
 export function shortId(id: string): string {
@@ -85,21 +86,24 @@ export type Resolved =
   | { ok: false; why: 'name' | 'ambiguous' | 'unknown'; word: string; candidates: SessionRow[] }
 
 /**
- * What `word` names among the sessions `reads` lets the caller see: an id whole or by its first characters (another
- * machine's under its machine's prefix), here, archived or on a linked machine; a handed-off one with the session that
- * took over. A session out of view is answered as one nobody had
+ * What `word` names among the sessions `reads` lets the caller see: an id as results show it, whole or short (another machine's
+ * under its machine's prefix; design §4 resolve), here, archived or on a linked machine; a handed-off one with the session
+ * that took over. Any other word, a name or part of an id, is answered with the sessions it may mean. A session out of view
+ * is answered as one nobody had
  */
 export function resolve(dir: SessionDirectory, word: string, reads: (s: SessionRow) => boolean): Resolved {
   const w = word.trim()
   const dot = w.lastIndexOf('.')
   const [machine, idPart] = dot > 0 ? [w.slice(0, dot), w.slice(dot + 1)] : [null, w]
-  if (idPart.length >= SHORT_ID_CHARS && UUID_PART.test(idPart)) {
+  const whole = idPart.length > SHORT_ID_CHARS
+  if ((idPart.length === SHORT_ID_CHARS || idPart.length === FULL_ID_CHARS) && UUID_PART.test(idPart)) {
     const p = idPart.toLowerCase()
     const pool =
       machine === null
         ? [...dir.here().filter((s) => !s.machine), ...dir.archived(p)]
         : dir.remote().filter((s) => s.id.toLowerCase().startsWith(`${machine.toLowerCase()}.`))
-    const hits = pool.filter((s) => reads(s) && s.id.slice(s.id.lastIndexOf('.') + 1).toLowerCase().startsWith(p))
+    const own = (s: SessionRow) => s.id.slice(s.id.lastIndexOf('.') + 1).toLowerCase()
+    const hits = pool.filter((s) => reads(s) && (whole ? own(s) === p : own(s).startsWith(p)))
     const [only] = hits
     if (hits.length > 1) return { ok: false, why: 'ambiguous', word: w, candidates: hits }
     if (!only) return { ok: false, why: 'unknown', word: w, candidates: [] }
@@ -107,7 +111,7 @@ export function resolve(dir: SessionDirectory, word: string, reads: (s: SessionR
     const heir = heirId ? dir.here().find((s) => s.id === heirId && reads(s)) : undefined
     return { ok: true, session: only, ...(heir ? { heir } : {}) }
   }
-  const named = find(w, [...dir.here(), ...dir.remote()].filter(reads), (s) => [s.name], 8)
+  const named = find(w, [...dir.here(), ...dir.remote()].filter(reads), (s) => [s.name, shortId(s.id)], 8)
   return { ok: false, why: 'name', word: w, candidates: named }
 }
 
