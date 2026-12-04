@@ -5,7 +5,7 @@ import { fakeAgentCli, goneWithin, helperPid, killLeftovers } from '../fake-agen
 import { SLOW } from '../../../../../tooling/test-timing.js'
 
 /**
- * Claude without a keeper (Windows, dev, e2e, a debug app). The SDK's own spawn signals only the
+ * Claude as this host starts it. The SDK's own spawn signals only the
  * CLI's pid, so a CLI that ended left its helpers (a language server and its `tsserver`, MCP
  * servers) running. The adapter spawns the CLI itself instead (`local-process.ts`). The SDK is
  * swapped for a fake that records its options and can fail the way the real one does when the CLI
