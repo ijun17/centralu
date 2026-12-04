@@ -297,7 +297,7 @@ describe('a hub linked to another host (#82)', () => {
     remote.mgr.inputs.respondApproval = ((id: string, requestId: string, decision: string, ...rest: unknown[]) => {
       answered.push([requestId, decision])
       return (real as (...a: unknown[]) => unknown)(id, requestId, decision, ...rest)
-    }) as typeof remote.mgr.inputs.respondApproval
+    })
     await expect(u.call('agents.respondApproval', { sessionId: s.id, requestId: 'r-newer', decision: 'always' })).rejects.toThrow(/cannot be allowed always/)
     // A card the hub read is answered "always" as before
     await u.call('agents.respondApproval', { sessionId: s.id, requestId: 'r-known', decision: 'always' }).catch(() => {})
@@ -1533,7 +1533,7 @@ describe('machines.update through the link (#82, plan §10.5)', () => {
     hub = await hubHost(() => line, new Store(), true, { tunnelFor: () => tunnel, installer, switchPollMs: 20, activityPollMs: 50, ...(o.followMs ? { switchFollowMs: o.followMs } : {}) })
     const u = await ui(hub.port)
     // An older remote on one protocol connects (#689); the update is offered, not required
-    await eventually(() => status(hub!) === 'connected')
+    await eventually(() => status(hub) === 'connected')
     return { hub, u, runs, activity, idle, setStarts: (v: string) => (starts = v) }
   }
 
@@ -2256,7 +2256,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     await eventually(() => status(hub) === 'connected' && hub.links.get('m1')?.takesTasks === true)
     /** A call of one of the hub's Assistant's tools, as the model makes it */
     const tool = async (name: string, action: string, args: Record<string, unknown> = {}) =>
-      (name === 'centralu' ? await centraluOutcome(hub.mgr, HUB_ORCH, { action, args }) : await hub.mgr.runCentraluTool(HUB_ORCH, name, { action, args })) as { text: string; isError?: boolean }
+      name === 'centralu' ? await centraluOutcome(hub.mgr, HUB_ORCH, { action, args }) : await hub.mgr.runCentraluTool(HUB_ORCH, name, { action, args })
     /** What the machine's session `id` was given from the hub, newest first, as its mailbox there has it */
     const given = (id: string) => remoteStore.mailbox.feedOf(sessionAddress(hubSelfId(remoteStore), id), { limit: 10 }).filter((m) => m.sender !== 'centralu')
     /** Whether the machine's session `id` answered a delivery whose text holds `words` (the scripted agent echoes what it is given) */
