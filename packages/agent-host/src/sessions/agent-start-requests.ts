@@ -1,4 +1,5 @@
-import type { PermissionPreset } from '@cc/protocol'
+import { ApprovalDetail, type PermissionPreset } from '@cc/protocol'
+import { isObj } from '../json-value.js'
 import {
   // The frame's single-line field (#120) — lives in protocol (app-frames.ts) because the mock
   // also needs to put words into a session built with the same frame.
@@ -14,6 +15,9 @@ import { bytesText } from '../bytes-text.js'
 import type { MemoryShortfall } from './memory-gate.js'
 import { FILL, namedCall } from './tool-seats.js'
 import { ASK_THE_PERSON, ASSISTANT_PLACE, agentStartPending, agentStartPersonText, assistantPlace, type StartProgress } from './start-agent-terms.js'
+
+/** Why a standing request the next host could not read back ended (docs/stored-shapes.md rule 3) */
+const UNREADABLE_REQUEST = 'Centralu could not read this request back after it restarted, so its card was not shown again. Ask again if the work is still needed.'
 
 /** Reads a stored request back; a row this build cannot read is dropped rather than raised half-formed */
 function readAgentStartRequest(raw: unknown): AgentStartRequest | null {
@@ -47,11 +51,16 @@ export class AgentStartRequests {
 
   /** A start_agent request whose card now stands (#673): kept, in memory and in the store, until it is answered */
   openAgentStart(req: AgentStartRequest): AgentStartRecord {
+    const rec = this.track(req)
+    this.host.store.children.putAgentStartRequest(req.requestId, req.callerId, req)
+    return rec
+  }
+
+  private track(req: AgentStartRequest): AgentStartRecord {
     let end!: () => void
     const done = new Promise<void>((resolve) => (end = resolve))
     const rec: AgentStartRecord = { req, detached: false, done, end }
     this.host.children.addAgentStart(rec)
-    this.host.store.children.putAgentStartRequest(req.requestId, req.callerId, req)
     return rec
   }
 
@@ -224,7 +233,15 @@ export class AgentStartRequests {
       const req = readAgentStartRequest(row.request)
       if (!req || req.requestId !== row.requestId || req.callerId !== row.callerSessionId) {
         console.error(`[agent-host] the start_agent request ${row.requestId} of session ${row.callerSessionId} does not read (agent_start_requests); it is deleted, and no card is raised`)
-        this.host.store.children.deleteAgentStartRequest(row.requestId)
+        // Ended as any request ends, told to its caller, when the card it showed still reads
+        const shown = ApprovalDetail.safeParse(isObj(row.request) ? row.request.detail : undefined).data
+        if (shown?.kind !== 'agent_start') {
+          this.host.store.children.deleteAgentStartRequest(row.requestId)
+          continue
+        }
+        const told: AgentStartRequest = { requestId: row.requestId, callerId: row.callerSessionId, projectId: shown.project.id, tool: shown.tool, task: shown.text, detail: shown }
+        this.track(told).detached = true
+        this.endAgentStart(row.requestId, { error: UNREADABLE_REQUEST, person: agentStartPersonText(told, 'withdrawn') })
         continue
       }
       this.resumeAgentStart(req)

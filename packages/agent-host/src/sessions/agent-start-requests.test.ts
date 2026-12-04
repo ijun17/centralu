@@ -184,6 +184,25 @@ describe('a start_agent card nobody has answered yet (#673)', () => {
     // host.log names the row it deleted (docs/stored-shapes.md rule 4)
     expect(said).toHaveBeenCalledWith(expect.stringContaining(`start_agent request ${requestId} of session ${parent} does not read`))
     said.mockRestore()
+    // The caller, answered "pending" before the restart, hears how it ended, and the person sees it in that session
+    await eventually(() => !!b.claude.handles.get(parent)?.sent.some((t) => t.includes(`start_agent request ${requestId} did not start a session`) && t.includes('could not read this request back')))
+    expect(events).toContainEqual(expect.objectContaining({ type: 'notice', sessionId: parent, text: expect.stringContaining('was withdrawn before you answered') }))
+  })
+
+  it('a stored request whose card does not read either is deleted and named in host.log, with nothing to tell it by', async () => {
+    const a = host()
+    const { parent, requestId } = await asking(a)
+    await a.mgr.tenure.disposeAll()
+    const kept = store.children.listAgentStartRequests()[0]!.request
+    store.children.putAgentStartRequest(requestId, parent, { ...(kept as object), worktreeBranch: 5, detail: { kind: 'agent_start' } })
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const b = host()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(said).toHaveBeenCalledWith(expect.stringContaining(`start_agent request ${requestId} of session ${parent} does not read`))
+    said.mockRestore()
+    expect(store.children.listAgentStartRequests()).toEqual([])
+    expect(card(b.mgr, parent)).toBeUndefined()
+    expect(events.filter((e) => e.type === 'notice' && e.sessionId === parent)).toEqual([])
   })
 
   it('hidden by the caller\'s own turn after the call answered "pending", comes back when that turn ends', async () => {
