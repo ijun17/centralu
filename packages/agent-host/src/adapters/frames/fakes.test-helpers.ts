@@ -20,11 +20,11 @@ const ITEM = { message: { ...ASKED, facts: {}, choices: null }, row: ROW, to: [R
 
 /** The recorded session's mailbox: one mail from the docs worker that needs its reply */
 const fakeMailbox: MailPort = {
-  view: () => ({ me: ROW.recipient, party: () => ({ name: SESSION.sessionName, id: '5e550000' }) }),
+  view: () => ({ me: ROW.recipient, party: () => ({ name: SESSION.sessionName, id: '5e550000' }), message: () => null }),
   send: async (_c, input) => ({ id: 'm2', to: typeof input.to === 'object' ? input.to.sessionId : input.to }),
   reply: async () => ({ id: 'm2', to: ASKED.sender, answers: ITEM.message }),
   handled: async () => ({ how: 'done', mail: ITEM.message }),
-  read: async () => ({ mail: ITEM, answers: [], replies: [] }),
+  read: async () => ({ mail: ITEM, answers: null, replies: [] }),
   unread: async () => [ITEM],
   find: async () => [ITEM],
 }

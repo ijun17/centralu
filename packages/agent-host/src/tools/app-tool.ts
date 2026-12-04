@@ -74,7 +74,6 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     name: 'find',
     summary: "the apps you can use. With app: that app's tools.",
     args: z.object({ words: z.string().optional().describe('several words, synonyms included; any one may match'), app: z.string().optional().describe("one app's name, as find lists it: its tools and their arguments") }),
-    aliases: ['list', 'tools', 'search'],
     run: (a, ctx) => findApps(a, ctx),
   }),
   action({

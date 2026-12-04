@@ -191,7 +191,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       const s = sessions.sessionInfo(id)
       // Its parent: the session that started it, in this project or (recorded apart) another
       const parent = s ? starterOf(store.settings, s) : null
-      return s && { askedBy: parent, fromHub: s.startedFromHub === true, byApp: !parent && Boolean(s.appId) }
+      return s && { askedBy: parent, fromHub: s.startedFromHub === true, app: (!parent && s.appId) || null }
     },
     assistantAddress,
     address: addressOf,

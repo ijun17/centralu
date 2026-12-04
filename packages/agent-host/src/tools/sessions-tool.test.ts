@@ -21,7 +21,7 @@ describe('sessions stop and archive', () => {
   it('refuses a child stopping its parent’s other child, and stops nothing', async () => {
     const r = await run(CHILD, { action: 'stop', args: { sessionId: shortId(SIBLING) } })
     expect(r.isError).toBe(true)
-    expect(r.text).toMatch(/^Not stopped: "docs" \(c3000000\) was not started by you/)
+    expect(r.text).toMatch(/^Not stopped: "docs" \(c3000000\) was started by "[^"]*" \(\w+\), not by you\. You can stop only sessions you started\./)
     expect(r.calls).toEqual([])
   })
 
@@ -66,7 +66,7 @@ describe('sessions read and find', () => {
   it('shows the Assistant every session, its own conversation’s hits included', async () => {
     const hit = { sessionId: CHILD, session: 'fix tests', seq: 4, snippet: 'flaky test' }
     const found = await run(ASSISTANT, { action: 'find', args: { words: 'flaky' } }, { recall: async () => ({ hits: [hit] }) })
-    expect(found.text).toContain('"fix tests" (c2000000) at 4')
+    expect(found.text).toContain('"fix tests" (c2000000), turn 4')
     expect(found.text).toContain('sessions(action="read", args={sessionId: "c2000000", around: 4})')
   })
 })

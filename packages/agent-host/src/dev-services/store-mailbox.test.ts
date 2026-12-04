@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type Database from 'better-sqlite3'
 import { Store } from './store.js'
-import { MailConflict, MailTargetMissing, type MailFacts, type MailboxRecords, type NewMail, type NewRecipient } from './store/mailbox.js'
+import { MailConflict, MailTargetMissing, type MailFacts, type MailRow, type MailboxRecords, type NewMail, type NewRecipient } from './store/mailbox.js'
 import { turnsOf } from './store/mailbox-turns.test-helpers.js'
 
 const NOW = 1_800_000_000_000
@@ -71,16 +71,6 @@ describe('writing and the chain', () => {
     expect(box.message(forwarded.id)).toMatchObject({ replyTo: 'h2.m_elsewhere', rootId: 'h2.m_root' })
   })
 
-  it('chain walks back and stops at the root', () => {
-    const { box, send } = world()
-    const ids = [send({ sender: A }, B)]
-    for (let i = 1; i < 12; i++) ids.push(send({ sender: i % 2 ? B : A, replyTo: ids[i - 1] }, i % 2 ? A : B))
-    const last = ids.at(-1) ?? ''
-    expect(box.chain(last, 9).map((m) => m.id)).toEqual(ids.slice(2, 11).reverse())
-    expect(box.chain(ids[2] ?? '', 9).map((m) => m.id)).toEqual([ids[1], ids[0]])
-    expect(box.chain(ids[0] ?? '', 9)).toEqual([])
-  })
-
   it('in any reply tree, each root is the first message of the chain, and the chain reaches it', () => {
     // Seeded random trees: a failing seed can be run again
     for (let seed = 1; seed <= 25; seed++) {
@@ -93,7 +83,11 @@ describe('writing and the chain', () => {
         ids.push(send({ sender: random() < 0.5 ? A : B, replyTo: target }, random() < 0.5 ? A : C))
       }
       for (const id of ids) {
-        const chain = box.chain(id, 100)
+        const chain: MailRow[] = []
+        for (let m = box.message(id); m?.replyTo && chain.length < 100; ) {
+          m = box.message(m.replyTo)
+          if (m) chain.push(m)
+        }
         const top = chain.at(-1) ?? box.message(id)
         expect(top?.replyTo, `seed ${seed}`).toBeNull()
         expect(box.message(id)?.rootId, `seed ${seed}`).toBe(top?.id)
@@ -504,20 +498,12 @@ describe('retention (§6.4)', () => {
 })
 
 describe('what a store must not trust', () => {
-  it('insert refuses a reply its own chain answers, and chain ends on a loop already stored', () => {
-    const { box, send, db } = world()
+  it('insert refuses a reply its own chain answers', () => {
+    const { box } = world()
     // From another machine, a message can arrive before the one it answers (its root given)
     const x = box.insert(mail({ sender: A, replyTo: 'h2.m_y', rootId: 'h2.m_root' }), [to(B)]).id
     expect(() => box.insert(mail({ id: 'h2.m_y', sender: B, replyTo: x, rootId: 'h2.m_root' }), [to(A)])).toThrow(MailConflict)
     expect(() => box.insert(mail({ id: 'h1.m_self', sender: B, replyTo: 'h1.m_self', rootId: 'h1.m_self' }), [to(A)])).toThrow(expect.objectContaining({ what: 'cycle' }))
-    // A loop written by hand (or by an older or broken writer): the walk stops at its limit
-    const c = send({ sender: A }, B)
-    const d = send({ sender: B, replyTo: c }, A)
-    db.prepare(`UPDATE mail SET reply_to = ? WHERE id = ?`).run(d, c)
-    expect(box.chain(c, 9).map((m) => m.id)).toEqual([d, c, d, c, d, c, d, c, d])
-    db.prepare(`UPDATE mail SET reply_to = id WHERE id = ?`).run(c)
-    expect(box.chain(c, 3)).toHaveLength(3)
-    expect(box.chain(c, 0)).toEqual([])
   })
 
   it('insert refuses a taken id and a recipient listed twice with a typed error, writing nothing', () => {

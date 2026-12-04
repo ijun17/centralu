@@ -11,8 +11,8 @@ import type { MailTo, MailPort } from './port.js'
  * working there goes through `MailAcross`, which writes it there or refuses it with nothing written.
  */
 
-/** The caller as the host knows it: the session that started it here, and whether a hub or an app started it */
-export type MailCaller = { askedBy: string | null; fromHub: boolean; byApp: boolean }
+/** The caller as the host knows it: the session that started it here, whether a hub started it, and the app that did */
+export type MailCaller = { askedBy: string | null; fromHub: boolean; app: string | null }
 
 export type LocalMailHost = {
   caller(sessionId: string): MailCaller | undefined
@@ -45,7 +45,7 @@ export function localMail(mailbox: Mailbox, records: MailboxRecords, host: Local
       const c = host.caller(caller)
       if (c?.askedBy) return { here: host.address(c.askedBy) }
       if (c?.fromHub && host.across?.parentHost(caller)) return { far: 'parent' }
-      throw new MailRefused({ why: 'no_parent', byApp: c?.byApp ?? false })
+      throw new MailRefused({ why: 'no_parent', app: c?.app ?? null })
     }
     const hub = host.across?.personTarget(caller, host.caller(caller)?.fromHub ?? false)
     if (hub && 'address' in hub) return { far: hub.address }

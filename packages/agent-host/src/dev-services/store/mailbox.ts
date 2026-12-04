@@ -348,23 +348,6 @@ export class MailboxRecords {
     return this.rows(`r.message_id = ? AND r.recipient = ?`, messageId, address)[0]
   }
 
-  /**
-   * The messages `id` answers, nearest first, at most `limit`: its reply target, that one's, and so on up to the root.
-   * The walk itself stops at `limit`, so a loop of replies (refused by `insert`, but a store is not trusted) still ends
-   */
-  chain(id: string, limit: number): MailRow[] {
-    return this.db
-      .prepare<{ id: string; limit: number }, MailSql>(
-        `WITH RECURSIVE up(id, n) AS (
-           SELECT reply_to, 1 FROM mail WHERE id = @id AND reply_to IS NOT NULL AND @limit > 0
-           UNION ALL SELECT m.reply_to, up.n + 1 FROM mail m JOIN up ON m.id = up.id WHERE m.reply_to IS NOT NULL AND up.n < @limit
-         )
-         SELECT m.* FROM up JOIN mail m ON m.id = up.id ORDER BY up.n LIMIT @limit`,
-      )
-      .all({ id, limit })
-      .map((r) => this.toMail(r))
-  }
-
   /** The last `limit` messages of a root, or the last before the message `before`, oldest first; none when `before` is not stored */
   byRoot(rootId: string, opts: { before?: string; limit: number }): MailRow[] {
     return this.page(`m.root_id = @key`, rootId, opts).reverse()
@@ -394,9 +377,9 @@ export class MailboxRecords {
     return this.page(`m.id IN (SELECT id FROM mail WHERE sender = @key UNION SELECT message_id FROM mail_recipients WHERE recipient = @key)`, address, opts)
   }
 
-  /** The replies to message `id`, oldest first, at most `limit` */
-  repliesTo(id: string, limit: number): MailRow[] {
-    return this.messages(`m.reply_to = @id ORDER BY m.created_at, m.id LIMIT @limit`, { id, limit })
+  /** The replies to message `id`, oldest first */
+  repliesTo(id: string): MailRow[] {
+    return this.messages(`m.reply_to = @id ORDER BY m.created_at, m.id`, { id })
   }
 
   /**

@@ -64,7 +64,7 @@ async function pastMatches(words: string, ctx: ToolContext): Promise<string[]> {
   const [first] = hits
   if (first) {
     out.push(`In past conversations, ${hits.length} matches in ${new Set(hits.map((h) => h.sessionId)).size}:`)
-    for (const h of hits) out.push(`- ${label({ id: h.sessionId, name: h.session })}${h.at ? `, ${h.at}` : ''} at ${h.seq}: ${quote(h.snippet).slice(2)}`)
+    for (const h of hits) out.push(`- ${label({ id: h.sessionId, name: h.session })}, ${h.at ? `${h.at} ` : ''}turn ${h.seq}: ${quote(h.snippet).slice(2)}`)
     out.push(`Next: ${sessionsCall('read', { sessionId: shortId(first.sessionId), around: first.seq })} opens it there.`)
   } else out.push('Nothing in past conversations matches.')
   if (unsearched.length) out.push(`Not searched: ${unsearched.join('. ')}.`)
@@ -116,7 +116,9 @@ async function actOn(action: 'stop' | 'archive', args: { sessionId: string }, ct
   if (!named.ok) return refuse(verb, named.why)
   const s = named.session
   if (!roleOfCtx(ctx).acts(ctx.me, s)) {
-    return refuse(verb, `${label(s)} was not started by you. You can ${action} only sessions you started.`, `mail it, ${call('mail', 'send', { to: shortId(s.id), text: FILL, needsReply: true })}, or ask the person.`)
+    const starter = s.startedBy ? ctx.sessions.directory.here().find((x) => x.id === s.startedBy) : undefined
+    const by = s.startedBy ? (starter ? label(starter) : shortId(s.startedBy)) : 'the person'
+    return refuse(verb, `${label(s)} was started by ${by}, not by you. You can ${action} only sessions you started.`, `mail it, ${call('mail', 'send', { to: shortId(s.id), text: FILL, needsReply: true })}, or ask the person.`)
   }
   // The same call twice is no error: it is answered with how things stand
   if (s.archived) return done(`${label(s)} is already archived; nothing changed. It can still be read with ${sessionsCall('read', { sessionId: shortId(s.id) })}.`)
@@ -150,7 +152,6 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
       project: z.string().optional().describe("one project, by its name or id as the list shows it"),
       since: z.string().optional().describe('only sessions active since then: "30m", "2h", "3d" or a date (2026-12-01)'),
     }),
-    aliases: ['list', 'ls', 'search', 'sessions', 'projects'],
     example: { words: 'release notes changelog' },
     run: (a, ctx) => findSessions(a, ctx),
   }),
@@ -165,7 +166,6 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
       from: n().optional().describe('read on from here, as the previous read named it'),
       full: z.boolean().optional().describe("show each tool call's whole input, not only its title"),
     }),
-    aliases: ['open', 'show', 'get'],
     example: { sessionId: '9b3e10f2' },
     run: (a, ctx) => readSession(a, ctx),
   }),
@@ -182,16 +182,14 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
       name: z.string().optional().describe('a short name for it'),
       lsp: z.boolean().optional().describe('give it code intelligence (language servers); off for a child by default'),
     }),
-    aliases: ['new', 'spawn', 'create', 'run', 'delegate'],
     example: { task: 'Summarize README.md in three lines.', difficulty: 'light' },
     run: (a, ctx) => startSession(a, ctx),
   }),
-  action({ name: 'stop', summary: 'stop its current turn.', args: STOP_OR_ARCHIVE, aliases: ['cancel', 'interrupt', 'kill'], example: { sessionId: '9b3e10f2' }, run: (a, ctx) => actOn('stop', a, ctx) }),
+  action({ name: 'stop', summary: 'stop its current turn.', args: STOP_OR_ARCHIVE, example: { sessionId: '9b3e10f2' }, run: (a, ctx) => actOn('stop', a, ctx) }),
   action({
     name: 'archive',
     summary: 'move a finished session to the archive; it stays readable.',
     args: STOP_OR_ARCHIVE,
-    aliases: ['delete', 'remove', 'close'],
     example: { sessionId: '9b3e10f2' },
     run: (a, ctx) => actOn('archive', a, ctx),
   }),
@@ -235,4 +233,5 @@ export const SESSIONS_TOOL: ToolSpec<ToolContext> = {
   purpose: sessionsPurpose(FIRST_LEVEL),
   purposeFor: sessionsPurpose,
   actions: ACTIONS,
+  unknownHint: 'find with no args lists projects and their sessions.',
 }

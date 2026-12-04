@@ -73,7 +73,7 @@ and `run`. From that the code makes:
 | `help {action?}` | every shown action's usage, or one's: its summary, its arguments with type, required and the zod description, and an example call (`helpText`) |
 | The check of a call | `args` as JSON text (Claude sends it so) or an object (Codex), read by `argsObject`; an optional field sent as null or "" is dropped; then the action's schema, strictly (`runAction`) |
 | A wrong call's answer | "Wrong arguments for …", what was wrong, the action's line and its usage. Nothing runs |
-| An unknown action | "No action X in sessions. The actions you have: …", with the nearest one when the name was close (`unknownAction`) |
+| An unknown action | "No action X in sessions. The actions you have: …", then the tool's hint (`unknownHint`, W24): no guess at the action meant (`unknownAction`) |
 | An unknown tool | the tools the role has (`runTool` in `tools/runner.ts`); an old tool's name is answered the same way |
 
 The argument line `{id, turns?}` is one function, `argLine`, used by the description, `help`, wrong calls and an app's tool

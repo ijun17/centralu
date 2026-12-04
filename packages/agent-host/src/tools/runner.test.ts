@@ -48,10 +48,10 @@ describe('a call', () => {
     expect(asText.calls).toHaveLength(1)
   })
 
-  it('answers an unknown action with the actions there are and the nearest one', async () => {
-    const r = await call(PARENT, 'sessions', { action: 'reed', args: {} })
+  it('answers an unknown action with the actions there are and the tool\'s hint (W24)', async () => {
+    const r = await call(PARENT, 'sessions', { action: 'list', args: {} })
     expect(r).toMatchObject({ isError: true })
-    expect(r.text).toContain('The actions you have: find, read, start, stop, archive, compact, help.\nYou may mean read {')
+    expect(r.text).toBe('No action "list" in sessions. The actions you have: find, read, start, stop, archive, compact, help. find with no args lists projects and their sessions.')
     expect(r.calls).toEqual([])
   })
 

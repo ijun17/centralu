@@ -1564,7 +1564,7 @@ describe('worktree sessions', () => {
       const { s } = await makeChild('feat/not-yours')
       const other = await create(false)
       const r = await remove(s, other.id)
-      expect(r).toMatchObject({ isError: true, text: expect.stringContaining('was not started by you. You can archive only sessions you started.') })
+      expect(r).toMatchObject({ isError: true, text: expect.stringContaining(', not by you. You can archive only sessions you started.') })
       expect(existsSync(s.worktree!.path)).toBe(true)
       const own = await create(true)
       const mine = await remove(own, other.id)
@@ -1879,7 +1879,7 @@ describe('after the worktree manager (#561 part 3)', () => {
     const stopped = await m2.runCentraluTool(OLD_MGR, 'sessions', { action: 'stop', args: { sessionId: WT_A } })
     expect(stopped.text).toMatch(/ is already resting; nothing changed\.$/)
     const notMine = await m2.runCentraluTool(OLD_MGR, 'sessions', { action: 'stop', args: { sessionId: OTHER } })
-    expect(notMine).toMatchObject({ isError: true, text: expect.stringContaining('was not started by you') })
+    expect(notMine).toMatchObject({ isError: true, text: expect.stringContaining(', not by you. You can stop only sessions you started.') })
     // The manager's own verbs are gone
     expect(await m2.runCentraluTool(OLD_MGR, 'propose_worktree_session', { branch: 'feat/x' })).toMatchObject({ isError: true, text: expect.stringMatching(/^No tool "propose_worktree_session"/) })
     // The trunk its slot held is still the project's

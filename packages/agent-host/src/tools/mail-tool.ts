@@ -137,7 +137,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
         }
         const r = await ops.read(a.mailId)
         const lines = [
-          ...(r.answers.length ? ['It answers:', ...[...r.answers].reverse().map((i) => `- ${listLine(i, ops)}`), ''] : []),
+          ...(r.answers ? [`It answers: ${listLine(r.answers, ops)}`, ''] : []),
           mailText(r.mail, ops),
           ...(r.replies.length ? ['', 'Replies:', ...r.replies.map((i) => `- ${listLine(i, ops)}`)] : []),
         ]
@@ -263,9 +263,12 @@ function headOf(i: MailItem, ops: MailView): string {
   const agent = senderKind(m.sender) === 'session' && !isPerson(m.sender) ? ', an agent, not the person' : ''
   const from = senderKind(m.sender) === 'app' ? `the app ${appName(m.sender, ops)}` : partyText(m.sender, ops)
   if (!i.row) return `[Centralu] Mail from ${from}${agent}, to ${to ? partyText(to, ops) : 'nobody'}. Id: ${m.id}`
-  if (m.replyTo !== null && !m.needsReply) return `[Centralu] Reply from ${from}${agent}, to your ${m.replyTo}. Id: ${m.id}`
+  if (m.replyTo !== null && !m.needsReply) {
+    const answered = ops.message(m.replyTo)
+    return `[Centralu] Reply from ${from}${agent ? `${agent},` : ''} to your ${m.replyTo}${answered ? ` ${firstLine(answered)}` : ''}. Id: ${m.id}`
+  }
   const needs = m.needsReply ? 'It needs your reply.' : m.choices ? 'It needs no reply; if you answer, pick a choice.' : 'It needs no reply.'
-  return `[Centralu] Mail from ${from}${agent}. ${needs} Id: ${m.id}`
+  return `[Centralu] Mail from ${from}${senderKind(m.sender) === 'app' ? ', which started you' : agent}. ${needs} Id: ${m.id}`
 }
 
 /** W11 */
@@ -302,8 +305,8 @@ function refusal(r: Refusal, verb: Verb, ops: MailOps): ToolOutput {
     case 'untrusted':
       return refuse(what, `${partyText(r.to, ops)} is in ${r.projectName}, which the person does not trust now. It can still be read: ${call('sessions', 'read', { sessionId: ops.party(r.to)?.id ?? r.to })}.`)
     case 'no_parent':
-      return r.byApp
-        ? refuse(what, 'the app that started you takes no new mail; reply to its task with your answer.', 'send to "person".')
+      return r.app
+        ? refuse(what, `the app ${JSON.stringify(r.app)} started you and takes no new mail; reply to its task with your answer.`, 'send to "person".')
         : refuse(what, 'the person started you, so you have no parent.', 'send to "person".')
     case 'assistant_mail':
       return refuse(what, "the Assistant's mail is read only by the Assistant.")

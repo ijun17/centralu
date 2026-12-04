@@ -533,7 +533,7 @@ describe("an ordinary session's tools (#320)", () => {
     for (const action of ['stop', 'archive'] as const) {
       const r = await act(a1.tools, 'sessions', action, { sessionId: a2.id })
       expect(r.isError).toBe(true)
-      expect(r.text).toMatch(new RegExp(`^Not (stopped|archived): "sibling" \\(${shortId(a2.id)}\\) was not started by you\\. You can ${action} only sessions you started\\.`))
+      expect(r.text).toMatch(new RegExp(`^Not (stopped|archived): "sibling" \\(${shortId(a2.id)}\\) was started by the person, not by you\\. You can ${action} only sessions you started\\.`))
     }
     expect(adapter.handleOf(a2.id)!.disposed).toBe(false)
     expect(mgr.listSessions().some((s) => s.id === a2.id)).toBe(true)

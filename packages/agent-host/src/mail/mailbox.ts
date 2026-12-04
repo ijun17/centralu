@@ -18,7 +18,7 @@ import { UlidMaker, messageIdOf } from './ids.js'
 import type { MailReach } from './reach.js'
 import { shortId } from '../session-ref.js'
 import { find } from '../find.js'
-import { READ_CHAIN, REFUSAL_TEXT, refuse } from './rules.js'
+import { REFUSAL_TEXT, refuse } from './rules.js'
 
 /*
  * The mailbox (#2633, docs/agent-host/tool-profiles.md "Mail"): mail between parties, each one needing a reply or not, a reply
@@ -42,12 +42,12 @@ export const SUBJECT_CHARS = 80
 /** The words a mail's body may have: the read limit (20,000) less what Centralu adds around it */
 export const BODY_CHARS = 19_000
 /** How many replies a read shows under the mail */
-const READ_REPLIES = 10
 /** How much unread mail one read shows: about one read's limit */
 const READ_UNREAD_CHARS = 20_000
 
 /** How a reader names parties: its address, and each party's name and the id it writes it with (null for the person) */
-export type MailView = { me: string; party(address: string): { name: string; id: string } | null }
+/** How a reader names parties, and the mail a reply answers (W8 quotes its first line) */
+export type MailView = { me: string; party(address: string): { name: string; id: string } | null; message(id: string): MailRow | null }
 
 /** Why a session that owed replies stopped answering them (W19) */
 export type StopReason =
@@ -87,7 +87,8 @@ export type Refusal =
   | { why: 'untrusted'; to: string; projectName: string }
   | { why: 'cannot_write'; to: string; reason: 'gone' | 'no_mailbox' | 'not_allowed' | 'elsewhere' | 'bad_address' }
   | { why: 'assistant_mail' }
-  | { why: 'no_parent'; byApp: boolean }
+  /** `app`: the id of the app that started the caller, which takes no new mail (W22) */
+  | { why: 'no_parent'; app: string | null }
   | { why: 'across'; text: string }
 
 export class MailRefused extends Error {
@@ -101,8 +102,8 @@ const refused = (r: Refusal): MailRefused => new MailRefused(r)
 
 /** A mail as a reader sees it: the reader's own row when it was sent it */
 export type MailItem = { message: MailRow; row: RecipientRow | null; to: readonly RecipientRow[] }
-/** `read` with a mail id: the mail, what it answers (nearest first, up to the root or `READ_CHAIN`) and its replies, oldest first */
-export type MailRead = { mail: MailItem; answers: MailItem[]; replies: MailItem[] }
+/** `read` with a mail id: the mail, the one it answers, and its replies, oldest first (design §3 read) */
+export type MailRead = { mail: MailItem; answers: MailItem | null; replies: MailItem[] }
 /** `handled`: on mail sent to the caller, `done`; on its own, `withdrawn` (the recipients still owing a reply); `already` when nothing was open */
 export type Handled = { how: 'done'; mail: MailRow } | { how: 'withdrawn'; mail: MailRow; from: string[] } | { how: 'already'; mail: MailRow }
 /** `find`'s filters, as the mailbox reads them: `party` an address, `since` a time */
@@ -351,8 +352,9 @@ export class Mailbox {
   read(reader: string, mailId: string): MailRead {
     const m = this.readable(reader, mailId)
     const item = (x: MailRow) => this.item(x, reader)
-    const answers = this.records.chain(m.id, READ_CHAIN).filter((x) => this.mayRead(reader, x)).map(item)
-    const replies = this.records.repliesTo(m.id, READ_REPLIES).filter((x) => this.mayRead(reader, x)).map(item)
+    const answered = m.replyTo === null ? undefined : this.records.message(m.replyTo)
+    const answers = answered && this.mayRead(reader, answered) ? item(answered) : null
+    const replies = this.records.repliesTo(m.id).filter((x) => this.mayRead(reader, x)).map(item)
     if (this.records.recipient(m.id, reader)) this.records.markRead(reader, [m.id], this.now())
     return { mail: item(m), answers, replies }
   }
@@ -404,7 +406,11 @@ export class Mailbox {
 
   /** How `reader` names parties, for the words given to it */
   view(reader: string): MailView {
-    return { me: reader, party: (address) => (isPerson(address) ? null : { name: this.reach.labelOf(address, reader), id: shortId(this.reach.shownId(address, reader)) }) }
+    return {
+      me: reader,
+      party: (address) => (isPerson(address) ? null : { name: this.reach.labelOf(address, reader), id: shortId(this.reach.shownId(address, reader)) }),
+      message: (id) => this.records.message(id) ?? null,
+    }
   }
 
   /** The mail waiting to go to `recipient` now, oldest first: all of it goes in one input (docs/agent-host/tool-profiles.md "Mail") */

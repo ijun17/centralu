@@ -188,4 +188,16 @@ describe('find and read', () => {
     )
     expect(w.row(q, at(B))?.readAt).not.toBeNull()
   })
+
+  it('a reply read whole names the mail it answers by its id and first line (W8)', async () => {
+    const w = world()
+    const q = sentId((await w.tool(A, 'send', { to: B, text: 'Which branch?\nThe fix is ready.', needsReply: true })).text)
+    await w.tool(B, 'reply', { mailId: q, text: 'main' })
+    const reply = newest(w, at(A))
+    const read = (await w.tool(A, 'read', { mailId: reply.id })).text
+    expect(read).toContain(`[Centralu] Reply from "beta" (b2222222), an agent, not the person, to your ${q} "Which branch?". Id: ${reply.id}`)
+    // The one mail it answers, not the chain above it (design §3 read)
+    expect(read.match(/^It answers: /gm)).toHaveLength(1)
+    expect(read).toContain(`It answers: ${q} to "beta" (b2222222),`)
+  })
 })

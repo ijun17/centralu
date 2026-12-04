@@ -13,7 +13,7 @@ const partyId = (to: MailTo) => (typeof to === 'object' ? to.sessionId : to)
 function mailbox(calls: Calls): MailPort {
   const no = () => Promise.reject(new Error('not here'))
   return {
-    view: () => ({ me: addressOf(PARENT), party: (a) => ({ name: a.endsWith(HEIR) ? 'release notes' : 'worker', id: a.slice(-36, -28) }) }),
+    view: () => ({ me: addressOf(PARENT), party: (a) => ({ name: a.endsWith(HEIR) ? 'release notes' : 'worker', id: a.slice(-36, -28) }), message: () => null }),
     send: async (_caller, input) => {
       calls.push({ name: 'send', args: [{ ...input, to: partyId(input.to) }] })
       return { id: 'h.m_1', to: addressOf(partyId(input.to)) }

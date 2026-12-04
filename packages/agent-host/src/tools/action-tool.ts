@@ -18,8 +18,6 @@ export type ActionSpec<C> = {
   detail?: string
   args: z.ZodObject<z.ZodRawShape>
   example?: CallArgs
-  /** Other words a model calls it by ("list" for find): an unknown action that is one of them is answered with this one */
-  aliases?: readonly string[]
   run(args: unknown, ctx: C): Promise<ToolOutput> | ToolOutput
 }
 
@@ -37,6 +35,8 @@ export type ToolSpec<C> = {
   /** The purpose as one session reads it, where it depends on where the session stands */
   purposeFor?: (standing: Standing) => string
   actions: readonly ActionSpec<C>[]
+  /** What the refusal of an unknown action adds after the list of actions (W24) */
+  unknownHint?: string
 }
 
 /** What every tool takes: an action and its arguments, which Claude sends as JSON text and Codex as an object */
@@ -125,29 +125,10 @@ export function argsObject(raw: unknown, schema?: z.ZodObject<z.ZodRawShape>): u
 
 const HELP_ARGS = z.object({ action: z.string().optional() }).strict()
 
-/** The edit distance of two short words: how the nearest action to a mistyped one is chosen */
-export function distance(a: string, b: string): number {
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i)
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i]
-    for (let j = 1; j <= b.length; j++) next.push(Math.min((row[j] ?? 0) + 1, (next[j - 1] ?? 0) + 1, (row[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1)))
-    row = next
-  }
-  return row[b.length] ?? 0
-}
-
-/**
- * The refusal of an action this seat was not shown: the actions it has, and the one it may have meant, by a name a typo
- * away or by another word for it, with its line as the description gives it
- */
+/** The refusal of an action this seat was not shown: the actions it has, and the tool's hint (W24) */
 export function unknownAction<C>(spec: ToolSpec<C>, shown: readonly ActionSpec<C>[], action: string): ToolOutput {
-  const word = action.toLowerCase()
-  const near = shown.find((a) => a.aliases?.includes(word)) ?? shown.find((a) => distance(a.name, word) <= 2)
   const names = [...shown.map((a) => a.name), 'help'].join(', ')
-  return {
-    text: `No action ${JSON.stringify(action)} in ${spec.name}. The actions you have: ${names}.${near ? `\nYou may mean ${lineOf(near)}: ${near.summary}` : ''}`,
-    isError: true,
-  }
+  return { text: `No action ${JSON.stringify(action)} in ${spec.name}. The actions you have: ${names}.${spec.unknownHint ? ` ${spec.unknownHint}` : ''}`, isError: true }
 }
 
 /**
