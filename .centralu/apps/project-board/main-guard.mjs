@@ -12,7 +12,7 @@
 // state in the queue file (`q.guard`), so it carries on in whichever driver holds the lease, and after
 // either restarts. It runs in the same ticks as the queue, at most once per GUARD_MS.
 import { createBranch, deleteBranch, GitHubError, FATAL, GUARD_NOTE, isOutage, jobNotes, postComment, readJobLog, readRepo, rerunRun, runJobSteps, workflowRuns } from './github.mjs'
-import { failingStepText, isTestFailure, testName } from './ci.mjs'
+import { failingStepText, failureText, isTestFailure, testName } from './ci.mjs'
 import { CI, config, QUEUE } from './config.mjs'
 import { fetchRefs, git, GitError, remoteFor, topLevel } from './git.mjs'
 import { cancelStray, dispatchOn, strayRuns } from './dispatch.mjs'
@@ -129,10 +129,10 @@ async function commitsBetween(dir, repo, defaultBranch, green, red) {
  * Why a failed run of main failed (#1435), read as the queue reads a pull request's run (run-failure.mjs): the failed
  * jobs' names, the job to quote (the first that failed for real, else the first that did not), and `kind`:
  * `infrastructure` when every failed job failed in a step that sets the job up, hit its timeout or lost its runner
- * (nothing of the commit ran, or the runner went away), else `test`. A failed install step is a setup failure only when
- * its log names the network or a package source, so the log's first failure is read for it.
+ * (nothing of the commit ran, or the runner went away), else `test`. A failed fetch step (`isFetchStep`) is a setup failure
+ * only when its failure names the network or a package source, so its failure text is read for it (`readFetchFailure`).
  */
-export async function diagnose(repo, run, { failingLine, flaky = QUEUE.flakyJobs } = {}) {
+export async function diagnose(repo, run, { flaky = QUEUE.flakyJobs } = {}) {
   const jobs = await runJobSteps(repo, run.id)
   let failed = jobs.filter((j) => j.conclusion && !['success', 'skipped', 'neutral', 'cancelled'].includes(j.conclusion))
   // A job that ran out of time ends 'cancelled', with GitHub's word for it only in its annotation (#1503: three e2e shards,
@@ -141,8 +141,7 @@ export async function diagnose(repo, run, { failingLine, flaky = QUEUE.flakyJobs
   const cancelled = failed.length ? [] : jobs.filter((j) => j.conclusion === 'cancelled')
   for (const j of [...failed, ...cancelled]) {
     j.notes = j.id != null ? await jobNotes(repo, j.id) : []
-    const step = j.steps.find((s) => s.conclusion === 'failure')
-    if (step && isFetchStep(step.name) && failingLine && j.id != null) j.log = await failingLine(repo, j)
+    await readFetchFailure(repo, j)
   }
   // Named with the failed jobs: a cancelled job that has a cause (the time limit, a lost runner), not one cancelled with no reason
   failed = [...failed, ...cancelled.filter((j) => jobFailure(j, { flaky })?.cause !== 'cancelled')]
@@ -289,15 +288,26 @@ export function rememberBlame(blamed, hunt, now) {
   return [...fresh, record].slice(-BLAMED_KEPT)
 }
 
-/** The text of the step that failed first in a failed job's log; empty when the log cannot be read */
-async function failingStep(repo, job) {
+/** `pick` of a failed job's log (ci.mjs `failingStepText` or `failureText`); empty when the log cannot be read */
+async function fromJobLog(repo, job, pick) {
   if (job?.id == null) return ''
   try {
-    return failingStepText(await readJobLog(repo, job.id))
+    return pick(await readJobLog(repo, job.id))
   } catch (e) {
     if (e instanceof GitHubError && FATAL.has(e.kind)) throw e
     return ''
   }
+}
+
+/** The text of the step that failed first in a failed job's log, warnings included */
+const failingStep = (repo, job) => fromJobLog(repo, job, failingStepText)
+
+/**
+ * Sets `job.log` when the step that failed first is a fetch step (`isFetchStep`): its failure, with the causes chained
+ * under it, which is what run-failure.mjs reads to tell the network from the commit. The queue and the main guard both call it.
+ */
+export async function readFetchFailure(repo, job) {
+  if (isFetchStep(job.steps?.find((s) => s.conclusion === 'failure')?.name)) job.log = await fromJobLog(repo, job, failureText)
 }
 
 /** What an infrastructure failure was, in words: `"Install WebKit" in e2e (webkit 4/5): a failure in a setup step` */
@@ -375,7 +385,7 @@ export async function guardTick({ q, update, now = clock(), renew, act, retract,
   const hunt = g.hunt ?? null
   const hunted = g.hunted ?? []
   const known = g.known ?? []
-  const ctx = { save, now, renew, act, repo, dir, defaultBranch, probeCommit, known, hunted, failingLine }
+  const ctx = { save, now, renew, act, repo, dir, defaultBranch, probeCommit, known, hunted }
 
   // Green: remembered as the last fully green commit. A hunt is over: the red was not main's for long (a flake), or what it did fixed it
   if (!red) {
@@ -391,7 +401,7 @@ export async function guardTick({ q, update, now = clock(), renew, act, retract,
     return { did: 'acted', outcome: hunt?.outcome ?? null }
   }
   const lastGreen = green ?? g.green ?? null
-  const jobs = await diagnose(repo, red, { failingLine })
+  const jobs = await diagnose(repo, red)
   const line = jobs.first && failingLine ? await failingLine(repo, jobs.first) : ''
   const base = { red: red.headSha, run: red.id, url: red.url ?? null, jobs: jobs.names, line, attempt: red.attempt ?? 1, kind: jobs.kind, cause: jobs.cause, step: jobs.step ?? null, at: new Date(now).toISOString() }
   const stop = async (why) => {
@@ -539,7 +549,7 @@ async function finish({ hunt, culprit, how, save, now, act, known, hunted }) {
 
 /** One bisect step: start the probe's run, or read it and halve the range */
 async function stepHunt(ctx) {
-  const { hunt, save, now, renew, act, repo, dir, defaultBranch, probeCommit, known, hunted, failingLine } = ctx
+  const { hunt, save, now, renew, act, repo, dir, defaultBranch, probeCommit, known, hunted } = ctx
   const ended = (record) => save({ hunt: { ...hunt, probe: null, ...record, endedAt: new Date(now).toISOString() }, hunted: [...hunted, hunt.red].slice(-50) })
   const step = nextStep(hunt)
   // The suspect by paths was not the first red commit: bisect what is left, its probes' answers kept
@@ -616,7 +626,7 @@ async function stepHunt(ctx) {
   // A probe that failed in a step that sets the job up, or lost its runner, says nothing about the commit (#1453, as #1435 for main's own
   // run): rerun its failed jobs once, and when it fails that way again, end the hunt rather than blame a commit for the runner's outage
   if (!['success', 'cancelled', 'skipped'].includes(run.conclusion)) {
-    const why = await diagnose(repo, run, { failingLine })
+    const why = await diagnose(repo, run)
     // Only the setup's and the runner's (as for main's own run): a timeout outside a setup step, a job on the flaky list or a runner shutdown
     // may be the commit's (it hangs, it exhausts the runner), so that probe stays red. So does a failed test, on its first failure (#1496):
     // a probe that had to fail twice would read red a quarter of the time for a break that fails half of them, and the bisect would

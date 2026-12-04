@@ -11,7 +11,7 @@ import { decideBefore, decideCi, emptyQueue, enqueue, supersededSuites, twinPass
 // @ts-expect-error -- a plain .mjs module of the board app, without types
 import { commandEnv, conflictPlan, sweep } from '../.centralu/apps/project-board/queue-conflict.mjs'
 // @ts-expect-error — plain .mjs of a Centralu app
-import { evaluateChecks } from '../.centralu/apps/project-board/ci.mjs'
+import { evaluateChecks, failureText } from '../.centralu/apps/project-board/ci.mjs'
 // @ts-expect-error — plain .mjs of a Centralu app
 import { numberKey, writeJsonAtomic } from '../.centralu/apps/project-board/util.mjs'
 // @ts-expect-error — plain .mjs of a Centralu app
@@ -65,6 +65,8 @@ const openPr = (extra: Record<string, unknown> = {}) => ({
 const fresh = (extra: Record<string, unknown> = {}) => ({ repo: R, pr: 77, lowers: [], owner: 'me', state: 'ci', head: SHA, reruns: {}, noCiSince: null, ...extra })
 const run = (conclusion: string | null, attempt = 1, id = 900) => ({ id, attempt, status: conclusion === null ? 'in_progress' : 'completed', conclusion })
 const maintainer = { maintain: true }
+/** content verify (macos-14) on 2026-10-28 (job 122750315759): the failing step's lines, cargo unable to resolve index.crates.io (#1699) */
+const CRATES_DNS_LOG = readFileSync(join(REPO_ROOT, 'tooling/fixtures/ci-log-crates-dns.txt'), 'utf8')
 
 describe("an issue's or pull request's key across repositories", () => {
   it('is one for either case of the repository and any spelling of the number', () => {
@@ -393,6 +395,15 @@ describe('what the merge queue decides for one poll', () => {
     // A warning beside the failure says nothing: a cache that could not restore, a request that timed out and was retried
     expect(classifyRun(failedRun, [bundle(' First failure: error: could not compile `centralu`', ['Failed to restore: connect ETIMEDOUT 10.0.0.1:443'])])).toMatchObject({ real: true, cause: 'test' })
     expect(classifyRun(failedRun, [bundle(' First failure: failed to bundle project: `failed to run linuxdeploy`', ['The request timed out and was retried'])])).toMatchObject({ real: true, cause: 'test' })
+    // The step's failure holds more than one line (ci.mjs `failureText`): the network must be named on the bundle's own line
+    expect(classifyRun(failedRun, [bundle('Error: request timed out, retrying\nfailed to bundle project: `failed to run linuxdeploy`\n##[error]Process completed with exit code 1.')])).toMatchObject({ real: true, cause: 'test' })
+    expect(classifyRun(failedRun, [bundle('Error: tauri bundler\nfailed to bundle project: `http status: 504`\n##[error]Process completed with exit code 1.')])).toMatchObject({ real: false, cause: 'setup' })
+    // The crates' own step is the runner's only when cargo's failure names the network (#1699); the same failure in a test step stays the commit's
+    const crates = (log: string, step = 'Fetch the crates') => ({ ...job('content verify (macos-15)', step), log })
+    const dns = failureText(CRATES_DNS_LOG)
+    expect(classifyRun(failedRun, [crates(dns)])).toMatchObject({ real: false, cause: 'setup', step: 'Fetch the crates' })
+    expect(classifyRun(failedRun, [crates(dns, 'cargo test')])).toMatchObject({ real: true, cause: 'test' })
+    expect(classifyRun(failedRun, [crates('error: the lock file /w/Cargo.lock needs to be updated but --locked was passed to prevent this\n##[error]Process completed with exit code 101.')])).toMatchObject({ real: true, cause: 'test' })
     // The log's line is no GitHub word for a timeout or a lost runner: a test that says so is still a test failure
     expect(classifyRun(failedRun, [install(' First failure: Error: has exceeded the maximum execution time of 20 minutes')])).toMatchObject({ real: true })
     // A real failure in another job makes the run real, naming that job
@@ -1954,6 +1965,21 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
         jobs: { 900: [{ id: 12, name: 'linux-arm64', conclusion: 'failure', steps: [{ name: 'Build bundle', conclusion: 'failure' }] }] },
         annotations: { '12': [{ message: 'Process completed with exit code 1.' }] },
         logs: { '12': log },
+        on: { 'rerun-failed:900': { runs: { [SHA]: [ghRun('success', 2)] }, checks: { [SHA]: green() } } },
+      }),
+    )
+    await call('queue_merge', { pr: 77, owner: 'tester' })
+    await until((x) => stateOf(x) === 'merged', 'the merge after the rerun')
+    expect(writes().map((w) => w[0])).toEqual(['rerun-failed', 'merge', 'delete'])
+  })
+
+  // #1699 (job 122750315759): index.crates.io did not resolve; cargo says so only in the causes under its error line
+  it('reruns once a job whose crates could not be fetched, and lands it when the rerun passes', async () => {
+    runtime(
+      shutDown({
+        jobs: { 900: [{ id: 12, name: 'content verify (macos-15)', conclusion: 'failure', steps: [{ name: 'Fetch the crates', conclusion: 'failure' }] }] },
+        annotations: { '12': [{ message: 'Process completed with exit code 101.' }] },
+        logs: { '12': CRATES_DNS_LOG },
         on: { 'rerun-failed:900': { runs: { [SHA]: [ghRun('success', 2)] }, checks: { [SHA]: green() } } },
       }),
     )

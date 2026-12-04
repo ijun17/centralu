@@ -8,6 +8,7 @@ import { ExternalApps, resultText, type AppCaller, type AppRef } from '../packag
 import {
   evaluateChecks,
   failingStepText,
+  failureText,
   cleanLog,
   firstFailure,
   failureLineIndex,
@@ -400,6 +401,17 @@ describe("a failed job's log", () => {
     const log = ['##[group]Run pnpm install', 'W: Could not connect to a mirror', 'E: Unable to locate package x', '##[error]Process completed with exit code 1.', '##[group]Run actions/upload-artifact@x', '##[error]No files were found'].map(stamp).join('\n')
     expect(failingStepText(log)).toBe(['##[group]Run pnpm install', 'W: Could not connect to a mirror', 'E: Unable to locate package x', '##[error]Process completed with exit code 1.'].join('\n'))
     expect(failingStepText('nothing failed here')).toBe('')
+  })
+
+  // #1699 (job 122750315759): the network is named only in the causes cargo chains under its error, after a run of retry warnings
+  it('reads the failure of the step that failed first from its first error line, causes included, warnings before it left out', () => {
+    const text = failureText(readFileSync(join(REPO_ROOT, 'tooling/fixtures/ci-log-crates-dns.txt'), 'utf8'))
+    expect(text.split('\n')[0]).toMatch(/^error: failed to get `base64` as a dependency/)
+    expect(text).toContain('Could not resolve host: index.crates.io')
+    expect(text).not.toContain('spurious network error')
+    expect(text.split('\n').at(-1)).toBe('##[error]Process completed with exit code 101.')
+    expect(failureText(['##[group]Run make', 'compiling', '##[error]Process completed with exit code 2.'].join('\n'))).toBe('##[error]Process completed with exit code 2.')
+    expect(failureText('nothing failed here')).toBe('')
   })
 
   it('keeps a bundling error that follows a failed test marker', () => {

@@ -55,8 +55,10 @@ const GATHER_STEPS = [SHARDS_STEP, REPORT_STEP]
 /** Steps that fetch what they need, packages or the tools tauri downloads to bundle (#2004): a setup step only when the failure names the network or a package source */
 const INSTALL_STEP = /^Run (?:pnpm|npm|yarn) (?:install|ci|i)\b/i
 const BUNDLE_STEP = /^Build bundle$/i
-/** Whether a failing step is one whose log line `jobFailure` needs to read (its `log`) */
-export const isFetchStep = (name) => INSTALL_STEP.test(String(name ?? '')) || BUNDLE_STEP.test(String(name ?? ''))
+/** build.yml's `cargo fetch` before a Rust job builds (#1699): a registry outage fails here, not in the step that tests */
+export const CRATES_STEP = 'Fetch the crates'
+/** Whether a failing step is one whose failure text `jobFailure` needs to read (its `log`, ci.mjs `failureText`) */
+export const isFetchStep = (name) => name === CRATES_STEP || [INSTALL_STEP, BUNDLE_STEP].some((re) => re.test(String(name ?? '')))
 const FETCH_NOTE = /ERR_PNPM_(?:META_)?FETCH_(?!4\d\d)|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|\bE: Failed to fetch|Could not resolve host|\b(?:502|503|504)\b.{0,40}(?:Bad Gateway|Service Unavailable|Gateway Time-?out)/i
 
 /**
@@ -85,7 +87,8 @@ export const looksLikeNetworkError = (text) => NETWORK_LINE.some((re) => re.test
 export const isSetupStep = (name, notes = '', log = '') =>
   SETUP_STEP.some((re) => re.test(String(name ?? ''))) ||
   (INSTALL_STEP.test(String(name ?? '')) && FETCH_NOTE.test(`${notes}\n${log}`)) ||
-  (BUNDLE_STEP.test(String(name ?? '')) && /failed to bundle project:/i.test(log) && looksLikeNetworkError(log))
+  (name === CRATES_STEP && looksLikeNetworkError(log)) ||
+  (BUNDLE_STEP.test(String(name ?? '')) && String(log).split('\n').some((l) => /failed to bundle project:/i.test(l) && looksLikeNetworkError(l)))
 // GitHub's own words only: a test's own "timed out in 5000ms" is a test failure. GitHub wrote the limit as "20 minutes" and
 // writes it as "20m0s" now (2026-11-05, runs 42041432265 and 42053421100): the old pattern read neither of those runs' notes,
 // so jobs that hit their limit were reported "cancelled, with no failed job". Both forms are read.
@@ -131,8 +134,8 @@ export function onFlakyList(name, list = []) {
 
 /**
  * Why one job did not pass, or null when it did (or has not finished). `job`: `{ name, conclusion,
- * steps: [{ name, conclusion }], notes: [annotation messages], log?: the failing line of its log }`. Only `notes`, GitHub's
- * own words, say a timeout or a lost runner; the log's line only tells a failed install step's network error from a lockfile's. Answers `{ real, cause, step?, gather? }`;
+ * steps: [{ name, conclusion }], notes: [annotation messages], log?: a failed fetch step's failure (ci.mjs `failureText`) }`. Only `notes`,
+ * GitHub's own words, say a timeout or a lost runner; `log` only tells a fetch step's network error from the commit's. Answers `{ real, cause, step?, gather? }`;
  * `gather` marks a failure at a step that only gathers the shards' output (`GATHER_STEPS`): it says nothing of its own, and `classifyRun` reads it only when no other job failed.
  * `cause` is `test` (a step failed), `no-step` (failed outside any step it reports), `timeout` (with the `step` the limit ended, and `inSetup` when that step set the job up, #1503),
  * `runner`, `setup` (its first failed step set the job up, #1435), `storage` (its first failed step only stored results), `flaky` or `cancelled`.
