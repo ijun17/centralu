@@ -6,6 +6,9 @@ export type ProjectChoice = { name: string; id: string; machine: string | null; 
 /** Why add_project stops before the card: where, and what is there */
 export type FolderRefused = { where: string; why: 'missing' | 'file' } | { where: string; why: 'project'; project: { name: string; id: string } }
 
+/** A project a linked machine's session asks, and the name of this computer it is on */
+export type AskedHere = { project: string; here: string }
+
 export type FlowTexts = {
   noMachineLinked: string
   noMachineNamed(named: string): string
@@ -23,4 +26,26 @@ export type FlowTexts = {
   /** The person's answer to add_project's or create_project's card: denied, or withdrawn (null) */
   projectCard(decision: 'deny' | null, nothing: 'added' | 'made'): string
   cloning(git: string, where: string): string
+  callerGone: string
+  projectGone: string
+  /** The person's answer to a cross-project card (#371), for a project here or on a linked machine: denied, or withdrawn (null) */
+  reachAnswer(from: string, to: { project: string; machine?: string }, decision: 'deny' | null): string
+  updatesUnavailable: string
+  applyUnavailable: string
+  appAgentCannotApply: string
+  safeCannotApply: string
+  applyAnswer(decision: 'deny' | null): string
+  busyWhileAsked: string
+  asksOff(fact: { here: string; machine: string }): string
+  noMailHere(here: string): string
+  noProjectHere(fact: { wanted: string; here: string; projects: readonly string[] }): string
+  askStillWorking(to: AskedHere, session: string): string
+  askGiveTask(to: AskedHere, session: string): string
+  askProjectRemoved(to: AskedHere): string
+  askAnswer(to: AskedHere, decision: 'deny' | null): string
+  asksTurnedOff(to: AskedHere, machine: string): string
+  cancelled: string
+  askSessionGone(to: AskedHere, session: string): string
+  askNotHanded(to: AskedHere, error: string): string
+  askDidNotFinish(to: AskedHere, session: string, failed: string): string
 }

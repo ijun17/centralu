@@ -1,14 +1,13 @@
 import type { ProjectConsent, ProjectConsentKind } from '@cc/protocol'
 import type { DelegationHost } from './delegation-host.js'
 import type { SessionTrashHost } from './session-trash.js'
-import { questionWithdrawn } from '../tool-answers.js'
 import { listedProject } from './listed-project.js'
 
 /**
  * What the cross-project consents reach of the session manager (#428), typed as the manager declares each member. The
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type ProjectConsentsHost = Pick<DelegationHost, 'hostCards' | 'emit' | 'meta' | 'store'> &
+export type ProjectConsentsHost = Pick<DelegationHost, 'flowTexts' | 'hostCards' | 'emit' | 'meta' | 'store'> &
   Pick<SessionTrashHost, 'appsHub'>
 
 /**
@@ -51,7 +50,7 @@ export class ProjectConsents {
     signal?: AbortSignal,
   ): Promise<{ ok: true } | { ok: false; error: string }> {
     const caller = this.host.meta.get(callerSessionId)
-    if (!caller) return { ok: false, error: 'The calling session is gone' }
+    if (!caller) return { ok: false, error: this.host.flowTexts.callerGone }
     const fromId = caller.projectId
     if (fromId === toProjectId) return { ok: true }
     const projects = this.host.store.projects.listProjects()
@@ -59,7 +58,7 @@ export class ProjectConsents {
     const from = fromId ? projects.find((p) => p.id === fromId) : { id: '', name: caller.name }
     if (from && what.machine) return this.ensureLinkedAccess(callerSessionId, from, toProjectId, access, { ...what, machine: what.machine }, signal)
     const to = projects.find((p) => p.id === toProjectId)
-    if (!from || !to) return { ok: false, error: 'That project is no longer registered' }
+    if (!from || !to) return { ok: false, error: this.host.flowTexts.projectGone }
     if (this.given(callerSessionId, toProjectId, access, false)) return { ok: true }
     const decision = await this.host.hostCards.askHost(
       callerSessionId,
@@ -78,7 +77,7 @@ export class ProjectConsents {
     // Either project may have been removed while the card stood: nothing is remembered for a pair that no longer exists
     const both = this.host.store.projects.listProjects()
     if (decision !== null && ((fromId && !both.some((p) => p.id === fromId)) || !both.some((p) => p.id === toProjectId))) {
-      return { ok: false, error: 'That project is no longer registered' }
+      return { ok: false, error: this.host.flowTexts.projectGone }
     }
     if (!fromId && (decision === 'always' || decision === 'allow')) {
       this.projectless.add(`${callerSessionId}>${toProjectId}`)
@@ -90,10 +89,7 @@ export class ProjectConsents {
       return { ok: true }
     }
     if (decision === 'allow') return { ok: true }
-    if (decision === 'deny') {
-      return { ok: false, error: `The person did not allow ${from.name} to reach ${to.name} this way. Do not ask again unless they tell you to.` }
-    }
-    return { ok: false, error: questionWithdrawn(`${to.name} was not reached`) }
+    return { ok: false, error: this.host.flowTexts.reachAnswer(from.name, { project: to.name }, decision === 'deny' ? 'deny' : null) }
   }
 
   /**
@@ -109,7 +105,6 @@ export class ProjectConsents {
     what: { text: string; app?: { appId: string; name: string }; machine: { name: string; project: string } },
     signal?: AbortSignal,
   ): Promise<{ ok: true } | { ok: false; error: string }> {
-    const label = `${what.machine.project} on ${what.machine.name}`
     const decision = await this.host.hostCards.askHost(
       callerSessionId,
       {
@@ -123,8 +118,7 @@ export class ProjectConsents {
       signal,
     )
     if (decision === 'allow' || decision === 'always') return { ok: true }
-    if (decision === 'deny') return { ok: false, error: `The person did not allow ${from.name} to reach ${label} this way. Do not ask again unless they tell you to.` }
-    return { ok: false, error: questionWithdrawn(`${label} was not reached`) }
+    return { ok: false, error: this.host.flowTexts.reachAnswer(from.name, { project: what.machine.project, machine: what.machine.name }, decision === 'deny' ? 'deny' : null) }
   }
 
   /** Every remembered cross-project consent, with the projects' names as they are now (#371, Settings) */

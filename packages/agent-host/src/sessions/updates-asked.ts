@@ -3,18 +3,13 @@ import type { UpdateApplyBroker } from '../update-apply.js'
 import type { UpdateService } from '../updates.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { RoutedCardsHost } from './routed-cards.js'
-import { questionWithdrawn } from '../tool-answers.js'
 
-/**
- * What an agent's update_centralu reaches of the session manager (#428), typed as the manager declares each member.
- * The manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
- */
-export type UpdatesAskedHost = Pick<DelegationHost, 'hostCards' | 'meta'> & Pick<RoutedCardsHost, 'apps' | 'roleOf'>
+/** What an agent's update_centralu reaches of the session manager (#428), read through `SessionManager.parts` when used */
+export type UpdatesAskedHost = Pick<DelegationHost, 'flowTexts' | 'hostCards' | 'meta'> & Pick<RoutedCardsHost, 'apps' | 'roleOf'>
 
 /**
  * An agent's update_centralu (#665): check and install through the same service the window calls, and apply through a
- * window's "Apply now", each behind the calling session's preset and the person's card. What a session was allowed
- * lasts for that session on this host (#428); what it reaches of the manager is `UpdatesAskedHost`.
+ * window's "Apply now", each behind the calling session's preset and the person's card, allowed for that session (#428).
  */
 export class UpdatesAsked {
   constructor(private readonly host: UpdatesAskedHost) {}
@@ -42,7 +37,7 @@ export class UpdatesAsked {
   ): Promise<{ ok: boolean; error?: string; status?: import('@cc/protocol').UpdateStatus; relaunched?: { version?: string } }> {
     if (action === 'apply') return this.applyUpdateAsked(sessionId, signal)
     const updates = this.updates
-    if (!updates) return { ok: false, error: 'Update checks are unavailable' }
+    if (!updates) return { ok: false, error: this.host.flowTexts.updatesUnavailable }
     return { ok: true, status: action === 'check' ? await updates.check(true) : await updates.apply() }
   }
 
@@ -60,16 +55,11 @@ export class UpdatesAsked {
    */
   private async applyUpdateAsked(sessionId: string, signal?: AbortSignal): Promise<{ ok: boolean; error?: string; relaunched?: { version?: string } }> {
     const broker = this.updateApply
-    if (!broker) return { ok: false, error: 'Applying updates is unavailable on this host' }
+    if (!broker) return { ok: false, error: this.host.flowTexts.applyUnavailable }
     const m = this.host.meta.get(sessionId)
-    if (!m) return { ok: false, error: 'The calling session is gone' }
-    if (this.host.apps.isAppAgentSession(m)) return { ok: false, error: 'An agent an app started cannot apply Centralu updates.' }
-    if (m.permissionPreset === 'safe') {
-      return {
-        ok: false,
-        error: "This session's preset is safe, which cannot relaunch Centralu. Tell the person the update is ready to apply from the update line; do not ask again unless they tell you to.",
-      }
-    }
+    if (!m) return { ok: false, error: this.host.flowTexts.callerGone }
+    if (this.host.apps.isAppAgentSession(m)) return { ok: false, error: this.host.flowTexts.appAgentCannotApply }
+    if (m.permissionPreset === 'safe') return { ok: false, error: this.host.flowTexts.safeCannotApply }
     // Whether the consent went with no card because the host is at rest (#1509); judged again right before the relaunch
     let uncarded = false
     // Whether a go was sent with no card, and for which installed version
@@ -84,12 +74,11 @@ export class UpdatesAsked {
       // As `other` with its whole question as the text: a released window drops a detail it cannot parse (#665)
       const decision = await this.host.hostCards.askHost(sessionId, { kind: 'other', raw: CENTRALU_APPLY_QUESTION, about: CENTRALU_APPLY }, signal)
       if (decision === 'always') this.updateApplyConsents.add(sessionId)
-      else if (decision === null) return questionWithdrawn('nothing was relaunched')
-      else if (decision !== 'allow') return 'The person did not allow this session to apply the Centralu update. Do not ask again unless they tell you to.'
+      else if (decision !== 'allow') return this.host.flowTexts.applyAnswer(decision === null ? null : 'deny')
       return null
     }, () => {
       if (!uncarded) return undefined
-      if (this.updateAtRest?.(sessionId) !== true) return 'Something started running while the windows were asked, so nothing was relaunched. Call again to be asked.'
+      if (this.updateAtRest?.(sessionId) !== true) return this.host.flowTexts.busyWhileAsked
       wentUncarded = true
       return null
     })

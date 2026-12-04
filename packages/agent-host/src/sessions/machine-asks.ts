@@ -6,13 +6,12 @@ import { lastResponse } from './turn-answer.js'
 import { unfinished } from '../mail/linked-tasks.js'
 import { lastActiveOf } from './transcript-view.js'
 import { isOrdinary } from './session-facts.js'
-import { questionWithdrawn } from '../tool-answers.js'
 
 /**
  * What a linked machine's ask reaches of the session manager (#550), typed as the manager declares each member. The
  * manager builds it with getters for its fields, so each is read when used, never kept.
  */
-export type MachineAsksHost = Pick<DelegationHost, 'children' | 'hostCards' | 'emit' | 'linkedTasks' | 'mailTask' | 'meta' | 'store'>
+export type MachineAsksHost = Pick<DelegationHost, 'children' | 'flowTexts' | 'hostCards' | 'emit' | 'linkedTasks' | 'mailTask' | 'meta' | 'store'>
 
 /** The machine a call came from, as the link it came in on names it: never what the call says */
 export type AskingMachine = { id: string; name: string }
@@ -48,7 +47,7 @@ export class MachineAsks {
   private gate(machine: AskingMachine): string | null {
     return this.host.store.machines.linkedMachineAsks(machine.id)
       ? null
-      : `${this.selfName()} does not let sessions on ${machine.name} ask its projects. The person can turn that on in Settings → Machines on ${this.selfName()}.`
+      : this.host.flowTexts.asksOff({ here: this.selfName(), machine: machine.name })
   }
 
   /** An ordinary session of the project here, which an ask may reach (#614) */
@@ -67,15 +66,14 @@ export class MachineAsks {
     if (shut) return { ok: false, error: shut }
     const here = this.selfName()
     const tasks = this.host.linkedTasks
-    if (!tasks) return { ok: false, error: `${here} takes work from another computer only by mail, and its mail is not running.` }
+    if (!tasks) return { ok: false, error: this.host.flowTexts.noMailHere(here) }
     const projects = this.host.store.projects.listProjects()
     const wanted = p.project.trim()
     const target =
       projects.find((x) => x.id === wanted) ?? projects.find((x) => x.name === wanted) ?? projects.find((x) => x.name.toLowerCase() === wanted.toLowerCase())
-    if (!target) {
-      return { ok: false, error: `No project named "${oneLineText(wanted, 120)}" on ${here}. Its projects are: ${projects.map((x) => x.name).join(', ') || 'none'}.` }
-    }
+    if (!target) return { ok: false, error: this.host.flowTexts.noProjectHere({ wanted, here, projects: projects.map((x) => x.name) }) }
     const label = `${target.name} on ${here}`
+    const to = { project: target.name, here }
     // The asking session as this host names it, and its asks of the project's sessions not answered yet
     const caller = `${machine.id}.${p.caller.sessionId}`
     const sessions = this.ordinary(target.id)
@@ -92,9 +90,9 @@ export class MachineAsks {
     const pending = mine.find((g) => g.session.id === chosen.id)
     if (pending && !p.task) return this.answer(pending.taskId, chosen, target.name, signal)
     if (pending && tasks.open(caller, chosen.id) === pending.taskId) {
-      return { ok: false, error: `${label} is still working on your last task in the session "${chosen.name}". Its answer comes to you when it ends.` }
+      return { ok: false, error: this.host.flowTexts.askStillWorking(to, chosen.name) }
     }
-    if (!p.task) return { ok: false, error: `Give a task: what ${label} / ${chosen.name} should do.` }
+    if (!p.task) return { ok: false, error: this.host.flowTexts.askGiveTask(to, chosen.name) }
 
     // The pair's card (owner decision 2026-10-18): asked once, then remembered until withdrawn
     if (!this.host.store.machines.machineAskConsent(machine.id, p.caller.sessionId, target.id)) {
@@ -134,21 +132,20 @@ export class MachineAsks {
         if (!mine.size && this.standing.get(machine.id) === mine) this.standing.delete(machine.id)
       })
       // The card may have stood a while: the switch and the project are read again, and their reason comes first
-      const after = this.gate(machine) ?? (this.host.store.projects.listProjects().some((x) => x.id === target.id) ? null : `${target.name} was removed from ${here}, so it was not reached.`)
+      const after = this.gate(machine) ?? (this.host.store.projects.listProjects().some((x) => x.id === target.id) ? null : this.host.flowTexts.askProjectRemoved(to))
       if (after) return { ok: false, error: after }
-      if (decision === 'deny') return { ok: false, error: `The person did not allow this session to ask ${label}. Do not ask again unless they tell you to.` }
-      if (decision === null) return { ok: false, error: questionWithdrawn(`${label} was not reached`) }
+      if (decision === 'deny' || decision === null) return { ok: false, error: this.host.flowTexts.askAnswer(to, decision) }
       if (!this.host.store.machines.setMachineAskConsent({ machineId: machine.id, sessionId: p.caller.sessionId, sessionName: oneLineText(p.caller.name, 120) || p.caller.sessionId, projectId: target.id })) {
-        return { ok: false, error: `${here} no longer lets sessions on ${machine.name} ask its projects, so ${label} was not reached.` }
+        return { ok: false, error: this.host.flowTexts.asksTurnedOff(to, machine.name) }
       }
       this.host.emit({ type: 'project_consents_changed' })
     }
-    if (signal?.aborted) return { ok: false, error: 'The call was cancelled before delivery' }
+    if (signal?.aborted) return { ok: false, error: this.host.flowTexts.cancelled }
     const now = this.ordinary(target.id).some((s) => s.id === chosen.id) ? this.host.meta.get(chosen.id) : undefined
-    if (!now) return { ok: false, error: `The session "${chosen.name}" in ${label} is no longer available; nothing was sent.` }
+    if (!now) return { ok: false, error: this.host.flowTexts.askSessionGone(to, chosen.name) }
     const from = `${oneLineText(p.caller.name, 120) || 'A session'} on ${machine.name}`
     const mailed = this.host.mailTask(caller, now, askFrame(`${oneLineText(p.caller.project, 120) || 'a project'} on ${machine.name}`, p.task, { name: from }))
-    if ('error' in mailed) return { ok: false, error: `Could not hand the task to ${label}: ${mailed.error}` }
+    if ('error' in mailed) return { ok: false, error: this.host.flowTexts.askNotHanded(to, mailed.error) }
     return this.answer(mailed.messageId, chosen, target.name, signal)
   }
 
@@ -178,7 +175,7 @@ export class MachineAsks {
       if (r === 'aborted' || s.state === 'open') return { ok: true, state: 'working', ...base }
       told = true
       const failed = unfinished(s)
-      if (failed !== null) return { ok: false, error: `${project}'s session "${session.name}" on ${this.selfName()} did not finish: ${failed}. Tell the person, or ask again with a clearer task.` }
+      if (failed !== null) return { ok: false, error: this.host.flowTexts.askDidNotFinish({ project, here: this.selfName() }, session.name, failed) }
       // The session's own words, whole, while they are still the task's: once it has said more since the report, they are other work's, and the report's are read
       const rows = this.host.store.messages.loadMessages(session.id, 200)
       const reportAt = this.host.store.mailbox.reportsOn(taskId).at(-1)?.createdAt ?? Infinity
