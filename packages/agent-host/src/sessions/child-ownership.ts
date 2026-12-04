@@ -222,7 +222,7 @@ export class ChildOwnership {
     this.noteTurnEnd(sessionId)
     return turn
   }
-  /** The turn running was cut by an update and continued (#1966): its report says so in one line */
+  /** The turn running was cut by an update and continued (#1966): its end says so (`TurnStarter.cut`) */
   noteContinuedCut(sessionId: string): void {
     this.continuedCuts.add(sessionId)
   }
