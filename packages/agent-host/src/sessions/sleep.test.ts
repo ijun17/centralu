@@ -352,6 +352,28 @@ describe('a session put to sleep, on the manager', () => {
       ]),
     )
   }
+
+  it('a wake starts the process with the options it was created with, and the conversation to resume', async () => {
+    const p = (await trustedProject(rpc, tmpdir())) as { id: string }
+    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal', model: 'm1', effort: 'high' })) as { id: string }
+    await mgr.inputs.send(s.id, 'hello')
+    adapter.last.emit({ type: 'message_delta', sessionId: s.id, role: 'assistant', text: 'hi' })
+    adapter.last.emit({ type: 'turn_complete', sessionId: s.id })
+    const created = adapter.last.opts
+    expect(await mgr.processes.sleepSession(s.id)).toBe(true)
+    await mgr.inputs.send(s.id, 'again')
+    const woken = adapter.last.opts
+    expect(woken).not.toBe(created)
+
+    expect(woken.resumeExternalId).toBe(`ext-${s.id}`)
+    expect(created.resumeExternalId).toBeUndefined()
+    // The conversation to resume, and the running cost its last process kept (`running-cost.test.ts`), are what a wake changes
+    const { resumeExternalId: _a, runningCost: _c, ...a } = plain(created)
+    const { resumeExternalId: _b, runningCost: _d, ...b } = plain(woken)
+    expect(b).toEqual(a)
+    expect(Object.keys(b).sort()).toEqual(Object.keys(a).sort())
+    expect(a).toMatchObject({ sessionId: s.id, model: 'm1', effort: 'high', permissionPreset: 'normal', centraluTools: ['role', 'run', 'standing'] })
+  })
 })
 
 describe('a parent and the agents it started (start_agent, #561)', () => {

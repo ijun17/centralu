@@ -7,9 +7,9 @@ import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { SessionManager } from './manager.js'
 import { Adapter } from './fake-claude.test-helpers.js'
-import { MemoryGate } from './memory-gate.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
+import { MemoryGate } from './memory-gate.js'
 
 /**
  * A start card the person has not answered outlives the call and the host (#673): the leaving host keeps the
@@ -93,6 +93,32 @@ describe('a start card nobody has answered yet (#673)', () => {
     expect(store.children.listAgentStartRequests()).toEqual([])
     expect(card(hosts[1]!, parent)).toBeUndefined()
   })
+
+  it("outlives the host: the call answers 'pending', the next host raises the card, and its approval starts the child with the caller's task", async () => {
+    const a = host()
+    const { parent, call, requestId } = await asking(a)
+    await a.mgr.tenure.disposeAll()
+    // The host quitting is not the person's answer: the call says the request is still waiting, and nothing ended it
+    expect(await call).toMatchObject({ ok: true, state: 'pending', sessionId: requestId })
+    expect(store.children.listAgentStartRequests()).toEqual([expect.objectContaining({ requestId })])
+    expect(store.messages.loadMessages(parent, 20).map((m) => JSON.stringify(m.payload)).filter((t) => t.includes('No agent was started'))).toEqual([])
+
+    const b = host()
+    wireHostMail(b.mgr, store)
+    expect(card(b.mgr, parent)?.requestId).toBe(requestId)
+    // The conversation already has the card: raised again for the windows, it is not recorded a second time
+    const raised = events.filter((e) => e.type === 'approval_request' && e.sessionId === parent)
+    expect(raised).toHaveLength(2)
+    expect(raised.map((e) => (e as { seq?: number }).seq != null)).toEqual([true, false])
+    b.mgr.inputs.respondApproval(parent, requestId, 'allow')
+    await eventually(() => children(b.mgr, parent).length === 1)
+    const child = children(b.mgr, parent)[0]!.id
+    // The task is mail from the caller that needs the child's reply
+    await eventually(() => store.mailbox.feedOf(addressOf(child), { limit: 10 }).length > 0)
+    expect(store.mailbox.feedOf(addressOf(child), { limit: 10 })).toEqual([expect.objectContaining({ sender: addressOf(parent), needsReply: true, body: 'long work' })])
+    expect(store.children.listAgentStartRequests()).toEqual([])
+    expect(b.claude.handles.get(child)!.sent[0]).toContain('long work')
+  })
 })
 
 describe('a start allowed on the card that then fails (#2360)', () => {
@@ -116,5 +142,41 @@ describe('a start allowed on the card that then fails (#2360)', () => {
     b.mgr.inputs.respondApproval(parent, requestId, 'allow')
     await eventually(() => failedLines(parent).length > 0)
     expect(failedLines(parent)).toEqual([expect.stringMatching(/^The request to start Claude Code \(“long work”\) was allowed, but no agent was started: .*the CLI did not come up/)])
+  })
+})
+
+describe('a start allowed but waiting for memory (#686)', () => {
+  it('outlives the host without a second card, and the next host starts it when memory recovers', async () => {
+    let free = 512 * 1024 ** 2
+    const gate = () => new MemoryGate({ read: async () => free, recheckMs: 20 })
+    const a = host()
+    a.mgr.useMemoryGate(gate())
+    const { parent, call, requestId } = await asking(a)
+    expect(await call).toMatchObject({ ok: true, state: 'pending', sessionId: requestId })
+    a.mgr.inputs.respondApproval(parent, requestId, 'allow')
+    // Allowed on the card, then queued: kept, marked allowed, waiting for memory
+    await eventually(() => store.children.listAgentStartRequests().some((r) => (r.request as { allowed?: boolean }).allowed === true))
+    expect(store.children.listAgentStartRequests()).toEqual([expect.objectContaining({ requestId, request: expect.objectContaining({ allowed: true }) })])
+    await a.mgr.tenure.disposeAll()
+    // Quitting ends the wait without starting anything, and keeps the request for the next host
+    expect(children(a.mgr, parent)).toEqual([])
+    expect(store.children.listAgentStartRequests()).toHaveLength(1)
+
+    const b = host()
+    wireHostMail(b.mgr, store)
+    b.mgr.useMemoryGate(gate())
+    await new Promise((r) => setTimeout(r, 100))
+    // The person already answered: no card again, and nothing starts while memory is short
+    expect(card(b.mgr, parent)).toBeUndefined()
+    expect(children(b.mgr, parent)).toEqual([])
+    free = 4 * 1024 ** 3
+    await eventually(() => children(b.mgr, parent).length === 1)
+    const child = children(b.mgr, parent)[0]!.id
+    // The task is mail from the caller that needs the child's reply, and the caller is told it started (design §12)
+    await eventually(() => store.mailbox.feedOf(addressOf(child), { limit: 10 }).length > 0)
+    expect(store.mailbox.feedOf(addressOf(child), { limit: 10 })).toEqual([expect.objectContaining({ sender: addressOf(parent), needsReply: true, body: 'long work' })])
+    expect(store.children.listAgentStartRequests()).toEqual([])
+    expect(b.claude.handles.get(child)!.sent[0]).toContain('long work')
+    await eventually(() => store.mailbox.feedOf(addressOf(parent), { limit: 10 }).some((m) => m.sender === 'centralu' && m.body.startsWith('[Centralu] Notice: Started ')))
   })
 })

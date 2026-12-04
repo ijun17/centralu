@@ -50,7 +50,14 @@ const READ_UNREAD_CHARS = 20_000
 export type MailView = { me: string; party(address: string): { name: string; id: string } | null }
 
 /** Why a session that owed replies stopped answering them (W19) */
-export type StopReason = { why: 'person' } | { why: 'error'; error: string } | { why: 'limit' } | { why: 'archived' }
+export type StopReason =
+  | { why: 'person' }
+  | { why: 'error'; error: string }
+  | { why: 'limit' }
+  | { why: 'archived' }
+  | { why: 'deleted' }
+  /** A session stopped it: `by` its address; `you` when the sender told is that session (owner answer Q3) */
+  | { why: 'stoppedBy'; by: string; you?: boolean }
 
 /** What Centralu says to an agent about mail, in the MCP module's words (docs/agent-host/tool-profiles.md "Mail"); the mailbox gives the facts */
 export type MailTexts = {
@@ -64,6 +71,8 @@ export type MailTexts = {
   unansweredAfterReminders(mail: MailRow, by: { name: string; id: string }): string
   /** W19: `by` stopped without answering `mail`, so Centralu marked it handled */
   stoppedWithout(mail: MailRow, by: { name: string; id: string }, reason: StopReason): string
+  /** `by`, the sender of `mail`, was archived without a handoff, so its mail was withdrawn (design §12) */
+  senderArchived(mail: MailRow, by: { name: string; id: string }): string
 }
 
 /** Why a call was refused, as facts: the MCP module says each in its words */
@@ -460,7 +469,21 @@ export class Mailbox {
         const m = this.records.message(row.messageId)
         if (!m || this.records.settle(m.id, session, 'done', this.now()) === 0) continue
         this.changed(m, [session])
-        this.noticeAbout(m.sender, (by) => this.opts.texts.stoppedWithout(m, by, reason), session)
+        const told = reason.why === 'stoppedBy' ? { ...reason, you: m.sender === reason.by } : reason
+        this.noticeAbout(m.sender, (by) => this.opts.texts.stoppedWithout(m, by, told), session)
+      }
+    })
+  }
+
+  /** `session` was archived with no session taking over from it: the mail it sent that waits for a reply is withdrawn, and each reader told (design §12) */
+  senderArchived(session: string): void {
+    this.run(() => {
+      for (const m of this.records.search({ unansweredFrom: session })) {
+        for (const row of this.records.recipients(m.id)) {
+          if (row.settled !== null || this.records.settle(m.id, row.recipient, 'withdrawn', this.now()) === 0) continue
+          this.changed(m, [row.recipient])
+          this.noticeAbout(row.recipient, (by) => this.opts.texts.senderArchived(m, by), session)
+        }
       }
     })
   }

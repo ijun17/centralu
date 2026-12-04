@@ -52,8 +52,8 @@ export type DelegationHost = {
   takesSendNow: (sessionId: string) => boolean
   /** Work for a session that cannot take it now: mail from the caller that needs its reply (`MailSessionsView.mailTask`) */
   mailTask: (callerId: string, target: SessionInfo, text: string) => Extract<BusyAnswer, { state: 'mailed' }> | { error: string }
-  /** The caller's mail to the session that waits for its reply, withdrawn (`MailSessionsView.withdrawMail`); how many */
-  withdrawMail: (callerId: string, sessionId: string) => number
+  /** `by` stops `sessionId`'s turn now: W19 names it (`MailSessionsView.stoppedBy`) */
+  stoppedBy: (sessionId: string, by: string) => void
   readonly children: ChildOwnership
   readonly worktrees: Pick<WorktreeSessions, 'cleanUpWorktreeChild'>
   createSession: (params: Omit<CreateSessionParams, "projectId" | "tool"> & { projectId: string | null; tool: ToolName | null; kind?: Exclude<SessionInfo["kind"], "coordinator">; roleAppend?: string; appId?: string | null; builderOf?: AppRef; appAgent?: { outputSchema?: Record<string, unknown>; }; askedBy?: string; forkedFrom?: string; lsp?: boolean; onSetupProblems?: (problems: string[]) => void; onWorktreeBase?: (note: string) => void; }) => Promise<SessionInfo>

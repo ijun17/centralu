@@ -384,7 +384,7 @@ export class RemoteAgents {
     return now?.ok ? now.text : listed
   }
 
-  /** A stop or an archive of a child on a linked machine (#1038), through the link */
+  /** An archive of a child on a linked machine (#1038), through the link */
   agentSession(callerId: string, rec: RemoteAgent, opts: AgentSessionOpts): Promise<ChildRunResult> {
     return this.act(callerId, rec, opts)
   }
@@ -399,11 +399,6 @@ export class RemoteAgents {
       return { ok: true, state: (r.state ?? 'idle') as SessionState }
     }
     switch (opts.action) {
-      case 'stop': {
-        const r = await this.stopThere(rec, callerId, reader)
-        if (!r.ok) return { ok: false, error: `Could not stop "${rec.name}" on ${rec.machine}: ${bare(r.error)}.` }
-        return { ok: true, state: 'stopped', sessionId: rec.sessionId, sessionName: rec.name, tool: rec.tool }
-      }
       case 'delete': {
         // Gone already (#1038): deleted there, or its machine removed, while the hub could not see it
         const listed = await reader.list().catch(() => null)

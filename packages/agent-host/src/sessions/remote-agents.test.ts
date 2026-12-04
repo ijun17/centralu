@@ -207,15 +207,6 @@ describe('the work a start gives a child on a linked machine (#1948 step 6)', ()
     expect(await start(ra)).toEqual({ ok: false, error: `The session you started on "TASK-TEXT" was not started: The session "Child" [${CHILD}] was made on Box but did not take the task: the link dropped. Send it again by mail, or archive it with sessions(action="archive", args={sessionId: "${CHILD}"}). Needs no reply.` })
     expect(ra.of(CHILD)).toBeTruthy()
   })
-
-  it("stops the child there and withdraws the caller's open tasks to it", async () => {
-    const ra = agents()
-    await start(ra)
-    expect(await act(ra, 'stop')).toMatchObject({ ok: true, state: 'stopped' })
-    expect(machine.interrupted).toBe(1)
-    expect(tasks.withdrawn).toEqual(['h1'])
-    expect([...tasks.standing.values()]).toEqual([{ state: 'ended', why: 'withdrawn' }])
-  })
 })
 
 /*

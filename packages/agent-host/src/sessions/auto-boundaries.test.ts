@@ -215,7 +215,7 @@ describe('auto Centralu boundaries (#603)', () => {
   it.each(['safe', 'normal'] as const)('%s refuses another owner and higher presets', async (preset) => {
     const caller = await session(preset)
     const other = await session()
-    for (const action of ['stop', 'delete'] as const) {
+    for (const action of ['delete'] as const) {
       expect((await w.mgr.agentSession(caller, { sessionId: other, action })).ok).toBe(false)
     }
   })
@@ -297,5 +297,22 @@ describe('auto Centralu boundaries (#603)', () => {
     expect(existsSync(child.worktree!.path)).toBe(false)
     expect(git(w.caller.path, 'branch', '--list', child.worktree!.branch)).toBe('')
     expect(w.mgr.listSessions().some((s) => s.id === child.id)).toBe(false)
+  })
+
+  it("keeps a parent's mail to a child it started plain mail, as to any other session", async () => {
+    wireHostMail(w.mgr, w.store)
+    w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
+    const owner = await session()
+    const child = await start(owner)
+    if (!child.ok) throw new Error(child.error)
+    handle(child.sessionId).answer('checked')
+    for (const kind of [undefined, 'note'] as const) {
+      const sent = await w.mgr.runCentraluTool(owner, 'mail', mailInput({ action: 'send', to: child.sessionId, text: `and the docs ${kind ?? ''}`, ...(kind ? { kind } : {}) }))
+      expect(sent.isError).toBeFalsy()
+      expect(sent.text).toMatch(/^Sent to /)
+    }
+    // The start's task, then each send: messages all, the note needing no reply
+    const mail = w.store.mailbox.feedOf(addressOf(child.sessionId), { limit: 10 }).filter((m) => m.sender === addressOf(owner)).sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
+    expect(mail.map((m) => [m.kind, m.body, m.needsReply])).toEqual([['message', 'check', true], ['message', 'and the docs ', true], ['message', 'and the docs note', false]])
   })
 })

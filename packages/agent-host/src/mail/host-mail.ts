@@ -199,9 +199,12 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
   })
   const hooks: MailHooks = {
     address: addressOf,
-    sessionGone: (id) => mailbox.stopped(addressOf(id), { why: 'archived' }),
-    stopped: (id, why, error) => {
-      const reason = stopReason(why, error)
+    sessionGone: (id, how) => {
+      mailbox.stopped(addressOf(id), { why: how.deleted ? 'deleted' : 'archived' })
+      if (!how.heir) mailbox.senderArchived(addressOf(id))
+    },
+    stopped: (id, why, error, by) => {
+      const reason = by !== undefined && why === 'stopped' ? { why: 'stoppedBy' as const, by: addressOf(by) } : stopReason(why, error)
       if (reason) mailbox.stopped(addressOf(id), reason)
     },
     handOver: (from, to, which, children) => {
@@ -220,10 +223,6 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     compactCycles: (id, count) => mailbox.notice(PERSON, { body: WARNING_TEXT.compactCycles(mailbox.labelOf(addressOf(id)), count), facts: { compactCycles: { session: addressOf(id), count } }, dedupeKey: hourlyKey(`compactcycles:${addressOf(id)}`, now()) }),
     turnEnded: (id) => reminders.rested(addressOf(id)),
     mail,
-    withdrawMail: (fromId, toId) => {
-      const [from, to] = [addressOf(fromId), addressOf(toId)]
-      return records.owedBy(to).filter((r) => records.message(r.messageId)?.sender === from).reduce((n, r) => n + records.settle(r.messageId, to, 'withdrawn', now()), 0)
-    },
     task: (fromId, toId, text) => mailbox.send(addressOf(fromId), { to: addressOf(toId), text, needsReply: true }).id,
     roleMoved: (to) => {
       if (mailbox.handoffs.roleMoved(addressOf(to)) > 0) delivery.poke(to)

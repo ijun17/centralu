@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sessionLiveDefaults } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { ChildOwnership, type Delegation } from './child-ownership.js'
-import type { AgentStartRecord } from './agent-start-record.js'
 
 /*
  * The ownership state on its own (#428): each change writes its store mirror, and an owner change moves every map in
@@ -24,11 +23,6 @@ afterEach(() => {
 
 const delegation = (callerId: string, sessionId: string, extra: Partial<Delegation> = {}): Delegation =>
   ({ callerId, sessionId, target: { id: 'p', name: 'p', path: '/p' }, settled: false, ...extra }) as unknown as Delegation
-
-const start = (requestId: string, callerId: string, extra: Partial<AgentStartRecord> = {}): AgentStartRecord => ({
-  req: { requestId, callerId, projectId: 'p', tool: 'claude', task: 't', detail: { kind: 'agent_start', tool: 'claude', text: 't' } as never },
-  ...extra,
-})
 
 /** Session `id` in the store, so its rows can be written: whose a turn is is read from them (#1639) */
 const seedSession = (id: string) => {

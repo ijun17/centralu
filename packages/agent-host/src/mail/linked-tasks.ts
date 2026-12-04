@@ -132,6 +132,6 @@ export function linkedTasksOf(mail: Mailbox, mailbox: Pick<Mailbox, 'stopped'>, 
       const caller = mail.sessionAddress(callerId)
       return tasksTo(caller, mail.sessionAddress(childId)).filter((r) => taskId === undefined || r.messageId === taskId).reduce((n, r) => n + records.settle(r.messageId, 'all', 'withdrawn', Date.now()), 0)
     },
-    gone: (childId) => mailbox.stopped(mail.sessionAddress(childId), { why: 'archived' }),
+    gone: (childId) => mailbox.stopped(mail.sessionAddress(childId), { why: 'deleted' }),
   }
 }

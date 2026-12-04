@@ -16,7 +16,7 @@ import { notStartedLine, startedLine } from '../start-texts.js'
  * on the host's own operations for it.
  */
 
-export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'projectAccessGiven' | 'linkedReader' | 'projectTrusted' | 'notice' | 'mailTask'> & {
+export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'projectAccessGiven' | 'linkedReader' | 'projectTrusted' | 'notice' | 'mailTask' | 'stoppedBy'> & {
   /** The operations the host runs for a session (assistant-seat.ts) */
   centraluToolsFor: (sessionId: string, hubView?: boolean) => CentraluTools
   readonly apps: Pick<SessionAppWiring, 'requireAppAccess' | 'appsHub'>
@@ -25,6 +25,8 @@ export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProj
   interrupt: (sessionId: string) => void
   /** `SessionTrash.keptByStar`: the one rule an archive reads */
   keptByStar: (sessionId: string) => boolean
+  /** The session that started a child on a linked machine (`RemoteAgents.of`), which archives it the child's way */
+  remoteStarter: (sessionId: string) => string | undefined
 }
 
 export function localSessions(host: LocalPortsHost, directory: SessionDirectory): SessionsPort {
@@ -112,12 +114,17 @@ async function makeIn(host: LocalPortsHost, base: CentraluTools, caller: string,
   return { state: 'started', session: { id: made.id, name: made.name }, taskMail: mailed.messageId, project: ref, machine: null, worktree: false }
 }
 
-/** A stop or an archive: the caller's own child in its own project goes the child's way (a worktree's branch is set aside), any other the general way */
+/**
+ * A stop or an archive. A stop is the person's Stop, with the caller named, so the senders of mail the session owed are told who stopped it
+ * (W19, owner answer Q3). An archive of the caller's own child in its own project goes the child's way (a worktree's branch is set aside), any
+ * other the general way
+ */
 async function act(host: LocalPortsHost, base: CentraluTools, caller: string, sessionId: string, action: 'stop' | 'delete'): Promise<ActOutcome> {
   if (action === 'delete' && host.keptByStar(sessionId)) return { state: 'starred' }
   const target = host.meta.get(sessionId)
   const named = { id: sessionId, name: target?.name ?? sessionId }
-  if (target?.askedBy === caller && target.projectId === host.meta.get(caller)?.projectId) {
+  const own = (target?.askedBy === caller && target.projectId === host.meta.get(caller)?.projectId) || host.remoteStarter(sessionId) === caller
+  if (action === 'delete' && own) {
     const r = await base.agentSession({ sessionId, action })
     if (!r.ok) return { state: 'refused', text: r.error }
     const session = { id: r.sessionId, name: r.sessionName }
@@ -132,6 +139,7 @@ async function act(host: LocalPortsHost, base: CentraluTools, caller: string, se
       return r.ok ? { state: 'done', session: named } : { state: 'refused', text: r.error ?? 'it could not be stopped.' }
     }
     if (!target) return { state: 'refused', text: 'it is not running here.' }
+    host.stoppedBy(sessionId, caller)
     host.interrupt(sessionId)
     return { state: 'done', session: named }
   }

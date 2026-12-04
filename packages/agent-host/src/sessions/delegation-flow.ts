@@ -7,7 +7,6 @@ import { AgentRunWait } from './app-agents.js'
 import { turnAnswer } from './turn-answer.js'
 import type { DelegationHost } from './delegation-host.js'
 import { AgentStartFlow } from './start-agent-flow.js'
-import { BackgroundStops } from './background-stops.js'
 import { AgentSessionActions } from './agent-session-actions.js'
 import { RemoteAgents } from './remote-agents.js'
 
@@ -22,8 +21,6 @@ export { ASK_THE_PERSON, agentStartPersonText } from './start-agent-flow.js'
 export class DelegationFlow {
   /** start_agent and its requests (start-agent-flow.ts, #850) */
   readonly starts: AgentStartFlow
-  /** Stopping a child's own background work (background-stops.ts) */
-  private readonly stops: BackgroundStops
   /** agent_session's actions (agent-session-actions.ts) */
   private readonly actions: AgentSessionActions
   /** The children start_agent starts on linked machines, and agent_session on them (remote-agents.ts, #1038) */
@@ -31,7 +28,6 @@ export class DelegationFlow {
 
   constructor(private readonly host: DelegationHost) {
     this.starts = new AgentStartFlow(host, this)
-    this.stops = new BackgroundStops(host)
     this.actions = new AgentSessionActions(host, this)
     this.remote = new RemoteAgents(host, this.starts)
   }
@@ -118,15 +114,5 @@ export class DelegationFlow {
   agentWorking(d: Delegation): ChildRunResult {
     const child = this.host.meta.get(d.sessionId)
     return { ok: true, state: 'working', sessionId: d.sessionId, sessionName: child?.name ?? d.sessionId, tool: child?.tool ?? '', reported: true }
-  }
-
-  /** `BackgroundStops.stopOwnWork` (background-stops.ts), kept on the flow for its callers */
-  stopOwnWork(...a: Parameters<BackgroundStops['stopOwnWork']>): ReturnType<BackgroundStops['stopOwnWork']> {
-    return this.stops.stopOwnWork(...a)
-  }
-
-  /** `BackgroundStops.restingWork` (background-stops.ts), kept on the flow for its callers */
-  restingWork(...a: Parameters<BackgroundStops['restingWork']>): ReturnType<BackgroundStops['restingWork']> {
-    return this.stops.restingWork(...a)
   }
 }

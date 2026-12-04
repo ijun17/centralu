@@ -341,6 +341,8 @@ const STOPPED: Record<StopReason['why'], (r: StopReason) => string> = {
   error: (r) => `it failed: ${oneLineText('error' in r ? r.error : '', 160)}`,
   limit: () => 'its usage limit',
   archived: () => 'it was archived',
+  deleted: () => 'it was deleted',
+  stoppedBy: (r) => ('you' in r && r.you ? 'you stopped it' : 'its parent stopped it'),
 }
 
 /** W9: one line of a delivery of several */
@@ -367,4 +369,5 @@ export const MAIL_TEXTS: MailTexts = {
   },
   unansweredAfterReminders: (m, by) => notice(`${named(by)} did not answer your ${m.id} ${firstLine(m)} after two reminders, so Centralu marked it handled. Needs no reply.`),
   stoppedWithout: (m, by, reason) => notice(`${named(by)} stopped (${STOPPED[reason.why](reason)}) without answering your ${m.id} ${firstLine(m)}, so Centralu marked it handled. Needs no reply.`),
+  senderArchived: (m, by) => notice(`${named(by)} was archived, so Centralu withdrew its ${m.id} ${firstLine(m)}. Needs no reply.`),
 }

@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { inTurn } from '../idle.js'
 import type { PermissionPreset } from '@cc/protocol'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { MemoryGate } from './memory-gate.js'
+import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 import { runTool } from '../tools/runner.js'
 import { PARENT, contextFor, world } from '../tools/tools.test-helpers.js'
-import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 
 /**
  * What a child session costs the machine (#686, owner decision 2026-10-15):
@@ -61,6 +62,24 @@ describe('child sessions and the machine (#686)', () => {
           .catch(reject)
       })
       expect(handleOf(id).opts.noCodeIntelligence).toBe(true)
+    })
+
+    it("a started child starts without it and keeps that through a wake; the person's session keeps their setting", async () => {
+      allowProject()
+      const s = await session()
+      expect(handleOf(s).opts.noCodeIntelligence).toBeUndefined()
+      const r = await w.mgr.startAgent(s, { task: 'add a test' })
+      if (!r.ok) throw new Error(r.error)
+      expect(handleOf(r.sessionId).opts.noCodeIntelligence).toBe(true)
+
+      // A new process (a restart, a wake, a host's resume) starts as the first one did
+      handleOf(r.sessionId).externalId = 'ext-child'
+      handleOf(r.sessionId).answer('done')
+      await w.until(() => !inTurn(w.mgr.listSessions().find((x) => x.id === r.sessionId)!.state))
+      const before = handleOf(r.sessionId)
+      await w.mgr.processes.restartSession(r.sessionId)
+      expect(handleOf(r.sessionId)).not.toBe(before)
+      expect(handleOf(r.sessionId).opts.noCodeIntelligence).toBe(true)
     })
   })
 
@@ -125,6 +144,41 @@ describe('child sessions and the machine (#686)', () => {
       free = 4 * GB
       await new Promise((r) => setTimeout(r, 100))
       expect(sessionId).toBeUndefined()
+    })
+
+    it('queues a start below the floor, with a notice, and starts it when memory recovers', async () => {
+      gate()
+      allowProject()
+      wireHostMail(w.mgr, w.store)
+      const s = await session()
+      free = 1 * GB
+      const r = await w.mgr.startAgent(s, { task: 'refactor the parser', lsp: true })
+      expect(r).toMatchObject({ ok: true, state: 'pending', lowMemory: { available: '1.0 GB', floor: '2.0 GB' } })
+      const handle = r.ok ? r.sessionId : ''
+      expect(childrenOf(s)).toEqual([])
+      // The person reads why in the caller's session; the model reads "queued: low memory"
+      expect(w.events).toContainEqual(expect.objectContaining({ type: 'notice', sessionId: s, label: 'waiting for memory' }))
+      // `sessions start` answers it so: it starts when memory frees up
+      const tw = world()
+      const waiting = { state: 'waiting' as const, lowMemory: { available: '1.0 GB', floor: '2.0 GB' } }
+      const text = (await runTool(contextFor(PARENT, tw, { sessions: { start: async () => waiting } }), 'sessions', { action: 'start', args: { task: 'x' } })).text
+      expect(text).toMatch(/^No session yet: memory is low \(1\.0 GB free, 2\.0 GB needed\); it starts when memory frees up/)
+      // Stored as allowed: a host that takes it over waits for memory, never asks the person again
+      expect(w.store.children.listAgentStartRequests()).toEqual([expect.objectContaining({ requestId: handle, request: expect.objectContaining({ allowed: true, lsp: true }) })])
+
+      await new Promise((r) => setTimeout(r, 100))
+      expect(childrenOf(s)).toEqual([])
+      free = 4 * GB
+      await w.until(() => childrenOf(s).length === 1)
+      const child = childrenOf(s)[0]!.id
+      await w.until(() => handleOf(child).sent.length === 1)
+      expect(handleOf(child).sent[0]).toContain('refactor the parser')
+      // The choice made at the call is the child's
+      expect(handleOf(child).opts.noCodeIntelligence).toBeUndefined()
+      expect(w.store.children.listAgentStartRequests()).toEqual([])
+      // The child owes the caller a reply to the task's mail, and the caller is told it started (design §12)
+      expect(w.store.mailbox.feedOf(addressOf(child), { limit: 10 })).toEqual([expect.objectContaining({ sender: addressOf(s), needsReply: true, body: 'refactor the parser' })])
+      await w.until(() => w.store.mailbox.feedOf(addressOf(s), { limit: 10 }).some((m) => m.sender === 'centralu' && m.body.startsWith('[Centralu] Notice: Started ')))
     })
   })
 })

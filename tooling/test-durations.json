@@ -510,7 +510,6 @@
     "packages/agent-host/src/sessions/usage-recorder.test.ts": 0.3,
     "packages/agent-host/src/sessions/wake-order.test.ts": 0.4,
     "packages/agent-host/src/sessions/watch-at-rest.test.ts": 0.3,
-    "packages/agent-host/src/sessions/withdrawn-start.test.ts": 0.3,
     "packages/agent-host/src/sessions/worktree-sessions.test.ts": 2.8,
     "packages/agent-host/src/stream-text.test.ts": 0,
     "packages/agent-host/src/temp-dir.test.ts": 0.7,

@@ -443,7 +443,7 @@ export type StartAgentOpts = {
 /** agent_session's arguments (#561) */
 export type AgentSessionOpts = {
   sessionId: string
-  action: 'stop' | 'delete'
+  action: 'delete'
 }
 
 /**
@@ -582,7 +582,7 @@ export type CentraluTools = {
    * behind a card or low memory answers "pending", and the caller hears how it ended by a notice.
    */
   startAgent(opts: StartAgentOpts): Promise<ChildRunResult>
-  /** Stops or archives a session the caller started (#561) */
+  /** Archives a session the caller started (#561) */
   agentSession(opts: AgentSessionOpts): Promise<ChildRunResult>
   recall(
     query: string,

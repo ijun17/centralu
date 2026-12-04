@@ -14,12 +14,12 @@ import type { SessionTools } from './session-tools.js'
 
 /** What the mailbox hears from the manager (#1347): a session gone or stopped, a session that may now take mail, a turn that ended */
 export type MailHooks = {
-  /** The session went to the archive or was deleted: the replies it owed end (W19) */
-  sessionGone(sessionId: string): void
+  /** The session went to the archive or was deleted: the replies it owed end (W19); with no heir, the mail it sent that waits for a reply is withdrawn */
+  sessionGone(sessionId: string, how: { deleted: boolean; heir: boolean }): void
   /** A session's mail address, as this host's mailbox writes it (`addressOf`) */
   address?(sessionId: string): string
   /** A session stopped: the person's Stop, a failure (with its words when known) or a usage limit ends the replies it owed (W19) */
-  stopped?(sessionId: string, why: StopWhy, error?: string): void
+  stopped?(sessionId: string, why: StopWhy, error?: string, by?: string): void
   /**
    * A handoff moves the original's mail to the successor (mailbox §7.7, `Handoffs.handOver`): all of it for an original that goes, what the
    * children that moved sent it for one that stays (`senders`, session ids). Run inside the transaction of the children's move; it throws to undo both
@@ -44,8 +44,6 @@ export type MailHooks = {
   mail?: MailPort
   /** A session gives a child it started its task: mail from it that needs the child's reply. Returns the mail's id */
   task?(fromSessionId: string, toSessionId: string, text: string): string
-  /** The mail `fromSessionId` sent `toSessionId` that waits for its reply is withdrawn, the reader not told; how many */
-  withdrawMail?(fromSessionId: string, toSessionId: string): number
   /** The Assistant's role is a new session's (mailbox §7.7, D15): mail sent to the role and not settled goes to it, delivered afresh */
   roleMoved?(toSessionId: string): void
   /** Work given a session on a linked machine, as a task across the link (#1948 step 6) */
@@ -91,12 +89,22 @@ export class MailSessionsView {
     return this.host.linkedChild(sessionId)
   }
 
+  /** The session that stopped another's turn, until that stop is told (`mailStopped`): W19 names it (owner answer Q3) */
+  private readonly stoppers = new Map<string, string>()
+
+  /** `by` stops `sessionId`'s turn now */
+  stoppedBy(sessionId: string, by: string): void {
+    this.stoppers.set(sessionId, by)
+  }
+
   /** Tells the mailbox a session stopped (W19). Never throws: a stop is already over, and a notice must not undo it */
   mailStopped(sessionId: string, why: StopWhy, error?: string): void {
+    const by = this.stoppers.get(sessionId)
+    this.stoppers.delete(sessionId)
     // A host that is leaving writes nothing: its sessions are cut by the leaving, and the next host continues them
     if (this.host.closing) return
     try {
-      this.hooks?.stopped?.(sessionId, why, error)
+      this.hooks?.stopped?.(sessionId, why, error, why === 'stopped' ? by : undefined)
     } catch (e) {
       console.error(`[mail] ${sessionId.slice(0, 8)}: its stop could not be told to the senders (${errorMessage(e)})`)
     }
@@ -203,10 +211,6 @@ export class MailSessionsView {
     }
   }
 
-  /** `MailHooks.withdrawMail`; none without a mailbox */
-  withdrawMail(callerId: string, sessionId: string): number {
-    return this.hooks?.withdrawMail?.(callerId, sessionId) ?? 0
-  }
 
   /** The session still takes mail as the delivery planned it: woken at rest, or joining its turn. Otherwise the mail waits (`MailNotAtRest`) and is planned again */
   private takesAsPlanned(id: string, joins: boolean): boolean {

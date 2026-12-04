@@ -799,6 +799,7 @@ export class SessionManager {
       },
       interrupt: (id) => self.inputs.interrupt(id),
       keptByStar: (id) => self.trash.keptByStar(id),
+      remoteStarter: (id) => self.delegationFlow.remote.of(id)?.callerId,
       mailPort: () => self.mail.hooks?.mail ?? null,
       roleMoved: (toId) => self.mail.hooks?.roleMoved?.(toId),
       compactEvent: (e, ended) => {
@@ -834,7 +835,7 @@ export class SessionManager {
       builderRefOf: (...a) => self.appSessions.builderRefOf(...a),
       takesSendNow: (...a) => self.mail.takesSendNow(...a),
       mailTask: (...a) => self.mail.mailTask(...a),
-      withdrawMail: (...a) => self.mail.withdrawMail(...a),
+      stoppedBy: (...a) => self.mail.stoppedBy(...a),
       get linkedTasks() {
         return self.mail.linkedTasks
       },
@@ -944,9 +945,9 @@ export class SessionManager {
           return null
         }
       },
-      mailGone: (id) => {
+      mailGone: (id, how) => {
         try {
-          self.mail.hooks?.sessionGone(id)
+          self.mail.hooks?.sessionGone(id, how)
         } catch (e) {
           // The trash move has happened and is not undone by the mailbox: the delivery sweep moves the work on at its next run
           console.error(`[mail] ${id.slice(0, 8)}: the work it held could not be moved on (${errorMessage(e)}); the next sweep does it`)

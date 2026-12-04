@@ -60,7 +60,7 @@ export type SessionTrashHost = {
   /** The rest a card of it was raised in, if one is remembered (`CardRests`) */
   readonly cardRests: Pick<CardRests, 'forget'>
   /** The mail it held: its watched rows are settled and their senders told (#1347, `StopNotices.partyGone`). Never throws */
-  mailGone: (sessionId: string) => void
+  mailGone: (sessionId: string, how: { deleted: boolean; heir: boolean }) => void
   /** The first lines of the messages that wait for its answer and of the tasks it owes a report of (what `mailGone` settles); null when the mailbox could not be read */
   mailWork: (sessionId: string) => { unanswered: string[]; owed: string[] } | null
   /** What a handoff's move would give `heir` of its mail if it went now (`Handoffs.handOverPreview`); null when the mailbox could not be read */
@@ -137,7 +137,7 @@ export class SessionTrash {
 
   /** A session removed with its project: no star keeps it, as removing a project is not an archive (owner answer Q1, provisional) */
   async trashWithProject(sessionId: string): Promise<void> {
-    await this.trashShared(sessionId, false, false, undefined, false, undefined, 'ignore')
+    await this.trashShared(sessionId, false, false, undefined, false, undefined, 'ignore', true)
   }
 
   /**
@@ -175,6 +175,8 @@ export class SessionTrash {
     onlyIf?: () => boolean,
     /** A star refuses an archive the person or a session asked for, and an automatic one skips it (owner answer Q1, provisional) */
     star: 'refuse' | 'skip' | 'ignore' = 'refuse',
+    /** Removed with its project, not archived: W19 says "it was deleted" */
+    deleted = false,
   ): Promise<boolean> {
     /*
      * A restore or a purge still running (#839): a restore makes the session live only at its end, so a delete now found
@@ -203,7 +205,7 @@ export class SessionTrash {
     }
     // The first request owns the options; concurrent sidebar/agent deletes share its result.
     let moved = false
-    const deleting = this.trashSessionOnce(sessionId, removeWorktree, removeExternal, recovery, fromCleanup, onlyIf).then((m) => {
+    const deleting = this.trashSessionOnce(sessionId, removeWorktree, removeExternal, recovery, fromCleanup, onlyIf, deleted).then((m) => {
       moved = m
     })
     this.trashing.set(sessionId, deleting)
@@ -319,6 +321,7 @@ export class SessionTrash {
     recovery?: WorktreeRecovery,
     fromCleanup = false,
     onlyIf?: () => boolean,
+    deleted = false,
   ): Promise<boolean> {
     if (this.host.worktrees.worktreeCleanup.has(sessionId) && !recovery && !fromCleanup) throw rpcError('The session worktree is being removed')
     const m = this.host.meta.get(sessionId)
@@ -441,7 +444,7 @@ export class SessionTrash {
     // restored conversation reopens them from its history
     this.host.appsHub?.sessionGone(sessionId)
     // The work it held in the mailbox moves on (§3.3): a thread it was assigned is open again, one it owned is the person's
-    this.host.mailGone(sessionId)
+    this.host.mailGone(sessionId, { deleted, heir: this.host.handoffHeir(sessionId) !== null })
     this.host.emit({ type: 'session_deleted', sessionId })
     return true
   }

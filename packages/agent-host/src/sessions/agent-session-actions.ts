@@ -1,26 +1,18 @@
-import { liveBackgroundTasks, isAssistantKind, type SessionInfo } from '@cc/protocol'
+import { frameField, liveBackgroundTasks, isAssistantKind, type SessionInfo } from '@cc/protocol'
 import type { AgentSessionOpts, ChildRunResult } from '../adapters/contract.js'
-import { taskList, type BackgroundStops } from './background-stops.js'
 import type { DelegationHost } from './delegation-host.js'
 import { notStartedHere, type RemoteAgents } from './remote-agents.js'
 
-/** What a stop or an archive reaches of the rest of the delegation flow (`DelegationFlow`): the stops of background work, and children on linked machines */
-export type AgentSessionDelegations = Pick<BackgroundStops, 'restingWork' | 'stopOwnWork'> & { readonly remote: RemoteAgents }
+/** What an archive reaches of the rest of the delegation flow (`DelegationFlow`): children on linked machines */
+export type AgentSessionDelegations = { readonly remote: RemoteAgents }
 
-/**
- * A stop or an archive of a session the caller started (design §6; `sessions` stop and archive). Moved out of `DelegationFlow` as it
- * was (#428); what it reaches of the rest of the flow is `AgentSessionDelegations`, of the manager `DelegationHost`.
- */
+/** An archive of a session the caller started (design §6; `sessions` archive), its worktree's branch set aside (#608) */
 export class AgentSessionActions {
   constructor(
     private readonly host: DelegationHost,
     private readonly flow: AgentSessionDelegations,
   ) {}
 
-  /**
-   *   stop    stops the turn the caller gave it; a turn the person started there is theirs
-   *   delete  archives a child, stopping it first; a worktree child's branch is set aside (#608)
-   */
   async agentSession(callerId: string, opts: AgentSessionOpts): Promise<ChildRunResult> {
     // A child started on a linked machine (#1038): followed through the link. Its id is a linked machine's, `<machine>.<id>`
     const remote = opts.sessionId.includes('.') ? this.flow.remote.of(opts.sessionId) : undefined
@@ -31,21 +23,6 @@ export class AgentSessionActions {
     const key = `${callerId}>${child.id}`
     const d = this.host.children.delegations.get(key)
     switch (opts.action) {
-      case 'stop': {
-        // The mail it sent that waits for the child's reply is withdrawn first, whatever else runs: the child is not told (W15)
-        const withdrawn = this.host.withdrawMail(callerId, child.id)
-        if ((!d || d.settled) && withdrawn > 0) {
-          return { ok: true, state: 'stopped', sessionId: child.id, sessionName: child.name, tool: child.tool }
-        }
-        // Its turn over, only its own background work left (#718): that is what is running
-        const resting = !d || d.settled ? this.flow.restingWork(child, callerId) : []
-        if (resting.length) return this.flow.stopOwnWork(child, resting)
-        if (!d || d.settled) return { ok: false, error: `Nothing you gave "${child.name}" is running.` }
-        d.stop('the session that started it stopped it')
-        await d.outcome
-        this.host.children.dropDelegation(key, d)
-        return { ok: true, state: 'stopped', sessionId: child.id, sessionName: child.name, tool: child.tool }
-      }
       case 'delete': {
         if (!child.worktree) {
           await this.host.trashSession(child.id)
@@ -57,7 +34,7 @@ export class AgentSessionActions {
         const r = await this.host.worktrees.cleanUpWorktreeChild(child)
         if (!r.ok) return r
         if (d) this.host.children.dropDelegation(key, d)
-        const note = [r.note, timers.length ? `Its timers ended with its process: ${taskList(timers)}.` : ''].filter(Boolean).join(' ')
+        const note = [r.note, timers.length ? `Its timers ended with its process: ${timers.map((t) => frameField(t.description)).join(', ')}.` : ''].filter(Boolean).join(' ')
         return { ok: true, state: 'deleted', sessionId: child.id, sessionName: child.name, tool: child.tool, branch: r.branch, setAside: r.setAside, ...(r.warning ? { warning: r.warning } : {}), ...(note ? { note } : {}) }
       }
       default:

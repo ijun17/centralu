@@ -18,7 +18,7 @@ const world = () => {
   w.afterReady()
   return w
 }
-const [A, B] = [at('a'), at('b')]
+const [A, B, C] = [at('a'), at('b'), at('c')]
 const send = (w: ReturnType<typeof world>, text: string, needsReply = false, from = A, to = B) => {
   w.clock.t += 10
   return w.mailbox.send(from, { to, text, needsReply })
@@ -143,12 +143,44 @@ describe('a reader that stops owing replies (W19)', () => {
     expect(notices(w, A).map((n) => n.body)).toEqual([`[Centralu] Notice: "beta" (b) stopped (the person stopped it) without answering your ${m.id} "Which branch?", so Centralu marked it handled. Needs no reply.`])
   })
 
-  it('marks its mail handled and tells each sender when the reader is archived', async () => {
+  it('marks its mail handled and tells each sender when the reader is archived, or deleted', async () => {
     const w = world()
     const m = send(w, 'Which branch?', true)
-    w.hooks.sessionGone('b')
+    w.hooks.sessionGone('b', { deleted: false, heir: true })
     expect(w.row(m.id, B)).toMatchObject({ settled: 'done' })
     expect(notices(w, A).map((n) => n.body)).toEqual([expect.stringContaining('(it was archived) without answering your')])
+    const n = send(w, 'And the tests?', true, A, C)
+    w.hooks.sessionGone('c', { deleted: true, heir: true })
+    expect(w.row(n.id, C)).toMatchObject({ settled: 'done' })
+    expect(notices(w, A).map((x) => x.body)).toContainEqual(expect.stringContaining('(it was deleted) without answering your'))
+  })
+
+  it('names the session that stopped it: "you stopped it" to that one, "its parent stopped it" to the others (owner answer Q3)', async () => {
+    const w = world()
+    const mine = send(w, 'Which branch?', true, A, B)
+    const theirs = send(w, 'And the docs?', true, C, B)
+    await w.advance(0)
+    w.hooks.stopped?.('b', 'stopped', undefined, 'a')
+    expect(w.row(mine.id, B)).toMatchObject({ settled: 'done' })
+    expect(w.row(theirs.id, B)).toMatchObject({ settled: 'done' })
+    expect(notices(w, A).map((n) => n.body)).toEqual([expect.stringContaining('stopped (you stopped it) without answering your')])
+    expect(notices(w, C).map((n) => n.body)).toEqual([expect.stringContaining('stopped (its parent stopped it) without answering your')])
+  })
+
+  it('withdraws the mail an archived sender with no heir waits a reply to, and tells each reader once (design §12)', async () => {
+    const w = world()
+    const m = send(w, 'Which branch?', true, A, B)
+    w.hooks.sessionGone('a', { deleted: false, heir: false })
+    expect(w.row(m.id, B)).toMatchObject({ settled: 'withdrawn' })
+    expect(notices(w, B).map((n) => n.body)).toEqual([`[Centralu] Notice: "alpha" (a) was archived, so Centralu withdrew its ${m.id} "Which branch?". Needs no reply.`])
+  })
+
+  it('leaves the mail of an archived sender that has an heir: replies go to the heir', async () => {
+    const w = world()
+    const m = send(w, 'Which branch?', true, A, B)
+    w.hooks.sessionGone('a', { deleted: false, heir: true })
+    expect(w.row(m.id, B)).toMatchObject({ settled: null })
+    expect(notices(w, B)).toEqual([])
   })
 
   it('tells nothing for a stop the host made', async () => {
