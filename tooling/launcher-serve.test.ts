@@ -7,7 +7,7 @@ import { PassThrough } from 'node:stream'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PROTOCOL_VERSION, type StoreWork, storeWorkWords } from '@cc/protocol'
+import { errorMessage, PROTOCOL_VERSION, type StoreWork, storeWorkWords } from '@cc/protocol'
 import { bundleHostScript, bundleInfoText } from '../packages/agent-host/scripts/bundle-host.mjs'
 // @ts-expect-error — plain JavaScript, run by bundle.mjs under plain node
 import { buildId } from '../packages/agent-host/scripts/build-id.mjs'
@@ -467,9 +467,9 @@ describe('the data folder and the state file', () => {
   // #1041: on Windows a rename over a file fails with EPERM while another handle has it open without sharing deletes
   // (a `--detach` reading serve.json, a virus scanner), which left the port unrecorded. Node's own handles share
   // deletes, so a second process holds it, the way a reader that does not.
-  /** A PowerShell line that prints `word` and the time in ms since 1970, as Node's `Date.now()` counts it */
-  const saysWhen = (word: string) => `[Console]::Out.WriteLine('${word} ' + [DateTimeOffset]::Now.ToUnixTimeMilliseconds()); [Console]::Out.Flush()`
   it.skipIf(POSIX)('records the port even while another program holds serve.json open (Windows)', async () => {
+    /** A PowerShell line that prints `word` and the time in ms since 1970, as Node's `Date.now()` counts it */
+    const saysWhen = (word: string) => `[Console]::Out.WriteLine('${word} ' + [DateTimeOffset]::Now.ToUnixTimeMilliseconds()); [Console]::Out.Flush()`
     const d = tempDir()
     ensureServeState(d)
     const file = join(d, SERVE_STATE_FILE)
@@ -495,10 +495,12 @@ describe('the data folder and the state file', () => {
       recordServePort(d, 9300)
     } catch (e) {
       const gaveUp = Date.now()
-      await Promise.race([ended, delay(10_000)])
+      const waited = new AbortController()
+      await Promise.race([ended, delay(10_000, undefined, { signal: waited.signal }).catch(() => {})])
+      waited.abort()
       const at = (word: string) => Number(new RegExp(`${word} (\\d+)`).exec(said)?.[1])
-      const freed = at('freed') ? `let go of it ${at('freed') - at('held')} ms after it held it` : 'said no time it let go of it within 10 s more'
-      throw new Error(`${e instanceof Error ? e.message : String(e)}: the rename gave up ${gaveUp - at('held')} ms after the holder held the file; the holder ${freed}`, { cause: e })
+      const freed = at('freed') ? `let go of it ${at('freed') - at('held')} ms after it held it` : 'never said it let go (it ended, or 10 s passed)'
+      throw new Error(`${errorMessage(e)}: the rename gave up ${gaveUp - at('held')} ms after the holder held the file; the holder ${freed}`, { cause: e })
     }
     expect(readServeState(d)?.port).toBe(9300)
     expect(existsSync(`${file}.${process.pid}.tmp`)).toBe(false)
