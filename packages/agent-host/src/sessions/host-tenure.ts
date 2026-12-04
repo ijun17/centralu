@@ -29,7 +29,7 @@ import type { UsageRecorder } from './usage-recorder.js'
  * What the host's tenure reaches of the session manager (#1143), typed as the manager declares each member. The manager builds it with
  * getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type HostTenureHost = Pick<DelegationHost, 'adapters' | 'children' | 'emit' | 'handles' | 'memoryGate' | 'meta' | 'store'> &
+export type HostTenureHost = Pick<DelegationHost, 'adapters' | 'children' | 'emit' | 'handles' | 'meta' | 'store'> &
   Pick<SessionEventsHost, 'interruptions' | 'turnContinue'> &
   Pick<MailSessionsHost, 'events'> & {
     /** What the stops before this start left (the manager's constructor options) */
@@ -239,8 +239,6 @@ export class HostTenure {
   private leaveHost(why: string): void {
     // Reconnect clocks die with the host (#698); the next one starts its own from the session's next event
     this.host.interruptions.stopAll()
-    // So does a start waiting for memory (#686)
-    this.host.memoryGate?.close()
     this.host.files.close()
     // Ends a merge check's gh; the check itself is waited for with the processes (#368). The next host checks merges
     // again at its start
@@ -300,7 +298,6 @@ export class HostTenure {
     ]
     // No process outlives its host, so no card the previous host left standing is still asked (#428): every rest it wrote goes
     this.host.cardRests.restore(() => false)
-    this.host.delegationFlow.starts.restoreAgentStarts()
     // The reports owed of children on linked machines (#1038): each settles once its machine says where it stands
     this.host.delegationFlow.remote.restore()
     this.keptAtStart = goingOn

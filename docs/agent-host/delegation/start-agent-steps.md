@@ -59,9 +59,8 @@ refusal/card rules below for `safe` and `normal`:
    raised again (`raiseHostAsks` in `sessions/host-cards.ts`, not recorded twice) when that turn ends, unless it ended in an error.
    Every way such a card closes (the person's answer, a withdrawal, an aborted call, a handoff moving it) goes through
    `HostCards.closeAsk`, which returns a session to the rest the card was raised from (#428). While it stands
-   the request is in the store's `agent_start_requests` (v50): a host swap or restart leaves the row (the leaving
-   host's call answers `pending`), and the next host raises the card again (`resumeAgentStart`) and starts the child
-   when it is approved. An approval (here or there) first reads again what the start rests on (#673 review): the
+   the request is kept in memory only: a host swap or restart ends it, raises no card again and tells the caller nothing
+   (design §5.7, owner 12-05 Q4); the v50 table `agent_start_requests` stays, unread. An approval (here or there) first reads again what the start rests on (#673 review): the
    caller is still here, its project still trusted, it is still above the agent depth (it may have begun handling a
    task another session gave it meanwhile), and its preset is no higher than the one on the card; otherwise no child starts and the
    caller is told why. Turning trust off withdraws the project's standing cards at once and tells their callers. The

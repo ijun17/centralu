@@ -13,7 +13,6 @@ import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 import type { UpdateResumeFolder } from '../lifecycle/update-resume.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { shortId } from '../session-ref.js'
-import { MemoryGate } from './memory-gate.js'
 import { memoryUpdateFolder } from '../lifecycle/update-resume.test-helpers.js'
 
 /**
@@ -298,7 +297,6 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     const requestId = cardIn(parent)!.requestId
     const heir = await handOff(h, project, parent)
 
-    expect(store.children.listAgentStartRequests()).toEqual([expect.objectContaining({ requestId, callerSessionId: heir, request: expect.objectContaining({ callerId: heir }) })])
     // Closed in the original (deleted here, as a handoff does by default) and never raised there again
     expect(events.filter((e) => e.type === 'approval_request' && e.sessionId === parent)).toHaveLength(1)
     // The new session's first turn (reading the note) hides the card; it stands again when that turn ends (#673)
@@ -308,31 +306,6 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     h.mgr.inputs.respondApproval(heir, requestId, 'allow')
     await call
     await eventually(() => h.mgr.listSessions().some((s) => s.askedBy === heir))
-    expect(store.children.listAgentStartRequests()).toEqual([])
-  })
-
-  it('moves a start queued for memory (#686): it starts as the new session\'s child when memory recovers', async () => {
-    const h = host()
-    const GB = 1024 ** 3
-    let free = 1 * GB
-    h.mgr.useMemoryGate(new MemoryGate({ read: async () => free, recheckMs: 20, maxWaitMs: 10_000 }))
-    const { project, parent } = await parentOf(h)
-    const queued = await h.mgr.startAgent(parent, { task: 'heavy work' })
-    expect(queued).toMatchObject({ ok: true, state: 'pending', lowMemory: expect.anything() })
-    const requestId = (queued as { sessionId: string }).sessionId
-    const heir = await handOff(h, project, parent, false)
-
-    expect(store.children.listAgentStartRequests()).toEqual([expect.objectContaining({ requestId, callerSessionId: heir, request: expect.objectContaining({ callerId: heir, allowed: true }) })])
-    const note = readFileSync(handoffNotePath(project, parent), 'utf8')
-    expect(note).toContain(`allowed, queued until memory frees up, to start Claude Code: “heavy work” — handle: ${requestId}. It starts on its own when memory allows`)
-    expect(note).not.toContain('The card stands in your session')
-
-    free = 8 * GB
-    await eventually(() => h.mgr.listSessions().some((s) => s.askedBy === heir))
-    const child = h.mgr.listSessions().find((s) => s.askedBy === heir)!.id
-    expect(h.mgr.listSessions().some((s) => s.askedBy === parent)).toBe(false)
-    await eventually(() => owedTo(child).length > 0)
-    expect(owedTo(child)).toEqual([addressOf(heir)])
   })
 
   it('survives a host restart: the next host reports the working child to the new session', async () => {
@@ -484,10 +457,8 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     // A start never waits: it answers at once that the card stands
     expect(await h.mgr.startAgent(parent, { task: 'needs a yes' })).toMatchObject({ ok: true, state: 'pending' })
     await eventually(() => h.mgr.listSessions().find((s) => s.id === parent)?.pendingApproval?.detail.kind === 'agent_start')
-    expect(store.children.listAgentStartRequests()).toHaveLength(1)
     await h.mgr.trash.trashSession(parent)
 
-    expect(store.children.listAgentStartRequests()).toEqual([])
     expect(h.mgr.listSessions().find((s) => s.id === heir)?.pendingApproval ?? null).toBeNull()
     expect(events.filter((e) => e.type === 'approval_request' && e.sessionId === heir)).toEqual([])
   })

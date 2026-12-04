@@ -101,11 +101,7 @@ async function startAnswer(r: StartOutcome, project: string | undefined, ctx: To
     return refuse('started', why, like ? `start again with project: ${JSON.stringify(like)}.` : `${sessionsCall('find')} lists the projects.`)
   }
   if (r.state === 'waiting') {
-    const why = r.lowMemory
-      ? `memory is low (${r.lowMemory.available} free, ${r.lowMemory.floor} needed); it starts when memory frees up`
-      : r.settingUp
-        ? 'its new worktree is being set up'
-        : "it waits for the person's answer on a card"
+    const why = r.settingUp ? 'its new worktree is being set up' : "it waits for the person's answer on a card"
     return done(`No session yet: ${why}. You are told when it starts or is refused; meanwhile do other work or end your turn.`)
   }
   return done(startedText(r))

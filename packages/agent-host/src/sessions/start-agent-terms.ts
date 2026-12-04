@@ -4,7 +4,7 @@
  */
 import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { ChildRunResult } from '../adapters/contract.js'
-import type { AgentStartRequest, LowMemory } from './agent-start-record.js'
+import type { AgentStartRequest } from './agent-start-record.js'
 
 /** How long start_agent waits for a model list to check the model and effort asked for, before it starts anyway (#660) */
 export const START_AGENT_MODEL_CHECK_MS = 3_000
@@ -17,11 +17,11 @@ export const ASK_THE_PERSON = 'Do not do this with your own subagents instead: t
 
 
 /**
- * The answer while a start waits on the person (#673), or on memory (#686): the request's id is the handle agent_session
+ * The answer while a start waits on the person (#673) or a worktree's setup: the request's id is the handle agent_session
  * follows
  */
-export function agentStartPending(req: AgentStartRequest, lowMemory?: LowMemory): ChildRunResult {
-  return { ok: true, state: 'pending', sessionId: req.requestId, sessionName: '', tool: req.detail.tool, ...(lowMemory ? { lowMemory } : {}) }
+export function agentStartPending(req: AgentStartRequest): ChildRunResult {
+  return { ok: true, state: 'pending', sessionId: req.requestId, sessionName: '', tool: req.detail.tool }
 }
 
 /** What the person reads in the caller's session when a start_agent request ends without a session (#673) */

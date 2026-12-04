@@ -16,7 +16,6 @@ import type {
   UiPreferences,
 } from '@cc/protocol'
 import type { AgentAdapter, BusyAnswer, RoutedCard, LinkedSessions, SessionHandle } from '../adapters/contract.js'
-import type { MemoryGate } from './memory-gate.js'
 import type { StartTexts, StartTold } from './start-facts.js'
 import type { Store } from '../dev-services/store.js'
 import type { HostCards } from './host-cards.js'
@@ -80,7 +79,6 @@ export type DelegationHost = {
   readonly linkedReader: LinkedSessions | null
   /** Work given a session on a linked machine, as a task across the link (`MailSessionsView.linkedTasks`, #1948 step 6); null with no mailbox */
   readonly linkedTasks: LinkedTasks | null
-  readonly memoryGate: MemoryGate | null
   readonly meta: Map<string, SessionInfo>
   modelsWithin: (tool: ToolName, ms: number, fresh?: boolean) => Promise<{ models: ModelOption[]; cached: boolean; } | null>
   onEvent: (raw: NormalizedEvent, from?: SessionHandle | null) => void

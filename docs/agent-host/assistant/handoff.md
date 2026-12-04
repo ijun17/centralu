@@ -19,8 +19,7 @@ original's things is in this table; the bullets below say how.
 - **What a child's line in the note says**: its state, from what is owed. A session working or waiting on the person
   (approval or question), one whose report to the original is not
   delivered yet, and a
-  start request still open (its card still standing, #673, or already allowed and queued until memory frees up,
-  [../delegation/child-workspace.md](../delegation/child-workspace.md#what-a-child-costs-the-machine-code-intelligence-and-the-memory-gate-686), #686) say so. A child with nothing owed (finished, and reported or read) is "finished; waiting for more work".
+  start request still open (its card still standing, #673) say so. A child with nothing owed (finished, and reported or read) is "finished; waiting for more work".
   Same-project children (`askedBy` or `parentSessionId` naming the original) and the original's delegations in another
   project both count. A finished child is often still in use (waiting for its Assistant's next instruction). Left
   with an original that goes it belonged to nobody (#738); left with one that stays, the session that carries the work

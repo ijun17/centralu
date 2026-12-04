@@ -114,11 +114,11 @@ the person's settings, falling back to explicit `default`) and project-trust set
 or network gap. A sandbox in the person's own Claude settings can still restrict commands; Centralu does
 not widen it here. Dependency preparation above applies to both adapters.
 
-## What a child costs the machine: code intelligence and the memory gate (#686)
+## What a child costs the machine: code intelligence (#686)
 
 Parallel children are bounded by memory before usage. Measured on the owner's 24 GB Mac (2026-10-14): a Claude child
 that used code navigation ran its own `tsserver` at 0.5–1.1 GB in this monorepo, beside 0.3–0.5 GB for the CLI;
-Codex starts no language server. The owner decided (2026-10-15) two things.
+Codex starts no language server.
 
 **Code intelligence is off for a child.** `codeIntelligenceOff` (sessions/session-facts.ts) is the rule: a child
 (`isChildSession`: a started child, a fork, an app's agent) starts without it unless its start request carries
@@ -140,20 +140,5 @@ plugin, `typescript-lsp@claude-plugins-official`, is always disabled as well (`K
 can miss another language's server, never that one. The keeper fingerprint adds `noLsp` only when it is on, so every
 fingerprint stored before reads the same. Codex ignores the option.
 
-**A new child starts only while the machine has room** (`MemoryGate`, sessions/memory-gate.ts, wired in main.ts with
-`useMemoryGate`; tests wire one only where it is the subject). The reading is free plus reclaimable memory
-(`availableMemorySource`, os.ts): macOS `vm_stat`'s free, inactive and speculative pages (`os.freemem()` there read
-0.2 GB with 9 GB inactive); Linux `MemAvailable`; Windows `os.freemem()`. A read that fails lets the start go. Below
-the floor (2 GB, `MEMORY_FLOOR_BYTES`) the start is **queued, not refused**:
-
-| Start | Below the floor |
-|---|---|
-| `sessions` start | After consent (the card or the project's trust), the request (`agent_start_requests`, #673) is marked `allowed` and the call answers `pending` with `lowMemory` and its `ag-…` handle (the model reads that memory is low and it starts when memory frees up). A notice in the caller's session says why. `sessions` stop withdraws it by the handle, as a card's; a start that had no card gets a request of its own. Once memory recovers the child starts with its report armed, and the handle leads to it. A host that takes over an `allowed` request waits for memory without raising the card again (an older build raises it again, which only asks twice). |
-| A fork ([delegated-turns.md](delegated-turns.md#requests-to-a-busy-session-677)) | Becomes a mail task to the busy session instead (`mailTask`), which starts no process; the answer says `mailed` with `lowMemory`, read as "Not forked: memory is low … sent as mail instead". |
-| An app's agent | Waits inside the app's call: the run's progress says "waiting for memory", and the agent starts when memory recovers; a cancelled call ends it without a session. |
-
-The wait re-reads memory every 15 s (`MEMORY_RECHECK_MS`) and lets **one** queued start go per check, oldest first:
-a child takes its memory over the first seconds of its turn, so starts released together would all read the same free
-memory. It gives up after 30 minutes (`MEMORY_WAIT_MAX_MS`): the caller is told as a message and the person in a
-notice. A withdrawn request, a deleted caller, or a host leaving (`disposeAll` closes the gate; the stored
-request goes to the next host) ends the wait without a start. Sessions the person starts are never gated.
+**A start goes at once.** There is no memory gate: a start is not queued for memory, and an app's agent does not wait
+for it (owner 12-05 Q4).

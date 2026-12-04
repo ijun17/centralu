@@ -169,18 +169,11 @@ export class HandoffChildren {
     // A removed original's requests still open are withdrawn by the session archive, not raised in another session
     const starts = removed ? [] : [...this.host.children.agentStarts.values()].filter((r) => r.req.callerId === from && !r.ended)
     for (const r of starts) {
-      moved.push(r.req.allowed
-        // Allowed already and queued for memory (#686): no card, it starts on its own when memory frees up
-        ? {
-            handle: r.req.requestId, name: r.req.detail.text, request: true,
-            state: `allowed, queued until memory frees up, to start ${r.req.detail.tool}: “${r.req.detail.text}”`,
-            can: `It starts on its own when memory allows; the session it starts is yours. ${call('sessions', 'stop', { sessionId: r.req.requestId })} withdraws it meanwhile.`,
-          }
-        : {
-            handle: r.req.requestId, name: r.req.detail.text, request: true,
-            state: `waiting for the person to allow starting ${r.req.detail.tool}: “${r.req.detail.text}”`,
-            can: `The card stands in your session; if the person allows it, the session it starts is yours. ${call('sessions', 'stop', { sessionId: r.req.requestId })} withdraws it meanwhile.`,
-          })
+      moved.push({
+        handle: r.req.requestId, name: r.req.detail.text, request: true,
+        state: `waiting for the person to allow starting ${r.req.detail.tool}: “${r.req.detail.text}”`,
+        can: `The card stands in your session; if the person allows it, the session it starts is yours. ${call('sessions', 'stop', { sessionId: r.req.requestId })} withdraws it meanwhile.`,
+      })
     }
     /*
      * The original's mail moves in the same transaction (#1574, docs/plans/mailbox.md §7.7). An original that goes gives every unsettled

@@ -17,7 +17,6 @@ import type {
 } from '@cc/protocol'
 import { appKeyOf, atRest, BUILDER_DEMANDS, noSuchAppText, sameApp } from '@cc/protocol'
 import type { AgentAdapter, SessionHandle } from '../adapters/contract.js'
-import type { MemoryGate } from './memory-gate.js'
 import type { Store } from '../dev-services/store.js'
 import { inTurn } from '../idle.js'
 import { attachmentBytes } from '../dev-services/attachments.js'
@@ -68,7 +67,6 @@ export type AppSessionsHost = {
   deliver: (sessionId: string, text: string, attachments: Attachment[] | undefined, from: { sessionId: string; name: string; } | undefined, relayed: boolean, fromApp?: AppMessageSource, fromAppVia?: AppMessageVia, sendInput?: (handle: SessionHandle, text: string, inputId?: string) => void, stillAllowed?: () => string | null, relayedText?: string) => Promise<void>
   readonly handles: Map<string, SessionHandle>
   listSessions: () => SessionInfo[]
-  readonly memoryGate: MemoryGate | null
   readonly meta: Map<string, SessionInfo>
   onEvent: (raw: NormalizedEvent, from?: SessionHandle | null) => void
   readonly record: SessionRecord
@@ -404,19 +402,6 @@ export class AppSessions {
       cwd = assistantHome()
     }
     if (ctx.signal.aborted) throw new Error('the request was cancelled before the agent started')
-    /*
-     * Memory (#686): no room for another agent now. The app's call already waits for its answer, so the start is
-     * queued inside it: the app's run reads "waiting for memory" as progress (the person sees it in the run log), and the
-     * agent starts when memory recovers. Past the gate's bound, or when the call is cancelled, it ends without a session.
-     */
-    const short = await this.host.delegationFlow.starts.memoryShort()
-    if (short && this.host.memoryGate) {
-      const low = this.host.delegationFlow.starts.lowMemory(short)
-      ctx.progress(`waiting for memory: ${low.available} free, ${low.floor} needed to start the agent`)
-      const outcome = await this.host.memoryGate.wait(ctx.signal)
-      if (outcome === 'aborted' || ctx.signal.aborted) throw new Error('the request was cancelled before the agent started (it was waiting for memory)')
-      if (outcome === 'timeout') throw new Error(`memory stayed below ${low.floor} for ${low.maxWaitMinutes} minutes, so the agent was not started`)
-    }
 
     /*
      * **The preset is `auto`**, the default every new session gets (owner decision 2026-11-05), **never above the lowest preset

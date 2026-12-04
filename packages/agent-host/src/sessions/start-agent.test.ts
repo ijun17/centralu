@@ -406,7 +406,6 @@ describe('starting another agent in the same project', () => {
       await w.until(() => !!told(s, requestId))
       expect(told(s, requestId)).toContain('stopped trusting')
       expect(w.store.messages.loadMessages(s, 30).map((m) => JSON.stringify(m.payload)).some((t) => t.includes('no longer trusted'))).toBe(true)
-      expect(w.store.children.listAgentStartRequests()).toEqual([])
     })
 
     it('trust taken away elsewhere (another host): an approval starts nothing, and the session is told', async () => {
@@ -460,7 +459,6 @@ describe('starting another agent in the same project', () => {
     await w.until(() => !!agentCard(s))
     await w.mgr.trash.trashSession(s)
     expect(childrenOf(s)).toEqual([])
-    expect(w.store.children.listAgentStartRequests()).toEqual([])
     const notice = w.store.messages.loadMessages(s, 20).map((m) => JSON.stringify(m.payload)).find((t) => t.includes('this session was deleted'))
     expect(notice).toBeDefined()
   })
@@ -550,7 +548,7 @@ describe('starting another agent in the same project', () => {
     const before = childrenOf(fresh).length
     w.mgr.inputs.respondApproval(fresh, agentCard(fresh)!.requestId, 'deny')
     expect(await fifth).toMatchObject({ ok: true, state: 'pending' })
-    await w.until(() => w.store.children.listAgentStartRequests().length === 0)
+    await w.until(() => !agentCard(fresh))
     expect(childrenOf(fresh)).toHaveLength(before)
   })
 
@@ -1188,7 +1186,6 @@ describe('starting another agent in the same project', () => {
     await w.until(() => notices(s).some((n) => n.includes('was not started:')))
     expect(notices(s).find((n) => n.includes('was not started:'))).toContain('did not allow')
     expect(childrenOf(s)).toEqual([])
-    expect(w.store.children.listAgentStartRequests()).toEqual([])
   })
 
   it('opens a visible child in the same folder on the tool asked for, its task mail from the parent', async () => {

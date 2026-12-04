@@ -110,7 +110,7 @@ function localDirectory(host: LocalPortsHost): SessionDirectory {
 
 function startOutcome(r: ChildRunResult, where: { project: string | null; machine: string | null; worktree: boolean }): StartOutcome {
   if (!r.ok) return { state: 'refused', text: r.error }
-  if (r.state === 'pending') return { state: 'waiting', ...(r.lowMemory ? { lowMemory: { available: r.lowMemory.available, floor: r.lowMemory.floor } } : {}), ...(r.settingUp ? { settingUp: true } : {}) }
+  if (r.state === 'pending') return { state: 'waiting', ...(r.settingUp ? { settingUp: true } : {}) }
   return { state: 'started', session: { id: r.sessionId, name: r.sessionName }, taskMail: taskMailOf(r), ...(r.notice ? { note: r.notice } : {}), ...where }
 }
 

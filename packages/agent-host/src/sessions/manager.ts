@@ -70,7 +70,6 @@ import {
 } from '@cc/protocol'
 import { labelOf } from './transcript-view.js'
 import type { AgentAdapter, LinkedSessions, CentraluTools, SessionHandle, SessionReads } from '../adapters/contract.js'
-import type { MemoryGate } from './memory-gate.js'
 
 import { Store } from '../dev-services/store.js'
 import type { UpdateService } from '../updates.js'
@@ -441,15 +440,6 @@ export class SessionManager {
     this.trustFlow.useRpc(rpc)
     this.appUpkeepFlow.useRpc(rpc)
     this.housekeepingFlow.useRpc(rpc)
-  }
-
-  /**
-   * The start gate for new agent sessions (#686, `memory-gate.ts`): wired by main.ts, and by the tests that are about
-   * it. Without one every start goes ahead, so a test machine short of memory does not queue unrelated tests' children.
-   */
-  private memoryGate: MemoryGate | null = null
-  useMemoryGate(gate: MemoryGate | null): void {
-    this.memoryGate = gate
   }
 
   /**
@@ -1007,9 +997,6 @@ export class SessionManager {
       listCommands: (...a) => self.toolQueries.listCommands(...a),
       listSessions: (...a) => self.listSessions(...a),
       migrateApprovedMcpServers: (...a) => self.assistantSlot.proposals.migrateApprovedMcpServers(...a),
-      get memoryGate() {
-        return self.memoryGate
-      },
       get meta() {
         return self.meta
       },

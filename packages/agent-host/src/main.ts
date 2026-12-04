@@ -24,7 +24,6 @@ import { hostMail, mailSessionsOf } from './mail/host-mail.js'
 import { PERSON } from './mail/address.js'
 import { mailPeers } from './links/mail-peers.js'
 import { recordStartingHub } from './sessions/hub-preset.js'
-import { MemoryGate } from './sessions/memory-gate.js'
 import { readAppFlag } from './sessions/app-access.js'
 import { Store, StoreTooNewError } from './dev-services/store.js'
 import { createAdapters } from './adapters/registry.js'
@@ -415,8 +414,6 @@ const mgr = new SessionManager(
 )
 // A new project's default home is this machine's ~/Centralu (#515); wired here, never in tests
 mgr.projectCreation.useProjectsHome(() => projectsHome())
-// New agent sessions start only while the machine has memory for them (#686); wired here, in tests only where it is the subject
-mgr.useMemoryGate(new MemoryGate())
 /*
  * The external app runtime (M4 A). Startup **only scans** — an app process starts only the first
  * time it is needed (performance budget: zero app processes at idle, even with 5 apps installed).

@@ -1,34 +1,8 @@
 import type Database from 'better-sqlite3'
-import { parseJson } from './json.js'
 
 /** Which session owns the work another session gave: the start requests waiting for the person, and a handoff's move of its children */
 export class ChildOwnershipRecords {
   constructor(private readonly db: Database.Database) {}
-
-  // ── start_agent requests waiting for the person (#673) — see migration v50 ──
-
-  listAgentStartRequests(): { requestId: string; callerSessionId: string; request: unknown; askedAt: number }[] {
-    const rows = this.db
-      .prepare<unknown[], { requestId: string; callerSessionId: string; request: string; askedAt: number }>(`SELECT request_id as requestId, caller_session_id as callerSessionId, request, asked_at as askedAt FROM agent_start_requests ORDER BY asked_at`)
-      .all()
-    return rows.flatMap((r) => {
-      const request = parseJson(r.request)
-      return request === undefined ? [] : [{ ...r, request }]
-    })
-  }
-
-  putAgentStartRequest(requestId: string, callerSessionId: string, request: unknown): void {
-    this.db
-      .prepare(
-        `INSERT INTO agent_start_requests (request_id, caller_session_id, request, asked_at) VALUES (?, ?, ?, ?)
-           ON CONFLICT(request_id) DO UPDATE SET caller_session_id = excluded.caller_session_id, request = excluded.request`,
-      )
-      .run(requestId, callerSessionId, JSON.stringify(request), Date.now())
-  }
-
-  deleteAgentStartRequest(requestId: string): void {
-    this.db.prepare(`DELETE FROM agent_start_requests WHERE request_id = ?`).run(requestId)
-  }
 
   /**
    * A handoff's move of the original session's children to the session that took over (#693, #1475), in one

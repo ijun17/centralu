@@ -39,7 +39,7 @@ export type StartAgentDelegations = {
 
 /**
  * start_agent (#561) and its requests (#673, #686): the setup, the person's consent, the
- * request a card or low memory keeps standing, and the child's start. Moved out of `DelegationFlow` as it was (#850);
+ * request a card or a worktree's setup keeps standing, and the child's start. Moved out of `DelegationFlow` as it was (#850);
  * what it reaches of the rest of the flow is `StartAgentDelegations`, of the manager `DelegationHost`.
  */
 export class AgentStartFlow {
@@ -47,7 +47,7 @@ export class AgentStartFlow {
   private readonly consents: AgentConsents
   /** A child's worktree branch, and its model and effort checked (agent-choices.ts) */
   private readonly choices: AgentChoices
-  /** start_agent requests that outlive their call: a card standing, or memory short (agent-start-requests.ts) */
+  /** start_agent requests that outlive their call: a card standing, or a worktree being set up (agent-start-requests.ts) */
   private readonly requests: AgentStartRequests
 
   constructor(
@@ -56,7 +56,7 @@ export class AgentStartFlow {
   ) {
     this.consents = new AgentConsents(host)
     this.choices = new AgentChoices(host)
-    this.requests = new AgentStartRequests(host, this)
+    this.requests = new AgentStartRequests(host)
   }
 
   /** `AgentConsents.agentConsents` (agent-consents.ts), kept on the flow for its callers */
@@ -85,7 +85,7 @@ export class AgentStartFlow {
       progress.onAsking = () => {
         if (progress.pairCard && !progress.requestId) return resolve({ ok: true, state: 'pending', sessionId: '', sessionName: '', tool: opts.tool ?? '' })
         const standing = progress.requestId ? this.host.children.agentStarts.get(progress.requestId) : undefined
-        if (standing && !standing.ended) resolve({ ...agentStartPending(standing.req, standing.lowMemory), ...(progress.settingUp ? { settingUp: true as const } : {}) })
+        if (standing && !standing.ended) resolve({ ...agentStartPending(standing.req), ...(progress.settingUp ? { settingUp: true as const } : {}) })
       }
     })
     const setting = this.setUpAgent(callerId, opts, progress)
@@ -205,8 +205,7 @@ export class AgentStartFlow {
       progress.onAsking?.()
     })
     if (!consent.ok) {
-      // The host is leaving (a swap or a quit), not the person answering: the request stays stored, and the next host
-      // raises the card again (#673)
+      // The host is leaving (a swap or a quit), not the person answering: the caller is told nothing (design §5.7, owner 12-05 Q4)
       if (request && consent.why === 'withdrawn' && this.host.disposing) return done(agentStartPending(request))
       if (request) {
         // Withdrawn for a reason of its own (trust revoked, the caller withdrew it): that reason is the answer
@@ -216,16 +215,6 @@ export class AgentStartFlow {
         this.endAgentStart(request.requestId, { error: consent.error, person: agentStartPersonText(request, how), onCard: consent.why === 'denied' })
       }
       return done(consent)
-    }
-    /*
-     * Memory (#686): allowed, but the machine has no room for another agent now. Queued, not refused (owner decision
-     * 2026-10-15): the call answers "pending" with a handle at once, the person reads why in this session, and the
-     * child starts when memory recovers, with its task written. A start that had no card gets a request of its own here.
-     */
-    const short = await this.memoryShort()
-    if (short) {
-      const req = request ?? { requestId: `ag-${randomUUID()}`, callerId, projectId: project.id, ...choice, detail }
-      return done(this.queueAgentStart(req, short))
     }
     // A new worktree is set up before its session starts, which can take minutes: the call answers "pending" now (design §3) and the
     // caller hears how it ended by a notice, as after a card
@@ -371,30 +360,5 @@ export class AgentStartFlow {
   /** `AgentStartRequests.withdrawAgentStart` (agent-start-requests.ts), kept on the flow for its callers */
   withdrawAgentStart(...a: Parameters<AgentStartRequests['withdrawAgentStart']>): ReturnType<AgentStartRequests['withdrawAgentStart']> {
     return this.requests.withdrawAgentStart(...a)
-  }
-
-  /** `AgentStartRequests.resumeAgentStart` (agent-start-requests.ts), kept on the flow for its callers */
-  resumeAgentStart(...a: Parameters<AgentStartRequests['resumeAgentStart']>): ReturnType<AgentStartRequests['resumeAgentStart']> {
-    return this.requests.resumeAgentStart(...a)
-  }
-
-  /** `AgentStartRequests.memoryShort` (agent-start-requests.ts), kept on the flow for its callers */
-  memoryShort(...a: Parameters<AgentStartRequests['memoryShort']>): ReturnType<AgentStartRequests['memoryShort']> {
-    return this.requests.memoryShort(...a)
-  }
-
-  /** `AgentStartRequests.lowMemory` (agent-start-requests.ts), kept on the flow for its callers */
-  lowMemory(...a: Parameters<AgentStartRequests['lowMemory']>): ReturnType<AgentStartRequests['lowMemory']> {
-    return this.requests.lowMemory(...a)
-  }
-
-  /** `AgentStartRequests.queueAgentStart` (agent-start-requests.ts), kept on the flow for its callers */
-  private queueAgentStart(...a: Parameters<AgentStartRequests['queueAgentStart']>): ReturnType<AgentStartRequests['queueAgentStart']> {
-    return this.requests.queueAgentStart(...a)
-  }
-
-  /** `AgentStartRequests.restoreAgentStarts` (agent-start-requests.ts), kept on the flow for its callers */
-  restoreAgentStarts(...a: Parameters<AgentStartRequests['restoreAgentStarts']>): ReturnType<AgentStartRequests['restoreAgentStarts']> {
-    return this.requests.restoreAgentStarts(...a)
   }
 }
