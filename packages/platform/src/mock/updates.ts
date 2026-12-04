@@ -139,7 +139,7 @@ export class UpdatesMock {
     const failure = this.updateStatus.phase === 'failed' ? { error: this.updateStatus.error } : null
     if (this.registryVersion === null) {
       // Unreachable: what was found last time stays
-      this.setUpdateStatus({ phase: failure ? 'failed' : 'idle', error: failure ? failure.error : 'Could not reach the registry — check the network' })
+      this.setUpdateStatus({ phase: failure ? 'failed' : 'idle', error: failure ? failure.error : REGISTRY_UNREACHABLE })
       return { ...this.updateStatus }
     }
     const latest = this.registryVersion

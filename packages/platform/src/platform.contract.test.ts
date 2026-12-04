@@ -28,7 +28,7 @@ import { broadcastAppChanges } from '../../agent-host/src/app-change-events.js'
 import { storeRunLedger } from '../../agent-host/src/app-run-ledger.js'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../../agent-host/src/adapters/contract.js'
 import type { ApprovalDecision, NormalizedEvent, ToolName } from '@cc/protocol'
-import { APP_VERSION, DEFAULT_NOTIFY_POLICY, DEFAULT_UI_PREFERENCES as UI_DEFAULTS, agentDepthOf } from '@cc/protocol'
+import { APP_VERSION, DEFAULT_NOTIFY_POLICY, DEFAULT_UI_PREFERENCES as UI_DEFAULTS, REGISTRY_UNREACHABLE, agentDepthOf } from '@cc/protocol'
 
 /** The defaults as a fresh install reads them: the host has carried the notification switches into the record on the first read (#1306) */
 const DEFAULT_UI_PREFERENCES = { ...UI_DEFAULTS, notifyPolicy: DEFAULT_NOTIFY_POLICY }
@@ -167,7 +167,7 @@ async function makeOnRealHost(connect: (port: number, token: string) => Promise<
   const updates = isolatedUpdateService((status) => server.broadcast({ type: 'update_status', status }), {
     fetchLatest: async () =>
       registryVersion === null
-        ? { ok: false as const, reason: 'Could not reach the registry — check the network' }
+        ? { ok: false as const, reason: REGISTRY_UNREACHABLE }
         : { ok: true as const, version: registryVersion },
   })
   // The themes folder is a temp directory: the real service, never the person's data folder
