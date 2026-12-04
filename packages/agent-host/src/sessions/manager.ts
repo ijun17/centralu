@@ -815,7 +815,7 @@ export class SessionManager {
         return self.adapters
       },
       interrupt: (id) => self.inputs.interrupt(id),
-      mailTool: async (id, args) => (await self.mail.hooks?.tool?.(id, args)) ?? { text: 'The mailbox is not available.', isError: true },
+      mailbox: (id) => self.mail.hooks?.mailbox?.(id),
       refusesDelegation: (callerId, target, call) => self.mail.hooks?.refusesDelegation?.(callerId, target, call) ?? null,
       roleMoved: (toId) => self.mail.hooks?.roleMoved?.(toId),
       compactEvent: (e, ended) => {

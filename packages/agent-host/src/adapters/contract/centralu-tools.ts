@@ -1,4 +1,4 @@
-import type { MailToolArgs } from '../../mail/tool.js'
+import type { MailOps } from '../../mail/session-mail.js'
 import type { SessionAppTools } from './session-apps.js'
 import type {
   UsageHistory,
@@ -679,8 +679,8 @@ export type CentraluTools = {
    * `wait` is false; `signal` is the caller's tool call, and aborted it stops the turn being waited on.
    */
   startAgent(opts: StartAgentOpts, signal?: AbortSignal): Promise<ChildRunResult>
-  /** The mailbox for the session that has these tools (#1347, mail): an ordinary session's alone; absent where there is none */
-  mail?(args: MailToolArgs): { text: string; isError?: boolean } | Promise<{ text: string; isError?: boolean }>
+  /** The mailbox of the session that has these tools (#2633, mail); absent, or undefined, where there is none */
+  mailbox?(): MailOps | undefined
   /**
    * This session's apps (#2231), what the `app` tool lists and calls: its live attachment, or null when the session has no
    * live agent (nothing calls then) or the host runs no apps. Absent on a bundle that has no session behind it

@@ -1,3 +1,4 @@
+import { mailInput } from '../mail/mail-tool.test-helpers.js'
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -120,8 +121,7 @@ describe("a handoff moves the original's mail to the session that took over (#15
     expect(read.row(fromChild.id, at(parent))).toBeUndefined()
     expect(read.row(fromX.id, at(parent))).toMatchObject({ settled: null })
     expect(read.row(fromX.id, at(heir))).toBeUndefined()
-    expect(h.m.tool.run(heir, { action: 'read', thread: fromChild.id }).isError).toBeFalsy()
-    expect(h.m.tool.run(parent, { action: 'read', thread: fromChild.id }).isError).toBe(true)
+    expect((await h.mgr.runCentraluTool(heir, 'mail', mailInput({ action: 'read', thread: fromChild.id }))).isError).toBeFalsy()
     // The note lists the message with its handle, in the words of a message the previous session held
     const note = readFileSync(handoffNotePath(project, parent), 'utf8')
     expect(note).toContain('The previous session started or asked for these, or held these mail messages. They are yours now as each line says')
@@ -161,8 +161,8 @@ describe("a handoff moves the original's mail to the session that took over (#15
     expect(read.row(given.id, at(parent))).toBeUndefined()
     // Nothing stopped, so the giver is told nothing
     expect(read.reportsOn(given.id)).toEqual([])
-    expect(h.m.tool.run(heir, { action: 'read', thread: given.id }).text).toContain('G gives A work')
-    expect(h.m.tool.run(heir, { action: 'inbox' }).text).toContain(answered.id)
+    expect((await h.mgr.runCentraluTool(heir, 'mail', mailInput({ action: 'read', thread: given.id }))).text).toContain('G gives A work')
+    expect((await h.mgr.runCentraluTool(heir, 'mail', mailInput({ action: 'inbox' }))).text).toContain(answered.id)
   })
 
   it('case 4, mail sent to the original that it never got waits for the successor, and reaches it', { timeout: 10_000 * SLOW }, async () => {
@@ -355,7 +355,6 @@ describe('the handoff mail move in the situations around it (#1574)', () => {
     await h.mgr.trash.restoreSession(parent)
     expect(read.row(given.id, at(heir))).toMatchObject({ settled: null })
     expect(read.row(given.id, at(parent))).toBeUndefined()
-    expect(h.m.tool.run(parent, { action: 'read', thread: given.id }).isError).toBe(true)
   })
 
   it('moves the work the person gave the original', async () => {
@@ -446,7 +445,7 @@ describe('mail the move cannot simply re-point (#1580 review)', () => {
     expect(read.taskRow(work.id, g)).toMatchObject({ settled: 'reported' })
     expect(read.row(report.message.id, at(heir))).toMatchObject({ readAt: null })
     expect(read.row(report.message.id, at(parent))).toBeUndefined()
-    expect(h.m.tool.run(heir, { action: 'read', thread: report.message.id }).text).toContain('I stopped: it cannot be done')
+    expect((await h.mgr.runCentraluTool(heir, 'mail', mailInput({ action: 'read', thread: report.message.id }))).text).toContain('I stopped: it cannot be done')
   })
 
   it("F4: the archive preview and the heir's notice say exactly what goes where", async () => {

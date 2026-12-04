@@ -3,6 +3,7 @@
  * answer is settled `gone` and each sender is told once, its own unsettled messages are withdrawn, and the trash move is not undone by a
  * mailbox that fails.
  */
+import { mailInput } from '../mail/mail-tool.test-helpers.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
 import type { SessionInfo } from '@cc/protocol'
@@ -62,7 +63,7 @@ describe('deleting a session while it holds work in the mailbox', () => {
   it('a request to the Assistant’s role outlives the Assistant put in the trash: the next Assistant made gets it, delivered afresh (D15)', async () => {
     const asker = await create()
     const orc = await world.mgr.assistant()
-    expect(m.tool.run(asker.id, { action: 'send', to: 'assistant', text: 'Can you look at CI?' }).text).toContain('Sent')
+    expect((await world.mgr.runCentraluTool(asker.id, 'mail', mailInput({ action: 'send', to: 'assistant', text: 'Can you look at CI?' }))).text).toContain('Sent')
     const request = read.between(addressOf(asker.id), addressOf(orc.id))[0]!
     await world.rpc('agents.deleteSession', { sessionId: orc.id })
     expect(read.row(request.id, addressOf(orc.id))).toMatchObject({ settled: null })

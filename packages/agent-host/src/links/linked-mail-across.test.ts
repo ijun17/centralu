@@ -4,6 +4,7 @@ import { hubHost, machineHost } from './reverse-link.test-helpers.js'
 import type { RemoteAgent } from '../sessions/remote-agents.js'
 import { startedByHubKey } from '../sessions/hub-preset.js'
 import { PERSON, sessionAddress } from '../mail/address.js'
+import { mailInput } from '../mail/mail-tool.test-helpers.js'
 import { FIND_MS, MailAcross, NAMED_HERE_MS } from '../mail/across.js'
 import { mailPeers } from './mail-peers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
@@ -26,7 +27,7 @@ const child = (sessionId: string, callerId = 'h1'): RemoteAgent => ({ sessionId:
 const at = (host: Hub | Machine, sessionId: string) => sessionAddress(host.id, sessionId)
 
 /** The `mail` tool of a session on `host`, as the session calls it */
-const tool = (host: Hub | Machine, from: string, args: Record<string, unknown>) => host.mail!.hooks.tool!(from, args as never)
+const tool = (host: Hub | Machine, from: string, args: Record<string, unknown>) => host.mgr.runCentraluTool(from, 'mail', mailInput(args))
 
 /** The id a send's answer names */
 const idOf = (r: { text: string }) => /^Sent (\S+) /.exec(r.text)?.[1] ?? ''

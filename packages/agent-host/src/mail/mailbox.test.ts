@@ -1,0 +1,191 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { CENTRALU, PERSON } from './address.js'
+import { at, hostWorld } from './host-mail.test-helpers.js'
+import { BODY_CHARS } from './mailbox.js'
+
+/**
+ * The mailbox through the real `mail` tool (#2633, docs/agent-host/tool-profiles.md "Mail"): mail needs a reply or not, a reply names the
+ * mail it answers and takes the replier's mark off, choices are picked by number, and `handled` ends a mark from either side
+ */
+
+const worlds: ReturnType<typeof hostWorld>[] = []
+afterEach(() => {
+  for (const w of worlds.splice(0)) w.stop()
+})
+/** Sessions by ids the tool takes (8 characters and up), each shown by its first 8 */
+const A = 'a1111111-0000-4000-8000-000000000001'
+const B = 'b2222222-0000-4000-8000-000000000002'
+const C = 'c3333333-0000-4000-8000-000000000003'
+const X = 'e5555555-0000-4000-8000-000000000005'
+const W = 'f6666666-0000-4000-8000-000000000006'
+const world = () => {
+  const w = hostWorld({
+    extra: {
+      [A]: { name: 'alpha', projectId: 'p1' },
+      [B]: { name: 'beta', projectId: 'p1' },
+      [C]: { name: 'gamma', projectId: 'p2' },
+      [X]: { name: 'xi', projectId: 'px' },
+      [W]: { name: 'worker', projectId: 'p1', askedBy: A },
+    },
+  })
+  worlds.push(w)
+  return w
+}
+/** The id a send's or reply's answer names */
+const sentId = (text: string) => /as (\S+)\.(?: |$)/.exec(text)?.[1] ?? ''
+const newest = (w: ReturnType<typeof world>, to: string) => w.store.mailbox.feedOf(to, { limit: 1 })[0]!
+
+describe('a mail that needs a reply', () => {
+  it('is marked for its reader until it replies; the reply goes back to the sender, answers it, and needs none itself', async () => {
+    const w = world()
+    const sent = await w.tool(A, 'send', { to: B, text: 'Which branch?', needsReply: true })
+    expect(sent.text).toBe(`Sent to "beta" (b2222222) as ${sentId(sent.text)}. You are woken when it answers; meanwhile do other work or end your turn.`)
+    const id = sentId(sent.text)
+    expect(w.row(id, at(B))).toMatchObject({ settled: null })
+    const replied = await w.tool(B, 'reply', { mailId: id, text: 'main' })
+    expect(replied.text).toBe(`Replied to ${id} from "alpha" (a1111111).`)
+    expect(w.row(id, at(B))).toMatchObject({ settled: 'answered' })
+    const answer = newest(w, at(A))
+    expect(answer).toMatchObject({ sender: at(B), replyTo: id, needsReply: false, body: 'main' })
+  })
+
+  it('a reply to the caller\'s own mail goes on to the one it was sent to, and takes no mark off', async () => {
+    const w = world()
+    const id = sentId((await w.tool(A, 'send', { to: B, text: 'Which branch?', needsReply: true })).text)
+    expect((await w.tool(A, 'reply', { mailId: id, text: 'And which tag?' })).text).toBe(`Replied to your ${id} to "beta" (b2222222).`)
+    expect(w.row(id, at(B))).toMatchObject({ settled: null })
+    expect(newest(w, at(B))).toMatchObject({ sender: at(A), replyTo: id, body: 'And which tag?' })
+  })
+
+  it('says a mail that needs no reply needs none, and takes choices all the same', async () => {
+    const w = world()
+    const r = await w.tool(A, 'send', { to: B, text: 'Which name reads better?', needsReply: false, choices: ['short', 'long'] })
+    expect(r.text).toMatch(/ It needs no reply\.$/)
+    expect(newest(w, at(B))).toMatchObject({ needsReply: false, choices: ['short', 'long'] })
+  })
+
+  it('refuses a body over the limit, and an empty one', async () => {
+    const w = world()
+    expect(await w.tool(A, 'send', { to: B, text: 'x'.repeat(BODY_CHARS + 1), needsReply: false })).toMatchObject({ isError: true, text: expect.stringContaining('mail holds at most 19,000 characters') })
+    expect(await w.tool(A, 'send', { to: B, text: '  ', needsReply: false })).toMatchObject({ isError: true, text: 'Not sent: text is empty.' })
+  })
+})
+
+describe('choices', () => {
+  const asked = async (w: ReturnType<typeof world>) => sentId((await w.tool(A, 'send', { to: B, text: 'Keep the flag?', needsReply: true, choices: ['Keep it', 'Remove it'] })).text)
+
+  it('a reply picks one by its number, stored with its words', async () => {
+    const w = world()
+    const id = await asked(w)
+    expect((await w.tool(B, 'reply', { mailId: id, choice: 2 })).isError).toBeFalsy()
+    expect(newest(w, at(A))).toMatchObject({ body: 'Remove it', facts: { choice: { n: 2, text: 'Remove it' } } })
+  })
+
+  it('a reply without one, or with a number not listed, is refused with the list', async () => {
+    const w = world()
+    const id = await asked(w)
+    for (const args of [{ text: 'remove' }, { choice: 3 }]) {
+      const r = await w.tool(B, 'reply', { mailId: id, ...args })
+      expect(r).toMatchObject({ isError: true })
+      expect(r.text).toBe(`Not sent: ${id} offers choices, so give choice as one of their numbers:\n1. Keep it\n2. Remove it\n0. None of these: say what in text`)
+    }
+    expect(w.row(id, at(B))).toMatchObject({ settled: null })
+  })
+
+  it('0 is none of them and needs words; a mail with no choices takes none', async () => {
+    const w = world()
+    const id = await asked(w)
+    expect((await w.tool(B, 'reply', { mailId: id, choice: 0 })).text).toBe('Not sent: choice 0 means none of these, so say what in text.')
+    expect((await w.tool(B, 'reply', { mailId: id, choice: 0, text: 'Rename it' })).isError).toBeFalsy()
+    expect(newest(w, at(A)).facts.choice).toEqual({ n: 0, text: 'None of these' })
+    const plain = sentId((await w.tool(A, 'send', { to: B, text: 'Ready?', needsReply: true })).text)
+    expect((await w.tool(B, 'reply', { mailId: plain, choice: 1 })).text).toBe(`Not sent: ${plain} offers no choices; answer in text.`)
+  })
+})
+
+describe('handled', () => {
+  it('on mail sent to the caller ends its mark and tells the sender once, as a notice from Centralu that takes no reply', async () => {
+    const w = world()
+    const id = sentId((await w.tool(A, 'send', { to: B, text: 'Which branch?', needsReply: true })).text)
+    expect((await w.tool(B, 'handled', { mailId: id })).text).toBe(`${id} marked handled. "alpha" (a1111111) is told you marked it handled without replying; if there is a reason, mail it.`)
+    expect(w.row(id, at(B))).toMatchObject({ settled: 'done' })
+    const notice = newest(w, at(A))
+    expect(notice).toMatchObject({ sender: CENTRALU, needsReply: false })
+    expect(notice.body).toBe(`[Centralu] Notice: "beta" (b2222222) marked your ${id} "Which branch?" handled without replying. Needs no reply.`)
+    expect((await w.tool(B, 'handled', { mailId: id })).text).toBe(`${id} is already handled; nothing changed.`)
+    expect((await w.tool(A, 'reply', { mailId: notice.id, text: 'ok' })).text).toBe(`Not sent: ${notice.id} is a notice from Centralu, which takes no reply. If someone needs to hear about it, mail them.`)
+  })
+
+  it('on the caller\'s own mail withdraws it, and its reader is not told', async () => {
+    const w = world()
+    const id = sentId((await w.tool(A, 'send', { to: B, text: 'Which branch?', needsReply: true })).text)
+    expect((await w.tool(A, 'handled', { mailId: id })).text).toBe(`Withdrawn: ${id} no longer waits for an answer from "beta" (b2222222). It is not told; if it should stop, mail it.`)
+    expect(w.row(id, at(B))).toMatchObject({ settled: 'withdrawn' })
+    expect(w.store.mailbox.feedOf(at(B), { limit: 5 }).filter((m) => m.sender === CENTRALU)).toEqual([])
+  })
+
+  it('is refused on mail the caller neither sent nor was sent', async () => {
+    const w = world()
+    const id = sentId((await w.tool(A, 'send', { to: B, text: 'Which branch?', needsReply: true })).text)
+    expect((await w.tool(C, 'handled', { mailId: id })).isError).toBe(true)
+  })
+})
+
+describe('who mail goes to', () => {
+  it('a session the person started has no parent; one a session started does', async () => {
+    const w = world()
+    expect((await w.tool(A, 'send', { to: 'parent', text: 'Done?', needsReply: true })).text).toBe('Not sent: the person started you, so you have no parent.\nInstead: send to "person".')
+    expect((await w.tool(W, 'send', { to: 'parent', text: 'Done?', needsReply: true })).text).toMatch(/^Sent to "alpha" \(a1111111\) as /)
+  })
+
+  it('a session in a project the person does not trust takes no new mail, and can still be read', async () => {
+    const w = world()
+    expect((await w.tool(A, 'send', { to: X, text: 'Hello', needsReply: false })).text).toBe('Not sent: "xi" (e5555555) is in Pex, which the person does not trust now. It can still be read: sessions(action="read", args={sessionId: "e5555555"}).')
+  })
+
+  it('the person and the Assistant by their role words', async () => {
+    const w = world()
+    expect((await w.tool(A, 'send', { to: 'person', text: 'Merge?', needsReply: true })).text).toMatch(/^Sent to the person as /)
+    expect((await w.tool(A, 'send', { to: 'assistant', text: 'Can you look?', needsReply: true })).text).toMatch(/^Sent to "Assistant" \(orc\) as /)
+    expect(w.store.mailbox.feedOf(PERSON, { limit: 1 })[0]).toMatchObject({ body: 'Merge?' })
+  })
+})
+
+describe('find and read', () => {
+  it('with no filter lists the unread and the mail waiting for the reader\'s reply; "by them" lists what waits on others', async () => {
+    const w = world()
+    const q = sentId((await w.tool(A, 'send', { to: B, text: 'Which branch?', needsReply: true })).text)
+    const list = (await w.tool(B, 'find')).text
+    expect(list).toContain(`- ${q} from "alpha" (a1111111),`)
+    expect(list).toContain(', unread, needs your reply: "Which branch?"')
+    expect((await w.tool(A, 'find', { unanswered: 'by them' })).text).toContain(`- ${q} to "beta" (b2222222),`)
+    expect((await w.tool(A, 'find', { words: 'nothing like it' })).text).toBe('No mail matches.')
+  })
+
+  it('reads a mail with what it answers and its replies; any session reads any mail but the Assistant\'s', async () => {
+    const w = world()
+    const q = sentId((await w.tool(A, 'send', { to: B, text: 'Which branch?', needsReply: true })).text)
+    await w.tool(B, 'reply', { mailId: q, text: 'main' })
+    const read = (await w.tool(C, 'read', { mailId: q })).text
+    expect(read).toContain(`[Centralu] Mail from "alpha" (a1111111), an agent, not the person, to "beta" (b2222222). Id: ${q}`)
+    expect(read).toContain('> Which branch?')
+    expect(read).toMatch(/Replies:\n- \S+ from "beta" \(b2222222\) to "alpha" \(a1111111\), .*: "main"/)
+    const fromAssistant = sentId((await w.tool('orc', 'send', { to: B, text: 'Hold the release.', needsReply: false })).text)
+    expect((await w.tool(C, 'read', { mailId: fromAssistant })).isError).toBe(true)
+    expect((await w.tool('orc', 'read', { mailId: q })).isError).toBeFalsy()
+  })
+
+  it('a mail read whole says who wrote it, what it needs, and how to ask and answer', async () => {
+    const w = world()
+    const q = sentId((await w.tool(A, 'send', { to: B, text: 'Keep the flag?', needsReply: true, choices: ['Keep it', 'Remove it'] })).text)
+    expect((await w.tool(B, 'read')).text).toBe(
+      [
+        `[Centralu] Mail from "alpha" (a1111111), an agent, not the person. It needs your reply. Id: ${q}`,
+        '> Keep the flag?',
+        'Choices (reply with choice: <number>):\n1. Keep it\n2. Remove it\n0. None of these: say what in text',
+        `If anything in it is unclear, ask its sender, and back what you say with evidence so a mistake does not spread: mail(action="send", args={to: "a1111111", text: "…", needsReply: true}). To answer it: mail(action="reply", args={mailId: "${q}", text: "…", choice: 1}).`,
+      ].join('\n'),
+    )
+    expect(w.row(q, at(B))?.readAt).not.toBeNull()
+  })
+})

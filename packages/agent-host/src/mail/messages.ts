@@ -364,6 +364,17 @@ export class MessageService {
     })
   }
 
+  /**
+   * The writes `Mailbox` (mail/mailbox.ts, #2633) makes through this service while both live: one unit of work whose changes go to the
+   * listeners once it commits, a message stored with its rows, a row's recipient project, and a change to a stored message's rows
+   */
+  readonly writes = {
+    run: <T>(fn: () => T): T => this.run(fn),
+    put: (mail: Partial<NewMail> & Pick<NewMail, 'sender' | 'kind' | 'body' | 'origin'>, rows: NewRecipient[]): StoredMail => this.put(mail, rows),
+    row: (recipient: string, over: Partial<NewRecipient> & Pick<NewRecipient, 'dueAt'>): NewRecipient => this.row(recipient, over),
+    changed: (m: Pick<MailRow, 'id' | 'rootId'>, recipients: readonly string[]): void => this.changed(m, recipients),
+  }
+
   /** A new message id of this host's, for a message another host writes first (#2067 review, `MailAcross.send`) */
   mintId(): string {
     return messageIdOf(this.opts.hostId, this.ulids.next(this.now()))

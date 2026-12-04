@@ -394,6 +394,48 @@ export class MailboxRecords {
     return this.page(`m.id IN (SELECT id FROM mail WHERE sender = @key UNION SELECT message_id FROM mail_recipients WHERE recipient = @key)`, address, opts)
   }
 
+  /** The replies to message `id`, oldest first, at most `limit` */
+  repliesTo(id: string, limit: number): MailRow[] {
+    return this.messages(`m.reply_to = @id ORDER BY m.created_at, m.id LIMIT @limit`, { id, limit })
+  }
+
+  /**
+   * Mail `mail find` lists, newest first, at most `limit`: of `party` (sent or received) when given, else of anyone; never mail
+   * `hidden` sent or received (the Assistant's, to a session that may not read it). `words`: every word in the body, any case.
+   * `since`: sent then or later. `unansweredBy`: a reply it needs from that party, not given and not handled. `unansweredFrom`:
+   * sent by that party and still waiting for a reply
+   */
+  search(q: { party?: string; hidden?: string; words?: readonly string[]; since?: number; unansweredBy?: string; unansweredFrom?: string; limit: number }): MailRow[] {
+    const where = ['1 = 1']
+    const args: Record<string, unknown> = { limit: q.limit }
+    if (q.party !== undefined) {
+      where.push(`(m.sender = @party OR EXISTS (SELECT 1 FROM mail_recipients p WHERE p.message_id = m.id AND p.recipient = @party))`)
+      args.party = q.party
+    }
+    if (q.hidden !== undefined) {
+      where.push(`m.sender <> @hidden AND NOT EXISTS (SELECT 1 FROM mail_recipients h WHERE h.message_id = m.id AND h.recipient = @hidden)`)
+      args.hidden = q.hidden
+    }
+    for (const [i, w] of (q.words ?? []).entries()) {
+      where.push(`m.body LIKE @w${i} ESCAPE '\\'`)
+      args[`w${i}`] = `%${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+    }
+    if (q.since !== undefined) {
+      where.push('m.created_at >= @since')
+      args.since = q.since
+    }
+    const open = `m.needs_reply = 1 AND COALESCE(u.settled, 'legacy') = 'legacy' AND u.answer_id IS NULL`
+    if (q.unansweredBy !== undefined) {
+      where.push(`EXISTS (SELECT 1 FROM mail_recipients u WHERE u.message_id = m.id AND u.recipient = @by AND ${open})`)
+      args.by = q.unansweredBy
+    }
+    if (q.unansweredFrom !== undefined) {
+      where.push(`m.sender = @from AND EXISTS (SELECT 1 FROM mail_recipients u WHERE u.message_id = m.id AND ${open})`)
+      args.from = q.unansweredFrom
+    }
+    return this.messages(`${where.join(' AND ')} ORDER BY m.created_at DESC, m.id DESC LIMIT @limit`, args)
+  }
+
   /**
    * Centralu's reports on a task, oldest first: replying to it, or the report that covered it (one report per giver at a turn's end, #2348), which
    * its row names as its answer (`MessageService.report`)

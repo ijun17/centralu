@@ -1,3 +1,4 @@
+import { mailInput } from '../mail/mail-tool.test-helpers.js'
 import { execFileSync } from 'node:child_process'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -106,7 +107,7 @@ describe('auto Centralu boundaries (#603)', () => {
         .every((s) => s.permissionPreset === 'auto'),
     ).toBe(true)
     // Auto carries no further than trust (#2643): once the person takes it away, an auto child starts nothing
-    w.mgr.setProjectTrusted(w.caller.id, false)
+    await w.mgr.setProjectTrusted(w.caller.id, false)
     expect(await start(first.sessionId)).toMatchObject({ ok: false, error: expect.stringContaining('is not trusted') })
   })
 
@@ -129,7 +130,7 @@ describe('auto Centralu boundaries (#603)', () => {
     const child = await session(preset, parent)
     expect(await start(child)).toMatchObject({ ok: false, error: expect.stringContaining(AT_LIMIT) })
     const own = await session(preset)
-    w.mgr.setProjectTrusted(w.caller.id, false)
+    await w.mgr.setProjectTrusted(w.caller.id, false)
     expect(await start(own)).toMatchObject({ ok: false, error: expect.stringContaining('not trusted') })
     expect(await w.mgr.askProject(own, { project: w.target.id, task: 'x' })).toMatchObject({
       ok: false,
@@ -289,12 +290,12 @@ describe('auto Centralu boundaries (#603)', () => {
 
   // #2133: a child's question to its parent (or to any other session) is delivered as mail, never given to it as a task
   it("keeps a child's mail to its parent mail under auto, not work for the parent", async () => {
-    const m = wireHostMail(w.mgr, w.store)
+    wireHostMail(w.mgr, w.store)
     w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
     const owner = await session()
     const child = await start(owner)
     if (!child.ok) throw new Error(child.error)
-    const sent = await m.hooks.tool!(child.sessionId, { action: 'send', to: 'parent', text: 'which branch?' })
+    const sent = await w.mgr.runCentraluTool(child.sessionId, 'mail', mailInput({ action: 'send', to: 'parent', text: 'which branch?' }))
     expect(sent.isError).toBeFalsy()
     expect(sent.text).not.toContain('You will be told when it ends')
     expect(handle(owner).sent).toEqual([])
@@ -302,7 +303,7 @@ describe('auto Centralu boundaries (#603)', () => {
 
   // #2633: all mail is plain mail, a parent's to a child it started too: only the start task reports back at its end
   it("keeps a parent's mail to a child it started plain mail, as to any other session: no task, no report", async () => {
-    const m = wireHostMail(w.mgr, w.store)
+    wireHostMail(w.mgr, w.store)
     w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
     const owner = await session()
     const child = await start(owner)
@@ -310,9 +311,9 @@ describe('auto Centralu boundaries (#603)', () => {
     handle(child.sessionId).answer('checked')
     expect(await w.mgr.agentSession(owner, { sessionId: child.sessionId, action: 'wait' })).toMatchObject({ ok: true, state: 'done' })
     for (const kind of [undefined, 'note'] as const) {
-      const sent = await m.hooks.tool!(owner, { action: 'send', to: child.sessionId, text: `and the docs ${kind ?? ''}`, ...(kind ? { kind } : {}) })
+      const sent = await w.mgr.runCentraluTool(owner, 'mail', mailInput({ action: 'send', to: child.sessionId, text: `and the docs ${kind ?? ''}`, ...(kind ? { kind } : {}) }))
       expect(sent.isError).toBeFalsy()
-      expect(sent.text).toMatch(/^Sent \S+ to /)
+      expect(sent.text).toMatch(/^Sent to /)
     }
     const read = mailReader(w.store)
     // Only the start task: each send is a message, the first needing a reply, the note none

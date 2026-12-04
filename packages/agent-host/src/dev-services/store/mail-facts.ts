@@ -68,5 +68,7 @@ export const MailFacts = z.looseObject({
   question: z.literal(true).optional(),
   /** On the person's answer to a session's question (#1630): it is one of the choices the question offered, pressed in the window; the host decides it, so a session reads it as Centralu's word */
   picked: z.boolean().optional(),
+  /** On a reply to mail that offered choices (#2633): the number picked (0: none of them) and that choice's words as offered, so a reader matches by either */
+  choice: z.object({ n: z.number().int().min(0), text: z.string() }).optional(),
 })
 export type MailFacts = z.infer<typeof MailFacts>

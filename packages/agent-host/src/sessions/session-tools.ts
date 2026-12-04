@@ -1,6 +1,6 @@
 import { isAssistantKind, sidebarParentOf, type SessionInfo } from '@cc/protocol'
 import { isAssistantChild } from './assistant-home.js'
-import type { MailToolArgs } from '../mail/tool.js'
+import type { MailOps } from '../mail/session-mail.js'
 import type { CentraluTools, LinkedSessions, SessionToolCalls } from '../adapters/contract.js'
 import type { RoleName, Standing } from '../apps/contract.js'
 import { levelRefusal, levelsAllowed } from './levels.js'
@@ -28,7 +28,7 @@ export type SessionToolsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensurePr
   centraluToolsFor: (sessionId: string, hubView?: boolean) => CentraluTools
   readonly apps: Pick<SessionAppWiring, 'requireAppAccess' | 'appsHub'>
   /** The `mail` tool of a session: the mailbox answers, or says it is not there */
-  mailTool: (sessionId: string, args: MailToolArgs) => Promise<{ text: string; isError?: boolean }>
+  mailbox: (sessionId: string) => MailOps | undefined
   readonly selfCompaction: Pick<SelfCompaction, 'request'>
   /** Stops a session's turn, as the person's Stop does */
   interrupt: (sessionId: string) => void
@@ -180,7 +180,7 @@ export class SessionTools {
         return r.ok && away.length ? { ...r, away } : r
       },
       attachApp: async (app) => access().attach(sessionId, app),
-      mail: (args) => this.host.mailTool(sessionId, args),
+      mailbox: () => this.host.mailbox(sessionId),
       compactSelf: (focus, then) => this.host.selfCompaction.request(sessionId, focus, then),
       stopSession: async (id) => {
         const linked = this.host.linkedReader

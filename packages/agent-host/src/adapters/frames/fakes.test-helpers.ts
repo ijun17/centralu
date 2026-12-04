@@ -1,6 +1,7 @@
 import type { CentraluTools, SessionApps, SessionAppTools, SessionToolCalls } from '../contract.js'
 import { runTool } from '../../tools/runner.js'
 import type { SessionDirectory } from '../../tools/session-ref.js'
+import type { MailOps } from '../../mail/session-mail.js'
 
 /**
  * What a recorded session is given in place of a host (#1498): Centralu's own tools and an attached app, answered with fixed words.
@@ -12,15 +13,28 @@ import type { SessionDirectory } from '../../tools/session-ref.js'
 const SESSION = { sessionId: '5e550000-0000-4000-8000-0000000000d0', sessionName: 'Docs worker', tool: 'claude' } as const
 const SELF = '5e550000-0000-4000-8000-0000000000a0'
 
+const ASKED = { id: 'm1', sender: 'session:h/5e550000-0000-4000-8000-0000000000d0', senderProject: null, kind: 'message', needsReply: true, replyTo: null, rootId: 'm1', causeId: null, depth: 0, urgent: false, body: 'Which license file should the readme link to?', facts: {}, choices: null, subject: null, dedupeKey: null, origin: 'mail', legacyThread: null, createdAt: 0 } as const
+const ROW = { messageId: 'm1', recipient: 'session:h/5e550000-0000-4000-8000-0000000000a0', recipientProject: null, via: null, dueAt: 0, attemptAt: null, deliveredAt: 0, readAt: null, held: null, attempts: 0, lastError: null, givenAgainAt: null, turnSeq: null, settled: null, settledAt: null, answerId: null, reminded: 0, remindedAt: null, releasedAt: null, releasedWhy: null, toldAt: null }
+const ITEM = { message: { ...ASKED, facts: {}, choices: null }, row: ROW, to: [ROW] }
+
+/** The recorded session's mailbox: one mail from the docs worker that needs its reply */
+const fakeMailbox: MailOps = {
+  me: ROW.recipient,
+  assistant: false,
+  party: () => ({ name: SESSION.sessionName, id: '5e550000' }),
+  projectName: (id) => id,
+  send: async (input) => ({ id: 'm2', to: input.to }),
+  reply: async () => ({ id: 'm2', to: ASKED.sender, answers: ITEM.message }),
+  handled: () => ({ how: 'done', mail: ITEM.message }),
+  read: () => ({ mail: ITEM, answers: [], replies: [] }),
+  unread: () => [ITEM],
+  find: () => [ITEM],
+}
+
 /** The operations the scenarios call, answered with fixed words */
 function fakeOps(apps?: SessionApps & SessionAppTools): CentraluTools {
   const ops: Partial<CentraluTools> = {
-    mail: async (args) => {
-      if (args.action === 'inbox') return { text: 'Inbox: 1 message.\n- m1 from Docs worker (question, needs reply): "Which license file should the readme link to?"' }
-      if (args.action === 'read') return { text: 'm1 from Docs worker (question):\n> Which license file should the readme link to?' }
-      if (args.action === 'send') return { text: `Sent to ${args.to ?? 'the recipient'}. It needs a reply, so the answer will arrive in your inbox.` }
-      return { text: 'Done.' }
-    },
+    mailbox: () => fakeMailbox,
     listSessions: async () => [{ sessionId: SESSION.sessionId, name: SESSION.sessionName, tool: SESSION.tool, project: 'demo', state: 'idle', preview: '' }],
     recall: async (query) => ({
       hits: [{ sessionId: SESSION.sessionId, session: SESSION.sessionName, project: 'demo', snippet: `...we settled the ${query} question by keeping the old name...`, seq: 12, at: '2026-01-02' }],

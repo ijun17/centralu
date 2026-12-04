@@ -1,3 +1,4 @@
+import { mailInput } from '../mail/mail-tool.test-helpers.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost } from './reverse-link.test-helpers.js'
@@ -26,7 +27,7 @@ type Machine = Awaited<ReturnType<typeof machineHost>>
 
 const child = (sessionId: string): RemoteAgent => ({ sessionId: `m1.${sessionId}`, callerId: 'h1', machineId: 'm1', machine: 'Remote box', name: sessionId, tool: 'claude', project: 'remote-project', startedAt: 1 })
 const at = (host: Hub | Machine, sessionId: string) => sessionAddress(host.id, sessionId)
-const tool = (host: Hub | Machine, from: string, args: Record<string, unknown>) => host.mail!.hooks.tool!(from, args as never)
+const tool = (host: Hub | Machine, from: string, args: Record<string, unknown>) => host.mgr.runCentraluTool(from, 'mail', mailInput(args))
 const idOf = (r: { text: string }) => /^Sent (\S+) /.exec(r.text)?.[1] ?? ''
 
 /** The person's side of the hub's mailbox, as main.ts wires it */

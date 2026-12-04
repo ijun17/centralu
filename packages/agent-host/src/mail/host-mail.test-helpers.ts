@@ -3,6 +3,7 @@ import { Store } from '../dev-services/store.js'
 import { sessionAddress } from './address.js'
 import { deliveryCore, turnEnder } from './delivery.test-helpers.js'
 import { hostMail, type HostMailSessions } from './host-mail.js'
+import { mailToolOver } from './mail-tool.test-helpers.js'
 
 export const HOST = 'hub-aaaaaaaa'
 export const NOW = 1_800_000_000_000
@@ -63,5 +64,10 @@ export function hostWorld(opts: { store?: Store; clock?: { t: number }; kept?: R
     delivery: { schedule },
   })
   const row = (id: string, recipient: string) => store.mailbox.recipient(id, recipient)
-  return { store, clock, states, delivered, behaviour, advance, endTurn: turnEnder(m.turns), to, row, table, cards, more, workUnknown, ...m, mail: m.service, stop: () => m.delivery.stop() }
+  /** The `mail` tool as session `id` calls it */
+  const tool = mailToolOver(
+    () => Object.entries(table).map(([id, s]) => ({ id, name: s.name, projectId: s.projectId, askedBy: s.askedBy ?? null, assistant: s.kind === 'assistant' })),
+    (id) => m.hooks.mailbox?.(id),
+  )
+  return { tool, store, clock, states, delivered, behaviour, advance, endTurn: turnEnder(m.turns), to, row, table, cards, more, workUnknown, ...m, mail: m.service, stop: () => m.delivery.stop() }
 }

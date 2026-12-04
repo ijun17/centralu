@@ -6,7 +6,7 @@ import type { AnswerGiven, GivenTask, LinkedTasks } from '../mail/delegation.js'
 import type { CardHooks } from '../mail/card-notices.js'
 import type { HandedOverMessage } from '../mail/handoff.js'
 import type { StopTold, StopWhy, WaitEnd } from '../mail/stop-notices.js'
-import type { MailToolArgs } from '../mail/tool.js'
+import type { MailOps } from '../mail/session-mail.js'
 import type { TurnStart } from '../mail/turns.js'
 import type { TurnInputs } from '../mail/delivery.js'
 import type { HandOverScope } from '../dev-services/store/mailbox.js'
@@ -48,7 +48,7 @@ export type MailHooks = {
   notice?(sessionId: string, body: string, dedupeKey: string): void
   sessionEvent?(e: NormalizedEvent, endedTurn: boolean): void
   /** The `mail` tool of a session */
-  tool?(sessionId: string, args: MailToolArgs): Promise<{ text: string; isError?: boolean }>
+  mailbox?(sessionId: string): MailOps | undefined
   /**
    * The id `sessions` read, send_to_session and agent_session take for the session a caller's argument names, as mail reads it (`SessionRefs.sessionId`); with `reads`,
    * looked for only among the sessions the caller's seat reads

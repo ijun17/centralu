@@ -16,7 +16,9 @@ import type { HandedOverMessage } from './handoff.js'
 import { MessageService } from './messages.js'
 import { mailReach, type DelegationTarget, type MailReach } from './reach.js'
 import { REFUSAL_TEXT, WARNING_TEXT, firstLineOf, hourlyKey } from './rules.js'
-import { MailTool } from './tool.js'
+import { Mailbox } from './mailbox.js'
+import { sessionMail, type SessionMailHost } from './session-mail.js'
+import { MAIL_TEXTS } from '../tools/mail-tool.js'
 import { SessionRefs } from './session-refs.js'
 import { MailAcross } from './across.js'
 import { entryOf } from './find.js'
@@ -94,7 +96,7 @@ export type HostMail = {
   reach: MailReach
   turns: MailTurns
   delivery: MailDelivery
-  tool: MailTool
+  mailbox: Mailbox
   /** What the manager hears through `mgr.mail.useMail` */
   hooks: MailHooks
   /**
@@ -116,6 +118,12 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
   const { hostId } = opts
   const now = opts.now ?? Date.now
   const addressOf = (id: string) => sessionAddress(hostId, id)
+  /** The live session that took over from a gone one by a handoff, by address; null when none */
+  const heirAddress = (address: string): string | null => {
+    const party = parseAddress(address)
+    const heir = party?.kind === 'session' && party.host === hostId ? liveHeirOf(store, party.sessionId, (id) => sessions.sessionInfo(id) !== undefined) : null
+    return heir ? addressOf(heir) : null
+  }
   /**
    * Whether the session at `reader` reads the one at `target` with `sessions` read, and whether its lines are marked untrusted; null when it does not
    * (`HostMailSessions.readsSession`). Both are addresses of this host: a session here, or a linked machine's as this host names it (`m1.<id>`); a
@@ -186,11 +194,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     },
     calls: () => MAIL_CALLS,
     personSaid: (sessionId) => store.messages.newestPersonMessage(sessionId),
-    heirOf: (address) => {
-      const party = parseAddress(address)
-      const heir = party?.kind === 'session' && party.host === hostId ? liveHeirOf(store, party.sessionId, (id) => sessions.sessionInfo(id) !== undefined) : null
-      return heir ? addressOf(heir) : null
-    },
+    heirOf: (address) => heirAddress(address),
     questionSettled: (address) => {
       const party = parseAddress(address)
       if (party?.kind === 'session' && party.host === hostId) sessions.questionSettled?.(party.sessionId)
@@ -284,27 +288,28 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     assistantId: () => sessions.assistantId(),
     computers: () => across.refComputers(),
   })
-  const tool = new MailTool(service, records, reach, {
-    personMessage: (sessionId, seq) => {
-      const row = store.messages.loadMessagesFrom(sessionId, seq - 1, 1).find((r) => r.seq === seq)
-      return row && typeof row.payload === 'object' && row.payload !== null && 'text' in row.payload && typeof row.payload.text === 'string' ? row.payload.text : null
+  const mailbox = new Mailbox(records, reach, service.writes, {
+    texts: MAIL_TEXTS,
+    now,
+    heirOf: (address) => heirAddress(address),
+    assistant: () => {
+      const id = sessions.assistantId()
+      return id ? addressOf(id) : null
     },
+  })
+  const mailHost: SessionMailHost = {
     caller: (id) => {
       const s = sessions.sessionInfo(id)
-      return s && { address: addressOf(id), askedBy: s.askedBy ?? null, ...(s.startedFromHub ? { fromHub: true } : {}) }
+      return s && { address: addressOf(id), askedBy: s.askedBy ?? null, fromHub: s.startedFromHub === true, byApp: !s.askedBy && Boolean(s.appId) }
     },
-    assistantId: () => sessions.assistantId(),
+    assistantAddress: () => {
+      const id = sessions.assistantId()
+      return id ? addressOf(id) : null
+    },
+    address: addressOf,
     refs,
-    // The host's record, never anything the session wrote; a gone session's project is unknown, so it is not trusted (fail closed)
-    askerOf: (id) => {
-      const s = sessions.sessionInfo(id)
-      const projectId = s ? (s.projectId ?? null) : 'gone'
-      const project = projectId === null ? undefined : projects().find((p) => p.id === projectId)
-      return { name: s?.name ?? id.slice(0, 8), project: project?.name ?? null, trusted: !reach.untrusted(projectId) }
-    },
     across,
-    claim: (address, id) => delivery.claim(address, id),
-  })
+  }
   /** Whether the card a notice names stands in its session still: the session holds that question or approval (mailbox.md §10.6.4) */
   const cardStands = (session: string, requestId: string): boolean => {
     const party = parseAddress(session)
@@ -344,7 +349,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     // The person's warning, written as the mailbox writes its own (delivery.ts `warnIfRunning`): one a clock hour for the session, and nothing waits for it
     compactCycles: (id, count) => service.notice(PERSON, { body: WARNING_TEXT.compactCycles(service.labelOf(addressOf(id)), count), facts: { compactCycles: { session: addressOf(id), count } }, dedupeKey: hourlyKey(`compactcycles:${addressOf(id)}`, now()) }),
     sessionEvent: (e, ended) => mailTurns.observe(e, ended),
-    tool: (id, args) => tool.call(id, args),
+    mailbox: (id) => sessionMail(id, mailbox, records, reach, mailHost),
     session: (id, text, reads) => refs.sessionId({ id, askedBy: sessions.sessionInfo(id)?.askedBy ?? null }, text, reads),
     // Work a session gave another is a task, beside the old path that delivered it (§9.1)
     delegated: delegationRecorder(service, mailTurns),
@@ -415,7 +420,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     reach,
     turns: mailTurns,
     delivery,
-    tool,
+    mailbox,
     hooks,
     afterReady: () => {
       try {

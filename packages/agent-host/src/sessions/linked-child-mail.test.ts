@@ -3,6 +3,7 @@
  * more work through the link, as agent_session's send was), and with no link to it the send is refused at once, never as a session this host never had (`unknown`) or one in the archive (`gone`) while it is alive there.
  * The mailbox itself never writes to another computer's session (`elsewhere`). Delivery over a real link: links/linked-mail-across.test.ts.
  */
+import { mailInput } from '../mail/mail-tool.test-helpers.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { sessionLiveDefaults } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
@@ -13,7 +14,6 @@ import { SessionManager } from './manager.js'
 import { REMOTE_AGENTS_KEY } from './remote-agents.js'
 
 const CHILD = { sessionId: 'm1.c1', callerId: 'h1', machineId: 'm1', machine: 'Box', name: 'Child', tool: 'claude', project: 'api', startedAt: 1, sent: 'TASK' }
-const REFUSED = 'Refused (link_down): That computer is no longer linked to this one, so nothing was sent.'
 const ELSEWHERE = `${CHILD.sessionId} is on another computer, and only a session's mail tool sends mail there: nothing was written.`
 
 let store: Store
@@ -41,10 +41,11 @@ afterEach(async () => {
 
 describe('mail to a child on a linked machine (#2067)', () => {
   // #1948: mail to a child of the caller's is more work, here or on a linked machine, as agent_session's send was; to any other session there it is mail
-  it('by its id is more work through the link, and with no link to it is refused at once, written nowhere; by its address it is refused as one', async () => {
-    const sent = await m.hooks.tool!('h1', { action: 'send', to: CHILD.sessionId, text: 'one more thing' })
-    expect(sent).toMatchObject({ isError: true, text: expect.stringContaining('m1.c1 is on Box, and no machine is linked to this computer now.') })
-    expect(await m.hooks.tool!('h1', { action: 'send', to: addr(CHILD.sessionId), text: 'one more thing' })).toMatchObject({ isError: true, text: expect.stringContaining('For that session, write "m1.c1".') })
+  it('with no link to its machine is out of view, refused at once and written nowhere; by its address it is refused as one', async () => {
+    const sent = await mgr.runCentraluTool('h1', 'mail', mailInput({ action: 'send', to: CHILD.sessionId, text: 'one more thing' }))
+    // A session out of the linked machines' view, as with no link to its machine, is one the caller cannot see
+    expect(sent).toMatchObject({ isError: true, text: expect.stringContaining('no session you can see matches "m1.c1"') })
+    expect(await mgr.runCentraluTool('h1', 'mail', mailInput({ action: 'send', to: addr(CHILD.sessionId), text: 'one more thing' }))).toMatchObject({ isError: true, text: expect.stringMatching(/^Not sent: /) })
     expect(store.mailbox.postsSince(addr('h1'), 0)).toBe(0)
   })
 
@@ -52,7 +53,7 @@ describe('mail to a child on a linked machine (#2067)', () => {
     expect(() => m.service.send(addr('h1'), { to: [addr(CHILD.sessionId)], text: 'one more thing' })).toThrow(ELSEWHERE)
   })
 
-  it('a session this hub never had goes to its machine too, which says whether it has it', async () => {
-    expect((await m.hooks.tool!('h1', { action: 'send', to: 'm1.never', text: 'hello' })).text).toBe(REFUSED)
+  it('a session no linked machine lists is refused as one the caller cannot see', async () => {
+    expect((await mgr.runCentraluTool('h1', 'mail', mailInput({ action: 'send', to: 'm1.never', text: 'hello' }))).text).toContain('no session you can see matches "m1.never"')
   })
 })

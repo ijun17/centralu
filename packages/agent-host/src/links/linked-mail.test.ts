@@ -1,3 +1,4 @@
+import { mailInput } from '../mail/mail-tool.test-helpers.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost } from './reverse-link.test-helpers.js'
@@ -57,7 +58,7 @@ const startedBy = (machine: Machine, sessionId: string, hub: Hub) => machine.sto
 
 /** The child's `mail` tool, as its session calls it */
 const send = (machine: Machine, text: string, more: { kind?: string; urgent?: boolean; from?: string; to?: string; cite?: boolean } = {}) =>
-  machine.mail!.hooks.tool!(more.from ?? 'c1', { action: 'send', to: more.to ?? 'parent', text, ...(more.kind ? { kind: more.kind } : {}), ...(more.urgent ? { urgent: true } : {}), ...(more.cite ? { cite: true } : {}) })
+  machine.mgr.runCentraluTool(more.from ?? 'c1', 'mail', mailInput({ action: 'send', to: more.to ?? 'parent', text, ...(more.kind ? { kind: more.kind } : {}) }))
 
 describe('parent from a session a hub started on a linked machine (#2067 item 1)', () => {
   it('reaches the session that started it on the hub, written there, with a copy here under the same id, with the asks switch off', async () => {
