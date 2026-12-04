@@ -41,12 +41,10 @@ export const SUBJECT_CHARS = 80
 
 /** The words a mail's body may have: the read limit (20,000) less what Centralu adds around it */
 export const BODY_CHARS = 19_000
-/** How many replies a read shows under the mail */
 /** How much unread mail one read shows: about one read's limit */
 const READ_UNREAD_CHARS = 20_000
 
-/** How a reader names parties: its address, and each party's name and the id it writes it with (null for the person) */
-/** How a reader names parties, and the mail a reply answers (W8 quotes its first line) */
+/** How a reader names parties: its address, each party's name and the id it writes it with (null for the person), and the mail a reply answers (W8 quotes its first line) */
 export type MailView = { me: string; party(address: string): { name: string; id: string } | null; message(id: string): MailRow | null }
 
 /** Why a session that owed replies stopped answering them (W19) */
@@ -359,17 +357,18 @@ export class Mailbox {
     return { mail: item(m), answers, replies }
   }
 
-  /** `read` with no id: the reader's unread mail, oldest first, about one read's worth, marked read */
-  unread(reader: string): MailItem[] {
+  /** `read` with no id: the reader's unread mail, oldest first, about one read's worth, marked read; `more`: how many are left unread */
+  unread(reader: string): { items: MailItem[]; more: number } {
+    const all = this.records.unreadFor(reader)
     const items: MailItem[] = []
     let chars = 0
-    for (const { message } of this.records.unreadFor(reader)) {
+    for (const { message } of all) {
       if (items.length > 0 && chars + message.body.length > READ_UNREAD_CHARS) break
       items.push(this.item(message, reader))
       chars += message.body.length
     }
     this.records.markRead(reader, items.map((i) => i.message.id), this.now())
-    return items
+    return { items, more: all.length - items.length }
   }
 
   /**

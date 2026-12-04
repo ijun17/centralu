@@ -25,7 +25,7 @@ function mailbox(calls: Calls, name = 'worker'): MailPort {
     reply: no,
     handled: no,
     read: no,
-    unread: async () => [],
+    unread: async () => ({ items: [], more: 0 }),
     find: async () => [],
   }
 }

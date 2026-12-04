@@ -49,11 +49,11 @@ describe('a mail that needs a reply', () => {
     expect(answer).toMatchObject({ sender: at(B), replyTo: id, needsReply: false, body: 'main' })
   })
 
-  // Design §5.1: a reply always takes that mail's mark off, on one's own mail too; W13 is one text
-  it('a reply to the caller\'s own mail goes on to the one it was sent to, and takes its mark off', async () => {
+  // Design §5.1: a reply always takes that mail's mark off, on one's own mail too; W13 names the other side, never the replier
+  it('a reply to the caller\'s own mail goes on to the one it was sent to, takes its mark off, and names that one', async () => {
     const w = world()
     const id = sentId((await w.tool(A, 'send', { to: B, text: 'Which branch?', needsReply: true })).text)
-    expect((await w.tool(A, 'reply', { mailId: id, text: 'And which tag?' })).text).toBe(`Replied to ${id} from "alpha" (a1111111).`)
+    expect((await w.tool(A, 'reply', { mailId: id, text: 'And which tag?' })).text).toBe(`Replied to your ${id} to "beta" (b2222222).`)
     expect(w.row(id, at(B))).toMatchObject({ settled: 'answered' })
     expect(newest(w, at(B))).toMatchObject({ sender: at(A), replyTo: id, body: 'And which tag?' })
   })
@@ -173,6 +173,20 @@ describe('find and read', () => {
     const fromAssistant = sentId((await w.tool('orc', 'send', { to: B, text: 'Hold the release.', needsReply: false })).text)
     expect((await w.tool(C, 'read', { mailId: fromAssistant })).isError).toBe(true)
     expect((await w.tool('orc', 'read', { mailId: q })).isError).toBeFalsy()
+  })
+
+  // Design §3 read: no mailId reads the unread mail up to 20,000 characters, and counts what is left for the next read
+  it('a read with no mailId stops at one read\'s worth, says how many are left, and the next read gives them', async () => {
+    const w = world()
+    const ids: string[] = []
+    for (const n of [1, 2, 3]) ids.push(sentId((await w.tool(A, 'send', { to: B, text: `part ${n} ${'x'.repeat(9_000)}`, needsReply: false })).text))
+    const first = (await w.tool(B, 'read')).text
+    expect(first).toContain(`Id: ${ids[1]}`)
+    expect(first).not.toContain(`Id: ${ids[2]}`)
+    expect(first.endsWith('\n\n1 more: read again with mail(action="read").')).toBe(true)
+    const next = (await w.tool(B, 'read')).text
+    expect(next).toContain(`Id: ${ids[2]}`)
+    expect(next).not.toContain('more: read again')
   })
 
   it('a mail read whole says who wrote it, what it needs, and how to ask and answer', async () => {

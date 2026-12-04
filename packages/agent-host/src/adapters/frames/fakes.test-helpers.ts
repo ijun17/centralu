@@ -25,7 +25,7 @@ const fakeMailbox: MailPort = {
   reply: async () => ({ id: 'm2', to: ASKED.sender, answers: ITEM.message }),
   handled: async () => ({ how: 'done', mail: ITEM.message }),
   read: async () => ({ mail: ITEM, answers: null, replies: [] }),
-  unread: async () => [ITEM],
+  unread: async () => ({ items: [ITEM], more: 0 }),
   find: async () => [ITEM],
 }
 

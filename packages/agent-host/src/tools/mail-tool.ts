@@ -123,9 +123,10 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     run: (a, ctx) =>
       withOps(ctx, 'read', async (ops) => {
         if (!a.mailId?.trim()) {
-          const items = await ops.unread()
+          const { items, more } = await ops.unread()
           if (items.length === 0) return 'No unread mail.'
-          return items.map((i) => mailText(i, ops)).join('\n\n')
+          // Design §3: what does not fit one read is counted, and read by the next
+          return [...items.map((i) => mailText(i, ops)), ...(more ? [`${more} more: read again with ${call('mail', 'read')}.`] : [])].join('\n\n')
         }
         const r = await ops.read(a.mailId)
         const lines = [
@@ -165,8 +166,9 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     run: (a, ctx) =>
       withOps(ctx, 'reply', async (ops) => {
         const r = await ops.reply({ mailId: a.mailId, text: a.text, ...(a.choice !== undefined ? { choice: a.choice } : {}) })
-        // W13, one text whoever sent the mail answered
-        return `Replied to ${r.answers.id} from ${partyText(r.answers.sender, ops)}.`
+        // W13; on one's own mail the reply went to the one it was sent to, who is named instead
+        const other = partyText(r.to, ops)
+        return r.answers.sender === ops.me ? `Replied to your ${r.answers.id} to ${other}.` : `Replied to ${r.answers.id} from ${other}.`
       }),
   }),
   action({
