@@ -518,23 +518,12 @@ export class MailboxRecords {
     )
   }
 
-  /**
-   * The recipients with mail waiting to be delivered, due or not: whom the delivery sweep looks at. `nextDue` says when
-   * one not due yet is
-   */
+  /** The recipients with mail waiting to be delivered, due or not: whom the delivery sweep looks at */
   dueRecipients(): string[] {
     return this.db
       .prepare<[], { recipient: string }>(`SELECT DISTINCT r.recipient FROM mail_recipients r WHERE r.delivered_at IS NULL AND ${WAITING}`)
       .all()
       .map((r) => r.recipient)
-  }
-
-  /** When the first of `recipient`'s waiting mail not due by `after` becomes due, or null */
-  nextDue(recipient: string, after: number): number | null {
-    const row = this.db
-      .prepare<[string, number], { due: number | null }>(`SELECT MIN(r.due_at) AS due FROM mail_recipients r WHERE r.recipient = ? AND r.due_at > ? AND r.delivered_at IS NULL AND ${WAITING}`)
-      .get(recipient, after)
-    return row?.due ?? null
   }
 
   hasDue(recipient: string, now: number): boolean {
@@ -619,7 +608,7 @@ export class MailboxRecords {
     return this.update(`held = 'dismissed', attempt_at = NULL, last_error = NULL, given_again_at = NULL, attempts = 0`, [], recipient, ids, `held IN ${RECIPIENT_HOLDS}`)
   }
 
-  /** The tool did not take them: tried again at `retryAt`, the error kept for the Inbox */
+  /** The tool did not take them: due again at `retryAt` (the next sweep's), the error kept for the Inbox */
   failedTry(recipient: string, ids: readonly string[], error: string, retryAt: number): void {
     this.update('attempt_at = NULL, last_error = ?, due_at = ?', [error, retryAt], recipient, ids)
   }
@@ -627,14 +616,6 @@ export class MailboxRecords {
   /** A try not made after all: the attempt is taken back and counts for nothing */
   takeBack(recipient: string, ids: readonly string[]): void {
     this.update('attempt_at = NULL, attempts = MAX(attempts - 1, 0)', [], recipient, ids, 'delivered_at IS NULL')
-  }
-
-  /** How many times the most-tried of these was attempted */
-  attemptsOf(recipient: string, ids: readonly string[]): number {
-    const row = this.db
-      .prepare<[string, string], { n: number | null }>(`SELECT MAX(attempts) AS n FROM mail_recipients WHERE recipient = ? AND message_id IN (SELECT value FROM json_each(?))`)
-      .get(recipient, idList(ids))
-    return row?.n ?? 0
   }
 
   /**

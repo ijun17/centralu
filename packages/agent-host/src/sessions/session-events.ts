@@ -9,7 +9,7 @@ import { looksLikeGitCommit, parseCommitSha } from '../dev-services/git-attrib.j
 import { canonicalPath, isInside } from '../dev-services/path-guard.js'
 import { inTurn } from '../idle.js'
 import { rpcError } from '../rpc-error.js'
-import { MailNotAtRest, MailWithdrawn, type MailInput } from '../mail/delivery.js'
+import { MailNotAtRest, type MailInput } from '../mail/delivery.js'
 import { mailLine } from '../mail/frame.js'
 import { takeInput } from './mail-accept.js'
 import { stopOf, type StopWhy } from './interruptions.js'
@@ -648,14 +648,13 @@ export class SessionEvents {
     sessionId: string,
     /** `label`: the conversation line's head (`mail` when absent: its kind; a compaction's next step says what happened); an update's continued turn says `update` (#1618). `audience`: whose the line is to act on, when it is placed (a compaction's next step is Centralu's) */
     input: { text: string; quiet: boolean; line: string; label?: string; audience?: 'you' | 'centralu'; skipLine?: () => boolean; shown?: MailInput['shown']; id?: string; listed?: MailInput['listed']; taken?: MailInput['taken'] },
-    gate: { leaving(): boolean; atRest(): boolean; wanted?(): boolean } = { leaving: () => false, atRest: () => true },
+    gate: { leaving(): boolean; atRest(): boolean } = { leaving: () => false, atRest: () => true },
     late?: (e: Error) => void,
   ): Promise<void> {
     // Asked again after every wait and right before the send: what was true when the delivery began may not be (§4.2, §7.1)
     const clear = () => {
       if (gate.leaving()) throw rpcError('Centralu is restarting: the mail waits for the next host')
       if (!gate.atRest()) throw new MailNotAtRest()
-      if (gate.wanted && !gate.wanted()) throw new MailWithdrawn()
     }
     const restarting = this.host.restartPolicy.deferredRestarts.get(sessionId)
     if (restarting) await restarting

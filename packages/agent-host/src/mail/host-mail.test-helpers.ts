@@ -37,8 +37,6 @@ export function hostWorld(opts: { store?: Store; clock?: { t: number }; fromHub?
   const cards = new Map<string, string[]>()
   /** What else a session's info says, as a test sets it (its background work, its state after a failure) */
   const more = new Map<string, Partial<SessionInfo>>()
-  /** Sessions whose adopted process has not listed its background work yet (`RestartPolicy.backgroundKnown`) */
-  const workUnknown = new Set<string>()
   const info = (id: string): SessionInfo | undefined => {
     const s = table[id]
     const pendingQuestions = (cards.get(id) ?? []).map((requestId) => ({ requestId }))
@@ -55,7 +53,6 @@ export function hostWorld(opts: { store?: Store; clock?: { t: number }; fromHub?
       deliver,
     }),
     projectTrusted: (projectId) => store.projects.listProjects().some((p) => p.id === projectId && p.trusted),
-    backgroundKnown: (id) => !workUnknown.has(id),
   }
   const m = hostMail(store, sessions, {
     hostId: HOST,
@@ -69,5 +66,5 @@ export function hostWorld(opts: { store?: Store; clock?: { t: number }; fromHub?
     () => Object.entries(table).map(([id, s]) => ({ id, name: s.name, projectId: s.projectId, askedBy: s.askedBy ?? null, assistant: s.kind === 'assistant' })),
     m.hooks.mail ?? null,
   )
-  return { tool, store, clock, states, delivered, behaviour, advance, endTurn: (id: string) => m.hooks.turnEnded?.(id), to, row, table, cards, more, workUnknown, ...m, mail: m.mailbox, stop: () => m.delivery.stop() }
+  return { tool, store, clock, states, delivered, behaviour, advance, endTurn: (id: string) => m.hooks.turnEnded?.(id), to, row, table, cards, more, ...m, mail: m.mailbox, stop: () => m.delivery.stop() }
 }

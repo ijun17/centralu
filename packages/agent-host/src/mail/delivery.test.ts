@@ -62,7 +62,7 @@ describe('delivery', () => {
     expect(w.row(m.id, B)?.deliveredAt).not.toBeNull()
   })
 
-  it('tries a delivery that failed again later, and gives it once it goes', async () => {
+  it('tries a delivery that failed again at the next sweep, not before, and gives it once it goes', async () => {
     const w = world()
     w.behaviour.fail = new Error('the tool did not start')
     const m = send(w, 'Merge it.')
@@ -70,7 +70,9 @@ describe('delivery', () => {
     expect(w.to('b')).toHaveLength(1)
     expect(w.row(m.id, B)?.deliveredAt).toBeNull()
     w.behaviour.fail = null
-    await w.advance(5_000)
+    await w.advance(59_000)
+    expect(w.to('b')).toHaveLength(1)
+    await w.advance(1_000)
     expect(w.to('b')).toHaveLength(2)
     expect(w.row(m.id, B)?.deliveredAt).not.toBeNull()
   })
@@ -103,6 +105,21 @@ describe('the unanswered reminder', () => {
     expect(reminders(w)).toHaveLength(2)
     expect(w.row(m.id, B)).toMatchObject({ settled: 'done' })
     expect(notices(w, A).map((n) => n.body)).toEqual([expect.stringContaining(`did not answer your ${m.id} "Which branch?" after two reminders`)])
+  })
+
+  it('counts a reminder only once the reader was given it, and tries one that failed at the next sweep', async () => {
+    const w = world()
+    const m = send(w, 'Which branch?', true)
+    await rests(w)
+    w.behaviour.fail = new Error('the tool did not start')
+    await w.advance(REMINDER_MS.first + 60_000)
+    expect(reminders(w).length).toBeGreaterThan(0)
+    expect(w.row(m.id, B)).toMatchObject({ reminded: 0 })
+    w.behaviour.fail = null
+    const tried = reminders(w).length
+    await w.advance(60_000)
+    expect(reminders(w)).toHaveLength(tried + 1)
+    expect(w.row(m.id, B)).toMatchObject({ reminded: 1 })
   })
 
   it('names every mail the reader waits to answer in one reminder', async () => {

@@ -1,4 +1,4 @@
-import { errorMessage, type SessionInfo, workTasks } from '@cc/protocol'
+import { errorMessage, type SessionInfo } from '@cc/protocol'
 import { bytesText } from '../bytes-text.js'
 import { labelOf } from '../sessions/transcript-view.js'
 import { liveHeirOf } from '../sessions/handoff-heirs.js'
@@ -38,8 +38,6 @@ export type HostMailSessions = {
   projectTrusted(projectId: string): boolean
   /** A child this host started on a linked machine, with the name its mail shows (`MailSessionsView.onLinkedMachine`, #2067); none for any other id */
   onLinkedMachine?(id: string): { name: string } | undefined
-  /** Whether the session's background work is known: false for an adopted process whose tool has not listed it yet (`RestartPolicy.backgroundKnown`); known when absent */
-  backgroundKnown?(id: string): boolean
 }
 
 /** What the manager answers for mail (`main.ts` and the tests that run a real manager both wire mail through it) */
@@ -52,7 +50,6 @@ export function mailSessionsOf(mgr: Pick<SessionManager, 'sessionInfo' | 'listSe
     mailSessions: () => mgr.mail.mailSessions(),
     projectTrusted: (projectId) => mgr.projectRegistry.projectTrusted(projectId),
     onLinkedMachine: (id) => mgr.mail.onLinkedMachine(id),
-    backgroundKnown: (id) => mgr.mail.backgroundKnown(id),
   }
 }
 
@@ -177,8 +174,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       if (!s) return null
       return {
         receiver: mailSessions.receiver(party.sessionId),
-        error: s.state === 'error' || (s.interruption ?? null) !== null,
-        working: workTasks(s.backgroundTasks ?? []).length > 0 || sessions.backgroundKnown?.(party.sessionId) === false,
+        error: s.state === 'error',
       }
     },
     remind: async (address, text) => {

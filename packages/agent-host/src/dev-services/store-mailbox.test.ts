@@ -166,7 +166,6 @@ describe('delivery', () => {
     expect(box.pendingFor(B, NOW + 1000).map((p) => p.message.id)).toEqual([ids[0], ids[1]])
     expect(box.dueRecipients()).toEqual([B])
     expect(box.hasDue(B, NOW)).toBe(true)
-    expect(box.nextDue(B, NOW)).toBe(NOW + 1000)
 
     box.markAttempt(B, [ids[0] ?? ''], NOW)
     expect(box.interrupted().map((r) => r.messageId)).toEqual([ids[0]])

@@ -448,13 +448,17 @@ export class Mailbox {
     })
   }
 
-  /** W17's words for these rows, each counted as reminded once more */
-  remind(recipient: string, rows: readonly { row: RecipientRow; item: MailItem }[]): string {
+  /** W17's words for these rows */
+  reminderText(recipient: string, rows: readonly { item: MailItem }[]): string {
+    return this.opts.texts.reminder(rows.map((r) => r.item), this.view(recipient))
+  }
+
+  /** The reminder naming these rows was given: each counts as reminded once more */
+  reminded(recipient: string, rows: readonly { row: RecipientRow }[]): void {
     const now = this.now()
     this.run(() => {
       for (const { row } of rows) this.records.countReminder(row.messageId, recipient, now)
     })
-    return this.opts.texts.reminder(rows.map((r) => r.item), this.view(recipient))
   }
 
   /** Two reminders went unanswered: the mail is marked handled for its reader, and its sender told (W18) */

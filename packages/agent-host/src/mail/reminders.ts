@@ -11,13 +11,11 @@ import type { Mailbox } from './mailbox.js'
 
 export const REMINDER_MS = { first: 5 * 60_000, again: 20 * 60_000, last: 20 * 60_000 }
 
-/** A session as the reminder reads it now: whether it takes a turn of its own, and since when it has been at rest */
+/** A session as the reminder reads it now: whether it takes a turn of its own */
 export type RestFacts = {
   receiver: ReceiverState
-  /** In error, or its last turn was cut (a host that quit, a lost process): woken by nothing but the person */
+  /** In error: its senders were told it stopped (W19, design §5.7), so it is not reminded */
   error: boolean
-  /** Its own background work runs (or is not known yet): it is not done with its turn's work */
-  working: boolean
 }
 
 export class MailReminders {
@@ -50,7 +48,7 @@ export class MailReminders {
     const now = this.now()
     for (const address of this.records.awaitingRecipients()) {
       const f = this.host.rest(address)
-      if (!f || f.receiver.kind !== 'ready' || f.receiver.joins || f.error || f.working) continue
+      if (!f || f.receiver.kind !== 'ready' || f.receiver.joins || f.error) continue
       const restSince = this.restedAt.get(address) ?? this.startedAt
       const rows = this.mailbox.unanswered(address)
       // After two reminders: handled for it, and its sender told
@@ -59,10 +57,12 @@ export class MailReminders {
       const left = rows.filter(({ row }) => row.reminded < 2)
       const due = left.some(({ row }) => now - restSince >= (row.reminded === 0 ? REMINDER_MS.first : REMINDER_MS.again))
       if (!due) continue
-      const text = this.mailbox.remind(address, left)
-      // Its turn's end starts the next wait; one that could not go is tried at the next sweep, the count kept
-      this.restedAt.set(address, now)
-      void this.host.remind(address, text)
+      // Counted only once given (design §5.5: two reminders the reader got); one that could not go is tried at the next sweep
+      void this.host.remind(address, this.mailbox.reminderText(address, left)).then((given) => {
+        if (!given) return
+        this.mailbox.reminded(address, left)
+        this.restedAt.set(address, now)
+      })
     }
   }
 }

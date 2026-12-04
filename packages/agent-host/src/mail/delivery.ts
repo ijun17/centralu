@@ -8,7 +8,7 @@ import { WARNING_TEXT, WARN_HOST_TURNS_PER_HOUR, WARN_PAIR_TURNS_PER_HOUR, hourl
 /*
  * Delivery (#2633, docs/agent-host/tool-profiles.md "Mail"): every mail wakes its reader. All the mail waiting for a session goes to it
  * in one input as soon as it can take one: at rest, or in a turn its tool takes input into, the way the person's typing does. Nothing
- * is held or picked: no task per turn, no gap between wakes, no urgent mail. A delivery that fails is tried again later.
+ * is held or picked: no task per turn, no gap between wakes, no urgent mail. A delivery that fails is tried again at the next sweep.
  */
 
 export type ReceiverState =
@@ -29,14 +29,6 @@ export class MailNotAtRest extends Error {
   }
 }
 
-export class MailWithdrawn extends MailNotAtRest {
-  constructor() {
-    super()
-    this.message = 'What was to be sent was withdrawn: nothing is sent'
-    this.name = 'MailWithdrawn'
-  }
-}
-
 export type MailInput = {
   /** What the agent reads (W7 to W11, or a reminder, W17) */
   text: string
@@ -46,8 +38,6 @@ export type MailInput = {
   line: string
   /** The mails it gives, which the window's line opens to; absent for an input that stands for no mail (a reminder) */
   listed?: ListedMail[]
-  /** Asked right before the send: false when everything in it was withdrawn since (the send is then `MailWithdrawn`) */
-  wanted?: () => boolean
   /** Goes into the turn running (`ReceiverState.joins`); a receiver no longer in that state is `MailNotAtRest` */
   joins?: boolean
   /** The name the tool is given a joining input by */
@@ -73,11 +63,8 @@ export type MailDeliveryOptions = {
   now?: () => number
   /** Runs `fn` after `ms`; returns how to cancel it. Tests drive it by hand */
   schedule?: (ms: number, fn: () => void) => () => void
-  /** The safety-net sweep: 60 s */
+  /** The sweep, which also tries again what failed: 60 s */
   sweepEveryMs?: number
-  /** The first retry after a delivery failed; it doubles, up to `maxRetryMs`, and goes on at that */
-  retryBaseMs?: number
-  maxRetryMs?: number
   /** Whether an address is a session on another computer: its mail is the link's to carry */
   across?: (address: string) => boolean
   /** The unanswered reminder (`MailReminders`): its sweep runs with this one */
@@ -87,7 +74,7 @@ export type MailDeliveryOptions = {
   warnHostTurns?: number
 }
 
-const DEFAULTS = { sweepEveryMs: 60_000, retryBaseMs: 5_000, maxRetryMs: 15 * 60_000, warnPairTurns: WARN_PAIR_TURNS_PER_HOUR, warnHostTurns: WARN_HOST_TURNS_PER_HOUR }
+const DEFAULTS = { sweepEveryMs: 60_000, warnPairTurns: WARN_PAIR_TURNS_PER_HOUR, warnHostTurns: WARN_HOST_TURNS_PER_HOUR }
 const HOUR_MS = 60 * 60_000
 
 /** Who a mail is from, in the window's words for the conversation's line */
@@ -106,7 +93,6 @@ export class MailDelivery {
   private stopListening: (() => void) | undefined
   private readonly inFlight = new Set<string>()
   private readonly again = new Set<string>()
-  private readonly timers = new Map<string, () => void>()
   /** When mail woke a turn, with its senders: what the warnings count, over the last hour */
   private wakes: { at: number; recipient: string; senders: string[] }[] = []
 
@@ -158,8 +144,6 @@ export class MailDelivery {
     this.running = false
     this.stopListening?.()
     this.stopSweep?.()
-    for (const cancel of this.timers.values()) cancel()
-    this.timers.clear()
   }
 
   /** Something about a session changed that may let its mail go: it came to rest, a card was answered, a limit lifted, it was restored */
@@ -217,7 +201,6 @@ export class MailDelivery {
     } finally {
       this.inFlight.delete(recipient)
       if (this.again.delete(recipient)) this.look(recipient)
-      else if (!this.timers.has(recipient)) this.lookLater(recipient)
     }
   }
 
@@ -241,7 +224,7 @@ export class MailDelivery {
     try {
       await this.sessions.deliver(
         sessionId,
-        { text, quiet: false, line: mailLine(listed).line, listed, wanted: () => ids.some((id) => this.records.recipient(id, recipient)?.settled !== 'withdrawn'), ...(state.joins ? { joins: true } : {}), taken },
+        { text, quiet: false, line: mailLine(listed).line, listed, ...(state.joins ? { joins: true } : {}), taken },
         // Counted as taken and failed after: it may have arrived, so it is not given again
         (e) => console.error(`[mail] ${recipient}: the tool failed an input after it was counted as taken (${errorMessage(e)}); not given again`),
       )
@@ -251,9 +234,8 @@ export class MailDelivery {
         this.records.takeBack(recipient, ids)
         return
       }
-      const attempts = this.records.attemptsOf(recipient, ids)
-      const retryIn = Math.min(this.o.maxRetryMs, this.o.retryBaseMs * 2 ** Math.max(0, attempts - 1))
-      this.records.failedTry(recipient, ids, errorMessage(e), this.now() + retryIn)
+      // Tried again at the next sweep (design §5.3: every mail wakes its reader)
+      this.records.failedTry(recipient, ids, errorMessage(e), this.now())
       return
     }
     taken()
@@ -274,19 +256,5 @@ export class MailDelivery {
         this.hooks.warn(WARNING_TEXT.pair(a, b, pair), hourlyKey(`pairturns:${[sender, recipient].sort().join('|')}`, at))
       }
     }
-  }
-
-  /** Mail that falls due later (a retry) is looked at when it does */
-  private lookLater(recipient: string): void {
-    const now = this.now()
-    const due = this.records.nextDue(recipient, now)
-    if (due === null || !this.running) return
-    this.timers.set(
-      recipient,
-      this.schedule(Math.max(0, due - now), () => {
-        this.timers.delete(recipient)
-        this.look(recipient)
-      }),
-    )
   }
 }
