@@ -60,9 +60,16 @@ describe('the text a session is told', () => {
   })
 
   it("gives the Assistant its role with the approved skills and the past conversation, and every other session none", () => {
-    const parts = { skills: () => '\nSKILLS', past: '\nPAST' }
+    const parts = { skills: () => '\nSKILLS', past: '\nPAST', instructions: () => '' }
     expect(sessionRole({ kind: ASSISTANT_KIND }, parts)).toBe(`${ASSISTANT_PROMPT}\nSKILLS\nPAST`)
     for (const kind of ['worker', 'coordinator'] as const) expect(sessionRole({ kind }, parts), kind).toBeUndefined()
+  })
+
+  it("gives a session another started the project's instructions for started sessions, and one the person started none (#2633)", () => {
+    const parts = { skills: () => '', past: '', instructions: () => ' Use pwsh. ' }
+    expect(sessionRole({ kind: 'worker', askedBy: 'p' }, parts)).toBe("The person's standing instructions for sessions started in this project, from the project's settings on this computer:\nUse pwsh.")
+    expect(sessionRole({ kind: 'worker', askedBy: null }, parts)).toBeUndefined()
+    expect(sessionRole({ kind: 'worker', askedBy: 'p' }, { ...parts, instructions: () => ' \n ' })).toBeUndefined()
   })
 })
 

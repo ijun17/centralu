@@ -69,7 +69,6 @@ describe('who may write to whom (§7.1)', () => {
       assistantId: () => null,
       appCalledBy: (_app, session) => session === 'a',
       project: () => ({ trusted: true }),
-      askGroupMembers: () => [],
       shown: (a) => a,
     })
     expect(reach.mayWrite(app, A)).toBeNull()
@@ -146,7 +145,6 @@ describe('what the service reads of a session', () => {
       assistantId: () => null,
       appCalledBy: () => false,
       project: () => ({ trusted: true }),
-      askGroupMembers: () => [],
       shown: (a) => a,
     })
     expect(reach.parentOf(sessionAddress('hub-aaaaaaaa', 'w'))).toBe(starter)
@@ -156,7 +154,7 @@ describe('what the service reads of a session', () => {
     expect(reach.parentOf(sessionAddress('hub-cccccccc', 'w'))).toBeNull()
   })
 
-  it('knows the Assistant, a session’s project, parent and name, and its group', () => {
+  it('knows the Assistant, a session’s project, parent and name', () => {
     const { reach } = world()
     expect(reach.isAssistant(ORC)).toBe(true)
     expect(reach.isAssistant(A)).toBe(false)
@@ -170,7 +168,6 @@ describe('what the service reads of a session', () => {
     expect(reach.labelOf(addr('ghost'))).toBe('ghost')
     expect(reach.projectLabel('px')).toBe('Pex')
     expect(reach.projectLabel('p2')).toBe('p2')
-    expect(reach.askGroupMembers(A).sort()).toEqual([A, B, W].sort())
   })
 
   it('gone: a session of this host in the trash or deleted, never one here, the person or a session of another computer', () => {

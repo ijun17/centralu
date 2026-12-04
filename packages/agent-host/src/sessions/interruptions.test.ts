@@ -6,13 +6,11 @@ import type { AdapterCapabilities, Interruption, NormalizedEvent, ToolName } fro
 import { INTERRUPTED_BY_TOOL, type AgentAdapter, type CreateSessionOpts, type EventSink, type SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { PERSON } from '../mail/address.js'
-import { PERSON_TURN_ENDED } from '../mail/last-response.js'
 import { hostMail, mailSessionsOf } from '../mail/host-mail.js'
 import { MAIL_HOST, addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import type { UpdateResumeFolder } from '../lifecycle/update-resume.js'
 import { memoryUpdateFolder } from '../lifecycle/update-resume.test-helpers.js'
 import { HOST_FAMILY } from '../os/real.js'
-import { OWN_WORK_SETTLE_MS } from './child-ownership.js'
 import { isNetworkFailure } from './error-kind.js'
 import { RECONNECTING_FLAG_MS, interruptionAfter, stopOf } from './interruptions.js'
 import { SessionManager } from './manager.js'
@@ -396,54 +394,6 @@ describe('a turn a quit stopped (#698)', () => {
     expect(last.payload).toMatchObject({ type: 'notice', level: 'warning', from: 'Centralu' })
     expect(last.payload).toMatchObject({ text: 'Centralu quit or restarted while this turn was running, so it stopped before it finished.' })
     expect(info(b, s.id).lastSeq).toBe(last.seq)
-  })
-
-  it("work the person owns (a script started the session, §8.1): the next start releases the task without a report, and the session's own Inbox row says the stop (#2360)", async () => {
-    const a = host()
-    const project = await trustedProject(a.mgr, root)
-    const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })
-    // The person's task is written as the RPC writes it, before the first message goes in; this host's mail is not wired
-    hostMail(store, mailSessionsOf(a.mgr), { hostId: MAIL_HOST }).hooks.personWork!.started(s.id, 'a long job')
-    await a.mgr.inputs.send(s.id, 'a long job')
-    const task = store.mailbox.newestTask(PERSON, addressOf(s.id))!
-    expect(task).toBeDefined()
-
-    // The next start: its mail's ready step releases what the quit cut and tells the senders
-    wireHostMail(host().mgr, store).afterReady()
-    const told = () => store.mailbox.feedOf(PERSON, { limit: 50 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice' && m.facts.unanswered !== undefined)
-    await eventually(() => store.mailbox.recipient(task.id, addressOf(s.id))?.toldAt != null)
-    // Released and told by the session's stopped row, with its Continue: no notice says it again
-    expect(store.mailbox.recipient(task.id, addressOf(s.id))).toMatchObject({ settled: null, releasedWhy: 'quit' })
-    expect(told()).toEqual([])
-    expect(store.mailbox.reportsOn(task.id)).toEqual([])
-    // The start after that finds the session at rest and says nothing
-    wireHostMail(host().mgr, store).afterReady()
-    await startNoticesRan()
-    expect(told()).toEqual([])
-    expect(store.mailbox.reportsOn(task.id)).toEqual([])
-  })
-
-  // The per-request form of main's "a mark the start dropped, cut by a quit" (#1948 step 3): the open task is what the starter is owed
-  it("a task's turn the quit cut: the next start finds the child at rest and tells its sender once, by the stop notice, with no report", async () => {
-    const a = host()
-    wireHostMail(a.mgr, store)
-    const { parent, child } = await parentAndChild(a)
-    const task = taskTo(parent, child)
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    // "Quit completely" in the child's turn: the next start finds it at rest, marked quit, and its settle runs past its wait
-    const b = host()
-    expect(info(b, child)).toMatchObject({ state: 'idle', interruption: { reason: 'quit' } })
-    wireHostMail(b.mgr, store).afterReady()
-    await vi.advanceTimersByTimeAsync(OWN_WORK_SETTLE_MS + 1_000)
-    expect(stopNoticesTo(parent).map((n) => n.facts.unanswered)).toEqual([[{ id: task.id, recipient: addressOf(child), why: 'quit' }]])
-    expect(starterNotices(parent)).toEqual([])
-    expect(answersTo(parent, child)).toEqual([])
-    expect(store.mailbox.recipient(task.id, addressOf(child))).toMatchObject({ settled: null, releasedWhy: 'quit' })
-    // The start after that tells nobody again, and answers nothing
-    wireHostMail(host().mgr, store).afterReady()
-    await vi.advanceTimersByTimeAsync(OWN_WORK_SETTLE_MS + 1_000)
-    expect(stopNoticesTo(parent)).toHaveLength(1)
-    expect(answersTo(parent, child)).toEqual([])
   })
 
   it('a session at rest is left alone by the next start', async () => {
@@ -944,66 +894,6 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     expect(held.has(child)).toBe(false)
   })
 
-  it("a continued turn that ends while the child's own background work runs keeps the cut line for the answer that follows that work's end", async () => {
-    const f = folder()
-    const a = host({ updateResume: f })
-    wireHostMail(a.mgr, store)
-    const { parent, child } = await parentAndChild(a)
-    await stopForUpdate(a)
-    const b = host({ updateResume: f })
-    ;(b.claude.capabilities as { backgroundTasks: boolean }).backgroundTasks = true
-    wireHostMail(b.mgr, store)
-    await eventually(() => sentTo(b, child).length === 1)
-    const h = b.claude.handles.get(child)!
-    const verify = { id: 'b1', kind: 'shell' as const, description: 'pnpm verify', status: 'running' as const }
-    h.emit({ type: 'background_tasks', sessionId: child, live: [verify] })
-    h.answer('Started verify; waiting for it.')
-    await eventually(() => info(b, child).state !== 'working')
-    expect(answersTo(parent, child)).toEqual([])
-    // The work ends with no turn after it: the settle answers, and says the update cut the turn
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    h.emit({ type: 'background_tasks', sessionId: child, live: [], ended: [{ ...verify, status: 'completed' as const }] })
-    await vi.advanceTimersByTimeAsync(OWN_WORK_SETTLE_MS + 1_000)
-    expect(answersTo(parent, child).map((r) => r.facts.answer)).toEqual(['Started verify; waiting for it.'])
-    expect(answersTo(parent, child)[0]!.body).toContain('An update of Centralu cut this turn and Centralu continued it.')
-  })
-
-  it('a stop after a continued turn ended with its own work running drops the cut line: a later answer does not say an update cut it', async () => {
-    const f = folder()
-    const a = host({ updateResume: f })
-    wireHostMail(a.mgr, store)
-    const { parent, child } = await parentAndChild(a)
-    await stopForUpdate(a)
-    const b = host({ updateResume: f })
-    ;(b.claude.capabilities as { backgroundTasks: boolean }).backgroundTasks = true
-    const mail = wireHostMail(b.mgr, store)
-    await eventually(() => sentTo(b, child).length === 1)
-    const h = b.claude.handles.get(child)!
-    const verify = { id: 'b1', kind: 'shell' as const, description: 'pnpm verify', status: 'running' as const }
-    h.emit({ type: 'background_tasks', sessionId: child, live: [verify] })
-    h.answer('Started verify; waiting for it.')
-    await eventually(() => info(b, child).state !== 'working')
-    h.emit({ type: 'background_tasks', sessionId: child, live: [], ended: [{ ...verify, status: 'completed' as const }] })
-    // The person writes in, and that turn fails: a stop, whose notice releases what the child owed
-    await b.mgr.inputs.send(child, 'check the logs')
-    h.emit({ type: 'error', sessionId: child, error: { code: 'internal', message: 'boom', retryable: true } })
-    await eventually(() => info(b, child).state === 'error')
-    // A further task from the parent (an ask, an answer to its question): the turn that runs it answers, and it was not cut
-    const task = giveTask(b.mgr, parent, child, 'and the docs')
-    mail.delivery.start()
-    try {
-      await eventually(async () => (await mail.delivery.process(addressOf(child)), store.mailbox.recipient(task, addressOf(child))?.deliveredAt != null))
-      await eventually(() => info(b, child).state === 'working')
-      h.answer('Docs done.')
-      await eventually(() => answersTo(parent, child).some((r) => r.facts.answer === 'Docs done.'))
-    } finally {
-      mail.delivery.stop()
-      // A look a poke started finishes before the store closes
-      await eventually(() => (mail.delivery as unknown as { inFlight: Set<string> }).inFlight.size === 0)
-    }
-    expect(answersTo(parent, child).filter((r) => r.body.includes('An update of Centralu cut this turn'))).toEqual([])
-  })
-
   it('a wake before the Continue went in (a window that sees the machine back) keeps the turn, and the Continue goes in once (#1618 review D4)', async () => {
     const f = folder()
     const a = host({ updateResume: f })
@@ -1026,31 +916,6 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     b.claude.handles.get(child)!.answer('done')
     await eventually(() => answersTo(parent, child).length === 1)
     expect(answersTo(parent, child)[0]!.body).toContain('An update of Centralu cut this turn and Centralu continued it.')
-  })
-
-  it("work the person owns gets no stop notice: the continued turn's end answers it, once, with the update's line (#1618 review D3, #1966)", async () => {
-    const f = folder()
-    const a = host({ updateResume: f })
-    const project = await trustedProject(a.mgr, root)
-    const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })
-    hostMail(store, mailSessionsOf(a.mgr), { hostId: MAIL_HOST }).hooks.personWork!.started(s.id, 'a long job')
-    await a.mgr.inputs.send(s.id, 'a long job')
-    const task = store.mailbox.newestTask(PERSON, addressOf(s.id))!
-    await stopForUpdate(a)
-
-    const b = host({ updateResume: f })
-    // The mailbox is wired in the same tick as the host is made, before the start's first moment
-    wireHostMail(b.mgr, store)
-    const reports = () => store.mailbox.reportsOn(task.id).filter((m) => m.sender === 'centralu')
-    await eventually(() => sentTo(b, s.id).length === 1)
-    await startNoticesRan()
-    expect(reports()).toHaveLength(0)
-    expect(store.mailbox.newestTask(PERSON, addressOf(s.id))?.id).toBe(task.id)
-    expect(store.mailbox.feedOf(PERSON, { limit: 50 }).filter((m) => m.facts.unanswered !== undefined)).toEqual([])
-    b.claude.handles.get(s.id)!.answer('done')
-    await eventually(() => reports().length === 1)
-    expect(reports()[0]!.facts).toMatchObject({ outcome: 'finished', answer: 'done' })
-    expect(reports()[0]!.body).toBe(`${PERSON_TURN_ENDED}\nAn update of Centralu cut this turn and Centralu continued it.`)
   })
 
   it("one that cannot be continued ends as a quit's does: marked stopped, its parent told by the stop notice, and it leaves the list", async () => {

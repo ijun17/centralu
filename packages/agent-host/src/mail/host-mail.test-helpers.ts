@@ -1,7 +1,7 @@
 import type { SessionInfo } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { sessionAddress } from './address.js'
-import { deliveryCore, turnEnder } from './delivery.test-helpers.js'
+import { deliveryCore } from './delivery.test-helpers.js'
 import { hostMail, type HostMailSessions } from './host-mail.js'
 import { mailToolOver } from './mail-tool.test-helpers.js'
 
@@ -24,7 +24,7 @@ const SESSIONS: Record<string, Sess> = {
  * The host's mail as `main.ts` wires it (`hostMail`), over a real store and a table of sessions the test edits, with a clock and a scheduler that move
  * only when the test moves them. Pass the store of an earlier world to start "the next host" on it (a restart, an update's stop and continue)
  */
-export function hostWorld(opts: { store?: Store; clock?: { t: number }; kept?: ReadonlySet<string>; fromHub?: readonly string[]; extra?: Record<string, Sess>; readsSession?: HostMailSessions['readsSession'] } = {}) {
+export function hostWorld(opts: { store?: Store; clock?: { t: number }; fromHub?: readonly string[]; extra?: Record<string, Sess>} = {}) {
   const store = opts.store ?? new Store()
   for (const [id, trusted] of [['p1', true], ['p2', true], ['px', false]] as const) {
     if (!store.projects.listProjects().some((p) => p.id === id)) store.projects.addProject({ id, path: `/${id}`, name: id === 'px' ? 'Pex' : id, trusted })
@@ -48,14 +48,12 @@ export function hostWorld(opts: { store?: Store; clock?: { t: number }; kept?: R
     listSessions: () => Object.keys(table).flatMap((id) => info(id) ?? []),
     canReadMail: () => true,
     assistantId: () => 'orc',
-    keptInTurn: (id) => opts.kept?.has(id) ?? false,
     mailSessions: () => ({
       receiver: (id) => (table[id] ? (states.get(id) ?? { kind: 'ready', live: true, quiet: true }) : { kind: 'gone' }),
       note: () => {},
       deliver,
     }),
     projectTrusted: (projectId) => store.projects.listProjects().some((p) => p.id === projectId && p.trusted),
-    readsSession: opts.readsSession ?? (() => ({ untrusted: false })),
     backgroundKnown: (id) => !workUnknown.has(id),
   }
   const m = hostMail(store, sessions, {
@@ -69,5 +67,5 @@ export function hostWorld(opts: { store?: Store; clock?: { t: number }; kept?: R
     () => Object.entries(table).map(([id, s]) => ({ id, name: s.name, projectId: s.projectId, askedBy: s.askedBy ?? null, assistant: s.kind === 'assistant' })),
     (id) => m.hooks.mailbox?.(id),
   )
-  return { tool, store, clock, states, delivered, behaviour, advance, endTurn: turnEnder(m.turns), to, row, table, cards, more, workUnknown, ...m, mail: m.service, stop: () => m.delivery.stop() }
+  return { tool, store, clock, states, delivered, behaviour, advance, endTurn: (id: string) => m.hooks.turnEnded?.(id), to, row, table, cards, more, workUnknown, ...m, mail: m.service, stop: () => m.delivery.stop() }
 }

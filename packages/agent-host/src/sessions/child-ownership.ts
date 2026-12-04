@@ -4,7 +4,6 @@ import type { Store } from '../dev-services/store.js'
 import type { AgentRunWait } from './app-agents.js'
 import { asObj, tryParseJson } from '../json-value.js'
 import { isHubSender } from './hub-sender.js'
-import { isSessionId } from '../mail/address.js'
 import type { AgentStartRecord } from './agent-start-record.js'
 
 /** One ask_project call's work in the target project (#371 part B) — see `ChildOwnership.delegations` */
@@ -34,9 +33,7 @@ export type Delegation = {
  * into a turn of the work. `cut`: an update of Centralu cut the turn and Centralu continued it (#1966)
  */
 export type TurnStarter = { by: 'person' | 'work'; wrote?: true; cut?: true }
-/** What a message of the work that starts a turn is: a caller's own, a report or notice about another session (Centralu's), or an app's */
-type TurnSource = 'caller' | 'report' | 'app'
-type Entry = { id: string; by: 'person' | 'work'; source: TurnSource; origin?: TurnOrigin; from?: string; unowned?: true }
+type Entry = { id: string; by: 'person' | 'work'; origin?: TurnOrigin }
 /**
  * The entry a user row is, when it went in under an input id (#1639): the person's when no one else is named on it. A first prompt and the
  * words read back from the tool's own record (`transcript`) carry none
@@ -46,26 +43,12 @@ function entryOf(row: StoredMessage): Entry | undefined {
   if (row.role !== 'user' || typeof p.inputId !== 'string') return undefined
   const work = p.from !== undefined || p.fromApp !== undefined || p.fromScript !== undefined
   const hub = TurnOrigin.safeParse({ seq: row.seq, from: p.from })
-  const from = asObj(p.from).sessionId
-  return {
-    id: p.inputId, by: work ? 'work' : 'person', source: p.relayed === true ? 'report' : p.fromApp !== undefined ? 'app' : 'caller',
-    ...(hub.success && isHubSender(hub.data.from.sessionId) ? { origin: hub.data } : {}),
-    ...(isSessionId(from) ? { from } : from !== undefined ? { unowned: true as const } : {}),
-  }
+  return { id: p.inputId, by: work ? 'work' : 'person', ...(hub.success && isHubSender(hub.data.from.sessionId) ? { origin: hub.data } : {}) }
 }
-/**
- * Whose a turn is, as the mailbox is told it (`TurnStart`): `cli`, it ran for no message (a mail wake, a compact, background tasks ended); `from`, the
- * session whose message of the work it ran for
- */
-type Decided = { turn: TurnStarter; cli: boolean; source: TurnSource; from?: string; unowned?: true }
-/**
- * Whose a turn that ran for these messages is (#1377): the work's if any is (the work's instruction is in it), with the person's noted
- * (`wrote`), and its source the first of the work's; else the person's; none, the CLI's own (the work's)
- */
-function starterFor(ran: readonly Entry[]): Decided {
-  const work = ran.find((e) => e.by === 'work')
-  if (!work) return ran.length ? { turn: { by: 'person' }, cli: false, source: 'caller' } : { turn: { by: 'work' }, cli: true, source: 'caller' }
-  return { turn: { by: 'work', ...(ran.some((e) => e.by === 'person') ? { wrote: true as const } : {}) }, cli: false, source: work.source, ...(work.from ? { from: work.from } : {}), ...(work.unowned ? { unowned: true as const } : {}) }
+/** Whose a turn that ran for these messages is (#1377): the work's if any is, with the person's noted (`wrote`); else the person's; none, the CLI's own (the work's) */
+function starterFor(ran: readonly Entry[]): TurnStarter {
+  if (!ran.some((e) => e.by === 'work')) return { by: ran.length ? 'person' : 'work' }
+  return { by: 'work', ...(ran.some((e) => e.by === 'person') ? { wrote: true as const } : {}) }
 }
 /**
  * Where a session's turns began (#1604, #1812), in `turn_span:<session>`, so a hub reads a turn's words after the next began, also across a
@@ -109,7 +92,7 @@ export class ChildOwnership {
    * Whose the running turn is, by session (#1377): guessed as it starts (`turnStarted`), decided by the inputs the tool names (`turnNamed`),
    * read at its end. Memory only: a host that takes a session over mid-turn reads its turn as the work's
    */
-  private readonly starters = new Map<string, Decided>()
+  private readonly starters = new Map<string, TurnStarter>()
   /** Sessions whose running turn an update cut and Centralu continued (#1966): the turn's end carries it, once. Memory only */
   private readonly continuedCuts = new Set<string>()
   /** Running turns whose opening input the tool named (`turnNamed`); one not named is decided by the inputs its end names */
@@ -208,7 +191,7 @@ export class ChildOwnership {
   /** A turn starts (#1377): a first guess until the tool names its inputs (`turnNamed`); docs/plans/turn-starter.md "After #1948 step 3" */
   turnStarted(sessionId: string): void {
     this.named.delete(sessionId)
-    this.decide(sessionId, starterFor(this.entries(sessionId, this.store.messages.nextSeq(sessionId) - 2)), false)
+    this.starters.set(sessionId, starterFor(this.entries(sessionId, this.store.messages.nextSeq(sessionId) - 2)))
   }
   /**
    * The tool names the inputs the turn opening now runs for (#1639, `SessionHandle.turnStartInputs`), once per turn: the rows given under them
@@ -219,14 +202,8 @@ export class ChildOwnership {
     if (inputs === null || inputs === undefined || this.named.has(sessionId)) return undefined
     this.named.add(sessionId)
     const ran = this.namedEntries(sessionId, inputs)
-    this.decide(sessionId, starterFor(ran), true)
+    this.starters.set(sessionId, starterFor(ran))
     return ran.at(-1)?.origin
-  }
-  /** Records whose the running turn is; `again`: it was guessed before, and is only recorded when it differs */
-  private decide(sessionId: string, decided: Decided, again: boolean): void {
-    const was = this.starters.get(sessionId)
-    if (again && was && was.turn.by === decided.turn.by && !!was.turn.wrote === !!decided.turn.wrote && was.cli === decided.cli) return
-    this.starters.set(sessionId, decided)
   }
   /**
    * The turn ends (#1377): whose it was, kept nowhere after. `taken`: the inputs the tool says the turn took in (`SessionHandle.turnInputs`); undefined
@@ -236,7 +213,7 @@ export class ChildOwnership {
   turnEnded(sessionId: string, taken?: readonly string[] | null): TurnStarter {
     if (!this.named.has(sessionId) && taken?.length) this.turnNamed(sessionId, taken)
     this.named.delete(sessionId)
-    const turn: TurnStarter = { ...(this.starters.get(sessionId)?.turn ?? { by: 'work' as const }) }
+    const turn: TurnStarter = { ...(this.starters.get(sessionId) ?? { by: 'work' as const }) }
     this.starters.delete(sessionId)
     if (this.continuedCuts.delete(sessionId)) turn.cut = true
     const began = this.latestTurnRows(sessionId)?.after

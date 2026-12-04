@@ -172,12 +172,9 @@ export async function crossWorld(): Promise<CrossWorld> {
   }
 }
 
-/**
- * A further task from `callerId` to `childId`, written as the mailbox writes one for a session that cannot take it now (`MailSessionsView.mailTask`), as an
- * ask gives it: its message id. Mail between sessions is never a task (#2633), so this is how a session already given work is given more in a test
- */
+/** Mail from `callerId` to `childId` that needs its reply (`MailSessionsView.mailTask`): its message id */
 export function giveTask(mgr: SessionManager, callerId: string, childId: string, text: string): string {
-  const r = mgr.mail.mailTask(callerId, mgr.sessionInfo(childId)!, 'ask_project', text)
+  const r = mgr.mail.mailTask(callerId, mgr.sessionInfo(childId)!, text)
   if ('error' in r) throw new Error(r.error)
   return r.messageId
 }
