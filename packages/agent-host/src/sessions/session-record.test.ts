@@ -170,27 +170,22 @@ describe('a message that tools interrupt', () => {
     expect(m.lastSeq).toBe(4)
   })
 
-  it('takes back only a chunk naming its message; another message or an unnamed chunk ends it', () => {
+  it('is taken back only by a chunk naming it, after a tool\'s row only', () => {
     rec.persistMessage(delta('a', 'm1'), m)
+    rec.persistMessage(call, m)
+    rec.persistMessage(delta('b', 'm1'), m)
     rec.persistMessage(call, m)
     // Unnamed: it could be the next message's
-    rec.persistMessage(delta('b'), m)
-    rec.closeStream('s')
-    expect(texts()).toEqual(['a', 'b'])
-    rec.persistMessage(delta('c', 'm3'), m)
+    rec.persistMessage(delta('c'), m)
     rec.persistMessage(call, m)
-    rec.persistMessage(delta('d', 'm2'), m)
-    rec.persistMessage(delta('e', 'm3'), m)
-    rec.closeStream('s')
-    expect(texts()).toEqual(['a', 'b', 'c', 'd', 'e'])
-  })
-
-  it('a row that is not a tool\'s still ends it', () => {
-    rec.persistMessage(delta('a', 'm1'), m)
+    rec.persistMessage(delta('d', 'm3'), m)
+    rec.persistMessage(call, m)
+    rec.persistMessage(delta('e', 'm2'), m)
+    rec.persistMessage(delta('f', 'm3'), m)
     rec.persistMessage({ type: 'notice', sessionId: 's', level: 'info', text: 'n' }, m)
-    rec.persistMessage(delta('b', 'm1'), m)
+    rec.persistMessage(delta('g', 'm3'), m)
     rec.closeStream('s')
-    expect(texts()).toEqual(['a', 'b'])
+    expect(texts()).toEqual(['ab', 'c', 'd', 'e', 'f', 'g'])
   })
 
   it('is written out and searchable once the turn ends', () => {
