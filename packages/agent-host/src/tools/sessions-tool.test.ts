@@ -99,6 +99,14 @@ describe('sessions start', () => {
     expect(r.isError).toBe(true)
     expect(r.text).toBe('Not started: no project is named "web". Projects with similar names:\n- web-shop (p_p1) · this machine · trusted\nInstead: start again with project: "web-shop".')
   })
+  it('refuses a task longer than mail holds before anything is made (owner 12-05 Q2)', async () => {
+    const given = { start: async () => ({ state: 'started' as const, session: { id: CHILD, name: 'long' }, taskMail: 'h.m_01', project: null, machine: null, worktree: false }) }
+    const over = await run(PARENT, { action: 'start', args: { task: 'x'.repeat(19_001) } }, given)
+    expect(over).toMatchObject({ isError: true, text: 'Not started: the task goes as mail, which holds at most 19,000 characters.\nInstead: shorten it.' })
+    expect(over.calls).toEqual([])
+    expect((await run(PARENT, { action: 'start', args: { task: 'x'.repeat(19_000) } }, given)).text).toMatch(/^Started "long"/)
+  })
+
   it('words a caller held by the levels from the fact the sessions module passes', () => {
     expect(START_TEXTS.levelHeld({ level: 2, allowed: 2 })).toBe(
       'you are at level 2 of your project, the deepest the person allows. Do the work yourself, or say in your reply what is needed; the person can raise the limit.',

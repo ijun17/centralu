@@ -27,7 +27,6 @@ import {
 } from './start-agent-terms.js'
 import { realOs } from '../os/real.js'
 import { call, FILL } from '../call-shape.js'
-import { label, shortId } from '../session-ref.js'
 
 // Moved to the terms start_agent's modules share (#428); still importable from here
 export { ASK_THE_PERSON, agentStartPending, agentStartPersonText } from './start-agent-terms.js'
@@ -320,14 +319,8 @@ export class AgentStartFlow {
     if (setupProblems.length) this.host.notice(child.id, worktreeSetupFrame(setupProblems))
     // The task is mail from its starter that needs the child's reply (design §5.3): the delivery gives it as the child's first input
     const mailed = this.host.mailTask(callerId, child, choice.task)
-    // The session stays, the caller's child: the task can be sent again by mail
-    if ('error' in mailed) {
-      const made = { id: child.id, name: this.host.meta.get(child.id)?.name ?? child.name }
-      return done({
-        ok: false,
-        error: `Started ${label(made)}, but could not give it the task: ${mailed.error}. Send it the task: ${call('mail', 'send', { to: shortId(child.id), text: FILL, needsReply: true })}.`,
-      })
-    }
+    // Its error as it is: the session stays, the caller's child (owner 12-05 Q2)
+    if ('error' in mailed) return done({ ok: false, error: mailed.error })
     const notice = this.host.handles.get(child.id)?.delegationNotice?.()
     const made = { id: child.id, name: this.host.meta.get(child.id)?.name ?? child.name, tool: child.tool }
     return { child: made, notice: [unchecked, forkNote, notice].filter(Boolean).join('; ') || undefined, taskMail: mailed.messageId }

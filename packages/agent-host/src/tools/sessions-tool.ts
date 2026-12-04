@@ -4,6 +4,7 @@ import type { RecallHit } from '../adapters/contract.js'
 import type { ActOutcome, StartOpts, StartOutcome } from '../sessions/ports.js'
 import type { ToolOutput } from '../apps/contract.js'
 import { UNTRUSTED_LINES } from '../mail/frame.js'
+import { BODY_CHARS } from '../mail/mailbox.js'
 import { action, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { done, quote, refuse } from './answer.js'
 import { call, FILL } from '../call-shape.js'
@@ -112,6 +113,8 @@ async function startAnswer(r: StartOutcome, project: string | undefined, ctx: To
 
 /** sessions start: a child session on a task, which never waits */
 async function startSession(args: StartOpts, ctx: ToolContext): Promise<ToolOutput> {
+  // The task goes as mail: one too long for it is refused before anything is made (owner 12-05 Q2)
+  if (args.task.length > BODY_CHARS) return refuse('started', `the task goes as mail, which holds at most ${BODY_CHARS.toLocaleString('en-US')} characters.`, 'shorten it.')
   return startAnswer(await ctx.sessions.start(ctx.sessionId, args, (projectId) => roleOfCtx(ctx).startsIn(ctx.me, projectId) === 'consent'), args.project?.trim(), ctx)
 }
 
