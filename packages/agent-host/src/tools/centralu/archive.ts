@@ -36,8 +36,8 @@ export const ARCHIVE = [
   command('archive', {
     name: 'delete_session',
     about:
-      `Archives a session, as the window's delete does; restore_archived brings it back. Its worktree and the tool's own conversation file stay. A session you started is archived with ${call('sessions', 'archive', { sessionId: FILL })}. ` +
-      'The person approves a card first when moving it drops something restoring does not bring back (a caller waiting for its reply, mail it owes), and always under the safe preset; an idle session nobody waits on is moved with no card, so tell the person what you archived. Refused while the session is working, waiting on the person or has a background job running.',
+      `Archives a session at once, with no card, as ${call('sessions', 'archive', { sessionId: FILL })} does; restore_archived brings it back. Its worktree and the tool's own conversation file stay. ` +
+      'A starred session is refused until it is unstarred.',
     args: z.object({ sessionId: z.string().describe(`The session's id, as ${call('sessions', 'find')} gives it.`) }),
     run: ({ sessionId }, ctx) => flow({ action: 'delete_session', sessionId: sessionId.trim() }, ctx),
   }),
