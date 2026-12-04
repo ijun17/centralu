@@ -2286,7 +2286,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     expect(found.text).toContain(`- ${there('coord', COORD)}`)
     expect(found.text).not.toMatch(/remote assistant/)
     const hit = found.text.split('\n').find((l) => l.startsWith(`- ${there('w1', W1)}`))
-    const around = / at (\d+): /.exec(hit ?? '')
+    const around = / turn (\d+): /.exec(hit ?? '')
     expect(around).not.toBeNull()
     const at = await tool('sessions', 'read', { sessionId: onM1(W1), around: Number(around![1]), turns: 2 })
     expect(at.text).toContain('The zebracrossing job now runs at 02:00.')
@@ -2369,7 +2369,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
   it('changes a machine’s session’s settings there, and says so to the hub’s windows (step 2)', async () => {
     const { tool, remote, hub } = await rig()
     const u = await ui(hub.port)
-    expect(await tool('centralu', 'update_session_settings', { sessionId: onM1(W1), model: 'scripted-1' })).toMatchObject({ text: expect.stringContaining(`Changed: m1.${W1}`) })
+    expect(await tool('centralu', 'update_session_settings', { sessionId: onM1(W1), model: 'scripted-1' })).toMatchObject({ text: expect.stringContaining(`Changed: "w1" (m1.${W1.slice(0, 8)})`) })
     expect(remote.mgr.listSessions().find((s) => s.id === W1)!.model).toBe('scripted-1')
     await eventually(() => u.events().some((e: any) => e.type === 'settings_changed' && e.sessionId === `m1.${W1}` && e.model === 'scripted-1'))
   })
