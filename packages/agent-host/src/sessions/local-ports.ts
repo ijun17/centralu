@@ -1,4 +1,5 @@
-import type { ChildRunResult, CentraluTools, SessionReads, StartAgentOpts } from '../adapters/contract.js'
+import type { AgentSessionOpts, ChildRunResult, SessionReads, StartAgentOpts } from '../adapters/contract.js'
+import type { TrashAnswer, TrashRequest } from './trash-flow.js'
 import { isAssistantKind, sidebarParentOf, type SessionInfo } from '@cc/protocol'
 import type { ListedSession, ProjectRow, SessionDirectory, SessionRow } from '../session-ref.js'
 import { labelOf } from './transcript-view.js'
@@ -19,8 +20,10 @@ import { toolLinesOf } from './session-lines.js'
 export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader' | 'tellStart' | 'stoppedBy' | 'uiPreferences' | 'cwdFor'> & {
   /** The one start entry (`AgentStartFlow.startAgent`) */
   startAgent: (callerId: string, opts: StartAgentOpts) => Promise<ChildRunResult>
-  /** The operations the host runs for a session (assistant-seat.ts) */
-  centraluToolsFor: (sessionId: string, hubView?: boolean) => CentraluTools
+  /** An archive of the caller's own child (`DelegationFlow.agentSession`) */
+  agentSession: (callerId: string, opts: AgentSessionOpts) => Promise<ChildRunResult>
+  /** The session archive's commands (`TrashFlow.run`) */
+  trashRequest: (callerId: string, req: TrashRequest, signal?: AbortSignal) => Promise<TrashAnswer>
   /** What a session reads of the others (session-reads.ts); `hubView`: a hub's window, with no calling session */
   sessionReads: (callerId: string, hubView?: boolean) => SessionReads
   readonly apps: Pick<SessionAppWiring, 'requireAppAccess' | 'appsHub'>
@@ -35,7 +38,6 @@ export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProj
 }
 
 export function localSessions(host: LocalPortsHost): SessionsPort {
-  const ops = (caller: string) => host.centraluToolsFor(caller)
   return {
     directory: localDirectory(host),
     recall: (caller, word, limit) => host.sessionReads(caller).recall(word, limit),
@@ -61,8 +63,8 @@ export function localSessions(host: LocalPortsHost): SessionsPort {
       // W20 names the project the session went to, as the person's sidebar does
       return startOutcome(r, there ? { project: there.name, machine: there.machine, worktree: false } : { project: project?.name ?? null, machine: o.machine ?? null, worktree: o.worktree === true })
     },
-    stop: (caller, sessionId) => act(host, ops(caller), caller, sessionId, 'stop'),
-    archive: (caller, sessionId) => act(host, ops(caller), caller, sessionId, 'delete'),
+    stop: (caller, sessionId) => act(host, caller, sessionId, 'stop'),
+    archive: (caller, sessionId) => act(host, caller, sessionId, 'delete'),
     compact: (caller, focus, then) => host.selfCompaction.request(caller, focus, then),
   }
 }
@@ -122,13 +124,13 @@ function startOutcome(r: ChildRunResult, where: { project: string | null; machin
  * (W19; provisional, owner question Q3). An archive of the caller's own child in its own project goes the child's way (a worktree's branch is set aside), any
  * other the general way
  */
-async function act(host: LocalPortsHost, base: CentraluTools, caller: string, sessionId: string, action: 'stop' | 'delete'): Promise<ActOutcome> {
+async function act(host: LocalPortsHost, caller: string, sessionId: string, action: 'stop' | 'delete'): Promise<ActOutcome> {
   if (action === 'delete' && host.keptByStar(sessionId)) return { state: 'starred' }
   const target = host.meta.get(sessionId)
   const named = { id: sessionId, name: target?.name ?? sessionId }
   const own = (target?.askedBy === caller && target.projectId === host.meta.get(caller)?.projectId) || host.remoteStarter(sessionId) === caller
   if (action === 'delete' && own) {
-    const r = await base.agentSession({ sessionId, action })
+    const r = await host.agentSession(caller, { sessionId, action })
     if (!r.ok) return { state: 'refused', text: r.error }
     const session = { id: r.sessionId, name: r.sessionName }
     const kept = r.state === 'deleted' && r.setAside && r.setAside.commits + r.setAside.changedFiles > 0 ? { branch: r.branch, commits: r.setAside.commits, changedFiles: r.setAside.changedFiles } : undefined
@@ -146,8 +148,9 @@ async function act(host: LocalPortsHost, base: CentraluTools, caller: string, se
     host.interrupt(sessionId)
     return { state: 'done', session: named }
   }
-  const r = await base.trash?.({ action: 'delete_session', sessionId })
-  if (!r) return { state: 'refused', text: 'this session cannot do that here.' }
+  // The archive's delete_session, which only the Assistant runs (TrashFlow)
+  if (!isAssistantKind(host.meta.get(caller)?.kind)) return { state: 'refused', text: 'Only the Assistant manages the session archive' }
+  const r = await host.trashRequest(caller, { action: 'delete_session', sessionId })
   return r.ok ? { state: 'done', session: named, note: r.text } : { state: 'refused', text: r.error }
 }
 

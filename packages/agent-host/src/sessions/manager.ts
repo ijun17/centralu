@@ -1023,6 +1023,8 @@ export class SessionManager {
       assistantMemory: (...a) => self.launchInputs.assistantMemory(...a),
       centraluToolsFor: (...a) => self.centraluToolsFor(...a),
       sessionReads: (...a) => self.sessionReads(...a),
+      agentSession: (...a) => self.agentSession(...a),
+      trashRequest: (sessionId, req, signal) => self.trashFlow.run(sessionId, req, signal),
       startAgent: (...a) => self.startAgent(...a),
       onEvent: (e: NormalizedEvent, from?: SessionHandle | null) => self.events.onEvent(e, from),
       // The background work the session's tool lists as running, which a turn ending now does not end (#721); a timer it holds is not work
@@ -1148,7 +1150,6 @@ export class SessionManager {
       get proposals() {
         return proposals()
       },
-      agentSession: (...a) => this.agentSession(...a),
       autoBoundaryOpen: (...a) => parts.autoBoundaryOpen(...a),
       projectTrusted: (...a) => parts.projectTrusted(...a),
       routedCards: (...a) => parts.routedCards(...a),

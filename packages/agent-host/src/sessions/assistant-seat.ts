@@ -1,6 +1,6 @@
 import { type MachineInfo, type NormalizedEvent, type PermissionPreset, type SessionInfo, type SettingsApplied, type ToolName, type UpdateStatus, type UsageHistory, type UsageHistoryBy, isAssistantKind } from '@cc/protocol'
 import { projectNamed } from './project-lookup.js'
-import type { AgentSessionOpts, ChildRunResult, HandoffResult, LinkedSessions, CentraluTools, RoutedCard } from '../adapters/contract.js'
+import type { HandoffResult, LinkedSessions, CentraluTools, RoutedCard } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import type { ChildOwnership } from './child-ownership.js'
 import type { AssistantProposals } from './assistant-proposals.js'
@@ -57,8 +57,6 @@ export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'as
   appUpkeepRequest(sessionId: string, req: AppUpkeepRequest, signal?: AbortSignal): Promise<AppUpkeepAnswer>
   /** The housekeeping and read commands (#1219): `HousekeepingFlow.run`, with the Assistant as the caller */
   housekeepingRequest(sessionId: string, req: HousekeepingRequest): Promise<HousekeepingAnswer>
-  /** agent_session for the Assistant (#853), with the Assistant as the caller */
-  agentSession(callerId: string, opts: AgentSessionOpts): Promise<ChildRunResult>
   /** handoff_session (#694): `HandoffFlow.handoff`, after this seat's own scope checks */
   handoff(
     callerId: string,
@@ -128,8 +126,6 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string, h
       }
     },
 
-    agentSession: async (opts) =>
-      !hubView ? host.agentSession(assistantId, opts) : { ok: false, error: "a hub's view acts on no session here" },
 
     /*
      * Only proposes (propose-not-power). Installing and restarting only happen when the person's

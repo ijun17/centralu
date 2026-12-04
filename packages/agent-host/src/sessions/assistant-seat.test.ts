@@ -61,7 +61,6 @@ beforeEach(() => {
     trustRequest: vi.fn(),
     appUpkeepRequest: vi.fn(),
     housekeepingRequest: vi.fn(),
-    agentSession: vi.fn(async () => ({ ok: false as const, error: 'reached the start flow' })),
     handoff: vi.fn(async () => ({ ok: false as const, error: 'reached the flow' })),
     usageHistory: vi.fn(() => ({ by: 'session' as const, readings: [], rows: [] })),
     createApp: vi.fn(),

@@ -778,16 +778,13 @@ describe('starting another agent in the same project', () => {
   /*
    * #853: the Assistant handed light work outside any project to its CLI's own subagent, which never shows in
    * Centralu. It starts a child the person can watch instead, through the same flow: the card (or auto), the finish
-   * notice, stop and archive on it, and nothing on sessions it did not start. `tools`: the host's operations its actions run.
+   * notice, stop and archive on it, and nothing on sessions it did not start.
    */
   describe('started by the Assistant, outside any project (#853)', () => {
-    const centraluTools = async () => {
-      const orch = await w.mgr.assistant()
-      return { orch, tools: w.mgr.centraluToolsFor(orch.id) }
-    }
+    const theAssistant = async () => ({ orch: await w.mgr.assistant() })
 
     it('asks the person on a card that names no project, and the child works in a folder of its own with no project', async () => {
-      const { orch } = await centraluTools()
+      const { orch } = await theAssistant()
       const p = w.mgr.startAgent(orch.id, { task: 'Look up the release notes' })
       await w.until(() => !!agentCard(orch.id))
       const card = agentCard(orch.id)!
@@ -815,7 +812,7 @@ describe('starting another agent in the same project', () => {
       const acp = new CrossAdapter('acp-like')
       Object.assign(acp.capabilities, { keepsRepoFilesOut: false })
       w.adapters.set(acp.tool, acp)
-      const { orch } = await centraluTools()
+      const { orch } = await theAssistant()
       expect(await w.mgr.startAgent(orch.id, { task: 'Look up the release notes', tool: acp.tool })).toEqual({
         ok: false, error: `${acp.descriptor.label} cannot run a session outside any project; start it with tool "claude" or "codex".`,
       })
@@ -830,7 +827,7 @@ describe('starting another agent in the same project', () => {
     // The session role's rules over the real manager: it reads every session but the Assistant's conversation, and stops only its own
     it("reads its sibling but not the Assistant's conversation, mails its parent, and stops no session it did not start", async () => {
       mailOn()
-      const { orch } = await centraluTools()
+      const { orch } = await theAssistant()
       await w.mgr.updateSettings(orch.id, { permissionPreset: 'auto' }, 'person')
       await w.mgr.startAgent(orch.id, { task: 'first lookup' })
       await w.mgr.startAgent(orch.id, { task: 'second lookup' })
@@ -850,7 +847,7 @@ describe('starting another agent in the same project', () => {
      * every other one, and several would write over each other there.
      */
     it("gives each child a folder of its own, never the Assistant's, gone when the child is deleted for good", async () => {
-      const { orch } = await centraluTools()
+      const { orch } = await theAssistant()
       await w.mgr.updateSettings(orch.id, { permissionPreset: 'auto' }, 'person')
       await w.mgr.startAgent(orch.id, { task: 'first lookup' })
       await w.mgr.startAgent(orch.id, { task: 'second lookup' })
@@ -871,7 +868,7 @@ describe('starting another agent in the same project', () => {
     })
 
     it('"always for the project" on its card is always for the Assistant, remembered for no project', async () => {
-      const { orch } = await centraluTools()
+      const { orch } = await theAssistant()
       const p = w.mgr.startAgent(orch.id, { task: 'first lookup' })
       await w.until(() => !!agentCard(orch.id))
       w.mgr.inputs.respondApproval(orch.id, agentCard(orch.id)!.requestId, 'always', 'project')
@@ -881,9 +878,9 @@ describe('starting another agent in the same project', () => {
     })
 
     it('works on no session it did not start, and has no worktree to give', async () => {
-      const { orch, tools } = await centraluTools()
+      const { orch } = await theAssistant()
       const other = await session()
-      expect(await tools.agentSession({ sessionId: other, action: 'delete' })).toMatchObject({ ok: false, error: expect.stringContaining('is not a session this session started') })
+      expect(await w.mgr.agentSession(orch.id, { sessionId: other, action: 'delete' })).toMatchObject({ ok: false, error: expect.stringContaining('is not a session this session started') })
       expect(await w.mgr.startAgent(orch.id, { task: 'x', worktree: true })).toMatchObject({ ok: false, error: expect.stringContaining("so it has no worktree. Start it without one, or mail the work to a project's session") })
       expect(childrenOf(orch.id)).toEqual([])
     })

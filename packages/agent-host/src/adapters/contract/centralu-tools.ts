@@ -550,8 +550,6 @@ export type CentraluTools = {
     sessionId: string,
     s: { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null },
   ): Promise<{ ok: boolean; error?: string; /** takes effect once the running turn ends (#164) */ deferred?: boolean }>
-  /** Archives a session the caller started (#561) */
-  agentSession(opts: AgentSessionOpts): Promise<ChildRunResult>
   /**
    * **Proposes to the person** that an MCP server be installed (a dogfooding request — wanting to
    * equip itself with a capability like Playwright). Follows the propose-not-power rule exactly:
