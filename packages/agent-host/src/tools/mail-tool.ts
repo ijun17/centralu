@@ -11,6 +11,7 @@ import { call, FILL } from '../call-shape.js'
 import { reads, type ToolContext } from './context.js'
 import { label, resolve, shortId, unresolvedText } from '../session-ref.js'
 import { notice } from '../notice.js'
+import { SINCE_FORMS, sinceOf, sinceRefused } from './since.js'
 
 /*
  * The `mail` tool (docs/agent-host/tool-profiles.md "Mail"): every message between agents and to the person. The mailbox keeps
@@ -87,29 +88,20 @@ function recipient(ctx: ToolContext, to: string): { to: MailTo; note?: string } 
   return { to: { sessionId: r.session.id } }
 }
 
-/** `since` as find takes it: "30m", "2h", "3d", or a date */
-function sinceOf(s: string, now: number): number | null {
-  const m = /^(\d+)\s*(m|h|d)$/i.exec(s.trim())
-  const unit = m?.[2]?.toLowerCase()
-  if (m && unit) return now - Number(m[1]) * (unit === 'd' ? 86_400_000 : unit === 'h' ? 3_600_000 : 60_000)
-  const t = Date.parse(s.trim())
-  return Number.isNaN(t) ? null : t
-}
-
 const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   action({
     name: 'find',
     summary: 'mail, sent and received. With no args: your unread mail and mail waiting for your reply. With sessionId: that session\'s mail.',
     args: z.object({
       words: z.union([z.string(), z.array(z.string())]).optional().describe('several words, synonyms included; any one may match, the mail more of them match first'),
-      since: z.string().optional().describe('sent since: "30m", "2h", "3d" or a date (2026-12-01)'),
+      since: z.string().optional().describe(`sent since: ${SINCE_FORMS}`),
       unanswered: z.enum(['by me', 'by them']).optional().describe('"by me": mail waiting for your reply; "by them": mail you sent that waits for its reply'),
       sessionId: z.string().optional().describe("that session's mail, sent and received"),
     }),
     run: (a, ctx) =>
       withOps(ctx, 'find', async (ops) => {
-        const since = a.since === undefined ? undefined : sinceOf(a.since, Date.now())
-        if (since === null) return refuse('found', `since ${JSON.stringify(a.since)} is not a time.`, 'give "30m", "2h", "3d" or a date (2026-12-01).')
+        const since = sinceOf(a.since, Date.now())
+        if (since === null) return sinceRefused('found', a.since ?? '')
         const party = a.sessionId === undefined ? undefined : recipient(ctx, a.sessionId)
         if (party && 'refused' in party) return party.refused
         const words = Array.isArray(a.words) ? a.words.join(' ') : (a.words ?? '')
@@ -203,13 +195,13 @@ export const MAIL_TOOL: ToolSpec<ToolContext> = {
   actions: ACTIONS,
 }
 
-/** A party as a sentence names it to the reader: "name" (id), the person, the app "x", Centralu */
+/** A party as a sentence names it to the reader: a session by its label, the person, the app "x", Centralu */
 function partyText(address: string, ops: MailView): string {
   if (isPerson(address)) return 'the person'
   if (address === CENTRALU) return 'Centralu'
   if (senderKind(address) === 'app') return `the app ${appName(address, ops)}`
   const p = ops.party(address)
-  return p ? (p.name === p.id ? p.id : `${JSON.stringify(oneLineText(p.name, 80))} (${p.id})`) : address
+  return p ? label(p) : address
 }
 
 function appName(address: string, ops: MailView): string {
@@ -334,9 +326,6 @@ function age(at: number): string {
   return `${Math.round(s / 86400)}d`
 }
 
-/** A session as a notice names it: "name" (id) */
-const named = (by: { name: string; id: string }): string => (by.name === by.id ? by.id : `${JSON.stringify(oneLineText(by.name, 80))} (${by.id})`)
-
 /** W19's words for why a session stopped */
 const STOPPED: Record<StopReason['why'], (r: StopReason) => string> = {
   person: () => 'the person stopped it',
@@ -358,7 +347,7 @@ function deliveredLine(i: MailItem, view: MailView): string {
 
 /** The words Centralu gives an agent about mail (W7 to W11, W16 to W19) */
 export const MAIL_TEXTS: MailTexts = {
-  handledWithoutReply: (m, by) => notice(`${by ? named(by) : 'The person'} marked your ${m.id} ${firstLine(m)} handled without replying. Needs no reply.`),
+  handledWithoutReply: (m, by) => notice(`${by ? label(by) : 'The person'} marked your ${m.id} ${firstLine(m)} handled without replying. Needs no reply.`),
   delivered: (items, view) => {
     const [only] = items
     if (only && items.length === 1) return mailText(only, view)
@@ -369,7 +358,7 @@ export const MAIL_TEXTS: MailTexts = {
     const one = items[0]?.message.id ?? ''
     return [notice('You rested without replying to:'), ...lines, `If one needs nothing from you: ${call('mail', 'handled', { mailId: one })}.`].join('\n')
   },
-  unansweredAfterReminders: (m, by) => notice(`${named(by)} did not answer your ${m.id} ${firstLine(m)} after two reminders, so Centralu marked it handled. Needs no reply.`),
-  stoppedWithout: (m, by, reason) => notice(`${named(by)} stopped (${STOPPED[reason.why](reason)}) without answering your ${m.id} ${firstLine(m)}, so Centralu marked it handled. Needs no reply.`),
-  senderArchived: (m, by) => notice(`${named(by)} was archived, so Centralu withdrew its ${m.id} ${firstLine(m)}. Needs no reply.`),
+  unansweredAfterReminders: (m, by) => notice(`${label(by)} did not answer your ${m.id} ${firstLine(m)} after two reminders, so Centralu marked it handled. Needs no reply.`),
+  stoppedWithout: (m, by, reason) => notice(`${label(by)} stopped (${STOPPED[reason.why](reason)}) without answering your ${m.id} ${firstLine(m)}, so Centralu marked it handled. Needs no reply.`),
+  senderArchived: (m, by) => notice(`${label(by)} was archived, so Centralu withdrew its ${m.id} ${firstLine(m)}. Needs no reply.`),
 }

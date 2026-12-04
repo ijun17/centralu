@@ -9,7 +9,8 @@ import { done, quote, refuse } from './answer.js'
 import { call, FILL } from '../call-shape.js'
 import { reads, roleOfCtx, sessionNamed, type ToolContext } from './context.js'
 import { FIRST_LEVEL, type Standing } from './roles.js'
-import { likeHeadings, projectNamed, sidebarList, sinceOf } from './sidebar-list.js'
+import { likeHeadings, projectNamed, sidebarList } from './sidebar-list.js'
+import { SINCE_FORMS, sinceOf, sinceRefused } from './since.js'
 import { noProjectNamed } from '../sessions/project-lookup.js'
 import { label, shortId } from '../session-ref.js'
 import { startedLine } from '../start-texts.js'
@@ -27,8 +28,8 @@ const sessionsCall = (action: string, args: Parameters<typeof call>[2] = {}) => 
  */
 async function findSessions(args: { words?: string | string[]; project?: string; since?: string }, ctx: ToolContext): Promise<ToolOutput> {
   const words = Array.isArray(args.words) ? args.words.join(' ') : args.words?.trim()
-  const since = args.since?.trim() ? sinceOf(args.since, Date.now()) : undefined
-  if (since === null) return refuse('listed', `since takes "30m", "2h", "3d" or a date, not ${JSON.stringify(args.since)}.`)
+  const since = sinceOf(args.since, Date.now())
+  if (since === null) return sinceRefused('listed', args.since ?? '')
   const { projects, sessions } = await ctx.sessions.directory.sidebar()
   if (args.project?.trim()) {
     const named = projectNamed(projects, args.project)
@@ -155,7 +156,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     args: z.object({
       words: z.union([z.string(), z.array(z.string())]).optional().describe('several words, synonyms included; any one may match a project, a session or a past conversation'),
       project: z.string().optional().describe("one project, by its name or id as the list shows it"),
-      since: z.string().optional().describe('only sessions active since then: "30m", "2h", "3d" or a date (2026-12-01)'),
+      since: z.string().optional().describe(`only sessions active since then: ${SINCE_FORMS}`),
     }),
     example: { words: 'release notes changelog' },
     run: (a, ctx) => findSessions(a, ctx),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ListedSession, ProjectRow } from '../session-ref.js'
-import { LINES_PER_PROJECT, LIST_LINES, sidebarList, sinceOf } from './sidebar-list.js'
+import { LINES_PER_PROJECT, LIST_LINES, sidebarList } from './sidebar-list.js'
+import { sinceOf } from './since.js'
 
 /** How `sessions find` folds what does not fit (docs/agent-host/tool-profiles.md "Finding sessions"): never a silent cut */
 
@@ -60,5 +61,6 @@ describe('sidebarList', () => {
     expect(sinceOf('2h', 10_000_000)).toBe(10_000_000 - 7_200_000)
     expect(sinceOf('2026-12-01', 0)).toBe(Date.parse('2026-12-01'))
     expect(sinceOf('soon', 0)).toBeNull()
+    expect(sinceOf('  ', 0)).toBeUndefined()
   })
 })

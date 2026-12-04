@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { MailTo, MailPort } from '../mail/port.js'
 import { runTool } from './runner.js'
+import { MAIL_TEXTS } from './mail-tool.js'
+import type { MailRow } from '../dev-services/store/mailbox.js'
 import { shortId } from '../session-ref.js'
 import { ARCHIVED, ASSISTANT, CHILD, HEIR, PARENT, contextFor, world, type Calls } from './tools.test-helpers.js'
 
@@ -8,12 +10,14 @@ import { ARCHIVED, ASSISTANT, CHILD, HEIR, PARENT, contextFor, world, type Calls
 
 const addressOf = (id: string) => `session:h/${id}`
 
+const MAIL = { id: 'h.m_9', body: 'port the lexer' } as MailRow
+
 const partyId = (to: MailTo) => (typeof to === 'object' ? to.sessionId : to)
 
-function mailbox(calls: Calls): MailPort {
+function mailbox(calls: Calls, name = 'worker'): MailPort {
   const no = () => Promise.reject(new Error('not here'))
   return {
-    view: () => ({ me: addressOf(PARENT), party: (a) => ({ name: a.endsWith(HEIR) ? 'release notes' : 'worker', id: a.slice(-36, -28) }), message: () => null }),
+    view: () => ({ me: addressOf(PARENT), party: (a) => ({ name: a.endsWith(HEIR) ? 'release notes' : name, id: a.slice(-36, -28) }), message: () => null }),
     send: async (_caller, input) => {
       calls.push({ name: 'send', args: [{ ...input, to: partyId(input.to) }] })
       return { id: 'h.m_1', to: addressOf(partyId(input.to)) }
@@ -26,9 +30,9 @@ function mailbox(calls: Calls): MailPort {
   }
 }
 
-const send = (from: string, to: string, more: Record<string, unknown> = {}) => {
+const send = (from: string, to: string, more: Record<string, unknown> = {}, name?: string) => {
   const calls: Calls = []
-  const ctx = contextFor(from, world(), { mail: mailbox(calls) })
+  const ctx = contextFor(from, world(), { mail: mailbox(calls, name) })
   return runTool(ctx, 'mail', { action: 'send', args: { to, text: 'hello', needsReply: true, ...more } }).then((r) => ({ ...r, calls }))
 }
 
@@ -37,6 +41,13 @@ describe('mail send', () => {
     const r = await send(PARENT, shortId(CHILD))
     expect(r.text).toBe('Sent to "worker" (c2000000) as h.m_1. You are woken when it answers; meanwhile do other work or end your turn.')
     expect(r.calls[0]?.args[0]).toMatchObject({ to: CHILD, needsReply: true })
+  })
+
+  // Design §4 ③: one label for a session in every answer and notice
+  it('names a session as every answer does, an unnamed one as "Untitled"', async () => {
+    expect((await send(PARENT, shortId(CHILD), {}, '')).text).toMatch(/^Sent to "Untitled" \(c2000000\) as h\.m_1\./)
+    const by = { name: '', id: 'c2000000' }
+    expect(MAIL_TEXTS.stoppedWithout(MAIL, by, { why: 'person' })).toMatch(/^\[Centralu\] Notice: "Untitled" \(c2000000\) stopped/)
   })
 
   it('says mail that needs no reply needs none', async () => {

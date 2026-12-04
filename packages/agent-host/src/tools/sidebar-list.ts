@@ -130,15 +130,6 @@ export function sidebarList(listedProjects: readonly ProjectRow[], sessions: rea
   return out
 }
 
-/** Reads `since` as find takes it: "30m", "2h", "3d", or a date; null when it is neither */
-export function sinceOf(text: string, now: number): number | null {
-  const m = /^\s*(\d+)\s*([mhd])\s*$/i.exec(text)
-  const unit = m?.[2]?.toLowerCase()
-  if (m) return now - Number(m[1]) * (unit === 'd' ? 86_400_000 : unit === 'h' ? 3_600_000 : 60_000)
-  const t = Date.parse(text.trim())
-  return Number.isNaN(t) ? null : t
-}
-
 /** The project `ref` names as a heading shows it, or why none */
 export function projectNamed(projects: readonly ProjectRow[], ref: string): ProjectRow | string {
   const hits = projects.filter((p) => namesProject(p, ref))

@@ -162,7 +162,7 @@ describe('sessions find', () => {
   })
 
   it('refuses a since it cannot read, and a project no one is named', async () => {
-    expect((await run(PARENT, { action: 'find', args: { since: 'yesterday-ish' } })).text).toMatch(/^Not listed: since takes "30m", "2h", "3d" or a date/)
+    expect((await run(PARENT, { action: 'find', args: { since: 'yesterday-ish' } })).text).toBe('Not listed: since "yesterday-ish" is not a time.\nInstead: give "30m", "2h", "3d" or a date (2026-12-01).')
     expect((await run(PARENT, { action: 'find', args: { project: 'web' } })).text).toBe('Not listed: no project is named "web". Projects with similar names:\n- web-shop (p1) · this machine · trusted')
   })
 })
