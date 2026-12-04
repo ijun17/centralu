@@ -146,6 +146,66 @@ describe('a start_agent card nobody has answered yet (#673)', () => {
     expect(card(hosts[1]!, parent)).toBeUndefined()
   })
 
+  // docs/stored-shapes.md "The rules": an approval that cannot be read is a refusal, never a grant
+  it.each([['false'], [1], [{}]])('a stored approval that is not `true` (%j) raises the card again and starts nothing', async (allowed) => {
+    const a = host()
+    const { parent, requestId } = await asking(a)
+    await a.mgr.tenure.disposeAll()
+    const kept = store.children.listAgentStartRequests()[0]!.request
+    store.children.putAgentStartRequest(requestId, parent, { ...(kept as object), allowed, unchecked: 7, newer: 'kept' })
+    const b = host()
+    expect(card(b.mgr, parent)?.requestId).toBe(requestId)
+    expect(children(b.mgr, parent)).toEqual([])
+    // A note that does not read is left out alone; a field a newer build added stays in the store
+    expect(store.children.listAgentStartRequests()[0]!.request).toEqual(expect.objectContaining({ requestId, newer: 'kept' }))
+    expect(store.children.listAgentStartRequests()[0]!.request).not.toHaveProperty('allowed')
+    expect(store.children.listAgentStartRequests()[0]!.request).not.toHaveProperty('unchecked')
+  })
+
+  // The card shows the start from `detail`; one of the fields the start acts on that does not read would start another
+  it.each([
+    [{ worktreeBranch: 5 }, undefined],
+    [{ model: 7 }, true],
+    [{ effort: [] }, undefined],
+    [{ lsp: 'yes' }, true],
+    [{ name: {} }, undefined],
+  ])('a stored start field that does not read (%j, allowed %s) refuses the request: no card, nothing started', async (bad, allowed) => {
+    const a = host()
+    const { parent, requestId } = await asking(a)
+    await a.mgr.tenure.disposeAll()
+    const kept = store.children.listAgentStartRequests()[0]!.request
+    store.children.putAgentStartRequest(requestId, parent, { ...(kept as object), ...bad, ...(allowed ? { allowed } : {}) })
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const b = host()
+    await new Promise((r) => setImmediate(r))
+    expect(card(b.mgr, parent)).toBeUndefined()
+    expect(children(b.mgr, parent)).toEqual([])
+    expect(store.children.listAgentStartRequests()).toEqual([])
+    // host.log names the row it deleted (docs/stored-shapes.md rule 4)
+    expect(said).toHaveBeenCalledWith(expect.stringContaining(`start_agent request ${requestId} of session ${parent} does not read`))
+    said.mockRestore()
+    // The caller, answered "pending" before the restart, hears how it ended, and the person sees it in that session
+    await eventually(() => !!b.claude.handles.get(parent)?.sent.some((t) => t.includes(`start_agent request ${requestId} did not start a session`) && t.includes('could not read this request back')))
+    const told = events.filter((e) => e.type === 'notice' && e.sessionId === parent)
+    expect(told).toEqual([expect.objectContaining({ text: expect.stringMatching(/^Centralu could not read the request to start .+ back after it restarted\. No agent was started\.$/) })])
+  })
+
+  it('a stored request whose card does not read either is deleted and named in host.log, with nothing to tell it by', async () => {
+    const a = host()
+    const { parent, requestId } = await asking(a)
+    await a.mgr.tenure.disposeAll()
+    const kept = store.children.listAgentStartRequests()[0]!.request
+    store.children.putAgentStartRequest(requestId, parent, { ...(kept as object), worktreeBranch: 5, detail: { kind: 'agent_start' } })
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const b = host()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(said).toHaveBeenCalledWith(expect.stringContaining(`start_agent request ${requestId} of session ${parent} does not read`))
+    said.mockRestore()
+    expect(store.children.listAgentStartRequests()).toEqual([])
+    expect(card(b.mgr, parent)).toBeUndefined()
+    expect(events.filter((e) => e.type === 'notice' && e.sessionId === parent)).toEqual([])
+  })
+
   it('hidden by the caller\'s own turn after the call answered "pending", comes back when that turn ends', async () => {
     const a = host()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })

@@ -39,7 +39,7 @@ describe("an app's builder slot", () => {
     apps.setBuilder(notes, null, 'b1')
     expect(JSON.parse(store.settings.appSetting('apps.builders')!)).toEqual({ 'p1/notes': 'b2' })
     apps.setBuilder(notes, null, 'b2')
-    expect(JSON.parse(store.settings.appSetting('apps.builders')!)).toEqual({})
+    expect(store.settings.appSetting('apps.builders')).toBeNull()
   })
 
   it('a slot naming a session of another app, or none, gives no builder; an unreadable slot reads as empty', () => {
@@ -50,10 +50,20 @@ describe("an app's builder slot", () => {
     expect(apps.builderOf(notes)).toBeNull()
     apps.setBuilder({ projectId: null, appId: 'todo' }, 'u1')
     expect(JSON.parse(store.settings.appSetting('apps.builders')!)).toEqual({ '_user/todo': 'u1' })
-    // JSON that is not a map (an older or broken write) reads as empty too, and the next write replaces it
+    // What the row held is set aside before the write replaces it (docs/stored-shapes.md rule 4)
+    expect(store.settings.appSetting('apps.builders.unreadable')).toBe('not json')
+    // JSON that is not a map (an older or broken write) reads as empty too, and is set aside the same way
     store.settings.setAppSetting('apps.builders', '"x"')
     apps.setBuilder(notes, 'b9')
     expect(JSON.parse(store.settings.appSetting('apps.builders')!)).toEqual({ 'p1/notes': 'b9' })
+    expect(store.settings.appSetting('apps.builders.unreadable')).toBe('"x"')
+  })
+
+  it('a link whose value is not a session id (a newer build’s) gives no builder, and a write keeps it', () => {
+    store.settings.setAppSetting('apps.builders', JSON.stringify({ 'p1/notes': { session: 'b1' } }))
+    expect(apps.builderOf(notes)).toBeNull()
+    apps.setBuilder({ projectId: null, appId: 'todo' }, 'u1')
+    expect(JSON.parse(store.settings.appSetting('apps.builders')!)).toEqual({ 'p1/notes': { session: 'b1' }, '_user/todo': 'u1' })
   })
 
   it('busy while its builder is in a turn', () => {

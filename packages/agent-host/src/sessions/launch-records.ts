@@ -1,7 +1,5 @@
-import type { BackgroundTask, RebuildCause, SessionInfo } from '@cc/protocol'
+import type { RebuildCause, SessionInfo } from '@cc/protocol'
 import type { CreateSessionOpts, LaunchSettings } from '../adapters/contract.js'
-import { parseJson } from '../dev-services/store/json.js'
-import { isObj } from '../json-value.js'
 import { inTurn } from '../idle.js'
 import type { DelegationHost } from './delegation-flow.js'
 import type { RestartHost } from './restart-policy.js'
@@ -32,29 +30,11 @@ export class LaunchRecords {
   constructor(private readonly host: LaunchRecordsHost) {}
 
   /**
-   * The running background tasks of a session's process, kept in the store (#648) so the host that adopts the process
-   * after a swap knows what it holds: the tool lists its level only when it changes, and `close()` on a process kills
-   * its shells silently. Written on every change and when a process starts (empty). `null` when no host ever wrote it
-   * for this session, which an adopted process reads as "unknown".
+   * The running background tasks of a session's process, kept in the store (#648) for a host that adopts the process
+   * after a swap. Written on every change and when a process starts (empty); read by no build the store's floor admits.
    */
   backgroundTasksKey(sessionId: string): string {
     return `background_tasks:${sessionId}`
-  }
-
-  /**
-   * The list as kept, or null for "unknown". A record this build cannot read whole (#384: cut short, not a list, or a
-   * task in a newer build's shape) is no record: read as "nothing running", it let the adopted process sleep, which
-   * kills its shells silently. Only running tasks are ever written, so any other element is another build's.
-   */
-  keptBackgroundTasks(sessionId: string): BackgroundTask[] | null {
-    const key = this.backgroundTasksKey(sessionId)
-    const raw = this.host.store.settings.appSetting(key)
-    if (raw === null) return null
-    const list = parseJson(raw)
-    const readable = (t: unknown) => isObj(t) && typeof t.id === 'string' && t.status === 'running'
-    if (Array.isArray(list) && list.every(readable)) return list as BackgroundTask[]
-    console.error(`[agent-host] app_settings.${key} holds ${JSON.stringify(raw.slice(0, 200))}, which this build cannot read; the session's background work reads as unknown`)
-    return null
   }
 
   rememberBackgroundTasks(m: SessionInfo): void {

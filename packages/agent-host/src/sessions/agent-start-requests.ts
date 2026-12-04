@@ -1,4 +1,5 @@
-import type { PermissionPreset } from '@cc/protocol'
+import { ApprovalDetail, type PermissionPreset } from '@cc/protocol'
+import { isObj } from '../json-value.js'
 import {
   // The frame's single-line field (#120) — lives in protocol (app-frames.ts) because the mock
   // also needs to put words into a session built with the same frame.
@@ -8,20 +9,20 @@ import {
 import type { ChildRunResult } from '../adapters/contract.js'
 import type { AgentConsents } from './agent-consents.js'
 import type { Delegation } from './child-ownership.js'
-import type { AgentStartRecord, AgentStartRequest, LowMemory } from './agent-start-record.js'
+import { AgentStartRequest, type AgentStartRecord, type LowMemory } from './agent-start-record.js'
 import type { DelegationHost } from './delegation-host.js'
 import { bytesText } from '../bytes-text.js'
 import type { MemoryShortfall } from './memory-gate.js'
 import { FILL, namedCall } from './tool-seats.js'
 import { ASK_THE_PERSON, ASSISTANT_PLACE, agentStartPending, agentStartPersonText, assistantPlace, type StartProgress } from './start-agent-terms.js'
 
+/** Why a standing request the next host could not read back ended (docs/stored-shapes.md rule 3) */
+const UNREADABLE_REQUEST = 'Centralu could not read this request back after it restarted, so its card was not shown again. Ask again if the work is still needed.'
+
 /** Reads a stored request back; a row this build cannot read is dropped rather than raised half-formed */
 function readAgentStartRequest(raw: unknown): AgentStartRequest | null {
-  const r = raw as Partial<AgentStartRequest> | null
-  if (!r || typeof r !== 'object') return null
-  if (typeof r.requestId !== 'string' || typeof r.callerId !== 'string' || typeof r.projectId !== 'string') return null
-  if (typeof r.tool !== 'string' || typeof r.task !== 'string' || r.detail?.kind !== 'agent_start') return null
-  return r as AgentStartRequest
+  const r = AgentStartRequest.safeParse(raw)
+  return r.success ? r.data : null
 }
 
 /** What a standing request reaches of the rest of start_agent (`AgentStartFlow`): the child's start, the card read as consent */
@@ -50,11 +51,16 @@ export class AgentStartRequests {
 
   /** A start_agent request whose card now stands (#673): kept, in memory and in the store, until it is answered */
   openAgentStart(req: AgentStartRequest): AgentStartRecord {
+    const rec = this.track(req)
+    this.host.store.children.putAgentStartRequest(req.requestId, req.callerId, req)
+    return rec
+  }
+
+  private track(req: AgentStartRequest): AgentStartRecord {
     let end!: () => void
     const done = new Promise<void>((resolve) => (end = resolve))
     const rec: AgentStartRecord = { req, detached: false, done, end }
     this.host.children.addAgentStart(rec)
-    this.host.store.children.putAgentStartRequest(req.requestId, req.callerId, req)
     return rec
   }
 
@@ -226,7 +232,16 @@ export class AgentStartRequests {
     for (const row of this.host.store.children.listAgentStartRequests()) {
       const req = readAgentStartRequest(row.request)
       if (!req || req.requestId !== row.requestId || req.callerId !== row.callerSessionId) {
-        this.host.store.children.deleteAgentStartRequest(row.requestId)
+        console.error(`[agent-host] the start_agent request ${row.requestId} of session ${row.callerSessionId} does not read (agent_start_requests); it is deleted, and no card is raised`)
+        // Ended as any request ends, told to its caller, when the card it showed still reads
+        const shown = ApprovalDetail.safeParse(isObj(row.request) ? row.request.detail : undefined).data
+        if (shown?.kind !== 'agent_start') {
+          this.host.store.children.deleteAgentStartRequest(row.requestId)
+          continue
+        }
+        const told: AgentStartRequest = { requestId: row.requestId, callerId: row.callerSessionId, projectId: shown.project.id, tool: shown.tool, task: shown.text, detail: shown }
+        this.track(told).detached = true
+        this.endAgentStart(row.requestId, { error: UNREADABLE_REQUEST, person: agentStartPersonText(told, 'unreadable') })
         continue
       }
       this.resumeAgentStart(req)

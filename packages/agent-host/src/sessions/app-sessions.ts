@@ -30,8 +30,7 @@ import {
 import type { DelegationFlow } from './delegation-flow.js'
 import type { SessionRecord } from './session-record.js'
 import type { AppMessageSource, AppMessageVia } from './app-messages.js'
-import { parseJson } from '../dev-services/store/json.js'
-import { asObj } from '../json-value.js'
+import { textMapSetting } from '../dev-services/store/settings.js'
 import { rpcError } from '../rpc-error.js'
 import { realOs } from '../os/real.js'
 
@@ -572,8 +571,12 @@ export class AppSessions {
     this.host.onEvent({ type: 'state_change', sessionId, state: 'idle', reason: 'app_agent_finished' })
   }
 
+  private builders() {
+    return textMapSetting(this.host.store.settings, APP_BUILDERS_KEY)
+  }
+
   private builderMap(): Record<string, string> {
-    return asObj(parseJson(this.host.store.settings.appSetting(APP_BUILDERS_KEY))) as Record<string, string>
+    return this.builders().read()
   }
 
   /** Records the builder session an app points at. If `sessionId` is null, this clears it — with `only`
@@ -587,7 +590,7 @@ export class AppSessions {
     } else {
       map[key] = sessionId
     }
-    this.host.store.settings.setAppSetting(APP_BUILDERS_KEY, JSON.stringify(map))
+    this.builders().write(map)
   }
 }
 

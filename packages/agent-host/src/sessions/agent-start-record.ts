@@ -1,27 +1,30 @@
-import type { ApprovalDetail } from '@cc/protocol'
+import { z } from 'zod'
+import { ApprovalDetail } from '@cc/protocol'
 
 /**
- * A start_agent request waiting on the person's card (#673), as stored in `agent_start_requests`: everything the start needs
- * once allowed, so a host that takes over after a swap or restart can raise the card again and start the child.
+ * A start_agent request waiting on the person's card (#673), as stored in `agent_start_requests`, so the next host raises
+ * the card again. Read by docs/stored-shapes.md "The rules": a field the start acts on that does not read refuses the
+ * request, as the card (`detail`) would show another start; only the `unchecked` note is left out alone.
  */
-export type AgentStartRequest = {
-  requestId: string
-  callerId: string
-  projectId: string
-  tool: string
-  model?: string
-  effort?: string
-  worktreeBranch?: string
-  task: string
-  unchecked?: string
+export const AgentStartRequest = z.looseObject({
+  requestId: z.string(),
+  callerId: z.string(),
+  projectId: z.string(),
+  tool: z.string(),
+  model: z.string().optional(),
+  effort: z.string().optional(),
+  worktreeBranch: z.string().optional(),
+  task: z.string(),
+  unchecked: z.string().optional().catch(undefined),
   /** start_agent's code intelligence choice (#686) */
-  lsp?: boolean
+  lsp: z.boolean().optional(),
   /** The name the child starts with (#861): the caller's, or one made from its task; absent for a worktree child named by its branch */
-  name?: string
-  /** Allowed and waiting only for memory (#686): a host that takes it over starts it when memory allows, without a new card */
-  allowed?: true
-  detail: Extract<ApprovalDetail, { kind: 'agent_start' }>
-}
+  name: z.string().optional(),
+  /** Allowed and waiting only for memory (#686): started without a new card. Anything but `true` asks again */
+  allowed: z.literal(true).optional().catch(undefined),
+  detail: z.custom<Extract<ApprovalDetail, { kind: 'agent_start' }>>((d) => ApprovalDetail.safeParse(d).data?.kind === 'agent_start'),
+})
+export type AgentStartRequest = z.infer<typeof AgentStartRequest>
 
 /** One such request while this host serves it (`ChildOwnership.agentStarts`) */
 export type AgentStartRecord = {

@@ -41,9 +41,11 @@ export function agentStartPending(req: AgentStartRequest, lowMemory?: LowMemory)
 }
 
 /** What the person reads in the caller's session when a start_agent request ends without a session (#673) */
-export function agentStartPersonText(req: Pick<AgentStartRequest, 'detail'>, how: 'denied' | 'withdrawn' | 'cancelled' | 'deleted' | 'stopped' | 'untrusted' | 'failed', why?: string): string {
+export function agentStartPersonText(req: Pick<AgentStartRequest, 'detail'>, how: 'denied' | 'withdrawn' | 'cancelled' | 'deleted' | 'stopped' | 'untrusted' | 'unreadable' | 'failed', why?: string): string {
   const what = `The request to start ${req.detail.tool} (“${req.detail.text}”)`
   switch (how) {
+    case 'unreadable':
+      return `Centralu could not read the request to start ${req.detail.tool} (“${req.detail.text}”) back after it restarted. No agent was started.`
     case 'denied':
       return `${what} was denied. The session was told; no agent was started.`
     case 'cancelled':

@@ -722,7 +722,8 @@ export class SessionStarts {
        * (If messages were exchanged after the boundary, that is the new tool's conversation, and it
        * does have an externalId.)
        */
-      const boundary = Number(this.host.store.settings.appSetting(freshStartKey(m.id)) ?? '-1')
+      // A boundary that does not read is none: the history it would excuse counts as lost (docs/stored-shapes.md rule 3)
+      const boundary = this.host.store.settings.wholeNumberSetting(freshStartKey(m.id)) ?? -1
       const newest = this.host.store.messages.loadMessages(m.id, 1)[0]
       if (newest && newest.seq > boundary) {
         return {
