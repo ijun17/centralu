@@ -450,6 +450,8 @@ function landedPr(commit: string, pr = 90) {
  * source answered 403, then the artifact upload that runs after a failure complained too, and was the line quoted.
  */
 const WEBKIT_INSTALL_LOG = readFileSync(join(REPO_ROOT, 'tooling/fixtures/ci-log-webkit-install-403.txt'), 'utf8')
+/** content verify (macos-14) on 2026-10-28 (job 122750315759): the failing step's lines, cargo unable to resolve index.crates.io */
+const CRATES_DNS_LOG = readFileSync(join(REPO_ROOT, 'tooling/fixtures/ci-log-crates-dns.txt'), 'utf8')
 /** The artifact upload of `macos tests` on 2026-11-03 (job 125945853592): it kept the test times, and GitHub's artifact service could not be reached */
 const UPLOAD_ENOTFOUND_LOG = readFileSync(join(REPO_ROOT, 'tooling/fixtures/ci-log-artifact-upload-enotfound.txt'), 'utf8')
 
@@ -551,6 +553,29 @@ describe("the main guard does not revert a commit for the runner's own failure (
     expect(mainRedNotices()[0]!.text).toContain('(infrastructure failure)')
     expect(mainRedNotices()[0]!.text).not.toContain('No files were found')
     expect(guardOnDisk().hunt).toMatchObject({ red: sha, kind: 'infrastructure', step: 'Install WebKit', outcome: 'reported' })
+  })
+
+  // #1699: cargo names an unreachable registry only in the causes under its error line; the recording (job 122750315759) is that
+  // job's failing step, replayed as the fetch step build.yml runs before anything builds
+  it('reports crates that could not be fetched, failing the same way again, as infrastructure, and reverts nothing', async () => {
+    const repo = mainRepo([{ subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] }])
+    const sha = repo.shas[0]!
+    seedQueue([{ repo: R, pr: 81, lowers: [], owner: 'tester', author: 'writer', state: 'merged', commit: sha, title: 'feat(ui): change 81', updatedAt: new Date().toISOString(), reruns: {} }])
+    const ok = (name: string) => ({ name, conclusion: 'success' })
+    const steps = [ok('Set up job'), ok('Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'), ok('Run dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87'), { name: 'Fetch the crates', conclusion: 'failure' }, { name: 'cargo test', conclusion: 'skipped' }]
+    guardRuntime(repo, {
+      branchRuns: { main: [mainRun(990, sha, 'failure'), mainRun(980, repo.green, 'success')] },
+      jobs: { 990: [{ id: 34, name: 'content verify (macos-15)', status: 'completed', conclusion: 'failure', steps }] },
+      logs: { '34': CRATES_DNS_LOG },
+      on: { 'rerun-failed:990': { branchRuns: { main: [secondAttempt(sha, 'failure'), mainRun(980, repo.green, 'success')] } } },
+    })
+    await call('merge_queue')
+    await until(() => issues().length > 0 && mainRedNotices().length > 0, 'the report')
+    await polls(11)
+    expect(reruns()).toHaveLength(1)
+    expect(writes().filter((w) => w[0] === 'pr-create')).toEqual([])
+    expect(issues()[0]!.title).toBe(`Main is red at ${sha.slice(0, 7)}: an infrastructure failure, not reverted`)
+    expect(guardOnDisk().hunt).toMatchObject({ red: sha, kind: 'infrastructure', step: 'Fetch the crates', outcome: 'reported' })
   })
 
   it('reverts the culprit, saying it is a test failure, when the rerun fails inside the test steps', async () => {

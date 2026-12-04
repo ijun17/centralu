@@ -464,8 +464,14 @@ const STEP_ERROR = /^\s*(?:E: \S|(?:[A-Z]\w*)?Error\b:?|fatal: |npm ERR! |ERR_PN
 export function firstStepError(lines) {
   const w = firstStepWindow(lines)
   if (!w) return null
-  const found = lines.slice(w.start, w.end).find((l) => STEP_ERROR.test(l))
-  return found ? found.trim() : lines[w.end].slice(9)
+  const at = stepErrorAt(lines, w)
+  return at < w.end ? lines[at].trim() : lines[w.end].slice(9)
+}
+
+/** The first line of a step window (`firstStepWindow`) that a command wrote about its own failure, else the window's `##[error]` line */
+function stepErrorAt(lines, w) {
+  const at = lines.slice(w.start, w.end).findIndex((l) => STEP_ERROR.test(l))
+  return at < 0 ? w.end : w.start + at
 }
 
 /** Where the step that failed first begins and ends in a job log's lines (its `##[group]Run` line, its `##[error]` line), or null */
@@ -475,6 +481,17 @@ function firstStepWindow(lines) {
   let start = end
   while (start > 0 && !lines[start].startsWith('##[group]Run ')) start--
   return { start, end }
+}
+
+/**
+ * The failure of the step that failed first, as one text: from the first line its command wrote about the failure to its
+ * `##[error]` line, so the causes a tool chains under its error are in it (cargo's "Caused by: … Could not resolve host",
+ * #1699) and the warnings and retries before it are not. Empty when no step failed.
+ */
+export function failureText(log) {
+  const lines = cleanLog(log)
+  const w = firstStepWindow(lines)
+  return w ? lines.slice(stepErrorAt(lines, w), w.end + 1).join('\n') : ''
 }
 
 /** Every line of the step that failed first, as one text: what its command wrote before it failed, warnings included (#1450) */

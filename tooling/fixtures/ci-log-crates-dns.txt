@@ -1,0 +1,41 @@
+2026-10-28T10:02:23.9285660Z ##[group]Run cargo test --manifest-path apps/desktop/content-verify/Cargo.toml
+2026-10-28T10:02:23.9286190Z [36;1mcargo test --manifest-path apps/desktop/content-verify/Cargo.toml[0m
+2026-10-28T10:02:23.9341170Z shell: /bin/bash -e {0}
+2026-10-28T10:02:23.9341710Z env:
+2026-10-28T10:02:23.9341900Z   CARGO_HOME: /Users/runner/.cargo
+2026-10-28T10:02:23.9342120Z   CARGO_INCREMENTAL: 0
+2026-10-28T10:02:23.9342290Z   CARGO_TERM_COLOR: always
+2026-10-28T10:02:23.9342480Z ##[endgroup]
+2026-10-28T10:02:24.1333760Z [1m[92m    Updating[0m crates.io index
+2026-10-28T10:02:24.1397910Z [1m[33mwarning[0m: spurious network error (3 tries remaining): [6] Couldn't resolve host name (Could not resolve host: index.crates.io)
+2026-10-28T10:02:24.8128460Z [1m[33mwarning[0m: spurious network error (2 tries remaining): [6] Couldn't resolve host name (Could not resolve host: index.crates.io)
+2026-10-28T10:02:28.3919610Z [1m[33mwarning[0m: spurious network error (1 try remaining): [6] Couldn't resolve host name (Could not resolve host: index.crates.io)
+2026-10-28T10:02:34.9155820Z [1m[33mwarning[0m: spurious network error (3 tries remaining): [6] Couldn't resolve host name (Could not resolve host: index.crates.io)
+2026-10-28T10:02:36.3528570Z [1m[33mwarning[0m: spurious network error (2 tries remaining): [6] Couldn't resolve host name (Could not resolve host: index.crates.io)
+2026-10-28T10:02:39.9292920Z [1m[33mwarning[0m: spurious network error (1 try remaining): [6] Couldn't resolve host name (Could not resolve host: index.crates.io)
+2026-10-28T10:02:46.4326770Z [1m[33mwarning[0m: spurious network error (3 tries remaining): [6] Couldn't resolve host name (Could not resolve host: index.crates.io)
+2026-10-28T10:02:47.5311520Z [1m[33mwarning[0m: spurious network error (2 tries remaining): [6] Couldn't resolve host name (Could not resolve host: index.crates.io)
+2026-10-28T10:02:51.0973160Z [1m[33mwarning[0m: spurious network error (1 try remaining): [6] Couldn't resolve host name (Could not resolve host: index.crates.io)
+2026-10-28T10:02:57.6086570Z [1m[33mwarning[0m: spurious network error (3 tries remaining): [6] Couldn't resolve host name (Could not resolve host: index.crates.io)
+2026-10-28T10:02:58.9951190Z [1m[33mwarning[0m: spurious network error (2 tries remaining): [6] Couldn't resolve host name (Could not resolve host: index.crates.io)
+2026-10-28T10:03:02.5727880Z [1m[33mwarning[0m: spurious network error (1 try remaining): [6] Couldn't resolve host name (Could not resolve host: index.crates.io)
+2026-10-28T10:03:09.0843920Z [1m[33mwarning[0m: spurious network error (3 tries remaining): [6] Couldn't resolve host name (Could not resolve host: index.crates.io)
+2026-10-28T10:03:10.2335600Z [1m[33mwarning[0m: spurious network error (2 tries remaining): [6] Couldn't resolve host name (Could not resolve host: index.crates.io)
+2026-10-28T10:03:13.8178990Z [1m[33mwarning[0m: spurious network error (1 try remaining): [6] Couldn't resolve host name (Could not resolve host: index.crates.io)
+2026-10-28T10:03:20.3450570Z [1m[33mwarning[0m: spurious network error (3 tries remaining): [6] Couldn't resolve host name (Could not resolve host: index.crates.io)
+2026-10-28T10:03:21.8403840Z [1m[33mwarning[0m: spurious network error (2 tries remaining): [6] Couldn't resolve host name (Could not resolve host: index.crates.io)
+2026-10-28T10:03:25.4240750Z [1m[33mwarning[0m: spurious network error (1 try remaining): [6] Couldn't resolve host name (Could not resolve host: index.crates.io)
+2026-10-28T10:03:31.9795810Z [1m[91merror[0m: failed to get `base64` as a dependency of package `content-verify v0.1.0 (/Users/runner/work/centralu/centralu/apps/desktop/content-verify)`
+2026-10-28T10:03:31.9796430Z 
+2026-10-28T10:03:31.9796490Z Caused by:
+2026-10-28T10:03:31.9799250Z   failed to load source for dependency `base64`
+2026-10-28T10:03:31.9799990Z 
+2026-10-28T10:03:31.9800380Z Caused by:
+2026-10-28T10:03:31.9805410Z   unable to update registry `crates-io`
+2026-10-28T10:03:31.9808780Z 
+2026-10-28T10:03:31.9809110Z Caused by:
+2026-10-28T10:03:31.9809480Z   download of config.json failed
+2026-10-28T10:03:31.9809760Z 
+2026-10-28T10:03:31.9809900Z Caused by:
+2026-10-28T10:03:31.9810320Z   [6] Couldn't resolve host name (Could not resolve host: index.crates.io)
+2026-10-28T10:03:31.9869640Z ##[error]Process completed with exit code 101.

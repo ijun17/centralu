@@ -8,7 +8,7 @@ import { parseDocument } from 'yaml'
 // @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { workflowCheckNames } from '../.centralu/apps/project-board/ci.mjs'
 // @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
-import { REPORT_STEP, SHARDS_STEP, classifyRun, jobFailure as failureOf, onFlakyList } from '../.centralu/apps/project-board/run-failure.mjs'
+import { CRATES_STEP, REPORT_STEP, SHARDS_STEP, classifyRun, jobFailure as failureOf, onFlakyList } from '../.centralu/apps/project-board/run-failure.mjs'
 // @ts-expect-error — plain .mjs of a Centralu app
 import { onlyCancelledByBatch } from '../.centralu/apps/project-board/batch.mjs'
 import { REMOTE_NODE_TESTS, balance, remoteNodeTests, timedTests } from './os-tests.js'
@@ -277,6 +277,32 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
     expect(result).toContain('SHARDS: ${{ needs.macos-tests.result }}\n')
     expect(result).toContain('[ "$SHARDS" = success ]\n')
     expect(result).toContain(`- name: ${SHARDS_STEP}\n`)
+  })
+
+  // The board reads a failure of this step as the network's only for this name (run-failure.mjs CRATES_STEP); a crate fetched in a
+  // build or test step instead fails there, which reads as the commit's. Every job that sets Rust up is held to it, whatever then runs
+  // cargo (a test, clippy, `+stable`, tauri through pnpm or an action), since a rule by command name misses the ones it does not list.
+  it('fetches the crates in a step the board knows, right after a job sets Rust up', () => {
+    type Step = { name?: string; uses?: string; run?: string }
+    const setsRustUp = (s: Step) => /^(?:dtolnay\/rust-toolchain|swatinem\/rust-cache)@/.test(s.uses ?? '')
+    /** The jobs that set Rust up and do not fetch the crates in the step right after */
+    const unfetched = (jobs: Record<string, { steps?: Step[] }>) =>
+      Object.entries(jobs)
+        .filter(([, j]) => (j.steps ?? []).some(setsRustUp))
+        .filter(([, j]) => {
+          const steps = j.steps ?? []
+          const next = steps[steps.findLastIndex(setsRustUp) + 1]
+          return next?.name !== CRATES_STEP || !/^cargo fetch --locked --manifest-path \S+\/Cargo\.toml$/.test(next?.run ?? '')
+        })
+        .map(([id]) => id)
+    const jobs = (parseDocument(workflow).toJS() as { jobs: Record<string, { steps?: Step[] }> }).jobs
+    expect(Object.keys(jobs).filter((id) => (jobs[id]!.steps ?? []).some(setsRustUp)).sort()).toEqual(['bundle', 'content-verify', 'keeper', 'keeper-linux'])
+    expect(unfetched(jobs)).toEqual([])
+    const toolchain = { uses: 'dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87' }
+    expect(unfetched({ lint: { steps: [toolchain, { run: 'cargo clippy --manifest-path a/Cargo.toml' }] } })).toEqual(['lint'])
+    expect(unfetched({ late: { steps: [toolchain, { run: 'pnpm install' }, { name: CRATES_STEP, run: 'cargo fetch --locked --manifest-path a/Cargo.toml' }] } })).toEqual(['late'])
+    expect(unfetched({ unlocked: { steps: [toolchain, { name: CRATES_STEP, run: 'cargo fetch --manifest-path a/Cargo.toml' }] } })).toEqual(['unlocked'])
+    expect(unfetched({ ok: { steps: [toolchain, { name: CRATES_STEP, run: 'cargo fetch --locked --manifest-path a/Cargo.toml' }, { run: 'cargo +stable test' }] } })).toEqual([])
   })
 
   // #2196: the report job's upload is named for the board, which reads its failure as its shards' (no report exists when every shard failed in setup)
