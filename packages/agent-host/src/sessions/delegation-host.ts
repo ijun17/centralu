@@ -39,7 +39,7 @@ export type DelegationHost = {
   readonly adapters: Map<string, AgentAdapter>
   readonly agentRuns: Map<string, AgentRunWait>
   readonly restartPolicy: Pick<RestartPolicy, 'applyDeferredRestart' | 'backgroundKnown'>
-  readonly hostCards: Pick<HostCards, 'askHost' | 'withdrawHostAsk'>
+  readonly hostCards: Pick<HostCards, 'askHost' | 'withdrawHostAsk' | 'watchRaised'>
   autoBoundaryOpen: (sessionId: string, boundary?: string) => boolean
   /** The project-trust gate (`ProjectRegistry.trustGate`, #2159): null, or the one refusal */
   trustGate: (callerId: string | null, projectId: string | null, boundary: string) => string | null

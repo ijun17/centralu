@@ -104,8 +104,8 @@ export const SessionInfo = z.object({
    */
   parentSessionId: z.string().nullable().default(null),
   /**
-   * The same-project session that started this one (`start_agent`); a cross-project ask keeps its asker in the
-   * conversation's `from`. What an older peer reads: docs/protocol.md §3.3 ("Fields whose meaning moved").
+   * The session that started this one (`sessions start`), in this project or another (design §6); the sidebar hangs a child
+   * under it only within one project. What an older peer reads: docs/protocol.md §3.3 ("Fields whose meaning moved").
    */
   askedBy: z.string().nullable().optional(),
   /** The session this one was forked from (a busy session's copy of its conversation); the sidebar hangs it there */

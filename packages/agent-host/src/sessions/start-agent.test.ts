@@ -931,6 +931,47 @@ describe('starting another agent in the same project', () => {
     })
   })
 
+  // One start for every place (design §6): another project's child is the caller's, at level 1 there, behind the pair card the first time
+  describe('in another project of this computer', () => {
+    const card = (id: string) => w.mgr.listSessions().find((x) => x.id === id)?.pendingApproval
+    const there = () => w.mgr.listSessions().filter((x) => x.projectId === w.target.id)
+
+    it("asks the pair card the first time and answers at once; once allowed, the caller's child starts at the top of that project with its task as mail", async () => {
+      const { openTasks } = mailOn()
+      const s = await session()
+      const r = await startTool(s, { task: 'port the lexer', project: w.target.name })
+      expect(r.isError).toBeFalsy()
+      expect(card(s)?.detail.kind).toBe('project_access')
+      expect(there()).toEqual([])
+      w.mgr.inputs.respondApproval(s, card(s)!.requestId, 'always')
+      await w.until(() => notices(s).some((t) => t.includes(` in ${w.target.name}, as your child.`)))
+      const [child] = there()
+      expect(child).toMatchObject({ askedBy: s, level: 1 })
+      expect(openTasks(s, child!.id)).toEqual([expect.objectContaining({ body: 'port the lexer', needsReply: true })])
+      // The pair is remembered: the next start has no card and answers W20 itself
+      const again = await startTool(s, { task: 'port the parser', project: w.target.name })
+      expect(again.text).toMatch(new RegExp(`^Started .* in ${w.target.name}, as your child\\.`))
+      expect(there()).toHaveLength(2)
+    })
+
+    it('starts nothing when the person denies the pair card, and the caller hears why by a notice', async () => {
+      const s = await session()
+      await startTool(s, { task: 'port the lexer', project: w.target.name })
+      w.mgr.inputs.respondApproval(s, card(s)!.requestId, 'deny')
+      await w.until(() => notices(s).some((t) => t.includes('was not started: The person did not allow')))
+      expect(there()).toEqual([])
+    })
+
+    it('asks a caller outside any project once for each project (design §12)', async () => {
+      const outside = (await w.mgr.createSession({ projectId: null, cwd: w.caller.path, tool: 'claude', permissionPreset: 'normal' })).id
+      await startTool(outside, { task: 'port the lexer', project: w.target.name })
+      w.mgr.inputs.respondApproval(outside, card(outside)!.requestId, 'allow')
+      await w.until(() => there().length === 1)
+      expect((await startTool(outside, { task: 'port the parser', project: w.target.name })).text).toMatch(/^Started /)
+      expect(there().map((c) => c.askedBy)).toEqual([outside, outside])
+    })
+  })
+
   describe('in a new worktree (part 2)', () => {
     /** A worktree start answers "pending" at once (design §3), and its child comes once the worktree is set up */
     const startedIn = async (s: string, opts: Parameters<typeof w.mgr.startAgent>[1]) => {

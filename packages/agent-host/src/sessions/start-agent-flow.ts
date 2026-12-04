@@ -29,6 +29,7 @@ import {
 } from './start-agent-terms.js'
 import { realOs } from '../os/real.js'
 import { call, FILL } from '../call-shape.js'
+import { notStartedLine, startedLine } from '../start-texts.js'
 
 // Moved to the terms start_agent's modules share (#428); still importable from here
 export { ASK_THE_PERSON, agentStartPending, agentStartPersonText } from './start-agent-terms.js'
@@ -89,11 +90,19 @@ export class AgentStartFlow {
     const progress: StartProgress = {}
     const asked = new Promise<ChildRunResult>((resolve) => {
       progress.onAsking = () => {
+        if (progress.pairCard && !progress.requestId) return resolve({ ok: true, state: 'pending', sessionId: '', sessionName: '', tool: opts.tool ?? '' })
         const standing = progress.requestId ? this.host.children.agentStarts.get(progress.requestId) : undefined
         if (standing && !standing.ended) resolve({ ...agentStartPending(standing.req, standing.lowMemory), ...(progress.settingUp ? { settingUp: true as const } : {}) })
       }
     })
-    const set = await Promise.race([this.setUpAgent(callerId, opts, progress), asked.then((r) => ({ done: r }))])
+    const setting = this.setUpAgent(callerId, opts, progress)
+    const set = await Promise.race([setting, asked.then((r) => ({ done: r, asked: true }))])
+    if ('asked' in set && progress.pairCard && !progress.requestId) {
+      // Answered while the pair card stood, before any start request, whose end would tell it: the caller hears it here (design §12)
+      void setting.then((r) => {
+        if (!progress.requestId) this.tellPairStart(callerId, opts.task, r)
+      })
+    }
     if ('done' in set) return set.done
     const { d, notice, taskMail } = set
     const result = this.flow.agentWorking(d)
@@ -109,25 +118,28 @@ export class AgentStartFlow {
   ): Promise<{ done: ChildRunResult } | { key: string; d: Delegation; notice: string | undefined; taskMail?: string }> {
     const done = (r: ChildRunResult) => ({ done: r })
     const caller = this.host.meta.get(callerId)
-    // The Assistant starts children outside any project (#853); any other session in its own project
+    // The Assistant starts children outside any project (#853); any session in another project (design §6), any other in its own
     const fromAssistant = isAssistantKind(caller?.kind)
-    if (!caller || (!caller.projectId && !fromAssistant)) return done({ ok: false, error: 'This session belongs to no project, so it cannot start agents.' })
-    // How deep sessions may start others (levels.ts): a setting, read now, that no preset opens
-    const deep = levelRefusal(caller, this.host.uiPreferences())
+    const elsewhere = opts.project && opts.project.id !== caller?.projectId ? opts.project : null
+    if (!caller || (!caller.projectId && !fromAssistant && !elsewhere)) return done({ ok: false, error: 'This session belongs to no project, so it cannot start agents.' })
+    // How deep sessions may start others (levels.ts): a setting, read now, that no preset opens. A child in another project is at its level 1
+    const deep = elsewhere ? null : levelRefusal(caller, this.host.uiPreferences())
     if (deep) return done({ ok: false, error: deep })
-    const project = fromAssistant ? assistantPlace(caller) : this.host.store.projects.listProjects().find((p) => p.id === caller.projectId)
-    if (!project) return done({ ok: false, error: 'This session\'s project is no longer registered.' })
-    if (fromAssistant && (opts.worktree || opts.branch)) {
+    const listed = (id: string | null) => this.host.store.projects.listProjects().find((p) => p.id === id)
+    const project = elsewhere ? listed(elsewhere.id) : fromAssistant ? assistantPlace(caller) : listed(caller.projectId)
+    if (!project) return done({ ok: false, error: elsewhere ? 'That project is not on this computer.' : 'This session\'s project is no longer registered.' })
+    const outside = fromAssistant && !elsewhere
+    if (outside && (opts.worktree || opts.branch)) {
       return done({ ok: false, error: `A session the Assistant starts works outside any project, so it has no worktree. Start it without one, or mail the work to a project's session: ${call('mail', 'send', { to: FILL, text: FILL })}.` })
     }
-    const untrusted = fromAssistant ? null : this.host.trustGate(callerId, project.id, 'starting agents')
+    const untrusted = outside ? null : this.host.trustGate(callerId, project.id, 'starting agents')
     if (untrusted) return done({ ok: false, error: untrusted })
     const tool = opts.tool ?? this.host.firstTool(project.defaultTool)
     if (!tool) return done({ ok: false, error: 'No agent adapter is available. Install and configure an agent CLI before starting an agent.' })
     const adapter = this.host.adapters.get(tool)
     if (!adapter) return done({ ok: false, error: `No agent named "${tool}" here. Installed tools: ${[...this.host.adapters.keys()].join(', ') || 'none'}.` })
     // The Assistant's child launches with no project's trust (#2577): a tool that cannot keep its folder's files out is refused before any card
-    if (fromAssistant) {
+    if (outside) {
       const asked = { permissionPreset: caller.permissionPreset, projectTrusted: false }
       if (launchRefusal(adapter.capabilities, adapter.descriptor.label, asked)) {
         const can = [...this.host.adapters.values()].filter((a) => !launchRefusal(a.capabilities, a.descriptor.label, asked)).map((a) => a.descriptor.name)
@@ -138,7 +150,7 @@ export class AgentStartFlow {
     if (full) return done({ ok: false, error: full })
     // The model named, else the person's for the difficulty named (#729), else the project's remembered one (#107)
     const { model, effort, difficulty, fellBack } = agentChoice(
-      opts, fromAssistant ? undefined : this.host.store.projects.projectToolDefaults(project.id)[tool], this.host.uiPreferences().agentModels?.[tool], adapter.descriptor.label,
+      opts, outside ? undefined : this.host.store.projects.projectToolDefaults(project.id)[tool], this.host.uiPreferences().agentModels?.[tool], adapter.descriptor.label,
     )
     // A setting's choice is checked as a named one is: a model retired since it was picked is refused with the list.
     // The caller never named it, so the remedy it reads is to tell the person or name a model, not to leave it out
@@ -189,6 +201,15 @@ export class AgentStartFlow {
       ...(unchecked ? { unchecked } : {}),
       ...(opts.lsp !== undefined ? { lsp: opts.lsp } : {}),
       ...(name ? { name } : {}),
+    }
+    // Another project: the person's pair card first, the first time for the pair (design §6), and once per project for a caller outside any (§12)
+    if (elsewhere?.consent) {
+      const unwatch = this.host.hostCards.watchRaised(callerId, () => {
+        progress.pairCard = true
+        progress.onAsking?.()
+      })
+      const pair = await this.host.ensureProjectAccess(callerId, project.id, 'delegate', { text: opts.task }).finally(unwatch)
+      if (!pair.ok) return done({ ok: false, error: pair.error })
     }
     let request: AgentStartRequest | undefined
     const consent = await this.ensureAgentConsent(callerId, detail, undefined, (requestId) => {
@@ -347,7 +368,9 @@ export class AgentStartFlow {
     // worktree of the project's repository (part 2), which createSession makes in the worktree root
     // The Assistant's child: a folder of its own, never the Assistant's (#994)
     const scratch = project.id === ASSISTANT_PLACE ? newAssistantAgentFolder() : null
-    const cwd = scratch ?? (worktree ? project.path : (this.host.store.sessions.sessionCwd(callerId) ?? caller.worktree?.path ?? project.path))
+    // A child in another project works in that project's folder, and its worktree forks from that project's trunk
+    const home = project.id === caller.projectId
+    const cwd = scratch ?? (worktree || !home ? project.path : (this.host.store.sessions.sessionCwd(callerId) ?? caller.worktree?.path ?? project.path))
     let child: SessionInfo
     let setupProblems: string[] = []
     let forkNote: string | undefined
@@ -370,7 +393,7 @@ export class AgentStartFlow {
          * A worktree forks from what the caller works on: its own branch when it is a worktree session itself, so
          * the child starts from the caller's work; otherwise the project's trunk, as the new-session window does
          */
-        ...(worktree ? { worktree: true, worktreeBranch: worktree.branch, ...(caller.worktree ? { worktreeBase: caller.worktree.branch } : {}) } : {}),
+        ...(worktree ? { worktree: true, worktreeBranch: worktree.branch, ...(home && caller.worktree ? { worktreeBase: caller.worktree.branch } : {}) } : {}),
       })
     } catch (e) {
       // No session owns the child's folder: it goes with the failed start
@@ -402,6 +425,18 @@ export class AgentStartFlow {
     release()
     const notice = this.host.handles.get(child.id)?.delegationNotice?.()
     return { key, d, notice: [unchecked, forkNote, notice].filter(Boolean).join('; ') || undefined, taskMail: mailed.messageId }
+  }
+
+  /** How a start that answered while its pair card stood ended, as Centralu's notice to the caller (W20, or why none started) */
+  private tellPairStart(callerId: string, task: string, r: Awaited<ReturnType<AgentStartFlow['setUpAgent']>>): void {
+    if ('done' in r) {
+      if (!r.done.ok) this.host.notice(callerId, notStartedLine(task, r.done.error))
+      return
+    }
+    const child = this.host.meta.get(r.d.sessionId)
+    if (!child) return
+    const project = this.host.store.projects.listProjects().find((p) => p.id === child.projectId)?.name ?? null
+    this.host.notice(callerId, startedLine({ session: { id: child.id, name: child.name }, ...(r.taskMail ? { taskMail: r.taskMail } : {}), ...(r.notice ? { note: r.notice } : {}), project, machine: null, worktree: !!child.worktree }))
   }
 
   /** `AgentChoices.agentWorktreeBranch` (agent-choices.ts), kept on the flow for its callers */

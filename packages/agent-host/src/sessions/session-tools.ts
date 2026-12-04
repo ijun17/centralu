@@ -9,7 +9,6 @@ import type { DelegationHost } from './delegation-flow.js'
 import type { GuideSeats } from './app-guide.js'
 import type { AppSessions } from './app-sessions.js'
 import type { HostCards } from './host-cards.js'
-import { starterOf } from './starter.js'
 import { ROLES, roleOf } from '../tools/roles.js'
 import type { ToolContext } from '../tools/context.js'
 import { runTool, servedTools } from '../tools/runner.js'
@@ -84,7 +83,7 @@ export class SessionTools {
   }
 
   private liveRow(s: SessionInfo): SessionRow {
-    return { id: s.id, name: labelOf(this.host.store.messages, s), project: s.projectId, state: s.state, isAssistant: isAssistantKind(s.kind), startedBy: starterOf(this.host.store.settings, s), ...(s.starred ? { starred: true } : {}) }
+    return { id: s.id, name: labelOf(this.host.store.messages, s), project: s.projectId, state: s.state, isAssistant: isAssistantKind(s.kind), startedBy: s.askedBy ?? null, ...(s.starred ? { starred: true } : {}) }
   }
 
   /** Where names and ids resolve: this host's sessions, its archive, the linked machines' mirror and the handoff record */

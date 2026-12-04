@@ -2,7 +2,6 @@ import { errorMessage, type SessionInfo } from '@cc/protocol'
 import { bytesText } from '../bytes-text.js'
 import { labelOf } from '../sessions/transcript-view.js'
 import { liveHeirOf } from '../sessions/handoff-heirs.js'
-import { starterOf } from '../sessions/starter.js'
 import type { StopWhy } from '../sessions/interruptions.js'
 import type { Store } from '../dev-services/store.js'
 import type { SessionManager } from '../sessions/manager.js'
@@ -183,7 +182,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     caller: (id) => {
       const s = sessions.sessionInfo(id)
       // Its parent: the session that started it, in this project or (recorded apart) another
-      const parent = s ? starterOf(store.settings, s) : null
+      const parent = s ? (s.askedBy ?? null) : null
       return s && { askedBy: parent, fromHub: s.startedFromHub === true, app: (!parent && s.appId) || null }
     },
     assistantAddress,

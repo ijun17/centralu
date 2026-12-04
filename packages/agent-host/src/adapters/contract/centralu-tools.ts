@@ -430,6 +430,8 @@ export type StartAgentOpts = {
   name?: string
   /** A linked machine to start it on (#1038), by its id or name: in that machine's checkout of the caller's repository */
   machine?: string
+  /** Another project on this computer to start it in; `consent`: the caller's role asks the person for the pair first (the role table) */
+  project?: { id: string; consent: boolean }
 }
 
 /** agent_session's arguments (#561) */
@@ -558,8 +560,6 @@ export type CentraluTools = {
     effort?: string
     /** Its code intelligence on this computer (`codeIntelligenceOff`); absent: as the session's facts decide */
     lsp?: boolean
-    /** A new worktree of a project on this computer, on this branch */
-    worktree?: { branch: string }
     /** In the answer, `held`: as `sendToSession`'s, for the first instruction */
   }): Promise<{ ok: boolean; error?: string; sessionId?: string; name?: string; held?: string }>
   /**

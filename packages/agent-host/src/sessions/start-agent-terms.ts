@@ -66,4 +66,6 @@ export type StartProgress = {
   onAsking?: () => void
   /** No card: the call answered while the child's new worktree is set up */
   settingUp?: true
+  /** The pair card for another project stands (design §6): the call answered before any start request */
+  pairCard?: true
 }

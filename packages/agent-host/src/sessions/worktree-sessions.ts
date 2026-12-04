@@ -49,7 +49,6 @@ import { canonicalKey, canonicalPath, isInside, isMissingPathError } from '../de
 import { prepareWorktreeDependencies } from '../dev-services/worktree-dependencies.js'
 import { RestartPolicy } from './restart-policy.js'
 import { rpcError } from '../rpc-error.js'
-import { starterOf } from './starter.js'
 import { durationText, sleep } from '../timing.js'
 import { realOs } from '../os/real.js'
 import { isUuid } from '../uuid.js'
@@ -709,7 +708,7 @@ export class WorktreeSessions {
      * Only the worktree Centralu made for a session another session started (#1161): a person's own worktree
      * session on the same branch name, named by an id a caller knows, is never one, whatever else holds
      */
-    if (!wt.base || wt.branch !== branch || !projectId || (starterOf(this.host.store.settings, m) === null && !m.startedFromHub)) {
+    if (!wt.base || wt.branch !== branch || !projectId || (!m.askedBy && !m.startedFromHub)) {
       return kept(`it is not the worktree Centralu made for an agent started on ${branch}`)
     }
     for (const until = Date.now() + STOPPING_WAIT_MS; inTurn(m.state) && Date.now() < until; ) {

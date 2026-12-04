@@ -191,9 +191,6 @@ export class SessionStarts {
       startedByHub?: StartingHub
     },
   ): Promise<SessionInfo> {
-    if (params.askedBy && this.host.meta.get(params.askedBy)?.projectId !== params.projectId) {
-      throw new Error('A session cannot create a session in another project')
-    }
     /*
      * A handoff comes from a live session of the same project (#1487): its marker is the evidence a lineage is read from, and
      * the children it moves and the note it names are that session's. The original is still live here, since the window and
