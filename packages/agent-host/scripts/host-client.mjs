@@ -18,6 +18,8 @@ const HOST_PROTOCOL = 2
  * hooks (a Stop hook's notification), CLAUDE.md and plugins neither run nor count in a run nobody watches
  */
 export const SCRIPT_HOST_ARGS = ['--without-user-settings']
+/** And its environment: no update check or install reaches the registry or npm from a run that measures something else (#2301) */
+export const SCRIPT_HOST_ENV = { CC_UPDATES_OFFLINE: '1' }
 
 /**
  * Starts a host and resolves with it once it prints its handshake. `db` names the store file; without it the store is
@@ -28,7 +30,7 @@ export function startHost({ db, env } = {}) {
   const token = randomBytes(16).toString('hex')
   const host = spawn(process.execPath, ['--import', 'tsx', MAIN, ...SCRIPT_HOST_ARGS, '--port', '0', '--token', token, ...(db ? ['--db', db] : ['--memory'])], {
     stdio: ['ignore', 'pipe', 'inherit'],
-    env: { ...process.env, ...env },
+    env: { ...process.env, ...SCRIPT_HOST_ENV, ...env },
   })
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => (host.kill(), reject(new Error('host startup timeout'))), 60_000)

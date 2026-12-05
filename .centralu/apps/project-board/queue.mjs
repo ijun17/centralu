@@ -14,7 +14,7 @@
 // of one included, or its own head's full run (one a person started on its
 // branch). An item whose quick tier passed waits for a batch; one that cannot be batched, or whose
 // batch of one ended without landing it, needs its session.
-import { canMerge, NO_PERMISSION, quickTierReason, ranTier, squashMessage } from './ci.mjs'
+import { canMerge, endedUnpassed, unpassedRow, NO_PERMISSION, quickTierReason, ranTier, squashMessage } from './ci.mjs'
 import { CAUSE_TEXT, onFlakyList, RERUN_STUCK_MS } from './run-failure.mjs'
 import { isAcked } from './notice-acks.mjs'
 import { namesRepo, numberKey, sameRepo, short } from './util.mjs'
@@ -362,15 +362,15 @@ export function decideRun({ subject, head, checks, runs = [], failures = {}, now
   const at = new Date(now).toISOString()
   const reruns = subject.head === head ? (subject.reruns ?? {}) : {}
   const verdict = checks.verdict
-  const failedJobs = checks.rows.filter((r) => r.state === 'failed')
+  const failedJobs = checks.rows.filter(unpassedRow)
   const firstJob = failedJobs[0] ? { name: failedJobs[0].name, id: failedJobs[0].check?.jobId ?? null } : null
   const jobText = (j) => (j ? `"${j.name}"${j.id ? ` (job ${j.id})` : ''}` : 'a required check')
 
-  if (verdict === 'failing') {
+  if (endedUnpassed(verdict)) {
     if (runs.some((r) => r.status !== 'completed')) return { state: 'ci' } // a rerun starts only on a finished run
     const bad = runs.find((r) => !OK_CONCLUSIONS.has(r.conclusion))
     if (!bad)
-      return attention('failing', `${n}: required check ${jobText(firstJob)} failed at ${short(head)}, outside a run the queue can rerun. Look with ci_status; fix and push, and the queue takes the new head.`, { job: firstJob })
+      return attention(verdict, `${n}: required check ${jobText(firstJob)} ${verdict === 'failing' ? 'failed' : 'was cancelled'} at ${short(head)}, outside a run the queue can rerun. Look with ci_status; fix and push, and the queue takes the new head.`, { job: firstJob })
     const why = runFailure(bad, failures, failedJobs)
     const job = why.job ?? firstJob
     const cause = CAUSE_TEXT[why.cause] ?? why.cause
@@ -638,7 +638,7 @@ export function shardsComplete(names) {
 export function quickGreen(checks, runs, fullTier) {
   if (!fullTier || ranTier(checks, fullTier) === 'full') return false
   if (!runs?.length || runs.some((r) => r.status !== 'completed')) return false
-  return checks.verdict !== 'none' && !checks.rows.some((r) => r.state === 'failed' || r.state === 'pending')
+  return checks.verdict !== 'none' && !checks.rows.some((r) => unpassedRow(r) || r.state === 'pending')
 }
 
 /**

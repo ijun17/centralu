@@ -19,6 +19,7 @@ import { freePort } from './free-port.js'
 import { HostServer } from '../packages/agent-host/src/transport/server.js'
 import { readCredentialFile } from '../packages/agent-host/src/lifecycle/serve-credentials.js'
 import { hostProof } from '../packages/agent-host/src/transport/host-proof.js'
+import { TEST_HOST_ENV } from '../packages/agent-host/src/updates.test-helpers.js'
 import { hostLinkKey, LINK_AUTH_MARKER, linkAddress, linkPublicKeyOf, linkTranscript, parseLinkPublicKey as hostParse, signLink } from '../packages/agent-host/src/transport/link-keys.js'
 import {
   ensureServeState,
@@ -61,7 +62,7 @@ async function cli(dataDir: string, args: string[], extra: NodeJS.ProcessEnv = {
     execFile(
       process.execPath,
       [CLI, 'serve', ...args],
-      { cwd: ROOT, env: { ...process.env, CC_DATA_DIR: dataDir, CENTRALU_HOST_ENTRY: SOURCE_HOST, CI: '1', CENTRALU_SIGNIN_TASK: 'off', ...extra } },
+      { cwd: ROOT, env: { ...process.env, CC_DATA_DIR: dataDir, CENTRALU_HOST_ENTRY: SOURCE_HOST, ...TEST_HOST_ENV, CENTRALU_SIGNIN_TASK: 'off', ...extra } },
       (err, stdout, stderr) => {
         const last = stdout.trim().split('\n').at(-1) ?? ''
         let line: Record<string, any> | null = null

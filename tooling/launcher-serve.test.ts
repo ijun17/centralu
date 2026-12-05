@@ -18,6 +18,7 @@ import { createRequire } from 'node:module'
 import { createHmac, generateKeyPairSync, type KeyObject } from 'node:crypto'
 import { hostLinkKey, LINK_AUTH_MARKER, linkAddress, linkPublicKeyOf, linkTranscript, parseLinkPublicKey, signLink, verifyLink } from '../packages/agent-host/src/transport/link-keys.js'
 import {
+  CARRIED_ENV,
   connectionLine,
   decodeChildSpec,
   DEFAULT_SERVE_PORT,
@@ -102,6 +103,8 @@ import { freePort } from './free-port.js'
 import { ownProcesses } from '../packages/agent-host/src/process.test-helpers.js'
 import { pwsh7ModulePath } from '../packages/agent-host/src/links/windows-remote.test-helpers.js'
 import { removeTree } from '../packages/agent-host/src/temp-dir.test-helpers.js'
+import { TEST_HOST_ENV } from '../packages/agent-host/src/updates.test-helpers.js'
+import { OFFLINE_UPDATES_ENV } from '../packages/agent-host/src/updates-machine.js'
 
 /**
  * `centralu serve` (#82): the host without the app, on a machine the app reaches over SSH. The
@@ -801,7 +804,7 @@ describe('the launcher for non-interactive SSH shells', () => {
 
 function cliEnv(dataDir: string): NodeJS.ProcessEnv {
   // No scheduled task from a test: on a Windows machine with a desktop, --detach would start the host through one (#1224)
-  return { ...process.env, CC_DATA_DIR: dataDir, CENTRALU_HOST_ENTRY: SOURCE_HOST, CI: '1', CENTRALU_SIGNIN_TASK: 'off' }
+  return { ...process.env, CC_DATA_DIR: dataDir, CENTRALU_HOST_ENTRY: SOURCE_HOST, ...TEST_HOST_ENV, CENTRALU_SIGNIN_TASK: 'off' }
 }
 
 /** `centralu serve <args>` in the background, its output collected */
@@ -1366,11 +1369,13 @@ describe('--detach and --stop arguments', () => {
     expect(parseServeArgs(['--detach', '--stop']).error).toMatch(/--detach and --stop are separate commands/)
   })
 
-  it('carries only the data folder, the host entry and the managed mark to a detached launcher, never the token', () => {
-    const spec = encodeChildSpec({ env: { CC_DATA_DIR: '/d', CC_HOST_TOKEN: 'secret', PATH: '/bin', CENTRALU_MANAGED: '1' }, log: '/d/serve.log' })
+  it('carries only the data folder, the host entry, the managed mark and a test host’s offline updates to a detached launcher, never the token', () => {
+    const spec = encodeChildSpec({ env: { CC_DATA_DIR: '/d', CC_HOST_TOKEN: 'secret', PATH: '/bin', CENTRALU_MANAGED: '1', CC_UPDATES_OFFLINE: '1', CI: '1' }, log: '/d/serve.log' })
     expect(spec).toMatch(/^[A-Za-z0-9_-]+$/)
     expect(Buffer.from(spec, 'base64url').toString('utf8')).not.toContain('secret')
-    expect(decodeChildSpec(spec)).toEqual({ log: '/d/serve.log', env: { CC_DATA_DIR: '/d', CENTRALU_MANAGED: '1' } })
+    expect(decodeChildSpec(spec)).toEqual({ log: '/d/serve.log', env: { CC_DATA_DIR: '/d', CENTRALU_MANAGED: '1', CC_UPDATES_OFFLINE: '1' } })
+    // The launcher spells the host's variable itself: the two are one name
+    expect(CARRIED_ENV).toContain(OFFLINE_UPDATES_ENV)
     expect(parseServeArgs([`--detached-child=${spec}`])).toEqual({ mode: 'serve', port: null, child: spec })
     expect(decodeChildSpec('not base64 json')).toBeNull()
   })

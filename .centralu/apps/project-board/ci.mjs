@@ -188,8 +188,9 @@ const PASSED = new Set(['success', 'neutral', 'skipped'])
 const PENDING_STATUS = new Set(['queued', 'in_progress', 'waiting', 'requested', 'pending'])
 
 /**
- * One reported check as passed, failed or pending. `kind` is `run` (a check run: status +
- * conclusion) or `status` (a commit status: state).
+ * One reported check as passed, failed, cancelled or pending. `kind` is `run` (a check run: status +
+ * conclusion) or `status` (a commit status: state). A cancelled check ran to no result: a draft flip
+ * (#2311), a duplicate run cancelled by hand (#2257), the queue's batch, or a job past its time limit.
  */
 function checkState(c) {
   if (c.kind === 'status') {
@@ -198,15 +199,27 @@ function checkState(c) {
     return 'failed'
   }
   if (c.status !== 'completed' || PENDING_STATUS.has(c.status)) return 'pending'
+  if (c.conclusion === 'cancelled') return 'cancelled'
   return PASSED.has(c.conclusion) ? 'passed' : 'failed'
 }
 
-/** Several reports of one name (a rerun, a run and a status): the newest one counts. */
+/**
+ * Several reports of one name (a rerun, a second run on the head, a run and a status): the newest one
+ * counts, except that when it is cancelled, the newest that ran to a result counts instead (#2257). A
+ * skip is no result: a draft's run skips the job that a later run cancelled, and the skip must not read
+ * as passed. Chosen from all of a name's reports at once, so the order GitHub lists them in decides nothing.
+ */
 function latestByName(reported) {
+  const newer = (c, prev) => String(c.at ?? '') > String(prev.at ?? '') || (String(c.at ?? '') === String(prev.at ?? '') && (c.id ?? 0) > (prev.id ?? 0))
+  const newest = (list) => list.reduce((a, c) => (newer(c, a) ? c : a))
+  const cancelled = (c) => checkState(c) === 'cancelled'
+  const named = new Map()
+  for (const c of reported) named.set(c.name, [...(named.get(c.name) ?? []), c])
   const by = new Map()
-  for (const c of reported) {
-    const prev = by.get(c.name)
-    if (!prev || String(c.at ?? '') > String(prev.at ?? '') || (String(c.at ?? '') === String(prev.at ?? '') && (c.id ?? 0) > (prev.id ?? 0))) by.set(c.name, c)
+  for (const [name, list] of named) {
+    const top = newest(list)
+    const results = list.filter((c) => !cancelled(c) && c.conclusion !== 'skipped')
+    by.set(name, cancelled(top) && results.length ? newest(results) : top)
   }
   return by
 }
@@ -218,6 +231,8 @@ function latestByName(reported) {
  * reported check counts as required (and none reported means nothing to go on). Verdicts:
  * - `green`: every required check reported and passed;
  * - `failing`: a required check failed (whatever else is still running);
+ * - `cancelled`: none failed, and a required check was cancelled (whatever else is still running):
+ *   not a failure of the change, and not green; the queue reruns it (queue.mjs decideRun);
  * - `pending`: a required check is still running, or not reported yet;
  * - `none`: no check reported at all. Not green: CI may simply not have started (#380).
  * `alsoReported`: the required set is known to be incomplete (a job whose check name could not be
@@ -236,15 +251,22 @@ export function evaluateChecks({ required, reported, alsoReported = false }) {
   if (latest.size === 0) verdict = 'none'
   else if (!names.length) verdict = 'none'
   else if (count('failed')) verdict = 'failing'
+  else if (count('cancelled')) verdict = 'cancelled'
   else if (count('pending') || count('missing')) verdict = 'pending'
   else verdict = 'green'
   return {
     verdict,
     rows,
     others,
-    counts: { passed: count('passed'), failed: count('failed'), pending: count('pending'), missing: count('missing'), total: rows.length },
+    counts: { passed: count('passed'), failed: count('failed'), cancelled: count('cancelled'), pending: count('pending'), missing: count('missing'), total: rows.length },
   }
 }
+
+/** Whether a row of evaluateChecks ended without passing: failed or cancelled. */
+export const unpassedRow = (r) => r.state === 'failed' || r.state === 'cancelled'
+
+/** Whether a verdict says a required check ended without passing: what the queue reads a run's jobs for, to rerun it or say why. */
+export const endedUnpassed = (verdict) => verdict === 'failing' || verdict === 'cancelled'
 
 /**
  * Which tier of CI ran on a commit (#1066's companion, 2026-10-18): `full` when the full tier's check
@@ -442,8 +464,14 @@ const STEP_ERROR = /^\s*(?:E: \S|(?:[A-Z]\w*)?Error\b:?|fatal: |npm ERR! |ERR_PN
 export function firstStepError(lines) {
   const w = firstStepWindow(lines)
   if (!w) return null
-  const found = lines.slice(w.start, w.end).find((l) => STEP_ERROR.test(l))
-  return found ? found.trim() : lines[w.end].slice(9)
+  const at = stepErrorAt(lines, w)
+  return at < w.end ? lines[at].trim() : lines[w.end].slice(9)
+}
+
+/** The first line of a step window (`firstStepWindow`) that a command wrote about its own failure, else the window's `##[error]` line */
+function stepErrorAt(lines, w) {
+  const at = lines.slice(w.start, w.end).findIndex((l) => STEP_ERROR.test(l))
+  return at < 0 ? w.end : w.start + at
 }
 
 /** Where the step that failed first begins and ends in a job log's lines (its `##[group]Run` line, its `##[error]` line), or null */
@@ -453,6 +481,17 @@ function firstStepWindow(lines) {
   let start = end
   while (start > 0 && !lines[start].startsWith('##[group]Run ')) start--
   return { start, end }
+}
+
+/**
+ * The failure of the step that failed first, as one text: from the first line its command wrote about the failure to its
+ * `##[error]` line, so the causes a tool chains under its error are in it (cargo's "Caused by: … Could not resolve host",
+ * #1699) and the warnings and retries before it are not. Empty when no step failed.
+ */
+export function failureText(log) {
+  const lines = cleanLog(log)
+  const w = firstStepWindow(lines)
+  return w ? lines.slice(stepErrorAt(lines, w), w.end + 1).join('\n') : ''
 }
 
 /** Every line of the step that failed first, as one text: what its command wrote before it failed, warnings included (#1450) */

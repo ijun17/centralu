@@ -256,6 +256,11 @@ jobs:
           # the new toolchain rather than restore the old objects and recompile only this workspace.
           key: ${{ matrix.target }}-${{ matrix.runner }}
 
+      # The crates before anything builds (#1699): a registry outage fails this step, which the merge queue and its main
+      # guard read as the runner's, not in a build or test step, which they would blame on the commit
+      - name: Fetch the crates
+        run: cargo fetch --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+
       - run: pnpm install --frozen-lockfile
 
       - name: Stamp the version
@@ -519,6 +524,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+
+      # As in the bundle job: a registry outage fails here, not in the tests (#1699)
+      - name: Fetch the crates
+        run: cargo fetch --locked --manifest-path apps/desktop/content-verify/Cargo.toml
 
       - name: cargo test
         run: cargo test --manifest-path apps/desktop/content-verify/Cargo.toml
@@ -1310,6 +1319,10 @@ jobs:
           # A debug build: it shares nothing with the darwin bundle's release cache. The runner image is in the key.
           key: keeper-darwin-arm64-macos-15
 
+      # As in the bundle job: a registry outage fails here, not in the build or the tests (#1699)
+      - name: Fetch the crates
+        run: cargo fetch --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+
       - run: pnpm install --frozen-lockfile
 
       # Built once here rather than by each script (they all take --no-build), so the time a build
@@ -1392,6 +1405,10 @@ jobs:
         with:
           workspaces: apps/desktop/src-tauri -> target
           key: keeper-linux-x64
+
+      # As in the bundle job: a registry outage fails here, not in the build or the tests (#1699)
+      - name: Fetch the crates
+        run: cargo fetch --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
 
       - run: pnpm install --frozen-lockfile
 

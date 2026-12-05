@@ -1,6 +1,3 @@
-import type {
-  BackgroundTask,
-} from '@cc/protocol'
 import type { Readable, Writable } from 'node:stream'
 
 /**
@@ -38,33 +35,6 @@ export interface AgentProcess {
 
 /**
  * `endsWithHost`: the process must end when this host does, even killed outright, whatever it does with stdin's end
- * (#1562, seen on macOS: Cursor with Centralu's bridge attached outlives a SIGKILLed host). A process the keeper holds
- * outlives the host by design and ignores it.
+ * (#1562, seen on macOS: Cursor with Centralu's bridge attached outlives a SIGKILLed host).
  */
 export type AgentSpawnSpec = { command: string; args: string[]; cwd?: string; env: Record<string, string | undefined>; endsWithHost?: boolean }
-
-/**
- * Where a session's tool process comes from, when not from the adapter's own `spawn` (#280 step 2).
- *
- * Under the keeper the manager passes this so the process outlives the host: `spawn` starts it
- * in the keeper, and `adopt` hands over one a previous host started — the re-attach after a host
- * restart, with the process possibly mid-turn.
- */
-export type ProcessSource = {
-  spawn(spec: AgentSpawnSpec): AgentProcess
-  adopt?: {
-    process: AgentProcess
-    /**
-     * Tool calls the store recorded for this session with no result yet. A call the previous host
-     * was serving in-process died with it, and the tool would wait for that answer forever: the
-     * adapter knows which of its calls those are, and releases the turn.
-     */
-    openCalls: { callId: string; tool: string }[]
-    /**
-     * The background tasks the previous host last saw running in this process (#648). The tool sends its level only
-     * when it changes, so a tracker that starts empty would never list them, and their endings would go unreported:
-     * the adapter seeds its tracker with these. Absent or empty when the previous host saw none.
-     */
-    backgroundTasks?: readonly BackgroundTask[]
-  }
-}

@@ -548,7 +548,7 @@ export class SessionStarts {
    * whose window reading follows the point it was started with, said to `ModelWindows`, so that reading is not taken for the
    * model's window; another tool's readings always count.
    */
-  private autoCompactFor(m: SessionInfo): Pick<CreateSessionOpts, 'autoCompactTokens' | 'autoCompactCeiling'> {
+  private autoCompactFor(m: SessionInfo): Pick<CreateSessionOpts, 'autoCompactTokens'> {
     const { tokens } = autoCompactPlan(autoCompactOf(this.host.uiPreferences()), this.host.modelWindows, m)
     this.host.modelWindows.started(m.id, tokens === null ? null : (this.host.adapters.get(m.tool)?.windowCeilingFor?.(tokens) ?? null), false)
     // The point of the process before this one is not this one's: its first reading says the new (#1553)

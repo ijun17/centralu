@@ -108,6 +108,33 @@ describe('thinking (#2062)', () => {
   })
 })
 
+describe('the task-list tools (#2063)', () => {
+  /** The environment the real SDK starts the CLI with */
+  const startedEnv = () => {
+    const specs: { env: Record<string, string | undefined> }[] = []
+    const o = claudeQueryOptions({
+      sessionId: 's1',
+      userSettings: true,
+      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal', hostAccess: { url: 'http://127.0.0.1:1', credential: 'c' } },
+      executablePath: '/nowhere/claude',
+      servers: {},
+      permissionOptions: { permissionMode: 'default' },
+      codeIntelligence: {},
+      spawn: (spec) => {
+        specs.push(spec)
+        throw new Error('not started')
+      },
+      canUseTool: () => Promise.resolve({ behavior: 'deny' as const, message: '' }),
+    })
+    expect(() => query({ prompt: 'hi', options: o })).toThrow('not started')
+    return specs[0]?.env ?? {}
+  }
+
+  it('are offered to a session the person works in, through the environment the SDK starts the CLI with', () => {
+    expect(startedEnv()).toMatchObject({ CLAUDE_CODE_ENABLE_TODO_TOOLS: '1', CC_HOST_URL: 'http://127.0.0.1:1' })
+  })
+})
+
 describe("the CLI's process", () => {
   it('hands the SDK spec to the start as it is, which adds the host watch (#1654 Q3)', () => {
     const specs: unknown[] = []
@@ -137,13 +164,6 @@ describe('compactPointOff', () => {
     expect(compactPointOff(undefined, 100_000, 200_000)).toBeNull()
   })
 
-  it('compares an adopted process with the window it was started with, not the one a lowered setting gives now (host swap)', () => {
-    // Started at 60% of 200k (passed 153,000, compacts at 120,000); the setting is lowered to 40% and the host swapped
-    const nowPassed = claudeAutoCompactWindow(80_000)
-    expect(compactPointOff(nowPassed, 120_000, 200_000)).not.toBeNull()
-    expect(compactPointOff(153_000, 120_000, 200_000)).toBeNull()
-  })
-
   it('does not blame the buffer for a model whose own window is smaller than the one passed', () => {
     expect(compactPointOff(633_000, 167_000, 200_000)).toBeNull()
   })
@@ -157,9 +177,6 @@ describe('claudeCompactAt (#1553)', () => {
 
   it('is nothing for a process Centralu did not start to compact, whatever threshold the CLI reports', () => {
     expect(claudeCompactAt({}, 167_000)).toBeUndefined()
-    // An adopted process: the ceiling its host kept says whether it was; the setting now does not
-    expect(claudeCompactAt({ processSource: { spawn: {} as never, adopt: {} as never }, autoCompactTokens: 120_000 }, 167_000)).toBeUndefined()
-    expect(claudeCompactAt({ processSource: { spawn: {} as never, adopt: {} as never }, autoCompactCeiling: 153_000 }, 120_000)).toBe(120_000)
   })
 
   it('is nothing when the CLI reports no threshold', () => {

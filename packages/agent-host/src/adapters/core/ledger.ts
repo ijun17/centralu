@@ -36,7 +36,7 @@ export type CoreSessionOpts = {
   sessionId: string
   /** The conversation to go on with, or null for a new one */
   resumeExternalId: string | null
-  /** Where the process comes from (`startToolProcess`): the keeper's source, or this host's spawn */
+  /** Where the process comes from (`startToolProcess`) */
   start: Omit<ToolStart, 'sessionId'>
   /** How long a Stop may wait for the tool's end of the turn (`STOP_CONFIRM_MS`) */
   stopConfirmMs?: number

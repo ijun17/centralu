@@ -1175,3 +1175,27 @@ answer, which cost nothing until asked for.
 
 **Raising a ceiling is the owner's decision**, made on the issue with the measured numbers; lowering one is anyone's
 change. A ceiling within a few dozen characters of what it holds means the next word added needs a cut elsewhere.
+
+## 18. Claude's task-list tools (#2063, 2026-12-04)
+
+Not Centralu's tools but the CLI's own, which Centralu turns on for every Claude session (owner
+decisions, 2026-11-12 and 2026-12-04; the exception they made for an app's agent went with that agent in #2633, as an app now starts an ordinary session): their calls are the session's plan, shown in the activity row as Codex's plan is (`adapters/claude/task-plan.ts`). A
+non-interactive CLI 2.1.296 offers `TaskCreate`, `TaskGet`, `TaskList` and `TaskUpdate` only with
+`CLAUDE_CODE_ENABLE_TODO_TOOLS=1` (`CLAUDE_CODE_ENABLE_TASKS=1` alone offers none of them); `claudeQueryOptions` sets it.
+
+**Measured** (CLI 2.1.296, Windows, 2026-12-04): the first request of `claude -p` against a local server that recorded its
+body, with an empty config folder, once without the variable and once with it. The tool list grew from 73,386 to
+81,923 characters, **+8,537**: `TaskUpdate` 3,510, `TaskCreate` 2,816, `TaskList` 1,189, `TaskGet` 1,018 (each the
+definition as sent: name, description and schema). The system prompt did not change (6,095 both times), nor did anything
+else in the body. At about 4 characters a token that is **about 2,100 more tokens in every request** of a Claude session
+(computed from the characters, not counted by the API). **Who pays it:** every Claude session the person or an agent works
+in (ordinary sessions, the Assistant, children a `sessions start` began, sessions an app started), whose plan the activity row shows. They sit in
+the tool list, which is cached, so after a session's first request they should be mostly cache reads (inferred, not
+measured). A person's own `CLAUDE_CODE_ENABLE_TODO_TOOLS=0` is overridden, as the session's options are spread after `process.env` (read in
+`withoutCrossSessionMessaging`, not run).
+The Claude launch fingerprint is not bumped: no process outlives its host (#1895), so every running CLI was started with
+these options.
+
+Not measured: tokens through `pnpm measure:tools --live`; reminders the CLI may add to a conversation about its task list
+(`CLAUDE_CODE_TODO_REMINDER_MODE` exists in the binary; no run with a model was made); how often a model uses the tools
+unasked. A session with Centralu's MCP tools was not captured; the four definitions do not depend on them.

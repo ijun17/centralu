@@ -27,7 +27,7 @@ describe('inboxStateLabel (docs/ux-writing.md 1.12)', () => {
     expect(row({ state: 'idle', interruption: limit })).toBe(turnStopLabel(turnStop({ state: 'idle', interruption: limit })!, NOW))
     expect(row({ state: 'idle', interruption: { reason: 'network', at: 1, autoContinue: { tries: 1 } } })).toBe('Network lost · continues when the network is back')
     expect(row({ state: 'error', interruption: { reason: 'network', at: 1 } })).toBe('Stopped: network')
-    expect(row({ state: 'working', interruption: { reason: 'reconnecting', at: 1 } })).toBe('Reconnecting for 5+ min')
+    expect(row({ state: 'working', interruption: { reason: 'reconnecting', at: 1 } })).toBe('Retrying for 5+ min')
   })
 
   it('never says a limit continues "later": a limit wait without its time is no wait it shows', () => {

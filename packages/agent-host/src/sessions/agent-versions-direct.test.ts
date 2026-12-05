@@ -125,7 +125,6 @@ describe('moving a session to a newly installed CLI without a keeper (#297)', ()
     // The idle one's process was disposed and a new one started, on the installed CLI
     expect(h.adapter.created.filter((c) => c.sessionId === idle)).toHaveLength(2)
     expect(h.adapter.created.find((c) => c.sessionId === idle)!.disposed).toBe(true)
-    expect(handleOf(idle).opts.processSource).toBeUndefined()
     const info = (id: string) => h.mgr.listSessions().find((s) => s.id === id)!
     expect(info(idle).agentVersion).toBe('2.1.290')
     // The working one kept its process and its version

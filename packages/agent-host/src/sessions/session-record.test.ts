@@ -192,15 +192,21 @@ describe('a message that tools interrupt', () => {
     const seq = rec.persistMessage(delta('needle', 'm1'), m)
     rec.persistMessage(delta(' is', 'm1'), m)
     rec.persistMessage(call, m)
-    // On disk as written so far while the tool runs, not only its first chunk
+    // On disk and searchable as written so far while the tool runs (#2666), not only its first chunk
     expect(texts()).toEqual(['needle is'])
+    expect(store.messages.searchMessages('needle is', 5).map((h) => h.seq)).toEqual([seq])
+    // Another tool row with no new words between writes nothing again
+    const writes = vi.spyOn(store.messages, 'appendMessages')
+    rec.persistMessage(call, m)
+    expect(writes.mock.calls.map(([rows]) => rows[0]!.kind)).toEqual(['tool_call'])
+    writes.mockRestore()
     expect(rec.persistMessage(delta(' found', 'm1'), m)).toBe(seq)
     // The session's last row is still the tool's, below it
-    expect(m.lastSeq).toBe(seq! + 1)
+    expect(m.lastSeq).toBe(seq! + 2)
     rec.persistMessage({ type: 'turn_complete', sessionId: 's' }, m)
     expect(rec.streams.has('s')).toBe(false)
     expect(store.messages.searchMessages('needle is found', 5).map((h) => h.seq)).toEqual([seq])
     // The tool's row came while it was written, so the turn's answer reads past it
-    expect(store.messages.loadMessages('s', 50)[0]!.payload).toMatchObject({ grewAfter: seq! + 1 })
+    expect(store.messages.loadMessages('s', 50)[0]!.payload).toMatchObject({ grewAfter: seq! + 2 })
   })
 })

@@ -279,7 +279,7 @@ describe('a tool that takes input mid-turn: turns and receipts', () => {
     expect(said.filter((s) => s.startsWith('waiting_input'))).toEqual(['waiting_input:interrupted', `waiting_input:${INTERRUPTED_BY_TOOL}`])
   })
 
-  // #1829: a turn whose end was lost (or one adopted with no id), its card answered by the Stop, read as running for good
+  // #1829: a turn whose end was lost, its card answered by the Stop, read as running for good
   it('a Stop with no turn running and nothing in flight says the stop itself, as no turn will', async () => {
     const { wire, ledger, said } = await ready()
     ledger.stopByPerson()

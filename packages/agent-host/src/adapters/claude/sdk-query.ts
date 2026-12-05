@@ -50,7 +50,7 @@ export type ClaudeQueryInputs = {
   permissionOptions: { permissionMode: PermissionMode }
   /** `{ settings }` when code intelligence is off for this session (#686), or nothing */
   codeIntelligence: { settings?: { enabledPlugins: Record<string, false> } }
-  /** Starts the CLI's process: in the keeper, or here (see `spawnClaudeCodeProcess` below) */
+  /** Starts the CLI's process (see `spawnClaudeCodeProcess` below) */
   spawn: (o: LocalSpawnSpec) => AgentProcess
   /** The session's approval and question cards, for the preset it runs under */
   canUseTool: (toolName: string, toolInput: Record<string, unknown>, options?: { signal?: AbortSignal; matchedAskRule?: unknown; decisionReason?: string }) => ReturnType<ClaudeCards['canUseTool']>
@@ -70,8 +70,7 @@ export const CLAUDE_AUTO_COMPACT_BUFFER = 33_000
 /**
  * Where the CLI should compact for a process passed `passed` as its auto-compact window, when the point it reports
  * (`getContextUsage().autoCompactThreshold`) is not it; null when it is, or when nothing can be said. A model whose window
- * is smaller than the one passed compacts at its own point, which is not a difference of buffers. `passed` is what the process
- * was started with: for an adopted one that is what its original host kept, not what the setting gives now (#1376).
+ * is smaller than the one passed compacts at its own point, which is not a difference of buffers (#1376).
  */
 export function compactPointOff(passed: number | undefined, reported: number, modelWindow: number | null): number | null {
   if (!passed || !(reported > 0)) return null
@@ -84,12 +83,11 @@ export function compactPointOff(passed: number | undefined, reported: number, mo
 /**
  * The compaction point to tell with a context reading (#1553): where the CLI says it compacts (`getContextUsage().autoCompactThreshold`),
  * which is not always the tokens Centralu asked for (the CLI clamps the window to its range and to the model's: asked 40k on a
- * 200k model it compacts at 67k). Only for a process Centralu's control started: a fresh one given `autoCompactTokens`, an adopted one
- * with the ceiling its host kept; the CLI reports a threshold whether or not anyone set it.
+ * 200k model it compacts at 67k). Only for a process started with `autoCompactTokens`: the CLI reports a threshold whether or not
+ * anyone set it.
  */
-export function claudeCompactAt(opts: Pick<CreateSessionOpts, 'autoCompactTokens' | 'autoCompactCeiling' | 'processSource'>, threshold: number): number | undefined {
-  const controlled = opts.processSource?.adopt ? opts.autoCompactCeiling !== undefined : opts.autoCompactTokens !== undefined
-  return controlled && threshold > 0 ? threshold : undefined
+export function claudeCompactAt(opts: Pick<CreateSessionOpts, 'autoCompactTokens'>, threshold: number): number | undefined {
+  return opts.autoCompactTokens !== undefined && threshold > 0 ? threshold : undefined
 }
 
 /** The `autoCompactWindow` that makes the CLI compact at `tokens`, inside what it accepts */
@@ -116,17 +114,15 @@ export function flagSettings(opts: Pick<CreateSessionOpts, 'autoCompactTokens'>,
 export function claudeQueryOptions({ sessionId, opts, userSettings, executablePath, servers, permissionOptions, codeIntelligence, spawn, canUseTool }: ClaudeQueryInputs) {
   const role = agentTextOf(opts)
   return withoutCrossSessionMessaging({
-    env: hostAccessEnv(opts.hostAccess),
+    env: { ...hostAccessEnv(opts.hostAccess), CLAUDE_CODE_ENABLE_TODO_TOOLS: '1' },
     cwd: opts.cwd,
     model: opts.model,
     // The person's installed `claude`, in dev too: a bundled host breaks the SDK's lookup ("Native CLI binary … not found")
     pathToClaudeCodeExecutable: executablePath,
     /*
-     * Under the keeper (#280) the CLI is spawned there, or a running one adopted: measured (CLI 2.1.282, SDK 0.3.263), a new
-     * `query()` given another host's claude's pipes is accepted mid-turn and its `initialize` re-delivers a pending approval to
-     * the new `canUseTool`. Without a keeper the CLI is spawned here, not by the SDK (which signals only the CLI's pid): in a
-     * process group of its own, so stopping it ends its helpers too (`local-process.ts`), and it ends with this host however
-     * the host ends (`endsWithHost`, #1654 Q3); the keeper's spawn leaves that flag out.
+     * Spawned here, not by the SDK (which signals only the CLI's pid): in a process group of its own (Windows: a tree), so
+     * stopping or exiting ends its helpers too (a language server and its `tsserver`, MCP servers; `local-process.ts`), and it
+     * ends with this host however the host ends (`endsWithHost`, #1654 Q3, as every tool: `startToolProcess`)
      */
     spawnClaudeCodeProcess: spawn as (o: LocalSpawnSpec) => never,
     // Passed through: which models support it is the model list's to say (supportedModels)

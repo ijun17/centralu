@@ -7,8 +7,8 @@ import type { ApprovalDecision, ApprovalScope, Attachment, PermissionPreset, Que
 import { ClaudeLinks } from './exe-link.js'
 import { StartGate } from './start-gate.js'
 import type { UsageQuery } from './usage.js'
-import type { AgentProcess, AgentSpawnSpec, CreateSessionOpts, EventSink, InputOrigin, SessionHandle } from '../contract.js'
-import { startToolProcess, tapSessionProcess } from '../core/tool-process.js'
+import type { AgentProcess, CreateSessionOpts, EventSink, InputOrigin, SessionHandle } from '../contract.js'
+import { startToolProcess } from '../core/tool-process.js'
 import { withStderrTail } from '../../stream-text.js'
 import { ClaudeStreamNormalizer } from './normalize.js'
 import { noCodeIntelligenceSettings } from './lsp-plugins.js'
@@ -16,7 +16,7 @@ import { adapterNotice, couldNotStop, undeliveredError } from '../session-kit.js
 import { MidTurnLedger } from '../core/mid-turn-ledger.js'
 import { ClaudeCards } from './session-cards.js'
 import { ClaudeServers } from './session-servers.js'
-import { editAskRuleExists, isCentraluToolName, permissionOptionsFor, settingSourcesFor } from './permissions.js'
+import { editAskRuleExists, permissionOptionsFor, settingSourcesFor } from './permissions.js'
 import { liveQueries, probeIds, querySessions } from './live-queries.js'
 import type { ClaudeMessage } from './json.js'
 import { claudeAutoCompactWindow, claudeCompactAt, claudeQueryOptions, compactPointOff, type ClaudeInput, type QueryHandle } from './sdk-query.js'
@@ -101,10 +101,9 @@ export class ClaudeSession implements SessionHandle {
   }
   /**
    * The CLI has said something on its stream: it is running, so an exit with nothing in flight is no failure to start (see
-   * `inFlight`). An adopted one ran under the previous host and says nothing until its next turn (#1397), unless a call it
-   * still runs is open: the turn in flight is then lost with it
+   * `inFlight`)
    */
-  private spoke: boolean
+  private spoke = false
   /** The CLI ran a turn on its own (it took a quiet input into one): the result that ends it ends a turn, though it names only quiet inputs */
   private cliTurnRan = false
   /** The running turn's opening input was named to the host (`turnStartInputs`, #1639): once per turn */
@@ -127,9 +126,8 @@ export class ClaudeSession implements SessionHandle {
   private settleGoalKnown: () => void = () => {}
   /** Messages held behind a `/goal` that is waiting for `goalKnown` — so nothing sent after it overtakes it. */
   private sendGate: Promise<void> | null = null
-  /** The CLI's process when it came from a `ProcessSource` (the keeper, #280 step 2) */
+  /** The CLI's process, for its stderr when it ends */
   private proc: AgentProcess | null = null
-  private adopted = false
   /** A turn that lost the sign-in refresh race goes again once (see `ClaudeRaceRetry`, #353) */
   private readonly raceRetry: ClaudeRaceRetry
   /** The CLI's timers, looked at again when due (see `ClaudeScheduleLook`, #568) */
@@ -194,12 +192,6 @@ export class ClaudeSession implements SessionHandle {
       },
     })
     this.schedules = new ClaudeScheduleLook({ sessionId, emit: (e) => this.emit(e), closed: () => this.closed, tasks: this.stream.tasks })
-    // An adopted CLI announces its id only with its next turn's init; it is the conversation we resume
-    if (opts.processSource?.adopt) this.externalId = opts.resumeExternalId ?? null
-    this.spoke = !!opts.processSource?.adopt && opts.processSource.adopt.openCalls.length === 0
-    if (opts.processSource?.adopt && opts.resumeExternalId) void this.schedules.recover(opts.resumeExternalId, opts.cwd)
-    // The background work the previous host saw in this process (#648): the CLI will not list it again by itself
-    if (opts.processSource?.adopt?.backgroundTasks?.length) this.stream.tasks.seed(opts.processSource.adopt.backgroundTasks)
   }
 
   /** The preset the session is set to now (#1525), which can differ from the one it launched under only between `normal` and `edits` */
@@ -242,9 +234,9 @@ export class ClaudeSession implements SessionHandle {
 
     /*
      * Spaced out on Windows, so processes started together (the Assistant waking its sessions, a
-     * grid) do not all refresh an expired sign-in at once (#353). An adopted process is already running.
+     * grid) do not all refresh an expired sign-in at once (#353)
      */
-    if (!this.opts.processSource?.adopt) await this.launch.gate.turn()
+    await this.launch.gate.turn()
     this.runKey = run?.key ?? null
     this.launch.links.acquire(this.runKey)
 
@@ -259,14 +251,13 @@ export class ClaudeSession implements SessionHandle {
         servers,
         permissionOptions,
         codeIntelligence,
-        spawn: (o) => (this.opts.processSource ? this.spawnProcess(o) : (this.proc = startToolProcess(o, { sessionId: this.sessionId }))),
+        spawn: (o) => (this.proc = startToolProcess(o, { sessionId: this.sessionId, ...(this.opts.spawn ? { spawn: this.opts.spawn } : {}) })),
         canUseTool: (toolName, toolInput, options) => this.cards.canUseTool(preset, toolName, toolInput, options),
       }),
     }))
     // A usage probe (#726) is not a session anyone else may borrow: a model list asked meanwhile would use a query about to close
     if (!probeIds.has(this.sessionId)) liveQueries.add(q)
     querySessions.set(q, this.sessionId)
-    this.releaseLostCalls(q)
 
     this.goalKnown = new Promise<void>((resolve) => (this.settleGoalKnown = resolve))
     q.supportedCommands()
@@ -500,45 +491,6 @@ export class ClaudeSession implements SessionHandle {
     }
   }
 
-  /**
-   * The CLI's process, from the keeper (#280 step 2): the first call adopts the process a previous
-   * host started, if there is one; any later call (none is expected) spawns a new one.
-   */
-  private spawnProcess(o: AgentSpawnSpec): AgentProcess {
-    const src = this.opts.processSource!
-    const adopt = src.adopt && !this.adopted ? src.adopt.process : null
-    this.adopted = true
-    this.proc = tapSessionProcess(adopt ?? src.spawn({ command: o.command, args: o.args, cwd: o.cwd, env: o.env }), this.sessionId)
-    return this.proc
-  }
-
-  /**
-   * A call to our in-process server (the Centralu tools, apps included since #2231) that was in
-   * flight when the previous host went away: the CLI asked that host, nobody will ever answer, and
-   * the turn would wait forever. Measured (CLI 2.1.282, SDK 0.3.263, haiku, 2026-10-04): the
-   * adopted claude sat silent for 8 s with the call open; `interrupt()` from the new owner ended
-   * the turn (`error_during_execution`), and the next turn — including a call to the same
-   * in-process tool, now served by this host — ran normally. So the call is failed out loud and the
-   * turn released, rather than left hanging; the person can send the message again.
-   */
-  private releaseLostCalls(q: QueryHandle): void {
-    const open = this.opts.processSource?.adopt?.openCalls ?? []
-    const lost = open.filter((c) => isCentraluToolName(c.tool))
-    if (lost.length === 0) return
-    this.ledger.turnStarted(CLAUDE_TURN)
-    this.stream.stopped()
-    this.emit({
-      type: 'error',
-      sessionId: this.sessionId,
-      error: {
-        code: 'internal',
-        message: `Centralu restarted while ${lost.map((c) => c.tool).join(', ')} was running; that call was lost, so the turn was stopped. Send the message again to retry.`,
-        retryable: true,
-      },
-    })
-    void q.interrupt().catch((err: Error) => console.error(`[claude] could not release a lost call in ${this.sessionId.slice(0, 8)}: ${err.message}`))
-  }
-
   /** Every input goes out under an id with Centralu's mark, so its line in the transcript reads back as Centralu's (`centraluInputId`) */
   send(text: string, opts?: { origin?: InputOrigin; id?: string; quiet?: boolean; attachments?: readonly Attachment[] }): void {
     this.sendInput(withAttachmentPaths(text, opts?.attachments), opts?.id !== undefined && isUuid(opts.id) ? opts.id : centraluInputId(), undefined, opts?.origin, opts?.quiet)
@@ -700,8 +652,7 @@ export class ClaudeSession implements SessionHandle {
    */
   private checkCompactPoint(reported: number): void {
     if (this.compactPointSaid) return
-    // What this process was passed: for a fresh one the setting gives it, for an adopted one what it was started with
-    const passed = this.opts.processSource?.adopt ? this.opts.autoCompactCeiling : this.opts.autoCompactTokens ? claudeAutoCompactWindow(this.opts.autoCompactTokens) : undefined
+    const passed = this.opts.autoCompactTokens ? claudeAutoCompactWindow(this.opts.autoCompactTokens) : undefined
     const expected = compactPointOff(passed, reported, this.contextWindow)
     if (expected === null) return
     this.compactPointSaid = true

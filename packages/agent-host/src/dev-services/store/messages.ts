@@ -223,8 +223,8 @@ export class MessageRecords {
    * Updates a row while it is still streaming — **the index is left untouched** (#66).
    *
    * Re-indexing a growing body with trigram on every delta would make the cost grow with the
-   * square of the message's length. appendMessages indexes it once when the stream closes (the
-   * turn_complete boundary).
+   * square of the message's length. appendMessages indexes it when the stream closes (the
+   * turn_complete boundary), and when a tool's row sets it aside (`SessionRecord.persistMessage`).
    */
   upsertMessageNoIndex(m: StoredMessage): void {
     this.db

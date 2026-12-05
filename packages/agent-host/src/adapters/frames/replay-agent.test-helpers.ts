@@ -27,7 +27,7 @@ export type ReplayedTool = {
   tool: ToolName
   /** One folder per tool version, each with the scenarios recorded in it */
   recordings: string
-  /** The real adapter, told nothing about the replay: its process comes from `CreateSessionOpts.processSource` */
+  /** The real adapter, told nothing about the replay: its process comes from `CreateSessionOpts.spawn` */
   adapter(): AgentAdapter
   /** The model the recordings were made with, which the host offers as the only one */
   model: string
@@ -73,7 +73,6 @@ export const REPLAYED: readonly ReplayedTool[] = [
       const session: CreateSessionOpts = { ...opts, ...CODEX_REPLAY_SESSION, projectTrusted: wasProjectTrusted(recording), model: scenariosFor('codex').find((s) => s.name === scenario)?.model ?? CODEX_REPLAY_SESSION.model }
       // The host asks the thread to compact by itself once it knows the model's window; the recordings of the adapter alone left that to the app-server (a recording made through a host holds its limit in a config that is not compared)
       delete session.autoCompactTokens
-      delete session.autoCompactCeiling
       // The host gives every session Centralu's own tools and the attached apps; the recorded run had them only if its thread offers the bridge
       if (!hasCentraluBridge(recording)) {
         delete session.centraluTools
@@ -137,7 +136,7 @@ export function replayAdapters(tools: readonly ReplayedTool[] = REPLAYED): Map<T
     const createSession = async (opts: CreateSessionOpts, emit: EventSink) => {
       const scenario = opts.cwd.split(/[\\/]/).filter(Boolean).at(-1)!
       const { recording, spawn } = replayOf(opts, scenario)
-      const handle = await real.createSession({ ...row.session(opts, scenario, recording), processSource: { spawn } }, emit)
+      const handle = await real.createSession({ ...row.session(opts, scenario, recording), spawn }, emit)
       opened.push({ cwd: opts.cwd, handle })
       return handle
     }

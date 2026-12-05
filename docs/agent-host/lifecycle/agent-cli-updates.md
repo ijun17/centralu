@@ -114,9 +114,7 @@ them silently. The Claude adapter reads them off the calls and their structured 
 stoppable on its own), so `sessionIdle` says `background`. A wake-up is pending until its `scheduledFor` (else the
 asked delay, else the runtime's one-hour maximum), or until `ScheduleWakeup {stop: true}`; a cron job until
 `CronDelete` names it, a `CronList` answer omits it, or it auto-expires after seven days (a one-shot job is kept as
-long, conservatively). The adapter looks again a second after the next one is due. A process adopted from a previous
-host reads them back from its conversation's last 400 messages (the transcript has no structured results, so a
-wake-up counts its asked delay from the adoption). The tool mark's tooltip on the sidebar row lists them (its dot says that some run) and says the session stays
+long, conservatively). The adapter looks again a second after the next one is due. The tool mark's tooltip on the sidebar row lists them (its dot says that some run) and says the session stays
 awake until they end.
 
 **What a Codex thread keeps past a turn counts too (#2027).** A Codex command's item stays `inProgress` until its process

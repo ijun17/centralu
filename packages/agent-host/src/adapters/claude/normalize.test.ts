@@ -1154,8 +1154,7 @@ describe('a model request, for prompt cache accounting', () => {
 })
 
 /*
- * Claude Code's task tools as the plan (#843). The bundled CLI offers TaskCreate/TaskUpdate rather than TodoWrite
- * unless CLAUDE_CODE_ENABLE_TASKS is false. Shapes from transcripts (CLI 2.1.223): a TaskCreate's id comes only with
+ * Claude Code's task tools as the plan (#843): TaskCreate/TaskUpdate rather than TodoWrite (task-plan.ts). Shapes from transcripts (CLI 2.1.223): a TaskCreate's id comes only with
  * its result, in `tool_use_result.task` and in the text.
  */
 describe("Claude Code's task list as the session's plan (#843)", () => {

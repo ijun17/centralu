@@ -5,7 +5,7 @@ import { installRemote, installScript } from './install.js'
 import { SwitchUnderWay, type RemoteSpec } from './tunnel.js'
 import { readSwitchStatus, rollbackRemote, uninstallRemote, updateRemote } from './update.js'
 import { WIN_NODE_V, nodeWithoutEnv } from './windows-remote.test-helpers.js'
-import { eventually, SLOW } from '../../../../tooling/test-timing.js'
+import { SLOW } from '../../../../tooling/test-timing.js'
 import { removeTree } from '../temp-dir.test-helpers.js'
 import { windowsRemote } from './install-windows.test-helpers.js'
 
@@ -17,14 +17,13 @@ import { windowsRemote } from './install-windows.test-helpers.js'
 // The install scripts ask the machine for its architecture, and only x64 Windows has a build
 describe.runIf(process.platform === 'win32' && process.arch === 'x64')('installing on and updating a Windows machine over a fake ssh into a real PowerShell', () => {
   const w = windowsRemote()
-  const { data, remote, events, running, tunnel, control, tell, update, startThere, installedAndRunning, switchNow, goneAfterHandover, killSwitcher } = w
+  const { data, remote, events, running, tunnel, control, tell, update, startThere, installedAndRunning, switchNow, goneAfterHandover, held, killSwitcher } = w
 
   describe('updating, rolling back and uninstalling (a killed or raced switch, rollback, uninstall)', () => {
     // §10.5a: a switcher that dies leaves its step; the next start there finishes it before it starts anything
     it('a switcher killed before the switch is finished by the next start: nothing was switched, the old version runs', async () => {
       await installedAndRunning()
-      void update('9.9.2', { FAKE_HOLD: 'stop' }, { exec: goneAfterHandover() }).done.catch(() => undefined)
-      await killSwitcher('stop')
+      await killSwitcher('stop', update('9.9.2', { FAKE_HOLD: 'stop' }, { exec: goneAfterHandover() }))
       tell({})
       await startThere()
       expect(switchNow()).toMatchObject({ outcome: 'failed', interrupted: true })
@@ -34,8 +33,7 @@ describe.runIf(process.platform === 'win32' && process.arch === 'x64')('installi
 
     it('a switcher killed between the switch and the check is finished by the next start: the old version is put back and runs', async () => {
       await installedAndRunning()
-      void update('9.9.2', { FAKE_HOLD: 'start 9.9.2' }, { exec: goneAfterHandover() }).done.catch(() => undefined)
-      await killSwitcher('start')
+      await killSwitcher('start', update('9.9.2', { FAKE_HOLD: 'start 9.9.2' }, { exec: goneAfterHandover() }))
       // `current` names the new version, whose --detach finishes the switch and has the old one serve
       expect(readFileSync(remote('current'), 'utf8')).toBe(`9.9.2 ${WIN_NODE_V}\n`)
       tell({})
@@ -52,8 +50,7 @@ describe.runIf(process.platform === 'win32' && process.arch === 'x64')('installi
      */
     it.each(['a start there', 'a status read'])('a switcher killed at the check while the new version answers is finished forward by %s: it keeps serving', async (by) => {
       await installedAndRunning()
-      void update('9.9.2', { FAKE_HOLD: 'connection 9.9.2' }, { exec: goneAfterHandover() }).done.catch(() => undefined)
-      await killSwitcher('check')
+      await killSwitcher('check', update('9.9.2', { FAKE_HOLD: 'connection 9.9.2' }, { exec: goneAfterHandover() }))
       tell({})
       if (by === 'a start there') await startThere()
       else expect(await readSwitchStatus(control().c)).toMatchObject({ outcome: 'done', interrupted: true })
@@ -70,8 +67,8 @@ describe.runIf(process.platform === 'win32' && process.arch === 'x64')('installi
      */
     it('stops a host of the old version that was started during the switch by one that does not ask, and the update goes through', async () => {
       await installedAndRunning()
-      const { done } = update('9.9.2', { FAKE_HOLD: 'stopped', FAKE_NO_GATE: '9.9.1' })
-      await eventually(() => existsSync(data('holding')), 60_000)
+      const { done, handover } = update('9.9.2', { FAKE_HOLD: 'stopped', FAKE_NO_GATE: '9.9.1' })
+      await held(handover)
       expect(switchNow().step).toBe('stop')
       await startThere()
       expect(running()).toBe('9.9.1')
@@ -88,8 +85,7 @@ describe.runIf(process.platform === 'win32' && process.arch === 'x64')('installi
      */
     it('a reader finishing a dead switch leaves serving an old host someone started meanwhile, and puts the pointers back', async () => {
       await installedAndRunning()
-      void update('9.9.2', { FAKE_HOLD: 'start 9.9.2' }, { exec: goneAfterHandover() }).done.catch(() => undefined)
-      await killSwitcher('start')
+      await killSwitcher('start', update('9.9.2', { FAKE_HOLD: 'start 9.9.2' }, { exec: goneAfterHandover() }))
       tell({})
       // 9.9.1 started by hand: a fake version's host is its `running` file
       writeFileSync(data('running'), '9.9.1')
@@ -104,7 +100,7 @@ describe.runIf(process.platform === 'win32' && process.arch === 'x64')('installi
     it('refuses a second update, and starts no host, while a live switcher is between its stop and its start', async () => {
       await installedAndRunning()
       const first = update('9.9.2', { FAKE_HOLD: 'stop' })
-      await eventually(() => existsSync(data('holding')), 60_000)
+      await held(first.handover)
       const runner = readFileSync(remote('switch.runner'), 'utf8')
       const second = update('9.9.3', { FAKE_HOLD: 'stop' })
       await expect(second.done).rejects.toThrow(/^An update of box started from \S+ at \d\d:\d\d is still running; try again when it ends$/)

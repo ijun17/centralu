@@ -68,9 +68,9 @@ export function ActivityRow({ sessionId, activity }: { sessionId: string; activi
             ? 'Compacting context'
             : activity === 'reviewing'
               ? 'Reviewing changes'
-              : // Codex's own word for it (#168): the connection dropped and it is trying again
+              : // The tool sends the request again by itself (#168): a dropped connection or a rate limit (429), which it does not tell apart
                 activity === 'retrying'
-                ? 'Reconnecting'
+                ? 'Retrying'
                 : thinkingTokens
                 ? `Thinking · ~${formatCount(thinkingTokens)} tokens`
                 : 'Waiting for response'}

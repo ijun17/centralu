@@ -19,7 +19,6 @@ test('a written answer on the question card reaches the session as the answer to
   withStore(ws.db, (store) => {
     // A session of this host: the person's answer to one on another computer goes another way (#1987)
     const asker = sessionAddress(hubSelfId(store), SESSION)
-    store.settings.setAppSetting('updates.auto', 'false')
     store.projects.addProject({ id: PROJECT, path: ws.project, name: 'ask', trusted: true })
     seedSession(store, PROJECT, SESSION, 'alpha')
     // The session asks the person, with two choices, as its mail tool writes a question

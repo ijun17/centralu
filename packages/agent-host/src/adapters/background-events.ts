@@ -45,7 +45,7 @@ function endedNotice(sessionId: string, t: BackgroundTask): NormalizedEvent[] {
  * The `background_tasks` events of one session, by one rule for both tools (#843): an event when the live list or an
  * ending moved, nothing when neither did. Codex skipped a repeat and Claude sent every one, and each repeat is a store
  * write on the host (`applyBackgroundTasks`, `rememberBackgroundTasks`). A tool's whole list (`snapshot`) always goes
- * out: it is what settles what an adopted process holds (#648), whether or not it differs.
+ * out: it is what settles what the process holds (#648), whether or not it differs.
  */
 export class BackgroundEvents {
   private last = '[]'

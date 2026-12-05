@@ -29,6 +29,7 @@ function rowState(r) {
   if (r.state === 'missing') return 'not reported yet'
   if (r.state === 'pending') return `pending (${c?.status ?? c?.state ?? 'waiting'})`
   if (r.state === 'failed') return c?.conclusion && c.conclusion !== 'failure' ? `failed (${c.conclusion})` : 'failed'
+  if (r.state === 'cancelled') return 'cancelled'
   return c?.conclusion && c.conclusion !== 'success' ? `passed (${c.conclusion})` : 'passed'
 }
 
@@ -82,7 +83,7 @@ async function failureDetails(repo, checks) {
 /** The CI part of an answer: a summary, then one line per check that is not passed, then failures. */
 export function ciLines(what, sha, req, checks, failures = [], detail = 'compact') {
   const c = checks.counts
-  const parts = [`${c.passed}/${c.total} passed`, ...(c.failed ? [`${c.failed} failed`] : []), ...(c.pending ? [`${c.pending} pending`] : []), ...(c.missing ? [`${c.missing} not reported yet`] : [])]
+  const parts = [`${c.passed}/${c.total} passed`, ...(c.failed ? [`${c.failed} failed`] : []), ...(c.cancelled ? [`${c.cancelled} cancelled`] : []), ...(c.pending ? [`${c.pending} pending`] : []), ...(c.missing ? [`${c.missing} not reported yet`] : [])]
   const summary = `${what} at ${short(sha)}: ${checks.verdict} — ${parts.join(', ')}.`
   const lines = checks.rows.filter((r) => r.state !== 'passed').map((r) => `${r.name}: ${rowState(r)}`)
   const passed = checks.rows.filter((r) => r.state === 'passed').map((r) => r.name)
@@ -146,8 +147,8 @@ export function progress(ctx, n, message) {
  * The end of a contributor's flow (#386, merge policy): merging is the maintainer's act, so a
  * contributor's agent marks the pull request ready for review instead, once nothing required has
  * failed, and the maintainer merges. With `note`, a comment for the maintainer (the public text
- * rules, checked before anything is written) ends with the CI line. Pending checks do not stop it:
- * they finish while it waits for review, and the answer says so.
+ * rules, checked before anything is written) ends with the CI line. Pending or cancelled checks do not stop it:
+ * they run while it waits for review, and the answer says so.
  */
 async function markReadyForReview({ pr, note, detail = 'compact' }) {
   const want = itemOf(pr)
@@ -177,7 +178,13 @@ async function markReadyForReview({ pr, note, detail = 'compact' }) {
     }
   }
   const state = p.isDraft ? `Marked ${what} ready for review` : `${what} was ready for review already`
-  const later = checks.verdict === 'green' ? '' : ` CI is ${checks.verdict}, not green yet; it goes on meanwhile.`
+  // build.yml runs on ready_for_review, so a draft's cancelled checks run again as it is marked
+  const later =
+    checks.verdict === 'green'
+      ? ''
+      : checks.verdict === 'cancelled'
+        ? ` A required check was cancelled, so it ran to no result; ${p.isDraft ? 'CI runs again now that it is ready' : 'rerun its run or push to run CI again'}.`
+        : ` CI is ${checks.verdict}, not green yet; it goes on meanwhile.`
   const summary = `${state}${comment ? ', and left the note' : ''}.${later} The maintainer merges it (queue_merge).`
   return ciAnswer(summary, ci, { ready: true, marked: p.isDraft === true, verdict: checks.verdict, ...(comment ? { comment: comment.url } : {}) })
 }
@@ -210,7 +217,7 @@ export const tools = {
     config: {
       title: 'CI status of a pull request or commit',
       description:
-        'Instead of gh pr checks / gh run list: the required checks of a pull request (pr) or a branch, tag or commit (ref), and whether every one is reported and passed. Verdict green, pending, failing, or none (no checks reported, which is not green). The required set comes from branch protection, else the CI workflow jobs on the base branch plus any job a pull request adds. For each failed job: the first failing test line of its log, the error after it, and whether the known intermittent failures issue quotes it.',
+        'Instead of gh pr checks / gh run list: the required checks of a pull request (pr) or a branch, tag or commit (ref), and whether every one is reported and passed. Verdict green, pending, failing, cancelled (not a failure), or none (no checks reported, which is not green). The required set comes from branch protection, else the CI workflow jobs on the base branch plus any job a pull request adds. For each failed job: the first failing test line of its log, the error after it, and whether the known intermittent failures issue quotes it.',
       inputSchema: z.object({
         pr: itemRef.optional().describe(`A pull request: ${REF_HELP}`),
         ref: z.string().optional().describe('Instead of pr: a branch, tag or commit sha'),

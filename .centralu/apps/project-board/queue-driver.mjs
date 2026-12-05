@@ -15,7 +15,7 @@
 import { readFileSync, unlinkSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { advanceClock, now as clock, systemNow } from './clock.mjs'
-import { canMerge, evaluateChecks, firstFailure, squashMessage, workflowCheckNames } from './ci.mjs'
+import { canMerge, endedUnpassed, evaluateChecks, firstFailure, squashMessage, workflowCheckNames } from './ci.mjs'
 import { CI, config, QUEUE } from './config.mjs'
 import {
   closePr,
@@ -74,14 +74,14 @@ import { GitError, isNetworkFailure } from './git.mjs'
 import { noteReadied, openedBy, readOpened } from './opened.mjs'
 import { mergeMain, statLine } from './queue-conflict.mjs'
 import { judgeHead, labelReason } from './queue-integrate.mjs'
-import { classifyRun, isFetchStep } from './run-failure.mjs'
+import { classifyRun } from './run-failure.mjs'
 import { rebaseStack, StackRefusal } from './stack.mjs'
 import { activeBatch } from './batch.mjs'
 import { dispatchOn } from './dispatch.mjs'
 import { readBack } from './read-back.mjs'
 import { batchTick, batchWork, formDue } from './queue-batch.mjs'
 import { alive, listSome, plural, sameRepo, short, span, writeJsonAtomic } from './util.mjs'
-import { followed, GUARD_MS, guardTick } from './main-guard.mjs'
+import { followed, GUARD_MS, guardTick, readFetchFailure } from './main-guard.mjs'
 import { actOnRed, retractRed } from './main-revert.mjs'
 
 const QUEUE_FILE = 'merge-queue.json'
@@ -336,8 +336,8 @@ export async function runFailures(repo, runs, known = {}) {
     const jobs = await runJobSteps(repo, run.id)
     for (const j of jobs.filter((x) => x.conclusion && !OK_RUN.has(x.conclusion) && x.id != null)) {
       j.notes = await jobNotes(repo, j.id)
-      // A step that fetches (an install, tauri's bundling) is the runner's when its log's line names the network (#2004)
-      if (isFetchStep(j.steps?.find((x) => x.conclusion === 'failure')?.name)) j.log = await failingLine(repo, j)
+      // A step that fetches (an install, tauri's bundling, the crates) is the runner's when its failure names the network (#2004, #1699)
+      await readFetchFailure(repo, j)
     }
     out[run.id] = classifyRun(run, jobs, { flaky: QUEUE.flakyJobs })
   }
@@ -738,7 +738,7 @@ async function pollItem(item, { now, ref, renew, save, landed = [], stillIntegra
     const checks = evaluateChecks({ required: required.names, reported: scoped.reported, alsoReported: required.unresolved.length > 0 })
     runs = latestRuns(scoped.runs, pr)
     // Why a finished run failed (its jobs and steps): only an infrastructure failure is rerun
-    const failures = checks.verdict === 'failing' ? await runFailures(repo, runs, view.failures) : {}
+    const failures = endedUnpassed(checks.verdict) ? await runFailures(repo, runs, view.failures) : {}
     base.failures = failures
     const canBatch = QUEUE.batch !== null && batchable(pr)
     // What a batch looks at (batch.mjs batchCandidates): its own CI on this head, and whether it has started

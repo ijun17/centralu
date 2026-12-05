@@ -720,12 +720,10 @@ const NOT_PLAYED: Record<string, string> = {
   'claude/interrupt-approval': 'the screen has no Stop while a card is open: the person answers the card, which the approval scenario plays',
   'claude/question-declined': 'the screen has no Stop while a question card is open: it is answered by an option or by words, which the question scenario plays',
   'codex/interrupt-approval': 'the screen has no Stop while a card is open: the person answers the card, which the approval scenario plays',
-  'codex/adopt-running': 'it opens an app-server that a keeper kept running through a host swap, and a replay host starts its processes itself, with no keeper to hold one; the adapter replay test plays it',
   'codex/centralu-wake': 'the second turn is started by the host from a mail that another session answers with; the replay host has no other session to send it, and the words typed as a person would be drawn as theirs, not as a mail',
   'codex/centralu-compact-real': 'the host starts the compaction (thread/compact/start) after the agent calls Centralu\'s compact_self, and a replay host never serves that call (the bridge is the recording host\'s); playing it would mean typing /compact, which draws a bubble the real session never draws, and the host-started compaction would go unexercised',
   'codex/goal-set':
     "no turn runs: the person's two steps are /goal commands, which the adapter sends as thread/goal/set and thread/goal/clear and answers in the chat with confirmation lines of its own words, which the recording does not hold, and the goal is cleared before Codex starts a turn for it; the adapter replay test plays it and checks the goal listed as background work, then gone",
-  'codex/adopt-failed': 'the same: a kept app-server answering the new host thread/resume',
   'codex/rate-limited':
     "its turn ends in the 429 error the host retries after 30 s, so a replay would end the session before that retry starts a turn the recording does not hold; the screen it would leave is the failed scenario's error mark, and the adapter replay test and turn-continue.test play it to that error and the retry notice's words",
 }

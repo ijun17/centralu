@@ -58,8 +58,7 @@ Implementation rules:
   summary, so every session starts the CLI with `--thinking-display summarized` (`extraArgs` in `sdk-query.ts`; not the SDK's
   `thinking` option, which would also pass `--thinking adaptive` and decide whether the model thinks). It changes what is
   shown, not what is thought or billed: measured on CLI 2.1.316, the output tokens of a turn stay the same. The CLI takes
-  the flag since 2.1.100 at least; an older one refuses the unknown option and the session does not start. A CLI an older
-  host started and this one adopts keeps the arguments it started with, so its thinking stays empty until it restarts.
+  the flag since 2.1.100 at least; an older one refuses the unknown option and the session does not start.
 - **A native subagent's steps go out wrapped, tagged with the launching call** (#222). Never as the parent's own events
   (#98): a `subagent_event` whose `step` is a text, reasoning, tool call or tool result, and whose `parentCallId` is the
   call that started the subagent. Claude: the subagent's messages carry `parent_tool_use_id`, and `forwardSubagentText`
@@ -101,9 +100,8 @@ Implementation rules:
     at startup, so a host that adopted a kept process read every session as idle, and the sleeper or a definitions
     refresh closed the process over a running dev server. The manager writes the running set to the store on every
     change and when a process starts (`background_tasks:<id>`, empty for a new process); the host that adopts the
-    process lists the session from that record and hands it to the adapter (`ProcessSource.adopt.backgroundTasks`),
-    whose tracker is seeded with it so the tasks' endings are reported (timers excepted: they are read back from the
-    transcript). A session whose record is missing (the previous host predates it) is `background_unknown`, so it is
+    process lists the session from that record. No host adopts a process since #1895, so this record and
+    `background_unknown` are read by nothing; their removal is #2662. A session whose record is missing (the previous host predates it) is `background_unknown`, so it is
     not put to sleep, until the tool's own full list arrives (`background_tasks` with `snapshot`, Claude's
     `background_tasks_changed`), or until it has been quiet for two hours, which is logged and recorded as none. A level
     built from an ending or a timer neither settles it nor is recorded. The record goes when the session is deleted.
@@ -120,8 +118,7 @@ Implementation rules:
   message's `claude_code_version` (init comes again with every query; only a change is sent). Codex: the `initialize`
   answer's `userAgent`, `<client name>/<server version> (<os>) …` (measured, codex-cli 0.160.0:
   `centralu/0.160.0 (Mac OS 27.0.1; arm64) unknown (centralu; 0.1.0-beta.10)`); `protocol-contract.json` lists the
-  field so a rename fails the drift check. An adopted process says nothing again, so its version comes from the
-  keeper tag ([../lifecycle/agent-cli-updates.md](../lifecycle/agent-cli-updates.md)).
+  field so a rename fails the drift check.
 - **What the tool tells its own user goes out, in its own words** (#304): a fresh conversation as
   `conversation_reset`, text meant to be read as `notice`, a setting the tool switched by itself as `settings_changed`
   with `by: 'tool'` (its snapshot is what the process was launched with plus the switched field; the host applies only
@@ -183,11 +180,11 @@ Implementation rules:
   end is the provider's error and not a quit's stop; a note already handed to the tool leaves as any running turn does. A session with
   no process when the time comes ends the same way. A tracked input carries no depth mark: the hub's ask (`hub.askProject`) that wrote one went with ask_project (#2633, design §9),
   and nothing writes `hub_ask_depth` now. Codex fails the tracked input when the turn
-  fails, before the host sees the error, so an observer of a tracked input's failure (a caller's notes into a running turn) still reads a held error as a refusal (#2029).
+  fails, before the host sees the error. The mailbox's
+  `takeInput` reads a failure only before the tool took the input, so a held error never reads as a refusal there (#2029).
   **A crash of the host** during the wait ends the process with it: the next start finds the session `working` with no
   process and marks the turn stopped, as any crash's ([../lifecycle/turn-endings-and-mail.md](../lifecycle/turn-endings-and-mail.md)). The retry is not resumed (it lived in the dead host).
-  Before #1895 step 4 PR 1 a keeper kept the process, and the next host that took it over idle ended the turn as one a
-  swap could not continue (Codex's `adoptedIdle()`, #2020). **Claude** is not covered: its CLI retries a 529 itself
+  **Claude** is not covered: its CLI retries a 529 itself
   ten times with a growing delay (`api_retry`, the `retrying` activity) before it ends the turn, so a retry here would stack
   on that.
 - **`apiUrl()` names the API host the tool's turns reach** (optional; #1415): Claude `env.ANTHROPIC_BASE_URL` of its user `settings.json`, then the environment's, then `https://api.anthropic.com`, Codex `chatgpt_base_url` of its user `config.toml`, then `OPENAI_BASE_URL`, then `https://chatgpt.com`. The host probes it to know the network is back ([../lifecycle/auto-continue.md](../lifecycle/auto-continue.md)); a tool without one is taken as reachable at the first probe, 15 s after the stop; a probe that never answers ends the waits after 80 failures in a row. Codex marks a credits or spend limit `limit_reached.credits`, which is never continued by itself, whether it comes before or after the turn's error.

@@ -33,22 +33,28 @@ const profile: AcpProfile = {
   installedVersion: async () => '0.0.1',
 }
 
-async function startedWith(processSource: boolean): Promise<AgentSpawnSpec> {
-  const specs: AgentSpawnSpec[] = []
-  const spawn = (spec: AgentSpawnSpec) => (specs.push(spec), new FakeAcpPeer(script))
-  const adapter = new FakeAdapter(profile, spawn, 60_000)
-  const s = await adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'auto', projectTrusted: true, ...(processSource ? { processSource: { spawn } } : {}) }, () => {})
+/** The specs the adapter's own start and the session's (`CreateSessionOpts.spawn`, a replay's) were each called with */
+async function started(sessionSpawn: boolean): Promise<{ own: AgentSpawnSpec[]; session: AgentSpawnSpec[] }> {
+  const own: AgentSpawnSpec[] = []
+  const session: AgentSpawnSpec[] = []
+  const adapter = new FakeAdapter(profile, (spec: AgentSpawnSpec) => (own.push(spec), new FakeAcpPeer(script)), 60_000)
+  const spawn = (spec: AgentSpawnSpec) => (session.push(spec), new FakeAcpPeer(script))
+  const s = await adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'auto', projectTrusted: true, ...(sessionSpawn ? { spawn } : {}) }, () => {})
   await s.dispose()
-  return specs[0]!
+  return { own, session }
 }
 
 describe('the ACP adapter', () => {
   it('starts a tool it spawns itself to end with this host', async () => {
-    expect((await startedWith(false)).endsWithHost).toBe(true)
+    const { own, session } = await started(false)
+    expect(own[0]?.endsWithHost).toBe(true)
+    expect(session).toEqual([])
   })
 
-  it('leaves a process the keeper holds to the keeper, which outlives the host by design', async () => {
-    expect((await startedWith(true)).endsWithHost).toBeUndefined()
+  it("starts it through a session's own start when one is given, in place of its own", async () => {
+    const { own, session } = await started(true)
+    expect(session[0]?.endsWithHost).toBe(true)
+    expect(own).toEqual([])
   })
 })
 

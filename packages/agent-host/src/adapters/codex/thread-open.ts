@@ -4,38 +4,26 @@ import { rpcError } from '../../rpc-error.js'
 import type { CreateSessionOpts, EventSink } from '../contract.js'
 import type { CodexClient } from './client.js'
 import { permissionOptionsFor, repoFilesConfig } from './launch-config.js'
-import { runningTurnOf } from './turn-reads.js'
 
 /**
  * How a session's thread is opened (`CodexSession.start`): the app-server's handshake, what `thread/resume` and
  * `thread/start` are sent, and what their answers say.
  */
 
-/** The `initialize` handshake; an adopted app-server that is already initialized is let through */
-export async function initializeAppServer(client: CodexClient, sessionId: string, adopted: boolean, emit: EventSink): Promise<void> {
-  try {
-    const init = await client.request<{ userAgent?: unknown }>('initialize', {
-      clientInfo: CLIENT_INFO,
-      capabilities: null,
-    })
-    client.notify('initialized')
-    /*
-     * The app-server's version, for moving the session to a newer install (#297). Codex reports it only here, in
-     * `userAgent`: `<our client name>/<server version> (<os>) …` (measured, codex-cli 0.160.0, 2026-10-05:
-     * "centralu/0.160.0 (Mac OS 27.0.1; arm64) unknown (centralu; 0.1.0-beta.10)").
-     */
-    const ua = typeof init?.userAgent === 'string' ? init.userAgent : ''
-    const version = parseCliVersion(ua.slice(ua.indexOf('/') + 1))
-    if (version) emit({ type: 'agent_version', sessionId, version })
-  } catch (err) {
-    /*
-     * An app-server adopted from a previous host (#280 step 2) is the same stdio connection, already
-     * initialized. Measured (codex-cli 0.160.0, gpt-5.6-luna, 2026-10-04): the second `initialize`
-     * is rejected with -32600 "Already initialized" and nothing else changes; `thread/resume` then
-     * answers with the running turn and re-sends a pending approval under the same request id.
-     */
-    if (!adopted || !/already initialized/i.test((err as Error).message)) throw err
-  }
+export async function initializeAppServer(client: CodexClient, sessionId: string, emit: EventSink): Promise<void> {
+  const init = await client.request<{ userAgent?: unknown }>('initialize', {
+    clientInfo: CLIENT_INFO,
+    capabilities: null,
+  })
+  client.notify('initialized')
+  /*
+   * The app-server's version, for moving the session to a newer install (#297). Codex reports it only here, in
+   * `userAgent`: `<our client name>/<server version> (<os>) …` (measured, codex-cli 0.160.0, 2026-10-05:
+   * "centralu/0.160.0 (Mac OS 27.0.1; arm64) unknown (centralu; 0.1.0-beta.10)").
+   */
+  const ua = typeof init?.userAgent === 'string' ? init.userAgent : ''
+  const version = parseCliVersion(ua.slice(ua.indexOf('/') + 1))
+  if (version) emit({ type: 'agent_version', sessionId, version })
 }
 
 /**
@@ -45,14 +33,6 @@ export async function initializeAppServer(client: CodexClient, sessionId: string
  */
 function autoCompactConfig(opts: Pick<CreateSessionOpts, 'autoCompactTokens'>): Record<string, number> {
   return opts.autoCompactTokens ? { model_auto_compact_token_limit: opts.autoCompactTokens } : {}
-}
-
-/**
- * The compaction point to tell with a context reading (#1553): the limit this thread's process was started with. Codex does not
- * report where it compacts. An adopted process was started with a limit this host did not keep, so none is told.
- */
-export function codexCompactAt(opts: Pick<CreateSessionOpts, 'autoCompactTokens' | 'processSource'>): number | undefined {
-  return opts.autoCompactTokens && !opts.processSource?.adopt ? opts.autoCompactTokens : undefined
 }
 
 /** What `thread/resume` is sent: `servers` are the MCP servers (`CodexServers.mcpConfig`), `workspaceConfig` the sandbox's (`sandboxConfig`) */
@@ -72,23 +52,13 @@ export function resumeThreadParams(opts: CreateSessionOpts, servers: Record<stri
      */
     ...(opts.model ? { model: opts.model } : {}),
     /*
-     * Metadata only, not the whole history (#342). Nothing here reads the resume's history except the running
-     * turn's id, and that has its own one-turn query below. Measured (codex-cli 0.160.0,
-     * gpt-5.6-luna, a five-turn scratch thread, 2026-10-05): 1,206 KB / 761 ms and a `deprecationNotice`
-     * ("Full-history hydration is deprecated for paginated threads; use `excludeTurns: true`…") that #304 put
-     * in the conversation, against 1.9 KB / 351 ms and no notice. One long thread's answer was 23 MB
-     * (client.ts). A Codex that predates the flag ignores it and answers with the turns.
+     * Metadata only, not the whole history (#342), which nothing here reads. Measured (codex-cli 0.160.0, a five-turn thread,
+     * 2026-10-05): 1,206 KB / 761 ms and a `deprecationNotice`, against 1.9 KB / 351 ms; one long thread's answer was 23 MB
      */
     excludeTurns: true,
     /*
-     * Verbosity has to be carried through on resume too (#54). turn/start has no place for
-     * it (unlike effort), so these two spots where the thread is started are the only
-     * place — leaving it out here becomes the quiet kind of loss where settings reset every
-     * time the session wakes back up.
-     *
-     * Reasoning summary is the same case (measured for #58): unless this switch is turned
-     * on, the item/reasoning/* stream **never arrives, not once** — the kind of feature
-     * where wiring it up without flipping the switch does nothing at all.
+     * Verbosity rides here on resume too (#54): turn/start has no place for it, so leaving it out resets it on every wake.
+     * Without the reasoning-summary switch the item/reasoning/* stream never arrives (measured for #58)
      */
     config: {
       model_reasoning_summary: 'auto',
@@ -196,28 +166,4 @@ export const CODEX_SUBAGENT_TOOL = 'spawn_agent'
 function developerInstructions(opts: CreateSessionOpts): { developerInstructions?: string } {
   const text = agentTextOf(opts, !!(opts.centraluTools && opts.centraluBridge))
   return text ? { developerInstructions: text } : {}
-}
-
-/**
- * The turn an adopted thread is still running, asked for on its own (#342): a resume with `excludeTurns` answers
- * with no turns. Measured (codex-cli 0.160.0, 2026-10-05), a second `thread/resume` on the same connection while a
- * turn ran said `status: {type: 'active'}` and `turns: []`; `thread/turns/list` with `limit: 1`, newest first and
- * `itemsView: 'notLoaded'` named that turn as `inProgress` in 0.5 KB. Asked only for an active thread. A Codex
- * without the method answers with the turns in the resume itself, which `runningTurnOf` read first.
- */
-export async function latestRunningTurn(client: CodexClient, sessionId: string, threadId: string | null, res: Record<string, unknown>): Promise<string | null> {
-  const status = (res.thread as { status?: { type?: unknown } } | undefined)?.status
-  if (status?.type !== 'active' || !threadId) return null
-  try {
-    const page = await client.request<{ data?: unknown }>('thread/turns/list', {
-      threadId,
-      limit: 1,
-      sortDirection: 'desc',
-      itemsView: 'notLoaded',
-    })
-    return runningTurnOf({ thread: { turns: page?.data } })
-  } catch (err) {
-    console.error(`[codex] ${sessionId.slice(0, 8)} could not ask for the running turn: ${(err as Error).message}`)
-    return null
-  }
 }

@@ -34,7 +34,7 @@ async function replay(dir: string, name: string, edit?: (recording: Recording) =
   // A step the adapter never reaches fails with what it sent instead of the recording's next line, not with a timeout
   const events = await drive(adapter, scenario, cwd, `replay-${name}`, 10_000, () => peers.at(-1)?.kill('SIGKILL'), {
     tool: 'claude',
-    session: { ...CLAUDE_REPLAY_SESSION, processSource: { spawn } },
+    session: { ...CLAUDE_REPLAY_SESSION, spawn },
     replay: state,
   }).finally(() => folder.remove())
   return { events, problems: state.problems, left: state.left(), spawned: state.spawned, started }

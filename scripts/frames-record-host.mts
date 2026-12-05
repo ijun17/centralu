@@ -25,6 +25,7 @@ import { PROTOCOL_VERSION } from '../packages/protocol/src/envelope.js'
 import { CENTRALU_SCENARIOS } from '../packages/agent-host/src/adapters/codex/centralu-scenarios.test-helpers.js'
 import { CLAUDE_CENTRALU_SCENARIOS } from '../packages/agent-host/src/adapters/claude/centralu-scenarios.test-helpers.js'
 import type { HostScenario } from '../packages/agent-host/src/adapters/frames/host-scenario.test-helpers.js'
+import { SCRIPT_HOST_ENV } from '../packages/agent-host/scripts/host-client.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const ADAPTERS = join(ROOT, 'packages/agent-host/src/adapters')
@@ -115,7 +116,7 @@ function startHost(data: string, home: string, raw: string, token: string, start
   const child = spawn(process.execPath, ['--import', 'tsx', join(ROOT, 'packages/agent-host/src/main.ts'), '--port', '0', '--db', join(data, 'store.db'), '--watch-parent'], {
     cwd: ROOT,
     // A home folder of its own too: Codex reads the person's skills from `~/.agents`, and a model that is offered them may open them
-    env: { ...process.env, CC_DATA_DIR: data, CC_RECORD_FRAMES: raw, HOME: home, USERPROFILE: home, CC_HOST_TOKEN_ON_STDIN: '1' },
+    env: { ...process.env, ...SCRIPT_HOST_ENV, CC_DATA_DIR: data, CC_RECORD_FRAMES: raw, HOME: home, USERPROFILE: home, CC_HOST_TOKEN_ON_STDIN: '1' },
     stdio: ['pipe', 'pipe', 'inherit'],
   })
   started(child)

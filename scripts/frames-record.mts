@@ -219,8 +219,8 @@ const ADAPTER_FOLDER: Record<string, string> = { claude: 'claude', codex: 'codex
 
 /** What a session of `tool` is opened with in a recording run: the cheapest model, and the process the run can kill (`die`) */
 function sessionFor(tool: string, spawn: (spec: AgentSpawnSpec) => AgentProcess): { session?: Partial<CreateSessionOpts> } {
-  if (tool === 'claude') return { session: { model: CLAUDE_MODEL, noSettingFiles: true, processSource: { spawn } } }
-  if (tool === 'codex') return { session: { model: CODEX_MODEL, effort: 'low', processSource: { spawn } } }
+  if (tool === 'claude') return { session: { model: CLAUDE_MODEL, noSettingFiles: true, spawn } }
+  if (tool === 'codex') return { session: { model: CODEX_MODEL, effort: 'low', spawn } }
   return {}
 }
 
