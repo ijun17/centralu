@@ -125,7 +125,7 @@ describe('a mail in the Inbox', () => {
     await useStore.getState().openMail(asked)
     expect(useStore.getState().mailOpen).toMatchObject({ mail: { id: asked, unread: false }, answers: { id: first }, replies: [] })
     expect(await useStore.getState().answerMail(asked, 'yes')).toBe(true)
-    expect(useStore.getState().mailOpen).toMatchObject({ mail: { needsReply: false, answered: true }, replies: [{ body: 'yes', sender: { kind: 'person' } }] })
+    await vi.waitFor(() => expect(useStore.getState().mailOpen).toMatchObject({ mail: { needsReply: false, answered: true }, replies: [{ body: 'yes', sender: { kind: 'person' } }] }))
     await vi.waitFor(() => expect(mailWaiting(useStore.getState().mail)).toBe(0))
     useStore.getState().closeMail()
     expect(useStore.getState().mailOpen).toBeNull()

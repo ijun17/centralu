@@ -44,7 +44,6 @@ export function Inbox() {
   const toggle = useStore((s) => s.toggleInbox)
   const openWaiting = useStore((s) => s.openWaiting)
   const openMail = useStore((s) => s.openMail)
-  const doneMail = useStore((s) => s.doneMail)
   const markDone = useStore((s) => s.markDone)
   const projects = useStore((s) => s.projects)
   const items = useInbox(Date.now())
@@ -153,8 +152,8 @@ export function Inbox() {
       } else if (action === 'done') {
         // Done (#669): marks a finished turn read without opening it; on an error (#1549) it clears the mark. Approvals have no Done.
         if (item && doneable(item)) void markDone(item.id)
-        // A mail's Done is handled on the host (design §8): it leaves the list without a reply, and its sender is told
-        else if (row?.kind === 'mail') void doneMail(row.mail.id)
+        // A card opens instead: a question is answered, or set aside with its own Done button, never by a key (#2233)
+        else if (row?.kind === 'mail') void openMail(row.mail.id)
       } else if (action === 'choose') {
         // The key presses the choice's button on the cursor's card: what a click would answer, never a card already pressed
         const button = row?.kind === 'mail' ? panelRef.current?.querySelector<HTMLButtonElement>(`[data-testid="mail-ask-choices-${CSS.escape(row.mail.id)}-${e.key}"]`) : null
@@ -176,7 +175,7 @@ export function Inbox() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, list, cursor, openWaiting, openMail, toggle, markDone, doneMail, mailOpen, closeMail, tab, taskRows, taskPlaced.row, openTask])
+  }, [open, list, cursor, openWaiting, openMail, toggle, markDone, mailOpen, closeMail, tab, taskRows, taskPlaced.row, openTask])
 
   // Goes back up the way it came down (usePresence keeps it for its exit)
   const { shown, leaving } = usePresence(open)
@@ -274,6 +273,7 @@ export function Inbox() {
 
         {mailOpen ? (
           <MailView
+            opened={mailOpen}
             onOpenSession={(id) => {
               openWaiting(id, { preferGrid: true })
               toggle(false)

@@ -29,14 +29,15 @@ async function refreshOpen(get: StoreGet, set: StoreSet): Promise<void> {
 }
 
 export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
-  // The host's refusal is its own sentence (the agent's tool says the same one); any other failure says what was tried
+  /*
+   * The host's refusal is its own sentence (the agent's tool says the same one); any other failure says what was tried. What changed
+   * comes back as the host's `mail_changed`, which reads the list and the open mail again (`mailEvent`)
+   */
   const act = async (what: string, run: (platform: Platform) => Promise<unknown>): Promise<boolean> => {
     const platform = get().platform
     if (!platform) return false
     try {
       await run(platform)
-      void get().loadMail()
-      await refreshOpen(get, set)
       return true
     } catch (e) {
       set({ toast: hostAnswered(e) ? errorMessage(e) : `Could not ${what}: ${errorMessage(e)}` })
@@ -100,8 +101,8 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
       try {
         const opened = await platform.mail.read(id)
         if (get().platform !== platform) return
+        // Read for the person: the host's `mail_changed` reads the list again
         set({ mailOpen: opened })
-        void get().loadMail()
       } catch (e) {
         set({ toast: `Could not open this mail: ${errorMessage(e)}` })
       }

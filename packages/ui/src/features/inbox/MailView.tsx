@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { plainLine, type MailItem } from '@cc/protocol/client'
+import { plainLine, type MailItem, type MailOpened } from '@cc/protocol/client'
 import { partyName } from '@cc/core'
 import { bubbleLook } from '../../components/bubble.js'
 import { Button } from '../../components/Button.js'
@@ -20,11 +20,9 @@ import { choicesLabel, mailStateLabel } from './mailLabels.js'
  * person's stay plain text. A mail sent to the person takes their reply (no needs-reply switch: a reply needs none, design §8) and, while it
  * waits on them, Done.
  */
-export function MailView({ onOpenSession }: { onOpenSession: (sessionId: string) => void }) {
-  const opened = useStore((s) => s.mailOpen)
+export function MailView({ opened, onOpenSession }: { opened: MailOpened; onOpenSession: (sessionId: string) => void }) {
   const back = useStore((s) => s.closeMail)
   const done = useStore((s) => s.doneMail)
-  if (!opened) return null
   const { mail: m, answers, replies } = opened
   const theirs = m.to.kind === 'person' && m.sender.kind !== 'centralu'
   const waits = m.needsReply && m.to.kind === 'person'
@@ -58,7 +56,7 @@ export function MailView({ onOpenSession }: { onOpenSession: (sessionId: string)
 
       <ol className="flex max-h-[calc(40vh/var(--text-zoom))] min-h-0 flex-col gap-2 overflow-y-auto px-4 py-2" data-testid="mail-messages">
         {answers && <Message m={answers} role="answers" />}
-        <Message m={m} role="mail" answerable={theirs} />
+        <Message m={m} role="mail" answerable={theirs} replies={replies} />
         {replies.map((r) => (
           <Message key={r.id} m={r} role="reply" />
         ))}
@@ -78,7 +76,7 @@ export function MailView({ onOpenSession }: { onOpenSession: (sessionId: string)
 }
 
 /** One mail in the view: the one it answers and the replies dim beside the opened one. `answerable`: its choices take a pick */
-function Message({ m, role, answerable = false }: { m: MailItem; role: 'answers' | 'mail' | 'reply'; answerable?: boolean }) {
+function Message({ m, role, answerable = false, replies = [] }: { m: MailItem; role: 'answers' | 'mail' | 'reply'; answerable?: boolean; replies?: MailItem[] }) {
   const mine = m.sender.kind === 'person'
   return (
     <li className={`flex flex-col gap-0.5 ${mine ? 'items-end' : 'items-start'} ${role === 'mail' ? '' : 'opacity-80'}`} data-testid={`mail-message-${role}`}>
@@ -89,19 +87,18 @@ function Message({ m, role, answerable = false }: { m: MailItem; role: 'answers'
       <div className={`max-w-[85%] break-words rounded-field border px-3 py-2 text-md ${mine ? 'whitespace-pre-wrap' : ''} ${bubbleLook(mine ? 'mine' : 'theirs')}`}>
         {mine ? m.body : <Markdown text={m.body} projectRoot={null} />}
       </div>
-      {m.choices && role === 'mail' && <Choices m={m} open={answerable && m.needsReply} />}
+      {m.choices && role === 'mail' && <Choices m={m} open={answerable && m.needsReply} replies={replies} />}
     </li>
   )
 }
 
 /** A mail's choices (design §5.2): a press sends that choice by its number, once; after a reply the list says what became of them */
-function Choices({ m, open }: { m: MailItem; open: boolean }) {
+function Choices({ m, open, replies }: { m: MailItem; open: boolean; replies: MailItem[] }) {
   const answer = useStore((s) => s.answerMail)
-  const replies = useStore((s) => s.mailOpen?.replies)
   const [sending, setSending] = useState<number | null>(null)
   if (!m.choices) return null
   // The person's reply that picked one, as the host keeps it
-  const pickedBy = replies?.find((r) => r.sender.kind === 'person' && r.choice !== null && r.choice.n > 0)?.choice?.n
+  const pickedBy = replies.find((r) => r.sender.kind === 'person' && r.choice !== null && r.choice.n > 0)?.choice?.n
   const picked = sending ?? pickedBy ?? null
   const pick = async (n: number, words: string) => {
     if (sending !== null) return
