@@ -70,7 +70,7 @@ describe("the hub's Tasks across linked machines (#2268)", () => {
     expect(r.tasks[1]).toMatchObject({ id: `m2.${across}`, assignee: { address: `session:${HUB}/m2.z` }, state: 'done', outcome: 'answered', updatedAt: 9 })
   })
 
-  it('names each machine it could not read, and leaves out unnamed one from before Tasks, which has none to list', async () => {
+  it('names each machine it could not read', async () => {
     const { router, localAnswers, m1, m2 } = linked()
     localAnswers['mail.tasks'] = { tasks: [], capped: null }
     m1.reachable = false
@@ -83,10 +83,6 @@ describe("the hub's Tasks across linked machines (#2268)", () => {
         { machineId: 'm2', name: 'Machine m2' },
       ],
     })
-    m1.reachable = true
-    m1.answers['mail.tasks'] = { tasks: [], capped: null }
-    m2.answers['mail.tasks'] = new Error('Unknown method: mail.tasks. This Centralu host does not have it; the window may be from another build.')
-    expect(await router.handle('mail.tasks', {})).toEqual({ tasks: [], capped: null })
   })
 
   it('says how many open rows it shows when a host capped its list, each counted once', async () => {

@@ -122,14 +122,7 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
     expect(hub.store.mailbox.feedOf(PERSON, { limit: 10 })).toEqual([])
   })
 
-  it("an older hub, which reads `person` as no address, is named as older and nothing is kept here", async () => {
-    const { machine, hub } = await rig()
-    hub.mail!.across.fromMachine = async () => ({ ok: false, why: 'bad_address', text: 'Not a mail address: "person"' })
-    expect(await tool(machine, W1, 'send', { to: 'person', text: 'hello', needsReply: true })).toEqual({ text: 'Not sent: Hub mac runs an older Centralu, which cannot do this. Update it there.', isError: true })
-    expect(machine.store.mailbox.postsSince(at(machine, W1), 0)).toBe(0)
-  })
-
-  it("the person's answer to an older machine is refused in the Inbox with the reason, and nothing is written", async () => {
+  it("the person's answer the machine refuses is refused in the Inbox with the reason, and nothing is written", async () => {
     const { machine, person } = await rig()
     const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which branch?', needsReply: true }))
     machine.mail!.across.fromHub = () => ({ ok: false, why: 'not_allowed', text: 'Hub mac may send mail only from its own side.' })
@@ -182,9 +175,9 @@ describe('the hubs that offered mail, kept for the next start (`MAIL_HUBS_KEY`)'
   it('an offer keeps the hub, its withdrawal forgets it; one not offered for 30 days, or a record that does not read, is not known', () => {
     const s = settings(null)
     const h = hubs(s)
-    h.offer(1, { hub: { id: 'hub-a', name: 'Desk' }, on: false, mail: true, you: 'm1' })
+    h.offer(1, { hub: { id: 'hub-a', name: 'Desk' }, mail: true, you: 'm1' })
     expect(hubs(s).mailHubs().map((x) => [x.id, x.reachable])).toEqual([['hub-a', false]])
-    h.offer(1, { hub: { id: 'hub-a', name: 'Desk' }, on: false })
+    h.offer(1, { hub: { id: 'hub-a', name: 'Desk' } })
     expect(hubs(s).mailHubs()).toEqual([])
     const old = Date.now() - 31 * 24 * 60 * 60_000
     expect(hubs(settings(JSON.stringify([{ id: 'hub-b', name: 'Old', you: 'm1', at: old }]))).mailHubs()).toEqual([])
@@ -194,8 +187,8 @@ describe('the hubs that offered mail, kept for the next start (`MAIL_HUBS_KEY`)'
 
   it('keeps the label a hub offered for the next start; an older hub, which offers none, goes under one made from its name', () => {
     const s = settings(null)
-    hubs(s).offer(1, { hub: { id: 'hub-a', name: 'Desk', label: 'desk-2' }, on: false, mail: true, you: 'm1' })
-    hubs(s).offer(2, { hub: { id: 'hub-b', name: 'Studio Mac' }, on: false, mail: true, you: 'm1' })
+    hubs(s).offer(1, { hub: { id: 'hub-a', name: 'Desk', label: 'desk-2' }, mail: true, you: 'm1' })
+    hubs(s).offer(2, { hub: { id: 'hub-b', name: 'Studio Mac' }, mail: true, you: 'm1' })
     expect(hubs(s).mailHubs().map((x) => [x.id, x.label])).toEqual([['hub-a', 'desk-2'], ['hub-b', 'studio-mac']])
     // Kept by a build from before labels
     expect(hubs(settings(JSON.stringify([{ id: 'hub-c', name: 'Old box', you: 'm1', at: Date.now() }]))).mailHubs().map((x) => x.label)).toEqual(['old-box'])
@@ -209,7 +202,7 @@ describe('the hubs that offered mail, kept for the next start (`MAIL_HUBS_KEY`)'
       const day = 24 * 60 * 60_000
       const s = settings(null)
       const h = hubs(s)
-      h.offer(1, { hub: { id: 'hub-a', name: 'Desk' }, on: false, mail: true, you: 'm1' })
+      h.offer(1, { hub: { id: 'hub-a', name: 'Desk' }, mail: true, you: 'm1' })
       vi.advanceTimersByTime(20 * day)
       h.gone(1)
       vi.advanceTimersByTime(20 * day)
@@ -230,7 +223,7 @@ describe('the hubs that offered mail, kept for the next start (`MAIL_HUBS_KEY`)'
     try {
       const s = settings(null)
       const h = hubs(s)
-      h.offer(1, { hub: { id: 'hub-a', name: 'Desk' }, on: false, mail: true, you: 'm1' })
+      h.offer(1, { hub: { id: 'hub-a', name: 'Desk' }, mail: true, you: 'm1' })
       vi.advanceTimersByTime(40 * 24 * 60 * 60_000)
       // No `gone`: the host crashed, or the power went
       expect(hubs(s).mailHubs().map((x) => [x.id, x.reachable])).toEqual([['hub-a', false]])
@@ -246,18 +239,18 @@ describe('the hubs that offered mail, kept for the next start (`MAIL_HUBS_KEY`)'
     vi.useFakeTimers()
     try {
       const h = hubs(settings(null))
-      h.offer(1, { hub: { id: 'hub-a', name: 'Desk' }, on: false, mail: true, you: 'm1' })
-      h.offer(2, { hub: { id: 'hub-b', name: 'Laptop' }, on: false, mail: true, you: 'm1' })
+      h.offer(1, { hub: { id: 'hub-a', name: 'Desk' }, mail: true, you: 'm1' })
+      h.offer(2, { hub: { id: 'hub-b', name: 'Laptop' }, mail: true, you: 'm1' })
       expect(vi.getTimerCount()).toBe(1)
       // Withdrawn: one is still connected
-      h.offer(2, { hub: { id: 'hub-b', name: 'Laptop' }, on: false })
+      h.offer(2, { hub: { id: 'hub-b', name: 'Laptop' } })
       expect(vi.getTimerCount()).toBe(1)
       // A re-offer without mail: none takes mail now
-      h.offer(1, { hub: { id: 'hub-a', name: 'Desk' }, on: true })
+      h.offer(1, { hub: { id: 'hub-a', name: 'Desk' } })
       expect(vi.getTimerCount()).toBe(0)
-      h.offer(1, { hub: { id: 'hub-a', name: 'Desk' }, on: true, mail: true, you: 'm1' })
+      h.offer(1, { hub: { id: 'hub-a', name: 'Desk' }, mail: true, you: 'm1' })
       expect(vi.getTimerCount()).toBe(1)
-      h.offer(1, { hub: { id: 'hub-a', name: 'Desk' }, on: false })
+      h.offer(1, { hub: { id: 'hub-a', name: 'Desk' } })
       expect(vi.getTimerCount()).toBe(0)
     } finally {
       vi.useRealTimers()
@@ -271,7 +264,7 @@ describe('the hubs that offered mail, kept for the next start (`MAIL_HUBS_KEY`)'
       const keptAt = Date.now() - 10 * day
       const s = settings(JSON.stringify([{ id: 'hub-k', name: 'Old desk', you: 'm1', at: keptAt }]))
       const h = hubs(s)
-      h.offer(1, { hub: { id: 'hub-b', name: 'Laptop' }, on: false, mail: true, you: 'm1' })
+      h.offer(1, { hub: { id: 'hub-b', name: 'Laptop' }, mail: true, you: 'm1' })
       vi.advanceTimersByTime(day)
       const written = JSON.parse(s.kept.get(MAIL_HUBS_KEY)!) as { id: string; at: number }[]
       expect(written.map((x) => [x.id, x.at])).toEqual([['hub-k', keptAt], ['hub-b', Date.now()]])
@@ -286,7 +279,7 @@ describe('the hubs that offered mail, kept for the next start (`MAIL_HUBS_KEY`)'
     try {
       const s = settings(null)
       const h = hubs(s)
-      h.offer(1, { hub: { id: 'hub-a', name: 'Desk' }, on: false, mail: true, you: 'm1' })
+      h.offer(1, { hub: { id: 'hub-a', name: 'Desk' }, mail: true, you: 'm1' })
       s.setAppSetting = () => {
         throw new Error('database is locked')
       }
@@ -313,7 +306,7 @@ describe('the hubs that offered mail, kept for the next start (`MAIL_HUBS_KEY`)'
   it('two hubs, one away and one up, and no record of which started the session: the mail stays here, with the several-hubs answer', () => {
     const s = settings(JSON.stringify([{ id: 'hub-a', name: 'Desk', you: 'm1', at: Date.now() }]))
     const h = hubs(s)
-    h.offer(2, { hub: { id: 'hub-b', name: 'Laptop' }, on: false, mail: true, you: 'm1' })
+    h.offer(2, { hub: { id: 'hub-b', name: 'Laptop' }, mail: true, you: 'm1' })
     const a = new MailAcross({ mailbox: {} as never, hostId: 'hub-m', records: { acrossRows: () => [], dueRecipients: () => [] } as never, reach: {} as never, ownEntries: () => [] })
     a.usePeers({ selfName: () => 'Remote box', hubs: () => h.mailHubs(), hub: (id) => h.peer(id), startingHub: () => null })
     expect(h.mailHubs().map((x) => [x.id, x.reachable])).toEqual([['hub-a', false], ['hub-b', true]])

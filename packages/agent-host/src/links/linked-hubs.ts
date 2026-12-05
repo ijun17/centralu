@@ -125,7 +125,7 @@ export class LinkedHubs {
     this.mailOffered.add(fn)
   }
 
-  /** A hub's offer, on the connection it came in on. Without mail and without apps it forgets the hub (its `on` is read by no build, #2633) */
+  /** A hub's offer, on the connection it came in on. Without mail and without apps it forgets the hub */
   offer(client: number, o: HubOffer): void {
     const mail = o.mail === true
     const apps = o.apps === true
@@ -193,7 +193,7 @@ export class LinkedHubs {
 
   /**
    * A hub that takes mail (#2067), as mail across calls it (`MailAcross`, docs/plans/linked-mail.md §6): on the connection
-   * it offered on and no other. `you`: this machine's id there, which a hub from before item 2 does not say. `label`: the
+   * it offered on and no other. `you`: this machine's id there, which a hub that offers no mail does not say. `label`: the
    * prefix its own sessions go under here (`labelHere`, remote-hub.md §3.3); `offered`: the one it offered, which its other machines use
    */
   peer(hubId: string): { id: string; name: string; label: string; offered: string | null; reachable: boolean; you: string | null; call(method: string, params: unknown): Promise<unknown> } | undefined {

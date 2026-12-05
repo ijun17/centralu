@@ -259,15 +259,6 @@ describe('the hub serves a linked machine’s app views (plan §11)', () => {
     expect(err).toMatchObject({ message: `${remote.m.name} is not connected. Connect it in Settings → Machines, then try again.`, data: { machine: 'm1' } })
   })
 
-  it('a machine on a Centralu from before this says what would fix it', async () => {
-    const remote = machine({})
-    remote.m.answer = () => {
-      throw new Error('Unknown method: apps.viewDocument. This Centralu host does not have it; the window may be from another build.')
-    }
-    const h = await hub(remote.m)
-    await expect(h.views.frame({ app: HUB_BOARD, instanceId: 'm1.aaaaaaaaaaaaaaaaaaaaaa', hostOrigin: HOST_ORIGIN })).rejects.toThrow(/Update Centralu there/)
-  })
-
   /*
    * A machine on a newer Centralu (#384) may answer with a field or an origin mode this hub does not know. The answer
    * was parsed strictly, so the view did not open at all, with a parse error. It is read as the window reads a newer

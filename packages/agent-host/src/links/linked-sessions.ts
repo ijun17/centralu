@@ -10,7 +10,7 @@ import { LOOKUP_MS, awayFact, settleForCall } from './machine-reach.js'
 import type { RoutedMachine, RpcHandler } from './router.js'
 import { asObj, isObj, tryParseJson, trustedJsonText } from '../json-value.js'
 import { durationText, withTimeout } from '../timing.js'
-import { reasonWord, refusedReason, rpcError, sessionNotFound } from '../rpc-error.js'
+import { reasonWord, refusedReason, rpcError } from '../rpc-error.js'
 import { isStarred } from '../sessions/starred.js'
 
 /** A machine's last-known session row's project id, which arrives unchecked */
@@ -146,13 +146,6 @@ export function linkedSessions(
     if (!p.success) return refusal({ fact: 'unreadable', computer: r.m.name })
     return { ok: true as const, projectId: p.data.id, name: oneLineText(p.data.name), path: onePath(p.data.path) }
   }
-  /** What a machine answers to a list method, as an array: none when it did not answer with a list */
-  const listOf = async (m: RoutedMachine, method: 'sessions.list' | 'projects.list'): Promise<unknown[]> => {
-    const list = await m.call(method, {})
-    return Array.isArray(list) ? (list as unknown[]) : []
-  }
-  /** The row of a machine's session list that `id` (the machine's own, stripped) names */
-  const rowOf = async (m: RoutedMachine, id: string): Promise<unknown> => (await listOf(m, 'sessions.list')).find((s) => isObj(s) && s.id === id)
   /** A machine's answer within `lookupMs` (#700): past it, an error that says so (`notWithin`) */
   const boundedAsk = (m: RoutedMachine, method: string, params: unknown): Promise<unknown> => withTimeout(m.call(method, params), lookupMs, notWithin)
   /** A project row a machine answered, in the hub's terms; null when it is not a project row */
@@ -333,11 +326,8 @@ export function linkedSessions(
   return {
 
     async updateSettings(sessionId, s) {
-      const r = await viaSession(sessionId, async (m) => {
-        // Not a session the machine hides from the hub (its Assistant, a coordinator): a machine from before it refuses one too would change it
-        if (m.hides(await rowOf(m, m.q.strip(sessionId, 'The session')))) throw sessionNotFound(sessionId)
-        return { raw: await route('agents.updateSettings', { sessionId, ...s, by: 'assistant' }), m }
-      })
+      // The machine refuses a session it hides from the hub (its Assistant, a coordinator) as one it does not share (`directedFromHub`)
+      const r = await viaSession(sessionId, async (m) => ({ raw: await route('agents.updateSettings', { sessionId, ...s, by: 'assistant' }), m }))
       if (!r.ok) return r
       // The machine's answer, read with the method's result schema (data from outside the process)
       const info = RpcMethods['agents.updateSettings'].result.safeParse(r.raw)
@@ -519,7 +509,7 @@ export function linkedSessions(
       const toolMode = toolLinesOf(opts?.tools)
       const r = await viaSession(
         sessionId,
-        async (m): Promise<{ state: string; lines: string[]; name?: string; trusted?: boolean } | { unreadable: string }> => {
+        async (m): Promise<{ state: string; lines: string[]; name?: string; trusted: boolean } | { unreadable: string }> => {
           const answer = await m.call('host.readSession', {
             sessionId: m.q.strip(sessionId, 'The session'),
             ...(limit !== undefined ? { limit } : {}),
@@ -540,7 +530,7 @@ export function linkedSessions(
           const center = !around ? null : Math.min(toolMode === 'none' ? all.slice(0, spot).filter((l) => !isToolLine(l)).length : spot, kept.length - 1)
           const lines = fitMachineLines(kept, budgetOf(opts?.maxChars), center, options.texts)
           const { name, trusted } = r.data
-          return { state: oneLineText(r.data.state, 40), lines: lines.map(fencedLine), ...(name !== undefined ? { name: oneLineText(name, 120) } : {}), ...(trusted !== undefined ? { trusted } : {}) }
+          return { state: oneLineText(r.data.state, 40), lines: lines.map(fencedLine), ...(name !== undefined ? { name: oneLineText(name, 120) } : {}), trusted }
         },
       )
       if (!r.ok) return r

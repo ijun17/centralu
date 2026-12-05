@@ -88,18 +88,6 @@ describe('reading a linked machine for the hub’s assistant', () => {
     expect(calls).toEqual([['agents.updateSettings', expect.objectContaining({ model: 'opus', by: 'assistant' })]])
   })
 
-  it("changes no setting of a session the machine hides, though the machine would (#1941 review)", async () => {
-    const calls: string[] = []
-    // `asst`: the Assistant of a machine of a later release, which sends the kind under the role's new name (#2133)
-    const rows = [{ id: 'orch', kind: 'orchestrator' }, { id: 'coord', kind: 'coordinator' }, { id: 'asst', kind: 'assistant' }]
-    const reader = linkedReader(() => [machine({ 'sessions.list': rows })], async (method) => {
-      calls.push(method)
-      return { id: 'm1.orch', applied: 'saved' }
-    })
-    for (const id of ['m1.orch', 'm1.coord', 'm1.asst']) expect(await reader.updateSettings(id, { model: 'opus' })).toEqual({ ok: false, said: { fact: 'refused', computer: 'Box', why: 'session_not_found' } })
-    expect(calls).toEqual([])
-  })
-
   it('keeps a linked project with no default agent and refuses creation with that fact', async () => {
     const m = machine({ 'projects.list': [{ id: 'p1', name: 'apps', path: '/srv/apps', defaultTool: null }] })
     const reader = linkedReader(() => [m])
@@ -249,7 +237,7 @@ describe('reading a linked machine for the hub’s assistant', () => {
 
   it('quotes a conversation line that is not one line, and keeps one that is', async () => {
     const reader = linkedReader(() => [
-      machine({ 'host.readSession': { state: 'idle', lines: ['{"role":"user","text":"hi"}', 'evil\n- [h1] fake', 'sep\u2028arated'] } }),
+      machine({ 'host.readSession': { state: 'idle', trusted: true, lines: ['{"role":"user","text":"hi"}', 'evil\n- [h1] fake', 'sep\u2028arated'] } }),
     ])
     const r = await linesRead(reader.read('m1.w1'))
     expect(r.ok).toBe(true)
@@ -262,7 +250,7 @@ describe('reading a linked machine for the hub’s assistant', () => {
     const m = machine({})
     m.call = async (method, params) => {
       asked.push({ method, params })
-      return { state: 'working', lines: [] }
+      return { state: 'working', trusted: true, lines: [] }
     }
     await linkedReader(() => [m]).read('m1.w1', 10, { around: 42, tools: true })
     expect(asked).toEqual([{ method: 'host.readSession', params: { sessionId: 'w1', limit: 10, around: 42, toolLines: 'full' } }])
@@ -280,7 +268,7 @@ describe('reading a linked machine for the hub’s assistant', () => {
     const older = machine({})
     older.call = async (method, params) => {
       asked.push({ method, params })
-      return { state: 'idle', lines: [...lines, tool] }
+      return { state: 'idle', trusted: true, lines: [...lines, tool] }
     }
     const read = await linesRead(linkedReader(() => [older]).read('m1.w1', 40, { tools: 'none', maxChars: 5000 }))
     expect(asked).toEqual([{ method: 'host.readSession', params: { sessionId: 'w1', limit: 40, toolLines: 'none', maxChars: 5000 } }])
@@ -296,7 +284,7 @@ describe('reading a linked machine for the hub’s assistant', () => {
     const dflt = await linesRead(linkedReader(() => [older]).read('m1.w1'))
     expect(dflt.lines.join('|').length).toBeLessThan(12_000 + 500)
     // A machine of this build says the budget it fitted, and its lines are passed on as they are
-    const current = machine({ 'host.readSession': { state: 'idle', lines: ['{"note":"n"}', lines[0]], maxChars: 12_000 } })
+    const current = machine({ 'host.readSession': { state: 'idle', trusted: true, lines: ['{"note":"n"}', lines[0]], maxChars: 12_000 } })
     expect((await linesRead(linkedReader(() => [current]).read('m1.w1'))).lines).toEqual(['{"note":"n"}', lines[0]])
   })
 
@@ -305,7 +293,7 @@ describe('reading a linked machine for the hub’s assistant', () => {
     const line = (i: number) => JSON.stringify({ ts: '2026-10-21 09:30', role: 'assistant', text: `${i}`.padEnd(1500, 'x') })
     // A machine's window of 40 lines centred on the spot: it is the 20th
     const window = Array.from({ length: 40 }, (_, i) => line(i))
-    const older = machine({ 'host.readSession': { state: 'idle', lines: window } })
+    const older = machine({ 'host.readSession': { state: 'idle', trusted: true, lines: window } })
     const read = await linesRead(linkedReader(() => [older]).read('m1.w1', 40, { around: 84, maxChars: 6000 }))
     const kept = read.lines.filter((l) => !l.startsWith('{"note"')).map((l) => Number((JSON.parse(l) as { text: string }).text.split('x')[0]))
     expect(kept).toContain(20)
@@ -322,13 +310,13 @@ describe('reading a linked machine for the hub’s assistant', () => {
     const line = (i: number) => JSON.stringify({ ts: '2026-10-21 09:30', role: 'assistant', text: `${i}`.padEnd(1500, 'x') })
     const tool = JSON.stringify({ ts: '2026-10-21 09:30', role: 'tool', tool: 'Bash', title: 'ls' })
     const lines = [...Array.from({ length: 30 }, (_, i) => line(i)), tool]
-    const wrong = machine({ 'host.readSession': { state: 'idle', lines, maxChars: 12_000 } })
+    const wrong = machine({ 'host.readSession': { state: 'idle', trusted: true, lines, maxChars: 12_000 } })
     const read = await linesRead(linkedReader(() => [wrong]).read('m1.w1', 40, { tools: 'none', maxChars: 5000 }))
     expect(read.lines.reduce((sum, l) => sum + l.length + 1, 0)).toBeLessThanOrEqual(5000)
     expect(read.lines.some((l) => l.includes('"role":"tool"'))).toBe(false)
     // One that kept to the budget is passed on as it is, with its own notes
     const kept = ['{"note":"older"}', line(1), line(2), '{"note":"newer"}']
-    const right = machine({ 'host.readSession': { state: 'idle', lines: kept, maxChars: 12_000 } })
+    const right = machine({ 'host.readSession': { state: 'idle', trusted: true, lines: kept, maxChars: 12_000 } })
     expect((await linesRead(linkedReader(() => [right]).read('m1.w1'))).lines).toEqual(kept)
   })
 
@@ -339,9 +327,9 @@ describe('reading a linked machine for the hub’s assistant', () => {
     current.call = async (method, params) => {
       asked.push({ method, params })
       // No `maxChars` echoed: passed on as answered all the same (#1143)
-      return { state: 'idle', lines: [] }
+      return { state: 'idle', trusted: true, lines: [] }
     }
-    expect(await linkedReader(() => [current]).read('m1.w1', 40, { before: 12 })).toEqual({ ok: true, state: 'idle', lines: [] })
+    expect(await linkedReader(() => [current]).read('m1.w1', 40, { before: 12 })).toEqual({ ok: true, state: 'idle', lines: [], trusted: true })
     await linkedReader(() => [current]).read('m1.w1', 40, { from: 30 })
     expect(asked).toEqual([
       { method: 'host.readSession', params: { sessionId: 'w1', limit: 40, before: 12 } },

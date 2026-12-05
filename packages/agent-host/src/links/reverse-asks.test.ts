@@ -23,7 +23,7 @@ describe('several hubs, and builds from before the reverse direction (#550)', ()
 
   it("shows a hub under a label none of this host's own machines has, in mail", async () => {
     const hubs = new LinkedHubs({ call: async () => ({}), machines: () => ['studio'] })
-    hubs.offer(7, { hub: { id: 'hub-00000001', name: 'Studio', label: 'studio' }, on: true, mail: true, you: 'm1' })
+    hubs.offer(7, { hub: { id: 'hub-00000001', name: 'Studio', label: 'studio' }, mail: true, you: 'm1' })
     expect(hubs.peer('hub-00000001')?.label).toBe('studio-2')
   })
 

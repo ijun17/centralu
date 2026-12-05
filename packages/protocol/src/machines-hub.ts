@@ -8,13 +8,11 @@ import { LinkedAppCallResult, LinkedAppsResult } from './linked-apps.js'
 
 /**
  * `host.hubOffer`. The machine calls the hub back on the connection the offer came in on and no other. Without `you`, a
- * machine's session mails only its `parent`. `label`: the prefix the hub's own sessions go under there, `<label>.<id>`; an
- * older hub sends none, and the machine makes one from `name`. `on` was the ask_project switch (#2633): a hub of this build
- * sends false, which a machine of an older build requires, and no build reads it; dropped in a later contract step
+ * machine's session mails only its `parent`. `label`: the prefix the hub's own sessions go under there, `<label>.<id>`; a
+ * withdrawal (`LinkedMachineConnection.withdrawOffer`) sends none, and the machine makes one from `name`
  */
 export const HubOffer = z.object({
   hub: z.object({ id: MachineId, name: z.string().min(1).max(200), label: MachineId.optional() }),
-  on: z.boolean(),
   mail: z.boolean().optional(),
   you: MachineId.optional(),
   apps: z.boolean().optional(),
@@ -47,9 +45,8 @@ export const HubMailParams = z.object({
 export type HubMailParams = z.infer<typeof HubMailParams>
 /** A refusal writes nothing; `not_yours`: this hub did not start that session (another hub may have) */
 export const HubMailResult = z.union([
-  // `address`: the recipient as the hub names it, which the sender's copy is kept under. `quiet` (#2520, additive): the receiver, which owns its wake,
-  // wrote it as an answer that wakes no one (D3); a side from before it never says, and its sender says nothing of it
-  z.object({ ok: z.literal(true), messageId: z.string().min(1).max(200), to: z.string().max(500), address: z.string().max(300).optional(), quiet: z.literal(true).optional() }),
+  // `address`: the recipient as the hub names it, which the sender's copy is kept under
+  z.object({ ok: z.literal(true), messageId: z.string().min(1).max(200), to: z.string().max(500), address: z.string().max(300) }),
   z.object({ ok: z.literal(false), why: z.string().min(1).max(100), text: z.string().max(4000) }),
 ])
 export type HubMailResult = z.infer<typeof HubMailResult>

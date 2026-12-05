@@ -66,7 +66,8 @@ afterEach(runCleanups)
 function reportOf(f: () => ListedCredential[] | null | Partial<CredentialsReport>): () => CredentialsReport {
   return () => {
     const r = f()
-    return r === null || Array.isArray(r) ? { credentials: r, unreadable: null, usedUnderHubLabels: [] } : { credentials: null, unreadable: null, usedUnderHubLabels: [], ...r }
+    // A host's record holds what it lists (`usedIds`), as every host of this protocol says
+    return r === null || Array.isArray(r) ? { credentials: r, unreadable: null, usedUnderHubLabels: [], usedIds: (r ?? []).map((c) => c.id) } : { credentials: null, unreadable: null, usedUnderHubLabels: [], usedIds: [], ...r }
   }
 }
 
@@ -2658,15 +2659,15 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       return card() ? { ok: false as const, error: 'a card was raised' } : r
     }
 
-    it("in a project the machine does not trust, it is a normal child behind the card, the machine's switch on", async () => {
-      const { remote, hub, card, answer, start } = await rig()
+    // The machine starts no session in a project it does not trust (#2643): no card is raised for a start it refuses
+    it("in a project the machine does not trust, raises no card and starts nothing, the machine's switch on", async () => {
+      const { remote, hub, card, start } = await rig()
       await remote.mgr.setProjectTrusted('p-app', false)
       await hub.mgr.updateSettings('h1', { permissionPreset: 'auto' })
-      const r = start()
-      await eventually(() => !!card())
-      expect(card()!.detail).toMatchObject({ kind: 'agent_start', preset: 'normal' })
-      await answer('deny')
-      expect(await r).toMatchObject({ ok: false })
+      const r = await start()
+      expect(card()).toBeFalsy()
+      expect(r).toMatchObject({ ok: false, error: expect.stringContaining('Project "app-checkout" is not trusted, so starting sessions is refused') })
+      expect(remote.mgr.listSessions().filter((s) => s.projectId === 'p-app')).toEqual([])
     })
 
     it('runs it under auto there, starts it without a card, and both machines show its preset', async () => {
@@ -2954,17 +2955,6 @@ describe('a link to a host that can prove it holds the token', () => {
     const remote = await remoteHost()
     const hub = await hubHost(() => lineFor(remote.port, { proof: true }))
     await eventually(() => status(hub) === 'connected')
-  })
-
-  // A host from before the proof, still running after an update, closes on `prove` (#838 review): said as that
-  it('says the machine runs an older host than the one installed, and to restart it, when the host refuses the proof', async () => {
-    const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' })
-    await new Promise<void>((r) => wss.once('listening', () => r()))
-    cleanups.push(() => new Promise<void>((r) => wss.close(() => r())))
-    wss.on('connection', (ws) => ws.on('message', () => ws.close(4001, 'not a hello')))
-    const hub = await hubHost(() => lineFor((wss.address() as { port: number }).port, { proof: true }))
-    await eventually(() => status(hub) === 'refused')
-    expect(hub.links.list()[0]!.error).toMatch(/runs an older Centralu host than the one installed there.*Restart it there: `centralu serve --stop`/)
   })
 
   it('never sends the token to whatever else holds the port', async () => {
@@ -3607,15 +3597,6 @@ describe('machines.revokeCredential (#1405)', () => {
     expect(row.otherCredentialsMore).toBe(1205 - 32)
   })
 
-  it("keeps the connection line's list from a machine that does not answer host.credentials", async () => {
-    const remote = await remoteHost(0, new Store(), { without: ['host.credentials'] })
-    const others = [{ id: 'aaaa1111', label: 'hub:studio', created: 5, replaced: false }]
-    const hub = await hubHost(() => lineFor(remote.port, { credential: 'cccc3333', others }), new Store(), true, { credentialsMs: 20 })
-    await eventually(() => status(hub) === 'connected')
-    await new Promise((r) => setTimeout(r, 80))
-    expect(hub.links.list()[0]!.otherCredentials?.map((c) => c.id)).toEqual(['aaaa1111'])
-  })
-
   it("refuses to withdraw this computer's own credential, which the next link would make again, and asks nothing", async () => {
     const { u, runs } = await setup()
     await expect(u.call('machines.revokeCredential', { machineId: 'm1', credentialId: 'cccc3333' })).rejects.toThrow(/this computer's own credential/)
@@ -3632,7 +3613,7 @@ describe('machines.revokeCredential (#1405)', () => {
     const told = (id: string, secret: string, o: { label?: string; nonce?: string } = {}) => usedEvent({ id, verifier: verifierOf(secret), label: o.label ?? 'agent-script', created: 9, replaced: false }, o.nonce ?? 'bm9uY2Vub25jZQ')
 
     /** A serve machine whose `host.credentials` answers `listed` */
-    async function machine(listed: (nonce?: string) => ListedCredential[]) {
+    async function machine(listed: (nonce?: string) => ListedCredential[] | Partial<CredentialsReport>) {
       let reads = 0
       const remote = await remoteHost(0, new Store(), {
         credentials: (nonce) => listed(nonce),
@@ -3687,7 +3668,7 @@ describe('machines.revokeCredential (#1405)', () => {
 
     it('leaves it to the host’s own answer once a read has answered: the report is only for the time before', async () => {
       // The host's own answer is its record, which has what it told (it is written before the event is sent); here a host that judged it no news
-      const m = await machine(() => [own])
+      const m = await machine(() => ({ credentials: [own], usedIds: [own.id, 'abab1212'] }))
       const reads = m.reads()
       m.remote.server.broadcast(told('abab1212', 'a secret of that user'))
       await eventually(() => m.reads() > reads)

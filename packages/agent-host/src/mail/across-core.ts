@@ -32,7 +32,7 @@ export type AcrossMachine = AcrossPeer & { id: string; mail?: boolean | undefine
 
 /** What this host reaches, given once its links exist (main.ts); absent parts are a role this host does not have */
 export type AcrossPeers = {
-  /** A hub, by its id, as it offered here; `you` is this machine's id there, null for a hub from before item 2 */
+  /** A hub, by its id, as it offered here; `you` is this machine's id there, null for a hub that offered no mail */
   hub?(id: string): (AcrossPeer & { you: string | null }) | undefined
   /** `label`: the prefix the hub's own sessions go under here (`LinkedHubs.peer`) */
   hubs?(): (AcrossPeer & { id: string; label: string; you: string | null; offered?: string | null })[]
@@ -83,9 +83,6 @@ export type MailAcrossDeps = {
 /** Where an address is, from this host: here, a machine this hub links, or a hub's side */
 export type Route = { kind: 'here' } | { kind: 'machine'; machineId: string; sessionId: string } | { kind: 'hub'; hubId: string }
 
-/** The words a call failed with for an older build (it has no such method) */
-export const older = (err: unknown) => /Unknown method/i.test(errorMessage(err))
-
 /** A send whose answer did not come back: it may have been written on the other side (`MailAcross.unsure`) */
 export type Unsure = { sender: string; to: string; fields: Kept; computer: string; at: number }
 
@@ -101,7 +98,7 @@ const UNSURE_MAX = 500
 export type Kept = { text: string; needsReply: boolean; urgent?: boolean; replyTo?: string; question?: true; choice?: number }
 
 /** The other side's answer to one call (`AcrossCore.ask`): written there, or refused; `maybe`: it may have been written there */
-export type Answer = { ok: true; messageId: string; to: string; address?: string } | { ok: false; why: string; said: AcrossFact; text?: string; maybe?: boolean }
+export type Answer = { ok: true; messageId: string; to: string; address: string } | { ok: false; why: string; said: AcrossFact; text?: string; maybe?: boolean }
 
 /** A send to a side not connected now: not sent */
 export const unreachable = (peer: AcrossPeer) => ({ ok: false as const, why: 'link_down', said: peer.away?.() ?? { fact: 'away' as const, computer: peer.name } })
@@ -247,7 +244,6 @@ export class AcrossCore {
       raw = await peer.call(method, params)
     } catch (err) {
       const said = withoutStop(oneLineText(errorMessage(err), 500))
-      if (older(err)) return { ok: false, why: 'older', said: { fact: 'older', computer: peer.name } }
       // It answered with an error of its own: it was there, and an error raised after it wrote cannot be told from one before
       return { ok: false, why: isPeerAnswer(err) ? 'refused' : 'link_down', maybe: true, said: { fact: 'unsure', computer: peer.name, error: said } }
     }
@@ -256,7 +252,7 @@ export class AcrossCore {
     const r = parsed.data
     const why = (!r.ok && reasonWord(r.why)) || 'refused'
     if (!r.ok) return { ok: false, why, said: { fact: 'refused', computer: peer.name, why }, text: r.text }
-    return { ok: true, messageId: oneLineText(r.messageId, 200), to: oneLineText(r.to, 120), ...(r.address ? { address: r.address } : {}) }
+    return { ok: true, messageId: oneLineText(r.messageId, 200), to: oneLineText(r.to, 120), address: r.address }
   }
 
   /** A session here as the other side's answer names it, to `reader` there in its terms; written whatever its label */

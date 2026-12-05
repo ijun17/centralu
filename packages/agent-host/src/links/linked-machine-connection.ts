@@ -104,8 +104,7 @@ const OTHER_CREDENTIALS_SHOWN = 32
  * The longest a withdrawal from the row is remembered (#1712). It is forgotten sooner: once a read of the machine answers
  * that its host keeps no record of the credential any more (`usedIds`), which it does a week (`WITHDRAWN_KEPT_MS`) after
  * it first found the credential withdrawn, and that is the first report after the withdrawal, which may be long after
- * the person's act when no hub reads. This is for a host that does not say its ids (from before them) and for one never
- * read again, so that a withdrawal is not kept for good
+ * the person's act when no hub reads. This is for a host never read again, so that a withdrawal is not kept for good
  */
 const REVOKED_KEPT_MS = 60 * 24 * 60 * 60 * 1000
 
@@ -666,7 +665,7 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
   /**
    * Reads the machine's full credentials through `client` now and every `credentialsMs` while it is this link's and
    * connected (#1405, `host.credentials`): a pairing made there while the link is up shows on the row within that, not
-   * only at the next link. A machine that does not know the method is not asked again on this link
+   * only at the next link
    */
   private watchCredentials(client: RemoteClient): void {
     clearInterval(this.credentialsTimer)
@@ -702,13 +701,12 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
         /*
          * Answered: the host's own list has what it told of, if its record holds it. A host that started again with no
          * record of a credential (the file was removed or could not be written) says its ids (`usedIds`) without it, and
-         * what the hub was told stays. A host that says no ids (from before this) is taken at its word, as before. A
-         * reply that cannot be read keeps them all
+         * what the hub was told stays. A reply that cannot be read keeps them all
          */
         if (listed) {
-          const known = Array.isArray(r.usedIds) ? new Set(r.usedIds) : null
-          this.reportedUsed = this.reportedUsed.filter((u) => u.seq > told || (known !== null && !known.has(u.credential.id)))
-          if (known !== null) this.forgetRevoked(known, listed, startedAt)
+          const known = new Set(Array.isArray(r.usedIds) ? r.usedIds : [])
+          this.reportedUsed = this.reportedUsed.filter((u) => u.seq > told || !known.has(u.credential.id))
+          this.forgetRevoked(known, listed, startedAt)
           // What stays from before this read was answered for by it, and is not listed: withdrawn
           for (const u of this.reportedUsed) if (u.seq <= told) u.answered = true
         }
@@ -717,7 +715,6 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
         this.usedUnderHubLabels = this.ownOf(credentialsOf(r.usedUnderHubLabels), nonce) ?? []
         if (JSON.stringify(this.otherCredentials()) !== before) this.deps.broadcast({ type: 'machine_status', machine: this.info() })
       } catch (err) {
-        if (err instanceof Error && err.message.startsWith('Unknown method: host.credentials')) return stop()
         this.deps.log?.(`[links] ${this.name}: could not read its full credentials: ${err instanceof Error ? err.message : String(err)}`)
       }
     }
@@ -730,9 +727,8 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
   // ── The reverse direction (#550) ──────────────────────────────────────────────────────────
 
   /**
-   * Tells the machine who this hub is (`host.hubOffer`), so the machine knows the connection to call back on. `on` (the
-   * ask_project switch, #2633) is always false: a machine of an older build requires it and stops offering this hub to an
-   * ask. `mail`: every session there may mail every session this hub reaches (#2067); `you` is the machine's id here, by which
+   * Tells the machine who this hub is (`host.hubOffer`), so the machine knows the connection to call back on.
+   * `mail`: every session there may mail every session this hub reaches (#2067); `you` is the machine's id here, by which
    * it reads this hub's names for its own sessions. The machine's answer says whether it takes mail back (`takesMail`)
    */
   protected offerAsks(client: RemoteClient): Promise<void> {
@@ -752,7 +748,7 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
     // Not known on this connection until the machine answers: mail owed to it waits for the answer, never reads as a machine that takes none
     if (this.client === client) this.mailBack = undefined
     try {
-      const answer = await client.call('host.hubOffer', { hub: { ...self, label }, on: false, ...(this.deps.hubMail ? { mail: true, you: this.id } : {}), ...(this.deps.hubApps ? { apps: true } : {}) })
+      const answer = await client.call('host.hubOffer', { hub: { ...self, label }, ...(this.deps.hubMail ? { mail: true, you: this.id } : {}), ...(this.deps.hubApps ? { apps: true } : {}) })
       if (this.client === client) this.mailBack = isObj(answer) && answer.mail === true
       if (this.client === client) this.appsBack = isObj(answer) && answer.apps === true
       // How its mail names its own sessions, which the hub's Tasks reads in its own terms (#2268)
@@ -770,8 +766,7 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
   /**
    * Tells the machine the settings this hub governs (`HUB_SETTINGS`), as a change of its own preferences: the machine starts,
    * wakes and judges its sessions from them. Said at every connect and when one changes here, so the machine applies what the
-   * person set here. A machine from before a field drops it and applies nothing of it, which its sessions' menu says for when
-   * agents compact (`agents.autoCompact` answers "Unknown method" there). Best effort: the next connect tells it again
+   * person set here. Best effort: the next connect tells it again
    */
   async offerHubSettings(client: RemoteClient | null = this.client): Promise<void> {
     const offer = this.deps.hubSettings?.()
@@ -791,7 +786,7 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
     const self = this.deps.hubSelf?.()
     const client = this.client
     if (!self || !client || !this.reachable || (!this.deps.hubMail && !this.deps.hubApps)) return
-    await client.call('host.hubOffer', { hub: self, on: false }).catch(() => {})
+    await client.call('host.hubOffer', { hub: self }).catch(() => {})
   }
 
   /** This connection's latest offer (`offerAsks`), until the machine answered it */
@@ -1388,19 +1383,17 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
            */
           const unreadable = r.code === 4001 && r.reason === 'credential file unreadable'
           if (unreadable) this.fileUnreadable = true
-          const why = r.proving
-            ? `${this.name} runs an older Centralu host than the one installed there, which cannot prove it holds the link's token`
-            : r.code === 4002
-              ? (r.error?.message ?? 'The remote host speaks another protocol')
-              : withdrawn
-                ? `${this.name} withdrew this computer's credential there`
-                : unreadable ? `${this.name} cannot read its credential file` : `${this.name} refused the link's token`
+          const why = r.code === 4002
+            ? (r.error?.message ?? 'The remote host speaks another protocol')
+            : withdrawn
+              ? `${this.name} withdrew this computer's credential there`
+              : unreadable ? `${this.name} cannot read its credential file` : `${this.name} refused the link's token`
           if (!this.refusedOnce) {
             this.refusedOnce = true
             this.setStatus('connecting', why)
             return this.retryLater(0, 'within')
           }
-          this.setStatus('refused', r.proving ? `${why}. Restart it there: \`${serve} --stop\`, then start it again` : `${why}. If its token was rotated, restart \`${serve}\` there`)
+          this.setStatus('refused', `${why}. If its token was rotated, restart \`${serve}\` there`)
           this.retryLater()
         },
       },

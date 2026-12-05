@@ -25,7 +25,7 @@ type Fields = Omit<Kept, 'question' | 'text'>
 /** What only the recipient's side reads, on a hub's side: the person's Inbox shows a subject and a question's choices */
 type Extra = { subject?: string; choices?: string[] }
 /** How a send reaches the other side (`MailAcross.way`) */
-type Way = { peer: AcrossPeer; method: 'host.mail' | 'hub.mail'; params(id: string, text: string): HostMailParams | HubMailParams; older(r: Answer): Answer }
+type Way = { peer: AcrossPeer; method: 'host.mail' | 'hub.mail'; params(id: string, text: string): HostMailParams | HubMailParams }
 
 /** A message id another host picked: its host's id and a ulid (`messageIdOf`), never one of this host's */
 const FOREIGN_ID = /^[^\s/]{1,120}\.m_[0-9A-Za-z]{10,40}$/
@@ -103,13 +103,13 @@ export class MailAcross extends AcrossReceipts {
     if ('why' in way) return { ok: false, ...way }
     if (!way.peer.reachable) return unreachable(way.peer)
     const id = this.idFor(sender, input.to, kept, way.peer.name)
-    const r = way.older(this.settle(id, await this.ask(way.peer, way.method, way.params(id, input.text))))
+    const r = this.settle(id, await this.ask(way.peer, way.method, way.params(id, input.text)))
     return this.wrote(sender, input.to, kept, way.peer.name, r)
   }
 
   /**
-   * How mail from `sender` reaches `to` on another host: the side it is on, the call, its params under an id and with the words that go, and how a
-   * refusal from a build from before the person's mail crossed reads. Or why it cannot, with nothing written
+   * How mail from `sender` reaches `to` on another host: the side it is on, the call, and its params under an id and with the words that go. Or why
+   * it cannot, with nothing written
    */
   private way(sender: string, to: string, fields: Fields, extra: Extra): Way | { why: string; said: AcrossFact } {
     const route = this.route(to)
@@ -122,22 +122,16 @@ export class MailAcross extends AcrossReceipts {
         method: 'host.mail',
         // The machine shows the sender as it reads here, with this computer's name
         params: (id, text) => ({ from: sender, name: `${sender === PERSON ? 'the person' : this.d.reach.labelOf(sender)} on ${this.selfName()}`, to: route.sessionId, ...fields, ...extra, text, id }) satisfies HostMailParams,
-        // A machine from before the person's mail crossed takes mail from the hub's sessions only
-        older: (r) => (!r.ok && r.why === 'not_allowed' && sender === PERSON ? { ok: false, why: 'older', said: { fact: 'older', computer: m.name } } : r),
       }
     }
     const sessionId = sessionIdOf(sender)
     if (!sessionId) return { why: 'not_allowed', said: { fact: 'no_session' } }
     const h = this.peers?.hub?.(route.hubId)
     if (!h) return { why: 'link_down', said: { fact: 'unlinked', computer: this.computers.get(route.hubId) ?? 'that computer' } }
-    if (!h.you) return { why: 'older', said: { fact: 'older', computer: h.name } }
-    const toPerson = to === sessionAddress(route.hubId, PERSON_ID)
     return {
       peer: h,
       method: 'hub.mail',
       params: (id, text) => ({ sessionId, to: this.asHubNames(route.hubId, to), name: this.d.reach.labelOf(sender), ...fields, ...extra, text, id }) satisfies HubMailParams,
-      // A hub from before the person's mail crossed reads `person` as no address
-      older: (r) => (!r.ok && r.why === 'bad_address' && toPerson ? { ok: false, why: 'older', said: { fact: 'older', computer: h.name } } : r),
     }
   }
 
@@ -163,9 +157,7 @@ export class MailAcross extends AcrossReceipts {
     const id = this.idFor(sender, 'parent', kept, name)
     const r = this.settle(id, await this.ask(h, 'hub.mail', { sessionId, name: this.d.reach.labelOf(sender), ...fields, id }))
     if (!r.ok && (r.why === 'not_yours' || r.why === 'gone')) return { ok: false, why: 'gone', said: { fact: 'parent_gone', computer: name } }
-    if (!r.ok && r.why === 'older') return { ok: false, why: 'older', said: { fact: 'older', computer: name } }
-    // A hub from before item 2 does not say the parent's address: nothing to keep a copy under, and it took the message as a note
-    return this.wrote(sender, r.ok ? (r.address ?? null) : null, kept, name, r)
+    return this.wrote(sender, r.ok ? r.address : null, kept, name, r)
   }
 
   /** The other host's answer: on success the copy is written here, under its id */
@@ -194,7 +186,7 @@ export class MailAcross extends AcrossReceipts {
    * with anything the call says. `to` absent is the session here that started it; an address here is written here; a
    * session of another machine is passed on to it, and the answer is that machine's
    */
-  async fromMachine(machine: { id: string; name: string }, p: HubMailParams): Promise<HubMailResult & { address?: string }> {
+  async fromMachine(machine: { id: string; name: string }, p: HubMailParams): Promise<HubMailResult> {
     this.computers.set(machine.id, machine.name)
     const sender = this.d.mailbox.sessionAddress(`${machine.id}.${p.sessionId}`)
     if (p.name) this.names.set(sender, `${oneLineText(p.name, 120)} on ${machine.name}`)
@@ -228,7 +220,7 @@ export class MailAcross extends AcrossReceipts {
    * On a machine: a hub's `host.mail`, from the hub that offered on this connection (`hub`). `from` must be on that hub's
    * side; `to` is a session of this host
    */
-  fromHub(hub: { id: string; name: string }, p: HostMailParams): HubMailResult & { address?: string } {
+  fromHub(hub: { id: string; name: string }, p: HostMailParams): HubMailResult {
     this.computers.set(hub.id, hub.name)
     const from = p.from === CENTRALU ? CENTRALU : this.fromHubNames(hub.id, p.from)
     const party = parseAddress(from)
@@ -255,7 +247,7 @@ export class MailAcross extends AcrossReceipts {
     from: string,
     to: string,
     p: { text: string; needsReply?: boolean | undefined; replyTo?: string | undefined; notice?: boolean | undefined; id?: string | undefined; choices?: string[] | undefined; choice?: number | undefined },
-  ): HubMailResult & { address?: string } {
+  ): HubMailResult {
     if (p.id !== undefined) {
       if (!FOREIGN_ID.test(p.id) || p.id.startsWith(`${this.d.hostId}.`)) return { ok: false, why: 'bad_value', text: `${oneLineText(p.id, 200)} is not an id another computer may give a message.` }
       // Sent again after its answer was lost: the message written then is this one

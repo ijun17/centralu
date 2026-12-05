@@ -48,27 +48,26 @@ describe('a linked machine keeps the hubs that take mail (#2067 item 1)', () => 
     hubs.awaitOffer(8, 'c2')
     hubs.gone(8)
     expect(recorded).toEqual([])
-    hubs.offer(7, { hub: { id: 'hub-00000001', name: 'Hub mac' }, on: false, mail: true })
-    hubs.offer(8, { hub: { id: 'hub-00000002', name: 'Laptop' }, on: false, mail: true })
+    hubs.offer(7, { hub: { id: 'hub-00000001', name: 'Hub mac' }, mail: true })
+    hubs.offer(8, { hub: { id: 'hub-00000002', name: 'Laptop' }, mail: true })
     expect(recorded).toEqual([['c1', 'Hub mac']])
     // Recorded once: the next offer on the connection records nothing again
-    hubs.offer(7, { hub: { id: 'hub-00000001', name: 'Hub mac' }, on: false, mail: true })
+    hubs.offer(7, { hub: { id: 'hub-00000001', name: 'Hub mac' }, mail: true })
     expect(recorded).toHaveLength(1)
   })
 
-  // `on` was the ask_project switch (#2633): an older hub that still says it, with neither mail nor apps, offers nothing here
-  it('forgets a hub that offers neither mail nor apps, whatever its `on` says', () => {
+  it('forgets a hub that offers neither mail nor apps', () => {
     const hubs = new LinkedHubs({ call: async () => ({}) })
-    hubs.offer(7, { hub: { id: 'hub-00000001', name: 'Hub mac' }, on: true, mail: true })
+    hubs.offer(7, { hub: { id: 'hub-00000001', name: 'Hub mac' }, mail: true })
     expect(known(hubs)).toBe(1)
-    hubs.offer(7, { hub: { id: 'hub-00000001', name: 'Hub mac' }, on: true })
+    hubs.offer(7, { hub: { id: 'hub-00000001', name: 'Hub mac' } })
     expect(known(hubs)).toBe(0)
   })
 })
 
 describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)', () => {
-  const offer = (hubs: LinkedHubs, o: { client?: number; id?: string; name?: string; on?: boolean; mail?: boolean } = {}) =>
-    hubs.offer(o.client ?? 7, { hub: { id: o.id ?? 'hub-00000001', name: o.name ?? 'Hub mac' }, on: o.on ?? false, ...(o.mail === false ? {} : { mail: true }) })
+  const offer = (hubs: LinkedHubs, o: { client?: number; id?: string; name?: string; mail?: boolean } = {}) =>
+    hubs.offer(o.client ?? 7, { hub: { id: o.id ?? 'hub-00000001', name: o.name ?? 'Hub mac' }, ...(o.mail === false ? {} : { mail: true }) })
   const MAC = { id: 'hub-00000001', name: 'Hub mac' }
   const LAPTOP = { id: 'hub-00000002', name: 'Laptop' }
   /** The machine's mail across, over `hubs`, for a session `started` by that hub (none: started before the record) */
@@ -87,7 +86,7 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
 
   it('goes to the hub that started the session and to no other, which never reads the text', async () => {
     const calls: { client: number; params: unknown }[] = []
-    const hubs = new LinkedHubs({ call: async (client, _m, params) => (calls.push({ client, params }), { ok: true, messageId: 'msg-1', to: 'h1' }) })
+    const hubs = new LinkedHubs({ call: async (client, _m, params) => (calls.push({ client, params }), { ok: true, messageId: 'msg-1', to: 'h1', address: '' }) })
     offer(hubs, { client: 7 })
     offer(hubs, { client: 8, ...LAPTOP })
     expect(await across(hubs, LAPTOP)('hello')).toEqual({ ok: true, messageId: 'msg-1', to: 'h1', address: '', computer: 'Laptop' })
@@ -100,8 +99,8 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
     expect([hubs.on(8), hubs.on(7), hubs.on(9)]).toEqual([{ ...LAPTOP, apps: false }, undefined, undefined])
   })
 
-  it('says each cause: no hub recorded, that hub not linked or down, a hub from before it, a link failing during the send', async () => {
-    const answer: { fn: () => Promise<unknown> } = { fn: async () => ({ ok: true, messageId: 'msg-1', to: 'h1' }) }
+  it('says each cause: no hub recorded, that hub not linked or down, a link failing during the send', async () => {
+    const answer: { fn: () => Promise<unknown> } = { fn: async () => ({ ok: true, messageId: 'msg-1', to: 'h1', address: '' }) }
     const calls: number[] = []
     const hubs = new LinkedHubs({ call: (client) => (calls.push(client), answer.fn()) })
     offer(hubs)
@@ -117,8 +116,6 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
       said: { fact: 'unlinked', computer: 'Laptop' },
     })
     expect(calls).toEqual([])
-    answer.fn = () => Promise.reject(new Error('Unknown method: hub.mail'))
-    expect(await across(hubs, MAC)('hello')).toEqual({ ok: false, why: 'older', said: { fact: 'older', computer: 'Hub mac' } })
     answer.fn = () => Promise.reject(new Error('the connection closed'))
     expect(await across(hubs, MAC)('hello')).toEqual({
       ok: false,
@@ -147,7 +144,7 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
 
   it('a hub that offers mail with its switch off takes mail; off without mail forgets it', async () => {
     const calls: string[] = []
-    const hubs = new LinkedHubs({ call: async (_c, method) => (calls.push(method), method === 'hub.mail' ? { ok: true, messageId: 'msg-1', to: 'h1' } : {}) })
+    const hubs = new LinkedHubs({ call: async (_c, method) => (calls.push(method), method === 'hub.mail' ? { ok: true, messageId: 'msg-1', to: 'h1', address: '' } : {}) })
     offer(hubs)
     expect(await across(hubs, MAC)('hello')).toEqual({ ok: true, messageId: 'msg-1', to: 'h1', address: '', computer: 'Hub mac' })
     expect(calls).toEqual(['hub.mail'])

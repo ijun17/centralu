@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/client'
 import { errorMessage, LinkedAppCallResult, LinkedAppsResult, oneLineText, type ExternalAppInfo, type LinkedApp } from '@cc/protocol'
 import { NOT_REACHABLE } from '../adapters/contract.js'
-import { older } from '../mail/across-core.js'
 import type { AppCallOutcome, AppRef } from '../apps/external/runtime.js'
 import { LOOKUP_MS, awayRefusal } from './machine-reach.js'
 import { qualify, splitQualified } from './machine-ids.js'
@@ -256,8 +255,8 @@ export class LinkedApps {
             return
           }
           away.push({ name: peer.name, why: 'its answer could not be read' })
-        } catch (err) {
-          away.push({ name: peer.name, why: older(err) ? 'it runs a Centralu from before this; update it there to use its apps from here' : NOT_REACHABLE })
+        } catch {
+          away.push({ name: peer.name, why: NOT_REACHABLE })
         }
         // Not asked again within `maxAgeMs`, so a host that hangs does not hold every call of the session; the list it gave
         // last stays, and why this ask got none, which `withheldWhy` says rather than blaming the hub's project or app
@@ -301,9 +300,8 @@ export class LinkedApps {
         let raw: unknown
         try {
           raw = await peer.call('appCall', params, wait + SLACK_MS)
-        } catch (err) {
+        } catch {
           if (opts.signal?.aborted) return { runId, status: 'cancelled', result: null, error: 'The call was cancelled', durationMs: 0 }
-          if (older(err)) return failed(runId, `Update Centralu on ${peer.name} to use its apps from here. Nothing ran.`)
           // Sent, and no answer: it may have run there. Never sent again by itself
           if (runId) this.keepLost(runId)
           // The link's own words are left out: they may say "may or may not" already, and the agent needs it once

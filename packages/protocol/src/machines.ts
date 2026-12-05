@@ -264,10 +264,10 @@ export const HostReadSessionResult = z.object({
   maxChars: z.number().int().optional(),
   /**
    * The session's name and whether its project is trusted, as the machine has them: a hub that does not mirror the session (one archived
-   * there) shows these. Absent from an older machine: the hub names it by its id and reads its lines as an untrusted project's
+   * there) shows these. `name` is absent when the machine has no row for it, and the hub names it by its id
    */
   name: z.string().optional(),
-  trusted: z.boolean().optional(),
+  trusted: z.boolean(),
 })
 export type HostReadSessionResult = z.infer<typeof HostReadSessionResult>
 

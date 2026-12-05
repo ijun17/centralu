@@ -17,7 +17,7 @@ export const onMachine = (name: string, machine: string): string => `${name} on 
 
 /**
  * How a machine's mail reads in the hub's terms (#2268): the hub's own id in mail addresses, the machine's (`own`, from its answer to the hub's offer;
- * null for a machine from before it, whose own sessions then stay in its terms), and the machine's name as the person gave it
+ * null for a machine that takes no mail, whose own sessions then stay in its terms), and the machine's name as the person gave it
  */
 export type MailTerms = { hub: string; own: string | null; computer: () => string }
 

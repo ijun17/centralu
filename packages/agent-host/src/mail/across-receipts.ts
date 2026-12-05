@@ -1,7 +1,7 @@
 import { errorMessage, oneLineText, type HostMailParams, type HubMailParams, type MailMoveParams, type MailRowState } from '@cc/protocol'
 import type { MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import { CENTRALU, PERSON_ID, parseAddress, sessionAddress } from './address.js'
-import { AcrossCore, older, type AcrossPeers, type Route } from './across-core.js'
+import { AcrossCore, type AcrossPeers, type Route } from './across-core.js'
 
 /**
  * What became of mail that crossed a link (docs/plans/linked-mail.md §6): receipts both ways as the rows' state (`*.mailRows`), Centralu's notices
@@ -67,8 +67,7 @@ export class AcrossReceipts extends AcrossCore {
       const r = m?.reachable ? await m.call('host.mailMove', part).then(() => null, (e: unknown) => errorMessage(e)) : 'not reachable'
       if (!r) continue
       this.d.log?.(`[mail] ${m?.name ?? machineId} could not be told that ${part.ids.length} message(s) went from ${params.from} to ${params.to} in a handoff: ${r}; told again later`)
-      // A machine from before `host.mailMove` never takes it
-      if (!older(r)) this.untoldMoves.set(machineId, [...(this.untoldMoves.get(machineId) ?? []), part])
+      this.untoldMoves.set(machineId, [...(this.untoldMoves.get(machineId) ?? []), part])
     }
   }
 
@@ -158,8 +157,7 @@ export class AcrossReceipts extends AcrossCore {
           for (let i = 0; i < b.rows.length; i += 200) await p.call(b.peer.kind === 'hub' ? 'hub.mailRows' : 'host.mailRows', { rows: b.rows.slice(i, i + 200) })
           for (const [key, sig] of b.keys) this.told.set(key, sig)
         } catch (e) {
-          // Told again at the next change or connect; one from before item 2 never hears it, and does not hold the mark back
-          if (older(e)) return
+          // Told again at the next change or connect
           all = false
           this.d.log?.(`[mail] ${p.name} could not be told what became of ${b.rows.length} message(s): ${errorMessage(e)}`)
         }
@@ -265,7 +263,7 @@ export class AcrossReceipts extends AcrossCore {
           this.passed(row.recipient, m.id)
           continue
         }
-        if (!peer.reachable || (hub && !hub.you) || (machine && machine.mail === undefined)) continue
+        if (!peer.reachable || (machine && machine.mail === undefined)) continue
         const sent = await this.ask(peer, r.kind === 'hub' ? 'hub.mail' : 'host.mail', this.frameOf(m, r, row.recipient))
         // Not known to have arrived: tried again at the next change or connect. One the other side answered with an error is not: it is news
         if (!sent.ok && sent.why === 'link_down') continue

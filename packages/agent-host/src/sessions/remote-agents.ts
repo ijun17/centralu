@@ -55,12 +55,6 @@ export type AutoThere = { auto: true } | { auto: false; withheld: 'machine_off' 
  */
 export const remotePreset = (caller: PermissionPreset): PermissionPreset => (presetWithin(caller, 'normal') ? caller : 'normal')
 
-/**
- * The caller's preset as `fromHub` carries it (#1273). The machine reads only `auto` from it; `edits` (#1525) goes as `normal`,
- * since a machine from before it refuses a whole start for a value it does not know
- */
-export const carriedPreset = (caller: PermissionPreset): PermissionPreset => (caller === 'auto' ? 'auto' : remotePreset(caller))
-
 /** A start over the link, as facts: its refusals and the notes on a start that went, which the MCP module words (tools/remote-texts.ts) */
 export type RemoteStartTexts = {
   /** Records a build before #1948 step 6 kept: the caller is told once what of them was lost */
@@ -196,12 +190,8 @@ export class RemoteAgents {
     const found = await this.checkoutOn(machine, project, origin.origin, reader)
     if ('error' in found) return { ok: false, error: found.error }
     const target = found.project
-    /*
-     * An auto caller's child runs auto there too where that machine takes it (#1273), and then no card is raised. Only in
-     * a project that machine trusts: a machine on an older build still starts sessions in an untrusted one, so there it is a
-     * `normal` child behind the card, as a `normal` caller's
-     */
-    const asked = this.callerPreset(callerId) === 'auto' && target.trusted === true ? await this.autoThere(machine, reader) : null
+    // An auto caller's child runs auto there too where that machine takes it (#1273), and then no card is raised
+    const asked = this.callerPreset(callerId) === 'auto' ? await this.autoThere(machine, reader) : null
     if (asked && 'error' in asked) return { ok: false, error: asked.error }
     // Its work goes as mail (design §5): with no mailbox here, nothing is asked or made
     if (!this.host.linkedMail) return { ok: false, error: this.texts.noMail(machine.name) }
@@ -311,9 +301,9 @@ export class RemoteAgents {
     const made = await reader.createSession(target, {
       tool: tool,
       ...(name ? { name } : {}),
-      // `normal` at most, which a machine from before #1273 keeps; the preset carried says `auto` only where it is taken
+      // `normal` at most; the caller's preset carried says `auto` only where the machine takes it (`presetFromHub` there)
       preset: remotePreset(c.preset),
-      callerPreset: carriedPreset(c.preset),
+      callerPreset: c.preset,
       ...(model ? { model } : {}),
       ...(effort ? { effort } : {}),
       ...(branch ? { worktreeBranch: branch } : {}),

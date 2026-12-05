@@ -36,8 +36,7 @@ export type RemoteHello = {
   updateContinued?: { sessionId: string; at: number }[]
 }
 
-/** `proving`: refused the `prove` itself (#838), as a host from before the proof, still running, does */
-type RemoteRefusal = { code: 4001 | 4002; reason: string; error?: ProtocolError; proving?: boolean }
+type RemoteRefusal = { code: 4001 | 4002; reason: string; error?: ProtocolError }
 
 export type RemoteClientOptions = {
   url: string
@@ -165,13 +164,7 @@ export class RemoteClient {
       if (this.ws !== ws) return
       if (this.proving !== null) {
         this.proving = null
-        /*
-         * Refused the `prove` (4001 "not a hello", or 4002): a host that cannot prove, such as a machine rolled back to a
-         * build from before #838 whose line still said it could. Reported as a refusal, so the link reads the connection
-         * line again rather than retrying the same prove for as long as the hub runs.
-         */
-        if (code === 4001 || code === 4002) return this.onClose(ws, code, Buffer.from("the host did not answer a proof of its token"), true)
-        // Closed otherwise before it proved anything: not this machine's host, or one that went away
+        // Closed before it proved anything: not this machine's host, or one that went away
         return this.lost(ws, `the forward's port closed before the host proved it holds the token (${code})`)
       }
       this.onClose(ws, code, reason)
@@ -195,10 +188,6 @@ export class RemoteClient {
     const proven = this.opts.credential ? provesCredential(verifierOf(this.opts.token), nonce, f.mac) : provesToken(this.opts.token, nonce, f.mac)
     if (f?.kind === 'proof' && f.nonce === nonce && proven) return this.sendHello(ws)
     // Something else holds the port (another account's program, #838): it never gets the token
-    if (this.opts.credential) {
-      // A paired credential's proof (#1405): a host still running from before the update there proves under its old token
-      return this.lost(ws, "the machine's host did not prove it holds this computer's credential: it may be a host from before an update there, still running (restart Centralu there), or another program on the forward's port")
-    }
     this.lost(ws, "the forward's port answered without proving it is the machine's host")
   }
 
@@ -213,7 +202,7 @@ export class RemoteClient {
     )
   }
 
-  private onClose(ws: WebSocket, code: number, reason: Buffer, proving = false): void {
+  private onClose(ws: WebSocket, code: number, reason: Buffer): void {
     if (code === 4001 || code === 4002) {
       this.detach(ws)
       this.ws = null
@@ -221,7 +210,7 @@ export class RemoteClient {
       this.clearTimers()
       this.failAll(`The host refused the link: ${this.refusal?.message ?? String(reason)}`)
       // Not retried: the same hello gets the same answer (the link decides what to do next)
-      this.on.refused?.({ code, reason: String(reason), ...(this.refusal ? { error: this.refusal } : {}), ...(proving ? { proving } : {}) })
+      this.on.refused?.({ code, reason: String(reason), ...(this.refusal ? { error: this.refusal } : {}) })
       return
     }
     // 1006: no close frame came, the socket was lost under this side (ssh or the network); any other code is the host's own close

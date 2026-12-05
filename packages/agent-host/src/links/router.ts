@@ -6,7 +6,6 @@ import type { Qualifier } from './qualifier.js'
 import { ROUTES, SCRIPT_TEXT, type Route } from './routes.js'
 import { isObj, type Obj } from '../json-value.js'
 import { refusedWith, rpcError } from '../rpc-error.js'
-import { older } from '../mail/across-core.js'
 import { parseMailId } from '../mail/ids.js'
 
 /**
@@ -441,9 +440,7 @@ export class Router {
             // Its parties read in the hub's terms by what it answered this connection's offer (`Qualifier.mail`): a machine just connected is waited for
             if (method === 'mail.tasks') await m.offerAnswered?.()
             return { m, r: await callOn(m, method, params, ctx) }
-          } catch (e) {
-            // A machine from before Tasks has none to list (#2268): it follows the hub's update, so it is not named as one missed
-            if (method === 'mail.tasks' && older(e)) return null
+          } catch {
             // One machine failing does not fail the list; it is simply not in it this time
             missed.push(m)
             return null
