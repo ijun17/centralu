@@ -238,7 +238,7 @@ describe('settings files and permissions the adapter passes to the CLI (#92)', (
   }
 
   for (const preset of ['safe', 'normal', 'auto'] as const) {
-    it(`${preset}: a session that reads no files at all (noSettingFiles — assistant/coordination sessions) always gets [] regardless of trust — the permission options stay the same`, async () => {
+    it(`${preset}: a session that reads no files at all (noSettingFiles: the Assistant) always gets [] regardless of trust — the permission options stay the same`, async () => {
       for (const projectTrusted of [true, false, undefined]) {
         const h = await new ClaudeAdapter().createSession(
           { sessionId: 'o', cwd: root, permissionPreset: preset, projectTrusted, noSettingFiles: true, centraluTools: tools('assistant') },
@@ -345,12 +345,12 @@ describe('does a .claude/ planted in the repo disable the approval card? (#92, s
 })
 
 /*
- * Owner decision 2026-10-11 (#382, question 5): the Assistant and coordinators follow the person's bypass on both
+ * Owner decision 2026-10-11 (#382, question 5): the Assistant follows the person's bypass on both
  * CLIs. On Codex they load `~/.codex`, so the person's `approval_policy` already applied; on Claude they read no files
  * (`[]`), so the person's `defaultMode` never reached them and normal asked. Now the mode is carried, and only the mode:
  * the session still reads no file, and a folder's own settings cannot set it.
  */
-describe("the Assistant and coordinators follow the person's own mode under normal (#382)", () => {
+describe("the Assistant follows the person's own mode under normal (#382)", () => {
   const assistant = { noSettingFiles: true }
 
   it("the person's bypass reaches a session that reads no files: no card under normal, and still no files read", async () => {

@@ -46,7 +46,7 @@ export class LinkedHost {
 
   /**
    * Refuses a session a hub's Assistant may not direct (a settings change `by: 'assistant'`): this
-   * host's assistant or a coordinator, which a hub is not shown (remote-hub.md §3.4), or none at all
+   * host's Assistant (or a session an older build kept as a coordinator), which a hub is not shown (remote-hub.md §3.4), or none at all
    */
   directedFromHub(sessionId: string): void {
     const target = this.host.meta.get(sessionId)

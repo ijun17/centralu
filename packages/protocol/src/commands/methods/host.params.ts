@@ -127,7 +127,7 @@ export const hostParams = {
   'host.activity': z.object({}),
   /**
    * What a hub's Assistant reads (docs/plans/remote-hub.md §12), asked by the hub directly, never routed: not this host's
-   * assistant or coordinators. A read is capped at 200 lines, a search at 50 hits
+   * Assistant. A read is capped at 200 lines, a search at 50 hits
    */
   'host.sessions': z.object({}),
   'host.readSession': z.object({

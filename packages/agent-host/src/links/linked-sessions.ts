@@ -326,7 +326,7 @@ export function linkedSessions(
   return {
 
     async updateSettings(sessionId, s) {
-      // The machine refuses a session it hides from the hub (its Assistant, a coordinator) as one it does not share (`directedFromHub`)
+      // The machine refuses a session it hides from the hub (its Assistant) as one it does not share (`directedFromHub`)
       const r = await viaSession(sessionId, async (m) => ({ raw: await route('agents.updateSettings', { sessionId, ...s, by: 'assistant' }), m }))
       if (!r.ok) return r
       // The machine's answer, read with the method's result schema (data from outside the process)
@@ -454,7 +454,7 @@ export function linkedSessions(
       const at = qualifiedMachine(machines(), sessionId)
       if (!at) return null
       const m = at.machine
-      // A coordinator is read too, though the window does not show it (#1941); an Assistant never
+      // A session the window does not show is read too (`unshown`, #1941); an Assistant never
       const s = (m.lastKnown('sessions') ?? []).find((x) => isObj(x) && x.id === at.id) ?? m.unshown?.(at.id)
       if (!isObj(s) || isAssistantKind(s.kind)) return null
       const projectId = projectIdOf(s)

@@ -417,7 +417,7 @@ export function createRpcHandler(
        * through whole means this spot never needs fixing again as more settings are added.
        */
       const { sessionId, by, ...settings } = p
-      // `by` comes only from a hub's Assistant, which directs no Assistant nor coordinator here (#1941)
+      // `by` comes only from a hub's Assistant, which directs no Assistant here (#1941)
       if (by) mgr.linkedHost.directedFromHub(sessionId)
       return await mgr.updateSettings(sessionId, settings, by ? 'assistant' : 'person')
     },

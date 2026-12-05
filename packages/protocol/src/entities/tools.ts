@@ -164,7 +164,7 @@ export const AdapterCapabilities = z.object({
   keepsRepoFilesOut: z.boolean().optional(),
   /**
    * Takes Centralu's role text (`systemPromptAppend`). Absent: true. False: it cannot run a session given one (the
-   * Assistant, a coordinator, an app's builder), nor one that must read no setting files.
+   * Assistant, an app's builder), nor one that must read no setting files.
    */
   roleText: z.boolean().optional(),
 })
@@ -205,7 +205,7 @@ export function launchRefusal(
   demands: LaunchDemands,
 ): string | null {
   if (caps.roleText === false && (demands.roleText || demands.noSettingFiles)) {
-    return `${label} cannot take Centralu's role instructions yet, so it cannot run the Assistant, a coordinator or an app's builder.`
+    return `${label} cannot take Centralu's role instructions yet, so it cannot run the Assistant or an app's builder.`
   }
   if (caps.keepsRepoFilesOut === false && !demands.projectTrusted) {
     return `${label} cannot be kept from reading a project's own files (such as AGENTS.md and its rules), so it runs only in trusted projects.`

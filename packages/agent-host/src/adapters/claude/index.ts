@@ -57,7 +57,7 @@ const PROBE_EXIT_WAIT_MS = 10_000
  *  2. `includePartialMessages: true` (streaming deltas).
  *  3. In a trusted project `settingSources` is left unspecified, so **the user's and project settings, hooks and
  *     CLAUDE.md all load** (measured: omitting it ran three global hooks): a person's own setup works the same here.
- *     Exceptions (`settingSourcesFor`): assistant/coordination sessions (`[]`: an instruction arriving through a file
+ *     Exceptions (`settingSourcesFor`): the Assistant (`[]`: an instruction arriving through a file
  *     is a privilege-escalation channel) and untrusted projects (`['user']`: repo files must not decide approvals, #92).
  */
 

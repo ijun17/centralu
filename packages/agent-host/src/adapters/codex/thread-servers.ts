@@ -32,7 +32,7 @@ export class CodexServers {
 
   /**
    * The person's own Codex settings as Codex merges them (`config/read`), read without the folder where the session's
-   * repository files are kept out (an untrusted project, the Assistant and coordinators: `repoFilesConfig`), so a planted
+   * repository files are kept out (an untrusted project, the Assistant: `repoFilesConfig`), so a planted
    * `.codex/config.toml` is not read for them (#382). Measured (codex-cli 0.160.0, a scratch `CODEX_HOME`, the person's
    * `approval_policy` and a repository's `.codex/config.toml` set to opposite values, 2026-10-11): `config/read {}` gives
    * the person's layers only, and with `cwd` adds the repository's only when Codex trusts that folder, as `thread/start`

@@ -279,13 +279,13 @@ export type LinkedSessions = {
   addProject(machineId: string, path: string): Promise<Outcome<{ projectId: string; name: string; path: string }>>
   /**
    * What an ordinary session's reader view needs of a machine's session (#984, #1941), from the headers mirror and the
-   * coordinators the hub keeps without showing them: whether its project is trusted there (one with no project is). Null
+   * sessions the hub keeps without showing them: whether its project is trusted there (one with no project is). Null
    * for the machine's assistant, and when the hub holds no row of it, which the reader treats as not readable.
    */
   readerFacts(sessionId: string): { trusted: boolean } | null
   /** A machine's session as the hub last knew it (the headers mirror): its name, its project's as shown (`<name> on <machine>`), and its project's own (`projectName`) */
   describe(sessionId: string): { name: string; project: string; projectName: string } | null
-  /** Every linked machine's sessions, the hub's view of each (its Assistant and coordinators left out) */
+  /** Every linked machine's sessions, the hub's view of each (its Assistant left out) */
   list(): Promise<OrchestratedSession[]>
   /** The name of the linked machine a qualified id names, or null for an id of this host */
   machineOf(sessionId: string): string | null

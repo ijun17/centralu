@@ -24,7 +24,7 @@ export class LaunchInputs {
 
   /**
    * The settings files reachable from this session (M4 decision 3, #92, #152), decided by **what the session is**; creating and
-   * waking go through this one place. An Assistant or coordinator session gets no files at all: it has no project and its
+   * waking go through this one place. The Assistant (and a session an older build kept as a coordinator, `isAssistantOrCoordinator`) gets no files at all: it has no project and its
    * folder (assistantHome) is one a worker can write to, so an instruction arriving through a file is a privilege-escalation
    * path. A builder session of a user-folder app is trusted (that folder is the user's own, decision 3); an agent that app
    * asked for (D-1) gets only the person's own settings (below); a builder of a worker, manager or project app, and an agent a
@@ -39,11 +39,11 @@ export class LaunchInputs {
     if (m.projectId === null && this.host.builderRefOf(m)) return { projectTrusted: true }
     /*
      * Agent a user-folder app asked for (M4 D-1): receives only the person's own settings (~/.claude, ~/.codex), not files from
-     * the folder. Its text was written by the app, not the person, and its slot, like a coordinator session, is the Assistant's
+     * the folder. Its text was written by the app, not the person, and its slot is the Assistant's
      * empty folder (assistantHome), which a worker can write to: if it received the CLAUDE.md and settings placed there, an
      * agent running on the app's text would take instructions someone else wrote as if they carried authority. A builder
      * session is trusted because its folder belongs to the person building the app, which does not hold here: this folder
-     * belongs to neither the app nor the person. But no files at all (as with a coordinator session) would leave the person's
+     * belongs to neither the app nor the person. But no files at all (as for the Assistant) would leave the person's
      * own rules for every agent (approvals, deny lists) missing only for agents the app asked for, the one place it would get
      * looser without the person knowing. A project app's version follows that project's trust like a worker (below): that
      * session runs inside the project, and the person already decided through trust whether it gets the project's settings.

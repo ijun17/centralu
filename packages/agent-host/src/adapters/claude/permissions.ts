@@ -96,7 +96,7 @@ const PERMISSION_MODES: readonly PermissionMode[] = ['default', 'acceptEdits', '
 /**
  * The person's own default mode, for a session that reads no settings files (#382, owner decision 2026-10-11).
  *
- * The Assistant and coordinators read no files (`settingSourcesFor`: `[]`), so the CLI would find no `defaultMode` and
+ * The Assistant reads no files (`settingSourcesFor`: `[]`), so the CLI would find no `defaultMode` and
  * the person's global bypass would not reach them, while Codex's same sessions load `~/.codex`. The person's policy
  * applies (decision 1): their mode is carried and nothing else. Their `CLAUDE.md`, hooks and rules stay out: an
  * instruction arriving through a file is what `[]` keeps away from a session that directs others.
@@ -118,7 +118,7 @@ export async function personsDefaultMode(): Promise<PermissionMode | null> {
 /**
  * Which settings files get read (M4 decision 3, #92, #152): **a file committed to the repo must not decide an approval**.
  * The rules and the measured holes: docs/security-boundaries/project-trust.md "Repository configuration and project trust".
- *   assistant/coordination sessions (noSettingFiles)   []        no files (only the person's mode: `personsDefaultMode`)
+ *   the Assistant (noSettingFiles)                     []        no files (only the person's mode: `personsDefaultMode`)
  *   trusted project / a user-folder app's session      omitted   user, project and local: the CLI's own default
  *   untrusted project                                   ['user'] only the user's own settings (~/.claude)
  * The row is the manager's (launch-inputs.ts `settingFilesFor`), never inferred from whether the session receives tools:

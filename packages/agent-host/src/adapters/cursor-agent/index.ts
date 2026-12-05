@@ -24,7 +24,7 @@ import { cursorSignInStore } from '../../os.js'
  * commands and deletes: so Safe, Normal and Edits, which ask before a change, cannot be kept, and it runs under Auto only
  * (owner to decide whether Cursor stays offered so); nothing keeps it from reading `.cursor/rules` and `AGENTS.md` (its one switch,
  * `--disable-project-configs`, leaves out only `.cursor/cli.json`, read in 2026.10.22), so trusted projects only; ACP has no
- * field for Centralu's role text, so it cannot be the Assistant, a coordinator or an app's builder (a way to give it is #2479).
+ * field for Centralu's role text, so it cannot be the Assistant or an app's builder (a way to give it is #2479).
  */
 const CAPABILITIES: AdapterCapabilities = {
   ...ACP_CAPABILITIES,

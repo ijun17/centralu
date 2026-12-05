@@ -117,7 +117,7 @@ export class SessionStarts {
   /**
    * No session of any tool starts in a project the person has not trusted (#2643): the refusal, read at each start and
    * wake, and before a path that runs the tool ahead of its start (`SessionProcesses.startRefusal`). A session of no
-   * project (the Assistant, a coordinator, a user-folder app's) is not gated
+   * project (the Assistant, a user-folder app's) is not gated
    */
   untrusted(projectId: string | null): string | null {
     return projectId === null ? null : this.host.trustGate(null, projectId, 'starting sessions')

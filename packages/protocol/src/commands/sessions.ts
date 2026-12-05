@@ -27,7 +27,7 @@ export function isAssistantKind(kind: unknown): boolean {
   return kind === 'orchestrator' || kind === 'assistant'
 }
 
-/** The Assistant or a coordinator: the seats that carry role text and are not shown to a hub */
+/** The Assistant, or a session an older build kept as a coordinator: the seats that read no setting files and are not shown to a hub */
 export function isAssistantOrCoordinator(kind: unknown): boolean {
   return isAssistantKind(kind) || kind === 'coordinator'
 }
@@ -88,7 +88,7 @@ export const SessionInfo = z.object({
    * kept, it is the version installed at start. Compared with `AgentVersions.installed`.
    */
   agentVersion: z.string().nullable().default(null),
-  /** A coordinator's view allowlist; the host enforces it, not app code, which can be turned off */
+  /** The view allowlist of a session an older build kept as a coordinator; this build sets it for no session */
   scopeSessionIds: z.array(z.string()).nullable().default(null),
   /** Role text pinned at creation, on the row so restart and resume reapply it (as systemPromptAppend) */
   roleAppend: z.string().nullable().default(null),

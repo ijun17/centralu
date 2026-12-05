@@ -74,7 +74,7 @@ export class UserAppAdoptionRecords {
       // The run ledger and its kept failures
       this.db.prepare(`UPDATE app_runs SET project_id = ? WHERE project_id IS NULL AND app_id = ?`).run(projectId, appId)
       this.db.prepare(`UPDATE app_run_failures SET project_id = ? WHERE project_id IS NULL AND app_id = ?`).run(projectId, appId)
-      // Its sessions (its builder, the agents it started): a user-folder app's had no project; the Assistant and coordinators are not its
+      // Its sessions (its builder, the agents it started): a user-folder app's had no project; the Assistant (and a session an older build kept as a coordinator) is not its
       const sessions = (
         this.db
           .prepare<unknown[], { id: string }>(
