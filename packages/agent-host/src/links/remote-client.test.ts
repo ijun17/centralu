@@ -243,7 +243,8 @@ describe('the link client (#82)', () => {
       const flat = outcome(c.call('host.readSession', {}))
       await vi.advanceTimersByTimeAsync(30_001)
       expect([short.ended, flat.ended, own.ended]).toEqual([true, false, false])
-      expect(short.error).toMatchObject({ retryable: true, message: expect.stringMatching(/did not answer sessions.list in time/) })
+      // The fact links/linked-sessions failed() reads (design §10), with the bound it waited
+      expect(short.error).toMatchObject({ retryable: true, message: expect.stringMatching(/did not answer sessions.list in time/), data: { reason: 'no_answer', within: 30_000 } })
       await vi.advanceTimersByTimeAsync(170_000)
       expect([flat.ended, own.ended]).toEqual([true, false])
       await vi.advanceTimersByTimeAsync(10 * 60_000)

@@ -112,6 +112,14 @@ describe('reading a linked machine for the hub’s assistant', () => {
       throw rpcError('Could not start claude session: claude: not found', 'internal', { data: { step: 'start', cause: 'claude: not found', left: [] } })
     })
     expect(await starting.origin(project!)).toEqual({ ok: false, said: { fact: 'failed', computer: 'Box', cause: 'claude: not found' } })
+    // The link's own failures are facts, never its sentences as a cause (design §10): a drop mid-call, no answer in time, a closed link
+    const linkFailing = (data: object) =>
+      linkedSessions(() => [m], async () => {
+        throw rpcError('the link said so', 'internal', { data })
+      }).origin(project!)
+    expect(await linkFailing({ reason: 'dropped' })).toEqual({ ok: false, said: { fact: 'dropped', computer: 'Box' } })
+    expect(await linkFailing({ reason: 'no_answer', within: 5000 })).toEqual({ ok: false, said: { fact: 'no_answer', computer: 'Box', within: 5000 } })
+    expect(await linkFailing({ reason: 'closed' })).toMatchObject({ ok: false, said: { fact: 'away', computer: 'Box' } })
     const refusing = linkedSessions(() => [m], async () => {
       throw rpcError('Session not found: x', 'session_not_found')
     })
@@ -129,7 +137,7 @@ describe('reading a linked machine for the hub’s assistant', () => {
   it('does not wait on a machine that never answers its "Allow auto from a linked computer": it failed, saying it did not answer', async () => {
     const stalled = { ...machine({}), call: () => new Promise<never>(() => {}) }
     const reader = linkedSessions(() => [stalled], undefined, { lookupMs: 30 })
-    expect(await reader.hubAuto('m1')).toEqual({ ok: false, said: { fact: 'failed', computer: 'Box', cause: expect.stringContaining('did not answer within') } })
+    expect(await reader.hubAuto('m1')).toEqual({ ok: false, said: { fact: 'no_answer', computer: 'Box', within: 30 } })
   })
 
   // The Assistant's cap goes with the request (#838): a safe seat never starts a normal session on a machine
@@ -359,7 +367,7 @@ describe("a linked machine in every session's list and search (#984)", () => {
     expect(listed.map((s) => s.sessionId)).toEqual(['slow.w9', 'm1.w1'])
     const { hits, notSearched } = await reader.recall('found', 5)
     expect(hits.flat().map((h) => h.sessionId)).toEqual(['m1.w1'])
-    expect(notSearched).toEqual([{ fact: 'failed', computer: 'Slow box', cause: 'did not answer within 30 milliseconds' }])
+    expect(notSearched).toEqual([{ fact: 'no_answer', computer: 'Slow box', within: 30 }])
   })
 
   it("tells a reader from the mirror whether a machine's session's project is trusted, and nothing of its Assistant (#1941)", () => {
@@ -420,7 +428,7 @@ describe('the projects of linked machines, for ask_project (#700)', () => {
     const t0 = Date.now()
     const { projects, away } = await reader.projects()
     expect(Date.now() - t0).toBeLessThan(2000)
-    const late = { fact: 'failed', computer: 'Slow box', cause: 'did not answer within 30 milliseconds' }
+    const late = { fact: 'no_answer', computer: 'Slow box', within: 30 }
     expect(away).toEqual([{ machine: 'Slow box', machineId: 'slow', said: late }])
     expect(projects.map((p) => [p.id, p.machine, p.away])).toEqual([
       ['slow.p-old', 'Slow box', late],

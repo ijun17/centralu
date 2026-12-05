@@ -11,6 +11,12 @@ describe('a call to another computer that did not go', () => {
     expect(acrossRefused({ fact: 'refused', computer: 'Box', why: 'not_on_remote' })).toBe('that is not available for a project on Box yet: only for one on this computer.')
   })
 
+  it('says a call with no answer in time, or whose link dropped, may or may not have been done', () => {
+    expect(acrossRefused({ fact: 'no_answer', computer: 'Box', within: 30_000 })).toBe('Box did not answer within 30 seconds, so whether it was done there is not known.')
+    expect(acrossRefused({ fact: 'no_answer', computer: 'Box', within: null })).toBe('Box did not answer in time, so whether it was done there is not known.')
+    expect(acrossRefused({ fact: 'dropped', computer: 'Box' })).toBe('the link to Box dropped before it answered, so whether it was done there is not known.')
+  })
+
   it('names a refusal by its word, and is away only for an away machine', () => {
     expect(acrossRefused({ fact: 'refused', computer: 'Box', why: 'session_not_found' })).not.toContain('could not do it')
     expect(acrossRefused({ fact: 'away', computer: 'Box' })).toContain('not reachable')
@@ -19,7 +25,8 @@ describe('a call to another computer that did not go', () => {
   // A list or a search names each machine it could not ask with why, from the fact (a failure's cause, the attempt to connect it)
   it('names the machines a list or a search could not ask, each with why', () => {
     expect(awayPhrase({ fact: 'away', computer: 'Box', attempt: 'ssh refused' })).toBe('is not reachable right now; ssh refused')
-    expect(awayPhrase({ fact: 'failed', computer: 'Box', cause: 'did not answer within 4 seconds' })).toBe('could not be asked just now (did not answer within 4 seconds)')
+    expect(awayPhrase({ fact: 'no_answer', computer: 'Box', within: 4000 })).toBe('could not be asked just now (did not answer within 4 seconds)')
+    expect(awayPhrase({ fact: 'dropped', computer: 'Box' })).toBe('could not be asked just now (its link dropped before it answered)')
     expect(notAsked([{ fact: 'away', computer: 'Desk', waitsForPerson: true }, { fact: 'failed', computer: 'Box', cause: 'EACCES' }])).toBe(
       'Desk (not connected until the person connects it), Box (EACCES)',
     )

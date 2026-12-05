@@ -61,12 +61,15 @@ function unrefTimer(fn: () => void, ms: number): ReturnType<typeof setTimeout> {
  * unnamed timeout surfaced only as the outer RPC's 30-second "RPC timed out: agents.resumeSession", which does not say where it
  * stopped when a session died that way
  */
-export function withTimeout<T>(p: Promise<T>, ms: number, label: string | ((ms: number) => string) = 'A call'): Promise<T> {
+export function withTimeout<T>(p: Promise<T>, ms: number, label: string | ((ms: number) => string | Error) = 'A call'): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   return Promise.race([
     p,
     new Promise<T>((_, reject) => {
-      timer = unrefTimer(() => reject(new Error(typeof label === 'string' ? `${label} did not finish within ${durationText(ms)}` : label(ms))), ms)
+      timer = unrefTimer(() => {
+        const said = typeof label === 'string' ? `${label} did not finish within ${durationText(ms)}` : label(ms)
+        reject(typeof said === 'string' ? new Error(said) : said)
+      }, ms)
     }),
   ]).finally(() => clearTimeout(timer))
 }

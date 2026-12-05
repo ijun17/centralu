@@ -71,8 +71,8 @@ function fencedLine(line: string): string {
   return NOT_ONE_LINE.test(line) ? trustedJsonText(line) : line
 }
 
-/** A machine past its lookup bound, in the words the model reads */
-const notWithin = (ms: number): string => `did not answer within ${durationText(ms)}`
+/** A machine past its lookup bound, as the fact failed() reads */
+const notWithin = (ms: number) => rpcError(`did not answer within ${durationText(ms)}`, 'internal', { data: { reason: 'no_answer', within: ms } })
 
 /** Why a machine could not be asked, as a list marks it (`away`): its own words for a refusal, a plain cause otherwise */
 function cause(err: unknown): string {
@@ -96,7 +96,9 @@ function failed(m: RoutedMachine, err: unknown): AcrossFact {
   const e = asObj(err)
   const data = asObj(e.data)
   const reason = word(data.reason)
-  if (reason === 'unreachable') return awayFact(m)
+  if (reason === 'unreachable' || reason === 'closed') return awayFact(m)
+  if (reason === 'no_answer') return { fact: 'no_answer', computer: m.name, within: typeof data.within === 'number' ? data.within : null }
+  if (reason === 'dropped') return { fact: 'dropped', computer: m.name }
   const why = e.code === 'refused' ? (reason ?? 'refused') : e.code === 'internal' ? null : word(e.code)
   // A refusal's fact is the one the machine sent (`data`), checked where the call's owner reads it (`projectRefusalOf`)
   if (why) return e.code === 'refused' && reason ? { fact: 'refused', computer: m.name, why, data: e.data } : { fact: 'refused', computer: m.name, why }

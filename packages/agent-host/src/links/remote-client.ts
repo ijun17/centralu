@@ -100,7 +100,8 @@ export const MAX_INCOMING_CALLS = 16
 /** The hub's own calls (`host.*`, `hub.*`, the first lists): generous. A window's call forwarded through the router has its method's own budget (`callBudgetMs`) */
 const DEFAULT_CALL_TIMEOUT_MS = 200_000
 
-const linkError = (message: string, retryable: boolean) => rpcError(message, 'internal', { retryable })
+/** A call the link could not carry: the window's sentence, with the fact (`reason`) links/linked-sessions failed() reads */
+const linkError = (message: string, retryable: boolean, fact: { reason: 'closed' | 'unreachable' | 'dropped' }) => rpcError(message, 'internal', { retryable, data: fact })
 
 export class RemoteClient {
   private ws: WebSocket | null = null
@@ -261,14 +262,13 @@ export class RemoteClient {
   }
 
   call(method: string, params: unknown, timeoutMs?: number): Promise<unknown> {
-    if (this.closed) return Promise.reject(linkError('The link is closed', false))
+    if (this.closed) return Promise.reject(linkError('The link is closed', false, { reason: 'closed' }))
     // Fails now rather than waiting for a machine that may not come back (see the header)
-    if (!this.ready || !this.ws) return Promise.reject(linkError('The machine is not reachable right now', true))
+    if (!this.ready || !this.ws) return Promise.reject(linkError('The machine is not reachable right now', true, { reason: 'unreachable' }))
     const ws = this.ws
     const id = String(this.nextId++)
-    const answer = this.pending.wait(id, this.opts.callTimeoutMs ?? timeoutMs ?? DEFAULT_CALL_TIMEOUT_MS, () =>
-      rpcError(`The machine did not answer ${method} in time`, 'internal', { retryable: true }),
-    )
+    const within = this.opts.callTimeoutMs ?? timeoutMs ?? DEFAULT_CALL_TIMEOUT_MS
+    const answer = this.pending.wait(id, within, () => rpcError(`The machine did not answer ${method} in time`, 'internal', { retryable: true, data: { reason: 'no_answer', within } }))
     try {
       ws.send(JSON.stringify({ kind: 'rpc', id, method, params }))
     } catch (e) {
@@ -295,7 +295,7 @@ export class RemoteClient {
       // A failure answer the schema could not read still ends its call (the UI client's `salvage`, 2026-09-10)
       const f = asObj(json)
       if (f.kind === 'res' && f.ok === false && typeof f.id === 'string') {
-        this.pending.reject(f.id, linkError(str(asObj(f.error).message, 'Malformed answer from the machine'), false))
+        this.pending.reject(f.id, rpcError(str(asObj(f.error).message, 'Malformed answer from the machine'), 'internal', { retryable: false }))
       }
       // Anything else is dropped
       return
@@ -394,7 +394,7 @@ export class RemoteClient {
 
   /** Every call in flight gets an answer: its outcome on the remote is unknown, and it is not sent again (#82, #173) */
   private failAll(reason: string): void {
-    this.pending.rejectAll(linkError(`${reason} before the machine answered; it may or may not have done this`, false))
+    this.pending.rejectAll(linkError(`${reason} before the machine answered; it may or may not have done this`, false, { reason: 'dropped' }))
   }
 
   private lost(ws: WebSocket, reason: string, detail = reason): void {

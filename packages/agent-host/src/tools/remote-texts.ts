@@ -3,6 +3,7 @@ import { NOT_CONNECTED, NOT_CONNECTED_PHRASE, NOT_REACHABLE } from '../adapters/
 import { call, FILL } from '../call-shape.js'
 import type { AcrossFact } from '../mail/across-core.js'
 import { shortId } from '../session-ref.js'
+import { durationText } from '../timing.js'
 import type { RemoteStartTexts } from '../sessions/remote-agents.js'
 import { ASK_THE_PERSON } from './start-texts.js'
 
@@ -75,8 +76,12 @@ const REFUSED_WHY: Record<string, (computer: string, to: string) => string> = {
 /** Why a machine could not be asked just now (`AcrossFact`: away, or a failure), as a noun phrase: this computer's attempt to connect it, a failure's cause */
 export const notAskedWhy = (said: AcrossFact): string => {
   if (said.fact === 'away') return said.waitsForPerson ? NOT_CONNECTED : `${NOT_REACHABLE}${said.attempt ? `; ${said.attempt}` : ''}`
+  if (said.fact === 'no_answer') return `did not answer ${noAnswerWithin(said.within)}`
+  if (said.fact === 'dropped') return 'its link dropped before it answered'
   return said.fact === 'failed' ? said.cause : said.fact === 'refused' ? `refused: ${said.why}` : said.fact
 }
+
+const noAnswerWithin = (within: number | null) => (within === null ? 'in time' : `within ${durationText(within)}`)
 
 /** The same as the verb phrase after the machine's name: one not connected names the person, who is the one who can */
 export function awayPhrase(said: AcrossFact): string {
@@ -116,6 +121,10 @@ export function acrossRefused(said: AcrossFact, to = 'that session'): string {
       return REFUSED_WHY[said.why]?.(said.computer, to) ?? `${said.computer} refused it (${said.why}).`
     case 'failed':
       return `${said.computer} could not do it: ${said.cause.replace(/\.$/, '')}.`
+    case 'no_answer':
+      return `${said.computer} did not answer ${noAnswerWithin(said.within)}, so whether it was done there is not known.`
+    case 'dropped':
+      return `the link to ${said.computer} dropped before it answered, so whether it was done there is not known.`
     case 'parent_gone':
       return `${said.computer} no longer has the session that started you, so no one there waits for your answer.`
     case 'parent_unknown':

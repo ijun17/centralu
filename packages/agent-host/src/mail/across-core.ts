@@ -28,6 +28,9 @@ export type AcrossFact =
   | { fact: 'unlinked' | 'connecting' | 'older' | 'parent_gone' | 'unreadable' | 'no_tool'; computer: string }
   | { fact: 'no_project' }
   | { fact: 'unsure'; computer: string; error: string | null }
+  /** A call that had no answer within `within` ms (null: not said), or whose link dropped before its answer: it may or may not have been done */
+  | { fact: 'no_answer'; computer: string; within: number | null }
+  | { fact: 'dropped'; computer: string }
   /** `data`: the refusal's fact as the other side sent it (protocol.md §5), unchecked until the call's owner reads it with its schema */
   | { fact: 'refused'; computer: string; why: string; data?: unknown }
   | { fact: 'failed'; computer: string; cause: string }
