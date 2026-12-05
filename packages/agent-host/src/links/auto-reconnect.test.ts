@@ -11,7 +11,6 @@ import { HostServer } from '../transport/server.js'
 import { Links, type LinkDeps } from './links.js'
 import { linkedReader } from './linked-reader.test-helpers.js'
 import { Router, type RoutedMachine } from './router.js'
-import { machineRefusal } from './machine-refusals.js'
 import { Qualifier } from './qualifier.js'
 import type { ConnectionLine, Endpoint, Tunnel } from './tunnel.js'
 import { storeMirror, storeRegistry } from './stored.js'
@@ -71,8 +70,6 @@ class ControlledTunnel implements Tunnel {
   unreachable = false
   /** What ssh says when `unreachable`; a connect timeout when absent */
   failure: string | null = null
-  /** What the opening throws when `unreachable`, in place of ssh's line: a fact tunnel.ts reads there */
-  refusal: Error | null = null
   /** How long an opening takes, as an ssh to a slow machine */
   openMs = 0
   private downListener: ((reason: string) => void) | undefined
@@ -80,7 +77,7 @@ class ControlledTunnel implements Tunnel {
   async open(): Promise<Endpoint> {
     this.opens++
     if (this.openMs) await new Promise((r) => setTimeout(r, this.openMs))
-    if (this.unreachable) throw this.refusal ?? new Error(this.failure ?? 'ssh could not reach laptop: ssh: connect to host laptop port 22: Operation timed out')
+    if (this.unreachable) throw new Error(this.failure ?? 'ssh could not reach laptop: ssh: connect to host laptop port 22: Operation timed out')
     const line = this.line()
     return { url: `ws://127.0.0.1:${line.port}`, token: line.token ?? '', line, localPort: line.port }
   }
@@ -938,15 +935,6 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     expect(r.hub.row().status).not.toBe('connected')
   })
 
-  // A fact tunnel.ts reads there reaches the agent as that fact, worded in tools/ (R2-40)
-  it('says why the attempt failed by the fact the tunnel read there', async () => {
-    const r = await rig({ deps: { callWaitMs: 5_000 * SLOW } })
-    const fact = { reason: 'not_installed', serve: 'centralu serve', install: 'npm i -g centralu' } as const
-    r.tunnel.refusal = machineRefusal('Centralu is not installed on laptop', fact)
-    await drop(r, { sshAnswers: false })
-    expect(await r.reader.read('m1.w1', 1)).toMatchObject({ ok: false, said: { fact: 'away', attempt: { failed: fact } } })
-  })
-
   it('answers within the bound when the attempt fails, says why, and the backoff goes on from where it was', async () => {
     const r = await rig({ deps: { callWaitMs: 5_000 * SLOW } })
     await drop(r, { sshAnswers: false })
@@ -954,8 +942,8 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     const at = Date.now()
     const answer = await r.reader.read('m1.w1', 1)
     expect(Date.now() - at).toBeLessThan(5_000 * SLOW)
-    expect(answer).toMatchObject({ ok: false, said: { fact: 'away', attempt: { failed: expect.objectContaining({ reason: expect.any(String) }) } } })
-    expect(answer).toMatchObject({ said: { attempt: { failed: { reason: 'failed', cause: expect.stringContaining('Operation timed out') } } } })
+    expect(answer).toMatchObject({ ok: false, said: { fact: 'away', attempt: { failed: expect.any(String) } } })
+    expect(answer).toMatchObject({ said: { attempt: { failed: expect.stringContaining('Operation timed out') } } })
     expect(r.tunnel.opens).toBe(opens + 1)
     // The step after the minute it was at (two minutes), not the first step again as the person's Connect would give
     await eventually(() => r.hub.row().status === 'away')
@@ -1009,7 +997,7 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     expect(r.tunnel.opens).toBe(opens + 1)
     const at = Date.now()
     for (let i = 0; i < 5; i++) {
-      expect(await r.reader.read('m1.w1', 1)).toMatchObject({ ok: false, said: { fact: 'away', attempt: { failed: expect.objectContaining({ reason: expect.any(String) }) } } })
+      expect(await r.reader.read('m1.w1', 1)).toMatchObject({ ok: false, said: { fact: 'away', attempt: { failed: expect.any(String) } } })
     }
     expect(Date.now() - at).toBeLessThan(2_000 * SLOW)
     expect(r.tunnel.opens).toBe(opens + 1)

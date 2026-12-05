@@ -9,7 +9,6 @@ import { createRpcHandler } from '../rpc.js'
 import { HostSessionManager } from '../host-session-manager.js'
 import { commandRig, expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
 import type { MachineOps } from './machine-flow.js'
-import { machineRefusal, type MachineRefusal } from '../links/machine-refusals.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
@@ -72,7 +71,7 @@ function fakeOps() {
   const probes = new Map<string, MachineProbe>()
   /** What `ssh -G` resolves a target to; a target not set here resolves to itself */
   const resolved = new Map<string, Awaited<ReturnType<MachineOps['resolve']>>>()
-  let refusal: MachineRefusal | null = null
+  let refusal: string | null = null
   let activity: HostActivity | null = null
   let sshHosts: SshHostList = { configFile: '~/.ssh/config', hosts: [], notes: [] }
   /** Why the hub starts no host on the first machine just now (#1143), or null */
@@ -80,7 +79,7 @@ function fakeOps() {
   /** How long an update takes, to be answered while it still runs (#1399) */
   let slowUpdateMs = 0
   /** Why an update fails once it has run for `slowUpdateMs`, or null */
-  let updateFails: Error | null = null
+  let updateFails: string | null = null
   /** Whether the machines follow this hub's version under its automatic updates (#1508, `Links.followsHub`) */
   let follows = false
   const find = (id: string) => machines.find((m) => m.id === id)!
@@ -121,7 +120,7 @@ function fakeOps() {
     update: async (id, opts) => {
       calls.push(opts?.when ? ['update', id, opts.when, ...(opts.unasked ? ['unasked'] : [])] : ['update', id])
       if (slowUpdateMs > 0) await new Promise((r) => setTimeout(r, slowUpdateMs))
-      if (updateFails) throw updateFails
+      if (updateFails) throw new Error(updateFails)
       return { machine: find(id), current: { version: '9.9.9-test.1' } }
     },
     autostart: async (id, on) => {
@@ -161,7 +160,7 @@ function fakeOps() {
     calls,
     probes,
     resolved,
-    refuseInstalls: (why: MachineRefusal) => {
+    refuseInstalls: (why: string) => {
       refusal = why
     },
     setActivity: (a: HostActivity | null) => {
@@ -178,7 +177,7 @@ function fakeOps() {
     follow: (on: boolean) => {
       follows = on
     },
-    failUpdate: (why: Error | null) => {
+    failUpdate: (why: string | null) => {
       updateFails = why
     },
     slowUpdate: (ms: number, answerMs: number) => {
@@ -398,13 +397,12 @@ describe('install_machine', () => {
     wireHostMail(mgr, store)
     ops.running({ working: 2 })
     ops.slowUpdate(200, 40)
-    ops.failUpdate(machineRefusal('The update of Laptop was cancelled while it waited for the sessions there to finish; nothing was switched', { reason: 'update_cancelled' }))
+    ops.failUpdate('the update of Laptop was cancelled while it waited for the sessions there to finish; nothing was switched')
     const orc = await mgr.assistant()
     const notices = () => store.mailbox.feedOf(addressOf(orc.id), { limit: 50 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice' && m.body.includes('The update of "Laptop" you started'))
     expect((await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')).r.text).toContain('is still under way')
     await eventually(() => notices().length === 1)
-    // The fact, in the tools' words (design §10), never the link's sentence
-    expect(notices()[0]!.body).toContain('did not finish. The person cancelled the update of "Laptop" while it waited for the sessions there to finish; nothing was switched.')
+    expect(notices()[0]!.body).toContain('did not finish: the update of Laptop was cancelled while it waited')
     // The same words again are another update's end, told again
     expect((await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')).r.text).toContain('is still under way')
     await eventually(() => notices().length === 2)
@@ -414,38 +412,6 @@ describe('install_machine', () => {
     expect(row!.dueAt).toBeLessThanOrEqual(Date.now() + 60_000)
     expect(notices()[0]!.facts.quiet).toBeUndefined()
     expect(store.messages.loadMessages(orc.id, 50).some((m) => JSON.stringify(m.payload).includes('"sourceSessionId":"_centralu"'))).toBe(false)
-  })
-
-  // A switch under way there and two versions without one reach the agent as facts in the tools' words (design §10), not the link's sentences
-  it("answers an update refused there by its fact: another computer's update still running, or no version that switches itself", async () => {
-    const orc = await mgr.assistant()
-    const at = new Date(2026, 0, 2, 9, 5).getTime()
-    ops.failUpdate(machineRefusal('An update of Laptop started from Desk at 09:05 is still running; try again when it ends', { reason: 'switch_running', by: 'Desk', startedAt: at }))
-    const running = (await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')).r
-    expect(running.isError).toBe(true)
-    expect(running.text).toContain('An update of "Laptop" started from Desk at 09:05 is still running there, so this one did not start; try again once it ends.')
-    ops.failUpdate(machineRefusal('Update Laptop first: both versions there predate updates the machine runs itself', { reason: 'no_switch' }))
-    const old = (await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')).r
-    expect(old.text).toContain('Neither Centralu version this would switch between on "Laptop" can switch itself over, so nothing was switched.')
-    expect(old.text).not.toContain('predate')
-  })
-
-  it("answers an update that did not go through by its fact, the machine's own why quoted, never the link's sentence", async () => {
-    const orc = await mgr.assistant()
-    ops.failUpdate(machineRefusal('Centralu 9.9.2 did not start on Laptop (the host exited); it runs Centralu 9.9.1 again.', {
-      reason: 'switch_failed', how: 'did_not_start', to: '9.9.2', back: '9.9.1', kept: null, cause: 'the host exited', backRuns: true,
-      storeRestored: false, putBackCause: null, stopFailed: null, log: 'store too new',
-    }))
-    const r = (await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')).r
-    expect(r.text).toContain('Centralu "9.9.2" did not start on "Laptop" ("the host exited"); it runs Centralu "9.9.1" again. The end of its host.log: "store too new".')
-    ops.failUpdate(machineRefusal('Centralu on Laptop could not be stopped: still running', { reason: 'not_stopped', cause: 'still running' }))
-    const stop = (await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')).r
-    expect(stop.text).toContain('Centralu on "Laptop" could not be stopped: "still running".')
-    ops.failUpdate(machineRefusal('Could not reach the npm registry (https://registry.npmjs.org); check …: ENOTFOUND', {
-      reason: 'registry_unreachable', origin: 'https://registry.npmjs.org', cause: 'getaddrinfo ENOTFOUND',
-    }))
-    const net = (await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')).r
-    expect(net.text).toContain('This computer could not reach the npm registry (https://registry.npmjs.org): "getaddrinfo ENOTFOUND". Nothing was installed; try again once its network is back.')
   })
 
   it('runs nothing when the person denies it', async () => {
@@ -459,10 +425,10 @@ describe('install_machine', () => {
     const orc = await mgr.assistant()
     const unknown = await run(orc.id, 'install_machine', { machine: 'server' })
     expect(unknown.text).toBe('Nothing changed: No linked machine is called "server"; list_machines names them.')
-    ops.refuseInstalls({ reason: 'dev_build', install: 'npm.cmd i -g centralu' })
+    ops.refuseInstalls('A development build is not published, so it cannot be installed on Laptop; install the latest release there (npm.cmd i -g centralu)')
     const dev = await run(orc.id, 'install_machine', { machine: 'laptop' })
     expect(dev.isError).toBe(true)
-    expect(dev.text).toContain('This computer runs a development build, which is not published, so it installs nothing on "Laptop". The person can install the latest release there: npm.cmd i -g centralu.')
+    expect(dev.text).toMatch(/A development build is not published/)
     expect(card(orc.id)).toBeUndefined()
     expect(ops.changes()).toEqual([])
   })
@@ -721,12 +687,13 @@ describe('rollback_machine', () => {
     expect(ops.changes()).toEqual([])
   })
 
-  it('refuses a machine busy with another change before any card', async () => {
-    ops.patch({ install: installed, operation: { kind: 'update', step: 'installing', target: '1.3.0', at: 1 } })
+  it('refuses a machine busy with another change before any card, in the sentence its link says it', async () => {
+    ops.patch({ install: installed })
+    ops.refuseInstalls('Laptop is busy with update; wait until it is done')
     const orc = await mgr.assistant()
     const r = await run(orc.id, 'rollback_machine', { machine: 'laptop' })
     expect(r.isError).toBe(true)
-    expect(r.text).toContain('"Laptop" is busy with update; try again once that is done.')
+    expect(r.text).toContain('"Laptop" could not do it: Laptop is busy with update; wait until it is done.')
     expect(card(orc.id)).toBeUndefined()
     expect(ops.changes()).toEqual([])
   })
@@ -744,32 +711,16 @@ describe('rollback_machine', () => {
 
   it('refuses before any card: no earlier version there, and a rollback this computer cannot make', async () => {
     const orc = await mgr.assistant()
+    ops.refuseInstalls('There is no earlier version installed on Laptop to go back to')
     const none = await run(orc.id, 'rollback_machine', { machine: 'laptop' })
     expect(none.isError).toBe(true)
-    expect(none.text).toMatch(/There is no earlier version installed on "Laptop" to go back to/)
+    expect(none.text).toContain('"Laptop" could not do it: There is no earlier version installed on Laptop to go back to.')
     ops.patch({ install: installed })
-    ops.refuseInstalls({ reason: 'cannot_install' })
+    ops.refuseInstalls('This computer cannot install on Laptop')
     const cannot = await run(orc.id, 'rollback_machine', { machine: 'laptop' })
-    expect(cannot.text).toMatch(/This computer cannot install on "Laptop"\./)
+    expect(cannot.text).toMatch(/This computer cannot install on Laptop/)
     expect(card(orc.id)).toBeUndefined()
     expect(ops.changes()).toEqual([])
-  })
-
-  it('refuses before any card a step back across the mail switch (docs/plans/mailbox.md D28, S17); one within one side of it runs', async () => {
-    const at = (current: string, previous: string) => ({ managed: true, current: { version: current, node: '22.12.0' }, previous: { version: previous, node: '22.12.0' } })
-    ops.patch({ install: at('0.1.0-beta.46', '0.1.0-beta.45') })
-    const orc = await mgr.assistant()
-    const across = await run(orc.id, 'rollback_machine', { machine: 'laptop' })
-    expect(across.isError).toBe(true)
-    expect(across.text).toContain(
-      '"Laptop" cannot go back to Centralu "0.1.0-beta.45": since "0.1.0-beta.46" its mail is kept in a form "0.1.0-beta.45" cannot read, so mail waiting there would never arrive. Update it instead.',
-    )
-    expect(card(orc.id)).toBeUndefined()
-    expect(ops.changes()).toEqual([])
-    ops.patch({ install: at('0.1.0-beta.47', '0.1.0-beta.46') })
-    const within = await answered(orc.id, 'rollback_machine', { machine: 'laptop' }, 'allow')
-    expect(within.r.isError).toBeFalsy()
-    expect(ops.changes()).toEqual([['rollback', 'laptop']])
   })
 })
 
@@ -794,10 +745,11 @@ describe('uninstall_machine', () => {
 
   it('refuses before any card when this computer installed nothing there, or cannot uninstall', async () => {
     const orc = await mgr.assistant()
+    ops.refuseInstalls('Nothing this computer installed is on Laptop')
     const nothing = await run(orc.id, 'uninstall_machine', { machine: 'laptop' })
-    expect(nothing.text).toMatch(/Nothing this computer installed is on "Laptop"/)
+    expect(nothing.text).toContain('"Laptop" could not do it: Nothing this computer installed is on Laptop.')
     ops.patch({ install: installed })
-    ops.refuseInstalls({ reason: 'own_command' })
+    ops.refuseInstalls('Laptop runs a command of its own in place of centralu; clear it to use an installed one')
     const own = await run(orc.id, 'uninstall_machine', { machine: 'laptop' })
     expect(own.text).toMatch(/runs a command of its own/)
     expect(card(orc.id)).toBeUndefined()

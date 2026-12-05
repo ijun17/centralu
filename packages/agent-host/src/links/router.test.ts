@@ -241,7 +241,7 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       expect(m1.calls).toEqual([{ method: 'apps.openView', params: { appId: 'board', projectId: 'p1' } }])
       await expect(router.handle('apps.openView', { appId: 'notes', projectId: null, machine: 'm9' })).rejects.toThrow(/No linked machine m9/)
       // The fact a tool words (design §10), beside the window's sentence
-      await expect(router.handle('apps.openView', { appId: 'notes', projectId: null, machine: 'm9' })).rejects.toMatchObject({ code: 'refused', data: { reason: 'unlinked', machine: 'm9' } })
+      await expect(router.handle('apps.openView', { appId: 'notes', projectId: null, machine: 'm9' })).rejects.toThrow('No linked machine m9')
     })
 
     it.each([

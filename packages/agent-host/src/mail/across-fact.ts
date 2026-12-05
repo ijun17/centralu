@@ -1,4 +1,5 @@
-import type { ConnectAttempt } from '../links/machine-refusals.js'
+/** How the attempt to connect a machine that a call waited on stands: still under way, or failed, in the window's words */
+export type ConnectAttempt = { underWay: true } | { failed: string }
 
 /**
  * Why a call to another computer did not go (a send, or an act on a machine's session or project), as facts (design §10: sessions/ and mail/ pass facts, tools/ words them, tools/remote-texts.ts `acrossRefused`).

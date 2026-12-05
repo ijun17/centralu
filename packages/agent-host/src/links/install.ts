@@ -6,7 +6,6 @@ import { gzipSync } from 'node:zlib'
 import { NotPublished, VERSION_WORD, verifiedPackage, type RegistryOptions, type VerifiedPackage } from './registry.js'
 import { floorOf } from './node-floor.js'
 import { lastLine, remoteScript, type RemoteCommand, type RemoteRun, type RemoteSpec } from './tunnel.js'
-import { machineRefusal } from './machine-refusals.js'
 
 /**
  * The hub's installer for a linked machine (docs/plans/remote-hub.md §10.2): over the link's ssh, with nothing on the remote
@@ -80,7 +79,7 @@ export function preflightCommand(spec: RemoteSpec): RemoteCommand {
 /** Reads the preflight line; throws when there is none */
 export function parsePreflight(stdout: string): PreflightFacts {
   const line = stdout.split(/\r?\n/).reverse().find((l) => l.startsWith(`${PREFLIGHT} `))
-  if (!line) throw machineRefusal('The remote did not answer the install check', { reason: 'install_no_check' })
+  if (!line) throw new Error('The remote did not answer the install check')
   const kv = new Map(line.slice(PREFLIGHT.length + 1).trim().split(/\s+/).map((w) => [w.slice(0, w.indexOf('=')), w.slice(w.indexOf('=') + 1)] as const))
   const word = (k: string) => kv.get(k) || null
   const free = Number(kv.get('freeKb'))
@@ -314,16 +313,14 @@ export function readStep(run: RemoteRun, ok: string, target: string): string {
   const line = run.stdout.split(/\r?\n/).reverse().find((l) => l.startsWith(`${STEP} `))
   if (!line) {
     const why = lastLine(run.stderr)
-    throw machineRefusal(`Installing on ${target} stopped without saying why${why ? `: ${why}` : run.code ? ` (exit ${run.code})` : ''}`, {
-      reason: 'install_stopped', cause: why || null, exit: run.code ?? null,
-    })
+    throw new Error(`Installing on ${target} stopped without saying why${why ? `: ${why}` : run.code ? ` (exit ${run.code})` : ''}`)
   }
   const rest = line.slice(STEP.length + 1).trim()
   if (rest.startsWith('fail')) {
     const [, code = 'error', ...detail] = rest.split(' ')
     throw new Error(failure(target, code, detail.join(' ')))
   }
-  if (!rest.startsWith(ok)) throw machineRefusal(`Installing on ${target} answered something unexpected: ${rest}`, { reason: 'install_unexpected', answer: rest })
+  if (!rest.startsWith(ok)) throw new Error(`Installing on ${target} answered something unexpected: ${rest}`)
   return rest.slice(ok.length).trim()
 }
 

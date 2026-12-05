@@ -1,11 +1,10 @@
 import { z } from 'zod'
 import type { MachineInfo } from '@cc/protocol'
 import { osOf, type MachineTexts } from '../../sessions/machine-flow.js'
-import { cardWithdrawn, plainQuoted, cardDenied } from '../../tool-answers.js'
+import { cardWithdrawn, plainQuoted, cardDenied, withoutStop } from '../../tool-answers.js'
 import { trimmed, trustedJsonText } from '../../json-value.js'
 import { machineFlow, command } from './command.js'
 import { NO_MACHINE_LINKED, noMachineCalled, notPlain } from './words.js'
-import { machineWhy, nm, shownVersion } from './machine-why.js'
 
 /*
  * The linked machines, as the Machines screen manages them (#1219). A change to a machine or to this computer's reach
@@ -136,6 +135,11 @@ export function machineLine(m: MachineInfo): string {
   return `- ${trustedJsonText(m.name)} [${m.id}]: ${MACHINE_STATUS[m.status] ?? m.status}; ${osOf(m)}; ${connect}`
 }
 
+/** A machine's name as one quoted line: it is the person's text */
+const nm = (m: { name: string }) => plainQuoted(m.name)
+/** A version a machine reported, as one quoted line: it is the machine's own text */
+const shownVersion = (version: string): string => plainQuoted(version, 80)
+
 /** The machine commands' answers (design §10), from the facts the flow passes (sessions/machine-flow.ts) */
 export const MACHINE_TEXTS: MachineTexts = {
   done: (text, m) => `${text}\nNow:\n${machineLine(m)}`,
@@ -152,7 +156,7 @@ export const MACHINE_TEXTS: MachineTexts = {
     'It goes on without this call; list_machines shows where it stands. The person can cancel the wait in Settings, Machines.',
   installed: (action, version, m, note) => `${action === 'install' ? 'Installed' : 'Updated to'} Centralu ${version} on ${m.name}.${note ? ` ${note}` : ''}`,
   ended: (action, m, version, note) => `The ${action} of ${nm(m)} you started has finished: Centralu ${version} is there.${note ? ` ${note}` : ''}`,
-  failed: (action, m, why) => `The ${action} of ${nm(m)} you started did not finish. ${machineWhy(m, why)}`,
+  failed: (action, m, error) => `The ${action} of ${nm(m)} you started did not finish: ${withoutStop(error)}.`,
   alreadyDisconnected: (m) => `${nm(m)} is already disconnected; nothing was done.`,
   disconnected: (m) =>
     `Disconnected ${nm(m)}: the link is closed and nothing here connects it by itself. Its sessions and projects stay in the lists, as the last read left them. ` +
@@ -202,5 +206,5 @@ export const MACHINE_TEXTS: MachineTexts = {
   linked: (target, name, os) => `Linked ${target} as ${name} (${os}).`,
   denied: cardDenied('nothing changed'),
   withdrawn: cardWithdrawn('nothing changed'),
-  refused: machineWhy,
+  refused: (m, error) => `${nm(m)} could not do it: ${withoutStop(error)}.`,
 }

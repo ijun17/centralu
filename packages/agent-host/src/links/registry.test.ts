@@ -26,10 +26,7 @@ describe('verifiedPackage (#82, plan §10.3)', () => {
   it('refuses metadata signed by a key the registry does not publish', async () => {
     reg = await fakeRegistry([{ name: '@centralu/linux-x64', version: '9.9.9', files }])
     reg.forgeSignature('@centralu/linux-x64@9.9.9')
-    await expect(verifiedPackage('@centralu/linux-x64', '9.9.9', { registry: reg.url })).rejects.toMatchObject({
-      message: expect.stringMatching(/signature on @centralu\/linux-x64@9\.9\.9 does not check out/),
-      data: { reason: 'registry_signature', package: '@centralu/linux-x64@9.9.9' },
-    })
+    await expect(verifiedPackage('@centralu/linux-x64', '9.9.9', { registry: reg.url })).rejects.toThrow(/signature on @centralu\/linux-x64@9\.9\.9 does not check out/)
   })
 
   it('refuses a signature made with a key that has expired', async () => {
@@ -109,11 +106,10 @@ describe('installVersion: what a hub puts on a remote (#689)', () => {
     const err = await installVersion('0.3.0-beta.7.local.2', 1, { registry: 'https://registry.test', fetch: offline }).catch((e: Error) => e)
     expect((err as Error).message).toBe('Could not reach the npm registry (https://registry.test); check this computer’s network connection: getaddrinfo ENOTFOUND registry.test')
     await expect(verifiedPackage('centralu', '9.9.9', { registry: 'https://registry.test', fetch: offline })).rejects.toThrow(/Could not reach the npm registry/)
-    expect(err).toMatchObject({ code: 'refused', data: { reason: 'registry_unreachable', origin: 'https://registry.test', cause: 'getaddrinfo ENOTFOUND registry.test' } })
   })
 
   it('a registry that answers an error status is passed on', async () => {
     const down: typeof fetch = async () => new Response('', { status: 503 })
-    await expect(installVersion('0.3.0-beta.7.local.2', 1, { registry: 'https://registry.test', fetch: down })).rejects.toMatchObject({ message: expect.stringMatching(/answered 503/), data: { reason: 'registry_status', status: 503 } })
+    await expect(installVersion('0.3.0-beta.7.local.2', 1, { registry: 'https://registry.test', fetch: down })).rejects.toThrow(/answered 503/)
   })
 })

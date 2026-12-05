@@ -1,6 +1,5 @@
 import { autostartCommand, lastLine, NOT_FOUND, parseAutostart, type RemoteAutostart, type RemoteRun, type RemoteSpec } from './tunnel.js'
 import { tryParseJson } from '../json-value.js'
-import { machineRefusal } from './machine-refusals.js'
 
 /**
  * Starting a linked machine's host at boot (docs/plans/remote-hub.md §10.4, owner decision 4: offered
@@ -56,11 +55,9 @@ export async function autostartRemote(
       throw unasked('too_old', `The Centralu on ${c.target} is too old to start at boot; update it first`)
     }
     const why = lastLine(r.stderr)
-    throw machineRefusal(`Centralu on ${c.target} gave no answer about starting at boot${why ? `: ${why}` : r.code ? ` (exit ${r.code})` : ''}`, {
-      reason: 'autostart_no_answer', cause: why || null, exit: r.code ?? null,
-    })
+    throw new Error(`Centralu on ${c.target} gave no answer about starting at boot${why ? `: ${why}` : r.code ? ` (exit ${r.code})` : ''}`)
   }
-  if (!answer.ok) throw machineRefusal(`Centralu on ${c.target} ${FAILED[action]}: ${answer.message ?? 'no reason given'}`, { reason: 'autostart_failed', action, cause: answer.message ?? null })
+  if (!answer.ok) throw new Error(`Centralu on ${c.target} ${FAILED[action]}: ${answer.message ?? 'no reason given'}`)
   return answer.state
 }
 

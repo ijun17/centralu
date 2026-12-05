@@ -1147,8 +1147,6 @@ describe('machines.install (#82, plan §10.2)', () => {
     const dev = await hubHost(() => lineFor(1), new Store(), true, { tunnelFor: () => tunnel, installer, hub: { version: RELEASE, protocolVersion: PROTOCOL_VERSION, dev: true } })
     const devUi = await ui(dev.port)
     await expect(devUi.call('machines.install', { machineId: 'm1' })).rejects.toThrow(/development build is not published/)
-    // With its fact, which install_machine words (design §10)
-    await expect(devUi.call('machines.install', { machineId: 'm1' })).rejects.toMatchObject({ data: { reason: 'dev_build', install: expect.any(String) } })
     expect(runs).toHaveLength(3)
   })
 })
@@ -1573,9 +1571,13 @@ describe('machines.update through the link (#82, plan §10.5)', () => {
 
   it('refuses a rollback back across the mail switch with S17, and runs nothing there (docs/plans/mailbox.md D28)', async () => {
     const { hub, u, runs } = await setup({ startsVersion: RELEASE, busy: false })
+    // Before anything is installed there is nothing to roll back to or uninstall, said before any card (installRefusal)
+    expect(hub.links.installRefusal('m1', 'rollback')).toBe('There is no earlier version installed on Remote box to go back to')
+    expect(hub.links.installRefusal('m1', 'uninstall')).toBe('Nothing this computer installed is on Remote box')
     await u.call('machines.update', { machineId: 'm1' })
     await eventually(() => status(hub) === 'connected')
     const ran = runs.length
+    expect(hub.links.installRefusal('m1', 'rollback')).toContain('cannot go back to Centralu 0.0.1')
     await expect(u.call('machines.rollback', { machineId: 'm1' })).rejects.toThrow(
       `cannot go back to Centralu 0.0.1: since ${RELEASE} its mail is kept in a form 0.0.1 cannot read, so mail waiting there would never arrive. Update it instead.`,
     )
@@ -1809,10 +1811,10 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
     const call = u.call('machines.update', { machineId: 'm1' })
     const failed = expect(call).rejects.toThrow(/was cancelled while it waited for the sessions there to finish; nothing was switched/)
     await eventually(() => stepsSeen().includes('wait_idle'))
+    // Another install, update, rollback or uninstall asked meanwhile is refused before its card
+    expect(hub.links.installRefusal('m1', 'rollback')).toBe('Remote box is busy with update; wait until it is done')
     await u.call('machines.cancelUpdate', { machineId: 'm1' })
     await failed
-    // With its fact, which install_machine words (design §10)
-    await expect(call).rejects.toMatchObject({ data: { reason: 'update_cancelled' } })
     expect(ran()).toEqual(['preflight', 'node', 'install_beside'])
     expect(hub.links.list()[0]!.operation).toBeNull()
     await eventually(() => status(hub) === 'connected')
@@ -3173,7 +3175,7 @@ describe('the machine commands on a real hub (#1219)', () => {
     await eventually(() => status(hub) === 'connected')
     const orc = await hub.mgr.assistant()
     const r = await run(hub, orc.id, 'install_machine', { machine: 'Remote box', action: 'update' })
-    expect(r).toEqual({ text: 'Nothing changed: This computer cannot install on "Remote box".', isError: true })
+    expect(r).toEqual({ text: 'Nothing changed: "Remote box" could not do it: This computer cannot install on Remote box.', isError: true })
     expect(machineCard(hub, orc.id)).toBeUndefined()
   })
 })

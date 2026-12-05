@@ -7,7 +7,7 @@ import type { AcrossPeers } from '../mail/across-core.js'
 import { entryOf, type FoundEntry } from '../mail/find.js'
 import { startingHub } from '../sessions/hub-preset.js'
 import { awayFact, settleForCall } from './machine-reach.js'
-import type { ConnectAttempt } from './machine-refusals.js'
+import type { ConnectAttempt } from '../mail/across-fact.js'
 import type { LinkedHubs } from './linked-hubs.js'
 import { onMachine } from './qualifier.js'
 

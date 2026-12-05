@@ -1,7 +1,7 @@
 import { oneLineText } from '@cc/protocol'
 import { NOT_CONNECTED_PHRASE, NOT_REACHABLE } from '../adapters/contract.js'
 import type { AcrossFact } from '../mail/across-fact.js'
-import type { ConnectAttempt } from './machine-refusals.js'
+import type { ConnectAttempt } from '../mail/across-fact.js'
 
 /** How long a list of a machine's or a hub's projects may take before it counts as away for the call (#700, #984): a name is looked up on every ask_project, so one slow or half-open link must not hold the rest up; the link's own call timeout is much longer */
 export const LOOKUP_MS = 4000

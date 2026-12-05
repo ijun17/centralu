@@ -16,7 +16,7 @@ import { linkedSessions } from './linked-sessions.js'
 import { rpcError } from '../rpc-error.js'
 import { Qualifier } from './qualifier.js'
 import type { RoutedMachine } from './router.js'
-import type { ConnectAttempt } from './machine-refusals.js'
+import type { ConnectAttempt } from '../mail/across-fact.js'
 
 /**
  * The hub's side of reading a linked machine (#82 phase 4, plan §12): what a machine answers is fenced before the
@@ -660,7 +660,7 @@ describe('a project lookup connects only the machine the act needs (#1532)', () 
   })
 
   it('waits for a down machine once per window for a name it does not hold, then answers at once and says it was not asked (#1547)', async () => {
-    const { m: far, tried } = downMachine('far', 'Far box', 300 * SLOW, { comesBack: false, attempt: { failed: { reason: 'failed', cause: 'Operation timed out' } } })
+    const { m: far, tried } = downMachine('far', 'Far box', 300 * SLOW, { comesBack: false, attempt: { failed: 'Operation timed out' } })
     const reader = linkedReader(() => [{ ...far, callWindowMs: 15_000 }])
     const t0 = Date.now()
     const first = await again(reader, 'typo1')
@@ -751,10 +751,10 @@ describe('a project lookup connects only the machine the act needs (#1532)', () 
   })
 
   it('names the machine and what became of the attempt when it stays down, once', async () => {
-    const { m: far } = downMachine('far', 'Far box', 10, { comesBack: false, attempt: { failed: { reason: 'failed', cause: 'Operation timed out' } } })
+    const { m: far } = downMachine('far', 'Far box', 10, { comesBack: false, attempt: { failed: 'Operation timed out' } })
     const reader = linkedReader(() => [far])
     const [project] = await find(reader, 'old')
-    expect(project!.away).toEqual({ fact: 'away', computer: 'Far box', attempt: { failed: { reason: 'failed', cause: 'Operation timed out' } } })
+    expect(project!.away).toEqual({ fact: 'away', computer: 'Far box', attempt: { failed: 'Operation timed out' } })
     expect((await reader.projects({ machineId: 'far' })).away).toEqual([{ machine: 'Far box', machineId: 'far', said: project!.away }])
   })
 

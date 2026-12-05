@@ -2,19 +2,17 @@ import { gitRemoteKey } from '@cc/protocol'
 import { withoutStop } from '../tool-answers.js'
 import { NOT_CONNECTED, NOT_CONNECTED_PHRASE, NOT_REACHABLE } from '../adapters/contract.js'
 import { call, FILL } from '../call-shape.js'
-import type { AcrossFact } from '../mail/across-fact.js'
+import type { AcrossFact, ConnectAttempt } from '../mail/across-fact.js'
 import { shortId } from '../session-ref.js'
 import { durationText } from '../timing.js'
 import type { RemoteStartTexts } from '../sessions/remote-agents.js'
 import { ASK_THE_PERSON, quittingNow } from './start-texts.js'
-import { machineWhy } from './centralu/machine-why.js'
-import type { ConnectAttempt } from '../links/machine-refusals.js'
 
 /** How this computer's attempt to connect a machine that is away stands, as a clause after "not reachable; " */
 const attemptClause = (a: ConnectAttempt): string =>
   'underWay' in a
     ? 'an attempt to connect it is still under way'
-    : `the attempt to connect it just now failed: ${withoutStop(a.failed.reason === 'failed' ? a.failed.cause : machineWhy(null, a.failed))}`
+    : `the attempt to connect it just now failed: ${withoutStop(a.failed)}`
 
 /**
  * A remote address as an answer may show it (#1038): the repository it names, never the address as written, which can carry a user and a

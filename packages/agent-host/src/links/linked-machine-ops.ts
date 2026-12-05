@@ -1,5 +1,5 @@
 import { errorMessage, HostActivity, isLocalBuildVersion, isNewerVersion, releaseOf, turnsRunning } from '@cc/protocol'
-import type { MachineAutostartResult, MachineInfo, MachineInstallResult, MachineOperation, MachineUninstallResult } from '@cc/protocol'
+import type { InstalledVersion, MachineAutostartResult, MachineInfo, MachineInstallResult, MachineOperation, MachineUninstallResult } from '@cc/protocol'
 import { autostartRemote } from './autostart.js'
 import { askHubAuto, type HubAuto } from './hub-auto.js'
 import { installRemote, type InstallResult } from './install.js'
@@ -12,10 +12,8 @@ import { RemoteClient } from './remote-client.js'
 import { lastLine, npmInstall, sshFailure, parseRevoke, revokeCommand, type RemoteCommand, type RemoteRun } from './tunnel.js'
 import { rollbackRemote, uninstallRemote, updateRemote, type HostControl, type UpdateStep } from './update.js'
 import { heldOnMinimum } from './versions.js'
-import { refusedWith, rpcError } from '../rpc-error.js'
-import { asObj } from '../json-value.js'
-import { machineFailureOf, machineRefusal, type MachineRefusal } from './machine-refusals.js'
-import { durationText, raceTimeout, sleep } from '../timing.js'
+import { rpcError } from '../rpc-error.js'
+import { durationText, sleep, withTimeout } from '../timing.js'
 
 /**
  * A linked machine (links.ts): its connection (linked-machine-connection.ts), and what the person
@@ -23,9 +21,6 @@ import { durationText, raceTimeout, sleep } from '../timing.js'
  */
 
 const linkError = (message: string) => rpcError(message)
-
-/** A read of the machine's "Allow auto" past its bound (`hubAutoReadMs`) */
-const NO_ANSWER = Symbol('no answer')
 
 /** How often an update that waits for the sessions there to finish reads what is running (#1399) */
 const ACTIVITY_POLL_MS = 15_000
@@ -111,11 +106,7 @@ export class LinkedMachine extends LinkedMachineConnection {
     // build put there from a commit (`<base>.local.N`, `pnpm remote-dev`, #1036) going back to its own release is no downgrade
     const there = this.versions?.remote.version
     if (there && releaseOf(there) !== pick.version && isNewerVersion(there, pick.version)) {
-      throw machineRefusal(`${this.name} runs Centralu ${there}, newer than ${pick.version}, the version this computer would install; updating would downgrade it, so nothing was changed`, {
-        reason: 'downgrade',
-        running: there,
-        would: pick.version,
-      })
+      throw linkError(`${this.name} runs Centralu ${there}, newer than ${pick.version}, the version this computer would install; updating would downgrade it, so nothing was changed`)
     }
     return this.operate('update', pick.version, async (c, installer) => {
       if (pick.note) this.deps.log?.(`[links] ${this.name}: ${pick.note}`)
@@ -139,16 +130,14 @@ export class LinkedMachine extends LinkedMachineConnection {
   cancelUpdate(): boolean {
     const wait = this.idleWait
     if (!wait) return false
-    wait.abort(machineRefusal(`The update of ${this.name} was cancelled while it waited for the sessions there to finish; nothing was switched`, { reason: 'update_cancelled' }))
+    wait.abort(new Error(`The update of ${this.name} was cancelled while it waited for the sessions there to finish; nothing was switched`))
     return true
   }
 
   /** Removed, or the hub stopping: nothing waits for sessions of a machine that is gone */
   override async stop(): Promise<void> {
     clearTimeout(this.follow?.timer)
-    this.idleWait?.abort(
-      machineRefusal(`The update of ${this.name} ended while it waited for the sessions there to finish, since the machine was removed or the hub stopped; nothing was switched`, { reason: 'update_ended' }),
-    )
+    this.idleWait?.abort(new Error(`The update of ${this.name} ended while it waited for the sessions there to finish, since the machine was removed or the hub stopped; nothing was switched`))
     await super.stop()
   }
 
@@ -257,7 +246,7 @@ export class LinkedMachine extends LinkedMachineConnection {
     for (let i = 0; ; i++) {
       const r = await this.readActivity()
       if (r.activity) return r.activity
-      if (r.cannot || i >= ACTIVITY_UNREAD_RETRIES) throw machineRefusal(this.blindSentence(), { reason: 'activity_unknown' })
+      if (r.cannot || i >= ACTIVITY_UNREAD_RETRIES) throw linkError(this.blindSentence())
       await sleep(poll, undefined, { unref: true })
     }
   }
@@ -334,7 +323,7 @@ export class LinkedMachine extends LinkedMachineConnection {
    * because something else runs there spends nothing
    */
   private async unaskedRun<T>(run: () => Promise<T>): Promise<T> {
-    if (this.busy) throw this.busyRefusal(this.busy)
+    if (this.busy) throw linkError(`${this.name} is busy with ${this.busy}; wait until it is done`)
     const version = this.deps.hub.version
     if (this.follow?.version !== version) {
       clearTimeout(this.follow?.timer)
@@ -396,15 +385,10 @@ export class LinkedMachine extends LinkedMachineConnection {
 
   /** `machines.rollback`: back to `previous`, one step */
   rollback(): Promise<MachineInstallResult> {
-    const current = this.installed?.current
-    const previous = this.installed?.previous
-    if (!current || !previous) return Promise.reject(machineRefusal(`There is no earlier version installed on ${this.name} to go back to`, { reason: 'no_previous' }))
-    // Across the mail switch it would strand the mail waiting there (docs/plans/mailbox.md D28): refused before anything runs
-    if (rollbackCrossesMailSwitch(current.version, previous.version)) {
-      return Promise.reject(machineRefusal(mailSwitchRollbackText(this.name, previous.version, current.version), { reason: 'crosses_mail_switch', from: current.version, to: previous.version }))
-    }
-    return this.operate('rollback', previous.version, async (c) => {
-      const r = await rollbackRemote(c, { current, previous })
+    const pair = this.rollbackPair()
+    if (typeof pair === 'string') return Promise.reject(linkError(pair))
+    return this.operate('rollback', pair.previous.version, async (c) => {
+      const r = await rollbackRemote(c, pair)
       this.deps.log?.(`[links] ${this.name}: rolled back to Centralu ${r.current.version}`)
       return this.installedNow(r)
     })
@@ -412,7 +396,6 @@ export class LinkedMachine extends LinkedMachineConnection {
 
   /** `machines.uninstall`: stops the host there and removes what the hub installed; the data stays */
   uninstall(): Promise<MachineUninstallResult> {
-    if (!this.installed?.current) return Promise.reject(machineRefusal(`Nothing this computer installed is on ${this.name}`, { reason: 'nothing_installed' }))
     return this.operate('uninstall', null, async (c) => {
       const r = await uninstallRemote(c)
       this.installed = { managed: false, current: null, previous: null }
@@ -455,7 +438,7 @@ export class LinkedMachine extends LinkedMachineConnection {
    */
   async autostart(on?: boolean): Promise<MachineAutostartResult> {
     const exec = this.tunnel.exec?.bind(this.tunnel)
-    if (!exec) throw machineRefusal(`This computer has no shell on ${this.name} to change how it starts`, { reason: 'no_shell' })
+    if (!exec) throw linkError(`This computer has no shell on ${this.name} to change how it starts`)
     const action = on === undefined ? 'status' : on ? 'on' : 'off'
     const done = this.begin('autostart', action, null)
     let state: MachineAutostartResult['autostart']
@@ -489,13 +472,11 @@ export class LinkedMachine extends LinkedMachineConnection {
     try {
       return await askHubAuto(async (method, params) => {
         if (allowed !== undefined) return client.call(method, params)
-        const answer = await raceTimeout(client.call(method, params), ms, NO_ANSWER)
-        if (answer === NO_ANSWER) throw machineRefusal(`no answer within ${durationText(ms)}`, { reason: 'no_answer', within: ms })
-        return answer
+        return withTimeout(client.call(method, params), ms, (t) => `no answer within ${durationText(t)}`)
       }, allowed)
     } catch (err) {
       if (!client.connected) return 'unreachable'
-      throw refusedWith(`${this.name} did not answer for its "Allow auto from a linked computer": ${errorMessage(err)}`, machineFailureOf(err))
+      throw rpcError(`${this.name} did not answer for its "Allow auto from a linked computer": ${errorMessage(err)}`)
     }
   }
 
@@ -553,7 +534,7 @@ export class LinkedMachine extends LinkedMachineConnection {
    * `step` null leaves the row unchanged until the operation's first step (an install says `preflight` at once)
    */
   private begin(kind: MachineOperation['kind'], step: string | null, target: string | null): (then?: () => void) => void {
-    if (this.busy) throw this.busyRefusal(this.busy)
+    if (this.busy) throw linkError(`${this.name} is busy with ${this.busy}; wait until it is done`)
     this.busy = kind
     if (step !== null) {
       this.operation = { kind, step, target, at: Date.now() }
@@ -575,31 +556,35 @@ export class LinkedMachine extends LinkedMachineConnection {
    * steps in the row. Afterwards the link opens again, also after a failure
    */
   /**
-   * Why an install, update or another operation on the machine would be refused before it starts, or null: this
-   * computer installs nothing, a development hub has nothing published to install, or the machine runs a command of
-   * its own. `operate` refuses with it; the Assistant's install_machine says it before its card (#1219)
+   * Why an install, update, rollback or uninstall would be refused before it starts, or null: this computer installs nothing, a
+   * development hub has nothing published to install, the machine runs a command of its own, another operation runs there, or
+   * there is nothing to roll back to or uninstall. `operate` refuses with it; the Assistant's commands say it before their card (#1219)
    */
-  operationRefusal(kind: MachineOperation['kind']): MachineRefusal | null {
-    if (!this.deps.installer || !this.tunnel.exec) return { reason: 'cannot_install' }
-    if (this.deps.hub.dev && (kind === 'install' || kind === 'update')) return { reason: 'dev_build', install: npmInstall(this.record.remote) }
-    if (this.record.remote.command) return { reason: 'own_command' }
+  operationRefusal(kind: MachineOperation['kind']): string | null {
+    if (!this.deps.installer || !this.tunnel.exec) return `This computer cannot install on ${this.name}`
+    if (this.deps.hub.dev && (kind === 'install' || kind === 'update')) {
+      return `A development build is not published, so it cannot be installed on ${this.name}; install the latest release there (${npmInstall(this.record.remote)})`
+    }
+    if (this.record.remote.command) return `${this.name} runs a command of its own in place of centralu; clear it to use an installed one`
+    if (this.busy) return `${this.name} is busy with ${this.busy}; wait until it is done`
+    const pair = kind === 'rollback' ? this.rollbackPair() : null
+    if (typeof pair === 'string') return pair
+    if (kind === 'uninstall' && !this.installed?.current) return `Nothing this computer installed is on ${this.name}`
     return null
   }
 
-  /** The window's sentence for an operation refused before it starts */
-  private operationSentence(f: MachineRefusal): string {
-    if (f.reason === 'dev_build') return `A development build is not published, so it cannot be installed on ${this.name}; install the latest release there (${f.install})`
-    if (f.reason === 'own_command') return `${this.name} runs a command of its own in place of centralu; clear it to use an installed one`
-    return `This computer cannot install on ${this.name}`
-  }
-
-  private busyRefusal(kind: string) {
-    return machineRefusal(`${this.name} is busy with ${kind}; wait until it is done`, { reason: 'busy', with: kind })
+  /** The versions a rollback goes from and back to, or why it cannot */
+  private rollbackPair(): { current: InstalledVersion; previous: InstalledVersion } | string {
+    const { current, previous } = this.installed ?? {}
+    if (!current || !previous) return `There is no earlier version installed on ${this.name} to go back to`
+    // Across the mail switch it would strand the mail waiting there (docs/plans/mailbox.md D28)
+    if (rollbackCrossesMailSwitch(current.version, previous.version)) return mailSwitchRollbackText(this.name, previous.version, current.version)
+    return { current, previous }
   }
 
   private async operate<T>(kind: MachineOperation['kind'], target: string | null, fn: (c: HostControl, installer: LinkInstaller) => Promise<T>): Promise<T> {
     const refused = this.operationRefusal(kind)
-    if (refused) throw machineRefusal(this.operationSentence(refused), refused)
+    if (refused) throw linkError(refused)
     const installer = this.deps.installer!
     const tunnelExec = this.tunnel.exec!.bind(this.tunnel)
     // What the row said of a switch this hub did not follow is old news once the person starts another operation
@@ -618,8 +603,7 @@ export class LinkedMachine extends LinkedMachineConnection {
       this.deps.log?.(`[links] ${this.name}: ${kind} failed: ${errorMessage(err)}`)
       // A switch it handed over may still end there, unfollowed: the next open reads how (#1907)
       this.switchUnread = true
-      // A refusal keeps its fact (the update's wait ended, an activity it could not read); any other failure is its cause
-      throw asObj(err).code === 'refused' ? err : linkError(errorMessage(err))
+      throw linkError(errorMessage(err))
     } finally {
       const wasHeld = this.held
       this.held = false
