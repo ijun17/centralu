@@ -1,8 +1,8 @@
 import type { LinkedSessions } from '../adapters/contract.js'
 import type { SessionsPort, StartOutcome, StartPlace } from './ports.js'
-import type { LocalSessions } from './local-ports.js'
+import { localSessions, type LocalPortsHost } from './local-ports.js'
 import { projectNamed, type ProjectLookupTexts } from './project-lookup.js'
-import type { remoteSessions } from './remote-sessions.js'
+import { remoteSessions, type RemoteSessionsHost } from './remote-sessions.js'
 import { takeInTurns } from './snippet.js'
 
 /** What picking the implementation reads: the caller's project, the projects here, the links, and how a project lookup's refusals are worded */
@@ -18,7 +18,9 @@ export type AcrossHost = {
  * any other this computer's; a start goes to the remote one with a machine or into a linked machine's project. The project a start names is
  * looked up once, here, among this computer's projects and the linked machines' (`projectNamed`)
  */
-export function sessionsAcross(local: LocalSessions, remote: ReturnType<typeof remoteSessions>, host: AcrossHost): SessionsPort {
+export function sessionsAcross(host: AcrossHost & LocalPortsHost, remoteHost: RemoteSessionsHost): SessionsPort {
+  const local = localSessions(host)
+  const remote = remoteSessions(remoteHost)
   const of = (sessionId: string) => (host.linkedReader?.machineOf(sessionId) ? remote : local)
   return {
     directory: {

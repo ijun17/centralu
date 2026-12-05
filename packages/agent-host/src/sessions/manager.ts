@@ -24,8 +24,7 @@ import { ProjectConsents, type ProjectConsentsHost } from './project-consents.js
 import { UiPreferenceStore, type UiPreferenceStoreHost } from './ui-preferences.js'
 import { SessionAppWiring, type SessionAppWiringHost } from './session-app-wiring.js'
 // The MCP module (design §10), plugged in where the sessions module is built: a session's tools over the ports, and the words of a start's facts
-import { localApps, localSessions, type LocalPortsHost } from './local-ports.js'
-import { remoteSessions } from './remote-sessions.js'
+import { localApps, type LocalPortsHost } from './local-ports.js'
 import { sessionsAcross, type AcrossHost } from './sessions-across.js'
 import type { AgentTools, AppsPort, SessionsPort } from './ports.js'
 import type { MailPort } from '../mail/port.js'
@@ -87,7 +86,6 @@ import { ProjectFiles } from '../dev-services/project-files.js'
 import { HandoffFlow, type HandoffFlowHost, type HandoffTimings } from './handoff-flow.js'
 import { DelegationFlow } from './delegation-flow.js'
 import type { DelegationHost, SessionRoleHost } from './delegation-host.js'
-import { agentStartPersonText } from './start-agent-terms.js'
 import type { AgentStartFlow } from './start-agent-flow.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
 import { WorktreeSessions, type WorktreeHost } from './worktree-sessions.js'
@@ -557,7 +555,7 @@ export class SessionManager {
         this.delegationFlow.starts.withdrawAgentStart(
           rec.req.requestId,
           this.parts().startTexts.startUntrusted,
-          agentStartPersonText(rec.req, 'untrusted'),
+          'untrusted',
         )
       }
       // So do its sessions' cards to reach another project, and a fork's card for a session in it. Mail its sessions sent out waits for its trust (§7.4)
@@ -1179,9 +1177,7 @@ export class SessionManager {
 
   /** The sessions port (design §10): this computer's sessions and the linked machines', one port over both */
   private sessionsPort(): SessionsPort {
-    const parts = this.parts()
-    const remote = remoteSessions({ reader: () => this.linkedReader, remote: () => this.delegationFlow.remote, sessionTexts: this.wiring.texts.parts.sessionTexts, noLinks: this.wiring.texts.parts.remoteTexts.noLinks, address: (id) => this.mail.addressOf(id) })
-    return sessionsAcross(localSessions(parts), remote, parts)
+    return sessionsAcross(this.parts(), { reader: () => this.linkedReader, remote: () => this.delegationFlow.remote, sessionTexts: this.wiring.texts.parts.sessionTexts, noLinks: this.wiring.texts.parts.remoteTexts.noLinks, address: (id) => this.mail.addressOf(id) })
   }
 
   /** What `callerId` reads of the other sessions (session-reads.ts); `hubView`: a hub's window, with no calling session */

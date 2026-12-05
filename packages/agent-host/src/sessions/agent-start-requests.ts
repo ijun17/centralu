@@ -1,5 +1,6 @@
 import type { AgentStartRecord, AgentStartRequest } from './agent-start-record.js'
 import type { DelegationHost } from './delegation-host.js'
+import { agentStartPersonText } from './start-agent-terms.js'
 
 /** A child made and given its task: it works, and its reply comes to its starter by mail (design §5.3) */
 export type AgentChildMade = { child: { id: string; name: string; tool: string }; notice: string | undefined; taskMail: string }
@@ -42,12 +43,13 @@ export class AgentStartRequests {
   }
 
   /**
-   * Withdraws a request's card, when the session that asked withdraws it or is deleted (#673): the card closes, the
-   * request ends with `person` shown, and whatever waits on the card hears no answer.
+   * Withdraws a request's card, when the session that asked is deleted or its project untrusted (#673): the card closes,
+   * the request ends with what the person is shown for `how`, and whatever waits on the card hears no answer.
    */
-  withdrawAgentStart(requestId: string, error: string | null, person: string): void {
-    if (!this.host.children.agentStarts.has(requestId)) return
-    this.endAgentStart(requestId, { error, person })
+  withdrawAgentStart(requestId: string, error: string | null, how: 'deleted' | 'untrusted'): void {
+    const rec = this.host.children.agentStarts.get(requestId)
+    if (!rec) return
+    this.endAgentStart(requestId, { error, person: agentStartPersonText(rec.req, how) })
     this.host.hostCards.withdrawHostAsk(requestId)
   }
 }

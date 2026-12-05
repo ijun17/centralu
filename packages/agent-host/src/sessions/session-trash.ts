@@ -34,7 +34,6 @@ import { withHubMark } from './hub-preset.js'
 import { handoffNoteBytes } from '../dev-services/handoff-notes.js'
 import { codeIntelligenceKey } from './session-facts.js'
 import type { DelegationFlow } from './delegation-flow.js'
-import { agentStartPersonText } from './start-agent-terms.js'
 import type { RestartPolicy } from './restart-policy.js'
 import type { WorktreeSessions } from './worktree-sessions.js'
 import type { HostCards } from './host-cards.js'
@@ -380,7 +379,7 @@ export class SessionTrash {
     // Its start_agent requests (#673): a standing card is withdrawn, with a line saying so if the session is restored
     for (const rec of [...this.host.children.agentStarts.values()]) {
       if (rec.req.callerId !== sessionId) continue
-      this.host.delegationFlow.starts.withdrawAgentStart(rec.req.requestId, null, agentStartPersonText(rec.req, 'deleted'))
+      this.host.delegationFlow.starts.withdrawAgentStart(rec.req.requestId, null, 'deleted')
     }
     this.host.updateApplyConsents.delete(sessionId)
     // A capability question raised on this session has nowhere left to be answered (D-4) — it is ended with
