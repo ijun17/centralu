@@ -1668,6 +1668,10 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       gate?: Promise<void>
       /** The machine runs a host from before #1618, which lists no turn as it stops */
       before1618?: boolean
+      /** The protocol the machine's connection line says before the update: another one holds the link at `versions_differ` */
+      protocol?: number
+      /** Installing beside fails, as a registry that does not answer does, until `breakInstall(false)` */
+      installFails?: boolean
     } = {},
   ) {
     /** The version the machine runs before the update */
@@ -1680,6 +1684,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
     let readsAtStop = -1
     /** While set, the remote's answer to what runs fails, as a busy or dropped remote's does */
     let broken = !!o.fails
+    let installBroken = !!o.installFails
     const asked = (): HostActivity => {
       const step = o.script?.[Math.min(reads++, o.script.length - 1)]
       if (broken || step === 'fail') throw new Error('the host could not count')
@@ -1688,7 +1693,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
     /** The machine's data folder's lists of the turns an update cut (#1618), which every host there reads and writes */
     const folder = memoryUpdateFolder()
     let running = await remoteHost(0, new Store(), { version: was, updateResume: folder, ...(o.before1618 ? { before1618: true } : {}), ...(o.noActivity ? {} : { activity: asked }) })
-    let line = lineFor(running.port, { version: was })
+    let line = lineFor(running.port, { version: was, ...(o.protocol !== undefined ? { protocolVersion: o.protocol } : {}) })
     const runs: string[] = []
     /** Whether each stop said it is for an update (#1618, `CENTRALU_STOP_FOR=update`), after which the host lists the turns it ends */
     const stops: boolean[] = []
@@ -1722,6 +1727,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
         case 'node':
           return out('CENTRALU-INSTALL node ok\n')
         case 'install_beside':
+          if (installBroken) return { code: 1, stderr: 'npm error the registry did not answer', stdout: '' }
           return out(done({ installed: next, current: old, previous: null, removed: [], left: [] }))
         case 'stop':
           stops.push(cmd.includes('CENTRALU_STOP_FOR=update'))
@@ -1762,6 +1768,8 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       ran: () => runs.filter((k) => k !== 'open'),
       readsAtStop: () => readsAtStop,
       breakReads: (on: boolean) => (broken = on),
+      breakInstall: (on: boolean) => (installBroken = on),
+      reads: () => reads,
     }
   }
 
@@ -1973,16 +1981,33 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       await eventually(() => ran().includes('prune'))
     })
 
-    it('never stops a host it cannot ask what runs, nor installs there; it tries once more later, then leaves it to the person', async () => {
+    // Owner, 2026-12-06: an update nobody approved no longer needs to read what runs there; the turns it ends continue on the new version
+    it('updates by itself, over SSH and with nothing read, a machine on another protocol whose link is held', async () => {
+      const a = auto()
+      const { hub, ran, reads } = await waiting({ deps: a.deps, old: a.old, protocol: PROTOCOL_VERSION - 1 })
+      await eventually(() => ran().includes('prune'))
+      expect(ran()).toEqual(['preflight', 'node', 'install_beside', 'stop', 'pointers', 'start', 'prune'])
+      expect(reads()).toBe(0)
+      await eventually(() => hub.links.list()[0]!.versions?.remote.version === RELEASE && status(hub) === 'connected')
+    })
+
+    it('updates by itself a machine that cannot say what runs there', async () => {
       const a = auto()
       const { hub, ran } = await waiting({ noActivity: true, deps: a.deps, old: a.old })
+      await eventually(() => ran().includes('prune'))
+      await eventually(() => hub.links.list()[0]!.versions?.remote.version === RELEASE)
+    })
+
+    it('tries a failed update once more later, then leaves it to the person', async () => {
+      const a = auto()
+      const { hub, ran } = await waiting({ installFails: true, deps: a.deps, old: a.old })
       await eventually(() => hub.links.list()[0]!.followHub?.retryAt != null)
-      expect(hub.links.list()[0]!.followHub?.failed).toMatch(/cannot tell what runs on Remote box, so it does not update it by itself/)
+      expect(hub.links.list()[0]!.followHub?.failed).toMatch(/registry did not answer/)
       // The retry, after `followRetryMs`; then no more for this version
       await eventually(() => hub.links.list()[0]!.followHub?.retryAt === null)
       await new Promise((r) => setTimeout(r, 400))
-      // Found out before anything was installed there (#1508 review)
-      expect(ran()).toEqual([])
+      expect(ran().filter((k) => k === 'install_beside')).toHaveLength(2)
+      expect(ran()).not.toContain('stop')
       // Spent for this version: an agent's update asks again (#1508 review)
       expect(hub.links.followsHub('m1')).toBe(false)
     })
@@ -2006,21 +2031,21 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
 
     it('starts nothing at a reconnect while its retry waits for its time', async () => {
       const a = auto()
-      // What runs there cannot be read: the hub's own update fails before it installs anything, and sets its retry
-      const { hub, ran } = await waiting({ deps: { ...a.deps, followRetryMs: 60_000 }, old: a.old, fails: true })
+      // The hub's own update fails as it installs, and sets its retry
+      const { hub, ran } = await waiting({ deps: { ...a.deps, followRetryMs: 60_000 }, old: a.old, installFails: true })
       await eventually(() => hub.links.list()[0]!.followHub?.retryAt != null)
-      expect(ran()).toEqual([])
+      expect(ran().filter((k) => k === 'install_beside')).toHaveLength(1)
       hub.links.reconnect('m1')
       await eventually(() => status(hub) === 'connected')
       await new Promise((r) => setTimeout(r, 300))
-      expect(ran()).toEqual([])
+      expect(ran().filter((k) => k === 'install_beside')).toHaveLength(1)
     })
 
     it('runs a retry that came due while another operation held the machine, once that one ends', async () => {
       let release!: () => void
       const gate = new Promise<void>((r) => (release = r))
       const a = auto()
-      const { hub } = await waiting({ noActivity: true, deps: { ...a.deps, followRetryMs: 100 }, old: a.old, gate })
+      const { hub } = await waiting({ installFails: true, deps: { ...a.deps, followRetryMs: 100 }, old: a.old, gate })
       await eventually(() => hub.links.list()[0]!.followHub?.retryAt != null)
       // Start at boot holds the machine past the retry's time
       const autostart = hub.links.autostart('m1', true).catch(() => undefined)
@@ -2033,46 +2058,29 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
     })
 
     // An agent's machines.update that went without a card (method-rights.ts) is held to what the hub's own catch-up is held to
-    it("holds a limited caller's unasked update to the same: it stops no host it cannot ask, while the window's goes on", async () => {
+    it("runs a limited caller's unasked update as the hub's own: at once, also where what runs there cannot be read", async () => {
       const a = auto(false)
       const { hub, ran } = await waiting({ noActivity: true, deps: a.deps, old: a.old })
       a.state.on = true
       const rpc = createRpcHandler(hub.mgr, new Map(), { machines: hub.links })
-      await expect(rpc('machines.update', { machineId: 'm1' }, { client: 1, rights: 'limited', covered: true })).rejects.toThrow(/cannot tell what runs on Remote box/)
-      expect(ran()).not.toContain('stop')
-      await rpc('machines.update', { machineId: 'm1' }, { client: 1, rights: 'full' })
-      expect(ran()).toContain('stop')
-    })
-
-    it('tries the read of what runs again before it gives up on installing, as the wait does', async () => {
-      const a = auto(false)
-      const { hub, ran, idle, activity, breakReads } = await waiting({ deps: a.deps, old: a.old })
-      idle()
-      Object.assign(activity, { terminals: 0, commandRuns: 0 })
-      a.state.on = true
-      breakReads(true)
-      const agents = hub.links.update('m1', { when: 'idle', unasked: true })
-      // One failed reading is not the end: it reads again, a poll later
-      await new Promise((r) => setTimeout(r, 20))
-      breakReads(false)
-      await agents
+      await rpc('machines.update', { machineId: 'm1' }, { client: 1, rights: 'limited', covered: true })
       expect(ran()).toContain('stop')
     })
 
     it("runs a retry that came due while the person's update ran, and drops the failure once the machine is on the hub's version", async () => {
       const a = auto()
       a.deps.followRetryMs = 100
-      // What runs there cannot be read at first: the hub's first try fails, with a retry set
-      const { hub, u, ran, breakReads } = await waiting({ deps: a.deps, old: a.old, fails: true })
+      // The hub's first try fails as it installs, with a retry set
+      const { hub, u, ran, breakInstall } = await waiting({ deps: a.deps, old: a.old, installFails: true })
       await eventually(() => hub.links.list()[0]!.followHub?.retryAt != null)
-      breakReads(false)
+      breakInstall(false)
       // The person's own update holds the machine past the retry's time: it then succeeds, and the retry finds nothing to do
       const mine = u.call('machines.update', { machineId: 'm1', when: 'now' })
       await new Promise((r) => setTimeout(r, 250))
       await mine
       await eventually(() => hub.links.list()[0]!.versions?.remote.version === RELEASE)
       expect(hub.links.list()[0]!.followHub ?? null).toBeNull()
-      expect(ran().filter((k) => k === 'install_beside')).toHaveLength(1)
+      expect(ran().filter((k) => k === 'install_beside')).toHaveLength(2)
     })
   })
 })

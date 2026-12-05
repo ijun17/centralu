@@ -60,9 +60,8 @@ on, `when` is `idle` or absent, and the machine runs an older release of the hub
 hub's own version (#1508, owner 2026-10-24; `LinkedMachine.followsHub`, the one place the condition lives, which the
 Assistant's `install_machine` reads too). The person already chose that with "Automatic updates", which brings the
 hub itself to that version unasked, and the hub runs the same update by itself (agent-host/remote/install-and-update.md). Such an update
-waits for the turns there and for its terminals and project commands (it closes none of them; after 30 minutes it gives
-up), stops no host it cannot ask what runs (found out before anything is installed), and gives up once automatic updates
-go off. Once spent for a version (the person cancelled it, or its two tries failed) `followsHub` is false, so an agent's
+does not wait (#1618): the turns it stops are continued by the next host, terminals and project commands there close, and
+a machine that cannot say what runs there is updated unread (owner, 2026-12-06). Once spent for a version (the person cancelled it, or its two tries failed) `followsHub` is false, so an agent's
 update of that machine asks again. `machines.cancelUpdate` stays everyday: a limited caller can end the hub's own
 catch-up of a machine while it waits, and that stops it until the hub's next version (the person's Update still works).
 Stopping an update is what the person's Cancel does and changes nothing there, so it is not held back. `now`,
