@@ -136,7 +136,7 @@ export function acrossRefused(said: AcrossFact, to = 'that session'): string {
     case 'parent_gone':
       return `${said.computer} no longer has the session that started you, so no one there waits for your answer.`
     case 'parent_unknown':
-      return 'your parent is on another computer that this one did not record. End your turn with the answer: that is how your parent hears from you.'
+      return 'your parent is on another computer that this one did not record.'
     case 'no_session':
       return 'that is not a session on another computer.'
     case 'no_project':

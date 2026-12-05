@@ -15,6 +15,8 @@ describe('a call to another computer that did not go', () => {
     expect(acrossRefused({ fact: 'no_answer', computer: 'Box', within: 30_000 })).toBe('Box did not answer within 30 seconds, so whether it was done there is not known.')
     expect(acrossRefused({ fact: 'no_answer', computer: 'Box', within: null })).toBe('Box did not answer in time, so whether it was done there is not known.')
     expect(acrossRefused({ fact: 'dropped', computer: 'Box' })).toBe('the link to Box dropped before it answered, so whether it was done there is not known.')
+    // Turn reports are gone (design §9): ending a turn sends the parent nothing, so the refusal names no such remedy
+    expect(acrossRefused({ fact: 'parent_unknown' })).toBe('your parent is on another computer that this one did not record.')
   })
 
   it('names a refusal by its word, and is away only for an away machine', () => {
