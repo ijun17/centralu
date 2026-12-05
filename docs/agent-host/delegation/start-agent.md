@@ -12,12 +12,12 @@ roles ([tool-profiles.md](../tool-profiles.md) "Roles").
 | `stop` | `{ sessionId }` → its turn stopped. Only a session the caller started (the role's `acts`; the Assistant: any) |
 | `archive` | `{ sessionId }` → the session moved to the session archive, where it stays readable; a worktree child's cleanup keeps its local work there (#608/#637). Only a session the caller started (the Assistant: any), with no card; a starred one is refused |
 
-**A start never waits on the child's turn.** The call answers once the session exists (or the request stands), and the
-report comes by mail ([start-agent-steps.md](start-agent-steps.md) step 6). A call that waited would hold the caller's
-turn and a bridge's bound (Codex cuts a call at 280 s) for work that can take an hour; mail wakes the caller when the
-report comes, and meanwhile it does other work or ends its turn. Only the start's task reports back: `mail(action="send",
-args={to: <its id>, text})` to the child is plain mail, as to any session (owner decision, #2633). Mail that needs a reply wakes a child at
-rest to reply, and the reply wakes the caller ([plans/mailbox.md](../../plans/mailbox.md) §10.6.6, superseded).
+**A start never waits on the child's turn.** The call answers once the session exists (or the person's card stands).
+The task is the child's first mail and needs its reply; the reply is the result and wakes the caller like any mail
+([tool-profiles.md](../tool-profiles.md) "Mail"). Nothing tracks the work beyond that mail: no report of a turn's end,
+no last response sent. A call that waited would hold the caller's turn and a bridge's bound (Codex cuts a call at
+280 s) for work that can take an hour; meanwhile the caller does other work or ends its turn. Further mail to the child
+is plain mail, as to any session.
 The caller sees its children with `sessions find` (each as working, waiting, `paused (background work)` (its turn ended
 while its own background commands or the tool's background subagents run, #2146; `pausedOnBackground`, protocol
 session-state.ts; the screen shows such a session as waiting with the background dot), finished or stopped) and reads
@@ -25,8 +25,8 @@ one with `sessions read`.
 
 "The turn's answer" has one rule, `turnAnswer` in `sessions/turn-answer.ts` (#428): the text after the turn's last tool
 call, reasoning skipped, messages joined as paragraphs, and with `afterSeq` only the rows after the previous answer (a
-queued turn has no user row of its own). A delegation's, a child's and an app's agent's answer read it; a preview
-(`previewOf`, the report's "Last response") reads `lastResponse`, the same rule at the last text the agent wrote, and
+queued turn has no user row of its own). A preview
+(`previewOf`) reads `lastResponse`, the same rule at the last text the agent wrote, and
 is cut by `clipPreview` (its head and an ellipsis); a linked machine answers a hub from an older build with it too (`host.lastAnswer`).
 
 **Cleaning up after a child (#690).** A start's result ends "When it has finished, archive it" (design W20): a parent that used its
@@ -36,7 +36,7 @@ own background work running; handoff, worktree cleanup and the host's idle rule 
 refuse or wait on it. `busyWith` is that rule written out once and names the part that holds (a card, a turn, background
 work): `atRest` reads it, and so do the checks that say why (handoff's refusal, the window's handoff note, `sessionIdle`).
 Who started a session is `askedBy` alone (store step v48 copied a `parentSessionId`-only link into it).
-The line rides in the report, not in the tool's description: it costs nothing until the result is read, which
+The line rides in the start's result, not in the tool's description: it costs nothing until the result is read, which
 is the moment it applies. Nothing archives a child on its own: archiving can drop a branch, and even with the session archive it
 stays the parent's or the person's call. Sleep (#568) already frees a finished child's memory.
 
@@ -47,9 +47,8 @@ an adapter does not require changing this schema.
 Under `auto` (#603), the host's shared `autoBoundaryOpen` decision opens consent and project trust gates, with
 allowances logged; a session still starting counts by the preset it was created with (#2159). Project trust is one
 gate, `ProjectRegistry.trustGate`: one refusal (`Project "<name>" is not trusted, so <what> is refused`) and a log line
-at each crossing. What only reads trust (whether a card is needed, the preset a created session gets, the mail hold,
-which stays held under `auto`) reads `ProjectRegistry.projectTrusted`, through the module's host. It does not open the
-agent depth (#867): `auto` children each starting their own once ran twelve sessions at once (#862), nor what a session
+at each crossing. What only reads trust (whether a card is needed, the preset a created session gets) reads `ProjectRegistry.projectTrusted`, through the module's host. It does not open the
+levels ([tool-profiles.md](../tool-profiles.md) "Levels"): `auto` children each starting their own once ran twelve sessions at once (#862), nor what a session
 may stop or archive, which is the role's `acts` under every preset. Worktree cleanup keeps local work in the session
 archive under every preset (#608). `run_agent` app agents start under `auto`, never above any session with a call open
 into the app (owner decision 2026-11-05, `AppCalls.agentCallers`), and no session gets a preset above its caller.
