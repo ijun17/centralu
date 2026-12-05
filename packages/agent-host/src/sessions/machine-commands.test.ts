@@ -698,12 +698,12 @@ describe('rollback_machine', () => {
     expect(ops.changes()).toEqual([])
   })
 
-  it('keeps the "could not do it" frame for a cause that does not name the machine', async () => {
+  it('gives a cause as the window says it, with no frame of the machine\'s name', async () => {
     ops.patch({ install: installed })
     ops.failUpdate('fatal: invalid reference: main')
     const orc = await mgr.assistant()
     const r = await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')
-    expect(r.r.text).toContain('"Laptop" could not do it: fatal: invalid reference: main.')
+    expect(r.r.text).toBe('Nothing changed: fatal: invalid reference: main.')
   })
 
   it('asks again under auto, and "always" rolls back this one and remembers nothing', async () => {

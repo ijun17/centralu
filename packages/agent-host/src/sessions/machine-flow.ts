@@ -3,7 +3,7 @@ import type { MachineRequest } from '../adapters/contract.js'
 import { raceTimeout } from '../timing.js'
 import type { DelegationHost } from './delegation-host.js'
 import { askChange, askChangeShowing, type CardShows, type HostCards } from './host-cards.js'
-import { plainQuoted } from '../tool-answers.js'
+import { plainQuoted, withoutStop } from '../tool-answers.js'
 
 /**
  * What the Assistant's machine commands reach of the hub's links (#1219), the same calls the window's `machines.*`
@@ -92,8 +92,6 @@ export type MachineTexts = {
   linked(target: string, name: string, os: string): string
   denied: string
   withdrawn: string
-  /** Not done on that machine, in the window's own sentence (design §10: a rare admin error is not a fact) */
-  refused(m: MachineInfo, error: string): string
 }
 
 /** What the machine commands reach of the session manager: its cards, its notices, and the words of their answers */
@@ -147,14 +145,12 @@ export class MachineFlow {
   async run(sessionId: string, req: MachineRequest, signal?: AbortSignal): Promise<MachineAnswer> {
     const ops = this.ops
     if (!ops) return { ok: false, error: this.texts.noLinks }
-    let on: MachineInfo | null = null
-    const notDone = (error: string): MachineAnswer => ({ ok: false, error: on ? this.texts.refused(on, error) : error })
+    const notDone = (error: string): MachineAnswer => ({ ok: false, error: `${withoutStop(error)}.` })
     try {
       if (req.action === 'add') return await this.add(ops, sessionId, req, signal)
       if (req.action === 'ssh_hosts') return await this.sshHosts(ops)
       const m = this.named(ops, req.machine)
       if (typeof m === 'string') return { ok: false, error: m }
-      on = m
       switch (req.action) {
         case 'reconnect': {
           // Already connected: there is nothing to reconnect, so nothing is asked and nothing is done (#1341)
