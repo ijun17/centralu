@@ -18,20 +18,16 @@ apply to `safe` and `normal`; `auto` opens the consent card (#603), with a log l
   more when the child's session exists, before it is given the task; a child that fails them gets none.
 - **Never above the caller**: the child gets the caller's preset. A child the person raised above it is the person's
   choice: the caller's mail to it is plain mail (#2633), which gives it no work, so nothing more is checked.
-- **The agent depth** (#867): a setting, 1 to 3 and 1 by default ("How deep agents may start agents" in Settings →
-  Assistant, `prefs.agentDepth`). A session the person started is depth 0; one started by another (`askedBy`), or
-  working on a task another session gave it (an unsettled delegation: a start in another project, a fork, work sent
-  by `mail send`), is one deeper than that session, the deepest link counting; a fork whose requester is gone is at
-  least 1, so a fork the assistant made (no `askedBy`) counts 1 for good. A session another session started also
-  records the depth it was started at (`agent_depth:<id>` in `app_settings`, purged with the session), and never
-  counts less: deleting the middle of a chain does not let what hung below it start agents. A session at the
-  setting's depth or deeper can neither start agents in its project nor fork, under every preset: `auto` opened
-  this until #867, and children under it each starting their own ran twelve sessions at once (#862). Read at each
-  call (`agentDepthRefusal`), so lowering it applies to the next start; the refusal names the setting and where it is.
+- **Levels** (#867, #2633; [agent-host/tool-profiles.md](../agent-host/tool-profiles.md) "Levels"): a session's level is its
+  height in its project's sidebar, fixed when it is made; the person's setting is how many levels a project may have (2 by
+  default, `prefs.agentDepth`). A session at the last level starts no session anywhere, under every preset: `auto`
+  opened the depth until #867, and children under it each starting their own ran twelve sessions at once (#862). A level
+  that cannot be read counts as the last. Read at each call and again after the card, so lowering it applies to the next
+  start.
 - **Ownership**: `sessions stop` and `sessions archive` act only on a session the caller started (`askedBy`, or `started_by` for one started in another project; the role
   table's `acts`, [tool-matrix.md](tool-matrix.md)), in every preset (#637); archiving uses the same archive path as the
-  sidebar, and the session stays readable. Stopping a busy child also requires the caller's own unsettled delegation;
-  a person's turn or pending approval/question is protected. An explicit stop preserves the owner's error report/result.
+  sidebar, and the session stays readable. A stop stops the child's current turn; the senders of the mail it owed are
+  told (W19).
   A session never names itself: its own id resolves to no session it reads.
 - **Cards in a session the caller gave work** (#676, plans/mailbox.md §10.6.4): every session with a task open there (also
   one started in another project, and one given work by `mail send`) is told of a card by a Centralu notice and reads it

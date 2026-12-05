@@ -15,21 +15,16 @@ named project, whose report comes back to the caller by mail ([tool-matrix.md](t
   card quotes its project and branch the same way. A session of no project (an Assistant's child) has no pair to
   consent for, and is refused.
 - **Never above the caller.** The new session runs under the caller's own preset, never a higher one
-  (`createdPreset`), so no session gains in another project what its own preset withholds. Its approvals stand as
-  cards in that session, and it works under the target project's own settings and trust. The task arrives framed as
+  (`AgentStartFlow.startAgent`), so no session gains in another project what its own preset withholds. Its approvals stand as
+  cards in that session, and it works under the target project's own settings and trust. The task arrives as mail
   sent by another session, never as the person.
-- **The agent depth** (#867). The new session works one level deeper than its caller while its task is open (the
-  delegation the start records), so at the default depth of 1 it cannot start agents of its own, and two projects
-  that consented to each other cannot pass work back and forth through new sessions without a person. No preset opens
-  it. The same holds across machines (#838 item 12): the asking side sends the depth the asked session works at, the
-  caller's depth plus one, with the task (`host.mail`'s `task.depth` from a hub, #1948 step 6); the task keeps it (`facts.agentDepth`, written by the receiving host), and the session counts
-  it from the delivery that gives it the task until that turn ends (`hubAskDepthKey`), so it refuses to start agents
-  as one started on its own machine would. A machine or hub from before #838 neither sends nor reads it: there, a
-  linked ask still counts the asked session as one the person started.
+- **Levels** (#2633). The new session stands at level 1 of the target project, as one the person started there; what
+  bounds a chain is that a session at the last level starts no session anywhere ([start-agent.md](start-agent.md)). Two
+  projects that consented to each other can pass work back and forth through new sessions below the last level: a
+  limit the design accepts, with the hourly warning to the person (design §6).
 - **Trust** (owner decision 2026-10-11, #382; #2643). No session starts in a project the person has not trusted
   ([project-trust.md](project-trust.md)), so an untrusted project is never a target, and a session of one cannot be
-  the caller either. A delegation out of a project that lost trust mid-turn is refused (`refusesDelegation`,
-  [mailbox-and-requests.md](mailbox-and-requests.md)).
+  the caller either: the start gate reads trust at each call and again after the card.
 - **The caller's start.** The new session is an ordinary session of the target project, visible in its sidebar
   with its own Stop. `askedBy` names a same-project starter only, so the caller is recorded as its starter apart
   (`started_by:<id>`): `sessions stop` and `sessions archive` are the caller's, as for a child it started

@@ -2,7 +2,7 @@
 
 **The Assistant's `sessions start` in a project** (#838) starts the session under the preset it names, or else under
 the Assistant's own (owner decision 2026-11-05), never above the Assistant's own: a preset named above it is refused with nothing made
-(`createdPreset`). No session starts in an untrusted project (#2643), so trust caps nothing here. A turn a session's
+(`AgentStartFlow.startAgent`). No session starts in an untrusted project (#2643), so trust caps nothing here. A turn a session's
 request started is no different: the asking session's preset is no cap (#2411). There is no card for the caps:
 the cap is the rule. So an `auto` assistant may create `auto` sessions in trusted projects, and a `safe` one only
 `safe` ones. On a linked machine the request carries `normal` at most, and an `auto` one goes as the caller's preset

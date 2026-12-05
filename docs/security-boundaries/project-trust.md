@@ -16,8 +16,8 @@ earlier build is restarted the same way even when its launch settings read uncha
 untrusted project starts nothing. Text from an untrusted project's past sessions is marked
 untrusted where another session reads it.
 
-What stays for a session that lost trust: until its turn ends it still runs, so the mail held from it (the one hold) and the
-refusal of work out of its project (`refusesDelegation`) still apply in that window. Presets carry no trust rule: a
+What stays for a session that lost trust: until its turn ends it still runs; it starts no session, and new mail to it is
+refused ([mailbox-and-requests.md](mailbox-and-requests.md)), while what it already has stays. Presets carry no trust rule: a
 new session runs under `auto` unless it names another, and a session the Assistant starts in a project under its
 own preset. One trust rule outside the gate remains for
 a linked machine: an `auto` caller's child there runs `auto` only in a project that machine trusts, because a
