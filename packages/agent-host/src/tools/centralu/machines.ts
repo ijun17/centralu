@@ -206,5 +206,6 @@ export const MACHINE_TEXTS: MachineTexts = {
   linked: (target, name, os) => `Linked ${target} as ${name} (${os}).`,
   denied: cardDenied('nothing changed'),
   withdrawn: cardWithdrawn('nothing changed'),
-  refused: (m, error) => `${nm(m)} could not do it: ${withoutStop(error)}.`,
+  // A sentence that already names the machine stands as it is; a cause that does not (a git or OS error) gets the frame
+  refused: (m, error) => (error.includes(m.name) ? `${withoutStop(error)}.` : `${nm(m)} could not do it: ${withoutStop(error)}.`),
 }

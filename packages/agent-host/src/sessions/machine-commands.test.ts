@@ -693,9 +693,17 @@ describe('rollback_machine', () => {
     const orc = await mgr.assistant()
     const r = await run(orc.id, 'rollback_machine', { machine: 'laptop' })
     expect(r.isError).toBe(true)
-    expect(r.text).toContain('"Laptop" could not do it: Laptop is busy with update; wait until it is done.')
+    expect(r.text).toBe('Nothing changed: Laptop is busy with update; wait until it is done.')
     expect(card(orc.id)).toBeUndefined()
     expect(ops.changes()).toEqual([])
+  })
+
+  it('keeps the "could not do it" frame for a cause that does not name the machine', async () => {
+    ops.patch({ install: installed })
+    ops.failUpdate('fatal: invalid reference: main')
+    const orc = await mgr.assistant()
+    const r = await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')
+    expect(r.r.text).toContain('"Laptop" could not do it: fatal: invalid reference: main.')
   })
 
   it('asks again under auto, and "always" rolls back this one and remembers nothing', async () => {
@@ -714,7 +722,8 @@ describe('rollback_machine', () => {
     ops.refuseInstalls('There is no earlier version installed on Laptop to go back to')
     const none = await run(orc.id, 'rollback_machine', { machine: 'laptop' })
     expect(none.isError).toBe(true)
-    expect(none.text).toContain('"Laptop" could not do it: There is no earlier version installed on Laptop to go back to.')
+    expect(none.text).toContain('There is no earlier version installed on Laptop to go back to.')
+    expect(none.text).not.toContain('could not do it')
     ops.patch({ install: installed })
     ops.refuseInstalls('This computer cannot install on Laptop')
     const cannot = await run(orc.id, 'rollback_machine', { machine: 'laptop' })
@@ -747,7 +756,8 @@ describe('uninstall_machine', () => {
     const orc = await mgr.assistant()
     ops.refuseInstalls('Nothing this computer installed is on Laptop')
     const nothing = await run(orc.id, 'uninstall_machine', { machine: 'laptop' })
-    expect(nothing.text).toContain('"Laptop" could not do it: Nothing this computer installed is on Laptop.')
+    expect(nothing.text).toContain('Nothing this computer installed is on Laptop.')
+    expect(nothing.text).not.toContain('could not do it')
     ops.patch({ install: installed })
     ops.refuseInstalls('Laptop runs a command of its own in place of centralu; clear it to use an installed one')
     const own = await run(orc.id, 'uninstall_machine', { machine: 'laptop' })
