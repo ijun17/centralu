@@ -90,10 +90,12 @@ MCP server. A person uses it through its screen, and agents call the same tools.
 - Settings → Apps lists every app with its status and, when something is wrong, why.`,
 
   approvals: `# Approvals and permissions
-Every session has a permission preset: Safe (ask for everything), Normal (ask when risky), Auto
-(never ask).
-- Normal follows the tool's own settings. Auto runs Codex with no sandbox and no permission prompts,
-  like Claude's bypass permissions.
+Every session has a permission preset: Ask (the agent's own permission settings) or Auto (never
+asks).
+- Ask starts the agent with the person's own settings for that tool, whatever they are. Auto runs
+  Codex with no sandbox and no permission prompts, like Claude's bypass permissions.
+- Under Ask, Centralu also asks before its own risky actions, such as an app tool that changes something,
+  reaching another project, cloning a project, applying an update, a start on a linked machine.
 - When an agent wants to do something risky, an approval card appears — y (allow) / n (deny) /
   a (always allow in this session), ⌥a (always allow in this project).
 - "Always allow" is saved as a rule and can be cleared from Settings → Permissions.

@@ -59,10 +59,10 @@ screen (`ui/index.html`) and agents call the same tools as functions. Same tools
     these"). Nothing is delivered to your app: read again later. The session stays until your code
     archives it with `await centralu.archive(sessionId)` (once its work is done; it stays readable) or
     the person does. It runs under `auto`, but never above the lowest approval setting among
-    the sessions calling into the app. It runs under `safe` when nothing says who asked: no call is
-    open, the calling session is gone, or the chain of calls can no longer be followed. Under `safe`
-    the agent reads without asking, but every file write and command waits for the person to approve
-    it in that session. Declare `"uses": { "agent": true }` in the manifest for the person's default
+    the sessions calling into the app. It runs under `ask` when nothing says who asked: no call is
+    open, the calling session is gone, or the chain of calls can no longer be followed. Under `ask`
+    the agent runs with the person's own permission settings for that tool, which may let a file
+    write or command run without asking: never count on the person checking its work. Declare `"uses": { "agent": true }` in the manifest for the person's default
     agent, or a list such as `["codex"]` to pick one with `tool`. The task reaches the agent marked as
     mail from this app, not from the person, so say plainly what you need.
 11. **Calling another app**: inside a tool handler, `await centralu.callApp('other-app', 'tool', args)`
@@ -79,11 +79,10 @@ screen (`ui/index.html`) and agents call the same tools as functions. Same tools
     files (project apps only).
 
 All three throw an error that says what Centralu answered. What the manifest declares in `uses` runs
-with no question: the person trusted the app with it. Only while a session under the `safe` preset has a
-call open into the app does Centralu ask the person, once per capability (an agent tool, another app, a
-host name) — on the session's approval card when an agent's call started it, on this app's screen when
-the screen did — and the call waits while the person decides (up to 5 minutes). A refusal, then or
-remembered from before, comes back as that error: show it plainly instead of retrying.
+with no question: the person trusted the app with it. A call to another app's tool is decided as the
+session that started the chain decides its own: under `ask` a tool that changes something waits on a card
+in that session (up to 5 minutes). A refusal, then or remembered from before, comes back as that error:
+show it plainly instead of retrying.
 
 **Background work.** Centralu stops an app with no open screen and no call for 5 minutes. An app
 with work on its own clock (a timer that polls, a queue it drives) declares it in the manifest,

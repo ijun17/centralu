@@ -1340,7 +1340,7 @@ push run of CI is fully green, the full tier included (or `commit`).
    A write may also declare its risk in `_meta`, so the person is not asked for every call (docs/apps/attaching.md,
    "A write can declare how risky it is"): `'centralu/risk': 'local'` for bookkeeping in this app's own
    data (with `destructiveHint: false`), `'routine'` for an ordinary write of this project's own pull
-   requests, issues and queue (no card in a trusted project's own app under `normal`), and
+   requests, issues and queue (no card in a trusted project's own app under `ask`), and
    `'centralu/askWhen': { push: true, path: '*' }` to ask for a call where any named argument holds that value
    (`'*'`: is set at all), and `'centralu/askUnless'` to ask unless one does. This app declares `ack`, `unqueue`
    and `mark_answer_recorded` local, and `comment`, `file_issue`, `set_item_fields`, `add_item`, `mark_ready`,
@@ -1374,10 +1374,10 @@ push run of CI is fully green, the full tier included (or `commit`).
     (the person can read it) and returns the agent's final answer: text, or with `schema` (a JSON
     Schema whose top level is an object) JSON of that shape, checked by Centralu. That session runs
     under `auto`, but never above the lowest approval setting among the sessions calling into the
-    app. It runs under `safe` when nothing says who asked: no call is open, the calling session is
-    gone, or the chain of calls can no longer be followed. Under `safe` the agent reads without
-    asking, but every file write and command waits for the person to approve it in that session, so
-    ask the agent for an answer and do the writing in your own tool code. Declare `"uses": { "agent": true }` in the manifest for the person's
+    app. It runs under `ask` when nothing says who asked: no call is open, the calling session is
+    gone, or the chain of calls can no longer be followed. Under `ask` the agent runs with the
+    person's own permission settings for that tool, which may let a file write or command run without
+    asking, so ask the agent for an answer and do the writing in your own tool code. Declare `"uses": { "agent": true }` in the manifest for the person's
     default agent, or a list such as `["codex"]` to pick one with `tool`. The prompt reaches the
     agent marked as written by this app, not by the person, so say plainly what you need. A run
     takes seconds to minutes; the helper keeps the call alive while it waits. An app runs one agent
@@ -1396,11 +1396,10 @@ push run of CI is fully green, the full tier included (or `commit`).
     files (project apps only).
 
 All three throw an error that says what Centralu answered. What the manifest declares in `uses` runs
-with no question: the person trusted the app with it. Only while a session under the `safe` preset has a
-call open into the app does Centralu ask the person, once per capability (an agent tool, another app, a
-host name) — on the session's approval card when an agent's call started it, on this app's screen when
-the screen did — and the call waits while the person decides (up to 5 minutes). A refusal, then or
-remembered from before, comes back as that error: show it plainly instead of retrying.
+with no question: the person trusted the app with it. A call to another app's tool is decided as the
+session that started the chain decides its own: under `ask` a tool that changes something waits on a card
+in that session (up to 5 minutes). A refusal, then or remembered from before, comes back as that error:
+show it plainly instead of retrying.
 
 ## The screen's look
 

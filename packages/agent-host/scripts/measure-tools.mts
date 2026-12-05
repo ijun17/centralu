@@ -81,9 +81,8 @@ const PROMPTS_FILE = opt.prompts ?? fileURLToPath(new URL('./measure-tools/promp
 const PROMPTS = JSON.parse(readFileSync(PROMPTS_FILE, 'utf8')) as {
   seed: string
   /**
-   * The permission preset of every selection session, when not the default `normal`. #512's prompts ask for
-   * things to be done, and under `normal` the person's own bypass applies, so `safe` keeps the agent's own
-   * tools (and the person's skills) to a declined card while Centralu's run under every preset
+   * The permission preset of every selection session, when not the default `ask`, under which the person's own CLI
+   * settings apply, a bypass included
    */
   preset?: 'ask' | 'auto'
   /**
@@ -391,7 +390,7 @@ async function cachePhase(d: Driver): Promise<void> {
     await step('app call again', 'next turn', 'Peek at the counter app once more.', [call('mcp__centralu__app', { action: 'call', args: { app, tool: 'peek', input: {} } }), say('Peeked.')])
     await step('after app', 'next turn', OK)
     await d.host.rpc('agents.updateSettings', { sessionId: s.id, permissionPreset: 'auto' })
-    await step('preset change', 'preset changed (normal → auto)', OK)
+    await step('preset change', 'preset changed (ask → auto)', OK)
     await d.host.rpc('agents.restartSession', { sessionId: s.id })
     await step('restart', 'session restarted', OK)
     await d.host.stop()
