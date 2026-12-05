@@ -19,7 +19,7 @@
       "ftaOver60": 77,
       "clones": 17,
       "duplicatedPercent": 0.29,
-      "similarFunctions": 3,
+      "similarFunctions": 5,
       "sameNameHelpers": 63,
       "prosePairs": 97,
       "classListPairs": 0
@@ -69,7 +69,7 @@
       "ftaOver60": 43,
       "clones": 12,
       "duplicatedPercent": 0.35,
-      "similarFunctions": 1,
+      "similarFunctions": 2,
       "sameNameHelpers": 23,
       "prosePairs": 31,
       "classListPairs": 236
