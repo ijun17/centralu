@@ -51,8 +51,8 @@ export interface ProjectPort {
 }
 
 /**
- * The person's remembered "always" for one project reaching another (#371): 'delegate' (ask_project to an existing
- * session there) or 'apps' (its apps attach to the caller). The host asks on an approval card in the calling session.
+ * The person's remembered "always" for one project reaching another (#371): 'apps' (its apps attach to the caller) or
+ * 'agents' (its sessions start agents in it). The host asks on an approval card in the calling session.
  */
 export interface ProjectConsentsPort {
   list(): Promise<ProjectConsent[]>

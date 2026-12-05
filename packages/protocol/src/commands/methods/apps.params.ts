@@ -139,7 +139,7 @@ export const appsParams = {
   'apps.questions': z.object({}),
   /** Remembered per app and capability, allow or deny (`apps.forgetPermission` forgets it). A closed question is refused */
   'apps.answerQuestion': z.object({ questionId: z.string(), decision: z.enum(['allow', 'deny']) }),
-  /** 'delegate': ask_project starts a session there; 'apps': its apps attach to the caller. Newest first */
+  /** 'apps': its apps attach to the caller; 'agents': its sessions start agents in it. Newest first */
   'projectConsents.list': z.object({}),
   /** The next reach from that project to that one asks again */
   'projectConsents.revoke': z.object({

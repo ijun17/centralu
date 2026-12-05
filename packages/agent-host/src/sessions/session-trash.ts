@@ -313,7 +313,7 @@ export class SessionTrash {
     // Its start_agent requests (#673): a standing card is withdrawn, with a line saying so if the session is restored
     for (const rec of [...this.host.children.agentStarts.values()]) {
       if (rec.req.callerId !== sessionId) continue
-      this.host.delegationFlow.starts.withdrawAgentStart(rec.req.requestId, null, 'deleted')
+      this.host.delegationFlow.starts.withdrawAgentStart(rec.req.requestId, null)
     }
     this.host.updateApplyConsents.delete(sessionId)
     // A capability question raised on this session has nowhere left to be answered (D-4) — it is ended with

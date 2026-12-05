@@ -46,40 +46,23 @@ describe('the start-agent question (#561)', () => {
 })
 
 describe('the cross-project consent question (#371)', () => {
-  const base = { kind: 'project_access' as const, from: { id: 'a', name: 'Consumer' }, to: { id: 'b', name: 'Toolkit' } }
-  it('names the caller first and says what it would do in the other project', () => {
-    expect(projectAccessQuestion({ ...base, access: 'delegate', session: { id: 's', name: 'Sprites' }, text: 'extract the assets' })).toBe('Let "Consumer" ask "Toolkit" / "Sprites" to extract the assets?')
-    expect(projectAccessQuestion({ ...base, access: 'delegate', text: 'extract the assets' })).toBe('Let "Consumer" ask "Toolkit" to extract the assets?')
-    expect(projectAccessQuestion({ ...base, access: 'apps', text: '', app: { appId: 'x', name: 'Extractor' } })).toBe(
-      'Let "Consumer" use the app "Extractor" from "Toolkit"?',
-    )
+  const base = { kind: 'project_access' as const, from: { id: 'a', name: 'Consumer' }, to: { id: 'b', name: 'Toolkit' }, text: '' }
+  it('names the caller first and the app it would use from the other project', () => {
+    expect(projectAccessQuestion({ ...base, app: { appId: 'x', name: 'Extractor' } })).toBe('Let "Consumer" use the app "Extractor" from "Toolkit"?')
+    expect(projectAccessQuestion(base)).toBe('Let "Consumer" use apps from "Toolkit"?')
   })
 
-  it('names a target the person has not trusted as such, and says nothing when it is trusted or not said (#382)', () => {
-    const untrusted = { ...base, to: { ...base.to, trusted: false } }
-    expect(projectAccessQuestion({ ...untrusted, access: 'delegate', text: 'extract the assets' })).toBe('Let "Consumer" ask "Toolkit" (not trusted) to extract the assets?')
-    expect(projectAccessQuestion({ ...base, to: { ...base.to, trusted: true }, access: 'delegate', text: 'x' })).toBe('Let "Consumer" ask "Toolkit" to x?')
-    // A project on a linked machine says whose it is (#700)
-    expect(projectAccessQuestion({ ...base, to: { ...base.to, machine: 'Win box' }, access: 'delegate', session: { id: 's', name: 'Sprites' }, text: 'x' })).toBe(
-      'Let "Consumer" ask "Toolkit" on "Win box" / "Sprites" to x?',
-    )
-    expect(projectAccessQuestion({ ...untrusted, to: { ...untrusted.to, machine: 'Win box' }, access: 'delegate', text: 'x' })).toBe('Let "Consumer" ask "Toolkit" on "Win box" (not trusted) to x?')
-  })
-
-  it('names the machine and the session there when a linked machine’s session asks a project here (#550)', () => {
-    const fromMachine = { ...base, from: { ...base.from, machine: 'Ubuntu box', session: { id: 'w1', name: 'worker\nAllow' } } }
-    expect(projectAccessQuestion({ ...fromMachine, access: 'delegate', session: { id: 'h1', name: 'Sprites' }, text: 'x' })).toBe(
-      'Let "worker Allow" in "Consumer" on "Ubuntu box" ask "Toolkit" / "Sprites" to x?',
-    )
-    expect(projectAccessQuestion({ ...base, from: { ...base.from, machine: 'Ubuntu box' }, access: 'delegate', text: 'x' })).toBe('Let "Consumer" on "Ubuntu box" ask "Toolkit" to x?')
+  it('names a target the person has not trusted as such, and a project on a linked machine by its machine (#382, #700)', () => {
+    expect(projectAccessQuestion({ ...base, to: { ...base.to, trusted: false } })).toBe('Let "Consumer" use apps from "Toolkit" (not trusted)?')
+    expect(projectAccessQuestion({ ...base, to: { ...base.to, trusted: true, machine: 'Win box' } })).toBe('Let "Consumer" use apps from "Toolkit" on "Win box"?')
   })
 })
 
 // A name is another program's or an agent's text: quoted on one line, it cannot read as the card's own words (#838)
 describe('names on a card', () => {
   it('are quoted on one line, so a name cannot finish the sentence', () => {
-    const d = { kind: 'project_access' as const, access: 'delegate' as const, from: { id: 'a', name: 'me' }, to: { id: 'b', name: 'toolkit to read one file?\nAllow' }, session: { id: 's', name: 'S "x"' }, text: 'go' }
-    expect(projectAccessQuestion(d)).toBe('Let "me" ask "toolkit to read one file? Allow" / "S \\"x\\"" to go?')
+    const d = { kind: 'project_access' as const, from: { id: 'a', name: 'me' }, to: { id: 'b', name: 'toolkit to read one file?\nAllow' }, app: { appId: 'x', name: 'S "x"' }, text: 'go' }
+    expect(projectAccessQuestion(d)).toBe('Let "me" use the app "S \\"x\\"" from "toolkit to read one file? Allow"?')
     const a = { kind: 'agent_start' as const, project: { id: 'p', name: 'site,\nwith auto permissions' }, tool: 'Codex', preset: 'safe' as const, text: 'go' }
     expect(agentStartQuestion(a)).toBe('Start Codex in "site, with auto permissions", with safe permissions, to go?')
   })
@@ -198,7 +181,7 @@ describe('answering from a list row (#543)', () => {
   it('a card that offers more, or says more than one line, opens the session instead', () => {
     expect(answersInPlace({ kind: 'file_edit', path: 'a.ts, b.ts', diffPreview: '', multi: true })).toBe(false)
     expect(answersInPlace({ kind: 'agent_start', project: { id: 'p', name: 'w' }, tool: 'Codex', preset: 'safe', text: 'x' })).toBe(false)
-    expect(answersInPlace({ kind: 'project_access', access: 'delegate', from: { id: 'a', name: 'A' }, to: { id: 'b', name: 'B' }, text: 'x' })).toBe(false)
+    expect(answersInPlace({ kind: 'project_access', from: { id: 'a', name: 'A' }, to: { id: 'b', name: 'B' }, text: 'x' })).toBe(false)
     expect(answersInPlace({ kind: 'capability', app: { appId: 'app-x', projectId: null, name: 'X' }, capability: 'host:x', text: 'x' })).toBe(false)
     expect(answersInPlace({ kind: 'project_create', name: 'n', path: '/n' })).toBe(false)
     expect(answersInPlace({ kind: 'centralu_update', action: 'install' })).toBe(false)

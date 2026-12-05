@@ -16,7 +16,7 @@ let events: NormalizedEvent[]
 let open: boolean
 let cards: HostCards
 
-const access: HostAsk['detail'] = { kind: 'project_access', access: 'delegate', from: { id: 'p1', name: 'One' }, to: { id: 'p2', name: 'Two', trusted: true }, text: 'One asks Two' }
+const access: HostAsk['detail'] = { kind: 'project_access', from: { id: 'p1', name: 'One' }, to: { id: 'p2', name: 'Two', trusted: true }, text: 'One asks Two' }
 
 beforeEach(() => {
   store = new Store()

@@ -3,7 +3,7 @@ import { openFolds } from './folds.js'
 import { newSession, setup } from './project-screen.js'
 
 /**
- * One project asking another (#371 part B) on screen, driven through the mock platform with the events the host
+ * One project reaching another (#371) on screen, driven through the mock platform with the events the host
  * sends: the consent card in the caller's session, the caller's card linking to the session it started there, that
  * session's "asked by" mark linking back, and the remembered pairs in Settings.
  *
@@ -36,16 +36,15 @@ export function askProjectTests(): void {
         requestId: 'xp-1',
         detail: {
           kind: 'project_access',
-          access: 'delegate',
           from: { id: consumer, name: 'consumer' },
           to: { id: toolkit, name: 'toolkit' },
-          session: { id: 'existing', name: 'Sprites' },
-          text: 'export the sprites',
+          text: 'use Board',
+          app: { appId: 'board', name: 'Board' },
         },
       })
       const card = page.locator('[data-testid="approval-card"][data-kind="project_access"]')
       await expect(card).toBeVisible()
-      await expect(card.getByTestId('approval-detail')).toHaveText('Let "consumer" ask "toolkit" / "Sprites" to export the sprites?')
+      await expect(card.getByTestId('approval-detail')).toHaveText('Let "consumer" use the app "Board" from "toolkit"?')
       await expect(card.getByTestId('approve-allow')).toContainText('Allow once')
       await expect(card.getByTestId('approve-always')).toContainText('Always for this pair')
       await expect(card.getByTestId('approve-deny')).toContainText('Deny')
@@ -68,21 +67,21 @@ export function askProjectTests(): void {
           requestId,
           detail: {
             kind: 'project_access',
-            access: 'delegate',
-            from: { id: consumer, name: 'consumer' },
+              from: { id: consumer, name: 'consumer' },
             to: { id: toolkit, name: 'toolkit', trusted },
-            text: 'export the sprites',
+            text: 'use Board',
+            app: { appId: 'board', name: 'Board' },
           },
         })
       await ask('xp-u', false)
       const card = page.locator('[data-testid="approval-card"][data-kind="project_access"]')
-      await expect(card.getByTestId('approval-detail')).toHaveText('Let "consumer" ask "toolkit" (not trusted) to export the sprites?')
+      await expect(card.getByTestId('approval-detail')).toHaveText('Let "consumer" use the app "Board" from "toolkit" (not trusted)?')
       await expect(card.getByTestId('approval-untrusted')).toContainText('You have not trusted toolkit.')
       await page.keyboard.press('n')
       await expect(card).toHaveCount(0)
 
       await ask('xp-t', true)
-      await expect(card.getByTestId('approval-detail')).toHaveText('Let "consumer" ask "toolkit" to export the sprites?')
+      await expect(card.getByTestId('approval-detail')).toHaveText('Let "consumer" use the app "Board" from "toolkit"?')
       await expect(card.getByTestId('approval-untrusted')).toHaveCount(0)
     })
 
@@ -95,15 +94,14 @@ export function askProjectTests(): void {
         requestId: 'xp-m',
         detail: {
           kind: 'project_access',
-          access: 'delegate',
           from: { id: consumer, name: 'consumer' },
           to: { id: 'win-pc.p-cc', name: 'cc', machine: 'Windows PC', trusted: true },
-          session: { id: 'win-pc.w1', name: 'Sprites' },
-          text: 'export the sprites',
+          text: 'use Board',
+          app: { appId: 'board', name: 'Board' },
         },
       })
       const card = page.locator('[data-testid="approval-card"][data-kind="project_access"]')
-      await expect(card.getByTestId('approval-detail')).toHaveText('Let "consumer" ask "cc" on "Windows PC" / "Sprites" to export the sprites?')
+      await expect(card.getByTestId('approval-detail')).toHaveText('Let "consumer" use the app "Board" from "cc" on "Windows PC"?')
       await expect(card.getByTestId('approve-always')).toHaveCount(0)
       await expect(card).toContainText('Nothing is remembered for a project on another machine')
       // The letter that answers "always" does nothing on this card
@@ -167,16 +165,16 @@ export function askProjectTests(): void {
       await page.evaluate(
         ([c, t]) => {
           ;(window as any).__mock.consentsList = [
-            { fromProjectId: c, fromName: 'consumer', toProjectId: t, toName: 'toolkit', kind: 'delegate', decidedAt: Date.now() },
+            { fromProjectId: c, fromName: 'consumer', toProjectId: t, toName: 'toolkit', kind: 'apps', decidedAt: Date.now() },
           ]
         },
         [consumer, toolkit] as const,
       )
       await page.evaluate(() => (window as any).__store.getState().toggleSettings(true))
       await page.getByTestId('settings-tab-permissions').click()
-      const row = page.getByTestId(`project-consent-${consumer}>${toolkit}>delegate`)
-      await expect(row).toContainText('consumer may ask toolkit')
-      await page.getByTestId(`revoke-consent-${consumer}>${toolkit}>delegate`).click()
+      const row = page.getByTestId(`project-consent-${consumer}>${toolkit}>apps`)
+      await expect(row).toContainText('consumer may use the apps of toolkit')
+      await page.getByTestId(`revoke-consent-${consumer}>${toolkit}>apps`).click()
       await expect(row).toHaveCount(0)
       await expect(page.getByTestId('project-consents-empty')).toBeVisible()
       expect(await page.evaluate(() => (window as any).__mock.consentsList)).toEqual([])

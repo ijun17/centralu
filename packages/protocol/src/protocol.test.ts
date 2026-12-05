@@ -183,10 +183,9 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     requestId: 'pa-1',
     detail: {
       kind: 'project_access',
-      access: 'delegate',
       from: { id: 'p1', name: 'web' },
       to: { id: 'p2', name: 'api' },
-      text: 'export the sprites',
+      text: 'use the apps',
     },
   },
   {
@@ -195,12 +194,10 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     requestId: 'pa-2',
     detail: {
       kind: 'project_access',
-      access: 'apps',
       from: { id: 'p1', name: 'web' },
       to: { id: 'p2', name: 'api', trusted: false, machine: 'studio' },
       text: 'use Board',
       app: { appId: 'board', name: 'Board' },
-      session: { id: 's9', name: 'Sprites' },
     },
   },
   // start_agent's card as an older host sends it, then with difficulty and worktree
@@ -728,7 +725,7 @@ describe("a newer host's approval card", () => {
     const d = detailOf(
       frame({
         kind: 'project_access',
-        access: 'terminals',
+        app: 'terminals',
         from: { id: 'p1', name: 'web' },
         to: { id: 'p2', name: 'api' },
         text: 'export the sprites',
@@ -736,7 +733,7 @@ describe("a newer host's approval card", () => {
     )
     expect(d).toMatchObject({ kind: 'other', about: UNKNOWN_CARD })
     expect(lines(d)).toEqual([
-      'Centralu cannot show this question as it should: a "project_access" question with something this window cannot read (access: "terminals").',
+      'Centralu cannot show this question as it should: a "project_access" question with something this window cannot read (app: "terminals").',
       'It reaches from project "web" to project "api".',
       'Its text, as the request gives it (not checked by Centralu): "export the sprites"',
       UNREADABLE_CARD_NOTE,
@@ -765,13 +762,13 @@ describe("a newer host's approval card", () => {
     detailOf(
       frame({
         kind: 'project_access',
-        access: 'terminals',
+        app: 'terminals',
         from: { id: 'p1', name: 'web' },
         to: { id: 'p2', name: 'api' },
         text: 'x',
       }),
     )
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('project_access (access: "terminals")'))
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('project_access (app: "terminals")'))
     warn.mockRestore()
   })
 

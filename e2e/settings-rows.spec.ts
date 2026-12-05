@@ -58,16 +58,16 @@ test('a rule that cannot be deleted says so and stays listed', async ({ page }) 
 test('a consent revoked and granted again while Settings stay open is listed again', async ({ page }) => {
   await page.goto('/?mock=1')
   await expect(page.getByTestId('intro')).toBeVisible()
-  const consent = { fromProjectId: 'p1', fromName: 'alpha', toProjectId: 'p2', toName: 'beta', kind: 'delegate', decidedAt: Date.now() }
+  const consent = { fromProjectId: 'p1', fromName: 'alpha', toProjectId: 'p2', toName: 'beta', kind: 'apps', decidedAt: Date.now() }
   await page.evaluate((c) => {
     ;(window as any).__mock.consentsList = [c]
     ;(window as any).__store.getState().toggleSettings(true)
   }, consent)
   await page.getByTestId('settings-tab-permissions').click()
-  const row = page.getByTestId('project-consent-p1>p2>delegate')
+  const row = page.getByTestId('project-consent-p1>p2>apps')
   await expect(row).toBeVisible()
 
-  await page.getByTestId('revoke-consent-p1>p2>delegate').click()
+  await page.getByTestId('revoke-consent-p1>p2>apps').click()
   await expect(row).toHaveCount(0)
   // The same pair allowed again (a card answered "always" elsewhere): the host says so
   await page.evaluate((c) => {

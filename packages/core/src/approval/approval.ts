@@ -50,12 +50,7 @@ export function projectAccessQuestion(d: Extract<ApprovalDetail, { kind: 'projec
   // What runs there follows that trust (#382)
   const named = d.to.machine ? `${quoted(d.to.name)} on ${quoted(d.to.machine)}` : quoted(d.to.name)
   const to = d.to.trusted === false ? `${named} (not trusted)` : named
-  // A session on a linked machine asking here (#550)
-  const from = d.from.machine
-    ? `${d.from.session ? `${quoted(d.from.session.name)} in ` : ''}${quoted(d.from.name)} on ${quoted(d.from.machine)}`
-    : quoted(d.from.name)
-  if (d.access === 'apps') return `Let ${from} use ${d.app ? `the app ${quoted(d.app.name)} from ` : 'apps from '}${to}?`
-  return `Let ${from} ask ${to}${d.session ? ` / ${quoted(d.session.name)}` : ''} to ${d.text}?`
+  return `Let ${quoted(d.from.name)} use ${d.app ? `the app ${quoted(d.app.name)} from ` : 'apps from '}${to}?`
 }
 
 /**

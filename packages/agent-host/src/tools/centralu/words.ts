@@ -30,8 +30,8 @@ export function awayLine(all: Projects, what: string): string[] {
 }
 
 /** What a remembered consent of one project reaching another allows, in words */
-export function consentWords(kind: 'delegate' | 'apps' | 'agents'): string {
-  return kind === 'delegate' ? 'start sessions in' : kind === 'apps' ? 'attach the apps of' : 'start agents in'
+export function consentWords(kind: 'apps' | 'agents'): string {
+  return kind === 'apps' ? 'attach the apps of' : 'start agents in'
 }
 
 /** How the trust, app upkeep and housekeeping commands refuse a project or app their words do not name (sessions/app-lookup.ts) */

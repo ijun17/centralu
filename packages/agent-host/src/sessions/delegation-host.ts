@@ -7,7 +7,6 @@ import type { RoleName } from '../apps/contract.js'
 import type { TurnWait } from './turn-wait.js'
 import type {
   BackgroundTask,
-  ProjectConsentKind,
   ModelOption,
   Attachment,
   CreateSessionParams,
@@ -69,9 +68,7 @@ export type DelegationHost = {
   deliver: (sessionId: string, text: string, attachments: Attachment[] | undefined, from: { sessionId: string; name: string } | undefined, relayed: boolean, fromApp?: undefined, fromAppVia?: 'inline', sendInput?: (handle: SessionHandle, text: string, inputId?: string) => void, stillAllowed?: () => string | null, relayedText?: string) => Promise<void>
   readonly disposing: boolean
   readonly emit: (e: NormalizedEvent) => void
-  /** Whether `ensureProjectAccess` passes now, with no card (`ProjectConsents.given`) */
-  projectAccessGiven: (callerSessionId: string, toProjectId: string, access: ProjectConsentKind, machine: boolean) => boolean
-  ensureProjectAccess: (callerSessionId: string, toProjectId: string, access: ProjectConsentKind, what: { text: string; app?: { appId: string; name: string; }; session?: { id: string; name: string; }; machine?: { name: string; project: string }; }, signal?: AbortSignal) => Promise<{ ok: true; } | { ok: false; error: string; }>
+  ensureProjectAccess: (callerSessionId: string, toProjectId: string, what: { text: string; app?: { appId: string; name: string; }; machine?: { name: string; project: string }; }, signal?: AbortSignal) => Promise<{ ok: true; } | { ok: false; error: string; }>
   firstTool: (preferred?: ToolName | null) => ToolName | null
   gitTrust: (projectId: string | null) => { trusted: boolean; }
   /** The host is quitting (`disposing`) */

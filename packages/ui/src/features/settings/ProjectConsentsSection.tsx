@@ -6,7 +6,6 @@ import { GrantList } from './GrantList.jsx'
 import { SettingsGroup } from './SettingsLayout.jsx'
 
 const KIND_LABEL: Record<ProjectConsent['kind'], string> = {
-  delegate: 'may ask',
   apps: 'may use the apps of',
   // Its sessions starting agents in itself (#561): the row names the project once
   agents: 'sessions may start agents',

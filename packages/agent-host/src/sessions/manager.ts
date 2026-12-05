@@ -863,7 +863,6 @@ export class SessionManager {
         return self.endpoint
       },
       ensureProjectAccess: (...a) => self.consents.ensureProjectAccess(...a),
-      projectAccessGiven: (...a) => self.consents.given(...a),
       exportHandoffNote: (...a) => self.handoffNotes.exportHandoffNote(...a),
       exportHandoffRecord: (...a) => self.handoffNotes.exportHandoffRecord(...a),
       get events() {

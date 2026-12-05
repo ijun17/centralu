@@ -8,10 +8,10 @@ export const ApprovalDecision = z.enum(['allow', 'deny', 'always'])
 export type ApprovalDecision = z.infer<typeof ApprovalDecision>
 
 /**
- * How one project may reach another: 'delegate' is ask_project, 'apps' another project's app tools, 'agents' a
- * project's sessions starting agents in that same project (start_agent; its row names the project on both sides).
+ * How one project may reach another: 'apps' another project's app tools, 'agents' a project's sessions starting agents
+ * in that same project (start_agent; its row names the project on both sides).
  */
-export const ProjectConsentKind = z.enum(['delegate', 'apps', 'agents'])
+export const ProjectConsentKind = z.enum(['apps', 'agents'])
 export type ProjectConsentKind = z.infer<typeof ProjectConsentKind>
 
 export const ApprovalScope = z.enum(['session', 'project'])
@@ -59,23 +59,12 @@ const ApprovalDetailKinds = z.discriminatedUnion('kind', [
     text: z.string(),
   }),
   /**
-   * One project reaching another, raised by the host the first time a session of `from` asks to reach `to`. Three
-   * answers: allow once, always (remembered for the pair and kind, revocable in Settings), deny (not remembered).
+   * A session of one project using another project's apps, raised by the host the first time a session of `from` asks. Three
+   * answers: allow once, always (remembered for the pair, revocable in Settings), deny (not remembered).
    */
   z.object({
     kind: z.literal('project_access'),
-    access: ProjectConsentKind,
-    from: z.object({
-      id: z.string(),
-      name: z.string(),
-      /**
-       * The linked machine of the asking project: the card is this computer's, and approving it is remembered for
-       * (that session, this project) until withdrawn in Settings → Machines. Absent: this computer
-       */
-      machine: z.string().optional(),
-      /** The asking session there, by its id on that machine; absent otherwise */
-      session: z.object({ id: z.string(), name: z.string() }).optional(),
-    }),
+    from: z.object({ id: z.string(), name: z.string() }),
     to: z.object({
       id: z.string(),
       name: z.string(),
@@ -87,8 +76,6 @@ const ApprovalDetailKinds = z.discriminatedUnion('kind', [
     /** What the caller wants done there (the task, cut short; or the app's use) */
     text: z.string(),
     app: z.object({ appId: z.string(), name: z.string() }).optional(),
-    /** The existing session chosen for ask_project; absent from older hosts. */
-    session: z.object({ id: z.string(), name: z.string() }).optional(),
   }),
   /**
    * A session asks to start another agent in its own project (start_agent), raised by the host the first time. Answers:
