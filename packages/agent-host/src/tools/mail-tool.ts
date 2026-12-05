@@ -10,7 +10,8 @@ import { call, FILL } from '../call-shape.js'
 import { reads, type ToolContext } from './context.js'
 import { resolve, shortId, unresolvedText } from '../session-ref.js'
 import { SINCE_FORMS, sinceOf, sinceRefused } from './since.js'
-import { appName, archivedRefusal, listLine, mailRefusal, mailText, partyText } from './mail-texts.js'
+import { archivedRefusal, mailRefusal } from './mail-texts.js'
+import { appName, listLine, mailText, partyText } from './mail-reading.js'
 
 /*
  * The `mail` tool (docs/agent-host/tool-profiles.md "Mail"): every message between agents and to the person. The mailbox keeps
