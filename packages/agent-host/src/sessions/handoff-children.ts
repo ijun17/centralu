@@ -76,15 +76,6 @@ export class HandoffChildren {
       const folded = state === 'finished' && project === undefined && s.askedBy === from
       moved.push({ handle: id, name: this.host.nameOf(id), state, can, ...(project !== undefined ? { project } : {}), ...(folded ? { folded: true } : {}) })
     }
-    // A removed original's requests still open are withdrawn by the session archive, not raised in another session
-    const starts = removed ? [] : [...this.host.children.agentStarts.values()].filter((r) => r.req.callerId === from)
-    for (const r of starts) {
-      moved.push({
-        handle: r.req.requestId, name: r.req.detail.text, request: true, tool: r.req.detail.tool,
-        state: 'startCard',
-        can: 'card',
-      })
-    }
     /*
      * The original's mail moves in the same transaction (#1574, docs/plans/mailbox.md §7.7). An original that goes gives every unsettled
      * watched row and unread message it holds; one that stays gives those from the children that moved, so a child's word reaches the
@@ -130,32 +121,17 @@ export class HandoffChildren {
       if (s.parentSessionId === from) s.parentSessionId = to
       this.host.emit({ type: 'session_owner', sessionId: id, askedBy: s.askedBy ?? null, parentSessionId: s.parentSessionId ?? null })
     }
-    if (childCount) this.host.children.moveOwner(from, to, { sessions, starts }, () => {
-      /*
-       * A start card still standing (#673) moves with its request: the request object is the one the waiting setup
-       * holds, so an approval starts the child for the new session. The card closes in the original and stands in the
-       * new session as a card raised between turns, back again after any turn that clears it.
-       */
-      for (const r of starts) {
-        r.req.callerId = to
-        const ask = this.host.hostCards.hostAsks.get(r.req.requestId)
-        if (!ask || ask.sessionId !== from) continue
-        // Moved before the original's slot empties: closing it raises the next card waiting there, never this one again
-        this.host.hostCards.closeAsk(ask, 'deny', { moveTo: to })
-      }
-    })
+    if (childCount) this.host.children.moveOwner(from, to, sessions)
     // `removed`: the original is being removed now (`trashSessionOnce`). Its children go to the session that inherited its handoff
     // (`askedBy`/`parentSessionId`, with the tasks, reports and delegations that are theirs), since an orphan is worse; that session
-    // is told in its conversation (its note was read long ago), and the original, about to go, is told nothing. What the original
-    // asked for and the person never answered stays behind: its start requests are withdrawn and dropped by the session
-    // archive, so no card appears in another session because this one was deleted, and nothing is delivered where it was not asked.
+    // is told in its conversation (its note was read long ago), and the original, about to go, is told nothing.
     if (scope === 'removed') {
       this.host.onEvent({
         type: 'notice', sessionId: to, level: 'info', from: 'Centralu', label: 'handoff',
         text: this.host.sessionTexts.heirTold({ original: { name: original.name, id: from }, moved }),
       })
     } else tellOriginal(moved)
-    console.error(`[agent-host] handoff ${from.slice(0, 8)} -> ${to.slice(0, 8)} (${scope}): moved ${sessions.length} session(s), ${starts.length} start request(s), ${threads.length} mail message(s)`)
+    console.error(`[agent-host] handoff ${from.slice(0, 8)} -> ${to.slice(0, 8)} (${scope}): moved ${sessions.length} session(s), ${threads.length} mail message(s)`)
     return moved
   }
 

@@ -500,12 +500,7 @@ export class SessionManager {
    */
   async deleteProject(projectId: string): Promise<void> {
     // Cards that reach into it or out of it end first, before any wait: none outlives the project. Mail its sessions sent or were sent goes with them (§7.7)
-    this.withdrawReachCards(
-      (ask) => ask.detail.kind === 'project_access'
-        ? ask.detail.from.id === projectId || ask.detail.to.id === projectId
-        : ask.detail.kind === 'agent_start' && ask.detail.project.id === projectId,
-      false,
-    )
+    this.withdrawReachCards((d) => d.from.id === projectId || d.to.id === projectId, false)
     const mine = [...this.meta.values()].filter((s) => s.projectId === projectId)
     const leavesFirst = [...mine].sort(
       (a, b) => Number(!!b.parentSessionId) - Number(!!a.parentSessionId),
@@ -545,25 +540,20 @@ export class SessionManager {
     // Every window re-reads the project: the trust mark, the ⋯ menu and the project's apps follow the host (#719)
     if (was !== trusted) this.emit({ type: 'projects_changed' })
     if (!trusted) {
-      // Its sessions' cards to reach another project, and a fork's card for a session in it, rest on the trust just taken away. Mail its sessions sent out waits for its trust (§7.4)
-      this.withdrawReachCards(
-        (ask) => ask.detail.kind === 'project_access' ? ask.detail.from.id === projectId : ask.detail.kind === 'agent_start' && ask.detail.project.id === projectId,
-        true,
-      )
+      // Its sessions' cards to reach another project rest on the trust just taken away. Mail its sessions sent out waits for its trust (§7.4)
+      this.withdrawReachCards((d) => d.from.id === projectId, true)
     }
     return this.launches.refreshLaunchSettings(projectId, true)
   }
 
   /**
    * Withdraws the cards that rest on a project's trust or on the project itself, when the person takes it away: the cards a session raised to reach another
-   * project (`project_access`) or to fork (start_agent cards with no request of their own, `forkFor`). A call waiting on a card reads the gate that now
-   * refuses it. `keepAuto`: trust does not close an `auto` session's reach (#603), so its cards stay; a removed project keeps nothing
+   * project (`project_access`). A call waiting on a card reads the gate that now refuses it. `keepAuto`: trust does not close an `auto` session's reach (#603), so its cards stay; a removed project keeps nothing
    */
-  private withdrawReachCards(cards: (ask: HostAsk) => boolean, keepAuto: boolean): void {
+  private withdrawReachCards(cards: (d: Extract<HostAsk['detail'], { kind: 'project_access' }>) => boolean, keepAuto: boolean): void {
     for (const ask of [...this.hostCards.hostAsks.values()]) {
-      const reach = ask.detail.kind === 'project_access' || (ask.detail.kind === 'agent_start' && !this.children.agentStarts.has(ask.requestId))
       const kept = keepAuto && this.meta.get(ask.sessionId)?.permissionPreset === 'auto'
-      if (reach && !kept && cards(ask)) this.hostCards.withdrawHostAsk(ask.requestId)
+      if (ask.detail.kind === 'project_access' && !kept && cards(ask.detail)) this.hostCards.withdrawHostAsk(ask.requestId)
     }
   }
 

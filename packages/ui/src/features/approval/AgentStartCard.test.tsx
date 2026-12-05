@@ -6,7 +6,7 @@ import type { AppState } from '../../store/store.js'
 import { PlatformProvider } from '../../app/PlatformProvider.jsx'
 
 /*
- * start_agent's card (#561) drawn as the session shows it. renderToStaticMarkup reads a zustand store's initial state,
+ * start_agent's card on a linked machine (#1038) drawn as the session shows it. renderToStaticMarkup reads a zustand store's initial state,
  * so `useStore` is replaced by one that reads `state` (as in RowApproval.test.tsx).
  */
 let state: Partial<AppState> = {}
@@ -36,11 +36,6 @@ function render(detail: ApprovalDetail): { html: string; text: string } {
 const here: Extract<ApprovalDetail, { kind: 'agent_start' }> = { kind: 'agent_start', project: { id: 'p', name: 'site' }, tool: 'Codex', preset: 'normal', text: 'write the parser' }
 
 describe('the start-agent card', () => {
-  it('offers always for the session and the project for a child on this computer', () => {
-    const { html } = render(here)
-    expect(html).toContain('data-testid="approve-always"')
-    expect(html).toContain('data-testid="approve-always-project"')
-  })
 
   // #1038: nothing is remembered for another machine's project, as ask_project's card to one (#700)
   it('names the machine of a child started on one, and offers only allow once and deny', () => {

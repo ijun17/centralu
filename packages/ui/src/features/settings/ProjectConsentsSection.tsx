@@ -7,8 +7,6 @@ import { SettingsGroup } from './SettingsLayout.jsx'
 
 const KIND_LABEL: Record<ProjectConsent['kind'], string> = {
   apps: 'may use the apps of',
-  // Its sessions starting agents in itself (#561): the row names the project once
-  agents: 'sessions may start agents',
 }
 
 /** What a consent row says it allows; a kind a newer host added (#844) is said by its own word rather than as a gap */
@@ -43,7 +41,7 @@ export function ProjectConsentsSection() {
         row={(c) => (
           <span className="min-w-0 truncate text-sm text-ink">
             {c.fromName} <span className="text-ink-faint">{consentKindLabel(c.kind)}</span>
-            {c.kind === 'agents' ? null : ` ${c.toName}`}
+            {` ${c.toName}`}
           </span>
         )}
         dateOf={(c) => c.decidedAt}

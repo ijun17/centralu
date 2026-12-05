@@ -31,34 +31,22 @@ describe('auto Centralu boundaries (#603)', () => {
   const start = (id: string) =>
     w.mgr.startAgent(id, { task: 'check' })
 
-  it('allows and logs start and both project consents without cards or remembered grants', async () => {
+  it('allows and logs both project consents without cards or remembered grants, and starts with no card', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const id = await session()
     expect(await start(id)).toMatchObject({ ok: true, state: 'working' })
     expect(await w.mgr.consents.ensureProjectAccess(id, w.target.id, { text: 'check' }, AbortSignal.timeout(1000))).toEqual({ ok: true })
     expect(w.events.filter((e) => e.type === 'approval_request')).toEqual([])
     expect(w.mgr.consents.projectConsents()).toEqual([])
-    expect(log.mock.calls.flat().join('\n')).toContain('agent_start allowed')
+    expect(log.mock.calls.flat().join('\n')).toContain('project_access allowed')
   })
 
   it.each(['safe', 'normal'] as const)(
-    '%s still asks at each cross-project consent; at start, safe asks and normal in a trusted project does not (#673)',
+    '%s still asks at each cross-project consent; a start asks nothing (owner 12-06)',
     async (preset) => {
       const id = await session(preset)
-      if (preset === 'safe') {
-        // A start that does not wait answers at once that it waits on the person's card, which stays
-        expect(await start(id)).toMatchObject({ ok: true, state: 'pending' })
-        const card = w.mgr.listSessions().find((s) => s.id === id)!.pendingApproval!
-        expect(card).toBeDefined()
-        w.mgr.inputs.respondApproval(id, card.requestId, 'deny')
-        await w.until(() => !w.mgr.listSessions().find((s) => s.id === id)?.pendingApproval)
-        expect(w.mgr.listSessions().filter((s) => s.askedBy === id)).toEqual([])
-        // The notice that the start ended goes in as typing would, starting a turn: the cards below stand in it
-        await w.until(() => w.mgr.listSessions().find((s) => s.id === id)?.state === 'working')
-      } else {
-        expect(await start(id)).toMatchObject({ ok: true })
-        expect(w.mgr.listSessions().find((s) => s.id === id)?.pendingApproval).toBeFalsy()
-      }
+      expect(await start(id)).toMatchObject({ ok: true, state: 'working' })
+      expect(w.mgr.listSessions().find((s) => s.id === id)?.pendingApproval).toBeFalsy()
       {
         const call = w.mgr.consents.ensureProjectAccess(id, w.target.id, { text: 'check' })
         await w.until(() => !!w.card(id))
@@ -128,7 +116,6 @@ describe('auto Centralu boundaries (#603)', () => {
     // The first gate, before anything is read or asked: whether the start got as far as the tool's detection, a model check, a card or the consent `auto` opens and logs for it
     it.each(['auto', 'safe'] as const)('%s: a caller at it is refused before the tool is detected, a model checked or a card raised', async (preset) => {
       const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-      w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
       const parent = await session(preset)
       const child = await w.mgr.startAgent(parent, { task: 'check' })
       if (!child.ok) throw new Error(child.error)
@@ -183,7 +170,6 @@ describe('auto Centralu boundaries (#603)', () => {
 
   // #2133: a child's question to its parent (or to any other session) is delivered as mail, never given to it as a task
   it("keeps a child's mail to its parent mail under auto: the parent reads it as mail", async () => {
-    w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
     const owner = await session()
     const child = await start(owner)
     if (!child.ok) throw new Error(child.error)
@@ -204,7 +190,6 @@ describe('auto Centralu boundaries (#603)', () => {
   })
 
   it("keeps a parent's mail to a child it started plain mail, as to any other session", async () => {
-    w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
     const owner = await session()
     const child = await start(owner)
     if (!child.ok) throw new Error(child.error)

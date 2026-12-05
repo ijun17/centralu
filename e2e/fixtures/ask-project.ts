@@ -182,64 +182,25 @@ export function askProjectTests(): void {
   })
 
   /*
-   * A session starting another agent in its own project (#561). The card says the agent, the
-   * permissions and the job; "a" allows it for this session, ⌥a (or the button) for the whole project.
+   * A session starting another agent (#561): with no card here (owner 12-06); on a linked machine, a card every time (#1038)
    */
-  test.describe('starting another agent in the same project (#561)', () => {
+  test.describe('starting another agent (#561)', () => {
     const agentCard = (page: Page, caller: string, consumer: string, requestId: string) =>
       emit(page, caller, {
         type: 'approval_request',
         requestId,
-        detail: { kind: 'agent_start', project: { id: consumer, name: 'consumer' }, tool: 'Codex', preset: 'normal', text: 'write the parser' },
+        detail: { kind: 'agent_start', project: { id: consumer, name: 'consumer' }, tool: 'Codex', preset: 'normal', text: 'write the parser', machine: 'Windows PC' },
       })
 
-    test('the card asks in words; "a" is always for this session, ⌥a and the button for the project', async ({ page }) => {
-      const { caller, consumer } = await start(page)
-      await emit(page, caller, { type: 'state_change', state: 'working' })
-      await agentCard(page, caller, consumer, 'ag-1')
-      const card = page.locator('[data-testid="approval-card"][data-kind="agent_start"]')
-      await expect(card.getByTestId('approval-detail')).toHaveText('Start Codex in "consumer", with normal permissions, to write the parser?')
-      await expect(card.getByTestId('approve-allow')).toContainText('Allow once')
-      await expect(card.getByTestId('approve-always')).toContainText('Always for this session')
-      await expect(card.getByTestId('approve-always-project')).toContainText('Always for this project')
-      await page.keyboard.press('a')
-      await expect(card).toHaveCount(0)
-      await expect(page.getByText('This session may start agents until Centralu restarts.')).toBeVisible()
-
-      await agentCard(page, caller, consumer, 'ag-2')
-      await page.keyboard.press('Alt+a')
-      await expect(card).toHaveCount(0)
-      await agentCard(page, caller, consumer, 'ag-3')
-      await card.getByTestId('approve-always-project').click()
-      await expect(card).toHaveCount(0)
-      await expect(page.getByText('Sessions in consumer may start agents. Revoke it in Settings.')).toBeVisible()
-      expect(await page.evaluate(() => (window as any).__mock.approvalAnswers.map((a: { decision: string }) => a.decision))).toEqual(['always', 'always', 'always'])
-      expect(await page.evaluate(() => (window as any).__mock.approvalScopes)).toEqual(['session', 'project', 'project'])
-    })
-
     /*
-     * #853: the Assistant starts sessions outside any project. Its card names no project and offers no project-wide
-     * always, and the session it started hangs under its row, the one place a session with no project and no app has.
+     * #853: the Assistant starts sessions outside any project, with no card (owner 12-06), and the session it started hangs
+     * under its row, the one place a session with no project and no app has.
      */
-    test("the Assistant's card names no project, and its child hangs under its row", async ({ page }) => {
+    test("the Assistant's child hangs under its row", async ({ page }) => {
       await setup(page, ['/tmp/consumer'])
       const orc = await page.evaluate(async () => (await (window as any).__mock.agents.assistant()) as Record<string, unknown>)
       await page.getByTestId('assistant-button').click()
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().assistantId)).toBe(orc.id)
-      await emit(page, orc.id as string, {
-        type: 'approval_request',
-        requestId: 'ag-orc',
-        detail: { kind: 'agent_start', project: { id: '', name: 'a folder of its own, outside any project' }, tool: 'Codex', preset: 'normal', text: 'look up the release notes' },
-      })
-      const card = page.locator('[data-testid="approval-card"][data-kind="agent_start"]')
-      await expect(card.getByTestId('approval-detail')).toHaveText('Start Codex in a folder of its own, outside any project, with normal permissions, to look up the release notes?')
-      // "Always for this session" lives while the host does: the card says so (#994 review)
-      await expect(card).toContainText('Always for this session lasts until Centralu restarts.')
-      await expect(card.getByTestId('approve-always')).toContainText('Always for this session')
-      await expect(card.getByTestId('approve-always-project')).toHaveCount(0)
-      await card.getByTestId('approve-allow').click()
-      await expect(card).toHaveCount(0)
-
       await page.evaluate((o) => {
         const child = { ...o, id: 'orc-child-1', kind: 'worker', name: 'Look up the release notes', askedBy: o.id }
         ;(window as any).__mock.emit({ type: 'session_created', sessionId: child.id, session: child })
@@ -319,22 +280,6 @@ export function askProjectTests(): void {
       await expect(page.getByTestId('notice')).toHaveCount(0)
     })
 
-    test('a request that ended without an agent leaves a line in the session for the person', async ({ page }) => {
-      const { caller } = await start(page)
-      await emit(page, caller, {
-        type: 'notice',
-        seq: 5,
-        level: 'warning',
-        from: 'Centralu',
-        label: 'agent request',
-        audience: 'you',
-        text: 'The request to start Codex (“write the parser”) was withdrawn: the call that asked was cancelled before you answered. No agent was started.',
-      })
-      const line = page.getByTestId('msg-mark').filter({ hasText: 'write the parser' })
-      await expect(line.getByTestId('notice-head')).toContainText('Centralu · agent request')
-      await expect(line).toContainText('No agent was started.')
-    })
-
     test('the child links back to the session that started it, by name', async ({ page }) => {
       const { caller, consumer } = await start(page)
       await page.evaluate(
@@ -356,17 +301,5 @@ export function askProjectTests(): void {
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(caller)
     })
 
-    test('Settings lists a project whose sessions may start agents, and revokes it', async ({ page }) => {
-      const { consumer } = await start(page)
-      await page.evaluate((c) => {
-        ;(window as any).__mock.consentsList = [{ fromProjectId: c, fromName: 'consumer', toProjectId: c, toName: 'consumer', kind: 'agents', decidedAt: Date.now() }]
-      }, consumer)
-      await page.evaluate(() => (window as any).__store.getState().toggleSettings(true))
-      await page.getByTestId('settings-tab-permissions').click()
-      const row = page.getByTestId(`project-consent-${consumer}>${consumer}>agents`)
-      await expect(row).toHaveText(/^consumer sessions may start agents/)
-      await page.getByTestId(`revoke-consent-${consumer}>${consumer}>agents`).click()
-      await expect(row).toHaveCount(0)
-    })
   })
 }

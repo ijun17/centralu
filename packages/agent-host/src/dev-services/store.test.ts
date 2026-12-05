@@ -2043,7 +2043,6 @@ describe('migration v44 — consent from one project to another', () => {
     expect(s.permissions.getProjectConsent('p1', 'p2', 'apps')).toMatchObject({ fromProjectId: 'p1', toProjectId: 'p2', kind: 'apps' })
     // The other direction and the other kind are separate consents
     expect(s.permissions.getProjectConsent('p2', 'p1', 'apps')).toBeNull()
-    expect(s.permissions.getProjectConsent('p1', 'p2', 'agents')).toBeNull()
     s.permissions.setProjectConsent('p1', 'p2', 'apps')
     expect(s.permissions.listProjectConsents()).toHaveLength(1)
     expect(s.permissions.forgetProjectConsent('p1', 'p2', 'apps')).toBe(true)

@@ -59,7 +59,6 @@ type Host = ReturnType<typeof host>
 async function parentOf(h: Host) {
   const project = await h.mgr.projectCreation.addProject(root)
   await h.mgr.setProjectTrusted(project.id, true)
-  store.permissions.setProjectConsent(project.id, project.id, 'agents')
   const parent = (await h.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })).id
   h.mgr.rename(parent, 'Planner')
   return { project: project.id, parent }

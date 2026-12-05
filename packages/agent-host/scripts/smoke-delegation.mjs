@@ -145,7 +145,7 @@ async function startAgent() {
   console.log('\n── parent answer ──\n' + answer.trim().slice(0, 600) + '\n')
   const ok = verdict([
     ['the parent turn ended', ended],
-    ["no agent_start card stood in the parent: the project's trust is the consent (#673)", !consent],
+    ['no agent_start card stood in the parent: a start asks nothing (owner 12-06)', !consent],
     ['a child opened in the same project, marked askedBy the parent', !!child && child.askedBy === parentId && child.projectId === project.id],
     [`the child runs ${CHILD} under the parent's preset`, !!child && child.tool === CHILD && child.permissionPreset === 'normal'],
     ...(WORKTREE ? [['the child works in a new worktree, not the project folder', !!child?.worktree && child.worktree.path !== website]] : []),

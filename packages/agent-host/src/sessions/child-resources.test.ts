@@ -23,12 +23,10 @@ describe('child sessions and the machine (#686)', () => {
   const childrenOf = (id: string) => w.mgr.listSessions().filter((s) => s.askedBy === id)
   const session = async (preset: PermissionPreset = 'normal') =>
     (await w.mgr.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: preset })).id
-  const allowProject = () => w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
 
   describe('code intelligence', () => {
 
     it('keeps it for a child whose caller asks (lsp: true)', async () => {
-      allowProject()
       const s = await session()
       expect(await w.mgr.startAgent(s, { task: 'rename the store API', lsp: true })).toMatchObject({ ok: true })
       const [child] = childrenOf(s)
@@ -43,7 +41,6 @@ describe('child sessions and the machine (#686)', () => {
     })
 
     it("a started child starts without it and keeps that through a wake; the person's session keeps their setting", async () => {
-      allowProject()
       const s = await session()
       expect(handleOf(s).opts.noCodeIntelligence).toBeUndefined()
       const r = await w.mgr.startAgent(s, { task: 'add a test' })
@@ -63,7 +60,6 @@ describe('child sessions and the machine (#686)', () => {
 
   // No memory gate (owner 12-05 Q4): a start goes at once
   it('starts a child at once', async () => {
-    allowProject()
     const s = await session()
     expect(await w.mgr.startAgent(s, { task: 'quick fix' })).toMatchObject({ ok: true, state: 'working' })
     expect(childrenOf(s)).toHaveLength(1)

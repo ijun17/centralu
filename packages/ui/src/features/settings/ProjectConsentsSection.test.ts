@@ -5,7 +5,6 @@ import { consentKindLabel } from './ProjectConsentsSection.jsx'
 describe('consentKindLabel', () => {
   it('says what each known kind allows', () => {
     expect(consentKindLabel('apps')).toBe('may use the apps of')
-    expect(consentKindLabel('agents')).toBe('sessions may start agents')
   })
 
   it('says a kind it has no words for by its own word, never as a gap', () => {

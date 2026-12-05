@@ -45,7 +45,7 @@ export type TrustTexts = LookupTexts & {
   grants(f: { apps: readonly AppGrants[]; more: number; all: Projects; consents: readonly Consent[] | null }): string
   noAnswer(label: string, capability: string): string
   forgot(label: string, answer: Answer): string
-  noConsent(f: { from: string; to: string; kind: Consent['kind'] }): string
+  noConsent(f: { from: string; to: string }): string
   consentsMatch(n: number): string
   revoked(c: Consent): string
   shareUserFolder(label: string): string
@@ -156,7 +156,7 @@ export class TrustFlow {
         case 'forget_app_answer':
           return this.forgetAnswer(rpc, sessionId, req.app, req.project, req.capability, signal)
         case 'revoke_consent':
-          return this.revokeConsent(rpc, req.from, req.to, req.kind)
+          return this.revokeConsent(rpc, req.from, req.to)
         case 'share_app':
           return this.shareApp(rpc, sessionId, req.app, req.project, req.shared, signal)
         case 'set_limits':
@@ -326,15 +326,15 @@ export class TrustFlow {
     return 'error' in found ? found : { a: found.app, all, label: appPlaceLabel(found.app, all) }
   }
 
-  private async revokeConsent(rpc: WindowRpc, from: string, to: string, kind: 'apps' | 'agents'): Promise<TrustAnswer> {
+  private async revokeConsent(rpc: WindowRpc, from: string, to: string): Promise<TrustAnswer> {
     const [consents, all] = await Promise.all([callWindow(rpc, 'projectConsents.list', {}), readProjects(rpc)])
     const idOf = (named: string) => {
       const found = findProject(all, named, this.texts)
       return 'error' in found ? null : found.project.id
     }
     const match = (named: string, id: string, name: string) => named.trim() === id || idOf(named) === id || name.trim().toLowerCase() === named.trim().toLowerCase()
-    const hits = consents.filter((c) => c.kind === kind && match(from, c.fromProjectId, c.fromName) && match(to, c.toProjectId, c.toName))
-    if (!hits.length) return { ok: false, error: this.texts.noConsent({ from: from.trim(), to: to.trim(), kind }) }
+    const hits = consents.filter((c) => match(from, c.fromProjectId, c.fromName) && match(to, c.toProjectId, c.toName))
+    if (!hits.length) return { ok: false, error: this.texts.noConsent({ from: from.trim(), to: to.trim() }) }
     if (hits.length > 1) return { ok: false, error: this.texts.consentsMatch(hits.length) }
     const c = hits[0]!
     await callWindow(rpc, 'projectConsents.revoke', { fromProjectId: c.fromProjectId, toProjectId: c.toProjectId, kind: c.kind })

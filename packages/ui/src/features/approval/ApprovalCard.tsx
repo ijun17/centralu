@@ -71,7 +71,7 @@ export function ApprovalCard({
       // Nor does a project of another machine (#700): the consent is for this call, nothing is remembered for it
       if (detail.kind === 'project_access' && detail.to.machine && action.decision === 'always') return
       // Nor an agent started on another machine (#1038), for the same reason
-      if (detail.kind === 'agent_start' && detail.machine && action.decision === 'always') return
+      if (detail.kind === 'agent_start' && action.decision === 'always') return
       // A cross-project "always" is for the pair (#371): no scope to pick
       if (detail.kind === 'project_access') {
         void respond(sessionId, requestId, action.decision)
@@ -85,7 +85,7 @@ export function ApprovalCard({
         return
       }
       // The "always allow" toast is shown using the matcher the store sent back (#170)
-      void respond(sessionId, requestId, action.decision, keyScope(detail, action))
+      void respond(sessionId, requestId, action.decision, action.scope)
       e.preventDefault()
     }
     window.addEventListener('keydown', onKey)
@@ -109,9 +109,7 @@ export function ApprovalCard({
         detail={detail}
         busy={busy}
         keys={keys}
-        projectHint={sc('alt')}
-        showProjectKey={!inComposer}
-        onAnswer={(decision, scope) => void respond(sessionId, requestId, decision, scope)}
+        onAnswer={(decision) => void respond(sessionId, requestId, decision)}
       />
     )
   }
@@ -270,30 +268,20 @@ function ProjectAccessCard({
 }
 
 /**
- * start_agent (#561): once (y), always for this session (a) or the project (⌥a, ⌥-click; revoked in Settings), deny (n).
- * The card states the child's permissions, the caller's own preset and never more, since that is what is agreed to.
+ * start_agent on a linked machine (#1038): once (y) or deny (n), every time. The card states the child's permissions,
+ * since that is what is agreed to.
  */
 function AgentStartCard({
   detail,
   busy,
   keys,
-  projectHint,
-  showProjectKey,
   onAnswer,
 }: {
   detail: Extract<ApprovalDetail, { kind: 'agent_start' }>
   busy: boolean
   keys: AnswerKeys
-  /** The modifier's name for the "whole project" hint (⌥ or Alt) */
-  projectHint: string
-  /** ⌥a is a letter, so the hint shows only while the keyboard is outside the composer */
-  showProjectKey: boolean
-  onAnswer: (decision: 'allow' | 'deny' | 'always', scope?: 'session' | 'project') => void
+  onAnswer: (decision: 'allow' | 'deny') => void
 }) {
-  // The Assistant's child (#853) has no project to always allow it for
-  const inProject = detail.project.id !== ''
-  // A child on a linked machine (#1038) is allowed once: nothing is remembered for another machine's project
-  const remote = !!detail.machine
   return (
     <WaitCard
       testId="approval-card"
@@ -305,11 +293,7 @@ function AgentStartCard({
         {agentStartQuestion(detail)}
       </p>
       <p className="mt-1 px-3 text-xs leading-body text-ink-faint">
-        {remote
-          ? `It opens on ${detail.machine}, in that machine's checkout of this repository, with that machine's own logins and its own approvals and Stop there; its answer comes back here. Nothing is remembered for another machine: it asks each time.`
-          : inProject
-            ? 'It opens as its own session in this project, linked to this one, with its own approvals and Stop; its answer comes back here. Always for the project is remembered; revoke it in Settings.'
-            : 'It opens as its own session under this one, in a folder of its own outside any project, with its own approvals and Stop; its answer comes back here. Always for this session lasts until Centralu restarts.'}
+        {`It opens on ${detail.machine ?? 'another machine'}, in that machine's checkout of this repository, with that machine's own logins and its own approvals and Stop there; its answer comes back here. Nothing is remembered for another machine: it asks each time.`}
       </p>
       <WaitFooter>
         <ActionKey
@@ -319,26 +303,6 @@ function AgentStartCard({
           testId="approve-allow"
           disabled={busy}
         />
-        {!remote && (
-          <ActionKey
-            k={keys.always}
-            label="Always for this session"
-            title={inProject ? `Hold ${projectHint} and click for the whole project` : undefined}
-            onClick={(alt) => onAnswer('always', agentStartScope(detail, alt))}
-            testId="approve-always"
-            disabled={busy}
-          />
-        )}
-        {inProject && !remote && (
-          <button
-            className="rounded-md px-1.5 py-1 text-sm text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-50"
-            onClick={() => onAnswer('always', 'project')}
-            disabled={busy}
-            data-testid="approve-always-project"
-          >
-            Always for this project
-          </button>
-        )}
         <ActionKey
           k={keys.deny}
           label="Deny"
@@ -346,11 +310,6 @@ function AgentStartCard({
           testId="approve-deny"
           disabled={busy}
         />
-        {showProjectKey && inProject && !remote && (
-          <span className="ml-auto text-2xs text-ink-faint">
-            <Kbd alt /> <Kbd>a</Kbd> whole project
-          </span>
-        )}
       </WaitFooter>
     </WaitCard>
   )
@@ -545,27 +504,6 @@ export function approvalCardCovered(
   sessionId: string,
 ): boolean {
   return isCovered(st) || st.focusedSessionId !== sessionId
-}
-
-/**
- * The scope a key answers with: what the key asked for (⌥a is the project), except on a start_agent card, whose "always"
- * reaches only as far as the card's button lets it (`agentStartScope`).
- */
-export function keyScope(
-  detail: ApprovalDetail,
-  action: { decision: 'allow' | 'deny' | 'always'; scope?: 'session' | 'project' },
-): 'session' | 'project' | undefined {
-  return detail.kind === 'agent_start' && action.decision === 'always'
-    ? agentStartScope(detail, action.scope === 'project')
-    : action.scope
-}
-
-/**
- * The project when asked (⌥a, ⌥-click) and the child has one; the Assistant's child has none (#853), so this session.
- * Button and key both ask here, so the toast never promises a project-wide grant the host kept for the session only.
- */
-export function agentStartScope(detail: { project: { id: string } }, wantsProject: boolean): 'session' | 'project' {
-  return wantsProject && detail.project.id !== '' ? 'project' : 'session'
 }
 
 /**

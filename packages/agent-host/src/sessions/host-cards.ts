@@ -24,11 +24,8 @@ export type HostAsk = {
   resolve: (d: HostAskAnswer) => void
 }
 
-/**
- * The answer to a card the host raised: the three of an approval, or null when it was withdrawn unanswered.
- * 'always_project' is agent_start's always with the project scope (#561); every other card has one always.
- */
-export type HostAskAnswer = 'allow' | 'always' | 'always_project' | 'deny' | null
+/** The answer to a card the host raised: the three of an approval, or null when it was withdrawn unanswered */
+export type HostAskAnswer = 'allow' | 'always' | 'deny' | null
 
 /** What the host cards reach of the session manager (#428), built with getters so each is read when used */
 export type HostCardsHost = {

@@ -63,17 +63,15 @@ export class TurnInputs {
   ): void {
     const m = this.host.meta.get(sessionId)
 
-    // A card the host raised (M4 D-4, #371) — the adapter has never heard of this card, so it is resolved right here.
-    // For a capability question "always allow" is treated as allow (the answer gets remembered regardless); a
+    // A card the host raised (#371) — the adapter has never heard of this card, so it is resolved right here. A
     // cross-project consent keeps all three (always is the pair remembered)
     const ask = this.host.hostCards.hostAsks.get(requestId)
     if (ask && ask.sessionId === sessionId) {
       // A new project (#515) has nothing to remember either: "always" makes this one, as allow does. An update, an apply
       // and a handoff (#694) keep theirs for the asking session
-      const keepsAlways = ask.detail.kind === 'project_access' || ask.detail.kind === 'agent_start' || sessionOnlyAlways(ask.detail)
+      const keepsAlways = ask.detail.kind === 'project_access' || sessionOnlyAlways(ask.detail)
       const answer = !keepsAlways && decision === 'always' ? 'allow' : decision
-      // Starting agents (#561) has two always: this session (the card's default) or the whole project (⌥)
-      this.host.hostCards.closeAsk(ask, answer, ask.detail.kind === 'agent_start' && answer === 'always' && scope === 'project' ? 'always_project' : answer)
+      this.host.hostCards.closeAsk(ask, answer, answer)
       // The agent is still inside that tool call: with no other pending question, it is working again
       const after = this.host.meta.get(sessionId)
       if (after?.state === 'waiting_approval' && !after.pendingApproval && after.pendingQuestions.length === 0) {

@@ -20,7 +20,6 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(T0)
   w = await crossWorld()
-  w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
 })
 afterEach(async () => {
   vi.useRealTimers()

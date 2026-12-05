@@ -4,7 +4,7 @@ import { firstLineOf } from '../mail/rules.js'
 import { sessionLabel, shortId } from '../session-ref.js'
 import type { Started, StartTexts, StartTold } from '../sessions/start-facts.js'
 import { setupProblemsShown } from '../sessions/worktree-sessions.js'
-import { questionWithdrawn, withoutStop, quittingNow } from '../tool-answers.js'
+import { withoutStop, quittingNow } from '../tool-answers.js'
 
 /**
  * Said to the calling model when a start is refused or cut short (#660). A model that reads only "could not" tends
@@ -29,9 +29,9 @@ export function startedText(r: Started): string {
 /** What a start that has no session yet answers: a card stands; the notice when it starts is W20 (`startedText`) */
 export const WAITING_TEXT = "No session yet: it waits for the person's answer on a card. You are told when it starts or is refused; meanwhile do other work or end your turn."
 
-/** The person's No to a start's card, here (`another agent`) or on a machine */
-export const startDeniedText = (machine?: string) =>
-  `The person did not allow this session to start ${machine ? `an agent on ${machine}` : 'another agent'}. Do not start one again unless they tell you to. ${ASK_THE_PERSON}`
+/** The person's No to a start's card on a machine */
+export const startDeniedText = (machine: string) =>
+  `The person did not allow this session to start an agent on ${machine}. Do not start one again unless they tell you to. ${ASK_THE_PERSON}`
 
 const setting = (difficulty: string) => `the person's choice for ${difficulty} work in Settings → Agents`
 
@@ -59,8 +59,6 @@ export const START_TEXTS: StartTexts = {
     const where = level !== null ? `you are at level ${level} of your project, the deepest the person allows` : 'your level could not be read, so you are held at the deepest the person allows'
     return `${where}. Do the work yourself, or say in your reply what is needed; the person can raise the limit.`
   },
-  startDenied: startDeniedText(),
-  startWithdrawn: `${questionWithdrawn('no agent was started')} ${ASK_THE_PERSON}`,
   askerGone: 'The session that asked is no longer here.',
   notGitRepo: 'This project is not a git repository, so it has no worktrees. Start the agent without one.',
   badBranch: (asked) => `Not a valid branch name: ${asked}`,

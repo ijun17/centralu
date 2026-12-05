@@ -7,11 +7,8 @@ import { trimmed } from '../tolerant.js'
 export const ApprovalDecision = z.enum(['allow', 'deny', 'always'])
 export type ApprovalDecision = z.infer<typeof ApprovalDecision>
 
-/**
- * How one project may reach another: 'apps' another project's app tools, 'agents' a project's sessions starting agents
- * in that same project (start_agent; its row names the project on both sides).
- */
-export const ProjectConsentKind = z.enum(['apps', 'agents'])
+/** How one project may reach another: 'apps' another project's app tools. A stored kind not listed is not read */
+export const ProjectConsentKind = z.enum(['apps'])
 export type ProjectConsentKind = z.infer<typeof ProjectConsentKind>
 
 export const ApprovalScope = z.enum(['session', 'project'])
@@ -70,11 +67,7 @@ const ApprovalDetailKinds = z.discriminatedUnion('kind', [
     text: z.string(),
     app: z.object({ appId: z.string(), name: z.string() }).optional(),
   }),
-  /**
-   * A session asks to start another agent in its own project (start_agent), raised by the host the first time. Answers:
-   * allow once; always with scope `session` (kept while this host serves the session); always with scope `project` (the
-   * project's 'agents' consent, revoked in Settings); deny.
-   */
+  /** A session asks to start an agent on a linked machine (start_agent with `machine`), every time: allow or deny */
   z.object({
     kind: z.literal('agent_start'),
     project: z.object({ id: z.string(), name: z.string() }),

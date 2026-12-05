@@ -3,7 +3,6 @@ import type { StoredMessage } from '@cc/protocol'
 import type { Store } from '../dev-services/store.js'
 import { asObj, tryParseJson } from '../json-value.js'
 import { isHubSender } from './hub-sender.js'
-import type { AgentStartRecord } from './agent-start-record.js'
 
 /** What a turn's end says (`TurnWho`): `cut`, an update of Centralu cut the turn and Centralu continued it (#1966) */
 export type TurnStarter = { cut?: true }
@@ -36,18 +35,10 @@ function readTurnSpan(raw: string | null): TurnSpan {
   return { ...(latest ? { latest } : {}), ...(kept ? { starts } : {}) }
 }
 
-/** What one owner change moves (`ChildOwnership.moveOwner`), as the session manager chose it */
-export type OwnerMove = {
-  /** The child sessions that move, in the order the handoff note lists them */
-  sessions: readonly string[]
-  /** The original's start_agent requests still open that move with it */
-  starts: readonly AgentStartRecord[]
-}
-
 type OwnershipStore = Pick<Store, 'children' | 'settings' | 'mailbox' | 'messages'>
 
 /**
- * Who owns a child session's work (#428): the start requests a session made, and what a handoff gave away. A change with a
+ * Who owns a child session's work (#428): what a handoff gave away. A change with a
  * store mirror writes it here; a handoff's move of what only memory holds is `moveOwner`, the stored move `Store.moveChildren`
  */
 export class ChildOwnership {
@@ -55,10 +46,7 @@ export class ChildOwnership {
   private readonly continuedCuts = new Set<string>()
   /** Running turns whose opening input the tool named (`turnNamed`), once per turn */
   private readonly named = new Set<string>()
-  /** start_agent requests whose card stands or whose worktree is set up (#673), by request id, until each ends */
-  private readonly starts = new Map<string, AgentStartRecord>()
-  readonly agentStarts: ReadonlyMap<string, AgentStartRecord> = this.starts
-  /** What a handoff gave away (#693): child session or start request id -> the original and its heir. Live only */
+  /** What a handoff gave away (#693): child session id -> the original and its heir. Live only */
   private readonly given = new Map<string, { from: string; to: string }>()
   readonly handedOver: ReadonlyMap<string, { from: string; to: string }> = this.given
   constructor(private readonly store: OwnershipStore) {}
@@ -124,33 +112,16 @@ export class ChildOwnership {
     this.continuedCuts.delete(sessionId)
   }
 
-  addAgentStart(rec: AgentStartRecord): void {
-    this.starts.set(rec.req.requestId, rec)
-  }
-  dropAgentStart(requestId: string): void {
-    this.starts.delete(requestId)
-  }
-
-  /** A start_agent call whose request a handoff gave away made its child (#693): the child is the new owner's */
-  recordHandedOver(id: string, from: string, to: string): void {
-    this.given.set(id, { from, to })
-  }
   forgetHandedOver(sessionId: string): void {
     for (const [id, h] of [...this.given]) if (id === sessionId || h.from === sessionId || h.to === sessionId) this.given.delete(id)
   }
 
   /**
-   * Moves what `from` owns of the given children to `to`, in memory (#693, #738): its start requests still open. `moveCards` runs
-   * next, for the cards that stand for the moving `starts`; then what moved is
-   * recorded as handed over, and the original's calls still waiting on it are ended. The caller has already moved what is stored
-   * (`Store.moveChildren`) and the sessions' own `askedBy` and `parentSessionId`. Nothing here awaits, so no event lands in the middle.
+   * Records the child sessions a handoff moved from `from` to `to` (#693, #738), in the order its note lists them: the original
+   * learns what it no longer follows, and its next agent_session or ask_project about one says where it went. The caller has
+   * already moved what is stored (`Store.moveChildren`) and the sessions' own `askedBy` and `parentSessionId`
    */
-  moveOwner(from: string, to: string, move: OwnerMove, moveCards: () => void): void {
-    const { sessions, starts } = move
-    moveCards()
-    // The original learns what it no longer follows (#693): a handoff can keep it, and its next agent_session or ask_project about one of these says
-    // where it went.
-    for (const id of [...sessions, ...starts.map((r) => r.req.requestId)]) this.given.set(id, { from, to })
+  moveOwner(from: string, to: string, sessions: readonly string[]): void {
+    for (const id of sessions) this.given.set(id, { from, to })
   }
 }
-

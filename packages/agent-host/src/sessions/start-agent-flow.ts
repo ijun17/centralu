@@ -1,84 +1,50 @@
 import { launchRefusal } from '@cc/protocol'
-import type { AgentStartRequest } from './agent-start-record.js'
-import { taskLine } from './ask-project.js'
 import { agentChoice, agentName, distinguishingText, givenAgentName } from './start-agent.js'
-import type {
-  ApprovalDetail,
-  PermissionPreset,
-  SessionInfo,
-} from '@cc/protocol'
+import type { SessionInfo } from '@cc/protocol'
 import type { ChildRunResult, StartAgentOpts } from '../adapters/contract.js'
 import type { DelegationHost } from './delegation-host.js'
 import { newAssistantAgentFolder } from './assistant-home.js'
 import { agentStartGateError } from './agent-start-gates.js'
-import { AgentConsents } from './agent-consents.js'
 import { AgentChoices } from './agent-choices.js'
-import { AgentStartRequests, type AgentChildMade } from './agent-start-requests.js'
-import {
-  ASSISTANT_PLACE,
-  agentStartPending,
-  agentStartPersonText,
-  assistantPlace,
-  type StartProgress,
-} from './start-agent-terms.js'
+import { ASSISTANT_PLACE, assistantPlace } from './start-agent-terms.js'
 import { realOs } from '../os/real.js'
 import { startFailedOf } from './start-facts.js'
 import { NO_AGENT_ADAPTER } from '../tool-answers.js'
 
+/** A child made and given its task: it works, and its reply comes to its starter by mail (design §5.3) */
+type AgentChildMade = { child: { id: string; name: string; tool: string }; notice: string | undefined; taskMail: string }
+
+/** What a child is made with: the start's checked choices */
+type AgentChoice = { tool: string; model?: string; effort?: string; worktreeBranch?: string; task: string; unchecked?: string; lsp?: boolean; name?: string }
+
 /**
- * start_agent (#561) and its requests (#673, #686): the setup, the person's consent, the
- * request a card keeps standing, and the child's start. Moved out of `DelegationFlow` as it was (#850);
- * what it reaches of the manager is `DelegationHost`.
+ * start_agent (#561, #686): the setup and the child's start, with no card (owner 12-06: starting a child asks nothing).
+ * What it reaches of the manager is `DelegationHost`.
  */
 export class AgentStartFlow {
-  /** The person's consent for a session to start agents (agent-consents.ts) */
-  private readonly consents: AgentConsents
   /** A child's worktree branch, and its model and effort checked (agent-choices.ts) */
   private readonly choices: AgentChoices
-  /** start_agent requests that outlive their call: a card standing (agent-start-requests.ts) */
-  private readonly requests: AgentStartRequests
 
   constructor(private readonly host: DelegationHost) {
-    this.consents = new AgentConsents(host)
     this.choices = new AgentChoices(host)
-    this.requests = new AgentStartRequests(host)
-  }
-
-  /** `AgentConsents.agentConsents` (agent-consents.ts), kept on the flow for its callers */
-  get agentConsents(): Set<string> {
-    return this.consents.agentConsents
   }
 
   /**
    * A start on this computer (#561; design §3, §6): in its own project, another or none. A start on a linked machine is the
    * remote implementation's (remote-agents.ts):
    *   1. Who may: an ordinary session of a trusted project (#382), not one deeper than the levels allow (levels.ts).
-   *   2. The person's consent (`ensureAgentConsent`): the project's trust for a `normal` caller (#673), else a card.
-   *   3. The child: a visible session in the caller's folder, marked `askedBy` the caller, under the caller's own permission preset.
-   *   4. The task goes as mail that needs the child's reply. A card does not hold the call: once one stands it answers "pending", and the
-   *      caller hears how it ended by a notice (agent-start-requests.ts). A start in a new worktree answers W20 once its child runs.
+   *   2. The child: a visible session in the caller's folder, marked `askedBy` the caller, under the caller's own permission preset.
+   *   3. The task goes as mail that needs the child's reply. A start in a new worktree answers W20 once its child runs.
    */
   async startAgent(callerId: string, opts: StartAgentOpts): Promise<ChildRunResult> {
-    const progress: StartProgress = {}
-    const asked = new Promise<ChildRunResult>((resolve) => {
-      progress.onAsking = () => {
-        const standing = progress.requestId ? this.host.children.agentStarts.get(progress.requestId) : undefined
-        if (standing) resolve(agentStartPending(standing.req))
-      }
-    })
-    const setting = this.setUpAgent(callerId, opts, progress)
-    const set = await Promise.race([setting, asked.then((r) => ({ done: r }))])
+    const set = await this.setUpAgent(callerId, opts)
     if ('done' in set) return set.done
     const { child, notice, taskMail } = set
     return { ok: true, state: 'working', sessionId: child.id, sessionName: child.name, tool: child.tool, taskMail, ...(notice ? { notice } : {}) }
   }
 
   /** Everything a start does before the child has its task; `done` is a final answer, otherwise the child works */
-  private async setUpAgent(
-    callerId: string,
-    opts: StartAgentOpts,
-    progress: StartProgress,
-  ): Promise<{ done: ChildRunResult } | AgentChildMade> {
+  private async setUpAgent(callerId: string, opts: StartAgentOpts): Promise<{ done: ChildRunResult } | AgentChildMade> {
     const done = (r: ChildRunResult) => ({ done: r })
     const caller = this.host.meta.get(callerId)
     /*
@@ -93,17 +59,16 @@ export class AgentStartFlow {
     if (!project) return done({ ok: false, error: this.host.startTexts.startProjectGone(!!elsewhere) })
     // A session outside any project has no repository to make a worktree of: it starts without one, and the answer says so
     const noWorktree = outside && (opts.worktree || opts.branch) ? this.host.startTexts.startNoWorktree : undefined
-    // Trust and level, checked once before any card. The trust is read again where the child's session is made (`SessionStarts.untrusted`, #2643),
-    // through the same gate (`trustGate`): a card allowed after the person took the trust away starts nothing
+    // Trust and level. The trust is read again where the child's session is made (`SessionStarts.untrusted`, #2643), through the same gate (`trustGate`)
     const gated = agentStartGateError(this.host, callerId, project.id)
     if (gated) return done({ ok: false, error: gated })
     const tool = opts.tool ?? this.host.firstTool(project.defaultTool)
     if (!tool) return done({ ok: false, error: NO_AGENT_ADAPTER })
     const adapter = this.host.adapters.get(tool)
     if (!adapter) return done({ ok: false, error: this.host.startTexts.startNoTool(tool, [...this.host.adapters.keys()]) })
-    // The Assistant's child launches with no project's trust (#2577): a tool that cannot keep its folder's files out is refused before any card
+    // The Assistant's child launches with no project's trust (#2577): a tool that cannot keep its folder's files out is refused
     if (outside) {
-      const asked = { permissionPreset: caller.permissionPreset, projectTrusted: false }
+      const asked = { projectTrusted: false }
       if (launchRefusal(adapter.capabilities, adapter.descriptor.label, asked)) {
         const can = [...this.host.adapters.values()].filter((a) => !launchRefusal(a.capabilities, a.descriptor.label, asked)).map((a) => a.descriptor.name)
         return done({ ok: false, error: this.host.startTexts.startCannotOutside(adapter.descriptor.label, can) })
@@ -135,23 +100,12 @@ export class AgentStartFlow {
     const given = givenAgentName(opts.name)
     const siblings = [...this.host.meta.values()].filter((s) => s.askedBy === callerId).map((s) => s.name)
     const basis = given ?? distinguishingText(opts.task, siblings)
-    // A new worktree (part 2): its branch is settled before the card, which names it
+    // A new worktree (part 2): its branch is settled first
     const worktree = !noWorktree && (opts.worktree || opts.branch) ? await this.agentWorktreeBranch(project, opts, basis) : null
     if (worktree && 'error' in worktree) return done({ ok: false, error: worktree.error })
     // A worktree child is named by its branch, as every worktree session is, unless the caller named it
     const name = given ?? (worktree ? undefined : agentName(basis))
 
-    const detail: Extract<ApprovalDetail, { kind: 'agent_start' }> = {
-      kind: 'agent_start',
-      project: { id: project.id, name: project.name },
-      tool: adapter.descriptor.label,
-      ...(model ? { model } : {}),
-      ...(difficulty ? { difficulty } : {}),
-      preset: caller.permissionPreset,
-      ...(worktree ? { worktree: { branch: worktree.branch } } : {}),
-      text: taskLine(opts.task),
-      ...(given ? { name: given } : {}),
-    }
     const choice = {
       tool,
       ...(model ? { model } : {}),
@@ -162,47 +116,18 @@ export class AgentStartFlow {
       ...(opts.lsp !== undefined ? { lsp: opts.lsp } : {}),
       ...(name ? { name } : {}),
     }
-    let request: AgentStartRequest | undefined
-    const consent = await this.ensureAgentConsent(callerId, detail, undefined, (requestId) => {
-      request = { requestId, callerId, projectId: project.id, ...choice, detail }
-      this.openAgentStart(request)
-      progress.requestId = requestId
-      progress.onAsking?.()
-    })
-    if (!consent.ok) {
-      // The host is leaving (a swap or a quit), not the person answering: the caller is told nothing (design §5.7, owner 12-05 Q4)
-      if (request && consent.why === 'withdrawn' && this.host.disposing) return done(agentStartPending(request))
-      if (request) {
-        // A request withdrawn for a reason of its own (trust taken away, its caller deleted) ended with that reason already
-        const how = consent.why === 'denied' ? 'denied' : 'withdrawn'
-        this.endAgentStart(request.requestId, { error: consent.error, person: agentStartPersonText(request, how), onCard: consent.why === 'denied' })
-      }
-      return done(consent)
-    }
     // A start in a new worktree answers once the worktree is made and set up and the child runs, with its id (design §13 W20)
-    // A handoff while the card stood moved the request to the session that took over (#693): the child is that session's
-    const r = await this.createAgentChild(request?.callerId ?? callerId, { id: project.id, name: project.name, path: project.path }, choice, request?.detail.preset)
-    if (request) {
-      if ('child' in r) this.endAgentStart(request.requestId, { childId: r.child.id, taskMail: r.taskMail, ...(r.notice ? { note: r.notice } : {}) })
-      else {
-        const error = r.done.ok ? this.host.startTexts.noSessionCreated : r.done.error
-        this.endAgentStart(request.requestId, { error, person: agentStartPersonText(request, 'failed', error) })
-      }
-    }
-    return r
+    return this.createAgentChild(callerId, { id: project.id, name: project.name, path: project.path }, choice)
   }
 
   /**
-   * The child itself, once the person (or the project's trust) allowed it (#561, #673): made in the
-   * caller's folder or a new worktree, named, and given the task. What the start rests on was checked once, before any
-   * card; a target that changed meanwhile fails with its own error. The child runs at the preset the person read on the
-   * card (`approvedPreset`, owner 12-05 B-8), else the caller's.
+   * The child itself (#561): made in the caller's folder or a new worktree, named, and given the task, at the caller's
+   * own preset. A target that changed since the start's checks fails with its own error
    */
-  async createAgentChild(
+  private async createAgentChild(
     callerId: string,
     project: { id: string; name: string; path: string },
-    choice: Pick<AgentStartRequest, 'tool' | 'model' | 'effort' | 'worktreeBranch' | 'task' | 'unchecked' | 'lsp' | 'name'>,
-    approvedPreset?: PermissionPreset,
+    choice: AgentChoice,
   ): Promise<{ done: ChildRunResult } | AgentChildMade> {
     const done = (r: ChildRunResult) => ({ done: r })
     const caller = this.host.meta.get(callerId)!
@@ -229,8 +154,8 @@ export class AgentStartFlow {
         tool,
         ...(model ? { model } : {}),
         ...(effort ? { effort } : {}),
-        // The card's, or the caller's own with no card (#561): a preset the caller cannot change for it afterwards
-        permissionPreset: approvedPreset ?? caller.permissionPreset,
+        // The caller's own (#561): a preset the caller cannot change for it afterwards
+        permissionPreset: caller.permissionPreset,
         askedBy: callerId,
         // Code intelligence (#686): off for a child unless its caller asked for it
         ...(choice.lsp !== undefined ? { lsp: choice.lsp } : {}),
@@ -245,10 +170,8 @@ export class AgentStartFlow {
       if (scratch) await realOs().files.promises.rm(scratch, { recursive: true, force: true }).catch(() => {})
       return done({ ok: false, error: this.host.startTexts.couldNotStart(startFailedOf(e)) })
     }
-    // A request stored by an older host carries no name: named from its task, as that host did
-    const name = choice.name ?? (worktree ? undefined : agentName(choice.task))
     // A worktree session is named by its branch, as every worktree session is, unless the caller named it (#861)
-    if (name) this.host.rename(child.id, name)
+    if (choice.name) this.host.rename(child.id, choice.name)
     // What its setup could not do reaches it first, as Centralu's notice (#841 item 3: an agent met a missing `.env` as a failing command)
     if (setupProblems.length) this.host.notice(child.id, this.host.startTexts.worktreeSetup(setupProblems))
     // The task is mail from its starter that needs the child's reply (design §5.3): the delivery gives it as the child's first input
@@ -267,30 +190,5 @@ export class AgentStartFlow {
   /** `AgentChoices.agentChoiceError` (agent-choices.ts), kept on the flow for its callers */
   private agentChoiceError(...a: Parameters<AgentChoices['agentChoiceError']>): ReturnType<AgentChoices['agentChoiceError']> {
     return this.choices.agentChoiceError(...a)
-  }
-
-  /** `AgentConsents.ensureAgentConsent` (agent-consents.ts), kept on the flow for its callers */
-  ensureAgentConsent(...a: Parameters<AgentConsents['ensureAgentConsent']>): ReturnType<AgentConsents['ensureAgentConsent']> {
-    return this.consents.ensureAgentConsent(...a)
-  }
-
-  /** `AgentConsents.agentConsentFrom` (agent-consents.ts), kept on the flow for its callers */
-  agentConsentFrom(...a: Parameters<AgentConsents['agentConsentFrom']>): ReturnType<AgentConsents['agentConsentFrom']> {
-    return this.consents.agentConsentFrom(...a)
-  }
-
-  /** `AgentStartRequests.openAgentStart` (agent-start-requests.ts), kept on the flow for its callers */
-  private openAgentStart(...a: Parameters<AgentStartRequests['openAgentStart']>): ReturnType<AgentStartRequests['openAgentStart']> {
-    return this.requests.openAgentStart(...a)
-  }
-
-  /** `AgentStartRequests.endAgentStart` (agent-start-requests.ts), kept on the flow for its callers */
-  private endAgentStart(...a: Parameters<AgentStartRequests['endAgentStart']>): ReturnType<AgentStartRequests['endAgentStart']> {
-    return this.requests.endAgentStart(...a)
-  }
-
-  /** `AgentStartRequests.withdrawAgentStart` (agent-start-requests.ts), kept on the flow for its callers */
-  withdrawAgentStart(...a: Parameters<AgentStartRequests['withdrawAgentStart']>): ReturnType<AgentStartRequests['withdrawAgentStart']> {
-    return this.requests.withdrawAgentStart(...a)
   }
 }

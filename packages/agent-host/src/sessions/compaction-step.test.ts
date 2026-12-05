@@ -16,7 +16,6 @@ describe("the turn a compaction's next step opens in a child (#2164)", () => {
     clock.t = Date.now()
     m = wireHostMail(w.mgr, w.store, { now: () => clock.t })
     m.delivery.start()
-    w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
   })
   afterEach(async () => {
     m.delivery.stop()

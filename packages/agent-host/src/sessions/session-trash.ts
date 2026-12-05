@@ -187,18 +187,12 @@ export class SessionTrash {
 
   /**
    * What moving the session to the session archive drops that restoring does not bring back, in words for a card (see the lines of
-   * `trashSessionOnce` that let go of what the session held): work it waits on, reports its
-   * children owe it, the start_agent cards it raised, what the person allowed it to read or start
+   * `trashSessionOnce` that let go of what the session held): work it waits on, reports its children owe it, what the
+   * person allowed it to read
    */
   lossesOf(sessionId: string): string[] {
-    const c = this.host.children
     const name = (id: string) => plainQuoted(this.host.meta.get(id)?.name ?? id, 60)
     const out: string[] = []
-    const starts = [...c.agentStarts.values()].filter((r) => r.req.callerId === sessionId).length
-    if (starts) out.push(`${starts === 1 ? 'A start card it raised is' : `${starts} start cards it raised are`} withdrawn.`)
-    if (this.host.delegationFlow.starts.agentConsents.has(sessionId)) {
-      out.push('What the person allowed it (starting agents) is dropped; a restored session asks again.')
-    }
     /*
      * Work in the mailbox (#1512, mailbox §7.7): restoring does not bring it back. What waited for its answer is settled `gone` and its
      * senders are told; a task it owed a report of is reported as stopped by the old path. A session that handed over gives all of it to
@@ -307,17 +301,10 @@ export class SessionTrash {
     const heir = this.host.handoffHeir(sessionId)
     if (heir) this.host.moveChildren(sessionId, heir, 'removed')
     for (const observer of this.host.turnObservers.get(sessionId) ?? []) observer.fail(new Error('the person deleted the session before it answered'))
-    this.host.delegationFlow.starts.agentConsents.delete(sessionId)
     // What a handoff gave away from it, or to it, or the given work itself (#693)
     this.host.children.forgetHandedOver(sessionId)
-    // Its start_agent requests (#673): a standing card is withdrawn, with a line saying so if the session is restored
-    for (const rec of [...this.host.children.agentStarts.values()]) {
-      if (rec.req.callerId !== sessionId) continue
-      this.host.delegationFlow.starts.withdrawAgentStart(rec.req.requestId, null)
-    }
     this.host.updateApplyConsents.delete(sessionId)
-    // A capability question raised on this session has nowhere left to be answered (D-4) — it is ended with
-    // no answer (the window does not remember it, just declines)
+    // A card raised on this session has nowhere left to be answered: it is ended with no answer
     for (const ask of [...this.host.hostCards.hostAsks.values()]) {
       if (ask.sessionId !== sessionId) continue
       this.host.hostCards.hostAsks.delete(ask.requestId)

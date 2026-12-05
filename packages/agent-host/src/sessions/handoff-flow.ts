@@ -161,7 +161,7 @@ export class HandoffFlow {
       )
       if (decision === 'deny') return loggedHandoffRefusal(callerId, target.id, { why: 'denied', name: target.name })
       if (decision === null) return loggedHandoffRefusal(callerId, target.id, { why: 'withdrawn' })
-      always = decision === 'always' || decision === 'always_project'
+      always = decision === 'always'
     }
     // Read again: the target may have started a turn, gone, or been handed off while the card stood
     const now = this.host.meta.get(target.id)

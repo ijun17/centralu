@@ -135,7 +135,7 @@ export const appsParams = {
    * when the rule gives it the app.
    */
   'apps.reach': z.object({ sessionId: SessionId, appId: AppId, projectId: ProjectId.nullable() }),
-  /** 'apps': its apps attach to the caller; 'agents': its sessions start agents in it. Newest first */
+  /** 'apps': its apps attach to the caller. Newest first */
   'projectConsents.list': z.object({}),
   /** The next reach from that project to that one asks again */
   'projectConsents.revoke': z.object({

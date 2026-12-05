@@ -15,7 +15,6 @@ describe('a turn its process took with it (#839)', () => {
   let m: HostMail
   beforeEach(async () => {
     w = await crossWorld()
-    w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
     m = w.mail
   })
   afterEach(async () => {

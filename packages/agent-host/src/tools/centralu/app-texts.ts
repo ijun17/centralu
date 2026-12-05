@@ -1,7 +1,7 @@
 import type { AppUpkeepTexts } from '../../sessions/app-upkeep-flow.js'
 import { durationText, minuteText } from '../../timing.js'
 import type { TrustTexts } from '../../sessions/trust-flow.js'
-import { awayLine, consentWords } from './words.js'
+import { awayLine } from './words.js'
 import { appPlaceLabel, projectPlace, shown } from '../../place-labels.js'
 import type { LookupTexts } from '../../sessions/app-lookup.js'
 import { cardWithdrawn, plainQuoted, counted, cardDenied } from '../../tool-answers.js'
@@ -31,7 +31,7 @@ export const APP_TRUST_TEXTS = {
     if (consents) {
       lines.push(
         consents.length ? `${consents.length} remembered ${consents.length === 1 ? 'consent' : 'consents'} of one project reaching another (revoke_project_consent revokes one, so the next reach asks again):` : 'No remembered consent of one project reaching another.',
-        ...rows(consents, (c) => `- ${projectPlace({ id: c.fromProjectId, name: c.fromName }, all.machines)} may ${consentWords(c.kind)} ${projectPlace({ id: c.toProjectId, name: c.toName, machine: c.machine ?? null }, all.machines)}, since ${new Date(c.decidedAt).toISOString().slice(0, 10)}`),
+        ...rows(consents, (c) => `- ${projectPlace({ id: c.fromProjectId, name: c.fromName }, all.machines)} may attach the apps of ${projectPlace({ id: c.toProjectId, name: c.toName, machine: c.machine ?? null }, all.machines)}, since ${new Date(c.decidedAt).toISOString().slice(0, 10)}`),
       )
     }
     lines.push(...awayLine(all, 'the apps and answers kept'))

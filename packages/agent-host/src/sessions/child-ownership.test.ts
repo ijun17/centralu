@@ -54,10 +54,10 @@ function begins(id: string): void {
 
 describe('forgetting a session', () => {
   it('drops what a handoff gave from it or to it', () => {
-    own.recordHandedOver('c1', 'gone', 'heir')
-    own.recordHandedOver('c2', 'other', 'gone')
-    own.recordHandedOver('gone', 'x', 'y')
-    own.recordHandedOver('c3', 'other', 'heir')
+    own.moveOwner('gone', 'heir', ['c1'])
+    own.moveOwner('other', 'gone', ['c2'])
+    own.moveOwner('x', 'y', ['gone'])
+    own.moveOwner('other', 'heir', ['c3'])
     own.forgetHandedOver('gone')
     expect([...own.handedOver.keys()]).toEqual(['c3'])
   })

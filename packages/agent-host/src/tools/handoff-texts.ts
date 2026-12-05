@@ -18,8 +18,6 @@ function canText(c: MovedChild): string {
       return `You can stop or archive it, as a session you started: ${call('sessions', 'stop', { sessionId: shortId(c.handle) })}.`
     case 'none':
       return 'You did not start it, so you cannot stop or archive it.'
-    case 'card':
-      return 'The card stands in your session; if the person allows it, the session it starts is yours.'
     case 'callApp':
       return `Its tools are yours: ${call('app', 'find', { app: c.name })} lists them.`
     case 'reachApp':
@@ -31,7 +29,7 @@ function canText(c: MovedChild): string {
   }
 }
 
-const STATES: Record<Exclude<MovedState, 'startCard'>, string> = {
+const STATES: Record<MovedState, string> = {
   question: 'waiting on a question',
   approval: 'waiting for an approval',
   working: 'working',
@@ -43,10 +41,7 @@ const STATES: Record<Exclude<MovedState, 'startCard'>, string> = {
   awaiting: 'waiting for an answer',
 }
 
-const stateText = (c: MovedChild): string => (c.state === 'startCard' ? `waiting for the person to allow starting ${c.tool ?? ''}: “${c.name}”` : STATES[c.state])
-
 function movedLabel(c: MovedChild): string {
-  if (c.request) return 'start request'
   if (c.app) return `app "${oneLineText(c.name, 120)}"`
   if (c.message) return `mail message "${oneLineText(c.name, 120)}"`
   return `"${oneLineText(c.name, 120)}"${c.project ? ` (project ${c.project})` : ''}`
@@ -79,7 +74,7 @@ export function movedWork(moved: readonly MovedChild[]): string {
         ]
       : []),
     '',
-    ...moved.filter((c) => !c.folded).map((c) => `- ${movedLabel(c)} — ${stateText(c)} — handle: ${c.handle}. ${canText(c)}`),
+    ...moved.filter((c) => !c.folded).map((c) => `- ${movedLabel(c)} — ${STATES[c.state]} — handle: ${c.handle}. ${canText(c)}`),
     ...(folded > 0
       ? [
           `- ${folded} finished session${one ? '' : 's'} — finished. ${call('sessions', 'find')} lists ${one ? 'it' : 'them'} with ${one ? 'its' : 'their'} names, ids and states. ` +
@@ -94,7 +89,7 @@ export function movedWork(moved: readonly MovedChild[]): string {
   ].join('\n')
 }
 
-const item = (c: MovedChild) => `${movedLabel(c)} (${stateText(c)})`
+const item = (c: MovedChild) => `${movedLabel(c)} (${STATES[c.state]})`
 
 /** The original's one line (#2360): the Assistant's handoff when there was one, and where what moved went */
 export function originalTold({ handedOffBy, heir, moved }: { handedOffBy: HandedOffBy | null; heir: { name: string; id: string }; moved: readonly MovedChild[] }): string {

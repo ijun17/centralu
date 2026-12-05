@@ -3,7 +3,7 @@ import { trimmed, trustedJsonText } from '../../json-value.js'
 import type { HousekeepingTexts } from '../../sessions/housekeeping-flow.js'
 import { counted } from '../../tool-answers.js'
 import type { TrustTexts } from '../../sessions/trust-flow.js'
-import { awayLine, consentWords, notPlain } from './words.js'
+import { awayLine, notPlain } from './words.js'
 import { acrossRefused } from '../remote-texts.js'
 import { nothingWas } from '../project-texts.js'
 import { projectPlace, shown, shownPath } from '../../place-labels.js'
@@ -94,8 +94,8 @@ export const PROJECTS = [
   command('projects', {
     name: 'revoke_project_consent',
     about: 'Revokes a grant of one project reaching another (a remembered consent), so the next reach asks again. Acts at once.',
-    args: z.object({ from: z.string().describe('Project name or id.'), to: z.string().describe('Project name or id.'), kind: z.enum(['apps', 'agents']) }),
-    run: ({ from, to, kind }, ctx) => trustFlow({ action: 'revoke_consent', from, to, kind }, ctx),
+    args: z.object({ from: z.string().describe('Project name or id.'), to: z.string().describe('Project name or id.') }),
+    run: ({ from, to }, ctx) => trustFlow({ action: 'revoke_consent', from, to }, ctx),
   }),
   command('projects', {
     name: 'project_git_status',
@@ -153,7 +153,7 @@ export const PROJECT_TRUST_TEXTS = {
   trusted: (label) => `${label} is trusted now: its apps may run and its settings apply.`,
   untrusted: (label) =>
     `${label} is not trusted now: its apps stop and attach nowhere, and its sessions stop (an idle one now, a busy one when its turn ends) and cannot start until it is trusted again. set_project_trust with trusted true asks the person to trust it again.`,
-  noConsent: ({ from, to, kind }) => `No remembered consent lets ${shown(from)} ${consentWords(kind)} ${shown(to)}; list_app_grants lists them.`,
+  noConsent: ({ from, to }) => `No remembered consent lets ${shown(from)} attach the apps of ${shown(to)}; list_app_grants lists them.`,
   consentsMatch: (n) => `${n} remembered consents match; give the project ids list_app_grants shows.`,
-  revoked: (c) => `Revoked: ${shown(c.fromName)} may no longer ${consentWords(c.kind)} ${shown(c.toName)} unasked; the next time it does, the person is asked again.`,
+  revoked: (c) => `Revoked: ${shown(c.fromName)} may no longer attach the apps of ${shown(c.toName)} unasked; the next time it does, the person is asked again.`,
 } satisfies Partial<TrustTexts>

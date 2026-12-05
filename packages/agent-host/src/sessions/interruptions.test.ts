@@ -150,7 +150,6 @@ function host(o: { updateResume?: UpdateResumeFolder } = {}) {
 async function parentAndChild(h: ReturnType<typeof host>) {
   const project = await trustedProject(h.mgr, root)
   h.mgr.setProjectTrusted(project.id, true)
-  store.permissions.setProjectConsent(project.id, project.id, 'agents')
   const parent = (await h.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })).id
   const started = await h.mgr.startAgent(parent, { task: 'fix the sidebar indent' })
   if (!started.ok) throw new Error(started.error)

@@ -55,7 +55,6 @@ function host(updateResume?: UpdateResumeFolder) {
 async function parentOf(h: ReturnType<typeof host>, preset: 'normal' | 'safe' = 'normal') {
   const project = await h.mgr.projectCreation.addProject(root)
   h.mgr.setProjectTrusted(project.id, true)
-  if (preset === 'normal') store.permissions.setProjectConsent(project.id, project.id, 'agents')
   const parent = (await h.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: preset })).id
   h.mgr.rename(parent, 'Planner')
   return { project: project.id, parent }
@@ -230,7 +229,6 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     const h = host()
     const project = await h.mgr.projectCreation.addProject(root)
     h.mgr.setProjectTrusted(project.id, true)
-    store.permissions.setProjectConsent(project.id, project.id, 'agents')
     /*
      * A session under it that it did not start: a row an older build's worktree manager left (#561 part 3). Before #1948 an auto session also
      * reached one by agent_session send; mail to a session it did not start is mail now (docs/plans/mailbox.md §10.6.6)
@@ -286,26 +284,6 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     // The original is told, and asking about the child says where it went
     expect(events).toContainEqual(expect.objectContaining({ type: 'notice', sessionId: parent, text: expect.stringContaining('1 finished session also moved to') }))
     expect(events.find((e) => e.type === 'notice' && e.sessionId === parent)).toMatchObject({ text: expect.not.stringContaining('Quick check') })
-  })
-
-  it("moves a start_agent card still standing: it stands in the new session, and its approval starts the new session's child", async () => {
-    const h = host()
-    const { project, parent } = await parentOf(h, 'safe')
-    const call = h.mgr.startAgent(parent, { task: 'needs a yes' })
-    const cardIn = (id: string) => h.mgr.listSessions().find((s) => s.id === id)?.pendingApproval
-    await eventually(() => cardIn(parent)?.detail.kind === 'agent_start')
-    const requestId = cardIn(parent)!.requestId
-    const heir = await handOff(h, project, parent)
-
-    // Closed in the original (deleted here, as a handoff does by default) and never raised there again
-    expect(events.filter((e) => e.type === 'approval_request' && e.sessionId === parent)).toHaveLength(1)
-    // The new session's first turn (reading the note) hides the card; it stands again when that turn ends (#673)
-    h.claude.handles.get(heir)!.answer('I have read the note')
-    await eventually(() => cardIn(heir)?.requestId === requestId)
-    expect(readFileSync(handoffNotePath(project, parent), 'utf8')).toContain(`handle: ${requestId}`)
-    h.mgr.inputs.respondApproval(heir, requestId, 'allow')
-    await call
-    await eventually(() => h.mgr.listSessions().some((s) => s.askedBy === heir))
   })
 
   it('survives a host restart: the next host reports the working child to the new session', async () => {
@@ -449,19 +427,6 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     const [task] = store.mailbox.feedOf(addressOf(child), { limit: 10 }).filter((m) => m.needsReply)
     await h.mgr.runCentraluTool(child, 'mail', { action: 'reply', args: { mailId: task!.id, text: 'done here' } })
     expect(store.mailbox.feedOf(addressOf(heir), { limit: 10 }).filter((m) => m.replyTo === task!.id).map((m) => m.body)).toEqual(['done here'])
-  })
-
-  it('withdraws a removed original\'s standing start card instead of raising it in the new session', async () => {
-    const h = host()
-    const { project, parent } = await parentOf(h, 'safe')
-    const heir = await handOff(h, project, parent, false)
-    // A start never waits: it answers at once that the card stands
-    expect(await h.mgr.startAgent(parent, { task: 'needs a yes' })).toMatchObject({ ok: true, state: 'pending' })
-    await eventually(() => h.mgr.listSessions().find((s) => s.id === parent)?.pendingApproval?.detail.kind === 'agent_start')
-    await h.mgr.trash.trashSession(parent)
-
-    expect(h.mgr.listSessions().find((s) => s.id === heir)?.pendingApproval ?? null).toBeNull()
-    expect(events.filter((e) => e.type === 'approval_request' && e.sessionId === heir)).toEqual([])
   })
 
   it('does not choose a successor that is being deleted at the same time', async () => {

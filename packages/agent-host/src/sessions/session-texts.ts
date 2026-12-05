@@ -9,20 +9,19 @@ import type { ForkFact } from '../dev-services/git-worktree.js'
  * unread report of one, counted rather than listed (#1475)
  */
 export type MovedChild = {
-  handle: string; name: string; state: MovedState; can: MovedCan; project?: string; request?: boolean
+  handle: string; name: string; state: MovedState; can: MovedCan; project?: string
   message?: boolean
   app?: boolean
   folded?: boolean
-  tool?: string
 }
 
-export type MovedState = 'question' | 'approval' | 'working' | 'finished' | 'startCard' | 'attached' | 'notAttached' | 'task' | 'unread' | 'awaiting'
+export type MovedState = 'question' | 'approval' | 'working' | 'finished' | 'attached' | 'notAttached' | 'task' | 'unread' | 'awaiting'
 
 /** The Assistant's handoff of the original (#694) */
 export type HandedOffBy = { by: string; tool: string; successorId: string; mode: 'record' | 'agent' }
 
 /** What the new session can do with a moved piece */
-export type MovedCan = 'read' | 'stop' | 'none' | 'card' | 'callApp' | 'reachApp' | 'doTask' | 'answer'
+export type MovedCan = 'read' | 'stop' | 'none' | 'callApp' | 'reachApp' | 'doTask' | 'answer'
 
 /** `count` lines of one side a read did not show; `seq`: where the read that goes on starts */
 export type ReadStopped = { budget: number; count: number; side: 'older' | 'newer'; seq: number; viaHub: boolean }

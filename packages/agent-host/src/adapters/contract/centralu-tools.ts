@@ -85,7 +85,7 @@ export type TrustRequest =
   | { action: 'remove_rule'; id: number }
   | { action: 'list_app_grants'; app?: string; project?: string }
   | { action: 'forget_app_answer'; app: string; project?: string; capability: string }
-  | { action: 'revoke_consent'; from: string; to: string; kind: 'apps' | 'agents' }
+  | { action: 'revoke_consent'; from: string; to: string }
   | { action: 'share_app'; app: string; project?: string; shared: boolean }
   | { action: 'set_limits'; changes: AgentLimitChanges }
 

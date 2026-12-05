@@ -3,10 +3,7 @@ import { z } from 'zod'
 import type { PermissionPreset } from '@cc/protocol'
 import type { AcrossFact } from '../mail/across-fact.js'
 
-/*
- * What a start tells its caller, as facts (design §5.8, §10): the sessions module says what happened, the MCP module words it
- * (`START_TEXTS`, tools/start-texts.ts), as the mailbox's `MailTexts` are worded. The host plugs the words in.
- */
+// What a start tells its caller, as facts (design §5.8, §10), worded by `START_TEXTS` (tools/start-texts.ts)
 
 /** A start that has its session. `note`: what the start could not check or chose instead of what was asked (an unchecked model, the difficulty's fallback) */
 export type Started = { session: { id: string; name: string }; taskMail: string; project: string | null; machine: string | null; worktree: boolean; note?: string }
@@ -22,8 +19,6 @@ export type StartTexts = {
   told(fact: StartTold): string
   /** Why a caller at the deepest level starts no session */
   levelHeld(fact: LevelHeld): string
-  startDenied: string
-  startWithdrawn: string
   askerGone: string
   notGitRepo: string
   badBranch(asked: string): string
