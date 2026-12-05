@@ -332,8 +332,6 @@ export class SessionTrash {
     this.host.restartPolicy.trustRestartNotice.delete(sessionId)
     // A deleted session's branch is never asked about again (#392: one entry per worktree session ever made)
     this.host.prCheckedAt.delete(sessionId)
-    // What was kept of its turns for a hub that followed it (#1604)
-    this.host.children.forgetTurns(sessionId)
     this.host.forgetCommits(sessionId)
     this.host.cardRests.forget(sessionId)
     this.host.stopWatchingReconnect(sessionId)

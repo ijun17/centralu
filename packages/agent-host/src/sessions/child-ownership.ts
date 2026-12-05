@@ -1,41 +1,5 @@
-import { TurnOrigin } from '@cc/protocol'
-import type { StoredMessage } from '@cc/protocol'
-import type { Store } from '../dev-services/store.js'
-import { asObj, tryParseJson } from '../json-value.js'
-import { isHubSender } from './hub-sender.js'
-
 /** What a turn's end says (`TurnWho`): `cut`, an update of Centralu cut the turn and Centralu continued it (#1966) */
 export type TurnStarter = { cut?: true }
-type Entry = { id: string; origin?: TurnOrigin }
-/**
- * The entry a user row is, when it went in under an input id (#1639), with the hub's session it came from. A first prompt and the words read
- * back from the tool's own record (`transcript`) carry none
- */
-function entryOf(row: StoredMessage): Entry | undefined {
-  const p = asObj(row.payload)
-  if (row.role !== 'user' || typeof p.inputId !== 'string') return undefined
-  const hub = TurnOrigin.safeParse({ seq: row.seq, from: p.from })
-  return { id: p.inputId, ...(hub.success && isHubSender(hub.data.from.sessionId) ? { origin: hub.data } : {}) }
-}
-/**
- * Where a session's turns began (#1604), in `turn_span:<session>`, also across a host swap: `latest`, the turn a stop cut (`latestTurnRows`), and
- * `starts`, the last `TURN_STARTS_KEPT`, where the inputs a tool names are looked up (`turnNamed`)
- */
-const turnSpanKey = (sessionId: string) => `turn_span:${sessionId}`
-const TURN_STARTS_KEPT = 8
-type TurnSpan = { latest?: { since: number }; starts?: readonly number[] }
-function readTurnSpan(raw: string | null): TurnSpan {
-  if (raw === null) return {}
-  const p = asObj(tryParseJson(raw))
-  const l = asObj(p.latest)
-  const latest = typeof l.since === 'number' ? { since: l.since } : undefined
-  const listed: unknown[] = Array.isArray(p.starts) ? p.starts : []
-  const starts = listed.filter((s): s is number => typeof s === 'number')
-  const kept = latest && starts.length === listed.length && starts.at(-1) === latest.since
-  return { ...(latest ? { latest } : {}), ...(kept ? { starts } : {}) }
-}
-
-type OwnershipStore = Pick<Store, 'children' | 'settings' | 'mailbox' | 'messages'>
 
 /**
  * Who owns a child session's work (#428): what a handoff gave away. A change with a
@@ -44,63 +8,12 @@ type OwnershipStore = Pick<Store, 'children' | 'settings' | 'mailbox' | 'message
 export class ChildOwnership {
   /** Sessions whose running turn an update cut and Centralu continued (#1966): the turn's end carries it, once. Memory only */
   private readonly continuedCuts = new Set<string>()
-  /** Running turns whose opening input the tool named (`turnNamed`), once per turn */
-  private readonly named = new Set<string>()
   /** What a handoff gave away (#693): child session id -> the original and its heir. Live only */
   private readonly given = new Map<string, { from: string; to: string }>()
   readonly handedOver: ReadonlyMap<string, { from: string; to: string }> = this.given
-  constructor(private readonly store: OwnershipStore) {}
 
-  /** The session is deleted: nothing kept of its turns (for a hub that followed them) is kept (`purgeSession` removes the same keys by their shape) */
-  forgetTurns(sessionId: string): void {
-    this.store.settings.deleteAppSetting(turnSpanKey(sessionId))
-    this.named.delete(sessionId)
-  }
-  /**
-   * A turn began after row `seq` of the session's record: the turn's own text is every row after it (#1604). Kept for every session, not only
-   * one a hub follows: a stop notice quotes the stopped turn's words, never the turn before's (#1946)
-   */
-  noteTurnStart(sessionId: string, seq: number): void {
-    this.store.settings.updateAppSetting(turnSpanKey(sessionId), (raw) => {
-      const was = readTurnSpan(raw)
-      const starts = [...(was.starts ?? []), seq].slice(-TURN_STARTS_KEPT)
-      return JSON.stringify({ latest: { since: seq }, starts })
-    })
-  }
-  /** The rows of the turn that began last, ended or not (#1946): the turn a stop cut, though an update's continue runs on in it */
-  latestTurnRows(sessionId: string): { after: number } | undefined {
-    const since = readTurnSpan(this.store.settings.appSetting(turnSpanKey(sessionId))).latest?.since
-    return since === undefined ? undefined : { after: since }
-  }
-  /** Whose a turn is is read from the store's user rows (#1639, docs/plans/turn-starter.md "After #1948 step 3"): the session's entries after row `after` */
-  private entries(sessionId: string, after: number, inputs?: readonly string[]): Entry[] {
-    return this.store.messages.loadUserRowsFrom(sessionId, after).flatMap((row) => {
-      const e = entryOf(row)
-      return e && (!inputs || inputs.includes(e.id)) ? [e] : []
-    })
-  }
-  /**
-   * The entries the tool named, looked up from the oldest turn start kept: a message given that many turns ago is no longer run. Every row while
-   * fewer are kept: a message given before the first turn begins is before every start
-   */
-  private namedEntries(sessionId: string, inputs: readonly string[]): Entry[] {
-    const kept = readTurnSpan(this.store.settings.appSetting(turnSpanKey(sessionId))).starts ?? []
-    return this.entries(sessionId, kept.length < TURN_STARTS_KEPT ? 0 : (kept[0] ?? 0), inputs)
-  }
-
-  /**
-   * The tool names the inputs the turn opening now runs for (#1639, `SessionHandle.turnStartInputs`), once per turn: the rows given under them
-   * decide it (`starterFor`); none (a mail wake, a compact, a quiet note, `[]`): the CLI's own. `null`: not an opening, nothing changes.
-   * Returns the hub's message it ran for, the last one named (#1604), said with the event that opens it
-   */
-  turnNamed(sessionId: string, inputs: readonly string[] | null | undefined): TurnOrigin | undefined {
-    if (inputs === null || inputs === undefined || this.named.has(sessionId)) return undefined
-    this.named.add(sessionId)
-    return this.namedEntries(sessionId, inputs).at(-1)?.origin
-  }
   /** The turn ends: what its end says (`TurnStarter`), kept nowhere after */
   turnEnded(sessionId: string): TurnStarter {
-    this.named.delete(sessionId)
     return this.continuedCuts.delete(sessionId) ? { cut: true } : {}
   }
   /** The turn running was cut by an update and continued (#1966): its end says so (`TurnStarter.cut`) */

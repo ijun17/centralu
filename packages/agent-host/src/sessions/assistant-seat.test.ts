@@ -39,7 +39,7 @@ beforeEach(() => {
     ['a', session('a')],
     ['b', session('b', { projectId: 'p2' })],
   ])
-  children = new ChildOwnership(store)
+  children = new ChildOwnership()
   linked = null
   host = {
     store,

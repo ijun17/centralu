@@ -29,7 +29,7 @@ beforeEach(() => {
     store,
     meta,
     running,
-    children: new ChildOwnership(store),
+    children: new ChildOwnership(),
     handles: new Map([['s', {} as SessionHandle]]),
     backgroundTasksKey: (id) => `background_tasks:${id}`,
     lettingGo: false,

@@ -1,5 +1,5 @@
 import { relative, resolve, sep } from 'node:path'
-import type { Attachment, Interruption, NormalizedEvent, SessionInfo, ToolName, TurnOrigin } from '@cc/protocol'
+import type { Attachment, Interruption, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import { CONTINUE_WORDS, applyBackgroundTasks, applySessionState, nextContext, nextStateFor } from '@cc/protocol'
 import type { ToolQueriesHost } from './tool-queries.js'
 import type { SessionHandle } from '../adapters/contract.js'
@@ -68,10 +68,10 @@ export type SessionEventsHost = Pick<DelegationHost, 'children' | 'cwdFor' | 'em
 type TurnStarter = ReturnType<SessionEventsHost['children']['turnEnded']>
 
 /** What an event did to its session's turn, as it was applied (`SessionEvents.applyToSession`) */
-type Applied = { seq: number | null; endedTurn: boolean; started?: TurnOrigin; continues: boolean; interruptionBefore?: Interruption | null }
+type Applied = { seq: number | null; endedTurn: boolean; interruptionBefore?: Interruption | null }
 
 /** An event of no session this host knows: no row, no turn. `interruptionBefore` undefined: no interruption is told after it */
-const NOT_APPLIED: Applied = { seq: null, endedTurn: false, continues: false }
+const NOT_APPLIED: Applied = { seq: null, endedTurn: false }
 
 /** What the turn an event ended took in, and whether its end is the work's (`SessionEvents.readTurnEnd`) */
 type TurnEnd = { processWent: boolean; taken?: readonly string[] | null; ownTurn: boolean }
@@ -201,11 +201,8 @@ export class SessionEvents {
     this.host.turnContinue.armAfter(e, m, turnEnds())
     // Heard from: an unknown background state is bounded by quiet, not by age (#648, `backgroundKnown`)
     if (this.host.restartPolicy.backgroundUnknown.has(m.id)) this.host.restartPolicy.backgroundUnknown.set(m.id, Date.now())
-    const continues = !wasBusy && inTurn(m.state) ? this.turnOpens(m) : false
-    // The message the tool ran this turn for, when a sender gave it (#1604), said on the event that opens the turn: the tool names its input
-    // there only. Not only when this host saw rest turn to work: a message given at rest finds the session working already when the tool opens
-    // the turn it runs for an earlier one (a note sent into the turn before, which that turn did not read)
-    const started = e.type === 'state_change' && e.state === 'working' ? this.namedStart(m, handle) : undefined
+    // A turn opens: a compaction's next step it was sent for is no longer waiting to open (#2164)
+    if (!wasBusy && inTurn(m.state)) this.host.selfCompaction.stepOpens(m.id)
     const endedTurn = turnEnds()
     // A builder session's turn ended (M4 C-4): its app is relaunched from its files once, here, not on every change of its folder (an app
     // mid-turn is code only half fixed). The runtime decides whether it actually changed or a call is still in flight
@@ -216,21 +213,7 @@ export class SessionEvents {
     // Commit attribution (#50) — caught in passing whenever a git commit tool call goes by
     if (e.type === 'tool_call' || e.type === 'tool_result') this.observeCommit(e, m)
     this.host.store.sessions.upsertSession(m)
-    return { seq, endedTurn, started, continues, interruptionBefore }
-  }
-
-  /** A turn starts (#1377): whether it goes on with the work of the turn before (#2164) */
-  private turnOpens(m: SessionInfo): boolean {
-    const continues = this.host.selfCompaction.stepOpens(m.id)
-    // Its own text is every row after the last one stored now (#1604): what a stop notice quotes of it is that, not the turn before's
-    this.host.children.noteTurnStart(m.id, m.lastSeq)
-    return continues
-  }
-
-  /** The hub's message the turn ran for, by the inputs the tool names it opened from (#1639) */
-  private namedStart(m: SessionInfo, handle: SessionHandle | undefined): TurnOrigin | undefined {
-    const named = handle?.turnStartInputs?.()
-    return this.host.children.turnNamed(m.id, named)
+    return { seq, endedTurn, interruptionBefore }
   }
 
   /**
@@ -273,16 +256,13 @@ export class SessionEvents {
 
   /**
    * The event as broadcast, with the in-session seq it was stored at (the basis for the UI's unread tracking). One that ends a turn says that an
-   * update cut it (#1966) or that Centralu started it to compact the conversation (#1451: the window raises no "done" for it); one that opens a
-   * turn says what it ran for, or goes on with (#2164)
+   * update cut it (#1966) or that Centralu started it to compact the conversation (#1451: the window raises no "done" for it)
    */
   private said(e: NormalizedEvent, applied: Applied, owned: TurnStarter | undefined): NormalizedEvent {
     const turnBy = e.sessionId && applied.endedTurn && this.host.selfCompaction.compactTurn(e.sessionId) ? { ...owned, compaction: true as const } : owned
     const endsTurn = e.type === 'turn_complete' || e.type === 'state_change' || e.type === 'error' || e.type === 'limit_reached'
     const turnSaid = turnBy && Object.keys(turnBy).length > 0 && endsTurn ? { ...e, turn: turnBy } : e
-    const { started, continues } = applied
-    const opened = e.type === 'state_change' && (started || continues) ? { ...turnSaid, ...(started ? { origin: started } : {}), ...(continues ? { continues: 'compaction' as const } : {}) } : turnSaid
-    return applied.seq != null ? ({ ...opened, seq: applied.seq } as NormalizedEvent) : opened
+    return applied.seq != null ? ({ ...turnSaid, seq: applied.seq } as NormalizedEvent) : turnSaid
   }
 
   /**

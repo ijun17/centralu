@@ -283,7 +283,7 @@ export class SessionManager {
     this.linkedHost = new LinkedHost(this.parts())
     this.sessionSettings = new SessionSettings(this.parts())
     this.approvalRules = new ApprovalRules(this.parts())
-    this.children = new ChildOwnership(store)
+    this.children = new ChildOwnership()
     this.usageRecorder = new UsageRecorder(store.usage, { accountOf: async (tool) => (await this.toolRegistry.accountFor(tool)).fingerprint ?? '' })
     this.startUsageHistory()
     this.handoffNotes = new HandoffNotes(this.parts())

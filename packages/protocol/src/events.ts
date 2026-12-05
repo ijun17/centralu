@@ -25,7 +25,7 @@ import {
 } from './entities.js'
 import { MachineInfo } from './machines.js'
 import { HostHandover } from './host-logon.js'
-import { TurnContinues, TurnOrigin, TurnWho } from './turn-who.js'
+import { TurnWho } from './turn-who.js'
 
 /** Normalized events, adapter → app (docs/protocol.md §2); per-tool differences stop at the adapter */
 const base = { sessionId: z.string() }
@@ -231,8 +231,6 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
     type: z.literal('state_change'),
     state: SessionState,
     reason: z.string().optional(),
-    origin: TurnOrigin.optional(),
-    continues: TurnContinues.optional(),
   }),
   // How every window but the caller's learns that `SessionInfo.live` changed
   z.object({

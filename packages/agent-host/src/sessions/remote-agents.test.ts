@@ -96,7 +96,7 @@ function presetAsks(id: string, action: PresetAction, risky: boolean, log?: stri
 }
 
 function agents(): RemoteAgents {
-  const children = new ChildOwnership(store)
+  const children = new ChildOwnership()
   const host = {
     children,
     store,
