@@ -170,7 +170,10 @@ describe("a start in a linked machine's project", () => {
     await made(ra)
     meta.set('h1', { ...caller, permissionPreset: 'safe' })
     await made(ra)
-    expect(seen).toEqual([{ preset: 'normal', callerPreset: 'auto' }, { preset: 'safe' }])
+    expect(seen).toEqual([
+      { tool: 'claude', name: 'go', preset: 'normal', callerPreset: 'auto' },
+      { tool: 'claude', name: 'go', preset: 'safe', callerPreset: 'safe' },
+    ])
   })
 
   // §2 item 6: W20 "in Centralu on ijun1, in a new worktree"
@@ -179,7 +182,16 @@ describe("a start in a linked machine's project", () => {
     const reader = machine.reader()
     more = { linkedReader: { ...reader, createSession: async (_p: unknown, o: unknown) => (seen.push(o), { ok: true, sessionId: CHILD, name: 'Child' }) } }
     expect(await made(agents(), { worktree: true })).toMatchObject({ ok: true, state: 'working', sessionId: CHILD })
-    expect(seen).toEqual([{ preset: 'normal', worktreeBranch: expect.stringMatching(/^centralu\/go-/) }])
+    expect(seen).toEqual([{ tool: 'claude', preset: 'normal', callerPreset: 'normal', worktreeBranch: expect.stringMatching(/^centralu\/go-/) }])
+  })
+
+  it("keeps the child as the caller's, as a start on a machine does: its record, and its owner told to the windows", async () => {
+    const events: unknown[] = []
+    more = { emit: (e: unknown) => void events.push(e) }
+    const ra = agents()
+    await made(ra)
+    expect(ra.of(CHILD)).toMatchObject({ callerId: 'h1', machineId: 'm1', project: 'far' })
+    expect(events).toContainEqual({ type: 'session_owner', sessionId: CHILD, askedBy: 'h1', parentSessionId: null })
   })
 
   it("answers a task mail that failed with its error as it is (owner 12-05 Q2)", async () => {
