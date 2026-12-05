@@ -1,5 +1,5 @@
 import type { MailRow, MailboxRecords, RecipientRow } from '../dev-services/store/mailbox.js'
-import type { HandledWhy } from '../dev-services/store/mail-facts.js'
+import type { HandledWhy, ReleaseWhy } from '../dev-services/store/mail-facts.js'
 import { isPerson, parseAddress, senderKind } from './address.js'
 import type { MailTexts, StopReason } from './mail-texts.js'
 import type { ReaderMail, MailView } from './port.js'
@@ -23,6 +23,9 @@ type OwedDeps = {
  * unanswered (W18), the reader stopped or archived owing them (W19), and a sender archived with no one taking over (design §12).
  * Each runs in the mailbox's transaction.
  */
+/** What a stop releases the rows it settled with (`OwedReplies.stopped`); an archive or a delete releases nothing */
+const STOP_RELEASES: Record<StopReason['why'], ReleaseWhy | null> = { person: 'stopped', stoppedBy: 'stopped', error: 'error', limit: 'limit', archived: null, deleted: null }
+
 export class OwedReplies {
   constructor(private readonly d: OwedDeps) {}
 
@@ -64,12 +67,18 @@ export class OwedReplies {
     })
   }
 
-  /** `session` stopped or was archived owing replies: each mail it owed one is marked handled for it, and each sender told why (W19) */
+  /**
+   * `session` stopped or was archived owing replies: each mail it owed one is marked handled for it, and each sender told why (W19). A stop
+   * also releases what it settled before it was delivered, so that mail does not undo the stop by waking it (owner 12-06); an archive does
+   * not, so a restored session gets what waited for it
+   */
   stopped(session: string, reason: StopReason): void {
+    const release = STOP_RELEASES[reason.why]
     this.d.run(() => {
       for (const row of this.d.records.owedBy(session)) {
         const m = this.d.records.message(row.messageId)
         if (!m || this.d.records.settle(m.id, session, 'done', this.d.now()) === 0) continue
+        if (release && row.deliveredAt === null) this.d.records.markReleased(m.id, session, this.d.now(), release)
         this.d.changed(m, [session])
         const told = reason.why === 'stoppedBy' ? { ...reason, you: m.sender === reason.by } : reason
         this.toldSender(m, reason, (by) => this.d.texts.stoppedWithout(m, by, told), session)

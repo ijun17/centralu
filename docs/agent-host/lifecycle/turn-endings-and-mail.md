@@ -44,8 +44,9 @@ and its sender told). A session that can take input (at rest, or in a turn its t
 one that cannot waits for the poke its rest, an answered card or a restore sends. Mail that starts turns is counted per pair and per host,
 and the person is warned past 20 an hour between two sessions or 60 on the host (`mail/rules.ts`); nothing is held for it. A session that
 stops, errs, hits a usage limit, is archived or deleted owing replies has them marked handled and each sender told why
-(`OwedReplies.stopped`, W19); what it had not been given yet then stays undelivered (`WAITING` in `dev-services/store/mailbox.ts`
-leaves handled rows out), so the stopped session is not woken by it.
+(`OwedReplies.stopped`, W19). A stop (not an archive or a delete) also releases what it settled before it was given, and
+`WAITING` in `dev-services/store/mailbox.ts` leaves released rows out, so the stopped session is not woken by it; a session
+restored from the archive gets what waited for it.
 
 A wake is delivered when the tool says it took the input (`takeInput`, `sessions/mail-accept.ts`). Claude Code says so in a turn's `init`
 whether it can name its inputs, and sends that only when it starts a turn, so the first wake of a resumed process is tracked until then
