@@ -1,4 +1,4 @@
-import { BackgroundTask, HostReadSessionResult, PermissionPreset, RpcMethods, HostRecallHit, HostSessionRow, Interruption, oneLineText, SessionId, SessionInfo, ToolName, isAssistantKind } from '@cc/protocol'
+import { BackgroundTask, HostReadSessionResult, PermissionPreset, RpcMethods, HostRecallHit, HostSessionRow, Interruption, oneLineText, SessionId, SessionInfo, ToolName, isAssistantKind, errorMessage } from '@cc/protocol'
 import { NOT_CONNECTED, NOT_CONNECTED_PHRASE, NOT_REACHABLE, type AcrossRefusal, type LinkedProject, type LinkedSessions, type OrchestratedSession, type ProjectNeed, type RecallHit } from '../adapters/contract.js'
 import type { AcrossFact } from '../mail/across-core.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../sessions/session-lines.js'
@@ -75,7 +75,7 @@ const notWithin = (ms: number): string => `did not answer within ${durationText(
 
 /** Why a machine could not be asked, as a list marks it (`away`): its own words for a refusal, a plain cause otherwise */
 function cause(err: unknown): string {
-  return oneLine(err instanceof Error ? err.message : String(err), 300)
+  return oneLine(errorMessage(err), 300)
 }
 
 /** A machine that is down, as a fact (`AcrossFact` away) */
@@ -85,16 +85,17 @@ const awayFact = (m: RoutedMachine): AcrossFact => ({ fact: 'away', computer: m.
 const word = (v: unknown): string | null => (typeof v === 'string' && /^[a-z_]{1,40}$/.test(v) ? v : null)
 
 /**
- * A call to a machine that failed, as a fact: an error with a code (the machine's answer, or the hub's own check on its behalf) is refused by that
- * code, or by its reason for `refused` (protocol.md §5), never its sentence (design §10); the router's unreachable machine, and a call with no
- * answer (the link failed, no answer in time), is away
+ * A call to a machine that failed, as a fact. The router's unreachable machine is away; an error with a code of its own (the machine's answer, or
+ * the hub's own check on its behalf) is refused by that code, or by its reason for `refused` (protocol.md §5), never its sentence (design §10).
+ * Anything else (coded `internal`, or no code: a git or OS error there, the link dropping mid-call, no answer in time) has no word for why, so its
+ * own text is the cause the agent needs (owner 12-05 Q2: a failure answers the error as it is)
  */
 function failed(m: RoutedMachine, err: unknown): AcrossFact {
   const e = asObj(err)
   const reason = word(asObj(e.data).reason)
   if (reason === 'unreachable') return awayFact(m)
-  const why = e.code === 'refused' ? (reason ?? 'refused') : word(e.code)
-  return why ? { fact: 'refused', computer: m.name, why } : { fact: 'away', computer: m.name }
+  const why = e.code === 'refused' ? (reason ?? 'refused') : e.code === 'internal' ? null : word(e.code)
+  return why ? { fact: 'refused', computer: m.name, why } : { fact: 'failed', computer: m.name, cause: cause(err) }
 }
 
 /**

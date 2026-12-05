@@ -98,14 +98,19 @@ describe('reading a linked machine for the hub’s assistant', () => {
     expect(await reader.createSession(projects[0]!, {})).toEqual({ ok: false, said: { fact: 'no_tool', computer: 'Box' } })
   })
 
-  it("reads a project's origin there, and says a failure by its code, never the machine's words", async () => {
+  // owner 12-05 Q2: a failure with no word for why (coded internal: git, the OS) carries its cause as it is; a coded one is named by its code
+  it("reads a project's origin there; a failure is named by its code, or carries its own cause when it has none", async () => {
     const m = machine({ 'projects.list': [{ id: 'p1', name: 'apps', path: '/srv/apps', defaultTool: 'claude' }] })
     const [project] = await find(linkedSessions(() => [m]), 'apps')
     const failing = linkedSessions(() => [m], async () => {
       throw rpcError('git said no', 'internal')
     })
     const r = await failing.origin(project!)
-    expect(r).toEqual({ ok: false, said: { fact: 'refused', computer: 'Box', why: 'internal' } })
+    expect(r).toEqual({ ok: false, said: { fact: 'failed', computer: 'Box', cause: 'git said no' } })
+    const refusing = linkedSessions(() => [m], async () => {
+      throw rpcError('Session not found: x', 'session_not_found')
+    })
+    expect(await refusing.origin(project!)).toEqual({ ok: false, said: { fact: 'refused', computer: 'Box', why: 'session_not_found' } })
     const reading = linkedSessions(() => [m], async () => ({ origin: 'git@github.com:me/apps.git' }))
     expect(await reading.origin(project!)).toEqual({ ok: true, origin: 'git@github.com:me/apps.git' })
   })
@@ -115,10 +120,11 @@ describe('reading a linked machine for the hub’s assistant', () => {
     expect(await linkedSessions(() => [machine({})]).hubAuto('m1')).toEqual({ ok: false, said: { fact: 'older', computer: 'Box' } })
   })
 
-  it('does not wait on a machine that never answers its "Allow auto from a linked computer": it is away', async () => {
+  // Only the router's unreachable machine is away: one that is linked but does not answer in time is a failure with that cause
+  it('does not wait on a machine that never answers its "Allow auto from a linked computer": it failed, saying it did not answer', async () => {
     const stalled = { ...machine({}), call: () => new Promise<never>(() => {}) }
     const reader = linkedSessions(() => [stalled], undefined, { lookupMs: 30 })
-    expect(await reader.hubAuto('m1')).toEqual({ ok: false, said: { fact: 'away', computer: 'Box' } })
+    expect(await reader.hubAuto('m1')).toEqual({ ok: false, said: { fact: 'failed', computer: 'Box', cause: expect.stringContaining('did not answer within') } })
   })
 
   // The Assistant's cap goes with the request (#838): a safe seat never starts a normal session on a machine

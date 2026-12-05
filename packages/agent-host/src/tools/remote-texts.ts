@@ -92,6 +92,8 @@ export function acrossRefused(said: AcrossFact, to = 'that session'): string {
       return `the send to ${said.computer} did not finish${said.error ? ` (${said.error})` : ''}, so it may have arrived. Send it again with the same words: it is never written there twice.`
     case 'refused':
       return REFUSED_WHY[said.why]?.(said.computer, to) ?? `${said.computer} refused it (${said.why}).`
+    case 'failed':
+      return `${said.computer} could not do it: ${said.cause.replace(/\.$/, '')}.`
     case 'parent_gone':
       return `${said.computer} no longer has the session that started you, so no one there waits for your answer.`
     case 'parent_unknown':

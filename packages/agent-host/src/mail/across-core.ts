@@ -14,8 +14,10 @@ import type { RefComputers } from './shown-ids.js'
 
 /**
  * Why a call to another computer did not go (a send, or an act on a machine's session or project), as facts (design §10: sessions/ and mail/ pass facts, tools/ words them, tools/remote-texts.ts `acrossRefused`).
- * `refused`: the other side refused it, `why` its word (`HubMailResult.why`, or the code of its error); `unsure`: the link failed during the send, so it
- * may have arrived; `unreadable`: it answered in a shape this build does not read; `no_tool`: it has no agent tool to start a session with
+ * `refused`: the other side refused it, `why` its word (`HubMailResult.why`, or the code of its error); `failed`: the call went wrong without a word
+ * for why (an error coded `internal`, or none), `cause` that error's own text (a git, OS or link error passed on as data); `unsure`: the link failed
+ * during the send, so it may have arrived; `unreadable`: it answered in a shape this build does not read; `no_tool`: it has no agent tool to start a
+ * session with
  */
 export type AcrossFact =
   /**
@@ -27,6 +29,7 @@ export type AcrossFact =
   | { fact: 'no_project' }
   | { fact: 'unsure'; computer: string; error: string | null }
   | { fact: 'refused'; computer: string; why: string }
+  | { fact: 'failed'; computer: string; cause: string }
   | { fact: 'parent_unknown' | 'empty' | 'no_session' }
   | { fact: 'not_kept'; error: string }
 
