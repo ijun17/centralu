@@ -280,7 +280,8 @@ describe('a hub linked to another host (#82)', () => {
     const projects = await u.call('projects.list')
     const s = await u.call('agents.createSession', { projectId: projects[0].id, cwd: projects[0].path, tool: 'claude' })
     const remoteId = s.id.slice(3)
-    const newer = { kind: 'project_access', access: 'terminals', from: { id: 'p1', name: 'web' }, to: { id: 'p2', name: 'api' }, text: 'export the sprites' }
+    // A card kind no build of this protocol has
+    const newer = { kind: 'screen_share', from: { id: 'p1', name: 'web' }, text: 'share the screen' }
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     remote.server.broadcast({ type: 'approval_request', sessionId: remoteId, requestId: 'r-newer', detail: newer } as unknown as NormalizedEvent)
     remote.server.broadcast({ type: 'approval_request', sessionId: remoteId, requestId: 'r-known', detail: { kind: 'command', command: 'ls', cwd: '/' } } as unknown as NormalizedEvent)
