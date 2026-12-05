@@ -7,6 +7,7 @@ import { runsUnasked, type RiskTool } from '../apps/contract.js'
 import { issuesText } from '../tool-answers.js'
 import { unusableAs, type AppCallOutcome, type AppRef, type ExternalApps } from '../apps/external/runtime.js'
 import { LINKED_FRESH_MS, LinkedApps, type LinkedTool } from '../links/linked-apps.js'
+import { splitQualified } from '../links/machine-ids.js'
 import { linkedRunStatus, runsNotHere, standIns, type GivenApp } from './linked-session-apps.js'
 import { failure, toResult, type AppCallTexts } from './app-results.js'
 import { raceTimeout, withTimeout } from '../timing.js'
@@ -238,7 +239,8 @@ export class SessionAppsHub {
     waitMs?: number,
   ): Promise<string | null> | null {
     const approval = this.opts.approval
-    if (!approval) return null
+    // A linked host's session (`<machine>.<id>`): its own host decided the call that came across the link, under its preset
+    if (!approval || splitQualified(call.sessionId)) return null
     const session = this.live.get(call.sessionId)?.session
     /*
      * "Own" is read from the session, not from the app: the app is a project's own when the session belongs to that project

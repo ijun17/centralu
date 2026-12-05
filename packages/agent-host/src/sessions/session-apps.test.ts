@@ -5,6 +5,7 @@ import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../tools/app-call-texts.js'
 import { APP_CALL, type PermissionPreset } from '@cc/protocol'
 import { MANIFEST_FILE } from '../apps/external/manifest.js'
 import * as kit from '../apps/external/test-helpers.js'
+import { qualify } from '../links/machine-ids.js'
 import { SessionAppsHub, type AppSessionKey } from './session-apps.js'
 import { FIXTURE_APP, attachWorld, type AttachWorld } from './session-apps.test-helpers.js'
 
@@ -371,6 +372,20 @@ describe("the person's say on an app call, at the call (#2231)", () => {
     answer = 'deny'
     expect(await w.rt.call(notes, 'poke', { to: 9 }, { kind: 'app', parentRunId: parent })).toMatchObject({ status: 'rejected', error: 'The person denied this call. Nothing ran.' })
     expect(asked.map((x) => [x.sessionId, x.raw.endsWith('poke {"to":9}')])).toEqual([['sess-chain', true]])
+    writeFileSync(w.gate('notes'), '')
+    await holding
+  })
+
+  // Re-check RM5: a chain under a hub session's call came across the link already decided there, where its card can be seen
+  it("a chain a linked host's session started is not carded here: its own host decided the call that came across", async () => {
+    const notes = { projectId: 'p1', appId: 'notes' }
+    let parent = ''
+    preset = 'ask'
+    const holding = w.rt.call(notes, 'hold', {}, { kind: 'session', sessionId: qualify('hub', 'sess-far') }, { onRun: (id) => (parent = id) })
+    await kit.until(() => w.records('notes'), (recs) => recs.some((r) => (r as { t?: string }).t === 'holding'))
+    answer = 'deny'
+    expect(await w.rt.call(notes, 'poke', { to: 9 }, { kind: 'app', parentRunId: parent })).toMatchObject({ status: 'ok' })
+    expect(asked).toEqual([])
     writeFileSync(w.gate('notes'), '')
     await holding
   })
