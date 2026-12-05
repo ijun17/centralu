@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { shown } from '../../place-labels.js'
 import type { UsageWindow } from '@cc/protocol'
 import type { HousekeepingTexts } from '../../sessions/housekeeping-flow.js'
-import { plainQuoted } from '../../tool-answers.js'
+import { plainQuoted, withoutStop } from '../../tool-answers.js'
 import { call } from '../../call-shape.js'
 import { housekeepingFlow, preferencesFlow, command } from './command.js'
 
@@ -35,7 +35,7 @@ export const UPDATES = [
       // The install answers once its target is settled (#645): up to date is a result here, not a failure
       const applies = `The person applies the installed build from Centralu, or ${call('centralu', 'update_centralu', { action: 'apply' })} does; their automatic-update setting was not changed.`
       // A check says what an install is doing or left (#2279), and that installing tries again (#2282): a check alone never does
-      if (s.phase === 'failed') return { text: `Centralu update failed: ${(s.error ?? 'unknown error').replace(/\.$/, '')}. ${call('centralu', 'update_centralu', { action: 'install' })} tries again.` }
+      if (s.phase === 'failed') return { text: `Centralu update failed: ${withoutStop(s.error ?? 'unknown error')}. ${call('centralu', 'update_centralu', { action: 'install' })} tries again.` }
       if (s.phase === 'updating' || s.phase === 'waiting_for_npm') return { text: `Installing Centralu ${s.latest ?? ''}. ${applies}` }
       if (action === 'check') {
         // A release installed and waiting for a restart is not one to install again (#2130)

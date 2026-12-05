@@ -80,7 +80,7 @@ describe('the scope of a seat', () => {
     expect((await tools.listSessions()).map((s) => s.sessionId)).toEqual(['a', 'b'])
   })
 
-  /** p1 trusted ("shop"), p2 not ("clone"), and a linked machine with a session of each kind a reader may meet there */
+  /** p1 trusted ("shop"), p2 not ("clone"), with a session of each kind a reader may meet */
   const wideWorld = () => {
     store.projects.addProject({ id: 'p1', path: join(tmpdir(), 'p1'), name: 'shop', trusted: true })
     store.projects.addProject({ id: 'p2', path: join(tmpdir(), 'p2'), name: 'clone' })
@@ -88,44 +88,21 @@ describe('the scope of a seat', () => {
     meta.set('coord', session('coord', { kind: 'coordinator', projectId: 'p2' }))
     meta.set('agent', session('agent', { projectId: 'p2', appId: 'notes' }))
     meta.set('builder', session('builder', { projectId: null, appId: 'notes' }))
-    const read = vi.fn(async () => ({ ok: true as const, state: 'idle' as const, lines: ['{"role":"user","text":"over there"}'] }))
-    const remote = (sessionId: string, project: string) => ({ sessionId, name: sessionId, project, machine: 'Far', state: 'idle', tool: 'claude', preview: '' })
-    const facts: Record<string, { trusted: boolean }> = {
-      'm1.x': { trusted: true },
-      'm1.u': { trusted: false },
-      'm1.app': { trusted: true },
-    }
-    const fake: Pick<LinkedSessions, 'machineOf' | 'readerFacts' | 'list' | 'read' | 'recall'> = {
-      machineOf: (id) => (id.startsWith('m1.') ? 'Far' : null),
-      readerFacts: (id: string) => facts[id] ?? null,
-      list: async () => [remote('m1.x', 'site'), remote('m1.u', 'fork'), remote('m1.app', 'site'), remote('m1.new', 'site')],
-      read,
-      recall: async () => ({
-        hits: [['m1.x', 'm1.u', 'm1.app', 'm1.new'].map((id, i) => ({ sessionId: id, session: id, project: 'site', machine: 'Far', snippet: 'the far plan', seq: i + 1 }))],
-        notSearched: [],
-      }),
-    }
-    linked = fake as LinkedSessions
-    return { read }
   }
 
-  it("a session reads every session but an Assistant's, here and on the linked machines, marking the untrusted (#984, #1941)", async () => {
+  it("a session reads every session but an Assistant's on this computer, marking the untrusted (#984, #1941)", async () => {
     wideWorld()
     const reader = seatTools(host, 'a')
-    // Its own project's sessions first, then the other projects' and those with none, then the machines'. A coordinator, an
-    // app's agent and its builder included; never an Assistant, nor a machine's session the hub holds no row of
+    // Its own project's sessions first, then the other projects' and those with none. A coordinator, an
+    // app's agent and its builder included; never an Assistant. A machine's sessions are the remote implementation's (remote-sessions.ts)
     expect((await reader.listSessions()).map((s) => [s.sessionId, s.project])).toEqual([
       ['a2', 'shop'],
       ['b', 'clone (not trusted)'],
       ['coord', 'clone (not trusted)'],
       ['agent', 'clone (not trusted)'],
       ['builder', '(none)'],
-      ['m1.x', 'site'],
-      ['m1.u', 'fork (not trusted)'],
-      ['m1.app', 'site'],
     ])
     expect((await reader.listSessions({ project: 'CLONE' })).map((s) => s.sessionId)).toEqual(['b', 'coord', 'agent'])
-    // A machine's session is the remote implementation's to read and search (remote-sessions.test.ts)
     expect(await reader.readSession('b')).toMatchObject({ ok: true, untrusted: true })
     expect(await reader.readSession('a2')).not.toHaveProperty('untrusted')
     for (const id of ['coord', 'agent', 'builder']) expect((await reader.readSession(id)).ok, id).toBe(true)

@@ -7,7 +7,7 @@ import type { FolderNameProblem, GitSourceProblem } from '@cc/protocol'
 import type { ProjectChoice, ProjectLookupTexts } from '../sessions/project-lookup.js'
 import type { ProjectRegistryTexts } from '../sessions/project-registry.js'
 import { ASK_THE_PERSON } from './start-texts.js'
-import { cardDenied, cardWithdrawn, questionWithdrawn } from '../tool-answers.js'
+import { cardDenied, cardWithdrawn, questionWithdrawn, withoutStop } from '../tool-answers.js'
 
 /* What a project lookup, project creation, the cross-project gate and the trust gate tell an agent, worded from the facts they pass */
 
@@ -28,7 +28,7 @@ export const PROJECT_LOOKUP_TEXTS: ProjectLookupTexts = {
 }
 
 /** A refusal of create_project, add_project or create_app's project: one head, then why */
-export const nothingWas = (nothing: 'added' | 'made', why: string) => `Nothing was ${nothing}: ${why.replace(/\.$/, '')}.`
+export const nothingWas = (nothing: 'added' | 'made', why: string) => `Nothing was ${nothing}: ${withoutStop(why)}.`
 
 function folderWhy(f: FolderRefused): string {
   if (f.why !== 'project') return f.why === 'missing' ? `nothing is at ${f.where}` : `${f.where} is a file, not a folder`

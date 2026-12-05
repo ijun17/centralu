@@ -5,12 +5,12 @@ import type { TrashedRun, TrashedSession, TrashedSubagentSteps } from '@cc/proto
 import { bytesText } from '../../bytes-text.js'
 import { goesWith, where, type ArchiveTexts, type EmptyFailure } from '../../sessions/trash-flow.js'
 import type { ArchiveRefusal } from '../../sessions/archive-facts.js'
-import { cardWithdrawn, plural, cardDenied } from '../../tool-answers.js'
+import { cardWithdrawn, plural, cardDenied, withoutStop } from '../../tool-answers.js'
 import { call } from '../../call-shape.js'
 import { trashFlow, command } from './command.js'
 import { rows } from './projects.js'
 import { dayText } from '../../timing.js'
-import { NO_WINDOW, unreachableNow } from './words.js'
+import { NO_WINDOW } from './words.js'
 
 /*
  * The session archive (#1219). Listing, restoring and moving subagent steps there act at once; deleting for good waits
@@ -97,11 +97,11 @@ function whyText(why: ArchiveRefusal): string {
     case 'repo_gone':
       return `its project folder ${shownPath(why.repo)} is not there any more, so git cannot remove its worktree at ${shownPath(why.path)}. It stays in the session archive; once the person removes that folder, it can be deleted`
     case 'worktree_not_removed':
-      return `its worktree at ${shownPath(why.path)} could not be removed: ${why.cause.replace(/\.$/, '')}. It stays in the session archive`
+      return `its worktree at ${shownPath(why.path)} could not be removed: ${withoutStop(why.cause)}. It stays in the session archive`
     case 'other':
       return `it was refused (${why.word})`
     case 'failed':
-      return why.cause.replace(/\.$/, '')
+      return withoutStop(why.cause)
   }
 }
 
@@ -133,12 +133,8 @@ export const ARCHIVE_TEXTS: ArchiveTexts = {
       ? `Moved ${plural(steps, 'subagent step')} (${bytesText(bytes)}) of ${sessionId} to the session archive. Its conversation and launch cards stay; a subagent still running goes on writing its new steps under its card. restore_archived with what "steps" puts them back.`
       : `${sessionId} holds no subagent steps to move.`,
   notListed: (id) => `No session [${id}] is listed; ${call('sessions', 'find')} shows them. Nothing was archived.`,
-  unreachable: (name) => unreachableNow(shown(name)),
   cannotArchive: 'This host cannot archive a session from here.',
   refused: ({ id, name, steps, notDone }, why) => `${steps ? 'The subagent steps of ' : ''}${name ? `${shown(name)} [${id}]` : id} ${steps ? 'were' : 'was'} not ${notDone}: ${whyText(why)}.`,
-  archived: ({ name, id, machine, worktree }) =>
-    `Moved ${shown(name)} [${id}]${machine ? ` on ${shown(machine)}` : ''} to the session archive. Nothing was destroyed: ${worktree ? 'its worktree stays, ' : ''}the tool's own conversation file stays, ` +
-    "and restore_archived brings it back; delete_archived deletes it for good, after the person's card.",
   stepsRestored: (id) => `Put the archived subagent steps of ${id} back under their launch cards.`,
   notToRestore: (id) => `${id} is not in the session archive; list_archive shows what is. Nothing was restored.`,
   restored: ({ name, id, project }) => `Restored ${shown(name)} [${id}] from the session archive.${project !== null ? ` Its project ${shown(project)} had been deleted; its folder is registered again.` : ''}`,

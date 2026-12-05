@@ -10,7 +10,7 @@ import { LOOKUP_MS, settleForCall } from './machine-reach.js'
 import type { RoutedMachine, RpcHandler } from './router.js'
 import { asObj, isObj, tryParseJson, trustedJsonText } from '../json-value.js'
 import { durationText, withTimeout } from '../timing.js'
-import { rpcError, sessionNotFound } from '../rpc-error.js'
+import { reasonWord, refusedReason, rpcError, sessionNotFound } from '../rpc-error.js'
 import { isStarred } from '../sessions/starred.js'
 import { projectRefusalOf } from '../dev-services/project-refusals.js'
 
@@ -82,9 +82,6 @@ function cause(err: unknown): string {
 /** A machine that is down, as a fact (`AcrossFact` away) */
 const awayFact = (m: RoutedMachine): AcrossFact => ({ fact: 'away', computer: m.name, ...(m.waitsForPerson ? { waitsForPerson: true as const } : m.connectAttempt ? { attempt: m.connectAttempt } : {}) })
 
-/** A word a machine answers with (an error's code or reason), not a sentence */
-const word = (v: unknown): string | null => (typeof v === 'string' && /^[a-z_]{1,40}$/.test(v) ? v : null)
-
 /**
  * A call to a machine that failed, as a fact. The router's unreachable machine is away; an error with a code of its own (the machine's answer, or
  * the hub's own check on its behalf) is refused by that code, or by its reason for `refused` (protocol.md §5), never its sentence (design §10).
@@ -95,11 +92,11 @@ const word = (v: unknown): string | null => (typeof v === 'string' && /^[a-z_]{1
 function failed(m: RoutedMachine, err: unknown): AcrossFact {
   const e = asObj(err)
   const data = asObj(e.data)
-  const reason = word(data.reason)
+  const reason = refusedReason(err)
   if (reason === 'unreachable' || reason === 'closed') return awayFact(m)
   if (reason === 'no_answer') return { fact: 'no_answer', computer: m.name, within: typeof data.within === 'number' ? data.within : null }
   if (reason === 'dropped') return { fact: 'dropped', computer: m.name }
-  const why = e.code === 'refused' ? (reason ?? 'refused') : e.code === 'internal' ? null : word(e.code)
+  const why = e.code === 'refused' ? (reason ?? 'refused') : e.code === 'internal' ? null : reasonWord(e.code)
   // A refusal's fact is the one the machine sent (`data`), checked where the call's owner reads it (`projectRefusalOf`)
   if (why) return e.code === 'refused' && reason ? { fact: 'refused', computer: m.name, why, data: e.data } : { fact: 'refused', computer: m.name, why }
   return { fact: 'failed', computer: m.name, cause: typeof data.cause === 'string' ? oneLine(data.cause, 300) : cause(err) }

@@ -1,5 +1,5 @@
 import { blockedOnQuestion, isAssistantKind, type SessionInfo } from '@cc/protocol'
-import type { LinkedSessions, OrchestratedSession, RecallHit, SessionReads } from '../adapters/contract.js'
+import type { RecallHit, SessionReads } from '../adapters/contract.js'
 import type { AssistantSeatHost } from './assistant-seat.js'
 import { listedProject } from './listed-project.js'
 import { staleSessionHint } from './stale-session-id.js'
@@ -16,18 +16,16 @@ export const readable = (s: SeatRow) => !isAssistantKind(s.kind)
 /** A refusal ends on the id it names, so the hint's sentences need a period before them */
 export const hinted = (refusal: string, hint: string) => (hint ? `${refusal}.${hint}` : refusal)
 
-export type SessionReadsHost = Pick<AssistantSeatHost, 'store' | 'meta' | 'linkedReader' | 'projectTrusted' | 'sessionTexts'>
+export type SessionReadsHost = Pick<AssistantSeatHost, 'store' | 'meta' | 'projectTrusted' | 'sessionTexts'>
 
 /**
  * What a session reads of the others (design §6 "권한": every session but an Assistant's, archived ones too): their list, their
- * turns and past conversations, here and on the linked machines. `hubView`: what a hub's window reads of this host, with no
- * calling session and no links of its own.
+ * turns and past conversations, on this computer (a linked machine's are the remote implementation's, sessions/remote-sessions.ts).
+ * `hubView`: what a hub's window reads of this host, with no calling session.
  */
 export function sessionReads(host: SessionReadsHost, callerId: string, hubView?: boolean): SessionReads {
   const assistantId = callerId
   const projects = () => new Map(host.store.projects.listProjects().map((p) => [p.id, p.name]))
-  /** The links a seat reads through; a hub's view reads none. Asked when the call runs, as links are wired late */
-  const linked = () => (hubView ? null : host.linkedReader())
   const ownProjectId = () => host.meta.get(assistantId)?.projectId ?? null
   /** Where the calling session's context last lost what came before (#974), or null; a hub's view has no caller */
   const ownCut = () => (assistantId && host.meta.has(assistantId) ? host.store.messages.lastContextCut(assistantId) : null)
@@ -39,11 +37,6 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
     const target = host.meta.get(sessionId) ?? host.store.trash.trashedSession(sessionId)?.session
     return ownLineage().includes(sessionId) || (!!target && readable(target))
   }
-  /** A machine's session as a seat may see it: null for an Assistant's, else whether its project is untrusted there */
-  const remoteReadable = (reader: LinkedSessions, id: string): { untrusted: boolean } | null => {
-    const facts = reader.readerFacts(id)
-    return facts && { untrusted: !facts.trusted }
-  }
   /** Said on every row of a project nobody trusted (#984): its text may be planted */
   const NOT_TRUSTED = host.sessionTexts.notTrusted
   const markedProject = (projectId: string | null, names: Map<string, string>) =>
@@ -54,14 +47,14 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
   return {
     listSessions: async (opts) => {
       const byId = projects()
-      /** The project asked for (#984): by name or id, here or as a machine's row names it */
+      /** The project asked for (#984): by name or id */
       const wanted = opts?.project?.trim().toLowerCase()
       const inProject = (id: string | null, name: string) => !wanted || id?.toLowerCase() === wanted || name.toLowerCase() === wanted
       // Its own project's sessions first: the ones it most likely means (#984)
       const own = ownProjectId() ?? undefined
       const all = [...host.meta.values()]
       const ordered = own ? [...all.filter((s) => s.projectId === own), ...all.filter((s) => s.projectId !== own)] : all
-      const mine: OrchestratedSession[] = ordered
+      return ordered
         // Excludes itself — instructing itself would create a loop
         .filter((s) => s.id !== assistantId && readable(s) && inProject(s.projectId, s.projectId ? (byId.get(s.projectId) ?? '') : ''))
         .map((s) => ({
@@ -79,14 +72,6 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
           lastActive: lastActiveOf(host.store.messages, s.id),
           ...(s.interruption ? { interruption: s.interruption } : {}),
         }))
-      const reader = linked()
-      if (!reader) return mine
-      const theirs: OrchestratedSession[] = []
-      for (const row of await reader.list()) {
-        const seen = remoteReadable(reader, row.sessionId)
-        if (seen && inProject(null, row.project)) theirs.push(seen.untrusted ? { ...row, project: row.project + NOT_TRUSTED } : row)
-      }
-      return [...mine, ...theirs]
     },
 
     recall: async (query, limit) => {

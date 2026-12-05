@@ -39,16 +39,12 @@ export function sessionNotFound(sessionId: string): RpcError {
   return rpcError(`Session not found: ${sessionId}`, 'session_not_found')
 }
 
-/** The word a refusal names its reason by (`data.reason`, protocol.md §5): here, or in a linked machine's answer; null for any other error */
-export const refusedReason = (err: unknown): string | null => {
-  const reason = asObj(asObj(err).data).reason
-  return typeof reason === 'string' && /^[a-z_]{1,40}$/.test(reason) ? reason : null
-}
+export const reasonWord = (v: unknown): string | null => (typeof v === 'string' && /^[a-z_]{1,40}$/.test(v) ? v : null)
 
-/**
- * A refusal whose reason an agent's tool words (design §10): the window's sentence, with the fact (a reason word and its data) as
- * `data`, code `refused` (protocol.md §5)
- */
+/** The word a refusal names its reason by (`data.reason`, protocol.md §5), here or a machine's; `reasonWord`: a word, not a sentence */
+export const refusedReason = (err: unknown): string | null => reasonWord(asObj(asObj(err).data).reason)
+
+/** A refusal whose reason an agent's tool words (design §10): the window's sentence, the fact as `data` (protocol.md §5) */
 export function refusedWith<F extends { reason: string }>(sentence: string, fact: F): RpcError {
   return rpcError(sentence, 'refused', { data: fact })
 }

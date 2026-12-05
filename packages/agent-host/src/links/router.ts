@@ -6,7 +6,7 @@ import { awaySentence, windowAwaySentence } from './machine-reach.js'
 import type { Qualifier } from './qualifier.js'
 import { ROUTES, SCRIPT_TEXT, type Route } from './routes.js'
 import { isObj, type Obj } from '../json-value.js'
-import { rpcError } from '../rpc-error.js'
+import { refusedWith, rpcError } from '../rpc-error.js'
 import { older } from '../mail/across-core.js'
 import { parseMailId } from '../mail/ids.js'
 import { machineRefusal } from './machine-refusals.js'
@@ -116,17 +116,6 @@ export class MachineUnreachableError extends Error {
   }
 }
 
-/** A call this build makes only on the hub: refused by its word (`not_on_remote`), so an agent's tool words it, not this sentence */
-class NotOnRemoteError extends Error {
-  readonly code = 'refused'
-  readonly retryable = false
-  readonly data: { reason: 'not_on_remote'; method: string }
-  constructor(method: string) {
-    super(`${method} is not available for a project on another machine yet`)
-    this.data = { reason: 'not_on_remote', method }
-  }
-}
-
 class AcrossMachinesError extends Error {
   readonly code = 'internal'
   readonly retryable = false
@@ -160,7 +149,8 @@ export class Router {
       case 'noRemote': {
         if (this.owner(isObj(params) ? params[route.key] : undefined)) {
           if (route.refuse) return route.refuse()
-          throw new NotOnRemoteError(method)
+          // Refused by its word (`not_on_remote`), so an agent's tool words it, not this sentence
+          throw refusedWith(`${method} is not available for a project on another machine yet`, { reason: 'not_on_remote', method })
         }
         return this.opts.local(method, params, ctx)
       }

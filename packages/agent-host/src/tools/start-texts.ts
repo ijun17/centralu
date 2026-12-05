@@ -6,13 +6,16 @@ import type { ArchivedKept, Started, StartTexts, StartTold, WorktreeRefused } fr
 import { trustedJsonText } from '../json-value.js'
 import { shownPath } from '../place-labels.js'
 import { setupProblemsShown } from '../sessions/worktree-sessions.js'
-import { questionWithdrawn } from '../tool-answers.js'
+import { questionWithdrawn, withoutStop } from '../tool-answers.js'
 
 /**
  * Said to the calling model when a start is refused or cut short (#660). A model that reads only "could not" tends
  * to do the job with its own CLI's subagents, which the person does not see in the sidebar and did not agree to.
  */
 export const ASK_THE_PERSON = 'Do not do this with your own subagents instead: tell the person what stopped it and let them decide.'
+
+/** A Centralu that is going away just now, here (`Centralu`) or on a machine; no full stop, so a sentence can end on it */
+export const quittingNow = (centralu = 'Centralu'): string => `${centralu} is restarting or quitting; try again once it is back`
 
 /*
  * What a start says once it has a session or has none (design §13 W20, and its notice for a start that waited, design §12): one text
@@ -101,7 +104,7 @@ export const START_TEXTS: StartTexts = {
   told: (t: StartTold) =>
     'started' in t
       ? startedText(t.started)
-      : `The session you started on ${JSON.stringify(firstLineOf(t.notStarted.task, 100))} was not started: ${oneLineText(t.notStarted.why, 600).replace(/\.$/, '')}. Needs no reply.`,
+      : `The session you started on ${JSON.stringify(firstLineOf(t.notStarted.task, 100))} was not started: ${withoutStop(oneLineText(t.notStarted.why, 600))}. Needs no reply.`,
   levelHeld: ({ level }) => {
     const where = level !== null ? `you are at level ${level} of your project, the deepest the person allows` : 'your level could not be read, so you are held at the deepest the person allows'
     return `${where}. Do the work yourself, or say in your reply what is needed; the person can raise the limit.`
@@ -131,7 +134,7 @@ export const START_TEXTS: StartTexts = {
   startCannotTake: (label, detail) => `${label} cannot take the task: ${detail}. ${ASK_THE_PERSON}`,
   noSessionCreated: 'No session was created.',
   couldNotStart: ({ step, cause, left, refused }) =>
-    `Could not start the session: ${step === 'quitting' ? 'Centralu is restarting or quitting; try again once it is back' : `${step === 'worktree' ? 'its worktree could not be made: ' : step === 'worktree_setup' ? "its worktree's setup failed: " : ''}${refused ? worktreeWhy(refused) : cause.replace(/\.$/, '')}`}.` +
-    (left.length ? ` Left behind: ${left.map((l) => `the ${l.what} ${l.name} (${l.cause.replace(/\.$/, '')})`).join('; ')}.` : ''),
+    `Could not start the session: ${step === 'quitting' ? quittingNow() : `${step === 'worktree' ? 'its worktree could not be made: ' : step === 'worktree_setup' ? "its worktree's setup failed: " : ''}${refused ? worktreeWhy(refused) : withoutStop(cause)}`}.` +
+    (left.length ? ` Left behind: ${left.map((l) => `the ${l.what} ${l.name} (${withoutStop(l.cause)})`).join('; ')}.` : ''),
   worktreeSetup,
 }

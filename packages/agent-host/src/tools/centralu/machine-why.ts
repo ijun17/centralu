@@ -1,7 +1,7 @@
 import type { MachineInfo } from '@cc/protocol'
 import type { MachineFailure } from '../../links/machine-refusals.js'
 import { call, FILL } from '../../call-shape.js'
-import { plainQuoted } from '../../tool-answers.js'
+import { plainQuoted, withoutStop } from '../../tool-answers.js'
 import { clock, durationText } from '../../timing.js'
 
 /* Why a machine command failed, worded from the links' facts (`MachineFailure`): one sentence per reason */
@@ -135,6 +135,6 @@ export function machineWhy(m: MachineInfo | null, why: MachineFailure): string {
     case 'other':
       return `${it} refused it (${why.word}).`
     case 'failed':
-      return `${m ? `${it} could not do it` : 'It could not be done'}: ${why.cause.slice(0, 600).replace(/\.$/, '')}.`
+      return `${m ? `${it} could not do it` : 'It could not be done'}: ${withoutStop(why.cause.slice(0, 600))}.`
   }
 }

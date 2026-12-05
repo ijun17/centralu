@@ -1,22 +1,20 @@
 import { gitRemoteKey } from '@cc/protocol'
+import { withoutStop } from '../tool-answers.js'
 import { NOT_CONNECTED, NOT_CONNECTED_PHRASE, NOT_REACHABLE } from '../adapters/contract.js'
 import { call, FILL } from '../call-shape.js'
 import type { AcrossFact } from '../mail/across-fact.js'
 import { shortId } from '../session-ref.js'
 import { durationText } from '../timing.js'
 import type { RemoteStartTexts } from '../sessions/remote-agents.js'
-import { ASK_THE_PERSON } from './start-texts.js'
+import { ASK_THE_PERSON, quittingNow } from './start-texts.js'
 import { machineWhy } from './centralu/machine-why.js'
 import type { ConnectAttempt } from '../links/machine-refusals.js'
-
-/** A machine's sentence to go inside another, without its own full stop */
-const bare = (error: string): string => error.trim().replace(/\.+$/, '')
 
 /** How this computer's attempt to connect a machine that is away stands, as a clause after "not reachable; " */
 const attemptClause = (a: ConnectAttempt): string =>
   'underWay' in a
     ? 'an attempt to connect it is still under way'
-    : `the attempt to connect it just now failed: ${bare(a.failed.reason === 'failed' ? a.failed.cause : machineWhy(null, a.failed))}`
+    : `the attempt to connect it just now failed: ${withoutStop(a.failed.reason === 'failed' ? a.failed.cause : machineWhy(null, a.failed))}`
 
 /**
  * A remote address as an answer may show it (#1038): the repository it names, never the address as written, which can carry a user and a
@@ -40,17 +38,17 @@ export const REMOTE_START_TEXTS: RemoteStartTexts = {
   noMail: (machine) => `Nothing was made on ${machine}: this computer gives work to another machine only by mail, and its mail is not running.`,
   stillConnecting: (machine) => `${machine} is still connecting to this computer, so nothing was made there. Try again in a moment.`,
   olderThere: (machine) => `${machine} runs an older Centralu, which takes no work from this computer. Update Centralu on ${machine}, or start the session here.`,
-  autoUnknown: (machine, said) => `Could not tell whether ${machine} takes auto from this computer: ${bare(acrossRefused(said))}. Nothing was started there.`,
+  autoUnknown: (machine, said) => `Could not tell whether ${machine} takes auto from this computer: ${withoutStop(acrossRefused(said))}. Nothing was started there.`,
   denied: (machine) => `The person did not allow this session to start an agent on ${machine}. Do not start one again unless they tell you to. ${ASK_THE_PERSON}`,
   withdrawn: `No session was created: the question to the person was withdrawn. ${ASK_THE_PERSON}`,
   lowered: (now, preset, machine) => `This session now runs under ${now}, below the ${preset} the child would have run under, so nothing was started on ${machine}. Start it again if it is still wanted. ${ASK_THE_PERSON}`,
-  notMade: (tool, machine, said) => `Could not start ${tool} on ${machine}: ${bare(acrossRefused(said))}. ${ASK_THE_PERSON}`,
+  notMade: (tool, machine, said) => `Could not start ${tool} on ${machine}: ${withoutStop(acrossRefused(said))}. ${ASK_THE_PERSON}`,
   notStarted: (machine, said) => `Nothing was started on ${machine}: ${acrossRefused(said)}`,
   madeAbove: ({ machine, name, now, preset, kept }) => {
     const why = now
       ? `this session now runs under ${now}, below the ${preset} the session made there runs under`
       : `${machine} no longer takes auto from this computer (its "Allow auto from a linked computer" setting was turned off)`
-    const gone = kept === undefined ? '' : `, or would have: it could not be archived (${bare(acrossRefused(kept, `"${name}"`))}), so "${name}" stays there with no task`
+    const gone = kept === undefined ? '' : `, or would have: it could not be archived (${withoutStop(acrossRefused(kept, `"${name}"`))}), so "${name}" stays there with no task`
     return `${why}, so the session made there was given no task and went to ${machine}'s session archive${gone}. Start it again to ask the person. ${ASK_THE_PERSON}`
   },
   modelUnchecked: (machine, model, effort) => `${[model && `model "${model}"`, effort && `effort "${effort}"`].filter(Boolean).join(' and ')} not checked against ${machine}'s list`,
@@ -77,7 +75,7 @@ const REFUSED_WHY: Record<string, (computer: string, to: string) => string> = {
   session_not_found: (c, to) => `${to} is not a session ${c} shares with this computer: it was archived or deleted there, or ${c} keeps it to itself.`,
   starred: (c, to) => `the person starred ${to} on ${c}, which keeps it out of the archive.`,
   unknown_message: (c) => `${c} has no record of the mail you answer (it arrived while the link failed). Send your answer as new mail, saying what it answers.`,
-  quitting: (c) => `Centralu on ${c} is restarting or quitting; try again once it is back.`,
+  quitting: (c) => `${quittingNow(`Centralu on ${c}`)}.`,
   not_on_remote: (c) => `that is not available for a project on ${c} yet: only for one on this computer.`,
 }
 
@@ -128,7 +126,7 @@ export function acrossRefused(said: AcrossFact, to = 'that session'): string {
     case 'refused':
       return REFUSED_WHY[said.why]?.(said.computer, to) ?? `${said.computer} refused it (${said.why}).`
     case 'failed':
-      return `${said.computer} could not do it: ${said.cause.replace(/\.$/, '')}.`
+      return `${said.computer} could not do it: ${withoutStop(said.cause)}.`
     case 'no_answer':
       return `${said.computer} did not answer ${noAnswerWithin(said.within)}, so whether it was done there is not known.`
     case 'dropped':

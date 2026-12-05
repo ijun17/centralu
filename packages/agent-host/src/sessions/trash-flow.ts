@@ -29,11 +29,9 @@ export type ArchiveTexts = {
   listed(trash: Trash, held: HeldSteps | null): string
   stepsArchived(f: { sessionId: string; steps: number; bytes: number }): string
   notListed(id: string): string
-  unreachable(name: string): string
   cannotArchive: string
   /** What the archive did not do (a session, or its subagent steps), and why (sessions/archive-facts.ts) */
   refused(f: { id: string; name: string | null; steps: boolean; notDone: 'archived' | 'restored' | 'deleted' | 'moved' }, why: ArchiveRefusal): string
-  archived(f: { name: string; id: string; machine: string | null; worktree: boolean }): string
   stepsRestored(id: string): string
   notToRestore(id: string): string
   restored(f: { name: string; id: string; project: string | null }): string
@@ -48,7 +46,7 @@ export type ArchiveTexts = {
 }
 
 /** What the session archive commands reach of the session manager: its cards */
-export type TrashFlowHost = { readonly hostCards: Pick<HostCards, 'askHost'>; readonly archiveTexts: ArchiveTexts } & { readonly meta: ReadonlyMap<string, Pick<SessionInfo, 'permissionPreset' | 'name' | 'worktree'>> } & {
+export type TrashFlowHost = { readonly hostCards: Pick<HostCards, 'askHost'>; readonly archiveTexts: ArchiveTexts } & { readonly meta: ReadonlyMap<string, Pick<SessionInfo, 'name'>> } & {
   /** The move to the session archive, which refuses a starred session (`Starred`): the one star check. None in the window's purge-only flow */
   readonly trash?: Pick<SessionTrash, 'trashSession'>
 }
@@ -136,31 +134,26 @@ export class TrashFlow {
   }
 
   /**
-   * The one archive (design §6 "세션 보관은 카드 없이"): `sessions` archive comes here. No card, no refusal by
-   * kind, and a busy session is archived too: its process stops, and W19 tells the senders of the mail it owed (§5.7). Who may archive
-   * whom is the role table's, checked before (tools/roles.ts); the person's star is checked once, where every archive passes
-   * (`SessionTrash`, `Starred`). A linked machine's session is moved by its own `agents.deleteSession`
+   * The one archive (design §6 "세션 보관은 카드 없이"): `sessions` archive of this computer's session comes here (a linked machine's
+   * goes to its own archive, sessions/remote-sessions.ts). No card, no refusal by kind, and a busy session is archived too: its process
+   * stops, and W19 tells the senders of the mail it owed (§5.7). Who may archive whom is the role table's, checked before (tools/roles.ts);
+   * the person's star is checked once, where every archive passes (`SessionTrash`, `Starred`)
    */
-  async archive(id: string): Promise<TrashAnswer | { ok: false; starred: true }> {
-    // This host's own session is read here; a linked machine's from the window's list, which mirrors it
+  async archive(id: string): Promise<{ ok: true } | { ok: false; error: string } | { ok: false; starred: true }> {
     const here = this.host.meta.get(id)
-    const rpc = this.rpc
-    const row = here ? { name: here.name, machine: null, worktree: here.worktree, unreachable: false } : rpc ? (await callWindow(rpc, 'sessions.list', {})).find((s) => s.id === id) : undefined
-    if (!row) return { ok: false, error: this.texts.notListed(id) }
-    if (row.unreachable) return { ok: false, error: this.texts.unreachable(row.name) }
+    if (!here) return { ok: false, error: this.texts.notListed(id) }
     const trash = this.host.trash
-    if (!(row.machine && rpc) && !trash) return { ok: false, error: this.texts.cannotArchive }
+    if (!trash) return { ok: false, error: this.texts.cannotArchive }
     try {
-      if (row.machine && rpc) await callWindow(rpc, 'agents.deleteSession', { sessionId: id, deleteWorktree: false, deleteExternal: false })
-      else await trash?.trashSession(id)
+      await trash.trashSession(id)
     } catch (e) {
       // The facts, never the archive's own sentence (design §10): the tools word them
       if (isStarred(e)) return { ok: false, starred: true }
       const why = archiveRefusalOf(e)
       if (why.reason === 'failed') throw e
-      return { ok: false, error: this.texts.refused({ id, name: row.name, steps: false, notDone: 'archived' }, why) }
+      return { ok: false, error: this.texts.refused({ id, name: here.name, steps: false, notDone: 'archived' }, why) }
     }
-    return { ok: true, text: this.texts.archived({ name: row.name, id, machine: row.machine ?? null, worktree: !!row.worktree }) }
+    return { ok: true }
   }
 
   private async restore(rpc: WindowRpc, caller: string, id: string, what: 'session' | 'steps', signal?: AbortSignal): Promise<TrashAnswer> {

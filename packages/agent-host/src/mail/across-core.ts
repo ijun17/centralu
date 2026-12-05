@@ -1,6 +1,6 @@
 import { HubMailResult, errorMessage, oneLineText } from '@cc/protocol'
 import type { MailboxRecords } from '../dev-services/store/mailbox.js'
-import { isPeerAnswer } from '../rpc-error.js'
+import { isPeerAnswer, reasonWord } from '../rpc-error.js'
 import { PERSON, PERSON_ID, inHubTerms, parseAddress, sessionAddress } from './address.js'
 import type { FoundEntry } from './find.js'
 import type { MailReach } from './reach.js'
@@ -258,7 +258,7 @@ export class AcrossCore {
     const parsed = HubMailResult.safeParse(raw)
     if (!parsed.success) return { ok: false, why: 'link_down', maybe: true, said: { fact: 'unsure', computer: peer.name, error: null } }
     const r = parsed.data
-    const why = !r.ok && /^[a-z_]{1,40}$/.test(r.why) ? r.why : 'refused'
+    const why = (!r.ok && reasonWord(r.why)) || 'refused'
     if (!r.ok) return { ok: false, why, said: { fact: 'refused', computer: peer.name, why }, text: r.text.length > 4000 ? `${r.text.slice(0, 4000)}…` : r.text }
     return { ok: true, messageId: oneLineText(r.messageId, 200), to: oneLineText(r.to, 120), ...(r.address ? { address: r.address } : {}) }
   }
