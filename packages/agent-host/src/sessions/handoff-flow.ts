@@ -123,6 +123,11 @@ export class HandoffFlow {
     return caller !== undefined && presetWithin(target.permissionPreset, caller.permissionPreset)
   }
 
+  /** Whether the caller's preset asks about handing `target` off (`PRESET_ASKS.handoff`; risky: a successor above the caller) */
+  private asks(callerId: string, target: SessionInfo, log?: string): boolean {
+    return this.host.presetAsks(callerId, 'handoff', !this.covered(callerId, target), log)
+  }
+
   async handoff(
     callerId: string,
     target: SessionInfo,
@@ -140,18 +145,13 @@ export class HandoffFlow {
     if (problem) return loggedHandoffRefusal(callerId, target.id, { why: 'failed', error: problem })
 
     let always = false
-    // Whether no card stood for this call (#1509); the presets are then read once more where the successor starts, as an agent's note takes minutes
-    let uncarded = false
     /*
-     * A preset that never asks about a handoff (`PRESET_ASKS.handoff`, `auto`) raises no card, and the allowance is logged
-     * only once this call holds the session (#797): a burst of calls would log "allowed" for each before all but one were
-     * refused. Read here without logging.
+     * Read for the session as it is after the tool check awaited, without logging: an allowance is logged only once this
+     * call holds the session (#797), as a burst of calls would log "allowed" for each before all but one were refused.
+     * With no card (#1509), the table is read again where the successor starts, as an agent's note takes minutes
      */
-    const viaAuto = !this.host.presetAsks(callerId, 'handoff', true)
-    // The session as it is after the tool check awaited, not the object the call came with
-    const covered = this.covered(callerId, this.host.meta.get(target.id) ?? target)
-    uncarded = !viaAuto && covered && !this.always.has(callerId)
-    if (!viaAuto && this.host.presetAsks(callerId, 'handoff', !covered) && !this.always.has(callerId)) {
+    const uncarded = !this.asks(callerId, this.host.meta.get(target.id) ?? target)
+    if (!uncarded && !this.always.has(callerId)) {
       const decision = await this.host.askHost(callerId, { kind: 'other', about: SESSION_HANDOFF, raw: this.question(target, tool, mode, instructions) }, signal)
       if (decision === 'deny') return loggedHandoffRefusal(callerId, target.id, { why: 'denied', name: target.name })
       if (decision === null) return loggedHandoffRefusal(callerId, target.id, { why: 'withdrawn' })
@@ -168,10 +168,10 @@ export class HandoffFlow {
     // Claimed before anything is awaited, and held until the whole handoff ends
     const run: Run = { callerId, targetId: now.id, done: Promise.resolve({ ok: false, refused: { why: 'failed', error: '' } }) }
     this.running.set(now.id, run)
-    // Read again with the log: an Assistant moved off `auto` meanwhile was never asked, so it gets nothing
-    if (viaAuto && this.host.presetAsks(callerId, 'handoff', true, `${SESSION_HANDOFF} of ${now.id} (${mode}, to ${tool})`)) {
+    // Read again with the log: a caller the table asks now, its preset or the session's changed meanwhile, was never asked
+    if (uncarded && this.asks(callerId, now, `${SESSION_HANDOFF} of ${now.id} (${mode}, to ${tool})`)) {
       this.running.delete(now.id)
-      return loggedHandoffRefusal(callerId, now.id, { why: 'leftAuto' })
+      return loggedHandoffRefusal(callerId, now.id, { why: 'presetChanged', name: now.name })
     }
     run.done = (mode === 'record' ? this.fromRecord(callerId, now, tool, instructions, uncarded) : this.fromAgent(callerId, now, tool, instructions, uncarded)).then((r) => {
       if (this.running.get(now.id) === run) this.running.delete(now.id)
@@ -257,8 +257,8 @@ export class HandoffFlow {
     instructions: string | undefined,
     uncarded: boolean,
   ): Promise<HandoffResult> {
-    // No card stood for this call, so the successor's preset must still be within the Assistant's: the original may have been raised while it wrote its note
-    if (uncarded && !this.covered(callerId, target)) {
+    // No card stood for this call, so the table must still ask nothing: the original may have been raised while it wrote its note
+    if (uncarded && this.asks(callerId, target)) {
       return { ok: false, refused: { why: 'presetChanged', name: target.name } }
     }
     const same = tool === target.tool

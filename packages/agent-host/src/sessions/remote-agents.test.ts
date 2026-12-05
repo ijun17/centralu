@@ -3,7 +3,7 @@ import { START_TEXTS } from '../tools/start-texts.js'
 import { REMOTE_START_TEXTS } from '../tools/remote-texts.js'
 import type { AcrossFact } from '../mail/across-fact.js'
 import type { StartTold } from './start-facts.js'
-import { asksAbout, sessionLiveDefaults, type PresetAction, type SessionInfo } from '@cc/protocol'
+import { PRESET_ASKS, asksAbout, sessionLiveDefaults, type PresetAction, type SessionInfo } from '@cc/protocol'
 import type { ChildRunResult, LinkedSessions, OrchestratedSession } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import type { LinkedMail } from './delegation-host.js'
@@ -168,6 +168,22 @@ describe("a start in a linked machine's project", () => {
     meta.set('h1', { ...caller, permissionPreset: 'ask' })
     expect(await made(ra)).toMatchObject({ ok: true, state: 'working', sessionId: CHILD, taskMail: 'hub.m_1' })
     expect(mail.sent).toEqual([{ callerId: 'h1', childId: CHILD, text: 'go' }])
+  })
+
+  // Re-check RM3: the table alone decides, so a row changed changes the start as a whole
+  it('follows PRESET_ASKS.machineStart: an ask row flipped to never starts with no card and keeps its ask child', async () => {
+    const asked: unknown[] = []
+    more = { hostCards: { askHost: async (_id: string, d: unknown) => (asked.push(d), 'allow') } }
+    const rows = PRESET_ASKS.ask as Record<PresetAction, string>
+    const row = rows.machineStart
+    rows.machineStart = 'never'
+    try {
+      expect(await start(agents())).toMatchObject({ ok: true, state: 'working', sessionId: CHILD })
+      expect(asked).toEqual([])
+      expect(machine.deleted).toEqual([])
+    } finally {
+      rows.machineStart = row
+    }
   })
 
   it("carries an auto caller's auto for that machine's own switch to take, normal at most otherwise", async () => {

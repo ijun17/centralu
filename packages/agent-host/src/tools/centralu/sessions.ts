@@ -27,8 +27,6 @@ function handoffRefusal(r: HandoffRefused): string {
       return `No such session: ${r.id}${r.hint ? `.${r.hint}` : ''}`
     case 'withdrawn':
       return cardWithdrawn('nothing was handed off')
-    case 'leftAuto':
-      return 'This session left the auto preset while the handoff was being checked; call again to be asked.'
     case 'running':
       return `${trustedJsonText(r.name)} is already being handed off.`
     case 'notOrdinary':

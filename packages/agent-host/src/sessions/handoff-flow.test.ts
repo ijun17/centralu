@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { asksAbout, handoffPrompt, sessionLiveDefaults, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
+import { PRESET_ASKS, asksAbout, handoffPrompt, sessionLiveDefaults, type NormalizedEvent, type PresetAction, type SessionInfo } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import type { TurnWait } from './turn-wait.js'
 import type { HostAskAnswer } from './host-cards.js'
@@ -52,7 +52,7 @@ beforeEach(() => {
     },
     presetAsks: (_id, action, risky, log) => {
       const asks = asksAbout(auto ? 'auto' : 'ask', action, risky)
-      if (!asks && log) steps.push(`auto ${log}`)
+      if (!asks && log) steps.push(`allowed ${log}`)
       return asks
     },
     askHost: async (_id, detail) => {
@@ -155,11 +155,26 @@ describe('no card when the handoff guards nothing', () => {
     quiet()
     callerWith('ask')
     expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: true, state: 'done' })
-    expect(steps).toEqual(['toolProblem claude', 'record t1 claude', 'create', 'rename heir Long run'])
+    expect(steps).toEqual(['toolProblem claude', 'allowed session_handoff of t1 (record, to claude)', 'record t1 claude', 'create', 'rename heir Long run'])
     callerWith('auto')
     steps = []
     expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: true })
     expect(steps).not.toContain('card other')
+  })
+
+  // Re-check RM3: the table alone decides, so a row changed changes the handoff
+  it('follows PRESET_ASKS.handoff: an ask row flipped to always cards the handoff it would let through', async () => {
+    quiet()
+    callerWith('ask')
+    const rows = PRESET_ASKS.ask as Record<PresetAction, string>
+    const row = rows.handoff
+    rows.handoff = 'always'
+    try {
+      await flowOf().handoff('orch', meta.get('t1')!, {})
+      expect(steps).toContain('card other')
+    } finally {
+      rows.handoff = row
+    }
   })
 
   it('asks when the original\'s preset is above the Assistant\'s, or the Assistant cannot be read', async () => {
@@ -287,14 +302,14 @@ describe('the checks and the card', () => {
     expect(created).toEqual([])
   })
 
-  it('an Assistant moved off auto while the call was checked gets nothing, and the session is free again', async () => {
+  it('an Assistant the table asks by the time the call holds the session gets nothing, and the session is free again', async () => {
     quiet()
     const flow = flowOf()
     let reads = 0
     host.presetAsks = () => ++reads > 1
     expect(await flow.handoff('orch', meta.get('t1')!, {})).toEqual({
       ok: false,
-      refused: { why: 'leftAuto' },
+      refused: { why: 'presetChanged', name: 'Long run' },
     })
     expect(created).toEqual([])
     expect(await flow.handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: true, state: 'done' })
@@ -316,7 +331,7 @@ describe('from a note the session writes', () => {
     }
     const r = await flowOf().handoff('orch', meta.get('t1')!, { mode: 'agent' })
     expect(r).toMatchObject({ ok: true, state: 'done', sessionId: 'heir', mode: 'agent' })
-    expect(steps.filter((s) => !s.startsWith('auto') && !s.startsWith('toolProblem'))).toEqual([
+    expect(steps.filter((s) => !s.startsWith('allowed') && !s.startsWith('toolProblem'))).toEqual([
       'send t1 from Assistant (the handoff prompt)', 'note t1 after 7', 'create', 'rename heir Long run',
     ])
     expect(created[0]!.handoff.note).toBe('the note it wrote')

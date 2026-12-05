@@ -155,8 +155,8 @@ export class RemoteAgents {
       if ('error' in found) return { ok: false, error: found.error }
       target = found.project
     }
-    // An auto caller's child runs auto there too where that machine takes it (#1273), and then no card is raised
-    const asked = !unasked && this.callerPreset(callerId) === 'auto' ? await this.autoThere(machine, reader) : null
+    // Where the caller's row turns on whether that machine takes auto (#1273), the machine is asked; its child then runs the caller's preset there with no card
+    const asked = !unasked && this.machineMatters(callerId) ? await this.autoThere(machine, reader) : null
     if (asked && 'error' in asked) return { ok: false, error: asked.error }
     // Its work goes as mail (design §5): with no mailbox here, nothing is asked or made
     if (!this.host.linkedMail) return { ok: false, error: this.texts.noMail(machine.name) }
@@ -171,9 +171,9 @@ export class RemoteAgents {
     const name = given ?? (branch ? undefined : agentName(basis))
     // Decided from the caller as it is now, after every wait above (#1273): one that left `auto` meanwhile gets its own preset's card and child
     const callerNow = this.callerPreset(callerId)
-    const there = callerNow === 'auto' ? asked : null
-    // With no card, the caller's own preset is what `makeChild` carries: an `auto` one runs `auto` there only where that machine takes it
-    const preset: PermissionPreset = unasked ? callerNow : there?.auto ? 'auto' : REMOTE_PRESET
+    const there = this.machineMatters(callerId) ? asked : null
+    // The caller's own preset is what `makeChild` carries with no card, or where the machine takes it: never above the caller
+    const preset: PermissionPreset = unasked || there?.auto ? callerNow : REMOTE_PRESET
     const detail: Extract<ApprovalDetail, { kind: 'agent_start' }> = {
       kind: 'agent_start',
       project: { id: target.id, name: target.name },
@@ -246,15 +246,14 @@ export class RemoteAgents {
     })
     if (!made.ok) return { ok: false, error: this.texts.notMade(tool, machine.name, made.said) }
     /*
-     * Started without a card on the machine's word that it takes `auto` (#1273), and it did not: its switch went off
-     * since. A `normal` child there is what the card is for, so the one made is archived unstarted (no task was sent).
-     * With no card, the caller's own `auto` is what allowed it: one that left `auto` while the machine made it is the same.
-     * A child a card allowed runs at what the card showed (owner 12-05 B-8)
+     * Started with no card at the caller's preset, and the machine made it at another (its auto switch went off since,
+     * #1273): that child is what a card is for, so it is archived unstarted (no task was sent). A caller whose own preset
+     * fell below the child's while the machine made it is the same. A child a card allowed runs at what the card showed (owner 12-05 B-8)
      */
     const childPreset: PermissionPreset = made.preset ?? REMOTE_PRESET
     const now = this.callerPreset(callerId)
     const above = unasked && !presetWithin(childPreset, now)
-    if (above || (unasked && childPreset !== 'auto')) {
+    if (above || (unasked && childPreset !== c.preset)) {
       const gone = await reader.deleteSession(made.sessionId)
       return { ok: false, error: this.texts.madeAbove({ machine: machine.name, name: made.name, ...(above ? { now } : {}), preset: childPreset, ...(gone.ok ? {} : { kept: 'said' in gone ? gone.said : { fact: 'refused', computer: machine.name, why: 'starred' } }) }) }
     }
@@ -348,6 +347,11 @@ export class RemoteAgents {
   }
 
   /** What the machine says of an `auto` caller's child (#1273): whether it takes `auto` from this computer, or why not */
+  /** Whether the caller's `PRESET_ASKS.machineStart` row turns on the machine taking auto (its `risky`) */
+  private machineMatters(callerId: string): boolean {
+    return this.host.presetAsks(callerId, 'machineStart', true) !== this.host.presetAsks(callerId, 'machineStart', false)
+  }
+
   private async autoThere(machine: { id: string; name: string }, reader: LinkedSessions): Promise<AutoThere | { error: string }> {
     const r = await reader.hubAuto(machine.id)
     if (r.ok) return r.allowed ? { auto: true } : { auto: false, withheld: 'machine_off' }

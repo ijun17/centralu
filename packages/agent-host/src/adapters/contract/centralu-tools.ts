@@ -383,7 +383,7 @@ export type AgentSessionOpts = {
  * auto, a note that did not come (`ms`, `error`), the presets changed before the successor, or a failure's own words
  */
 export type HandoffRefused =
-  | { why: 'self' | 'remote' | 'withdrawn' | 'leftAuto' }
+  | { why: 'self' | 'remote' | 'withdrawn' }
   | { why: 'unknown'; id: string; hint: string }
   | { why: 'running' | 'notOrdinary' | 'worktree' | 'background' | 'errorState' | 'denied' | 'gone' | 'disappeared' | 'noNote' | 'presetChanged'; name: string }
   | { why: 'midTurn'; sessionId: string; name: string; busy: string }
