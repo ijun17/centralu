@@ -41,16 +41,12 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `continuesStreamRow` | `(open: OpenStreamRow \| undefined, e: NormalizedEvent): boolean` | One row is one message. | transcript-rows.ts |
 | `endsStreamRow` | `(e: NormalizedEvent): boolean` | A recorded event or a turn's end splits the stream; an unrecorded one (activity, usage_update) blends in. | transcript-rows.ts |
 | `errorMessage` | `(e: unknown): string` | A caught value's text (docs/architecture.md §2): a thrown value need not be an Error, and one from another realm still has a string `message`. | error-message.ts |
-| `folderNameError` | `(name: string, windows: boolean): string \| null` | Why `name` cannot be a new folder's, as the dialog says it, or null (`folderNameProblem`) | paths.ts |
-| `folderNameProblem` | `(name: string, windows: boolean): FolderNameProblem \| null` | Why `name` cannot be a new project's folder name, or null; shared so the dialog and the mock refuse what the host does. | paths.ts |
-| `folderNameSentence` | `(problem: FolderNameProblem, name: string): string` | Each problem with `name` as the dialog and the host say it | paths.ts |
+| `folderNameError` | `(name: string, windows: boolean): string \| null` | Why `name` cannot be a new project's folder name, or null; shared so the dialog and the mock refuse what the host does. | paths.ts |
 | `formatThemeFile` | `(content: ThemeFileContent): string` | The text of a theme file the app writes: `$schema` first, so an editor offers completion | theme.ts |
 | `frameField` | `(value: string): string` | A party's string in a frame's one-line header (#120): a newline in it could draw a fake `Person:` field | app-frames.ts |
 | `freeThemeId` | `(name: string, isTaken: (id: string) => boolean): string` | The one rule for host, Assistant and mock. | theme.ts |
 | `gitRemoteKey` | `(url: string): string \| null` | One key per repository however its address is written (`git@GitHub.com:me/app.git` = `github.com/me/app`), so a linked machine finds a checkout of the caller… | paths.ts |
-| `gitSourceError` | `(url: string): string \| null` | Why `url` cannot be cloned, as the dialog says it, or null (`gitSourceProblem`) | paths.ts |
-| `gitSourceProblem` | `(url: string): GitSourceProblem \| null` | Why `url` cannot be cloned (#515, owner decision), or null; shared so host, dialog and mock refuse alike. | paths.ts |
-| `gitSourceSentence` | `(p: GitSourceProblem): string` | Each problem as the dialog and the host say it | paths.ts |
+| `gitSourceError` | `(url: string): string \| null` | Why `url` cannot be cloned (#515, owner decision), or null; shared so host, dialog and mock refuse alike. | paths.ts |
 | `handoffOpening` | `(predecessor: string, note: string, path: string, extra?: { from: string; text: string }): string` | The successor's first message gives the note's path, not the note (#102): a long note as a first message broke Codex (measured). | handoff.ts |
 | `handoffPrompt` | `(): string` | The note comes back as the reply, and the host files it from its record after the turn ends (#142): writing to the data folder would need more tool permissio… | handoff.ts |
 | `hubAutoOf` | `(prefs: Pick<UiPreferences, 'hubAuto'>): boolean` | Whether this computer takes `auto` from its hub's `auto` sessions: on unless the person turned it off | entities/preferences.ts |
