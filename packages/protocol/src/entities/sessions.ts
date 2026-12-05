@@ -220,3 +220,6 @@ export const ExternalSession = z.object({
   importedAs: z.string().nullable().default(null),
 })
 export type ExternalSession = z.infer<typeof ExternalSession>
+
+/** The host's refusal to archive a starred session (design §6 "별"): the agent's tool and the window say it alike */
+export const STARRED_REFUSAL = 'This session is starred. Unstar it to archive it.'

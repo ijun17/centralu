@@ -10,6 +10,7 @@ import { WorktreeSessions, type WorktreeHost } from './worktree-sessions.js'
 import { ProjectRegistry } from './project-registry.js'
 import { ASK_THE_PERSON } from '../tools/start-texts.js'
 import { REGISTRY_TEXTS } from '../tools/project-texts.js'
+import { SESSION_TEXTS } from '../tools/session-texts.js'
 
 /*
  * The worktree code over a host it reaches only through `WorktreeHost` (#428): the refusals before anything is checked
@@ -133,6 +134,7 @@ describe('where a new session worktree forks from (#1484)', () => {
         trustGate: () => null,
         trunkOf: () => 'main',
         worktreeRoot: join(root, 'trees'),
+        sessionTexts: SESSION_TEXTS,
       }),
     )
     const id = '00000000-0000-4000-8000-000000000001'
@@ -140,6 +142,6 @@ describe('where a new session worktree forks from (#1484)', () => {
     expect(git(worktree.path, ['rev-parse', 'HEAD'])).toBe(tip)
     expect(git(worktree.path, ['merge-base', 'HEAD', 'origin/main'])).toBe(tip)
     expect(worktree.base).toBe(tip)
-    expect(base.note).toBe(`Forked from origin/main at ${tip.slice(0, 9)}, fetched just now`)
+    expect(base.note).toBe(`Started on origin/main at ${tip.slice(0, 9)}, fetched just now`)
   })
 })

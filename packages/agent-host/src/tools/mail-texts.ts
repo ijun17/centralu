@@ -1,4 +1,4 @@
-import { oneLineText } from '@cc/protocol'
+import { offersChoices, offersNoChoices, oneLineText } from '@cc/protocol'
 import { CENTRALU, isPerson } from '../mail/address.js'
 import type { MailTexts, StopReason } from '../mail/mail-texts.js'
 import type { ReaderMail, MailView, Refusal } from '../mail/port.js'
@@ -72,9 +72,9 @@ export function mailRefusal(r: Refusal, what: string, ops: MailView): ToolOutput
     case 'notice':
       return toolRefusal(what, `${r.mailId} is a notice from Centralu, which takes no reply. If someone needs to hear about it, mail them.`)
     case 'choice_needed':
-      return toolRefusal(what, `${r.mailId} offers choices, so give choice as one of their numbers:\n${choicesText(r.choices).split('\n').slice(1).join('\n')}`)
+      return toolRefusal(what, `${offersChoices(r.mailId)}:\n${choicesText(r.choices).split('\n').slice(1).join('\n')}`)
     case 'no_choices':
-      return toolRefusal(what, `${r.mailId} offers no choices; answer in text.`)
+      return toolRefusal(what, offersNoChoices(r.mailId))
     case 'choice_zero_text':
       return toolRefusal(what, 'choice 0 means none of these, so say what in text.')
     case 'too_long':

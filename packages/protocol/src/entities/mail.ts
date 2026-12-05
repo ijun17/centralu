@@ -18,6 +18,10 @@ export type MailParty = z.infer<typeof MailParty>
 export const MailChoices = z.array(z.string()).min(1)
 export type MailChoices = z.infer<typeof MailChoices>
 
+/** The mailbox's refusals of a choice (W21), one sentence for the agent's tool and the window; the tool lists the choices after the first */
+export const offersChoices = (mailId: string): string => `${mailId} offers choices, so give choice as one of their numbers`
+export const offersNoChoices = (mailId: string): string => `${mailId} offers no choices; answer in text.`
+
 /** One mail as the person's Inbox reads it (design §8): unread, needs a reply and answered are marks of the mail itself */
 export const MailItem = z.object({
   id: z.string(),

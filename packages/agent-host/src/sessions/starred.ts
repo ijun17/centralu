@@ -1,3 +1,4 @@
+import { STARRED_REFUSAL } from '@cc/protocol'
 import { refusedReason } from '../rpc-error.js'
 
 /**
@@ -8,7 +9,7 @@ export class Starred extends Error {
   readonly code = 'refused' as const
   readonly data = { reason: 'starred' }
   constructor() {
-    super('This session is starred. Unstar it to archive it.')
+    super(STARRED_REFUSAL)
   }
 }
 

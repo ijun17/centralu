@@ -1,4 +1,5 @@
 import type { MailItem, MailParty, MailTaskRow, UnreachedMachine } from '@cc/protocol/client'
+import { offersChoices, offersNoChoices } from '@cc/protocol/client'
 import type { MailPort } from '../ports/index.js'
 import type { MockClock } from './clock.js'
 import type { Emit } from './event-bus.js'
@@ -122,8 +123,8 @@ export class MailMock {
       const k = this.must(id)
       // As `Mailbox.reply`: mail with choices takes one by number, 0 with words of its own; mail without takes none
       const { choices } = k.item
-      if (!choices && choice !== undefined) throw mockError(`${id} offers no choices; answer in text.`, 'refused')
-      if (choices && (choice === undefined || choice < 0 || choice > choices.length)) throw mockError(`${id} offers choices, so give choice as one of their numbers.`, 'refused')
+      if (!choices && choice !== undefined) throw mockError(offersNoChoices(id), 'refused')
+      if (choices && (choice === undefined || choice < 0 || choice > choices.length)) throw mockError(`${offersChoices(id)}.`, 'refused')
       const picked = choices && choice !== undefined ? { n: choice, text: choice === 0 ? 'None of these' : (choices[choice - 1] ?? '') } : undefined
       const to = k.item.sender.kind === 'person' ? k.item.to : k.item.sender
       const sent = this.write({ sender: PERSON, to, body: text, needsReply: false, replyTo: id, ...(picked ? { choice: picked } : {}) })

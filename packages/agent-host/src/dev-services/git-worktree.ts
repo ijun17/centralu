@@ -53,17 +53,28 @@ export async function gitWorktreeAdd(
 /** How long the fetch of a worktree's base may take before the worktree forks from what is here (#1484) */
 export const FORK_FETCH_TIMEOUT_MS = 20_000
 
-/** Where a new worktree forks from (#1484): the commit, the ref it was read from, and a note for the start answer, without a final period (the answer adds its own) */
-export type ForkBase = {
-  sha: string | null; ref: string; note: string
+/**
+ * How the trunk a new worktree forks from was found (#1484), as facts the start answer words (tools/session-texts.ts `forkNote`).
+ * `why`: why the remote was not fetched, null when there is no remote; `onlyLocal`: commits the local trunk has and the remote does not;
+ * `behind`: commits the local trunk lacks of the remote as last fetched; `moved`: a branch asked for moved from `was` to the remote's head
+ */
+export type ForkFact =
+  | { how: 'fetched'; there: string; sha: string; onlyLocal?: { branch: string; n: number }; moved?: { branch: string; was: string } }
+  | { how: 'noTrunk'; sha: string }
+  | { how: 'fromHead'; why: string | null; branch: string; sha: string }
+  | { how: 'fromLocal'; why: string | null; ref: string; sha: string; behind?: { there: string; n: number } }
+  | { how: 'noCommit' }
+
+/** Where a new worktree forks from (#1484): the commit, the ref it was read from, and how it was found */
+export type ForkFound = {
+  sha: string | null; ref: string; fact: ForkFact
   /** There is a remote and it was not fetched (it failed, or the project is not trusted): the local ref may be behind it (#1488) */
   unfetched?: true
 }
 
 /** A repository with no commit: git makes the worktree on an unborn branch, with nothing to record as the base */
-const NO_COMMIT: ForkBase = { sha: null, ref: 'HEAD', note: 'This repository has no commit yet, so the worktree starts empty' }
+const NO_COMMIT: ForkFound = { sha: null, ref: 'HEAD', fact: { how: 'noCommit' } }
 
-const short = (sha: string) => sha.slice(0, 9)
 
 /** Why an untrusted project's remote is not fetched, wherever a fetch is skipped for it */
 export const UNTRUSTED_NO_FETCH = "the project is not trusted, and a fetch runs the repository's network settings"
@@ -96,7 +107,7 @@ export async function resolveForkBase(
   repoCwd: string,
   trunk: string | null,
   opts: { trusted?: boolean; timeoutMs?: number } = {},
-): Promise<ForkBase> {
+): Promise<ForkFound> {
   const remotes = (await git(repoCwd, ['remote']).catch(() => '')).split('\n').map((r) => r.trim()).filter(Boolean)
   const local = async (name: string) => (await gitRevParse(repoCwd, `refs/heads/${name}`)) ? name : null
   let branch: string | null = null
@@ -121,13 +132,13 @@ export async function resolveForkBase(
   if (!branch) {
     const sha = await gitHeadSha(repoCwd)
     if (!sha) return NO_COMMIT
-    return { sha, ref: 'HEAD', note: `No trunk is set for this project and none was found (no remote default branch, no main or master), so the worktree forks from the checkout's HEAD at ${short(sha)}, which may not be the trunk` }
+    return { sha, ref: 'HEAD', fact: { how: 'noTrunk', sha } }
   }
   if (!remote) remote = await gitBranchRemote(repoCwd, branch, remotes)
   const tracking = remote ? `refs/remotes/${remote}/${branch}` : null
-  let why: string
+  let why: string | null
   if (!remote || !tracking) {
-    why = 'This repository has no remote to fetch from'
+    why = null
   } else if (opts.trusted !== true) {
     why = `Not fetched: ${UNTRUSTED_NO_FETCH}`
   } else {
@@ -139,7 +150,7 @@ export async function resolveForkBase(
       return {
         sha: fetched.sha,
         ref: `${remote}/${branch}`,
-        note: `Forked from ${remote}/${branch} at ${short(fetched.sha)}, fetched just now${onlyLocal ? `. The local ${branch} has ${onlyLocal} commit(s) the remote does not, which the worktree does not have` : ''}`,
+        fact: { how: 'fetched', there: `${remote}/${branch}`, sha: fetched.sha, ...(onlyLocal ? { onlyLocal: { branch, n: onlyLocal } } : {}) },
       }
     }
   }
@@ -157,11 +168,11 @@ export async function resolveForkBase(
   if (!ref || !sha) {
     const head = await gitHeadSha(repoCwd)
     if (!head) return NO_COMMIT
-    return { sha: head, ref: 'HEAD', note: `${why}, and there is no ${branch} here either, so the worktree forks from the checkout's HEAD at ${short(head)}, which may not be the trunk`, ...(remote ? { unfetched: true } : {}) }
+    return { sha: head, ref: 'HEAD', fact: { how: 'fromHead', why, branch, sha: head }, ...(remote ? { unfetched: true } : {}) }
   }
   const behindRemote = l && t && sha === l ? await commitCount(repoCwd, `refs/heads/${branch}..${tracking}`) : null
-  const stale = behindRemote ? `. It is ${behindRemote} commit(s) behind the last ${remote}/${branch} fetched` : ''
-  return { sha, ref, note: `${why}, so the worktree forks from the local ref ${ref} at ${short(sha)}, which may be behind the remote${stale}`, ...(remote ? { unfetched: true } : {}) }
+  const behind = behindRemote ? { behind: { there: `${remote}/${branch}`, n: behindRemote } } : {}
+  return { sha, ref, fact: { how: 'fromLocal', why, ref, sha, ...behind }, ...(remote ? { unfetched: true } : {}) }
 }
 
 /** The remote `branch` is fetched from: its own (`branch.<name>.remote`), else origin, else the only one; null when there is none */

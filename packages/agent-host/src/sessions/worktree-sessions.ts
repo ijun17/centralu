@@ -1,7 +1,7 @@
 import { saveWorktreeRecovery, clearRecoveredBranchMark, worktreeRecoveryDir, type WorktreeRecovery } from '../dev-services/worktree-recovery.js'
 import { basename, dirname, join } from 'node:path'
 import { lstatSync, statSync } from 'node:fs'
-import type { SessionTexts } from './session-texts.js'
+import type { ForkNote, SessionTexts } from './session-texts.js'
 import { leftText, type LeftBehind, type StartFailed } from './start-facts.js'
 import type {
   BackgroundTask,
@@ -27,7 +27,7 @@ import {
   gitBranchDelete,
   gitWorktreeAdd,
   resolveForkBase,
-  type ForkBase,
+  type ForkFound,
   gitValidBranchName,
   type Worktree,
   gitWorktreeRemove,
@@ -78,8 +78,14 @@ function sessionNames(sessions: readonly { name: string }[]): string {
   return sessions.map((s) => `"${s.name}"`).join(', ')
 }
 
+/** Where a new worktree forks from (#1484): the commit, the ref it was read from, and a note for the start answer, without a final period (the answer adds its own) */
+export type ForkBase = Omit<ForkFound, 'fact'> & { note: string }
+
+/** Where a new worktree forks from, before it is worded: the trunk as found, or a branch asked for */
+type Found = Omit<ForkFound, 'fact'> & { fact: ForkNote }
+
 /** A branch a new worktree starts on that was there already (#1662): where it starts, and whether a local branch of that name exists */
-type TakenBranch = ForkBase & { sha: string; existing: boolean }
+type TakenBranch = Found & { sha: string; existing: boolean }
 
 /**
  * Whether a worktree folder is there, gone, or cannot be judged (#715). Gone means `lstat` failed with ENOENT and
@@ -220,7 +226,7 @@ export class WorktreeSessions {
     /*
      * Where new work forks from when nothing was asked for (#1484): the trunk as the remote has it, fetched now, never the
      * checkout's HEAD, which is whatever branch the person left it on. What was asked for is forked as it is here.
-     * `resolveForkBase` says what it could not do (no remote, a fetch that failed) in `note`, for the start answer.
+     * `resolveForkBase` says what it could not do (no remote, a fetch that failed) as a fact the start answer words.
      */
     // The baseline for merge detection (#69): the point where the branch forked off. Without it, a
     // freshly created branch would read as "merged" for no reason other than being an ancestor of
@@ -229,9 +235,11 @@ export class WorktreeSessions {
     try {
       // Inside: a repository git refuses to read throws here first (`isRepo`, #841), and is a worktree that could not be made
       taken = requested ? await this.takeBranch(params.cwd, params.projectId, branch) : null
-      const forkBase: ForkBase = taken ?? (asked && askedSha
-        ? { sha: askedSha, ref: asked, note: this.host.sessionTexts.forkNote({ how: 'asked', ref: asked, sha: askedSha }) }
+      const found: Found = taken ?? (asked && askedSha
+        ? { sha: askedSha, ref: asked, fact: { how: 'asked', ref: asked, sha: askedSha } }
         : await resolveForkBase(params.cwd, trunk, { trusted: this.host.projectTrusted(params.projectId) }))
+      const { fact, ...where } = found
+      const forkBase: ForkBase = { ...where, note: this.host.sessionTexts.forkNote(fact) }
       if (!asked && forkBase.ref === 'HEAD') console.error(`[worktree] forking from HEAD: ${forkBase.note}`)
       // Only on the remote: made from its remote-tracking ref by name, so the new branch tracks it
       const from = taken && !taken.existing ? taken.ref : forkBase.sha ?? undefined
@@ -277,7 +285,7 @@ export class WorktreeSessions {
     const onRemote = 'sha' in fetched ? fetched.sha : null
     const there = `${remote}/${branch}`
     const local = await gitRevParse(cwd, `refs/heads/${branch}`)
-    if (!local) return onRemote ? { sha: onRemote, ref: there, existing: false, note: this.host.sessionTexts.forkNote({ how: 'fetched', there, sha: onRemote }) } : null
+    if (!local) return onRemote ? { sha: onRemote, ref: there, existing: false, fact: { how: 'fetched', there, sha: onRemote } } : null
     // Every commit of the branch's that ever was on the remote, or is on the trunk, is not lost by moving it or by removing a worktree
     const trunk = this.host.trunkOf(projectId) ?? 'HEAD'
     const pushed = remote ? await gitRemoteTips(cwd, remote, branch) : []
@@ -286,10 +294,10 @@ export class WorktreeSessions {
       throw rpcError(`The local ${branch} has ${unpushed ?? 'an unknown number of'} commit(s) that ${there} does not, so it was not moved to ${there}. Push or remove them, then start again.`)
     }
     await this.freeBranch(cwd, projectId, branch, trunk, pushed)
-    if (!onRemote) return { sha: local, ref: branch, existing: true, note: this.host.sessionTexts.forkNote({ how: 'local', branch, sha: local, why: 'why' in fetched ? fetched.why : null }), ...(remote ? { unfetched: true as const } : {}) }
-    if (onRemote === local) return { sha: local, ref: branch, existing: true, note: this.host.sessionTexts.forkNote({ how: 'asRemote', branch, there, sha: local }) }
+    if (!onRemote) return { sha: local, ref: branch, existing: true, fact: { how: 'local', branch, sha: local, why: 'why' in fetched ? fetched.why : null }, ...(remote ? { unfetched: true as const } : {}) }
+    if (onRemote === local) return { sha: local, ref: branch, existing: true, fact: { how: 'asRemote', branch, there, sha: local } }
     await gitWrite(cwd, ['branch', '--force', branch, onRemote])
-    return { sha: onRemote, ref: there, existing: true, note: this.host.sessionTexts.forkNote({ how: 'fetched', there, sha: onRemote, moved: { branch, was: local } }) }
+    return { sha: onRemote, ref: there, existing: true, fact: { how: 'fetched', there, sha: onRemote, moved: { branch, was: local } } }
   }
 
   private branchWasThere(sessionId: string, branch: string): boolean {

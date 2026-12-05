@@ -1,5 +1,5 @@
 import type { Attachment, PermissionPreset, CreateSessionParams, SessionInfo, MessageImage, ToolName } from '@cc/protocol/client'
-import { DEFAULT_AUTO_COMPACT, isRecord, oneLineText, SUBAGENT_STEPS_PAGE, wireSegments } from '@cc/protocol/client'
+import { DEFAULT_AUTO_COMPACT, isRecord, STARRED_REFUSAL, oneLineText, SUBAGENT_STEPS_PAGE, wireSegments } from '@cc/protocol/client'
 import type { AgentPort } from '../ports/index.js'
 import { mockSessionInfo } from './session-info.js'
 import type { MockClock } from './clock.js'
@@ -14,8 +14,6 @@ import { mockError } from './mock-error.js'
 /** A name cut from a person's words as the host cuts it (`truncate`, external-conversations.ts, #999) */
 const autoName = (text: string) => oneLineText(text, 40)
 /** What the mock host says an archive would lose for a session an agent started: it owes that agent a report (#1512) */
-/** As the host's refusal of a starred session's archive (rpc.ts `unstarredFirst`) */
-const STARRED_REFUSAL = 'This session is starred. Unstar it to archive it.'
 const MOCK_LOSS = 'A session it started owes it a report; it will not be told, and the report is dropped.'
 
 /** `git check-ref-format --branch`'s rules, which the host asks git itself (`gitValidBranchName`) */

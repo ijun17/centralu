@@ -15,13 +15,22 @@ import { quittingNow } from '../tool-answers.js'
  */
 
 const sha9 = (sha: string) => sha.slice(0, 9)
+const NO_REMOTE = 'This repository has no remote to fetch from'
 
 function forkNote(f: ForkNote): string {
   switch (f.how) {
     case 'asked':
       return `Forked from ${f.ref}, as asked, at ${sha9(f.sha)}`
     case 'fetched':
-      return `Started on ${f.there} at ${sha9(f.sha)}, fetched just now${f.moved ? `; the local ${f.moved.branch} was at ${sha9(f.moved.was)}, with nothing the remote never had, and was moved to it` : ''}`
+      return `Started on ${f.there} at ${sha9(f.sha)}, fetched just now${f.moved ? `; the local ${f.moved.branch} was at ${sha9(f.moved.was)}, with nothing the remote never had, and was moved to it` : ''}${f.onlyLocal ? `. The local ${f.onlyLocal.branch} has ${f.onlyLocal.n} commit(s) the remote does not, which the worktree does not have` : ''}`
+    case 'noTrunk':
+      return `No trunk is set for this project and none was found (no remote default branch, no main or master), so the worktree forks from the checkout's HEAD at ${sha9(f.sha)}, which may not be the trunk`
+    case 'fromHead':
+      return `${f.why ?? NO_REMOTE}, and there is no ${f.branch} here either, so the worktree forks from the checkout's HEAD at ${sha9(f.sha)}, which may not be the trunk`
+    case 'fromLocal':
+      return `${f.why ?? NO_REMOTE}, so the worktree forks from the local ref ${f.ref} at ${sha9(f.sha)}, which may be behind the remote${f.behind ? `. It is ${f.behind.n} commit(s) behind the last ${f.behind.there} fetched` : ''}`
+    case 'noCommit':
+      return 'This repository has no commit yet, so the worktree starts empty'
     case 'local':
       return `Started on the local ${f.branch} at ${sha9(f.sha)}, not compared with a remote: ${f.why ?? 'this repository has no remote'}`
     case 'asRemote':

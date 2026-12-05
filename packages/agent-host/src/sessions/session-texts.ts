@@ -1,5 +1,6 @@
 import type { AgentLook, StoredMessage } from '@cc/protocol'
 import type { RetryLaterReason } from '../adapters/overloaded.js'
+import type { ForkFact } from '../dev-services/git-worktree.js'
 // The sessions module's notes and notices that are no tool's answer, as facts the MCP module words (design §10, `SESSION_TEXTS`)
 
 /**
@@ -29,10 +30,10 @@ export type ReadStopped = { budget: number; count: number; side: 'older' | 'newe
 /** A worktree child whose background work still runs, by the work's names */
 export type WorkRunning = { name: string; sessionId: string; all: string; stoppable: string | null; other: string | null }
 
-/** Where a worktree started (W20 Note); `moved`: the local branch moved from `was`; `why` null: the repository has no remote */
+/** Where a worktree started (W20 Note): the trunk as found (`ForkFact`), or a branch asked for; `why` null: the repository has no remote */
 export type ForkNote =
+  | ForkFact
   | { how: 'asked'; ref: string; sha: string }
-  | { how: 'fetched'; there: string; sha: string; moved?: { branch: string; was: string } }
   | { how: 'local'; branch: string; sha: string; why: string | null }
   | { how: 'asRemote'; branch: string; there: string; sha: string }
 
