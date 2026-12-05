@@ -26,7 +26,7 @@ import { NO_AGENT_ADAPTER } from '../../tool-answers.js'
  * refused before it ever reaches the body (treating an absent declaration as "everything" would be
  * dangerous, see manifest.ts). What is declared is the consent (#2237): the person decided to run the
  * app with its `uses` shown (the project's trust, the user folder, an import's review), so a declared
- * request runs with no card, unless a caller is under `safe` (`permit`).
+ * request runs with no card; only a deny an earlier build remembered refuses it (`permit`).
  *
  * The part of the body that only the host's core can do (starting an agent session) is received
  * through `BrokerHost`. The runtime knows nothing about sessions
@@ -491,12 +491,13 @@ export class BrokerDesk {
     return refuse(deniedText(tool, app.name, text))
   }
 
-  /** The remembered answers for one app (D-4), shown and forgettable in the runs panel. `current`: a deny, the only answer `permit` still reads */
+  /** The remembered denies for one app (D-4), shown and forgettable in the runs panel: the only answer `permit` still reads */
   permissions(ref: AppRef): (CapabilityDecisionListed)[] {
     return this.book
       .list(ref)
+      .filter((d) => d.decision === 'deny')
       .sort((a, b) => b.decidedAt - a.decidedAt)
-      .map((d) => ({ capability: d.capability, text: d.text, decision: d.decision, decidedAt: d.decidedAt, current: d.decision !== 'allow' }))
+      .map((d) => ({ capability: d.capability, text: d.text, decision: d.decision, decidedAt: d.decidedAt, current: true }))
   }
 
   forgetPermission(ref: AppRef, capability: string): void {

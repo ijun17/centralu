@@ -272,7 +272,7 @@ export class TrustFlow {
   //
   // An app's own trust follows its project's (#1141: a root app and its inner apps run when the project is trusted, and an
   // imported app is enabled by trusting its project), so trusting is `set_project_trust`. What is left: the answers the
-  // person gave to an app's capability questions (asked only with a caller under safe, #2237), the remembered consents of one
+  // person gave to an app's capability questions (no longer asked, #2633 Q4: a deny still refuses), the remembered consents of one
   // project reaching another (revoking one makes the next reach ask again), and sharing a project app with the person's
   // other projects, which widens who can attach it and so asks.
 
@@ -295,9 +295,8 @@ export class TrustFlow {
   }
 
   /**
-   * Forgetting an allow only narrows (a caller under `safe` is asked again), so it acts at once. Forgetting a deny widens
-   * since #2237: what the app declares then runs unasked for every caller not under `safe`, so it waits for the person,
-   * on the card every widening raises.
+   * Forgetting an allow changes nothing (an allow decides nothing, #2633 Q4), so it acts at once. Forgetting a deny widens:
+   * what the app declares then runs unasked, so it waits for the person, on the card every widening raises.
    */
   private async forgetAnswer(rpc: WindowRpc, caller: string, named: string, project: string | undefined, capability: string, signal?: AbortSignal): Promise<TrustAnswer> {
     const found = await this.namedApp(rpc, named, project)
@@ -310,7 +309,7 @@ export class TrustFlow {
     if (answer.decision !== 'allow') {
       const question = [
         `Forget that you denied ${appPlaceLabel(a, all)} to ${plainQuoted(answer.text, 300)} (${shown(answer.capability)})?`,
-        'The app declares it, so it can then do it without asking, unless a session set to Safe calls it.',
+        'The app declares it, so it can then do it without asking.',
       ].join('\n')
       const refused = await this.ask(caller, question, signal, 'forgotten')
       if (refused) return { ok: false, error: refused }

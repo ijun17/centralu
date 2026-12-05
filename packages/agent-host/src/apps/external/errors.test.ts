@@ -232,8 +232,7 @@ describe('a call stopped by a denied capability is not an app bug', () => {
       (m) => (m.uses = { apps: ['notes'] }),
     )
     // The person denied the agent once, and the deny is remembered
-    const book = memoryCapabilityBook()
-    book.put(ref('notes'), { capability: 'agent:claude', text: 'run an agent (Claude Code) in a new session', decision: 'deny', stamp: 'any', decidedAt: 1 })
+    const book = memoryCapabilityBook([{ app: ref('notes'), decision: { capability: 'agent:claude', text: 'run an agent (Claude Code) in a new session', decision: 'deny', decidedAt: 1 } }])
     const r = make(book)
     r.attachBrokerHost(fakeBrokerHost())
     const denied = { appId: 'notes', projectId: 'p1', name: 'App notes', capability: 'agent:claude', text: 'run an agent (Claude Code) in a new session' }

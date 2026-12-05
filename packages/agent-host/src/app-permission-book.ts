@@ -14,7 +14,6 @@ export function storePermissionBook(store: Store): CapabilityBook {
   const key = (app: AppRef) => appKeyOf(app.projectId, app.appId)
   return {
     get: (app, capability) => store.permissions.getAppPermission(key(app), capability),
-    put: (app, d) => store.permissions.putAppPermission(key(app), app.projectId, d),
     forget: (app, capability) => store.permissions.forgetAppPermission(key(app), capability),
     list: (app) => store.permissions.listAppPermissions(key(app)),
   }

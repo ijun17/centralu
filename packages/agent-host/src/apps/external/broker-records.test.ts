@@ -89,8 +89,7 @@ describe('one row per request — under the run that triggered it', () => {
   it('a denial is also a row — outside the declaration (host data), or not allowed by the person (agent)', async () => {
     plant('notes', { agent: true })
     // The person denied it once, and the deny is remembered
-    const book = memoryCapabilityBook()
-    book.put(ref('notes'), { capability: 'agent:claude', text: 'run an agent', decision: 'deny', stamp: 'any', decidedAt: 1 })
+    const book = memoryCapabilityBook([{ app: ref('notes'), decision: { capability: 'agent:claude', text: 'run an agent', decision: 'deny', decidedAt: 1 } }])
     make({}, book)
     const undeclared = await ask('notes', 'host_data', { name: 'sessions.list' })
     const denied = await ask('notes', 'run_agent', { task: 'x' })

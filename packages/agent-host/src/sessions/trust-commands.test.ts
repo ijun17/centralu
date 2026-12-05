@@ -405,7 +405,8 @@ describe('app grants', () => {
     const r = await run(orc.id, 'list_app_grants')
     expect(r.isError).toBeFalsy()
     expect(r.text).toContain(`- "App helper" (id "helper") of the project "Alpha": trusted; not shared`)
-    expect(r.text).toContain('  Allowed: "agent:claude" ("may agent:claude"), since 2026-10-01')
+    // An allow decides nothing now (#2633 Q4), so only the deny is listed
+    expect(r.text).not.toContain('Allowed')
     expect(r.text).toContain('  Denied: "app:other" ("may app:other"), since 2026-10-01')
     expect(r.text).toContain(`- "App beta" (id "beta") of the project "Beta": not trusted; reached through its project's trust`)
     expect(r.text).toContain('1 remembered consent of one project reaching another')
@@ -415,23 +416,18 @@ describe('app grants', () => {
     expect(one.text).not.toContain('Beta')
   })
 
-  it('forgets one remembered answer at once, with no card, and says what that changes', async () => {
+  it('has nothing to forget of an allow an earlier build remembered: it decides nothing and is not listed (#2633 Q4)', async () => {
     const a = await inner('Alpha', 'helper')
     store.permissions.putAppPermission(`${a.id}/helper`, a.id, answer('allow'))
-    store.permissions.putAppPermission(`${a.id}/helper`, a.id, answer('allow', 'app:other'))
     const orc = await mgr.assistant()
-    const r = await run(orc.id, 'forget_app_answer', { app: 'App helper', capability: 'agent:claude' })
-    expect(card(orc.id)).toBeUndefined()
-    expect(r.isError).toBeFalsy()
-    expect(r.text).toContain('Forgot the answer allowing "agent:claude" for "App helper" (id "helper") of the project "Alpha": a calling session under safe is asked again before the app uses that.')
-    expect(store.permissions.listAppPermissions(`${a.id}/helper`).map((x) => x.capability)).toEqual(['app:other'])
     const none = await run(orc.id, 'forget_app_answer', { app: 'helper', capability: 'agent:claude' })
+    expect(card(orc.id)).toBeUndefined()
     expect(none.isError).toBe(true)
     expect(none.text).toContain('has no remembered answer for "agent:claude"')
   })
 
   /*
-   * #2237: forgetting a deny widens (the app's declared use then runs unasked outside `safe`), so it waits for the person
+   * #2237: forgetting a deny widens (the app's declared use then runs unasked), so it waits for the person
    * on the Assistant-change card; denied, the deny stays. A deny that went while the card stood is not forgotten again.
    */
   it('forgets a deny only after the person allows it on a card, which says the app can then do it without asking', async () => {
@@ -440,7 +436,7 @@ describe('app grants', () => {
     const orc = await mgr.assistant()
     const kept = await answered(orc.id, 'forget_app_answer', { app: 'helper', capability: 'agent:claude' }, 'deny')
     expect(kept.question).toContain('Forget that you denied "App helper" (id "helper") of the project "Alpha" to "may agent:claude" ("agent:claude")?')
-    expect(kept.question).toContain('it can then do it without asking, unless a session set to Safe calls it')
+    expect(kept.question).toContain('The app declares it, so it can then do it without asking.')
     expect(kept.r.isError).toBe(true)
     expect(store.permissions.listAppPermissions(`${a.id}/helper`)).toMatchObject([{ capability: 'agent:claude', decision: 'deny' }])
 
@@ -459,7 +455,7 @@ describe('app grants', () => {
 
   it("asks the app's own machine for its answers, to list and to forget, and names the machine in both lists", async () => {
     const a = await inner('Alpha', 'helper')
-    store.permissions.putAppPermission(`${a.id}/helper`, a.id, answer('allow'))
+    store.permissions.putAppPermission(`${a.id}/helper`, a.id, answer('deny'))
     const asked: { method: string; machine?: string }[] = []
     mgr.useWindowRpc(async (method, params) => {
       if (method === 'machines.list') return [{ id: 'm1', name: 'Laptop', sshTarget: 'me@laptop', status: 'connected' }]
@@ -474,7 +470,7 @@ describe('app grants', () => {
     expect((await run(orc.id, 'list_app_grants')).text).toContain('of the project "Alpha" on the linked machine "Laptop": ')
     expect(asked).toEqual([{ method: 'apps.permissions', machine: 'm1' }])
     asked.length = 0
-    const r = await run(orc.id, 'forget_app_answer', { app: 'helper', capability: 'agent:claude' })
+    const { r } = await answered(orc.id, 'forget_app_answer', { app: 'helper', capability: 'agent:claude' }, 'allow')
     expect(r.isError).toBeFalsy()
     expect(asked).toEqual([
       { method: 'apps.permissions', machine: 'm1' },

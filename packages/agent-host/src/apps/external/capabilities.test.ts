@@ -77,17 +77,17 @@ describe('what is declared runs with no card (#2237, owner 12-06 Q4)', () => {
     expect((await ask('notes', 'host_data', { name: 'git.status' })).isError).toBe(true)
   })
 
-  it('a remembered allow decides nothing and shows as not current', async () => {
+  it('a remembered allow decides nothing and is not listed', async () => {
     plant('notes', { agent: true })
-    book.put(ref('notes'), { capability: 'agent:claude', text: 'run an agent', decision: 'allow', stamp: 'old', decidedAt: 1 })
+    book = memoryCapabilityBook([{ app: ref('notes'), decision: { capability: 'agent:claude', text: 'run an agent', decision: 'allow', decidedAt: 1 } }])
     make()
     expect((await ask('notes', 'run_agent', { task: 'x' })).isError).toBe(false)
-    expect(rt.permissions(ref('notes'))).toMatchObject([{ decision: 'allow', current: false }])
+    expect(rt.permissions(ref('notes'))).toEqual([])
   })
 
   it('a remembered deny refuses whoever calls, at any uses — until it is forgotten', async () => {
     plant('notes', { agent: true })
-    book.put(ref('notes'), { capability: 'agent:claude', text: 'run an agent', decision: 'deny', stamp: 'old', decidedAt: 1 })
+    book = memoryCapabilityBook([{ app: ref('notes'), decision: { capability: 'agent:claude', text: 'run an agent', decision: 'deny', decidedAt: 1 } }])
     make()
     expect((await ask('notes', 'run_agent', { task: 'x' })).text).toContain('run_agent refused: the person did not allow App notes')
     await usesBecome('notes', { agent: true, host: ['git.status'] })

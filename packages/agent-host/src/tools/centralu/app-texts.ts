@@ -19,13 +19,13 @@ export const APP_TRUST_TEXTS = {
       out.push(`- ${appPlaceLabel(a, all)}: ${a.trusted ? 'trusted' : 'not trusted'}; ${sharing}`)
       if (answers === null) out.push('  Its remembered answers could not be read just now.')
       for (const p of answers ?? []) {
-        out.push(`  ${p.decision === 'allow' ? 'Allowed' : 'Denied'}: ${shown(p.capability)} (${plainQuoted(p.text, 300)}), since ${new Date(p.decidedAt).toISOString().slice(0, 10)}${p.current ? '' : '; its uses changed, so a calling session under safe is asked again'}`)
+        out.push(`  ${p.decision === 'allow' ? 'Allowed' : 'Denied'}: ${shown(p.capability)} (${plainQuoted(p.text, 300)}), since ${new Date(p.decidedAt).toISOString().slice(0, 10)}`)
       }
     }
     if (more) out.push(`- and ${more} more apps`)
     const count = apps.length + more
     const lines = [
-      count ? `${count} ${count === 1 ? 'app' : 'apps'}, with the answers the person gave when asked (only a calling session under safe asks; forget_app_answer forgets one; share_app shares a project app):` : 'No app.',
+      count ? `${count} ${count === 1 ? 'app' : 'apps'}, with the answers the person gave when asked before (a remembered deny refuses that use, and nothing asks now; forget_app_answer forgets one; share_app shares a project app):` : 'No app.',
       ...out,
     ]
     if (consents) {
@@ -39,7 +39,7 @@ export const APP_TRUST_TEXTS = {
   },
   noAnswer: (label, capability) => `${label} has no remembered answer for ${shown(capability)}; list_app_grants names them.`,
   forgot: (label, answer) => {
-    const after = answer.decision === 'allow' ? 'a calling session under safe is asked again before the app uses that' : 'the app can use that again, asked first only when a calling session is under safe'
+    const after = answer.decision === 'allow' ? 'it decided nothing, as what the app declares runs unasked' : 'the app can use that again'
     return `Forgot the answer ${answer.decision === 'allow' ? 'allowing' : 'denying'} ${shown(answer.capability)} for ${label}: ${after}.`
   },
   shareUserFolder: (label) => `${label} is a user-folder app, available to every project already; it has no share switch.`,
