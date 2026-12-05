@@ -1,5 +1,6 @@
 import type { MachineInfo } from '@cc/protocol'
 import type { MachineFailure } from '../../links/machine-refusals.js'
+import { call, FILL } from '../../call-shape.js'
 import { plainQuoted } from '../../tool-answers.js'
 import { clock, durationText } from '../../timing.js'
 
@@ -74,7 +75,7 @@ export function machineWhy(m: MachineInfo | null, why: MachineFailure): string {
     case 'switch_running':
       return `An update of ${it} started from ${why.by ?? 'another computer'} at ${clock(why.startedAt)} is still running there, so this one did not start; try again once it ends.`
     case 'no_switch':
-      return `Neither Centralu version this would switch between on ${it} can switch itself over, so nothing was switched. Instead: install_machine(action: "update") to a newer version first.`
+      return `Neither Centralu version this would switch between on ${it} can switch itself over, so nothing was switched. Instead: ${call('centralu', 'install_machine', { machine: m?.name ?? FILL, action: 'update' })} to a newer version first.`
     case 'no_answer':
       return `${it} did not answer within ${durationText(why.within)}; nothing was changed.`
     case 'stop_no_answer':
