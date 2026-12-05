@@ -29,6 +29,30 @@ const Known = z.discriminatedUnion('reason', [
   z.object({ reason: z.literal('no_switch') }),
   /** The machine did not answer within `within` milliseconds */
   z.object({ reason: z.literal('no_answer'), within: z.number() }),
+  /** Stopping Centralu there gave no answer: the last line it wrote, else its exit code */
+  z.object({ reason: z.literal('stop_no_answer'), cause: z.string().nullable(), exit: z.number().nullable() }),
+  z.object({ reason: z.literal('not_stopped'), cause: z.string().nullable() }),
+  z.object({ reason: z.literal('update_not_taken'), cause: z.string().nullable() }),
+  /** Handing the update over gave no answer and the machine shows no switch of it: nothing was switched */
+  z.object({ reason: z.literal('handover_no_answer'), cause: z.string().nullable(), exit: z.number().nullable() }),
+  /** The install answered without the version it placed: the Centralu there may predate updates from the app */
+  z.object({ reason: z.literal('placed_unknown') }),
+  /** The switch was not followed to its end in time; how it ended is said once the machine is reached again */
+  z.object({ reason: z.literal('update_unfollowed') }),
+  /** A switch to `to` that did not go through, as update.ts switchResult reads it there (`back`: the version gone back to; `log`: host.log's end) */
+  z.object({
+    reason: z.literal('switch_failed'),
+    how: z.enum(['interrupted', 'interrupted_before', 'kept', 'did_not_start', 'put_back_failed', 'store_not_copied']),
+    to: z.string(),
+    back: z.string().nullable(),
+    kept: z.string().nullable(),
+    cause: z.string().nullable(),
+    backRuns: z.boolean(),
+    storeRestored: z.boolean(),
+    putBackCause: z.string().nullable(),
+    stopFailed: z.string().nullable(),
+    log: z.string().nullable(),
+  }),
   z.object({ reason: z.literal('bad_distro'), distro: z.string() }),
   z.object({ reason: z.literal('unlinked'), machine: z.string() }),
 ])

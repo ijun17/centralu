@@ -430,6 +430,19 @@ describe('install_machine', () => {
     expect(old.text).not.toContain('predate')
   })
 
+  it("answers an update that did not go through by its fact, the machine's own why quoted, never the link's sentence", async () => {
+    const orc = await mgr.assistant()
+    ops.failUpdate(machineRefusal('Centralu 9.9.2 did not start on Laptop (the host exited); it runs Centralu 9.9.1 again.', {
+      reason: 'switch_failed', how: 'did_not_start', to: '9.9.2', back: '9.9.1', kept: null, cause: 'the host exited', backRuns: true,
+      storeRestored: false, putBackCause: null, stopFailed: null, log: 'store too new',
+    }))
+    const r = (await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')).r
+    expect(r.text).toContain('Centralu "9.9.2" did not start on "Laptop" ("the host exited"); it runs Centralu "9.9.1" again. The end of its host.log: "store too new".')
+    ops.failUpdate(machineRefusal('Centralu on Laptop could not be stopped: still running', { reason: 'not_stopped', cause: 'still running' }))
+    const stop = (await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')).r
+    expect(stop.text).toContain('Centralu on "Laptop" could not be stopped: "still running".')
+  })
+
   it('runs nothing when the person denies it', async () => {
     const orc = await mgr.assistant()
     const { r } = await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'deny')

@@ -5,7 +5,9 @@ import { VERSION_WORD } from './registry.js'
 import { lastLine, thisHubName, NOT_FOUND, remoteScript, stopCommand, type RemoteCommand, type RemoteRun, type RemoteSpec } from './tunnel.js'
 import { tryParseJson } from '../json-value.js'
 import { clock, sleep } from '../timing.js'
-import { machineRefusal } from './machine-refusals.js'
+import { machineRefusal, type MachineRefusal } from './machine-refusals.js'
+
+type SwitchFailed = Extract<MachineRefusal, { reason: 'switch_failed' }>
 
 /**
  * Update, rollback and uninstall of the Centralu the hub installs on a linked machine (docs/plans/remote-hub.md §10.5, §10.5a),
@@ -87,9 +89,11 @@ export async function stopRemoteHost(c: Pick<HostControl, 'exec' | 'spec' | 'tar
   const answer = parseStopLine(r.stdout)
   if (!answer) {
     const why = lastLine(r.stderr)
-    throw new Error(`Stopping Centralu on ${c.target} gave no answer${why ? `: ${why}` : r.code ? ` (exit ${r.code})` : ''}`)
+    throw machineRefusal(`Stopping Centralu on ${c.target} gave no answer${why ? `: ${why}` : r.code ? ` (exit ${r.code})` : ''}`, {
+      reason: 'stop_no_answer', cause: why || null, exit: r.code ?? null,
+    })
   }
-  if (!answer.ok) throw new Error(`Centralu on ${c.target} could not be stopped: ${answer.message ?? 'no reason given'}`)
+  if (!answer.ok) throw machineRefusal(`Centralu on ${c.target} could not be stopped: ${answer.message ?? 'no reason given'}`, { reason: 'not_stopped', cause: answer.message })
   return { wasRunning: answer.wasRunning }
 }
 
@@ -223,7 +227,7 @@ async function follow(c: HostControl, id: string): Promise<SwitchState> {
     } else wait = Math.min(wait * 2, 30_000)
     if (Date.now() > until) {
       const machine = c.machine ?? c.target
-      throw new Error(`The update of ${machine} could not be followed to its end from this computer; how it ended is shown once ${machine} is reached again`)
+      throw machineRefusal(`The update of ${machine} could not be followed to its end from this computer; how it ended is shown once ${machine} is reached again`, { reason: 'update_unfollowed' })
     }
     await sleep(wait)
   }
@@ -238,27 +242,38 @@ export function switchResult(s: SwitchState, machine: string, stoppedTurns: stri
   const from = s.was.current
   const back = from ? `Centralu ${from.version}` : 'the Centralu that was there'
   const log = s.log ? ` The end of its host.log: ${s.log}` : ''
+  const failed = (sentence: string, how: SwitchFailed['how'], fact: Partial<Omit<SwitchFailed, 'reason' | 'how' | 'to'>> = {}) =>
+    machineRefusal(sentence, {
+      reason: 'switch_failed', how, to: s.to.version, back: from?.version ?? null, kept: null, cause: null, backRuns: false,
+      storeRestored: false, putBackCause: null, stopFailed: null, log: s.log ?? null, ...fact,
+    })
   if (s.outcome === 'done') {
     const note = [stoppedTurns, s.restored ? restoredNote(s.to.version, machine) : null].filter(Boolean).join(' ')
     return { current: s.to, previous: s.keep, removed: s.removed ?? [], left: s.left ?? [], ...(note ? { note } : {}) }
   }
   if (s.outcome === 'put_back') {
-    if (s.interrupted) throw new Error(`The update of ${machine} to Centralu ${s.to.version} was interrupted; it runs ${back} again`)
+    if (s.interrupted) throw failed(`The update of ${machine} to Centralu ${s.to.version} was interrupted; it runs ${back} again`, 'interrupted', { backRuns: true })
     const store = s.saveStore ? ' Its store is as it was before the dev build first opened it.' : ''
-    throw new Error(`Centralu ${s.to.version} did not start on ${machine} (${s.why}); ${s.wasRunning === false ? `${back} is back in place` : `it runs ${back} again`}.${store}${log}`)
+    throw failed(`Centralu ${s.to.version} did not start on ${machine} (${s.why}); ${s.wasRunning === false ? `${back} is back in place` : `it runs ${back} again`}.${store}${log}`, 'did_not_start', {
+      cause: s.why ?? null, backRuns: s.wasRunning !== false, storeRestored: !!s.saveStore,
+    })
   }
   switch (s.stage) {
     case 'stop':
-      throw new Error(`Centralu on ${machine} could not be stopped: ${s.why ?? 'no reason given'}`)
+      throw machineRefusal(`Centralu on ${machine} could not be stopped: ${s.why ?? 'no reason given'}`, { reason: 'not_stopped', cause: s.why ?? null })
     case 'backup':
-      throw new Error(`The store on ${machine} could not be copied before the dev build first opened it (${s.why ?? 'no reason given'}); the release was started again and nothing was switched`)
+      throw failed(`The store on ${machine} could not be copied before the dev build first opened it (${s.why ?? 'no reason given'}); the release was started again and nothing was switched`, 'store_not_copied', {
+        cause: s.why ?? null, backRuns: true,
+      })
     case 'kept':
-      throw new Error(`The update of ${machine} to Centralu ${s.to.version} was interrupted; Centralu ${s.kept ?? 'another version'} was started there meanwhile and runs`)
+      throw failed(`The update of ${machine} to Centralu ${s.to.version} was interrupted; Centralu ${s.kept ?? 'another version'} was started there meanwhile and runs`, 'kept', { kept: s.kept ?? null })
     case 'interrupted':
-      throw new Error(`The update of ${machine} to Centralu ${s.to.version} was interrupted before the switch; nothing was switched`)
+      throw failed(`The update of ${machine} to Centralu ${s.to.version} was interrupted before the switch; nothing was switched`, 'interrupted_before')
     default: {
       const stop = s.stopFailed ? ` (after Centralu on ${machine} could not be stopped: ${s.stopFailed})` : ''
-      throw new Error(`Centralu ${s.to.version} did not start on ${machine} (${s.why}), and putting back ${back} failed too: ${s.putBackWhy}${stop}.${log}`)
+      throw failed(`Centralu ${s.to.version} did not start on ${machine} (${s.why}), and putting back ${back} failed too: ${s.putBackWhy}${stop}.${log}`, 'put_back_failed', {
+        cause: s.why ?? null, putBackCause: s.putBackWhy ?? null, stopFailed: s.stopFailed ?? null,
+      })
     }
   }
 }
@@ -287,13 +302,18 @@ export async function handOver(c: HostControl, runners: InstalledVersion[], p: O
   const answer = lineOf(r.stdout, 'switch') as { ok?: unknown; reason?: unknown; by?: unknown; startedAt?: unknown; message?: unknown } | undefined
   // Begun since the read above
   if (answer?.ok === false && answer.reason === 'busy') throw busy(answer.by, answer.startedAt)
-  if (answer?.ok === false) throw new Error(`${machine} did not take the update: ${typeof answer.message === 'string' ? answer.message : 'no reason given'}`)
+  if (answer?.ok === false) {
+    const cause = typeof answer.message === 'string' ? answer.message : null
+    throw machineRefusal(`${machine} did not take the update: ${cause ?? 'no reason given'}`, { reason: 'update_not_taken', cause })
+  }
   // No answer at all: the command may have died with the link after the switcher started; the switch says
   if (answer === undefined) {
     const s = await readSwitchStatus(c).catch(() => undefined)
     if (s?.id !== params.id) {
       const why = lastLine(r.stderr)
-      throw new Error(`Handing the update to ${machine} gave no answer${why ? `: ${why}` : r.code ? ` (exit ${r.code})` : ''}; nothing was switched`)
+      throw machineRefusal(`Handing the update to ${machine} gave no answer${why ? `: ${why}` : r.code ? ` (exit ${r.code})` : ''}; nothing was switched`, {
+        reason: 'handover_no_answer', cause: why || null, exit: r.code ?? null,
+      })
     }
   }
   const s = await follow(c, params.id)
@@ -309,7 +329,7 @@ export type UpdateOptions = Omit<InstallOptions, 'exec' | 'spec' | 'target' | 's
 export async function updateRemote(c: HostControl, o: UpdateOptions): Promise<InstallResult> {
   const placed = await installRemote({ ...o, exec: c.exec, spec: c.spec, target: c.target, script: c.script, activate: false, onStep: c.step })
   const next = placed.installed
-  if (!next) throw new Error(`Installing on ${c.target} answered without saying what it placed; the Centralu there may predate updates from the app`)
+  if (!next) throw machineRefusal(`Installing on ${c.target} answered without saying what it placed; the Centralu there may predate updates from the app`, { reason: 'placed_unknown' })
   const was = { current: placed.current ?? null, previous: placed.previous ?? null }
   // The old `current` becomes `previous`; with none (an npm install ran there), there is nothing to go back to
   const keep = was.current && was.current.version !== next.version ? was.current : was.previous

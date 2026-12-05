@@ -145,6 +145,32 @@ const nm = (m: { name: string }) => plainQuoted(m.name)
 /** A version a machine reported, as one quoted line: it is the machine's own text */
 const shownVersion = (version: string): string => plainQuoted(version, 80)
 
+/** A machine's own why, as one quoted line: it is that machine's text */
+const quotedWhy = (cause: string) => plainQuoted(cause, 600)
+/** What a command there said when it gave no answer: its last line, else its exit code */
+const theirs = (cause: string | null, exit: number | null) => (cause ? `: ${quotedWhy(cause)}` : exit ? ` (exit ${exit})` : '')
+
+/** How an update's switch there that did not go through ended */
+function switchWhy(it: string, f: Extract<MachineFailure, { reason: 'switch_failed' }>): string {
+  const to = `Centralu ${shownVersion(f.to)}`
+  const back = f.back ? `Centralu ${shownVersion(f.back)}` : 'the Centralu that was there'
+  const log = f.log ? ` The end of its host.log: ${quotedWhy(f.log)}.` : ''
+  switch (f.how) {
+    case 'interrupted':
+      return `The update of ${it} to ${to} was interrupted; it runs ${back} again.`
+    case 'interrupted_before':
+      return `The update of ${it} to ${to} was interrupted before the switch; nothing was switched.`
+    case 'kept':
+      return `The update of ${it} to ${to} was interrupted; ${f.kept ? `Centralu ${shownVersion(f.kept)}` : 'another version'} was started there meanwhile and runs.`
+    case 'did_not_start':
+      return `${to} did not start on ${it}${f.cause ? ` (${quotedWhy(f.cause)})` : ''}; ${f.backRuns ? `it runs ${back} again` : `${back} is back in place`}.${f.storeRestored ? ' Its store is as it was before the dev build first opened it.' : ''}${log}`
+    case 'put_back_failed':
+      return `${to} did not start on ${it}${f.cause ? ` (${quotedWhy(f.cause)})` : ''}, and putting back ${back} failed too${f.putBackCause ? `: ${quotedWhy(f.putBackCause)}` : ''}${f.stopFailed ? ` (after Centralu there could not be stopped: ${quotedWhy(f.stopFailed)})` : ''}.${log}`
+    case 'store_not_copied':
+      return `The store on ${it} could not be copied before the dev build first opened it${f.cause ? ` (${quotedWhy(f.cause)})` : ''}; the release runs again and nothing was switched.`
+  }
+}
+
 /** Why a machine command was not done or did not finish, from its fact (links/machine-refusals.ts) */
 function machineWhy(m: MachineInfo | null, why: MachineFailure): string {
   const it = m ? nm(m) : 'the machine'
@@ -179,6 +205,20 @@ function machineWhy(m: MachineInfo | null, why: MachineFailure): string {
       return `Neither Centralu version this would switch between on ${it} can switch itself over, so nothing was switched. Instead: install_machine(action: "update") to a newer version first.`
     case 'no_answer':
       return `${it} did not answer within ${durationText(why.within)}; nothing was changed.`
+    case 'stop_no_answer':
+      return `Stopping Centralu on ${it} gave no answer${theirs(why.cause, why.exit)}.`
+    case 'not_stopped':
+      return `Centralu on ${it} could not be stopped${why.cause ? `: ${quotedWhy(why.cause)}` : ''}.`
+    case 'update_not_taken':
+      return `${it} did not take the update${why.cause ? `: ${quotedWhy(why.cause)}` : ''}; nothing was switched.`
+    case 'handover_no_answer':
+      return `Handing the update to ${it} gave no answer${theirs(why.cause, why.exit)}; nothing was switched.`
+    case 'placed_unknown':
+      return `The install on ${it} did not say which version it placed; the Centralu there may predate updates from this computer, so nothing was switched.`
+    case 'update_unfollowed':
+      return `This computer could not follow the update of ${it} to its end; list_machines says how it ended once ${it} is reached again.`
+    case 'switch_failed':
+      return switchWhy(it, why)
     case 'bad_distro':
       return `${plainQuoted(why.distro)} is not a WSL distro name Centralu can use (letters, digits, '.', '_' and '-'), so nothing was linked.`
     case 'unlinked':
