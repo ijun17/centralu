@@ -502,7 +502,11 @@ describe('worktree sessions', () => {
       wtMgr.rename(helper.id, 'helper')
       await wtRpc('agents.deleteSession', { sessionId: s.id })
 
-      await expect(start('pr/occupied')).rejects.toThrow(/"helper" working in it/)
+      await expect(start('pr/occupied')).rejects.toMatchObject({
+        message: expect.stringMatching(/"helper" working in it/),
+        // The fact the start's caller words (design §10)
+        data: { step: 'worktree', refused: { reason: 'branch_in_archived', branch: 'pr/occupied', path: expect.stringContaining(s.id), kept: { why: 'occupied', sessions: ['helper'] } } },
+      })
       expect(existsSync(s.worktree!.path)).toBe(true)
     })
 
@@ -511,7 +515,10 @@ describe('worktree sessions', () => {
       const namesake = join(root, 'elsewhere', old.id)
       git(repo, 'worktree', 'add', '-q', '-b', 'pr/namesake', namesake)
 
-      await expect(start('pr/namesake')).rejects.toThrow(/not the worktree of an archived session/)
+      await expect(start('pr/namesake')).rejects.toMatchObject({
+        message: expect.stringMatching(/not the worktree of an archived session/),
+        data: { step: 'worktree', refused: { reason: 'branch_elsewhere', branch: 'pr/namesake', path: expect.stringContaining(old.id) } },
+      })
       expect(existsSync(namesake)).toBe(true)
     })
 
@@ -531,7 +538,10 @@ describe('worktree sessions', () => {
       const old = await archived('pr/dirty')
       writeFileSync(join(old.worktree!.path, 'a.txt'), 'not committed\n')
 
-      await expect(start('pr/dirty')).rejects.toThrow(new RegExp(`archived session "${old.name}".*uncommitted`))
+      await expect(start('pr/dirty')).rejects.toMatchObject({
+        message: expect.stringMatching(new RegExp(`archived session "${old.name}".*uncommitted`)),
+        data: { refused: { reason: 'branch_in_archived', session: old.name, kept: { why: 'changes', files: 1, more: false } } },
+      })
       expect(readFileSync(join(old.worktree!.path, 'a.txt'), 'utf8')).toBe('not committed\n')
     })
 
@@ -539,7 +549,10 @@ describe('worktree sessions', () => {
       const old = await archived('pr/unpushed')
       const mine = commit(old.worktree!.path, 'only-here.txt')
 
-      await expect(start('pr/unpushed')).rejects.toThrow(/1 commit\(s\) that origin\/pr\/unpushed does not/)
+      await expect(start('pr/unpushed')).rejects.toMatchObject({
+        message: expect.stringMatching(/1 commit\(s\) that origin\/pr\/unpushed does not/),
+        data: { refused: { reason: 'branch_ahead', branch: 'pr/unpushed', there: 'origin/pr/unpushed', commits: 1 } },
+      })
       expect(git(old.worktree!.path, 'rev-parse', 'HEAD')).toBe(mine)
       expect(git(repo, 'rev-parse', 'refs/heads/pr/unpushed')).toBe(mine)
     })
@@ -583,7 +596,10 @@ describe('worktree sessions', () => {
     it("never takes a worktree a session not archived works in", async () => {
       const live = await start('pr/live')
 
-      await expect(start('pr/live')).rejects.toThrow(new RegExp(`a folder named for the session "${live.name}", which is not archived`))
+      await expect(start('pr/live')).rejects.toMatchObject({
+        message: expect.stringMatching(new RegExp(`a folder named for the session "${live.name}", which is not archived`)),
+        data: { refused: { reason: 'branch_in_session', branch: 'pr/live', path: expect.stringContaining(live.id), session: live.name } },
+      })
       expect(existsSync(join(live.worktree!.path, 'a.txt'))).toBe(true)
     })
   })
@@ -593,7 +609,7 @@ describe('worktree sessions', () => {
       wtRpc('agents.createSession', {
         projectId: project.id, cwd: repo, tool: 'claude', worktree: true, worktreeBase: 'no-such-branch',
       }),
-    ).rejects.toThrow(/Not a branch in this repository/)
+    ).rejects.toMatchObject({ message: expect.stringMatching(/Not a branch in this repository/), data: { step: 'worktree', refused: { reason: 'no_base', base: 'no-such-branch' } } })
     expect(wtMgr.listSessions().filter((x) => x.worktree).length).toBe(0)
   })
 
@@ -623,7 +639,7 @@ describe('worktree sessions', () => {
       wtRpc('agents.createSession', {
         projectId: project.id, cwd: repo, tool: 'claude', worktree: true, worktreeBranch: 'bad..name',
       }),
-    ).rejects.toThrow(/Not a valid branch name/)
+    ).rejects.toMatchObject({ message: expect.stringMatching(/Not a valid branch name/), data: { step: 'worktree', refused: { reason: 'bad_branch', branch: 'bad..name' } } })
     // If it was refused, neither the worktree nor the session is left behind.
     expect(wtMgr.listSessions().filter((x) => x.worktree).length).toBe(0)
   })
