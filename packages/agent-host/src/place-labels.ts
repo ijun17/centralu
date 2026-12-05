@@ -11,7 +11,7 @@ import { plainQuoted } from './tool-answers.js'
 export const shown = (name: string): string => plainQuoted(name)
 
 /** A path as one quoted line, whole: a path cut short names another place */
-export const shownPath = (path: string): string => plainQuoted(path, Infinity)
+export const shownPath = (path: string): string => plainQuoted(path)
 
 /** Where a project or app is, when it is not on this computer */
 export function whereText(p: { machine?: string | null }, machines: ReadonlyMap<string, string>): string {

@@ -7,9 +7,9 @@ import type { ToolOutput } from './apps/contract.js'
 /**
  * A name as one quoted line for a card the person reads before deleting or a line the model reads (#1219): every control and
  * format character (bidi overrides, zero-width ones, C1 controls) is written as an escape, which `trustedJsonText` leaves alone.
- * Cut to `max` characters.
+ * Whole unless a caller names a `max` it needs (owner 12-05 Q5: no cap nobody stated).
  */
-export function plainQuoted(value: string, max = 60): string {
+export function plainQuoted(value: string, max = Infinity): string {
   const cut = value.length > max ? `${value.slice(0, max)}…` : value
   return JSON.stringify(cut).replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, (c) => {
     const code = c.codePointAt(0) ?? 0

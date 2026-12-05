@@ -36,16 +36,8 @@ const notRouted: RpcHandler = async (method) => {
  * are JSON-quoted by the renderer, as a worker's text already is (#121).
  */
 
-/** Long enough for any name a person or the auto-namer gives (60 characters plus a suffix), short enough to stay a label */
-const LABEL_MAX = 200
-
 /** What breaks a line, or is not text, as `oneLineText` reads it: control and format characters, and the line separators */
 const NOT_ONE_LINE = /[\p{Cc}\p{Cf}\u2028\u2029]/u
-
-/** One line of a machine's text (`oneLineText`, #428), cut to a label's length */
-function oneLine(value: unknown, max = LABEL_MAX): string {
-  return oneLineText(value, max)
-}
 
 /** The longest path a machine's answer is read with */
 const PATH_MAX = 4096
@@ -76,7 +68,7 @@ const notWithin = (ms: number) => rpcError(`did not answer within ${durationText
 
 /** Why a machine could not be asked, as a list marks it (`away`): its own words for a refusal, a plain cause otherwise */
 function cause(err: unknown): string {
-  return oneLine(errorMessage(err), Infinity)
+  return oneLineText(errorMessage(err))
 }
 
 /** A machine that is down, as a fact (`AcrossFact` away) */
@@ -99,7 +91,7 @@ function failed(m: RoutedMachine, err: unknown): AcrossFact {
   const why = e.code === 'refused' ? (reason ?? 'refused') : e.code === 'internal' ? null : reasonWord(e.code)
   // A refusal's fact is the one the machine sent (`data`), checked where the call's owner reads it (`projectRefusalOf`)
   if (why) return e.code === 'refused' && reason ? { fact: 'refused', computer: m.name, why, data: e.data } : { fact: 'refused', computer: m.name, why }
-  return { fact: 'failed', computer: m.name, cause: typeof data.cause === 'string' ? oneLine(data.cause, Infinity) : cause(err) }
+  return { fact: 'failed', computer: m.name, cause: typeof data.cause === 'string' ? oneLineText(data.cause) : cause(err) }
 }
 
 /**
@@ -157,7 +149,7 @@ export function linkedSessions(
     if (!r.ok) return r
     const p = RpcMethods[method].result.safeParse(r.raw)
     if (!p.success) return refusal({ fact: 'unreadable', computer: r.m.name })
-    return { ok: true as const, projectId: p.data.id, name: oneLine(p.data.name), path: onePath(p.data.path) }
+    return { ok: true as const, projectId: p.data.id, name: oneLineText(p.data.name), path: onePath(p.data.path) }
   }
   /** What a machine answers to a list method, as an array: none when it did not answer with a list */
   const listOf = async (m: RoutedMachine, method: 'sessions.list' | 'projects.list'): Promise<unknown[]> => {
@@ -176,7 +168,7 @@ export function linkedSessions(
     if (!tool.success) return null
     return {
       id: p.id,
-      name: oneLine(p.name),
+      name: oneLineText(p.name),
       path: onePath(p.path),
       defaultTool: tool.data,
       machine: m.name,
@@ -201,14 +193,14 @@ export function linkedSessions(
       const s = r.data
       out.push({
         sessionId: m.q.id(s.sessionId),
-        name: oneLine(s.name),
-        project: oneLine(s.project),
-        state: oneLine(s.state, 40),
-        tool: oneLine(s.tool, 40),
+        name: oneLineText(s.name),
+        project: oneLineText(s.project),
+        state: oneLineText(s.state, 40),
+        tool: oneLineText(s.tool, 40),
         ...(s.merged ? { merged: true } : {}),
-        ...(s.pr ? { pr: { number: s.pr.number, state: oneLine(s.pr.state, 20) } } : {}),
+        ...(s.pr ? { pr: { number: s.pr.number, state: oneLineText(s.pr.state, 20) } } : {}),
         preview: s.preview,
-        ...(s.lastActive ? { lastActive: oneLine(s.lastActive, 40) } : {}),
+        ...(s.lastActive ? { lastActive: oneLineText(s.lastActive, 40) } : {}),
         ...(cut.get(s.sessionId) ? { interruption: cut.get(s.sessionId) } : {}),
         machine: m.name,
       })
@@ -233,16 +225,16 @@ export function linkedSessions(
    */
   const lastKnown = (m: RoutedMachine): OrchestratedSession[] => {
     const projects = new Map<string, string>()
-    for (const p of m.lastKnown('projects') ?? []) if (isObj(p) && typeof p.id === 'string') projects.set(p.id, oneLine(p.name))
+    for (const p of m.lastKnown('projects') ?? []) if (isObj(p) && typeof p.id === 'string') projects.set(p.id, oneLineText(p.name))
     const out: OrchestratedSession[] = []
     for (const s of m.lastKnown('sessions') ?? []) {
       if (!isObj(s) || m.hides(s) || typeof s.id !== 'string' || !SessionId.safeParse(s.id).success) continue
       out.push({
         sessionId: m.q.id(s.id),
-        name: oneLine(s.name),
+        name: oneLineText(s.name),
         project: listedProject(projectIdOf(s), (id) => projects.get(id)),
-        state: oneLine(s.state, 40),
-        tool: oneLine(s.tool, 40),
+        state: oneLineText(s.state, 40),
+        tool: oneLineText(s.tool, 40),
         preview: '',
         machine: m.name,
       })
@@ -394,7 +386,7 @@ export function linkedSessions(
       const { id, name, permissionPreset, worktreeBase } = info.data
       return attempt(m, async () => {
         if (opts.name) await route('sessions.rename', { sessionId: id, name: opts.name })
-        return { sessionId: id, name: opts.name ?? name, preset: permissionPreset, ...(worktreeBase ? { worktreeBase: oneLine(worktreeBase, 600) } : {}) }
+        return { sessionId: id, name: opts.name ?? name, preset: permissionPreset, ...(worktreeBase ? { worktreeBase: oneLineText(worktreeBase, 600) } : {}) }
       })
     },
 
@@ -475,7 +467,7 @@ export function linkedSessions(
       const { error, refusal: fact } = preview.data
       // The machine's fact; one from before it sent one gives its sentence as the cause
       if (fact) return { ok: false, refusal: projectRefusalOf(fact) }
-      if (error) return { ok: false, refusal: { reason: 'failed', cause: oneLine(error, Infinity) } }
+      if (error) return { ok: false, refusal: { reason: 'failed', cause: oneLineText(error) } }
       if (!preview.data.path) return { ok: false, refusal: { reason: 'bad_name', name: '', problem: 'empty' } }
       const path = onePath(preview.data.path)
       // A clone named by its repository: the folder the machine would make names it
@@ -496,7 +488,7 @@ export function linkedSessions(
       const project = facts.data.project
       return {
         ok: true,
-        facts: { ...facts.data, path: onePath(facts.data.path), origin: facts.data.origin === null ? null : oneLine(facts.data.origin, 500), project: project ? { id: project.id, name: oneLine(project.name) } : null },
+        facts: { ...facts.data, path: onePath(facts.data.path), origin: facts.data.origin === null ? null : oneLineText(facts.data.origin, 500), project: project ? { id: project.id, name: oneLineText(project.name) } : null },
       }
     },
 
@@ -521,7 +513,7 @@ export function linkedSessions(
       return [...machines()].flatMap((m) =>
         [...(m.lastKnown('sessions') ?? []), ...(m.allUnshown?.() ?? [])].flatMap((s) =>
           isObj(s) && typeof s.id === 'string'
-            ? [{ id: m.q.id(s.id), name: oneLine(s.name), project: typeof s.projectId === 'string' ? s.projectId : null, state: oneLine(s.state, 40), machine: m.name, isAssistant: isAssistantKind(s.kind), startedBy: typeof s.askedBy === 'string' ? m.q.id(s.askedBy) : null, ...(s.starred === true ? { starred: true } : {}) }]
+            ? [{ id: m.q.id(s.id), name: oneLineText(s.name), project: typeof s.projectId === 'string' ? s.projectId : null, state: oneLineText(s.state, 40), machine: m.name, isAssistant: isAssistantKind(s.kind), startedBy: typeof s.askedBy === 'string' ? m.q.id(s.askedBy) : null, ...(s.starred === true ? { starred: true } : {}) }]
             : [],
         ),
       )
@@ -535,9 +527,9 @@ export function linkedSessions(
       if (!isObj(s)) return null
       const projectName = listedProject(projectIdOf(s), (id) => {
         const p = (m.lastKnown('projects') ?? []).find((x) => isObj(x) && x.id === id)
-        return isObj(p) ? oneLine(p.name) : undefined
+        return isObj(p) ? oneLineText(p.name) : undefined
       })
-      return { name: oneLine(s.name), project: `${projectName} on ${m.name}`, projectName }
+      return { name: oneLineText(s.name), project: `${projectName} on ${m.name}`, projectName }
     },
 
     async list() {
@@ -583,7 +575,7 @@ export function linkedSessions(
           const around = opts?.around !== undefined && opts.before === undefined && opts.from === undefined
           const center = !around ? null : Math.min(toolMode === 'none' ? all.slice(0, spot).filter((l) => !isToolLine(l)).length : spot, kept.length - 1)
           const lines = fitMachineLines(kept, budgetOf(opts?.maxChars), center, options.texts)
-          return { state: oneLine(r.data.state, 40), lines: lines.map(fencedLine) }
+          return { state: oneLineText(r.data.state, 40), lines: lines.map(fencedLine) }
         },
       )
       if (!r.ok) return r
@@ -607,11 +599,11 @@ export function linkedSessions(
               if (!h.success || !SessionId.safeParse(h.data.sessionId).success || !Number.isSafeInteger(h.data.seq)) continue
               out.push({
                 sessionId: m.q.id(h.data.sessionId),
-                session: oneLine(h.data.session),
-                project: oneLine(h.data.project),
+                session: oneLineText(h.data.session),
+                project: oneLineText(h.data.project),
                 snippet: h.data.snippet,
                 seq: h.data.seq,
-                ...(h.data.at ? { at: oneLine(h.data.at, 40) } : {}),
+                ...(h.data.at ? { at: oneLineText(h.data.at, 40) } : {}),
                 machine: m.name,
               })
             }

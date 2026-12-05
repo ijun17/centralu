@@ -63,6 +63,13 @@ function listText(m: RoutedMachine): string {
 }
 
 describe('reading a linked machine for the hub’s assistant', () => {
+  // owner 12-05 Q5: no cap nobody stated; a machine's name is read whole, one line
+  it('reads a name a machine gives whole, however long', async () => {
+    const name = 'a long name '.repeat(40).trim()
+    const m = machine({ 'host.sessions': [row({ name })] })
+    expect((await linkedReader(() => [m]).list()).map((s) => s.name)).toEqual([name])
+  })
+
   it('lists a session cut short there with how, from the headers the machine pushed (#2146 review)', async () => {
     const cut = { reason: 'interrupted', at: 5 }
     const m = machine({ 'host.sessions': [row({ sessionId: 'w1' }), row({ sessionId: 'w2' })] }, { mirror: { sessions: [{ id: 'w1', interruption: cut }, { id: 'w2', interruption: { reason: 7 } }] } })
