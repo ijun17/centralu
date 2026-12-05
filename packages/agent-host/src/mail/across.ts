@@ -97,7 +97,7 @@ export class MailAcross extends AcrossReceipts {
     // The choices go with the mail; the copy here keeps them too (`wrote`)
     const extra = input.choices ? { choices: input.choices } : {}
     const sessionId = sessionIdOf(sender)
-    if (input.to === 'parent') return sessionId ? this.toParent(sessionId, sender, kept) : { ok: false, why: 'bad_address', said: { fact: 'no_session' } }
+    if (input.to === 'parent') return sessionId ? this.toParent(sessionId, sender, kept, extra) : { ok: false, why: 'bad_address', said: { fact: 'no_session' } }
     const way = this.way(sender, input.to, fields, extra)
     if ('why' in way) return { ok: false, ...way }
     if (!way.peer.reachable) return unreachable(way.peer)
@@ -145,7 +145,7 @@ export class MailAcross extends AcrossReceipts {
   }
 
   /** A session a hub started here, to the session there that started it: through that hub only, which knows who that is */
-  private async toParent(sessionId: string, sender: string, kept: Kept): Promise<AcrossSent> {
+  private async toParent(sessionId: string, sender: string, kept: Kept, extra: Extra): Promise<AcrossSent> {
     const { question: _question, ...fields } = kept
     const started = this.startedBy(sessionId)
     if (!started) return { ok: false, why: 'elsewhere', said: { fact: 'parent_unknown' } }
@@ -154,7 +154,7 @@ export class MailAcross extends AcrossReceipts {
     if (!h) return { ok: false, why: 'link_down', said: { fact: 'unlinked', computer: name } }
     // Its address there is the hub's to say: a second send of the same words reuses the id, and the hub takes it as the one it has
     const id = this.idFor(sender, 'parent', kept, name)
-    const r = this.settle(id, await this.ask(h, 'hub.mail', { sessionId, name: this.d.reach.labelOf(sender), ...fields, id }))
+    const r = this.settle(id, await this.ask(h, 'hub.mail', { sessionId, name: this.d.reach.labelOf(sender), ...fields, ...extra, id } satisfies HubMailParams))
     if (!r.ok && (r.why === 'not_yours' || r.why === 'gone')) return { ok: false, why: 'gone', said: { fact: 'parent_gone', computer: name } }
     return this.wrote(sender, r.ok ? r.address : null, kept, name, r)
   }

@@ -69,6 +69,12 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     await eventually(() => hub.store.mailbox.recipient(answer, at(hub, `m1.${C1}`))?.readAt !== null)
   })
 
+  it("a child's question to its parent keeps its choices across the link", async () => {
+    const { machine, hub } = await rig()
+    const id = idOf(await tool(machine, C1, 'send', { to: 'parent', text: 'which branch?', needsReply: true, choices: ['main', 'dev'] }))
+    expect(hub.store.mailbox.message(id)).toMatchObject({ choices: ['main', 'dev'] })
+  })
+
   it("a hub session mails a machine's session that is not its child, by its id; that session's reply comes back", async () => {
     const { machine, hub } = await rig()
     const sent = await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'are you free for a review?', needsReply: true })
