@@ -612,8 +612,6 @@ const GOLDEN_EVENTS_V1: unknown[] = [
   // Says mail changed and nothing of its content (protocol 2); a new mail the person can read names itself for the notification
   { type: 'mail_changed', toPerson: true },
   { type: 'mail_changed', toPerson: true, arrived: { messageId: 'hub-aaaaaaaa.m_01J', from: { address: 'session:hub-aaaaaaaa/s1', kind: 'session' }, needsReply: true, preview: 'Which branch?' } },
-  // The header lists the session's watches again
-  { type: 'watches_changed', sessionId: 's1' },
   {
     type: 'update_status',
     status: {

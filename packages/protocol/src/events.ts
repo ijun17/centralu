@@ -400,8 +400,6 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
     /** The tool's own full list (Claude's `background_tasks_changed`), the only one that settles an adopted process's */
     snapshot: z.boolean().optional(),
   }),
-  // A window of an older build reads it; no host sends it since sessions keep no watches (#2633). Live-only
-  z.object({ ...base, type: z.literal('watches_changed') }),
   // Claude's init `claude_code_version`, Codex's `initialize` `userAgent`. Once per process, live-only
   z.object({ ...base, type: z.literal('agent_version'), version: z.string() }),
   // App-wide: the host reads the installed versions on its own schedule, with no RPC to answer
