@@ -530,7 +530,7 @@ export function linkedSessions(
           const center = !around ? null : Math.min(toolMode === 'none' ? all.slice(0, spot).filter((l) => !isToolLine(l)).length : spot, kept.length - 1)
           const lines = fitMachineLines(kept, budgetOf(opts?.maxChars), center, options.texts)
           const { name, trusted } = r.data
-          return { state: oneLineText(r.data.state, 40), lines: lines.map(fencedLine), ...(name !== undefined ? { name: oneLineText(name, 120) } : {}), trusted }
+          return { state: oneLineText(r.data.state, 40), lines: lines.map(fencedLine), ...(name !== undefined ? { name: oneLineText(name) } : {}), trusted }
         },
       )
       if (!r.ok) return r
