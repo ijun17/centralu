@@ -15,7 +15,7 @@ export const TOOL_ROLES = ROLE_NAMES
 
 /**
  * The ceiling on what a role's tools and prompt lines cost (`definitionChars + promptChars`), read from the generated text
- * (docs/tool-cost.md "Budgets"). Near the design's estimates (about 1,060 tokens for a session, 1,600 for the Assistant with
+ * (docs/tool-cost.md "Budgets"). Near the design's estimates (about 1,000 tokens for a session, 1,500 for the Assistant with
  * the centralu tool) and below what the tools before #2633 cost. Lowering one is anyone's change; raising one is the owner's.
  */
 export const RESIDENT_BUDGET_CHARS: Record<RoleName, number> = { session: 3300, assistant: 4700 }

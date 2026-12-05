@@ -8,10 +8,10 @@ repeatable measurement of those numbers (#513): how to run it, how to read it, a
 It is a record of measurement, like [runtime-lessons/](runtime-lessons/README.md). The design it measures is in
 [agent-host/tool-profiles.md](agent-host/tool-profiles.md): four tools of `{action, args}`, two roles, one system prompt.
 
-**Now** (#2633): a session is served `mail`, `sessions` and `app`, 3,134 characters with its prompt lines (2,563 of
-generated definitions + 571 of prompt); the Assistant those and `centralu`, 4,514 (3,163 + 1,351). The experiment that chose
-this shape measured, per request, 1,429 → 923 tokens for a session and 3,431 → 2,932 for the Assistant, with the same
-success on the same tasks. The ceilings are in [§17 "Budgets"](#17-budgets).
+**Now** (#2633): a session is served `mail`, `sessions` and `app`, 4,463 characters with its prompt lines (3,791 of
+generated definitions + 672 of prompt); the Assistant those and `centralu`, 6,413 (4,617 + 1,796). Both are over their
+ceilings ([§17 "Budgets"](#17-budgets)). The experiment that chose this shape measured, per request, 1,429 → 923 tokens
+for a session and 3,431 → 2,932 for the Assistant, with the same success on the same tasks.
 
 **Older measurements.** §4 and §6 to §16 measured the shape before #2633: one tool per operation, five profiles, the
 server's instructions and the per-set ceilings. Their numbers and findings stand as measurements and as the reasons
@@ -1139,13 +1139,30 @@ fails when a role passes its ceiling.
 
 | Role | Ceiling | Measured (definitions + prompt) | Tools |
 |---|---|---|---|
-| `session` | 3,300 | 3,134 = 2,563 + 571 | `mail`, `sessions`, `app` |
-| `assistant` | 4,700 | 4,514 = 3,163 + 1,351 | those and `centralu` |
+| `session` | 3,300 | 4,463 = 3,791 + 672 | `mail`, `sessions`, `app` |
+| `assistant` | 4,700 | 6,413 = 4,617 + 1,796 | those and `centralu` |
 
-The ceilings sit near the design's estimates (about 1,060 tokens for a session, 1,600 for the Assistant with today's
-`centralu` commands) and below what the tools before #2633 carried on Claude: an ordinary session 3,431 characters
-(measured 2026-11-29; 6,871 on Codex, which loaded every tool) under the Assistant's ceiling of 9,000. The `centralu` tool's per-command `find` and specs
-(#2633, PR B) are measured against the Assistant's ceiling.
+Where the characters are (measured 2026-12-05; a definition is its description, its schema and the frame around them:
+the tool's full name, the keys and JSON's escapes):
+
+| Part | Text | Description | Schema | Frame | Total |
+|---|---|---|---|---|---|
+| System prompt, every session | W1 | | | | 672 |
+| System prompt, the Assistant adds | W2 (and the blank line before it) | | | | 1,124 |
+| `mail` | W3 | 1,101 | 280 | 75 | 1,456 |
+| `sessions` | W4, with the level sentence of a level-1 session | 1,110 | 290 | 74 | 1,474 |
+| `app` | W5 | 523 | 271 | 67 | 861 |
+| `centralu` (the Assistant) | W6 | 529 | 225 | 72 | 826 |
+
+Every text is the design's W1–W6 word for word. The design estimated about 1,000 tokens for a session and 1,500 for the
+Assistant from drafts of 2,815 and 4,207 characters (prompt, descriptions and schema); the texts it settled on are
+longer than those drafts (W1, W3, W4 and W5 alone are 3,406 characters), so the ceilings set near the estimate are
+below the texts the design chose. Nothing outside the design's texts is served but the schema (`{action, args}`, where
+zod writes `args` as an object with string property names or a string) and the frame. Raising the ceilings or shortening
+a design text is the owner's decision (#2633); until then `tools/runner.test.ts` fails on both roles.
+
+The ceilings sit below what the tools before #2633 carried on Claude: an ordinary session 3,431 characters (measured
+2026-11-29; 6,871 on Codex, which loaded every tool) under the Assistant's ceiling of 9,000.
 
 **Why one ceiling per role.** Every tool's text is generated from its spec, so a ceiling per tool would pin the same
 characters twice; what costs a request is the whole served list, which is what the role's ceiling holds. The prompt lines

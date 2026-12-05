@@ -193,7 +193,7 @@ describe('reading a linked machine for the hub’s assistant', () => {
     expect(await reader.createSession(project!, { worktreeBranch: 'feat/y' })).not.toHaveProperty('worktreeBase')
   })
 
-  // AGENTS.md "Data from outside the process": each answer is read with its method's result schema, never cast
+  // docs/architecture.md §2, "Data from outside the process": each answer is read with its method's result schema, never cast
   it("reads a machine's answer to a start, a new project and a preview with their schemas: one that does not parse is unreadable", async () => {
     const m = machine({ 'projects.list': [{ id: 'p1', name: 'apps', path: '/srv/apps', defaultTool: 'claude' }] })
     const half = { id: 'm1.s1', name: 's1' }
