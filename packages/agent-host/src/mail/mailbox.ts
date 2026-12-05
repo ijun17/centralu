@@ -158,7 +158,7 @@ export class Mailbox {
         { id: input.id, sender, body: input.text, needsReply: input.needsReply, replyTo: target?.id ?? null, createdAt: now, ...work, facts, subject: input.subject ?? null, choices: input.choices ?? null },
         [this.row(input.to, { dueAt: now, deliveredAt: now })],
       )
-      this.settleAnswered(sender, stored)
+      this.settleAnswered(sender, target, stored.id, now)
       return stored
     })
   }
@@ -178,12 +178,10 @@ export class Mailbox {
     return this.records.sweep(this.now())
   }
 
-  /** The sender's own mark on what `m` replies to comes off: it answered that mail */
-  private settleAnswered(sender: string, m: MailRow): void {
-    const target = m.replyTo === null ? undefined : this.records.message(m.replyTo)
-    // A reply always takes the mark down (design §5.1), also on one's own mail, as `reply` does
-    if (target?.sender === sender) this.records.settle(target.id, 'all', 'answered', this.now(), m.id)
-    else if (target?.needsReply && this.records.recipient(target.id, sender)) this.records.settle(target.id, sender, 'answered', this.now(), m.id)
+  /** A reply, from `sender`, to `target` takes the mark off that mail (design §5.1 "always"): all of it when `sender` wrote it, else `sender`'s own */
+  private settleAnswered(sender: string, target: MailRow | undefined, answerId: string, now: number): void {
+    if (target?.sender === sender) this.records.settle(target.id, 'all', 'answered', now, answerId)
+    else if (target?.needsReply && this.records.recipient(target.id, sender)) this.records.settle(target.id, sender, 'answered', now, answerId)
   }
 
   /** A message stored for its recipients; the change is queued for the listeners. A missing reply target is the sender's `unknown_message` */
@@ -261,7 +259,7 @@ export class Mailbox {
         { ...(input.id ? { id: input.id } : {}), sender: from, kind: 'message', body: text, needsReply: false, replyTo: target.id, facts, origin: senderKind(from) === 'person' ? 'person' : 'mail' },
         [this.row(to, app ? { dueAt: now, deliveredAt: now, readAt: now } : { dueAt: now })],
       )
-      this.records.settle(target.id, target.sender === from ? 'all' : from, 'answered', now, message.id)
+      this.settleAnswered(from, target, message.id, now)
       return { message, answers: target, to }
     })
   }
