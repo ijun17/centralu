@@ -97,7 +97,7 @@ Diagrams are UML in Mermaid. `<<kind>>` marks what a session is created as; `<<r
 | App panel | An app placed on the grid, with its own view instance and a span | `GridPanel` (`kind: 'app'`), `GridSpan`, `entities/grid.ts`; `packages/core/src/grid/span.ts` | widget |
 | Span | How many grid cells (columns × rows, 1–4 each) an app panel takes: the placement, then the person's setting, then the manifest's `view.span`, then 1 × 1 | `GridSpan`, `entities/grid.ts` | size |
 | App run | One recorded call: an app tool called by a view, a session or another app (`kind: tool`), or the app asking Centralu for something (`kind: broker`). Chained by `parentRunId` | `AppRun`, `entities/apps.ts`; `packages/agent-host/src/apps/external/runs.ts` | invocation |
-| Broker | The MCP server the host offers an app on fd 3: `run_agent`, `call_app`, `host_data`, `answers`, `notify`, `busy` | `packages/agent-host/src/apps/external/broker.ts`, `desk.ts` | |
+| Broker | The MCP server the host offers an app on fd 3: `run_agent` (start a session whose work is the app's mail that needs its reply; answers at once with the session and mail ids), `answers` (the replies to a mail the app sent, and where it stands), `call_app`, `host_data`, `notify`, `busy` | `packages/agent-host/src/apps/external/broker.ts`, `desk.ts` | |
 | Capability | What an app may ask the broker for: `agent:<tool>`, `app:<scope>/<id>`, `host:<name>`. Declared in the manifest's `uses`, granted by the person once per app | `packages/agent-host/src/apps/external/capabilities.ts`; `AppPermission`, `entities/apps.ts` | permission (that is an approval) |
 | App secret | A value an app's manifest names; kept on this machine in `<data>/app-secrets.json`, never in the store | `packages/agent-host/src/apps/external/secrets.ts` | |
 | App version | A kept copy of a user-folder app or of a root app outside git (5 kept), or the git history of a project app | `packages/agent-host/src/apps/external/versions.ts` | |
@@ -341,10 +341,10 @@ classDiagram
 
 Which apps a session gets (`givesApp`, `session-apps.ts`; `allowed`, `app-access.ts`):
 
-| Session | Gets by default | May attach |
+| Session | Gets by default | May reach with `app call` (attached on its first call) |
 |---|---|---|
 | Assistant | user-folder apps | the root apps of trusted projects (#1205: its tool list does not grow with every project that is an app) |
-| Session in a trusted project (an untrusted project's apps attach nowhere, `auto` included) | that project's apps | user-folder apps and other trusted projects' root apps; another project's inner app if it is shared and the project consent (`apps`) is given |
+| Session in a trusted project (an untrusted project's apps reach no other project, `auto` included) | that project's apps | user-folder apps and other trusted projects' root apps; another project's inner app if it is shared and the project consent (`apps`) is given |
 | Builder | its own app, too | as above |
 | App-agent session | none | none |
 
@@ -402,25 +402,24 @@ history: [plans/mailbox.md](plans/mailbox.md)). The mailbox (`mail/mailbox.ts`) 
 
 Where it is stored:
 
-- `mail_turns`: the thread each turn of a session belonged to. Since v65 also `message_id`, the turn's work message, and
-  `starter_id`, the message that started it (what the turn sends records as its cause), and `ended_how`, the cause of the stop that cut it (`StopWhy`, written since #2477: no unanswered reminder follows such a turn).
-  From M3a the host writes `message_id` and `starter_id` and leaves `thread_id` NULL; a turn continued after a restart
-  or an update keeps its row.
-- `mail`: mail without threads (v65, [plans/mailbox.md](plans/mailbox.md) §6.1, #1684): one message, its sender, kind
-  (`message`, `task`, `report`, `notice`), whether it needs a reply, the message it answers and the first of that chain,
-  the message that started the sender's turn and how many hops led to it, and Centralu's `facts`, and, on a session's question to the person, the `choices` it offers (v70, #1630: the sender's words, so not in `facts`). `legacy_thread` names
-  the thread a message was moved from. The host's mail since M3a; store step 75 moved here, once, the thread mail an older build left
-  pending (§6.3).
-- `mail_recipients`: one recipient's row for a message in `mail`: the delivery fields a receipt has, the turn the
-  delivery started, whether and how it was settled (`answered`, `done`, `withdrawn`, `reported`, `gone`, `legacy`), its
-  reminders, and when it was released and its sender told.
-- `mail_numbers`: the number the person's window gives each message of a chain, given once and never again (v67).
-- `mail_watches`: unused; kept until a later contract step drops it (#2656).
+- `mail`: one row per mail (v65, `MailboxRecords` in `dev-services/store/mailbox.ts`). Written and read: `id`, `sender`,
+  `sender_project`, `needs_reply`, `reply_to` (the one mail it answers), `root_id` (the first mail of its reply chain, which
+  `read` and the person's Inbox follow), `body`, `facts` (Centralu's: the choice picked, why a mail was handled, …),
+  `choices` (v70), `dedupe_key` (one notice per key) and `created_at`. `kind` is `message` or `notice` for this build's mail;
+  `task` and `report` are still written for work given across a link to a machine of an earlier build, and read for it
+  (`mail/linked-tasks.ts`). `origin` says how a mail came (`mail`, or a task's origin). `subject` (v71) is written only when
+  a mail across carries one and read only as the Inbox's first line of an older chain. Written as their defaults and
+  never read, kept for the contract step (design §11): `cause_id` (null), `depth` (0), `urgent` (0), `legacy_thread` (null).
+- `mail_recipients`: one recipient's row for a mail: due, attempted, delivered, read, settled (`answered`, `done`,
+  `withdrawn`; `reported`, `gone` and `legacy` from earlier builds), the reply that answered it, its reminders
+  (`reminded`, `reminded_at`) and why it was handled.
+- `mail_turns`: who started each turn of a session (`message_id`, `starter_id`, `started_by`) and how it ended, read for
+  the warning count per pair. `thread_id` is written null.
+- `mail_numbers` (v67) and `mail_watches`: no longer written or read; kept until a later contract step drops them
+  (#2656).
 
 An older build serving the same store during a swap never names these tables (steps v61, v65, v67 and v73 only add), and a session deleted for good
-from the session archive takes its rows in the message tables and its turn records with it. Retention (a message nothing waits on after 30 days,
-any message after 180, read notices after 14) is `MessageService.sweep`, which the host runs with the delivery's 60 s sweep ([plans/mailbox.md](plans/mailbox.md) §6.4). The heartbeat the delivery keeps
-to tell how long the host was off is the setting `mail.heartbeat`.
+from the session archive takes its rows in the message tables and its turn records with it. Retention (a message nothing waits on after 30 days, any message after 180, read notices after 14, `MAILBOX_RETENTION`) is `MailboxRecords.sweep`, which the host runs with the delivery's 60 s sweep.
 
 ## 3. Session state
 

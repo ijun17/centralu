@@ -331,8 +331,8 @@ Lives in the right-hand **evidence panel**, whose tabs are **Git / History / Fil
 - Settings changes surface as a `settings_changed` event + toast, so the human sees
   what the Assistant changed the moment it changes it.
 - Assistant-sent instructions are marked in the target session's conversation (built 2026-08-26): a source label
-  above the bubble and the agent bubble's fill and a solid edge (`surface-raised`) — no color, per the palette rule. Worker completion reports in the
-  Assistant's own chat carry the same marker. The sticky banner prefixes the source name.
+  above the bubble and the agent bubble's fill and a solid edge (`surface-raised`) — no color, per the palette rule. Mail from
+  other sessions reaches the Assistant as a mail line naming its sender (design-system.md §7). The sticky banner prefixes the source name.
 - **Dropped (2026-08-27): the per-session "refuse assistant instructions" toggle.** It was written into v0.4 as the
   other half of that safeguard sentence, never requested and never missed: the person who creates the Assistant and
   chooses its scope is the same person who would flip the switch, so refusing your own control tower has no situation
