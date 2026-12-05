@@ -155,16 +155,9 @@ describe('the scope of a seat', () => {
     expect(host.housekeepingRequest).toHaveBeenCalledWith('orch', { action: 'agent_status' })
   })
 
-  it('never reads itself', async () => {
-    const tools = seatTools(host, 'orch')
-    expect(await tools.readSession('orch')).toEqual({
-      ok: false,
-      error: 'Does not read itself: your conversation has not been compacted, so all of it is still in your context.',
-    })
-  })
 })
 
-describe('a session recalls its own conversation from before its compaction (#974)', () => {
+describe('a session reads and recalls itself as it does any other session (owner 12-05, B-13)', () => {
   type Row = ['user' | 'assistant', string] | ['compaction' | 'failed' | 'reset']
   /** One session's conversation, seq from 1 */
   const put = (sessionId: string, rows: Row[]) => {
@@ -197,30 +190,24 @@ describe('a session recalls its own conversation from before its compaction (#97
   const ownHits = async (tools: Seat, own: string) =>
     (await tools.recall('zebracorn')).hits.filter((h) => h.sessionId === own)
 
-  it('recall finds its own words from before the compaction, marked as its own, for the Assistant and any other session', async () => {
-    put('orch', compacted)
-    put('a', compacted)
+  it('recall finds its own words before and after a compaction, named as any session, for the Assistant and any other session', async () => {
+    // Further apart than `dedupeNearbyHits` folds
+    const far: Row[] = [compacted[0]!, ...filler(45), ['compaction'], ...filler(45), compacted.at(-1)!]
+    put('orch', far)
+    put('a', far)
     const seats: [Seat, string][] = [
       [seatTools(host, 'orch'), 'orch'],
       [seatTools(host, 'a'), 'a'],
     ]
     for (const [tools, own] of seats) {
       const hits = await ownHits(tools, own)
-      expect(hits.map((h) => h.seq)).toEqual([1])
-      expect(hits[0]!.session).toBe(`${own === 'orch' ? 'Assistant' : 'a'} (this session, before compaction)`)
-      expect(hits[0]!.snippet).toContain('--keep-42')
+      expect(hits.map((h) => h.seq).sort((x, y) => x - y), own).toEqual([1, 93])
+      expect(hits.map((h) => h.session)).toEqual(Array(2).fill(own === 'orch' ? 'Assistant' : 'a'))
+      expect(hits.find((h) => h.seq === 1)!.snippet).toContain('--keep-42')
     }
-  })
-
-  it('its own words after the compaction, or with none that folded anything, stay out', async () => {
-    put('a', [['user', 'the zebracorn plan'], ...filler(8), ['user', 'the zebracorn plan again']])
-    const reader = seatTools(host, 'a')
-    expect(await ownHits(reader, 'a')).toEqual([])
-    put('a', [['user', 'the zebracorn plan'], ...filler(8), ['failed'], ...filler(8), ['user', 'the zebracorn plan again']])
-    expect(await ownHits(reader, 'a')).toEqual([])
-    // A fresh conversation (/clear) is a cut too: the model knows nothing above it
-    put('a', [['user', 'the zebracorn plan'], ...filler(8), ['reset'], ...filler(8), ['user', 'the zebracorn plan again']])
-    expect((await ownHits(reader, 'a')).map((h) => h.seq)).toEqual([1])
+    // With no compaction at all, too
+    put('b', [['user', 'the zebracorn plan']])
+    expect((await ownHits(seatTools(host, 'b'), 'b')).map((h) => h.seq)).toEqual([1])
   })
 
   /*
@@ -241,28 +228,6 @@ describe('a session recalls its own conversation from before its compaction (#97
     expect(hit!.snippet.split('\n').filter((l) => l.startsWith('[person]'))).toEqual(['[person] is the zebracorn ready?'])
   })
 
-  it("only its own hits carry the label; another session's, in any project, read as that session's (#984)", async () => {
-    put('a', compacted)
-    put('b', compacted)
-    const hits = (await seatTools(host, 'a').recall('zebracorn')).hits
-    expect(hits.map((h) => [h.sessionId, h.session])).toEqual(
-      expect.arrayContaining([
-        ['a', 'a (this session, before compaction)'],
-        ['b', 'b'],
-      ]),
-    )
-    // The other session's words from after its compaction are not this session's echo, so they come too
-    expect(hits.some((h) => h.sessionId === 'b' && h.seq === 19)).toBe(true)
-  })
-
-  it("its own hit's snippet stops at the compaction: what follows is still in its context", async () => {
-    put('a', [['assistant', 'step one went fine'], ['user', 'zebracorn deploy uses --keep-42'], ['compaction'], ['assistant', 'after the cut secret-77']])
-    const hits = await ownHits(seatTools(host, 'a'), 'a')
-    expect(hits.map((h) => h.seq)).toEqual([2])
-    expect(hits[0]!.snippet).toContain('--keep-42')
-    expect(hits[0]!.snippet).not.toContain('secret-77')
-  })
-
   it("a reader's own project's hits come first (#984)", async () => {
     meta.set('a2', session('a2'))
     put('b', [['user', 'zebracorn']])
@@ -271,21 +236,17 @@ describe('a session recalls its own conversation from before its compaction (#97
     expect(hits.map((h) => h.sessionId)).toEqual(['a2', 'b'])
   })
 
-  it('sessions read reads itself only around a hit from before the cut, and only up to the cut', async () => {
+  it('sessions read reads itself whole, past its compaction, at its end or around any seq', async () => {
     put('a', compacted)
     const reader = seatTools(host, 'a')
-    const r = await reader.readSession('a', 40, { around: 1 })
-    if (!r.ok) throw new Error(r.error)
-    const lines = r.lines ?? []
-    expect(lines.join('\n')).toContain('--keep-42')
-    // The rest is still in its context: the window stops at the compaction
-    expect(lines.join('\n')).not.toContain('is the zebracorn migration done?')
-    // The person's line, then the eight replies as one answer
-    expect(lines).toHaveLength(2)
-    const refused = 'Reads itself only before its last compaction, from a recall hit: search with recall, then pass that hit\'s seq as around.'
-    expect(await reader.readSession('a')).toEqual({ ok: false, error: refused })
-    expect(await reader.readSession('a', 40, { around: 10 })).toEqual({ ok: false, error: refused })
-    expect(await reader.readSession('a', 40, { around: 19 })).toEqual({ ok: false, error: refused })
+    for (const r of [await reader.readSession('a'), await reader.readSession('a', 40, { around: 19 })]) {
+      if (!r.ok) throw new Error(r.error)
+      const text = (r.lines ?? []).join('\n')
+      expect(text).toContain('--keep-42')
+      expect(text).toContain('is the zebracorn migration done?')
+    }
+    const orc = await seatTools(host, 'orch').readSession('orch')
+    expect(orc.ok).toBe(true)
   })
 })
 

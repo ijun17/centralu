@@ -109,12 +109,9 @@ export type SessionTexts = {
   /** Added to a "not a session" refusal, with its leading space */
   staleId(fact: StaleId): string
   notReadable(id: string): string
-  selfNotCompacted: string
-  selfBeforeCut: string
   /** Marks a listed project nobody trusted (#984) */
   notTrusted: string
   predecessor(label: string, archived: boolean): string
-  beforeCompaction(label: string): string
   /** The line added to the turn's error */
   retryEnded(fact: RetryEnded): string
   wakeRefused(fact: WakeRefused): string

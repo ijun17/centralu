@@ -27,13 +27,11 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
   const assistantId = callerId
   const projects = () => new Map(host.store.projects.listProjects().map((p) => [p.id, p.name]))
   const ownProjectId = () => host.meta.get(assistantId)?.projectId ?? null
-  /** Where the calling session's context last lost what came before (#974), or null; a hub's view has no caller */
-  const ownCut = () => (assistantId && host.meta.has(assistantId) ? host.store.messages.lastContextCut(assistantId) : null)
   /** The sessions this one took over from (#1487), nearest first, archived ones included: its handoff lineage, read when the call runs */
   const ownLineage = (): string[] => (assistantId && host.meta.has(assistantId) ? host.store.handoffs.lineage(assistantId) : [])
-  /** Another session that `readSession` reads: live or archived, never an Assistant's */
+  /** A session that `readSession` reads: itself (owner 12-05 B-13), or another live or archived, never an Assistant's */
   const mayRead = (sessionId: string): boolean => {
-    if (sessionId === assistantId) return false
+    if (sessionId === assistantId) return true
     const target = host.meta.get(sessionId) ?? host.store.trash.trashedSession(sessionId)?.session
     return ownLineage().includes(sessionId) || (!!target && readable(target))
   }
@@ -83,14 +81,7 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
       const cap = limit ?? Infinity
       const fetched = (times: number) => (limit === undefined ? -1 : limit * times)
       const raw = host.store.messages.searchMessages(query, fetched(12))
-      const cut = ownCut()
-      const mine = raw.filter((h) => {
-        // Its own words only earlier than its last compaction (#974): the model's context lost those and our record
-        // did not. Later ones, or all of them with no compaction, are still in context and finding them is an echo
-        if (h.sessionId === assistantId) return cut !== null && h.seq < cut
-        const s = host.meta.get(h.sessionId)
-        return s && readable(s)
-      })
+      const mine = raw.filter((h) => host.meta.has(h.sessionId) && mayRead(h.sessionId))
       // Its own project's hits first, each in its rank (#984): the ones it most likely means
       const own = ownProjectId()
       if (own) mine.sort((x, y) => Number(host.meta.get(y.sessionId)?.projectId === own) - Number(host.meta.get(x.sessionId)?.projectId === own))
@@ -118,7 +109,7 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
             sessionId: stored.id,
             session: host.sessionTexts.predecessor(labelOf(host.store.messages, stored), !s),
             project: markedProject(projectId, byId),
-            snippet: windowAroundLines(contextAt(host.store.messages, stored.id, h.seq, undefined, true), query, 160),
+            snippet: windowAroundLines(contextAt(host.store.messages, stored.id, h.seq, true), query, 160),
             seq: h.seq,
             at: timeOf(host.store.messages, h.sessionId, h.seq),
             predecessor: true,
@@ -126,14 +117,13 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
           continue
         }
         if (!s) continue
-        const context = contextAt(host.store.messages, s.id, h.seq, s.id === assistantId && cut !== null ? cut : undefined)
+        const context = contextAt(host.store.messages, s.id, h.seq)
         out.push({
           sessionId: s.id,
-          session: s.id === assistantId ? host.sessionTexts.beforeCompaction(labelOf(host.store.messages, s)) : labelOf(host.store.messages, s),
+          session: labelOf(host.store.messages, s),
           project: markedProject(s.projectId, byId),
           // Cut from **the surrounding conversation**, not a single delta chunk (a chunk alone says
-          // nothing); its own hit stops at its compaction (#974). Its lines are kept, so the mark of who wrote a message is
-          // never one that a message's text wrote (#838)
+          // nothing). Its lines are kept, so the mark of who wrote a message is never one that a message's text wrote (#838)
           snippet: context ? windowAroundLines(context, query, 160) : windowAround(h.body, query, 160),
           seq: h.seq, // Passed as `around` to sessions read, it jumps straight to that spot
           at: timeOf(host.store.messages, h.sessionId, h.seq),
@@ -144,26 +134,12 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
 
     readSession: async (sessionId, limit = 40, opts) => {
       /*
-       * Itself only at a recall hit from before its last compaction (#974), and only up to that point: the rest is
-       * still in its context. A plain self-read would just echo it back.
-       */
-      const self = sessionId === assistantId
-      const cut = self ? ownCut() : null
-      const spot = opts?.around ?? opts?.from ?? opts?.before
-      if (self && (cut === null || spot == null || spot >= cut)) {
-        return {
-          ok: false,
-          error:
-            cut === null ? host.sessionTexts.selfNotCompacted : host.sessionTexts.selfBeforeCut,
-        }
-      }
-      /*
        * A session of its own handoff lineage (#1487), live or in the archive: readable whatever its project, and marked as
        * the predecessor's. The archive is read no further; any other session in it is refused here, as a missing one is
        */
-      const inLineage = !self && ownLineage().includes(sessionId)
+      const inLineage = ownLineage().includes(sessionId)
       const target = host.meta.get(sessionId)
-      if (self ? !target : !mayRead(sessionId)) return { ok: false, error: readError(sessionId) }
+      if (!mayRead(sessionId)) return { ok: false, error: readError(sessionId) }
       const state = target?.state ?? 'archived'
       // An archived session's project is in its trash record (the row's own is cleared)
       const targetProject = target ? target.projectId : host.store.handoffs.projectOf(sessionId)
@@ -187,7 +163,7 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
        */
       const before = opts?.before
       const fromSeq = opts?.from
-      const read = before != null
+      const rows = before != null
         ? host.store.messages.loadMessages(sessionId, limit * 2, before)
         : fromSeq != null
           ? host.store.messages.loadMessagesFrom(sessionId, fromSeq - 1, limit * 2)
@@ -197,7 +173,6 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
             ...host.store.messages.loadMessagesFrom(sessionId, around, limit),
           ]
         : host.store.messages.loadMessages(sessionId, limit * 2)
-      const rows = cut === null ? read : read.filter((r) => r.seq < cut)
       const lines = mark(sessionLines(rows, opts))
       /** The line that contains the seq `around` points at — the window is cut to align with this */
       const at = around != null ? rows.find((r) => r.seq >= around)?.seq : undefined

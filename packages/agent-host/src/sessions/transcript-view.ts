@@ -102,14 +102,12 @@ export function contextAt(
   reader: MessageReader,
   sessionId: string,
   seq: number,
-  /** Nothing from this seq on: a session's own hit stops at its compaction (#974), the rest is still in its context */
-  untilSeq?: number,
   /** The reader's handoff predecessor (#1487): its agent's words are marked as the predecessor's, not as an agent's the reader knows */
   predecessor = false,
 ): string {
   // seq+1: toward the front, including the target row itself, and then toward the back
   const before = reader.loadMessages(sessionId, CONTEXT_SPAN_MSGS, seq + 1)
-  const after = reader.loadMessagesFrom(sessionId, seq, CONTEXT_SPAN_MSGS).filter((r) => untilSeq === undefined || r.seq < untilSeq)
+  const after = reader.loadMessagesFrom(sessionId, seq, CONTEXT_SPAN_MSGS)
   const nearFirst: StoredMessage[] = []
   const b = [...before].reverse()
   for (let i = 0; i < Math.max(b.length, after.length); i++) {
