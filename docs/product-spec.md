@@ -316,13 +316,13 @@ Lives in the right-hand **evidence panel**, whose tabs are **Git / History / Fil
   2026-10-20): the Settings switch "Let sessions look at other sessions" is gone.
 - **A session can have another project do a task** (#371 part B, owner decision 2026-10-05):
   `sessions start { task, project }` starts a session in that project, which works with that project's own agent,
-  rules and permissions; the call never waits, and the session's report comes back by mail, the way a subagent's result
-  comes back. The person's consent is per pair of projects: the first start from X in Y raises a card in the caller's
+  rules and permissions; the call never waits: the task goes to the new session as mail that needs its reply, and the
+  reply comes back by mail, the way a subagent's result comes back. The person's consent is per pair of projects: the first start from X in Y raises a card in the caller's
   session (allow once / always for this pair / deny); "always" is remembered and revocable in Settings → Permissions. A
   start in an untrusted project is refused (#2654). Details in agent-host/delegation/ask-project.md.
 - **Another project's apps, on demand** (#371 part A, owner decision 2026-10-05): a project session finds an app
   another project shares, or one of the person's own user-folder apps, with `app find`, and calls it with `app call`;
-  it is attached on first use, so those tools cost no context otherwise. Sharing is the person's choice per project app
+  there is no attach step, and those tools cost no context until called. Sharing is the person's choice per project app
   (Settings → Apps or the app's header, off by default); using another project's app asks once per pair of projects
   (allow once, always, deny; "always" revocable in Settings). The app is callable on the next call, on every CLI.
   Detail in apps/other-projects-apps.md.
@@ -398,7 +398,7 @@ idle → working → (waiting_approval | waiting_input | limited | error) → wo
 #### FR-15. Inbox (triage view) — the entrance to the core usage loop
 
 - A single list that **ignores** project structure and gathers only the items waiting on my intervention right now.
-- Ordering (owner, 2026-11-12, [#2213](https://github.com/ijun17/centralu/issues/2213); it was urgency first, then the longest wait): **newest first**, the sessions and the threads of the person's mailbox that have something unread in one list; a row with no start time of its own (an assistant's proposal, an app that arrived) is ordered by when this window first saw it, which a reload does not keep: after one it counts as just seen, so it sorts as the newest. Mail that could not be delivered is **pinned above the list**, and a thread with nothing unread is folded under **Earlier** (closed until opened). What kind of wait it is stays in the row's words and the counters, which are never summed (FR-12); nothing ranks one kind above another.
+- Ordering (owner, 2026-11-12, [#2213](https://github.com/ijun17/centralu/issues/2213); it was urgency first, then the longest wait): **newest first**, the sessions and the mail of the person's mailbox that have something unread in one list; a row with no start time of its own (an assistant's proposal, an app that arrived) is ordered by when this window first saw it, which a reload does not keep: after one it counts as just seen, so it sorts as the newest. Mail that waits for the person's reply is one card per mail above the list (#2633, design §8), and every mail to or from the person, by time, is folded under **Everything** (closed until opened). What kind of wait it is stays in the row's words and the counters, which are never summed (FR-12); nothing ranks one kind above another.
 - Each item: session name, project, kind of wait, elapsed time, a one-line preview of the last content.
 - Select an item → jump to that session's focus view. When handling (approval/response) is complete, the person **stays on that session**, so they can see how the agent takes what they just sent; `⌘⇧A` (FR-17) moves to the next waiting item. *(Changed 2026-10-02: this used to say the app moves to the next item automatically. Nothing did since the hide feature's `d` key and its `afterHandled` path were retired with FR-20, and the owner chose to keep it that way: a screen that switches the moment a reply is sent is hard to predict.)*
 - ~~**`d` (dismiss)**~~ — **retired 2026-09-02.** It hid the session, which was the only entry point that hiding ever had and had no exit; "I do not need to answer this" removed the session from the app. The inbox is a view of *state*, so the only honest way to empty it is to change the state — that is, to answer. See FR-20.

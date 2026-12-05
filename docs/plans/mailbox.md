@@ -13,6 +13,33 @@
 > build plan: each slice is written so that a session given this file and that one slice can build it without design
 > choices of its own. Where the code and the old plan disagreed, the code was read and wins (§3.3).
 
+> **As built after #2633 (2026-12-05).** The session-tools rebuild (#2633, its design §5 mail, §8 the person's Inbox,
+> §9 removals) kept this plan's message model (a message, its recipient rows, `needsReply`, `replyTo`, `choices`) and
+> removed most of what hung on it. The rules as the build has them are in
+> [agent-host/tool-profiles.md](../agent-host/tool-profiles.md) "Mail"; this file stays as the record of how they were
+> reached. What the build no longer does, by section:
+>
+> - **§1.2, §7.4 to §7.6 (the hold, the guards, the orchestrator's requests): gone.** A send to a session in an
+>   untrusted project is refused with why, nothing is held, and no send guard or "answered once" refusal is left
+>   (design §5.7, §9); a run of mail warns the person instead (60 turns an hour per host, 20 per pair). §7.8 went with
+>   `ask_project`.
+> - **§1.3, §9 (turns, tasks, reports) and §10.6.2 to §10.6.6: gone.** Nothing tracks work: a child's task is its first
+>   mail and its result is its reply; no turn-end report, last response, delegation, `ifBusy` or task state (design §6,
+>   §9).
+> - **§8.2, §8.3 (what a wake carries, the frame): replaced.** All the mail waiting for a session goes to it in one
+>   input, at rest or into a turn that takes input; no urgent mail, no gap between wakes, no one task per turn. One mail
+>   comes whole (W7, W8), more as a list (W9) (design §5.3).
+> - **§10 (the unanswered reminder): replaced by design §5.5 and §5.6.** 5 minutes after rest, again 20 minutes after
+>   that reminder's turn ended, then marked handled and the sender told (W17, W18); the cycle rule replaces cover
+>   (§10.3); §10.6.1's stop notice is W19 (the mail marked handled, its sender told why); §10.7's state table and §10.11
+>   no longer describe the build.
+> - **§11.3, §12.2 to §12.4 (the old tool beside the new, the person's thread methods): gone.** The person's side is
+>   `mail.inbox`, `mail.read`, `mail.answer`, `mail.done` and `mail.tasks` per mail, protocol 2 ([protocol.md](../protocol.md)
+>   §3, §3.2); §12.3's option B is built per mail, with Done on one mail (design §8). `mail_numbers` is no longer read.
+> - **§13 (apps):** an app's session gets its work as mail from the app and the app reads the replies itself
+>   ([apps/broker-and-rpcs.md](../apps/broker-and-rpcs.md)). **§14 (linked machines):** tasks, reports and depth no
+>   longer cross a link; mail does. **§16:** M6, M7 and M8 are superseded by #2633.
+
 Slices 1 to 3 of the old plan are built: the store (v61), delivery, the `mail` tool, reports as mail, and sessions
 asking the orchestrator. In that build a thread does three jobs at once:
 

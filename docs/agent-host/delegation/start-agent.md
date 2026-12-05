@@ -1,15 +1,16 @@
 # Starting other agents in the same project (`sessions` start, stop and archive, #561)
 
 An ordinary session can start another agent, Claude or Codex, in its own project and work with it: a Claude session
-hands implementation to Codex and reviews the result, without a shell `codex exec` the app does not show. Built on
-the delegation machinery (`Delegation`, `turnAnswer`); the tool is `sessions` (`tools/sessions-tool.ts`), shown to both
+hands implementation to Codex and reviews the result, without a shell `codex exec` the app does not show. The task is
+the child's first mail and its result is its reply ([tool-profiles.md](../tool-profiles.md) "Mail"); the tool is
+`sessions` (`tools/sessions-tool.ts`), shown to both
 roles ([tool-profiles.md](../tool-profiles.md) "Roles").
 
 | Action | Arguments → what comes back |
 |---|---|
-| `start` | `{ task, project?, worktree?, tool?, difficulty?: light\|standard\|heavy, machine?, name? }` → at once, the new session as `"name" (short id)` and the call that stops it; its report comes by mail when its turn ends. Or, with no session yet, the request's handle (`ag-…`) while the person's card stands (#673); the caller is told when it starts or is refused. `project` is another project ([ask-project.md](ask-project.md)); `machine` a linked machine ([start-agent-linked-machine.md](start-agent-linked-machine.md)) |
-| `stop` | `{ id }` → its turn stopped; a request handle withdraws the request. Only a session the caller started (the role's `acts`; the Assistant: any) |
-| `archive` | `{ id }` → the session moved to the session archive, where it stays readable; a worktree child's cleanup keeps its local work there (#608/#637). Only a session the caller started (the Assistant: any, behind delete_session's card when something would be lost) |
+| `start` | `{ task, project?, worktree?, tool?, difficulty?, machine?, name?, lsp? }` → at once, the new session as `"name" (short id)`, the task mail that went to it, and the call that archives it once it has finished (W20); its reply to that mail is its result. With a card standing first (another project, a first start), "No session yet" and a notice when it starts or is refused. `project` is another project ([ask-project.md](ask-project.md)); `machine` a linked machine ([start-agent-linked-machine.md](start-agent-linked-machine.md)) |
+| `stop` | `{ sessionId }` → its turn stopped. Only a session the caller started (the role's `acts`; the Assistant: any) |
+| `archive` | `{ sessionId }` → the session moved to the session archive, where it stays readable; a worktree child's cleanup keeps its local work there (#608/#637). Only a session the caller started (the Assistant: any), with no card; a starred one is refused |
 
 **A start never waits on the child's turn.** The call answers once the session exists (or the request stands), and the
 report comes by mail ([start-agent-steps.md](start-agent-steps.md) step 6). A call that waited would hold the caller's
@@ -31,7 +32,7 @@ is cut by `clipPreview` (its head and an ellipsis); a linked machine answers a h
 **Cleaning up after a child (#690).** A start's result ends "When it has finished, archive it" (design W20): a parent that used its
 children's answers forgot the last step when nothing it read named it. `agentLook` (protocol `session-state.ts`) is the one label a linked child's row and the mail directory
 read too. Whether a session is busy is one rule beside it (`atRest`, #2158): in a turn, a card open (`needsAnswer`), or its
-own background work running; archive, delete_session, handoff, worktree cleanup and the host's idle rule (`sessionBusy`)
+own background work running; handoff, worktree cleanup and the host's idle rule (`sessionBusy`)
 refuse or wait on it. `busyWith` is that rule written out once and names the part that holds (a card, a turn, background
 work): `atRest` reads it, and so do the checks that say why (handoff's refusal, the window's handoff note, `sessionIdle`).
 Who started a session is `askedBy` alone (store step v48 copied a `parentSessionId`-only link into it).

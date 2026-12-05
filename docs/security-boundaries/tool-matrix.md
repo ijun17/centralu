@@ -38,7 +38,7 @@ a call by name is refused. Every tool also has the action `help`.
 | Rule | `assistant` | `session` |
 |---|---|---|
 | `reads`: `sessions find` and `sessions read`, conversation search, what a report or stop notice quotes | Every session, live or archived, here and on the linked machines | Every session but an Assistant's, archived ones included: the Assistant's conversation is the person's own talk with it |
-| `acts`: `sessions stop` and `sessions archive` | Any session; archiving one it did not start raises `delete_session`'s card when something would be lost ([approvals.md](approvals.md)) | Only the sessions it started (`askedBy`, which a handoff moves to the heir); any other is refused, with mail as the way to reach it |
+| `acts`: `sessions stop` and `sessions archive` | Any session, with no card; a starred one is refused until it is unstarred ([approvals.md](approvals.md)) | Only the sessions it started (`askedBy`, which a handoff moves to the heir); any other is refused, with mail as the way to reach it |
 | `startsIn`: `sessions start` | At once, in any project | At once in its own project, under that start's own gates (consent, depth, ceiling: [start-agent.md](start-agent.md)); in another project, the first time for that pair of projects, behind the person's consent card ([ask-project.md](ask-project.md)). A session of no project (an Assistant's child) starts only in its own folder: a consent is kept for a pair of projects, and it has none |
 | `app check` | An app it can edit | An app it can edit: one in its folder, or one it made |
 | `centralu` | Every command, each behind its own card where [approvals.md](approvals.md) says so | Not shown |

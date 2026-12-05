@@ -156,7 +156,7 @@ A session the person marks with a star stays at the top of its project's list an
 store step 81; protocol `SessionInfo.starred`, false when absent). A session the person makes in their window is starred
 when it is made; the Assistant never is. `sessions find` lists starred sessions first, marked `★`. The window and the
 Assistant (`centralu star`/`unstar`) mark and unmark it. One rule keeps it out of the archive, `SessionTrash.keptByStar`, read
-by every archive: the window's, the Assistant's `delete_session` and `sessions archive` (refused, in W24's words), a worktree
+by every archive: the window's, `sessions archive` (refused, in W24's words), a worktree
 child's cleanup (refused before anything is touched), and an automatic archive (skipped). Removing its project removes it:
 that is not an archive.
 
