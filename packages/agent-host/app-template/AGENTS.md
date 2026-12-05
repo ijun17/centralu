@@ -56,8 +56,9 @@ screen (`ui/index.html`) and agents call the same tools as functions. Same tools
     `await centralu.answers(mailId)`, anywhere (a timer included): `state` is "waiting", "answered" or
     "handled" (closed without a reply, with `why`), and `replies` lists every reply, oldest first, each
     with `text` and, when the mail had choices, `choice: { n, text }` (compare by `text`; 0 is "None of
-    these"). Nothing is delivered to your app: read again later. The session stays until your code or
-    the person archives it. It runs under `auto`, but never above the lowest approval setting among
+    these"). Nothing is delivered to your app: read again later. The session stays until your code
+    archives it with `await centralu.archive(sessionId)` (once its work is done; it stays readable) or
+    the person does. It runs under `auto`, but never above the lowest approval setting among
     the sessions calling into the app. It runs under `safe` when nothing says who asked: no call is
     open, the calling session is gone, or the chain of calls can no longer be followed. Under `safe`
     the agent reads without asking, but every file write and command waits for the person to approve

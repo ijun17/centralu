@@ -36,7 +36,7 @@ export type SessionAppWiringHost = Pick<DelegationHost, 'adapters' | 'autoBounda
   Pick<SessionRoleHost, 'roleOf'> & {
     /** A session's row, or `session_not_found` */
     sessionOf: (sessionId: string) => SessionInfo
-    readonly appSessions: Pick<AppSessions, 'appHostData' | 'startAppAgent' | 'callersPreset'>
+    readonly appSessions: Pick<AppSessions, 'appHostData' | 'startAppAgent' | 'callersPreset' | 'archiveAppAgent'>
     /** Mail from an app to a session, and what an app reads of its mail (design §7, §12): `MailSessionsView` */
     readonly mail: AppMail
     readonly hostCards: Pick<HostCards, 'askCapability' | 'askHost'>
@@ -86,6 +86,7 @@ export class SessionAppWiring {
         this.host.mail.appMail({ projectId: app.projectId, appId: app.appId }, sessionId, { text, needsReply: false })
       },
       appAnswers: (app, mailId) => this.host.mail.appAnswers(app, mailId),
+      appArchive: (app, sessionId) => this.host.appSessions.archiveAppAgent(app, sessionId),
     }
   }
 

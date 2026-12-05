@@ -359,7 +359,7 @@ describe('centralu.agent (D-1)', () => {
     })
     const fd3 = child.stdio[3] as Socket
     const slow: BrokerHandler = () => new Promise((resolve) => setTimeout(() => resolve({ content: [{ type: 'text', text: 'started' }], structuredContent: { sessionId: 's', mailId: 'finally done' } }), 1_200))
-    const closeBroker = serveBroker(fd3, { openRun: () => new AbortController().signal, note: () => {}, refused: () => {}, busy: () => null, notify: async () => null, answers: () => ({ refused: 'no' }) }, slow, { keepaliveMs })
+    const closeBroker = serveBroker(fd3, { openRun: () => new AbortController().signal, note: () => {}, refused: () => {}, busy: () => null, notify: async () => null, answers: () => ({ refused: 'no' }), archive: async () => ({ refused: 'no' }) }, slow, { keepaliveMs })
     const relayed: unknown[] = []
     try {
       const c = new Client({ name: 'host', version: '0' }, { versionNegotiation: { mode: 'auto' } })
@@ -418,7 +418,7 @@ describe('the shutdown promise (S-5)', () => {
     const child = spawn('node', ['server.mjs'], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe', 'overlapped'], env: { PATH: process.env.PATH! } })
     const fd3 = child.stdio[3] as Socket
     // A real broker server on fd 3, playing the host's part — answers that any run id is open, and the desk answers with a started session
-    const closeBroker = serveBroker(fd3, { openRun: () => new AbortController().signal, note: () => {}, refused: () => {}, busy: () => null, notify: async () => null, answers: () => ({ refused: 'no' }) }, async () => ({
+    const closeBroker = serveBroker(fd3, { openRun: () => new AbortController().signal, note: () => {}, refused: () => {}, busy: () => null, notify: async () => null, answers: () => ({ refused: 'no' }), archive: async () => ({ refused: 'no' }) }, async () => ({
       content: [{ type: 'text', text: 'started' }],
       structuredContent: { sessionId: 's', mailId: 'the session started' },
     }))

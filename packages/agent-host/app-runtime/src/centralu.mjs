@@ -188,7 +188,7 @@ export const centralu = {
    * Starts a session of the person's agent under this app, whose work is `task`: a mail from this app that needs a reply,
    * with `choices` (a list of sentences) when the answer is one of them. Returns at once with `{ sessionId, mailId }`; the
    * session's reply to that mail is its answer, read with `centralu.answers(mailId)`. The session is archived by this app's
-   * code or the person, never by Centralu. `tool` picks an agent by name ("claude", "codex") when the manifest lists it in
+   * code (`centralu.archive(sessionId)`) or the person, never by Centralu. `tool` picks an agent by name ("claude", "codex") when the manifest lists it in
    * "uses": { "agent": [...] }; without it, the person's default agent. The manifest must declare "uses": { "agent": true }
    * (or the list). Only inside a tool handler. Throws a CentraluError that says what Centralu answered.
    */
@@ -209,6 +209,18 @@ export const centralu = {
     const r = await callBroker('answers', { mailId: String(mailId) }, undefined)
     if (r?.isError) throw new BrokerError(`centralu.answers() failed: ${textOf(r) || 'Centralu returned an error with no text'}`)
     return r.structuredContent
+  },
+
+  /**
+   * Archives session `sessionId` this app started (`centralu.agent`), once its work is done: it leaves the person's lists and
+   * stays readable in the session archive. One the person starred stays, and one already archived answers so. Needs
+   * "uses": { "agent": … } in the manifest. Callable anywhere, a timer included. Returns what Centralu answered; throws a
+   * CentraluError when it is refused (not a session this app started, or starred).
+   */
+  async archive(sessionId) {
+    const r = await callBroker('archive', { sessionId: String(sessionId) }, undefined)
+    if (r?.isError) throw new BrokerError(`centralu.archive() failed: ${textOf(r) || 'Centralu returned an error with no text'}`)
+    return textOf(r)
   },
 
   /**

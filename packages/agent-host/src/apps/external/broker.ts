@@ -76,6 +76,8 @@ export type BrokerAdmission = {
   notify(address: string, text: string): Promise<string | null>
   /** The replies to a mail this app sent and where it stands (`ANSWERS_TOOL`, design §7), or why it is refused */
   answers(mailId: string): { answers: Record<string, unknown> } | { refused: string }
+  /** Archives a session this app started (`ARCHIVE_TOOL`, design §7): what it answers, or why it is refused */
+  archive(sessionId: string): Promise<{ archived: string } | { refused: string }>
   /** Also records a request that was never admitted, in the run ledger (D-6) — a denial is a row too. This is where a person reads it, in the app's runs panel */
   refused(tool: BrokerToolName, args: Record<string, unknown>, why: string): void
 }
@@ -124,6 +126,9 @@ export const NOTICE_TOOL = 'notify'
  * reply is delivered to an app. It reads only this pipe's app's own mail (`BrokerDesk.answers`)
  */
 export const ANSWERS_TOOL = 'answers'
+
+/** Archiving a session this app started, once its work is done (design §7: the app's code or the person archives it); a timer may too, so no run id */
+export const ARCHIVE_TOOL = 'archive'
 
 const text = (t: string, isError = false): CallToolResult => ({ content: [{ type: 'text', text: t }], ...(isError ? { isError } : {}) })
 
@@ -183,6 +188,14 @@ export function serveBroker(
           const r = admission.answers(mailId)
           if ('refused' in r) return text(r.refused, true)
           return { content: [{ type: 'text', text: JSON.stringify(r.answers) }], structuredContent: r.answers }
+        },
+      )
+      server.registerTool(
+        ARCHIVE_TOOL,
+        { description: 'Archive a session this app started (centralu.agent) once its work is done; it stays readable. No run id', inputSchema: z.object({ sessionId: z.string().max(200) }) },
+        async ({ sessionId }) => {
+          const r = await admission.archive(sessionId)
+          return 'refused' in r ? text(r.refused, true) : text(r.archived)
         },
       )
       for (const tool of BROKER_TOOLS) {

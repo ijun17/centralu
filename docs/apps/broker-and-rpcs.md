@@ -60,9 +60,14 @@ gate happens in one place, the broker desk (`desk.ts`).
   session is created, in the tool's words. The task reaches the agent as mail from the app (W7: "Mail
   from the app "x", which started you", its lines quoted; security-boundaries/untrusted-text.md "Text
   an app sends"). Nothing waits for its turn, nothing checks the shape of an answer, and nothing
-  removes the session: the app's code or the person archives it. There is no cap on how many an app
+  removes the session: the app's code (`archive`, below) or the person archives it. There is no cap on how many an app
   starts (design §7: warnings only). A session an app started gets no apps. Its `to: "parent"` is
   refused with the "person" hint (W22), and as a receiver the app is never sent a notice.
+- **`archive { sessionId }`** (design §7: the app's code or the person archives a session it started), with no run
+  id, so a timer may too, and only with `uses.agent` declared. Only a session this app started (`isAppAgent`, its app
+  and project); any other, its builder included, is refused as "not a session this app started". It goes through the
+  one archive `sessions archive` uses (`TrashFlow.archive`): a session the person starred is refused, and one already
+  archived answers "already archived; nothing changed". SDK: `centralu.archive(sessionId)`.
 - **`answers { mailId }`** (design §7, §12), with no run id, so a timer reads it too. The replies to a
   mail the app sent, oldest first (`id`, `text`, `at`, and `choice: { n, text }` when the mail had
   choices), and where it stands: `waiting`, `answered`, or `handled` with `why` (`receiver` when the

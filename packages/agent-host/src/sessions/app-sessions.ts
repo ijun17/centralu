@@ -1,5 +1,7 @@
 import { assistantHome } from './assistant-home.js'
 import type { SessionAppsHub } from './session-apps.js'
+import type { TrashFlow } from './trash-flow.js'
+import { isAppAgent } from './session-facts.js'
 import type { AgentRunRequest, AgentRunResult, AppCheckReport, AppRef, HostCapability } from '../apps/external/runtime.js'
 import { lowestPreset } from './start-agent.js'
 import type { CreateSessionParams, ExternalAppInfo, PermissionPreset, ProjectInfo, SessionInfo, ToolName } from '@cc/protocol'
@@ -58,6 +60,8 @@ export type AppSessionsHost = {
   /** Mail from an app to a session, its task (`MailSessionsView.appMail`): the mail's id */
   appMail: (app: AppRef, toSessionId: string, mail: { text: string; needsReply: boolean; choices?: readonly string[] }) => string
   listSessions: () => SessionInfo[]
+  /** The one archive (`TrashFlow.archive`), as the sessions port's archive reaches it */
+  archive: (callerId: string, sessionId: string) => ReturnType<TrashFlow['archive']>
   readonly meta: Map<string, SessionInfo>
   rename: (sessionId: string, name: string) => void
   readonly store: Store
@@ -392,6 +396,27 @@ export class AppSessions {
     this.host.rename(info.id, `${req.appName} · agent ${new Date().toTimeString().slice(0, 5)}`)
     const mailId = this.host.appMail(req.app, info.id, { text: req.task, needsReply: true, ...(req.choices ? { choices: req.choices } : {}) })
     return { sessionId: info.id, mailId }
+  }
+
+  /**
+   * Archives a session app `ref` started (design §7: "the app's code or the person archives it"), through the one archive as
+   * `sessions archive` does: the person's star keeps it, and one already archived answers so. Any other session is refused
+   * as not this app's (`isAppAgent`): its builder, or a session it never started.
+   */
+  async archiveAppAgent(ref: AppRef, sessionId: string): Promise<{ archived: string } | { refused: string }> {
+    const startedByApp = (s: SessionInfo) =>
+      s.appId === ref.appId && s.projectId === ref.projectId && isAppAgent({ kind: s.kind, appId: s.appId, builder: this.builderRefOf(s) !== null })
+    const notOurs = { refused: `archive refused: ${JSON.stringify(sessionId)} is not a session this app started` }
+    const live = this.host.meta.get(sessionId)
+    if (!live) {
+      // An archived row keeps its project in the archive's record
+      const t = this.host.store.trash.trashedSession(sessionId)
+      return t && startedByApp({ ...t.session, projectId: t.record.projectId }) ? { archived: 'already archived; nothing changed' } : notOurs
+    }
+    if (!startedByApp(live)) return notOurs
+    const r = await this.host.archive(`app:${ref.appId}`, sessionId)
+    if (r.ok) return { archived: 'archived; it stays readable in the session archive' }
+    return { refused: 'starred' in r ? 'archive refused: the person starred this session, which keeps it out of the archive' : `archive refused: ${r.error}` }
   }
 
   private builderMap(): Record<string, string> {

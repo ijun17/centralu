@@ -185,6 +185,8 @@ export type BrokerHost = {
   appNotice?(sessionId: string, text: string, app: { appId: string; projectId: string | null; name: string }): Promise<void>
   /** The replies to mail `mailId` the app sent and where it stands (design §7, §12); null when it is not mail the app sent */
   appAnswers?(app: AppRef, mailId: string): Record<string, unknown> | null
+  /** Archives session `sessionId` when app `app` started it (design §7): what it answers, or why it is refused */
+  appArchive?(app: AppRef, sessionId: string): Promise<{ archived: string } | { refused: string }>
 }
 
 /**
@@ -409,6 +411,13 @@ export class BrokerDesk {
     }
     row.close('ok', null)
     return null
+  }
+
+  /** Archives a session the app started (design §7, `archive`): only with `uses.agent` declared, as only then can it have started one */
+  async archive(app: DeskApp, sessionId: string): Promise<{ archived: string } | { refused: string }> {
+    const declared = app.manifest.uses.agent
+    if (!declared || (Array.isArray(declared) && declared.length === 0)) return { refused: `archive refused: ${NOT_DECLARED}` }
+    return (await this.host?.appArchive?.(app.ref, sessionId)) ?? { refused: 'archive is unavailable: this Centralu has no agent sessions' }
   }
 
   /** The replies to a mail app `ref` sent, and where it stands (design §7, `answers`): the host reads only the app's own mail */

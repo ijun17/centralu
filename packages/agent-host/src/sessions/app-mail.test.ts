@@ -279,6 +279,26 @@ describe('run_agent — a session under the app, whose work is mail from it (des
     expect(agentSessions()).toEqual([])
   })
 
+  it('the app archives a session it started, as sessions archive does; never one it did not start, nor one the person starred (design §7)', async () => {
+    plant('project', 'notes', { agent: true })
+    rt.refresh()
+    const archive = async (sessionId: string) => {
+      const out = await rt.call({ projectId, appId: 'notes' }, 'ask_broker', { mode: 'none', tool: 'archive', args: { sessionId } }, { kind: 'view' })
+      return out.result!.structuredContent as { isError: boolean; text: string }
+    }
+    const { sessionId, caller } = await started('Summarize the notes.')
+    expect(await archive(caller.id)).toEqual({ isError: true, text: `archive refused: "${caller.id}" is not a session this app started`, structured: null })
+    expect(await archive(sessionId)).toMatchObject({ isError: false, text: 'archived; it stays readable in the session archive' })
+    expect(mgr.listSessions().some((s) => s.id === sessionId)).toBe(false)
+    expect(store.trash.isTrashed(sessionId)).toBe(true)
+    expect(await archive(sessionId)).toMatchObject({ isError: false, text: 'already archived; nothing changed' })
+
+    const starred = await started('Another.')
+    await rpc('sessions.setStarred', { sessionId: starred.sessionId, starred: true })
+    expect(await archive(starred.sessionId)).toMatchObject({ isError: true, text: 'archive refused: the person starred this session, which keeps it out of the archive' })
+    expect(mgr.listSessions().some((s) => s.id === starred.sessionId)).toBe(true)
+  })
+
   it('a task the mailbox would refuse is refused before a session is made (review M1)', async () => {
     plant('project', 'notes', { agent: true })
     rt.refresh()
