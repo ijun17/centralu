@@ -17,7 +17,6 @@ export type StartTold = { started: Started } | { notStarted: { task: string; why
 /** A caller at the deepest level the person allows (`level` null: its level could not be read) */
 export type LevelHeld = { level: number | null; allowed: number }
 
-/** The words of a start's facts, which the MCP module writes */
 export type StartTexts = {
   /** The notice a start that answered before it ended sends its caller */
   told(fact: StartTold): string
@@ -34,7 +33,6 @@ export type StartTexts = {
   /** A named model or effort not checked: no list in time, an empty list, or a saved list that lacks it and no new one in time */
   choiceUnchecked(fact: { tool: string; model?: string; effort?: string; why: 'late' | 'empty' | 'stale' }, remedy: string): string
   startProjectGone(elsewhere: boolean): string
-  /** A project named that is not the caller's own, to a caller that starts only in its own (owner 12-05 B-21) */
   otherProject(project: string): string
   /** Rides with the start's answer: a session outside any project asked for a worktree */
   startNoWorktree: string
