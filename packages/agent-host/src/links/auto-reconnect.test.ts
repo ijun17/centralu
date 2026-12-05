@@ -9,7 +9,7 @@ import { HostSessionManager } from '../host-session-manager.js'
 import { createRpcHandler } from '../rpc.js'
 import { HostServer } from '../transport/server.js'
 import { Links, type LinkDeps } from './links.js'
-import { linkedSessions } from './linked-sessions.js'
+import { linkedReader } from './linked-reader.test-helpers.js'
 import { Router, type RoutedMachine } from './router.js'
 import { machineRefusal } from './machine-refusals.js'
 import { Qualifier } from './qualifier.js'
@@ -130,7 +130,7 @@ async function hubHost(line: () => ConnectionLine, o: HubOptions = {}) {
   }
   const links = new Links(deps)
   mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
-  mgr.useLinkedReader(linkedSessions(() => links.all(), (method, params) => router.handle(method, params)))
+  mgr.useLinkedReader(linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
   const router = new Router({ local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
   const server: HostServer = new HostServer({ port: 0, token: TOKEN, onRpc: router.handle })
   await server.listen()
@@ -391,7 +391,7 @@ describe('a call that needs a machine that is connecting (#1341)', () => {
         return tunnel
       },
     })
-    const reader = linkedSessions(() => hub.links.all(), (method, params) => hub.call(method, params))
+    const reader = linkedReader(() => hub.links.all(), (method, params) => hub.call(method, params))
     return { hub, reader, tunnel: () => tunnel! }
   }
 
@@ -794,7 +794,7 @@ describe("an agent's call on a machine nothing here will connect is answered at 
     }
     const opens = hub.tunnel().opens
     const name = (await remote.mgr.projectRegistry.listProjects()).find((p) => p.id === 'p-app')!.name
-    const reader = linkedSessions(() => hub.links.all(), (method, params) => hub.call(method, params))
+    const reader = linkedReader(() => hub.links.all(), (method, params) => hub.call(method, params))
     return { remote, hub, opens, name, reader }
   }
   const askThePerson = expect.stringContaining('ask the person to connect it')
@@ -858,7 +858,7 @@ describe("an agent's call that needs a machine whose link is down makes it conne
       deps: { retryMs: [60_000, 300_000], ...o.deps },
     })
     await eventually(() => hub.row().status === 'connected')
-    const reader = linkedSessions(() => hub.links.all(), (method, params) => hub.call(method, params))
+    const reader = linkedReader(() => hub.links.all(), (method, params) => hub.call(method, params))
     return { hub, reader, tunnel: hub.tunnel(), remote }
   }
   type Rig = Awaited<ReturnType<typeof rig>>
@@ -1114,7 +1114,7 @@ describe('an answer that a machine could not be reached says what was tried, onc
       hides: () => false,
     }
     // The machine that is down is a real link, mid-backoff with a long step; Desk is a stand-in that is up
-    hub.mgr.useLinkedReader(linkedSessions(() => [...hub.links.all(), desk], (method, params) => hub.call(method, params)))
+    hub.mgr.useLinkedReader(linkedReader(() => [...hub.links.all(), desk], (method, params) => hub.call(method, params)))
     hub.tunnel().openMs = 5_000 * SLOW
     const opens = hub.tunnel().opens
     const at = Date.now()
@@ -1191,7 +1191,7 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
       },
       lastKnown: () => null,
     }
-    hub.mgr.useLinkedReader(linkedSessions(() => [...hub.links.all(), desk, ...(o.dead ? [dead] : [])], (method, params) => hub.call(method, params)))
+    hub.mgr.useLinkedReader(linkedReader(() => [...hub.links.all(), desk, ...(o.dead ? [dead] : [])], (method, params) => hub.call(method, params)))
     return { hub, remote, opens: hub.tunnel().opens, deskLists, deadWaits: () => deadWaits }
   }
 

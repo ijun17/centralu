@@ -2,7 +2,7 @@ import { BackgroundTask, HostReadSessionResult, RpcMethods, HostRecallHit, HostS
 import { type AcrossRefusal, type LinkedProject, type LinkedSessions, type OrchestratedSession, type ProjectNeed, type RecallHit } from '../adapters/contract.js'
 import type { AcrossFact } from '../mail/across-fact.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../sessions/session-lines.js'
-import { SESSION_TEXTS } from '../tools/session-texts.js'
+import type { SessionTexts } from '../sessions/session-texts.js'
 import { askHubAuto } from './hub-auto.js'
 import { findMachine, qualifiedMachine } from './machine-ids.js'
 import { listedProject } from '../sessions/listed-project.js'
@@ -113,8 +113,11 @@ function failed(m: RoutedMachine, err: unknown): AcrossFact {
 export function linkedSessions(
   machines: () => Iterable<RoutedMachine>,
   route: RpcHandler = notRouted,
-  /** How long resolving a project name waits for one machine's project list (`lookupMs`); tests shorten it */
-  options: { lookupMs?: number } = {},
+  /**
+   * How long resolving a project name waits for one machine's project list (`lookupMs`; tests shorten it), and the words of a read cut to fit,
+   * which the host plugs in (design §10: the lower modules get their texts from the host's wiring)
+   */
+  options: { lookupMs?: number; texts: Pick<SessionTexts, 'machineReadStopped'> },
 ): LinkedSessions {
   const lookupMs = options.lookupMs ?? LOOKUP_MS
   const owner = (qualifiedId: string): RoutedMachine | null => qualifiedMachine(machines(), qualifiedId)?.machine ?? null
@@ -576,7 +579,7 @@ export function linkedSessions(
           const spot = Math.min(Math.floor(Math.min(limit ?? 40, 200) / 2), all.length - 1)
           const around = opts?.around !== undefined && opts.before === undefined && opts.from === undefined
           const center = !around ? null : Math.min(toolMode === 'none' ? all.slice(0, spot).filter((l) => !isToolLine(l)).length : spot, kept.length - 1)
-          const lines = fitMachineLines(kept, budgetOf(opts?.maxChars), center, SESSION_TEXTS)
+          const lines = fitMachineLines(kept, budgetOf(opts?.maxChars), center, options.texts)
           return { state: oneLine(r.data.state, 40), lines: lines.map(fencedLine) }
         },
       )

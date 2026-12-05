@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LinkedProject, LinkedSessions } from '../adapters/contract.js'
 import type { AcrossFact } from '../mail/across-fact.js'
-import { linkedSessions } from './linked-sessions.js'
+import { linkedReader } from './linked-reader.test-helpers.js'
 import { Qualifier } from './qualifier.js'
 import type { RoutedMachine } from './router.js'
 
@@ -51,7 +51,7 @@ describe('an id no linked machine owns', () => {
   it.each(CASES)('%s is refused with the same fact, and nothing is sent', async (_name, call, said) => {
     sent.length = 0
     const routed: string[] = []
-    const reader = linkedSessions(() => [m1], async (method) => {
+    const reader = linkedReader(() => [m1], async (method) => {
       routed.push(method)
       return {}
     })
@@ -63,7 +63,7 @@ describe('an id no linked machine owns', () => {
 
 // A machine's preview refusal reaches the hub as its fact (protocol `projects.createPreview`'s `refusal`), never its sentence
 describe("a machine's new project preview refusal", () => {
-  const preview = (answer: unknown) => linkedSessions(() => [m1], async () => answer).previewProject('m1', spec)
+  const preview = (answer: unknown) => linkedReader(() => [m1], async () => answer).previewProject('m1', spec)
 
   it('is the fact the machine sent, and an older machine\'s sentence is the cause', async () => {
     const refusal = { reason: 'name_taken', name: 'x', parent: '/srv' }
@@ -76,7 +76,7 @@ describe("a machine's new project preview refusal", () => {
 // A refusal after a passing preview carries the machine's fact (protocol.md §5 `data`), for the call's owner to read with its schema
 describe("a machine's refusal of an act on it", () => {
   it('keeps the fact the machine sent, and a code without one as its word alone', async () => {
-    const refusing = (err: Error) => linkedSessions(() => [m1], async () => Promise.reject(err)).createProject('m1', spec)
+    const refusing = (err: Error) => linkedReader(() => [m1], async () => Promise.reject(err)).createProject('m1', spec)
     const data = { reason: 'name_taken', name: 'x', parent: '/srv' }
     expect(await refusing(Object.assign(new Error('Something named "x" is already in /srv'), { code: 'refused', data }))).toEqual({ ok: false, said: { fact: 'refused', computer: m1.name, why: 'name_taken', data } })
     expect(await refusing(Object.assign(new Error('Session not found'), { code: 'session_not_found' }))).toEqual({ ok: false, said: { fact: 'refused', computer: m1.name, why: 'session_not_found' } })

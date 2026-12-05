@@ -6,7 +6,7 @@ import { createRpcHandler } from '../rpc.js'
 import { HostServer } from '../transport/server.js'
 import { Links, type LinkDeps } from './links.js'
 import { LinkedHubs } from './linked-hubs.js'
-import { linkedSessions } from './linked-sessions.js'
+import { linkedReader } from './linked-reader.test-helpers.js'
 import { reverseCalls } from './reverse-calls.js'
 import { Router } from './router.js'
 import { DirectTunnel } from './tunnel.js'
@@ -314,7 +314,7 @@ export async function hubHost(
   if (across) mgr.useMachineTasks((id) => links.get(id)?.takesTasks)
   // The machines' sessions, as main.ts wires them: what its sessions read, mail by id and start children on
   mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
-  mgr.useLinkedReader(linkedSessions(() => links.all(), (method, params) => router.handle(method, params)))
+  mgr.useLinkedReader(linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
   const server: HostServer = new HostServer({ port: 0, token: TOKEN, onRpc: router.handle })
   await server.listen()
   links.start()

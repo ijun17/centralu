@@ -14,7 +14,7 @@ import type { StartOpts } from '../sessions/ports.js'
 import { createRpcHandler } from '../rpc.js'
 import { HostServer } from '../transport/server.js'
 import { Links, type LinkDeps } from './links.js'
-import { linkedSessions } from './linked-sessions.js'
+import { linkedReader } from './linked-reader.test-helpers.js'
 import { fakeRegistry } from './fake-registry.test-helpers.js'
 import { Router } from './router.js'
 import { DirectTunnel, HostWorksOnStore, StartedNotServing, type ConnectionLine, type HostStart, type Tunnel } from './tunnel.js'
@@ -211,7 +211,7 @@ async function hubHost(line: () => ConnectionLine, store = new Store(), add = tr
   if (across) mgr.useMachineTasks((id) => links.get(id)?.takesTasks)
   mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
   mgr.layout.useLinkedApps({ linked: (id) => links.linked(id), projectMachine: (id) => links.projectMachine(id) })
-  mgr.useLinkedReader(linkedSessions(() => links.all(), (method, params) => router.handle(method, params)))
+  mgr.useLinkedReader(linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
   // As main.ts wires it: the Assistant's list_machines reads what machines.list answers (#1220)
   mgr.useMachineList(() => links.list())
   mgr.useMachineOps(links)
