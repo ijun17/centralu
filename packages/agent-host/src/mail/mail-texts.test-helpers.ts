@@ -1,4 +1,4 @@
-import type { MailTexts } from './mailbox.js'
+import type { MailTexts } from './mail-texts.js'
 
 /**
  * Texts for the mailbox's tests (design §10: the mailbox is tested against the memory store and fake texts): each names its

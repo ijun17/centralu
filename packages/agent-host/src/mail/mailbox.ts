@@ -13,11 +13,11 @@ import {
 import { CENTRALU, PERSON, isPerson, parseAddress, senderKind, sessionAddress } from './address.js'
 import { Handoffs } from './handoff.js'
 import { OwedReplies } from './owed-replies.js'
+import type { MailTexts } from './mail-texts.js'
 import { MailReads } from './mail-reads.js'
-import { MailRefused, type Handled, type MailItem, type MailView, type Refusal } from './port.js'
+import { MailRefused, type Handled, type MailItem, type Refusal } from './port.js'
 import { UlidMaker, messageIdOf } from './ids.js'
 import type { MailReach } from './reach.js'
-import type { AcrossFact } from './across-core.js'
 import { refuse } from './rules.js'
 
 /*
@@ -41,43 +41,6 @@ export const SUBJECT_CHARS = 80
 
 /** The words a mail's body may have, counted as written (design §5.3, the body limit): the read limit (20,000) less what Centralu adds around it */
 export const BODY_CHARS = 19_000
-
-/** Why a session that owed replies stopped answering them (W19) */
-export type StopReason =
-  | { why: 'person' }
-  | { why: 'error'; error: string }
-  | { why: 'limit' }
-  | { why: 'archived' }
-  | { why: 'deleted' }
-  /** A session stopped it: `by` its address; `you` when the sender told is that session (provisional, owner question Q3) */
-  | { why: 'stoppedBy'; by: string; you?: boolean }
-
-/** How the person closes a chain: Mark done is `finished`, Drop is `dropped` */
-export type CloseOutcome = 'finished' | 'failed' | 'stopped' | 'dropped'
-
-/** What Centralu says to an agent about mail, in the MCP module's words (docs/agent-host/tool-profiles.md "Mail"); the mailbox gives the facts */
-export type MailTexts = {
-  /** What a session whose work the person closed is told: what the person did, and the ids of what it asked that were withdrawn */
-  chainClosed(root: string, outcome: CloseOutcome, ids: readonly string[]): string
-  /** W16: the recipient of `mail` marked it handled without replying; `by` is the session's label and id, or null for the person */
-  handledWithoutReply(mail: MailRow, by: { name: string; id: string } | null): string
-  /** W7 to W11: mail given to its reader in one input, one mail whole or a list of several */
-  delivered(items: readonly MailItem[], view: MailView): string
-  /** W17: the reader rested without replying to these */
-  reminder(items: readonly MailItem[], view: MailView): string
-  /** W18: `by` did not answer `mail` after two reminders, so Centralu marked it handled */
-  unansweredAfterReminders(mail: MailRow, by: { name: string; id: string }): string
-  /** W19: `by` stopped without answering `mail`, so Centralu marked it handled */
-  stoppedWithout(mail: MailRow, by: { name: string; id: string }, reason: StopReason): string
-  /** `by`, the sender of `mail`, was archived without a handoff, so its mail was withdrawn (design §12) */
-  senderArchived(mail: MailRow, by: { name: string; id: string }): string
-  /** Tasks this sender gave a linked machine's sessions that never arrived there (docs/plans/linked-mail.md §10), each by id and recipient's name */
-  notArrived(tasks: readonly { id: string; name: string }[]): string
-  /** A reply whose `id` this host does not keep, refused as `unknown_message` */
-  unknownMessage(id: string): string
-  /** A send to another computer that did not go, as the person's window shows it; `to`: the recipient's name */
-  acrossRefused(said: AcrossFact, to?: string): string
-}
 
 const refused = (r: Refusal): MailRefused => new MailRefused(r)
 

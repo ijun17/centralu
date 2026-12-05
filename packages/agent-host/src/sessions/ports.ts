@@ -2,7 +2,7 @@ import type { AttachRefused } from './app-access.js'
 import type { AgentDifficulty, SessionInfo } from '@cc/protocol'
 import type { LinkedProject, RecallHit, SessionAppTools, SessionReads, SessionToolCalls } from '../adapters/contract.js'
 import type { RoleName } from '../apps/contract.js'
-import type { AcrossFact } from '../mail/across-core.js'
+import type { AcrossFact } from '../mail/across-fact.js'
 import type { ListedSession, ProjectRow, SessionDirectory } from '../session-ref.js'
 
 /*

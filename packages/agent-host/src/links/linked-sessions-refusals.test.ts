@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LinkedProject, LinkedSessions } from '../adapters/contract.js'
-import type { AcrossFact } from '../mail/across-core.js'
+import type { AcrossFact } from '../mail/across-fact.js'
 import { linkedSessions } from './linked-sessions.js'
 import { Qualifier } from './qualifier.js'
 import type { RoutedMachine } from './router.js'

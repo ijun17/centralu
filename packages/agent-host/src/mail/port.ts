@@ -1,6 +1,6 @@
 import type { MailChoices } from '@cc/protocol'
 import type { MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
-import type { AcrossFact } from './across-core.js'
+import type { AcrossFact } from './across-fact.js'
 
 /* The mailbox port (design §10): local-mail.ts and remote-mail.ts implement it; a refusal is `MailRefused` with facts the MCP module words */
 

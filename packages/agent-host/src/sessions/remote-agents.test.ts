@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { START_TEXTS } from '../tools/start-texts.js'
 import { REMOTE_START_TEXTS } from '../tools/remote-texts.js'
-import type { AcrossFact } from '../mail/across-core.js'
+import type { AcrossFact } from '../mail/across-fact.js'
 import type { StartTold } from './start-facts.js'
 import { sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
 import type { ChildRunResult, LinkedSessions, OrchestratedSession } from '../adapters/contract.js'

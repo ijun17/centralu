@@ -1,7 +1,7 @@
 import { oneLineText } from '@cc/protocol'
 import type { MailRow } from '../dev-services/store/mailbox.js'
 import { CENTRALU, isPerson, senderKind } from '../mail/address.js'
-import type { MailTexts, StopReason } from '../mail/mailbox.js'
+import type { MailTexts, StopReason } from '../mail/mail-texts.js'
 import type { MailItem, MailView } from '../mail/port.js'
 import { quote } from './answer.js'
 import { call, FILL } from '../call-shape.js'

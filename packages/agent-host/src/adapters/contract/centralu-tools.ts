@@ -12,7 +12,7 @@ import type {
   ToolName,
   UpdateStatus,
 } from '@cc/protocol'
-import type { AcrossFact } from '../../mail/across-core.js'
+import type { AcrossFact } from '../../mail/across-fact.js'
 import type { ProjectFailure } from '../../dev-services/project-refusals.js'
 
 /** One request of the Assistant's machine commands (#1219), as the tool runner reads its arguments */

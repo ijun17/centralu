@@ -3,7 +3,8 @@ import type { MailboxRecords, MailRow, RecipientRow } from '../dev-services/stor
 import { PERSON, parseAddress } from './address.js'
 import type { MailDelivery } from './delivery.js'
 import type { MailReach } from './reach.js'
-import { SUBJECT_CHARS, type CloseOutcome, type Mailbox, type MailChange } from './mailbox.js'
+import { SUBJECT_CHARS, type Mailbox, type MailChange } from './mailbox.js'
+import type { CloseOutcome } from './mail-texts.js'
 import type { MailAcross } from './across.js'
 import { REFUSAL_TEXT, refuse, refuseAcross } from './rules.js'
 

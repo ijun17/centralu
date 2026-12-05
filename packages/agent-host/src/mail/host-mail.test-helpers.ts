@@ -1,7 +1,7 @@
 import type { SessionInfo } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { FAKE_MAIL_TEXTS } from './mail-texts.test-helpers.js'
-import type { MailTexts } from './mailbox.js'
+import type { MailTexts } from './mail-texts.js'
 import { sessionAddress } from './address.js'
 import { deliveryCore } from './delivery.test-helpers.js'
 import { hostMail, type HostMailSessions } from './host-mail.js'

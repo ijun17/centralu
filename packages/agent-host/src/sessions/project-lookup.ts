@@ -1,5 +1,5 @@
 import type { LinkedProject, LinkedSessions } from '../adapters/contract.js'
-import type { AcrossFact } from '../mail/across-core.js'
+import type { AcrossFact } from '../mail/across-fact.js'
 import { find } from '../find.js'
 import { awayFor, matchProjects } from './ask-project.js'
 

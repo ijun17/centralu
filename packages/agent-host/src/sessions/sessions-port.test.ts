@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
 import type { LinkedSessions, RecallHit } from '../adapters/contract.js'
-import type { AcrossFact } from '../mail/across-core.js'
+import type { AcrossFact } from '../mail/across-fact.js'
 import { Store } from '../dev-services/store.js'
 import { localSessions, type LocalPortsHost } from './local-ports.js'
 import type { ActOutcome, SessionsImpl } from './ports.js'

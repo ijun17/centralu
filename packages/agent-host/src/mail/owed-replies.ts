@@ -1,6 +1,6 @@
 import type { MailRow, MailboxRecords, RecipientRow } from '../dev-services/store/mailbox.js'
 import { isPerson, parseAddress } from './address.js'
-import type { MailTexts, StopReason } from './mailbox.js'
+import type { MailTexts, StopReason } from './mail-texts.js'
 import type { MailItem, MailView } from './port.js'
 
 /** What it reads and writes with: the mailbox's records, words, clock and transaction, and how it shows a mail to a reader */
