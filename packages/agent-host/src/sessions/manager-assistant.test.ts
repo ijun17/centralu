@@ -285,10 +285,11 @@ describe("the Centralu tools see only this app's sessions", () => {
     })
   })
 
-  it("sessions read also only reads this app's sessions, and not itself", async () => {
+  // A session reads itself: the Assistant is one of this app's sessions
+  it("sessions read also only reads this app's sessions, itself included", async () => {
     const { orc, tools } = await setup()
     expect((await act(tools, 'sessions', 'read', { sessionId: 'someone-elses-session' })).text).toMatch(/^Not read: a session is named by its id, and no session you can see matches "someone-elses-session"\./)
-    expect((await act(tools, 'sessions', 'read', { sessionId: orc.id })).text).toMatch(new RegExp(`^Not read: no session you can see has the id "${orc.id}"\\.`))
+    expect((await act(tools, 'sessions', 'read', { sessionId: orc.id })).text).toMatch(new RegExp(`^"Assistant" \\(${orc.id.slice(0, 8)}\\):`))
   })
 
   /*
