@@ -1,4 +1,4 @@
-import { isAssistantKind, launchRefusal, errorMessage } from '@cc/protocol'
+import { isAssistantKind, launchRefusal } from '@cc/protocol'
 import { randomUUID } from 'node:crypto'
 import type { AgentStartRequest } from './agent-start-record.js'
 import { taskLine } from './ask-project.js'
@@ -23,6 +23,7 @@ import {
   type StartProgress,
 } from './start-agent-terms.js'
 import { realOs } from '../os/real.js'
+import { startFailedOf } from './start-facts.js'
 
 /**
  * start_agent (#561) and its requests (#673, #686): the setup, the person's consent, the
@@ -263,7 +264,7 @@ export class AgentStartFlow {
     } catch (e) {
       // No session owns the child's folder: it goes with the failed start
       if (scratch) await realOs().files.promises.rm(scratch, { recursive: true, force: true }).catch(() => {})
-      return done({ ok: false, error: this.host.startTexts.couldNotStart(errorMessage(e)) })
+      return done({ ok: false, error: this.host.startTexts.couldNotStart(startFailedOf(e)) })
     }
     // A request stored by an older host carries no name: named from its task, as that host did
     const name = choice.name ?? (worktree ? undefined : agentName(choice.task))

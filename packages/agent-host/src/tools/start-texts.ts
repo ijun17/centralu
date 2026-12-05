@@ -86,6 +86,8 @@ export const START_TEXTS: StartTexts = {
   startSettingRefused: (error, difficulty) => `${error} That is ${setting(difficulty)}: tell them, or name a model.`,
   startCannotTake: (label, detail) => `${label} cannot take the task: ${detail}. ${ASK_THE_PERSON}`,
   noSessionCreated: 'No session was created.',
-  couldNotStart: (error) => `Could not start the session: ${error}`,
+  couldNotStart: ({ step, cause, left }) =>
+    `Could not start the session: ${step === 'worktree' ? 'its worktree could not be made: ' : step === 'worktree_setup' ? "its worktree's setup failed: " : ''}${cause.replace(/\.$/, '')}.` +
+    (left.length ? ` Left behind: ${left.map((l) => `the ${l.what} ${l.name} (${l.cause.replace(/\.$/, '')})`).join('; ')}.` : ''),
   worktreeSetup,
 }

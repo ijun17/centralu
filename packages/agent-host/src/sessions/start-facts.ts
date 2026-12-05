@@ -1,3 +1,6 @@
+import { errorMessage } from '@cc/protocol'
+import { z } from 'zod'
+
 /*
  * What a start tells its caller, as facts (design §5.8, §10): the sessions module says what happened, the MCP module words it
  * (`START_TEXTS`, tools/start-texts.ts), as the mailbox's `MailTexts` are worded. The host plugs the words in.
@@ -41,7 +44,7 @@ export type StartTexts = {
   startSettingRefused(error: string, difficulty: string): string
   startCannotTake(label: string, detail: string): string
   noSessionCreated: string
-  couldNotStart(error: string): string
+  couldNotStart(fact: StartFailed): string
   /** What a worktree's setup could not do, as Centralu's notice to the child (#841) */
   worktreeSetup(problems: readonly string[]): string
 }
@@ -51,3 +54,23 @@ export function taskMailOf(r: { taskMail?: string }): string {
   if (!r.taskMail) throw new Error('a start that worked has no task mail')
   return r.taskMail
 }
+
+/** What a start that failed could not take away of the worktree it made for the session: its folder or its branch, with git's own words */
+const LeftBehind = z.object({ what: z.enum(['worktree', 'branch']), name: z.string(), cause: z.string() })
+export type LeftBehind = z.infer<typeof LeftBehind>
+
+/**
+ * Why a start made no session (W20 "with its cause"), carried as its error's `data`: the step that failed (making the worktree, its setup, the
+ * agent's own start), the cause in the words of what failed (git, the setup command, the agent CLI), and what it left behind
+ */
+const StartFailed = z.object({ step: z.enum(['worktree', 'worktree_setup', 'start']), cause: z.string(), left: z.array(LeftBehind) })
+export type StartFailed = z.infer<typeof StartFailed>
+
+/** A start's failure as its fact; an error without one is the agent's start failing with that error's own text */
+export function startFailedOf(e: unknown): StartFailed {
+  const data = StartFailed.safeParse(Reflect.get(Object(e), 'data'))
+  return data.success ? data.data : { step: 'start', cause: errorMessage(e), left: [] }
+}
+
+/** What was left behind, as the window's sentence and the log say it */
+export const leftText = (left: readonly LeftBehind[]): string => left.map((l) => `${l.what} ${l.name} was left: ${l.cause}`).join('; ')

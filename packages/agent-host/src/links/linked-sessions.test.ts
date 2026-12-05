@@ -107,6 +107,11 @@ describe('reading a linked machine for the hub’s assistant', () => {
     })
     const r = await failing.origin(project!)
     expect(r).toEqual({ ok: false, said: { fact: 'failed', computer: 'Box', cause: 'git said no' } })
+    // An error that carries its cause (a start's, sessions/start-facts.ts) gives that, not the machine's sentence around it
+    const starting = linkedSessions(() => [m], async () => {
+      throw rpcError('Could not start claude session: claude: not found', 'internal', { data: { step: 'start', cause: 'claude: not found', left: [] } })
+    })
+    expect(await starting.origin(project!)).toEqual({ ok: false, said: { fact: 'failed', computer: 'Box', cause: 'claude: not found' } })
     const refusing = linkedSessions(() => [m], async () => {
       throw rpcError('Session not found: x', 'session_not_found')
     })

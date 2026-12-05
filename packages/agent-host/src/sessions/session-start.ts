@@ -8,6 +8,7 @@ import type { AppRef } from '../apps/external/runtime.js'
 import type { ForkBase, Worktree } from '../dev-services/git-worktree.js'
 import { writeHandoffNoteSync } from '../dev-services/handoff-notes.js'
 import { rpcError } from '../rpc-error.js'
+import { leftText, type StartFailed } from './start-facts.js'
 import { levelAtStart } from './levels.js'
 import { presetFromHub, recordStartingHub, startedFromHubKey, type StartingHub } from './hub-preset.js'
 import { adoptOpenedSettings } from './opened-settings.js'
@@ -372,12 +373,12 @@ export class SessionStarts {
        * worktree started on it (#1662) is not this call's, and stays. What could not be removed is said
        * (#841): swallowed, the next start under the same name failed with "already exists" and no cause.
        */
-      const left = worktree && params.projectId ? await this.host.worktrees.discardNewWorktree(params.cwd, worktree, params.projectId, branchWasThere) : null
+      const left = worktree && params.projectId ? await this.host.worktrees.discardNewWorktree(params.cwd, worktree, params.projectId, branchWasThere) : []
       const msg = errorMessage(err)
       // What the person can act on keeps its code (a tool not signed in: its line offers Sign in, review of #1685)
       const code: unknown = Reflect.get(Object(err), 'code')
       const kept = code === 'not_logged_in' || code === 'tool_not_installed' ? code : 'internal'
-      throw rpcError(`Could not start ${params.tool} session: ${msg}${left ? ` (${left})` : ''}`, kept)
+      throw rpcError(`Could not start ${params.tool} session: ${msg}${left.length ? ` (${leftText(left)})` : ''}`, kept, { data: { step: 'start', cause: msg, left } satisfies StartFailed })
     }
 
     // An imported conversation keeps the model it was started with: the record follows what runs (#1369), before it is saved

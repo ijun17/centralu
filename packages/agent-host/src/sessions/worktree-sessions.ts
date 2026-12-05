@@ -3,6 +3,7 @@ import { AgentRunWait } from './app-agents.js'
 import { basename, dirname, join } from 'node:path'
 import { lstatSync, statSync } from 'node:fs'
 import type { SessionTexts } from './session-texts.js'
+import { leftText, type LeftBehind, type StartFailed } from './start-facts.js'
 import type {
   BackgroundTask,
   NormalizedEvent,
@@ -249,7 +250,8 @@ export class WorktreeSessions {
       base = forkBase
     } catch (err) {
       const stderr = asObj(err).stderr
-      throw rpcError(`Could not create the worktree: ${(typeof stderr === 'string' ? stderr : errorMessage(err)).trim()}`)
+      const cause = (typeof stderr === 'string' ? stderr : errorMessage(err)).trim()
+      throw rpcError(`Could not create the worktree: ${cause}`, 'internal', { data: { step: 'worktree', cause, left: [] } satisfies StartFailed })
     }
     // Sets up the empty workspace (#69): copy files -> run the setup command. This order is exactly what VK
     // verified
@@ -258,7 +260,8 @@ export class WorktreeSessions {
       setupProblems = await this.provisionWorktree(params.cwd, worktree, params.projectId)
     } catch (err) {
       const left = await this.discardNewWorktree(params.cwd, worktree, params.projectId, taken?.existing)
-      throw rpcError(`Could not set up the worktree: ${errorMessage(err)}${left ? ` (${left})` : ''}`)
+      const cause = errorMessage(err)
+      throw rpcError(`Could not set up the worktree: ${cause}${left.length ? ` (${leftText(left)})` : ''}`, 'internal', { data: { step: 'worktree_setup', cause, left } satisfies StartFailed })
     }
     return { worktree, setupProblems, base, branchWasThere: taken?.existing === true }
   }
@@ -410,18 +413,16 @@ export class WorktreeSessions {
    * Takes away a worktree this host just checked out for a session that never came up (#774, #167): the folder and its
    * branch, which `-b` created in the same call, so it holds no commit. No snapshot is kept (#608): nothing but
    * Centralu's own setup wrote there (copies of project files, the setup command's output), and no agent ever ran in
-   * it. Returns what was left, in words, or null when both went; never throws, as it runs on a failure already thrown.
+   * it. Returns what was left, none when both went; never throws, as it runs on a failure already thrown.
    */
-  async discardNewWorktree(cwd: string, worktree: Worktree, projectId: string, keepBranch = false): Promise<string | null> {
-    const left: string[] = []
-    await gitWorktreeRemove(cwd, worktree.path, { worktreeRoot: this.host.worktreeRoot }).catch((e: Error) => left.push(`worktree ${worktree.path} was left: ${e.message.trim()}`))
+  async discardNewWorktree(cwd: string, worktree: Worktree, projectId: string, keepBranch = false): Promise<LeftBehind[]> {
+    const left: LeftBehind[] = []
+    await gitWorktreeRemove(cwd, worktree.path, { worktreeRoot: this.host.worktreeRoot }).catch((e: unknown) => left.push({ what: 'worktree', name: worktree.path, cause: errorMessage(e).trim() }))
     // A branch that was there before (#1662) is not this host's to take away; the worktree's folder is named by the session id
     if (keepBranch) this.host.store.settings.deleteAppSetting(branchWasThereKey(basename(worktree.path)))
-    else await gitBranchDelete(cwd, worktree.branch, this.host.gitTrust(projectId)).catch((e: Error) => left.push(`branch ${worktree.branch} was left: ${e.message.trim()}`))
-    if (!left.length) return null
-    const said = left.join('; ')
-    console.error(`[worktree] a worktree made for a session that never started was not removed: ${said}`)
-    return said
+    else await gitBranchDelete(cwd, worktree.branch, this.host.gitTrust(projectId)).catch((e: unknown) => left.push({ what: 'branch', name: worktree.branch, cause: errorMessage(e).trim() }))
+    if (left.length) console.error(`[worktree] a worktree made for a session that never started was not removed: ${leftText(left)}`)
+    return left
   }
 
   /** A worktree is created **outside the repository** — the person's repository is never touched with it (not

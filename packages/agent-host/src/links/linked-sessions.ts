@@ -88,14 +88,16 @@ const word = (v: unknown): string | null => (typeof v === 'string' && /^[a-z_]{1
  * A call to a machine that failed, as a fact. The router's unreachable machine is away; an error with a code of its own (the machine's answer, or
  * the hub's own check on its behalf) is refused by that code, or by its reason for `refused` (protocol.md §5), never its sentence (design §10).
  * Anything else (coded `internal`, or no code: a git or OS error there, the link dropping mid-call, no answer in time) has no word for why, so its
- * own text is the cause the agent needs (owner 12-05 Q2: a failure answers the error as it is)
+ * cause is what the agent needs (owner 12-05 Q2: a failure answers the error as it is): the one the machine's error carries (`data.cause`, a
+ * start's), else the error's own text
  */
 function failed(m: RoutedMachine, err: unknown): AcrossFact {
   const e = asObj(err)
-  const reason = word(asObj(e.data).reason)
+  const data = asObj(e.data)
+  const reason = word(data.reason)
   if (reason === 'unreachable') return awayFact(m)
   const why = e.code === 'refused' ? (reason ?? 'refused') : e.code === 'internal' ? null : word(e.code)
-  return why ? { fact: 'refused', computer: m.name, why } : { fact: 'failed', computer: m.name, cause: cause(err) }
+  return why ? { fact: 'refused', computer: m.name, why } : { fact: 'failed', computer: m.name, cause: typeof data.cause === 'string' ? oneLine(data.cause, 300) : cause(err) }
 }
 
 /**

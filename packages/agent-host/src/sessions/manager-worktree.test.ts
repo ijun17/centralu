@@ -248,7 +248,11 @@ describe('worktree sessions', () => {
     try {
       await expect(
         wtRpc('agents.createSession', { projectId: project.id, cwd: repo, tool: 'claude', worktree: true, worktreeBranch: 'feat-setup' }),
-      ).rejects.toThrow(/Could not set up the worktree: the settings could not be read/)
+      ).rejects.toMatchObject({
+        message: expect.stringMatching(/Could not set up the worktree: the settings could not be read/),
+        // The start's fact (W20 "with its cause"): the agent is told the step and the cause, not the window's sentence
+        data: { step: 'worktree_setup', cause: 'the settings could not be read', left: [] },
+      })
     } finally {
       setup.mockRestore()
     }
