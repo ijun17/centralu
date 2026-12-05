@@ -15,7 +15,7 @@ import { Handoffs } from './handoff.js'
 import { OwedReplies } from './owed-replies.js'
 import type { MailTexts } from './mail-texts.js'
 import { MailReads } from './mail-reads.js'
-import { MailRefused, type Handled, type MailItem, type Refusal } from './port.js'
+import { MailRefused, type Handled, type ReaderMail, type Refusal } from './port.js'
 import { UlidMaker, messageIdOf } from './ids.js'
 import type { MailReach } from './reach.js'
 import { refuse } from './rules.js'
@@ -280,14 +280,14 @@ export class Mailbox {
   }
 
   /** The mail waiting to go to `recipient` now, oldest first: all of it goes in one input (docs/agent-host/tool-profiles.md "Mail") */
-  pending(recipient: string): MailItem[] {
+  pending(recipient: string): ReaderMail[] {
     return this.records
       .pendingFor(recipient, this.now())
       .map(({ message }) => this.reads.item(message, recipient))
   }
 
   /** The input that gives `items` to `recipient`: its words, and which mails it gives whole (one mail alone is read by it) */
-  input(recipient: string, items: readonly MailItem[]): { text: string; whole: string[] } {
+  input(recipient: string, items: readonly ReaderMail[]): { text: string; whole: string[] } {
     return { text: this.opts.texts.delivered(items, this.reads.view(recipient)), whole: items.length === 1 ? items.map((i) => i.message.id) : [] }
   }
 

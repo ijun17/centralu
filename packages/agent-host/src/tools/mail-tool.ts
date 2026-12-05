@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ToolOutput } from '../apps/contract.js'
 import { isPerson, senderKind } from '../mail/address.js'
-import { MailRefused, type MailItem, type MailView } from '../mail/port.js'
+import { MailRefused, type ReaderMail, type MailView } from '../mail/port.js'
 import type { MailFindQuery, MailTo, MailPort } from '../mail/port.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { refuse, wordsRefused } from './answer.js'
@@ -39,7 +39,7 @@ type MailOps = MailView & {
   reply(m: Parameters<MailPort['reply']>[1]): ReturnType<MailPort['reply']>
   handled(mailId: string): ReturnType<MailPort['handled']>
   read(mailId: string): ReturnType<MailPort['read']>
-  unread(fits: (items: readonly MailItem[]) => boolean): ReturnType<MailPort['unread']>
+  unread(fits: (items: readonly ReaderMail[]) => boolean): ReturnType<MailPort['unread']>
   find(q: MailFindQuery): ReturnType<MailPort['find']>
 }
 
@@ -125,7 +125,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
       withOps(ctx, 'read', async (ops) => {
         if (!a.mailId?.trim()) {
           // Design §3, §5.3: the whole text counts, the line that says what is left included; what does not fit is read by the next read
-          const unreadText = (items: readonly MailItem[], more: number) => [...items.map((i) => mailText(i, ops)), ...(more ? [`${more} more: read again with ${call('mail', 'read')}.`] : [])].join('\n\n')
+          const unreadText = (items: readonly ReaderMail[], more: number) => [...items.map((i) => mailText(i, ops)), ...(more ? [`${more} more: read again with ${call('mail', 'read')}.`] : [])].join('\n\n')
           const { items, more } = await ops.unread((some) => unreadText(some, Number.MAX_SAFE_INTEGER).length <= READ_CHARS)
           if (items.length === 0) return 'No unread mail.'
           return unreadText(items, more)

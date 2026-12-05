@@ -3,7 +3,7 @@ import { isPerson, parseAddress } from './address.js'
 import type { MailReach } from './reach.js'
 import { shortId } from '../session-ref.js'
 import { find } from '../find.js'
-import { MailRefused, type MailItem, type MailRead, type MailView } from './port.js'
+import { MailRefused, type ReaderMail, type MailRead, type MailView } from './port.js'
 
 /** `find`'s filters, as the mailbox reads them: `party` an address, `since` a time */
 export type MailQuery = { words?: readonly string[]; since?: number; unanswered?: 'by me' | 'by them'; party?: string }
@@ -52,9 +52,9 @@ export class MailReads {
    * `read` with no id: the reader's unread mail, oldest first, as many as `fits` one read (the first always), marked read; `more`: how
    * many are left unread. `fits` is the tool's, which words them: what counts is the whole text it delivers (design §5.3)
    */
-  unread(reader: string, fits: (items: readonly MailItem[]) => boolean): { items: MailItem[]; more: number } {
+  unread(reader: string, fits: (items: readonly ReaderMail[]) => boolean): { items: ReaderMail[]; more: number } {
     const all = this.d.records.unreadFor(reader)
-    const items: MailItem[] = []
+    const items: ReaderMail[] = []
     for (const { message } of all) {
       const next = this.item(message, reader)
       if (items.length > 0 && !fits([...items, next])) break
@@ -68,7 +68,7 @@ export class MailReads {
    * `find`: mail the reader may read, newest first. With no filter: its unread mail and the mail waiting for its reply. Words are the
    * one search (find.ts): each string matched whole, the mail more of them match first
    */
-  find(reader: string, q: MailQuery): MailItem[] {
+  find(reader: string, q: MailQuery): ReaderMail[] {
     const assistant = this.d.assistant()
     if (q.party !== undefined && q.party === assistant && reader !== assistant) throw new MailRefused({ why: 'assistant_mail' })
     const hidden = reader === assistant || assistant === null ? undefined : assistant
@@ -131,7 +131,7 @@ export class MailReads {
     return m.sender !== assistant && !this.d.records.recipient(m.id, assistant)
   }
 
-  item(m: MailRow, reader: string): MailItem {
+  item(m: MailRow, reader: string): ReaderMail {
     const to = this.d.records.recipients(m.id)
     return { message: m, row: to.find((r) => r.recipient === reader) ?? null, to }
   }

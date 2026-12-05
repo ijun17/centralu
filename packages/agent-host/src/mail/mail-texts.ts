@@ -1,5 +1,5 @@
 import type { MailRow } from '../dev-services/store/mailbox.js'
-import type { MailItem, MailView, Refusal } from './port.js'
+import type { ReaderMail, MailView, Refusal } from './port.js'
 
 /** Why a session that owed replies stopped answering them (W19) */
 export type StopReason =
@@ -16,9 +16,9 @@ export type MailTexts = {
   /** W16: the recipient of `mail` marked it handled without replying; `by` is the session's label and id, or null for the person */
   handledWithoutReply(mail: MailRow, by: { name: string; id: string } | null): string
   /** W7 to W11: mail given to its reader in one input, one mail whole or a list of several */
-  delivered(items: readonly MailItem[], view: MailView): string
+  delivered(items: readonly ReaderMail[], view: MailView): string
   /** W17: the reader rested without replying to these */
-  reminder(items: readonly MailItem[], view: MailView): string
+  reminder(items: readonly ReaderMail[], view: MailView): string
   /** W18: `by` did not answer `mail` after two reminders, so Centralu marked it handled */
   unansweredAfterReminders(mail: MailRow, by: { name: string; id: string }): string
   /** W19: `by` stopped without answering `mail`, so Centralu marked it handled */

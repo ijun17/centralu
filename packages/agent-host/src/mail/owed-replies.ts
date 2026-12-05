@@ -2,7 +2,7 @@ import type { MailRow, MailboxRecords, RecipientRow } from '../dev-services/stor
 import type { HandledWhy } from '../dev-services/store/mail-facts.js'
 import { isPerson, parseAddress, senderKind } from './address.js'
 import type { MailTexts, StopReason } from './mail-texts.js'
-import type { MailItem, MailView } from './port.js'
+import type { ReaderMail, MailView } from './port.js'
 
 /** What it reads and writes with: the mailbox's records, words, clock and transaction, and how it shows a mail to a reader */
 type OwedDeps = {
@@ -12,7 +12,7 @@ type OwedDeps = {
   run: <T>(fn: () => T) => T
   /** A change to `m` for these recipients, told once the transaction commits */
   changed: (m: Pick<MailRow, 'id' | 'rootId'>, recipients: readonly string[]) => void
-  item: (m: MailRow, reader: string) => MailItem
+  item: (m: MailRow, reader: string) => ReaderMail
   view: (reader: string) => MailView
   /** A notice from Centralu to `to` */
   notice: (to: string, body: string) => unknown
@@ -31,7 +31,7 @@ export class OwedReplies {
    * cycle rule. A mail waits on its own answer when the reader, after it got it, sent mail that needs a reply and has none yet: only the one
    * that got its mail last in a ring of sessions is reminded
    */
-  unanswered(recipient: string): { row: RecipientRow; item: MailItem }[] {
+  unanswered(recipient: string): { row: RecipientRow; item: ReaderMail }[] {
     return this.d.records.awaitingAnswer(recipient).flatMap((row) => {
       const m = this.d.records.message(row.messageId)
       if (!m) return []
@@ -41,7 +41,7 @@ export class OwedReplies {
   }
 
   /** W17's words for these rows */
-  reminderText(recipient: string, rows: readonly { item: MailItem }[]): string {
+  reminderText(recipient: string, rows: readonly { item: ReaderMail }[]): string {
     return this.d.texts.reminder(rows.map((r) => r.item), this.d.view(recipient))
   }
 

@@ -34,9 +34,9 @@ export class MailRefused extends Error {
 }
 
 /** A mail as a reader sees it: the reader's own row when it was sent it */
-export type MailItem = { message: MailRow; row: RecipientRow | null; to: readonly RecipientRow[] }
+export type ReaderMail = { message: MailRow; row: RecipientRow | null; to: readonly RecipientRow[] }
 /** `read` with a mail id: the mail, the one it answers, and its replies, oldest first (design §3 read) */
-export type MailRead = { mail: MailItem; answers: MailItem | null; replies: MailItem[] }
+export type MailRead = { mail: ReaderMail; answers: ReaderMail | null; replies: ReaderMail[] }
 /** `handled`: on mail sent to the caller, `done`; on its own, `withdrawn` (the recipients still owing a reply); `already` when nothing was open */
 export type Handled = { how: 'done'; mail: MailRow } | { how: 'withdrawn'; mail: MailRow; from: string[] } | { how: 'already'; mail: MailRow }
 /** Who a new mail goes to; `shownId`: a `<computer>.<id>` only a linked computer resolves (a hub's session as its machine shows it, §0C) */
@@ -53,8 +53,8 @@ export type MailPort = {
   handled(caller: string, mailId: string): Promise<Handled>
   read(caller: string, mailId: string): Promise<MailRead>
   /** `fits`: whether these items, as the caller's tool words them, fit one read */
-  unread(caller: string, fits: (items: readonly MailItem[]) => boolean): Promise<{ items: MailItem[]; more: number }>
-  find(caller: string, q: MailFindQuery): Promise<MailItem[]>
+  unread(caller: string, fits: (items: readonly ReaderMail[]) => boolean): Promise<{ items: ReaderMail[]; more: number }>
+  find(caller: string, q: MailFindQuery): Promise<ReaderMail[]>
 }
 
 /**

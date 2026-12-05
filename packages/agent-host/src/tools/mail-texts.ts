@@ -2,7 +2,7 @@ import { oneLineText } from '@cc/protocol'
 import type { MailRow } from '../dev-services/store/mailbox.js'
 import { CENTRALU, isPerson, senderKind } from '../mail/address.js'
 import type { MailTexts, StopReason } from '../mail/mail-texts.js'
-import type { MailItem, MailView, Refusal } from '../mail/port.js'
+import type { ReaderMail, MailView, Refusal } from '../mail/port.js'
 import type { ToolOutput } from '../apps/contract.js'
 import { quote, refuse } from './answer.js'
 import { call, FILL } from '../call-shape.js'
@@ -34,7 +34,7 @@ export function appName(address: string, ops: MailView): string {
 const firstLine = (m: MailRow): string => JSON.stringify(oneLineText(m.body.split('\n').find((l) => l.trim()) ?? '', FIRST_LINE_CHARS))
 
 /** Where a mail stands for the reader, as a list line ends: what it owes or waits for */
-function stateWords(i: MailItem, ops: MailView): string {
+function stateWords(i: ReaderMail, ops: MailView): string {
   const m = i.message
   if (!m.needsReply) return m.choices ? ', with choices, needs no reply' : ''
   if (m.sender === ops.me) {
@@ -49,7 +49,7 @@ function stateWords(i: MailItem, ops: MailView): string {
 }
 
 /** One line of find or a read's context: id, who to whom, how long ago, where it stands, its first line */
-export function listLine(i: MailItem, ops: MailView): string {
+export function listLine(i: ReaderMail, ops: MailView): string {
   const m = i.message
   const to = i.to[0]?.recipient
   const who = m.sender === ops.me ? `to ${to ? partyText(to, ops) : 'nobody'}` : i.row ? `from ${partyText(m.sender, ops)}` : `from ${partyText(m.sender, ops)} to ${to ? partyText(to, ops) : 'nobody'}`
@@ -61,7 +61,7 @@ export function listLine(i: MailItem, ops: MailView): string {
  * A mail whole, as its reader reads it (W7, W8, W10, W11): Centralu's head saying who wrote it and what it needs, the words
  * quoted so no line of them reads as Centralu's, the choices numbered, and the calls that answer it
  */
-export function mailText(i: MailItem, ops: MailView): string {
+export function mailText(i: ReaderMail, ops: MailView): string {
   const m = i.message
   if (m.sender === CENTRALU) return m.body
   const lines = [headOf(i, ops), quote(m.body)]
@@ -71,7 +71,7 @@ export function mailText(i: MailItem, ops: MailView): string {
   return lines.join('\n')
 }
 
-function headOf(i: MailItem, ops: MailView): string {
+function headOf(i: ReaderMail, ops: MailView): string {
   const m = i.message
   const to = i.to[0]?.recipient
   if (m.sender === ops.me) return `[Centralu] Your mail to ${to ? partyText(to, ops) : 'nobody'}${m.needsReply ? `, which ${stateWords(i, ops).replace(/^, /, '')}` : ''}. Id: ${m.id}`
@@ -120,7 +120,7 @@ const STOPPED: Record<StopReason['why'], (r: StopReason) => string> = {
 }
 
 /** W9: one line of a delivery of several */
-function deliveredLine(i: MailItem, view: MailView): string {
+function deliveredLine(i: ReaderMail, view: MailView): string {
   const m = i.message
   if (m.sender === CENTRALU) return `- Centralu, ${m.id}: ${firstLine(m)}`
   const from = isPerson(m.sender) ? 'the person' : partyText(m.sender, view)
