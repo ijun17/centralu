@@ -42,14 +42,14 @@ export function mailOpenAssistantTests() {
   test('Open on a mail from the Assistant shows its conversation, not the start screen', async ({ page }) => {
     const orc = await assistantNotOpenedThisRun(page)
     const id = await seed(page, {
-      subject: 'Report from the Assistant',
       from: { address: `session:mock/${orc}`, kind: 'session', sessionId: orc, name: 'Assistant', state: 'idle' },
       body: 'done',
-      kind: 'report',
+      needsReply: false,
     })
 
     await page.getByTestId('counter').click()
-    await page.getByTestId(`mail-thread-${id}`).click()
+    await page.getByTestId('inbox-everything-toggle').click()
+    await page.getByTestId(`mail-row-${id}`).click()
     await page.getByTestId(`mail-open-${orc}`).click()
 
     await expect(page.getByTestId('inbox')).toBeHidden()

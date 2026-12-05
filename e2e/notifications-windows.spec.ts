@@ -27,7 +27,7 @@ const emit = (page: Page, e: Record<string, unknown>, id?: string) =>
   page.evaluate(({ ev, eid }) => ((window as any).__mock as Mock).emit(ev, eid), { ev: e, eid: id })
 const raised = (page: Page) => page.evaluate(() => ({ notifications: ((window as any).__mock as Mock).notifications.length, alerts: ((window as any).__mock as Mock).alerts.length }))
 
-const mail = (messageId: string) => ({ type: 'mail_changed', threadId: 't1', toPerson: true, arrived: { messageId, from: PARSER, kind: 'notice', preview: 'Done.' } })
+const mail = (messageId: string) => ({ type: 'mail_changed', toPerson: true, arrived: { messageId, from: PARSER, needsReply: false, preview: 'Done.' } })
 
 test('two windows raise one notification for one mail, and none for a change that is no new mail', async ({ page, context }) => {
   const other = await context.newPage()
@@ -36,7 +36,7 @@ test('two windows raise one notification for one mail, and none for a change tha
 
   for (const w of [page, other]) await emit(w, mail('m1'))
   // A read mark, a close, the person's own message: no `arrived`, so nothing to raise
-  for (const w of [page, other]) await emit(w, { type: 'mail_changed', threadId: 't1', toPerson: false })
+  for (const w of [page, other]) await emit(w, { type: 'mail_changed', toPerson: false })
   await expect.poll(async () => ((await raised(page)).alerts + (await raised(other)).alerts)).toBe(1)
 
   // Each mail is its own event: the next one is raised once too, by whichever window takes it first

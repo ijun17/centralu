@@ -374,22 +374,22 @@ uxTask({
   task: 'Answer a question an agent mailed, by picking one of its choices',
   path: 'mouse',
   access: 'discoverable',
-  notes: ['The Inbox count in the top bar opens the list, a thread opens its question, and a numbered row answers it (#1630); the seeded mail stands for a session asking by mail'],
+  notes: ['The Inbox count in the top bar opens the list, where the mail is a card and a numbered row on it answers it (#2229); before, the row took Open and the thread. The seeded mail stands for a session asking by mail'],
   start: async (page) => {
     await demo(page)
     await page.evaluate(() => {
       const from = { address: 'session:mock/s1', kind: 'session', sessionId: 's1', name: 'Parser', state: 'idle' }
-      ;(window as any).__mock.seedMail({ subject: 'Settings file format', from, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now', 'Ask me again'] })
+      ;(window as any).__mock.seedMail({ from, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now', 'Ask me again'] })
     })
   },
   run: async (u, page) => {
     await u.click(page.getByTestId('counter'))
-    await u.click(page.locator('[data-testid^="mail-thread-"]').first(), { among: page.locator('[data-testid^="mail-thread-"]') })
-    await u.until('the choices', () => expect(page.getByTestId('mail-choices-1')).toBeVisible())
-    await u.click(page.getByTestId('mail-choices-1-2'), { among: page.locator('[data-testid^="mail-choices-1-"]') })
+    const choices = page.locator('[data-testid^="mail-ask-choices-"][data-testid$="-2"]')
+    await u.until('the choices', () => expect(choices).toBeVisible())
+    await u.click(choices, { among: page.locator('[data-testid^="mail-ask-choices-"] button') })
   },
-  goal: async (page) => expect(page.getByTestId('mail-choices-1-label')).toHaveText('You chose'),
-  budget: { operators: 13, M: 3, seconds: 8.5 },
+  goal: async (page) => expect(page.locator('[data-testid^="mail-ask-"]')).toHaveCount(0),
+  budget: { operators: 9, M: 2, seconds: 6.0 },
 })
 
 uxTask({
@@ -397,12 +397,12 @@ uxTask({
   task: 'Answer a question an agent mailed, in your own words',
   path: 'mouse',
   access: 'discoverable',
-  notes: ['The Inbox count in the top bar opens the list, and the question card takes the words under its choices (#2327); before, the words took Open and the thread’s reply box. The seeded mail stands for a session asking by mail'],
+  notes: ['The Inbox count in the top bar opens the list, and the question card takes the words under its choices (#2327); before, the words took Open and the reply box. The seeded mail stands for a session asking by mail'],
   start: async (page) => {
     await demo(page)
     await page.evaluate(() => {
       const from = { address: 'session:mock/s1', kind: 'session', sessionId: 's1', name: 'Parser', state: 'idle' }
-      ;(window as any).__mock.seedMail({ subject: 'Settings file format', from, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now'] })
+      ;(window as any).__mock.seedMail({ from, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now'] })
     })
   },
   run: async (u, page) => {
