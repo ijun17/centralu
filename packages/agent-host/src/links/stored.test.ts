@@ -29,6 +29,26 @@ describe('linked machines in the store (#82)', () => {
     expect(reg.list()[0]!.acceptedVersions).toBe('1|2')
   })
 
+  // docs/stored-shapes.md: `linked_machines.asks` and `machine_ask_consents` are named by no build; a later contract step drops them (#2656)
+  it('removes a machine without naming the ask table of a build that had one', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cc-ask-table-'))
+    try {
+      const path = join(dir, 'store.db')
+      const store = new Store(path)
+      storeRegistry(store).add(machine('a'))
+      store.close()
+      const raw = new Database(path)
+      raw.exec('DROP TABLE machine_ask_consents')
+      raw.close()
+      const again = new Store(path)
+      storeRegistry(again).remove('a')
+      expect(storeRegistry(again).list()).toEqual([])
+      again.close()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('mirrors headers per machine: never read is null, read empty is empty, and a removed machine leaves nothing', () => {
     const store = new Store()
     const reg = storeRegistry(store)
