@@ -157,7 +157,7 @@ export class ProjectCreation {
 
   /**
    * add_project's card (#1220): the person's refusal or a withdrawn card as the error the Assistant reads, or null
-   * once allowed. Asked under every preset (`alwaysAsk`), auto included: an existing folder can be anything on that
+   * once allowed. Asked under every preset (no `action`), auto included: an existing folder can be anything on that
    * disk, and once it is a project the Assistant can start sessions in it.
    */
   private async askFolderAdd(sessionId: string, facts: FolderFacts, machine: string | undefined, signal?: AbortSignal): Promise<string | null> {

@@ -243,9 +243,11 @@ async function settled(page: Page, answers: Answers): Promise<void> {
     }
     if ((await card.count()) === 0) return
     const decision = answers.cards.shift()
-    if (!decision) throw new Error(`a card asked for ${await card.getByTestId('approval-detail').innerText()} and the entry has no answer for it`)
+    const detail = await card.getByTestId('approval-detail').innerText()
+    if (!decision) throw new Error(`a card asked for ${detail} and the entry has no answer for it`)
     await card.getByTestId(`approve-${decision}`).click({ timeout: 10_000 })
-    await expect(card).toHaveCount(0)
+    // The next card of the same turn can be up as this one goes
+    await expect(card.filter({ hasText: detail })).toHaveCount(0)
   }
 }
 
@@ -336,20 +338,22 @@ export const REPLAYS: Replay[] = [
   {
     tool: 'claude',
     scenario: 'basic',
+    cards: ['allow'],
     async shows(page, _held, seen) {
-      // A file written inside the folder under `edits` asks nothing: the call is one folded line before the answer
+      // Under `ask` Claude Code's default mode asks before it writes the file, once
       expect(seen.folds).toEqual(['1 tool'])
-      expect(await approvals(page)).toEqual([])
+      expect(await approvals(page)).toEqual([expect.stringMatching(/^Allowed · .*probe\.txt/)])
     },
   },
   {
     tool: 'claude',
     scenario: 'tools',
-    cards: ['allow'],
+    cards: ['allow', 'allow'],
     async shows(page, _held, seen) {
-      // The read and the edit inside the folder are not asked; the command is, once
-      expect(await approvals(page)).toEqual(['Allowed · touch tools-done.txt'])
-      expect(seen.folds).toEqual(['3 tools'])
+      // The read is not asked; under `ask` the edit is, and the command once
+      expect(await approvals(page)).toEqual([expect.stringMatching(/^Allowed · .*note\.txt/), 'Allowed · touch tools-done.txt'])
+      // The edit's answer stands between the read and the command
+      expect(seen.folds).toEqual(['2 tools', '1 tool'])
     },
   },
   {
@@ -769,7 +773,7 @@ export function replayTests(): void {
         await page.goto('/')
         // Under the preset it was recorded with, as the adapter's own replay test drives it
         const preset = PermissionPreset.safeParse(recording.header.preset)
-        sessionId = await openSession(page, host, replay.scenario, replay.tool, preset.success ? preset.data : (scenariosFor(replay.tool).find((s) => s.name === replay.scenario)?.preset ?? 'normal'))
+        sessionId = await openSession(page, host, replay.scenario, replay.tool, preset.success ? preset.data : (scenariosFor(replay.tool).find((s) => s.name === replay.scenario)?.preset ?? 'ask'))
         await play(page, replay, held, run)
         const seen = await expectPane(page, held)
         await replay.shows?.(page, held, seen)

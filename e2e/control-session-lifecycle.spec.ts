@@ -158,7 +158,7 @@ test('Creating a session: only the tool is picked — model and permission are s
   // Model and permission are changed in the settings menu below the composer
   await pickSetting(page, 'settings-model-haiku')
   await expect(page.getByTestId('toast')).toContainText('haiku')
-  await pickSetting(page, 'settings-preset-safe')
+  await pickSetting(page, 'settings-preset-ask')
   const sessions = await page.evaluate(() => [...(window as any).__mock.sessions.values()])
   expect(sessions[0]).toMatchObject({ model: 'haiku', permissionPreset: 'ask' })
 })

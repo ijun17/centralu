@@ -20,11 +20,14 @@ describe('what the limited credential may call, written down (#1405)', () => {
  */
 type WindowCall = { method: string; at: string; carded: boolean }
 
+/** A host card with no `action` stands under every preset (`PRESET_ASKS` decides only the ones that name one) */
+const raisesAlways = (l: string) => l.includes('askHost(') && !l.includes('action')
+
 /** The shared change card a flow's `ask` goes through (sessions/host-cards.ts), read for raising its card under every preset */
 function changeCardRaisesAlways(): boolean {
   const lines = readFileSync(repo('packages/agent-host/src/sessions/host-cards.ts'), 'utf8').split('\n')
   const at = lines.findIndex((l) => l.startsWith('export const askChange ='))
-  return at >= 0 && lines.slice(at, at + 2).some((l) => l.includes('alwaysAsk: true'))
+  return at >= 0 && lines.slice(at, at + 2).some(raisesAlways)
 }
 
 function windowCalls(): WindowCall[] {
@@ -36,7 +39,7 @@ function windowCalls(): WindowCall[] {
     if (!lines.some((l) => l.includes('callWindow('))) continue
     // The card helper of this file must raise its card under every preset, itself or through a shared change card that does, or a carded call proves nothing
     const helper = lines.findIndex((l) => /^ {2}private async ask\(/.test(l))
-    const helperRaisesAlways = helper >= 0 && lines.slice(helper, helper + 4).some((l) => l.includes('alwaysAsk: true') || (shared && /\baskChange\(/.test(l)))
+    const helperRaisesAlways = helper >= 0 && lines.slice(helper, helper + 4).some((l) => raisesAlways(l) || (shared && /\baskChange\(/.test(l)))
     let start = 0
     lines.forEach((line, i) => {
       // A class member starts at two spaces of indent: everything from there to this line is its body so far
