@@ -157,15 +157,8 @@ export function claudeQueryOptions({ sessionId, opts, userSettings, executablePa
     ...(role ? { systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const, append: role } } : {}),
     ...permissionOptions,
     ...flagSettings(opts, codeIntelligence),
-    // A usage probe starts no server of the person's: those in ~/.claude.json would run for a read that needs none (#726); nor does
-    // a script's host, whose runs they would add tools to (#2583)
+    // A usage probe (#726) and a script's host (#2583) start no server of the person's from ~/.claude.json
     ...(probeIds.has(sessionId) || !userSettings ? { strictMcpConfig: true } : {}),
-    /*
-     * The agent an app hands a schema (M4 D-1), a per-query option so given only at start. Measured (SDK 0.3.263, CLI
-     * 2.1.282, haiku): the CLI adds a `StructuredOutput` tool, never through `canUseTool`, and a plain-text answer gets a
-     * "[structured-output-enforce]" message; the answer is `result.structured_output` (`turn_complete.output`).
-     */
-    ...(opts.outputSchema ? { outputFormat: { type: 'json_schema' as const, schema: opts.outputSchema } } : {}),
     resume: opts.resumeExternalId,
     /*
      * A session with Centralu's mail asks the person through it (#1630): a question by mail does not hold the turn, lives past a host swap and a

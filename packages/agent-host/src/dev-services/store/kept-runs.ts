@@ -1,4 +1,3 @@
-import { oneRow } from './rows.js'
 import type Database from 'better-sqlite3'
 import type { StoredMessage } from '@cc/protocol'
 import { readRows } from './messages.js'
@@ -28,8 +27,9 @@ export type KeptRunRow = {
 
 /**
  * The records of deleted app-agent sessions (#378): what a session an app stood up with `run_agent` did, kept in the
- * trash once the session itself is deleted. The person reads them in Settings → Archive and deletes them there; the run
- * log's retention prunes them with the rest (`AppRunRecords.pruneAppRuns`).
+ * trash once the session itself was deleted. No session is deleted so any more (design §7: the app's code or the person
+ * archives it), so these are the records kept before; the person reads them in Settings → Archive and deletes them there;
+ * the run log's retention prunes them with the rest (`AppRunRecords.pruneAppRuns`).
  *
  * A record holds the whole conversation (owner decision, 2026-10-06), copied from `messages` and its subagents' steps
  * from `subagent_messages` (#222) in SQLite without passing through the host, and everything the trash lists, so it
@@ -40,61 +40,6 @@ export type KeptRunRow = {
  */
 export class KeptRuns {
   constructor(private readonly db: Database.Database) {}
-
-  /**
-   * Keeps the record of one app-agent session before it is deleted: its run's row as it ended, the names the trash
-   * shows, and a copy of every message and every subagent step. One transaction, checked by its row counts against the
-   * session's, so a record is never kept half-copied. Returns false, with nothing kept, when the run is not in the log
-   * (pruned meanwhile) or the copy is not whole: the caller then keeps the session rather than lose what it did.
-   */
-  keepRun(r: { runId: string; sessionId: string; sessionName: string; appName: string; projectName: string | null; tool: string; keptAt: number }): boolean {
-    const tx = this.db.transaction((): boolean => {
-      const inserted = this.db
-        .prepare(
-          `INSERT OR REPLACE INTO app_run_records
-             (run_id, project_id, project_name, app_id, app_name, session_id, session_name, tool, status, duration_ms,
-              tokens_in, tokens_out, request, answer, output, started_at, kept_at)
-           SELECT id, project_id, ?, app_id, ?, ?, ?, ?, status, duration_ms, tokens_in, tokens_out,
-                  coalesce(request, ''), coalesce(answer, ''), output, created_at, ?
-           FROM app_runs WHERE id = ?`,
-        )
-        .run(r.projectName, r.appName, r.sessionId, r.sessionName, r.tool, r.keptAt, r.runId).changes
-      if (inserted === 0) return false
-      this.db.prepare(`DELETE FROM app_run_messages WHERE run_id = ?`).run(r.runId)
-      this.db.prepare(`DELETE FROM app_run_subagent_messages WHERE run_id = ?`).run(r.runId)
-      const messages = this.db
-        .prepare(
-          `INSERT INTO app_run_messages (run_id, seq, role, kind, payload, ts)
-           SELECT ?, seq, role, kind, payload, ts FROM messages WHERE session_id = ?`,
-        )
-        .run(r.runId, r.sessionId).changes
-      const steps = this.db
-        .prepare(
-          `INSERT INTO app_run_subagent_messages (run_id, parent_call_id, seq, role, kind, payload, ts)
-           SELECT ?, parent_call_id, seq, role, kind, payload, ts FROM subagent_messages WHERE session_id = ? AND trashed_at IS NULL`,
-        )
-        .run(r.runId, r.sessionId).changes
-      const has = oneRow(
-        this.db
-        .prepare<unknown[], { messages: number; steps: number; keptMessages: number; keptSteps: number }>(
-          `SELECT (SELECT COUNT(*) FROM messages WHERE session_id = @s) as messages,
-                  (SELECT COUNT(*) FROM subagent_messages WHERE session_id = @s AND trashed_at IS NULL) as steps,
-                  (SELECT COUNT(*) FROM app_run_messages WHERE run_id = @r) as keptMessages,
-                  (SELECT COUNT(*) FROM app_run_subagent_messages WHERE run_id = @r) as keptSteps`,
-        )
-        .get({ s: r.sessionId, r: r.runId }),
-      )
-      // Thrown, so the transaction takes back what it wrote: a record is the whole session or nothing
-      if (messages !== has.messages || steps !== has.steps || has.keptMessages !== has.messages || has.keptSteps !== has.steps) throw new IncompleteCopy()
-      return true
-    })
-    try {
-      return tx()
-    } catch (e) {
-      if (e instanceof IncompleteCopy) return false
-      throw e
-    }
-  }
 
   /** Every kept record, most recent first, with how much of the store each holds (its messages' bytes) */
   listKeptRuns(): KeptRunRow[] {
@@ -152,5 +97,3 @@ export class KeptRuns {
   }
 }
 
-/** A copy whose row counts do not match the session's (`keepRun`), thrown to roll the transaction back */
-class IncompleteCopy extends Error {}

@@ -69,7 +69,7 @@ describe('through the manager: the same role under either tool and any preset', 
       const s = await mgr.createSession({ projectId: project.id, cwd: project.path, tool, permissionPreset })
       expect(adapters[tool].handed.at(-1)?.centraluTools?.role).toBe('session')
       expect(mgr.tools.roleOf(s.id)).toBe('session')
-      // An app's agent (M4 D-1) runs under safe (app-agents.test.ts) and is an ordinary session to the role table
+      // A session an app started (M4 D-1, app-mail.test.ts) is an ordinary session to the role table
       const agent = await mgr.createSession({ projectId: project.id, cwd: project.path, tool, permissionPreset, appId: 'app-notes' })
       expect(adapters[tool].handed.at(-1)?.centraluTools?.role).toBe('session')
       expect(mgr.tools.roleOf(agent.id)).toBe('session')

@@ -7,12 +7,13 @@
  *   centralu.tool(server, name, config, handler)   register a tool; the handler runs inside the
  *                                                  incoming call's run (id, cancel signal)
  *   centralu.uiResource(server, name, uri, htmlUrl) serve a screen as an MCP App resource
- *   centralu.agent(prompt, { schema, tool })       ask Centralu's agent (over fd 3)
+ *   centralu.agent(task, { choices, tool })        start a session whose work is a mail from this app (over fd 3)
+ *   centralu.answers(mailId)                       the replies to a mail this app sent, and where it stands (over fd 3)
  *   centralu.callApp(app, tool, args)              call another app's tool (over fd 3)
  *   centralu.host(name)                            read Centralu data declared in uses.host (over fd 3)
  *   centralu.busy(reason) / centralu.busy(false)   keep running with nothing open while busy (uses.background)
  *   centralu.noticeAddress()                       the calling session's address, for a notice later (uses.notices)
- *   centralu.notify(address, text)                 post a notice into that session, from anywhere (over fd 3)
+ *   centralu.notify(address, text)                 mail that session, needing no reply, from anywhere (over fd 3)
  *   centralu.readJson / writeJson                  state files in the app's data folder
  *   centralu.dataDir                               CENTRALU_APP_DATA (outside the app folder)
  */
@@ -184,18 +185,30 @@ export const centralu = {
   },
 
   /**
-   * Asks the agent of the person using Centralu, in a new session under this app, and returns its
-   * final answer. With `schema` (a JSON Schema whose top level is an object) the answer is JSON of
-   * that shape, checked by Centralu; without it, text. `tool` picks an agent by name ("claude",
-   * "codex") when the manifest lists it in "uses": { "agent": [...] }; without it, the person's
-   * default agent. The manifest must declare "uses": { "agent": true } (or the list), and the person
-   * is asked once before the app's first run on each tool. Only inside a tool handler. Throws a
-   * CentraluError that says what Centralu answered.
+   * Starts a session of the person's agent under this app, whose work is `task`: a mail from this app that needs a reply,
+   * with `choices` (a list of sentences) when the answer is one of them. Returns at once with `{ sessionId, mailId }`; the
+   * session's reply to that mail is its answer, read with `centralu.answers(mailId)`. The session is archived by this app's
+   * code or the person, never by Centralu. `tool` picks an agent by name ("claude", "codex") when the manifest lists it in
+   * "uses": { "agent": [...] }; without it, the person's default agent. The manifest must declare "uses": { "agent": true }
+   * (or the list). Only inside a tool handler. Throws a CentraluError that says what Centralu answered.
    */
-  async agent(prompt, { schema, tool } = {}) {
-    if (typeof prompt !== 'string' || !prompt.trim()) throw new BrokerError('centralu.agent() needs a prompt')
-    const r = await askBroker('centralu.agent()', 'run_agent', { prompt, ...(schema ? { schema } : {}), ...(tool ? { tool } : {}) })
-    return r.structuredContent ?? textOf(r)
+  async agent(task, { choices, tool } = {}) {
+    if (typeof task !== 'string' || !task.trim()) throw new BrokerError('centralu.agent() needs a task')
+    const r = await askBroker('centralu.agent()', 'run_agent', { task, ...(choices ? { choices } : {}), ...(tool ? { tool } : {}) })
+    return r.structuredContent
+  },
+
+  /**
+   * The replies to mail `mailId` this app sent (`centralu.agent`), oldest first, and where it stands: `state` is "waiting",
+   * "answered", or "handled" (closed without a reply: `why` is "receiver" when the session marked it handled, "reminders"
+   * after two reminders went unanswered, or how the session stopped: "person", "error" with `error`, "limit", "archived",
+   * "deleted", "stoppedBy" another session). Each reply is `{ id, text, at }`, with `choice: { n, text }` when the mail
+   * had choices (0 is "None of these"). Callable anywhere, a timer included. Throws a CentraluError when it is not this app's.
+   */
+  async answers(mailId) {
+    const r = await callBroker('answers', { mailId: String(mailId) }, undefined)
+    if (r?.isError) throw new BrokerError(`centralu.answers() failed: ${textOf(r) || 'Centralu returned an error with no text'}`)
+    return r.structuredContent
   },
 
   /**
@@ -245,10 +258,10 @@ export const centralu = {
   },
 
   /**
-   * Posts `text` into the session `address` names (from `centralu.noticeAddress()`), as a report arrives there: the
-   * agent reads it as this app's text, and an idle session wakes. Callable anywhere, a timer included. Resolves true
-   * once delivered, false when Centralu did not take it, said on stderr: the session is gone, Centralu is restarting
-   * (post it again later), too many notices (10 a minute), no declaration, or an older Centralu. Up to 4000 characters.
+   * Mails `text` to the session `address` names (from `centralu.noticeAddress()`), as a mail from this app that needs no
+   * reply: the agent reads it as this app's words, and an idle session wakes. Callable anywhere, a timer included. Resolves
+   * true once sent, false when Centralu did not take it, said on stderr: the session is gone, no declaration, or an older
+   * Centralu.
    */
   async notify(address, text) {
     if (typeof address !== 'string' || !address) return false

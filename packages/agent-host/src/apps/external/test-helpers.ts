@@ -119,7 +119,7 @@ export function fakeBrokerHost(over: Partial<BrokerHost>): BrokerHost {
   return {
     defaultAgentTool: () => 'claude',
     agentLabel: (tool) => (tool === 'claude' ? 'Claude Code' : tool),
-    runAgent: never('runAgent'),
+    startAgent: never('startAgent'),
     hostData: never('hostData'),
     // A test that does not ask about this is treated as if the person allowed it immediately — a
     // test that checks the asking replaces this in place

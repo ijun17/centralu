@@ -58,8 +58,18 @@ export function sessionAddress(host: string, sessionId: string): string {
   return checked(`session:${host}/${sessionId}`)
 }
 
-export function appAddress(host: string, projectId: string, appId: string): string {
-  return checked(`app:${host}/${projectId}/${appId}`)
+/** The project segment of a user-folder app's address: no project's id is this word (a project's id is a UUID) */
+const USER_FOLDER = 'user'
+
+/** An app's address; a user-folder app (no project) is under `USER_FOLDER` */
+export function appAddress(host: string, projectId: string | null, appId: string): string {
+  return checked(`app:${host}/${projectId ?? USER_FOLDER}/${appId}`)
+}
+
+/** The app an address names on host `host`, or null when it names no app of that host */
+export function appOf(address: string, host: string): { projectId: string | null; appId: string } | null {
+  const p = parseAddress(address)
+  return p?.kind === 'app' && p.host === host ? { projectId: p.projectId === USER_FOLDER ? null : p.projectId, appId: p.appId } : null
 }
 
 /** The party an address names, or null for text that is not an address */

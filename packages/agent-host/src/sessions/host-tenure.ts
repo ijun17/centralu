@@ -245,7 +245,6 @@ export class HostTenure {
     // again at its start
     this.host.merges.mergeChecksStop.abort()
     this.host.apps.appsHub?.rt.attachBrokerHost(null)
-    for (const run of [...this.host.inputs.agentRuns.values()]) run.fail(new Error(why))
     for (const readers of this.host.inputs.turnObservers.values()) for (const observer of readers) observer.fail(new Error(why))
     for (const ask of [...this.host.hostCards.hostAsks.values()]) ask.resolve(null)
     this.host.hostCards.hostAsks.clear()

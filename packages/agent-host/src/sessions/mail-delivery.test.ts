@@ -83,7 +83,7 @@ describe('a session at rest is woken by mail', () => {
   // The fake tool gives every session the same conversation id, so a test that wakes a session uses one session and the person to give it work
 
   it('a session asleep is resumed to take it', async () => {
-    // A tool whose sessions can sleep (as app-notice.test.ts puts one to sleep)
+    // A tool whose sessions can sleep
     Object.assign(w.adapter.capabilities, { backgroundTasks: true })
     const worker = await create()
     expect(await w.mgr.processes.sleepSession(worker.id)).toBe(true)

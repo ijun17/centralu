@@ -788,9 +788,6 @@ export class SessionManager {
           console.error(`[compact] ${e.sessionId?.slice(0, 8) ?? '?'}: ${errorMessage(err)}`)
         }
       },
-      get agentRuns() {
-        return self.inputs.agentRuns
-      },
       appProjectTarget: (...a) => self.projectCreation.appProjectTarget(...a),
       registerMadeFolder: (...a) => self.projectCreation.registerMadeFolder(...a),
       applyStateHint: (...a) => self.events.applyStateHint(...a),
@@ -809,6 +806,7 @@ export class SessionManager {
       builderRefOf: (...a) => self.appSessions.builderRefOf(...a),
       takesSendNow: (...a) => self.mail.takesSendNow(...a),
       mailTask: (...a) => self.mail.mailTask(...a),
+      appMail: (...a) => self.mail.appMail(...a),
       stoppedBy: (id, by) => {
         const address = self.mail.addressOf(by)
         if (address) self.mail.stoppedBy(id, address)
@@ -1026,7 +1024,6 @@ export class SessionManager {
       rememberBackgroundTasks: (...a) => self.launches.rememberBackgroundTasks(...a),
       rename: (...a) => self.rename(...a),
       requireHandle: (...a) => self.requireHandle(...a),
-      appNotice: (...a) => self.inputs.appNotice(...a),
       get restartPolicy() {
         return self.restartPolicy
       },
@@ -1067,9 +1064,7 @@ export class SessionManager {
       toolProblem: (...a) => self.toolRegistry.toolProblem(...a),
       refusal: (...a) => self.toolRegistry.refusal(...a),
       trashSession: (...a) => self.trash.trashSession(...a),
-      purgeSession: (...a) => self.trash.purgeSession(...a),
       archiveBusy: (...a) => self.trash.archiveBusy(...a),
-      trashIf: (...a) => self.trash.trashIf(...a),
       get trashing() {
         return self.trash.trashing
       },

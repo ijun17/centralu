@@ -194,9 +194,7 @@ describe('SessionEvents.onEvent as its host sees it', () => {
     const { id, h } = await w.start({ askedBy: caller.id })
     w.mark('a caller and the session it started')
 
-    const run = { finished: false, onEvent: (e: NormalizedEvent) => w.log.push(`<the waiting call reads ${e.type}>`) }
     const observer = { finished: false, onEvent: (e: NormalizedEvent) => w.log.push(`<an observer reads ${e.type}>`) }
-    w.parts.agentRuns.set(id, run as never)
     w.parts.turnObservers.set(id, new Set([observer as never]))
     h.externalId = 'ext-2'
     w.parts.restartPolicy.backgroundUnknown.set(id, 0)
@@ -209,7 +207,6 @@ describe('SessionEvents.onEvent as its host sees it', () => {
     w.onEvent(working(id), h)
     w.onEvent(ended(id), h)
     w.mark('a turn a call waits on that is no delegation')
-    w.parts.agentRuns.delete(id)
     w.parts.turnObservers.delete(id)
 
     Reflect.get(w.parts.selfCompaction, 'stepping').add(id)

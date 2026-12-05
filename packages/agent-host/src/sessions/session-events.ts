@@ -14,7 +14,7 @@ import { mailLine } from '../mail/frame.js'
 import { takeInput } from './mail-accept.js'
 import { stopOf, type StopWhy } from './interruptions.js'
 import { ContextMeter } from './context-meter.js'
-import type { AppMessageSource, AppMessageVia } from './session-texts.js'
+import type { AppMessageSource, AppViewPlace } from './session-texts.js'
 import type { DelegationHost } from './delegation-host.js'
 import { isHubSender } from './hub-sender.js'
 import { truncate } from './external-conversations.js'
@@ -35,7 +35,7 @@ export type PersonInput = boolean | 'click'
  * What a session's events and inputs reach of the session manager (#428), typed as the manager declares each member.
  * The manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionEventsHost = Pick<DelegationHost, 'agentRuns' | 'children' | 'cwdFor' | 'emit' | 'handles' | 'meta' | 'running' | 'sessionTexts' | 'store' | 'turnObservers'> &
+export type SessionEventsHost = Pick<DelegationHost, 'children' | 'cwdFor' | 'emit' | 'handles' | 'meta' | 'running' | 'sessionTexts' | 'store' | 'turnObservers'> &
   Pick<SessionRecordHost, 'cacheLedger' | 'modelWindows'> &
   Pick<ToolQueriesHost, 'usageRecorder'> & { usageFor: (tool: ToolName) => Promise<unknown> } &
   Pick<SessionTrashHost, 'hostCards' | 'record' | 'restartPolicy'> &
@@ -67,17 +67,14 @@ export type SessionEventsHost = Pick<DelegationHost, 'agentRuns' | 'children' | 
 /** Whose a turn was, as the session's starter reads it as it ends (`ChildOwnership.turnEnded`) */
 type TurnStarter = ReturnType<SessionEventsHost['children']['turnEnded']>
 
-/** A call waiting on a session's turn (`agentRuns`) */
-type RunWait = NonNullable<ReturnType<SessionEventsHost['agentRuns']['get']>>
-
 /** What an event did to its session's turn, as it was applied (`SessionEvents.applyToSession`) */
 type Applied = { seq: number | null; endedTurn: boolean; started?: TurnOrigin; continues: boolean; interruptionBefore?: Interruption | null }
 
 /** An event of no session this host knows: no row, no turn. `interruptionBefore` undefined: no interruption is told after it */
 const NOT_APPLIED: Applied = { seq: null, endedTurn: false, continues: false }
 
-/** Who waits on the turn an event ended, and whether its end is the work's (`SessionEvents.readTurnEnd`) */
-type TurnEnd = { run?: RunWait; processWent: boolean; taken?: readonly string[] | null; ownTurn: boolean }
+/** What the turn an event ended took in, and whether its end is the work's (`SessionEvents.readTurnEnd`) */
+type TurnEnd = { processWent: boolean; taken?: readonly string[] | null; ownTurn: boolean }
 
 /** What a handle already set aside still says: what closes something on screen (#157) */
 const CLOSES_ON_SCREEN: ReadonlySet<NormalizedEvent['type']> = new Set(['approval_resolved', 'question_resolved', 'tool_result'])
@@ -104,11 +101,8 @@ export class SessionEvents {
     const applied = e.sessionId ? this.applyToSession(e, e.sessionId, from) : NOT_APPLIED
     // Read before an event subscriber can send more input into this conversation
     const end = this.readTurnEnd(e, applied.endedTurn)
-    // A call waiting on the turn reads its end from the input's turn, not this one
-    if (!end.ownTurn) {
-      end.run?.onEvent(e)
-      if (e.sessionId) for (const observer of this.host.turnObservers.get(e.sessionId) ?? []) observer.onEvent(e)
-    }
+    // A wait on the turn reads its end from the input's turn, not this one
+    if (!end.ownTurn && e.sessionId) for (const observer of this.host.turnObservers.get(e.sessionId) ?? []) observer.onEvent(e)
     // Whose the turn was (#1377), read once as it ends, from the rows of what the tool says it took in: said on the event that ends it, so a hub
     // that follows this host reads it rather than guessing (`LinkedReports`). The person's own turn is reported to nobody
     const owned = applied.endedTurn && e.sessionId ? this.host.children.turnEnded(e.sessionId, end.taken) : undefined
@@ -259,9 +253,8 @@ export class SessionEvents {
     this.host.running.delete(sessionId)
   }
 
-  /** Who waits on the turn this event ended, and whether its end is the work's */
+  /** What the turn this event ended took in, and whether its end is the work's */
   private readTurnEnd(e: NormalizedEvent, endedTurn: boolean): TurnEnd {
-    const run = e.sessionId ? this.host.agentRuns.get(e.sessionId) : undefined
     // The process went with the turn (a crash, a lost conversation): it runs none of the messages given it after. Any other error or limit leaves it, and a message it holds queued can still run (#1604)
     const processWent = processGone(e)
     const taken = endedTurn && e.sessionId ? this.host.handles.get(e.sessionId)?.turnInputs?.() : undefined
@@ -270,7 +263,7 @@ export class SessionEvents {
     // Not the work's end: that input's turn carries the work on, and its end answers. Read as the end, it would answer a task, or a call waiting
     // on the turn, with the notification's words, and the real end would find it settled
     const ownTurn = e.type === 'turn_complete' && Array.isArray(taken) && taken.length === 0 && (this.host.handles.get(e.sessionId)?.queuedInputs?.() ?? 0) > 0
-    return { ...(run ? { run } : {}), processWent, taken, ownTurn }
+    return { processWent, taken, ownTurn }
   }
 
   /** The tool ended a turn of its own while an input given it waits to run (#2318): not the work's end */
@@ -509,7 +502,7 @@ export class SessionEvents {
     fromApp?: AppMessageSource,
     /** Which route the app's text came through, each with a different header (`appMessageFrame`): an inline view's message (B-1), a pinned
      * view's message (it came from outside the conversation, B-4), or work the app asked for (D-1) */
-    fromAppVia: AppMessageVia = 'inline',
+    fromAppVia: AppViewPlace = 'inline',
     /** `inputId`: the name this message goes in under when it joins a running turn, for the tool to name it back (`turnInputs`, `turnStartInputs`) */
     sendInput?: (handle: SessionHandle, text: string, inputId?: string) => void,
     /** What the message rests on, read once the session is awake and before anything is written: a reason refuses it. A wake or a restart

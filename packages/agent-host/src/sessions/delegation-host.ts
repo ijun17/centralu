@@ -4,7 +4,7 @@ import type { WorktreeRecovery } from '../dev-services/worktree-recovery.js'
 import type { ChildOwnership } from './child-ownership.js'
 import type { AppRef } from '../apps/external/runtime.js'
 import type { RoleName } from '../apps/contract.js'
-import type { AgentRunWait } from './app-agents.js'
+import type { TurnWait } from './turn-wait.js'
 import type {
   BackgroundTask,
   ProjectConsentKind,
@@ -35,7 +35,6 @@ import type { SelfCompaction } from './self-compaction.js'
  */
 export type DelegationHost = {
   readonly adapters: Map<string, AgentAdapter>
-  readonly agentRuns: Map<string, AgentRunWait>
   readonly restartPolicy: Pick<RestartPolicy, 'applyDeferredRestart' | 'backgroundKnown'>
   readonly hostCards: Pick<HostCards, 'askHost' | 'withdrawHostAsk' | 'watchRaised'>
   autoBoundaryOpen: (sessionId: string, boundary?: string) => boolean
@@ -53,7 +52,7 @@ export type DelegationHost = {
   /** `by` stops `sessionId`'s turn now: W19 names it (`MailSessionsView.stoppedBy`) */
   stoppedBy: (sessionId: string, by: string) => void
   readonly children: ChildOwnership
-  createSession: (params: Omit<CreateSessionParams, "projectId" | "tool"> & { projectId: string | null; tool: ToolName | null; kind?: Exclude<SessionInfo["kind"], "coordinator">; roleAppend?: string; appId?: string | null; builderOf?: AppRef; appAgent?: { outputSchema?: Record<string, unknown>; }; askedBy?: string; forkedFrom?: string; lsp?: boolean; onSetupProblems?: (problems: string[]) => void; onWorktreeBase?: (note: string) => void; }) => Promise<SessionInfo>
+  createSession: (params: Omit<CreateSessionParams, "projectId" | "tool"> & { projectId: string | null; tool: ToolName | null; kind?: Exclude<SessionInfo["kind"], "coordinator">; roleAppend?: string; appId?: string | null; builderOf?: AppRef; askedBy?: string; forkedFrom?: string; lsp?: boolean; onSetupProblems?: (problems: string[]) => void; onWorktreeBase?: (note: string) => void; }) => Promise<SessionInfo>
   cwdFor: (m: SessionInfo) => string
   /** A session as Centralu's word names it to another: as `sessions` read lists it, or its id once it is gone */
   nameOf: (sessionId: string) => string
@@ -96,7 +95,7 @@ export type DelegationHost = {
   readonly store: Store
   trashSession: (sessionId: string, removeWorktree?: boolean, removeExternal?: boolean, recovery?: WorktreeRecovery, fromCleanup?: boolean) => Promise<void>
   readonly trashing: Map<string, Promise<void>>
-  readonly turnObservers: Map<string, Set<AgentRunWait>>
+  readonly turnObservers: Map<string, Set<TurnWait>>
   uiPreferences: () => UiPreferences
   /** A project's `origin` remote (#1038); null with no repository or no origin */
   readonly files: Pick<ProjectFiles, 'projectOrigin'>

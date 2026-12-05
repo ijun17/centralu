@@ -1,7 +1,7 @@
 import { busyWith, errorMessage, handoffOpening, handoffPrompt, SESSION_HANDOFF, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { HandoffRefused, HandoffResult } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
-import { AgentRunWait } from './app-agents.js'
+import { TurnWait } from './turn-wait.js'
 import type { HostAsk, HostAskAnswer } from './host-cards.js'
 import type { HandedOffBy, SessionTexts } from './session-texts.js'
 import { trustedJsonText } from '../json-value.js'
@@ -43,8 +43,8 @@ export type HandoffFlowHost = {
   send(sessionId: string, text: string, attachments: undefined, from: { sessionId: string; name: string }): Promise<void>
   exportHandoffRecord(sessionId: string, toTool?: string): Promise<{ text: string; path: string }>
   exportHandoffNote(sessionId: string, afterSeq: number): Promise<{ text: string; path: string } | null>
-  /** Waits that read a session's turn as it ends (`AgentRunWait`), as start_agent's observers do */
-  readonly turnObservers: Map<string, Set<AgentRunWait>>
+  /** Waits that read a session's turn as it ends (`TurnWait`), as start_agent's observers do */
+  readonly turnObservers: Map<string, Set<TurnWait>>
 }
 
 /** How the handoff waits (tests shorten them) */
@@ -202,8 +202,8 @@ export class HandoffFlow {
   private async fromAgent(callerId: string, target: SessionInfo, tool: ToolName, instructions: string | undefined, uncarded: boolean): Promise<HandoffResult> {
     const before = this.host.store.messages.loadMessages(target.id, 1).at(-1)?.seq ?? 0
     // Watched before the send, since an adapter can emit the turn's events while sending
-    const turn = new AgentRunWait(() => {}, () => target.name)
-    const readers = this.host.turnObservers.get(target.id) ?? new Set<AgentRunWait>()
+    const turn = new TurnWait()
+    const readers = this.host.turnObservers.get(target.id) ?? new Set<TurnWait>()
     readers.add(turn)
     this.host.turnObservers.set(target.id, readers)
     try {
@@ -230,10 +230,10 @@ export class HandoffFlow {
 
   /**
    * Waits for the turn that writes the agent's note, then starts the successor. Never throws: a failure is the result.
-   * The turn's end is read as start_agent reads a child's (`AgentRunWait`, #428): one that failed, hit a limit or was
+   * The turn's end is read as start_agent reads a child's (`TurnWait`, #428): one that failed, hit a limit or was
    * stopped answers at once and says how, where polling the session's state waited out the whole bound and blamed it.
    */
-  private async awaitNote(callerId: string, target: SessionInfo, tool: ToolName, before: number, instructions: string | undefined, turn: AgentRunWait, uncarded: boolean): Promise<HandoffResult> {
+  private async awaitNote(callerId: string, target: SessionInfo, tool: ToolName, before: number, instructions: string | undefined, turn: TurnWait, uncarded: boolean): Promise<HandoffResult> {
     const name = target.name
     try {
       const r = await raceBound(turn.done.then(() => null, (e: Error) => e), this.timings.noteMs)

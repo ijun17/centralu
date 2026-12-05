@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ExternalApps, resultText, type AgentRunRequest, type AppCaller, type AppRef, type BrokerHost } from './runtime.js'
+import { ExternalApps, resultText, type AppCaller, type AppRef, type BrokerHost } from './runtime.js'
 import { PROJECT_APPS, fakeBrokerHost, plantApp, until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
@@ -48,9 +48,19 @@ const openRunOf = (appId: string) =>
 const VIEW: AppCaller = { kind: 'view' }
 const SESSION: AppCaller = { kind: 'session', sessionId: 's1' }
 
-/** A host with only the agent's body replaced (D-1's slot) — a function the test supplies receives the request instead of a session */
-const agentHost = (runAgent: (req: AgentRunRequest, ctx: { signal: AbortSignal }) => Promise<{ text: string }>): BrokerHost =>
-  fakeBrokerHost({ runAgent: async (req, ctx) => ({ sessionId: 'fake-session', ...(await runAgent(req, ctx)) }) })
+/**
+ * A host that asks the person before an app's agent starts and hears no answer (D-4): the question's signal is the broker work
+ * beneath the run, which ends when every request waiting on it has gone
+ */
+const askingHost = (onAsk: (signal: AbortSignal) => void): BrokerHost =>
+  fakeBrokerHost({
+    asksPerson: () => true,
+    askCapability: (_q, signal) =>
+      new Promise((resolve) => {
+        onAsk(signal)
+        signal.addEventListener('abort', () => resolve(null))
+      }),
+  })
 
 const make = (host?: BrokerHost) => {
   rt = new ExternalApps({
@@ -259,17 +269,10 @@ describe('the broker server (fd 3)', () => {
     rmSync(join(projRoot, ...PROJECT_APPS, 'notes'), { recursive: true })
     plant('notes', { uses: { agent: true } })
     make(
-      agentHost(
-        (_req, ctx) =>
-          new Promise((resolve, reject) => {
-            started = true
-            ctx.signal.addEventListener('abort', () => {
-              sawAbort = true
-              reject(new Error('aborted'))
-            })
-            void resolve
-          }),
-      ),
+      askingHost((signal) => {
+        started = true
+        signal.addEventListener('abort', () => (sawAbort = true))
+      }),
     )
     const ac = new AbortController()
     const p = rt.call(ref('notes'), 'ask_broker', { mode: 'run-nosignal' }, SESSION, { signal: ac.signal })
@@ -287,16 +290,10 @@ describe('when a run ends, the broker work beneath it also ends', () => {
     rmSync(join(projRoot, ...PROJECT_APPS, 'notes'), { recursive: true })
     plant('notes', { uses: { agent: true } })
     make(
-      agentHost(
-        (_req, ctx) =>
-          new Promise((_resolve, reject) => {
-            started = true
-            ctx.signal.addEventListener('abort', () => {
-              sawAbort = true
-              reject(new Error('aborted'))
-            })
-          }),
-      ),
+      askingHost((signal) => {
+        started = true
+        signal.addEventListener('abort', () => (sawAbort = true))
+      }),
     )
     const out = await rt.call(ref('notes'), 'ask_broker', { mode: 'run-detached' }, SESSION)
     expect(out.status).toBe('ok')

@@ -408,9 +408,9 @@ test('restoring a worktree session offers its recovery patch and bundle in the c
 })
 
 /*
- * App-agent run records (#378): a session an app stood up with run_agent is deleted once its run ends cleanly, and what
- * it did waits in the session archive, grouped by app. The host's side (when a session goes, what the record keeps) is held by
- * app-agents.test.ts; the mock never runs an app's agent, so the records are put in it directly.
+ * App-agent run records (#378): an older build deleted a session an app stood up with run_agent once its run ended cleanly,
+ * and what it did waits in the session archive, grouped by app. No build deletes one now (design §7); the records kept before
+ * are listed, read and purged (store-kept-runs.test.ts), and the mock has them put in it directly.
  */
 test('the records of finished app-agent runs are listed by app, read, and deleted for good from the session archive', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })

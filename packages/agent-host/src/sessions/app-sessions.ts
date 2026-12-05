@@ -2,32 +2,17 @@ import { assistantHome } from './assistant-home.js'
 import type { SessionAppsHub } from './session-apps.js'
 import type { AgentRunRequest, AgentRunResult, AppCheckReport, AppRef, HostCapability } from '../apps/external/runtime.js'
 import { lowestPreset } from './start-agent.js'
-import { AgentRunWait } from './app-agents.js'
-import { turnAnswer } from './turn-answer.js'
-import type {
-  Attachment,
-  CreateSessionParams,
-  ExternalAppInfo,
-  NormalizedEvent,
-  PermissionPreset,
-  ProjectInfo,
-  SessionInfo,
-  ToolName,
-} from '@cc/protocol'
-import { appKeyOf, atRest, BUILDER_DEMANDS, noSuchAppText, sameApp, errorMessage } from '@cc/protocol'
-import type { AgentAdapter, SessionHandle } from '../adapters/contract.js'
+import type { CreateSessionParams, ExternalAppInfo, PermissionPreset, ProjectInfo, SessionInfo, ToolName } from '@cc/protocol'
+import { appKeyOf, BUILDER_DEMANDS, noSuchAppText, sameApp, errorMessage } from '@cc/protocol'
+import type { AgentAdapter } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { inTurn } from '../idle.js'
-import { attachmentBytes } from '../dev-services/attachments.js'
 import {
   gitSummary,
   gitStatusFiles,
   type GitFileStatus,
   type GitSummary,
 } from '../dev-services/git.js'
-import type { DelegationFlow } from './delegation-flow.js'
-import type { SessionRecord } from './session-record.js'
-import type { AppMessageSource, AppMessageVia } from './session-texts.js'
 import { parseJson } from '../dev-services/store/json.js'
 import { isInside } from '../dev-services/path-guard.js'
 import { asObj } from '../json-value.js'
@@ -59,9 +44,8 @@ export type AppCheckTexts = {
 export type AppSessionsHost = {
   readonly appCheckTexts: AppCheckTexts
   readonly adapters: Map<string, AgentAdapter>
-  readonly agentRuns: Map<string, AgentRunWait>
   readonly appsHub: SessionAppsHub | null
-  createSession: (params: Omit<CreateSessionParams, "projectId" | "tool"> & { projectId: string | null; tool: ToolName | null; kind?: Exclude<SessionInfo["kind"], "coordinator">; roleAppend?: string; appId?: string | null; builderOf?: AppRef; appAgent?: { outputSchema?: Record<string, unknown>; }; askedBy?: string; forkedFrom?: string; lsp?: boolean; }) => Promise<SessionInfo>
+  createSession: (params: Omit<CreateSessionParams, "projectId" | "tool"> & { projectId: string | null; tool: ToolName | null; kind?: Exclude<SessionInfo["kind"], "coordinator">; roleAppend?: string; appId?: string | null; builderOf?: AppRef; askedBy?: string; forkedFrom?: string; lsp?: boolean; }) => Promise<SessionInfo>
   defaultToolFor: (projectId: string | null) => ToolName | null
   /** The project's trust as a git read needs it (`ProjectRegistry.gitTrust`) */
   gitTrust: (projectId: string | null) => { trusted: boolean }
@@ -69,32 +53,17 @@ export type AppSessionsHost = {
   appProjectTarget: (id: string, parent?: string) => { path: string; isDefault: boolean }
   /** Registers a folder made for a new app as a trusted project, and tells the windows: `ProjectCreation.registerMadeFolder` */
   registerMadeFolder: (path: string, opts?: { trusted?: boolean }) => Promise<ProjectInfo>
-  readonly delegationFlow: DelegationFlow
-  deliver: (sessionId: string, text: string, attachments: Attachment[] | undefined, from: { sessionId: string; name: string; } | undefined, relayed: boolean, fromApp?: AppMessageSource, fromAppVia?: AppMessageVia, sendInput?: (handle: SessionHandle, text: string, inputId?: string) => void, stillAllowed?: () => string | null, relayedText?: string) => Promise<void>
-  readonly handles: Map<string, SessionHandle>
+  /** Mail from an app to a session, its task (`MailSessionsView.appMail`): the mail's id */
+  appMail: (app: AppRef, toSessionId: string, mail: { text: string; needsReply: boolean; choices?: readonly string[] }) => string
   listSessions: () => SessionInfo[]
   readonly meta: Map<string, SessionInfo>
-  onEvent: (raw: NormalizedEvent, from?: SessionHandle | null) => void
-  readonly record: SessionRecord
   rename: (sessionId: string, name: string) => void
-  /**
-   * The way a finished app-agent session goes (#378): to the session archive if still unused (`SessionTrash.trashIf`), then
-   * deleted for good unless a delete the person asked for joined it (`joined`)
-   */
-  trashIf: (sessionId: string, removeExternal: boolean, onlyIf: () => boolean) => Promise<'moved' | 'joined' | false>
-  purgeSession: (sessionId: string) => Promise<void>
-  emit: (e: NormalizedEvent) => void
-  readonly running: Map<string, { model: string | null; effort: string | null; verbosity: string | null; serviceTier: string | null; permissionPreset: PermissionPreset; }>
   readonly store: Store
-  /** Sessions waking right now (a finished app-agent session that is waking is in use) */
-  readonly resuming: ReadonlyMap<string, unknown>
-  /** Restarts applied at a turn's end and still under way (a finished app-agent session restarting is in use) */
-  readonly restartPolicy: { readonly deferredRestarts: ReadonlyMap<string, unknown> }
 }
 
 /**
  * The sessions an external app owns (#428): its builder session and the slot that names it (M4 C-1b, C-3), the check it runs,
- * the agents it asks for and the answer they give back (M4 D-1), and the host data it reads. What it reaches of the manager is
+ * the sessions it starts with a task mail (M4 D-1, design §7), and the host data it reads. What it reaches of the manager is
  * `AppSessionsHost`.
  */
 export class AppSessions {
@@ -372,25 +341,12 @@ export class AppSessions {
   }
 
   /**
-   * Runs an agent an app asked for (M4 D-1, plan decision 6): stands up **a new session per request** under that app and
-   * returns the answer once the turn ends. New per request: Claude's structured output (`outputFormat`) is fixed at the start
-   * of a query, and requests can have different schemas, so several piled up in one session would bleed an earlier request into
-   * a later answer. Its cwd is the project root for a project app, the Assistant's own empty folder for a user-folder app; its
-   * app slot (`appId`) is that app, and no apps are attached (`appsFor`). Its text is the app's own, not the person's
-   * (`fromApp`, framed by `appMessageFrame`, #120). **When it finishes its process is closed and it is left `idle`**, never
-   * `waiting_input`: a turn whose answer an app has collected is not a turn waiting on a person, so it never appears in the
-   * inbox; what becomes of the session is `agentRunEnded`'s. A cancellation (the call canceled, or something upstream stopped)
-   * interrupts it; the person stopping or deleting it ends the wait too, with a reason.
+   * Starts the session an app asked for (M4 D-1, design §7): **a new session per request** under that app, whose work is a mail
+   * from the app that needs its reply, and answers at once with the session and the mail; the app reads the replies itself
+   * (`appAnswers`). Its cwd is the project root for a project app, the Assistant's own empty folder for a user-folder app; its
+   * app slot (`appId`) is that app. Nothing waits for its turn, and nothing removes it: the app's code or the person archives it.
    */
-  async runAppAgent(
-    req: AgentRunRequest,
-    ctx: {
-      signal: AbortSignal
-      progress(message: string): void
-      onSession?(sessionId: string): void
-      onUsage?(tokens: { input: number; output: number }): void
-    },
-  ): Promise<AgentRunResult> {
+  async startAppAgent(req: AgentRunRequest): Promise<AgentRunResult> {
     const adapter = this.host.adapters.get(req.tool)
     if (!adapter) throw new Error(`${req.tool} is not an agent this Centralu has, so ${req.appName}'s request cannot run`)
     // Standing up a session with a tool that is not logged in would only surface on the first turn — this is
@@ -407,7 +363,6 @@ export class AppSessions {
     } else {
       cwd = assistantHome()
     }
-    if (ctx.signal.aborted) throw new Error('the request was cancelled before the agent started')
 
     /*
      * **The preset is `auto`**, the default every new session gets (owner decision 2026-11-05), **never above the lowest preset
@@ -415,11 +370,10 @@ export class AppSessions {
      * app cites: no session gains through an app what its own preset withholds. An inline view counts as its conversation's
      * session; through `call_app` an app is held as its caller is. Only calls from a screen opened in the window, with no
      * session's call open, give `auto`; a call whose chain can no longer be followed, or nothing open at all, gives `safe`. Not
-     * `safe` always, though the prompt is not the person's (the app's code sent it, and data pulled in from outside can be
-     * mixed into it: a prompt injection channel): it is held besides by no Centralu server and no apps
-     * (`session-app-wiring.ts`), no Centralu updates (`updates-asked.ts`), the project's trust for its files
-     * (`launch-inputs.ts`), and no other session answering a card raised here (only the person answers one). The person
-     * may lower it in the session's settings.
+     * `safe` always, though the task is not the person's (the app's code wrote it, and data pulled in from outside can be
+     * mixed into it: a prompt injection channel): it is held besides by no apps (`session-app-wiring.ts`), no Centralu updates (`updates-asked.ts`), the
+     * project's trust for its files (`launch-inputs.ts`), and no other session answering a card raised here (only the person
+     * answers one). The person may lower it in the session's settings.
      */
     const info = await this.host.createSession({
       projectId: req.app.projectId,
@@ -427,158 +381,12 @@ export class AppSessions {
       tool: req.tool,
       permissionPreset: this.callersPreset(req.callers),
       appId: req.app.appId,
-      appAgent: req.schema ? { outputSchema: req.schema } : {},
     })
-    const id = info.id
-    // A line in the run log (D-6) points at this session — so it can be jumped to from the log view even
-    // while it is still running
-    ctx.onSession?.(id)
-    // Several requests from the same app would otherwise share the same name — a timestamp is appended to
-    // tell them apart in the list. The name is never coined from the app's own text (it is someone else's
-    // words)
-    this.host.rename(id, `${req.appName} · agent ${new Date().toTimeString().slice(0, 5)}`)
-    const wait = new AgentRunWait(
-      (message) => ctx.progress(message),
-      () => this.host.meta.get(id)?.name ?? 'the agent session',
-      // Tokens spent are recorded on the request's own log line — the log view shows them added up per app
-      // (D-5)
-      (tokens) => ctx.onUsage?.(tokens),
-    )
-    this.host.agentRuns.set(id, wait)
-    const onAbort = () => {
-      if (this.host.agentRuns.get(id) !== wait) return
-      // Failed first: Claude's interrupt ends the turn once the CLI confirms it, and the wait would read that as "stopped" (#698)
-      wait.fail(new Error('the request was cancelled, so the agent was stopped'))
-      try {
-        this.host.handles.get(id)?.interrupt()
-      } catch {
-        // The session has already gone down — there is nothing left to stop
-      }
-    }
-    ctx.signal.addEventListener('abort', onAbort, { once: true })
-    try {
-      // It could have been canceled while the session was still being stood up — a listener attached to a
-      // signal that already fired is never called (the same pitfall as runtime.call)
-      if (ctx.signal.aborted) onAbort()
-      else await this.host.deliver(id, req.prompt, undefined, undefined, false, { appId: req.app.appId, projectId: req.app.projectId, name: req.appName }, 'request')
-      const { output } = await wait.done
-      /*
-       * Held from the answer until the desk says how the run ended (`agentRunEnded`) and the delete that may follow is final:
-       * only an answer can end it cleanly, and the person opening or writing to the session at any moment in between (its
-       * process's close included, which takes a real CLI up to seconds) makes it theirs
-       */
-      this.answeredRuns.set(id, { appName: req.appName, wait })
-      // The answer is read from the store — what a person sees in that session and what the app receives are
-      // the same text
-      return { sessionId: id, text: turnAnswer(this.host.store.messages.loadMessages(id, 50)), ...(output !== undefined ? { output } : {}) }
-    } finally {
-      ctx.signal.removeEventListener('abort', onAbort)
-      await this.finishAppAgent(id, wait)
-      if (wait.deleted) this.answeredRuns.delete(id)
-    }
-  }
-
-  /**
-   * App-agent sessions that answered (#378), from the answer until the desk has closed their run and what follows is
-   * done, with the run's wait, which says how the person took part if they did. The desk's verdict comes in the same
-   * call (the schema check).
-   */
-  private readonly answeredRuns = new Map<string, { appName: string; wait: AgentRunWait }>()
-
-  /**
-   * The person opened an app-agent session or wrote to it (#378) while its run was on, or before what follows its end
-   * was done: it has become theirs, and it stays. A card shown to them counts too, which the run's wait sees itself
-   * (`AgentRunWait`).
-   */
-  noteTookPart(sessionId: string, how: 'opened' | 'wrote'): void {
-    const wait = this.host.agentRuns.get(sessionId) ?? this.answeredRuns.get(sessionId)?.wait
-    if (wait) wait.personTookPart ??= how
-  }
-
-  /**
-   * A run_agent run is over (#378): its session is deleted when the run ended cleanly and nobody took part in it, and what it
-   * did is kept in the session archive as the run's record (the app's request, the answer, the whole conversation). It stays
-   * when the run failed, was stopped or cancelled (the person needs to see what went wrong), when a card was shown during it,
-   * or when the person opened it or wrote to it. It is deleted, not hidden (FR-20): a hidden session was indistinguishable from
-   * a deleted one, and an app calling run_agent a few dozen times a day filled the sidebar.
-   */
-  async agentRunEnded(run: { runId: string; sessionId: string; status: string }): Promise<void> {
-    const answered = this.answeredRuns.get(run.sessionId)
-    try {
-      if (!answered || run.status !== 'ok') return
-      // A failure leaves the session where it is, as before #378: never the app's to hear about
-      await this.deleteAnsweredAgent(run.runId, run.sessionId, answered).catch((e: Error) =>
-        console.error(`[apps] the agent session ${run.sessionId.slice(0, 8)} of a finished run was not deleted: ${e.message}`),
-      )
-    } finally {
-      // Only now: the person's part was heard until the delete was final
-      if (answered && this.answeredRuns.get(run.sessionId) === answered) this.answeredRuns.delete(run.sessionId)
-    }
-  }
-
-  private async deleteAnsweredAgent(runId: string, sessionId: string, answered: { appName: string; wait: AgentRunWait }): Promise<void> {
-    const m = this.host.meta.get(sessionId)
-    if (!m) return
-    // An attachment is a file the record does not copy: a session holding one stays, so nothing of it is lost
-    if ((await attachmentBytes(sessionId)) > 0) return
-    /*
-     * The tool's own conversation file goes with it when the tool can delete it: the record holds the whole conversation,
-     * and a file left behind would be listed under + → Past conversations for every run an app ever made.
-     */
-    const removeExternal = !!(m.externalId ?? m.importedFrom) && !!this.host.adapters.get(m.tool)?.deleteExternalConversation
-    /*
-     * Decided at the moment the session leaves (`onlyIf`), not before: a message, a wake or a card that came in the
-     * meantime keeps it. The record first: a session whose record could not be kept stays, so what it did is never lost
-     */
-    const trashed = await this.host.trashIf(sessionId, removeExternal, () => {
-      const now = this.host.meta.get(sessionId)
-      if (!now || answered.wait.personTookPart || this.inUse(now)) return false
-      const projectName = now.projectId ? (this.host.store.projects.listProjects().find((p) => p.id === now.projectId)?.name ?? null) : null
-      return this.host.store.keptRuns.keepRun({ runId, sessionId, sessionName: now.name, appName: answered.appName, projectName, tool: now.tool, keptAt: Date.now() })
-    })
-    if (!trashed) return
-    // The person deleted it meanwhile, which keeps a session in the session archive: theirs to purge, as any session they delete
-    if (trashed === 'moved') await this.host.purgeSession(sessionId)
-    // The app's runs panel reads the run as kept now
-    if (m.appId) this.host.emit({ type: 'external_app_runs_changed', appId: m.appId, projectId: m.projectId })
-  }
-
-  /**
-   * Woken since its run (a message, a card), waking, restarting, or holding something sent to it: in use, so it stays
-   * (#378). A restart applied at the turn's end (a setting changed during the run) closes the process and starts
-   * another; deleted in between, the restart then failed on a session that was gone. A turn or a card is the busy rule's
-   * (`atRest`); its background work is not read there, since it went with the process `finishAppAgent` closed, and a
-   * process it holds again is `handles`.
-   */
-  private inUse(m: SessionInfo): boolean {
-    const id = m.id
-    return (
-      !atRest({ ...m, backgroundTasks: [] }) ||
-      this.host.handles.has(id) ||
-      this.host.agentRuns.has(id) ||
-      this.host.resuming.has(id) ||
-      this.host.restartPolicy.deferredRestarts.has(id)
-    )
-  }
-
-  /** Lets an agent session that has handed over its answer (or otherwise ended) rest — closes the process and
-   * leaves it `idle` (see the comment on `runAppAgent`) */
-  private async finishAppAgent(sessionId: string, wait: AgentRunWait): Promise<void> {
-    if (this.host.agentRuns.get(sessionId) === wait) this.host.agentRuns.delete(sessionId)
-    // Being deleted right now — there is no session left to wrap up (trashSession itself closes the process)
-    if (wait.deleted) return
-    const h = this.host.handles.get(sessionId)
-    if (h) {
-      this.host.record.closeStream(sessionId)
-      // Closed before it is removed — so a message issued during close arrives as a message from the
-      // registered handle (the #157 guard in onEvent)
-      const closing = h.dispose().catch(() => {})
-      this.host.handles.delete(sessionId)
-      this.host.running.delete(sessionId)
-      await closing
-    }
-    if (!this.host.meta.has(sessionId)) return
-    this.host.onEvent({ type: 'state_change', sessionId, state: 'idle', reason: 'app_agent_finished' })
+    // Several requests from the same app would otherwise share the same name — a timestamp is appended to tell them apart
+    // in the list. The name is never coined from the app's own text (it is someone else's words)
+    this.host.rename(info.id, `${req.appName} · agent ${new Date().toTimeString().slice(0, 5)}`)
+    const mailId = this.host.appMail(req.app, info.id, { text: req.task, needsReply: true, ...(req.choices ? { choices: req.choices } : {}) })
+    return { sessionId: info.id, mailId }
   }
 
   private builderMap(): Record<string, string> {

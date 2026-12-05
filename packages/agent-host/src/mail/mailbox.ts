@@ -280,7 +280,7 @@ export class Mailbox {
       if (!m.needsReply || !row || row.settled !== null || row.answerId !== null) return { how: 'already', mail: m }
       this.records.settle(m.id, by, 'done', now)
       this.changed(m, [by])
-      this.owed.noticeAbout(m.sender, (who) => this.opts.texts.handledWithoutReply(m, isPerson(by) ? null : who), by)
+      this.owed.toldSender(m, { why: 'receiver' }, (who) => this.opts.texts.handledWithoutReply(m, isPerson(by) ? null : who), by)
       return { how: 'done', mail: m }
     })
   }

@@ -17,7 +17,7 @@ import type { SessionProcesses } from './session-processes.js'
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
 export type SessionSettingsHost = Pick<DelegationHost, 'meta' | 'store' | 'emit' | 'handles' | 'onEvent'> &
-  Pick<SessionStartsHost, 'openSession' | 'appSessions' | 'toolLabel'> &
+  Pick<SessionStartsHost, 'openSession' | 'toolLabel'> &
   Pick<SessionTrashHost, 'restartPolicy'> &
   Pick<RestartHost, 'restartSession'> &
   Pick<SessionRecordHost, 'cacheLedger' | 'sessionOf'> &
@@ -227,8 +227,6 @@ export class SessionSettings {
   markRead(sessionId: string, seq: number): void {
     const m = this.host.meta.get(sessionId)
     if (!m) return
-    // The person has this session open (#378): an app's agent session they read becomes theirs
-    this.host.appSessions.noteTookPart(sessionId, 'opened')
     m.lastReadSeq = Math.max(m.lastReadSeq, seq)
     this.host.store.sessions.markRead(sessionId, seq)
   }

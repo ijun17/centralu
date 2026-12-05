@@ -1,5 +1,5 @@
 import type { MailRow, MailboxRecords } from '../dev-services/store/mailbox.js'
-import { isPerson } from './address.js'
+import { isPerson, parseAddress } from './address.js'
 import type { MailReach } from './reach.js'
 import { shortId } from '../session-ref.js'
 import { find } from '../find.js'
@@ -8,6 +8,18 @@ import { MailRefused, type MailItem, type MailRead, type MailView } from './port
 /** `find`'s filters, as the mailbox reads them: `party` an address, `since` a time */
 export type MailQuery = { words?: readonly string[]; since?: number; unanswered?: 'by me' | 'by them'; party?: string }
 
+
+/**
+ * What an app reads of mail it sent (design §7, §12): where it stands, why when it was handled without a reply (`HandledWhy`, `by` a
+ * session id), and every reply, oldest first, with the choice picked when the mail had choices
+ */
+export type AppAnswers = {
+  state: 'waiting' | 'answered' | 'handled'
+  why?: string
+  error?: string
+  by?: string
+  replies: { id: string; text: string; at: number; choice?: { n: number; text: string } }[]
+}
 
 /** What it reads with: the mailbox's records and reach, its clock, and who the Assistant is */
 type ReadsDeps = {
@@ -82,6 +94,18 @@ export class MailReads {
     return [...unread, ...owed]
       .filter((m) => !seen.has(m.id) && seen.add(m.id))
       .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
+  }
+
+  /** What app `app` reads of its mail `mailId` (`AppAnswers`); null when it is not mail that app sent */
+  appAnswers(app: string, mailId: string): AppAnswers | null {
+    const m = this.d.records.message(mailId.trim())
+    if (!m || m.sender !== app) return null
+    const replies = this.d.records.repliesTo(m.id).map((r) => ({ id: r.id, text: r.body, at: r.createdAt, ...(r.facts.choice ? { choice: r.facts.choice } : {}) }))
+    if (replies.length > 0) return { state: 'answered', replies }
+    if (this.d.records.recipients(m.id).some((r) => r.settled === null)) return { state: 'waiting', replies }
+    const h = m.facts.handled
+    const by = h?.by ? parseAddress(h.by) : null
+    return { state: 'handled', ...(h ? { why: h.why } : {}), ...(h?.error ? { error: h.error } : {}), ...(by?.kind === 'session' ? { by: by.sessionId } : {}), replies }
   }
 
   /** How `reader` names parties, for the words given to it */

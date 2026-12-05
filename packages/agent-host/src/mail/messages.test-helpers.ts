@@ -47,7 +47,7 @@ export function world() {
       return s && { projectId: s.projectId, askedBy: s.askedBy ?? null, here: s.here ?? true, host: 'here', ...(s.name ? { name: s.name } : {}) }
     },
     assistantId: () => 'orc',
-    appCalledBy: () => false,
+    appName: () => undefined,
     project: (id) => projects.get(id),
     shown: (a, reader) => refs.shown(a, reader),
   }

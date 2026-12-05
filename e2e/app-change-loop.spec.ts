@@ -92,7 +92,7 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
     const src = readFileSync(file, 'utf8')
     if (src.split(end).length !== 2) throw new Error('the template changed: server.mjs should end its factory with `return server` once')
     const tool = `  centralu.tool(server, 'summarize', { description: 'Sum up the count', inputSchema: z.object({}), annotations: { readOnlyHint: true } }, async () => ({
-    content: [{ type: 'text', text: String(await centralu.agent('Sum up the count ' + state.count)) }],
+    content: [{ type: 'text', text: JSON.stringify(await centralu.agent('Sum up the count ' + state.count)) }],
   }))
 `
     writeFileSync(file, src.replace(end, tool + end))
@@ -115,7 +115,7 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
     timing: { idleMs: 60_000, graceMs: 1_000, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000 },
   })
   rt.refresh()
-  // The agent the app asked for — the person approved it immediately, and it runs until the test releases it
+  // The session the app starts — the person approved it immediately, and it starts once the test releases it
   let release: () => void = () => {}
   rt.attachBrokerHost({
     defaultAgentTool: () => 'claude',
@@ -123,10 +123,9 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
     askCapability: async () => 'allow',
     asksPerson: () => false,
     hostData: () => Promise.reject(new Error('not part of this test')),
-    runAgent: async (_req, ctx) => {
-      ctx.onSession('s-agent')
+    startAgent: async () => {
       await new Promise<void>((r) => (release = r))
-      return { sessionId: 's-agent', text: 'The count is small.' }
+      return { sessionId: 's-agent', mailId: 'm_count' }
     },
   })
   const secret = `e2e-${Math.random().toString(36).slice(2)}-${'x'.repeat(40)}`.replace(/[^A-Za-z0-9_-]/g, 'x')

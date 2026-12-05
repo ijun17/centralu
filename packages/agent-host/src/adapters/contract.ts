@@ -162,17 +162,6 @@ export type CreateSessionOpts = {
    */
   apps?: SessionApps
   /**
-   * The JSON schema this session's answer must follow (M4 D-1 — an agent an app asked for by
-   * giving a `schema`). The root is an object.
-   *
-   * The two tools take it in different places: Claude receives it only **when starting the
-   * query** (`outputFormat`, per query). Codex receives it **per turn** (`outputSchema` on
-   * `turn/start`). So an app's request is always given to a fresh session per request — the format
-   * of a running session cannot be changed mid-flight. A turn answered with the schema arrives as
-   * `turn_complete.output` (Claude) — for Codex, the last message itself is that JSON.
-   */
-  outputSchema?: Record<string, unknown>
-  /**
    * The role description the app vouches for. **Appended** to the tool's default prompt.
    *
    * Why this is not kept as a file (AGENTS.md): it would disappear along with a person deleting or

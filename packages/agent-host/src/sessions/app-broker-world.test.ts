@@ -21,7 +21,7 @@ async function session(world: BrokerWorld, tool: 'claude' | 'codex' = 'claude'):
   return (await world.rpc('agents.createSession', { projectId: world.projectId, cwd: world.repo, tool })) as SessionInfo
 }
 
-/** What the app-agents test does from its fake agent: a write to the store */
+/** A write to the store, as a fake agent makes one */
 function markRead(world: BrokerWorld, sessionId: string, outcomes: string[]): void {
   try {
     world.store.sessions.markRead(sessionId, 0)

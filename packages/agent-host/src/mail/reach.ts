@@ -1,4 +1,4 @@
-import { isPerson, parseAddress, sessionAddress } from './address.js'
+import { appOf, isPerson, parseAddress, sessionAddress } from './address.js'
 import type { MailRefusal } from './rules.js'
 
 /*
@@ -18,7 +18,8 @@ export type ReachHost = {
   starterElsewhere?(id: string): string | null
   /** The Assistant's session id, or null before it exists */
   assistantId(): string | null
-  appCalledBy(app: string, session: string): boolean
+  /** An app of this host, by its name a person reads; undefined when it is not listed */
+  appName(app: { projectId: string | null; appId: string }): string | undefined
   /** A project of this host: whether it is trusted. Undefined: this host does not know it (a deleted project) */
   project(projectId: string): { trusted: boolean; name?: string } | undefined
   /**
@@ -82,7 +83,10 @@ export function mailReach(host: ReachHost): MailReach {
       // Only a session of this host: one of another (`foreign`) or a linked machine's that this host started reads as `elsewhere`
       return s.info.host === 'here' ? (host.starterElsewhere?.(s.id) ?? null) : null
     },
-    labelOf: (address, reader) => sessionOf(address)?.info?.name ?? shownId(address, reader),
+    labelOf: (address, reader) => {
+      const app = appOf(address, host.hostId)
+      return (app ? (host.appName(app) ?? app.appId) : sessionOf(address)?.info?.name) ?? shownId(address, reader)
+    },
     shownId,
     elsewhere: (address) => sessionOf(address)?.info?.host === 'elsewhere',
     gone: (address) => {
@@ -97,7 +101,7 @@ export function mailReach(host: ReachHost): MailReach {
       if (!f || !t) return 'bad_address'
       // The person of another host writes here only from a hub that links this one: what reads that address as the person relies on it
       if (f.kind === 'session' && isPerson(from) && host.hubPerson?.(f.host) !== true) return 'not_allowed'
-      // Nobody writes to Centralu, and apps take no mail yet
+      // Nobody writes to Centralu, and apps take no mail (design §7): a reply to an app's mail is stored for it to read
       if (t.kind === 'centralu' || t.kind === 'app') return 'not_allowed'
       if (t.kind === 'session' && t.host !== host.hostId) return 'elsewhere'
       const receiver = sessionOf(to)
@@ -106,8 +110,8 @@ export function mailReach(host: ReachHost): MailReach {
         if (receiver.info.host === 'elsewhere') return 'elsewhere'
       }
       if (f.kind === 'centralu' || f.kind === 'person') return null
-      // An app writes to a session that called it, and to nobody else yet
-      if (f.kind === 'app') return receiver && host.appCalledBy(from, receiver.id) ? null : 'not_allowed'
+      // An app writes to sessions only, through the broker, which decides which: the one it starts, or one that called it (design §7, §12)
+      if (f.kind === 'app') return t.kind === 'session' ? null : 'not_allowed'
       // From here on the sender is a session, which must still be here
       return sessionOf(from)?.info?.here ? null : 'gone'
     },

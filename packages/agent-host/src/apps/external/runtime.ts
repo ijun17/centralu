@@ -180,7 +180,7 @@ export class ExternalApps {
         noticeSession: (ref, address) => this.notices.open(this.startEnv.appKey(ref), address),
       },
       deps.permissions ?? memoryCapabilityBook(),
-      () => ({ questionMs: this.timing.capabilityQuestionMs, agentRateWindowMs: this.timing.agentRateWindowMs }),
+      () => ({ questionMs: this.timing.capabilityQuestionMs }),
       this.deps.runs ?? null,
     )
     this.secrets = new SecretStore(deps.dataRoot)

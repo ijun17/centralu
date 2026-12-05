@@ -169,11 +169,6 @@ export class SessionStarts {
        * this relationship the moment they launch it.
        */
       builderOf?: AppRef
-      /**
-       * This is an agent session an app asked for (M4 D-1) — filled only by `runAppAgent`. Loads the
-       * answer schema into the adapter (`outputSchema`).
-       */
-      appAgent?: { outputSchema?: Record<string, unknown> }
       /** The same-project session that started this agent (#561). */
       askedBy?: string
       /** The session whose conversation this one is a copy of (#677, a fork of a busy session) */
@@ -341,9 +336,6 @@ export class SessionStarts {
           inheritsHandoff: !!params.handoff?.fromSessionId,
           apps,
           memory: false,
-          // The answer schema an app supplied when it asked for this (M4 D-1) — Claude gets it on this
-          // session's query, Codex gets it on every turn of this session
-          ...(params.appAgent?.outputSchema ? { outputSchema: params.appAgent.outputSchema } : {}),
         }),
         from.sink,
         this.untrusted(info.projectId),
@@ -574,7 +566,7 @@ export class SessionStarts {
    */
   private launchOptions(
     m: SessionInfo,
-    o: Pick<CreateSessionOpts, 'model' | 'effort' | 'verbosity' | 'serviceTier' | 'permissionPreset' | 'resumeExternalId' | 'knownGoal' | 'outputSchema'> & {
+    o: Pick<CreateSessionOpts, 'model' | 'effort' | 'verbosity' | 'serviceTier' | 'permissionPreset' | 'resumeExternalId' | 'knownGoal'> & {
       tool: ToolName
       cwd: string
       noCodeIntelligence: boolean
@@ -649,7 +641,6 @@ export class SessionStarts {
       // An approved MCP server is a user-folder app — an Assistant receives those apps right here (M4
       // A-7)
       apps: o.apps,
-      ...(o.outputSchema ? { outputSchema: o.outputSchema } : {}),
     }
   }
 

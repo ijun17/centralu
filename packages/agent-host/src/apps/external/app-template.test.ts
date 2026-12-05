@@ -8,7 +8,7 @@ import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { serveBroker, type BrokerHandler } from './broker.js'
-import { ExternalApps, resultText, type AgentRunRequest, type AppRef, type BrokerHost } from './runtime.js'
+import { ExternalApps, resultText, type AgentRunRequest, type AppRef } from './runtime.js'
 import { appTemplateDir, scaffoldApp } from './scaffold.js'
 import { StreamTransport } from './stream-transport.js'
 import { fakeBrokerHost, until } from './test-helpers.js'
@@ -240,7 +240,7 @@ describe('the helper', () => {
       serverUsing(`serveStdio(() => {
   const server = new McpServer({ name: 'asker', version: '0' }, { capabilities: { tools: {} } })
   centralu.tool(server, 'summarize', { description: 'Summarize', inputSchema: z.object({ text: z.string() }), annotations: { readOnlyHint: true } },
-    async ({ text }) => ({ content: [{ type: 'text', text: await centralu.agent('summarize: ' + text, { schema: { type: 'object' } }) }] }))
+    async ({ text }) => ({ content: [{ type: 'text', text: JSON.stringify(await centralu.agent('summarize: ' + text)) }] }))
   centralu.tool(server, 'ask_other', { description: 'Ask another app', annotations: { readOnlyHint: true } },
     async () => ({ content: [{ type: 'text', text: String(await centralu.callApp('other', 'echo', { text: 'hi' })) }] }))
   return server
@@ -260,9 +260,9 @@ describe('the helper', () => {
 })
 
 /**
- * The helper that requests an agent (M4 D-1) — the path from the template's `centralu.agent()` to the
- * desk. The body of it (a session) is the host's core's job, so here a fake host receives it instead.
- * The session side is exercised with a real manager in sessions/app-agents.test.ts.
+ * The helper that starts a session (M4 D-1, design §7) — the path from the template's `centralu.agent()` to the desk, and
+ * `centralu.answers()` reading the replies to the app's mail. The body of it (a session and its mail) is the host's core's
+ * job, so here a fake host receives it instead; the session side runs with a real manager in sessions/app-mail.test.ts.
  */
 describe('centralu.agent (D-1)', () => {
   const asker = (id: string, uses: unknown) => {
@@ -273,10 +273,15 @@ describe('centralu.agent (D-1)', () => {
       join(dir, 'server.mjs'),
       serverUsing(`serveStdio(() => {
   const server = new McpServer({ name: '${id}', version: '0' }, { capabilities: { tools: {} } })
-  centralu.tool(server, 'summarize', { description: 'Summarize', inputSchema: z.object({ text: z.string(), tool: z.string().optional(), schema: z.boolean().optional() }), annotations: { readOnlyHint: true } },
-    async ({ text, tool, schema }) => {
-      const answer = await centralu.agent('summarize: ' + text, { ...(tool ? { tool } : {}), ...(schema ? { schema: { type: 'object', properties: { summary: { type: 'string' } }, required: ['summary'] } } : {}) })
-      return typeof answer === 'string' ? { content: [{ type: 'text', text: answer }] } : { content: [{ type: 'text', text: 'json' }], structuredContent: answer }
+  centralu.tool(server, 'summarize', { description: 'Summarize', inputSchema: z.object({ text: z.string(), tool: z.string().optional(), choices: z.boolean().optional() }), annotations: { readOnlyHint: true } },
+    async ({ text, tool, choices }) => {
+      const started = await centralu.agent('summarize: ' + text, { ...(tool ? { tool } : {}), ...(choices ? { choices: ['short', 'long'] } : {}) })
+      return { content: [{ type: 'text', text: started.mailId }], structuredContent: started }
+    })
+  centralu.tool(server, 'answers', { description: 'Read the replies', inputSchema: z.object({ mailId: z.string() }), annotations: { readOnlyHint: true } },
+    async ({ mailId }) => {
+      const read = await centralu.answers(mailId)
+      return { content: [{ type: 'text', text: read.state }], structuredContent: read }
     })
   return server
 })`),
@@ -284,46 +289,43 @@ describe('centralu.agent (D-1)', () => {
     return dir
   }
 
-  it('a declaring app\'s request reaches the host\'s agent, and with a schema, validated JSON comes back as structuredContent', async () => {
+  it('a declaring app\'s request reaches the host, which starts a session with the task (and choices) as its mail; the app has both ids at once', async () => {
     asker('asker', { agent: true })
     const seen: AgentRunRequest[] = []
     const r = runtime()
-    const host: BrokerHost = fakeBrokerHost({
-      runAgent: async (req) => {
-        seen.push(req)
-        return req.schema ? { sessionId: 's-agent', text: 'Here you go.', output: { summary: 'short' } } : { sessionId: 's-agent', text: 'A short summary.' }
-      },
-    })
-    r.attachBrokerHost(host)
+    r.attachBrokerHost(fakeBrokerHost({ startAgent: async (req) => (seen.push(req), { sessionId: 's-agent', mailId: `m${seen.length}` }) }))
     const plain = await r.call(ref('asker'), 'summarize', { text: 'hello' }, { kind: 'session', sessionId: 's1' })
-    expect([plain.status, resultText(plain.result!)]).toEqual(['ok', 'A short summary.'])
-    const json = await r.call(ref('asker'), 'summarize', { text: 'hello', schema: true }, { kind: 'session', sessionId: 's1' })
-    expect([json.status, json.result!.structuredContent]).toEqual(['ok', { summary: 'short' }])
-    expect(seen.map((q) => [q.app, q.appName, q.tool, q.prompt, q.schema ?? null])).toEqual([
+    expect([plain.status, plain.result!.structuredContent]).toEqual(['ok', { sessionId: 's-agent', mailId: 'm1' }])
+    const offered = await r.call(ref('asker'), 'summarize', { text: 'hello', choices: true }, { kind: 'session', sessionId: 's1' })
+    expect([offered.status, resultText(offered.result!)]).toEqual(['ok', 'm2'])
+    expect(seen.map((q) => [q.app, q.appName, q.tool, q.task, q.choices ?? null])).toEqual([
       [ref('asker'), 'Counter', 'claude', 'summarize: hello', null],
-      [ref('asker'), 'Counter', 'claude', 'summarize: hello', { type: 'object', properties: { summary: { type: 'string' } }, required: ['summary'] }],
+      [ref('asker'), 'Counter', 'claude', 'summarize: hello', ['short', 'long']],
     ])
   })
 
-  it('an answer that does not match the schema is never handed to the app — states the reason and the answer received', async () => {
+  it('the app reads the replies to its own mail with no call open, and is refused a mail that is not its own', async () => {
     asker('asker', { agent: true })
     const r = runtime()
-    r.attachBrokerHost(fakeBrokerHost({ runAgent: async () => ({ sessionId: 's', text: '', output: { summary: 42 } }) }))
-    const out = await r.call(ref('asker'), 'summarize', { text: 'x', schema: true }, { kind: 'session', sessionId: 's1' })
-    expect(out.status).toBe('error')
-    expect(resultText(out.result!)).toContain("centralu.agent() failed: run_agent: the agent's answer does not match the schema")
-    expect(resultText(out.result!)).toContain('The answer was: {"summary":42}')
+    const answers = { state: 'answered', replies: [{ id: 'm2', text: 'Short.', at: 5, choice: { n: 1, text: 'short' } }] }
+    const asked: [AppRef, string][] = []
+    r.attachBrokerHost(fakeBrokerHost({ appAnswers: (app, mailId) => (asked.push([app, mailId]), mailId === 'm1' ? answers : null) }))
+    const mine = await r.call(ref('asker'), 'answers', { mailId: 'm1' }, { kind: 'session', sessionId: 's1' })
+    expect([mine.status, mine.result!.structuredContent]).toEqual(['ok', answers])
+    const other = await r.call(ref('asker'), 'answers', { mailId: 'm9' }, { kind: 'session', sessionId: 's1' })
+    expect(resultText(other.result!)).toBe('centralu.answers() failed: answers refused: "m9" is not a mail this app sent')
+    expect(asked).toEqual([[ref('asker'), 'm1'], [ref('asker'), 'm9']])
   })
 
   it('refuses a default-agent request clearly when the host serves apps without adapters', async () => {
     asker('any', { agent: true })
     const r = runtime()
-    const runAgent = vi.fn()
-    r.attachBrokerHost(fakeBrokerHost({ defaultAgentTool: () => null, runAgent }))
+    const startAgent = vi.fn()
+    r.attachBrokerHost(fakeBrokerHost({ defaultAgentTool: () => null, startAgent }))
     const out = await r.call(ref('any'), 'summarize', { text: 'x' }, { kind: 'session', sessionId: 's1' })
     expect(out.status).toBe('error')
     expect(resultText(out.result!)).toContain('No agent adapter is available. Install and configure an agent CLI')
-    expect(runAgent).not.toHaveBeenCalled()
+    expect(startAgent).not.toHaveBeenCalled()
   })
 
   it('only tools the declaration allows — true allows only the default agent, a list allows only what it names', async () => {
@@ -331,13 +333,13 @@ describe('centralu.agent (D-1)', () => {
     asker('listed', { agent: ['codex'] })
     const tools: string[] = []
     const r = runtime()
-    r.attachBrokerHost(fakeBrokerHost({ runAgent: async (req) => (tools.push(req.tool), { sessionId: 's', text: `ran on ${req.tool}` }) }))
+    r.attachBrokerHost(fakeBrokerHost({ startAgent: async (req) => (tools.push(req.tool), { sessionId: 's', mailId: `on ${req.tool}` }) }))
     const s1 = { kind: 'session' as const, sessionId: 's1' }
     const byName = await r.call(ref('any'), 'summarize', { text: 'x', tool: 'codex' }, s1)
     expect(resultText(byName.result!)).toContain('run_agent refused: this app declared "agent": true, which lets it use the person\'s default agent (claude) only')
-    expect(resultText((await r.call(ref('listed'), 'summarize', { text: 'x', tool: 'codex' }, s1)).result!)).toBe('ran on codex')
+    expect(resultText((await r.call(ref('listed'), 'summarize', { text: 'x', tool: 'codex' }, s1)).result!)).toBe('on codex')
     // If the default tool (claude) is not in the list, a request naming no tool falls back to the list's first tool — it never resolves outside the declaration
-    expect(resultText((await r.call(ref('listed'), 'summarize', { text: 'x' }, s1)).result!)).toBe('ran on codex')
+    expect(resultText((await r.call(ref('listed'), 'summarize', { text: 'x' }, s1)).result!)).toBe('on codex')
     const outside = await r.call(ref('listed'), 'summarize', { text: 'x', tool: 'claude' }, s1)
     expect(resultText(outside.result!)).toContain('run_agent refused: claude is not in this app\'s "uses.agent" (codex)')
     expect(tools).toEqual(['codex', 'codex'])
@@ -356,8 +358,8 @@ describe('centralu.agent (D-1)', () => {
       env: { PATH: process.env.PATH!, CENTRALU_BROKER_IDLE_MS: '400' },
     })
     const fd3 = child.stdio[3] as Socket
-    const slow: BrokerHandler = () => new Promise((resolve) => setTimeout(() => resolve({ content: [{ type: 'text', text: 'finally done' }] }), 1_200))
-    const closeBroker = serveBroker(fd3, { openRun: () => new AbortController().signal, note: () => {}, refused: () => {}, busy: () => null, notify: async () => null }, slow, { keepaliveMs })
+    const slow: BrokerHandler = () => new Promise((resolve) => setTimeout(() => resolve({ content: [{ type: 'text', text: 'started' }], structuredContent: { sessionId: 's', mailId: 'finally done' } }), 1_200))
+    const closeBroker = serveBroker(fd3, { openRun: () => new AbortController().signal, note: () => {}, refused: () => {}, busy: () => null, notify: async () => null, answers: () => ({ refused: 'no' }) }, slow, { keepaliveMs })
     const relayed: unknown[] = []
     try {
       const c = new Client({ name: 'host', version: '0' }, { versionNegotiation: { mode: 'auto' } })
@@ -385,10 +387,10 @@ describe('centralu.agent (D-1)', () => {
 
   it('a host → app call also survives past its own cap — a beat the helper relays up resets the host\'s timer too', async () => {
     asker('asker', { agent: true })
-    // Shortens the cap on a host → app call to 0.8 seconds, while the agent takes 2 seconds
+    // Shortens the cap on a host → app call to 0.8 seconds, while the session takes 2 seconds to start
     const r = runtime({ callTimeoutMs: 800, brokerKeepaliveMs: 100 })
     r.attachBrokerHost(
-      fakeBrokerHost({ runAgent: () => new Promise((resolve) => setTimeout(() => resolve({ sessionId: 's', text: 'slow but done' }), 2_000)) }),
+      fakeBrokerHost({ startAgent: () => new Promise((resolve) => setTimeout(() => resolve({ sessionId: 's', mailId: 'slow but done' }), 2_000)) }),
     )
     const out = await r.call(ref('asker'), 'summarize', { text: 'x' }, { kind: 'session', sessionId: 's1' })
     expect([out.status, out.error, out.result && resultText(out.result)]).toEqual(['ok', null, 'slow but done'])
@@ -408,16 +410,17 @@ describe('the shutdown promise (S-5)', () => {
       serverUsing(`serveStdio(() => {
   const server = new McpServer({ name: 'closer', version: '0' }, { capabilities: { tools: {} } })
   centralu.tool(server, 'ask', { description: 'Ask', annotations: { readOnlyHint: true } }, async () => {
-    try { return { content: [{ type: 'text', text: String(await centralu.agent('x')) }] } } catch (e) { return { content: [{ type: 'text', text: e.message }] } }
+    try { return { content: [{ type: 'text', text: (await centralu.agent('x')).mailId }] } } catch (e) { return { content: [{ type: 'text', text: e.message }] } }
   })
   return server
 })`),
     )
     const child = spawn('node', ['server.mjs'], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe', 'overlapped'], env: { PATH: process.env.PATH! } })
     const fd3 = child.stdio[3] as Socket
-    // A real broker server on fd 3, playing the host's part — answers that any run id is open, and the desk answers with one line
-    const closeBroker = serveBroker(fd3, { openRun: () => new AbortController().signal, note: () => {}, refused: () => {}, busy: () => null, notify: async () => null }, async () => ({
-      content: [{ type: 'text', text: 'the agent answered' }],
+    // A real broker server on fd 3, playing the host's part — answers that any run id is open, and the desk answers with a started session
+    const closeBroker = serveBroker(fd3, { openRun: () => new AbortController().signal, note: () => {}, refused: () => {}, busy: () => null, notify: async () => null, answers: () => ({ refused: 'no' }) }, async () => ({
+      content: [{ type: 'text', text: 'started' }],
+      structuredContent: { sessionId: 's', mailId: 'the session started' },
     }))
     let exited = false
     child.on('exit', () => (exited = true))
@@ -425,7 +428,7 @@ describe('the shutdown promise (S-5)', () => {
       const c = new Client({ name: 'host', version: '0' }, { versionNegotiation: { mode: 'auto' } })
       await c.connect(new StreamTransport(child.stdout!, child.stdin!, { pid: child.pid ?? null }))
       const r = await c.callTool({ name: 'ask', arguments: {}, _meta: { 'centralu/runId': 'run_test' } })
-      expect(resultText(r as never)).toBe('the agent answered')
+      expect(resultText(r as never)).toBe('the session started')
 
       // Closes only stdin — fd 3 is left open on the host side
       child.stdin!.end()

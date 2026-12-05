@@ -1,5 +1,6 @@
 import type { MailRow, MailboxRecords, RecipientRow } from '../dev-services/store/mailbox.js'
-import { isPerson, parseAddress } from './address.js'
+import type { HandledWhy } from '../dev-services/store/mail-facts.js'
+import { isPerson, parseAddress, senderKind } from './address.js'
 import type { MailTexts, StopReason } from './mail-texts.js'
 import type { MailItem, MailView } from './port.js'
 
@@ -59,7 +60,7 @@ export class OwedReplies {
     this.d.run(() => {
       if (this.d.records.settle(m.id, recipient, 'done', this.d.now()) === 0) return
       this.d.changed(m, [recipient])
-      this.noticeAbout(m.sender, (by) => this.d.texts.unansweredAfterReminders(m, by), recipient)
+      this.toldSender(m, { why: 'reminders' }, (by) => this.d.texts.unansweredAfterReminders(m, by), recipient)
     })
   }
 
@@ -71,7 +72,7 @@ export class OwedReplies {
         if (!m || this.d.records.settle(m.id, session, 'done', this.d.now()) === 0) continue
         this.d.changed(m, [session])
         const told = reason.why === 'stoppedBy' ? { ...reason, you: m.sender === reason.by } : reason
-        this.noticeAbout(m.sender, (by) => this.d.texts.stoppedWithout(m, by, told), session)
+        this.toldSender(m, reason, (by) => this.d.texts.stoppedWithout(m, by, told), session)
       }
     })
   }
@@ -87,6 +88,15 @@ export class OwedReplies {
         }
       }
     })
+  }
+
+  /**
+   * The sender of `m` hears why `about` left it without a reply: a session by a notice from Centralu, an app as the mail's state, as
+   * it takes no mail (design §7, §12)
+   */
+  toldSender(m: MailRow, why: HandledWhy, body: (about: { name: string; id: string }) => string, about: string): void {
+    if (senderKind(m.sender) === 'app') this.d.records.handledWhy(m.id, why)
+    else this.noticeAbout(m.sender, body, about)
   }
 
   /** A notice from Centralu to a session `to` about `about`, named as `to` names it; none to the person, an app or another computer's party */

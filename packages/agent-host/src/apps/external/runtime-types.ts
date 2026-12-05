@@ -111,8 +111,6 @@ export type RuntimeTiming = {
    * chance to answer.
    */
   capabilityQuestionMs: number
-  /** The window for counting how many times one app has started an agent (D-5, `AGENT_RUNS_PER_WINDOW`) — one minute. Reduced by tests */
-  agentRateWindowMs: number
   /**
    * After the host's first scan, the wait before it starts again the apps that held busy when the last host stopped
    * (#1236, `BusyBook`): in a swap the previous host is stopping its own copies meanwhile
@@ -144,7 +142,6 @@ export const DEFAULT_TIMING: RuntimeTiming = {
   brokerKeepaliveMs: BROKER_KEEPALIVE_MS,
   capabilityQuestionMs: APP_CAPABILITY_QUESTION_MS,
   resumeBusyMs: 3_000,
-  agentRateWindowMs: 60_000,
 }
 
 export type ExternalAppsDeps = {

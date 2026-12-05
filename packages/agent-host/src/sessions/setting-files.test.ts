@@ -212,23 +212,17 @@ const MAKE: Record<Kind, (tool: ToolName) => Promise<string>> = {
 }
 
 /**
- * An agent an app assigned (M4 D-1) — stood up through the same door the intermediary calls
- * (`runAppAgent`). The id is received the moment the session stands up, and the turn is never
- * finished (the fake tool never answers) — what is checked here is only what it received at
- * launch. The adapter is made to report that it is installed and logged in: Codex is not logged
- * in on this machine, and being logged in is not what this test checks.
+ * A session an app started (M4 D-1, design §7) — stood up through the same door the broker calls (`startAppAgent`); its
+ * task goes as mail, which this world does not carry, and what is checked here is only what it received at launch. The
+ * adapter is made to report that it is installed and logged in: Codex is not logged in on this machine, and being logged
+ * in is not what this test checks.
  */
 async function appAgent(tool: ToolName, appProjectId: string | null, appId: string): Promise<string> {
   const adapter = adapters.get(tool)!
   adapter.detect = async () => ({ tool, installed: true, loggedIn: true, detail: 'test' })
-  return new Promise<string>((resolve, reject) => {
-    mgr
-      .appSessions.runAppAgent(
-        { app: { projectId: appProjectId, appId }, appName: `App ${appId}`, tool, prompt: 'look around', callers: [{ kind: 'person' }] },
-        { signal: new AbortController().signal, progress: () => {}, onSession: resolve },
-      )
-      .catch(reject)
-  })
+  vi.spyOn(mgr.mail, 'appMail').mockReturnValue('m_task')
+  const { sessionId } = await mgr.appSessions.startAppAgent({ app: { projectId: appProjectId, appId }, appName: `App ${appId}`, tool, task: 'look around', callers: [{ kind: 'person' }] })
+  return sessionId
 }
 
 const PRESETS: PermissionPreset[] = ['safe', 'normal', 'edits', 'auto']

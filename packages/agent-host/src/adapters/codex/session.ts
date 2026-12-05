@@ -500,7 +500,6 @@ export class CodexSession implements SessionHandle {
         ...(clientId ? { clientUserMessageId: clientId } : {}),
         input: inputs.map(({ text }) => ({ type: 'text', text })),
         ...this.turnSettings(),
-        ...this.outputSchemaParam(),
       })
       // The turn also rides on the response, which can come before its notification (the target of a Stop)
       .then((res) => {
@@ -525,19 +524,6 @@ export class CodexSession implements SessionHandle {
       ...(model ? { model } : {}),
       ...(effort ? { effort } : {}),
     }
-  }
-
-  /**
-   * A turn belonging to an agent that an app gave a schema and asked for (M4 D-1). Codex receives
-   * the schema **per turn** — the installed 0.153.4's generated type is
-   * `TurnStartParams.outputSchema` (an optional JSON Schema that constrains the final assistant
-   * message for this turn). So it is loaded onto every turn of this session: leaving it out even
-   * once means that turn's last message is free text outside the schema. The answer is the last
-   * message itself — the manager reads and validates that text as JSON. We could not re-verify by
-   * running it while logged out (confirmed only from the generated type).
-   */
-  private outputSchemaParam(): Record<string, unknown> {
-    return this.opts.outputSchema ? { outputSchema: this.opts.outputSchema } : {}
   }
 
   respondApproval(requestId: string, decision: ApprovalDecision, _scope?: ApprovalScope, matcher?: string): boolean {

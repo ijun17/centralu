@@ -7,6 +7,10 @@ import { z } from 'zod'
 export const RELEASE_WHY = ['reminders', 'waited', 'working', 'waiting', 'stopped', 'error', 'gone', 'lost', 'limit', 'network', 'interrupted', 'quit', 'shutdown', 'uncontinued'] as const
 export type ReleaseWhy = (typeof RELEASE_WHY)[number]
 
+/** Why an app's mail was handled without a reply (design §7, §12): `receiver`, `reminders`, or a `StopReason`'s words */
+export const HandledWhy = z.object({ why: z.string(), error: z.string().optional(), by: z.string().optional() })
+export type HandledWhy = z.infer<typeof HandledWhy>
+
 /** `facts`: what only Centralu writes about a message (mailbox.ts, docs/plans/mailbox.md §5.4). Every key optional; a key a newer build added is kept */
 export const MailFacts = z.looseObject({
   outcome: z.enum(['finished', 'failed', 'stopped', 'paused', 'waiting']).optional(),
@@ -68,5 +72,7 @@ export const MailFacts = z.looseObject({
   picked: z.boolean().optional(),
   /** On a reply to mail that offered choices (#2633): the number picked (0: none of them) and that choice's words as offered, so a reader matches by either */
   choice: z.object({ n: z.number().int().min(0), text: z.string() }).optional(),
+  /** On mail an app sent: why it was handled without a reply (`HandledWhy`) */
+  handled: HandledWhy.optional(),
 })
 export type MailFacts = z.infer<typeof MailFacts>

@@ -1,5 +1,4 @@
 import { saveWorktreeRecovery, clearRecoveredBranchMark, worktreeRecoveryDir, type WorktreeRecovery } from '../dev-services/worktree-recovery.js'
-import { AgentRunWait } from './app-agents.js'
 import { withoutStop } from '../tool-answers.js'
 import { basename, dirname, join } from 'node:path'
 import { lstatSync, statSync } from 'node:fs'
@@ -139,7 +138,6 @@ export function worktreeSetupNotice(problems: readonly string[]): string {
  * manager builds it with getters for its fields, so each is read when used, never kept.
  */
 export type WorktreeHost = {
-  readonly agentRuns: Map<string, AgentRunWait>
   archiveBusy: (sessionId: string) => boolean
   cwdOf: (projectId: string | null) => string
   gitTrust: (projectId: string | null) => { trusted: boolean; }
@@ -589,9 +587,8 @@ export class WorktreeSessions {
      * holds (`/loop`, a scheduled prompt) is not work: stop cannot reach it, so it does not hold the cleanup either
      */
     const work = this.host.handles.has(target.id) ? workTasks(target.backgroundTasks) : []
-    const running = this.host.agentRuns.has(target.id)
-    if (running || !atRest({ ...target, backgroundTasks: work })) {
-      if (!running && atRest({ ...target, backgroundTasks: [] })) {
+    if (!atRest({ ...target, backgroundTasks: work })) {
+      if (atRest({ ...target, backgroundTasks: [] })) {
         const names = (tasks: readonly BackgroundTask[]) => (tasks.length ? tasks.map((t) => frameField(t.description)).join(', ') : null)
         return {
           ok: false,

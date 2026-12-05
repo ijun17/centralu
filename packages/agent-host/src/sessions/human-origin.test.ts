@@ -98,13 +98,12 @@ describe('nothing else is stamped', () => {
     expect(adapter.last!.origins).toEqual([undefined])
   })
 
-  it('an app\'s notice and an inline app view\'s message', async () => {
+  it('an inline app view\'s message', async () => {
     const s = await session()
     const app = { appId: 'project-board', projectId: null, name: 'Project board' }
-    await mgr.inputs.appNotice(s.id, 'merged #77', app)
     await mgr.inputs.sendFromApp(s.id, 'from the view', app)
-    expect(adapter.last!.sent).toHaveLength(2)
-    expect(adapter.last!.origins).toEqual([undefined, undefined])
+    expect(adapter.last!.sent).toHaveLength(1)
+    expect(adapter.last!.origins).toEqual([undefined])
     expect(events.some((e) => e.type === 'user_message')).toBe(true)
   })
 })

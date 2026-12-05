@@ -141,12 +141,8 @@ export class RunRow {
   readonly id: string
   private described: ReturnType<typeof describeArgs> | null = null
   private closed = false
-  /** Tokens an agent spent — overwritten every time the tool reports it (it is a cumulative value). Written when this closes */
-  used: AgentTokens | null = null
-  /** A run_agent row's request, and its answer once there is one (#378), written masked when this closes */
-  agent: { request: string; answer?: string; output?: unknown } | null = null
-  /** The agent session this row was linked to (`link`), if any */
-  sessionId: string | null = null
+  /** A run_agent row's task (#378), written masked when this closes; its answer is the session's reply, read as mail */
+  agent: { request: string } | null = null
 
   constructor(
     private ledger: RunLedger | null,
@@ -173,7 +169,6 @@ export class RunRow {
 
   /** Links the agent session this request started — the moment the session exists, before it ends */
   link(sessionId: string): void {
-    this.sessionId = sessionId
     this.open()
     this.ledger?.link(this.id, sessionId)
   }
@@ -188,14 +183,8 @@ export class RunRow {
     this.closed = true
     this.open()
     const t0 = this.head.createdAt
-    const agent: AgentRunKept | null = this.agent
-      ? {
-          request: this.redact(this.agent.request),
-          answer: this.agent.answer === undefined ? null : this.redact(this.agent.answer),
-          output: this.agent.output === undefined ? null : maskedJson(this.agent.output, this.redact),
-        }
-      : null
-    this.ledger.end(this.id, { status, durationMs: Date.now() - t0, error: error === null ? null : this.redact(error), tokens: this.used, agent })
+    const agent: AgentRunKept | null = this.agent ? { request: this.redact(this.agent.request), answer: null, output: null } : null
+    this.ledger.end(this.id, { status, durationMs: Date.now() - t0, error: error === null ? null : this.redact(error), agent })
     if (status === 'error') {
       this.ledger.keepFailure(
         {

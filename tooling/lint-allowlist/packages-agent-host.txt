@@ -265,7 +265,6 @@ packages/agent-host/src/sessions/agent-session-actions.ts @typescript-eslint/unb
 packages/agent-host/src/sessions/agent-start-requests.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/sessions/app-access-manager.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/sessions/app-access.ts @typescript-eslint/no-non-null-assertion 2
-packages/agent-host/src/sessions/app-agents.test.ts @typescript-eslint/no-unnecessary-type-assertion 3
 packages/agent-host/src/sessions/app-capabilities.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/sessions/app-sessions.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/sessions/app-sessions.ts @typescript-eslint/no-unsafe-type-assertion 2

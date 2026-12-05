@@ -1,6 +1,6 @@
 import { parseJson } from '../dev-services/store/json.js'
 import { isObj } from '../json-value.js'
-import { USER_APP_SCOPE, appKeyOf, oneLineText, type AppReach, type LinkedAppNoticeParams, type NormalizedEvent, type PermissionPreset, type SessionInfo, isAssistantKind, sameApp } from '@cc/protocol'
+import { USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type NormalizedEvent, type PermissionPreset, type SessionInfo, isAssistantKind, sameApp } from '@cc/protocol'
 import { LINKED_FRESH_MS } from '../links/linked-apps.js'
 import { qualify } from '../links/machine-ids.js'
 import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
@@ -11,6 +11,7 @@ import { AppAccess, writeAppFlag, type AppFlag, type AttachTexts } from './app-a
 import type { AppCallTexts } from './app-results.js'
 import type { AppSessions, AppSessionsHost } from './app-sessions.js'
 import type { DelegationHost } from './delegation-host.js'
+import type { MailSessionsView } from './mail-sessions.js'
 import type { HostCards } from './host-cards.js'
 import type { AssistantProposals } from './assistant-proposals.js'
 import type { RestartHost } from './restart-policy.js'
@@ -35,9 +36,9 @@ export type SessionAppWiringHost = Pick<DelegationHost, 'adapters' | 'autoBounda
   Pick<SessionRoleHost, 'roleOf'> & {
     /** A session's row, or `session_not_found` */
     sessionOf: (sessionId: string) => SessionInfo
-    readonly appSessions: Pick<AppSessions, 'appHostData' | 'runAppAgent' | 'agentRunEnded' | 'callersPreset'>
-    /** An app's notice into a session that called it (#1161 item 1) — `TurnInputs.appNotice` */
-    appNotice: (sessionId: string, text: string, app: { appId: string; projectId: string | null; name: string }) => Promise<void>
+    readonly appSessions: Pick<AppSessions, 'appHostData' | 'startAppAgent' | 'callersPreset'>
+    /** Mail from an app to a session, and what an app reads of its mail (design §7, §12): `MailSessionsView` */
+    readonly mail: Pick<MailSessionsView, 'appMail' | 'appAnswers'>
     readonly hostCards: Pick<HostCards, 'askCapability' | 'askHost'>
     migrateApprovedMcpServers: AssistantProposals['migrateApprovedMcpServers']
     /** The MCP module's words for an app call and an attach, and the `run_status` tool it adds to every app (tools/app-call-texts.ts) */
@@ -73,14 +74,18 @@ export class SessionAppWiring {
   private brokerHost(): BrokerHost {
     return {
       defaultAgentTool: (projectId) => this.host.defaultToolFor(projectId),
-      runAgent: (req, ctx) => this.host.appSessions.runAppAgent(req, ctx),
+      startAgent: (req) => this.host.appSessions.startAppAgent(req),
       hostData: (name, app) => this.host.appSessions.appHostData(name, app),
       agentLabel: (tool) => this.host.adapters.get(tool)?.descriptor.label ?? tool,
       askCapability: (q, signal) => this.host.hostCards.askCapability(q, signal),
       asksPerson: (callers) => this.host.appSessions.callersPreset(callers) === 'safe',
-      agentRunEnded: (run) => this.host.appSessions.agentRunEnded(run),
-      // A session of a linked host that called the app hears it there (#1938); one of this host's, here
-      appNotice: (sessionId, text, app) => this.linkedNotice?.(sessionId, text, app) ?? this.host.appNotice(sessionId, text, app),
+      // A session of a linked host that called the app hears it there (#1938); one of this host's gets it as mail, needing no reply
+      appNotice: async (sessionId, text, app) => {
+        const linked = this.linkedNotice?.(sessionId, text, app)
+        if (linked) return linked
+        this.host.mail.appMail({ projectId: app.projectId, appId: app.appId }, sessionId, { text, needsReply: false })
+      },
+      appAnswers: (app, mailId) => this.host.mail.appAnswers(app, mailId),
     }
   }
 
@@ -92,8 +97,8 @@ export class SessionAppWiring {
   }
 
   /**
-   * A linked host's app's notice to a session here (#1938, `host.appNotice` / `hub.appNotice`): delivered as a notice of an
-   * app here is, framed as that app's words, only to a session that has that app now (it called it, so it holds it). The
+   * A linked host's app's notice to a session here (#1938, `host.appNotice` / `hub.appNotice`): mail from that app, needing no
+   * reply, as an app here sends (design §12), only to a session that has that app now (it called it, so it holds it). The
    * app's project is named by the host it came from (`hostId`, the link's), never by the notice
    */
   async linkedNoticeIn(hostId: string, p: LinkedAppNoticeParams): Promise<void> {
@@ -104,7 +109,7 @@ export class SessionAppWiring {
     await hub.opts.linked?.refresh(m.id, LINKED_FRESH_MS, undefined, hostId)
     const key = { id: m.id, kind: m.kind, projectId: m.projectId, builderOf: this.host.builderRefOf(m) }
     if (!hub.refsFor(key).some((h) => sameApp(h.ref, ref))) throw rpcError('That session does not use this app')
-    await this.host.appNotice(m.id, p.text, { appId: p.appId, projectId: ref.projectId, name: oneLineText(p.name, 120) || p.appId })
+    this.host.mail.appMail(ref, m.id, { text: p.text, needsReply: false })
   }
   useExternalApps(rt: ExternalApps, opts?: Omit<ConstructorParameters<typeof SessionAppsHub>[1], 'onDemand' | 'texts' | 'runStatus'>): void {
     this.appAccess?.dispose()

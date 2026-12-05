@@ -1,4 +1,4 @@
-import { errorMessage, type SessionInfo } from '@cc/protocol'
+import { errorMessage, sameApp, type SessionInfo } from '@cc/protocol'
 import { bytesText } from '../bytes-text.js'
 import { labelOf } from '../sessions/transcript-view.js'
 import { liveHeirOf } from '../sessions/handoff-heirs.js'
@@ -6,7 +6,7 @@ import type { StopWhy } from '../sessions/interruptions.js'
 import type { Store } from '../dev-services/store.js'
 import type { SessionManager } from '../sessions/manager.js'
 import type { MailHooks } from '../sessions/mail-sessions.js'
-import { PERSON, parseAddress, sessionAddress } from './address.js'
+import { PERSON, appAddress, parseAddress, sessionAddress } from './address.js'
 import { notice } from '../notice.js'
 import { MailDelivery, type MailDeliveryOptions, type MailSessions } from './delivery.js'
 import type { HandedOverMessage } from './handoff.js'
@@ -38,10 +38,12 @@ export type HostMailSessions = {
   projectTrusted(projectId: string): boolean
   /** A child this host started on a linked machine, with the name its mail shows (`MailSessionsView.onLinkedMachine`, #2067); none for any other id */
   onLinkedMachine?(id: string): { name: string } | undefined
+  /** An app of this host by the name a person reads (`MailReach.labelOf`); undefined when it is not listed */
+  appName?(app: { projectId: string | null; appId: string }): string | undefined
 }
 
 /** What the manager answers for mail (`main.ts` and the tests that run a real manager both wire mail through it) */
-export function mailSessionsOf(mgr: Pick<SessionManager, 'sessionInfo' | 'listSessions' | 'assistantId' | 'mail' | 'projectRegistry'>): HostMailSessions {
+export function mailSessionsOf(mgr: Pick<SessionManager, 'sessionInfo' | 'listSessions' | 'assistantId' | 'mail' | 'projectRegistry' | 'apps'>): HostMailSessions {
   return {
     sessionInfo: (id) => mgr.sessionInfo(id),
     listSessions: () => mgr.listSessions(),
@@ -49,6 +51,7 @@ export function mailSessionsOf(mgr: Pick<SessionManager, 'sessionInfo' | 'listSe
     mailSessions: () => mgr.mail.mailSessions(),
     projectTrusted: (projectId) => mgr.projectRegistry.projectTrusted(projectId),
     onLinkedMachine: (id) => mgr.mail.onLinkedMachine(id),
+    appName: (app) => mgr.apps.appsHub?.rt.list().find((a) => !a.machine && sameApp(a, app))?.name ?? undefined,
   }
 }
 
@@ -117,8 +120,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     hubPerson: (hostId) => far.across?.isHub(hostId) === true,
     shown: (address, reader) => refs.shown(address, reader),
     assistantId: () => sessions.assistantId(),
-    // Nothing records an app's caller before the apps' mail API (§13) but an old thread the app wrote into: its moved mail to that session
-    appCalledBy: (app, sessionId) => store.mailbox.movedTo(app, addressOf(sessionId)),
+    appName: (app) => sessions.appName?.(app),
     project: (projectId) => {
       const p = projects().find((x) => x.id === projectId)
       return p && { trusted: sessions.projectTrusted(projectId), name: p.name }
@@ -215,6 +217,8 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     turnEnded: (id) => reminders.rested(addressOf(id)),
     mail,
     task: (fromId, toId, text) => mailbox.send(addressOf(fromId), { to: addressOf(toId), text, needsReply: true }).id,
+    appMail: (app, toId, m) => mailbox.send(appAddress(hostId, app.projectId, app.appId), { to: addressOf(toId), ...m }).id,
+    appAnswers: (app, mailId) => mailbox.reads.appAnswers(appAddress(hostId, app.projectId, app.appId), mailId),
     roleMoved: (to) => {
       if (mailbox.handoffs.roleMoved(addressOf(to)) > 0) delivery.poke(to)
     },
@@ -260,7 +264,7 @@ function stopReason(why: StopWhy, error: string | undefined): StopReason | null 
 /** The record methods that change a row or a message: after each, the rows that crossed a link are compared again (`MailAcross.changed`) */
 const MUTATORS = new Set([
   'insert', 'markAttempt', 'markDelivered', 'hold', 'letGo', 'markRead', 'release', 'closeFor', 'dismiss', 'failedTry', 'takeBack', 'undeliver',
-  'markUncertain', 'markMaybeRepeated', 'deleteHeld', 'deleteRows', 'settle', 'answerHeld', 'answerDropped', 'markReleased',
+  'markUncertain', 'markMaybeRepeated', 'deleteHeld', 'deleteRows', 'settle', 'handledWhy', 'answerHeld', 'answerDropped', 'markReleased',
   'moveRows', 'moveRole', 'purgeParty', 'sweep', 'mergeAcross',
 ])
 

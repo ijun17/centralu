@@ -2,9 +2,8 @@ import type { ApprovalDecision, ApprovalScope, Attachment, QuestionAnswer, Sessi
 import { alwaysAllowKey, sessionOnlyAlways } from '@cc/protocol'
 import { rpcError } from '../rpc-error.js'
 import { inTurn } from '../idle.js'
-import type { AgentRunWait } from './app-agents.js'
+import type { TurnWait } from './turn-wait.js'
 import type { AppMessageSource, AppViewPlace } from './session-texts.js'
-import type { AppSessions } from './app-sessions.js'
 import type { ApprovalRules } from './approval-rules.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { HostCards } from './host-cards.js'
@@ -18,26 +17,18 @@ import type { PersonInput, SessionEventsHost } from './session-events.js'
 export type TurnInputsHost = Pick<DelegationHost, 'children' | 'closing' | 'emit' | 'handles' | 'meta' | 'trashing'> &
   Pick<SessionEventsHost, 'turnContinue' | 'requireHandle'> &
   Pick<MailSessionsHost, 'events'> & {
-    /** The sessions an external app owns: a message of the person's makes an app's agent session theirs */
-    readonly appSessions: AppSessions
     /** The cards the host raises in a session's approval slot, and the approvals already answered */
     readonly hostCards: HostCards
     /** The remembered "always allow" answers */
     readonly approvalRules: ApprovalRules
   }
 
-/**
- * What goes into a session's turn from outside its tool: a message, an app's message or notice, an approval or an answer, a Stop, and the
- * waits that read a turn as it runs (an app's agent run, an observer) (#1143); what it reaches of
- * the manager is `TurnInputsHost`.
- */
+/** What goes into a session's turn from outside its tool, and the waits that read a turn as it runs (#1143) */
 export class TurnInputs {
   constructor(private readonly host: TurnInputsHost) {}
 
-  /** Agent sessions launched at an app's request that are still waiting for an answer (M4 D-1): session id -> the wait, removed once the turn ends, fails or is canceled */
-  readonly agentRuns = new Map<string, AgentRunWait>()
   /** Temporary readers of a person's turn; they never own work or pin the calling session awake. */
-  readonly turnObservers = new Map<string, Set<AgentRunWait>>()
+  readonly turnObservers = new Map<string, Set<TurnWait>>()
   /** Sends a message. With no process it is resumed first and then sent, not refused as "not running": that would push a machine-side problem onto the person */
   async send(
     sessionId: string,
@@ -50,8 +41,6 @@ export class TurnInputs {
     /** A script wrote it (the limited credential, §8.1): its words are not the person's — no `origin: human` */
     fromScript?: { credential: string },
   ): Promise<void> {
-    // The person wrote to it (#378): an app's agent session they wrote to becomes theirs
-    if (!from && !fromScript) this.host.appSessions.noteTookPart(sessionId, 'wrote')
     // A person's message never closes a delegation report (#1377, #1948): its turn is theirs, and not reported
     await this.host.events.deliver(sessionId, text, attachments, from, false, undefined, 'inline', undefined, undefined, undefined, from || fromScript ? false : fromPerson, fromScript)
   }
@@ -63,18 +52,6 @@ export class TurnInputs {
    */
   async sendFromApp(sessionId: string, text: string, app: AppMessageSource, place: AppViewPlace = 'inline'): Promise<void> {
     return this.host.events.deliver(sessionId, text, undefined, undefined, false, app, place)
-  }
-
-  /**
-   * An app's notice into a session that called it (#1161 item 1, the broker's `notify`) — delivered as a report
-   * arrives: recorded as the app's message and handed to the agent framed as the app's text (`appMessageFrame`
-   * `notice`), waking the session if it is idle or asleep. Throws a reason the app reads when it cannot be delivered
-   * now: while this host hands over or quits (the app tries again; the next host takes it), or once the session is gone.
-   */
-  async appNotice(sessionId: string, text: string, app: AppMessageSource): Promise<void> {
-    if (this.host.closing) throw new Error('Centralu is restarting; post it again in a moment')
-    if (!this.host.meta.has(sessionId) || this.host.trashing.has(sessionId)) throw new Error('that session is gone')
-    return this.host.events.deliver(sessionId, text, undefined, undefined, false, app, 'notice')
   }
 
   respondApproval(
@@ -97,8 +74,7 @@ export class TurnInputs {
       const answer = !keepsAlways && decision === 'always' ? 'allow' : decision
       // Starting agents (#561) has two always: this session (the card's default) or the whole project (⌥)
       this.host.hostCards.closeAsk(ask, answer, ask.detail.kind === 'agent_start' && answer === 'always' && scope === 'project' ? 'always_project' : answer)
-      // The agent is still inside that tool call — if there are no other pending questions, it is working
-      // again
+      // The agent is still inside that tool call: with no other pending question, it is working again
       const after = this.host.meta.get(sessionId)
       if (after?.state === 'waiting_approval' && !after.pendingApproval && after.pendingQuestions.length === 0) {
         this.host.events.onEvent({ type: 'state_change', sessionId, state: 'working' })
@@ -133,7 +109,6 @@ export class TurnInputs {
       throw rpcError('That approval request is already gone (the agent restarted). The command was not run.', 'approval_gone')
     }
 
-    // Persisting the rule (approval-rules.ts)
     // Only the card's own key (`remembered` above): an edit with no path has none (#428), so "(no path)" is never a rule
     if (decision === 'always' && m && remembered) this.host.approvalRules.rememberAlways(sessionId, m.projectId, scope, remembered)
   }
@@ -159,19 +134,13 @@ export class TurnInputs {
     if (!waiting && !inTurn(m?.state ?? 'idle') && (hadWait || (m && !this.host.handles.has(sessionId)))) return
     const handle = waiting ? this.host.handles.get(sessionId) : this.host.requireHandle(sessionId)
     // Receipt failures and ending events may be emitted synchronously by interrupt.
-    const run = this.agentRuns.get(sessionId)
-    if (run) run.stoppedByPerson = true
     for (const observer of this.turnObservers.get(sessionId) ?? []) observer.stoppedByPerson = true
     if (waiting) this.host.events.onEvent({ type: 'state_change', sessionId, state: 'waiting_input', reason: 'interrupted' })
     else handle?.interrupt()
   }
 
-  /**
-   * Whether a turn runs in the session for anyone (#677): its state says so, or a wait on it (an app's run, a
-   * delegation) has not settled yet, which a turn that has not stepped into `working` already holds
-   */
+  /** Whether a turn runs in the session for anyone (#677): its state says so */
   turnRunning(m: SessionInfo): boolean {
-    const run = this.agentRuns.get(m.id)
-    return inTurn(m.state) || (!!run && !run.finished)
+    return inTurn(m.state)
   }
 }

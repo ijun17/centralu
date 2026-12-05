@@ -82,7 +82,9 @@ function headOf(i: MailItem, ops: MailView): string {
     return `[Centralu] Reply from ${from}${agent ? `${agent},` : ''} to your ${m.replyTo}${answered ? ` ${firstLine(answered)}` : ''}. Id: ${m.id}`
   }
   const needs = m.needsReply ? 'It needs your reply.' : m.choices ? 'It needs no reply; if you answer, pick a choice.' : 'It needs no reply.'
-  return `[Centralu] Mail from ${from}${senderKind(m.sender) === 'app' ? ', which started you' : agent}. ${needs} Id: ${m.id}`
+  // An app's mail that needs a reply is only ever the work of a session it started (design §7); its other mail, `notify`'s (§12), needs none
+  const startedYou = senderKind(m.sender) === 'app' && m.needsReply ? ', which started you' : ''
+  return `[Centralu] Mail from ${from}${startedYou || agent}. ${needs} Id: ${m.id}`
 }
 
 /** W11 */

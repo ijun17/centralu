@@ -5,6 +5,8 @@ import type { MailSessions, ReceiverState } from '../mail/delivery.js'
 import type { HandedOverMessage } from '../mail/handoff.js'
 import type { LinkedTasks } from '../mail/linked-tasks.js'
 import type { MailPort } from '../mail/port.js'
+import type { AppAnswers } from '../mail/mail-reads.js'
+import type { AppRef } from '../apps/external/ref.js'
 import type { HandOverScope } from '../dev-services/store/mailbox.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { StopWhy } from './interruptions.js'
@@ -42,6 +44,10 @@ export type MailHooks = {
   mail?: MailPort
   /** A session gives a child it started its task: mail from it that needs the child's reply. Returns the mail's id */
   task?(fromSessionId: string, toSessionId: string, text: string): string
+  /** Mail from an app of this host to a session (design §7: its task; §12: what `notify` sends). Returns the mail's id; throws the mailbox's refusal */
+  appMail?(app: AppRef, toSessionId: string, mail: { text: string; needsReply: boolean; choices?: readonly string[] }): string
+  /** What an app reads of mail it sent (design §7, §12); null when it is not that app's */
+  appAnswers?(app: AppRef, mailId: string): AppAnswers | null
   /** The Assistant's role is a new session's (mailbox §7.7, D15): mail sent to the role and not settled goes to it, delivered afresh */
   roleMoved?(toSessionId: string): void
   /** Work given a session on a linked machine, as a task across the link (#1948 step 6) */
@@ -58,7 +64,7 @@ export type MailSessionTexts = {
  * What the mailbox's view of sessions reaches of the session manager (#1143), typed as the manager declares each member. The manager builds it
  * with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type MailSessionsHost = Pick<DelegationHost, 'adapters' | 'agentRuns' | 'closing' | 'handles' | 'meta' | 'restartPolicy' | 'store' | 'projectTrusted'> & {
+export type MailSessionsHost = Pick<DelegationHost, 'adapters' | 'closing' | 'handles' | 'meta' | 'restartPolicy' | 'store' | 'projectTrusted'> & {
   readonly mailSessionTexts: MailSessionTexts
   /** What a session's tool says and what goes into its conversation: the mail's delivery and its notes */
   readonly events: SessionEvents
@@ -135,6 +141,17 @@ export class MailSessionsView {
     this.hooks = hooks
   }
 
+  /** Mail from an app to a session (`MailHooks.appMail`); throws when this manager has no mailbox, or the mailbox's refusal */
+  appMail(app: AppRef, toSessionId: string, mail: { text: string; needsReply: boolean; choices?: readonly string[] }): string {
+    if (!this.hooks?.appMail) throw new Error('this Centralu has no mail')
+    return this.hooks.appMail(app, toSessionId, mail)
+  }
+
+  /** What an app reads of mail it sent (`MailHooks.appAnswers`); null in a manager that has no mailbox */
+  appAnswers(app: AppRef, mailId: string): AppAnswers | null {
+    return this.hooks?.appAnswers?.(app, mailId) ?? null
+  }
+
   /** Work given a session on a linked machine, as a task across the link (#1948 step 6); null in a manager that has no mailbox */
   get linkedTasks(): LinkedTasks | null {
     return this.hooks?.linkedTasks ?? null
@@ -178,12 +195,11 @@ export class MailSessionsView {
   }
 
   /**
-   * Whether a send from another session reaches it now as a turn it starts: it takes a turn (`takesTurn`), no run another session waits on is going
-   * there, and no mail is waiting for it, which goes first. Otherwise the send goes as mail (`mailTask`)
+   * Whether a send from another session reaches it now as a turn it starts: it takes a turn (`takesTurn`), and no mail is waiting for it, which
+   * goes first. Otherwise the send goes as mail (`mailTask`)
    */
   takesSendNow(id: string): boolean {
-    const run = this.host.agentRuns.get(id)
-    return this.takesTurn(id) && !(run && !run.finished) && this.hooks?.waiting?.(id) !== true
+    return this.takesTurn(id) && this.hooks?.waiting?.(id) !== true
   }
 
   /** Work for a session that cannot take it now: mail from the caller that needs its reply, which the delivery gives it once it can */

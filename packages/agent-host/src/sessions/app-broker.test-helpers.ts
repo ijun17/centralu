@@ -14,6 +14,8 @@ import { createRpcHandler } from '../rpc.js'
 import { HostSessionManager } from '../host-session-manager.js'
 import { appNameOf } from './session-apps.js'
 import { FIXTURE_APP, type PlantKit } from './session-apps.test-helpers.js'
+import { wireHostMail } from './host-mail.test-helpers.js'
+import type { HostMail } from '../mail/host-mail.js'
 
 /**
  * A test world that follows an app's mediation (M4 D) all the way through the manager — a real
@@ -153,6 +155,8 @@ export type BrokerWorld = {
   claude: FakeAdapter
   codex: FakeAdapter
   mgr: HostSessionManager
+  /** The host's mail, wired as `main.ts` wires it: a session an app starts is given its task as mail (design §7) */
+  mail: HostMail
   rpc: ReturnType<typeof createRpcHandler>
   events: NormalizedEvent[]
   projectId: string
@@ -247,6 +251,7 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
   })
   rt.refresh()
   mgr.apps.useExternalApps(rt)
+  const mail = wireHostMail(mgr, store)
   const rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
   const projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id
   await rpc('projects.setTrusted', { projectId, trusted: true })
@@ -261,6 +266,7 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
     claude,
     codex,
     mgr,
+    mail,
     rpc,
     events,
     projectId,

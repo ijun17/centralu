@@ -2,7 +2,7 @@ import type { ModelWindows } from './auto-compact.js'
 import { restoreWorktreeRecovery, stageWorktreeRecoveryRemoval, worktreeRecoveryBytes, type WorktreeRecovery } from '../dev-services/worktree-recovery.js'
 import type { ChildOwnership } from './child-ownership.js'
 import type { SessionAppsHub } from './session-apps.js'
-import type { AgentRunWait } from './app-agents.js'
+import type { TurnWait } from './turn-wait.js'
 import { basename } from 'node:path'
 import { isAssistantAgentFolder } from './assistant-home.js'
 import { plainQuoted } from '../tool-answers.js'
@@ -52,7 +52,6 @@ import type { WakeRefused } from './session-texts.js'
 
 export type SessionTrashHost = {
   readonly adapters: Map<string, AgentAdapter>
-  readonly agentRuns: Map<string, AgentRunWait>
   readonly appsHub: SessionAppsHub | null
   readonly children: ChildOwnership
   readonly delegationFlow: DelegationFlow
@@ -90,7 +89,7 @@ export type SessionTrashHost = {
   sweepOrphanHandoffNotes: (projectId?: string) => Promise<void>
   /** The purged session's usage counts not yet written are dropped (the store deleted the written ones, §6.2) */
   forgetUsage: (sessionId: string) => void
-  readonly turnObservers: Map<string, Set<AgentRunWait>>
+  readonly turnObservers: Map<string, Set<TurnWait>>
   untilWakeWithdrawn: (sessionId: string, why: WakeRefused) => Promise<void>
   readonly updateApplyConsents: Set<string>
   readonly worktrees: WorktreeSessions
@@ -108,13 +107,6 @@ export class SessionTrash {
   constructor(private readonly host: SessionTrashHost) {}
 
   readonly trashing = new Map<string, Promise<void>>()
-  /**
-   * The host's own deletes under way (`trashIf`), and whether a delete somebody asked for joined one (#378): a
-   * joined delete is the person's, so the session stays in the session archive instead of being purged after it, and the tool's
-   * conversation file stays unless they asked for it to go
-   */
-  private readonly hostDeletes = new Map<string, { joined: { removeExternal: boolean } | null }>()
-
   /**
    * Archives a session (#204) — what deleting a session means. Nothing is destroyed: the process stops, and the session leaves
    * every list (sidebar, inbox, palette, grid, search, the agents' and apps' session lists). Its rows, attachments, handoff
@@ -141,32 +133,6 @@ export class SessionTrash {
     await this.trashShared(sessionId, false, false, undefined, false, undefined, 'ignore', true)
   }
 
-  /**
-   * A delete the host makes on its own (#378: a finished app-agent session), archived only if `onlyIf` says
-   * so. It is asked at the last moment, with nothing of the session touched yet and nothing awaited from there until
-   * the session has left `meta`, so no message, wake or card can come in between; false keeps the session as it is.
-   * Such a delete never withdraws a wake (`onlyIf` is there to refuse a waking session), and never rides on a delete
-   * already under way: that one is the person's, and keeps the session in the session archive. A delete that rides on this one is
-   * the person's too, for the same reason.
-   * @returns `moved` when this call moved the session to the session archive and nobody asked for a delete meanwhile, `joined`
-   * when it moved it and a delete somebody asked for joined it (the session then stays in the session archive), false when it
-   * stays where it was
-   */
-  async trashIf(sessionId: string, removeExternal: boolean, onlyIf: () => boolean): Promise<'moved' | 'joined' | false> {
-    if (this.trashing.has(sessionId)) return false
-    const own: { joined: { removeExternal: boolean } | null } = { joined: null }
-    this.hostDeletes.set(sessionId, own)
-    try {
-      if (!(await this.trashShared(sessionId, false, removeExternal, undefined, false, onlyIf, 'skip'))) return false
-    } finally {
-      if (this.hostDeletes.get(sessionId) === own) this.hostDeletes.delete(sessionId)
-    }
-    if (!own.joined) return 'moved'
-    // The file goes only when the person asked for it too: the host's choice was made for a session nobody wanted
-    if (removeExternal && !own.joined.removeExternal) this.host.store.trash.keepConversationFile(sessionId)
-    return 'joined'
-  }
-
   private async trashShared(
     sessionId: string,
     removeWorktree: boolean,
@@ -174,8 +140,8 @@ export class SessionTrash {
     recovery: WorktreeRecovery | undefined,
     fromCleanup: boolean,
     onlyIf?: () => boolean,
-    /** A star refuses an archive the person or a session asked for, and an automatic one skips it (provisional, owner question Q1) */
-    star: 'refuse' | 'skip' | 'ignore' = 'refuse',
+    /** A star refuses an archive the person or a session asked for (provisional, owner question Q1) */
+    star: 'refuse' | 'ignore' = 'refuse',
     /** Removed with its project, not archived: W19 says "it was deleted" */
     deleted = false,
   ): Promise<boolean> {
@@ -191,19 +157,12 @@ export class SessionTrash {
        * the recovery snapshot, and removing the worktree after it would leave nothing a restore could bring back.
        */
       if (recovery || fromCleanup) throw rpcError('The session is already being deleted without its recovery snapshot', 'refused', { data: { reason: 'busy' } })
-      // The person's own delete, which keeps the session in the session archive: not the host's to purge after it (`trashIf`)
+      // A delete already under way is the one that stands (`trashIfQuiet`)
       if (onlyIf) return false
-      // Joined, not moved by this call: only `trashIf` reads the answer, and it never joins. A host delete it joins
-      // becomes this one, which keeps the session in the session archive (`hostDeletes`)
-      const host = this.hostDeletes.get(sessionId)
-      if (host) host.joined = { removeExternal: (host.joined?.removeExternal ?? false) || removeExternal }
       await pending
       return false
     }
-    if (star !== 'ignore' && this.keptByStar(sessionId)) {
-      if (star === 'skip') return false
-      throw new Starred()
-    }
+    if (star !== 'ignore' && this.keptByStar(sessionId)) throw new Starred()
     // The first request owns the options; concurrent sidebar/agent deletes share its result.
     let moved = false
     const deleting = this.trashSessionOnce(sessionId, removeWorktree, removeExternal, recovery, fromCleanup, onlyIf, deleted).then((m) => {
@@ -220,22 +179,20 @@ export class SessionTrash {
 
   /**
    * Whether the session is at rest at this moment: no turn running or about to start (a wake, a restart, a note held for it),
-   * no card on it, no background job running, no app waiting on its answer. Read with nothing awaited, in the step that moves it
+   * no card on it, no background job running. Read with nothing awaited, in the step that moves it
    * (`trashIfQuiet`), so a message the person sent a moment ago keeps it
    */
   isQuiet(sessionId: string): boolean {
     const m = this.host.meta.get(sessionId)
     if (!m) return false
     if (!atRest(m)) return false
-    const run = this.host.agentRuns.get(sessionId)
-    if (run && !run.finished) return false
     return !(this.host.resuming.has(sessionId) || this.host.restartPolicy.deferredRestarts.has(sessionId))
   }
 
   /**
-   * A delete the Assistant asked for (#1219), decided here at the last moment, as `trashIf`'s is: the session moves only if
-   * it is still at rest in the very step that moves it, nothing awaited between (`isQuiet`). Unlike `trashIf` it is the
-   * person's kind of delete: it never purges, and a delete already under way is the one that stands. False: it stayed where it was
+   * A delete the Assistant asked for (#1219), decided here at the last moment: the session moves only if it is still at rest
+   * in the very step that moves it, nothing awaited between (`isQuiet`). It is the person's kind of delete: it never purges,
+   * and a delete already under way is the one that stands. False: it stayed where it was
    */
   trashIfQuiet(sessionId: string, also: () => boolean = () => true, removeExternal = false): Promise<boolean> {
     return this.trashShared(sessionId, false, removeExternal, undefined, false, () => this.isQuiet(sessionId) && also())
@@ -252,8 +209,6 @@ export class SessionTrash {
     const out: string[] = []
     const starts = [...c.agentStarts.values()].filter((r) => r.req.callerId === sessionId).length
     if (starts) out.push(`${starts === 1 ? 'A start card it raised is' : `${starts} start cards it raised are`} withdrawn.`)
-    const run = this.host.agentRuns.get(sessionId)
-    if (run && !run.finished) out.push('An app is waiting for its answer; that wait ends with an error.')
     if (this.host.delegationFlow.starts.agentConsents.has(sessionId)) {
       out.push('What the person allowed it (starting agents) is dropped; a restored session asks again.')
     }
@@ -364,13 +319,6 @@ export class SessionTrash {
      */
     const heir = this.host.handoffHeir(sessionId)
     if (heir) this.host.moveChildren(sessionId, heir, 'removed')
-    // A session an app was waiting on an answer from (M4 D-1) — the wait is ended along with a reason.
-    // Leaving it unended would hang the app's call forever with no answer
-    const agentRun = this.host.agentRuns.get(sessionId)
-    if (agentRun) {
-      agentRun.deleted = true
-      agentRun.fail(new Error('the person deleted the agent session before it answered'))
-    }
     for (const observer of this.host.turnObservers.get(sessionId) ?? []) observer.fail(new Error('the person deleted the session before it answered'))
     this.host.delegationFlow.starts.agentConsents.delete(sessionId)
     // What a handoff gave away from it, or to it, or the given work itself (#693)

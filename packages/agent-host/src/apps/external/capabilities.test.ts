@@ -56,7 +56,7 @@ const make = (timing: Partial<RuntimeTiming> = {}) => {
   rt.refresh()
   rt.attachBrokerHost(
     fakeBrokerHost({
-      runAgent: async (req) => ({ sessionId: 's-agent', text: `agent ran on ${req.tool}` }),
+      startAgent: async (req) => ({ sessionId: 's-agent', mailId: `m-${req.tool}` }),
       hostData: async () => ({ sessions: [] }),
       asksPerson: (callers) => {
         askedAbout.push(callers)
@@ -105,7 +105,7 @@ describe('no caller under safe — what is declared runs with no card (#2237)', 
     plant('other', {})
     underSafe = false
     make()
-    expect(await ask('notes', 'run_agent', { prompt: 'x' })).toMatchObject({ isError: false, text: 'agent ran on claude' })
+    expect(await ask('notes', 'run_agent', { task: 'x' })).toMatchObject({ isError: false, text: '{"sessionId":"s-agent","mailId":"m-claude"}' })
     expect((await ask('notes', 'host_data', { name: 'sessions.list' })).isError).toBe(false)
     expect((await ask('notes', 'call_app', { app: 'other', tool: 'echo', args: { text: 'x' } })).isError).toBe(false)
     expect(asked).toEqual([])
@@ -118,15 +118,15 @@ describe('no caller under safe — what is declared runs with no card (#2237)', 
   it('an allow given against older uses lets the request through unasked; a caller under safe is asked again', async () => {
     plant('notes', { agent: true })
     make()
-    await ask('notes', 'run_agent', { prompt: 'x' })
+    await ask('notes', 'run_agent', { task: 'x' })
     expect(asked).toHaveLength(1)
     await usesBecome('notes', { agent: true, host: ['git.status'] })
     expect(rt.permissions(ref('notes'))).toMatchObject([{ decision: 'allow', current: false }])
     underSafe = false
-    expect((await ask('notes', 'run_agent', { prompt: 'x' })).isError).toBe(false)
+    expect((await ask('notes', 'run_agent', { task: 'x' })).isError).toBe(false)
     expect(asked).toHaveLength(1)
     underSafe = true
-    expect((await ask('notes', 'run_agent', { prompt: 'x' })).isError).toBe(false)
+    expect((await ask('notes', 'run_agent', { task: 'x' })).isError).toBe(false)
     expect(asked).toHaveLength(2)
   })
 
@@ -134,15 +134,15 @@ describe('no caller under safe — what is declared runs with no card (#2237)', 
     plant('notes', { agent: true })
     autoAnswer = 'deny'
     make()
-    expect((await ask('notes', 'run_agent', { prompt: 'x' })).isError).toBe(true)
+    expect((await ask('notes', 'run_agent', { task: 'x' })).isError).toBe(true)
     await usesBecome('notes', { agent: true, host: ['git.status'] })
     expect(rt.permissions(ref('notes'))).toMatchObject([{ decision: 'deny', current: true }])
-    expect((await ask('notes', 'run_agent', { prompt: 'x' })).text).toContain('run_agent refused: the person did not allow App notes')
+    expect((await ask('notes', 'run_agent', { task: 'x' })).text).toContain('run_agent refused: the person did not allow App notes')
     underSafe = false
-    expect((await ask('notes', 'run_agent', { prompt: 'x' })).isError).toBe(true)
+    expect((await ask('notes', 'run_agent', { task: 'x' })).isError).toBe(true)
     expect(asked).toHaveLength(1)
     rt.forgetPermission(ref('notes'), 'agent:claude')
-    expect((await ask('notes', 'run_agent', { prompt: 'x' })).isError).toBe(false)
+    expect((await ask('notes', 'run_agent', { task: 'x' })).isError).toBe(false)
     expect(asked).toHaveLength(1)
   })
 })
@@ -152,8 +152,8 @@ describe('asks once on first use, and remembers the answer', () => {
   it('an allow lets the request through, and the next request for the same capability is not asked about', async () => {
     plant('notes', { agent: true })
     make()
-    expect(await ask('notes', 'run_agent', { prompt: 'x' })).toMatchObject({ isError: false, text: 'agent ran on claude' })
-    expect(await ask('notes', 'run_agent', { prompt: 'y' })).toMatchObject({ isError: false })
+    expect(await ask('notes', 'run_agent', { task: 'x' })).toMatchObject({ isError: false, text: '{"sessionId":"s-agent","mailId":"m-claude"}' })
+    expect(await ask('notes', 'run_agent', { task: 'y' })).toMatchObject({ isError: false })
     expect(asked.map((a) => [a.q.capability, a.q.appName, a.q.text])).toEqual([['agent:claude', 'App notes', 'run an agent (Claude Code) in a new session']])
     expect(rt.permissions(ref('notes'))).toMatchObject([{ capability: 'agent:claude', decision: 'allow', current: true }])
   })
@@ -162,17 +162,17 @@ describe('asks once on first use, and remembers the answer', () => {
     plant('notes', { agent: true })
     autoAnswer = 'deny'
     make()
-    const first = await ask('notes', 'run_agent', { prompt: 'x' })
+    const first = await ask('notes', 'run_agent', { task: 'x' })
     expect(first.isError).toBe(true)
     expect(first.text).toBe(
       "run_agent refused: the person did not allow App notes to run an agent (Claude Code) in a new session. They can change this in the app's Runs panel (Permissions → Forget).",
     )
-    expect((await ask('notes', 'run_agent', { prompt: 'x' })).isError).toBe(true)
+    expect((await ask('notes', 'run_agent', { task: 'x' })).isError).toBe(true)
     expect(asked).toHaveLength(1)
 
     rt.forgetPermission(ref('notes'), 'agent:claude')
     autoAnswer = 'allow'
-    expect((await ask('notes', 'run_agent', { prompt: 'x' })).isError).toBe(false)
+    expect((await ask('notes', 'run_agent', { task: 'x' })).isError).toBe(false)
     expect(asked).toHaveLength(2)
   })
 
@@ -180,7 +180,7 @@ describe('asks once on first use, and remembers the answer', () => {
     plant('notes', { agent: true, apps: ['other'], host: ['sessions.list'] })
     plant('other', {})
     make()
-    await ask('notes', 'run_agent', { prompt: 'x' })
+    await ask('notes', 'run_agent', { task: 'x' })
     await ask('notes', 'host_data', { name: 'sessions.list' })
     await ask('notes', 'call_app', { app: 'other', tool: 'echo', args: { text: 'x' } })
     expect(asked.map((a) => [a.q.capability, a.q.text])).toEqual([
@@ -197,14 +197,14 @@ describe('waiting', () => {
     plant('notes', { agent: true })
     autoAnswer = null
     make({ capabilityQuestionMs: 400 })
-    const out = await ask('notes', 'run_agent', { prompt: 'x' })
+    const out = await ask('notes', 'run_agent', { task: 'x' })
     expect(out.isError).toBe(true)
     expect(out.text).toContain('run_agent refused: the person did not answer within 400 milliseconds whether App notes may run an agent')
     expect(out.text).toContain('Nothing was remembered — Centralu asks again next time.')
     expect(asked[0]!.withdrawn).toBe(true)
     expect(rt.permissions(ref('notes'))).toEqual([])
     autoAnswer = 'allow'
-    expect((await ask('notes', 'run_agent', { prompt: 'x' })).isError).toBe(false)
+    expect((await ask('notes', 'run_agent', { task: 'x' })).isError).toBe(false)
     expect(asked).toHaveLength(2)
   })
 
@@ -217,11 +217,11 @@ describe('waiting', () => {
      * stalls too little room between beats). The person answers after twice that
      */
     const capMs = 1_000 * SLOW
-    const pending = ask('notes', 'run_agent', { prompt: 'x' }, SESSION, { timeoutMs: capMs })
+    const pending = ask('notes', 'run_agent', { task: 'x' }, SESSION, { timeoutMs: capMs })
     await until(() => asked.length, (n) => n === 1)
     await new Promise((r) => setTimeout(r, 2 * capMs))
     asked[0]!.answer('allow')
-    expect(await pending).toMatchObject({ isError: false, text: 'agent ran on claude' })
+    expect(await pending).toMatchObject({ isError: false, text: '{"sessionId":"s-agent","mailId":"m-claude"}' })
   })
 
   it('two requests trying to use the same capability at once get only one question', async () => {
@@ -244,7 +244,7 @@ describe('waiting', () => {
     autoAnswer = null
     make()
     const ac = new AbortController()
-    const pending = rt.call(ref('notes'), 'ask_broker', { mode: 'run', tool: 'run_agent', args: { prompt: 'x' } }, SESSION, { signal: ac.signal })
+    const pending = rt.call(ref('notes'), 'ask_broker', { mode: 'run', tool: 'run_agent', args: { task: 'x' } }, SESSION, { signal: ac.signal })
     await until(() => asked.length, (n) => n === 1)
     ac.abort()
     expect((await pending).status).toBe('cancelled')
@@ -257,15 +257,15 @@ describe('where the question is attributed — whoever started the chain', () =>
     plant('notes', { apps: ['other'] })
     plant('other', { agent: true })
     make()
-    await ask('notes', 'call_app', { app: 'other', tool: 'ask_broker', args: { mode: 'run', tool: 'run_agent', args: { prompt: 'x' } } })
-    await ask('notes', 'call_app', { app: 'other', tool: 'ask_broker', args: { mode: 'run', tool: 'run_agent', args: { prompt: 'x' } } }, { kind: 'view' })
+    await ask('notes', 'call_app', { app: 'other', tool: 'ask_broker', args: { mode: 'run', tool: 'run_agent', args: { task: 'x' } } })
+    await ask('notes', 'call_app', { app: 'other', tool: 'ask_broker', args: { mode: 'run', tool: 'run_agent', args: { task: 'x' } } }, { kind: 'view' })
     // notes calling other is a capability too (the first), and other using an agent is another (the second)
     expect(asked.map((a) => [a.q.app.appId, a.q.capability, a.q.origin])).toEqual([
       ['notes', 'app:p1/other', { kind: 'session', sessionId: 's1' }],
       ['other', 'agent:claude', { kind: 'session', sessionId: 's1' }],
     ])
     rt.forgetPermission(ref('other'), 'agent:claude')
-    await ask('notes', 'call_app', { app: 'other', tool: 'ask_broker', args: { mode: 'run', tool: 'run_agent', args: { prompt: 'x' } } }, { kind: 'view' })
+    await ask('notes', 'call_app', { app: 'other', tool: 'ask_broker', args: { mode: 'run', tool: 'run_agent', args: { task: 'x' } } }, { kind: 'view' })
     expect(asked.at(-1)!.q).toMatchObject({ app: ref('other'), capability: 'agent:claude', origin: { kind: 'view', app: ref('notes') } })
   })
 })

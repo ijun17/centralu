@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { handoffPrompt, sessionLiveDefaults, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
-import type { AgentRunWait } from './app-agents.js'
+import type { TurnWait } from './turn-wait.js'
 import type { HostAskAnswer } from './host-cards.js'
 import { HandoffFlow, type HandoffFlowHost } from './handoff-flow.js'
 import { SESSION_TEXTS } from '../tools/session-texts.js'
@@ -14,7 +14,7 @@ import { SESSION_TEXTS } from '../tools/session-texts.js'
 
 let store: Store
 let meta: Map<string, SessionInfo>
-let turnObservers: Map<string, Set<AgentRunWait>>
+let turnObservers: Map<string, Set<TurnWait>>
 /** Each step the flow took of the manager, in order */
 let steps: string[]
 let created: Parameters<HandoffFlowHost['createSession']>[0][]

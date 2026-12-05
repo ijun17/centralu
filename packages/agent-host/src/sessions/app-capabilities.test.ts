@@ -40,7 +40,7 @@ const safeCallOpen = async () => {
     await call.catch(() => {})
   }
 }
-const viewAsksForAgent = () => w.rt.call(APP(), 'ask_broker', { mode: 'run', tool: 'run_agent', args: { prompt: 'x' } }, { kind: 'view' })
+const viewAsksForAgent = () => w.rt.call(APP(), 'ask_broker', { mode: 'run', tool: 'run_agent', args: { task: 'x' } }, { kind: 'view' })
 
 beforeEach(async () => {
   w = await brokerWorld({ plantApp, PROJECT_APPS })
@@ -58,7 +58,7 @@ describe('no caller under safe — the declaration is the consent (#2237)', () =
     answerAgent()
     const caller = await session()
     expect(caller.permissionPreset).not.toBe('safe')
-    expect(brokerSaid(await w.callFromSession(caller, 'app-notes', { args: { prompt: 'x' } }))).toMatchObject({ isError: false, text: 'done by the agent' })
+    expect(brokerSaid(await w.callFromSession(caller, 'app-notes', { args: { task: 'x' } }))).toMatchObject({ isError: false })
     expect(allCapabilityCards()).toEqual([])
     expect(await w.rpc('apps.permissions', { appId: 'notes', projectId: w.projectId })).toEqual([])
   })
@@ -77,7 +77,7 @@ describe('no caller under safe — the declaration is the consent (#2237)', () =
     w.rt.refresh()
     w.store.permissions.putAppPermission(`${w.projectId}/notes`, w.projectId, { capability: 'agent:claude', text: 'run an agent (Claude Code) in a new session', decision: 'deny', stamp: 'from an older build', decidedAt: 1 })
     const caller = await session()
-    expect(brokerSaid(await w.callFromSession(caller, 'app-notes', { args: { prompt: 'x' } })).text).toContain('run_agent refused: the person did not allow App notes')
+    expect(brokerSaid(await w.callFromSession(caller, 'app-notes', { args: { task: 'x' } })).text).toContain('run_agent refused: the person did not allow App notes')
     expect(allCapabilityCards()).toEqual([])
     expect(w.agentSessions()).toEqual([])
   })
@@ -90,7 +90,7 @@ describe('a chain started from a session — that session\'s approval card', () 
     w.rt.refresh()
     answerAgent()
     const caller = await session('safe')
-    const pending = w.callFromSession(caller, 'app-notes', { args: { prompt: 'x' } })
+    const pending = w.callFromSession(caller, 'app-notes', { args: { task: 'x' } })
 
     const [card] = await until(() => capabilityCards(caller.id), (c) => c.length === 1)
     expect(card!.detail).toEqual({
@@ -104,7 +104,7 @@ describe('a chain started from a session — that session\'s approval card', () 
     expect(w.agentSessions()).toEqual([])
 
     w.mgr.inputs.respondApproval(caller.id, card!.requestId, 'allow')
-    expect(brokerSaid(await pending)).toMatchObject({ isError: false, text: 'done by the agent' })
+    expect(brokerSaid(await pending)).toMatchObject({ isError: false })
     expect(w.mgr.listSessions().find((s) => s.id === caller.id)).toMatchObject({ pendingApproval: null })
     expect(w.events).toContainEqual(expect.objectContaining({ type: 'approval_resolved', sessionId: caller.id, requestId: card!.requestId, decision: 'allow' }))
 
@@ -113,7 +113,7 @@ describe('a chain started from a session — that session\'s approval card', () 
     expect(RpcMethods['apps.permissions'].result.parse(await w.rpc('apps.permissions', { appId: 'notes', projectId: w.projectId })) as AppPermission[]).toMatchObject([
       { capability: 'agent:claude', decision: 'allow', current: true, text: 'run an agent (Claude Code) in a new session' },
     ])
-    expect(brokerSaid(await w.callFromSession(caller, 'app-notes', { args: { prompt: 'y' } })).isError).toBe(false)
+    expect(brokerSaid(await w.callFromSession(caller, 'app-notes', { args: { task: 'y' } })).isError).toBe(false)
     expect(capabilityCards(caller.id)).toHaveLength(1)
   })
 
@@ -122,12 +122,12 @@ describe('a chain started from a session — that session\'s approval card', () 
     w.rt.refresh()
     answerAgent()
     const caller = await session('safe')
-    const denied = w.callFromSession(caller, 'app-notes', { args: { prompt: 'x' } })
+    const denied = w.callFromSession(caller, 'app-notes', { args: { task: 'x' } })
     const [first] = await until(() => capabilityCards(caller.id), (c) => c.length === 1)
     w.mgr.inputs.respondApproval(caller.id, first!.requestId, 'deny')
     expect(brokerSaid(await denied)).toMatchObject({ isError: true })
-    expect(brokerSaid(await w.callFromSession(caller, 'app-notes', { args: { prompt: 'x' } })).text).toContain('run_agent refused: the person did not allow App notes')
-    expect(brokerSaid(await w.callFromSession(await session('normal'), 'app-notes', { args: { prompt: 'x' } })).text).toContain('run_agent refused: the person did not allow App notes')
+    expect(brokerSaid(await w.callFromSession(caller, 'app-notes', { args: { task: 'x' } })).text).toContain('run_agent refused: the person did not allow App notes')
+    expect(brokerSaid(await w.callFromSession(await session('normal'), 'app-notes', { args: { task: 'x' } })).text).toContain('run_agent refused: the person did not allow App notes')
     expect(allCapabilityCards()).toHaveLength(1)
 
     const always = w.callFromSession(caller, 'app-notes', { tool: 'host_data', args: { name: 'sessions.list' } })
@@ -142,7 +142,7 @@ describe('a chain started from a session — that session\'s approval card', () 
     w.rt.refresh()
     answerAgent()
     w.answerCapabilities = 'allow'
-    const chain = { tool: 'call_app', args: { app: 'other', tool: 'ask_broker', args: { mode: 'run', tool: 'run_agent', args: { prompt: 'x' } } } }
+    const chain = { tool: 'call_app', args: { app: 'other', tool: 'ask_broker', args: { mode: 'run', tool: 'run_agent', args: { task: 'x' } } } }
     expect(brokerSaid(await w.callFromSession(await session(), 'app-notes', chain)).isError).toBe(false)
     expect(allCapabilityCards()).toEqual([])
     const caller = await session('safe')
@@ -161,7 +161,7 @@ describe('a chain started from a session — that session\'s approval card', () 
     const h = w.claude.handles.get(caller.id)!
     // The agent is already asking for approval of a different tool
     h.emit({ type: 'approval_request', sessionId: caller.id, requestId: 'req-bash', detail: { kind: 'command', command: 'ls', cwd: w.repo } })
-    const pending = w.callFromSession(caller, 'app-notes', { args: { prompt: 'x' } })
+    const pending = w.callFromSession(caller, 'app-notes', { args: { task: 'x' } })
     await new Promise((r) => setTimeout(r, 400))
     expect(capabilityCards(caller.id)).toEqual([])
     expect(w.mgr.listSessions().find((s) => s.id === caller.id)!.pendingApproval?.requestId).toBe('req-bash')
@@ -181,7 +181,7 @@ describe('a chain started from a session — that session\'s approval card', () 
     w.plant('project', 'notes', { agent: true })
     w.rt.refresh()
     const caller = await session('safe')
-    const out = brokerSaid(await w.callFromSession(caller, 'app-notes', { args: { prompt: 'x' } }))
+    const out = brokerSaid(await w.callFromSession(caller, 'app-notes', { args: { task: 'x' } }))
     expect(out.text).toContain('run_agent refused: the person did not answer within 400 milliseconds whether App notes may run an agent')
     const [card] = capabilityCards(caller.id)
     expect(w.events).toContainEqual(expect.objectContaining({ type: 'approval_resolved', sessionId: caller.id, requestId: card!.requestId, decision: 'deny' }))
@@ -202,7 +202,7 @@ describe('a chain started from a session — that session\'s approval card', () 
     // The type holds this build's words only; a newer build's row holds another
     w.store.permissions.putAppPermission(key, w.projectId, { capability: 'agent:claude', text: 'run an agent (Claude Code) in a new session', decision: 'allow-this-week' as 'allow', stamp: 'any', decidedAt: 1 })
     for (const preset of ['safe', 'auto'] as const) {
-      expect(brokerSaid(await w.callFromSession(await session(preset), 'app-notes', { args: { prompt: 'x' } }))).toMatchObject({
+      expect(brokerSaid(await w.callFromSession(await session(preset), 'app-notes', { args: { task: 'x' } }))).toMatchObject({
         isError: true,
         text: expect.stringContaining('run_agent refused: the person did not allow'),
       })
@@ -217,7 +217,7 @@ describe('a chain started from a session — that session\'s approval card', () 
     answerAgent()
     w.answerCapabilities = 'allow'
     const caller = await session('safe')
-    const ask = () => w.callFromSession(caller, 'app-notes', { args: { prompt: 'x' } })
+    const ask = () => w.callFromSession(caller, 'app-notes', { args: { task: 'x' } })
     await ask()
     await ask()
     expect(capabilityCards(caller.id)).toHaveLength(1)
@@ -227,7 +227,7 @@ describe('a chain started from a session — that session\'s approval card', () 
     w.rt.refresh()
     await until(() => w.rt.permissions(APP()), (l) => l[0]?.current === false)
     // A session not under safe is not asked about the stale allow
-    expect(brokerSaid(await w.callFromSession(await session(), 'app-notes', { args: { prompt: 'x' } })).isError).toBe(false)
+    expect(brokerSaid(await w.callFromSession(await session(), 'app-notes', { args: { task: 'x' } })).isError).toBe(false)
     expect(allCapabilityCards()).toHaveLength(1)
     await ask()
     expect(capabilityCards(caller.id)).toHaveLength(2)
@@ -260,7 +260,7 @@ describe('a chain started from the UI — that app\'s question', () => {
 
     await w.rpc('apps.answerQuestion', { questionId: q!.id, decision: 'allow' })
     const out = await pending
-    expect((out.result!.structuredContent as { text: string }).text).toBe('done by the agent')
+    expect((out.result!.structuredContent as { isError: boolean }).isError).toBe(false)
     expect(await w.rpc('apps.questions', {})).toEqual([])
     await expect(w.rpc('apps.answerQuestion', { questionId: q!.id, decision: 'allow' })).rejects.toThrow('That question is no longer open')
     await release()

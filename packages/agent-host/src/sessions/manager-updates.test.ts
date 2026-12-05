@@ -366,7 +366,7 @@ describe('applying an installed update for the Assistant (#665)', () => {
   it('an agent an app started is not shown the command, whatever its preset', async () => {
     const w = windowWith({ ready: true })
     const project = await addProject()
-    const agent = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'auto', appId: 'agent', appAgent: {} })
+    const agent = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'auto', appId: 'agent' })
     expect(await update(agent.id, 'apply')).toMatchObject({ isError: true, text: expect.stringContaining('No tool "centralu" in Centralu') })
     expect(w.asked).toEqual([])
   })

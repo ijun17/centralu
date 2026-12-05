@@ -1,10 +1,8 @@
 import { durationText } from '../../timing.js'
 import { randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/server'
-import { AjvJsonSchemaValidator } from '@modelcontextprotocol/server/validators/ajv'
 import { z } from 'zod'
 import { NOTICE_TOOL, type BrokerCall, type BrokerToolName } from './broker.js'
-import { NOTICE_MAX_CHARS, NOTICES_PER_MINUTE } from './notices.js'
 import {
   HOST_CAPABILITIES,
   capabilityKey,
@@ -17,7 +15,7 @@ import {
 } from './capabilities.js'
 import type { AppManifest } from './manifest.js'
 import type { AppRef } from './ref.js'
-import { RunRow, type AgentTokens, type RunLedger } from './runs.js'
+import { RunRow, type RunLedger } from './runs.js'
 import { appKeyOf, sameApp } from '@cc/protocol'
 import { NO_AGENT_ADAPTER } from '../../tool-answers.js'
 
@@ -46,15 +44,16 @@ export type DeskApp = {
   manifest: AppManifest
 }
 
-/** One agent run an app requested (D-1) — the shape the desk hands to the host after checking the declaration and the tool */
+/** A session an app starts (D-1, design §7) — the shape the desk hands to the host after checking the declaration and the tool */
 export type AgentRunRequest = {
   app: AppRef
   appName: string
   /** The tool the desk chose — one the manifest allows */
   tool: string
-  prompt: string
-  /** The shape of the answer (JSON Schema, an object at the root). If present, this makes the tool produce structured output */
-  schema?: Record<string, unknown>
+  /** The words of the mail that is the session's work, needing a reply */
+  task: string
+  /** The choices that mail offers, if any */
+  choices?: string[]
   /**
    * Who has a call open into the requesting app now, whatever run id the app cited (`DeskApps.agentCallers`): the agent
    * never runs above the lowest of them (owner decision 2026-11-05, `appAgentPreset`)
@@ -68,14 +67,8 @@ export type AgentRunRequest = {
  */
 export type AgentCaller = { kind: 'session'; sessionId: string } | { kind: 'person' } | { kind: 'unknown' }
 
-export type AgentRunResult = {
-  /** The session that received this request — a new one is created for every request */
-  sessionId: string
-  /** The final answer of the turn (the text after the last tool call). Empty text if there was none */
-  text: string
-  /** Structured output the tool supplied separately as the turn's outcome (Claude) — undefined if absent (for Codex, the last text is that JSON) */
-  output?: unknown
-}
+/** The session a request started and the mail that is its work: the app reads that mail's replies itself (`BrokerHost.appAnswers`) */
+export type AgentRunResult = { sessionId: string; mailId: string }
 
 /**
  * What the desk asks of the runtime — the app list, and the single path for calling an app's tool
@@ -160,21 +153,10 @@ export type BrokerHost = {
   /** The default agent tool for this scope — the project's default tool for a project app, the Assistant's tool for a user-folder app */
   defaultAgentTool(projectId: string | null): string | null
   /**
-   * Sends the request to a new session and waits for the turn to end. If the signal fires, stops the
-   * session (an interrupt). If the tool is unavailable (not installed, not logged in), throws with a
-   * reason — that reason is exactly the message the app receives.
+   * Starts a new session under the app and mails it the task from the app (design §7), then answers at once. If the tool
+   * is unavailable (not installed, not logged in), throws with a reason — that reason is exactly the message the app receives.
    */
-  runAgent(
-    req: AgentRunRequest,
-    ctx: {
-      signal: AbortSignal
-      progress(message: string): void
-      /** Once, the moment the session exists — so a run visible in the ledger (D-6) can already cross over to that session */
-      onSession(sessionId: string): void
-      /** The cumulative token count the tool reported for this run — called every time it reports. The last one reported is what ends up in the ledger (D-5) */
-      onUsage(tokens: AgentTokens): void
-    },
-  ): Promise<AgentRunResult>
+  startAgent(req: AgentRunRequest): Promise<AgentRunResult>
   /**
    * Reads one piece of host data (D-3). Called only after the desk has already checked the name
    * (against the closed list) and the declaration. The app decides the scope: a project app gets that
@@ -197,56 +179,28 @@ export type BrokerHost = {
    */
   asksPerson(callers: AgentCaller[]): boolean
   /**
-   * A run_agent request is over and its row is closed (#378), with the outcome the app was given: the schema check
-   * comes after the agent answers, so the turn's own end is not yet the run's. The host decides what becomes of the
-   * session it stood up, and the app has its answer once that is done: a screen that reads the sessions after its call
-   * sees them as they will stay. It never fails the app's call.
-   */
-  agentRunEnded?(run: { runId: string; sessionId: string; status: 'ok' | 'error' | 'cancelled' | 'rejected' }): Promise<void>
-  /**
-   * Posts an app's notice into a session that called it (#1161 item 1), as a report arrives: recorded as the app's
-   * message and handed to the agent framed as the app's text, waking an idle or asleep session. Throws with a reason
-   * the app reads when it cannot be delivered now (the session is gone, Centralu is restarting).
+   * Mails a session that called the app, from the app, needing no reply (#1161 item 1, design §12). Throws with a reason the
+   * app reads when it cannot be sent (the session is gone)
    */
   appNotice?(sessionId: string, text: string, app: { appId: string; projectId: string | null; name: string }): Promise<void>
+  /** The replies to mail `mailId` the app sent and where it stands (design §7, §12); null when it is not mail the app sent */
+  appAnswers?(app: AppRef, mailId: string): Record<string, unknown> | null
 }
 
 /**
- * The text cap for one request. Text an app hands over stays in the session's conversation verbatim
- * and fills the agent's context on every turn — anything longer than this is not text, it is data,
- * and data belongs in a file instead. 200,000 characters is roughly 50,000 tokens, comfortably inside
- * both tools' context windows.
- */
-const AGENT_PROMPT_MAX_CHARS = 200_000
-/** The schema cap — 64KiB is plenty to describe one answer shape. Anything larger is data, not a schema */
-const AGENT_SCHEMA_MAX_BYTES = 64 * 1024
-
-/**
- * Runaway prevention (M4 D-5) — an app is code, and a loop in code runs hundreds of times before a
- * person ever sees it. Apps calling each other, or starting agents without end, would spend the
- * person's machine and usage. So this is what the broker counts:
+ * The app call chain limit (M4 D-5, design §7 "남김") — an app is code, and a loop in code runs hundreds of times before a
+ * person ever sees it, and apps calling each other without end would spend the person's machine and usage. Sessions an app
+ * starts are not counted (design §7: no cap, warnings only). So this is what the broker counts:
  *
  *   chain depth  an app call chain goes at most 3 hops — the app a screen (or session) calls is hop
  *                1, the app that app calls is hop 2, the app that one calls is hop 3. "The screen's
  *                app → an app that does the work → an app that supplies data" is the longest
  *                combination we design for. A chain deeper than that is more often a loop than a
- *                design, and every hop can start an agent and hold a person's call open. It is a
- *                constant, so it is easy to raise
+ *                design. It is a constant, so it is easy to raise
  *   repetition   if the same (app, tool) appears again within one chain, it is refused — A.t → B.x →
  *                A.t is already a loop before it ever reaches the depth cap
- *   agent        at most one per app at a time, five within a minute. Measured: the shortest run (a
- *                one-sentence answer from haiku) took 4.0 seconds, one given a schema took 5.6
- *                seconds — even run one after another, the ceiling is 11 to 15 per minute. Five is
- *                enough that a burst of a few short requests never hits it, while a loop is stopped
- *                at five per minute (300 per hour), and the refusal shows up in the runs panel with
- *                its reason. If there is a lot of work, it is told to fit into one request
- *
- * Why a second agent is refused instead of queued: a queue is an invisible wait. An app's call would
- * be held silently for minutes, and a loop would only pile the queue higher. A refusal reaches the
- * app immediately, with a reason — the app can wait for the first one to finish and ask again.
  */
 const CHAIN_DEPTH_MAX = 3
-export const AGENT_RUNS_PER_WINDOW = 5
 
 const CallAppArgs = z.object({
   app: z.string(),
@@ -277,9 +231,9 @@ export function resolveCallTarget(asker: AppRef, id: string, has: (ref: AppRef) 
 const HostDataArgs = z.object({ name: z.string(), args: z.record(z.string(), z.unknown()).optional() })
 
 const RunAgentArgs = z.object({
-  prompt: z.string(),
+  task: z.string(),
+  choices: z.array(z.string()).optional(),
   tool: z.string().optional(),
-  schema: z.record(z.string(), z.unknown()).optional(),
 })
 
 /** The visible shape of one remembered answer (`apps.permissions`) */
@@ -306,7 +260,6 @@ const NOT_DECLARED = 'this app did not declare "uses": { "agent": … } in centr
  */
 type Answer = { status: 'ok' | 'error' | 'rejected' | 'delegated'; result: CallToolResult }
 
-const say = (text: string): Answer => ({ status: 'ok', result: { content: [{ type: 'text', text }] } })
 const refuse = (text: string): Answer => ({ status: 'rejected', result: { content: [{ type: 'text', text }], isError: true } })
 const fail = (text: string): Answer => ({ status: 'error', result: { content: [{ type: 'text', text }], isError: true } })
 const firstText = (r: CallToolResult): string => r.content.find((c): c is { type: 'text'; text: string } => c.type === 'text')?.text ?? ''
@@ -378,16 +331,12 @@ export class BrokerDesk {
    * runs out.
    */
   private asking = new Map<string, { answer: Promise<'allow' | 'deny' | null>; waiters: number; withdraw: AbortController; timedOut: boolean }>()
-  /** When the currently running agent started, per app (D-5) — one per app */
-  private agentsRunning = new Map<string, number>()
-  /** When agents were started within the recent window, per app (D-5) */
-  private agentStarts = new Map<string, number[]>()
 
   constructor(
     private apps: DeskApps,
     private book: CapabilityBook,
-    /** The cap on waiting for the person's answer, and the window for counting agents (the runtime's timing — reduced by tests) */
-    private timing: () => { questionMs: number; agentRateWindowMs: number },
+    /** The cap on waiting for the person's answer (the runtime's timing — reduced by tests) */
+    private timing: () => { questionMs: number },
     /** Where a row is kept per request (D-6) — the same thing as the runtime's run ledger. Nothing is kept if absent */
     private ledger: RunLedger | null = null,
   ) {}
@@ -395,13 +344,6 @@ export class BrokerDesk {
   private questionMs(): number {
     return this.timing().questionMs
   }
-
-  /**
-   * The JSON Schema engine used to validate an answer — the same one the MCP server SDK uses to
-   * validate a tool's outputSchema (ajv, dialect chosen by `$schema`). This avoids adding a new
-   * dependency to the repository.
-   */
-  private schemas = new AjvJsonSchemaValidator()
 
   /** The host's core fills in the body (`SessionAppWiring.useExternalApps`). Empties it if null */
   attach(host: BrokerHost | null): void {
@@ -421,23 +363,10 @@ export class BrokerDesk {
       const a =
         tool === 'run_agent' ? await this.runAgent(app, args, call, row) : tool === 'call_app' ? await this.callApp(app, args, call) : await this.hostData(app, args, call)
       if (a.status !== 'delegated') row.close(a.status, a.status === 'ok' ? null : firstText(a.result), a.status === 'error' ? a.result : null)
-      if (a.status !== 'delegated') await this.agentRunEnded(row, a.status)
       return a.result
     } catch (e) {
-      const status = call.signal.aborted ? 'cancelled' : 'error'
-      row.close(status, (e as Error).message)
-      await this.agentRunEnded(row, status)
+      row.close(call.signal.aborted ? 'cancelled' : 'error', (e as Error).message)
       throw e
-    }
-  }
-
-  /** Tells the host a run_agent row with a session is closed (#378); a throw there is the host's, never the app's */
-  private async agentRunEnded(row: RunRow, status: 'ok' | 'error' | 'cancelled' | 'rejected'): Promise<void> {
-    if (!row.sessionId) return
-    try {
-      await this.host?.agentRunEnded?.({ runId: row.id, sessionId: row.sessionId, status })
-    } catch (e) {
-      console.error(`[apps] what follows the end of an agent run failed: ${(e as Error).message}`)
     }
   }
 
@@ -451,15 +380,12 @@ export class BrokerDesk {
     brokerRow(this.ledger, app.ref, tool, args, null, this.apps.redactor(app.ref)).close('rejected', why)
   }
 
-  /** When each app's recent notices were posted (#1161 item 1), for `NOTICES_PER_MINUTE` */
-  private noticeTimes = new Map<string, number[]>()
-
   /**
-   * A notice an app posts into a session that called it (#1161 item 1, `notify`) — the one request besides `busy`
-   * without a run id: the app's queue or timer speaks when nothing is calling it. Only with `uses.notices` declared,
-   * only to an address it was given with a call (`notices.ts`), at most `NOTICES_PER_MINUTE`, up to
-   * `NOTICE_MAX_CHARS`. Recorded as a run row with no parent, delivered or refused, so the person reads in the app's
-   * Runs panel what it told which session. Answers the refusal, or null once delivered.
+   * Mail an app sends a session that called it (#1161 item 1, `notify`, design §12: one path with mail), needing no reply — a
+   * request besides `busy` and `answers` without a run id: the app's queue or timer speaks when nothing is calling it. Only
+   * with `uses.notices` declared, and only to an address it was given with a call (`notices.ts`). Recorded as a run row with
+   * no parent, sent or refused, so the person reads in the app's Runs panel what it told which session. Answers the refusal,
+   * or null once sent.
    */
   async notice(app: DeskApp, address: string, text: string): Promise<string | null> {
     // The session it names, recorded with the text: which session the app told what
@@ -473,27 +399,22 @@ export class BrokerDesk {
       return refuse('notify refused: this app does not declare "uses": { "notices": true } in centralu.app.json')
     }
     if (!sessionId) return refuse('notify refused: not an address this app was given with a call (a session that called it)')
-    const body = text.trim()
-    if (!body) return refuse('notify refused: the text is empty')
-    if (body.length > NOTICE_MAX_CHARS) return refuse(`notify refused: ${body.length} characters, over ${NOTICE_MAX_CHARS}; say less and point at where the rest is`)
-    const key = appKeyOf(app.ref)
-    const now = Date.now()
-    const recent = (this.noticeTimes.get(key) ?? []).filter((t) => now - t < 60_000)
-    if (recent.length >= NOTICES_PER_MINUTE) {
-      this.noticeTimes.set(key, recent)
-      return refuse(`notify refused: ${NOTICES_PER_MINUTE} notices in the last minute; post fewer, or one with several things in it`)
-    }
     const host = this.host
     if (!host?.appNotice) return refuse('notify is unavailable: this Centralu has no sessions to tell')
     row.open()
     try {
-      await host.appNotice(sessionId, body, { appId: app.ref.appId, projectId: app.ref.projectId, name: app.name })
+      await host.appNotice(sessionId, text, { appId: app.ref.appId, projectId: app.ref.projectId, name: app.name })
     } catch (e) {
-      return refuse(`notify could not reach the session: ${(e as Error).message}`)
+      return refuse(`notify was not sent: ${(e as Error).message}`)
     }
-    this.noticeTimes.set(key, [...recent, now])
     row.close('ok', null)
     return null
+  }
+
+  /** The replies to a mail app `ref` sent, and where it stands (design §7, `answers`): the host reads only the app's own mail */
+  answers(ref: AppRef, mailId: string): { answers: Record<string, unknown> } | { refused: string } {
+    const answers = this.host?.appAnswers?.(ref, mailId)
+    return answers ? { answers } : { refused: `answers refused: ${JSON.stringify(mailId)} is not a mail this app sent` }
   }
 
   /**
@@ -522,23 +443,14 @@ export class BrokerDesk {
   }
 
   /**
-   * `run_agent` (D-1) — checking the declaration, choosing a tool, checking the schema, running it,
-   * and validating the answer.
-   *
-   * **What gets returned is exactly what was validated.** For a request that supplied a schema, the
-   * answer is validated once more here against that same schema, even though the tool may have
-   * already shaped it (the CLI re-prompts for Claude, and decoding is bound for Codex). The app
-   * trusts this answer and writes it into its own state — what it receives is what we verified, not
-   * merely what the tool promised.
+   * `run_agent` (D-1, design §7) — checking the declaration and choosing a tool, then the host starts a session whose work is
+   * a mail from the app, and the app has the session and mail ids at once. The text's length is the mailbox's rule.
    */
   private async runAgent(app: DeskApp, raw: Record<string, unknown>, call: BrokerCall, row: RunRow): Promise<Answer> {
     const parsed = RunAgentArgs.safeParse(raw)
     if (!parsed.success) return fail(`run_agent: ${parsed.error.issues.map((i) => i.message).join('; ')}`)
-    const { prompt, tool: requested, schema } = parsed.data
-    if (!prompt.trim()) return fail('run_agent needs a prompt')
-    if (prompt.length > AGENT_PROMPT_MAX_CHARS) {
-      return fail(`run_agent: the prompt is ${prompt.length} characters, over the ${AGENT_PROMPT_MAX_CHARS} limit — pass large material as a file the agent can read`)
-    }
+    const { task, choices, tool: requested } = parsed.data
+    if (!task.trim()) return fail('run_agent needs a task')
     // The declaration is checked first — an app that never declared this is refused for the same reason no matter what the host could lend it
     const declared = app.manifest.uses.agent
     if (!declared || (Array.isArray(declared) && declared.length === 0)) return refuse(`run_agent refused: ${NOT_DECLARED}`)
@@ -547,74 +459,14 @@ export class BrokerDesk {
     const picked = pickAgentTool(declared, requested, host.defaultAgentTool(app.ref.projectId))
     if ('error' in picked) return refuse(`run_agent refused: ${picked.error}`)
 
-    let check: ((value: unknown) => string | null) | null = null
-    if (schema) {
-      const problem = this.schemaProblem(schema)
-      if (problem) return fail(`run_agent: ${problem}`)
-      const validate = this.schemas.getValidator(schema as never)
-      check = (value) => {
-        const r = validate(value)
-        return r.valid ? null : r.errorMessage
-      }
-    }
-
     const denied = await this.permit('run_agent', app, { kind: 'agent', tool: picked.tool }, `run an agent (${host.agentLabel(picked.tool)}) in a new session`, call)
     if (denied) return denied
 
-    // Runaway prevention (D-5) — no awaiting happens between counting and claiming the slot: if two requests from the same app arrive together, only one gets through
-    const key = appKeyOf(app.ref)
-    const since = this.agentsRunning.get(key)
-    if (since !== undefined) {
-      return refuse(
-        `run_agent refused: ${app.name} already has an agent running (started ${durationText(Date.now() - since)} ago) — ` +
-          'Centralu runs one agent per app at a time. Ask again when it has finished.',
-      )
-    }
-    const windowMs = this.timing().agentRateWindowMs
-    const now = Date.now()
-    const recent = (this.agentStarts.get(key) ?? []).filter((t) => t > now - windowMs)
-    if (recent.length >= AGENT_RUNS_PER_WINDOW) {
-      return refuse(
-        `run_agent refused: ${app.name} started ${recent.length} agents within ${durationText(windowMs)}, the most Centralu allows — ` +
-          `ask again in ${durationText(recent[0]! + windowMs - now)}, or put more of the work into one prompt`,
-      )
-    }
-    this.agentStarts.set(key, [...recent, now])
-    this.agentsRunning.set(key, now)
-    let r: AgentRunResult
-    try {
-      r = await host.runAgent(
-        { app: app.ref, appName: app.name, tool: picked.tool, prompt, ...(schema ? { schema } : {}), callers: this.apps.agentCallers(app.ref) },
-        {
-          signal: call.signal,
-          progress: call.progress,
-          /*
-           * The run keeps what it was asked once a session stands up for it (#378), and below what it answered: the session
-           * may be deleted when the run ends. A kept request is also how the run still counts as an agent started (`appAgentUse`)
-           */
-          onSession: (id) => {
-            row.agent = { request: prompt }
-            row.link(id)
-          },
-          onUsage: (t) => (row.used = t),
-        },
-      )
-    } finally {
-      this.agentsRunning.delete(key)
-    }
-    row.agent = { request: prompt, answer: r.text, ...(r.output !== undefined ? { output: r.output } : {}) }
-    if (!check) return say(r.text)
-
-    const structured = r.output !== undefined ? r.output : parseJsonAnswer(r.text)
-    const problem = structured === undefined ? 'the answer is not JSON' : check(structured)
-    if (problem) {
-      const seen = r.output !== undefined ? JSON.stringify(r.output) : r.text
-      return fail(
-        `run_agent: the agent's answer does not match the schema (${problem}). ` +
-          `The answer was: ${seen.length > 2000 ? `${seen.slice(0, 2000)}…` : seen || '(empty)'}`,
-      )
-    }
-    return { status: 'ok', result: { content: [{ type: 'text', text: JSON.stringify(structured) }], structuredContent: structured as Record<string, unknown> } }
+    const r = await host.startAgent({ app: app.ref, appName: app.name, tool: picked.tool, task, ...(choices?.length ? { choices } : {}), callers: this.apps.agentCallers(app.ref) })
+    row.agent = { request: task }
+    row.link(r.sessionId)
+    const out = { sessionId: r.sessionId, mailId: r.mailId }
+    return { status: 'ok', result: { content: [{ type: 'text', text: JSON.stringify(out) }], structuredContent: out } }
   }
 
   /**
@@ -784,39 +636,5 @@ export class BrokerDesk {
 
   forgetPermission(ref: AppRef, capability: string): void {
     this.book.forget(ref, capability)
-  }
-
-  /**
-   * Checked before a schema is accepted. Why the root must be an object: the answer goes into an MCP
-   * result's `structuredContent`, and that field is an object. Codex's structured output (the OpenAI
-   * convention) also requires an object at the root. A schema the engine cannot read is refused
-   * **before** starting a session — waiting until a session has started and the tool has already run
-   * for a turn to say "the schema is invalid" would only spend the person's usage for nothing.
-   */
-  private schemaProblem(schema: Record<string, unknown>): string | null {
-    const size = JSON.stringify(schema).length
-    if (size > AGENT_SCHEMA_MAX_BYTES) return `the schema is ${size} bytes, over the ${AGENT_SCHEMA_MAX_BYTES} limit`
-    if (schema.type !== 'object') return 'the schema must describe a JSON object at the top level ("type": "object")'
-    try {
-      this.schemas.getValidator(schema as never)
-    } catch (e) {
-      return `the schema is not a JSON Schema this host can read: ${(e as Error).message}`
-    }
-    return null
-  }
-}
-
-/**
- * Reads the final text as JSON — for Codex, a schema-bound turn's last message is itself the answer.
- * This also reads it when wrapped in a code fence (```json … ```): a habitual fence from the model
- * must not cause a valid answer to be thrown away. Returns undefined if it cannot be read.
- */
-function parseJsonAnswer(text: string): unknown {
-  const t = text.trim()
-  const fenced = /^```(?:json)?\s*\n([\s\S]*?)\n?```$/.exec(t)
-  try {
-    return JSON.parse(fenced ? fenced[1]! : t)
-  } catch {
-    return undefined
   }
 }

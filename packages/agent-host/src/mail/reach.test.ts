@@ -55,20 +55,25 @@ describe('who may write to whom (§7.1)', () => {
     expect(reach.mayWrite('nonsense', A)).toBe('bad_address')
   })
 
-  it('an app writes to a session that called it and to no one else yet', async () => {
+  it('an app writes to a session here, as the broker decides which (design §7, §12), and takes no mail itself; it is named by its name', async () => {
     const { mailReach } = await import('./reach.js')
     const app = 'app:hub-aaaaaaaa/p1/board'
+    const userApp = 'app:hub-aaaaaaaa/user/notes'
+    const named: unknown[] = []
     const reach = mailReach({
       hostId: 'hub-aaaaaaaa',
       session: (id) => (id === 'a' || id === 'b' ? { projectId: 'p1', askedBy: null, here: true, host: 'here' } : undefined),
       assistantId: () => null,
-      appCalledBy: (_app, session) => session === 'a',
+      appName: (a) => (named.push(a), a.appId === 'board' ? 'Board' : undefined),
       project: () => ({ trusted: true }),
       shown: (a) => a,
     })
     expect(reach.mayWrite(app, A)).toBeNull()
-    expect(reach.mayWrite(app, B)).toBe('not_allowed')
+    expect(reach.mayWrite(app, B)).toBeNull()
     expect(reach.mayWrite(app, PERSON)).toBe('not_allowed')
+    expect(reach.mayWrite(A, app)).toBe('not_allowed')
+    expect([reach.labelOf(app), reach.labelOf(userApp)]).toEqual(['Board', 'notes'])
+    expect(named).toEqual([{ projectId: 'p1', appId: 'board' }, { projectId: null, appId: 'notes' }])
   })
 })
 
@@ -83,7 +88,7 @@ describe('what the service reads of a session', () => {
       starterElsewhere: () => starter,
       foreign: (a) => (a === sessionAddress('hub-cccccccc', 'w') ? { name: 'there' } : undefined),
       assistantId: () => null,
-      appCalledBy: () => false,
+      appName: () => undefined,
       project: () => ({ trusted: true }),
       shown: (a) => a,
     })

@@ -11,6 +11,7 @@ import { commandRig, expectOnlyAssistantRuns } from './assistant-commands.test-h
 import { CrossAdapter } from './cross-project.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
+import { keepOldRun } from '../dev-services/store/kept-runs.test-helpers.js'
 
 /**
  * The Assistant's session archive commands (#1219): listing, restoring and moving subagent steps to the session archive act at once;
@@ -82,7 +83,7 @@ async function keptRun() {
   })
   store.appRuns.endAppRun('run1', { status: 'ok', durationMs: 5, error: null, agent: { request: 'Research it.', answer: 'Done.', output: null } })
   store.messages.appendMessages([{ sessionId: 'a1', seq: 1, role: 'user', kind: 'text', payload: { text: 'Research it.' }, ts: 1 }])
-  store.keptRuns.keepRun({ runId: 'run1', sessionId: 'a1', sessionName: 'Notes · agent 10:00', appName: 'Notes', projectName: 'proj', tool: 'claude', keptAt: 9 })
+  keepOldRun(store, { runId: 'run1', sessionId: 'a1', sessionName: 'Notes · agent 10:00', appName: 'Notes', projectName: 'proj', tool: 'claude', keptAt: 9 })
   await store.trash.trashSession('a1', { projectId, projectName: 'proj', projectPath: dir, removeExternal: false, removeWorktree: false })
   await store.trash.purgeSession('a1')
 }

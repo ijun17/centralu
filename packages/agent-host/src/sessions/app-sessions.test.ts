@@ -6,7 +6,7 @@ import { AppSessions, type AppSessionsHost } from './app-sessions.js'
 /*
  * An app's builder slot on its own (#428, M4 C-3): the slot names the session, a session is the builder only while the
  * slot names it, and clearing for one session leaves a slot another has taken since. Creating builders and running app
- * agents go through the real manager (app-builder.test.ts, app-agents.test.ts).
+ * agents go through the real manager (app-builder.test.ts, app-mail.test.ts).
  */
 
 let store: Store

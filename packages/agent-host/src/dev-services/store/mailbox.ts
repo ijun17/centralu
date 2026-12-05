@@ -4,7 +4,7 @@ import { MailChoices } from '@cc/protocol'
 import { isObj } from '../../json-value.js'
 import { isPerson, parseAddress } from '../../mail/address.js'
 import { parseJson } from './json.js'
-import { MailFacts, RELEASE_WHY, type ReleaseWhy } from './mail-facts.js'
+import { MailFacts, RELEASE_WHY, type HandledWhy, type ReleaseWhy } from './mail-facts.js'
 import { oneRow } from './rows.js'
 
 /*
@@ -452,11 +452,6 @@ export class MailboxRecords {
       .map((r) => r.root_id)
   }
 
-  /** Whether a message of `sender` moved from a v61 thread (§6.3) has a row for `recipient`: the old build let it write there */
-  movedTo(sender: string, recipient: string): boolean {
-    return this.messages(`m.sender = ? AND m.legacy_thread IS NOT NULL AND EXISTS (SELECT 1 FROM mail_recipients r WHERE r.message_id = m.id AND r.recipient = ?) LIMIT 1`, sender, recipient).length > 0
-  }
-
   /** The oldest task of `origin` to `recipient`, settled or not: the start_agent task a hub's session started a session here with names that session */
   firstTask(recipient: string, origin: string): MailRow | undefined {
     return this.messages(
@@ -714,6 +709,11 @@ export class MailboxRecords {
             AND EXISTS (SELECT 1 FROM mail m WHERE m.id = @messageId AND ${WATCHED})`,
       )
       .run({ messageId, recipient, how, at, answerId: answerId ?? null }).changes
+  }
+
+  /** Why mail an app sent was handled without a reply (design §7, §12): the app reads it as the mail's state, as it takes no notice */
+  handledWhy(messageId: string, why: HandledWhy): void {
+    this.db.prepare(`UPDATE mail SET facts = json_set(CASE WHEN json_valid(facts) THEN facts ELSE '{}' END, '$.handled', json(?)) WHERE id = ?`).run(JSON.stringify(why), messageId)
   }
 
   /** The recipient's answer is held for the person: the row keeps it and stays open (D8) */

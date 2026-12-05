@@ -55,10 +55,9 @@ export type ForkRefused = { why: 'noConversation' | 'changed' } | { why: 'cannot
 export type AppMessageSource = { appId: string; projectId: string | null; name: string }
 
 /**
- * The route an app's text took (docs/security-boundaries/untrusted-text.md): a view's message the person sent from this conversation
- * (`inline`, B-1) or from a pinned view (`pinned`, B-4), work the app asked for (`request`, D-1), or its notice (`notice`, #1161 item 1)
+ * The route an app view's text took (docs/security-boundaries/untrusted-text.md): a message the person sent from this
+ * conversation (`inline`, B-1) or from a pinned view (`pinned`, B-4)
  */
-export type AppMessageVia = AppViewPlace | 'request' | 'notice'
 export type AppViewPlace = 'inline' | 'pinned'
 
 /** A session the predecessor started (start_agent, or a worktree child of it), as the contents section lists it (#1481) */
@@ -126,6 +125,6 @@ export type SessionTexts = {
   shiftPartLines(note: string, by: number): string
   /** Who gives a handoff's instructions: the Assistant, by its name */
   assistantFrom(name: string): string
-  appMessageFrame(app: AppMessageSource, text: string, via?: AppMessageVia): string
+  appMessageFrame(app: AppMessageSource, text: string, via?: AppViewPlace): string
   scriptMessageFrame(credential: string, text: string): string
 }

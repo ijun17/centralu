@@ -244,7 +244,6 @@ packages/agent-host/src/sessions/agent-versions-direct.test.ts
 packages/agent-host/src/sessions/agent-versions-restart.test.ts
 packages/agent-host/src/sessions/app-access-manager.test.ts
 packages/agent-host/src/sessions/app-access.test.ts
-packages/agent-host/src/sessions/app-agents.test.ts
 packages/agent-host/src/sessions/app-broker.test-helpers.ts
 packages/agent-host/src/sessions/app-builder.test.ts
 packages/agent-host/src/sessions/app-capabilities.test.ts

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { inTurn } from '../idle.js'
 import type { PermissionPreset } from '@cc/protocol'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
@@ -36,15 +36,10 @@ describe('child sessions and the machine (#686)', () => {
     })
 
     it('an agent an app asked for starts without it', async () => {
-      const id = await new Promise<string>((resolve, reject) => {
-        w.mgr
-          .appSessions.runAppAgent(
-            { app: { projectId: w.caller.id, appId: 'app-notes' }, appName: 'Notes', tool: 'claude', prompt: 'look around', callers: [] },
-            { signal: new AbortController().signal, progress: () => {}, onSession: resolve },
-          )
-          .catch(reject)
-      })
-      expect(handleOf(id).opts.noCodeIntelligence).toBe(true)
+      // Its task goes as mail, which this world does not carry
+      vi.spyOn(w.mgr.mail, 'appMail').mockReturnValue('m_task')
+      const { sessionId } = await w.mgr.appSessions.startAppAgent({ app: { projectId: w.caller.id, appId: 'app-notes' }, appName: 'Notes', tool: 'claude', task: 'look around', callers: [] })
+      expect(handleOf(sessionId).opts.noCodeIntelligence).toBe(true)
     })
 
     it("a started child starts without it and keeps that through a wake; the person's session keeps their setting", async () => {
