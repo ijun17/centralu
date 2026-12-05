@@ -415,7 +415,8 @@ Where it is stored:
   (`reminded`, `reminded_at`) and why it was handled.
 - `mail_turns`: who started each turn of a session (`message_id`, `starter_id`, `started_by`) and how it ended, read for
   the warning count per pair. `thread_id` is written null.
-- `mail_numbers` (v67) and `mail_watches`: no longer written or read; kept until a later contract step drops them
+- `mail_numbers` (v67): no longer written or read; kept until a later contract step drops it
+- `mail_watches`: no longer written or read; kept until a later contract step drops it
   (#2656).
 
 An older build serving the same store during a swap never names these tables (steps v61, v65, v67 and v73 only add), and a session deleted for good

@@ -52,8 +52,8 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `hubAutoOf` | `(prefs: Pick<UiPreferences, 'hubAuto'>): boolean` | Whether this computer takes `auto` from its hub's `auto` sessions: on unless the person turned it off | entities/preferences.ts |
 | `inboxListing` | `(s: { state: SessionState; interruption?: Interruption \| null }): 'always' \| 'unread' \| 'never'` | Whether the Inbox lists a session (FR-15), read state aside: `unread` lists it only while its last turn is unread. | turn-stop.ts |
 | `isAppCall` | `(d: ApprovalDetail): boolean` |  | entities/approvals.ts |
-| `isAssistantChange` | `(d: ApprovalDetail): boolean` | `orchestrator_change` is the same card's `about` under the role's old name, which a linked machine of beta.57 to beta.84 sends (#2532) | entities/approvals.ts |
-| `isAssistantKind` | `(kind: unknown): boolean` | Whether a kind is the Assistant: sent as `'assistant'` since #2532, and as `'orchestrator'` by a linked machine of beta.57 to beta.84, which a hub still conn… | commands/sessions.ts |
+| `isAssistantChange` | `(d: ApprovalDetail): boolean` | The Assistant's settings and archive card (`ASSISTANT_CHANGE`) | entities/approvals.ts |
+| `isAssistantKind` | `(kind: unknown): boolean` | Whether a kind is the Assistant: written as `'assistant'` since #2532, and still `'orchestrator'` in a session row an earlier build stored (docs/plans/assist… | commands/sessions.ts |
 | `isAssistantOrCoordinator` | `(kind: unknown): boolean` | The Assistant or a coordinator: the seats that carry role text and are not shown to a hub | commands/sessions.ts |
 | `isCentraluApply` | `(d: ApprovalDetail): boolean` | An agent's apply card: an update question, whose "always" is for this session only | entities/approvals.ts |
 | `isInTurn` | `(state: unknown): boolean` | Takes a raw value: a linked machine's event is read before it is parsed | session-state.ts |
