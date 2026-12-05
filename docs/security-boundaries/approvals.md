@@ -93,8 +93,8 @@ processes after adoption, at idle or when their current turn finishes (#589).
 **The person's own "Archive session…" in the window** takes no card of the call table: it is the
 person's. The window asks first, every time and also for an idle session (owner, 2026-10-26, #1589; #1512 had moved an idle one
 at once): its dialog shows the worktree choice and the conversation-file box, ticked by default. When it opens it reads what the
-archive would lose (`agents.archiveLosses`, read only, rights `window` (it names mail thread subjects, which only the window reads), `SessionTrash.archiveLosses` = `lossesOf`: the same list as
-the Assistant's card, with the unfinished mail threads the session is assigned or owns) and lists it, whichever way the worktree box
+archive would lose (`agents.archiveLosses`, read only, rights `window` (it names mail, which only the window reads), `SessionTrash.archiveLosses` = `lossesOf`:
+the start cards it raised, what the person allowed it, and the mail it owes a reply to) and lists it, whichever way the worktree box
 is ticked (#1595); Archive then moves the session in one step, as the person saw it. If the read has not come, or came empty (or the
 host is from before the method, "Unknown method"), Archive asks the host as it moves it: with the worktree kept
 `agents.archiveIfAtRest` (`SessionTrash.archiveIfAtRest`, rights `asks` for any other caller), which reads then moves, only when

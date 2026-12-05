@@ -59,7 +59,7 @@ machine as the less trusted side: a compromised server must not reach the person
 - **Mail** (#2067, owner decision 2026-11-09: every agent may mail every other, across machines) has no switch. A message is
   written by the recipient's host through its one send, guards included, from the sender the link names (a machine's
   session is qualified with the link's machine id, never with what the call says), and the recipient reads it as
-  another session's text, never as the person's (`cite` is refused across). A machine's notice is that machine's
+  another session's text, never as the person's. A machine's notice is that machine's
   message, never the hub's Centralu's, and is taken only for a session that mailed one of its sessions. A machine may tell what became of mail only
   for rows of its own sessions, read off the message stored on the hub, never off the sender the row names: a receipt
   only for its session's own row, a withdrawal only of its session's own message. A hub's rows are checked the same way
