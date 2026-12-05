@@ -252,9 +252,8 @@ export class AppCalls {
 
         const upstream = [opts.signal, parent?.abort.signal].filter((x): x is AbortSignal => !!x)
         const madeFor = this.madeFor(caller)
-        if (madeFor === null) return done('rejected', null, 'The call that started this chain has ended')
-        const asking = madeFor ? this.host.approveCall(madeFor, { ref: e.ref, app: e.manifest?.name ?? e.ref.appId, tool: found.tool, args }, AbortSignal.any(upstream), APP_CARD_ANSWER_MS) : null
-        const refused = asking && (await asking)
+        const asking = madeFor && this.host.approveCall(madeFor, { ref: e.ref, app: e.manifest?.name ?? e.ref.appId, tool: found.tool, args }, AbortSignal.any(upstream), APP_CARD_ANSWER_MS)
+        const refused = madeFor === null ? 'The call that started this chain has ended' : asking && (await asking)
         if (refused) return done('rejected', null, refused)
         /*
          * If it was cancelled while the app was starting, this is never sent. Measured: a call
