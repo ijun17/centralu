@@ -61,7 +61,7 @@ describe('a start through the sessions port', () => {
     it('starts on a machine in its own project there, as with none named', async () => {
       const { port, remoteStart } = world(1, { there: 'shop' })
       await port.start('s', { task: 't', project: 'shop', machine: 'Box' }, false)
-      expect(remoteStart.mock.calls[0]?.[2]).toEqual({ here: { id: 'p1', name: 'shop' }, anywhere: false })
+      expect(remoteStart).toHaveBeenCalledWith('s', expect.anything(), { here: { id: 'p1', name: 'shop' }, anywhere: false })
     })
 
     it('starts a projectless child for a session with no project that names none, and refuses it a project', async () => {
