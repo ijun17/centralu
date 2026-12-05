@@ -404,34 +404,12 @@ export class MailboxRecords {
     return this.messages(`${where.join(' AND ')} ORDER BY m.created_at DESC, m.id DESC LIMIT @limit`, args)
   }
 
-  /**
-   * Centralu's reports on a task, oldest first: replying to it, or the report that covered it (one report per giver at a turn's end, #2348), which
-   * its row names as its answer (`MessageService.report`)
-   */
-  reportsOn(taskId: string): MailRow[] {
-    return this.messages(
-      `m.kind = 'report' AND m.sender = 'centralu' AND (m.reply_to = @id OR m.id IN (SELECT answer_id FROM mail_recipients WHERE message_id = @id AND answer_id IS NOT NULL))
-       ORDER BY m.created_at, m.id`,
-      { id: taskId },
-    )
-  }
-
   /** The oldest task of `origin` to `recipient`, settled or not: the start_agent task a hub's session started a session here with names that session */
   firstTask(recipient: string, origin: string): MailRow | undefined {
     return this.messages(
       `m.id IN (SELECT message_id FROM mail_recipients WHERE recipient = ?) AND m.kind = 'task' AND m.origin = ? ORDER BY m.created_at, m.id LIMIT 1`,
       recipient,
       origin,
-    )[0]
-  }
-
-  /** The newest task from `sender` whose row to `recipient` is not settled */
-  newestTask(sender: string, recipient: string): MailRow | undefined {
-    return this.messages(
-      `m.sender = ? AND m.kind = 'task' AND EXISTS (SELECT 1 FROM mail_recipients r WHERE r.message_id = m.id AND r.recipient = ? AND r.settled IS NULL)
-       ORDER BY m.created_at DESC, m.id DESC LIMIT 1`,
-      sender,
-      recipient,
     )[0]
   }
 
@@ -680,21 +658,6 @@ export class MailboxRecords {
         .prepare<[string, string], { one: number }>(`SELECT 1 AS one FROM mail m JOIN mail_recipients r ON r.message_id = m.id WHERE m.sender = ? AND r.recipient LIKE ? ESCAPE '\\' LIMIT 1`)
         .get(sender, likePrefix(prefix)) !== undefined
     )
-  }
-
-  /**
-   * The open tasks given after `since` to addresses that start with `prefix` (a linked machine's sessions, `session:<hub>/<machine>.`), oldest first,
-   * at most `limit` (#2289). Not one held for its link: it never went, so the machine cannot have it
-   */
-  openTasksToward(prefix: string, since: number, limit: number): string[] {
-    return this.db
-      .prepare<[string, number, number], { id: string }>(
-        `SELECT m.id FROM mail m JOIN mail_recipients r ON r.message_id = m.id
-          WHERE m.kind = 'task' AND r.recipient LIKE ? ESCAPE '\\' AND r.settled IS NULL AND r.released_at IS NULL AND COALESCE(r.held, '') <> '${LINK_HOLD}' AND m.created_at > ?
-          ORDER BY m.created_at, m.id LIMIT ?`,
-      )
-      .all(likePrefix(prefix), since, limit)
-      .map((r) => r.id)
   }
 
   /**

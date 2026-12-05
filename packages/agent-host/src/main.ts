@@ -720,9 +720,8 @@ const links = new Links(linkDepsFor(store, {
   hubMail: true,
   // This hub's apps used by the agents its sessions started on a machine (#1938, §13.5)
   hubApps: true,
-  // A machine that took this hub's mail at a connect hears what became of mail that crossed while it was away (#2067 review); the tasks it says never arrived are settled (#2289); a session whose app call a host refused while away hears it is back
-  onOfferAnswered: appsBackOn(linkedApps, { hubs, answered: (machineId, lacks) => hostMailbox.across.offerAnswered(machineId, lacks) }),
-  openTasks: (machineId) => hostMailbox.across.openTasksTo(machineId),
+  // A machine that took this hub's mail at a connect hears what became of mail that crossed while it was away (#2067 review); a session whose app call a host refused while away hears it is back
+  onOfferAnswered: appsBackOn(linkedApps, { hubs, answered: () => hostMailbox.across.changed() }),
   // What the person asked for here and a machine did not do (#2330) reaches them as Centralu's notice in the Inbox
   tellPerson: (body, dedupeKey) => void hostMailbox.mailbox.notice(PERSON, { body, facts: {}, dedupeKey }),
   // When agents compact, how deep and how many: this hub's settings govern the machines it links (#1376, #2621)
@@ -750,8 +749,6 @@ const links = new Links(linkDepsFor(store, {
 hostMailbox.across.usePeers(
   mailPeers({ hostId: hubSelfId(store), selfName: hubName, machines: links, parentOf: (id) => mgr.linkedHost.remoteAgentParent(id), hubs, settings: store.settings }),
 )
-// Work for a linked machine's sessions goes as tasks when it takes them (#1948 step 6)
-mgr.useMachineTasks((id) => links.get(id)?.takesTasks)
 // The hosts whose apps a session here uses (#1938): this hub's machines, and the hub that started a session here
 linkedApps.usePeers(appsPeers({ machines: links, hubs, settings: store.settings }), appsBackNotice(hostMailbox.mailbox, hubSelfId(store)))
 mgr.apps.useLinkedNotices(linkedNotices({ machines: links, hubs }))

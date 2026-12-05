@@ -52,56 +52,24 @@ describe('the hub takes mail from a session it started on a linked machine (#206
     await eventually(() => !hub.store.mailbox.dueRecipients().includes(addressOf(`m1.${C1}`)))
   })
 
-  it("passes the notice of a parent that went, sent before the machine answered this connection's offer, again on its answer: one that takes no mail drops it", async () => {
+  it("holds the notice of a parent that went until the machine answered this connection's offer, then drops it when it takes no mail", async () => {
     let release = () => {}
     const { hub, call, addressOf } = await rig(true, new Promise<void>((resolve) => (release = resolve)))
     expect(await call({ sessionId: C1, text: 'which branch?', needsReply: true })).toMatchObject({ ok: true })
     const link = hub.links.get('m1')!
-    expect(link.takesTasks).toBeUndefined()
-    // The machine refuses the notice (no hub offered on this connection yet); its answer, that it takes no mail, comes after the refusal is heard
+    expect(link.takesMail).toBeUndefined()
+    const methods: string[] = []
     const call0 = link.call.bind(link)
-    let refused = () => {}
-    const heard = new Promise<void>((resolve) => (refused = resolve))
-    link.call = (method, params, timeoutMs) => {
-      const p = call0(method, params, timeoutMs)
-      if (method === 'host.mail') void p.catch(() => {}).finally(refused)
-      return p
-    }
+    link.call = (method, params, timeoutMs) => (methods.push(method), call0(method, params, timeoutMs))
     hub.mail!.mailbox.owed.stopped(addressOf(H1), { why: 'archived' })
-    await heard
+    // Passed on once the round of receipts it started has run: still owed, and nothing sent to a machine that has not answered
+    await eventually(() => hub.store.mailbox.feedOf(addressOf(`m1.${C1}`), { limit: 10 }).some((m) => m.sender === 'centralu'))
+    await hub.mail!.across.sync()
     expect(hub.store.mailbox.dueRecipients()).toContain(addressOf(`m1.${C1}`))
     release()
-    await eventually(() => link.takesTasks === false)
+    await eventually(() => link.takesMail === false)
     await eventually(() => !hub.store.mailbox.dueRecipients().includes(addressOf(`m1.${C1}`)))
-  })
-
-  it("passes that notice again when the machine's answer came while the send before it was still out", async () => {
-    let release = () => {}
-    const { hub, call, addressOf } = await rig(true, new Promise<void>((resolve) => (release = resolve)))
-    expect(await call({ sessionId: C1, text: 'which branch?', needsReply: true })).toMatchObject({ ok: true })
-    const link = hub.links.get('m1')!
-    // The refusal of the first send is held until the notice was asked to go again after the answer (`pass`, while that send is out)
-    const across = hub.mail!.across as unknown as { pass(m: unknown): Promise<void> }
-    let askedAgain = () => {}
-    const after = new Promise<void>((resolve) => (askedAgain = resolve))
-    const pass0 = across.pass.bind(across)
-    across.pass = (m) => {
-      const p = pass0(m)
-      if (link.takesTasks !== undefined) askedAgain()
-      return p
-    }
-    const call0 = link.call.bind(link)
-    let sent = () => {}
-    const out = new Promise<void>((resolve) => (sent = resolve))
-    link.call = (method, params, timeoutMs) => {
-      if (method !== 'host.mail') return call0(method, params, timeoutMs)
-      sent()
-      return call0(method, params, timeoutMs).finally(() => after)
-    }
-    hub.mail!.mailbox.owed.stopped(addressOf(H1), { why: 'archived' })
-    await out
-    release()
-    await eventually(() => !hub.store.mailbox.dueRecipients().includes(addressOf(`m1.${C1}`)))
+    expect(methods).not.toContain('host.mail')
   })
 
   it('answers not_yours for a session it did not start there, and writes nothing', async () => {

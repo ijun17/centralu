@@ -30,8 +30,8 @@ type Reachable = { readonly reachable: boolean; readonly attemptUnderWay?: boole
 /**
  * What an agent's call that needs a machine does first (#1341, #1532): a machine that is down is tried now (`reachForCall`), or
  * waited for, bounded, when an attempt is under way (with nothing trying, answered at once); one that is up, perhaps only just,
- * has answered this connection's offer (`offerAnswered`, bounded), so whether it takes tasks is read from that answer, never as
- * still connecting (#1948 step 6). The caller reads `reachable` after
+ * has answered this connection's offer (`offerAnswered`, bounded), so the mail and apps the call goes on are set up on both sides.
+ * The caller reads `reachable` after
  */
 export const settleForCall = async (m: Reachable): Promise<void> => {
   if (!m.reachable) {

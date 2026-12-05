@@ -32,9 +32,6 @@ import { refuse } from './rules.js'
 /** `arrived`: the message itself is new, not a change to one already stored (what the person's OS notification is raised for, #1630) */
 export type MailChange = { messageId: string; rootId: string; recipients: string[]; arrived?: true }
 
-export type DelegationOrigin = 'start_agent' | 'agent_session' | 'send_to_session' | 'create_session' | 'ask_project' | 'script'
-/** Work given a session on another computer, as it crosses (`MailAcross.sendTask`) and its copy here keeps it */
-export type TaskAcross = { origin: DelegationOrigin; note?: true; forPerson?: true }
 
 /** How long a chain's subject is, stored (`mail.subject`) or made from its words (`MailPerson`) */
 export const SUBJECT_CHARS = 80
@@ -146,16 +143,13 @@ export class Mailbox {
    */
   sentAcross(
     sender: string,
-    input: { id: string; to: string; text: string; needsReply: boolean; replyTo?: string; subject?: string; choices?: MailChoices; task?: TaskAcross },
+    input: { id: string; to: string; text: string; needsReply: boolean; replyTo?: string; subject?: string; choices?: MailChoices },
   ): MailRow {
     return this.run(() => {
       const now = this.now()
       const target = input.replyTo === undefined ? undefined : this.records.message(input.replyTo)
-      // Work given across a link before #2633 is a task here as there; the machine's report on it answers this copy
-      const work = input.task ? { kind: input.task.note ? ('message' as const) : ('task' as const), origin: input.task.origin } : { kind: 'message' as const, origin: 'mail' as const }
-      const facts: MailFacts = input.task?.forPerson ? { hubAssistant: true } : {}
       const stored = this.put(
-        { id: input.id, sender, body: input.text, needsReply: input.needsReply, replyTo: target?.id ?? null, createdAt: now, ...work, facts, subject: input.subject ?? null, choices: input.choices ?? null },
+        { id: input.id, sender, body: input.text, needsReply: input.needsReply, replyTo: target?.id ?? null, createdAt: now, kind: 'message', origin: 'mail', facts: {}, subject: input.subject ?? null, choices: input.choices ?? null },
         [this.row(input.to, { dueAt: now, deliveredAt: now })],
       )
       this.settleAnswered(sender, target, stored.id, now)

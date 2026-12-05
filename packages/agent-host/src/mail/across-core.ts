@@ -5,7 +5,7 @@ import { withoutStop } from '../tool-answers.js'
 import { PERSON, PERSON_ID, inHubTerms, parseAddress, sessionAddress } from './address.js'
 import type { FoundEntry } from './find.js'
 import type { MailReach } from './reach.js'
-import type { DelegationOrigin, Mailbox } from './mailbox.js'
+import type { Mailbox } from './mailbox.js'
 import type { RefComputers } from './shown-ids.js'
 import type { AcrossFact } from './across-fact.js'
 
@@ -27,12 +27,8 @@ export type AcrossPeer = {
   call(method: string, params: unknown): Promise<unknown>
 }
 
-/**
- * A machine a hub links. `tasks`: it takes this hub's tasks as mail (#1948 step 6), undefined until it answered this connection's offer; `mail`: its
- * answer said it takes mail from this hub (#2067 item 2); `reach`: a task needs it, as an agent's call on it does (#1532, `settleForCall`): one that is
- * down is tried now, and one up has answered this connection's offer; whether it is up after. Absent: it is not tried
- */
-export type AcrossMachine = AcrossPeer & { id: string; tasks?: boolean; mail?: boolean; reach?(): Promise<boolean> }
+/** A machine a hub links. `mail`: its answer to this connection's offer said it takes mail from this hub (#2067 item 2); undefined until it answered */
+export type AcrossMachine = AcrossPeer & { id: string; mail?: boolean | undefined }
 
 /** What this host reaches, given once its links exist (main.ts); absent parts are a role this host does not have */
 export type AcrossPeers = {
@@ -91,10 +87,7 @@ export type Route = { kind: 'here' } | { kind: 'machine'; machineId: string; ses
 export const older = (err: unknown) => /Unknown method/i.test(errorMessage(err))
 
 /** A send whose answer did not come back: it may have been written on the other side (`MailAcross.unsure`) */
-export type Unsure = { sender: string; to: string; fields: Kept; computer: string; at: number; task?: Work }
-
-/** Work given across a link (#1948 step 6): the copy kept here is a task (a note) from that tool, whichever side's word comes first */
-export type Work = { origin: DelegationOrigin; note?: true }
+export type Unsure = { sender: string; to: string; fields: Kept; computer: string; at: number }
 
 /** Whether two sends say the same: a send again of an unsure one goes under its id only then (`idFor`) */
 const sameMessage = (a: Unsure['fields'], b: Unsure['fields']): boolean =>
@@ -113,13 +106,11 @@ export type Answer = { ok: true; messageId: string; to: string; address?: string
 /** A send to a side not connected now: not sent */
 export const unreachable = (peer: AcrossPeer) => ({ ok: false as const, why: 'link_down', said: peer.away?.() ?? { fact: 'away' as const, computer: peer.name } })
 
-/** What a send whose answer was lost says to do */
-
 export class AcrossCore {
   protected peers: AcrossPeers | null = null
   /** The names of sessions on the other side, as last heard (from a message or a search) */
   protected readonly names = new Map<string, string>()
-  /** The names of the computers on the other side, by host id, as last heard on a call of theirs: a notice names one that is no longer linked by it (`uncrossed`) */
+  /** The names of the computers on the other side, by host id, as last heard on a call of theirs: a refusal names one that is no longer linked by it */
   protected readonly computers = new Map<string, string>()
   /**
    * The sends from here not yet answered, or whose answer was lost (the link failed or the answer did not come in time),
@@ -213,14 +204,14 @@ export class AcrossCore {
    * one, kept as unsure until the other side answers. A send again that changes any of them is another message: under the
    * same id the other side would keep the first, and its urgency or question would be lost (#2067)
    */
-  protected idFor(sender: string, to: string, fields: Kept, computer: string, task?: Work): string {
+  protected idFor(sender: string, to: string, fields: Kept, computer: string): string {
     const now = this.now()
     for (const [id, u] of this.unsure) {
       if (now - u.at > UNSURE_MS) this.unsure.delete(id)
-      else if (u.sender === sender && u.to === to && sameMessage(u.fields, fields) && u.task?.origin === task?.origin && u.task?.note === task?.note) return id
+      else if (u.sender === sender && u.to === to && sameMessage(u.fields, fields)) return id
     }
     const id = this.d.mailbox.mintId()
-    this.unsure.set(id, { sender, to, fields, computer, at: now, ...(task ? { task } : {}) })
+    this.unsure.set(id, { sender, to, fields, computer, at: now })
     for (const old of this.unsure.keys()) {
       if (this.unsure.size <= UNSURE_MAX) break
       this.unsure.delete(old)

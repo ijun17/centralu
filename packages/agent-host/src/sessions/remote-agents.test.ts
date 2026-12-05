@@ -6,9 +6,8 @@ import type { StartTold } from './start-facts.js'
 import { sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
 import type { ChildRunResult, LinkedSessions, OrchestratedSession } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import type { LinkedTasks, TaskStanding } from '../mail/linked-tasks.js'
+import type { LinkedMail } from './mail-sessions.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
-import { raceBound } from '../timing.js'
 import { ChildOwnership } from './child-ownership.js'
 import { RemoteAgents, REMOTE_AGENTS_KEY, type RemoteAgentsHost } from './remote-agents.js'
 import type { StartPlace } from './ports.js'
@@ -62,49 +61,18 @@ class Machine {
   listed = false
 }
 
-/** The mailbox's work across the link, as `LinkedTasks` gives it: each task sent, and how each stands */
-class Tasks {
-  readonly sent: { callerId: string; childId: string; text: string; task: unknown }[] = []
-  readonly standing = new Map<string, TaskStanding>()
-  readonly withdrawn: string[] = []
+/** The mailbox's mail to a child across the link, as `LinkedMail` gives it: each task mail sent */
+class Mail {
+  readonly sent: { callerId: string; childId: string; text: string }[] = []
   readonly gone: string[] = []
   refusal: AcrossFact | null = null
-  private readonly listeners = new Set<() => void>()
   private n = 0
-  /** The report on task `id` comes back */
-  report(id: string, s: TaskStanding): void {
-    this.standing.set(id, s)
-    for (const l of this.listeners) l()
-  }
-  api(): LinkedTasks {
+  api(): LinkedMail {
     return {
-      send: async (callerId, childId, text, task) => {
+      send: async (callerId, childId, text) => {
         if (this.refusal) return { ok: false, why: 'link_down', said: this.refusal }
-        const id = `hub.m_${++this.n}`
-        this.sent.push({ callerId, childId, text, task })
-        this.standing.set(id, { state: 'open' })
-        return { ok: true, messageId: id, to: 'Child', address: childId, computer: 'Box' }
-      },
-      open: () => [...this.standing].reverse().find(([, s]) => s.state === 'open')?.[0],
-      standing: (id) => this.standing.get(id) ?? { state: 'open' },
-      lastAnswer: () => [...this.standing.values()].reverse().flatMap((s) => (s.state === 'reported' && s.answer ? [s.answer] : []))[0],
-      settled: (id, boundMs, { signal, until } = {}) => {
-        const reported = new Promise<'settled'>((resolve) => {
-          const check = () => (this.standing.get(id) ?? { state: 'open' }).state !== 'open' && resolve('settled')
-          this.listeners.add(check)
-          check()
-        })
-        return raceBound(until ? Promise.race([reported, until.then(() => 'settled' as const)]) : reported, boundMs, signal)
-      },
-      withdraw: (callerId) => {
-        let n = 0
-        for (const [id, s] of this.standing) {
-          if (s.state !== 'open') continue
-          this.standing.set(id, { state: 'ended', why: 'withdrawn' })
-          n++
-        }
-        this.withdrawn.push(callerId)
-        return n
+        this.sent.push({ callerId, childId, text })
+        return { ok: true, messageId: `hub.m_${++this.n}`, to: 'Child', address: childId, computer: 'Box' }
       },
       gone: (childId) => void this.gone.push(childId),
     }
@@ -113,7 +81,7 @@ class Tasks {
 
 let store: Store
 let machine: Machine
-let tasks: Tasks
+let mail: Mail
 let meta: Map<string, SessionInfo>
 let told: string[]
 /** What a test puts in place of the manager's members (its cards, its `auto` boundary) */
@@ -125,7 +93,7 @@ function agents(): RemoteAgents {
     children,
     store,
     linkedReader: machine.reader(),
-    linkedTasks: tasks.api(),
+    linkedMail: mail.api(),
     meta,
     linkedReports: { tasksOf: () => linkedWork },
     notice: (_to: string, text: string) => void told.push(text),
@@ -145,7 +113,6 @@ function agents(): RemoteAgents {
   // The manager's project-trust gate over this host's store and its `auto` (#2159)
   const registry = new ProjectRegistry(host as unknown as ProjectRegistryHost)
   const ra = new RemoteAgents(Object.assign(host, { trustGate: (...a: Parameters<typeof registry.trustGate>) => registry.trustGate(...a) }))
-  ra.machineTasks = () => true
   ra.restore()
   return ra
 }
@@ -157,7 +124,7 @@ beforeEach(() => {
   store.projects.addProject({ id: 'p1', path: '/p', name: 'p' })
   store.projects.setProjectTrusted('p1', true)
   machine = new Machine()
-  tasks = new Tasks()
+  mail = new Mail()
   meta = new Map([[caller.id, caller]])
   told = []
   more = {}
@@ -195,7 +162,7 @@ describe("a start in a linked machine's project", () => {
     const ra = agents()
     meta.set('h1', { ...caller, permissionPreset: 'safe' })
     expect(await made(ra)).toMatchObject({ ok: true, state: 'working', sessionId: CHILD, taskMail: 'hub.m_1' })
-    expect(tasks.sent).toEqual([{ callerId: 'h1', childId: CHILD, text: 'go', task: { origin: 'create_session' } }])
+    expect(mail.sent).toEqual([{ callerId: 'h1', childId: CHILD, text: 'go' }])
   })
 
   it("carries an auto caller's auto for that machine's own switch to take, normal at most otherwise", async () => {
@@ -220,7 +187,7 @@ describe("a start in a linked machine's project", () => {
   })
 
   it("answers a task mail that failed with its error as it is (owner 12-05 Q2)", async () => {
-    tasks.refusal = DROPPED
+    mail.refusal = DROPPED
     expect(await made(agents())).toEqual({ ok: false, error: REMOTE_START_TEXTS.taskRefused(DROPPED) })
   })
 
@@ -237,31 +204,21 @@ describe("a start in a linked machine's project", () => {
 })
 
 describe('the work a start gives a child on a linked machine (#1948 step 6)', () => {
-  it("gives the start's task as it was written, as a task across the link from the caller (design §12: no frame)", async () => {
+  it("gives the start's task as it was written, as mail across the link from the caller that needs its reply (design §5, §12: no frame)", async () => {
     const ra = agents()
     expect(await start(ra)).toMatchObject({ ok: true, text: expect.stringContaining(`Started "Child" (${CHILD}) in app on Box, as your child. The task went to it as hub.m_1`) })
-    expect(tasks.sent).toEqual([{ callerId: 'h1', childId: CHILD, text: 'TASK-TEXT', task: { origin: 'start_agent' } }])
+    expect(mail.sent).toEqual([{ callerId: 'h1', childId: CHILD, text: 'TASK-TEXT' }])
   })
 
   it("says that this computer's mail is not running, not that the machine is older, when there is no mail to carry the work", async () => {
-    more = { linkedTasks: null }
+    more = { linkedMail: null }
     const without = agents()
     expect(await start(without)).toEqual({ ok: false, error: 'Nothing was made on Box: this computer gives work to another machine only by mail, and its mail is not running.' })
   })
 
-  it('refuses a start on a machine that takes no tasks before its card, and makes nothing there', async () => {
-    const askHost = vi.fn(async () => 'allow')
-    more = { hostCards: { askHost } }
-    const ra = agents()
-    ra.machineTasks = () => false
-    expect(await start(ra)).toEqual({ ok: false, error: 'Box runs an older Centralu, which takes no work from this computer. Update Centralu on Box, or start the session here.' })
-    expect(askHost).not.toHaveBeenCalled()
-    expect(machine.made).toBe(0)
-  })
-
   it('keeps the child it made and answers the task mail that failed with its error as it is (owner 12-05 Q2)', async () => {
     const ra = agents()
-    tasks.refusal = DROPPED
+    mail.refusal = DROPPED
     expect(await start(ra)).toEqual({ ok: false, error: START_TEXTS.told({ notStarted: { task: 'TASK-TEXT', why: REMOTE_START_TEXTS.taskRefused(DROPPED) } }) })
     expect(ra.of(CHILD)).toBeTruthy()
   })
@@ -365,7 +322,7 @@ describe('what a start on a linked machine rests on in the caller', () => {
     store.projects.setProjectTrusted('p1', false)
     asAuto()
     expect(await start(agents())).toMatchObject({ ok: false, error: expect.stringContaining('is not trusted, so starting agents is refused') })
-    expect(tasks.sent).toEqual([])
+    expect(mail.sent).toEqual([])
     expect(log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('starting agents'))).toEqual([])
   })
 

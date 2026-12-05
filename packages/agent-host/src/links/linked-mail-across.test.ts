@@ -153,14 +153,13 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     })
   })
 
-  it('a session gone from its computer is named to the hub by the id the hub reads back, when its mail or task is sent again or a notice is refused', async () => {
+  it('a session gone from its computer is named to the hub by the id the hub reads back, when its mail is sent again or a notice is refused', async () => {
     const { machine, hub } = await rig()
     const from = { id: hub.id, name: hub.name }
     const sent = { from: at(hub, H1), to: W1, text: 'still there?', id: `${hub.id}.m_01JX000000000000000000000S` }
-    const task = { ...sent, id: `${hub.id}.m_01JX000000000000000000000T`, task: { origin: 'agent_session' as const } }
-    for (const p of [sent, task]) expect(machine.mail!.across.fromHub(from, p)).toMatchObject({ ok: true, to: 'w1' })
+    expect(machine.mail!.across.fromHub(from, sent)).toMatchObject({ ok: true, to: 'w1' })
     await machine.mgr.trash.trashSession(W1)
-    for (const p of [sent, task]) expect(machine.mail!.across.fromHub(from, p)).toMatchObject({ ok: true, messageId: p.id, to: `m1.${W1}` })
+    expect(machine.mail!.across.fromHub(from, sent)).toMatchObject({ ok: true, messageId: sent.id, to: `m1.${W1}` })
     expect(machine.mail!.across.fromHub(from, { from: sent.from, to: W1, text: 'noted', notice: true })).toMatchObject({ ok: false, why: 'not_allowed', text: expect.stringContaining(`, and m1.${W1} did not,`) })
   })
 

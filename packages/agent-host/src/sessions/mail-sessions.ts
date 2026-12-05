@@ -3,7 +3,7 @@ import type { BusyAnswer } from '../adapters/contract.js'
 import { cardOrTurn, errorMessage } from '@cc/protocol'
 import type { MailSessions, ReceiverState } from '../mail/delivery.js'
 import type { HandedOverMessage } from '../mail/handoff.js'
-import type { LinkedTasks } from '../mail/linked-tasks.js'
+import type { AcrossSent } from '../mail/across-core.js'
 import type { MailPort } from '../mail/port.js'
 import type { AppAnswers } from '../mail/mail-reads.js'
 import type { AppRef } from '../apps/external/ref.js'
@@ -50,8 +50,16 @@ export type MailHooks = {
   appAnswers?(app: AppRef, mailId: string): AppAnswers | null
   /** The Assistant's role is a new session's (mailbox §7.7, D15): mail sent to the role and not settled goes to it, delivered afresh */
   roleMoved?(toSessionId: string): void
-  /** Work given a session on a linked machine, as a task across the link (#1948 step 6) */
-  linkedTasks?: LinkedTasks
+  /** Mail to a child on a linked machine (`LinkedMail`) */
+  linkedMail?: LinkedMail
+}
+
+/** A session's mail to a child it started on a linked machine, and that child gone with its machine */
+export type LinkedMail = {
+  /** Its task: mail from the caller that needs the child's reply (design §5), sent across the link as every mail across is (`MailAcross.send`) */
+  send(callerId: string, childId: string, text: string): Promise<AcrossSent>
+  /** The child is gone for good with its machine (removed from Centralu): the replies it owed end, and their senders are told (W19) */
+  gone(childId: string): void
 }
 
 /** Why a task did not go to a session as mail, as an agent reads it; the MCP module words it (`MAIL_SESSION_TEXTS`, tools/seat-texts.ts) */
@@ -152,9 +160,9 @@ export class MailSessionsView {
     return this.hooks?.appAnswers?.(app, mailId) ?? null
   }
 
-  /** Work given a session on a linked machine, as a task across the link (#1948 step 6); null in a manager that has no mailbox */
-  get linkedTasks(): LinkedTasks | null {
-    return this.hooks?.linkedTasks ?? null
+  /** Mail to a child on a linked machine (`LinkedMail`); null in a manager that has no mailbox */
+  get linkedMail(): LinkedMail | null {
+    return this.hooks?.linkedMail ?? null
   }
 
   /** How the mailbox's delivery reaches a session (#1347): whether it can take mail now, and the mail. See `MailSessions` (mail/delivery.ts) */

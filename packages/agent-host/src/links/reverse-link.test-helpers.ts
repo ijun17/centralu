@@ -276,11 +276,10 @@ export async function hubHost(
           ...(across ? { hubMail: true } : {}),
           ...(apps ? { hubApps: true } : {}),
           ...(apps
-            ? { onOfferAnswered: appsBackOn(apps.linked, across ? { answered: (id, lacks) => across.offerAnswered(id, lacks) } : {}) }
+            ? { onOfferAnswered: appsBackOn(apps.linked, across ? { answered: () => across.changed() } : {}) }
             : across
-              ? { onOfferAnswered: (id: string, lacks: readonly string[]) => across.offerAnswered(id, lacks) }
+              ? { onOfferAnswered: () => across.changed() }
               : {}),
-          ...(across ? { openTasks: (id: string) => across.openTasksTo(id) } : {}),
         }
   const links = new Links({
     hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: false },
@@ -305,8 +304,6 @@ export async function hubHost(
   if (apps) mgr.apps.useLinkedNotices(linkedNotices({ machines: links }))
   // Mail across linked machines (#2067 items 2 and 3), as main.ts wires it
   across?.usePeers(mailPeers({ hostId: hubSelfId(store), selfName: () => name, machines: links, parentOf: (id) => mgr.linkedHost.remoteAgentParent(id) }))
-  // Unknown until the machine answers this connection's offer, as main.ts passes it
-  if (across) mgr.useMachineTasks((id) => links.get(id)?.takesTasks)
   // The machines' sessions, as main.ts wires them: what its sessions read, mail by id and start children on
   mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
   mgr.useLinkedReader(() => linkedReader(() => links.all(), (method, params) => router.handle(method, params)))

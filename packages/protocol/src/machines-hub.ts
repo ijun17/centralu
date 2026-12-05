@@ -18,28 +18,8 @@ export const HubOffer = z.object({
   mail: z.boolean().optional(),
   you: MachineId.optional(),
   apps: z.boolean().optional(),
-  /** Oldest first; the hub deletes those the machine `lacks`. An older machine answers no `lacks` and all are kept */
-  open: z.array(z.string().min(1).max(200)).max(500).optional(),
 })
 export type HubOffer = z.infer<typeof HubOffer>
-/** The most tasks a report across names as covered (`TaskReport.covers`): the newest, when a giver left more open */
-export const TASK_REPORT_COVERS_MAX = 100
-/** The most of a report's answer that crosses (`TaskReport.answer`): the sender cuts a longer one to it, ending in "…" */
-export const TASK_REPORT_ANSWER_MAX = 2_000
-/** How a crossed task's turn ended: the mailbox's `TurnReport` without its words */
-export const TaskReport = z.object({
-  outcome: z.enum(['finished', 'failed', 'stopped', 'paused', 'waiting']),
-  answer: z.string().max(TASK_REPORT_ANSWER_MAX).optional(),
-  error: z.string().max(200).optional(),
-  reason: z.string().max(200).optional(),
-  paused: z.number().int().min(0).max(10_000).optional(),
-  waitingOn: z.number().int().min(0).max(10_000).optional(),
-  personSince: z.literal(true).optional(),
-  after: z.literal(true).optional(),
-  /** The same giver's other open tasks this report settles too; the receiver settles only its own (docs/protocol.md §3.3) */
-  covers: z.array(z.string().min(1).max(200)).max(TASK_REPORT_COVERS_MAX).optional(),
-})
-export type TaskReport = z.infer<typeof TaskReport>
 /**
  * The hub qualifies `sessionId` with the machine the call came in on and finds the parent in its own record, never in
  * these parameters (docs/plans/linked-mail.md §3)
@@ -63,8 +43,6 @@ export const HubMailParams = z.object({
   choices: z.array(z.string().max(500)).max(10).optional(),
   /** On a reply to mail with choices (#2633): the number picked, 0 for none of them */
   choice: z.number().int().min(0).max(10).optional(),
-  /** With `sessionId: 'centralu'`, `replyTo` the task; taken only from the machine the task went to */
-  report: TaskReport.optional(),
 })
 export type HubMailParams = z.infer<typeof HubMailParams>
 /** A refusal writes nothing; `not_yours`: this hub did not start that session (another hub may have) */
@@ -93,21 +71,6 @@ export const HostMailParams = z.object({
   /** As `HubMailParams.choices` and `.choice` (#2633) */
   choices: z.array(z.string().max(500)).max(10).optional(),
   choice: z.number().int().min(0).max(10).optional(),
-  /**
-   * Work a hub's session gives (#1948). `forPerson`: the hub's Assistant's `send_to_session`, acting for the person
-   * (#2258), read only from the hub on whose link it came
-   */
-  task: z
-    .object({
-      origin: z.enum(['start_agent', 'agent_session', 'send_to_session', 'create_session', 'ask_project']),
-      note: z.literal(true).optional(),
-      forPerson: z.literal(true).optional(),
-      /** The hub's caller's depth, plus one (#867) */
-      depth: z.number().int().min(1).max(64).optional(),
-    })
-    .optional(),
-  /** On a task this machine's session gave the hub; taken only from the hub the task went to */
-  report: TaskReport.optional(),
 })
 export type HostMailParams = z.infer<typeof HostMailParams>
 /** A hub's handoff moved `from`'s tasks here to `to`, and messages this machine's sessions sent `from` (#2530); the machine moves only those */

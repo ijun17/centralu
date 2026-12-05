@@ -406,8 +406,8 @@ Where it is stored:
   `sender_project`, `needs_reply`, `reply_to` (the one mail it answers), `root_id` (the first mail of its reply chain, which
   `read` and the person's Inbox follow), `body`, `facts` (Centralu's: the choice picked, why a mail was handled, …),
   `choices` (v70), `dedupe_key` (one notice per key) and `created_at`. `kind` is `message` or `notice` for this build's mail;
-  `task` and `report` are still written for work given across a link to a machine of an earlier build, and read for it
-  (`mail/linked-tasks.ts`). `origin` says how a mail came (`mail`, or a task's origin). `subject` (v71) is written only when
+  `task` and `report` rows an earlier build wrote are read as mail (a task as mail that needs a reply), and a report owed to
+  another computer is dropped, said in the log. `origin` says how a mail came (`mail`, or an earlier build's task's origin). `subject` (v71) is written only when
   a mail across carries one and read only as the Inbox's first line of an older chain. Written as their defaults and
   never read, kept for the contract step (design §11): `cause_id` (null), `depth` (0), `urgent` (0), `legacy_thread` (null).
 - `mail_recipients`: one recipient's row for a mail: due, attempted, delivered, read, settled (`answered`, `done`,

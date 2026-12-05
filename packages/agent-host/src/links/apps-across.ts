@@ -91,11 +91,11 @@ export function linkedNotices(o: { machines?: Machines; hubs?: Pick<LinkedHubs, 
  */
 export function appsBackOn(
   linked: Pick<LinkedApps, 'back'>,
-  o: { hubs?: Pick<LinkedHubs, 'onMailOffer'>; answered?: (machineId: string, lacks: readonly string[]) => void },
-): (machineId: string, lacks: readonly string[]) => void {
+  o: { hubs?: Pick<LinkedHubs, 'onMailOffer'>; answered?: (machineId: string) => void },
+): (machineId: string) => void {
   o.hubs?.onMailOffer((hubId) => linked.back(hubId))
-  return (machineId, lacks) => {
-    o.answered?.(machineId, lacks)
+  return (machineId) => {
+    o.answered?.(machineId)
     linked.back(machineId)
   }
 }

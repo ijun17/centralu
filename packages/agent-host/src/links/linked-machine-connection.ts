@@ -22,7 +22,6 @@ import {
 } from '@cc/protocol'
 import type { LinkDeps, MachineRecord } from './link-deps.js'
 import { ownHubLabel } from './machine-ids.js'
-import { older } from '../mail/across-core.js'
 import { belowFloor, NodeTooOld } from './node-floor.js'
 import { nodeFloor } from './install.js'
 import { PendingProjectDeletes } from './pending-project-deletes.js'
@@ -124,8 +123,8 @@ const ATTEMPT_WAIT_MS = 60_000
  */
 const CALL_WAIT_MS = 10_000
 /**
- * How long a call that needs a machine which just connected waits for its answer to this hub's offer (`offerAnswered`, #1948 step 6): the
- * answer says whether it takes tasks, and comes in a round trip on a link that is up. Past it the call reads the machine as still connecting
+ * How long a call that needs a machine which just connected waits for its answer to this hub's offer (`offerAnswered`): the answer says
+ * whether it takes mail and apps from this hub and how its mail names its sessions, and comes in a round trip on a link that is up
  */
 const OFFER_WAIT_MS = 10_000
 /** How long the reason a call's attempt failed is still given to the calls that follow it: past it, a stale reason would be told of a new drop */
@@ -750,29 +749,22 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
     const self = this.deps.hubSelf?.()
     const label = ownHubLabel(this.deps)
     if (!self || !label) return
-    // Not known on this connection until the machine answers (#1948 step 6): a start before it waits for the connect, never reads as an older machine
-    if (this.client === client) this.tasksBack = undefined
-    // The open tasks given there: the machine names the ones that never arrived (#2289); an older one names none
-    const open = this.deps.hubMail ? (this.deps.openTasks?.(this.id) ?? []) : []
-    let lacks: string[] = []
+    // Not known on this connection until the machine answers: mail owed to it waits for the answer, never reads as a machine that takes none
+    if (this.client === client) this.mailBack = undefined
     try {
-      const answer = await client.call('host.hubOffer', { hub: { ...self, label }, on: false, ...(this.deps.hubMail ? { mail: true, you: this.id } : {}), ...(open.length ? { open } : {}), ...(this.deps.hubApps ? { apps: true } : {}) })
-      if (isObj(answer) && Array.isArray(answer.lacks)) lacks = answer.lacks.filter((id): id is string => typeof id === 'string')
+      const answer = await client.call('host.hubOffer', { hub: { ...self, label }, on: false, ...(this.deps.hubMail ? { mail: true, you: this.id } : {}), ...(this.deps.hubApps ? { apps: true } : {}) })
       if (this.client === client) this.mailBack = isObj(answer) && answer.mail === true
       if (this.client === client) this.appsBack = isObj(answer) && answer.apps === true
-      if (this.client === client) this.tasksBack = isObj(answer) && answer.tasks === true
       // How its mail names its own sessions, which the hub's Tasks reads in its own terms (#2268)
       if (this.client === client) this.q.mail = { hub: self.id, own: isObj(answer) && typeof answer.host === 'string' ? answer.host : null, computer: () => this.name }
-    } catch (err) {
+    } catch {
       // This connection was not told: neither side calls the other's mail or apps on it
       if (this.client === client) this.appsBack = false
       if (this.client === client) this.mailBack = false
-      // A machine from before the offer takes no tasks; any other failure leaves it unknown until the next connect tells it
-      if (this.client === client) this.tasksBack = older(err) ? false : undefined
     }
     if (this.client !== client) return
     // Whatever it said: mail owed to it goes now, or is settled by its answer (one that takes no mail drops a notice), never left for a later change
-    this.deps.onOfferAnswered?.(this.id, lacks)
+    this.deps.onOfferAnswered?.(this.id)
   }
 
   /**
@@ -809,8 +801,8 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
 
   /**
    * Resolves once the machine answered this connection's offer (or it failed), or after a bound (`offerWaitMs`, `OFFER_WAIT_MS` when absent): a call that needs the machine
-   * right after it connected, an agent's call that brought it up among them (`reachForCall`), reads whether it takes tasks from that answer, never
-   * the unknown of a connection not told yet (#1948 step 6). One wait per offer, shared: past the bound, the calls after it do not wait again
+   * right after it connected, an agent's call that brought it up among them (`reachForCall`), goes on what that answer set up, never on a
+   * connection not told yet. One wait per offer, shared: past the bound, the calls after it do not wait again
    */
   offerAnswered(): Promise<void> {
     if (this.offerWait) return this.offerWait
@@ -824,15 +816,8 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
   }
 
   /** Whether the machine said, at this connection's offer, that it takes mail from this hub (`host.mail`, #2067 item 2) */
-  private mailBack = false
-  /** The machine takes this hub's tasks as mail and reports them back (#1948 step 6), as its answer to the offer said; undefined until it answers */
-  private tasksBack: boolean | undefined = undefined
-
-  get takesTasks(): boolean | undefined {
-    return this.tasksBack
-  }
-
-  get takesMail(): boolean {
+  private mailBack: boolean | undefined = undefined
+  get takesMail(): boolean | undefined {
     return this.mailBack
   }
 

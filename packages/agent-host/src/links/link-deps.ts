@@ -105,12 +105,10 @@ export type LinkDeps = {
    */
   hubApps?: boolean
   /**
-   * A machine answered this hub's offer, whatever it said (#1948 step 6): mail that crossed while the link was down is told
-   * now, and mail owed to it is passed on or settled (`MailAcross.changed`)
+   * A machine answered this hub's offer, whatever it said: mail that crossed while the link was down is told now, and mail owed to it is passed on
+   * or settled (`MailAcross.changed`)
    */
-  onOfferAnswered?: (machineId: string, lacks: readonly string[]) => void
-  /** The open tasks this hub gave the machine's sessions, which its offer asks it about (`HubOffer.open`, #2289); `lacks` above are those it never got */
-  openTasks?: (machineId: string) => readonly string[]
+  onOfferAnswered?: (machineId: string) => void
   /** The settings this hub governs on its machines (`HUB_SETTINGS`) with their stamp (`hubOffer`), told to every machine at connect and on change */
   hubSettings?: () => { patch: HubSettings; stamp: HubSettingsStamp }
   reverse?: ReverseCalls

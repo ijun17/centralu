@@ -80,15 +80,11 @@ export const hostResults = {
   'host.revokeDevTab': z.object({ ok: z.literal(true) }),
   // `mail`: this host takes `host.mail`, so the hub's task for a child here says to mail
   // `apps`: this host answers `host.apps` and `host.appCall`
-  // `tasks`: this host takes the hub's tasks as mail and reports them back (`host.mail` with `task`)
-  // `lacks`: the offer's `open` tasks this host never received; an older host sends none
   // `host`: this host's id in mail addresses (`hubSelfId`), by which the hub reads its mail in the hub's terms
   'host.hubOffer': z.object({
     ok: z.literal(true),
     mail: z.boolean().optional(),
     apps: z.boolean().optional(),
-    tasks: z.boolean().optional(),
-    lacks: z.array(z.string().max(200)).max(500).optional(),
     host: z.string().max(200).optional(),
   }),
   // As `hub.mail` answers (machines-hub.ts `HubMailResult`, which the window's bundle leaves out)

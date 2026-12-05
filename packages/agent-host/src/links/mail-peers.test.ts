@@ -35,34 +35,3 @@ describe("a hub's mail directory of a machine's sessions", () => {
     ])
   })
 })
-
-describe("a hub's machine that a task needs (#1532)", () => {
-  /** A machine that is down; `connects`: whether the attempt a call starts brings it up */
-  function down(o: { connects: boolean; waitsForPerson?: boolean }) {
-    const m = {
-      id: 'm1', name: 'Box', reachable: false, attempts: 0, whyDown: 'the attempt to connect it just now failed: refused', waitsForPerson: o.waitsForPerson ?? false,
-      call: async () => null, lastKnown: () => [],
-      reachForCall: async () => {
-        if (m.waitsForPerson) return
-        m.attempts++
-        if (o.connects) m.reachable = true
-      },
-    }
-    return { m, peer: mailPeers({ hostId: 'hub-1a2b3c4d', selfName: () => 'Hub', machines: { get: () => m, all: () => [m] } }).machine!('m1')! }
-  }
-
-  it("is tried now, as an agent's call on it is, and is up after", async () => {
-    const { m, peer } = down({ connects: true })
-    expect(await peer.reach!()).toBe(true)
-    expect(m.attempts).toBe(1)
-  })
-
-  it('is still down after a try that failed, and not tried at all when the person connects it', async () => {
-    const failed = down({ connects: false })
-    expect(await failed.peer.reach!()).toBe(false)
-    expect(failed.m.attempts).toBe(1)
-    const off = down({ connects: false, waitsForPerson: true })
-    expect(await off.peer.reach!()).toBe(false)
-    expect(off.m.attempts).toBe(0)
-  })
-})

@@ -1,4 +1,5 @@
 import type { RemoteStartTexts } from './remote-agents.js'
+import type { LinkedMail } from './mail-sessions.js'
 import type { SessionTexts } from './session-texts.js'
 import type { WorktreeRecovery } from '../dev-services/worktree-recovery.js'
 import type { ChildOwnership } from './child-ownership.js'
@@ -24,7 +25,6 @@ import type { HostCards } from './host-cards.js'
 import type { RestartPolicy } from './restart-policy.js'
 import type { ProjectFiles } from '../dev-services/project-files.js'
 import type { LinkedReports } from './linked-reports.js'
-import type { LinkedTasks } from '../mail/linked-tasks.js'
 import type { SelfCompaction } from './self-compaction.js'
 
 
@@ -80,8 +80,8 @@ export type DelegationHost = {
   readonly closing: boolean
   readonly handles: Map<string, SessionHandle>
   readonly linkedReader: LinkedSessions | null
-  /** Work given a session on a linked machine, as a task across the link (`MailSessionsView.linkedTasks`, #1948 step 6); null with no mailbox */
-  readonly linkedTasks: LinkedTasks | null
+  /** Mail to a child on a linked machine (`MailSessionsView.linkedMail`); null with no mailbox */
+  readonly linkedMail: LinkedMail | null
   readonly meta: Map<string, SessionInfo>
   modelsWithin: (tool: ToolName, ms: number, fresh?: boolean) => Promise<{ models: ModelOption[]; cached: boolean; } | null>
   onEvent: (raw: NormalizedEvent, from?: SessionHandle | null) => void

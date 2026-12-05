@@ -207,8 +207,6 @@ async function hubHost(line: () => ConnectionLine, store = new Store(), add = tr
     ...extra,
   })
   across?.usePeers(mailPeers({ hostId: hubSelfId(store), selfName: () => 'Hub mac', machines: links, parentOf: (id) => mgr.linkedHost.remoteAgentParent(id) }))
-  // Unknown until the machine answers this connection's offer, as main.ts passes it
-  if (across) mgr.useMachineTasks((id) => links.get(id)?.takesTasks)
   mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
   mgr.layout.useLinkedApps({ linked: (id) => links.linked(id), projectMachine: (id) => links.projectMachine(id) })
   mgr.useLinkedReader(() => linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
@@ -2258,7 +2256,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
       talk(hubStore, HCOORD, [['lead', 'zebracrossing from the local coordinator']])
     }
     const hub = await hubHost(() => lineFor(remote.port), hubStore, true, {}, { mail: true })
-    await eventually(() => status(hub) === 'connected' && hub.links.get('m1')?.takesTasks === true)
+    await eventually(() => status(hub) === 'connected' && hub.links.get('m1')?.takesMail === true)
     /** A call of one of the hub's Assistant's tools, as the model makes it */
     const tool = async (name: string, action: string, args: Record<string, unknown> = {}) =>
       name === 'centralu' ? await centraluOutcome(hub.mgr, HUB_ORCH, { action, args }) : await hub.mgr.runCentraluTool(HUB_ORCH, name, { action, args })
@@ -2590,7 +2588,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     seedSession(hubStore, 'p-hub', 'h1', 'worker', 'ext-h1')
     const hub = await hubHost(() => lineFor(remote.port), hubStore, true, {}, { mail: true })
     await hub.mgr.setProjectTrusted('p-hub', true)
-    await eventually(() => status(hub) === 'connected' && hub.links.get('m1')?.takesTasks === true)
+    await eventually(() => status(hub) === 'connected' && hub.links.get('m1')?.takesMail === true)
     const card = () => hub.mgr.listSessions().find((s) => s.id === 'h1')?.pendingApproval
     // The start's card: a notice to h1 (a child's W19) starts a turn of its own, whose command card is let through first
     const answer = async (decision: 'allow' | 'always' | 'deny') => {
@@ -2886,7 +2884,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     await there.trash.trashSession(a.slice('m1.'.length))
     await there.tenure.disposeAll()
     await remoteHost(remote.port, remoteStore, { mail: true })
-    await eventually(() => status(hub) === 'connected' && hub.links.get('m1')?.takesTasks === true)
+    await eventually(() => status(hub) === 'connected' && hub.links.get('m1')?.takesMail === true)
     // The link's resync reads the machine's sessions and finds the child gone (`RemoteAgents.caughtUp`)
     await eventually(() => records().length === 0)
     await begin('please approve this one too')

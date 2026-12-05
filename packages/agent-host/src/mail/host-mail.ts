@@ -23,7 +23,6 @@ import { MailAcross } from './across.js'
 import { entryOf } from './find.js'
 import type { MailboxRecords } from '../dev-services/store/mailbox.js'
 import { MailReminders } from './reminders.js'
-import { linkedTasksOf } from './linked-tasks.js'
 
 /**
  * What the mail of this host reads of its sessions (docs/plans/mailbox.md §16 M3a): the manager answers it in `main.ts`, and tests answer it from
@@ -226,7 +225,10 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     roleMoved: (to) => {
       if (mailbox.handoffs.roleMoved(addressOf(to)) > 0) delivery.poke(to)
     },
-    linkedTasks: linkedTasksOf(mailbox, mailbox, records, across, (listener) => mailbox.onChange(() => listener())),
+    linkedMail: {
+      send: (callerId, childId, text) => across.send(callerId, { to: addressOf(childId), text, needsReply: true }),
+      gone: (childId) => mailbox.owed.stopped(addressOf(childId), { why: 'deleted' }),
+    },
   }
 
   return {

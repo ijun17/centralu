@@ -131,7 +131,7 @@ describe('writing and the chain', () => {
 })
 
 describe('reading', () => {
-  it('byRoot pages oldest first; feedOf lists to and from an address newest first; reportsOn and newestTask', () => {
+  it('byRoot pages oldest first; feedOf lists to and from an address newest first', () => {
     const { box, send } = world()
     const root = send({ sender: A }, B)
     const r1 = send({ sender: B, replyTo: root }, A)
@@ -141,17 +141,6 @@ describe('reading', () => {
     expect(box.byRoot(root, { before: r1, limit: 5 }).map((m) => m.id)).toEqual([root])
     expect(box.feedOf(A, { limit: 10 }).map((m) => m.id)).toEqual([r2, r1, root])
     expect(box.feedOf(B, { limit: 2, before: other }).map((m) => m.id)).toEqual([r2, r1])
-
-    const task1 = send({ sender: A, kind: 'task' }, B)
-    const task2 = send({ sender: A, kind: 'task' }, B)
-    const rep1 = send({ sender: 'centralu', kind: 'report', replyTo: task1, facts: { outcome: 'paused' } }, A)
-    const rep2 = send({ sender: 'centralu', kind: 'report', replyTo: task1, facts: { outcome: 'finished' } }, A)
-    send({ sender: B, replyTo: task1 }, A)
-    expect(box.reportsOn(task1).map((m) => m.id)).toEqual([rep1, rep2])
-    expect(box.newestTask(A, B)?.id).toBe(task2)
-    box.settle(task2, B, 'reported', NOW)
-    expect(box.newestTask(A, B)?.id).toBe(task1)
-    expect(box.newestTask(B, A)).toBeUndefined()
   })
 })
 

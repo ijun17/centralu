@@ -1,13 +1,11 @@
 import { HostMailParams, HubMailResult, type HubFindResult, errorMessage, oneLineText, type HubFindParams, type HubMailParams } from '@cc/protocol'
 import { CENTRALU, PERSON, PERSON_ID, isPerson, parseAddress, sessionAddress } from './address.js'
 import { named, ranked } from './find.js'
-import type { TaskAcross } from './mailbox.js'
 import { refusalReason } from './rules.js'
 import { MailRefused, type Refusal } from './port.js'
-import { unreachable, type AcrossMachine, type AcrossPeer, type AcrossSent, type Answer, type Kept, type Work } from './across-core.js'
+import { unreachable, type AcrossPeer, type AcrossSent, type Answer, type Kept } from './across-core.js'
 import type { AcrossFact } from './across-fact.js'
 import { AcrossReceipts } from './across-receipts.js'
-import { MAILBOX_RETENTION } from '../dev-services/store/mailbox.js'
 
 /**
  * Mail across linked machines (docs/plans/linked-mail.md §5 to §8): every session reaches every other, on this computer or one
@@ -26,31 +24,13 @@ type SendInput = { to: string; text: string; needsReply: boolean; replyTo?: stri
 type Fields = Omit<Kept, 'question' | 'text'>
 /** What only the recipient's side reads, on a hub's side: the person's Inbox shows a subject and a question's choices */
 type Extra = { subject?: string; choices?: string[] }
-/** A task as it goes to a machine (`HostMailParams.task`), and as its copy here keeps it */
-type GivenTask = Omit<TaskAcross, 'origin'> & { origin: NonNullable<HostMailParams['task']>['origin'] }
 /** How a send reaches the other side (`MailAcross.way`) */
 type Way = { peer: AcrossPeer; method: 'host.mail' | 'hub.mail'; params(id: string, text: string): HostMailParams | HubMailParams; older(r: Answer): Answer }
 
 /** A message id another host picked: its host's id and a ulid (`messageIdOf`), never one of this host's */
 const FOREIGN_ID = /^[^\s/]{1,120}\.m_[0-9A-Za-z]{10,40}$/
 
-/** The most open tasks one offer asks a machine about (`HubOffer.open`): the oldest; the rest are asked at a later connect */
-const OPEN_ASKED = 500
-/**
- * How old a copy an offer still asks about may be: younger than what a machine keeps a settled task
- * (`MAILBOX_RETENTION.settledMs`), less a day for clocks that differ. A task the machine had, settled and swept would read
- * there as never arrived, and its sender would be told so wrongly
- */
-const ASKED_WITHIN = MAILBOX_RETENTION.settledMs - 24 * 60 * 60 * 1000
-/** The most task ids a machine remembers as never arrived from one hub (`lacking`), the oldest forgotten first */
-const LACKED_MAX = 5000
-
 export class MailAcross extends AcrossReceipts {
-  /** Tasks being sent now, on a hub: their `host.mail` an offer neither asks about nor deletes */
-  private readonly sending = new Set<string>()
-  /** On a machine: tasks it told a hub never arrived (`lacking`), by hub, so one hub's many cannot push another's out under `LACKED_MAX` */
-  private readonly lacked = new Map<string, Set<string>>()
-
   // ── Sending from here ──
 
   /**
@@ -62,93 +42,8 @@ export class MailAcross extends AcrossReceipts {
   }
 
   /**
-   * On a hub: work a session here gives a linked machine's session (docs/plans/linked-mail.md §9): written there as a task (or
-   * a note), which that machine's delivery gives the session and its engine reports; the copy here is a task too, so the report
-   * that comes back answers it. A machine that does not take tasks is refused `older`, and nothing is written. `forPerson` is
-   * said only for this host's Assistant's `send_to_session`; `depth`, the agent depth the session there works at on it
-   */
-  async sendTask(senderId: string, to: string, text: string, task: TaskAcross): Promise<AcrossSent> {
-    const sender = this.d.mailbox.sessionAddress(senderId)
-    // As an agent's other calls on a machine (#1532): one that is down is tried now, and one just connected has answered this hub's offer, which says
-    // whether it takes tasks, before it is read
-    const route = this.route(to)
-    const up = route?.kind === 'machine' ? await this.peers?.machine?.(route.machineId)?.reach?.() : undefined
-    const there = this.taskPeer(to)
-    if ('why' in there) return { ok: false, ...there }
-    const { m, sessionId } = there
-    const origin = task.origin === 'script' ? 'send_to_session' : task.origin
-    const fields = { text, needsReply: false }
-    const work = workOf({ ...task, origin })
-    // For the person only as `forPersonOf` reads it here: this host's own Assistant's send_to_session (#2258, #2274)
-    const given = { ...work, origin, ...(task.forPerson && origin === 'send_to_session' && this.d.reach.isAssistant(sender) ? { forPerson: true as const } : {})}
-    if (up === false || !m.reachable) return unreachable(m)
-    const id = this.idFor(sender, to, fields, m.name, work)
-    const params = this.taskParams(sender, sessionId, text, id, given)
-    // The copy is kept before the task leaves, so the report that answers it finds it whenever it comes: after this host restarted too, when nothing
-    // of the send is remembered. A send again of an unsure one has its copy already
-    if (!this.d.records.message(id)) {
-      try {
-        this.d.mailbox.sentAcross(sender, { id, to, ...fields, task: given })
-      } catch (e) {
-        this.unsure.delete(id)
-        return { ok: false, why: 'failed', said: { fact: 'not_kept', error: oneLineText(errorMessage(e), 500) } }
-      }
-    }
-    this.sending.add(id)
-    const r = this.settle(id, await this.ask(m, 'host.mail', params).finally(() => this.sending.delete(id)))
-    if (!r.ok) {
-      // Refused there: nothing there answers the copy. One that may have arrived keeps it, as the task it may be
-      if (!r.maybe) this.d.records.deleteRows([{ messageId: id, recipient: to }])
-      return { ok: false, why: r.why, said: r.said }
-    }
-    this.names.set(to, `${r.to} on ${m.name}`)
-    return { ok: true, messageId: id, to: r.to, address: to, computer: m.name }
-  }
-
-  /** `host.mail` of a task to a machine's session, as `sendTask` gives it */
-  private taskParams(sender: string, sessionId: string, text: string, id: string, task: GivenTask): HostMailParams {
-    return {
-      from: sender, name: `${this.d.reach.labelOf(sender)} on ${this.selfName()}`, to: sessionId, text, id,
-      task: { origin: task.origin, ...(task.note ? { note: true as const } : {}), ...(task.forPerson ? { forPerson: true as const } : {}) },
-    }
-  }
-
-  /**
-   * On a hub: the open tasks given to `machineId`'s sessions within `ASKED_WITHIN`, oldest first, that no send has under way: what its offer asks it
-   * about (`HubOffer.open`)
-   */
-  openTasksTo(machineId: string): string[] {
-    const since = this.now() - ASKED_WITHIN
-    return this.d.records.openTasksToward(sessionAddress(this.d.hostId, `${machineId}.`), since, OPEN_ASKED).filter((id) => !this.sending.has(id))
-  }
-
-  /**
-   * On a hub: `machineId` answered this connection's offer, and `lacks` are the tasks it says never arrived there: sends whose
-   * answer was lost before the machine wrote them. Nothing there will ever report on one, so each copy still open and in no
-   * send now is deleted, as a refusal deletes one, and each sender is told in one notice and woken once, as for a stop. Then
-   * what is owed to the machine goes (`changed`)
-   */
-  offerAnswered(machineId: string, lacks: readonly string[]): void {
-    const lost = new Map<string, { id: string; name: string }[]>()
-    for (const id of lacks) {
-      const m = this.sending.has(id) ? undefined : this.d.records.message(id)
-      const row = m?.kind === 'task' ? this.d.records.recipients(id)[0] : undefined
-      const r = row && this.route(row.recipient)
-      if (!m || !row || r?.kind !== 'machine' || r.machineId !== machineId || row.settled !== null || row.releasedAt !== null) continue
-      const name = this.nameOf(row.recipient)
-      this.d.records.deleteRows([{ messageId: id, recipient: row.recipient }])
-      this.unsure.delete(id)
-      lost.set(m.sender, [...(lost.get(m.sender) ?? []), { id, name: oneLineText(name, 200) }])
-      this.d.log?.(`[mail] ${id} never reached ${r.machineId}: its copy is deleted, and its sender told`)
-    }
-    // Their copies are gone, so none is ever told again
-    this.tellNotArrived(lost)
-    this.changed()
-  }
-
-  /**
    * Mail an earlier build held for its link (`held = 'link'`) never goes: nothing sends held mail now (design §9), and none is sent again. Each
-   * sender is told once, as of tasks that did not arrive, and the rows are marked told. Run once, as the mail starts
+   * sender is told once, in one notice so many wake it once, and the rows are marked told. Run once, as the mail starts
    */
   tellUnsent(): void {
     const rows = this.d.records.linkHeldUntold()
@@ -158,44 +53,10 @@ export class MailAcross extends AcrossReceipts {
       if (m) unsent.set(m.sender, [...(unsent.get(m.sender) ?? []), { id: m.id, name: oneLineText(this.nameOf(row.recipient), 200) }])
     }
     this.d.records.markLinkHeldTold(rows, this.now())
-    this.tellNotArrived(unsent)
-  }
-
-  /** One notice per sender, so many at once wake it once */
-  private tellNotArrived(bySender: ReadonlyMap<string, readonly { id: string; name: string }[]>): void {
-    for (const [sender, tasks] of bySender) {
-      const ids = tasks.map((t) => t.id)
-      this.d.mailbox.notice(sender, { body: this.d.mailbox.texts.notArrived(tasks), facts: { notArrived: { messages: ids } }, dedupeKey: `not-arrived:${ids[0]}` })
+    for (const [sender, mail] of unsent) {
+      const ids = mail.map((t) => t.id)
+      this.d.mailbox.notice(sender, { body: this.d.mailbox.texts.notArrived(mail), facts: { notArrived: { messages: ids } }, dedupeKey: `not-arrived:${ids[0]}` })
     }
-  }
-
-  /**
-   * On a machine: which of the tasks hub `hubId`'s offer asks about (`HubOffer.open`) never arrived here. Only that hub's own
-   * ids (`<hubId>.m_…`) are answered: another hub learns nothing of what is stored here and cannot have a hub's later task
-   * refused. Each is remembered for that hub and a late one from it is refused (`taskFrom`): a send on a link the hub already
-   * counted as dead can still land after this answer. Memory is enough, as no connection outlives this process
-   */
-  lacking(hubId: string, ids: readonly string[]): string[] {
-    const lacks = ids.filter((id) => id.startsWith(`${hubId}.`) && !id.startsWith(`${this.d.hostId}.`) && FOREIGN_ID.test(id) && !this.d.records.message(id))
-    const lacked = this.lacked.get(hubId) ?? new Set<string>()
-    for (const id of lacks) lacked.add(id)
-    for (const old of lacked) {
-      if (lacked.size <= LACKED_MAX) break
-      lacked.delete(old)
-    }
-    if (lacked.size) this.lacked.set(hubId, lacked)
-    return lacks
-  }
-
-  /** Why a task to `to` cannot go now, or where it goes: not a linked machine's session, no such machine, or one that takes no tasks yet or at all */
-  private taskPeer(to: string): { m: AcrossMachine; sessionId: string } | { why: string; said: AcrossFact } {
-    const route = this.route(to)
-    if (route?.kind !== 'machine') return { why: 'bad_address', said: { fact: 'no_session' } }
-    const m = this.peers?.machine?.(route.machineId)
-    if (!m) return { why: 'link_down', said: { fact: 'unlinked', computer: this.computers.get(route.machineId) ?? 'that computer' } }
-    if (m.reachable && m.tasks === undefined) return { why: 'link_down', said: { fact: 'connecting', computer: m.name } }
-    if (m.reachable && m.tasks !== true) return { why: 'older', said: { fact: 'older', computer: m.name } }
-    return { m, sessionId: route.sessionId }
   }
 
   /**
@@ -335,7 +196,6 @@ export class MailAcross extends AcrossReceipts {
    */
   async fromMachine(machine: { id: string; name: string }, p: HubMailParams): Promise<HubMailResult & { address?: string }> {
     this.computers.set(machine.id, machine.name)
-    if (p.report) return this.reportFrom(machine.name)
     const sender = this.d.mailbox.sessionAddress(`${machine.id}.${p.sessionId}`)
     if (p.name) this.names.set(sender, `${oneLineText(p.name, 120)} on ${machine.name}`)
     // A machine's notice is its Centralu's, read as that computer's words (`write`)
@@ -370,33 +230,13 @@ export class MailAcross extends AcrossReceipts {
    */
   fromHub(hub: { id: string; name: string }, p: HostMailParams): HubMailResult & { address?: string } {
     this.computers.set(hub.id, hub.name)
-    if (p.report) return this.reportFrom(hub.name)
     const from = p.from === CENTRALU ? CENTRALU : this.fromHubNames(hub.id, p.from)
     const party = parseAddress(from)
     if (from !== CENTRALU && (party?.kind !== 'session' || party.host !== hub.id)) return { ok: false, why: 'not_allowed', text: `${hub.name} may send mail only from its own side.` }
     // The hub names the sender with its computer (`<name> on <computer>`)
     if (from !== CENTRALU) this.names.set(from, p.name ? oneLineText(p.name, 200) : `a session on ${hub.name}`)
     const to = this.shared(this.d.mailbox.sessionAddress(p.to))
-    if (p.task) return this.taskFrom(hub, from, to, { ...p, task: p.task })
     return this.write(from, to, p)
-  }
-
-  /**
-   * On a machine: work an older hub's session gives one here (`HostMailParams.task`), written under the hub's id as mail to its
-   * session, given by this host's own delivery
-   */
-  private taskFrom(hub: { id: string; name: string }, from: string, to: string, p: HostMailParams & { task: NonNullable<HostMailParams['task']> }): HubMailResult & { address?: string } {
-    if (from === CENTRALU || isPerson(from)) return { ok: false, why: 'not_allowed', text: `${hub.name} gives work here only from its sessions.` }
-    // Never to this host's Assistant or a coordinator, which a hub is not shown and may not direct (remote-hub.md §3.4, as `LinkedHost.directedFromHub`)
-    const role = this.d.ownEntries().find((e) => e.address === to)?.role
-    if (role === 'assistant' || role === 'coordinator') return { ok: false, why: 'not_allowed', text: `Not a session this machine shares: ${this.label(to)}` }
-    if (p.id === undefined || !FOREIGN_ID.test(p.id) || p.id.startsWith(`${this.d.hostId}.`)) return { ok: false, why: 'bad_value', text: 'a task from another computer comes with the id it gave it.' }
-    if (this.lacked.get(hub.id)?.has(p.id)) return { ok: false, why: 'not_allowed', text: `${this.selfName()} told ${hub.name} when the link came back that this task never arrived, so it was not written now. Give it again.` }
-    const had = this.d.records.message(p.id)
-    if (had) return had.sender === from && this.d.records.recipient(p.id, to) ? { ok: true, messageId: p.id, to: this.label(to, from), address: to } : { ok: false, why: 'bad_value', text: `${oneLineText(p.id, 200)} is the id of another message on ${this.selfName()}.` }
-    if (this.d.reach.mayWrite(from, to) === 'gone') return { ok: false, why: 'gone', text: `${this.label(to, from)} is gone from ${this.selfName()}: it is in the session archive there or deleted, so nothing was written.` }
-    // A task from an older hub is mail that needs a reply (a note, none): nothing reports a turn's end any more
-    return this.write(from, to, { text: p.text, needsReply: p.task.note !== true, id: p.id })
   }
 
   /** A session address here as the other side wrote it, its id whole or short, as the session's own address */
@@ -404,13 +244,6 @@ export class MailAcross extends AcrossReceipts {
     const party = parseAddress(address)
     return party?.kind === 'session' && this.d.sharedId ? this.d.mailbox.sessionAddress(this.d.sharedId(party.sessionId)) : address
   }
-
-  /** An older computer's report on a task this one gave it (`HubMailParams.report`) */
-  private reportFrom(name: string): HubMailResult {
-    // Centralu reports no turn's end any more (#2633): an older computer's report on a task given before is not taken
-    return { ok: false, why: 'not_allowed', text: `${this.selfName()} takes no reports on tasks: ${name} runs an older Centralu.` }
-  }
-
 
   /**
    * The message written here, by this host's one send and its guards; or its refusal, nothing written. Only `from` set to
@@ -513,9 +346,6 @@ const sessionIdOf = (sender: string): string | null => {
   const party = parseAddress(sender)
   return party?.kind === 'session' ? party.sessionId : null
 }
-
-/** What `idFor` reads of a task */
-const workOf = (task: { origin: Work['origin']; note?: true | undefined }): Work => ({ origin: task.origin, ...(task.note ? { note: true as const } : {}) })
 
 /** A mailbox refusal in the word that crosses a link (`HubMailResult.why`) */
 function acrossWhy(r: Refusal): string {

@@ -29,8 +29,6 @@ export const REMOTE_START_TEXTS: RemoteStartTexts = {
   noLinks: 'No machine is linked to this computer, so no session can be started on one. Start it here, without machine.',
   noMachineNamed: (machine) => `No linked machine is called "${machine}". ${call('sessions', 'find')} lists the linked machines' sessions, each with its machine.`,
   noMail: (machine) => `Nothing was made on ${machine}: this computer gives work to another machine only by mail, and its mail is not running.`,
-  stillConnecting: (machine) => `${machine} is still connecting to this computer, so nothing was made there. Try again in a moment.`,
-  olderThere: (machine) => `${machine} runs an older Centralu, which takes no work from this computer. Update Centralu on ${machine}, or start the session here.`,
   autoUnknown: (machine, said) => `Could not tell whether ${machine} takes auto from this computer: ${withoutStop(acrossRefused(said))}. Nothing was started there.`,
   denied: startDeniedText,
   withdrawn: `No session was created: the question to the person was withdrawn. ${ASK_THE_PERSON}`,

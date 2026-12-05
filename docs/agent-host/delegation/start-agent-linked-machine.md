@@ -46,12 +46,11 @@ Only network remotes match (`gitRemoteKey`), and a refusal names repositories, n
 task is the caller's text, sent as mail. Standing instructions for the project's sessions are its AGENTS.md, which the
 checkout there carries; Centralu keeps none of its own (the project setting went, owner 2026-12-05).
 
-**Its work is mail** (design §6). The start's task crosses the link as `host.mail` with a `task` (`LinkedTasks.send`,
-`MailAcross.sendTask`): the machine writes it under the id the hub picked, from the caller's address, as mail that needs the
-child's reply, and its own delivery gives it to the child; the hub keeps its copy under the same id. The child's reply crosses
-back as mail answering it and wakes the caller like any mail; a report an older machine still sends settles the copy
-(`mail/across-receipts.ts`). A machine whose Centralu takes no tasks from this hub is refused before the card, with a line to
-update it there; a task the machine did not take answers its error as it is (owner 2026-12-05). The hub records the child
+**Its work is mail** (design §5, §6). The start's task is mail from the caller that needs the child's reply, sent across the link
+as every mail across is (`LinkedMail.send`, `MailAcross.send`, `host.mail`): the machine writes it under the id the hub picked,
+from the caller's address, and its own delivery gives it to the child; the hub keeps its copy under the same id. The child's reply
+crosses back as mail answering it and wakes the caller like any mail. A task the machine did not take answers its error as it is
+(owner 2026-12-05). The hub records the child
 (`remote_agents`, an app setting: the machine's session, its caller, machine, name, tool, project, worktree branch, preset). The
 `sessions` actions work on it through the link, by its `<machine>.<short id>`: `find` lists it with its machine and state, `read`
 reads it there, `stop` stops its turn (`agents.interrupt` there, with `by`, the caller's mail address), which settles the mail it

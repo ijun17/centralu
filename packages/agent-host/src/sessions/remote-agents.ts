@@ -68,8 +68,6 @@ export type RemoteStartTexts = {
   noLinks: string
   noMachineNamed(machine: string): string
   noMail(machine: string): string
-  stillConnecting(machine: string): string
-  olderThere(machine: string): string
   autoUnknown(machine: string, said: AcrossFact): string
   denied(machine: string): string
   withdrawn: string
@@ -100,7 +98,7 @@ export type RemoteStartTexts = {
  */
 export type RemoteAgentsHost = Pick<
   DelegationHost,
-  'hostCards' | 'autoBoundaryOpen' | 'trustGate' | 'children' | 'closing' | 'emit' | 'linkedReader' | 'linkedTasks' | 'meta' | 'store' | 'notice' | 'tellStart' | 'uiPreferences' | 'ensureProjectAccess' | 'files' | 'adapters' | 'startTexts'
+  'hostCards' | 'autoBoundaryOpen' | 'trustGate' | 'children' | 'closing' | 'emit' | 'linkedReader' | 'linkedMail' | 'meta' | 'store' | 'notice' | 'tellStart' | 'uiPreferences' | 'ensureProjectAccess' | 'files' | 'adapters' | 'startTexts'
 > & { readonly remoteTexts: RemoteStartTexts }
 
 /** The start's own fields a start over the link reads */
@@ -109,13 +107,10 @@ type Start = Pick<StartOpts, 'task' | 'worktree' | 'tool' | 'difficulty' | 'name
 /**
  * A start on a linked machine (#1038) and the hub's record of what it started there. A start with `machine` makes the child in that
  * machine's checkout of the project named (or the caller's own): the same `origin` (`gitRemoteKey`), after a card that names the machine.
- * A start in a linked machine's project makes it there behind the pair card. Its task goes as mail across the link (#1948 step 6).
+ * A start in a linked machine's project makes it there behind the pair card. Its task goes as mail across the link that needs its reply (design §5).
  * Whose a turn there is, is that machine's to say: nothing here reads the person's own turns on it (#1038, RV13).
  */
 export class RemoteAgents {
-  /** Whether a machine takes this hub's tasks (`LinkedMachineConnection.takesTasks`, #1948 step 6). Set by main.ts */
-  machineTasks: ((machineId: string) => boolean | undefined) | null = null
-
   private loaded: StoredRemoteAgent[] | null = null
 
   constructor(private readonly host: RemoteAgentsHost) {}
@@ -153,8 +148,8 @@ export class RemoteAgents {
   }
 
   /**
-   * A handoff gave the original's work to `to` (#693): its children on linked machines are the heir's. Returns them, whose tasks the handoff moves
-   * with the original's mail (`Handoffs.handOver`, #1948 step 6)
+   * A handoff gave the original's work to `to` (#693): its children on linked machines are the heir's. Returns them, whose mail the handoff moves
+   * with the original's (`Handoffs.handOver`)
    */
   moveCaller(from: string, to: string): string[] {
     const moving = this.records().filter((r) => r.callerId === from)
@@ -206,11 +201,8 @@ export class RemoteAgents {
      */
     const asked = this.callerPreset(callerId) === 'auto' && target.trusted === true ? await this.autoThere(machine, reader) : null
     if (asked && 'error' in asked) return { ok: false, error: asked.error }
-    // Its work goes as mail (#1948 step 6): a machine whose Centralu takes no tasks from this hub is told to update before anything is asked or made
-    const takes = this.machineTasks?.(machine.id)
-    if (!this.host.linkedTasks) return { ok: false, error: this.texts.noMail(machine.name) }
-    if (takes === undefined) return { ok: false, error: this.texts.stillConnecting(machine.name) }
-    if (takes !== true) return { ok: false, error: this.texts.olderThere(machine.name) }
+    // Its work goes as mail (design §5): with no mailbox here, nothing is asked or made
+    if (!this.host.linkedMail) return { ok: false, error: this.texts.noMail(machine.name) }
     const tool = opts.tool ?? target.defaultTool ?? caller.tool
     // The person's model for a difficulty is read here, as for a local child; the machine is not asked for its list
     const label = this.host.adapters.get(tool)?.descriptor.label ?? tool
@@ -294,8 +286,8 @@ export class RemoteAgents {
       ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.branch ? { worktreeBranch: o.branch } : {}),
     })
     if (!r.ok) return { ok: false, error: this.texts.notStarted(there.machine, r.said) }
-    if (!this.host.linkedTasks) return { ok: false, error: this.texts.noMail(there.machine) }
-    const sent = await this.host.linkedTasks.send(callerId, r.sessionId, task, { origin: 'create_session' })
+    if (!this.host.linkedMail) return { ok: false, error: this.texts.noMail(there.machine) }
+    const sent = await this.host.linkedMail.send(callerId, r.sessionId, task)
     if (!sent.ok) return { ok: false, error: this.texts.taskRefused(sent.said) }
     return { ok: true, state: 'working', sessionId: r.sessionId, sessionName: r.name, tool: o.tool ?? '', taskMail: sent.messageId, ...(r.worktreeBase ? { notice: r.worktreeBase } : {}) }
   }
@@ -345,9 +337,9 @@ export class RemoteAgents {
     this.save([...this.records(), rec])
     // Its row came to the windows before the hub knew whose it is: now it names the caller as its `askedBy`, and the caller points to it (#1038, #1416)
     this.owned(rec.sessionId, callerId)
-    const tasks = this.host.linkedTasks
-    if (!tasks) return { ok: false, error: this.texts.noMail(machine.name) }
-    const sent = await tasks.send(callerId, rec.sessionId, opts.task, { origin: 'start_agent' })
+    const mail = this.host.linkedMail
+    if (!mail) return { ok: false, error: this.texts.noMail(machine.name) }
+    const sent = await mail.send(callerId, rec.sessionId, opts.task)
     // Its error as it is: the session stays, the caller's child (owner 12-05 Q2)
     if (!sent.ok) return { ok: false, error: this.texts.taskRefused(sent.said) }
     const notes = [
@@ -410,16 +402,15 @@ export class RemoteAgents {
   }
 
   /**
-   * The child is gone from the machine: its record goes. A machine removed from Centralu sends nothing back any more, so the tasks still open to the
-   * child are released here, and the stop notice tells their senders (mailbox.md §10.6.1); one deleted there is released there, and that crosses back
-   * by the receipts
+   * The child is gone from the machine: its record goes. A machine removed from Centralu sends nothing back any more, so the replies the child owed
+   * end here, and their senders are told (W19); one deleted there ends them there, and that crosses back by the receipts
    */
   private forget(sessionId: string): void {
     const rec = this.of(sessionId)
     if (!rec) return
     this.save(this.records().filter((r) => r.sessionId !== sessionId))
     const reader = this.host.linkedReader
-    if (reader && !reader.machineLinked(rec.machineId)) this.host.linkedTasks?.gone(sessionId)
+    if (reader && !reader.machineLinked(rec.machineId)) this.host.linkedMail?.gone(sessionId)
   }
 
   /** The caller's preset as it is now; `safe` for one gone, so nothing is decided on a preset no one has */

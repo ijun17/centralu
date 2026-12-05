@@ -142,7 +142,7 @@ describe('step 74: one record of owed work (#2258)', () => {
       const keys = (s.raw.prepare(`SELECT key FROM app_settings WHERE key LIKE '%:%' OR key = 'report_paused' ORDER BY key`).all() as { key: string }[]).map((r) => r.key)
       expect(keys).toEqual(['report_paused', 'turn_span:w'])
       // The tasks are mail the store reads as any
-      expect(s.mailbox.newestTask(at('w'), at('b'))).toMatchObject({ body: ADOPTED, origin: 'send_to_session' })
+      expect(s.mailbox.firstTask(at('b'), 'send_to_session')).toMatchObject({ sender: at('w'), body: ADOPTED, origin: 'send_to_session' })
     } finally {
       s.close()
     }
@@ -163,7 +163,7 @@ describe('step 74: one record of owed work (#2258)', () => {
     try {
       const host = setting(s.raw, 'hub.selfId')
       expect(host).toMatch(/^hub-[0-9a-f]{8}$/)
-      expect(s.mailbox.newestTask(sessionAddress(host!, 'a'), sessionAddress(host!, 'w'))).toMatchObject({ body: ADOPTED, origin: 'start_agent' })
+      expect(s.mailbox.firstTask(sessionAddress(host!, 'w'), 'start_agent')).toMatchObject({ sender: sessionAddress(host!, 'a'), body: ADOPTED, origin: 'start_agent' })
     } finally {
       s.close()
     }

@@ -587,11 +587,6 @@ export class SessionManager {
     this.linkedReader = make(this.wiring.texts.parts.sessionTexts)
   }
 
-  /** Whether a linked machine takes this hub's tasks (#1948 step 6): work for a session there goes as a task across the link, and a machine that takes none is told to update */
-  useMachineTasks(takesTasks: (machineId: string) => boolean | undefined): void {
-    this.delegationFlow.remote.machineTasks = takesTasks
-  }
-
 
   listSessions(): SessionInfo[] {
     return [...this.meta.values()].map((s) => {
@@ -811,8 +806,8 @@ export class SessionManager {
         const address = self.mail.addressOf(by)
         if (address) self.mail.stoppedBy(id, address)
       },
-      get linkedTasks() {
-        return self.mail.linkedTasks
+      get linkedMail() {
+        return self.mail.linkedMail
       },
       get cacheLedger() {
         return self.cacheLedger

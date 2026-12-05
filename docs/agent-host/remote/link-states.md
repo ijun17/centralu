@@ -115,9 +115,8 @@ and hit as to one here ([../tool-profiles.md "Roles"](../tool-profiles.md)): no 
 **And directs them** (phase 4 step 2, remote-hub.md §12.4). A `mail send` to one of a machine's sessions is mail across the link
 (`MailAcross.send`, `host.mail`), written by that machine's host with its own send and delivered by its own delivery, as any mail
 there; the reply comes back the same way ([../delegation/ask-project-linked-machine.md](../delegation/ask-project-linked-machine.md)).
-A start on a machine sends its task as a task across (`MailAcross.sendTask`), which the machine writes as mail that needs the child's
-reply ([../delegation/start-agent-linked-machine.md](../delegation/start-agent-linked-machine.md)). A machine that takes no tasks from
-this hub is refused, with a line to update it there.
+A start on a machine sends its task the same way, as mail that needs the child's reply
+([../delegation/start-agent-linked-machine.md](../delegation/start-agent-linked-machine.md)).
 The Assistant's `update_session_settings` command and a session created in a machine's project go through the router (`agents.updateSettings`,
 `agents.createSession`), a project found by name or qualified id on any reachable machine, a name two machines share
 refused with the ids. `sessions start` with `machine` starts in that machine's checkout of the project named, or of the caller's own ([../delegation/start-agent-linked-machine.md](../delegation/start-agent-linked-machine.md)). `create_project { machine }` raises the same card, naming the machine, except for an empty folder in that machine's default location (#2643) (`project_create`'s

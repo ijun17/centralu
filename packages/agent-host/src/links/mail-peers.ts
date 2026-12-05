@@ -6,7 +6,7 @@ import { sessionAddress } from '../mail/address.js'
 import type { AcrossPeers } from '../mail/across-core.js'
 import { entryOf, type FoundEntry } from '../mail/find.js'
 import { startingHub } from '../sessions/hub-preset.js'
-import { awayFact, settleForCall } from './machine-reach.js'
+import { awayFact } from './machine-reach.js'
 import type { LinkedHubs } from './linked-hubs.js'
 import { onMachine } from './qualifier.js'
 
@@ -20,19 +20,13 @@ type Machine = {
   id: string
   name: string
   reachable: boolean
-  /** What a call that needs it reads to reach it (`settleForCall`; `RoutedMachine`'s fields) */
-  readonly attemptUnderWay?: boolean
+  /** Why it is down, as `awayFact` reads it (`RoutedMachine`'s fields) */
   readonly waitsForPerson?: boolean
   readonly whyDown?: string | null
-  settled?(): Promise<void>
-  reachForCall?(): Promise<void>
-  offerAnswered?(): Promise<void>
   call(method: string, params: unknown): Promise<unknown>
   lastKnown(kind: 'sessions' | 'projects'): unknown[] | null
-  /** It takes this hub's tasks as mail (`LinkedMachineConnection.takesTasks`, #1948 step 6) */
-  takesTasks?: boolean
-  /** It takes this hub's mail (`LinkedMachineConnection.takesMail`, #2067 item 2) */
-  takesMail?: boolean
+  /** It takes this hub's mail (`LinkedMachineConnection.takesMail`, #2067 item 2); undefined until it answered this connection's offer */
+  takesMail?: boolean | undefined
 }
 
 export function mailPeers(o: {
@@ -69,10 +63,9 @@ export function mailPeers(o: {
             const m = machines.get(id)
             return (
               m && {
-                id: m.id, name: m.name, reachable: m.reachable, tasks: m.takesTasks, mail: m.takesMail,
+                id: m.id, name: m.name, reachable: m.reachable, mail: m.takesMail,
                 call: (method: string, params: unknown) => m.call(method, params),
                 away: () => awayFact(m),
-                reach: async () => (await settleForCall(m), m.reachable),
               }
             )
           },
