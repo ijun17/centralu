@@ -19,6 +19,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `applySessionState` | `(m: LiveStateFields, e: NormalizedEvent, now: number): SessionStateStep` | The host's copy of a session's live state (`SessionInfo`) for a reconnecting window and the next host after a swap (docs/domain-model.md §3); a hub's mirror … | session-state.ts |
 | `appServerName` | `(appId: string): string` |  | app-id.ts |
 | `appViewRecord` | `(e: Extract<NormalizedEvent, { type: 'app_view' }>): Record<string, unknown>` | Never the body: the tool's input reaches the app as given, so what it holds is unknown (as an app run keeps only a summary of its arguments), and the instanc… | transcript-rows.ts |
+| `asksAbout` | `(preset: PermissionPreset, action: PresetAction, risky = true): boolean` | Whether `action` raises a card under `preset`; `risky`: the call is the kind its row's `risky` names | entities/presets.ts |
 | `atRest` | `(s: CardFacts & { backgroundTasks?: readonly BackgroundTask[] }): boolean` | The one busy rule (#2158, docs/agent-host/delegation/start-agent.md). | session-state.ts |
 | `autoCompactOf` | `(prefs: Pick<UiPreferences, 'autoCompact'>): AutoCompact` | The auto-compact setting in force: the saved one, else the default (on, at 65%) | entities/preferences.ts |
 | `autoContinueOf` | `(prefs: Pick<UiPreferences, 'continueAfterLimit' \| 'continueOnNetwork'>): { limit: boolean; network: boolean }` | Which stops this computer continues by itself: each on unless the person turned it off | entities/preferences.ts |
@@ -70,8 +71,9 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `keepsSubagentStep` | `(step: SubagentStep): boolean` |  | transcript-rows.ts |
 | `launchesSubagent` | `(tool: string): boolean` |  | events.ts |
 | `launchRefusal` | `(caps: AdapterCapabilities, label: string, demands: LaunchDemands): string \| null` | Why `label`'s tool cannot run a session that demands this, or null when it can. | entities/tools.ts |
-| `listedModel` | `(models: readonly ModelOption[], model: string \| null \| undefined): ModelOption \| undefined` | The list's entry a model id names: the entry with that id, else the one alias that names it (`ModelOption.resolved`). | entities/tools.ts |
+| `listedModel` | `(models: readonly ModelOption[], model: string \| null \| undefined): ModelOption \| undefined` | The entry a model id names: that id, else the one alias naming it (`resolved`; Claude's `default` row does not count) | entities/tools.ts |
 | `liveBackgroundTasks` | `(tasks: readonly BackgroundTask[]): BackgroundTask[]` | The running tasks that count as activity — what the header, the sidebar and the idle check count (ambient excluded) | entities/sessions.ts |
+| `lowestPreset` | `(...presets: readonly PermissionPreset[]): PermissionPreset` | The lowest of these presets (none: `auto`, the identity) | entities/presets.ts |
 | `matchesAllowRule` | `(key: string, matcher: string): boolean` | Exact text only; `*` is literal (#838). | always-allow.ts |
 | `mcpNameParts` | `(name: string): { server: string; tool: string } \| null` | A Claude tool name (`mcp__<server>__<tool>`); null for a tool that is not an MCP server's | centralu-calls.ts |
 | `nearestTextSize` | `(value: number): number` | The nearest step, for a stored value from another build or a hand edit | entities/preferences.ts |
@@ -102,10 +104,12 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `plainLine` | `(body: string, max: number): string` | A Markdown body as one line of plain words (#2228), for a subject, a preview or a notification. | plain-line.ts |
 | `plainLines` | `(body: string, lines: number, max: number): string` | The lines kept, for a question's card | plain-line.ts |
 | `presetIdRefusal` | `(id: string): string` | For a new file only (#2214); one already stored under a preset's id is saved in place | theme.ts |
+| `presetWithin` | `(child: PermissionPreset, parent: PermissionPreset): boolean` | Whether a session under `child` may act for a session under `parent`: never with more than the parent's own permissions | entities/presets.ts |
 | `projectAddQuestion` | `(d: { name: string path: string machine?: string git: boolean origin: string \| null }): string` | The add-folder card's question, whole as its `text`, which a window that does not know the kind shows. | entities/approvals.ts |
 | `readAutoCompact` | `(raw: unknown): AutoCompact` | Reads the setting field by field (docs/stored-shapes.md "The rules"); a share lands inside its range, and it reads as in force | entities/preferences.ts |
 | `readAutoCompactChosen` | `(raw: unknown): AutoCompact` | The same read, before the first share is held under the second: what was chosen or defaulted, to merge a change over | entities/preferences.ts |
 | `readNotifyPolicy` | `(raw: unknown): NotifyPolicy` |  | entities/preferences.ts |
+| `readPreset` | `(value: unknown): PermissionPreset` | A stored or sent value as this build reads it: `auto`, anything else `UNKNOWN_PRESET` | entities/presets.ts |
 | `recordedRowKind` | `(e: NormalizedEvent): RecordedRowKind \| null` | Null when not recorded. | transcript-rows.ts |
 | `releaseOf` | `(v: string): string` | `0.3.0-beta.7.local.2` is `0.3.0-beta.7`; any other version is itself | semver.ts |
 | `repoNameOf` | `(url: string): string` | The folder name a clone of `url` gets by default | paths.ts |

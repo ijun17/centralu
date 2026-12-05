@@ -4,7 +4,6 @@ packages/agent-host/src/adapters/acp/replay.test.ts
 packages/agent-host/src/adapters/acp/session.test.ts
 packages/agent-host/src/adapters/acp/session.ts
 packages/agent-host/src/adapters/claude/apps.test.ts
-packages/agent-host/src/adapters/claude/edit-grants.test.ts
 packages/agent-host/src/adapters/claude/index.ts
 packages/agent-host/src/adapters/claude/local-spawn.test.ts
 packages/agent-host/src/adapters/claude/lsp-plugins.test.ts
@@ -25,7 +24,6 @@ packages/agent-host/src/adapters/codex/bridge-utf8.test.ts
 packages/agent-host/src/adapters/codex/centralu-bridge.mjs
 packages/agent-host/src/adapters/codex/client.test.ts
 packages/agent-host/src/adapters/codex/detect.test.ts
-packages/agent-host/src/adapters/codex/edit-grants.test.ts
 packages/agent-host/src/adapters/codex/generated-types.test.ts
 packages/agent-host/src/adapters/codex/home.test.ts
 packages/agent-host/src/adapters/codex/home.ts
@@ -49,8 +47,6 @@ packages/agent-host/src/adapters/codex/usage-client.ts
 packages/agent-host/src/adapters/cursor-agent/centralu-tools.test.ts
 packages/agent-host/src/adapters/cursor-agent/install.ts
 packages/agent-host/src/adapters/cursor-agent/surface.ts
-packages/agent-host/src/adapters/edit-grant.test.ts
-packages/agent-host/src/adapters/edit-grant.ts
 packages/agent-host/src/adapters/ends-with-host.test.ts
 packages/agent-host/src/adapters/fake-agent-cli.test-helpers.ts
 packages/agent-host/src/adapters/frames/recorder.test.ts
@@ -239,14 +235,12 @@ packages/agent-host/src/project-settings-events.test.ts
 packages/agent-host/src/rpc.test.ts
 packages/agent-host/src/rpc.ts
 packages/agent-host/src/sessions/add-project.test.ts
-packages/agent-host/src/sessions/agent-start-requests.test.ts
 packages/agent-host/src/sessions/agent-versions-direct.test.ts
 packages/agent-host/src/sessions/agent-versions-restart.test.ts
 packages/agent-host/src/sessions/app-access-manager.test.ts
 packages/agent-host/src/sessions/app-access.test.ts
 packages/agent-host/src/sessions/app-broker.test-helpers.ts
 packages/agent-host/src/sessions/app-builder.test.ts
-packages/agent-host/src/sessions/app-capabilities.test.ts
 packages/agent-host/src/sessions/app-host-data.test.ts
 packages/agent-host/src/sessions/app-upkeep-commands.test.ts
 packages/agent-host/src/sessions/assistant-home.ts
