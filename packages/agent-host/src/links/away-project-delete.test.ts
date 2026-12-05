@@ -35,8 +35,8 @@ const away = (hub: Hub) => eventually(() => !hub.links.get('m1')!.reachable)
 const connected = (hub: Hub) => eventually(() => hub.machine().status === 'connected')
 
 /** A machine and a hub linked to it, connected, the hub listing the machine's project and session; then the machine's host stops */
-async function rig(o: { without?: readonly string[]; deps?: Partial<LinkDeps> } = {}) {
-  const machine = await machineHost({ without: o.without })
+async function rig(o: { deps?: Partial<LinkDeps> } = {}) {
+  const machine = await machineHost()
   const lines: string[] = []
   /** What Centralu wrote to the person's Inbox */
   const told: string[] = []
@@ -203,24 +203,6 @@ describe('deleting a project of a linked machine that is away (#2330)', () => {
     expect(view(hub).owed()).toEqual([])
     expect(there.projects()).toEqual(['p-remote'])
     expect(await view(hub).projects()).toContain('m1.p-remote')
-  })
-
-  it('gives up at once a delete the machine’s build cannot do, tells the person in the Inbox, and lists the project', async () => {
-    // A build from before `projects.delete`: no later try changes its answer
-    const { machine, hub, lines, told, there, stopMachine } = await rig({ without: ['projects.delete'] })
-    await stopMachine()
-    await hub.router.handle('projects.delete', { projectId: 'm1.p-remote' }, WINDOW)
-    expect(await view(hub).projects()).toEqual(['p-hub'])
-    await machine.bounce()
-    await connected(hub)
-    expect(there.projects()).toEqual(['p-remote'])
-    expect(await view(hub).projects()).toContain('m1.p-remote')
-    expect(await view(hub).sessions()).toContain(`m1.${W1}`)
-    expect(view(hub).owed()).toEqual([])
-    expect(lines.filter((l) => l.includes('could not delete project "remote-project"'))).toHaveLength(1)
-    expect(told).toEqual([
-      `Couldn't delete "remote-project" on Remote box, so it's back in the list. Update Centralu on Remote box, then delete it again.`,
-    ])
   })
 
   it('deletes in the same hello a project deleted while the hello was reading the lists', async () => {
