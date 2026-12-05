@@ -129,7 +129,8 @@ describe("the linked machines' sessions, past what the port holds in common", ()
     // Typed by the members it fakes, so a change to one of them breaks the build here
     const reader: Pick<LinkedSessions, 'mirrored' | 'readerFacts' | 'read' | 'recall' | 'deleteSession'> = {
       mirrored: () => [{ id: 'm1.c', name: 'child', project: 'p1', state: 'idle', machine: 'Box', isAssistant: false, startedBy: null }],
-      readerFacts: () => ({ trusted: o.trusted ?? true }),
+      // The hub holds reader facts only for what the machine's mirror shows
+      readerFacts: (id) => (id === 'm1.c' ? { trusted: o.trusted ?? true } : null),
       read: async () => ({ ok: true, state: 'idle', lines: LINES }),
       recall: async () => ({ hits: [[HIT('m1.c')]], notSearched: [{ fact: 'away', computer: 'Desk' }] }),
       deleteSession: async () => ({ ok: true }),
@@ -148,6 +149,11 @@ describe("the linked machines' sessions, past what the port holds in common", ()
     const { impl } = remote({ trusted: false })
     expect(await impl.read('caller', 'm1.c', {})).toMatchObject({ ok: true, untrusted: true })
     expect(await impl.recall('caller', 'plan')).toEqual({ lists: [[{ ...HIT('m1.c'), project: 'shop (not trusted)' }]], notSearched: [{ fact: 'away', computer: 'Desk' }] })
+  })
+
+  it('reads a session archived there, which left the mirror, as the machine answers it, marked as of a project not known to be trusted (design §3)', async () => {
+    const { impl } = remote()
+    expect(await impl.read('caller', 'm1.archived', {})).toEqual({ ok: true, state: 'idle', lines: LINES, untrusted: true })
   })
 
   it("names the session here that started a child there as its parent, and forgets the hub's record of a child it archived", async () => {
