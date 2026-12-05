@@ -16,12 +16,12 @@
     },
     "packages/agent-host": {
       "files": 563,
-      "ftaOver60": 82,
+      "ftaOver60": 77,
       "clones": 17,
       "duplicatedPercent": 0.29,
       "similarFunctions": 3,
       "sameNameHelpers": 63,
-      "prosePairs": 104,
+      "prosePairs": 97,
       "classListPairs": 0
     },
     "packages/common": {
@@ -61,7 +61,7 @@
       "duplicatedPercent": 1.06,
       "similarFunctions": 0,
       "sameNameHelpers": 5,
-      "prosePairs": 7,
+      "prosePairs": 6,
       "classListPairs": 0
     },
     "packages/ui": {
@@ -71,7 +71,7 @@
       "duplicatedPercent": 0.35,
       "similarFunctions": 1,
       "sameNameHelpers": 23,
-      "prosePairs": 34,
+      "prosePairs": 31,
       "classListPairs": 236
     }
   },
