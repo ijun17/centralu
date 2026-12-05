@@ -116,7 +116,7 @@ Rows that differ by session:
   and a mode written in the Assistant's own folder does not count. The direction is decision 1's:
   the person's global choice applies to every session that runs under `normal`, and someone who wants
   a card from the Assistant has `safe`.
-- **An agent an app started** (`run_agent`, `AppSessions.runAppAgent`) runs under `auto`, the default
+- **An agent an app started** (`run_agent`, `AppSessions.startAppAgent`) runs under `auto`, the default
   every new session gets, **never above the lowest preset among the sessions with a call open into the app now** (`appAgentPreset`,
   `AppCalls.agentCallers`, owner decision 2026-11-05: a fixed `safe` made everything but a read ask), whatever
   run id the app cites: while a `safe` session's call is open into the app, directly or through `call_app` (an app

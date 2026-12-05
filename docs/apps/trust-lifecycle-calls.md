@@ -139,13 +139,14 @@ agent reads its whole context again on every call and that is the use the person
   (`app_run_failures`). The builder needs the input that failed.
 - Kept 30 days, pruned when the host starts. A row left `running` because the host died is closed
   at the next start.
-- **A `run_agent` row keeps its request and answer (#378, store v57)**: the app's prompt once a
-  session stood up for it, the agent's answer and its structured output, redacted like the rest of
-  the row. Deleting a session for good no longer deletes the runs it started or ran in: the link
+- **A `run_agent` row keeps its request (#378, store v57)**: the app's task once a session stood up
+  for it, redacted like the rest of the row; its answer is the session's reply, which the app reads as
+  mail (design §7). Rows an older build wrote also keep the agent's answer and structured output. Deleting a session for good no longer deletes the runs it started or ran in: the link
   (`session_id`, `caller_session_id`) is cleared and the row stays in the app's log. Until then
   purging an app-agent session erased its run, and purging a session that called an app erased
   those calls.
-- **The record of a deleted app-agent session (#378)** is kept in `app_run_records` (what the session archive
+- **The record of a deleted app-agent session (#378)**, which an older build kept and no build writes now (design §7:
+  the host deletes no session an app started), is in `app_run_records` (what the session archive
   lists: app, session name, tool, status, duration, tokens, request, answer, output, times),
   `app_run_messages` (the whole conversation, tool calls and their results included, copied from
   `messages`; owner decision 2026-10-06) and `app_run_subagent_messages` (its subagents' steps, from

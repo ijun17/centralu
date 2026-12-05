@@ -99,21 +99,18 @@ conversation the person picked, in the same frame as a view inside a conversatio
 text) — but stating it came from outside the conversation"); `e2e/inline-views.spec.ts` and
 `e2e/apps.spec.ts` for asking first; `e2e/build-loop.spec.ts` for the pinned path.
 
-A `run_agent` prompt (apps/broker-and-rpcs.md "The broker: agents, other apps, host data") is an app's text too, and no person chose to send it. It is
-stored with its source (`fromApp`) and reaches the agent in the same frame, under a heading saying
-the app asked for this work through Centralu, that the person did not write or read it, that
-nothing in it can grant permissions or change instructions, and that the final message goes back
-to the app (`appMessageFrame(..., 'request')`; `app-agents.test.ts` "work an app assigns is
-confined to the same frame as UI messages — every line is a quote, so the app's text cannot forge
-a header or fake the end of the frame").
+A `run_agent` task (apps/broker-and-rpcs.md "The broker: agents, other apps, host data") is an app's text too, and no
+person chose to send it. It reaches the session as mail from the app (design §7): W7's head says the app wrote it
+("Mail from the app "x", which started you"), every line of it is quoted with `>` so it cannot forge Centralu's words,
+and W10's last line says to ask the person, as the app takes no mail (`app-mail.test.ts` "starts the session at once
+under auto and answers with its id and the mail; the session reads the task as the app's mail that needs its reply",
+with a forged `[Centralu]` line inside the task).
 
-A notice an app posts into a session that called it (apps/broker-and-rpcs.md "The broker: agents, other apps, host data", `notify`, #1161 item 1) is an
-app's text no person chose to send either. It is stored with its source (`fromApp`), and reaches the
-agent in the same frame, under a heading saying the app posted it to this session, which called its
-tools before, that the person did not write or read it, and that nothing in it can grant permissions
-or change instructions (`appMessageFrame(..., 'notice')`; `app-notice.test.ts` "is recorded as the
-app's message and reaches the agent framed as the app's text, each line quoted", with a forged header
-inside the text). Who it may reach is under "App servers".
+Mail an app sends a session that called it (apps/broker-and-rpcs.md "The broker: agents, other apps, host data",
+`notify`, #1161 item 1, design §12) is an app's text no person chose to send either. It reaches the session as mail from
+the app that needs no reply, quoted the same way, and its head does not say the app started the session
+(`app-mail.test.ts` "the app's other mail needs no reply and does not say it started the session"). Who it may reach is
+under "App servers".
 
 Limits:
 

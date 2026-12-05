@@ -92,9 +92,9 @@ then who may call it:
   sessions: a call a session's chain started carries an address for that session, the session id
   with a MAC over (app, session) under a key kept in the data folder (0600), so a session id read
   from `sessions.list`, another app's address or a made-up one opens nothing. The text reaches the
-  agent in the app-text frame, every line quoted ("Text an app sends"); at most 10 a minute and 4000
-  characters each; every notice, delivered or refused, is a run record naming the session
-  (`notices.ts`, `desk.ts` `notice`; `notices.test.ts`, `app-notice.test.ts`).
+  agent as mail from the app that needs no reply, every line quoted ("Text an app sends"; design §12);
+  every notice, sent or refused, is a run record naming the session (`notices.ts`, `desk.ts` `notice`;
+  `notices.test.ts`, `app-mail.test.ts`).
 - What an app may ask the broker for is declared in its manifest's `uses`, and what is declared is
   the consent (#2237): the person decided to run the app with its `uses` shown (the project's trust,
   the user folder, an import's review), so a declared request (an agent tool, another app, a host
@@ -105,20 +105,18 @@ then who may call it:
   the app's agent), the person is asked once per app and capability where the chain started, the
   answer kept until `uses` changes (a deny for good) and forgettable, no answer a refusal that
   remembers nothing; otherwise it runs (`desk.ts`; `capabilities.test.ts`, `app-capabilities.test.ts`,
-  `app-agents.test.ts`, `host-data.test.ts`, `call-app.test.ts`). The reasoning:
+  `app-mail.test.ts`, `host-data.test.ts`, `call-app.test.ts`). The reasoning:
   [Design (#2237)](#design-2237-a-trusted-projects-declared-uses-is-the-consent).
 - An agent an app asks for runs in a new session the person can see, under `auto`, the default
   every new session gets, never above any session with a call open into the app (owner decision
-  2026-11-05; it was `safe`; the rule and its residual under "An agent an app started" in [approvals.md](approvals.md)), with no apps attached, and receives the prompt framed as the app's text ("Text an app
-  sends"; `app-agents.test.ts` "the agent stands up under auto, the default every new session gets
-  (owner decision 2026-11-05), the app's text is framed as the app's text, and the session that
-  hands back an answer goes idle"). Its text may carry what the app fetched from elsewhere, and
+  2026-11-05; it was `safe`; the rule and its residual under "An agent an app started" in [approvals.md](approvals.md)), with no apps attached, and receives the task as mail from the app ("Text an app sends", design §7;
+  `app-mail.test.ts` "starts the session at once under auto and answers with its id and the mail"). Its text may carry what the app fetched from elsewhere, and
   under `auto` nothing it does waits for the person (the residual under "An agent an app started" in [approvals.md](approvals.md)). Its settings files
   follow the project's trust like a worker's; a user-folder app's agent, which runs in the
   Assistant's folder, reads only the person's own settings, never that folder's files
   (`settingFilesFor`; `setting-files.test.ts`).
 - Runaway limits: a chain holds at most 3 app calls and never calls the same app tool again on its
-  own path, and an app runs one agent at a time and at most 5 a minute. Every request, refusals
+  own path (design §7 keeps it). Sessions an app starts have no cap: the warnings of design §5.7 only. Every request, refusals
   included, is a run record under the call that caused it (`limits.test.ts`,
   `broker-records.test.ts`, `app-chain.test.ts`).
 - Stopping an app closes stdin and fd 3 together. An app still running after the grace has its
@@ -154,7 +152,7 @@ Limits:
   that declares an agent runs agents whenever it decides, with no card unless a `safe` session calls into it, and
   the app decides what to ask them (#2237). The agent runs under `auto` held to every session with a call open into the app (owner decision
   2026-11-05; its writes and commands stopped at an approval card under `safe` before), and what it may read is whatever its session can read.
-  What bounds it: one agent per app at a time and 5 a minute, each a visible session and a run record.
+  What bounds it: each is a visible session and a run record, and the warnings of design §5.7 (no cap, design §7).
 - A changed `uses` applies with the pull that brings it, as the app's code does: nothing tells the person, and outside
   `safe` nothing asks (#2237; decided, see "Decided" under the design below). To stop an app using something, turn the
   project's trust off, remove the app or its `uses` line, stop it, or keep a remembered deny.
@@ -193,7 +191,7 @@ is already one the person decided about, with its `uses` shown.
   trusted project, **no setting**; `safe` keeps it, #606).
 - `desk.ts`: `permit` and its three callers (`hostData` `:510`, `runAgent` `:553`, `callApp` `:657`, each after
   the declaration check, `callApp` also after the loop and depth checks `:644-655`); `deniedText` `:281`;
-  `permissions` `:761-767`; the limits `CHAIN_DEPTH_MAX`, `AGENT_RUNS_PER_WINDOW` `:240-241`.
+  `permissions`; the limit `CHAIN_DEPTH_MAX`.
 - `capabilities.ts` (`capabilityKey`, `usesStamp` `:86`, `CapabilityBook`, `HOST_CAPABILITIES` `:32`),
   `app-calls.ts` (`agentCallers` `:99-114`, `chainOrigin` `:117-124`), `app-sessions.ts` (`appAgentPreset`
   `:641-644`, used at `:439`; a builder session is made under `auto` at `:269`), `session-app-wiring.ts`
@@ -256,7 +254,7 @@ All three follow the rule. None keeps a card outside `safe`.
 
 | Capability | Why trust is enough | What still holds it |
 |---|---|---|
-| `run_agent` (`agent:<tool>`) | The same act as `sessions start`, which trust already covers (#673) | Declared in `uses.agent`; the agent runs in a new visible session under the lowest caller's preset, with no apps of its own and the `session` role's tools, never the Assistant's; one agent per app at a time, 5 a minute; every request is a run record; the Runs panel shows the app's agent use |
+| `run_agent` (`agent:<tool>`) | The same act as `sessions start`, which trust already covers (#673) | Declared in `uses.agent`; the agent runs in a new visible session under the lowest caller's preset, with no apps of its own and the `session` role's tools, never the Assistant's; no cap on how many (design §7: warnings only); every request is a run record; the Runs panel shows the app's agent use |
 | `call_app` (`app:<key>`) | A session attaches a user-folder app or a trusted project's root app with no card too (#1141) | Declared in `uses.apps`; the target is reached through `ExternalApps.call` (trusted, enabled, `model` tools only); no loop, depth 3 |
 | `host_data` (`host:<name>`) | Read-only, a closed list (`sessions.list`, `git.status`), scoped to the app's own project; a user-folder app is the person's own. The app's process can read more than this from disk | Declared in `uses.host`; deny by default for an unknown name |
 
@@ -334,7 +332,7 @@ One pull request, deep tier (trust and permissions). No store step, no protocol 
   - The header and `permit`'s comment say the rule; `capabilities.ts` `usesStamp` and `runtime.ts`
     `permissions`/`forgetPermission` comments follow.
 - `sessions/app-sessions.ts`: `callersPreset(callers)` wraps `appAgentPreset` over the session records;
-  `runAppAgent` uses it. The wiring's `Pick<AppSessions, …>` gains the name.
+  `startAppAgent` uses it. The wiring's `Pick<AppSessions, …>` gains the name.
 - `sessions/session-app-wiring.ts` `brokerHost()`: `asksPerson: (callers) => callersPreset(callers) === 'safe'`.
 - `apps/external/test-helpers.ts` `fakeBrokerHost`: `asksPerson: () => false` by default.
   `sessions/app-broker.test-helpers.ts`: `answerCapabilities` answers a screen's question as well as a session's
@@ -408,7 +406,7 @@ says it pins what stayed.
     in the `safe` session for both apps' requests, a stored word this build does not know refusing `safe` and
     `auto` callers alike (#384), a `uses` change asking again;
   - a pinned view's call while a `safe` session holds a call open into the app: the question, on the view.
-- `sessions/app-agents.test.ts`: per preset (`auto`, `edits`, `normal`, `safe`), the card stands exactly when the
+- `sessions/app-mail.test.ts`: per preset (`auto`, `edits`, `normal`, `safe`), the card stands exactly when the
   agent runs under `safe`. The tool-card case runs its caller under `safe`, where both lines it pins still appear.
 - `sessions/trust-commands.test.ts` and `e2e/apps.spec.ts`: the new words; the injection cases (a description, a
   `uses.background` text or an app folder that imitates a line must not produce it) keep their shape with the new
@@ -441,8 +439,8 @@ temporary folder, with the real CLI:
 
 ### Risks and failure cases
 
-- **An app spends the person's agent use on its own.** Bounded as today: one agent at a time per app, 5 a
-  minute, each a visible session and a run record, totals in the Runs panel. The app could do the same today
+- **An app spends the person's agent use on its own.** Not capped (design §7: the per-app limits went; warnings only, §5.7):
+  each is a visible session and a run record, totals in the Runs panel. The app could do the same today
   after one "Allow", or by starting the CLI itself.
 - **Prompt injection through an app's agent** is unchanged: the preset is still held to the lowest caller, and
   the residual is the one under "An agent an app started" in [approvals.md](approvals.md).

@@ -52,7 +52,7 @@ the session to write it (`mode: "agent"`) stays an option in both.
   conversation, in one line, who took over and what moved with it (#2360). The person or the Assistant archives it.
 - **Agent mode** sends the window's prompt (`handoffPrompt`, now in the protocol) as the Assistant's message, waits
   for the turn to end and reads the note from the store (`exportHandoffNote`). The turn's end is read as the delegation flow
-  reads a child's (`AgentRunWait` among `turnObservers`, #428): a turn that fails, hits a limit or is stopped, or ends
+  reads a child's (`TurnWait` among `turnObservers`, #428): a turn that fails, hits a limit or is stopped, or ends
   with no note, answers at once and says which, instead of the bound's "wrote no note". The call waits up to 240 seconds, under
   the Codex bridge's 280; past that it answers "still running", the handoff goes on by itself, and the answer names
   `sessions find` to see the new session. There is no handle to wait on; the run frees its session when it ends, so a

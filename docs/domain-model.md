@@ -38,7 +38,7 @@ Diagrams are UML in Mermaid. `<<kind>>` marks what a session is created as; `<<r
 | Worktree session (worker) | A session working in its own git worktree and branch. One the person makes stands on its own; one a session started with `sessions start` and `worktree` hangs under that session (`parentSessionId`). The worktree manager that held them is gone (#561 part 3) | `SessionInfo.worktree`, `parentSessionId` | branch session |
 | Coordinator | A kind no session has: a session with a list of sessions it could see (`scopeSessionIds`), made only by the control app's tasks, which were removed in #372 with the RPC that created one. Store step 80 cleared every such list, so a former coordinator reads as a `worker` and has the `session` role (it keeps `appId: 'control'`). The kind stays in the protocol for older builds and linked machines | `kind: 'coordinator'`; derivation in `readSessions` | sub-assistant |
 | Builder | `<<role>>` The session building one app. A session carrying `appId` **and** named by that app in the builder map (`apps.builders`) | `builderRefOf` on `AppSessions`, `packages/agent-host/src/sessions/app-sessions.ts`; `packages/agent-host/src/tools/app-builder.ts` | |
-| App-agent session | `<<role>>` A session an app started through `run_agent`: carries `appId`, is not the builder, runs under `auto` held to every session with a call open into its app (owner decision 2026-11-05; `safe` before), has the `session` role, and its answer goes back to the app. Once its run ends cleanly and nobody took part, it is deleted and its record kept in the session archive (#378) | `isAppAgent`, `packages/agent-host/src/sessions/session-facts.ts`; `runAppAgent`, `packages/agent-host/src/sessions/app-sessions.ts`; `packages/agent-host/src/sessions/app-agents.ts` | |
+| App-agent session | `<<role>>` A session an app started through `run_agent` (design §7): carries `appId`, is not the builder, runs under `auto` held to every session with a call open into its app (owner decision 2026-11-05; `safe` before), has the `session` role. Its work is a mail from the app that needs its reply; the app reads the replies itself (`answers`). The app's code or the person archives it | `isAppAgent`, `packages/agent-host/src/sessions/session-facts.ts`; `startAppAgent`, `packages/agent-host/src/sessions/app-sessions.ts`; `appAnswers`, `packages/agent-host/src/mail/mail-reads.ts` | |
 | Delegated session | `<<role>>` An existing session that a session of another project gave a task, by `mail send`. Centralu puts no mark on it: the asker is the task's `from` in the conversation, and the task runs as a turn of its own. `sessions start` with another `project` makes a new session there, given the task as mail from the caller and not marked with `askedBy` | `askProject`, `packages/agent-host/src/sessions/ask-project-flow.ts`; `askFrame`, `ask-project.ts`; [agent-host/delegation/ask-project.md](agent-host/delegation/ask-project.md) | delegate |
 | Started agent (child) | `<<role>>` A session another session started with `sessions start` (#561), in that session's folder and under its preset; marked with `askedBy`, and the only sessions that one may stop or archive (the `session` role's `acts`). Its report comes to the starter by mail. One started on a linked machine (#1038) is a session of that machine's checkout; the hub names its parent as `askedBy` in that machine's rows, and the sidebar draws it in that machine's project with its "Asked by" mark (#1416); its parent's row carries no pointer to it (owner, 2026-10-26). Deleting it there takes the worktree made for it on that machine too, only when nothing in it is uncommitted or unpushed, and says otherwise what it left and why (#1161). How deep children may start others is the person's agent limits | `SessionInfo.askedBy`; `startAgent` in `sessions/start-agent-flow.ts` (reached through `manager.ts`), `sessions start` in `tools/sessions-tool.ts`; `packages/agent-host/src/sessions/start-agent.ts`; [agent-host/delegation/start-agent.md](agent-host/delegation/start-agent.md) | child, worker |
 | Role | What a session's agent is served of Centralu's own tools (`centralu` MCP server) and what its actions may do to which session: `assistant` (the Assistant: `mail`, `sessions`, `app`, `centralu`; reads and acts on every session) or `session` (every other session: `mail`, `sessions`, `app`; reads every session but the Assistant's conversation, stops and archives the ones it started, starts in another project after the person's consent). A future role is one more row of the table. Not the `<<role>>` relationships (builder, started agent), which are read off relationships | `ROLES`, `roleOf`, `packages/agent-host/src/tools/roles.ts`; [agent-host/tool-profiles.md](agent-host/tool-profiles.md) "Roles" | tool profile, seat |
@@ -95,7 +95,7 @@ Diagrams are UML in Mermaid. `<<kind>>` marks what a session is created as; `<<r
 | App panel | An app placed on the grid, with its own view instance and a span | `GridPanel` (`kind: 'app'`), `GridSpan`, `entities/grid.ts`; `packages/core/src/grid/span.ts` | widget |
 | Span | How many grid cells (columns × rows, 1–4 each) an app panel takes: the placement, then the person's setting, then the manifest's `view.span`, then 1 × 1 | `GridSpan`, `entities/grid.ts` | size |
 | App run | One recorded call: an app tool called by a view, a session or another app (`kind: tool`), or the app asking Centralu for something (`kind: broker`). Chained by `parentRunId` | `AppRun`, `entities/apps.ts`; `packages/agent-host/src/apps/external/runs.ts` | invocation |
-| Broker | The MCP server the host offers an app on fd 3: `run_agent`, `call_app`, `host_data` | `packages/agent-host/src/apps/external/broker.ts`, `desk.ts` | |
+| Broker | The MCP server the host offers an app on fd 3: `run_agent`, `call_app`, `host_data`, `answers`, `notify`, `busy` | `packages/agent-host/src/apps/external/broker.ts`, `desk.ts` | |
 | Capability | What an app may ask the broker for: `agent:<tool>`, `app:<scope>/<id>`, `host:<name>`. Declared in the manifest's `uses`, granted by the person once per app | `packages/agent-host/src/apps/external/capabilities.ts`; `AppPermission`, `entities/apps.ts` | permission (that is an approval) |
 | App secret | A value an app's manifest names; kept on this machine in `<data>/app-secrets.json`, never in the store | `packages/agent-host/src/apps/external/secrets.ts` | |
 | App version | A kept copy of a user-folder app or of a root app outside git (5 kept), or the git history of a project app | `packages/agent-host/src/apps/external/versions.ts` | |
@@ -350,8 +350,8 @@ An app that is `invalid`, `untrusted`, `unconfirmed` or `failed` is given to nob
 
 Where it is stored:
 
-- `app_runs`: the run ledger; a `run_agent` row also keeps its request and answer (#378).
-- `app_run_records`: the record of a deleted app-agent session in the session archive (#378), with what the archive lists.
+- `app_runs`: the run ledger; a `run_agent` row also keeps its task (#378; an older build's rows keep the answer).
+- `app_run_records`: the record an older build kept of a deleted app-agent session in the session archive (#378), with what the archive lists; no build writes one now (design §7).
 - `app_run_messages`: that record's copy of the session's whole conversation (#378).
 - `app_run_subagent_messages`: that record's copy of the session's subagent steps (#378).
 - `app_run_failures`: the raw arguments and result of an app's latest failed calls (20 kept), for its builder.
@@ -649,32 +649,28 @@ sequenceDiagram
   participant B as Broker (fd 3)
   actor P as Person
   participant M as Session manager
+  participant MB as Mailbox
   participant AG as App-agent session
   V->>R: call app tool (run row opened)
   R->>App: tools/call with the run id
-  App->>B: run_agent(prompt)
-  B->>B: open run id? declared in uses.agent? limits (one at a time, 5 a minute)
-  alt first use of agent capability
+  App->>B: run_agent(task, choices?)
+  B->>B: open run id? declared in uses.agent?
+  alt a caller under safe, first use of the capability
     B-->>P: capability card (in the calling session, or on the pinned view)
     P-->>B: allow or deny, remembered for this app
   end
-  B->>M: runAppAgent
-  M->>AG: new session, appId set, safe preset, prompt
-  AG-->>M: turn_complete
-  M-->>B: final answer (validated against a schema if given)
-  B->>B: run row closed (request, answer)
-  B->>M: agentRunEnded
-  opt ok, and nobody took part
-    M->>M: keep the record (app_run_records), session to the session archive and deleted
-  end
-  B-->>App: result
-  App-->>R: tool result
-  R-->>V: result, run row closed
+  B->>M: startAppAgent
+  M->>AG: new session, appId set, preset held to the callers
+  M->>MB: mail from the app to it, needing its reply
+  B-->>App: sessionId, mailId (run row closed)
+  MB->>AG: the mail (W7), as any mail
+  AG->>MB: reply (or handled; or it stops)
+  App->>B: answers(mailId), from a timer as well
+  B-->>App: state and replies
 ```
 
-Each `run_agent` stands up a new session; nothing is reused. The broker's request gets its own run row under the
-tool call's (`parentRunId`), linked to the session it stood up. A clean run takes its session with it before the app
-has its answer (#378); the record of what it did stays in the session archive.
+Each `run_agent` stands up a new session; nothing is reused, nothing waits for its turn, and nothing removes it. The
+broker's request gets its own run row under the tool call's (`parentRunId`), linked to the session it stood up.
 
 ### 5.4 Another build, with a keeper (a stop)
 

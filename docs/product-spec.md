@@ -564,15 +564,12 @@ as the operating system's Recycle Bin and permanently deleted 108 sessions; the 
   Assistant's `delete_archived` and `delete_all_archived` (#1219; `delete_trashed` and `empty_trash` until #1404), which make the same calls only after a card the person
   answers, naming what goes. The agents' other tools and the apps' broker have no verb for it. An agent can put a session in the archive (a session's
   archiving of a session it started, `sessions archive`, does; a child without a worktree is stopped first), never take one out of it.
-- **The one deletion the host makes itself: a finished app-agent session** ([#378](https://github.com/ijun17/centralu/issues/378)).
-  A session an app stood up with `run_agent` is deleted for good once its run ends cleanly, because what
-  it did is kept as the run's record: the app's request, the answer and the whole conversation, tool
-  calls included (owner decision, 2026-10-06). An app calling `run_agent` a few dozen times a day filled
-  the sidebar with sessions nobody would talk to. It stays a session, as before, when the run failed,
-  was stopped or cancelled, when a card was shown during it, when the person opened it or wrote to it
-  before the delete was final, when it is in use again, or when it holds attachments. The records wait in Settings → Archive, grouped by app, next to archived sessions: each
-  reads (request, answer, status, tokens, conversation) and is deleted for good there, one, an app's
-  all, or with all archived sessions deleted. They go on their own only with the run log's 30-day retention.
+- **The host deletes no session itself** (design §7, #2633): a session an app starts with `run_agent` is archived by
+  the app's code or the person, as any session. An older build deleted one for good once its run ended cleanly and kept
+  its record ([#378](https://github.com/ijun17/centralu/issues/378)); those records still wait in Settings → Archive,
+  grouped by app, next to archived sessions: each reads (request, answer, status, tokens, conversation) and is deleted for
+  good there, one, an app's all, or with all archived sessions deleted. They go on their own only with the run log's
+  30-day retention.
   Subagent steps the person had moved to the archive (#418) are not part of the record: they stay where the person put
   them, and go with the session's purge.
 - **A session's subagent steps go to the archive on their own** (#418). The steps of the native subagents a session

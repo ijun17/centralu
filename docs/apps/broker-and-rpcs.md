@@ -20,66 +20,56 @@ gate happens in one place, the broker desk (`desk.ts`).
   broker call must carry the run id of a call **that app is handling now, on that same pipe**. A call
   without a run id (an app waking up by itself, out of scope), with an invented id, with a finished
   run's id or another app's id is refused, and the refusal goes to the app's log and its runs.
-- **`busy { busy, reason? }`, the one request without a run id (#1236).** The app tells the host
+- **`busy { busy, reason? }`, a request without a run id (#1236).** The app tells the host
   about itself (busy with background work, or no longer), so it asks for nothing outside the app and
   reaches only its own lifecycle ([trust-lifecycle-calls.md](trust-lifecycle-calls.md#lifecycle), its "Busy" row). Refused unless the manifest declares
   `uses.background`; a refusal goes to the app's log. Not a run: it leaves no run record. The
   template's `centralu.busy(reason)` sends only changes, in order, and resolves false (said once on
   stderr) when Centralu did not take it.
-- **`notify { to, text }`, the other request without a run id (#1161 item 1).** A notice into a
+- **`notify { to, text }`, another request without a run id (#1161 item 1).** Mail to a
   session that called the app, posted later from a timer or a queue: "merged #77", "#78 needs
   attention". With `uses.notices: true`, every call a session's chain started carries that session's
   address in `_meta["centralu/notice"]` (`centralu.noticeAddress()` in a tool handler). The address is
   the session id with a MAC over (app, session) under a key in the data folder (`app-notice.key`,
   0600; `notices.ts`): the app can name only sessions that called it, never one it read from a list,
   another app's address does not open for it, and it still opens after the host restarts. The session
-  receives it as a report arrives: recorded as the app's message, handed to the agent in the app-text
-  frame (`appMessageFrame` `notice`: every line quoted, "the person did not write or read it"), and
-  an idle or asleep session wakes. Refused, with a reason the app reads, when undeclared, for an
-  address it was not given, when empty or over 4000 characters, past 10 a minute, while the host
-  hands over or quits (the app tries again), and once the session is gone. Every notice is a run
-  record with no parent, its session and text in the arguments, delivered or refused, so the Runs
+  receives it as mail from the app that needs no reply (design §12: one path with mail), which wakes it
+  as any mail does. Refused, with a reason the app reads, when undeclared, for an address it was not
+  given, and when the mailbox refuses it (the session is gone; the mailbox's length rule). Every notice is
+  a run record with no parent, its session and text in the arguments, sent or refused, so the Runs
   panel shows what the app told which session. `centralu.notify(address, text)` resolves true once
-  delivered.
+  sent.
 - **Declared in `uses`.** The manifest says what the app may use: `"agent": true` (the person's
   default agent) or a list of tools (`["codex"]`), `"apps": [ids]`, `"host": [names]`. Anything
   undeclared is refused before anything runs. What is declared runs once the app may run at all (#2237;
   "The declaration is the consent" below).
-- **`run_agent { prompt, tool?, schema? }`.** Each request starts a new, visible session under the
-  app: a project app's in its project (working folder: the project root), a user-folder app's with
-  no project, in the Assistant's empty folder. The preset is `auto`, the default
-  every new session gets, never above the lowest preset among the sessions with a call open into
-  the app now, whatever run id the app cites: while a `safe` session's call is open (directly, through
-  `call_app`, or from a view inline in its conversation) every agent the app starts is `safe`. Only a
-  view opened in the window, with no session's call open, gives `auto`; a chain that can no longer be
-  followed gives `safe` (owner decision 2026-11-05; it was always `safe`, so writes and commands
-  stopped at an approval card). Nothing it does waits for the
-  person, though its text is the app's; the person may lower its preset in the session. Settings files: a project app's agent follows the
-  project's trust like a worker; a user-folder app's agent reads only the person's own settings,
-  never the Assistant folder's files. The tool is `tool` if declared, else the default (the
-  project's default tool; for a user-folder app, the Assistant's). A tool that is not installed
-  or not logged in is refused before a session is created, in the tool's words. The prompt reaches
-  the agent framed as the app's text (security-boundaries/untrusted-text.md "Text an app sends"). The request
-  waits for the turn and returns the final answer: the agent's text after its last tool call. With
-  `schema` (a JSON Schema whose top level is an object), Claude receives it as `outputFormat` when
-  the query starts and Codex as the turn's `outputSchema`; the host validates the answer against
-  the same schema and returns it as `structuredContent`. A finished session is left `idle`, so it
-  does not wait in the inbox; an agent session gets no apps. **Once the run ends cleanly it is
-  deleted (#378)** and its record kept in the session archive ([trust-lifecycle-calls.md](trust-lifecycle-calls.md#run-records)): an app that calls `run_agent` a few dozen
-  times a day filled the sidebar with sessions nobody would talk to. It stays in the list, as before,
-  when the run failed, was stopped or cancelled (the person needs to see what went wrong, a schema
-  mismatch included), when a card was shown during it (the person took part), when the person
-  opened it (its pane shown, with nothing unread too) or wrote to it from the run until the delete is
-  final, its process's close included (it has become theirs), when it woke again, is waking or
-  restarting, or holds something sent to it, or when it has attachments (the record copies no
-  files). The delete is decided at the moment the session leaves the lists, with nothing awaited
-  after, so a message sent meanwhile either keeps the session or is told the session is gone; a
-  waking session is never deleted by withdrawing its wake. A delete the person asks for while the
-  host's is under way is theirs: the session stays in the session archive, its conversation file too unless
-  they chose otherwise. A draft the person had written in a session that goes is kept on screen, to
-  be copied. While it runs it is visible as any
-  session: its approval cards appear there. The app has its answer once the session is gone, so a
-  screen that reads `sessions.list` after its call sees it as it stays.
+- **`run_agent { task, choices?, tool? }`** (design §7). Each request starts a new, visible session
+  under the app and answers at once with `{ sessionId, mailId }`: the session's work is `task`, a mail
+  from the app that needs its reply, with `choices` when given. A project app's session is in its
+  project (working folder: the project root), a user-folder app's has no project and works in the
+  Assistant's empty folder; the app's mail address is `app:<host>/<project id or "user">/<app id>`.
+  The preset is `auto`, the default every new session gets, never above the lowest preset among the
+  sessions with a call open into the app now, whatever run id the app cites: while a `safe` session's
+  call is open (directly, through `call_app`, or from a view inline in its conversation) every session
+  the app starts is `safe`. Only a view opened in the window, with no session's call open, gives
+  `auto`; a chain that can no longer be followed gives `safe` (owner decision 2026-11-05). The person
+  may lower its preset in the session. Settings files: a project app's session follows the project's
+  trust like a worker; a user-folder app's reads only the person's own settings, never the Assistant
+  folder's files. The tool is `tool` if declared, else the default (the project's default tool; for a
+  user-folder app, the Assistant's). A tool that is not installed or not logged in is refused before a
+  session is created, in the tool's words. The task reaches the agent as mail from the app (W7: "Mail
+  from the app "x", which started you", its lines quoted; security-boundaries/untrusted-text.md "Text
+  an app sends"). Nothing waits for its turn, nothing checks the shape of an answer, and nothing
+  removes the session: the app's code or the person archives it. There is no cap on how many an app
+  starts (design §7: warnings only). A session an app started gets no apps. Its `to: "parent"` is
+  refused with the "person" hint (W22), and as a receiver the app is never sent a notice.
+- **`answers { mailId }`** (design §7, §12), with no run id, so a timer reads it too. The replies to a
+  mail the app sent, oldest first (`id`, `text`, `at`, and `choice: { n, text }` when the mail had
+  choices), and where it stands: `waiting`, `answered`, or `handled` with `why` (`receiver` when the
+  session marked it handled, `reminders` after two reminders, or how the session stopped: `person`,
+  `error` with `error`, `limit`, `archived`, `deleted`, `stoppedBy` with `by`). That is the app's notice:
+  the mailbox keeps the reason on the mail (`facts.handled`) instead of mailing the app. Another app's
+  mail, or none, is refused.
 - **`call_app { app, tool, args }`.** Only apps listed in `uses.apps` and only their `model` tools,
   through `ExternalApps.call` with caller `app` and the parent run id ([trust-lifecycle-calls.md](trust-lifecycle-calls.md#one-call-path)): visibility, trust, the
   record, the change notification (the cause is the asking run) and cancellation are the same as
@@ -103,16 +93,15 @@ gate happens in one place, the broker desk (`desk.ts`).
   reasoning: [app-servers.md](../security-boundaries/app-servers.md#design-2237-a-trusted-projects-declared-uses-is-the-consent).
 - **Runaway limits.** A chain holds at most 3 app calls (the view's or session's app is the first),
   and the same app tool cannot be called again inside its own chain; both are checked before the
-  person is asked. An app runs one agent at a time (a second request is refused, not queued) and at
-  most 5 a minute.
+  person is asked (design §7 "남김").
 - **Records and cancellation.** Every request is a run record (kind `broker`) under the run that
   caused it, however it ends: done, failed (with its input kept like other failures), refused,
   cancelled. Requests the gate did not admit are recorded with no parent: the id they presented
   could belong to another app's chain. A `call_app` that reaches the other app is recorded by that
   app's own row. A request is cancelled when the app cancels it or when the call it serves ends or is
-  cancelled, even if the app never passes the signal on; a cancelled `run_agent` interrupts its
-  session.
-- **Template helpers.** `centralu.agent(prompt, { schema, tool })`, `centralu.callApp(app, tool,
+  cancelled, even if the app never passes the signal on; a session `run_agent` started is not
+  stopped by it.
+- **Template helpers.** `centralu.agent(task, { choices, tool })`, `centralu.callApp(app, tool,
   args)` and `centralu.host(name)` carry the current run id for the author (AsyncLocalStorage), so a
   tool handler asks in one line. They pass the broker's progress up to the call they serve, so a long
   agent run does not time it out, and give up only when Centralu says nothing for 60 s or the request
