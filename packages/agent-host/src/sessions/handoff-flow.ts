@@ -68,7 +68,7 @@ type Run = {
   done: Promise<HandoffResult>
 }
 
-/** A handoff's refusal, logged with who asked and for which session (#694 review) */
+/** A handoff's refusal, logged with who asked and for which session */
 export function loggedHandoffRefusal(callerId: string, targetId: string, refused: HandoffRefused): HandoffResult & { ok: false } {
   console.error(`[agent-host] handoff_session by ${callerId.slice(0, 8)} of ${targetId.slice(0, 8)} refused: ${JSON.stringify(refused)}`)
   return { ok: false, refused }
