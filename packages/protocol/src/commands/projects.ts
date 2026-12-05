@@ -34,11 +34,6 @@ export const ProjectInfo = z.object({
     .object({ command: z.string(), copyFiles: z.array(z.string()) })
     .nullable()
     .default(null),
-  /**
-   * Removed (owner 12-05: a project's AGENTS.md does it, and travels with it): a host sends '' for an older window that reads
-   * it, until a later contract step drops the field (#2633)
-   */
-  agentInstructions: z.string().default(''),
   /** Null: no manager yet (the screen offers one). baseBranch is where worktrees branch off and the merge baseline */
   worktreeManager: z.object({ sessionId: z.string(), baseBranch: z.string() }).nullable().default(null),
   /**

@@ -492,12 +492,9 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
       operation: this.operation,
       autostart: this.bootStart,
       elevated: this.elevated,
-      // The ask_project switch went (#2633): null, which an older window reads as a hub from before it, so it shows none
-      asks: null,
       logon: this.logon,
       handover: this.handover,
       autoReconnect: this.autoReconnect,
-      updateWaits: true,
       switchNote: this.switchNote,
       ...this.otherCredentials(),
     }

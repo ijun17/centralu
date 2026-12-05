@@ -1772,7 +1772,6 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
     await new Promise((r) => setTimeout(r, 400))
     expect(ran()).toEqual(['preflight', 'node', 'install_beside'])
     expect(hub.links.list()[0]!.operation?.step).toBe('wait_idle')
-    expect(hub.links.list()[0]!.updateWaits).toBe(true)
     idle()
     const r = await call
     expect(r).toMatchObject({ current: { version: RELEASE } })

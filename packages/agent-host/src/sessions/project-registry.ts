@@ -115,8 +115,6 @@ export class ProjectRegistry {
       // Worktree provisioning (#69) rides along too — a new session window prefills it without a separate
       // fetch
       worktreeSetup: this.host.store.projects.worktreeSetup(id),
-      // Removed (owner 12-05: AGENTS.md does it): '' on the wire for an older window, until a later contract step drops it (#2633)
-      agentInstructions: '',
       // A folder of the user folder registered in place (#1141), or a project added again at one: deleting the project moves the
       // folder to app-trash/ (#1204, #1301)
       ...(adopted.projects.has(id) || atAdoptedFolder(path, adopted.folders) ? { fromUserFolder: true } : {}),

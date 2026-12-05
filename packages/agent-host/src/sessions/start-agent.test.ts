@@ -286,7 +286,6 @@ describe('starting another agent in the same project', () => {
     const child = await startRunning(s, 'implement the parser')
     await w.until(() => !!handleOf(child)?.sent.length)
     expect(handleOf(child)!.opts.systemPromptAppend ?? '').not.toContain('Never use git stash.')
-    expect((await w.mgr.projectRegistry.listProjects()).find((p) => p.id === w.caller.id)?.agentInstructions).toBe('')
   })
 
   it('a safe session in a trusted project still asks (#673)', async () => {

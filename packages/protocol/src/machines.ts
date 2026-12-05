@@ -151,22 +151,11 @@ export const MachineInfo = z.object({
   autostart: MachineAutostart.nullable().catch(null).default(null),
   /** On Windows an administrator linked over ssh gets a full token, no UAC split: every agent there runs elevated */
   elevated: z.boolean().nullable().catch(null).default(null),
-  /**
-   * The switch for this machine's sessions to ask this computer's projects, which went with ask_project (#2633). A hub of this build
-   * sends null, which a window of an older build reads as a hub from before the switch and shows none; dropped in a later contract step
-   */
-  asks: z
-    .object({ on: z.boolean().catch(false), note: z.string().nullable().catch(null).default(null) })
-    .nullable()
-    .catch(null)
-    .default(null),
   logon: HostLogon.nullable().catch(null).default(null),
   /** From the host's hello and its `host_handover` events */
   handover: HostHandover.nullable().catch(null).default(null),
   /** Absent from an older hub, which reads as on */
   autoReconnect: z.boolean().catch(true).default(true),
-  /** An older hub sends nothing and stops at once, so a window must not promise a wait without this */
-  updateWaits: z.boolean().optional(),
   /** How a switch the machine ran itself ended, when this hub did not follow it (remote-hub.md §10.5a); said once */
   switchNote: z.string().nullable().catch(null).optional(),
   /** `retryAt` null: no retry for this version, though the person's Update still can */

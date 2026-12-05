@@ -62,7 +62,7 @@ refusal/card rules below for `safe` and `normal`:
    back: "Started by …"), one level below it, under **the caller's permission preset**: never more, and no argument or
    tool of the caller changes it. Standing instructions for a project's sessions are its AGENTS.md, which travels with
    the repository to every computer: Centralu keeps none of its own (the "Instructions for agents" setting went, owner
-   2026-12-05; `ProjectInfo.agentInstructions` stays on the wire as '' for an older window until a later contract step).
+   2026-12-05; `ProjectInfo.agentInstructions` left the wire with it).
 6. **The task and its reply.** The task goes to the child as its first mail, from the caller, needing its reply, through
    the same delivery as any mail; there is no frame or preamble. The child's reply to it is the result and wakes the
    caller; nothing else is reported (no turn end, no last response). If the child rests without replying it is
