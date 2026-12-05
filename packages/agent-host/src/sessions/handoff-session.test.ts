@@ -204,7 +204,7 @@ describe('handoff_session (#694)', () => {
     mgr.inputs.respondApproval(orch, card.requestId, 'deny')
     const denied = await call
     expect(denied).toMatchObject({ isError: true })
-    expect(denied.text).toContain('did not allow')
+    expect(denied.text).toBe('The person did not approve it, so "Long run" was not handed off. Do not ask again unless they tell you to.')
     expect(named('Long run')).toHaveLength(1)
 
     const again = handoff(orch, { sessionId: target })
@@ -424,7 +424,7 @@ describe('handoff_session (#694)', () => {
     const next = handoff(orch, { sessionId: target })
     await eventually(() => !!info(orch).pendingApproval)
     mgr.inputs.respondApproval(orch, info(orch).pendingApproval!.requestId, 'deny')
-    expect((await next).text).toContain('did not allow')
+    expect((await next).text).toBe('The person did not approve it, so "Long run" was not handed off. Do not ask again unless they tell you to.')
   })
 
   it("the opening is stored as the Assistant's message, never the person's (#694 review)", async () => {
