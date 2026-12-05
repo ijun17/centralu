@@ -1,5 +1,6 @@
 import { saveWorktreeRecovery, clearRecoveredBranchMark, worktreeRecoveryDir, type WorktreeRecovery } from '../dev-services/worktree-recovery.js'
 import { AgentRunWait } from './app-agents.js'
+import { withoutStop } from '../tool-answers.js'
 import { basename, dirname, join } from 'node:path'
 import { lstatSync, statSync } from 'node:fs'
 import type { SessionTexts } from './session-texts.js'
@@ -737,13 +738,13 @@ export class WorktreeSessions {
     }
     const r = await this.cleanUpWorktreeChild(m)
     // Refused before anything was touched: the session goes as a plain delete would take it, the worktree stays
-    if (!r.ok) return this.host.meta.has(sessionId) ? kept(r.error.replace(/\.+$/, '')) : { worktree: 'kept', path: wt.path, branch: wt.branch, why: r.error.replace(/\.+$/, '') }
+    if (!r.ok) return this.host.meta.has(sessionId) ? kept(withoutStop(r.error)) : { worktree: 'kept', path: wt.path, branch: wt.branch, why: withoutStop(r.error) }
     /*
      * Trashed, but the worktree or its branch stayed behind (`warning`), or the folder was already gone and the branch
      * kept or removed by what it holds (`note`, #715): the cleanup's own words are the answer, not "nothing was lost"
      */
     const said = r.warning ?? r.note
-    if (said) return { worktree: r.warning ? 'kept' : 'removed', path: wt.path, branch: wt.branch, note: said.replace(/\.+$/, '') }
+    if (said) return { worktree: r.warning ? 'kept' : 'removed', path: wt.path, branch: wt.branch, note: withoutStop(said) }
     return { worktree: 'removed', path: wt.path, branch: wt.branch }
   }
 

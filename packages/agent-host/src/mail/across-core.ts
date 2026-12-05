@@ -1,6 +1,7 @@
 import { HubMailResult, errorMessage, oneLineText } from '@cc/protocol'
 import type { MailboxRecords } from '../dev-services/store/mailbox.js'
 import { isPeerAnswer, reasonWord } from '../rpc-error.js'
+import { withoutStop } from '../tool-answers.js'
 import { PERSON, PERSON_ID, inHubTerms, parseAddress, sessionAddress } from './address.js'
 import type { FoundEntry } from './find.js'
 import type { MailReach } from './reach.js'
@@ -250,7 +251,7 @@ export class AcrossCore {
     try {
       raw = await peer.call(method, params)
     } catch (err) {
-      const said = oneLineText(errorMessage(err), 500).replace(/\.$/, '')
+      const said = withoutStop(oneLineText(errorMessage(err), 500))
       if (older(err)) return { ok: false, why: 'older', said: { fact: 'older', computer: peer.name } }
       // It answered with an error of its own: it was there, and an error raised after it wrote cannot be told from one before
       return { ok: false, why: isPeerAnswer(err) ? 'refused' : 'link_down', maybe: true, said: { fact: 'unsure', computer: peer.name, error: said } }

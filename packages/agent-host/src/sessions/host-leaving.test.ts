@@ -125,7 +125,7 @@ describe('a host leaving (#839)', () => {
     release()
     const r = await waking
     await left()
-    expect(r).toMatchObject({ resumed: false, reason: 'Centralu is restarting or quitting' })
+    expect(r).toMatchObject({ resumed: false, reason: 'Centralu is restarting or quitting; try again once it is back' })
     // The process the wake brought up, after the one that went away and the live one
     expect(claude.created).toHaveLength(3)
     expect(claude.last.sessionId).toBe(id)

@@ -125,6 +125,9 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
       why: 'link_down',
       said: { fact: 'unsure', computer: 'Hub mac', error: 'the connection closed' },
     })
+    // The error's own full stop (or several) is not part of the fact: the sentence that carries it ends its own
+    answer.fn = () => Promise.reject(new Error('the connection closed...'))
+    expect(await across(hubs, MAC)('hello')).toMatchObject({ said: { fact: 'unsure', error: 'the connection closed' } })
     // An error the hub answered itself: it was there, and whether it wrote before the error cannot be told, so nothing is promised
     answer.fn = () => Promise.reject(peerAnswer(rpcError('Too many calls at once; try again shortly', 'internal', { retryable: true })))
     expect(await across(hubs, MAC)('hello')).toEqual({

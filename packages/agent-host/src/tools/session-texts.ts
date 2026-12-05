@@ -6,6 +6,7 @@ import { RATE_LIMITED, SERVER_OVERLOADED } from '../adapters/overloaded.js'
 import { appMessageFrame } from './app-messages.js'
 import { buildHandoffRecord, shiftPartLines } from './handoff-record.js'
 import { scriptMessageFrame } from './script-messages.js'
+import { quittingNow } from './start-texts.js'
 import { heirTold, movedWork, originalTold, staleId } from './handoff-texts.js'
 
 /*
@@ -67,7 +68,7 @@ function wakeRefused(f: WakeRefused): string {
     case 'switched':
       return 'The session switched tools while waking'
     case 'quitting':
-      return 'Centralu is restarting or quitting'
+      return quittingNow()
   }
 }
 
