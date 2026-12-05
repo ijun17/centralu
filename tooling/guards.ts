@@ -129,6 +129,7 @@ export const NOT_GUARDS: Readonly<Record<string, readonly string[]>> = {
     'tooling/free-port.test.ts',
     'tooling/guards-ts-checks.test.ts',
     'tooling/heavy-store.test.ts',
+    'tooling/hello-protocol.test.ts',
     'tooling/icon-check.test.ts',
     'tooling/icon-studio.test.ts',
     'tooling/keeper-executable.test.ts',
