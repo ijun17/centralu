@@ -4,6 +4,9 @@
  * never keeps the host running
  */
 
+/** A time as the person reads it: HH:MM, as a machine's switch says it too (serve-switch.mjs `clockOf`) */
+export const clock = (at: number | null | undefined): string => (typeof at === 'number' ? new Date(at).toTimeString().slice(0, 5) : 'an unknown time')
+
 /**
  * A duration as a sentence says it, in full words (ux-writing.md §1): `20 milliseconds`, `2 minutes`, `4 hours`; seconds up to
  * three minutes unless it is whole minutes, then minutes up to three hours, then hours. Compact units (`20 s`) are for labels

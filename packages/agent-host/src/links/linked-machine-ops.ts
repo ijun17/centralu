@@ -12,10 +12,10 @@ import { RemoteClient } from './remote-client.js'
 import { lastLine, npmInstall, sshFailure, parseRevoke, revokeCommand, type RemoteCommand, type RemoteRun } from './tunnel.js'
 import { rollbackRemote, uninstallRemote, updateRemote, type HostControl, type UpdateStep } from './update.js'
 import { heldOnMinimum } from './versions.js'
-import { rpcError } from '../rpc-error.js'
+import { refusedWith, rpcError } from '../rpc-error.js'
 import { asObj } from '../json-value.js'
-import { machineRefusal, type MachineRefusal } from './machine-refusals.js'
-import { durationText, sleep, withTimeout } from '../timing.js'
+import { machineFailureOf, machineRefusal, type MachineRefusal } from './machine-refusals.js'
+import { durationText, raceTimeout, sleep } from '../timing.js'
 
 /**
  * A linked machine (links.ts): its connection (linked-machine-connection.ts), and what the person
@@ -23,6 +23,9 @@ import { durationText, sleep, withTimeout } from '../timing.js'
  */
 
 const linkError = (message: string) => rpcError(message)
+
+/** A read of the machine's "Allow auto" past its bound (`hubAutoReadMs`) */
+const NO_ANSWER = Symbol('no answer')
 
 /** How often an update that waits for the sessions there to finish reads what is running (#1399) */
 const ACTIVITY_POLL_MS = 15_000
@@ -486,11 +489,13 @@ export class LinkedMachine extends LinkedMachineConnection {
     try {
       return await askHubAuto(async (method, params) => {
         if (allowed !== undefined) return client.call(method, params)
-        return withTimeout(client.call(method, params), ms, (t) => `no answer within ${durationText(t)}`)
+        const answer = await raceTimeout(client.call(method, params), ms, NO_ANSWER)
+        if (answer === NO_ANSWER) throw machineRefusal(`no answer within ${durationText(ms)}`, { reason: 'no_answer', within: ms })
+        return answer
       }, allowed)
     } catch (err) {
       if (!client.connected) return 'unreachable'
-      throw rpcError(`${this.name} did not answer for its "Allow auto from a linked computer": ${errorMessage(err)}`)
+      throw refusedWith(`${this.name} did not answer for its "Allow auto from a linked computer": ${errorMessage(err)}`, machineFailureOf(err))
     }
   }
 

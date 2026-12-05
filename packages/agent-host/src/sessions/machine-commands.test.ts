@@ -416,6 +416,20 @@ describe('install_machine', () => {
     expect(store.messages.loadMessages(orc.id, 50).some((m) => JSON.stringify(m.payload).includes('"sourceSessionId":"_centralu"'))).toBe(false)
   })
 
+  // A switch under way there and two versions without one reach the agent as facts in the tools' words (design §10), not the link's sentences
+  it("answers an update refused there by its fact: another computer's update still running, or no version that switches itself", async () => {
+    const orc = await mgr.assistant()
+    const at = new Date(2026, 0, 2, 9, 5).getTime()
+    ops.failUpdate(machineRefusal('An update of Laptop started from Desk at 09:05 is still running; try again when it ends', { reason: 'switch_running', by: 'Desk', startedAt: at }))
+    const running = (await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')).r
+    expect(running.isError).toBe(true)
+    expect(running.text).toContain('An update of "Laptop" started from Desk at 09:05 is still running there, so this one did not start; try again once it ends.')
+    ops.failUpdate(machineRefusal('Update Laptop first: both versions there predate updates the machine runs itself', { reason: 'no_switch' }))
+    const old = (await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')).r
+    expect(old.text).toContain('Neither Centralu version this would switch between on "Laptop" can switch itself over, so nothing was switched.')
+    expect(old.text).not.toContain('predate')
+  })
+
   it('runs nothing when the person denies it', async () => {
     const orc = await mgr.assistant()
     const { r } = await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'deny')

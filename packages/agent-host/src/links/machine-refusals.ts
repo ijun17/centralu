@@ -23,6 +23,12 @@ const Known = z.discriminatedUnion('reason', [
   /** The update's wait for the sessions there ended: the person cancelled it, or the machine was removed or the hub stopped */
   z.object({ reason: z.literal('update_cancelled') }),
   z.object({ reason: z.literal('update_ended') }),
+  /** An update of the machine started from `by` (a computer's name; null: not said) at `startedAt` is still under way there */
+  z.object({ reason: z.literal('switch_running'), by: z.string().nullable(), startedAt: z.number().nullable() }),
+  /** Neither version there has the switch a machine runs itself, so an update from this computer cannot hand it over */
+  z.object({ reason: z.literal('no_switch') }),
+  /** The machine did not answer within `within` milliseconds */
+  z.object({ reason: z.literal('no_answer'), within: z.number() }),
   z.object({ reason: z.literal('bad_distro'), distro: z.string() }),
   z.object({ reason: z.literal('unlinked'), machine: z.string() }),
 ])

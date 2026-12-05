@@ -1,4 +1,4 @@
-import { durationText } from '../timing.js'
+import { clock, durationText } from '../timing.js'
 import { randomBytes } from 'node:crypto'
 import { asObj, isObj } from '../json-value.js'
 import { rpcError } from '../rpc-error.js'
@@ -32,7 +32,7 @@ import { credentialCheck, verifierOf } from '../lifecycle/serve-credentials.js'
 import { credentialsOf, dataDirError, HostWorksOnStore, shimNames, StartedNotServing, SwitchUnderWay, thisHubName, type ConnectionLine, type RemoteCredential, type Endpoint, type HostStart, type RemoteAutostart, type RemoteInstall, type Tunnel } from './tunnel.js'
 import { acceptanceKey, compareVersions, mayConnect } from './versions.js'
 import { isNoAnswer } from './away.js'
-import { clock, readSwitchStatus, switchResult, type SwitchState } from './update.js'
+import { readSwitchStatus, switchResult, type SwitchState } from './update.js'
 
 /**
  * A linked machine's connection (links.ts): its transport and client, the backoff, the version gate,

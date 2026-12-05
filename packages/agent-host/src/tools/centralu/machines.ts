@@ -4,6 +4,7 @@ import type { MachineFailure } from '../../links/machine-refusals.js'
 import { osOf, type MachineRequest, type MachineTexts } from '../../sessions/machine-flow.js'
 import { cardWithdrawn, plainQuoted } from '../../tool-answers.js'
 import { trimmed, trustedJsonText } from '../../json-value.js'
+import { clock, durationText } from '../../timing.js'
 import type { ToolContext } from '../context.js'
 import { answered, command } from './command.js'
 import { NO_MACHINE_LINKED, noMachineCalled } from './words.js'
@@ -172,6 +173,12 @@ function machineWhy(m: MachineInfo | null, why: MachineFailure): string {
       return `The person cancelled the update of ${it} while it waited for the sessions there to finish; nothing was switched.`
     case 'update_ended':
       return `The update of ${it} ended while it waited for the sessions there to finish (the machine was removed, or Centralu here stopped); nothing was switched.`
+    case 'switch_running':
+      return `An update of ${it} started from ${why.by ?? 'another computer'} at ${clock(why.startedAt)} is still running there, so this one did not start; try again once it ends.`
+    case 'no_switch':
+      return `Neither Centralu version this would switch between on ${it} can switch itself over, so nothing was switched. Instead: install_machine(action: "update") to a newer version first.`
+    case 'no_answer':
+      return `${it} did not answer within ${durationText(why.within)}; nothing was changed.`
     case 'bad_distro':
       return `${plainQuoted(why.distro)} is not a WSL distro name Centralu can use (letters, digits, '.', '_' and '-'), so nothing was linked.`
     case 'unlinked':

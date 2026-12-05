@@ -365,6 +365,7 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
     const runner = readFileSync(remote('switch.runner'), 'utf8')
     const second = update('9.9.3', { FAKE_HOLD: 'stop' })
     await expect(second.done).rejects.toThrow(/^An update of box started from \S+ at \d\d:\d\d is still running; try again when it ends$/)
+    await expect(second.done).rejects.toMatchObject({ data: { reason: 'switch_running', by: expect.any(String), startedAt: expect.any(Number) } })
     // #1907: refused before it held its link or said `stop`, and the machine's record of who reads the switch is as it was
     expect(second.seen).not.toContain('hold')
     expect(second.seen).not.toContain('stop')
