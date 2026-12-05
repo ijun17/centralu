@@ -25,8 +25,6 @@ type Fake = {
 
 const state = vi.hoisted(() => ({
   instances: [] as Fake[],
-  /** The policy the thread reports in its start and resume responses */
-  threadPolicy: undefined as unknown,
 }))
 
 vi.mock('./client.js', () => ({
@@ -41,8 +39,8 @@ vi.mock('./client.js', () => ({
     }
     request(method: string, params: Record<string, unknown> = {}) {
       this.requests.push({ method, params })
-      if (method === 'thread/start') return Promise.resolve({ thread: { id: 'thread-1' }, approvalPolicy: state.threadPolicy })
-      if (method === 'thread/resume') return Promise.resolve({ thread: { id: params.threadId }, approvalPolicy: state.threadPolicy })
+      if (method === 'thread/start') return Promise.resolve({ thread: { id: 'thread-1' } })
+      if (method === 'thread/resume') return Promise.resolve({ thread: { id: params.threadId } })
       return Promise.resolve({})
     }
     notify() {}
@@ -83,7 +81,6 @@ const mcpServers = (c: Fake, method: 'thread/start' | 'thread/resume' = 'thread/
   (threadConfig(c, method).mcp_servers ?? null) as Record<string, Record<string, unknown>> | null
 
 beforeEach(() => {
-  state.threadPolicy = undefined
   w = attachWorld(kit)
   w.plant('p1', 'notes')
   w.plant('p1', 'tasks')
@@ -127,39 +124,6 @@ describe("thread/start — Centralu's bridge alone, whatever apps the session ha
       expect(mcpServers(c)!.centralu!.default_tools_approval_mode).toBe('approve')
     })
   }
-})
-
-/**
- * The person's own bypass (#382, #2231): under `normal` and `edits` the thread runs under the person's own policy, and the
- * host asks about an app call unless that policy is `never`. Read from what the thread says it runs under.
- */
-describe("whether the person's own Codex policy lets an app call run unasked", () => {
-  it('normal and edits: only a thread that runs approval policy never, on start and on resume', async () => {
-    state.threadPolicy = 'never'
-    await start(WORKER, { centraluTools: tools })
-    expect(handle!.bypassesApprovals?.()).toBe(true)
-    await handle!.dispose()
-    await start(WORKER, { centraluTools: tools, permissionPreset: 'edits', resumeExternalId: 'thread-old' })
-    expect(handle!.bypassesApprovals?.()).toBe(true)
-    await handle!.dispose()
-    for (const policy of ['on-request', { granular: {} }, undefined]) {
-      state.threadPolicy = policy
-      await start(WORKER, { centraluTools: tools })
-      expect(handle!.bypassesApprovals?.(), JSON.stringify(policy)).toBe(false)
-      await handle!.dispose()
-    }
-    handle = null
-  })
-
-  it('safe and auto never read as the person\'s bypass: they set the thread policy themselves', async () => {
-    state.threadPolicy = 'never'
-    for (const preset of ['safe', 'auto'] as PermissionPreset[]) {
-      await start(WORKER, { centraluTools: tools, permissionPreset: preset })
-      expect(handle!.bypassesApprovals?.(), preset).toBe(false)
-      await handle!.dispose()
-    }
-    handle = null
-  })
 })
 
 describe('elicitation — only our own server is accepted; no app stands behind one any more', () => {

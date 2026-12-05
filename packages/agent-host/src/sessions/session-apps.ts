@@ -467,12 +467,11 @@ export function namedApp<T extends { server: string }>(apps: readonly T[], name:
 export type SessionAppAttachment = SessionApps & SessionAppTools
 
 /**
- * The person's say on an app call (#2231): the session's preset now, whether its live agent runs under the person's own
- * bypass (`SessionHandle.bypassesApprovals`), and the host's card in the session's approval slot (`HostCards.askHost`)
+ * The person's say on an app call (#2231): the session's preset now, and the host's card in the session's approval slot
+ * (`HostCards.askHost`). The person's own CLI settings are not read: a session under them gets the card (owner 12-06)
  */
 export type AppApproval = {
   preset(sessionId: string): PermissionPreset
-  bypassed(sessionId: string): boolean
   ask(sessionId: string, detail: { kind: 'other'; raw: string; about: typeof APP_CALL }, signal: AbortSignal): Promise<'allow' | 'always' | 'always_project' | 'deny' | null>
 }
 
@@ -591,7 +590,7 @@ class Attachment implements SessionAppAttachment {
     const approval = this.hub.opts.approval
     if (!approval || tool === RUN_STATUS_TOOL) return null
     const preset = approval.preset(this.session.id)
-    if (this.unasked(server, tool, preset, args) || !presetAsks(preset, approval.bypassed(this.session.id))) return null
+    if (this.unasked(server, tool, preset, args) || !presetAsks(preset)) return null
     const card = new AbortController()
     const withdraw = () => card.abort()
     signal.addEventListener('abort', withdraw, { once: true })

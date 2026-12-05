@@ -78,9 +78,8 @@ export function runsUnasked(tool: RiskTool, scope: RiskScope): boolean {
 
 /**
  * Whether the session's preset asks the person about an app tool that does not run unasked (#2231, decision 5), the same on
- * every CLI since the host decides at the call: `safe` always, `auto` never, `normal` and `edits` unless the person's own
- * settings let this agent run without asking (Claude's `bypassPermissions`, Codex's `approval_policy = "never"`)
+ * every CLI since the host decides at the call: every preset but `auto`, whatever the person's own CLI settings (owner 12-06)
  */
-export function presetAsks(preset: PermissionPreset, personBypasses: boolean): boolean {
-  return preset === 'safe' || (preset !== 'auto' && !personBypasses)
+export function presetAsks(preset: PermissionPreset): boolean {
+  return preset !== 'auto'
 }

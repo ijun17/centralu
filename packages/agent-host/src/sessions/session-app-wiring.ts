@@ -124,10 +124,9 @@ export class SessionAppWiring {
       ...opts,
       texts: this.host.appCallTexts,
       runStatus: this.host.runStatusSpec,
-      // The person's say on an app call, at the call (#2231): the preset now, the person's own bypass on the live agent, the host's card
+      // The person's say on an app call, at the call (#2231): the preset now, and the host's card
       approval: {
         preset: (id) => (this.host.meta.get(id) ?? this.starting.get(id))?.permissionPreset ?? 'safe',
-        bypassed: (id) => this.host.handles.get(id)?.bypassesApprovals?.() === true,
         // The preset is decided here (`presetAsks`), so the card asks whatever auto's boundary would say
         ask: (id, detail, signal) => this.host.hostCards.askHost(id, detail, signal, { alwaysAsk: true }),
       },

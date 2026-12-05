@@ -130,7 +130,7 @@ describe('what run_status shows', () => {
     const asked: string[] = []
     const gated = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
       toolListWaitMs: 10_000,
-      approval: { preset: () => 'safe', bypassed: () => false, ask: async (_id, detail) => (asked.push(detail.raw), 'deny') },
+      approval: { preset: () => 'safe', ask: async (_id, detail) => (asked.push(detail.raw), 'deny') },
     })
     try {
       const a = gated.attach(WORKER)

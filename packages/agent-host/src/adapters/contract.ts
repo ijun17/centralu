@@ -400,13 +400,6 @@ export interface SessionHandle {
    * tasks it held as ended (`stopped`) — the work went with the process (measured for both tools).
    */
   stopBackgroundTask?(taskId: string): Promise<void>
-  /**
-   * Whether this live agent runs under the person's own setting that lets it act without asking (#2231): Claude's
-   * `bypassPermissions` mode, Codex's `approval_policy = "never"`, read where the preset leaves the choice to the person
-   * (`normal`, `edits`). The host asks about an app call under those presets unless this says so, as each CLI's own card
-   * did. An adapter that cannot tell leaves it out, which reads as no.
-   */
-  bypassesApprovals?(): boolean
   dispose(): Promise<void>
 }
 

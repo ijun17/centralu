@@ -301,28 +301,24 @@ describe('joining a call to its card id (B-1)', () => {
 
 /**
  * The person's say on an app call (#2231, decision 5): decided by the host at the call, with its arguments, the same on every
- * CLI. A read never asks; otherwise `safe` asks, `normal` and `edits` ask unless the person's own settings bypass approvals
- * for the live agent, and `auto` never asks.
+ * CLI. A read never asks; otherwise every preset but `auto` asks, whatever the person's own CLI settings (owner 12-06).
  */
 describe("the person's say on an app call, at the call (#2231)", () => {
   type Asked = { sessionId: string; raw: string; about: string | undefined; signal: AbortSignal }
   let asked: Asked[]
   let answer: 'allow' | 'always' | 'deny' | 'wait'
   let preset: PermissionPreset
-  let bypassed: boolean
 
   beforeEach(() => {
     asked = []
     answer = 'allow'
     preset = 'safe'
-    bypassed = false
     hub.dispose()
     hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
       toolListWaitMs: 10_000,
       callJoinWaitMs: 100,
       approval: {
         preset: () => preset,
-        bypassed: () => bypassed,
         ask: (sessionId, detail, signal) => {
           asked.push({ sessionId, raw: detail.raw, about: detail.about, signal })
           if (answer !== 'wait') return Promise.resolve(answer)
@@ -334,19 +330,15 @@ describe("the person's say on an app call, at the call (#2231)", () => {
 
   const ran = () => w.rt.runs({ projectId: 'p1', appId: 'notes' }).map((r) => r.tool)
 
-  const matrix: [PermissionPreset, boolean, boolean][] = [
-    ['safe', false, true],
-    ['safe', true, true],
-    ['normal', false, true],
-    ['normal', true, false],
-    ['edits', false, true],
-    ['edits', true, false],
-    ['auto', false, false],
+  const matrix: [PermissionPreset, boolean][] = [
+    ['safe', true],
+    ['normal', true],
+    ['edits', true],
+    ['auto', false],
   ]
-  for (const [p, bypass, asks] of matrix) {
-    it(`${p}${bypass ? " with the person's bypass" : ''}: a read never asks, and a write ${asks ? 'asks with its arguments' : 'runs unasked'}`, async () => {
+  for (const [p, asks] of matrix) {
+    it(`${p}: a read never asks, and a write ${asks ? 'asks with its arguments' : 'runs unasked'}`, async () => {
       preset = p
-      bypassed = bypass
       const a = hub.attach(worker('p1', 'sess-matrix'))
       expect(await a.call('app-notes', 'peek', {})).toMatchObject({ isError: false })
       expect(await a.call('app-notes', 'poke', { to: 2 })).toMatchObject({ isError: false })

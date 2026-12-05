@@ -201,14 +201,6 @@ export class ClaudeSession implements SessionHandle {
     this.livePreset = preset
   }
 
-  /** The mode the CLI was started in (`permissionOptionsFor`): the person's own under `normal` and `edits` */
-  private launchMode: string | null = null
-
-  /** The person's own `bypassPermissions`, which lets the CLI's own tools run unasked under `normal` and `edits`: an app call does too (#2231) */
-  bypassesApprovals(): boolean {
-    return (this.livePreset === 'normal' || this.livePreset === 'edits') && this.launchMode === 'bypassPermissions'
-  }
-
   async start(): Promise<void> {
     const preset = this.opts.permissionPreset
     // Read once for the process: the CLI loads its settings at start too. Until it is known, and if it cannot be read, no grant
@@ -226,7 +218,6 @@ export class ClaudeSession implements SessionHandle {
     this.servers.load()
     const servers = this.servers.mcpServers()
     const permissionOptions = await permissionOptionsFor(this.opts, this.launch.userSettings)
-    this.launchMode = permissionOptions.permissionMode
     // Code intelligence off for this session alone (#686): its language-server plugins disabled in the flag layer
     const codeIntelligence = this.opts.noCodeIntelligence
       ? { settings: await noCodeIntelligenceSettings(this.opts.cwd, settingSourcesFor(this.opts, this.launch.userSettings) as { settingSources?: SettingSource[] }) }

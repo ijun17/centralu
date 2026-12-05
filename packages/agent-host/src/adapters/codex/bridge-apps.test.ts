@@ -17,7 +17,6 @@ import type { AgentAdapter, CreateSessionOpts, SessionHandle } from '../contract
 import { bridgeAddress } from '../../keeper-control.js'
 import { bridgeToken } from '../../transport/bridge-token.js'
 import { bridgePath } from '../bridge-path.js'
-import { AcpSession } from '../acp/session.js'
 
 /**
  * Tests the stdio bridge Codex and ACP agents reach Centralu through, **as a whole bridge**, for apps (#2231) — a real bridge
@@ -32,6 +31,10 @@ import { AcpSession } from '../acp/session.js'
 class Handle implements SessionHandle {
   externalId = 'ext'
   constructor(readonly sessionId: string) {}
+  /** What a live agent under the person's own bypass said before #2633 (Claude's `bypassPermissions`, Codex's `never`); nothing reads it now */
+  bypassesApprovals() {
+    return true
+  }
   send() {}
   respondApproval() {
     return false
@@ -189,7 +192,8 @@ describe("the bridge — apps through Centralu's app tool, end to end, seen from
     expect(rt.runs({ projectId, appId: 'notes' })).toEqual([])
   })
 
-  it("under normal, a write asks the person with the host's card in the session; their Allow runs it, and a read never asks", async () => {
+  // Owner 12-06: the person's own CLI settings are not read, so a live agent that runs under their bypass gets the card too
+  it("under normal, a write asks the person with the host's card in the session, whatever the CLI's own mode; their Allow runs it, and a read never asks", async () => {
     const s = await worker()
     const { request } = bridge(s.id)
     await request('initialize', {})
@@ -205,12 +209,10 @@ describe("the bridge — apps through Centralu's app tool, end to end, seen from
 
 /**
  * An ACP agent (opencode, gemini and the like) is given Centralu's tools through this same bridge, so since #2231 it reaches
- * the project's apps as Codex does, under the same host gate and the same presets. Its handle cannot say whether the person
- * bypasses approvals (`AcpSession` has no `bypassesApprovals`), so under `normal` its writes ask.
+ * the project's apps as Codex does, under the same host gate and the same presets: under `normal` its writes ask.
  */
 describe('the bridge — an ACP agent reaches apps through the same host gate and card (#2231)', () => {
   it('under normal, its write raises the host card and runs only on Allow; a Deny runs nothing', async () => {
-    expect('bypassesApprovals' in AcpSession.prototype).toBe(false)
     const s = await worker('normal', 'opencode')
     const { request } = bridge(s.id)
     await request('initialize', {})

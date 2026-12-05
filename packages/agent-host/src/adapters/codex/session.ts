@@ -236,7 +236,6 @@ export class CodexSession implements SessionHandle {
         if (this.opts.model) this.shown = { model: opened.settings.model, effort: this.opts.effort ?? null }
         this.adoptOpened(opened.settings)
       }
-      this.threadServers.noteThreadPolicy(res)
       /*
        * The goal is a live field (2026-09-07) — for the badge to stay accurate after a restart,
        * we ask again on resume. Older codex has no such method: a failure lies down quietly as
@@ -255,7 +254,6 @@ export class CodexSession implements SessionHandle {
       const res = await this.client.request<Record<string, unknown>>('thread/start', startThreadParams(this.opts, await this.threadServers.mcpConfig(), workspaceConfig))
       this.threadId = threadIdOf(res)
       this.threadSettings = threadSettingsOf(res)
-      this.threadServers.noteThreadPolicy(res)
       // No rollout yet: the thread is named at its first turn (see externalId)
       return
     }
@@ -517,11 +515,6 @@ export class CodexSession implements SessionHandle {
 
   applyRules(matchers: readonly string[]): void {
     this.serverRequests.applyRules(matchers)
-  }
-
-  /** The person's own `approval_policy = "never"` under `normal` and `edits`, which the thread runs under: an app call runs unasked too (#2231) */
-  bypassesApprovals(): boolean {
-    return followsPersonsPolicy(this.livePreset) && this.threadServers.policyIsNever()
   }
 
   /** Slash commands (skills) — the app-server's official RPC (see `CodexSlashCommands.list`) */
