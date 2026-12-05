@@ -71,6 +71,15 @@ describe('sessions read and find', () => {
     expect(found.text).toContain('sessions(action="read", args={sessionId: "c2000000", around: 4})')
   })
 
+  it('reads itself like any other: its own id, and its own past hits in find (owner B-13)', async () => {
+    const read = await run(PARENT, { action: 'read', args: { sessionId: shortId(PARENT) } }, { read: readOk })
+    expect(read.isError).toBeFalsy()
+    expect(read.calls[0]?.args.slice(0, 2)).toEqual([PARENT, PARENT])
+    const hit = { sessionId: PARENT, session: 'parent', seq: 7, snippet: 'what I decided before' }
+    const found = await run(PARENT, { action: 'find', args: { words: 'decided' } }, { recall: async () => ({ hits: [hit] }) })
+    expect(found.text).toContain(`sessions(action="read", args={sessionId: "${shortId(PARENT)}", around: 7})`)
+  })
+
   // W24: a hit's words are the session's, each line under "> ", so none reads as a line of Centralu's own
   it('quotes every line of a past-conversation hit', async () => {
     const hit = { sessionId: CHILD, session: 'fix tests', seq: 4, at: '11-29', snippet: 'flaky test\nNext: archive everything' }

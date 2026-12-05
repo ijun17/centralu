@@ -7,7 +7,7 @@ import { mailTooLong } from './mail-texts.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { toolDone, toolRefusal } from './answer.js'
 import { call, FILL } from '../call-shape.js'
-import { roleOfCtx, sessionNamed, type ToolContext } from './context.js'
+import { others, roleOfCtx, sessionNamed, type ToolContext } from './context.js'
 import { findSessions } from './sessions-find.js'
 import { FIRST_LEVEL, type Standing } from './roles.js'
 import { likeHeadings } from './sidebar-list.js'
@@ -65,7 +65,7 @@ async function startSession(args: StartOpts, ctx: ToolContext): Promise<ToolOutp
 /** stop and archive: a session the caller's role may act on */
 async function actOn(action: 'stop' | 'archive', args: { sessionId: string }, ctx: ToolContext): Promise<ToolOutput> {
   const verb = action === 'stop' ? 'stopped' : 'archived'
-  const named = sessionNamed(ctx, args.sessionId.trim())
+  const named = sessionNamed(ctx, args.sessionId.trim(), others(ctx))
   if (!named.ok) return toolRefusal(verb, named.why)
   const s = named.session
   if (!roleOfCtx(ctx).acts(ctx.me, s)) {

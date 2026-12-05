@@ -7,7 +7,7 @@ import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool
 import { toolRefusal, wordsRefused } from './answer.js'
 import { givenWords, wordsTooLong } from '../find.js'
 import { call, FILL } from '../call-shape.js'
-import { reads, type ToolContext } from './context.js'
+import { others, type ToolContext } from './context.js'
 import { resolve, shortId, unresolvedText } from '../session-ref.js'
 import { SINCE_FORMS, sinceOf, sinceRefused } from './since.js'
 import { archivedRefusal, mailRefusal } from './mail-texts.js'
@@ -78,7 +78,7 @@ async function withOps(ctx: ToolContext, verb: Verb, fn: (ops: MailOps) => Promi
 function recipient(ctx: ToolContext, to: string, o: { send?: boolean } = {}): { to: MailTo; note?: string } | { refused: ToolOutput } {
   const t = to.trim().toLowerCase()
   if (t === 'person' || t === 'assistant' || t === 'parent') return { to: t }
-  const r = resolve(ctx.sessions.directory, to.trim(), reads(ctx))
+  const r = resolve(ctx.sessions.directory, to.trim(), others(ctx))
   // A session on a computer that links this one, which only that computer lists: the mailbox port asks it
   if (o.send && !r.ok && r.why === 'unknown' && to.includes('.')) return { to: { shownId: to.trim() } }
   const [first] = r.ok ? [] : r.candidates

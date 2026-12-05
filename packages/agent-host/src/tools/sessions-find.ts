@@ -30,7 +30,7 @@ export async function findSessions(args: { words?: string | string[]; project?: 
   }
   // Only working or resting (owner, #2633): why it rests is read with `read`
   // The caller is in the list too, where the sidebar has it, so it sees where it stands
-  const listed = sessions.filter((s) => s.id === ctx.sessionId || reads(ctx)(s)).map((s) => ({ ...s, state: `${isInTurn(s.state) ? 'working' : 'resting'}${s.id === ctx.sessionId ? ' · you' : ''}` }))
+  const listed = sessions.filter(reads(ctx)).map((s) => ({ ...s, state: `${isInTurn(s.state) ? 'working' : 'resting'}${s.id === ctx.sessionId ? ' · you' : ''}` }))
   const recalled = words.length ? await pastMatches(words, ctx, PAST_LINES) : []
   const lines = sidebarList(projects, listed, { ...(words.length ? { words } : {}), ...(args.project?.trim() ? { project: args.project } : {}), ...(since !== undefined ? { since } : {}), lines: LIST_LINES - recalled.length }, ctx.me.projectId)
   if (!lines.length) lines.push('No project or session matches.')

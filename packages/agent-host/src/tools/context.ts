@@ -32,11 +32,14 @@ export type ToolContext = {
 
 export const roleOfCtx = (ctx: ToolContext): Role => ROLES[ctx.role]
 
-/** Whether the caller's role reads this session */
-export const reads = (ctx: ToolContext) => (s: SessionRow) => s.id !== ctx.sessionId && roleOfCtx(ctx).reads(ctx.me, s)
+/** Whether the caller's role reads this session: itself too, like any other (owner B-13) */
+export const reads = (ctx: ToolContext) => (s: SessionRow) => roleOfCtx(ctx).reads(ctx.me, s)
 
-/** The session `word` names among those the caller reads, or why none */
-export function sessionNamed(ctx: ToolContext, word: string): { ok: true; session: SessionRow; heir?: SessionRow } | { ok: false; why: string } {
-  const r = resolve(ctx.sessions.directory, word, reads(ctx))
+/** A session the caller reads that is not itself: what it mails, stops or archives */
+export const others = (ctx: ToolContext) => (s: SessionRow) => s.id !== ctx.sessionId && reads(ctx)(s)
+
+/** The session `word` names among those the caller reads (`among`: `others` for an act on it), or why none */
+export function sessionNamed(ctx: ToolContext, word: string, among = reads(ctx)): { ok: true; session: SessionRow; heir?: SessionRow } | { ok: false; why: string } {
+  const r = resolve(ctx.sessions.directory, word, among)
   return r.ok ? r : { ok: false, why: unresolvedText(r) }
 }
