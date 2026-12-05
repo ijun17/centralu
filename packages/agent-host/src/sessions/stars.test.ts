@@ -7,6 +7,8 @@ import { createRpcHandler } from '../rpc.js'
 import { shortId } from '../session-ref.js'
 import { HostSessionManager } from '../host-session-manager.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
+import { HousekeepingFlow } from './housekeeping-flow.js'
+import { HOUSEKEEPING_TEXTS } from '../tools/centralu/texts.js'
 
 /**
  * The person's star (#2633, docs/agent-host/tool-profiles.md "Stars"): a session the person makes in their window has it, the
@@ -60,7 +62,19 @@ describe('the star', () => {
     expect(events.filter((e) => e.type === 'session_starred')).toEqual([{ type: 'session_starred', sessionId: s.id, starred: true }])
     await rpc('sessions.setStarred', { sessionId: s.id, starred: false })
     expect(starredOf(s.id)).toBe(false)
-    await expect(rpc('sessions.setStarred', { sessionId: (await mgr.assistant()).id, starred: true })).rejects.toThrow('The Assistant is never starred')
+    await expect(rpc('sessions.setStarred', { sessionId: (await mgr.assistant()).id, starred: true })).rejects.toMatchObject({
+      message: 'The Assistant is never starred', code: 'refused', data: { reason: 'assistant' },
+    })
+  })
+
+  // Another computer's Assistant reached through a link (a hub's star on it) is refused there by the fact, worded here (design §10)
+  it("answers a star on an Assistant by its fact, in the tools' words", async () => {
+    const flow = new HousekeepingFlow(HOUSEKEEPING_TEXTS)
+    flow.useRpc((method, params) => rpc(method, params, true))
+    const worker = await create(false)
+    expect(await flow.run(worker.id, { action: 'star_session', sessionId: (await mgr.assistant()).id, starred: true })).toEqual({
+      ok: false, error: 'The Assistant is never starred; nothing changed.',
+    })
   })
 
   it("is set by the Assistant's star and unstar, and the same twice is answered as already so", async () => {

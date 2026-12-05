@@ -165,6 +165,7 @@ export const SESSION_HOUSEKEEPING_TEXTS = {
   nameTooLong: (max) => `name is longer than ${max} characters; the sidebar shows one line.`,
   alreadyNamed: (row) => `${label(row)} already has that name; nothing changed.`,
   renamed: (row, name) => `Renamed ${label(row)} to ${shown(name)}. Renaming it back sets the old name.`,
+  assistantNotStarred: 'The Assistant is never starred; nothing changed.',
   alreadyStarred: (row, starred) => `${label(row)} is already ${starred ? 'starred' : 'not starred'}; nothing changed.`,
   starred: (row, starred) => (starred ? `Starred ${label(row)}: it stays on top of its project's list, and is not archived until it is unstarred.` : `Unstarred ${label(row)}: it can be archived now.`),
   noEndedTasks: (row) => `${label(row)} has no ended background task on its list; nothing changed.`,

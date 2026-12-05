@@ -3,6 +3,7 @@ import type { HousekeepingRequest } from '../adapters/contract.js'
 import { findProject, readProjects, type LookupTexts } from './app-lookup.js'
 import { projectPlace } from '../place-labels.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
+import { refusedReason } from '../rpc-error.js'
 
 export type { HousekeepingRequest }
 
@@ -31,6 +32,7 @@ export type HousekeepingTexts = LookupTexts & {
   alreadyNamed(row: Named): string
   renamed(row: Named, name: string): string
   alreadyStarred(row: Named, starred: boolean): string
+  assistantNotStarred: string
   starred(row: Named, starred: boolean): string
   noEndedTasks(row: Named): string
   tasksCleared(row: Named, ended: number): string
@@ -127,7 +129,12 @@ export class HousekeepingFlow {
     if ('error' in found) return { ok: false, error: found.error }
     const { row } = found
     if ((row.starred ?? false) === starred) return { ok: true, text: this.texts.alreadyStarred(row, starred) }
-    await callWindow(rpc, 'sessions.setStarred', { sessionId: row.id, starred })
+    try {
+      await callWindow(rpc, 'sessions.setStarred', { sessionId: row.id, starred })
+    } catch (e) {
+      if (refusedReason(e) === 'assistant') return { ok: false, error: this.texts.assistantNotStarred }
+      throw e
+    }
     return { ok: true, text: this.texts.starred(row, starred) }
   }
 

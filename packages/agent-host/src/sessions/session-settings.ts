@@ -1,7 +1,7 @@
 import type { NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied } from '@cc/protocol'
 import { applyBackgroundTasks, isAssistantKind, oneLineText } from '@cc/protocol'
 import { inTurn } from '../idle.js'
-import { rpcError } from '../rpc-error.js'
+import { refusedWith, rpcError } from '../rpc-error.js'
 import { unfitError } from './tool-fit.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { RestartHost } from './restart-policy.js'
@@ -217,7 +217,7 @@ export class SessionSettings {
   setStarred(sessionId: string, starred: boolean): void {
     const m = this.host.sessionOf(sessionId)
     // The Assistant is one, and never archived: a star would mark nothing
-    if (isAssistantKind(m.kind)) throw rpcError('The Assistant is never starred')
+    if (isAssistantKind(m.kind)) throw refusedWith('The Assistant is never starred', { reason: 'assistant' })
     if ((m.starred ?? false) === starred) return
     m.starred = starred
     this.host.store.sessions.upsertSession(m)
