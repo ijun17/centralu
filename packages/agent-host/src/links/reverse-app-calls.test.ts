@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { LinkedAppCallParams } from '@cc/protocol'
 import * as kit from '../apps/external/test-helpers.js'
-import { sessionAddress } from '../mail/address.js'
+import { appAddress, sessionAddress } from '../mail/address.js'
+import { qualify } from './machine-ids.js'
 import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost, W1, W2, W3, H1, remoteChild } from './reverse-link.test-helpers.js'
 import { appsPeers, linkedNotices } from './apps-across.js'
@@ -153,13 +154,16 @@ describe("a started agent uses its parent project's apps on the hub (#1938, §13
   })
 
   it("delivers the hub's app's notice to the agent that uses it, and to no other session there", async () => {
-    const { machine, hub, attach } = await world()
+    const { machine, hub, attach } = await world({ mail: true })
     await attach(W1).call('app-board', 'peek', {})
     const notice = linkedNotices({ machines: hub.links })
     await notice(`m1.${W1}`, 'the queue moved', { appId: 'board', projectId: 'p-hub', name: 'Board' })
-    await eventually(() => machine.store.messages.loadMessages(W1).some((m) => m.role === 'user' && JSON.stringify(m.payload).includes('the queue moved')))
-    expect(machine.store.messages.loadMessages(W1).find((m) => m.role === 'user')?.payload).toMatchObject({ fromApp: { appId: 'board', name: 'Board' } })
+    const feed = (id: string) => machine.store.mailbox.feedOf(sessionAddress(machine.id, id), { limit: 10 })
+    // Mail from the hub's app, as this machine names it, needing no reply
+    await eventually(() => feed(W1).length === 1)
+    expect(feed(W1)[0]).toMatchObject({ sender: appAddress(machine.id, qualify(hub.id, 'p-hub'), 'board'), body: 'the queue moved', needsReply: false })
     await expect(notice(`m1.${W2}`, 'not yours', { appId: 'board', projectId: 'p-hub', name: 'Board' })!).rejects.toThrow('does not use this app')
+    expect(feed(W2)).toEqual([])
   })
 
   it.each([true, false])('after a restart, before its hub offers again, answers that the hub is away and never runs the copy (used before: %s)', async (usedBefore) => {
