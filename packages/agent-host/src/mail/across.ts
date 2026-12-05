@@ -457,6 +457,7 @@ export class MailAcross extends AcrossReceipts {
           : why
           ? errorMessage(e)
           : `${this.selfName()} could not take the message: ${oneLineText(errorMessage(e), 500)}`
+      // The wire's own limit on a refusal's text (`HubMailResult`, protocol/src/machines-hub.ts): the answer is read only if it fits
       return { ok: false, why: why ?? 'failed', text: text.slice(0, 4000) }
     }
   }

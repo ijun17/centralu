@@ -386,7 +386,7 @@ export function linkedSessions(
       const { id, name, permissionPreset, worktreeBase } = info.data
       return attempt(m, async () => {
         if (opts.name) await route('sessions.rename', { sessionId: id, name: opts.name })
-        return { sessionId: id, name: opts.name ?? name, preset: permissionPreset, ...(worktreeBase ? { worktreeBase: oneLineText(worktreeBase, 600) } : {}) }
+        return { sessionId: id, name: opts.name ?? name, preset: permissionPreset, ...(worktreeBase ? { worktreeBase: oneLineText(worktreeBase) } : {}) }
       })
     },
 

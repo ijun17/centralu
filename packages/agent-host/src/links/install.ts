@@ -323,7 +323,7 @@ export function readStep(run: RemoteRun, ok: string, target: string): string {
     const [, code = 'error', ...detail] = rest.split(' ')
     throw new Error(failure(target, code, detail.join(' ')))
   }
-  if (!rest.startsWith(ok)) throw machineRefusal(`Installing on ${target} answered something unexpected: ${rest.slice(0, 120)}`, { reason: 'install_unexpected', answer: rest.slice(0, 120) })
+  if (!rest.startsWith(ok)) throw machineRefusal(`Installing on ${target} answered something unexpected: ${rest}`, { reason: 'install_unexpected', answer: rest })
   return rest.slice(ok.length).trim()
 }
 

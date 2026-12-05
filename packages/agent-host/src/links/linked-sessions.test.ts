@@ -186,6 +186,10 @@ describe('reading a linked machine for the hub’s assistant', () => {
     const made = await reader.createSession(project!, { worktreeBranch: 'feat/x' })
     expect(made).toMatchObject({ ok: true, worktreeBase: expect.stringContaining(note) })
     expect((made as { worktreeBase: string }).worktreeBase).not.toContain('\n')
+    // Whole, however long (owner 12-05 Q5: no cap nobody stated)
+    const longBase = `/srv/${'wt/'.repeat(300)}end`
+    answer = { ...info('m1.s1'), worktreeBase: longBase }
+    expect(await reader.createSession(project!, { worktreeBranch: 'feat/y' })).toMatchObject({ ok: true, worktreeBase: longBase })
     answer = info('m1.s2')
     expect(await reader.createSession(project!, { worktreeBranch: 'feat/y' })).not.toHaveProperty('worktreeBase')
   })

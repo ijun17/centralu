@@ -260,7 +260,7 @@ export class AcrossCore {
     if (!parsed.success) return { ok: false, why: 'link_down', maybe: true, said: { fact: 'unsure', computer: peer.name, error: null } }
     const r = parsed.data
     const why = (!r.ok && reasonWord(r.why)) || 'refused'
-    if (!r.ok) return { ok: false, why, said: { fact: 'refused', computer: peer.name, why }, text: r.text.length > 4000 ? `${r.text.slice(0, 4000)}…` : r.text }
+    if (!r.ok) return { ok: false, why, said: { fact: 'refused', computer: peer.name, why }, text: r.text }
     return { ok: true, messageId: oneLineText(r.messageId, 200), to: oneLineText(r.to, 120), ...(r.address ? { address: r.address } : {}) }
   }
 

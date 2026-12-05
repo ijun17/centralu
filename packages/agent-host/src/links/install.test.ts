@@ -602,6 +602,9 @@ describe('an install step that did not answer as asked', () => {
       message: 'Installing on box stopped without saying why: tar: unexpected EOF', code: 'refused', data: { reason: 'install_stopped', cause: 'tar: unexpected EOF', exit: 3 },
     })
     expect(fact(() => readStep({ code: 0, stdout: `${STEP} placed 1.0.0\n`, stderr: '' }, 'ok', 'box'))).toMatchObject({ data: { reason: 'install_unexpected', answer: 'placed 1.0.0' } })
+    // What the machine answered is given whole, however long (owner 12-05 Q5: no cap nobody stated)
+    const long = `placed ${'1.0.0 '.repeat(60).trim()}`
+    expect(fact(() => readStep({ code: 0, stdout: `${STEP} ${long}\n`, stderr: '' }, 'ok', 'box'))).toMatchObject({ message: `Installing on box answered something unexpected: ${long}`, data: { answer: long } })
     expect(fact(() => parsePreflight('nothing here'))).toMatchObject({ data: { reason: 'install_no_check' } })
   })
 })
