@@ -113,7 +113,7 @@ export function isListedWaiting(s: { state: SessionState; interruption?: Interru
   return listing === 'always' || (listing === 'unread' && isUnread(s))
 }
 
-/** A row with no start time came just now; mail threads are ordered by it too */
+/** A row with no start time came just now, so it sorts as the newest */
 export const waitedAt = (s: { waitingSince: number | null }): number => s.waitingSince ?? Number.MAX_SAFE_INTEGER
 
 export function buildInbox(sessions: readonly InboxCandidate[], now: number): InboxItem[] {

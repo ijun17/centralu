@@ -250,7 +250,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `versionPrompt` | `(m: Pick<MachineInfo, 'name' \| 'status' \| 'versions'> & Partial<Pick<MachineInfo, 'command' \| 'shell'>>): VersionPrompt \| null` |  | machines/machines.ts |
 | `visibleGridPanels` | `(panels: readonly GridPanel[], sessions: ReadonlySet<string>, apps: ReadonlySet<string>): GridPanel[]` | As `visiblePanels`: the stored list is not corrected, since an app that is gone cannot be told from one not yet read, and an app folder put back brings its p… | grid/panels.ts |
 | `visiblePanels` | `(ids: readonly string[], known: ReadonlySet<string>): string[]` | Drops ids of deleted sessions before seating them. | grid/layout.ts |
-| `waitedAt` | `(s: { waitingSince: number \| null }): number` | A row with no start time came just now; mail threads are ordered by it too | inbox/inbox.ts |
+| `waitedAt` | `(s: { waitingSince: number \| null }): number` | A row with no start time came just now, so it sorts as the newest | inbox/inbox.ts |
 | `windowSpanRoom` | `(width: number, height: number): GridSpan` | What the span picker calls "fits" and what decides whether a panel says it was clamped: not the columns one arrangement chose, since a panel spanning all of … | grid/span.ts |
 | `withOrder` | `(present: readonly string[], saved: ProjectArrangement \| undefined, order: readonly string[]): ProjectArrangement` | Reorder available slots while keeping unavailable ids in their saved slots. | grid/project.ts |
 | `withPanel` | `(present: readonly string[], saved: ProjectArrangement \| undefined, id: string, add: boolean): ProjectArrangement` | Add at the end or remove only this id, even if other panels are temporarily unavailable. | grid/project.ts |
