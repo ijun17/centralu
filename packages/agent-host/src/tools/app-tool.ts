@@ -12,14 +12,14 @@ import { offRefusal } from '../apps/external/runtime.js'
 import type { NotAttachable } from '../sessions/app-access.js'
 import type { ToolContext } from './context.js'
 import type { AppChecked } from '../sessions/ports.js'
-import { find, wordsOf, wordsTooLong } from '../find.js'
+import { find, givenWords, wordsTooLong } from '../find.js'
 
 const appCall = (action: string, args: Parameters<typeof call>[2] = {}) => call('app', action, args)
 
 /** app find: the session's apps and those it can use, by name and description; or one app's tools */
 async function findApps(args: { words?: string | string[]; app?: string }, ctx: ToolContext): Promise<ToolOutput> {
   if (wordsTooLong(args.words)) return wordsRefused('listed')
-  const words = wordsOf(args.words)
+  const words = givenWords(args.words)
   const live = ctx.apps.live(ctx.sessionId)
   await live?.ready?.()
   const own = live?.current() ?? []

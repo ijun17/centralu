@@ -293,7 +293,7 @@ export class Mailbox {
   /** A new mail from `from` (a session, the person writing from a hub, or an app) to one party */
   send(from: string, input: { to: string; text: string; needsReply: boolean; choices?: readonly string[]; id?: string; via?: string }): StoredMail {
     const choices = input.choices && input.choices.length > 0 ? [...input.choices] : null
-    const text = checkedText(input.text)
+    const text = checkedBody(input.text)
     const to = this.writable(from, input.to)
     return this.run(() => {
       const now = this.now()
@@ -312,7 +312,7 @@ export class Mailbox {
     const target = this.own(from, input.mailId)
     if (target.sender === CENTRALU) throw refused({ why: 'notice', mailId: target.id })
     const choice = pickedChoice(target, input.choice, input.text)
-    const text = checkedText(input.text)
+    const text = checkedBody(input.text)
     const other = target.sender === from ? (this.records.recipients(target.id)[0]?.recipient ?? null) : target.sender
     if (other === null) throw refused({ why: 'unknown_message', mailId: target.id })
     const app = senderKind(other) === 'app'
@@ -552,7 +552,7 @@ export class Mailbox {
 }
 
 /** The body of a new mail, or the refusal: at most `BODY_CHARS` (design §5.3), on this computer and toward a linked one alike */
-export function checkedText(text: string): string {
+export function checkedBody(text: string): string {
   if (text.length > BODY_CHARS) throw refused({ why: 'too_long', limit: BODY_CHARS })
   return text
 }

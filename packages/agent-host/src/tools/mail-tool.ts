@@ -7,7 +7,7 @@ import { MailRefused, type MailItem, type MailTexts, type MailView, type Refusal
 import type { MailFindQuery, MailTo, MailPort } from '../mail/port.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { quote, refuse, wordsRefused } from './answer.js'
-import { wordsOf, wordsTooLong } from '../find.js'
+import { givenWords, wordsTooLong } from '../find.js'
 import { call, FILL } from '../call-shape.js'
 import { reads, type ToolContext } from './context.js'
 import { label, resolve, shortId, unresolvedText } from '../session-ref.js'
@@ -70,7 +70,7 @@ async function withOps(ctx: ToolContext, verb: Verb, fn: (ops: MailOps) => Promi
     const out = await fn(ops)
     return typeof out === 'string' ? { text: out } : out
   } catch (e) {
-    if (e instanceof MailRefused) return refusal(e.refusal, verb, ops)
+    if (e instanceof MailRefused) return mailRefusal(e.refusal, verb, ops)
     throw e
   }
 }
@@ -110,7 +110,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
         if (since === null) return sinceRefused('found', a.since ?? '')
         const party = a.sessionId === undefined ? undefined : recipient(ctx, a.sessionId)
         if (party && 'refused' in party) return party.refused
-        const words = wordsOf(a.words)
+        const words = givenWords(a.words)
         const items = await ops.find({
           ...(words.length ? { words } : {}),
           ...(since !== undefined ? { since } : {}),
@@ -285,7 +285,7 @@ function answerLine(m: MailRow, ops: MailView): string {
 }
 
 /** A refusal in the tool's words (W21 to W23b) */
-function refusal(r: Refusal, verb: Verb, ops: MailOps): ToolOutput {
+function mailRefusal(r: Refusal, verb: Verb, ops: MailOps): ToolOutput {
   const what = verbs[verb]
   switch (r.why) {
     case 'unknown_message':

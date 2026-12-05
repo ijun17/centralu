@@ -1,6 +1,6 @@
 import { FOLDER_NAME_PROBLEMS, GIT_SOURCE_PROBLEMS } from '@cc/protocol'
 import { z } from 'zod'
-import { failureOf, refusedWith, type OtherFailure } from '../rpc-error.js'
+import { failureFactOf, refusedWith, type OtherFailure } from '../rpc-error.js'
 
 /*
  * Why a new project's folder was not made, or a folder not added as a project, as a fact (design §10): the owner throws the
@@ -36,7 +36,7 @@ export type ProjectFailure = ProjectRefusal | OtherFailure
 export const projectRefusal = (sentence: string, fact: ProjectRefusal) => refusedWith(sentence, fact)
 
 /** What a project's creation or addition that threw says, as its fact */
-export const projectFailureOf = (e: unknown): ProjectFailure => failureOf(Known, e)
+export const projectFailureOf = (e: unknown): ProjectFailure => failureFactOf(Known, e)
 
 /** A refusal a linked machine answered as data (`projects.createPreview`'s `refusal`), as its fact */
-export const projectRefusalOf = (data: unknown): ProjectFailure => failureOf(Known, { code: 'refused', data })
+export const projectRefusalOf = (data: unknown): ProjectFailure => failureFactOf(Known, { code: 'refused', data })

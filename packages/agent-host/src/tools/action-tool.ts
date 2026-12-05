@@ -54,14 +54,14 @@ export function argLine(schema: z.ZodObject<z.ZodRawShape>): string {
   return `{${ordered.map(([k, f]) => (optional(f) ? `${k}?` : k)).join(', ')}}`
 }
 
-export const lineOf = (a: ActionSpec<unknown>) => [a.name, argLine(a.args)].filter(Boolean).join(' ')
+export const actionLine = (a: ActionSpec<unknown>) => [a.name, argLine(a.args)].filter(Boolean).join(' ')
 
 /**
  * The tool's description: its purpose, then one line per action it shows this seat, with the names of its arguments and
  * no types (`?` marks one that may be left out). The types, values and defaults are help's: they are read when needed
  */
-export function describe<C>(spec: ToolSpec<C>, shown: readonly ActionSpec<C>[], standing: Standing = FIRST_LEVEL): string {
-  return `${spec.purposeFor?.(standing) ?? spec.purpose}\nActions:\n${shown.map((a) => `- ${lineOf(a)}: ${a.summary}`).join('\n')}`
+export function toolDescription<C>(spec: ToolSpec<C>, shown: readonly ActionSpec<C>[], standing: Standing = FIRST_LEVEL): string {
+  return `${spec.purposeFor?.(standing) ?? spec.purpose}\nActions:\n${shown.map((a) => `- ${actionLine(a)}: ${a.summary}`).join('\n')}`
 }
 
 /** The input schema every tool has: the actions it shows this seat, plus help */

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { failureOf, refusedWith, type OtherFailure } from '../rpc-error.js'
+import { failureFactOf, refusedWith, type OtherFailure } from '../rpc-error.js'
 
 /*
  * Why the session archive did not archive, restore or delete something, as a fact (design §10): the archive throws its sentence for
@@ -28,4 +28,4 @@ export type ArchiveRefusal = z.infer<typeof Known> | OtherFailure
 export const archiveRefusal = (sentence: string, fact: z.infer<typeof Known>) => refusedWith(sentence, fact)
 
 /** What an archive, restore or delete that threw says, as its fact */
-export const archiveRefusalOf = (e: unknown): ArchiveRefusal => failureOf(Known, e)
+export const archiveRefusalOf = (e: unknown): ArchiveRefusal => failureFactOf(Known, e)

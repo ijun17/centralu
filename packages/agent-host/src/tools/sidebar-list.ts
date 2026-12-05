@@ -55,7 +55,7 @@ function trees(sessions: readonly ListedSession[]): Tree[] {
     .map((root) => walk(root, 0))
 }
 
-const line = ({ s, depth }: Tree[number]) => `${'  '.repeat(depth + 1)}${s.starred ? '★ ' : ''}${label(s)} · ${s.state}`
+const treeLine = ({ s, depth }: Tree[number]) => `${'  '.repeat(depth + 1)}${s.starred ? '★ ' : ''}${label(s)} · ${s.state}`
 
 /** The line the folded sessions of a project become: their count, by state when they share one, and the call that lists them */
 function foldedLine(rest: Tree[], project: ProjectRow, alone: boolean): string {
@@ -122,7 +122,7 @@ export function sidebarList(listedProjects: readonly ProjectRow[], sessions: rea
     let kept = 0
     for (const t of all) {
       if (used + t.length > cap) break
-      out.push(...t.map(line))
+      out.push(...t.map(treeLine))
       used += t.length
       kept++
     }
@@ -132,7 +132,7 @@ export function sidebarList(listedProjects: readonly ProjectRow[], sessions: rea
 }
 
 /** The project `ref` names as a heading shows it, or why none */
-export function projectNamed(projects: readonly ProjectRow[], ref: string): ProjectRow | string {
+export function headingProject(projects: readonly ProjectRow[], ref: string): ProjectRow | string {
   const hits = projects.filter((p) => namesProject(p, ref))
   const [one] = hits
   if (one && hits.length === 1) return one

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { errorMessage } from '@cc/protocol'
 import type { ToolOutput } from '../apps/contract.js'
 import { trustedJsonText } from '../json-value.js'
-import { action, argsObject, findWords, lineOf, runAction, usage, type ToolSpec } from './action-tool.js'
+import { action, argsObject, findWords, actionLine, runAction, usage, type ToolSpec } from './action-tool.js'
 import { asked, refuse, wordsRefused } from './answer.js'
 import { call, FILL, type CallArgs } from '../call-shape.js'
 import { APPS } from './centralu/apps.js'
@@ -46,14 +46,14 @@ const FIND = action({
 export const CENTRALU_DESCRIPTION = [
   SPEC.purpose,
   'Actions:',
-  `- ${lineOf(FIND)}: ${FIND.summary}`,
+  `- ${actionLine(FIND)}: ${FIND.summary}`,
   '- help {area?, action?}: the areas, one area\'s commands, or one command\'s arguments.',
   '- <command> {its args}: any command by name. A command that cannot be undone asks the person first.',
   `Areas: ${AREAS.join(', ')}.`,
 ].join('\n')
 
 const centraluCall = (action: string, args: Parameters<typeof call>[2] = {}) => call('centralu', action, args)
-const commandLine = (c: CommandSpec) => `- ${lineOf(c)}: ${c.summary}`
+const commandLine = (c: CommandSpec) => `- ${actionLine(c)}: ${c.summary}`
 const searched = (c: CommandSpec) => [c.name, c.name.replace(/_/g, ' '), c.summary, c.detail, c.area, ...(c.tags ?? [])]
 
 /** Commands for `words`, best first, each with its line, after `lead` when the call named no command; the areas when none matches */

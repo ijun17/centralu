@@ -6,11 +6,11 @@ import type { ToolOutput } from '../apps/contract.js'
 import { BODY_CHARS } from '../mail/mailbox.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { done, quote, refuse, wordsRefused } from './answer.js'
-import { wordsOf, wordsTooLong } from '../find.js'
+import { givenWords, wordsTooLong } from '../find.js'
 import { call, FILL } from '../call-shape.js'
 import { reads, roleOfCtx, sessionNamed, type ToolContext } from './context.js'
 import { FIRST_LEVEL, type Standing } from './roles.js'
-import { likeHeadings, projectNamed, sidebarList } from './sidebar-list.js'
+import { likeHeadings, headingProject, sidebarList } from './sidebar-list.js'
 import { SINCE_FORMS, sinceOf, sinceRefused } from './since.js'
 import { noProjectNamed } from './project-texts.js'
 import { label, shortId } from '../session-ref.js'
@@ -30,12 +30,12 @@ const sessionsCall = (action: string, args: Parameters<typeof call>[2] = {}) => 
  */
 async function findSessions(args: { words?: string | string[]; project?: string; since?: string }, ctx: ToolContext): Promise<ToolOutput> {
   if (wordsTooLong(args.words)) return wordsRefused('listed')
-  const words = wordsOf(args.words)
+  const words = givenWords(args.words)
   const since = sinceOf(args.since, Date.now())
   if (since === null) return sinceRefused('listed', args.since ?? '')
   const { projects, sessions } = await ctx.sessions.directory.sidebar()
   if (args.project?.trim()) {
-    const named = projectNamed(projects, args.project)
+    const named = headingProject(projects, args.project)
     if (typeof named === 'string') return refuse('listed', named)
   }
   // Only working or resting (owner, #2633): why it rests is read with `read`

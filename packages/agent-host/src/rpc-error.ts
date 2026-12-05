@@ -57,7 +57,7 @@ export function refusedWith<F extends { reason: string }>(sentence: string, fact
 export type OtherFailure = { reason: 'not_found' } | { reason: 'other'; word: string } | { reason: 'failed'; cause: string }
 
 /** A thrown error as its fact: one `known` names, else what `OtherFailure` reads */
-export function failureOf<F>(known: z.ZodType<F>, e: unknown): F | OtherFailure {
+export function failureFactOf<F>(known: z.ZodType<F>, e: unknown): F | OtherFailure {
   const fact = known.safeParse(asObj(e).data)
   if (fact.success) return fact.data
   if (asObj(e).code === 'session_not_found') return { reason: 'not_found' }

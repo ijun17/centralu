@@ -2,12 +2,12 @@
 export const WORDS_CHARS = 200
 
 /** Words as a find takes them: a string is one string, a list each of its items; blanks are dropped */
-export function wordsOf(words: string | readonly string[] | undefined): string[] {
+export function givenWords(words: string | readonly string[] | undefined): string[] {
   return (typeof words === 'string' ? [words] : (words ?? [])).map((w) => w.trim()).filter(Boolean)
 }
 
 /** Whether words are longer, all together, than a find takes */
-export const wordsTooLong = (words: string | readonly string[] | undefined): boolean => wordsOf(words).join('').length > WORDS_CHARS
+export const wordsTooLong = (words: string | readonly string[] | undefined): boolean => givenWords(words).join('').length > WORDS_CHARS
 
 /**
  * The one search every tool's `find` runs (sessions, mail, apps, commands; design §4④): each string is matched whole, as written, so a
@@ -15,7 +15,7 @@ export const wordsTooLong = (words: string | readonly string[] | undefined): boo
  * strings it matches the higher it ranks; synonyms come as a list. No count cap (owner 12-05 Q5). No words: every item, in its order.
  */
 export function find<T>(words: string | readonly string[] | undefined, items: readonly T[], fields: (item: T) => readonly (string | null | undefined)[]): T[] {
-  const wanted = wordsOf(words).map((w) => w.toLowerCase())
+  const wanted = givenWords(words).map((w) => w.toLowerCase())
   if (!wanted.length) return [...items]
   return items
     .map((item, at) => {

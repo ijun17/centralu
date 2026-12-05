@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { failureOf, refusedWith, type OtherFailure } from '../rpc-error.js'
+import { failureFactOf, refusedWith, type OtherFailure } from '../rpc-error.js'
 
 /*
  * Why a linked machine's install, update, rollback, uninstall, start at boot, Disconnect or connect was not done, as a fact (design §10):
@@ -91,4 +91,4 @@ export type ConnectAttempt = { underWay: true } | { failed: MachineFailure }
 export const machineRefusal = (sentence: string, fact: MachineRefusal) => refusedWith(sentence, fact)
 
 /** What a machine operation that threw says, as its fact */
-export const machineFailureOf = (e: unknown): MachineFailure => failureOf(Known, e)
+export const machineFailureOf = (e: unknown): MachineFailure => failureFactOf(Known, e)

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ToolOutput } from '../apps/contract.js'
-import { ACTION_ARGS, argsObject, describe, inputJsonSchema, inputShape, runAction, type ToolSpec } from './action-tool.js'
+import { ACTION_ARGS, argsObject, toolDescription, inputJsonSchema, inputShape, runAction, type ToolSpec } from './action-tool.js'
 import { APP_TOOL } from './app-tool.js'
 import { CENTRALU_DESCRIPTION, runCentralu } from './centralu-tool.js'
 import type { ToolContext } from './context.js'
@@ -30,7 +30,7 @@ export function servedTools(role: RoleName, standing: Standing = FIRST_LEVEL): S
     }
     const spec = SPECS[name]
     const shown = shownActions(role, name, spec.actions)
-    return [{ name, description: describe(spec, shown, standing), shape: inputShape(shown), inputSchema: inputJsonSchema(shown) }]
+    return [{ name, description: toolDescription(spec, shown, standing), shape: inputShape(shown), inputSchema: inputJsonSchema(shown) }]
   })
 }
 
