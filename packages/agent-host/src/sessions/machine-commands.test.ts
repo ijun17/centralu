@@ -441,6 +441,11 @@ describe('install_machine', () => {
     ops.failUpdate(machineRefusal('Centralu on Laptop could not be stopped: still running', { reason: 'not_stopped', cause: 'still running' }))
     const stop = (await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')).r
     expect(stop.text).toContain('Centralu on "Laptop" could not be stopped: "still running".')
+    ops.failUpdate(machineRefusal('Could not reach the npm registry (https://registry.npmjs.org); check …: ENOTFOUND', {
+      reason: 'registry_unreachable', origin: 'https://registry.npmjs.org', cause: 'getaddrinfo ENOTFOUND',
+    }))
+    const net = (await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')).r
+    expect(net.text).toContain('This computer could not reach the npm registry (https://registry.npmjs.org): "getaddrinfo ENOTFOUND". Nothing was installed; try again once its network is back.')
   })
 
   it('runs nothing when the person denies it', async () => {

@@ -1,5 +1,6 @@
 import { createPublicKey, verify } from 'node:crypto'
 import { isLocalBuildVersion, isNewerVersion, releaseOf } from '@cc/protocol'
+import { machineRefusal } from './machine-refusals.js'
 
 /**
  * What the hub reads from the npm registry before it installs a version on a remote
@@ -49,10 +50,12 @@ async function getJson(url: string, f: typeof globalThis.fetch, id?: string): Pr
   } catch (err) {
     // `fetch failed` and `The operation was aborted` say nothing to the person: name what could not be reached
     const why = (err as { cause?: { message?: string } })?.cause?.message ?? (err as Error)?.message ?? 'no answer'
-    throw new Error(`Could not reach the npm registry (${new URL(url).origin}); check this computer’s network connection: ${why}`)
+    throw machineRefusal(`Could not reach the npm registry (${new URL(url).origin}); check this computer’s network connection: ${why}`, {
+      reason: 'registry_unreachable', origin: new URL(url).origin, cause: why,
+    })
   }
   if (res.status === 404 && id) throw new NotPublished(id)
-  if (!res.ok) throw new Error(`The npm registry answered ${res.status} for ${url}`)
+  if (!res.ok) throw machineRefusal(`The npm registry answered ${res.status} for ${url}`, { reason: 'registry_status', status: res.status, url })
   return res.json()
 }
 
@@ -94,7 +97,7 @@ export async function verifiedPackage(name: string, version: string, opts: Regis
       return false
     }
   })
-  if (!ok) throw new Error(`The npm registry's signature on ${name}@${version} does not check out; nothing was installed`)
+  if (!ok) throw machineRefusal(`The npm registry's signature on ${name}@${version} does not check out; nothing was installed`, { reason: 'registry_signature', package: `${name}@${version}` })
   return { name, version, tarball, integrity }
 }
 

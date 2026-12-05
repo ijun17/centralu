@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { fakeRegistry, linuxRemote, pinnedRuntime, sha256, sha512, tarGz, type FakePackage, type FakeRegistry } from './fake-registry.test-helpers.js'
-import { installCommand, installRemote, installScript, nodeCommand, preflight, preflightCommand, remoteRuntime, type PreflightFacts, type RemoteRuntime } from './install.js'
+import { installCommand, installRemote, installScript, nodeCommand, parsePreflight, preflight, preflightCommand, readStep, remoteRuntime, STEP, type PreflightFacts, type RemoteRuntime } from './install.js'
 import { VERSION_WORD } from './registry.js'
 import { powershell } from '../os.js'
 import { connectionCommand, SshTunnel, WINDOWS_INLINE_MAX, type RemoteCommand, type RemoteSpec } from './tunnel.js'
@@ -586,4 +586,22 @@ describe.skipIf(process.platform === 'win32')('installRemote over a fake ssh int
     expect(reg.hits.slice(hits).filter((h) => h.startsWith('/dist/') || h.endsWith('.tgz'))).toEqual([])
     expect(existsSync(remote('node'))).toBe(false)
   }, 60_000 * SLOW)
+})
+
+describe('an install step that did not answer as asked', () => {
+  it('is a fact with what the machine said as its cause (design §10)', () => {
+    const fact = (f: () => unknown) => {
+      try {
+        f()
+      } catch (e) {
+        return e
+      }
+      return null
+    }
+    expect(fact(() => readStep({ code: 3, stdout: '', stderr: 'tar: unexpected EOF\n' }, 'ok', 'box'))).toMatchObject({
+      message: 'Installing on box stopped without saying why: tar: unexpected EOF', code: 'refused', data: { reason: 'install_stopped', cause: 'tar: unexpected EOF', exit: 3 },
+    })
+    expect(fact(() => readStep({ code: 0, stdout: `${STEP} placed 1.0.0\n`, stderr: '' }, 'ok', 'box'))).toMatchObject({ data: { reason: 'install_unexpected', answer: 'placed 1.0.0' } })
+    expect(fact(() => parsePreflight('nothing here'))).toMatchObject({ data: { reason: 'install_no_check' } })
+  })
 })

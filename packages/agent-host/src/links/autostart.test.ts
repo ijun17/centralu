@@ -120,6 +120,13 @@ describe('autostartRemote', () => {
       message: expect.stringMatching(/too old to start at boot; update it first/),
     })
     await expect(autostartRemote(c({ code: 1, stderr: 'Error: Cannot find module x' }).c, 'off')).rejects.toThrow('Centralu on box gave no answer about starting at boot: Error: Cannot find module x')
+    // The facts the machine commands word (design §10), the machine's own why as their cause
+    await expect(autostartRemote(c({ code: 1, stderr: 'Error: Cannot find module x' }).c, 'off')).rejects.toMatchObject({
+      code: 'refused', data: { reason: 'autostart_no_answer', cause: 'Error: Cannot find module x', exit: 1 },
+    })
+    await expect(autostartRemote(c({ stdout: '{"v":1,"autostart":{"ok":false,"on":false,"how":"task","linger":null,"message":"Access is denied."}}' }).c, 'on')).rejects.toMatchObject({
+      data: { reason: 'autostart_failed', action: 'on', cause: 'Access is denied.' },
+    })
   })
 
   it('an uninstall passes by a machine that could not have one from here, and stops at one that would not remove it', async () => {

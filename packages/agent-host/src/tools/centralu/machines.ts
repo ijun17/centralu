@@ -150,6 +150,13 @@ const quotedWhy = (cause: string) => plainQuoted(cause, 600)
 /** What a command there said when it gave no answer: its last line, else its exit code */
 const theirs = (cause: string | null, exit: number | null) => (cause ? `: ${quotedWhy(cause)}` : exit ? ` (exit ${exit})` : '')
 
+const AUTOSTART_FAILED = {
+  on: 'could not be set to start at boot',
+  off: 'could not stop starting at boot',
+  remove: 'could not remove its start at boot',
+  status: 'could not say whether it starts at boot',
+} as const
+
 /** How an update's switch there that did not go through ended */
 function switchWhy(it: string, f: Extract<MachineFailure, { reason: 'switch_failed' }>): string {
   const to = `Centralu ${shownVersion(f.to)}`
@@ -219,6 +226,22 @@ function machineWhy(m: MachineInfo | null, why: MachineFailure): string {
       return `This computer could not follow the update of ${it} to its end; list_machines says how it ended once ${it} is reached again.`
     case 'switch_failed':
       return switchWhy(it, why)
+    case 'autostart_no_answer':
+      return `Centralu on ${it} gave no answer about starting at boot${theirs(why.cause, why.exit)}.`
+    case 'autostart_failed':
+      return `Centralu on ${it} ${AUTOSTART_FAILED[why.action]}${why.cause ? `: ${quotedWhy(why.cause)}` : ''}.`
+    case 'install_no_check':
+      return `${it} did not answer the install check, so nothing was installed.`
+    case 'install_stopped':
+      return `Installing on ${it} stopped without saying why${theirs(why.cause, why.exit)}.`
+    case 'install_unexpected':
+      return `Installing on ${it} answered something unexpected: ${quotedWhy(why.answer)}.`
+    case 'registry_unreachable':
+      return `This computer could not reach the npm registry (${why.origin}): ${quotedWhy(why.cause)}. Nothing was installed; try again once its network is back.`
+    case 'registry_status':
+      return `The npm registry answered ${why.status} for ${plainQuoted(why.url, 300)}, so nothing was installed.`
+    case 'registry_signature':
+      return `The npm registry's signature on ${plainQuoted(why.package)} does not check out, so nothing was installed.`
     case 'bad_distro':
       return `${plainQuoted(why.distro)} is not a WSL distro name Centralu can use (letters, digits, '.', '_' and '-'), so nothing was linked.`
     case 'unlinked':
