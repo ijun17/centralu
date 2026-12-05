@@ -129,6 +129,8 @@ describe('the repository\'s tier rules', () => {
     expect(RULES.rules.map((r) => r.id)).toContain(rule)
     // A mixed light change stands on its auto rules too: without docs, docs/apps/README.md is light like the logic
     const r = tierOf(paths, without(rule!))
+    // The rule is among those the case's tier stands on with every rule there
+    expect(tierOf(paths).files.flatMap((f) => f.rules)).toContain(rule)
     if (tier === 'light') expect(r.files.find((f) => f.path === paths[0])!.tier).not.toBe(tierOf(paths).files[0]!.tier)
     else expect(r.tier).not.toBe(tier)
   })
