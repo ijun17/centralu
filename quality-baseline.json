@@ -16,12 +16,12 @@
     },
     "packages/agent-host": {
       "files": 563,
-      "ftaOver60": 77,
+      "ftaOver60": 76,
       "clones": 16,
       "duplicatedPercent": 0.29,
       "similarFunctions": 5,
       "sameNameHelpers": 63,
-      "prosePairs": 94,
+      "prosePairs": 93,
       "classListPairs": 0
     },
     "packages/common": {
@@ -51,7 +51,7 @@
       "duplicatedPercent": 0.27,
       "similarFunctions": 0,
       "sameNameHelpers": 7,
-      "prosePairs": 33,
+      "prosePairs": 32,
       "classListPairs": 0
     },
     "packages/protocol": {
@@ -89,9 +89,9 @@
       "packages/protocol/src/index.ts": 35,
       "packages/agent-host/src/apps/external/runtime.ts": 32,
       "packages/agent-host/src/sessions/session-events.ts": 27,
-      "packages/agent-host/src/adapters/codex/session.ts": 30,
+      "packages/agent-host/src/adapters/codex/session.ts": 28,
       "packages/ui/src/store/store.ts": 29,
-      "packages/agent-host/src/adapters/claude/index.ts": 27
+      "packages/agent-host/src/adapters/claude/index.ts": 26
     },
     "fanIn": {
       "packages/protocol/src/index.ts": 359,
