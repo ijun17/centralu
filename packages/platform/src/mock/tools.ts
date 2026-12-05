@@ -82,7 +82,7 @@ export class ToolsMock {
       ready: true,
       commands: [],
     }
-  /** What a tool declares it cannot keep (`presets`, `keepsRepoFilesOut`, `roleText`) */
+  /** What a tool declares it cannot keep (`keepsRepoFilesOut`, `roleText`) */
   capabilityLimits: Record<ToolName, Partial<AdapterCapabilities>> = {}
   commandsError: string | null = null
   /** Moves a tool to a setup and tells the app, as the host's `tool_setup` event does; detect answers it from then on */

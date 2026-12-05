@@ -178,7 +178,7 @@ export class AssistantSlot {
       kind: ASSISTANT_KIND,
       cwd: assistantHome(),
       tool: this.host.firstTool(configured),
-      permissionPreset: ASSISTANT_DEMANDS.permissionPreset,
+      permissionPreset: 'normal',
     })
     // Kept as a name the person set, so the auto-name (FR-18) never overwrites it with the first prompt
     this.host.rename(info.id, 'Assistant')

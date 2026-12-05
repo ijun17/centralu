@@ -229,7 +229,7 @@ export class AppSessions {
       cwd,
       tool: tool ?? fallback,
       // The default a new session gets (owner decision 2026-11-05): a builder exists only in a trusted project or the user folder
-      permissionPreset: BUILDER_DEMANDS.permissionPreset,
+      permissionPreset: 'auto',
       appId: ref.appId,
       builderOf: ref,
     })

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { PermissionPreset, ToolName } from './ids.js'
+import { ToolName } from './ids.js'
 
 /**
  * How a screen presents a tool. Here because both sides read it and agent-host does not depend on core; the values stay
@@ -155,11 +155,6 @@ export const AdapterCapabilities = z.object({
    * 1 h lifetime), for +0.7 s (p50) before the first token. Absent: false
    */
   sleep: z.boolean().optional(),
-  /**
-   * The presets it can keep (docs/plans/acp-adapter.md §5.3); absent: all. Cursor's ACP server cannot be made to ask
-   * before every change, so it lacks `safe`, and a `safe` session of it is refused (`launchRefusal`).
-   */
-  presets: z.array(PermissionPreset).optional(),
   /** Can be kept from the repository's own files (`.cursor/rules`, `AGENTS.md`) when untrusted. Absent: true; false: trusted only */
   keepsRepoFilesOut: z.boolean().optional(),
   /**
@@ -172,7 +167,6 @@ export type AdapterCapabilities = z.infer<typeof AdapterCapabilities>
 
 /** What a launch asks of a tool that `launchRefusal` checks: the part of a session's start settings a tool may not keep */
 export type LaunchDemands = {
-  permissionPreset: PermissionPreset
   /** Absent means untrusted, as for the adapters (`CreateSessionOpts.projectTrusted`) */
   projectTrusted?: boolean
   noSettingFiles?: boolean
@@ -180,17 +174,15 @@ export type LaunchDemands = {
   roleText?: boolean
 }
 
-/** What the Assistant asks of its tool: Normal, no project's files, and Centralu's role text (`AssistantSlot`) */
+/** What the Assistant asks of its tool: no project's files, and Centralu's role text (`AssistantSlot`) */
 export const ASSISTANT_DEMANDS: LaunchDemands = {
-  permissionPreset: 'normal',
   projectTrusted: false,
   noSettingFiles: true,
   roleText: true,
 }
 
-/** What an app's builder asks of its tool: `auto` (`AppSessions.createAppBuilder`), a trusted project, and its role text */
+/** What an app's builder asks of its tool: a trusted project, and its role text */
 export const BUILDER_DEMANDS: LaunchDemands = {
-  permissionPreset: 'auto',
   projectTrusted: true,
   roleText: true,
 }
@@ -210,19 +202,7 @@ export function launchRefusal(
   if (caps.keepsRepoFilesOut === false && !demands.projectTrusted) {
     return `${label} cannot be kept from reading a project's own files (such as AGENTS.md and its rules), so it runs only in trusted projects.`
   }
-  if (caps.presets && !caps.presets.includes(demands.permissionPreset)) {
-    const kept = caps.presets.map((p) => PRESET_LABEL[p]).join(' or ')
-    const asked = PRESET_LABEL[demands.permissionPreset]
-    return `${label} cannot be made to ask before a change as ${asked} does, so it cannot run under ${asked}${kept ? ` (only under ${kept})` : ''}.`
-  }
   return null
-}
-
-const PRESET_LABEL: Record<PermissionPreset, string> = {
-  safe: 'Safe',
-  normal: 'Normal',
-  edits: 'Edits',
-  auto: 'Auto',
 }
 
 /**

@@ -179,9 +179,9 @@ export class ExternalConversations {
     return turn?.ts ?? Number.NEGATIVE_INFINITY
   }
 
-  /** Why a session of this tool here would be refused (trust, then `ToolRegistry.refusal`): no list starts it there. A list runs no turn, so a preset the tool keeps stands */
+  /** Why a session of this tool here would be refused (trust, then `ToolRegistry.refusal`): no list starts it there */
   private listRefusal(tool: ToolName, adapter: AgentAdapter, projectId: string): string | null {
-    return this.host.trustGate(null, projectId, 'starting sessions') ?? this.host.refusal(tool, { permissionPreset: adapter.capabilities.presets?.[0] ?? 'normal', projectTrusted: true })
+    return this.host.trustGate(null, projectId, 'starting sessions') ?? this.host.refusal(tool, { projectTrusted: true })
   }
 
   /**

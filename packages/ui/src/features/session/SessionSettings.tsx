@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useDismiss } from '../../components/useDismiss.js'
 import { usePresence } from '../../components/presence.js'
 import { ChevronIcon } from '../../components/icons.jsx'
-import { autoCompactOf, launchRefusal, listedModel, type AdapterCapabilities, type ModelOption, type PermissionPreset, type ToolName } from '@cc/protocol/client'
+import { autoCompactOf, listedModel, type AdapterCapabilities, type ModelOption, type PermissionPreset, type ToolName } from '@cc/protocol/client'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { useStore } from '../../store/store.js'
@@ -142,8 +142,6 @@ export function SessionSettings({
   const caps = useCapabilities(tool, machine)
   const verbosities = caps?.verbosities ?? NO_LEVELS
   const toolLabel = useStore((s) => s.tools.find((t) => t.name === tool)?.label ?? tool)
-  // A preset the tool cannot keep stays in the menu, greyed, with the host's reason (`launchRefusal`)
-  const presetRefusal = (p: PermissionPreset) => (caps ? launchRefusal(caps, toolLabel, { permissionPreset: p, projectTrusted: true }) : null)
   const [open, setOpen] = useState(false)
   // Read when the menu opens and again when the setting or the model changes. A linked machine answers for itself
   const compact = useLoad(
@@ -342,21 +340,16 @@ export function SessionSettings({
               not by a pick */}
 
           <MenuSection label="Permissions">
-            {PRESETS.map((p) => {
-              const refused = presetRefusal(p.value)
-              return (
-                <MenuRow
-                  key={p.value}
-                  testId={`settings-preset-${p.value}`}
-                  label={p.label}
-                  hint={refused ? 'Not available' : p.hint}
-                  selected={p.value === preset}
-                  disabled={refused !== null}
-                  {...(refused ? { title: refused } : {})}
-                  onPick={() => choose({ permissionPreset: p.value })}
-                />
-              )
-            })}
+            {PRESETS.map((p) => (
+              <MenuRow
+                key={p.value}
+                testId={`settings-preset-${p.value}`}
+                label={p.label}
+                hint={p.hint}
+                selected={p.value === preset}
+                onPick={() => choose({ permissionPreset: p.value })}
+              />
+            ))}
           </MenuSection>
 
           {/*

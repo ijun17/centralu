@@ -190,9 +190,9 @@ export class SessionProcesses {
     }
   }
 
-  /** Why `tool` cannot run this session as its next launch would, under `preset` (its own by default), or null (`tool-fit.ts`) */
-  toolRefusal(m: SessionInfo, tool: ToolName = m.tool, preset: PermissionPreset = m.permissionPreset): string | null {
-    return this.host.refusal(tool, sessionDemands(m, this.host.settingFilesFor(m), preset))
+  /** Why `tool` cannot run this session as its next launch would, or null (`tool-fit.ts`) */
+  toolRefusal(m: SessionInfo, tool: ToolName = m.tool): string | null {
+    return this.host.refusal(tool, sessionDemands(m, this.host.settingFilesFor(m)))
   }
 
   /**
