@@ -92,49 +92,12 @@ export function ApprovalCard({
     return () => window.removeEventListener('keydown', onKey)
   }, [sessionId, requestId, detail, canAlways, respond])
 
-  if (detail.kind === 'project_access') {
-    return (
-      <ProjectAccessCard
-        detail={detail}
-        busy={busy}
-        keys={keys}
-        onAnswer={(decision) => void respond(sessionId, requestId, decision)}
-      />
-    )
-  }
-
-  if (detail.kind === 'agent_start') {
-    return (
-      <AgentStartCard
-        detail={detail}
-        busy={busy}
-        keys={keys}
-        onAnswer={(decision) => void respond(sessionId, requestId, decision)}
-      />
-    )
-  }
-
-  if (detail.kind === 'project_create') {
-    return (
-      <ProjectCreateCard
-        detail={detail}
-        busy={busy}
-        keys={keys}
-        onAnswer={(decision) => void respond(sessionId, requestId, decision)}
-      />
-    )
-  }
-
-  if (detail.kind === 'project_add') {
-    return (
-      <ProjectAddCard
-        detail={detail}
-        busy={busy}
-        keys={keys}
-        onAnswer={(decision) => void respond(sessionId, requestId, decision)}
-      />
-    )
-  }
+  // The host's own cards: each draws its question, and every one answers the same way
+  const card = { busy, keys, onAnswer: (decision: 'allow' | 'deny' | 'always') => void respond(sessionId, requestId, decision) }
+  if (detail.kind === 'project_access') return <ProjectAccessCard detail={detail} {...card} />
+  if (detail.kind === 'agent_start') return <AgentStartCard detail={detail} {...card} />
+  if (detail.kind === 'project_create') return <ProjectCreateCard detail={detail} {...card} />
+  if (detail.kind === 'project_add') return <ProjectAddCard detail={detail} {...card} />
 
   return (
     <WaitCard

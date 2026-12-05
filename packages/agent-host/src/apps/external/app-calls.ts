@@ -126,12 +126,16 @@ export class AppCalls {
   }
 
   chainOrigin(runId: string): CapabilityOrigin | null {
+    const run = this.chainStart(runId)
+    if (run?.caller.kind === 'session') return { kind: 'session', sessionId: run.caller.sessionId }
+    return run?.caller.kind === 'view' ? { kind: 'view', app: run.entry.ref } : null
+  }
+
+  /** The run that started this run's chain: the first up its parents not made by an app; none when a parent already ended */
+  private chainStart(runId: string): OpenRun | undefined {
     let run = this.openRuns.get(runId)
     for (let hops = 0; run && run.caller.kind === 'app' && hops < 32; hops++) run = this.openRuns.get(run.caller.parentRunId)
-    if (!run) return null
-    if (run.caller.kind === 'session') return { kind: 'session', sessionId: run.caller.sessionId }
-    if (run.caller.kind === 'view') return { kind: 'view', app: run.entry.ref }
-    return null
+    return run?.caller.kind === 'app' ? undefined : run
   }
 
   /**
@@ -142,9 +146,8 @@ export class AppCalls {
    */
   private madeFor(caller: AppCaller): string | null | undefined {
     if (caller.kind !== 'app') return caller.kind === 'view' ? caller.sessionId : undefined
-    let run = this.openRuns.get(caller.parentRunId)
-    for (let hops = 0; run && run.caller.kind === 'app' && hops < 32; hops++) run = this.openRuns.get(run.caller.parentRunId)
-    return !run || run.caller.kind === 'app' ? null : run.caller.sessionId
+    const start = this.chainStart(caller.parentRunId)?.caller
+    return !start || start.kind === 'app' ? null : start.sessionId
   }
 
   async call(e: AppEntry, name: string, args: Record<string, unknown>, caller: AppCaller, opts: AppCallOptions = {}): Promise<AppCallOutcome> {
