@@ -11,4 +11,11 @@ describe('machineWhy', () => {
     )
     expect(machineWhy(null, { reason: 'no_switch' })).toContain('centralu(action="install_machine", args={machine: "…", action: "update"})')
   })
+
+  it('quotes a cause and a command whole, however long (owner 12-05 Q5: no cap nobody stated)', () => {
+    const box = { name: 'Box' } as MachineInfo
+    const cause = 'disk full '.repeat(80).trim()
+    expect(machineWhy(box, { reason: 'failed', cause })).toContain(cause)
+    expect(machineWhy(box, { reason: 'not_stopped', cause })).toContain(cause)
+  })
 })

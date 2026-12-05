@@ -352,7 +352,7 @@ describe('delete_all_archived', () => {
     expect(await live()).toContain(stepped.id)
   })
 
-  it('names how many sessions it leaves out of the list, and what goes with them', async () => {
+  it('names every session it deletes, however many (owner 12-05 Q5: no cap nobody stated)', async () => {
     // One frozen clock for every deletion: they all land in the same millisecond, as they can on a fast machine
     vi.useFakeTimers({ toFake: ['Date'] })
     try {
@@ -364,11 +364,9 @@ describe('delete_all_archived', () => {
     const orc = await mgr.assistant()
     const { question } = await answered(orc.id, 'delete_all_archived', {}, 'deny')
     expect(question).toContain('delete 12 sessions')
-    expect(question).toContain('and 2 more sessions')
-    // The newest ten, and by name: with every deletion in one millisecond, the order of equal times must still be the order they were archived in
-    for (let i = 3; i <= 12; i++) expect(question).toContain(`"Session ${i}"`)
-    expect(question).not.toContain('"Session 2"')
-    expect(question).not.toContain('"Session 1"')
+    expect(question).not.toContain('more sessions')
+    // Newest first, by name: with every deletion in one millisecond, the order of equal times must still be the order they were archived in
+    expect(question).toContain(`Sessions: ${Array.from({ length: 12 }, (_, i) => `"Session ${12 - i}"`).join(', ')}.`)
     expect((await trash()).sessions.map((s) => s.name)).toEqual(Array.from({ length: 12 }, (_, i) => `Session ${12 - i}`))
   })
 

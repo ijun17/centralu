@@ -76,7 +76,7 @@ const notWithin = (ms: number) => rpcError(`did not answer within ${durationText
 
 /** Why a machine could not be asked, as a list marks it (`away`): its own words for a refusal, a plain cause otherwise */
 function cause(err: unknown): string {
-  return oneLine(errorMessage(err), 300)
+  return oneLine(errorMessage(err), Infinity)
 }
 
 /** A machine that is down, as a fact (`AcrossFact` away) */
@@ -99,7 +99,7 @@ function failed(m: RoutedMachine, err: unknown): AcrossFact {
   const why = e.code === 'refused' ? (reason ?? 'refused') : e.code === 'internal' ? null : reasonWord(e.code)
   // A refusal's fact is the one the machine sent (`data`), checked where the call's owner reads it (`projectRefusalOf`)
   if (why) return e.code === 'refused' && reason ? { fact: 'refused', computer: m.name, why, data: e.data } : { fact: 'refused', computer: m.name, why }
-  return { fact: 'failed', computer: m.name, cause: typeof data.cause === 'string' ? oneLine(data.cause, 300) : cause(err) }
+  return { fact: 'failed', computer: m.name, cause: typeof data.cause === 'string' ? oneLine(data.cause, Infinity) : cause(err) }
 }
 
 /**
@@ -469,7 +469,7 @@ export function linkedSessions(
       const { error, refusal: fact } = preview.data
       // The machine's fact; one from before it sent one gives its sentence as the cause
       if (fact) return { ok: false, refusal: projectRefusalOf(fact) }
-      if (error) return { ok: false, refusal: { reason: 'failed', cause: oneLine(error, 300) } }
+      if (error) return { ok: false, refusal: { reason: 'failed', cause: oneLine(error, Infinity) } }
       if (!preview.data.path) return { ok: false, refusal: { reason: 'bad_name', name: '', problem: 'empty' } }
       const path = onePath(preview.data.path)
       // A clone named by its repository: the folder the machine would make names it

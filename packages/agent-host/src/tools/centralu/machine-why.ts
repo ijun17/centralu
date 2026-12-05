@@ -12,7 +12,7 @@ export const nm = (m: { name: string }) => plainQuoted(m.name)
 export const shownVersion = (version: string): string => plainQuoted(version, 80)
 
 /** A machine's own why, as one quoted line: it is that machine's text */
-const quotedWhy = (cause: string) => plainQuoted(cause, 600)
+const quotedWhy = (cause: string) => plainQuoted(cause, Infinity)
 /** What a command there said when it gave no answer: its last line, else its exit code */
 const theirs = (cause: string | null, exit: number | null) => (cause ? `: ${quotedWhy(cause)}` : exit ? ` (exit ${exit})` : '')
 
@@ -105,7 +105,7 @@ export function machineWhy(m: MachineInfo | null, why: MachineFailure): string {
     case 'registry_unreachable':
       return `This computer could not reach the npm registry (${why.origin}): ${quotedWhy(why.cause)}. Nothing was installed; try again once its network is back.`
     case 'registry_status':
-      return `The npm registry answered ${why.status} for ${plainQuoted(why.url, 300)}, so nothing was installed.`
+      return `The npm registry answered ${why.status} for ${plainQuoted(why.url, Infinity)}, so nothing was installed.`
     case 'registry_signature':
       return `The npm registry's signature on ${plainQuoted(why.package)} does not check out, so nothing was installed.`
     case 'connection_format':
@@ -113,11 +113,11 @@ export function machineWhy(m: MachineInfo | null, why: MachineFailure): string {
     case 'connection_incomplete':
       return `${it} answered with an incomplete connection line${theirs(why.cause, why.exit)}.`
     case 'no_connection_line':
-      return `${it} printed no connection line${theirs(why.cause, why.exit)}; its Centralu may predate ${plainQuoted(why.serve, 300)} (the person updates it there: ${plainQuoted(why.install, 300)}).`
+      return `${it} printed no connection line${theirs(why.cause, why.exit)}; its Centralu may predate ${plainQuoted(why.serve, Infinity)} (the person updates it there: ${plainQuoted(why.install, Infinity)}).`
     case 'start_unsaid':
       return `${it} did not say whether Centralu started there${theirs(why.cause, why.exit)}.`
     case 'not_installed':
-      return `Centralu is not installed on ${it}: install_machine installs it, or the person runs ${plainQuoted(why.install, 300)} there, then ${plainQuoted(why.serve, 300)} once.`
+      return `Centralu is not installed on ${it}: install_machine installs it, or the person runs ${plainQuoted(why.install, Infinity)} there, then ${plainQuoted(why.serve, Infinity)} once.`
     case 'input_not_reaching':
       return `PowerShell on ${it} did not read a step's input, sent twice, so the step did not run.`
     case 'ended_before_serving':
@@ -135,6 +135,6 @@ export function machineWhy(m: MachineInfo | null, why: MachineFailure): string {
     case 'other':
       return `${it} refused it (${why.word}).`
     case 'failed':
-      return `${m ? `${it} could not do it` : 'It could not be done'}: ${withoutStop(why.cause.slice(0, 600))}.`
+      return `${m ? `${it} could not do it` : 'It could not be done'}: ${withoutStop(why.cause)}.`
   }
 }

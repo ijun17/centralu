@@ -215,10 +215,7 @@ export class TrashFlow {
     }
     const files = named.sessions.filter((s) => s.conversationFile === 'remove').length
     const trees = named.sessions.filter((s) => s.worktree?.remove).length
-    const listed = [
-      ...named.sessions.slice(0, 10).map((s) => `${shown(s.name)}${where(s)}`),
-      ...(named.sessions.length > 10 ? [`and ${named.sessions.length - 10} more sessions`] : []),
-    ]
+    const listed = named.sessions.map((s) => `${shown(s.name)}${where(s)}`)
     const refused = await this.ask(
       caller,
       `Delete everything in the session archive: delete ${plural(named.sessions.length, 'session')}${named.runs.length ? `, ${plural(named.runs.length, 'kept app run')}` : ''}${named.steps.length ? ` and the archived subagent steps of ${plural(named.steps.length, 'session')}` : ''} ` +

@@ -114,6 +114,12 @@ describe('reading a linked machine for the hub’s assistant', () => {
       throw rpcError('Could not start claude session: claude: not found', 'internal', { data: { step: 'start', cause: 'claude: not found', left: [] } })
     })
     expect(await starting.origin(project!)).toEqual({ ok: false, said: { fact: 'failed', computer: 'Box', cause: 'claude: not found' } })
+    // Whole, however long (owner 12-05 Q5: no cap nobody stated)
+    const long = 'git said no '.repeat(60).trim()
+    const longFailing = linkedReader(() => [m], async () => {
+      throw rpcError(long, 'internal')
+    })
+    expect(await longFailing.origin(project!)).toEqual({ ok: false, said: { fact: 'failed', computer: 'Box', cause: long } })
     // The link's own failures are facts, never its sentences as a cause (design §10): a drop mid-call, no answer in time, a closed link
     const linkFailing = (data: object) =>
       linkedReader(() => [m], async () => {

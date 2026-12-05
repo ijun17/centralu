@@ -82,7 +82,7 @@ export function ranked(entries: readonly FoundEntry[], query: string): FoundEntr
     .map((x) => x.e)
 }
 
-/** The entries whose name is `name` exactly, in any case: what `mail send` with a name resolves across machines */
+/** The entries whose name is `name` exactly, in any case: an older machine's exact `hub.find` (`MailAcross.answerFind`) */
 export function named(entries: readonly FoundEntry[], name: string): FoundEntry[] {
   const n = name.trim().toLowerCase()
   return entries.filter((e) => e.name.trim().toLowerCase() === n)

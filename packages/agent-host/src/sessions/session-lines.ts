@@ -6,17 +6,15 @@ import type { SessionReadOpts } from './ports.js'
 /**
  * A session's conversation as sessions read shows it: one JSON line per message, a response's several messages as one
  * line, a tool call folded to its title, and every line marked with who wrote it (#838). Moved out of the seat's
- * `readSession` (#1186) so a line can be read from an offset with the very same merging the plain read uses.
+ * `readSession` (#1186) so the local and the linked read merge alike.
  */
 
 /**
- * The longest text one line shows in a plain read. Past it the line is cut, and says where and how to read on (#1186): cut
- * silently at 2,000 characters of its JSON, the middle of a long answer, which a cut report sends the caller here to find,
- * could not be read at all.
+ * The longest text one line shows in a plain read. Past it the line is cut and says how much of it is shown (#1186)
  */
 const LINE_MAX_CHARS = 2000
-/** How much of one line a read from an offset shows: a long answer is read in a few calls, not one per 2,000 characters */
-export const LINE_WINDOW_CHARS = 8000
+/** The most of one line any read shows, however large its budget */
+const LINE_WINDOW_CHARS = 8000
 
 /**
  * The most characters one read returns for its lines when `maxChars` is not given (#1480). Without a total, 40
@@ -107,7 +105,7 @@ export function lineText(line: SessionLine, texts: ReadTexts, max = LINE_MAX_CHA
 
 /**
  * How much of one line a read shows: 2,000 characters at the default budget, more as `maxChars` grows (a sixth of it, up
- * to what a read from an offset shows), so a reader who asks for 40,000 sees the middle of a long answer too (#1480)
+ * to `LINE_WINDOW_CHARS`), so a reader who asks for 40,000 sees the middle of a long answer too (#1480)
  */
 export const lineCutOf = (maxChars: number): number => Math.min(LINE_WINDOW_CHARS, Math.max(LINE_MAX_CHARS, Math.floor(maxChars / 6)))
 
