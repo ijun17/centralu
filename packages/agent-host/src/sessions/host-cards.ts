@@ -304,3 +304,26 @@ export class HostCards {
     q.resolve(decision)
   }
 }
+
+/**
+ * A card for a change an agent asked for (`about` names it): allow or deny only, raised under auto too. What the caller
+ * reads when it is not allowed: the person's Deny, a withdrawal before an answer, or (`askChangeShowing`) what changed
+ * while the card stood.
+ */
+export type ChangeCard = { sessionId: string; about: string; question: string; signal?: AbortSignal | undefined; refusals: { denied: string; withdrawn: string } }
+
+const changeDetail = (card: ChangeCard) => ({ kind: 'other' as const, about: card.about, raw: card.question })
+
+function changeRefusal(decision: HostAskAnswer | { error: string }, card: ChangeCard): string | null {
+  if (typeof decision === 'object' && decision !== null) return decision.error
+  if (decision === 'deny') return card.refusals.denied
+  return decision === null ? card.refusals.withdrawn : null
+}
+
+/** The change card: null once allowed, else the refusal the caller reads */
+export const askChange = async (cards: Pick<HostCards, 'askHost'>, card: ChangeCard): Promise<string | null> =>
+  changeRefusal(await cards.askHost(card.sessionId, changeDetail(card), card.signal, { alwaysAsk: true }), card)
+
+/** `askChange` for a card that approves the content it showed (`askShowing`) */
+export const askChangeShowing = async (cards: Pick<HostCards, 'askShowing'>, card: ChangeCard, shows: CardShows): Promise<string | null> =>
+  changeRefusal(await cards.askShowing(card.sessionId, changeDetail(card), card.signal, { alwaysAsk: true }, shows), card)

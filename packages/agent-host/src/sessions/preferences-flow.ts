@@ -1,6 +1,6 @@
 import { ASSISTANT_CHANGE, notifyPolicyOf, errorMessage, SessionId, ThemeFileContent, freeThemeId, isPresetThemeId, pickableThemes, formatThemeFile, ThemeId, type ThemeFileEntry, autoCompactOf, listedModel, type AutoCompact, type ModelOption, UiPreferencesPatch, nearestTextSize, type UiPreferences, type UpdateStatus } from '@cc/protocol'
 import type { PreferenceChanges, PreferencesRequest } from '../adapters/contract.js'
-import type { HostCards } from './host-cards.js'
+import { askChange, type HostCards } from './host-cards.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 
 export type { PreferencesRequest }
@@ -474,10 +474,7 @@ export class PreferencesFlow {
 
   /** The preferences card, allow or deny only (`ASSISTANT_CHANGE`): the refusal the Assistant reads, or null once allowed */
   private async ask(sessionId: string, question: string, signal: AbortSignal | undefined, stays: PreferenceStays): Promise<string | null> {
-    const decision = await this.host.hostCards.askHost(sessionId, { kind: 'other', about: ASSISTANT_CHANGE, raw: question }, signal, { alwaysAsk: true })
-    if (decision === 'deny') return this.texts.denied(stays)
-    if (decision === null) return this.texts.withdrawn
-    return null
+    return askChange(this.host.hostCards, { sessionId, about: ASSISTANT_CHANGE, question, signal, refusals: { denied: this.texts.denied(stays), withdrawn: this.texts.withdrawn } })
   }
 
   /** Why a theme file to write is refused before anything is written, or null: the rules of `themes.save` (its params), and plain text */

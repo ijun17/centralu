@@ -4,7 +4,7 @@ import { raceTimeout } from '../timing.js'
 import { rollbackCrossesMailSwitch } from '../links/mail-switch.js'
 import { machineFailureOf, type MachineFailure, type MachineRefusal } from '../links/machine-refusals.js'
 import type { DelegationHost } from './delegation-host.js'
-import type { CardShows, HostCards } from './host-cards.js'
+import { askChange, askChangeShowing, type CardShows, type HostCards } from './host-cards.js'
 import { plainQuoted } from '../tool-answers.js'
 
 /**
@@ -410,12 +410,8 @@ export class MachineFlow {
 
   /** The machine card, allow or deny only (`MACHINE_CHANGE`): the refusal the Assistant reads, or null once allowed */
   private async ask(sessionId: string, question: string, signal?: AbortSignal, shows?: CardShows): Promise<string | null> {
-    const detail = { kind: 'other' as const, about: MACHINE_CHANGE, raw: question }
-    const decision = shows ? await this.host.hostCards.askShowing(sessionId, detail, signal, { alwaysAsk: true }, shows) : await this.host.hostCards.askHost(sessionId, detail, signal, { alwaysAsk: true })
-    if (typeof decision === 'object' && decision !== null) return decision.error
-    if (decision === 'deny') return this.texts.denied
-    if (decision === null) return this.texts.withdrawn
-    return null
+    const card = { sessionId, about: MACHINE_CHANGE, question, signal, refusals: { denied: this.texts.denied, withdrawn: this.texts.withdrawn } }
+    return shows ? askChangeShowing(this.host.hostCards, card, shows) : askChange(this.host.hostCards, card)
   }
 
 }

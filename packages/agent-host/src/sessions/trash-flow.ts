@@ -1,6 +1,6 @@
 import { ASSISTANT_CHANGE, errorMessage, SessionId, type TrashedRun, type TrashedSession, type TrashedSubagentSteps, type SessionInfo } from '@cc/protocol'
 import type { TrashRequest } from '../adapters/contract.js'
-import type { HostCards } from './host-cards.js'
+import { askChange, type HostCards } from './host-cards.js'
 import { bytesText } from '../bytes-text.js'
 import { plural } from '../tool-answers.js'
 import { shown, shownPath } from '../place-labels.js'
@@ -285,9 +285,6 @@ export class TrashFlow {
 
   /** The delete card, allow or deny only (`ASSISTANT_CHANGE`): the refusal the Assistant reads, or null once allowed */
   private async ask(sessionId: string, question: string, signal?: AbortSignal, notDone: 'deleted' | 'restored' | 'archived' = 'deleted'): Promise<string | null> {
-    const decision = await this.host.hostCards.askHost(sessionId, { kind: 'other', about: ASSISTANT_CHANGE, raw: question }, signal, { alwaysAsk: true })
-    if (decision === 'deny') return this.texts.denied(notDone)
-    if (decision === null) return this.texts.withdrawn(`nothing was ${notDone}`)
-    return null
+    return askChange(this.host.hostCards, { sessionId, about: ASSISTANT_CHANGE, question, signal, refusals: { denied: this.texts.denied(notDone), withdrawn: this.texts.withdrawn(`nothing was ${notDone}`) } })
   }
 }

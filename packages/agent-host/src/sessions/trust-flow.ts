@@ -1,6 +1,6 @@
 import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences, sameApp, errorMessage } from '@cc/protocol'
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
-import type { CardShows, HostCards } from './host-cards.js'
+import { askChange, askChangeShowing, type CardShows, type HostCards } from './host-cards.js'
 import { findApp, findProject, onMachine, readProjects, type Projects, type LookupTexts } from './app-lookup.js'
 import { appLabel, projectPlace, shown, shownPath, whereText } from '../place-labels.js'
 import { plainQuoted } from '../tool-answers.js'
@@ -415,11 +415,7 @@ export class TrustFlow {
 
   /** The trust card, allow or deny only (`ASSISTANT_CHANGE`): the refusal the Assistant reads, or null once allowed */
   private async ask(sessionId: string, question: string, signal: AbortSignal | undefined, notDone: string, shows?: CardShows): Promise<string | null> {
-    const detail = { kind: 'other' as const, about: ASSISTANT_CHANGE, raw: question }
-    const decision = shows ? await this.host.hostCards.askShowing(sessionId, detail, signal, { alwaysAsk: true }, shows) : await this.host.hostCards.askHost(sessionId, detail, signal, { alwaysAsk: true })
-    if (typeof decision === 'object' && decision !== null) return decision.error
-    if (decision === 'deny') return this.texts.denied(notDone)
-    if (decision === null) return this.texts.withdrawn(`nothing was ${notDone}`)
-    return null
+    const card = { sessionId, about: ASSISTANT_CHANGE, question, signal, refusals: { denied: this.texts.denied(notDone), withdrawn: this.texts.withdrawn(`nothing was ${notDone}`) } }
+    return shows ? askChangeShowing(this.host.hostCards, card, shows) : askChange(this.host.hostCards, card)
   }
 }
