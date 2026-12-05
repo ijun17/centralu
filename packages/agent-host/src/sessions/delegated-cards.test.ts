@@ -91,9 +91,9 @@ describe('cards in work another session gave (#676, docs/plans/mailbox.md §10.6
 
   it('writes the person no notice of a card in their own work: they have the card itself', async () => {
     const target = (await w.mgr.createSession({ projectId: w.target.id, cwd: w.target.path, tool: 'claude', permissionPreset: 'normal' })).id
-    mail.m.mailbox.send(PERSON, { to: addressOf(target), text: 'the script asks', needsReply: true })
+    const asked = mail.m.mailbox.send(PERSON, { to: addressOf(target), text: 'the script asks', needsReply: true }).id
     answering(handleOf(target)).approval('a-person-work')
     expect(mail.read.to(addressOf(PERSON))).toEqual([])
-    expect(w.store.mailbox.watchedTo(addressOf(target))).toHaveLength(1)
+    expect(w.store.mailbox.recipient(asked, addressOf(target))).toMatchObject({ settled: null })
   })
 })

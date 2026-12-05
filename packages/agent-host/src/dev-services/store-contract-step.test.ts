@@ -248,7 +248,7 @@ describe('step 75: the last move of thread mail', () => {
     expect(s.mailbox.recipient(ids.ap ?? '', S1)?.held).toBe('loop')
     expect(s.held().map((r) => r.messageId)).toEqual([ids.ap])
     // A moved row is settled `legacy`: never watched, so neither reminded nor waited on
-    expect(s.mailbox.watchedTo(S3)).toEqual([])
+    expect(rows(s.raw, `SELECT r.message_id FROM mail_recipients r JOIN mail m ON m.id = r.message_id WHERE r.recipient = ? AND r.settled IS NULL AND (m.needs_reply = 1 OR m.kind = 'task')`, S3)).toEqual([])
   })
 
   it('moves a question read and not answered, and mail of exactly 180 days, and nothing a millisecond older', () => {
@@ -587,7 +587,7 @@ describe('step 76: what only migration steps name goes', () => {
     // What that build reads at a start, and what it deletes when a session leaves the trash
     // As it reads them, by the columns it knows
     expect(rows<{ id: string }>(build.raw, `SELECT id FROM sessions WHERE deleted_at IS NULL ORDER BY id`).map((x) => x.id)).toEqual(['s1', 's2'])
-    expect(build.mailbox.openTurns().map((t) => [t.sessionId, t.turnSeq])).toEqual([['s1', 1]])
+    expect(rows<{ session_id: string; turn_seq: number }>(build.raw, `SELECT session_id, turn_seq FROM mail_turns WHERE ended_at IS NULL`).map((t) => [t.session_id, t.turn_seq])).toEqual([['s1', 1]])
     expect(await build.trash.purgeSession('s3')).toBe(true)
     expect(build.trash.isTrashed('s3')).toBe(false)
   })

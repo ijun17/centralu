@@ -25,7 +25,7 @@ type Machine = Awaited<ReturnType<typeof machineHost>>
 const at = (host: Hub | Machine, sessionId: string) => sessionAddress(host.id, sessionId)
 
 /** Messages a session sent, by its address on that host */
-const sentBy = (host: Hub | Machine, sessionId: string) => host.store.mailbox.postsSince(at(host, sessionId), 0)
+const sentBy = (host: Hub | Machine, sessionId: string) => host.store.mailbox.feedOf(at(host, sessionId), { limit: 100 }).filter((m) => m.sender === at(host, sessionId)).length
 
 /** What the hub's parent `h1` was sent by the child, with its row */
 function received(hub: Hub, childId = C1) {

@@ -2,7 +2,6 @@ import type Database from 'better-sqlite3'
 import { z } from 'zod'
 import { MailChoices } from '@cc/protocol'
 import { isObj } from '../../json-value.js'
-import { isPerson, parseAddress } from '../../mail/address.js'
 import { parseJson } from './json.js'
 import { MailFacts, RELEASE_WHY, type HandledWhy, type ReleaseWhy } from './mail-facts.js'
 import { oneRow } from './rows.js'
@@ -244,11 +243,6 @@ export class MailboxRecords {
     return this.db.transaction(fn).immediate()
   }
 
-  /** Whether `sender` has a message stored under `dedupeKey` */
-  hasDedupe(sender: string, dedupeKey: string): boolean {
-    return this.db.prepare(`SELECT 1 FROM mail WHERE sender = ? AND dedupe_key = ?`).get(sender, dedupeKey) !== undefined
-  }
-
   // ── Writing ──
 
   /**
@@ -350,11 +344,6 @@ export class MailboxRecords {
 
   recipient(messageId: string, address: string): RecipientRow | undefined {
     return this.rows(`r.message_id = ? AND r.recipient = ?`, messageId, address)[0]
-  }
-
-  /** The last `limit` messages of a root, or the last before the message `before`, oldest first; none when `before` is not stored */
-  byRoot(rootId: string, opts: { before?: string; limit: number }): MailRow[] {
-    return this.page(`m.root_id = @key`, rootId, opts).reverse()
   }
 
   /**
@@ -470,12 +459,6 @@ export class MailboxRecords {
       .map((r) => r.recipient)
   }
 
-  hasDue(recipient: string, now: number): boolean {
-    return !!this.db
-      .prepare<[string, number], { one: number }>(`SELECT 1 AS one FROM mail_recipients r WHERE r.recipient = ? AND r.due_at <= ? AND r.delivered_at IS NULL AND ${WAITING} LIMIT 1`)
-      .get(recipient, now)
-  }
-
   /** Committed before a delivery is tried: a host that dies before `markDelivered` leaves a delivery that may have gone */
   markAttempt(recipient: string, ids: readonly string[], at: number): void {
     this.update('attempt_at = ?, attempts = attempts + 1', [at], recipient, ids)
@@ -497,11 +480,6 @@ export class MailboxRecords {
         )
         .run({ at, recipient, ids: idList(ids) })
     })
-  }
-
-  /** The turn the rows were taken in changed (docs/plans/mailbox.md §10.6.3): `turnSeq`, or none yet (the tool holds them queued for a turn after) */
-  fileInTurn(recipient: string, ids: readonly string[], turnSeq: number | null): void {
-    this.update('turn_seq = ?', [turnSeq], recipient, ids)
   }
 
   /** Read, keeping an earlier read time */
@@ -594,45 +572,9 @@ export class MailboxRecords {
     return this.db.prepare(`UPDATE mail_recipients SET answer_id = NULL WHERE answer_id = ? AND COALESCE(settled, 'legacy') = 'legacy'`).run(answerId).changes
   }
 
-  /**
-   * The task rows whose cause is `causeId` still open (not settled, not held, not released by a stop): the work handed on in that task (§9.4), whose
-   * answer the task waits for (docs/plans/mailbox.md §10.6.3)
-   */
-  handedOn(causeId: string): { messageId: string; sender: string; recipient: string }[] {
-    return this.db
-      .prepare<[string], { message_id: string; sender: string; recipient: string }>(
-        `SELECT r.message_id, m.sender, r.recipient FROM mail_recipients r JOIN mail m ON m.id = r.message_id
-          WHERE m.cause_id = ? AND m.kind = 'task' AND r.settled IS NULL AND r.released_at IS NULL AND (r.held IS NULL OR r.held = 'released') ORDER BY m.created_at, m.id`,
-      )
-      .all(causeId)
-      .map((r) => ({ messageId: r.message_id, sender: r.sender, recipient: r.recipient }))
-  }
-
-  /**
-   * The needsReply rows to `recipient` with no answer, not settled or moved from an older build (`legacy`): what waits for its reply (S6). `asked`:
-   * only the questions its session `from` marked as one (`facts.question`) at `since` or later that reached `recipient` or wait to (not held for
-   * the person): what holds a turn's end's report to that giver (#2348, `answerAtRest`)
-   */
-  unansweredTo(recipient: string, asked?: { from: string; since: number }): RecipientRow[] {
-    const unanswered = `r.recipient = ? AND m.needs_reply = 1 AND r.answer_id IS NULL AND COALESCE(r.settled, 'legacy') = 'legacy'`
-    if (!asked) return this.rows(`${unanswered} ORDER BY m.created_at, m.id`, recipient)
-    return this.rows(
-      `${unanswered} AND m.sender = ? AND m.created_at >= ? AND (r.held IS NULL OR r.held = 'released') AND json_valid(m.facts) AND json_extract(m.facts, '$.question') = 1
-       ORDER BY m.created_at, m.id`,
-      recipient,
-      asked.from,
-      asked.since,
-    )
-  }
-
   /** The rows delivered to `recipient` in its turn `turnSeq`, settled or not, with their messages, oldest first */
   inTurn(recipient: string, turnSeq: number): PendingRow[] {
     return this.withMessages(this.rows(`r.recipient = ? AND r.turn_seq = ? ORDER BY m.created_at, m.id`, recipient, turnSeq))
-  }
-
-  /** The watched rows to `recipient` not settled */
-  watchedTo(recipient: string): RecipientRow[] {
-    return this.rows(`r.recipient = ? AND r.settled IS NULL AND ${WATCHED} ORDER BY m.created_at, m.id`, recipient)
   }
 
   /** The watched rows of `sender`'s messages not settled */
@@ -721,30 +663,6 @@ export class MailboxRecords {
   // ── Cover (§10.3) ──
 
   /**
-   * A row that spares `r` a reminder (D23): of a watched message or task its recipient sent after `r` was delivered, whose cause
-   * is null or the starter of the turn `r` was delivered in, not settled, held or released. A task's open row is what it owes
-   * (§10.6.3), so it covers while it is open. Null when there is none
-   */
-  covering(r: RecipientRow): RecipientRow | null {
-    if (r.deliveredAt === null) return null
-    const party = parseAddress(r.recipient)
-    const starter =
-      r.turnSeq !== null && party?.kind === 'session'
-        ? (this.db.prepare<[string, number], { s: string | null }>(`SELECT starter_id AS s FROM mail_turns WHERE session_id = ? AND turn_seq = ?`).get(party.sessionId, r.turnSeq)?.s ?? null)
-        : null
-    return (
-      this.rows(
-        `m.sender = ? AND m.created_at > ? AND (m.cause_id IS NULL OR m.cause_id = ?) AND ${WATCHED}
-           AND r.settled IS NULL AND r.released_at IS NULL AND (r.held IS NULL OR r.held = 'released')
-         ORDER BY m.created_at, m.id, r.recipient LIMIT 1`,
-        r.recipient,
-        r.deliveredAt,
-        starter,
-      )[0] ?? null
-    )
-  }
-
-  /**
    * The rows to `recipient` the unanswered reminder watches (docs/plans/mailbox.md §10.2): of a message that needs a reply, delivered, and neither
    * settled (an older build's `legacy` row is), released, answered by a held answer nor held. Oldest first
    */
@@ -771,104 +689,6 @@ export class MailboxRecords {
       )
       .all()
       .map((r) => r.recipient)
-  }
-
-  /** The senders of rows released for `why` and not told yet (D25): those the reminder's sweep tells, each once its follow-up budget allows */
-  untoldSenders(why: readonly ReleaseWhy[]): string[] {
-    return this.db
-      .prepare<[string], { sender: string }>(
-        `SELECT DISTINCT m.sender FROM mail_recipients r JOIN mail m ON m.id = r.message_id
-          WHERE r.released_at IS NOT NULL AND r.told_at IS NULL AND r.released_why IN (SELECT value FROM json_each(?))`,
-      )
-      .all(JSON.stringify(why))
-      .map((r) => r.sender)
-  }
-
-  // ── Guards and counts ──
-
-  /** Messages `sender` sent since `since`: the post rate (§7.5), read from `mail_sender` */
-  postsSince(sender: string, since: number): number {
-    return this.count(`SELECT COUNT(*) AS n FROM mail WHERE sender = ? AND created_at >= ?`, sender, since)
-  }
-
-  /**
-   * What the mail between `a` and `b` set going since `since` (the pair's warning, §7.5): the turns of one that a session's message started and that
-   * carried the other's mail, and each task of one that joined a turn of the other's it did not start (docs/plans/mailbox.md §10.6.3: a task joins a
-   * running turn, where it started a turn of its own before). A turn the person started, by their words or their message, counts toward no warning
-   * (Q-M3a-12); a task that joined it does
-   */
-  pairTurnsSince(a: string, b: string, since: number): number {
-    const pair = `((r.recipient = @a AND m.sender = @b) OR (r.recipient = @b AND m.sender = @a)) AND r.turn_seq IS NOT NULL AND r.delivered_at >= @since`
-    const turnOf = `r.recipient LIKE 'session:%/' || t.session_id AND t.turn_seq = r.turn_seq`
-    return this.count(
-      `SELECT (SELECT COUNT(DISTINCT r.recipient || ':' || r.turn_seq) FROM mail_recipients r JOIN mail m ON m.id = r.message_id
-                WHERE ${pair} AND EXISTS (SELECT 1 FROM mail_turns t JOIN mail s ON s.id = t.starter_id
-                                           WHERE ${turnOf} AND t.started_by = 'mail' AND s.sender LIKE 'session:%'))
-            + (SELECT COUNT(*) FROM mail_recipients r JOIN mail m ON m.id = r.message_id
-                WHERE ${pair} AND m.kind = 'task' AND NOT EXISTS (SELECT 1 FROM mail_turns t WHERE ${turnOf} AND t.starter_id = m.id)) AS n`,
-      { a, b, since },
-    )
-  }
-
-  /** Whether `sender` sent `recipient` this very text since `since` (the repeat guard, §7.5) */
-  sameBody(sender: string, recipient: string, body: string, since: number): boolean {
-    return (
-      this.count(
-        `SELECT COUNT(*) AS n FROM mail m JOIN mail_recipients r ON r.message_id = m.id
-          WHERE m.sender = ? AND r.recipient = ? AND m.body = ? AND m.created_at >= ?`,
-        sender,
-        recipient,
-        body,
-        since,
-      ) > 0
-    )
-  }
-
-  /**
-   * Requests from `senders` to the Assistant since `since` (§7.6): their messages and tasks with a row to it, leaving
-   * out a reply to a needsReply message or a task the Assistant sent that sender, and a clarification (`facts.clarifies`)
-   */
-  requestsSince(senders: readonly string[], assistant: string, since: number): number {
-    return this.count(
-      `SELECT COUNT(*) AS n FROM mail m
-        WHERE m.sender IN (SELECT value FROM json_each(@senders)) AND m.kind IN ('message', 'task') AND m.created_at >= @since
-          AND EXISTS (SELECT 1 FROM mail_recipients r WHERE r.message_id = m.id AND r.recipient = @assistant)
-          AND NOT (json_valid(m.facts) AND COALESCE(json_type(m.facts, '$.clarifies'), '') = 'text')
-          AND NOT EXISTS (SELECT 1 FROM mail t JOIN mail_recipients tr ON tr.message_id = t.id AND tr.recipient = m.sender
-                           WHERE t.id = m.reply_to AND t.sender = @assistant AND (t.needs_reply = 1 OR t.kind = 'task'))`,
-      { senders: idList(senders), assistant, since },
-    )
-  }
-
-  /**
-   * Centralu's follow-ups to `recipient` (reminders and unanswered notices): those waiting to be delivered, and those delivered since `since` (D24). One
-   * read without a delivery (a reminder dropped as settled, `mail read`) waits for nothing and woke nothing, so it is neither
-   */
-  followUpsTo(recipient: string, since: number): RecipientRow[] {
-    return this.rows(
-      `r.recipient = ? AND m.kind = 'notice' AND m.sender = 'centralu'
-         AND json_valid(m.facts) AND (json_type(m.facts, '$.reminder') IS NOT NULL OR json_type(m.facts, '$.unanswered') IS NOT NULL)
-         AND ((r.delivered_at IS NULL AND r.read_at IS NULL) OR r.delivered_at >= ?)
-       ORDER BY m.created_at, m.id`,
-      recipient,
-      since,
-    )
-  }
-
-  /** The rows of `sender`'s needsReply messages and tasks released and not yet told (D25) */
-  releasedUntold(sender: string): RecipientRow[] {
-    return this.rows(`m.sender = ? AND ${WATCHED} AND r.released_at IS NOT NULL AND r.told_at IS NULL ORDER BY m.created_at, m.id, r.recipient`, sender)
-  }
-
-  /** The records of delegations refused for `projectId` (§7.4), or for every project when none is given, each with the caller it went to */
-  refusedRecords(projectId?: string): PendingRow[] {
-    return this.withMessages(
-      this.rows(
-        `m.sender = 'centralu' AND m.kind = 'notice' AND json_valid(m.facts) AND json_extract(m.facts, '$.refused.projectId') IS NOT NULL AND (@project IS NULL OR json_extract(m.facts, '$.refused.projectId') = @project)
-         ORDER BY r.recipient, m.created_at, m.id`,
-        { project: projectId ?? null },
-      ),
-    )
   }
 
   // ── Handoff and trash (§7.7) ──
@@ -1015,13 +835,6 @@ export class MailboxRecords {
       .run(t.sessionId, t.turnSeq, t.messageId, t.starterId, t.startedBy, t.startedAt)
   }
 
-  /** Whose the open turn is and what it is the work of, decided again in place (#1639, `MailTurns.restate`) */
-  restateTurn(sessionId: string, turnSeq: number, t: Pick<TurnRecord, 'messageId' | 'starterId' | 'startedBy'>): void {
-    this.db
-      .prepare(`UPDATE mail_turns SET message_id = ?, starter_id = ?, started_by = ? WHERE session_id = ? AND turn_seq = ? AND ended_at IS NULL`)
-      .run(t.messageId, t.starterId, t.startedBy, sessionId, turnSeq)
-  }
-
   /** The session's turn `turnSeq`, ended or not, or null */
   turn(sessionId: string, turnSeq: number): TurnRecord | null {
     const row = this.db.prepare<[string, number], TurnSql>(`SELECT * FROM mail_turns WHERE session_id = ? AND turn_seq = ?`).get(sessionId, turnSeq)
@@ -1037,90 +850,8 @@ export class MailboxRecords {
     return this.withMessages(this.rows(`m.sender = 'centralu' AND m.kind = 'notice' AND r.delivered_at IS NULL AND r.attempt_at IS NULL AND json_valid(m.facts) AND ${of} = COALESCE(?, ${of}) ORDER BY m.created_at, m.id`, value))
   }
 
-  nextTurnSeq(sessionId: string): number {
-    return this.count(`SELECT COALESCE(MAX(turn_seq), 0) + 1 AS n FROM mail_turns WHERE session_id = ?`, sessionId)
-  }
-
-  /** Turns no host recorded an end of: what a host that starts finds the last one left (`MailTurns.closeStale`) */
-  openTurns(): TurnRecord[] {
-    return this.db.prepare<[], TurnSql>(`SELECT * FROM mail_turns WHERE ended_at IS NULL`).all().map(toTurnRecord)
-  }
-
   endTurn(sessionId: string, turnSeq: number, at: number, outcome: string): void {
     this.db.prepare(`UPDATE mail_turns SET ended_at = ?, outcome = ? WHERE session_id = ? AND turn_seq = ? AND ended_at IS NULL`).run(at, outcome, sessionId, turnSeq)
-  }
-
-  /** How the session's turn `turnSeq` was cut, a stop's cause (`StopWhy`): no reminder follows a turn the person stopped or that failed (docs/plans/mailbox.md §10.1) */
-  setTurnEndedHow(sessionId: string, turnSeq: number, how: ReleaseWhy): void {
-    this.db.prepare(`UPDATE mail_turns SET ended_how = ? WHERE session_id = ? AND turn_seq = ?`).run(how, sessionId, turnSeq)
-  }
-
-  /**
-   * The session's last turn that ended (a canceled delivery is no turn): who started it (`person` too for a turn the person's mail started: they spoke
-   * through the Inbox), when it ended and how it was cut (`ended_how`, null for a turn that ended as turns do; a word this build does not know reads as
-   * `interrupted`, a stop all the same), or null
-   */
-  lastTurnEnded(sessionId: string): { startedBy: string; endedAt: number; endedHow: ReleaseWhy | null } | null {
-    const row = this.db
-      .prepare<[string], { started_by: string; ended_at: number; ended_how: string | null; starter: string | null }>(
-        `SELECT t.started_by, t.ended_at, t.ended_how, s.sender AS starter FROM mail_turns t LEFT JOIN mail s ON s.id = t.starter_id
-          WHERE t.session_id = ? AND t.ended_at IS NOT NULL AND COALESCE(t.outcome, '') <> 'canceled' ORDER BY t.turn_seq DESC LIMIT 1`,
-      )
-      .get(sessionId)
-    if (!row) return null
-    const how = row.ended_how === null ? null : (RELEASE_WHY.find((w) => w === row.ended_how) ?? 'interrupted')
-    return { startedBy: row.starter !== null && isPerson(row.starter) ? 'person' : row.started_by, endedAt: row.ended_at, endedHow: how }
-  }
-
-  /** When the turn the row was delivered in ended, or null: still running, or none recorded */
-  turnEndOf(r: Pick<RecipientRow, 'recipient' | 'turnSeq'>): number | null {
-    const party = parseAddress(r.recipient)
-    if (r.turnSeq === null || party?.kind !== 'session') return null
-    return this.db.prepare<[string, number], { e: number | null }>(`SELECT ended_at AS e FROM mail_turns WHERE session_id = ? AND turn_seq = ?`).get(party.sessionId, r.turnSeq)?.e ?? null
-  }
-
-  /** The running turn's work message is known only now (a delegation is written after its turn began): it is that work's, and the task started it */
-  setTurnMessage(sessionId: string, turnSeq: number, messageId: string): void {
-    this.db
-      .prepare(`UPDATE mail_turns SET message_id = ?, starter_id = COALESCE(starter_id, ?) WHERE session_id = ? AND turn_seq = ? AND ended_at IS NULL AND message_id IS NULL`)
-      .run(messageId, messageId, sessionId, turnSeq)
-  }
-
-  /**
-   * Turns since `since` that mail from a session or a Centralu follow-up started (the host's warning, §7.5): `started_by = 'mail'`
-   * and a starter that is a session's message, or Centralu's reminder or notice of unanswered mail. The person's words and a
-   * report do not count, nor a turn whose delivery was not taken (`canceled`). One session's when `session` is given
-   */
-  mailStartedSince(since: number, session?: string): number {
-    return this.count(`SELECT COUNT(*) AS n FROM (${MAIL_STARTED}) WHERE (@session IS NULL OR session_id = @session)`, { since, session: session ?? null })
-  }
-
-  /** When the person last started a turn of the session (their word, §7.5's pair warning), or null */
-  lastPersonTurn(sessionId: string): number | null {
-    return this.db.prepare<[string], { at: number | null }>(`SELECT MAX(started_at) AS at FROM mail_turns WHERE session_id = ? AND started_by = 'person'`).get(sessionId)?.at ?? null
-  }
-
-  /** When the person last wrote to `recipient`, or null */
-  lastFromPerson(recipient: string): number | null {
-    return (
-      this.db
-        .prepare<[string], { at: number | null }>(`SELECT MAX(m.created_at) AS at FROM mail m JOIN mail_recipients r ON r.message_id = m.id WHERE m.sender = 'person' AND r.recipient = ?`)
-        .get(recipient)?.at ?? null
-    )
-  }
-
-  /**
-   * The parties of watched rows not settled, as recipients or senders: whom the delivery's sweep checks are still here (`partyGone`, §7.7). A row sent
-   * to the role waits for the next Assistant (`moveRole`), not for the session that held it
-   */
-  openParties(): string[] {
-    return this.db
-      .prepare<[], { a: string }>(
-        `SELECT r.recipient AS a FROM mail_recipients r JOIN mail m ON m.id = r.message_id WHERE r.settled IS NULL AND COALESCE(r.via, '') <> '${ROLE_VIA}' AND ${WATCHED}
-         UNION SELECT m.sender FROM mail m JOIN mail_recipients r ON r.message_id = m.id WHERE r.settled IS NULL AND ${WATCHED}`,
-      )
-      .all()
-      .map((r) => r.a)
   }
 
   // ── Rows ──
@@ -1223,12 +954,6 @@ type TurnSql = { session_id: string; turn_seq: number; message_id: string | null
 function toTurnRecord(r: TurnSql): TurnRecord {
   return { sessionId: r.session_id, turnSeq: r.turn_seq, messageId: r.message_id, starterId: r.starter_id, startedBy: r.started_by, startedAt: r.started_at, endedAt: r.ended_at, outcome: r.outcome }
 }
-/** The turns `mailStartedSince` counts, as a subquery over `@since` */
-const MAIL_STARTED = `SELECT t.session_id, t.started_at FROM mail_turns t JOIN mail s ON s.id = t.starter_id
-   WHERE t.started_by = 'mail' AND t.started_at >= @since AND COALESCE(t.outcome, '') <> 'canceled'
-     AND (s.sender LIKE 'session:%' OR (s.sender = 'centralu' AND s.kind = 'notice' AND json_valid(s.facts)
-          AND (json_type(s.facts, '$.reminder') IS NOT NULL OR json_type(s.facts, '$.unanswered') IS NOT NULL)))`
-
 function toRecipient(r: RecipientSql): RecipientRow {
   return {
     messageId: r.message_id,

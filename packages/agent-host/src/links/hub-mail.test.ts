@@ -87,7 +87,7 @@ describe('the hub takes mail from a session it started on a linked machine (#206
     const { hub, call, addressOf } = await rig()
     expect(await call({ sessionId: C1, text: 'once' })).toMatchObject({ ok: true })
     expect(await call({ sessionId: C1, text: 'x'.repeat(BODY_CHARS + 1) })).toEqual({ ok: false, why: 'too_long', text: 'Hub mac refused the message (too_long), so nothing was written.' })
-    expect(hub.store.mailbox.postsSince(addressOf(`m1.${C1}`), 0)).toBe(1)
+    expect(hub.store.mailbox.feedOf(addressOf(`m1.${C1}`), { limit: 10 }).filter((m) => m.sender === addressOf(`m1.${C1}`))).toHaveLength(1)
     await expect(call({ sessionId: C1 })).rejects.toThrow('Not a call this computer reads')
   })
 
