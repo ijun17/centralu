@@ -14,7 +14,7 @@ them is reviewed at the deep tier (`.centralu/tiers.json`, `pnpm tier`).
 |---|---|
 | [inter-agent-content.md](inter-agent-content.md) | Text one agent passes to another; Claude's independent-session messaging |
 | [start-agent.md](start-agent.md) | Starting other sessions in the same project: the child's preset, depth and workspace |
-| [ask-project.md](ask-project.md) | Starting a session in another project, and a linked machine's session asking this computer |
+| [ask-project.md](ask-project.md) | Starting a session in another project, and a linked machine's session reaching this computer |
 | [tool-matrix.md](tool-matrix.md) | What each session's tools can do: the two roles, the role × tool matrix and each role's rules |
 | [mailbox-and-requests.md](mailbox-and-requests.md) | The mailbox's boundaries, the one hold's accepted gaps, a session asking the Assistant |
 | [assistant-commands.md](assistant-commands.md) | The Assistant's start in a project, `sessions start` on a linked machine, the switch, proposals, the `centralu` tool |

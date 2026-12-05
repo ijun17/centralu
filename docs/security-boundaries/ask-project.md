@@ -22,8 +22,7 @@ named project, whose report comes back to the caller by mail ([tool-matrix.md](t
   delegation the start records), so at the default depth of 1 it cannot start agents of its own, and two projects
   that consented to each other cannot pass work back and forth through new sessions without a person. No preset opens
   it. The same holds across machines (#838 item 12): the asking side sends the depth the asked session works at, the
-  caller's depth plus one, with the task (`host.mail`'s `task.depth` from a hub, `hub.askProject`'s `depth` from a
-  machine, #1948 step 6); the task keeps it (`facts.agentDepth`, written by the receiving host), and the session counts
+  caller's depth plus one, with the task (`host.mail`'s `task.depth` from a hub, #1948 step 6); the task keeps it (`facts.agentDepth`, written by the receiving host), and the session counts
   it from the delivery that gives it the task until that turn ends (`hubAskDepthKey`), so it refuses to start agents
   as one started on its own machine would. A machine or hub from before #838 neither sends nor reads it: there, a
   linked ask still counts the asked session as one the person started.
@@ -44,19 +43,20 @@ named project, whose report comes back to the caller by mail ([tool-matrix.md](t
   in the caller's context can reach the target project as a task. The target's approvals, the
   visible session and Stop are the controls left; revoking the pair ends it.
 
-## A linked machine's session asking this computer (#550)
+## A linked machine's session reaching this computer (#550, #2067)
 
 The reverse direction of linked machines ([plans/remote-hub.md](../plans/remote-hub.md) §12.7). The plan treats a linked
 machine as the less trusted side: a compromised server must not reach the person's computer by default (remote-hub.md §3.2). So:
 
-- **Off by default, per machine, on this computer.** Only the hub's Settings → Machines turns it on, and the switch is
-  read at every call; off refuses at once and forgets the pairs. It is stored on the machine's row and goes with it.
-- **An allowlist of two calls**, `hub.projects` and `hub.askProject`, answered only through the handler the hub's link
-  to that machine was given. A machine cannot reach any RPC method, the router, a session's conversation, a file, an
-  app or the Assistant through it; anything else is "Unknown method". The machine is the link's own, never what a
-  call says, and at most 16 of its calls run at once. A build without the handler drops such a call.
-- **Mail is the one exception to the switch** (#2067, owner decision 2026-11-09: every agent may mail every other,
-  across machines): `hub.mail`, `hub.mailRows` and `hub.find` are answered whatever the switch says. A message is
+- **A machine asks this computer for nothing but mail and apps.** Its asks into this computer's projects (`hub.projects`,
+  `hub.askProject`), the switch per machine in Settings → Machines, the pairs approved on its card and the hub's card
+  for each pair went with ask_project (#2633, design §9; [protocol.md](../protocol.md) §3.2): a machine's session reaches
+  a session here by mail, like any session. What it may call is an allowlist (`reverseCalls`, links/reverse-calls.ts),
+  answered only through the handler the hub's link to that machine was given: `hub.mail`, `hub.mailRows` and `hub.find`,
+  and its apps' `hub.apps`, `hub.appCall`, `hub.appCancel` and `hub.appNotice`. A machine cannot reach any RPC method, the
+  router, a session's conversation, a file or the Assistant through it; anything else is "Unknown method". The machine is
+  the link's own, never what a call says. A build without the handler drops such a call.
+- **Mail** (#2067, owner decision 2026-11-09: every agent may mail every other, across machines) has no switch. A message is
   written by the recipient's host through its one send, guards included, from the sender the link names (a machine's
   session is qualified with the link's machine id, never with what the call says), and the recipient reads it as
   another session's text, never as the person's (`cite` is refused across). A machine's notice is that machine's
@@ -79,25 +79,9 @@ machine as the less trusted side: a compromised server must not reach the person
   them handed over; anything else is refused and logged. **Residual:** a hub may say `forPerson` of any send of its
   own; a hub already writes the person's answers on its machines (`host.mail` from `person`), so this gives it no
   right it did not have.
-- **The hub's card for each pair**, raised in the hub's session that would get the task, so only the hub's windows can
-  answer it, and raised whatever that session's preset: `auto` there answers no card of another machine (#550 review).
-  It names the machine and the asking session there, quoted on one line;
-  turning the switch off closes it. Approving it is remembered for the
-  pair until withdrawn (owner decision 2026-10-18): the person approves each session of the machine once per project.
-- **The rules of a start here** for what runs, but on an existing session: an existing ordinary session only, never created; a busy one gets
-  the task as mail, held until it can take it (#1948 step 6), as one here does; the task from that session on that machine
-  (its address here, `<machine>.<id>`), never as the person or an Assistant (so a session that directs would get it as
-  someone else's words); the agent depth counted across the link; the switch going off withdraws its tasks not given
-  yet; once the pair is approved, the
-  target session works under its own preset, trust and approvals (its `auto`, if it has it, then applies to its tool
-  calls, never to the pair's card); the answer cut to size; paths in it listed on the machine and none opened.
-- **Residual:** the machine names the asking session itself. A compromised machine can use any pair approved for any of
-  its sessions, and so reach every project of this computer that a session of that machine was approved for; that is
-  what the switch and each approval consent to, and withdrawing a pair or turning the switch off ends it. While the
-  switch is on, it can also raise this computer's card as often as its calls allow (16 at once), under names it chose;
-  the card says which machine asks, and turning the switch off refuses every call from then on. The task text
-  is the machine's agent's words, as for any start in another project (the residual above). The machine reads its own trust and depth gates
-  before it asks; a caller there losing trust while this computer's card stands does not withdraw the card.
+- **Residual:** the machine names the sender of its mail itself, within its own sessions. A compromised machine can mail
+  any session here, as its own agents' words and never the person's, through the guards of the one send; what it writes
+  is read as another session's text.
 
 JSON framing prevents ambiguous transcript-line assembly; it does **not** make text safe
 for an LLM to obey or eliminate prompt injection. Tool scopes and typed approval checks

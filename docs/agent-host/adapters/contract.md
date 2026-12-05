@@ -181,10 +181,9 @@ Implementation rules:
   host swallowed, which no later process replays, so the leaving host ends the turn with that error now ("Centralu was
   going to retry this turn, but it restarted first. Send a message to go on."); no later host sends anything. It says so before the host is marked as leaving, so the
   end is the provider's error and not a quit's stop; a note already handed to the tool leaves as any running turn does. A session with
-  no process when the time comes ends the same way. **A task a hub asked with `hub.askProject`** marks its depth for the input (`hub_ask_depth:`), and Codex fails the tracked input when the turn
-  fails, before the host sees the error: the failure takes the mark down only when no retry stands once the error was seen
-  (`TurnContinue.stands`); the end the turn reaches later takes it, so the continued turn keeps the depth (#2015). Other observers of a
-  tracked input's failure (a caller's notes into a running turn) still read a held error as a refusal (#2029).
+  no process when the time comes ends the same way. A tracked input carries no depth mark: the hub's ask (`hub.askProject`) that wrote one went with ask_project (#2633, design §9),
+  and nothing writes `hub_ask_depth` now. Codex fails the tracked input when the turn
+  fails, before the host sees the error, so an observer of a tracked input's failure (a caller's notes into a running turn) still reads a held error as a refusal (#2029).
   **A crash of the host** during the wait ends the process with it: the next start finds the session `working` with no
   process and marks the turn stopped, as any crash's ([../lifecycle/turn-endings-and-mail.md](../lifecycle/turn-endings-and-mail.md)). The retry is not resumed (it lived in the dead host).
   Before #1895 step 4 PR 1 a keeper kept the process, and the next host that took it over idle ended the turn as one a

@@ -18,7 +18,7 @@ export function reverseCalls(o: {
   /** Mail across linked machines (mail/across.ts): a machine's session's message, what became of mail, and a search */
   across?: Pick<MailAcross, 'fromMachine' | 'rows' | 'answerFind'>
   /**
-   * This computer's apps used from the machine (#1938, docs/plans/remote-hub.md §13.5): answered whatever the switch says,
+   * This computer's apps used from the machine (#1938, docs/plans/remote-hub.md §13.5): answered with no switch,
    * as `LinkedAppCalls` decides who may reach what; and a machine's app's notice to a session here that called it
    */
   apps?: { calls: Pick<LinkedAppCalls, 'list' | 'call' | 'cancel'>; notice(machine: { id: string; name: string }, p: LinkedAppNoticeParams): Promise<void> }
