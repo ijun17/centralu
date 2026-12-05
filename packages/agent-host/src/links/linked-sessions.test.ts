@@ -135,6 +135,9 @@ describe('reading a linked machine for the hub’s assistant', () => {
     expect(await refusing.origin(project!)).toEqual({ ok: false, said: { fact: 'refused', computer: 'Box', why: 'session_not_found' } })
     const reading = linkedReader(() => [m], async () => ({ origin: 'git@github.com:me/apps.git' }))
     expect(await reading.origin(project!)).toEqual({ ok: true, origin: 'git@github.com:me/apps.git' })
+    // A project without an origin answers null; an answer that does not parse is `unreadable`, not "no origin"
+    expect(await linkedReader(() => [m], async () => ({ origin: null })).origin(project!)).toEqual({ ok: true, origin: null })
+    expect(await linkedReader(() => [m], async () => ({ origin: 7 })).origin(project!)).toEqual({ ok: false, said: { fact: 'unreadable', computer: 'Box' } })
   })
 
   // The window reads 'older' for it (`LinkedMachine.hubAuto`, links.test.ts): the model is told the same, not the machine's "Unknown method" (#1143)

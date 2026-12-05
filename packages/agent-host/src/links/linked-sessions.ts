@@ -406,9 +406,11 @@ export function linkedSessions(
     },
 
     origin(project) {
-      return viaProject(project.id, async () => {
-        const r = RpcMethods['projects.origin'].result.safeParse(await route('projects.origin', { projectId: project.id }))
-        return { origin: r.success ? r.data.origin : null }
+      return viaProject(project.id, async (m) => ({ raw: await route('projects.origin', { projectId: project.id }), m })).then((r) => {
+        if (!r.ok) return r
+        // The machine's answer, read with the method's result schema: one that does not parse is `unreadable`, not "no origin"
+        const read = RpcMethods['projects.origin'].result.safeParse(r.raw)
+        return read.success ? { ok: true as const, origin: read.data.origin } : refusal({ fact: 'unreadable', computer: r.m.name })
       })
     },
 
