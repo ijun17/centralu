@@ -2311,9 +2311,9 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
       expect(r.isError, `${id} ${r.text}`).toBeFalsy()
       expect(r.text.startsWith(`${label}:`), id).toBe(true)
     }
-    for (const id of [HUB_ORCH.slice(0, 8), onM1(ORCH)]) {
-      expect(await as('read', { sessionId: id }), id).toMatchObject({ isError: true, text: expect.stringContaining(`no session you can see has the id "${id}"`) })
-    }
+    expect(await as('read', { sessionId: HUB_ORCH.slice(0, 8) })).toMatchObject({ isError: true, text: expect.stringContaining(`no session you can see has the id "${HUB_ORCH.slice(0, 8)}"`) })
+    // The hub does not know the machine's Assistant: the machine answers that it shares no such session
+    expect(await as('read', { sessionId: onM1(ORCH) })).toMatchObject({ isError: true, text: expect.stringContaining('is not a session Remote box shares with this computer') })
     const listed = (await as('find')).text
     for (const [label] of readable) expect(listed, label).toContain(`  ${label} · resting`)
     expect(listed).not.toMatch(/"(hub-orch|orch)"/)
@@ -2338,9 +2338,11 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
   it('neither reads nor directs the machine’s assistant', async () => {
     const { tool, remote } = await rig()
     const id = onM1(ORCH)
-    expect(await tool('sessions', 'read', { sessionId: id })).toMatchObject({ isError: true, text: expect.stringContaining(`no session you can see has the id "${id}"`) })
+    // The hub does not know it, so the machine answers, which shares no Assistant
+    expect(await tool('sessions', 'read', { sessionId: id })).toMatchObject({ isError: true, text: expect.stringContaining('is not a session Remote box shares with this computer') })
     const sent = await tool('mail', 'send', { to: id, text: 'do it', needsReply: true })
-    expect(sent).toMatchObject({ isError: true, text: expect.stringContaining(`no session you can see has the id "${id}"`) })
+    // The machine answers mail to it as to a session it does not have (its fact `gone`)
+    expect(sent).toMatchObject({ isError: true, text: expect.stringContaining('an archived session gets no mail') })
     // Named, never by an address
     expect(sent.text).not.toContain('session:')
     expect(remote.store.messages.loadMessages(ORCH, 5).map((m) => (m.payload as { text?: string }).text)).not.toContain('do it')
@@ -2348,10 +2350,10 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
 
   it("changes no setting of the machine's assistant nor its coordinator, on the hub nor there (#1941 review)", async () => {
     const { tool, remote } = await rig()
-    // The machine shares no Assistant, so the hub has no session by that id
+    // The machine shares no Assistant: the hub, which does not know it, asks the machine, which refuses it
     expect(await tool('centralu', 'update_session_settings', { sessionId: onM1(ORCH), model: 'scripted-1' })).toMatchObject({
       isError: true,
-      text: expect.stringContaining(`no session you can see has the id "${onM1(ORCH)}"`),
+      text: expect.stringContaining('is not a session Remote box shares with this computer'),
     })
     expect(await tool('centralu', 'update_session_settings', { sessionId: onM1(COORD), model: 'scripted-1' })).toMatchObject({ isError: true })
     // The machine refuses one too, as a hub from before the hub's own check asks it
@@ -2360,6 +2362,19 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
       await expect(asHub.call('agents.updateSettings', { sessionId: id, model: 'scripted-1', by: 'orchestrator' })).rejects.toThrow(`Not a session this machine shares: ${id}`)
     }
     expect(remote.mgr.listSessions().filter((s) => s.model === 'scripted-1')).toEqual([])
+  })
+
+  // Design §3 "보관된 세션도 읽기 가능": the hub does not mirror a machine's archive, so an id it lacks goes to the machine, which answers it
+  it('reads a session archived on the machine by its id, which the hub no longer lists, and leaves its settings to the machine to refuse', async () => {
+    const { tool, remote, hub } = await rig()
+    await remote.mgr.trash.trashSession(W1)
+    await eventually(() => !hub.mgr.sessions.directory.remote().some((s) => s.id === `m1.${W1}`))
+    for (const id of [onM1(W1), `m1.${W1}`]) {
+      const read = await tool('sessions', 'read', { sessionId: id, turns: 2 })
+      expect(read.isError, `${id} ${read.text}`).toBeFalsy()
+      expect(read.text).toContain('done 29')
+    }
+    expect(await tool('centralu', 'update_session_settings', { sessionId: onM1(W1), model: 'scripted-1' })).toMatchObject({ isError: true, text: expect.stringContaining('is not a session Remote box shares with this computer') })
   })
 
   it('mails a machine’s session as the hub’s assistant: mail there that needs a reply and starts its turn, or a note that needs none (#1948 step 6)', async () => {
@@ -2790,6 +2805,20 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     const path = remote.mgr.listSessions().find((s) => `m1.${s.id}` === r.sessionId)!.worktree!.path
     expect((await agent(r.sessionId)).text).toMatch(/^Archived /)
     expect([existsSync(path), remote.mgr.listSessions().some((s) => `m1.${s.id}` === r.sessionId), records()]).toEqual([true, false, []])
+  })
+
+  // Design §3: what the archive's answer says, "it stays readable", holds for a child archived on its machine
+  it('reads the child it archived there by the id the archive answered with', async () => {
+    const { answer, start, agent, hub } = await rig()
+    const call = start()
+    await answer('allow')
+    const r = await call
+    if (!r.ok) throw new Error(r.error)
+    const next = /sessions\(action="read", args=\{sessionId: "([^"]+)"\}\) still reads it/.exec((await agent(r.sessionId)).text)?.[1]
+    expect(next).toBe(`m1.${r.sessionId.slice('m1.'.length, 'm1.'.length + 8)}`)
+    const read = await hub.mgr.runCentraluTool('h1', 'sessions', { action: 'read', args: { sessionId: next } })
+    expect(read.isError, read.text).toBeFalsy()
+    expect(read.text.startsWith(`"${next}" (${next}):`)).toBe(true)
   })
 
   // Design §6 "별", W24: the machine's star refuses it there, and the hub words that fact, never the machine's sentence

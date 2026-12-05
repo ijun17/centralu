@@ -50,7 +50,10 @@ export type ListedSession = SessionRow & {
 export type SessionDirectory = {
   /** Live sessions here, the Assistant's included */
   here(): readonly SessionRow[]
-  /** Archived sessions here whose id starts with `prefix` */
+  /**
+   * Archived sessions whose id starts with `prefix`: here, or for a linked machine's prefix (`<machine>.<id>`) the one it names, which the
+   * hub cannot list: that machine answers for it (its archive, or that it shares no such session)
+   */
   archived(prefix: string): readonly SessionRow[]
   /** The linked machines' sessions their mirror holds */
   remote(): readonly SessionRow[]
@@ -113,10 +116,9 @@ export function resolve(dir: SessionDirectory, word: string, reads: (s: SessionR
   const whole = idPart.length > SHORT_ID_CHARS
   if ((idPart.length === SHORT_ID_CHARS || idPart.length === FULL_ID_CHARS) && UUID_PART.test(idPart)) {
     const p = idPart.toLowerCase()
-    const pool =
-      machine === null
-        ? [...dir.here().filter((s) => !s.machine), ...dir.archived(p)]
-        : dir.remote().filter((s) => s.id.toLowerCase().startsWith(`${machine.toLowerCase()}.`))
+    // One rule for an id here and another machine's: the live sessions of its place, then its archive
+    const live = machine === null ? dir.here().filter((s) => !s.machine) : dir.remote().filter((s) => s.id.toLowerCase().startsWith(`${machine.toLowerCase()}.`))
+    const pool = [...live, ...dir.archived(machine === null ? p : `${machine}.${p}`)]
     const own = (s: SessionRow) => s.id.slice(s.id.lastIndexOf('.') + 1).toLowerCase()
     const hits = pool.filter((s) => reads(s) && (whole ? own(s) === p : own(s).startsWith(p)))
     const [only] = hits

@@ -1,5 +1,5 @@
 import type { AcrossRefusal, LinkedSessions, RecallHit } from '../adapters/contract.js'
-import type { SessionRow } from '../session-ref.js'
+import { shortId, type SessionDirectory, type SessionRow } from '../session-ref.js'
 import { startOutcome } from './local-ports.js'
 import type { RemoteAgents } from './remote-agents.js'
 import type { ActOutcome, SessionsImpl } from './ports.js'
@@ -21,7 +21,7 @@ export type RemoteSessionsHost = {
  * The linked machines' sessions (design §10 "세션 원격 구현"): the same calls as this computer's, through the tunnel to the machine that
  * holds each. Its rows are what the hub's mirror of each machine holds; an Assistant's on a machine is read by no one (§6 "권한")
  */
-export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & { rows(): SessionRow[] } {
+export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & Pick<SessionDirectory, 'archived'> & { rows(): SessionRow[] } {
   /** A machine's session as a reader may see it: null for an Assistant's, else whether its project is untrusted there */
   const readable = (reader: LinkedSessions, id: string): { untrusted: boolean } | null => {
     const facts = reader.readerFacts(id)
@@ -33,6 +33,16 @@ export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & { rows(
   const refused = (r: AcrossRefusal): ActOutcome => ({ state: 'refused', said: r.said })
   return {
     rows,
+    /*
+     * The machine's archive is not mirrored here, so an id of a linked machine that none of its mirrored sessions has stands for one it may
+     * have archived: the call goes to the machine, which reads it from its archive or answers that it shares no such session (design §3
+     * "보관된 세션도 읽기 가능"). What the hub does not know of it, its name and project, it does not claim (provisional (owner question))
+     */
+    archived: (prefix) => {
+      const machine = host.reader()?.machineOf(prefix)
+      if (!machine || rows().some((r) => r.id.toLowerCase().startsWith(prefix))) return []
+      return [{ id: prefix, name: shortId(prefix), project: null, state: 'unknown', machine, isAssistant: false, startedBy: host.remote().of(prefix)?.callerId ?? null }]
+    },
     sidebar: async () => {
       const reader = host.reader()
       // The star and the last activity as each machine has them, so its sessions order as this computer's do (W24)

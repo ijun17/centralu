@@ -59,7 +59,7 @@ export function localSessions(host: LocalPortsHost): LocalSessions {
 }
 
 /** Where names and ids resolve on this computer: its sessions, its archive and the handoff record; and its part of the sidebar */
-function localDirectory(host: LocalPortsHost): LocalSessions['directory'] & { sidebar(): Promise<Sidebar> } {
+export function localDirectory(host: Pick<LocalPortsHost, 'meta' | 'store'>): LocalSessions['directory'] & { sidebar(): Promise<Sidebar> } {
   const liveRow = (s: SessionInfo): SessionRow => ({
     id: s.id, name: labelOf(host.store.messages, s), project: s.projectId, state: s.state, isAssistant: isAssistantKind(s.kind), startedBy: s.askedBy ?? null, ...(s.starred ? { starred: true } : {}),
   })

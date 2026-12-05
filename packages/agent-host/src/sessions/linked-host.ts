@@ -7,7 +7,8 @@ import type { HandoffFlowHost } from './handoff-flow.js'
 import { HUB_SENDER } from './hub-sender.js'
 import type { LinkedEvent, LinkedReports } from './linked-reports.js'
 import type { SessionTrashHost } from './session-trash.js'
-import type { LocalPortsHost } from './local-ports.js'
+import { localDirectory, type LocalPortsHost } from './local-ports.js'
+import { resolve } from '../session-ref.js'
 import { lastResponse, lastResponseSeq } from './turn-answer.js'
 
 /** The most a hub's Assistant reads of this host in one call (`hostReader`, #82): above the tools' default of 40 lines, below a whole store over the link */
@@ -23,7 +24,7 @@ const HOST_RECALL_MAX_HITS = 50
 export type LinkedHostHost = Pick<DelegationHost, 'meta' | 'store' | 'children'> &
   Pick<SessionTrashHost, 'delegationFlow'> &
   Pick<HandoffFlowHost, 'send'> &
-  Pick<LocalPortsHost, 'sessionReads'> & {
+  Pick<LocalPortsHost, 'sessionReads' | 'meta' | 'store'> & {
     /** Each linked machine's session's own background work, as the hub last heard it (linked-reports.ts) */
     readonly linkedReports: LinkedReports
   }
@@ -113,7 +114,9 @@ export class LinkedHost {
       },
       sessions: () => view.listSessions(),
       read: async (sessionId, limit, opts) => {
-        const r = await view.readSession(sessionId, Math.min(limit ?? 40, HOST_READ_MAX_LINES), opts)
+        // An id as the hub's results show it, whole or short, found as every tool finds one here: a session the hub no longer lists, archived here, comes by its short id too
+        const named = resolve({ ...localDirectory(this.host), remote: () => [] }, sessionId, (s) => !s.isAssistant)
+        const r = await view.readSession(named.ok ? named.session.id : sessionId, Math.min(limit ?? 40, HOST_READ_MAX_LINES), opts)
         // The one refusal of a hub's view: not a session it may read (`session_not_found`, the fact a hub words); the sentence is for an older hub
         if (!r.ok) throw rpcError(r.error ?? 'Could not read it', 'session_not_found')
         return { state: r.state ?? 'idle', lines: r.lines ?? [], maxChars: budgetOf(opts?.maxChars) }

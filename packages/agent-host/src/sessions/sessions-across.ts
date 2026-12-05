@@ -28,6 +28,7 @@ export function sessionsAcross(host: AcrossHost & LocalPortsHost, remoteHost: Re
   return {
     directory: {
       ...local.directory,
+      archived: (prefix) => [...local.directory.archived(prefix), ...remote.archived(prefix)],
       remote: () => remote.rows(),
       sidebar: async () => {
         const [here, there] = await Promise.all([local.sidebar(), remote.sidebar()])
