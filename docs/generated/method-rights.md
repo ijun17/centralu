@@ -218,22 +218,17 @@ With the limited credential: refused, never a card: the person's own answers and
 - `host.devTabs`
 - `host.revokeDevTab`
 - `host.systemEnding`
-- `mail.close`
-- `mail.held`
-- `mail.list`
-- `mail.reply`
-- `mail.resume`
+- `mail.answer`
+- `mail.done`
+- `mail.inbox`
+- `mail.read`
 - `mail.tasks`
-- `mail.thread`
-- `mail.wake`
 - `requests.answer`
 - `sessions.clearError`
 - `sessions.stopContinue`
 - `ui.reportCrash`
 - `updates.answerApply`
 - `updates.reportApply`
-- `watches.cancel`
-- `watches.list`
 - `workspace.save`
 
 ## link
