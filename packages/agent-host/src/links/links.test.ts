@@ -1150,7 +1150,10 @@ describe('machines.install (#82, plan §10.2)', () => {
     // Refused where it cannot: an unknown machine, and a development hub, whose version is not published
     await expect(u.call('machines.install', { machineId: 'nope' })).rejects.toThrow(/No linked machine/)
     const dev = await hubHost(() => lineFor(1), new Store(), true, { tunnelFor: () => tunnel, installer, hub: { version: RELEASE, protocolVersion: PROTOCOL_VERSION, dev: true } })
-    await expect((await ui(dev.port)).call('machines.install', { machineId: 'm1' })).rejects.toThrow(/development build is not published/)
+    const devUi = await ui(dev.port)
+    await expect(devUi.call('machines.install', { machineId: 'm1' })).rejects.toThrow(/development build is not published/)
+    // With its fact, which install_machine words (design §10)
+    await expect(devUi.call('machines.install', { machineId: 'm1' })).rejects.toMatchObject({ data: { reason: 'dev_build', install: expect.any(String) } })
     expect(runs).toHaveLength(3)
   })
 })
@@ -1813,6 +1816,8 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
     await eventually(() => stepsSeen().includes('wait_idle'))
     await u.call('machines.cancelUpdate', { machineId: 'm1' })
     await failed
+    // With its fact, which install_machine words (design §10)
+    await expect(call).rejects.toMatchObject({ data: { reason: 'update_cancelled' } })
     expect(ran()).toEqual(['preflight', 'node', 'install_beside'])
     expect(hub.links.list()[0]!.operation).toBeNull()
     await eventually(() => status(hub) === 'connected')
