@@ -1,5 +1,5 @@
 import { trustedJsonText } from '../json-value.js'
-import { awayPhrase, awayRefusal, notAsked, tryAgainAfter } from './remote-texts.js'
+import { awayPhrase, machineAwayRefusal, notAsked, tryAgainAfter } from './remote-texts.js'
 import type { ConsentTexts } from '../sessions/project-consents.js'
 import type { FolderRefused, ProjectCreationTexts } from '../sessions/project-creation.js'
 import type { ProjectChoice, ProjectLookupTexts } from '../sessions/project-lookup.js'
@@ -20,7 +20,7 @@ export const PROJECT_LOOKUP_TEXTS: ProjectLookupTexts = {
   noProjectGiven: 'Specify a project (name or id)',
   noProjectNamed,
   projectsMissing: (ref, missing) => `${noProjectNamed(ref, [])} Not asked, and its projects may be missing: ${notAsked(missing.map((a) => a.said))}.`,
-  projectMachineDown: (ref, machine, said) => awayRefusal(machine, said, `"${ref}" cannot be created there`),
+  projectMachineDown: (ref, machine, said) => machineAwayRefusal(machine, said, `"${ref}" cannot be created there`),
   projectAmbiguous: (choices) => `More than one project is called that; give its id: ${choices.map(projectChoice).join('; ')}`,
   projectAway: (one) => `${one.name} [${one.id}] is on ${one.machine}, which ${awayPhrase(one.away)}. ${tryAgainAfter(one.away)}`,
 }

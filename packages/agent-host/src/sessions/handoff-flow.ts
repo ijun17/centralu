@@ -69,7 +69,7 @@ type Run = {
 }
 
 /** A handoff's refusal, logged with who asked and for which session (#694 review) */
-export function handoffRefusal(callerId: string, targetId: string, refused: HandoffRefused): HandoffResult & { ok: false } {
+export function loggedHandoffRefusal(callerId: string, targetId: string, refused: HandoffRefused): HandoffResult & { ok: false } {
   console.error(`[agent-host] handoff_session by ${callerId.slice(0, 8)} of ${targetId.slice(0, 8)} refused: ${JSON.stringify(refused)}`)
   return { ok: false, refused }
 }
@@ -136,10 +136,10 @@ export class HandoffFlow {
     const tool = opts.tool ?? target.tool
     const instructions = opts.instructions?.trim() || undefined
     const refused = this.refusal(callerId, target, mode)
-    if (refused) return handoffRefusal(callerId, target.id, refused)
+    if (refused) return loggedHandoffRefusal(callerId, target.id, refused)
     // The tool is checked before any card: a name that cannot start a session never reaches the person's eyes
     const problem = await this.host.toolProblem(tool)
-    if (problem) return handoffRefusal(callerId, target.id, { why: 'failed', error: problem })
+    if (problem) return loggedHandoffRefusal(callerId, target.id, { why: 'failed', error: problem })
 
     let always = false
     // Whether no card stood for this call (#1509); the presets are then read once more where the successor starts, as an agent's note takes minutes
@@ -159,15 +159,15 @@ export class HandoffFlow {
         signal,
         { log: `${SESSION_HANDOFF} of ${target.id} (${mode}, to ${tool})` },
       )
-      if (decision === 'deny') return handoffRefusal(callerId, target.id, { why: 'denied', name: target.name })
-      if (decision === null) return handoffRefusal(callerId, target.id, { why: 'withdrawn' })
+      if (decision === 'deny') return loggedHandoffRefusal(callerId, target.id, { why: 'denied', name: target.name })
+      if (decision === null) return loggedHandoffRefusal(callerId, target.id, { why: 'withdrawn' })
       always = decision === 'always' || decision === 'always_project'
     }
     // Read again: the target may have started a turn, gone, or been handed off while the card stood
     const now = this.host.meta.get(target.id)
-    if (!now) return handoffRefusal(callerId, target.id, { why: 'gone', name: target.name })
+    if (!now) return loggedHandoffRefusal(callerId, target.id, { why: 'gone', name: target.name })
     const again = this.refusal(callerId, now, mode)
-    if (again) return handoffRefusal(callerId, now.id, again)
+    if (again) return loggedHandoffRefusal(callerId, now.id, again)
     // "Always" counts only for a call that went through every check: a refused one grants nothing
     if (always) this.always.add(callerId)
 
@@ -177,7 +177,7 @@ export class HandoffFlow {
     // Read again with the log: an Assistant moved off `auto` meanwhile was never asked, so it gets nothing
     if (viaAuto && !this.host.autoBoundaryOpen(callerId, `${SESSION_HANDOFF} of ${now.id} (${mode}, to ${tool})`)) {
       this.running.delete(now.id)
-      return handoffRefusal(callerId, now.id, { why: 'leftAuto' })
+      return loggedHandoffRefusal(callerId, now.id, { why: 'leftAuto' })
     }
     run.done = (mode === 'record' ? this.fromRecord(callerId, now, tool, instructions, uncarded) : this.fromAgent(callerId, now, tool, instructions, uncarded)).then((r) => {
       if (this.running.get(now.id) === run) this.running.delete(now.id)

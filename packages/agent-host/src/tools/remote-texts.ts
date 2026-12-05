@@ -53,7 +53,7 @@ export const REMOTE_START_TEXTS: RemoteStartTexts = {
     const listed = projects.map((p) => `"${p.name}" (${shownRemote(p.origin)})`).join(', ')
     return `${machine} has no checkout of ${key}, so nothing was started there.${listed ? ` Its projects: ${listed}.` : ' It has no projects.'} The person can clone it there first.`
   },
-  away: (machine, said) => awayRefusal(machine, said, 'nothing was started there'),
+  away: (machine, said) => machineAwayRefusal(machine, said, 'nothing was started there'),
   taskRefused: (said) => `its task did not go: ${acrossRefused(said)}`,
 }
 
@@ -88,7 +88,7 @@ export function awayPhrase(said: AcrossFact): string {
 export const tryAgainAfter = (said: AcrossFact): string => (said.fact === 'away' && said.waitsForPerson ? 'Try again once the person has connected it.' : 'Try again once its link is back.')
 
 /** A call an agent made, refused because `machine` could not be asked: what did not happen (`so`), and when to try again (#1143) */
-export const awayRefusal = (machine: string, said: AcrossFact, so: string): string => `${machine} ${awayPhrase(said)}, so ${so}. ${tryAgainAfter(said)}`
+export const machineAwayRefusal = (machine: string, said: AcrossFact, so: string): string => `${machine} ${awayPhrase(said)}, so ${so}. ${tryAgainAfter(said)}`
 
 /** Machines that could not be asked, each by name with why (a lookup's `away`, a search's `notSearched`) */
 export const notAsked = (all: readonly AcrossFact[]): string => all.map((said) => `${'computer' in said ? said.computer : 'a machine'} (${notAskedWhy(said)})`).join(', ')

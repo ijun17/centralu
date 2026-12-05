@@ -14,14 +14,18 @@ export const APP_SETTINGS_DDL = `
  */
 export const HUB_SELF_KEY = 'hub.selfId'
 
+/** Whether the store has the table: a store step or a read before the step that made it finds none */
+export function tableExists(db: Database.Database, name: string): boolean {
+  return db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(name) !== undefined
+}
+
 /**
  * A key the store's own bookkeeping keeps in `app_settings`: the reader floor (reader-gate.ts), the steps a swap left
  * for later (migrate-runner.ts) and an owed vacuum (vacuum.ts). Read before schema.sql and the migrations have run, so
  * a store from before v16 has no table yet, which reads as null, as a missing row does.
  */
 export function readStoreKey(db: Database.Database, key: string): string | null {
-  const table = db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'app_settings'`).get()
-  if (!table) return null
+  if (!tableExists(db, 'app_settings')) return null
   const row = db.prepare<unknown[], { value: string }>(`SELECT value FROM app_settings WHERE key = ?`).get(key)
   return row?.value ?? null
 }
