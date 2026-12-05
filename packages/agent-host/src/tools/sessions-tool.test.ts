@@ -199,6 +199,20 @@ describe('sessions find', () => {
     for (const id of ids) expect(text).toContain(`(${id})`)
   })
 
+  // Design §6 "찾기 결과": the list and the past conversations' matches together in 40 lines, the rest folded with the call that narrows
+  it('keeps the sessions and the matches in past conversations within 40 lines, each folded into a count line', async () => {
+    const ids = Array.from({ length: 60 }, (_, n) => `e${String(n).padStart(7, '0')}`)
+    const w = world({ more: ids.map((id, n) => ({ id, name: `batch ${n}`, project: 'p1', state: 'idle', isAssistant: false, startedBy: null })) })
+    const hits = ids.map((id, n) => ({ sessionId: id, session: `batch ${n}`, seq: n + 1, snippet: `[agent] the batch ${n}\n[person] and then` }))
+    const text = (await runTool(contextFor(PARENT, w, { sessions: { recall: async () => ({ hits }) } }, []), 'sessions', { action: 'find', args: { words: 'batch' } })).text
+    const lines = text.split('\n')
+    expect(lines.length).toBeLessThanOrEqual(40)
+    expect(lines).toContain('In past conversations, 60 matches in 60:')
+    expect(lines.some((l) => /^\+\d+ more matches: find \{words: "a longer phrase"\}$/.test(l))).toBe(true)
+    expect(lines.some((l) => /^ {2}\+\d+ older: add words or since$/.test(l))).toBe(true)
+    expect(lines.at(-1)).toMatch(/^Next: sessions\(action="read", args=\{sessionId: "e0000000", around: 1\}\) opens it there\.$/)
+  })
+
   it('matches a string whole and a list by any item, and refuses words over 200 characters with nothing searched (owner 12-05 Q5)', async () => {
     const searched: unknown[] = []
     const given = { recall: async (_c: string, text: string) => (searched.push(text), { hits: [] }) }

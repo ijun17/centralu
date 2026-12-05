@@ -17,7 +17,8 @@ export const LIST_LINES = 40
 /** The session lines one project shows when several are listed, so the first does not crowd the rest out */
 export const LINES_PER_PROJECT = 8
 
-export type ListQuery = { words?: readonly string[]; project?: string; since?: number }
+/** `lines`: what the list may take, LIST_LINES when not given (less when past conversations share the answer, sessions-find.ts) */
+export type ListQuery = { words?: readonly string[]; project?: string; since?: number; lines?: number }
 
 /** The key a session's project and a project row share: one id can be on two machines */
 const projectKey = (id: string | null, machine: string | null | undefined) => `${machine ?? ''}|${id ?? ''}`
@@ -102,9 +103,10 @@ export function sidebarList(listedProjects: readonly ProjectRow[], sessions: rea
   }
   const ordered = [...shown].sort((a, b) => Number(b.id === mine && !b.machine) - Number(a.id === mine && !a.machine) || latest(b) - latest(a))
   const alone = ordered.length === 1
+  const limit = q.lines ?? LIST_LINES
   const out: string[] = []
   // One line stays for the folded projects, one for the next step
-  const room = () => LIST_LINES - 2 - out.length
+  const room = () => limit - 2 - out.length
   for (const [at, p] of ordered.entries()) {
     if (room() < 1) {
       out.push(`+${ordered.length - at} more projects: find {words: "…"}`)
@@ -117,7 +119,7 @@ export function sidebarList(listedProjects: readonly ProjectRow[], sessions: rea
     }
     out.push(heading(p))
     // The folded line needs one of this project's lines
-    const cap = Math.min(alone ? LIST_LINES : LINES_PER_PROJECT, room() - 1)
+    const cap = Math.min(alone ? limit : LINES_PER_PROJECT, room() - 1)
     let used = 0
     let kept = 0
     for (const t of all) {
