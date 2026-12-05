@@ -211,7 +211,6 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   'projects.setCommands': 'asks',
   'worktrees.setTrunk': 'everyday',
   'projects.setWorktreeSetup': 'asks',
-  'projects.setAgentInstructions': 'asks',
   'projects.list': 'everyday',
   'projects.gitStatus': 'everyday',
   'projects.origin': 'everyday',

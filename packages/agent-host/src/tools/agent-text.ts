@@ -13,13 +13,10 @@ function skillsSection(skills: readonly { name: string; content: string }[]): st
 
 /**
  * A session's role lines at every start: the Assistant's, with the approved skills (#71) and, in a new process, the past
- * conversation. Any other session in a project gets the person's standing instructions for the project (design §12,
- * `ProjectInfo.agentInstructions`), said to be the person's so it tells them apart from its task.
+ * conversation. Any other session has none: a project's standing instructions are its AGENTS.md, which travels with it
  */
-export function sessionRole(m: Pick<SessionInfo, 'kind'>, parts: { skills: () => readonly { name: string; content: string }[]; past: string; instructions: () => string }): string | undefined {
-  if (isAssistantKind(m.kind)) return ASSISTANT_PROMPT + skillsSection(parts.skills()) + parts.past
-  const t = parts.instructions().trim()
-  return t ? `The person's standing instructions for sessions in this project, from the project's settings on this computer:\n${t}` : undefined
+export function sessionRole(m: Pick<SessionInfo, 'kind'>, parts: { skills: () => readonly { name: string; content: string }[]; past: string }): string | undefined {
+  return isAssistantKind(m.kind) ? ASSISTANT_PROMPT + skillsSection(parts.skills()) + parts.past : undefined
 }
 
 /**

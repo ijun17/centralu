@@ -2,9 +2,6 @@ import { z } from 'zod'
 import { ToolName } from '../entities.js'
 import { machineField } from './machine-fields.js'
 
-/** Characters: they ride in every start_agent task of the project, so a pasted log cannot; briefs ran to about 3,000 */
-export const AGENT_INSTRUCTIONS_MAX = 8_000
-
 /** `command` is the identity (run ledger, PTY registry, log buffer); `label` only shows, always beside the command */
 export const SavedCommand = z.object({
   command: z.string(),
@@ -38,8 +35,8 @@ export const ProjectInfo = z.object({
     .nullable()
     .default(null),
   /**
-   * The person's standing instructions, appended to every task start_agent gives in this project. Each machine keeps
-   * its own for its copy of the project, so a linked Windows machine holds its own paths and shell.
+   * Removed (owner 12-05: a project's AGENTS.md does it, and travels with it): a host sends '' for an older window that reads
+   * it, until a later contract step drops the field (#2633)
    */
   agentInstructions: z.string().default(''),
   /** Null: no manager yet (the screen offers one). baseBranch is where worktrees branch off and the merge baseline */

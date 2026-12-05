@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { GitSource, ProjectId, SessionId } from '../../entities.js'
 import { ATTACHMENT_MAX_BASE64, FsResolvePurpose } from '../files.js'
 import { machineParam } from '../machine-fields.js'
-import { AGENT_INSTRUCTIONS_MAX, SavedCommand } from '../projects.js'
+import { SavedCommand } from '../projects.js'
 
 /** Params of the `projects` methods, parsed by the host (docs/protocol.md §3). Results: ./projects.results.ts */
 export const projectsParams = {
@@ -127,11 +127,6 @@ export const projectsParams = {
   'projects.setWorktreeSetup': z.object({
     projectId: ProjectId,
     setup: z.object({ command: z.string(), copyFiles: z.array(z.string()) }).nullable(),
-  }),
-  /** The whole text; empty clears it. Bounded, as it travels in every task */
-  'projects.setAgentInstructions': z.object({
-    projectId: ProjectId,
-    text: z.string().max(AGENT_INSTRUCTIONS_MAX),
   }),
   'projects.list': z.object({}),
   'projects.gitStatus': z.object({ projectId: ProjectId }),

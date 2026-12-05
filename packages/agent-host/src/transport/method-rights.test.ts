@@ -24,7 +24,6 @@ describe('the method classification (#1405)', () => {
       'projects.setTrusted',
       'projects.setCommands',
       'projects.setWorktreeSetup',
-      'projects.setAgentInstructions',
       'apps.remove',
       'apps.enable',
       'apps.importCommit',

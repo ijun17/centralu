@@ -63,8 +63,6 @@ packages/ui/src/features/pinned-app/PinnedApps.tsx @typescript-eslint/unbound-me
 packages/ui/src/features/pinned-app/RunsPanel.tsx @typescript-eslint/unbound-method 2
 packages/ui/src/features/pinned-app/dragShield.tsx @typescript-eslint/no-unsafe-type-assertion 2
 packages/ui/src/features/pinned-app/slots.ts @typescript-eslint/no-unsafe-type-assertion 1
-packages/ui/src/features/project/AgentInstructionsDialog.tsx @typescript-eslint/no-misused-promises 1
-packages/ui/src/features/project/AgentInstructionsDialog.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/project/DeleteProjectDialog.tsx @typescript-eslint/no-misused-promises 1
 packages/ui/src/features/project/DeleteProjectDialog.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/project/NewAppDialog.tsx @typescript-eslint/no-misused-promises 2

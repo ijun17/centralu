@@ -639,7 +639,6 @@ export class SessionStarts {
       systemPromptAppend: this.host.tools.roleText(m, {
         skills: () => this.host.assistantSkills(),
         past,
-        instructions: () => (m.projectId ? this.host.store.projects.agentInstructions(m.projectId) : ''),
       }),
       // The path back to the host — used by the Centralu tools' bridge and an external app's bridge
       // (M4 A-5)

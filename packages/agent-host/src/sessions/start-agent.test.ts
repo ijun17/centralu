@@ -279,18 +279,14 @@ describe('starting another agent in the same project', () => {
     expect(w.mgr.listSessions().find((x) => x.id === nc)?.permissionPreset).toBe('normal')
   })
 
-  it("gives a started agent the project's instructions in its system prompt, not its task, as they stand when the child is made (design §12)", async () => {
+  // Owner 12-05: the project setting went (AGENTS.md does it); an earlier build's text reaches no prompt
+  it("gives a started agent no project instructions of Centralu's own, whatever an earlier build kept", async () => {
     const s = await session('normal')
-    w.mgr.projectRegistry.setAgentInstructions(w.caller.id, '  Make your own worktree.\nNever use git stash.\n')
-    const first = await startRunning(s, 'implement the parser')
-    await w.until(() => !!handleOf(first)?.sent.length)
-    expect(handleOf(first)!.opts.systemPromptAppend).toContain("The person's standing instructions for sessions in this project, from the project's settings on this computer:\nMake your own worktree.\nNever use git stash.")
-    expect(handleOf(first)!.sent.join('\n')).not.toContain('Make your own worktree.')
-    // Cleared, the next child's prompt has no such part
-    w.mgr.projectRegistry.setAgentInstructions(w.caller.id, ' ')
-    const second = await startRunning(s, 'write the docs')
-    await w.until(() => !!handleOf(second)?.sent.length)
-    expect(handleOf(second)!.opts.systemPromptAppend ?? '').not.toContain('standing instructions')
+    w.store.settings.setAppSetting(`agent_instructions:${w.caller.id}`, 'Never use git stash.')
+    const child = await startRunning(s, 'implement the parser')
+    await w.until(() => !!handleOf(child)?.sent.length)
+    expect(handleOf(child)!.opts.systemPromptAppend ?? '').not.toContain('Never use git stash.')
+    expect((await w.mgr.projectRegistry.listProjects()).find((p) => p.id === w.caller.id)?.agentInstructions).toBe('')
   })
 
   it('a safe session in a trusted project still asks (#673)', async () => {

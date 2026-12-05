@@ -171,7 +171,6 @@ With the limited credential: waits for the person's card in the window and runs 
 - `projects.add`
 - `projects.create`
 - `projects.delete`
-- `projects.setAgentInstructions`
 - `projects.setCommands`
 - `projects.setTrusted`
 - `projects.setWorktreeSetup`

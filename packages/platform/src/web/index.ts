@@ -294,9 +294,6 @@ class WebProjectPort implements ProjectPort {
   setWorktreeTrunk(projectId: string, baseBranch: string) {
     return done(this.rpc.call('worktrees.setTrunk', { projectId, baseBranch }))
   }
-  setAgentInstructions(projectId: string, text: string) {
-    return done(this.rpc.call('projects.setAgentInstructions', { projectId, text }))
-  }
   setWorktreeSetup(projectId: string, setup: { command: string; copyFiles: string[] } | null) {
     return done(this.rpc.call('projects.setWorktreeSetup', { projectId, setup }))
   }

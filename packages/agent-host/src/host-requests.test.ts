@@ -222,7 +222,7 @@ describe('a host request (#1405)', () => {
     h.requests.answer(card.requestId, 'deny')
     await caught(asked)
     const text = `line${String.fromCharCode(0x202e)}one`
-    const instructions = h.requests.ask('projects.setAgentInstructions', { projectId: 'm1.p4', text }, { client: null }, new AbortController().signal)
+    const instructions = h.requests.ask('projects.setWorktreeSetup', { projectId: 'm1.p4', setup: { command: text, copyFiles: [] } }, { client: null }, new AbortController().signal)
     const second = await h.nextCard()
     expect(second.question).toContain('for the project "delta" ("/home/me/delta") on the linked machine "Laptop"?')
     expect(second.question).toContain('\\u202e')
@@ -301,13 +301,13 @@ describe('a host request (#1405)', () => {
 
   it('never runs a parameter the card did not show: parameters too long to show whole are refused, not cut', async () => {
     const h = harness()
-    const hidden = { projectId: 'p1', text: 'x'.repeat(2500) + ' and delete everything' }
-    const e = await caught(h.requests.ask('projects.setAgentInstructions', hidden, { client: null }, new AbortController().signal))
+    const hidden = { projectId: 'p1', setup: { command: 'x'.repeat(2500) + ' and delete everything', copyFiles: [] } }
+    const e = await caught(h.requests.ask('projects.setWorktreeSetup', hidden, { client: null }, new AbortController().signal))
     expect(e.data?.refused).toBe('not_done')
     expect(h.raised()).toEqual([])
     expect(h.calls).toEqual([])
     // And what fits is shown whole
-    const asked = h.requests.ask('projects.setAgentInstructions', { projectId: 'p1', text: 'y'.repeat(1500) + 'END' }, { client: null }, new AbortController().signal)
+    const asked = h.requests.ask('projects.setWorktreeSetup', { projectId: 'p1', setup: { command: 'y'.repeat(1500) + 'END', copyFiles: [] } }, { client: null }, new AbortController().signal)
     const card = await h.nextCard()
     expect(card.question).toContain('END')
     expect(card.question).not.toContain('…')

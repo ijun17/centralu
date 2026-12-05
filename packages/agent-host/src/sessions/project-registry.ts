@@ -115,8 +115,8 @@ export class ProjectRegistry {
       // Worktree provisioning (#69) rides along too — a new session window prefills it without a separate
       // fetch
       worktreeSetup: this.host.store.projects.worktreeSetup(id),
-      // Instructions for the agents started here (#1161 item 2): the project's settings show them
-      agentInstructions: this.host.store.projects.agentInstructions(id),
+      // Removed (owner 12-05: AGENTS.md does it): '' on the wire for an older window, until a later contract step drops it (#2633)
+      agentInstructions: '',
       // A folder of the user folder registered in place (#1141), or a project added again at one: deleting the project moves the
       // folder to app-trash/ (#1204, #1301)
       ...(adopted.projects.has(id) || atAdoptedFolder(path, adopted.folders) ? { fromUserFolder: true } : {}),
@@ -173,19 +173,6 @@ export class ProjectRegistry {
     const was = JSON.stringify(this.host.store.projects.worktreeSetup(projectId))
     this.host.store.projects.setWorktreeSetup(projectId, saved)
     if (was !== JSON.stringify(this.host.store.projects.worktreeSetup(projectId))) this.host.emit({ type: 'projects_changed' })
-  }
-
-  /**
-   * The person's instructions for this project's sessions (design §12): in the system prompt of each session of it here
-   * (`sessionRole`), read when its agent starts. Trimmed whole; blank clears them. Every window's project settings read
-   * them, so a change is told to all.
-   */
-  setAgentInstructions(projectId: string, text: string): void {
-    this.requireProject(projectId)
-    const clean = text.trim()
-    if (this.host.store.projects.agentInstructions(projectId) === clean) return
-    this.host.store.projects.setAgentInstructions(projectId, clean)
-    this.host.emit({ type: 'projects_changed' })
   }
 
   /**

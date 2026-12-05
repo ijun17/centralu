@@ -767,7 +767,6 @@ export function createRpcHandler(
       return mgr.projectRegistry.setProjectCommands(projectId, saved)
     },
     'worktrees.setTrunk': async ({ projectId, baseBranch }) => ack(await mgr.projectRegistry.setWorktreeTrunk(projectId, baseBranch)),
-    'projects.setAgentInstructions': async ({ projectId, text }) => ack(mgr.projectRegistry.setAgentInstructions(projectId, text)),
     'projects.setWorktreeSetup': async ({ projectId, setup }) => ack(mgr.projectRegistry.setWorktreeSetup(projectId, setup)),
     'sessions.reorder': async ({ projectId, orderedIds }) => {
       return mgr.layout.reorderSessions(projectId, orderedIds)

@@ -19,7 +19,6 @@ export function ProjectMenu({
   onToggleTrust,
   trustListsApps,
   onOpenInVsCode,
-  onAgentInstructions,
   onDelete,
 }: {
   project: ProjectInfo
@@ -35,8 +34,6 @@ export function ProjectMenu({
   trustListsApps?: boolean
   /** A project on a linked machine VS Code can reach over Remote-SSH (#82): its folder there */
   onOpenInVsCode?: () => void
-  /** The instructions every session of the project reads in its system prompt (design §12) */
-  onAgentInstructions: () => void
   onDelete: () => void
 }) {
   const pick = thenClose(onClose)
@@ -71,14 +68,6 @@ export function ProjectMenu({
         label={project.trusted ? 'Stop trusting this project' : trustListsApps ? 'Trust this project…' : 'Trust this project'}
         onClick={pick(onToggleTrust)}
         testId={`toggle-trust-${project.name}`}
-      />
-      {/*
-        Beside trust, the other project-wide setting (#1161 item 2)
-      */}
-      <ActionRow
-        label="Instructions for agents…"
-        onClick={pick(onAgentInstructions)}
-        testId={`agent-instructions-${project.name}`}
       />
       <MenuDivider />
       <ActionRow

@@ -1481,16 +1481,11 @@ describe('worktree_setup round-trip (#69)', () => {
   })
 })
 
-/** #1161 item 2: a project's instructions for started agents, an app setting of the project */
-describe('agent instructions of a project (#1161 item 2)', () => {
-  it('save, read back, clear with an empty text, and go with the project', () => {
+/** #1161 item 2, removed: the instructions an earlier build kept for a project go with it */
+describe('agent instructions an earlier build kept (#1161 item 2)', () => {
+  it('go with the project', () => {
     const s = seeded()
-    expect(s.projects.agentInstructions('p1')).toBe('')
-    s.projects.setAgentInstructions('p1', 'Never use git stash.')
-    expect(s.projects.agentInstructions('p1')).toBe('Never use git stash.')
-    s.projects.setAgentInstructions('p1', '')
-    expect(s.settings.appSetting('agent_instructions:p1')).toBeNull()
-    s.projects.setAgentInstructions('p1', 'Use pwsh.')
+    s.settings.setAppSetting('agent_instructions:p1', 'Use pwsh.')
     s.trash.deleteProject('p1')
     expect(s.settings.appSetting('agent_instructions:p1')).toBeNull()
   })

@@ -63,7 +63,7 @@ export class SessionTools implements AgentTools {
     }
   }
 
-  roleText(m: Pick<SessionInfo, 'kind'>, parts: { skills: () => readonly { name: string; content: string }[]; past: string; instructions: () => string }): string | undefined {
+  roleText(m: Pick<SessionInfo, 'kind'>, parts: { skills: () => readonly { name: string; content: string }[]; past: string }): string | undefined {
     return sessionRole(m, parts)
   }
 

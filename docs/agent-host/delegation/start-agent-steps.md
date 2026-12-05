@@ -80,11 +80,10 @@ refusal/card rules below for `safe` and `normal`:
    never more, and no argument or tool of the caller changes it. The task goes in a frame (`agentFrame`: who asks,
    and that the final message is the answer) recorded as sent by the caller (`from`). The caller's task is written to the
    mailbox before the frame goes in (`ChildOwnership.delegated`): handing it over can outlast the call's bound, and a host that
-   goes in that gap leaves the task to the next one, whose start answers it; a hand-over that fails withdraws it. The project's **instructions for its sessions**
-   (design §12, `ProjectInfo.agentInstructions`) are not in the task: every session of the project gets them in its
-   system prompt (`sessionRole` in `tools/agent-text.ts`), read when its agent starts, said to be the person's, from the
-   project's settings on that computer. They are kept as an app setting of the project
-   (`agent_instructions:<projectId>`, at most 8,000 characters, gone with the project), not a column, so no store step.
+   goes in that gap leaves the task to the next one, whose start answers it; a hand-over that fails withdraws it. Standing
+   instructions for a project's sessions are its AGENTS.md, which travels with the repository to every computer: Centralu
+   keeps none of its own (the "Instructions for agents" setting went, owner 2026-12-05; `ProjectInfo.agentInstructions` stays
+   on the wire as '' for an older window until a later contract step).
 6. **The report.** The call answers once the child exists (`agentWorking`), and the task stays open: the child's reply to it marked as the answer (`kind: "answer"`) answers it, or its last response once it is at rest
    ([plans/mailbox.md](../../plans/mailbox.md) §10.6.3). A turn that ended asking to compact with a next step (`sessions` compact's
    `then`, `SelfCompaction.goesOn`, #2164) is not the answer either: the step's turn answers the task. What reaches the model is the part Centralu wrote (#1186): how the work

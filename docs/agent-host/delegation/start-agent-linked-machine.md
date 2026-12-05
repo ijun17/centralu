@@ -43,10 +43,8 @@ means it runs under the hub's settings.
   stamps sends none either: its offer is taken, drops the stamp held here, and is not handed on.
 
 Only network remotes match (`gitRemoteKey`), and a refusal names repositories, never the addresses as written. Its
-task is the caller's text, sent as mail. The child reads **the machine's** instructions for the project in its system
-prompt, as every session there does (design §12): each machine keeps its own, so a Windows machine's say its paths and
-its shell. The person edits them in that project's menu on the hub, which routes the save to the machine
-(`projects.setAgentInstructions`, by project).
+task is the caller's text, sent as mail. Standing instructions for the project's sessions are its AGENTS.md, which the
+checkout there carries; Centralu keeps none of its own (the project setting went, owner 2026-12-05).
 
 **Its work is mail** (#1948 step 6, docs/plans/mailbox.md §10.6). The start's task, and each later `mail` send of the caller's to the child that is work, goes as a task across the link (`LinkedTasks.send`, `MailAcross.sendTask`): written on the machine under
 the id the hub picked, from the caller's address, and given to the child by that machine's own delivery, held while the child is busy (the

@@ -37,8 +37,6 @@ export interface ProjectPort {
    * was stored: the host drops blank entries.
    */
   setCommands(projectId: string, commands: SavedCommand[]): Promise<SavedCommand[]>
-  /** Instructions for this project's sessions (design §12); empty text clears them */
-  setAgentInstructions(projectId: string, text: string): Promise<void>
   /** Worktree provisioning (#69); null clears it */
   setWorktreeSetup(projectId: string, setup: { command: string; copyFiles: string[] } | null): Promise<void>
   /**

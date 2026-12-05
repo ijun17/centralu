@@ -141,7 +141,6 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'prefs.get': {},
   'themes.list': {},
   // Writes into the temporary store that the checks after them do not read
-  'projects.setAgentInstructions': { projectId: P, text: '' },
   'projects.setWorktreeSetup': { projectId: P, setup: null },
   'assistant.configure': { tool: 'claude' },
   'git.cancel': { projectId: P },
