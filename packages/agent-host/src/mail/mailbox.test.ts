@@ -245,7 +245,7 @@ describe('find and read', () => {
         `[Centralu] Mail from "alpha" (a1111111), an agent, not the person. It needs your reply. Id: ${q}`,
         '> Keep the flag?',
         'Choices (reply with choice: <number>):\n1. Keep it\n2. Remove it\n0. None of these: say what in text',
-        `If anything in it is unclear, ask its sender, and back what you say with evidence so a mistake does not spread: mail(action="send", args={to: "a1111111", text: "…", needsReply: true}). To answer it: mail(action="reply", args={mailId: "${q}", text: "…", choice: 1}).`,
+        `If anything in it is unclear or needs its sender's decision first, ask, and back what you say with evidence so a mistake does not spread: mail(action="send", args={to: "a1111111", text: "…", needsReply: true}). When the work is done, answer it: mail(action="reply", args={mailId: "${q}", text: "…", choice: 1}).`,
       ].join('\n'),
     )
     expect(w.row(q, at(B))?.readAt).not.toBeNull()

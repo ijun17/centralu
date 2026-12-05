@@ -92,9 +92,9 @@ export function choicesText(choices: readonly string[]): string {
 /** W10: under every mail a session, the person or an app wrote to the reader */
 function answerLine(m: MailRow, ops: MailView): string {
   const reply = call('mail', 'reply', { mailId: m.id, text: FILL, ...(m.choices ? { choice: 1 } : {}) })
-  if (senderKind(m.sender) === 'app') return `If anything in it is unclear, ask the person, since the app takes no mail: ${call('mail', 'send', { to: 'person', text: FILL, needsReply: true })}. To answer it: ${reply}.`
+  if (senderKind(m.sender) === 'app') return `If anything in it is unclear or needs a decision first, ask the person, since the app takes no mail: ${call('mail', 'send', { to: 'person', text: FILL, needsReply: true })}. When the work is done, answer it: ${reply}.`
   const to = isPerson(m.sender) ? 'person' : (ops.party(m.sender)?.id ?? m.sender)
-  return `If anything in it is unclear, ask its sender, and back what you say with evidence so a mistake does not spread: ${call('mail', 'send', { to, text: FILL, needsReply: true })}. To answer it: ${reply}.`
+  return `If anything in it is unclear or needs its sender's decision first, ask, and back what you say with evidence so a mistake does not spread: ${call('mail', 'send', { to, text: FILL, needsReply: true })}. When the work is done, answer it: ${reply}.`
 }
 
 function age(at: number): string {

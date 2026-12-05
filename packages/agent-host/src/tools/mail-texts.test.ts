@@ -33,7 +33,7 @@ describe('MAIL_TEXTS', () => {
     await w.advance(0)
     expect(w.to('b')[0]!.input.text).toBe(
       `[Centralu] Mail from "alpha" (a), an agent, not the person. It needs no reply. Id: ${m.id}\n> Merge it.\n` +
-        `If anything in it is unclear, ask its sender, and back what you say with evidence so a mistake does not spread: mail(action="send", args={to: "a", text: "…", needsReply: true}). To answer it: mail(action="reply", args={mailId: "${m.id}", text: "…"}).`,
+        `If anything in it is unclear or needs its sender's decision first, ask, and back what you say with evidence so a mistake does not spread: mail(action="send", args={to: "a", text: "…", needsReply: true}). When the work is done, answer it: mail(action="reply", args={mailId: "${m.id}", text: "…"}).`,
     )
   })
 
