@@ -298,8 +298,6 @@ export type InputOrigin = { kind: 'human' } | { kind: 'channel'; server: 'centra
 export interface SessionHandle {
   readonly sessionId: string
   readonly externalId: string | null
-  /** Limits the parent should know before delegating more work; decided by the adapter's effective settings. */
-  delegationNotice?(): string | undefined
   /**
    * `id`: a name the host gives the input, which `turnInputs` then reports back (a UUID). `quiet`: appended to the conversation without
    * starting a turn, and read with the next message that does (Claude's `shouldQuery: false`). Only an adapter with `quietInput` takes

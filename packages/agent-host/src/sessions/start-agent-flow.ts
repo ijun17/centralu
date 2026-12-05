@@ -255,9 +255,8 @@ export class AgentStartFlow {
     const mailed = this.host.mailTask(callerId, child, choice.task)
     // Its error as it is: the session stays, the caller's child (owner 12-05 Q2)
     if ('error' in mailed) return done({ ok: false, error: mailed.error })
-    const notice = this.host.handles.get(child.id)?.delegationNotice?.()
     const made = { id: child.id, name: this.host.meta.get(child.id)?.name ?? child.name, tool: child.tool }
-    return { child: made, notice: [unchecked, forkNote, notice].filter(Boolean).join('; ') || undefined, taskMail: mailed.messageId }
+    return { child: made, notice: [unchecked, forkNote].filter(Boolean).join('; ') || undefined, taskMail: mailed.messageId }
   }
 
   /** `AgentChoices.agentWorktreeBranch` (agent-choices.ts), kept on the flow for its callers */

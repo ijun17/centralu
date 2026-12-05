@@ -254,8 +254,9 @@ describe('an ask under a subagent, which OpenCode never sends over ACP', () => {
     for (const preset of ['safe', 'normal'] as const) {
       const env = envFor(preset, setup)
       for (const agent of ['build', 'general']) expect(decides(setup, env, agent, 'read_notes')).toBe('deny')
-      expect(decides(setup, env, 'build', 'bash_server')).toBe('ask')
-      expect(decides(setup, env, 'build', 'bash')).toBe('ask')
+      // Safe asks before every command; under Normal the person's `allow` stands, and a command they set nothing for runs
+      expect(decides(setup, env, 'build', 'bash_server')).toBe(preset === 'safe' ? 'ask' : 'allow')
+      expect(decides(setup, env, 'build', 'bash')).toBe(preset === 'safe' ? 'ask' : 'allow')
     }
   })
 
@@ -265,36 +266,31 @@ describe('an ask under a subagent, which OpenCode never sends over ACP', () => {
   })
 })
 
-describe("OpenCode's Normal and Edits: Centralu's base under the person's own rules", () => {
-  it('asks before edits and commands where the person set nothing, as Claude and Codex do; a subagent is denied them', () => {
+describe("OpenCode's Normal and Edits: the person's own rules, with nothing of Centralu's added (owner 12-06)", () => {
+  it('asks nothing where the person set nothing, as OpenCode runs on its own', () => {
     const env = envFor('normal')
-    for (const agent of ['build', 'general', 'explore'])
-      for (const tool of ['edit', 'bash']) expect(`${agent} ${tool}: ${decides({}, env, agent, tool)}`).toBe(`${agent} ${tool}: ${agent === 'build' ? 'ask' : 'deny'}`)
-    expect(decides({}, env, 'build', 'webfetch')).toBe('allow')
+    for (const agent of ['build', 'general'])
+      for (const tool of ['edit', 'bash', 'webfetch']) expect(`${agent} ${tool}: ${decides({}, env, agent, tool)}`).toBe(`${agent} ${tool}: allow`)
   })
 
-  it('asks under the agent the person runs by default, and lets their rules for a subagent win but for an ask', () => {
-    const setup = { before: [{ default_agent: 'mine', agent: { mine: {}, general: { permission: { bash: 'allow', edit: { '*': 'ask', '*.md': 'allow' } } } } }] }
+  it("keeps the asks of the agent the person runs, and denies a subagent the asks it could not answer", () => {
+    const setup = { before: [{ default_agent: 'mine', agent: { mine: { permission: { bash: 'ask' } }, general: { permission: { bash: 'allow', edit: { '*': 'ask', '*.md': 'allow' } } } } }] }
     const env = envFor('normal', setup)
     expect(decides(setup, env, 'mine', 'bash')).toBe('ask')
     expect(decides(setup, env, 'general', 'bash')).toBe('allow')
     expect(decides(setup, env, 'general', 'edit', 'a.md')).toBe('allow')
     expect(decides(setup, env, 'general', 'edit', 'a.ts')).toBe('deny')
-    expect(decides(setup, env, 'build', 'bash')).toBe('deny')
   })
 
-  it('lets the person’s explicit rules win over that base', () => {
-    for (const before of [[{ permission: { bash: 'allow' } }], [{ permission: { '*': 'allow' } }], [{ permission: 'allow' }], [{ agent: { build: { permission: { bash: 'allow' } } } }], [{ tools: { bash: true } }]]) {
-      const setup = { before }
-      expect(`${JSON.stringify(before)}: ${decides(setup, envFor('normal', setup), 'build', 'bash')}`).toBe(`${JSON.stringify(before)}: allow`)
-    }
-    const partial = { before: [{ permission: { bash: { 'git *': 'allow', 'rm *': 'deny' } } }] }
+  it('follows the person’s explicit rules', () => {
+    const partial = { before: [{ permission: { bash: { 'git *': 'allow', 'rm *': 'deny', 'curl *': 'ask' } } }] }
     expect(decides(partial, envFor('normal', partial), 'build', 'bash', 'git status')).toBe('allow')
     expect(decides(partial, envFor('normal', partial), 'build', 'bash', 'rm -rf x')).toBe('deny')
     expect(decides(partial, envFor('normal', partial), 'build', 'bash', 'curl x')).toBe('ask')
-    const theirs = { env: { OPENCODE_PERMISSION: JSON.stringify({ edit: 'allow' }) } }
-    expect(decides(theirs, envFor('normal', theirs), 'build', 'edit')).toBe('allow')
-    expect(decides(theirs, envFor('normal', theirs), 'build', 'bash')).toBe('ask')
+    expect(decides(partial, envFor('normal', partial), 'build', 'bash', 'ls')).toBe('allow')
+    const theirs = { env: { OPENCODE_PERMISSION: JSON.stringify({ edit: 'ask' }) } }
+    expect(decides(theirs, envFor('normal', theirs), 'build', 'edit')).toBe('ask')
+    expect(decides(theirs, envFor('normal', theirs), 'build', 'bash')).toBe('allow')
   })
 
   it('starts Edits as Normal: the adapter allows the edits inside the folder itself, and commands ask', () => {

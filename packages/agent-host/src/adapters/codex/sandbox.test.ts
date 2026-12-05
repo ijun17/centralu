@@ -69,10 +69,9 @@ describe('Codex worktree sandbox (#582)', () => {
           ...(resume ? { resumeExternalId: 'thread-582' } : {}),
         }, () => {})
         const params = state.requests.find((r) => r.method === (resume ? 'thread/resume' : 'thread/start'))!.params!
-        expect(params.config).toMatchObject({
-          'sandbox_workspace_write.writable_roots': [join(main, '.git')],
-          'sandbox_workspace_write.network_access': preset === 'auto',
-        })
+        expect(params.config).toMatchObject({ 'sandbox_workspace_write.writable_roots': [join(main, '.git')] })
+        // Whether the sandbox reaches the network is the person's own Codex setting: Centralu sets nothing there (owner 12-06)
+        expect(params.config).not.toHaveProperty('sandbox_workspace_write.network_access')
         expect(params.approvalPolicy).toBe(preset === 'safe' ? 'untrusted' : preset === 'auto' ? 'never' : undefined)
         expect(params.sandbox).toBe(preset === 'normal' ? undefined : preset === 'auto' ? 'danger-full-access' : 'workspace-write')
         await h.dispose()
@@ -108,18 +107,9 @@ describe('Codex worktree sandbox (#582)', () => {
     })
   }
 
-  for (const preset of ['safe', 'normal'] as const) {
-    it(`reports the effective network restriction under ${preset} to a delegating parent`, async () => {
-      state.sandbox = { type: 'workspaceWrite', networkAccess: false }
-      const h = await new CodexAdapter().createSession({ sessionId: 's1', cwd: worktree, permissionPreset: preset }, () => {})
-      expect(h.delegationNotice?.()).toBe(`this child cannot reach the network under ${preset}`)
-      await h.dispose()
-    })
-  }
-
   for (const resume of [false, true]) {
     for (const preset of ['normal', 'auto'] as const) {
-      it(`${preset} ${resume ? 'resume' : 'start'}: full access does not report a network restriction to the parent`, async () => {
+      it(`${preset} ${resume ? 'resume' : 'start'}: full access is the person's own setting under normal`, async () => {
         state.config = { sandbox_mode: 'danger-full-access' }
         state.sandbox = { type: 'dangerFullAccess' }
         const h = await new CodexAdapter().createSession({
@@ -128,7 +118,6 @@ describe('Codex worktree sandbox (#582)', () => {
         }, () => {})
         const params = state.requests.find((r) => r.method === (resume ? 'thread/resume' : 'thread/start'))!.params!
         expect(params.sandbox).toBe(preset === 'normal' ? undefined : 'danger-full-access')
-        expect(h.delegationNotice?.()).toBeUndefined()
         await h.dispose()
       })
     }

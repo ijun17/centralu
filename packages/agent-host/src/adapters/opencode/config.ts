@@ -15,7 +15,7 @@ export const NO_CONFIGS: OpenCodeConfigs = { layers: [], agentFiles: [] }
  * merged by OpenCode after the person's global and project files, so it is read last but for a managed config.
  *
  * - `safe` asks before every edit (`edit` covers `write` and `patch`), command, web fetch, and `task` (work handed to an agent it cannot see).
- * - `normal` asks before edits and commands, as Claude and Codex do, under the person's own rules (OpenCode's default: none).
+ * - `normal` adds no ask of Centralu's: the person's own rules decide, as OpenCode runs on its own (owner 12-06).
  * - `edits` starts as `normal`; the adapter allows the edits inside the folder itself (`launchPreset`).
  * - `auto` adds nothing, and the adapter answers whatever OpenCode asks.
  *
@@ -30,9 +30,6 @@ export function presetEnv(preset: PermissionPreset, env: Readonly<Record<string,
   const all = [...configs.layers, theirs, ...(env.OPENCODE_PERMISSION === undefined ? [] : [{ permission: jsonObject(env.OPENCODE_PERMISSION) }])]
   return holdEnv(preset === 'safe' ? 'safe' : 'normal', theirs, all, configs.agentFiles, env.OPENCODE_PERMISSION, matcher(platform))
 }
-
-/** What Normal asks before where the person decided nothing: OpenCode lets every rule of theirs win over it */
-const NORMAL_ASKS = ['edit', 'bash']
 
 /** What Safe asks before whatever the person's rules say: every change, and a fetch from the web */
 const SAFE_ASKS = ['edit', 'bash', 'webfetch', 'websearch']
@@ -98,12 +95,11 @@ function holdEnv(hold: Hold, theirs: Obj, all: Obj[], agentFiles: string[], perm
 
 /**
  * Centralu's rules for one agent (or, with no agent's level, for one it cannot see), each tool's under its own key:
- * the preset's tools, OpenCode's own asks (`DEFAULT_ASKS`) and every tool the person's rules there ask before. Where
- * the agent can ask (`asks`), Safe's tools ask but where the person denies, and Normal's ask but where a rule of the
- * person's decides; every other tool keeps what its rules decide. Where it cannot, each of those asks is a deny.
+ * Safe's tools, OpenCode's own asks (`DEFAULT_ASKS`) and every tool the person's rules there ask before. Where the agent
+ * can ask (`asks`), Safe's tools ask but where the person denies; every other tool keeps what its rules decide. Where it cannot, each of those asks is a deny.
  */
 function ownRules(hold: Hold, levels: Obj[], asks: boolean, matches: Match): Obj {
-  const presetTools = hold === 'safe' ? SAFE_ASKS : NORMAL_ASKS
+  const presetTools = hold === 'safe' ? SAFE_ASKS : []
   const askedHere = levels.flatMap((l) => Object.entries(l).filter(([key, v]) => !/[*?]/.test(key) && key !== 'task' && rulesOfValue(v).some(([, a]) => a === 'ask')).map(([key]) => key))
   const tools = [...new Set([...Object.keys(DEFAULT_ASKS), ...askedHere, ...presetTools])]
   return Object.fromEntries(

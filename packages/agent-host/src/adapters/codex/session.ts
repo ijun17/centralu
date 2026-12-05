@@ -25,7 +25,7 @@ import { CodexServers } from './thread-servers.js'
 import { CodexChildThreads } from './child-threads.js'
 import { CodexSlashCommands } from './slash-commands.js'
 import { threadIdOf, turnIdOf } from './turn-reads.js'
-import { initializeAppServer, networkAccessOf, resumeFailure, resumeThreadParams, startThreadParams } from './thread-open.js'
+import { initializeAppServer, resumeFailure, resumeThreadParams, startThreadParams } from './thread-open.js'
 import { watchBackgroundResume } from './background-resume.js'
 import { keepAttachedAppMarks } from '../tool-titles.js'
 import { MidTurnLedger } from '../core/mid-turn-ledger.js'
@@ -217,7 +217,7 @@ export class CodexSession implements SessionHandle {
   private async start(): Promise<void> {
     await initializeAppServer(this.client, this.sessionId, (e) => this.emit(e))
 
-    const workspaceConfig = await sandboxConfig(this.opts.cwd, this.opts.permissionPreset, () => this.threadServers.personsConfig())
+    const workspaceConfig = await sandboxConfig(this.opts.cwd, () => this.threadServers.personsConfig())
     if (this.opts.resumeExternalId) {
       // Resume (FR-10). If it fails, the session manager guides the person through the fallback
       let res: Record<string, unknown>
@@ -237,7 +237,6 @@ export class CodexSession implements SessionHandle {
         this.adoptOpened(opened.settings)
       }
       this.threadServers.noteThreadPolicy(res)
-      this.networkAccess = networkAccessOf(res)
       /*
        * The goal is a live field (2026-09-07) — for the badge to stay accurate after a restart,
        * we ask again on resume. Older codex has no such method: a failure lies down quietly as
@@ -257,19 +256,10 @@ export class CodexSession implements SessionHandle {
       this.threadId = threadIdOf(res)
       this.threadSettings = threadSettingsOf(res)
       this.threadServers.noteThreadPolicy(res)
-      this.networkAccess = networkAccessOf(res)
       // No rollout yet: the thread is named at its first turn (see externalId)
       return
     }
     this.externalId = this.threadId
-  }
-
-  private networkAccess: boolean | undefined
-
-  delegationNotice(): string | undefined {
-    return this.networkAccess === false
-      ? `this child cannot reach the network under ${this.opts.permissionPreset}`
-      : undefined
   }
 
   /** A turn started on this thread, so Codex has written its rollout and the thread can be resumed (see externalId) */

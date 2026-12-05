@@ -148,14 +148,6 @@ export function startThreadParams(opts: CreateSessionOpts, servers: Record<strin
   }
 }
 
-/** Whether the thread's sandbox reaches the network, from a start or resume answer; undefined when it does not say */
-export function networkAccessOf(res: Record<string, unknown>): boolean | undefined {
-  const sandbox = res.sandbox as { type?: string; networkAccess?: boolean | string } | undefined
-  return sandbox?.type === 'dangerFullAccess' || sandbox?.networkAccess === 'enabled'
-    ? true
-    : typeof sandbox?.networkAccess === 'boolean' ? sandbox.networkAccess : undefined
-}
-
 /** What Codex calls its own subagent tool (the `multi_agent` feature): the name Centralu's instructions put its `sessions` start before (#1587) */
 export const CODEX_SUBAGENT_TOOL = 'spawn_agent'
 
