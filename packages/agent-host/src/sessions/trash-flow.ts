@@ -3,7 +3,7 @@ import type { TrashRequest } from '../adapters/contract.js'
 import type { HostCards } from './host-cards.js'
 import { bytesText } from '../bytes-text.js'
 import { plural } from '../tool-answers.js'
-import { shown } from '../place-labels.js'
+import { shown, shownPath } from '../place-labels.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 import { isStarred } from './starred.js'
 import { archiveRefusalOf, type ArchiveRefusal } from './archive-facts.js'
@@ -57,7 +57,7 @@ export type TrashFlowHost = { readonly hostCards: Pick<HostCards, 'askHost'>; re
 export function goesWith(s: TrashedSession): string[] {
   const parts: string[] = []
   if (s.conversationFile === 'remove') parts.push("the tool's own conversation file")
-  if (s.worktree?.remove) parts.push(`the worktree at ${shown(s.worktree.path)}`)
+  if (s.worktree?.remove) parts.push(`the worktree at ${shownPath(s.worktree.path)}`)
   return parts
 }
 
@@ -175,7 +175,7 @@ export class TrashFlow {
       const refused = await this.ask(
         caller,
         `Restore ${shown(row.name)}${where(row)} from the session archive? Its project ${shown(row.project.name)} was deleted, so restoring registers its folder ` +
-          `${row.project.path ? shown(row.project.path) : '(whose path is gone)'} as a project again, untrusted, as the Archive screen's Restore does.`,
+          `${row.project.path ? shownPath(row.project.path) : '(whose path is gone)'} as a project again, untrusted, as the Archive screen's Restore does.`,
         signal,
         'restored',
       )

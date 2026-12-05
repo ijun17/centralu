@@ -172,7 +172,8 @@ describe('restore_archived of a session whose project was deleted', () => {
     const { question, r } = await answered(orc.id, 'restore_archived', { sessionId: s.id }, 'allow')
     expect(question).toContain('Its project')
     expect(question).toContain('was deleted, so restoring registers its folder')
-    expect(question).toContain('other-proj')
+    // The whole path, on every OS: a path cut as a name is (60 characters) names another place
+    expect(question).toContain(`registers its folder ${JSON.stringify(other)} as a project again`)
     expect(r.text).toContain('from the session archive.')
     expect(r.text).toContain('had been deleted; its folder is registered again')
     expect(await live()).toContain(s.id)
