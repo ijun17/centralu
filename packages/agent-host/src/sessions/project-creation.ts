@@ -3,7 +3,7 @@ import { existsSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, resolve } from 'node:path'
 import type { GitSource, ProjectInfo, RpcResult } from '@cc/protocol'
-import { errorMessage, gitSourceError, projectAddQuestion, repoNameOf } from '@cc/protocol'
+import { errorMessage, gitSourceProblem, gitSourceSentence, projectAddQuestion, repoNameOf } from '@cc/protocol'
 import type { AcrossRefusal, LinkedSessions } from '../adapters/contract.js'
 import { gitOriginUrl, isRepo } from '../dev-services/git.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
@@ -12,7 +12,7 @@ import { canonicalPath, isInside } from '../dev-services/path-guard.js'
 import { makeProjectFolder, projectFolderTarget, type ProjectFolderTarget } from '../dev-services/project-folder.js'
 import { familyOf, traitsFor } from '../os.js'
 import { expandHome } from '../os/rules.js'
-import { rpcError } from '../rpc-error.js'
+import { projectFailureOf, projectRefusal, type ProjectFailure } from '../dev-services/project-refusals.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { SessionTrashHost } from './session-trash.js'
 import { realOs } from '../os/real.js'
@@ -27,6 +27,8 @@ export type ProjectCreationTexts = {
   /** The person's answer to add_project's or create_project's card: denied, or withdrawn (null) */
   projectCard(decision: 'deny' | null, nothing: 'added' | 'made'): string
   cloning(git: string, where: string): string
+  /** Why a folder was not added or a project not made (dev-services/project-refusals.ts) */
+  notDone(nothing: 'added' | 'made', why: ProjectFailure): string
 }
 
 /**
@@ -59,7 +61,7 @@ export class ProjectCreation {
    */
   async addProject(path: string, opts: { trusted?: boolean } = {}): Promise<ProjectInfo> {
     if (!existsSync(path) || !statSync(path).isDirectory()) {
-      throw rpcError(`Directory not found: ${path}`)
+      throw projectRefusal(`Directory not found: ${path}`, { reason: 'no_folder', path })
     }
     // One folder is one project (#849): `C:\proj\`, `c:\proj` and `C:\Proj` were three. A new one is kept without a
     // trailing separator and with a capital drive letter; one already kept in another spelling is found and kept as is
@@ -92,7 +94,7 @@ export class ProjectCreation {
   async inspectFolder(given: string): Promise<FolderFacts> {
     const typed = given.trim()
     const expanded = expandHome(typed, homedir(), familyOf()) ?? typed
-    if (!expanded || !isAbsolute(expanded)) throw rpcError(`Give the folder's full path: ${JSON.stringify(given)} is not one`)
+    if (!expanded || !isAbsolute(expanded)) throw projectRefusal(`Give the folder's full path: ${JSON.stringify(given)} is not one`, { reason: 'not_full_path', given })
     // Spelled as addProject keeps a new one: no trailing separator, a capital drive letter
     const path = resolve(expanded).replace(/^[a-z]:/, (drive) => drive.toUpperCase())
     let found: ReturnType<typeof statSync> | null
@@ -127,7 +129,7 @@ export class ProjectCreation {
       this.host.emit({ type: 'projects_changed', added: info.id })
       return { ok: true, projectId: info.id, name: info.name, path: info.path }
     } catch (e) {
-      return { ok: false, error: errorMessage(e) }
+      return { ok: false, error: this.host.creationTexts.notDone('added', projectFailureOf(e)) }
     }
   }
 
@@ -204,7 +206,7 @@ export class ProjectCreation {
    * fails instead of writing in the home of whoever runs it.
    */
   projectsHome: () => string = () => {
-    throw rpcError('This host has no default location for a new project — give a parent folder')
+    throw projectRefusal('This host has no default location for a new project — give a parent folder', { reason: 'no_default_location' })
   }
 
   useProjectsHome(resolve: () => string): void {
@@ -218,14 +220,14 @@ export class ProjectCreation {
    */
   private async newProjectTarget(name: string, parent?: string, source?: GitSource): Promise<ProjectFolderTarget> {
     if (source) {
-      const urlError = gitSourceError(source.git)
-      if (urlError) throw rpcError(urlError)
+      const problem = gitSourceProblem(source.git)
+      if (problem) throw projectRefusal(gitSourceSentence(problem), { reason: 'bad_source', ...problem })
       if (source.branch !== undefined && !(await gitValidBranchName(source.branch))) {
-        throw rpcError(`"${source.branch}" is not a branch name.`)
+        throw projectRefusal(`"${source.branch}" is not a branch name.`, { reason: 'bad_branch', branch: source.branch })
       }
     }
     const folder = name.trim() || (source ? repoNameOf(source.git) : '')
-    if (!folder && source) throw rpcError('The repository address gives no name for the folder — give one.')
+    if (!folder && source) throw projectRefusal('The repository address gives no name for the folder — give one.', { reason: 'no_folder_name' })
     return projectFolderTarget({ name: folder, parent }, parent?.trim() ? null : this.projectsHome())
   }
 
@@ -300,7 +302,7 @@ export class ProjectCreation {
     try {
       target = this.appProjectTarget(spec.id, spec.parent)
     } catch (e) {
-      return errorMessage(e)
+      return this.host.creationTexts.notDone('made', projectFailureOf(e))
     }
     return this.askToMake(sessionId, { name: target.name, path: target.path }, { parent: spec.parent }, target.path, signal)
   }
@@ -320,7 +322,7 @@ export class ProjectCreation {
     try {
       target = await this.newProjectTarget(spec.name, spec.parent, spec.source)
     } catch (e) {
-      return { ok: false, error: errorMessage(e) }
+      return { ok: false, error: this.host.creationTexts.notDone('made', projectFailureOf(e)) }
     }
     const refused = await this.askToMake(sessionId, { name: target.name, path: target.path }, spec, target.path, signal)
     if (refused) return { ok: false, error: refused }
@@ -328,7 +330,7 @@ export class ProjectCreation {
       const info = await this.createProject(target.name, spec.parent, spec.source)
       return { ok: true, projectId: info.id, name: info.name, path: info.path }
     } catch (e) {
-      return { ok: false, error: errorMessage(e) }
+      return { ok: false, error: this.host.creationTexts.notDone('made', projectFailureOf(e)) }
     }
   }
 

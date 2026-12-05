@@ -2,6 +2,8 @@ import { trustedJsonText } from '../json-value.js'
 import { awayPhrase, awayRefusal, notAsked, tryAgainAfter } from './remote-texts.js'
 import type { ConsentTexts } from '../sessions/project-consents.js'
 import type { FolderRefused, ProjectCreationTexts } from '../sessions/project-creation.js'
+import type { ProjectFailure } from '../dev-services/project-refusals.js'
+import type { FolderNameProblem, GitSourceProblem } from '@cc/protocol'
 import type { ProjectChoice, ProjectLookupTexts } from '../sessions/project-lookup.js'
 import type { ProjectRegistryTexts } from '../sessions/project-registry.js'
 import { ASK_THE_PERSON } from './start-texts.js'
@@ -30,7 +32,90 @@ function folderRefused(f: FolderRefused): string {
   return `${f.where} is already the project ${JSON.stringify(f.project.name)} [${f.project.id}].`
 }
 
+const NAME_PROBLEM: Record<FolderNameProblem, (n: string) => string> = {
+  empty: () => 'the new folder needs a name',
+  dots: (n) => `${n} is not a folder name`,
+  separator: (n) => `the name ${n} is more than one folder (it has / or \\ in it)`,
+  control: () => 'the name has a control character in it',
+  too_long: (n) => `the name ${n} is too long for a folder`,
+  device_name: (n) => `${n} is a name Windows keeps for a device`,
+  windows_character: (n) => `the name ${n} has a character Windows does not allow in a folder name (< > : " | ? *)`,
+  windows_end: (n) => `the name ${n} ends with a dot or a space, which Windows drops`,
+}
+
+function sourceProblem(p: { problem: GitSourceProblem['problem']; scheme?: string }): string {
+  switch (p.problem) {
+    case 'empty':
+      return 'git is empty'
+    case 'too_long':
+      return 'it is too long'
+    case 'transport_helper':
+      return 'a transport helper (::) runs a command'
+    case 'space_or_control':
+      return 'it has a space or a control character in it'
+    case 'leading_dash':
+      return 'it starts with "-"'
+    case 'scheme':
+      return `${p.scheme ?? 'that'}:// addresses are not cloned`
+    case 'not_an_address':
+      return 'it is not an address'
+    case 'no_host':
+      return 'it names no host'
+    case 'password':
+      return "it has a password in it (the machine's own saved sign-in is used)"
+    case 'no_repository':
+      return 'it names no repository'
+    case 'local_folder':
+      return 'it is a local folder'
+  }
+}
+
+const CLONE_FAILED = {
+  no_git: 'git is not installed on that machine',
+  timeout: 'it took too long and was stopped',
+  sign_in: 'it needs a sign-in that machine does not have saved; the person can sign in to it there',
+  no_branch: 'the repository has no such branch',
+  unreachable: 'the host was not reached',
+  no_repository: 'there is no repository there, or it is private and needs a sign-in',
+} as const
+
+/** Why a folder was not added or a project not made, from its fact */
+function notDoneWhy(why: ProjectFailure): string {
+  const q = trustedJsonText
+  switch (why.reason) {
+    case 'bad_name':
+      return NAME_PROBLEM[why.problem](q(why.name))
+    case 'not_full_path':
+      return `${q(why.given)} is not a full path`
+    case 'no_default_location':
+      return 'this computer has no default location for a new project; give parent'
+    case 'no_folder':
+      return `there is no folder at ${q(why.path)}`
+    case 'parent_is_file':
+      return `${q(why.path)} is a file, not a folder`
+    case 'name_taken':
+      return `something named ${q(why.name)} is already in ${q(why.parent)}; give another name`
+    case 'not_made':
+      return `${q(why.path)} could not be made: ${why.cause}`
+    case 'bad_source':
+      return `the repository address is not one Centralu clones: ${sourceProblem(why)}. Give an https://, ssh:// or user@host:path address`
+    case 'bad_branch':
+      return `${q(why.branch)} is not a branch name`
+    case 'no_folder_name':
+      return 'the repository address gives no folder name; give name'
+    case 'clone_failed':
+      return `the clone of ${q(why.git)} failed: ${why.why === 'git' ? why.cause : CLONE_FAILED[why.why]}`
+    case 'not_found':
+      return 'it was not found'
+    case 'other':
+      return `it was refused (${why.word})`
+    case 'failed':
+      return why.cause
+  }
+}
+
 export const PROJECT_CREATION_TEXTS: ProjectCreationTexts = {
+  notDone: (nothing, why) => `Nothing was ${nothing}: ${notDoneWhy(why).replace(/\.$/, '')}.`,
   folderRefused,
   folderChanged: (f) => `${folderRefused(f)} It changed while the card stood, so nothing was added.`,
   projectCard: (decision, nothing) => (decision === 'deny' ? 'The person did not approve it. Do not ask again unless they tell you to.' : cardWithdrawn(`nothing was ${nothing}`)),

@@ -36,53 +36,78 @@ export function osPathBaseName(path: string): string {
 
 export const MAX_GIT_URL_LENGTH = 2048
 
+/** Why an address is not cloned, as a word (`gitSourceProblem`); `GIT_SOURCE_SENTENCES` says each for the dialog and the host */
+export const GIT_SOURCE_PROBLEMS = ['empty', 'too_long', 'transport_helper', 'space_or_control', 'leading_dash', 'scheme', 'not_an_address', 'no_host', 'password', 'no_repository', 'local_folder'] as const
+export type GitSourceProblem = { problem: Exclude<(typeof GIT_SOURCE_PROBLEMS)[number], 'scheme'> } | { problem: 'scheme'; scheme: string }
+
 /**
  * Why `url` cannot be cloned (#515, owner decision), or null; shared so host, dialog and mock refuse alike. Only https,
  * ssh and scp-like addresses: a `<transport>::` helper runs a command, `file://` and local paths let an agent copy the
  * person's folder in, `git://`/`http://` are unauthenticated, a leading `-` reads as an option, and a password would be
  * kept in `.git/config` and shown on the card.
  */
-export function gitSourceError(url: string): string | null {
+export function gitSourceProblem(url: string): GitSourceProblem | null {
   const u = url.trim()
-  if (!u) return 'Give the address of the repository to clone.'
-  if (u.length > MAX_GIT_URL_LENGTH) return 'The repository address is too long.'
-  // Before the space check: a helper's address is a command line, and this sentence says why it is refused
-  if (u.includes('::'))
-    return 'Transport helpers such as ext:: are not cloned — give an https:// or ssh address.'
+  if (!u) return { problem: 'empty' }
+  if (u.length > MAX_GIT_URL_LENGTH) return { problem: 'too_long' }
+  // Before the space check: a helper's address is a command line, and this says why it is refused
+  if (u.includes('::')) return { problem: 'transport_helper' }
   // eslint-disable-next-line no-control-regex
-  if (/[\s\u0000-\u001f\u007f]/.test(u))
-    return 'The repository address has a space or a control character in it.'
-  if (u.startsWith('-')) return 'A repository address cannot start with "-".'
+  if (/[\s\u0000-\u001f\u007f]/.test(u)) return { problem: 'space_or_control' }
+  if (u.startsWith('-')) return { problem: 'leading_dash' }
   const scheme = /^([A-Za-z][A-Za-z0-9+.-]*):\/\//.exec(u)?.[1]?.toLowerCase()
   if (scheme) {
-    if (scheme !== 'https' && scheme !== 'ssh') {
-      return `${scheme}:// addresses are not cloned — only https://, ssh:// and user@host:path.`
-    }
+    if (scheme !== 'https' && scheme !== 'ssh') return { problem: 'scheme', scheme }
     let parsed: URL
     try {
       parsed = new URL(u)
     } catch {
-      return 'That is not a repository address.'
+      return { problem: 'not_an_address' }
     }
-    if (!parsed.hostname || parsed.hostname.startsWith('-') || parsed.username.startsWith('-'))
-      return 'The repository address names no host.'
-    if (parsed.password)
-      return 'Leave the password out of the address — the machine’s own saved sign-in is used.'
-    if (parsed.pathname.replace(/\/+/g, '') === '') return 'The repository address names no repository.'
+    if (!parsed.hostname || parsed.hostname.startsWith('-') || parsed.username.startsWith('-')) return { problem: 'no_host' }
+    if (parsed.password) return { problem: 'password' }
+    if (parsed.pathname.replace(/\/+/g, '') === '') return { problem: 'no_repository' }
     return null
   }
   // scp-like: [user@]host:path, where the host has no slash and is not a Windows drive letter
   const scp = /^(?:[A-Za-z0-9._~-]+@)?([A-Za-z0-9.-]+):(.+)$/.exec(u)
   const [, scpHost, scpPath] = scp ?? []
-  if (
-    scpHost !== undefined &&
-    scpPath !== undefined &&
-    scpHost.length > 1 &&
-    !scpHost.startsWith('-') &&
-    !scpPath.startsWith('-')
-  )
-    return null
-  return 'A local folder is not cloned — give an https://, ssh:// or user@host:path address.'
+  if (scpHost !== undefined && scpPath !== undefined && scpHost.length > 1 && !scpHost.startsWith('-') && !scpPath.startsWith('-')) return null
+  return { problem: 'local_folder' }
+}
+
+/** Each problem as the dialog and the host say it */
+export function gitSourceSentence(p: GitSourceProblem): string {
+  switch (p.problem) {
+    case 'empty':
+      return 'Give the address of the repository to clone.'
+    case 'too_long':
+      return 'The repository address is too long.'
+    case 'transport_helper':
+      return 'Transport helpers such as ext:: are not cloned — give an https:// or ssh address.'
+    case 'space_or_control':
+      return 'The repository address has a space or a control character in it.'
+    case 'leading_dash':
+      return 'A repository address cannot start with "-".'
+    case 'scheme':
+      return `${p.scheme}:// addresses are not cloned — only https://, ssh:// and user@host:path.`
+    case 'not_an_address':
+      return 'That is not a repository address.'
+    case 'no_host':
+      return 'The repository address names no host.'
+    case 'password':
+      return 'Leave the password out of the address — the machine’s own saved sign-in is used.'
+    case 'no_repository':
+      return 'The repository address names no repository.'
+    case 'local_folder':
+      return 'A local folder is not cloned — give an https://, ssh:// or user@host:path address.'
+  }
+}
+
+/** Why `url` cannot be cloned, as the dialog says it, or null (`gitSourceProblem`) */
+export function gitSourceError(url: string): string | null {
+  const p = gitSourceProblem(url)
+  return p ? gitSourceSentence(p) : null
 }
 
 /**
@@ -139,25 +164,54 @@ const WINDOWS_RESERVED_NAME = /^(?:(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³
 /** 255 bytes on ext4 and APFS */
 const MAX_FOLDER_NAME_BYTES = 255
 
+/** Why a name cannot be a new folder's, as a word (`folderNameProblem`) */
+export const FOLDER_NAME_PROBLEMS = ['empty', 'dots', 'separator', 'control', 'too_long', 'device_name', 'windows_character', 'windows_end'] as const
+export type FolderNameProblem = (typeof FOLDER_NAME_PROBLEMS)[number]
+
 /**
  * Why `name` cannot be a new project's folder name, or null; shared so the dialog and the mock refuse what the host does.
  * Reserved Windows names are refused everywhere: a project folder gets copied to Windows, where a `nul` breaks the
  * checkout. A trailing dot or space is refused on Windows, which drops it silently.
  */
-export function folderNameError(name: string, windows: boolean): string | null {
-  if (!name) return 'Give the new folder a name.'
-  if (name === '.' || name === '..') return `"${name}" is not a folder name.`
-  if (/[/\\]/.test(name)) return 'The name is one folder, without / or \\ in it.'
+export function folderNameProblem(name: string, windows: boolean): FolderNameProblem | null {
+  if (!name) return 'empty'
+  if (name === '.' || name === '..') return 'dots'
+  if (/[/\\]/.test(name)) return 'separator'
   // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f]/.test(name)) return 'The name has a control character in it.'
-  if (new TextEncoder().encode(name).length > MAX_FOLDER_NAME_BYTES)
-    return 'The name is too long for a folder.'
-  if (WINDOWS_RESERVED_NAME.test(name))
-    return `"${name}" is a name Windows keeps for a device — choose another.`
+  if (/[\u0000-\u001f\u007f]/.test(name)) return 'control'
+  if (new TextEncoder().encode(name).length > MAX_FOLDER_NAME_BYTES) return 'too_long'
+  if (WINDOWS_RESERVED_NAME.test(name)) return 'device_name'
   if (windows) {
-    if (/[<>:"|?*]/.test(name))
-      return 'The name has a character Windows does not allow in a folder name (< > : " | ? *).'
-    if (/[. ]$/.test(name)) return 'A folder name on Windows cannot end with a dot or a space.'
+    if (/[<>:"|?*]/.test(name)) return 'windows_character'
+    if (/[. ]$/.test(name)) return 'windows_end'
   }
   return null
+}
+
+/** Each problem with `name` as the dialog and the host say it */
+export function folderNameSentence(problem: FolderNameProblem, name: string): string {
+  switch (problem) {
+    case 'empty':
+      return 'Give the new folder a name.'
+    case 'dots':
+      return `"${name}" is not a folder name.`
+    case 'separator':
+      return 'The name is one folder, without / or \\ in it.'
+    case 'control':
+      return 'The name has a control character in it.'
+    case 'too_long':
+      return 'The name is too long for a folder.'
+    case 'device_name':
+      return `"${name}" is a name Windows keeps for a device — choose another.`
+    case 'windows_character':
+      return 'The name has a character Windows does not allow in a folder name (< > : " | ? *).'
+    case 'windows_end':
+      return 'A folder name on Windows cannot end with a dot or a space.'
+  }
+}
+
+/** Why `name` cannot be a new folder's, as the dialog says it, or null (`folderNameProblem`) */
+export function folderNameError(name: string, windows: boolean): string | null {
+  const p = folderNameProblem(name, windows)
+  return p ? folderNameSentence(p, name) : null
 }
