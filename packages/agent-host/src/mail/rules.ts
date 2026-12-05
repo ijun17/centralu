@@ -3,7 +3,7 @@ import { oneLineText } from '@cc/protocol'
 import { asObj } from '../json-value.js'
 import { rpcError, type RpcError } from '../rpc-error.js'
 import type { MailRow } from '../dev-services/store/mailbox.js'
-import { MailRefused } from './port.js'
+import { MailRefused, type Refusal } from './port.js'
 
 /**
  * The rules of the mailbox that need no store (docs/plans/mailbox.md §3.2, §3.3, §9.4): who may send which kind, who may
@@ -108,9 +108,14 @@ export const BODY_CHARS = 19_000
 
 /** The body of a new mail, or the refusal: at most `BODY_CHARS` (design §5.3), on this computer and toward a linked one alike */
 export function checkedBody(text: string): string {
-  if (text.length > BODY_CHARS) throw new MailRefused({ why: 'too_long', limit: BODY_CHARS })
+  const refusal = bodyRefusal(text)
+  if (refusal) throw new MailRefused(refusal)
   return text
 }
+
+/** What the mailbox refuses of a body (`checkedBody`), or null: also a start's task, which goes as mail, checked before a session is made for it */
+export const bodyRefusal = (text: string): Extract<Refusal, { why: 'too_long' }> | null =>
+  text.length > BODY_CHARS ? { why: 'too_long', limit: BODY_CHARS } : null
 
 /** The choice a reply picks from what its mail offers: a number from the list, or 0 (none of them) with words of its own */
 export function pickedChoice(target: MailRow, choice: number | undefined, text: string | undefined): { n: number; text: string } | undefined {

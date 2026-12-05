@@ -62,6 +62,10 @@ export const MAIL_TEXTS: MailTexts = {
   refused: (r, view) => mailRefusal(r, 'sent', view).text,
 }
 
+/** A text over the mailbox's limit (W21): also a start's task, which goes as mail */
+export const mailTooLong = (what: string, limit: number): ToolOutput =>
+  toolRefusal(what, `mail holds at most ${limit.toLocaleString('en-US')} characters.`, 'shorten it, or write the rest to a file and give its path.')
+
 /** A refusal in the tool's words (W21 to W23b) */
 export function mailRefusal(r: Refusal, what: string, ops: MailView): ToolOutput {
   switch (r.why) {
@@ -78,7 +82,7 @@ export function mailRefusal(r: Refusal, what: string, ops: MailView): ToolOutput
     case 'choice_zero_text':
       return toolRefusal(what, 'choice 0 means none of these, so say what in text.')
     case 'too_long':
-      return toolRefusal(what, `mail holds at most ${r.limit.toLocaleString('en-US')} characters.`, 'shorten it, or write the rest to a file and give its path.')
+      return mailTooLong(what, r.limit)
     case 'untrusted':
       return toolRefusal(what, `${partyText(r.to, ops)} is in ${r.projectName}, which the person does not trust now. It can still be read: ${call('sessions', 'read', { sessionId: ops.party(r.to)?.id ?? r.to })}.`)
     case 'no_parent':

@@ -17,6 +17,8 @@ import { parseJson } from '../dev-services/store/json.js'
 import { isInside } from '../dev-services/path-guard.js'
 import { asObj } from '../json-value.js'
 import { rpcError } from '../rpc-error.js'
+import { bodyRefusal } from '../mail/rules.js'
+import { MailRefused } from '../mail/port.js'
 import { realOs } from '../os/real.js'
 
 /** Key for the builder-session directory (APP_BUILDERS_KEY) — an app is identified by (project, id) */
@@ -347,6 +349,9 @@ export class AppSessions {
    * app slot (`appId`) is that app. Nothing waits for its turn, and nothing removes it: the app's code or the person archives it.
    */
   async startAppAgent(req: AgentRunRequest): Promise<AgentRunResult> {
+    // The task goes as mail: one the mailbox would refuse is refused before anything is made, in the mailbox's words
+    const tooLong = bodyRefusal(req.task)
+    if (tooLong) throw new MailRefused(tooLong)
     const adapter = this.host.adapters.get(req.tool)
     if (!adapter) throw new Error(`${req.tool} is not an agent this Centralu has, so ${req.appName}'s request cannot run`)
     // Standing up a session with a tool that is not logged in would only surface on the first turn — this is

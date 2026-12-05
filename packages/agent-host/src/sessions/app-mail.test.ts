@@ -279,6 +279,15 @@ describe('run_agent — a session under the app, whose work is mail from it (des
     expect(agentSessions()).toEqual([])
   })
 
+  it('a task the mailbox would refuse is refused before a session is made (review M1)', async () => {
+    plant('project', 'notes', { agent: true })
+    rt.refresh()
+    const caller = (await rpc('agents.createSession', { projectId, cwd: repo, tool: 'claude', permissionPreset: 'auto' })) as SessionInfo
+    const over = brokerSaid(await callFromSession(caller, 'app-notes', { args: { task: 'x'.repeat(19_001) } }))
+    expect(over).toMatchObject({ isError: true, text: 'run_agent failed: mail refused: too_long' })
+    expect(agentsMade()).toEqual([])
+  })
+
   it('a user-folder app\'s agent stands up with no project, in the Assistant\'s empty folder, like a coordinating session', async () => {
     plant('user', 'timer', { agent: true })
     rt.refresh()
