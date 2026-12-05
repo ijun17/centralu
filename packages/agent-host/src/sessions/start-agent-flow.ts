@@ -1,5 +1,4 @@
 import { isAssistantKind, launchRefusal } from '@cc/protocol'
-import { randomUUID } from 'node:crypto'
 import type { AgentStartRequest } from './agent-start-record.js'
 import { taskLine } from './ask-project.js'
 import { agentChoice, agentName, distinguishingText, givenAgentName, lowestPreset } from './start-agent.js'
@@ -27,7 +26,7 @@ import { startFailedOf } from './start-facts.js'
 
 /**
  * start_agent (#561) and its requests (#673, #686): the setup, the person's consent, the
- * request a card or a worktree's setup keeps standing, and the child's start. Moved out of `DelegationFlow` as it was (#850);
+ * request a card keeps standing, and the child's start. Moved out of `DelegationFlow` as it was (#850);
  * what it reaches of the manager is `DelegationHost`.
  */
 export class AgentStartFlow {
@@ -35,7 +34,7 @@ export class AgentStartFlow {
   private readonly consents: AgentConsents
   /** A child's worktree branch, and its model and effort checked (agent-choices.ts) */
   private readonly choices: AgentChoices
-  /** start_agent requests that outlive their call: a card standing, or a worktree being set up (agent-start-requests.ts) */
+  /** start_agent requests that outlive their call: a card standing (agent-start-requests.ts) */
   private readonly requests: AgentStartRequests
 
   constructor(private readonly host: DelegationHost) {
@@ -55,8 +54,8 @@ export class AgentStartFlow {
    *   1. Who may: an ordinary session of a trusted project (#382), not one deeper than the levels allow (levels.ts).
    *   2. The person's consent (`ensureAgentConsent`): the project's trust for a `normal` caller (#673), else a card.
    *   3. The child: a visible session in the caller's folder, marked `askedBy` the caller, under the caller's own permission preset.
-   *   4. The task goes as mail that needs the child's reply. The call never waits (design §3): once a card stands it answers "pending",
-   *      the setup goes on, and the caller hears how it ended by a notice (agent-start-requests.ts).
+   *   4. The task goes as mail that needs the child's reply. A card does not hold the call: once one stands it answers "pending", and the
+   *      caller hears how it ended by a notice (agent-start-requests.ts). A start in a new worktree answers W20 once its child runs.
    */
   async startAgent(callerId: string, opts: StartAgentOpts): Promise<ChildRunResult> {
     const progress: StartProgress = {}
@@ -64,7 +63,7 @@ export class AgentStartFlow {
       progress.onAsking = () => {
         if (progress.pairCard && !progress.requestId) return resolve({ ok: true, state: 'pending', sessionId: '', sessionName: '', tool: opts.tool ?? '' })
         const standing = progress.requestId ? this.host.children.agentStarts.get(progress.requestId) : undefined
-        if (standing) resolve({ ...agentStartPending(standing.req), ...(progress.settingUp ? { settingUp: true as const } : {}) })
+        if (standing) resolve(agentStartPending(standing.req))
       }
     })
     const setting = this.setUpAgent(callerId, opts, progress)
@@ -192,15 +191,7 @@ export class AgentStartFlow {
       }
       return done(consent)
     }
-    // A new worktree is set up before its session starts, which can take minutes: the call answers "pending" now (design §3) and the
-    // caller hears how it ended by a notice, as after a card
-    if (worktree && !request) {
-      request = { requestId: `ag-${randomUUID()}`, callerId, projectId: project.id, ...choice, detail }
-      this.openAgentStart(request)
-      progress.requestId = request.requestId
-      progress.settingUp = true
-      progress.onAsking?.()
-    }
+    // A start in a new worktree answers once the worktree is made and set up and the child runs, with its id (design §13 W20)
     // A handoff while the card stood moved the request to the session that took over (#693): the child is that session's
     const r = await this.createAgentChild(request?.callerId ?? callerId, { id: project.id, name: project.name, path: project.path }, choice, request?.detail.preset)
     if (request) {

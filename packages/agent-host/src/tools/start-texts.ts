@@ -27,15 +27,8 @@ export function startedText(r: Started): string {
   return `Started ${label(r.session)}${where}, as your child. ${task} When it has finished, archive it: ${call('sessions', 'archive', { sessionId: shortId(r.session.id) })}.${note}`
 }
 
-/**
- * What a start that has no session yet answers: a card stands, or (W20's variant, provisional, owner question) its new worktree is being
- * set up, as a session exists only once its process runs in that worktree; the notice when it starts is W20 (`startedText`)
- */
-export function waitingText(settingUp: boolean): string {
-  return settingUp
-    ? 'Starting your child in a new worktree, which is being set up. You are told when it starts, with its task mail, or why it did not; meanwhile do other work or end your turn.'
-    : "No session yet: it waits for the person's answer on a card. You are told when it starts or is refused; meanwhile do other work or end your turn."
-}
+/** What a start that has no session yet answers: a card stands; the notice when it starts is W20 (`startedText`) */
+export const WAITING_TEXT = "No session yet: it waits for the person's answer on a card. You are told when it starts or is refused; meanwhile do other work or end your turn."
 
 /** The person's No to a start's card, here (`another agent`) or on a machine */
 export const startDeniedText = (machine?: string) =>

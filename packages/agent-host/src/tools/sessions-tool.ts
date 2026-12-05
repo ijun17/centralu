@@ -13,7 +13,7 @@ import { likeHeadings } from './sidebar-list.js'
 import { SINCE_FORMS } from './since.js'
 import { noProjectNamed } from './project-texts.js'
 import { label, shortId } from '../session-ref.js'
-import { startedText, waitingText } from './start-texts.js'
+import { startedText, WAITING_TEXT } from './start-texts.js'
 import { acrossRefused } from './remote-texts.js'
 
 /** Said before an untrusted project's session text wherever a reader is shown it (#984): its text may be planted */
@@ -48,7 +48,7 @@ async function startAnswer(r: StartOutcome, project: string | undefined, ctx: To
     const why = noProjectNamed(project ?? '', likeHeadings((await ctx.sessions.directory.sidebar()).projects, r.like))
     return refuse('started', why, like ? `start again with project: ${JSON.stringify(like)}.` : `${sessionsCall('find')} lists the projects.`)
   }
-  if (r.state === 'waiting') return done(waitingText(r.settingUp === true))
+  if (r.state === 'waiting') return done(WAITING_TEXT)
   return done(startedText(r))
 }
 

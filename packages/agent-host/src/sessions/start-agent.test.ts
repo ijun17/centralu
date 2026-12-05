@@ -894,17 +894,15 @@ describe('starting another agent in the same project', () => {
   })
 
   describe('in a new worktree (part 2)', () => {
-    /** A worktree start answers "pending" at once (design §3), and its child comes once the worktree is set up */
+    /** A worktree start answers once its child runs in the worktree, set up (design §13 W20) */
     const startedIn = async (s: string, opts: Parameters<typeof w.mgr.startAgent>[1]) => {
-      const before = childrenOf(s).length
       const r = await w.mgr.startAgent(s, opts)
-      expect(r).toMatchObject({ ok: true, state: 'pending' })
-      await w.until(() => childrenOf(s).length > before && !!handleOf(childrenOf(s).at(-1)!.id)?.sent.length)
+      expect(r).toMatchObject({ ok: true, state: 'working' })
       return r
     }
 
     // D25: a worktree in another project of this computer, as in the caller's own
-    it('starts in a new worktree of another project too, answering at once and telling W20 once it is set up', async () => {
+    it('starts in a new worktree of another project too, answering W20 once it is set up', async () => {
       git(w.target.path, 'init', '-q', '-b', 'main')
       writeFileSync(join(w.target.path, 'README.md'), 'x')
       git(w.target.path, 'add', '.')
@@ -912,20 +910,22 @@ describe('starting another agent in the same project', () => {
       w.store.permissions.setProjectConsent(w.caller.id, w.target.id, 'delegate')
       const s = await session()
       const r = await startTool(s, { task: 'port the lexer', project: w.target.name, worktree: true })
-      expect(r.text).toBe('Starting your child in a new worktree, which is being set up. You are told when it starts, with its task mail, or why it did not; meanwhile do other work or end your turn.')
-      await w.until(() => notices(s).some((t) => t.includes(` in ${w.target.name}, in a new worktree, as your child.`)))
+      expect(r.text).toContain(` in ${w.target.name}, in a new worktree, as your child.`)
       const child = w.mgr.listSessions().find((x) => x.projectId === w.target.id && x.worktree)
       expect(child?.worktree?.branch).toMatch(/^centralu\/port-the-lexer-/)
     })
 
-    it('answers at once while the worktree is set up, and the caller hears W20 by a notice once it is (design §3)', async () => {
+    // Owner 12-05: the call waits until the worktree is made and set up and the tool runs, then answers W20 with the child's id
+    it('answers W20 with the child once its worktree is made and set up and it runs, with no notice after', async () => {
       repo()
       allowProject()
       const s = await session()
       const r = await startTool(s, { task: 'build the lexer', worktree: true })
-      expect(r.text).toBe('Starting your child in a new worktree, which is being set up. You are told when it starts, with its task mail, or why it did not; meanwhile do other work or end your turn.')
-      await w.until(() => notices(s).some((t) => t.startsWith('[Centralu] Notice: Started ') && t.includes(', in a new worktree')))
-      expect(childrenOf(s)).toHaveLength(1)
+      const [child] = childrenOf(s)
+      expect(r.text).toMatch(/^Started .*, in a new worktree, as your child\./)
+      expect(r.text).toContain(child!.id.slice(0, 8))
+      expect(handleOf(child!.id)?.sent.length).toBeGreaterThan(0)
+      expect(notices(s).some((t) => t.startsWith('[Centralu] Notice: Started '))).toBe(false)
     })
     const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd, encoding: 'utf8' }).trim()
     const repo = () => {

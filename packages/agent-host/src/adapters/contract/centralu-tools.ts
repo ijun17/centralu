@@ -357,7 +357,7 @@ export type ChildRunResult =
       | { state: 'at_rest'; answer: string; sessionState: string; interruption?: Interruption; cleanUp?: boolean }
       | { state: 'stopped' }
       /** No session yet (#673): the person has not answered the card */
-      | { state: 'pending'; /** No card: its new worktree is being set up */ settingUp?: true }
+      | { state: 'pending' }
       | { state: 'deleted'; branch?: undefined; setAside?: undefined; warning?: undefined; note?: undefined }
       | { state: 'deleted'; branch: string; warning?: string; note?: string; setAside: { changedFiles: number; commits: number } }
     ))
