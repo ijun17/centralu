@@ -363,7 +363,7 @@ export class ExternalApps {
     return all.filter((t) => !audience || t.visibility.includes(audience)).map((t) => t.tool)
   }
 
-  /** The session apps' hub decides a call an inline view or an app's chain makes for a session (`AppCalls.madeFor`), as at the session's own `app` call */
+  /** The session apps' hub decides a call an inline view or an app's chain makes for a session (`madeFor` (apps/external/chain-start.ts)), as at the session's own `app` call */
   approveCallsWith(fn: ApproveCall): void {
     this.approver = fn
   }

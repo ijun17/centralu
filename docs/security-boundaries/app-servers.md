@@ -48,7 +48,7 @@ then who may call it:
   settings; `auto` never: `PRESET_ASKS.appTool`, [presets.md](presets.md)) with the host's card
   (`SessionAppsHub.approveCall`, `sessions/session-apps.ts`; the rows in [approvals.md](approvals.md)). The same check
   runs on the one call path for an inline view in the session's conversation and for a call an app makes in a chain the
-  session started (`AppCalls.madeFor`). **ACP agents get apps** with this change, a
+  session started (`madeFor` (apps/external/chain-start.ts)). **ACP agents get apps** with this change, a
   trust change: until #2231 an ACP session had none (`appAttachment` answered `failed`). They get the same host gate
   and the same presets as Claude and Codex, through the same bridge credential as Centralu's other tools (it names the
   session, and the host counts that session's apps). An ACP agent's own permission requests

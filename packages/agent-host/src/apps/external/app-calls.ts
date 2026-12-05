@@ -5,6 +5,7 @@ import type { AppLifecycle } from './app-lifecycle.js'
 import type { AppEntry, Blocker, OpenRun } from './app-entry.js'
 import type { AppProcess } from './app-process.js'
 import { RUN_META } from './broker.js'
+import { chainStart, madeFor as madeForSession } from './chain-start.js'
 import type { AgentCaller, CapabilityDenial, CapabilityOrigin } from './desk.js'
 import type { HeldErrorBundle } from './errors.js'
 import { NOTICE_META } from './notices.js'
@@ -25,7 +26,7 @@ export type CallsHost = {
   emitChanged(ref: AppRef, cause?: AppCaller | null): void
   /** The address this app may later post a notice to for that session (#1161 item 1), or null: not declared, or no key */
   noticeAddress(e: AppEntry, sessionId: string): string | null
-  /** The person's say on a call made for a session that did not make it itself (`AppCalls.madeFor`): null to run, else why not */
+  /** The person's say on a call made for a session that did not make it itself (`madeFor`, chain-start.ts): null to run, else why not */
   approveCall: ApproveCall
 }
 
@@ -126,28 +127,9 @@ export class AppCalls {
   }
 
   chainOrigin(runId: string): CapabilityOrigin | null {
-    const run = this.chainStart(runId)
+    const run = chainStart(this.openRuns, runId)
     if (run?.caller.kind === 'session') return { kind: 'session', sessionId: run.caller.sessionId }
     return run?.caller.kind === 'view' ? { kind: 'view', app: run.entry.ref } : null
-  }
-
-  /** The run that started this run's chain: the first up its parents not made by an app; none when a parent already ended */
-  private chainStart(runId: string): OpenRun | undefined {
-    let run = this.openRuns.get(runId)
-    for (let hops = 0; run && run.caller.kind === 'app' && hops < 32; hops++) run = this.openRuns.get(run.caller.parentRunId)
-    return run?.caller.kind === 'app' ? undefined : run
-  }
-
-  /**
-   * The session a call no session made itself is made for (owner 12-06), whose preset decides it as at its own `app` call:
-   * an inline view's conversation, or the session that started an app's chain. undefined: a session's own call (decided at
-   * its `app` tool, `SessionAppsHub.approveCall`) or a screen the person opened, which runs as before; null: a chain whose
-   * start is no longer open
-   */
-  private madeFor(caller: AppCaller): string | null | undefined {
-    if (caller.kind !== 'app') return caller.kind === 'view' ? caller.sessionId : undefined
-    const start = this.chainStart(caller.parentRunId)?.caller
-    return !start || start.kind === 'app' ? null : start.sessionId
   }
 
   async call(e: AppEntry, name: string, args: Record<string, unknown>, caller: AppCaller, opts: AppCallOptions = {}): Promise<AppCallOutcome> {
@@ -251,7 +233,7 @@ export class AppCalls {
         if (opts.notListed) return done('rejected', null, `${name} was not in the caller's tool list when it called`)
 
         const upstream = [opts.signal, parent?.abort.signal].filter((x): x is AbortSignal => !!x)
-        const madeFor = this.madeFor(caller)
+        const madeFor = madeForSession(this.openRuns, caller)
         const asking = madeFor && this.host.approveCall(madeFor, { ref: e.ref, app: e.manifest?.name ?? e.ref.appId, tool: found.tool, args }, AbortSignal.any(upstream), APP_CARD_ANSWER_MS)
         const refused = madeFor === null ? 'The call that started this chain has ended' : asking && (await asking)
         if (refused) return done('rejected', null, refused)

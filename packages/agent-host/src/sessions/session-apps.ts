@@ -226,7 +226,7 @@ export class SessionAppsHub {
 
   /**
    * The person's say on one call of an app tool made for this session (#2231, owner 12-06), wherever it comes from: its own
-   * `app` call, an inline view in its conversation or a chain of app calls it started (`AppCalls.madeFor`). null when the
+   * `app` call, an inline view in its conversation or a chain of app calls it started (`madeFor` (apps/external/chain-start.ts)). null when the
    * call may run, else why not. A tool that runs unasked never asks (`runsUnasked`; "own" is read from the session, as a
    * tool the list does not show is not); otherwise the preset decides (`PRESET_ASKS.appTool`), with the card in the
    * session's slot. A card the person has not answered within `waitMs` is withdrawn, so a bridge's ceiling never cuts a

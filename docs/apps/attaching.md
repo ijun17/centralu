@@ -79,7 +79,7 @@ refuses it and keeps the `rejected` row, so the app's runs show what an agent tr
 would let it run after all (a list that was stale or could not be read), `notListed` still refuses it, so it never runs
 without the person's say.
 
-**Approval is the host's, at the call, with the real arguments**, the same on every CLI (`SessionAppsHub.approveCall`; an inline view's call and a call in a chain the session started go through it on the one call path, `AppCalls.madeFor`). In order:
+**Approval is the host's, at the call, with the real arguments**, the same on every CLI (`SessionAppsHub.approveCall`; an inline view's call and a call in a chain the session started go through it on the one call path, `madeFor` (apps/external/chain-start.ts)). In order:
 
 1. Only `call` runs an app's tool; `find` only reads and never asks. A turn a session's request started is the
    Assistant's own turn here (#2411).
