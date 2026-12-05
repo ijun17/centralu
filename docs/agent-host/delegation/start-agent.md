@@ -44,7 +44,7 @@ The optional `tool` is a registry name, accepted as a string by the schema and c
 current registry at call time. An unknown name returns an error listing the installed tools; adding
 an adapter does not require changing this schema.
 
-Under `auto` (#603), the host's shared `autoBoundaryOpen` decision opens consent and project trust gates, with
+Under `auto` (#603), the host's shared `presetAsks` decision (the table `PRESET_ASKS`) opens what that table names, with
 allowances logged; a session still starting counts by the preset it was created with (#2159). Project trust is one
 gate, `ProjectRegistry.trustGate`: one refusal (`Project "<name>" is not trusted, so <what> is refused`) and a log line
 at each crossing. What only reads trust (whether a card is needed, the preset a created session gets) reads `ProjectRegistry.projectTrusted`, through the module's host. It does not open the

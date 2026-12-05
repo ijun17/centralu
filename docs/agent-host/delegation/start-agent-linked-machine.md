@@ -10,8 +10,8 @@ the card. The card is `agent_start` with `machine`: it names the computer, is ra
 "always": a remembered consent is a row tied to two projects of this computer, and a machine's project has none (#700); it is bounded like a local start's setup
 (`START_AGENT_SETUP_MS`). An `auto` caller's start raises no card where the machine takes `auto` from this computer
 (#1273): the hub asks it first (`host.hubAuto`, its "Allow auto from a linked computer" switch); a machine whose switch is
-off gets the card, which says why the child runs under `normal` (`autoWithheld`). The child
-is made over the link (`agents.createSession` there) under the caller's preset capped at `normal` (as the Assistant's create_session
+off gets the card, which says why the child runs under `ask` (`autoWithheld`). The child
+is made over the link (`agents.createSession` there) under `ask` (`REMOTE_PRESET`; as the Assistant's create_session
 over a link, #838, which carries an `auto` one the same way) with the caller's preset carried beside it (`fromHub`), which the machine turns into `auto` only for
 an `auto` caller while its switch is on, read again at that start (`presetFromHub`); a child made without a card that
 did not get `auto` (the switch went off meanwhile) is deleted before it is given its task. The machine marks it

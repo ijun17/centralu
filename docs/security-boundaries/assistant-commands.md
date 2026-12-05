@@ -4,16 +4,16 @@
 the Assistant's own (owner decision 2026-11-05), never above the Assistant's own: a preset named above it is refused with nothing made
 (`AgentStartFlow.startAgent`). No session starts in an untrusted project (#2643), so trust caps nothing here. A turn a session's
 request started is no different: the asking session's preset is no cap (#2411). There is no card for the caps:
-the cap is the rule. So an `auto` assistant may create `auto` sessions in trusted projects, and a `safe` one only
-`safe` ones. On a linked machine the request carries `normal` at most, and an `auto` one goes as the caller's preset
+the cap is the rule. So an `auto` assistant may create `auto` sessions in trusted projects, and an `ask` one only
+`ask` ones. On a linked machine the request carries `ask` at most, and an `auto` one goes as the caller's preset
 (`fromHub`), so it runs `auto` there only while that machine's own "Allow auto from a linked computer" switch is on
 and the project there is trusted (`presetFromHub` reads its trust), as a same-project start's child there. Its first message is
-stored and shown as the Assistant's (`from`), not the person's. Both hold so that a `safe` assistant that read a
-planted instruction cannot start a `normal` session carrying it without a card, nor have it read as the person's.
+stored and shown as the Assistant's (`from`), not the person's. Both hold so that an `ask` assistant that read a
+planted instruction cannot start an `auto` session carrying it, nor have it read as the person's.
 
-**`sessions start` with `machine`** (#1038) runs the child on that linked machine under the caller's preset. A `normal` or `safe`
-caller's is carried as it is, behind the card naming the machine, raised every time (`askHost`'s `alwaysAsk`) with no
-"always": nothing is remembered for another machine's project.
+**`sessions start` with `machine`** (#1038) runs the child on that linked machine under `ask`
+(`REMOTE_PRESET`) behind the card naming the machine, raised every time (`PRESET_ASKS.machineStart`) with no "always":
+nothing is remembered for another machine's project.
 
 An `auto` caller's child runs under `auto` there too (#1273, owner decision 2026-10-19), and then no card is raised: the
 person let that session act without asking, and the Assistant's own remote work would otherwise go back to a
@@ -22,9 +22,9 @@ hand-written script that makes `auto` sessions there directly. What is carried i
 Settings → "Allow auto from a linked computer" switch is on (`UiPreferences.hubAuto`, on by default, so a person can
 refuse it on a machine they share; a record that cannot be read, or a value that is not true or false, reads as off,
 #1273 review); it reads the switch at each start (`presetFromHub`), and anything else sent with
-`fromHub` runs `normal` at most there. The machine does not tell the hub's call from any other holder of its token:
+`fromHub` runs `ask` there. The machine does not tell the hub's call from any other holder of its token:
 whoever holds the token could already ask for `auto` outright (`permissionPreset`), so `fromHub` gives no one more. The hub asks the
-machine first (`host.hubAuto`): a machine whose switch is off keeps the card, which says the child runs under `normal`
+machine first (`host.hubAuto`): a machine whose switch is off keeps the card, which says the child runs under `ask`
 and why (`autoWithheld: "machine_off"`; a hub of 0.1.0-beta.45 also sent `"older"` for a machine from before #1273, which
 a window still reads); the start's answer to the caller says the same, never silently. A switch turned off between the
 hub's question and the start starts nothing there: the child made without a card is given no task and goes to that
@@ -38,7 +38,7 @@ work, so no preset check stands on it. The child's session header shows its pres
 can turn a linked machine's switch on and then start `auto` sessions there through `sessions start` with no card. The
 caller's preset still holds: only an `auto` caller's child runs `auto` there, never above the caller, and only in a
 project that machine trusts (`presetFromHub`; the hub asks the machine about `auto` only for a project it lists as
-trusted, and otherwise starts a `normal` child behind the card).
+trusted, and otherwise starts an `ask` child behind the card).
 **Residual:** the hub holds the machine's token, so the switch is the person's say over what Centralu's own
 `sessions start` carries, not a wall against a hub that is not Centralu. An `auto` child there runs as `auto` runs on that
 computer (Codex's `auto` is `danger-full-access` there), with that computer's logins, and an `auto` caller's starts
@@ -75,9 +75,9 @@ app's manifest name, so a name with a line break cannot add a row or a rule of i
 reaches the host's existing update service: `check` and `install` run at once, and it never changes the person's
 automatic-update preference.
 Its `apply` action (#665) relaunches the person's window into the installed build, and is decided by the Assistant's own
-preset: `auto` applies, `normal` asks on every call until "always" (kept
-apart from check and install), `safe` is refused. The window still makes every check its "Apply now"
-makes, so an agent can only ask for what the person could click. `normal` asks no card while the person's Automatic updates are
+preset (`PRESET_ASKS.updateApply`): `auto` applies, `ask` asks on every call until "always" (kept
+apart from check and install). The window still makes every check its "Apply now"
+makes, so an agent can only ask for what the person could click. `ask` asks no card while the person's Automatic updates are
 on and nothing but the caller's own turn is running (#1509, `UpdatesAsked.updateAtRest`, main.ts `updateAtRest`): the window's own
 auto-apply would relaunch at that moment. It is judged after a window said it is ready and again right before the relaunch (`update_apply_go.unasked`, on which the window also waits
 out someone typing, as its own auto-apply does), and remembers nothing, except that a card-free relaunch that failed brings the card back for that installed version, for every session, so an agent cannot retry it in a loop with no one asked.

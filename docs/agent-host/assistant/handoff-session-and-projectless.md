@@ -83,10 +83,8 @@ the Assistant's own lines say to do small things outside any project itself rath
   and a busy child is not forked: there is no repository to fork from. In the sidebar it hangs under the
   Assistant's row (`assistantChildren`), folded while elsewhere and open while the Assistant page or one of its children is open, with a ⋯ menu to stop or archive it; a child whose assistant was
   replaced stays there under "Started by an earlier assistant".
-- **The consent**: a card under `safe` and `normal` (no project's trust stands in for it), naming no project
-  ("Start Codex in a folder of its own, outside any project, …") and offering no "Always for this project"; ⌥a, or that
-  answer from an older window, is kept as always for the Assistant while this host serves it, which the card says
-  ("lasts until Centralu restarts"). `auto` opens it. Such a child stands at level 2 ([../tool-profiles.md](../tool-profiles.md) "Levels"), so at the
+- **The consent**: none under either preset (#2633, owner 2026-12-06): the Assistant's start outside any project raises
+  no card. Such a child stands at level 2 ([../tool-profiles.md](../tool-profiles.md) "Levels"), so at the
   default of two levels it starts none.
 - **The rest is the same**: the task as mail and its reply, a standing card kept in memory only, and `sessions` stop
   and archive.

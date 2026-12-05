@@ -79,24 +79,19 @@ refuses it and keeps the `rejected` row, so the app's runs show what an agent tr
 would let it run after all (a list that was stale or could not be read), `notListed` still refuses it, so it never runs
 without the person's say.
 
-**Approval is the host's, at the call, with the real arguments**, the same on every CLI (`Attachment.approve`). In order:
+**Approval is the host's, at the call, with the real arguments**, the same on every CLI (`SessionAppsHub.approveCall`; an inline view's call and a call in a chain the session started go through it on the one call path, `AppCalls.madeFor`). In order:
 
 1. Only `call` runs an app's tool; `find` only reads and never asks. A turn a session's request started is the
    Assistant's own turn here (#2411).
-2. A tool that runs unasked (`readOnlyHint`, `centralu/risk` `local`, or `routine` in the session's own project's app
-   under `normal`, `tool-risk.ts`): no card. `askWhen`/`askUnless` are read with the call's arguments on Codex too.
-3. Otherwise the session's preset, read at the call (`presetAsks`):
-
-| Preset | Claude | Codex, ACP |
-|---|---|---|
-| `safe` | Card | Card |
-| `normal`, `edits` | Card, unless the person's own Claude mode is `bypassPermissions` | Card, unless the thread runs the person's `approval_policy = "never"` (ACP: card) |
-| `auto` | No card | No card |
+2. A tool that runs unasked (`readOnlyHint`, `centralu/risk` `local`, or `routine` in the session's own project's app,
+   `tool-risk.ts`): no card. `askWhen`/`askUnless` are read with the call's arguments on Codex too.
+3. Otherwise the session's preset, read at the call (`PRESET_ASKS.appTool`, [presets.md](../security-boundaries/presets.md)):
+   `ask` cards it on every CLI, whatever the person's own CLI mode (owner 2026-12-06); `auto` runs it with no card.
 
 The card is the host's (`HostCards.askHost`) in the session's approval slot: an `other` card reading
 `<app>: <tool> {arguments}`. Allow runs the call, Deny answers "The person denied this call. Nothing ran.", and Always
 allows this call only (an app tool's card has no rule key). Codex never asks about Centralu's tools itself
-(`default_tools_approval_mode: approve`), so nothing of Codex's stands in front of the card. On Claude, a `normal`
+(`default_tools_approval_mode: approve`), so nothing of Codex's stands in front of the card. On Claude, an `ask`
 session's own permission rules that name `mcp__app-…` tools do not apply, since the CLI never sees an app tool; a Claude
 mode other than `bypassPermissions` (`dontAsk`, `plan`, `auto`) gets the card as `default` does. Counted on one real
 setup (2026-11-13): no rule named an `mcp__app-` tool, so no notice tells the person about it.
@@ -154,7 +149,7 @@ from a note in the app's own data folder to a merge, and the app call card asks 
 | `_meta["centralu/risk"]` | Means | No card when |
 |---|---|---|
 | `"local"` | Writes only this app's own data on this computer, and can be undone | Always, under every preset and in any app the session reaches. Only next to `annotations.destructiveHint: false` (the MCP default is `true`), so a tool that is silent about it still asks |
-| `"routine"` | An ordinary write its own project would do anyway (a comment, a pull request). Not one that merges or releases: leave those undeclared, so a card stays the check on them | The app belongs to the session's own project (a trusted project: an untrusted project's apps do not attach), under `normal`. Not for a user-folder app, an app attached from another project, the Assistant, or `safe` |
+| `"routine"` | An ordinary write its own project would do anyway (a comment, a pull request). Not one that merges or releases: leave those undeclared, so a card stays the check on them | The app belongs to the session's own project (a trusted project: an untrusted project's apps do not attach). Not for a user-folder app, an app attached from another project, the Assistant, or `safe` |
 | absent | Anything else | Never: it asks |
 
 `_meta["centralu/askWhen"]`, an object such as `{ "push": true, "path": "*" }`, makes a `routine` tool ask when any

@@ -68,7 +68,7 @@ leaves out other sessions', and indents a message's later lines, so text cannot 
 Claude Code can discover other Claude processes on the same machine through
 `~/.claude/sessions/<pid>.json` and send messages over per-process Unix sockets
 (named pipes on Windows). Its default inbound policy delivers messages between sessions in
-the same permission-mode class, including two `safe` sessions. That path does not pass through
+the same permission-mode class, including two `ask` sessions. That path does not pass through
 Centralu's mailbox, nor the rule that only the Assistant starts sessions in another project.
 
 Every Claude query Centralu builds, under every preset, `auto` included, applies inline SDK flag settings

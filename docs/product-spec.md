@@ -214,7 +214,7 @@ Lives in the right-hand **evidence panel**, whose tabs are **Git / History / Fil
 
 #### FR-7. Per-project and per-session tool selection
 
-- Chosen in the session creation dialog: **tool** (Claude Code / Codex) → **model** → **permission preset** (safe/normal/edits/auto-approve; `edits` is `normal` plus edits inside the project folder without a card, #1525; the default is `auto` in a trusted project and `normal` in an untrusted one, owner decision 2026-11-05) → starting prompt.
+- Chosen in the session creation dialog: **tool** (Claude Code / Codex) → **model** → **permission preset** (Ask: the agent's own permission settings, the person's; Auto: never asks. #2633, owner 2026-12-06; the default is `auto`, and only a trusted project starts sessions, owner decisions 2026-11-05 and #2643) → starting prompt.
 - **The permission preset overrides the CLI's global setting per session** (verified in M0 — see §2). Regardless of the user's global bypass setting, a session created in Centralu behaves according to the chosen preset.
 - The model & effort menu also carries per-tool knobs the tools expose: Claude effort levels, **Codex `model_verbosity`** (issue #54, shipped 2026-08-25 — measured on real runs to change output length before being surfaced).
 - Per-project defaults saved ("this project defaults to Codex + gpt-5.x").
@@ -947,7 +947,7 @@ In:
   app instead of the person; a restart when the builder's turn ends; a "fix it here" bar under the view; errors handed to the
   builder only by the person's click
 - **D. Broker** — an app asks, through the host, for the person's agent, another app's tools or host data; what its
-  manifest declares is the consent, and a caller under `safe` approves each capability on first use (#2237); limits on chains and rates; cancellation and records that follow the chain
+  manifest declares is the consent, under every preset (#2237, #2633); limits on chains and rates; cancellation and records that follow the chain
 
 Light: **E. Handing over, the local half** — snapshots for apps outside git, a confirmation screen when importing, a
 `centralu://` deep link. An app committed with the project is already shared with the team.

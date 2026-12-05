@@ -13,7 +13,7 @@ it from the plain command. What the host remembers is its own key for the card, 
 **An existing folder becoming a project** (#1220). Before `add_project`, no agent could make Centralu reach a folder
 the person had not picked: `create_project` only makes a new one. The Assistant's `add_project` is a new way for an
 agent to bring a folder in, on this computer or a linked machine, and the person's card gates it under every preset,
-`auto` included (`alwaysAsk`): a project is somewhere the Assistant can start sessions, so this is the person's
+`auto` included (`askHost` with no `action`): a project is somewhere the Assistant can start sessions, so this is the person's
 choice of reach, not a tool call. The card shows what the folder's own machine found (`projects.inspect`): the machine,
 the absolute path, that something is there and is a folder, and whether it is in a git repository with its `origin`
 (read from the repository's config with git's untrusted settings, so a planted hook or filter does not run). A path
@@ -63,10 +63,9 @@ sessions included). `set_project_trust` with `trusted: true` raises a card that 
 project whose apps changed while the card stood is not trusted on an answer about other apps. Approval rules only
 narrow from the Assistant: it may list and remove them, and no command adds one, so a standing "allow" still comes
 only from the person's own "always" on a card. An app's remembered allows and the consents between projects can only
-be forgotten or revoked from the Assistant, which makes the next attempt ask the person (a forgotten allow: a caller
-under `safe` is asked again). Forgetting a deny widens since #2237, as what the app declares then runs unasked, so it
-waits for the person on a card like any widening; sharing an app with other projects asks, and an
-app's own capability question is still answered by the person alone. Every card quotes what a manifest supplies (an app's
+be forgotten or revoked from the Assistant (a revoked consent asks the person at the next attempt; a forgotten allow
+changes nothing a call reads, #2633). Forgetting a deny widens since #2237, as what the app declares then runs unasked,
+so it waits for the person on a card like any widening; sharing an app with other projects asks. Every card quotes what a manifest supplies (an app's
 name, description, the background work it declares) with control and format characters escaped, so a line break or a
 bidi override in someone's repository cannot make the card say something it does not; a project's folder is named whole.
 An app's id, which is its folder's name, is quoted too. A project whose machine cannot be reached is refused before any

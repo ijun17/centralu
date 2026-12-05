@@ -93,24 +93,19 @@ host.log.
 **Codex sandbox** (#582). Every Codex session whose cwd is a linked git worktree (including a cwd below its
 root) adds the canonical `git rev-parse --git-common-dir` to the workspace-write roots, retaining configured
 extra roots (#585). Codex keeps `.git` read-only even inside writable roots, so this does not permit commits
-or index locks: committing in that repository needs `auto`, or a personal full-access mode under `normal`.
+or index locks: committing in that repository needs `auto`, or a personal full-access mode under `ask`.
 On codex-cli 0.160.0, `thread/start` and `thread/resume` accept `sandbox` as a mode; the details
-ride in `config` as `sandbox_workspace_write.writable_roots` and `sandbox_workspace_write.network_access`.
-`safe` maps to `untrusted` approval and `workspace-write`, `auto` to `never` approval and `danger-full-access`
-(no sandbox, matching Claude's bypass); `normal` keeps the person's approval and sandbox mode.
-Workspace-write network access is explicitly disabled for `safe` and `normal`; `auto` has unrestricted
-network and OS file access. A person's `normal` full-access sandbox remains full-access. The mapping lives
+ride in `config` as `sandbox_workspace_write.writable_roots`.
+`auto` maps to `never` approval and `danger-full-access` (no sandbox, matching Claude's bypass); `ask` keeps the person's
+approval and sandbox mode, network access included (owner 2026-12-06 Q3), and `auto` has unrestricted network and OS file
+access. A person's own full-access sandbox remains full-access under `ask`. The mapping lives
 inside the Codex adapter and applies on both start and resume, so a changed preset takes effect on the
 session's next thread. Started children inherit the parent's preset, including full access under `auto`;
-they never receive a higher preset. The adapter reads the effective sandbox from the thread response:
-when it blocks network,
-the adapter's notice says "this child cannot reach the network under <preset>".
-An `auto` child has no network restriction notice. The manager carries an optional adapter notice;
-no CLI-name test decides this outside adapters.
+they never receive a higher preset.
 
 **Claude comparison** (#582). Centralu supplies no Claude SDK `sandbox` override, for children or ordinary
-sessions. Both use the same permission mapping (`safe`: `default`, `auto`: `bypassPermissions`, `normal`:
-the person's settings, falling back to explicit `default`) and project-trust settings sources. There is no Centralu-imposed child-only git-root
+sessions. Both use the same permission mapping (`auto`: `bypassPermissions`, `ask`: the person's settings, falling back to
+explicit `default`) and project-trust settings sources. There is no Centralu-imposed child-only git-root
 or network gap. A sandbox in the person's own Claude settings can still restrict commands; Centralu does
 not widen it here. Dependency preparation above applies to both adapters.
 

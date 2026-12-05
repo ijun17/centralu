@@ -110,9 +110,9 @@ shell's `ready` alone says only "another build": an older app restored over the 
 The first window that is ready gets a ticket. With none ready, the call ends with the windows' reasons ("nothing is
 installed", "already runs it", a browser window that cannot relaunch) or, with no window open or none answering
 within 5 s, says so. Then the caller's own preset decides, as for every Centralu boundary (#606): `auto` goes on and
-is logged, `normal` raises a card (its "always" covers applying for that session only, apart from check and
-install), `safe` and an agent an app started are refused before any window is
-asked. `normal` raises no card while the person's Automatic updates are on and the host is idle apart from the caller's own
+is logged, `ask` raises a card (`PRESET_ASKS.updateApply`; its "always" covers applying for that session only, apart
+from check and install), an agent an app started is refused before any window is
+asked. `ask` raises no card while the person's Automatic updates are on and the host is idle apart from the caller's own
 turn (#1509, owner 2026-10-24: the window's own auto-apply would relaunch at that moment; `updateAtRest` in main.ts,
 `hostBusyBesides` in `idle.ts`). That is judged in the consent step, after a window said it is ready, and again after the second ask of the
 windows, right before `update_apply_go`, which then carries `unasked` (additive): the window waits out someone typing

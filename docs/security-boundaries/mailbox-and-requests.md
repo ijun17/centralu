@@ -35,11 +35,11 @@ assistant, a project's ordinary session of this computer in its view, not mid-tu
 assistant is `auto` or the handoff guards nothing (#1509, owner 2026-10-24): the session is at rest (the same check) and the
 preset the successor takes, the original's, is within the Assistant's own (`HandoffFlow.covered`, read again before anything
 starts and where the successor starts, so a preset raised meanwhile, while an agent wrote its note too, is not handed off unasked). The original stays, so nothing is lost, and the
-assistant hands over no power it lacks. A session above the Assistant's preset (a `safe` assistant and a `normal`
-session, or a `normal` assistant and an `auto` one) still asks. A covered handoff can create a fresh session in an untrusted
+assistant hands over no power it lacks. A session above the Assistant's preset (an `ask` assistant and an `auto` one)
+still asks (`PRESET_ASKS.handoff`). A covered handoff can create a fresh session in an untrusted
 project without a card, as the Assistant's `mail send` already reaches that project's sessions without one; the successor runs under the
 original's preset, and the project's trust gates what it may do as it does for the original. What injected text in the Assistant's context can reach depends on that consent: under
-`normal` or `safe`, a card for each handoff, and after the person answered "always" on one, handoffs of any eligible
+`ask`, a card for each handoff above the Assistant's preset, and after the person answered "always" on one, handoffs of any eligible
 session without a card for as long as the host serves that Assistant; under `auto`, handoffs of any eligible session
 with only a log line (`[permissions] … session_handoff of <id> … allowed`). In every case it cannot reach an ineligible
 session, a session mid-turn, a deletion, or a preset above the original's. The receiving tool is checked before the card

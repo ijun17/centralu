@@ -65,7 +65,7 @@ a folder, and nothing named the machines. Both are commands of the `centralu` to
    whether something is there and is a folder, whether it is in a git repository and that repository's `origin` (git's
    config only, with the untrusted-project settings), and the project already kept for it (`ProjectCreation.inspectFolder`).
 2. A missing path, a file or a folder already a project is refused with that reason, before any card.
-3. The card (`project_add`, raised by `askHost` with `alwaysAsk`, so `auto` asks too) shows the machine, the path, that it
+3. The card (`project_add`, raised by `askHost` with no `action`, so `auto` asks too) shows the machine, the path, that it
    exists and is a folder, and the git facts; `text` carries the whole question for a window that does not know the kind
    (#844). Allow or deny; "always" is read as allow and nothing is remembered.
 4. On Allow the folder is registered as the sidebar's Add project registers it: on this computer the facts are read again

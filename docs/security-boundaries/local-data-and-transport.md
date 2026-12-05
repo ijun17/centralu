@@ -49,8 +49,8 @@ Centralu installs Google's Antigravity agent itself and keeps all of its state u
   read the token file without asking under every preset where the file is the store (Windows, Linux), as Codex reads
   its `auth.json`; no built-in tool is switched off (no `_meta.antigravity.disabledTools`), no client read is offered
   (`fs.readTextFile` false), and a permission request naming that folder is answered as any other of its kind (a card
-  under Safe, Normal and Edits, unasked under Auto or a saved rule). A subagent's request (`Run invoke_subagent?`, kind
-  `other`) runs unasked under Auto and asks with a card every time under the other presets: a call of kind `other` has
+  under Ask, unasked under Auto or a saved rule). A subagent's request (`Run invoke_subagent?`, kind
+  `other`) runs unasked under Auto and asks with a card every time under Ask: a call of kind `other` has
   no rule key, so no saved "always" rule allows it. The guard of the first
   build, which refused such requests under every preset, is gone, so a request is never refused for the path it names
   ([plans/antigravity-acp.md](../plans/antigravity-acp.md) §4.2 says why).

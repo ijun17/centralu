@@ -1,7 +1,7 @@
 # What one `sessions` start does
 
 What one start in the caller's own project does (`AgentStartFlow.startAgent` in `sessions/start-agent-flow.ts`), with the
-refusal/card rules below for `safe` and `normal`:
+refusal rules below, under both presets:
 
 1. **Who may.** A session of the session role in a trusted project (#382's rule), not at the last level of its project
    (`sessions/levels.ts`, [tool-profiles.md](../tool-profiles.md) "Levels"). The person's setting is how many levels a
@@ -32,31 +32,12 @@ refusal/card rules below for `safe` and `normal`:
    project's AGENTS.md wins): light for lookups, small fixes and reviews, heavy for design, security and data loss; a
    worktree for edits that end in a pull request, none for research or edits the person watches live. They are in the
    schema, not in an answer, because a caller needs them before its first call.
-4. **Consent** (`ensureAgentConsent`). **The project's trust is the consent for a `normal` caller** (#673, owner
-   decision 2026-10-14): trusting the project (#655) was already the person's decision about it, and a card in a
-   session they were not looking at only made the session work alone. Read at each call, nothing remembered; no
-   setting. A `safe` caller gets a card in its
-   approval slot, detail `agent_start` (the tool, model, preset and task): allow once, always for this session
-   (`always`, kept in memory while this host serves the session), always for this project (`always` with scope
-   `project`, the card's ⌥; stored as the project's `project_consents` row of kind `agents`, from and to the same
-   project, listed and revoked in Settings → Permissions), deny. `auto` opens it, as before.
-   Everything before the child exists (check, card, start) has one bound, `START_AGENT_SETUP_MS` (200 s, under the Codex
-   bridge's 280 s): past it the answer says whether a session was created. Refusals and this answer tell the calling
-   model to ask the person rather than do the work with its own CLI's subagents (#660).
-   **A card does not hold the call** (#673). Once one stands the call answers "No session yet: it waits for the person's
-   answer on a card" (`WAITING_TEXT`), and the caller is told by a notice when the child starts (W20) or is refused
-   (`AgentStartRequests.endAgentStart`). The card lives in the caller's single approval slot, which the caller's own next
-   events clear while its turn goes on; it is raised again (`raiseHostAsks` in `sessions/host-cards.ts`) when that turn
-   ends, unless it ended in an error. Every way such a card closes goes through `HostCards.closeAsk`, which returns a
-   session to the rest the card was raised from (#428). While it stands the request is kept in memory only: a host swap
-   or restart ends it, raises no card again and tells the caller nothing (design §5.7, owner 12-05 Q4); the v50 table
-   `agent_start_requests` stays, unread. An approval first reads again what the start rests on: the caller is still
-   here, its project still trusted, it is not at the last level, and its preset is no higher than the one on the card;
-   otherwise no child starts and the caller is told why. Turning trust off, or deleting the caller, withdraws its
-   standing cards and tells the caller. A request that ends without a child leaves a notice in the caller's session for
-   the person (`agentStartPersonText`).
-   In the window, a card raised in a session off screen leaves a card in the top right (`Notices`, kind
-   `agent_start`) even while the app is in front, and clicking it opens that session.
+4. **Consent.** **The project's trust is the consent** (#673, owner decision 2026-10-14; #2633, owner 2026-12-06):
+   trusting the project (#655) was already the person's decision about it, and a card in a session they were not
+   looking at only made the session work alone. Read at each call, nothing remembered, no card under either preset,
+   no setting. Refusals tell the calling model to ask the person rather than do the work with its own CLI's subagents
+   (#660). Trust and the level are read once more when the child's session exists, before it is given the task; a
+   child that fails them gets none. A start on a linked machine keeps its card ([start-agent-linked-machine.md](start-agent-linked-machine.md)).
 5. **The child.** A visible session in the caller's own folder (a worktree session's worktree), named from the task,
    marked `askedBy` the caller (drawn indented under it in the sidebar, owner decision 2026-10-12; its header links
    back: "Started by …"), one level below it, under **the caller's permission preset**: never more, and no argument or

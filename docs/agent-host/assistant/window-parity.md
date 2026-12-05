@@ -110,9 +110,9 @@ ids). `centralu(action="help")` lists them with the machine commands ([tool-prof
   project? }` lists the apps (`apps.list`) with their trust and sharing and the person's remembered answers to what each
   asked for (`apps.permissions`, routed to a linked machine as the window routes it), and the remembered consents of one
   project reaching another (`projectConsents.list`). `forget_app_answer { app, project?, capability }` of an
-  allow and `revoke_project_consent { from, to, kind }` act at once (`apps.forgetPermission`, `projectConsents.revoke`):
-  each only makes the next attempt ask the person again. Forgetting a deny widens since #2237 (what the app declares then
-  runs unasked outside `safe`), so it raises a card first and is read again after Allow. `share_app { app, project?, shared }` is the inner app's share switch
+  allow and `revoke_project_consent { from, to }` act at once (`apps.forgetPermission`, `projectConsents.revoke`):
+  a revoked consent makes the next attempt ask the person again, and a forgotten allow changes nothing a call reads (#2633).
+  Forgetting a deny widens since #2237 (what the app declares then runs unasked), so it raises a card first and is read again after Allow. `share_app { app, project?, shared }` is the inner app's share switch
   (`apps.setShared`): off acts at once; on asks first, every preset, with a card naming the app, its project and what it
   can do. After Allow the app is read again: one removed, already shared, or whose `uses` changed while the card
   stood is not shared. A root app and a user-folder app have no share switch, and are refused before any card.

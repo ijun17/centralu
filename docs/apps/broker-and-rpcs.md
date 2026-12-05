@@ -49,10 +49,10 @@ gate happens in one place, the broker desk (`desk.ts`).
   project (working folder: the project root), a user-folder app's has no project and works in the
   Assistant's empty folder; the app's mail address is `app:<host>/<project id or "user">/<app id>`.
   The preset is `auto`, the default every new session gets, never above the lowest preset among the
-  sessions with a call open into the app now, whatever run id the app cites: while a `safe` session's
+  sessions with a call open into the app now, whatever run id the app cites: while an `ask` session's
   call is open (directly, through `call_app`, or from a view inline in its conversation) every session
-  the app starts is `safe`. Only a view opened in the window, with no session's call open, gives
-  `auto`; a chain that can no longer be followed gives `safe` (owner decision 2026-11-05). The person
+  the app starts is `ask`. Only a view opened in the window, with no session's call open, gives
+  `auto`; a chain that can no longer be followed gives `ask` (owner decision 2026-11-05). The person
   may lower its preset in the session. Settings files: a project app's session follows the project's
   trust like a worker; a user-folder app's reads only the person's own settings, never the Assistant
   folder's files. The tool is `tool` if declared, else the default (the project's default tool; for a
@@ -90,7 +90,7 @@ gate happens in one place, the broker desk (`desk.ts`).
   whatever the callers' presets: the person let the app run with its `uses` shown. A deny an earlier build
   remembered per app and capability still refuses, for every caller, until it is forgotten in the Runs
   panel; a remembered allow decides nothing. The rule and its reasoning:
-  [app-servers.md](../security-boundaries/app-servers.md#design-2237-a-trusted-projects-declared-uses-is-the-consent).
+  [app-servers.md](../security-boundaries/app-servers.md#design-2237-2633-a-trusted-projects-declared-uses-is-the-consent).
 - **Runaway limits.** A chain holds at most 3 app calls (the view's or session's app is the first),
   and the same app tool cannot be called again inside its own chain (design §7 "남김").
 - **Records and cancellation.** Every request is a run record (kind `broker`) under the run that

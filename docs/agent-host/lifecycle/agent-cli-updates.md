@@ -67,7 +67,7 @@ for an asleep session with no process. The host never names a CLI or interprets 
 derived launch policy means changing its own fingerprint.
 
 Codex's fingerprint is version 2 since #597 changes `auto` from workspace-write to full access. It includes
-the adapter's sandbox override (`normal` leaves that mode to the person's settings). Kept sessions restart
+the adapter's sandbox override (`ask` leaves that mode to the person's settings). Kept sessions restart
 through `launch_settings` so they pick up the changed sandbox.
 
 A missing stored fingerprint is also a mismatch: builds before this check kept processes with unknown

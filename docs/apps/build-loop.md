@@ -59,14 +59,14 @@ and "Send to builder".
   works in the app folder. The app's rules are the top of `app guide`, which for a builder first says which app it
   builds; nothing about them is stored with the session
   ([agent-host/tool-profiles.md](../agent-host/tool-profiles.md) "One system prompt").
-  Preset `auto`, the default every new session gets (owner decision 2026-11-05; `normal` before). Tool: the project's default, or the Assistant's for a user-folder app. It reaches
+  Preset `auto`, the default every new session gets (owner decision 2026-11-05). Tool: the project's default, or the Assistant's for a user-folder app. It reaches
   its own app's tools through `app`, and `app check` restarts and checks the app it builds. Carrying Centralu's own tools
   does not change which files it reads (#152): like any other session of its project, a Claude
   builder in a trusted project loads the project's `.claude/` and `CLAUDE.md` and the person's
   `~/.claude`, a global bypass included, and a Codex builder reads `AGENTS.md`. Once the project's
   trust is withdrawn, it reads only the person's own settings from its next start. A user-folder
   app's builder counts as trusted, since that folder is the person's own (decision 3). Only the
-  Assistant reads no settings files; under `normal` they still follow the person's
+  Assistant reads no settings files; under `ask` they still follow the person's
   own default mode, a global bypass included (#382).
 - **`app check`**: reads the manifest again; restarts the app **from the files on disk** (waiting up to
   30 s for calls in progress; past that it inspects the running process and says so); calls
