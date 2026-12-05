@@ -12,6 +12,7 @@ import { acrossRefused } from '../remote-texts.js'
 import type { HandoffRefused } from '../../adapters/contract.js'
 import { cardWithdrawn } from '../../tool-answers.js'
 import { durationText } from '../../timing.js'
+import { NO_WINDOW, notPlain, unreachableNow } from './words.js'
 
 const FROM_RECORD = 'Hand it off from the record (mode "record").'
 
@@ -153,12 +154,12 @@ export const SESSIONS = [
 
 /** The housekeeping answers of the sessions area (rename, star, ended tasks) and of a session the command names */
 export const SESSION_HOUSEKEEPING_TEXTS = {
-  noWindow: 'This host has no window calls to make.',
+  noWindow: NO_WINDOW,
   askingSelf: 'This session is the one asking; it does not change itself.',
   notListed: (id) => `No session ${shortId(id)} is listed; ${call('sessions', 'find')} shows them.`,
-  unreachable: (row) => `${label(row)} is on a machine that cannot be reached just now; try again when it answers.`,
+  unreachable: (row) => unreachableNow(label(row)),
   nameMissing: 'Give name: the new name of the session.',
-  nameHidden: 'name has a control or formatting character in it; give it as plain text.',
+  nameHidden: notPlain('name'),
   nameCentralu: 'name begins with [Centralu], which is how the host marks its own notices; give the session another name.',
   nameTooLong: (max) => `name is longer than ${max} characters; the sidebar shows one line.`,
   alreadyNamed: (row) => `${label(row)} already has that name; nothing changed.`,

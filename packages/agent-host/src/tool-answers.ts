@@ -20,6 +20,9 @@ export function plainQuoted(value: string, max = 60): string {
 /** A card that closed unanswered (its window went, or it was withdrawn), and what was therefore not done */
 export const cardWithdrawn = (notDone: string, card = 'The card'): string => `${card} was withdrawn before the person answered, so ${notDone}.`
 
+/** A card the person denied: what therefore stayed as it was (`so`), and not to ask again */
+export const cardDenied = (so?: string): string => `The person did not approve it${so ? `, so ${so}` : ''}. Do not ask again unless they tell you to.`
+
 /** The same for a question to the person that closed unanswered (a consent to reach, to start, to relaunch) */
 export const questionWithdrawn = (notDone: string): string => `The question to the person was withdrawn before they answered, so ${notDone}.`
 

@@ -3,10 +3,10 @@ import { autoCompactOf, autoContinueOf, notifyPolicyOf, nudgeShares, presetIdRef
 import { trimmed } from '../../json-value.js'
 import type { PreferencesTexts, PreferenceStays, PreferencePart } from '../../sessions/preferences-flow.js'
 import { levelsAllowed } from '../../sessions/levels.js'
-import { cardWithdrawn, plainQuoted } from '../../tool-answers.js'
+import { cardWithdrawn, plainQuoted, cardDenied } from '../../tool-answers.js'
 import { call, FILL } from '../../call-shape.js'
 import { preferencesFlow, command } from './command.js'
-import { proposalRefusal } from './words.js'
+import { proposalRefusal, notPlain } from './words.js'
 
 /*
  * The person's preferences, through the window's own calls (#1219): only the reversible settings the window offers have a
@@ -221,7 +221,7 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
   themeFileTooLarge: 'themeFile is too large to be a theme file; leave out the tokens you do not change.',
   presetId: (id) => `themeFile.id: ${presetIdRefusal(id)}`,
   textSize: `textSize is a number: one of ${TEXT_SIZES.join(', ')}.`,
-  fontHidden: (key) => `${key} has a control or formatting character in it; give a font family as plain text.`,
+  fontHidden: (key) => notPlain(key, 'a font family'),
   issues: (issues) => `${issues}.`,
   idleSleep: 'idleSleepMinutes is a whole number of minutes, or "never".',
   notAgentCli: (tool, known) => `agentModels: ${plainQuoted(tool, 80)} is not an agent CLI on this computer; agent_status lists them (${known.join(', ') || 'none'}).`,
@@ -267,7 +267,7 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
   themeNotPicked: (why) => `Theme: not picked. ${why}`,
   failed: (part, why) => `${PARTS[part]}: ${why}`,
   answer: (done, failed) => [...done, ...(failed.length ? [`Not changed: ${failed.join(' ')}`] : [])].join('\n'),
-  denied: (stays) => `The person did not approve it, so ${STAYS[stays]}. Do not ask again unless they tell you to.`,
+  denied: (stays) => cardDenied(STAYS[stays]),
   withdrawn: cardWithdrawn('that change was not made'),
   nothingRestarted: 'No session that has been quiet for a minute runs an older agent CLI than the one installed; nothing was restarted.',
   restarted: (restarted, busy) => {

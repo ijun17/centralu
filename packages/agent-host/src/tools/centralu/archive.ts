@@ -5,11 +5,12 @@ import type { TrashedRun, TrashedSession, TrashedSubagentSteps } from '@cc/proto
 import { bytesText } from '../../bytes-text.js'
 import { goesWith, where, type ArchiveTexts, type EmptyFailure } from '../../sessions/trash-flow.js'
 import type { ArchiveRefusal } from '../../sessions/archive-facts.js'
-import { cardWithdrawn, plural } from '../../tool-answers.js'
+import { cardWithdrawn, plural, cardDenied } from '../../tool-answers.js'
 import { call } from '../../call-shape.js'
 import { trashFlow, command } from './command.js'
 import { rows } from './projects.js'
 import { dayText } from '../../timing.js'
+import { NO_WINDOW, unreachableNow } from './words.js'
 
 /*
  * The session archive (#1219). Listing, restoring and moving subagent steps there act at once; deleting for good waits
@@ -111,7 +112,7 @@ function failureText(f: EmptyFailure): string {
 
 /** The archive commands' answers (design §10), from the facts the flow passes (sessions/trash-flow.ts) */
 export const ARCHIVE_TEXTS: ArchiveTexts = {
-  noWindow: 'This host has no window calls to make.',
+  noWindow: NO_WINDOW,
   listed: (trash, held) => {
     const out = [`The session archive: ${plural(trash.sessions.length, 'session')}, ${plural(trash.runs.length, 'app run')}, subagent steps of ${plural(trash.steps.length, 'session')}; ${bytesText(trash.bytes)} in all.`]
     if (trash.unreached.length) out.push(`Not listed: the session archive on ${trash.unreached.map((m) => shown(m.name)).join(', ')}, which could not be reached just now.`)
@@ -132,7 +133,7 @@ export const ARCHIVE_TEXTS: ArchiveTexts = {
       ? `Moved ${plural(steps, 'subagent step')} (${bytesText(bytes)}) of ${sessionId} to the session archive. Its conversation and launch cards stay; a subagent still running goes on writing its new steps under its card. restore_archived with what "steps" puts them back.`
       : `${sessionId} holds no subagent steps to move.`,
   notListed: (id) => `No session [${id}] is listed; ${call('sessions', 'find')} shows them. Nothing was archived.`,
-  unreachable: (name) => `${shown(name)} is on a machine that cannot be reached just now; try again when it answers.`,
+  unreachable: (name) => unreachableNow(shown(name)),
   cannotArchive: 'This host cannot archive a session from here.',
   refused: ({ id, name, steps, notDone }, why) => `${steps ? 'The subagent steps of ' : ''}${name ? `${shown(name)} [${id}]` : id} ${steps ? 'were' : 'was'} not ${notDone}: ${whyText(why)}.`,
   archived: ({ name, id, machine, worktree }) =>
@@ -153,6 +154,6 @@ export const ARCHIVE_TEXTS: ArchiveTexts = {
     if (left && left.sessions.length + left.runs.length + left.steps.length) parts.push(`The session archive now holds ${plural(left.sessions.length, 'session')}, ${plural(left.runs.length, 'app run')} and subagent steps of ${plural(left.steps.length, 'session')}.`)
     return parts.join(' ')
   },
-  denied: (notDone) => 'The person did not approve it, so nothing was ' + notDone + '. Do not ask again unless they tell you to.',
+  denied: (notDone) => cardDenied(`nothing was ${notDone}`),
   withdrawn: (notDone) => cardWithdrawn(notDone),
 }

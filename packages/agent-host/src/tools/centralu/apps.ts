@@ -7,7 +7,7 @@ import type { TrustTexts } from '../../sessions/trust-flow.js'
 import { awayLine, consentWords, proposalRefusal } from './words.js'
 import { appLabel, projectPlace, shown } from '../../place-labels.js'
 import type { LookupTexts } from '../../sessions/app-lookup.js'
-import { cardWithdrawn, plainQuoted, plural } from '../../tool-answers.js'
+import { cardWithdrawn, plainQuoted, plural, cardDenied } from '../../tool-answers.js'
 import { rows } from './projects.js'
 import { call, FILL } from '../../call-shape.js'
 import { label, shortId } from '../../session-ref.js'
@@ -266,7 +266,7 @@ export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTex
     return [`The agent use ${label} requested:`, line('Last day', u.day), line('Last 30 days', u.month)].join('\n')
   },
   removeProject: (label) => `${label} is a project app: a file in the repository, withdrawn through git. Only a user-folder app can be removed.`,
-  removeDenied: 'The person did not approve it, so the app was not removed. Do not ask again unless they tell you to.',
+  removeDenied: cardDenied('the app was not removed'),
   removeWithdrawn: cardWithdrawn('the app was not removed'),
   removed: (label, machine) => `Removed ${label}: its folder is in app-trash/ ${machine !== null ? `on ${shown(machine)}` : "in Centralu's data folder here"}, and it is detached from the sessions that had it.`,
 }

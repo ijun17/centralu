@@ -7,7 +7,7 @@ import type { FolderNameProblem, GitSourceProblem } from '@cc/protocol'
 import type { ProjectChoice, ProjectLookupTexts } from '../sessions/project-lookup.js'
 import type { ProjectRegistryTexts } from '../sessions/project-registry.js'
 import { ASK_THE_PERSON } from './start-texts.js'
-import { cardWithdrawn, questionWithdrawn } from '../tool-answers.js'
+import { cardDenied, cardWithdrawn, questionWithdrawn } from '../tool-answers.js'
 
 /* What a project lookup, project creation, the cross-project gate and the trust gate tell an agent, worded from the facts they pass */
 
@@ -121,7 +121,7 @@ export const PROJECT_CREATION_TEXTS: ProjectCreationTexts = {
   notDone: (nothing, why) => nothingWas(nothing, notDoneWhy(why)),
   folderRefused: (f) => nothingWas('added', folderWhy(f)),
   folderChanged: (f) => nothingWas('added', `${folderWhy(f)}; it changed while the card stood`),
-  projectCard: (decision, nothing) => (decision === 'deny' ? 'The person did not approve it. Do not ask again unless they tell you to.' : cardWithdrawn(`nothing was ${nothing}`)),
+  projectCard: (decision, nothing) => (decision === 'deny' ? cardDenied() : cardWithdrawn(`nothing was ${nothing}`)),
   cloning: (git, where) => `Cloning ${git} into ${where}…`,
 }
 

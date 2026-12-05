@@ -3,7 +3,7 @@ import { trimmed, trustedJsonText } from '../../json-value.js'
 import type { HousekeepingTexts } from '../../sessions/housekeeping-flow.js'
 import { plural } from '../../tool-answers.js'
 import type { TrustTexts } from '../../sessions/trust-flow.js'
-import { awayLine, consentWords } from './words.js'
+import { awayLine, consentWords, notPlain } from './words.js'
 import { acrossRefused } from '../remote-texts.js'
 import { nothingWas } from '../project-texts.js'
 import { projectPlace, shown, shownPath } from '../../place-labels.js'
@@ -125,7 +125,7 @@ export const PROJECT_HOUSEKEEPING_TEXTS = {
     return `${label}: on the branch ${shown(g.branch)}, ${changed}${origin ? `; origin ${shown(origin)}` : '; no origin'}.`
   },
   queryMissing: 'Give query: part of a file name to look for.',
-  queryHidden: 'query has a control or formatting character in it; give it as plain text.',
+  queryHidden: notPlain('query'),
   files: ({ label, query, paths }) =>
     paths.length ? [`${plural(paths.length, 'file')} of ${label} match ${shown(query)}:`, ...paths.map((p) => `- ${shownPath(p)}`)].join('\n') : `No file of ${label} matches ${shown(query)}.`,
 } satisfies Partial<HousekeepingTexts>

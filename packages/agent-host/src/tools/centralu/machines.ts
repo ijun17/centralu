@@ -1,10 +1,10 @@
 import { z } from 'zod'
 import type { MachineInfo } from '@cc/protocol'
 import { osOf, type MachineTexts } from '../../sessions/machine-flow.js'
-import { cardWithdrawn, plainQuoted } from '../../tool-answers.js'
+import { cardWithdrawn, plainQuoted, cardDenied } from '../../tool-answers.js'
 import { trimmed, trustedJsonText } from '../../json-value.js'
 import { machineFlow, command } from './command.js'
-import { NO_MACHINE_LINKED, noMachineCalled } from './words.js'
+import { NO_MACHINE_LINKED, noMachineCalled, notPlain } from './words.js'
 import { machineWhy, nm, shownVersion } from './machine-why.js'
 
 /*
@@ -190,7 +190,7 @@ export const MACHINE_TEXTS: MachineTexts = {
     })
     return `Hosts in ${file} (pass an alias as sshTarget to add_machine):\n${rows.join('\n')}${notes ? `\n${notes.trim()}` : ''}`
   },
-  hidden: (what) => `The ${what} has a control or formatting character in it; give it as plain text.`,
+  hidden: (what) => notPlain(`The ${what}`),
   notTarget: (target) => `Not an ssh target: ${JSON.stringify(target)}. Use a host alias from this computer's ~/.ssh/config, or user@host.`,
   nameTaken: (name) => `A linked machine is already called ${name}; give another name.`,
   unresolved: (target, error) => `ssh could not read where ${target} goes: ${error}. Nothing was linked.`,
@@ -200,7 +200,7 @@ export const MACHINE_TEXTS: MachineTexts = {
   noDistro: (target, distro, has) => `${target} has no WSL distro ${distro}${has.length ? `; it has ${has.join(', ')}` : ''}. Nothing was linked.`,
   alreadyLinked: (target, name) => `${target} is already linked that way, as ${name}, so nothing more was linked.`,
   linked: (target, name, os) => `Linked ${target} as ${name} (${os}).`,
-  denied: 'The person did not approve it, so nothing changed. Do not ask again unless they tell you to.',
+  denied: cardDenied('nothing changed'),
   withdrawn: cardWithdrawn('nothing changed'),
   refused: machineWhy,
 }
