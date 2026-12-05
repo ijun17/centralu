@@ -126,15 +126,16 @@ describe.each([
 describe("the linked machines' sessions, past what the port holds in common", () => {
   const remote = (o: { trusted?: boolean; record?: { callerId: string } } = {}) => {
     const forgotten: string[] = []
-    const reader = {
+    // Typed by the members it fakes, so a change to one of them breaks the build here
+    const reader: Pick<LinkedSessions, 'mirrored' | 'readerFacts' | 'read' | 'recall' | 'deleteSession'> = {
       mirrored: () => [{ id: 'm1.c', name: 'child', project: 'p1', state: 'idle', machine: 'Box', isAssistant: false, startedBy: null }],
       readerFacts: () => ({ trusted: o.trusted ?? true }),
       read: async () => ({ ok: true, state: 'idle', lines: LINES }),
       recall: async () => ({ hits: [[HIT('m1.c')]], notSearched: [{ fact: 'away', computer: 'Desk' }] }),
       deleteSession: async () => ({ ok: true }),
-    } as unknown as LinkedSessions
+    }
     const impl = remoteSessions({
-      reader: () => reader,
+      reader: () => reader as LinkedSessions,
       remote: () => ({ start: vi.fn(), archived: (id) => void forgotten.push(id), of: () => (o.record ? { ...o.record, sessionId: 'm1.c', machineId: 'm1', machine: 'Box', name: 'child', tool: 'claude', project: 'shop', startedAt: 1 } : undefined) }),
       sessionTexts: { notReadable: (id) => `Not a session you can read: ${id}`, notTrusted: ' (not trusted)' },
       noLinks: 'no links',

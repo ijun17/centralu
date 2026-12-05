@@ -89,14 +89,14 @@ describe('the scope of a seat', () => {
     meta.set('agent', session('agent', { projectId: 'p2', appId: 'notes' }))
     meta.set('builder', session('builder', { projectId: null, appId: 'notes' }))
     const read = vi.fn(async () => ({ ok: true as const, state: 'idle' as const, lines: ['{"role":"user","text":"over there"}'] }))
-    const remote = (sessionId: string, project: string) => ({ sessionId, name: sessionId, project, machine: 'Far', state: 'idle', tool: 'claude' })
+    const remote = (sessionId: string, project: string) => ({ sessionId, name: sessionId, project, machine: 'Far', state: 'idle', tool: 'claude', preview: '' })
     const facts: Record<string, { trusted: boolean }> = {
       'm1.x': { trusted: true },
       'm1.u': { trusted: false },
       'm1.app': { trusted: true },
     }
-    linked = {
-      machineOf: (id: string) => (id.startsWith('m1.') ? 'Far' : null),
+    const fake: Pick<LinkedSessions, 'machineOf' | 'readerFacts' | 'list' | 'read' | 'recall'> = {
+      machineOf: (id) => (id.startsWith('m1.') ? 'Far' : null),
       readerFacts: (id: string) => facts[id] ?? null,
       list: async () => [remote('m1.x', 'site'), remote('m1.u', 'fork'), remote('m1.app', 'site'), remote('m1.new', 'site')],
       read,
@@ -104,7 +104,8 @@ describe('the scope of a seat', () => {
         hits: [['m1.x', 'm1.u', 'm1.app', 'm1.new'].map((id, i) => ({ sessionId: id, session: id, project: 'site', machine: 'Far', snippet: 'the far plan', seq: i + 1 }))],
         notSearched: [],
       }),
-    } as unknown as LinkedSessions
+    }
+    linked = fake as LinkedSessions
     return { read }
   }
 
@@ -151,7 +152,8 @@ describe('the scope of a seat', () => {
     expect(await central.handoffSession!({ sessionId: 'orch' })).toEqual({ ok: false, refused: { why: 'self' } })
     expect(await central.handoffSession!({ sessionId: 'nobody' })).toEqual({ ok: false, refused: { why: 'unknown', id: 'nobody', hint: '' } })
     // A linked machine's session is handed off there
-    linked = { machineOf: (id: string) => (id === 'far' ? { id: 'm1', name: 'Far' } : null) } as unknown as LinkedSessions
+    const far: Pick<LinkedSessions, 'machineOf'> = { machineOf: (id) => (id === 'far' ? 'Far' : null) }
+    linked = far as LinkedSessions
     expect(await central.handoffSession!({ sessionId: 'far' })).toEqual({ ok: false, refused: { why: 'remote' } })
     expect(host.handoff).not.toHaveBeenCalled()
     expect(await central.handoffSession!({ sessionId: 'a', mode: 'agent', instructions: 'go on' })).toEqual({ ok: false, refused: { why: 'failed', error: 'reached the flow' } })

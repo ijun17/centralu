@@ -30,16 +30,18 @@ describe('projectNamed', () => {
 describe('projectNamed across machines (#1547)', () => {
   const SITE = { id: 'p1', name: 'site' }
   const desk = (name: string) => ({ id: 'm2.pd', name, machine: 'Desk', machineId: 'm2', path: '/d', defaultTool: null })
-  const laptopDown = { machine: 'Laptop', machineId: 'm1', said: { fact: 'away', computer: 'Laptop' } }
+  const laptopDown = { machine: 'Laptop', machineId: 'm1', said: { fact: 'away' as const, computer: 'Laptop' } }
   const deskUp = { machine: 'Desk', machineId: 'm2' }
-  const reader = (projects: object[], away: object[] = []) => {
+  type Lookup = Awaited<ReturnType<LinkedSessions['projects']>>
+  const reader = (projects: Lookup['projects'], away: Lookup['away'] = []) => {
     const lookups: unknown[] = []
-    const r = {
-      projects: async (need: unknown) => {
+    const fake: Pick<LinkedSessions, 'projects'> = {
+      projects: async (need) => {
         lookups.push(need)
         return { projects, away, machines: [deskUp] }
       },
-    } as unknown as LinkedSessions
+    }
+    const r = fake as LinkedSessions
     return { r, lookups }
   }
 

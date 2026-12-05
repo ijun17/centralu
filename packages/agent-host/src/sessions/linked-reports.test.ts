@@ -15,7 +15,8 @@ let mirror: LinkedReports
 beforeEach(() => {
   linked = new Set(['m1', 'm10'])
   listing = async () => []
-  const reader = { machineLinked: (id: string) => linked.has(id), backgroundTasks: (id: string) => listing(id) } as unknown as LinkedSessions
+  const fake: Pick<LinkedSessions, 'machineLinked' | 'backgroundTasks'> = { machineLinked: (id) => linked.has(id), backgroundTasks: async (id) => listing(id) }
+  const reader = fake as LinkedSessions
   mirror = new LinkedReports({ linkedReader: reader })
 })
 

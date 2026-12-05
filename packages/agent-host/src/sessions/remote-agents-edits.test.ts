@@ -23,13 +23,13 @@ afterEach(() => store.close())
 async function sentFor(preset: PermissionPreset): Promise<{ preset?: string; callerPreset?: string }> {
   const caller = { id: 'h1', name: 'Parent', projectId: 'p1', kind: 'worker', tool: 'claude', permissionPreset: preset, ...sessionLiveDefaults() } as unknown as SessionInfo
   const calls: { preset?: string; callerPreset?: string }[] = []
-  const known = {
-    createSession: async (_target: unknown, opts: { preset?: string; callerPreset?: string }) => {
+  const known: Pick<LinkedSessions, 'createSession'> = {
+    createSession: async (_target, opts) => {
       calls.push(opts)
       return { ok: false, said: { fact: 'no_project' } } // the params are what matters; the start ends at once
     },
   }
-  const reader = new Proxy(known, { get: (t, k) => (k in t ? t[k as keyof typeof t] : async () => ({ ok: true })) }) as unknown as LinkedSessions
+  const reader = new Proxy(known, { get: (t, k) => (k in t ? t[k as keyof typeof t] : async () => ({ ok: true })) }) as LinkedSessions
   const agents = new RemoteAgents(
     { children: new ChildOwnership(store), store, linkedReader: reader, meta: new Map([[caller.id, caller]]), emit: () => {}, uiPreferences: () => ({}), adapters: new Map(), remoteTexts: REMOTE_START_TEXTS } as unknown as RemoteAgentsHost,
   )

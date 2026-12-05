@@ -4,7 +4,7 @@ import { REMOTE_START_TEXTS } from '../tools/remote-texts.js'
 import type { AcrossFact } from '../mail/across-core.js'
 import type { StartTold } from './start-facts.js'
 import { sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
-import type { ChildRunResult, LinkedSessions } from '../adapters/contract.js'
+import type { ChildRunResult, LinkedSessions, OrchestratedSession } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import type { LinkedTasks, TaskStanding } from '../mail/linked-tasks.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
@@ -34,19 +34,19 @@ class Machine {
   made = 0
   deleted: string[] = []
   interrupted = 0
-  cut: { reason: string; at: number } | undefined
-  reader(): LinkedSessions {
+  cut: OrchestratedSession['interruption']
+  /** Typed by the members it fakes, so a change to one of them breaks the build here */
+  reader(): Pick<LinkedSessions, 'read' | 'list' | 'machineLinked' | 'machineNamed' | 'createSession' | 'projects' | 'origin' | 'interrupt' | 'deleteSession'> {
     return {
       read: async () => ({ ok: true, state: this.state, lines: [] }),
       list: async () => (this.made || this.listed ? [{ sessionId: CHILD, name: 'Child', project: 'app', state: this.state, tool: 'claude', preview: '', machine: 'Box', ...(this.cut ? { interruption: this.cut } : {}) }] : []),
       machineLinked: () => true,
       machineNamed: (n: string) => (n === 'Box' ? { id: 'm1', name: 'Box' } : null),
-      cards: async () => ({ ok: true, cards: [] }),
       createSession: async () => {
         this.made++
         return { ok: true, sessionId: CHILD, name: 'Child' }
       },
-      projects: async () => ({ projects: [{ id: 'm1.p', machineId: 'm1', machine: 'Box', name: 'app', path: '/app' }], away: [] }),
+      projects: async () => ({ projects: [{ id: 'm1.p', machineId: 'm1', machine: 'Box', name: 'app', path: '/app', defaultTool: null }], away: [], machines: [{ machine: 'Box', machineId: 'm1' }] }),
       origin: async () => ({ ok: true, origin: 'git@github.com:me/app.git' }),
       interrupt: async () => {
         this.interrupted++
@@ -56,7 +56,7 @@ class Machine {
         this.deleted.push(id)
         return { ok: true }
       },
-    } as unknown as LinkedSessions
+    }
   }
   /** Listed though no start made it: a child the record names already */
   listed = false
