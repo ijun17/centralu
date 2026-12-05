@@ -4,7 +4,7 @@ import { startOutcome } from './local-ports.js'
 import type { RemoteAgents } from './remote-agents.js'
 import type { ActOutcome, SessionsImpl } from './ports.js'
 import type { SessionTexts } from './session-texts.js'
-import { toolLinesOf } from './session-lines.js'
+import { readArgsOf } from './session-lines.js'
 
 /** What the linked machines' sessions are reached through: the links, the hub's record of the children it started there, and the words a read marks with */
 export type RemoteSessionsHost = {
@@ -57,12 +57,7 @@ export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & { rows(
       const reader = host.reader()
       const seen = reader && readable(reader, sessionId)
       if (!reader || !seen) return { ok: false, error: host.sessionTexts.notReadable(sessionId) }
-      const r = await reader.read(sessionId, o.turns === undefined ? undefined : o.turns * 2, {
-        tools: toolLinesOf(o.full === true),
-        ...(o.around !== undefined ? { around: o.around } : {}),
-        ...(o.before !== undefined ? { before: o.before } : {}),
-        ...(o.from !== undefined ? { from: o.from } : {}),
-      })
+      const r = await reader.read(sessionId, ...readArgsOf(o))
       return seen.untrusted && r.ok ? { ...r, untrusted: true } : r
     },
     start: async (caller, o, place) => {

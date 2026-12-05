@@ -1,6 +1,7 @@
 import type { StoredMessage } from '@cc/protocol'
 import { authorOf } from './transcript-view.js'
 import type { SessionTexts } from './session-texts.js'
+import type { SessionReadOpts } from './ports.js'
 
 /**
  * A session's conversation as sessions read shows it: one JSON line per message, a response's several messages as one
@@ -31,6 +32,17 @@ const READ_BUDGET_MAX = 40_000
 export type ToolLines = 'none' | 'titles' | 'full'
 /** `tools` as a caller gives it: the old `true`/`false`, or the three words; absent is `titles` */
 export const toolLinesOf = (tools: boolean | ToolLines | undefined): ToolLines => (tools === true ? 'full' : tools === false || tools === undefined ? 'titles' : tools)
+/** A sessions read's options as a transcript read takes them: a turn is two messages, the rest passes as given */
+export const readArgsOf = (o: SessionReadOpts) =>
+  [
+    o.turns === undefined ? undefined : o.turns * 2,
+    {
+      tools: toolLinesOf(o.full === true),
+      ...(o.around !== undefined ? { around: o.around } : {}),
+      ...(o.before !== undefined ? { before: o.before } : {}),
+      ...(o.from !== undefined ? { from: o.from } : {}),
+    },
+  ] as const
 /** `maxChars` as a caller gives it, within bounds, 12,000 when absent */
 export const budgetOf = (maxChars: number | undefined): number => Math.min(READ_BUDGET_MAX, Math.max(READ_BUDGET_MIN, Math.floor(maxChars ?? READ_BUDGET_CHARS)))
 

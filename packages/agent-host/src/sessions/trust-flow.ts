@@ -311,11 +311,9 @@ export class TrustFlow {
    * on the card every widening raises, and acts only if the deny is still there after Allow.
    */
   private async forgetAnswer(rpc: WindowRpc, caller: string, named: string, project: string | undefined, capability: string, signal?: AbortSignal): Promise<TrustAnswer> {
-    const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), readProjects(rpc)])
-    const found = findApp(apps, all, named, project, this.texts)
+    const found = await this.namedApp(rpc, named, project)
     if ('error' in found) return { ok: false, error: found.error }
-    const a = found.app
-    const label = appLabel(a, all)
+    const { a, all, label } = found
     const remembered = async () =>
       (await callWindow(rpc, 'apps.permissions', { appId: a.appId, projectId: a.projectId, ...onMachine(a) })).find((p) => p.capability === capability.trim())
     const answer = await remembered()
@@ -334,6 +332,13 @@ export class TrustFlow {
     return { ok: true, text: this.texts.forgot(label, answer) }
   }
 
+  /** The app a caller names, with the projects it was found among and its label */
+  private async namedApp(rpc: WindowRpc, named: string, project: string | undefined): Promise<{ error: string } | { a: ExternalAppInfo; all: Projects; label: string }> {
+    const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), readProjects(rpc)])
+    const found = findApp(apps, all, named, project, this.texts)
+    return 'error' in found ? found : { a: found.app, all, label: appLabel(found.app, all) }
+  }
+
   private async revokeConsent(rpc: WindowRpc, from: string, to: string, kind: 'delegate' | 'apps' | 'agents'): Promise<TrustAnswer> {
     const [consents, all] = await Promise.all([callWindow(rpc, 'projectConsents.list', {}), readProjects(rpc)])
     const idOf = (named: string) => {
@@ -350,11 +355,9 @@ export class TrustFlow {
   }
 
   private async shareApp(rpc: WindowRpc, caller: string, named: string, project: string | undefined, shared: boolean, signal?: AbortSignal): Promise<TrustAnswer> {
-    const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), readProjects(rpc)])
-    const found = findApp(apps, all, named, project, this.texts)
+    const found = await this.namedApp(rpc, named, project)
     if ('error' in found) return { ok: false, error: found.error }
-    const a = found.app
-    const label = appLabel(a, all)
+    const { a, all, label } = found
     if (!a.projectId) return { ok: false, error: this.texts.shareUserFolder(label) }
     if (a.root) return { ok: false, error: this.texts.shareRoot(label) }
     if (!!a.shared === shared) return { ok: true, text: this.texts.alreadyShared(label, shared) }

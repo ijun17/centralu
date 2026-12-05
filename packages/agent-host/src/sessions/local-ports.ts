@@ -10,7 +10,7 @@ import type { DelegationHost } from './delegation-host.js'
 import type { SelfCompaction } from './self-compaction.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
 import type { ActOutcome, AppsPort, Sidebar, SessionsImpl, SessionsPort, StartOutcome } from './ports.js'
-import { toolLinesOf } from './session-lines.js'
+import { readArgsOf } from './session-lines.js'
 
 /*
  * The sessions and apps ports on this computer (design §10), over the session manager: each call runs for its caller's session
@@ -40,13 +40,7 @@ export function localSessions(host: LocalPortsHost): LocalSessions {
     directory,
     sidebar: () => directory.sidebar(),
     recall: async (caller, word, limit) => ({ lists: [(await host.sessionReads(caller).recall(word, limit)).hits] }),
-    read: (caller, sessionId, o) =>
-      host.sessionReads(caller).readSession(sessionId, o.turns === undefined ? undefined : o.turns * 2, {
-        tools: toolLinesOf(o.full === true),
-        ...(o.around !== undefined ? { around: o.around } : {}),
-        ...(o.before !== undefined ? { before: o.before } : {}),
-        ...(o.from !== undefined ? { from: o.from } : {}),
-      }),
+    read: (caller, sessionId, o) => host.sessionReads(caller).readSession(sessionId, ...readArgsOf(o)),
     start: async (caller, o, place) => {
       const me = host.meta.get(caller)
       const project = place.here
