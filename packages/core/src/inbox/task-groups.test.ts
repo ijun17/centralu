@@ -7,20 +7,19 @@ const PERSON: MailParty = { address: 'person', kind: 'person', sessionId: null, 
 let n = 0
 const task = (over: Partial<MailTaskRow>): MailTaskRow => {
   n += 1
-  return { id: `m${n}`, root: `m${n}`, subject: `task ${n}`, kind: 'assign', owner: session('lead'), assignee: session('worker'), state: 'open', outcome: null, createdAt: n, updatedAt: n, ...over }
+  return { id: `m${n}`, subject: `task ${n}`, kind: 'assign', owner: session('lead'), assignee: session('worker'), state: 'open', outcome: null, createdAt: n, updatedAt: n, ...over }
 }
 const ids = (rows: readonly MailTaskRow[]) => rows.map((t) => t.id)
 
 describe('grouping the tasks by who acts next', () => {
-  it('puts a question to the person and a reported task of theirs under Needs you, what another party has under Waiting on others, released work under Unassigned and settled work under Done', () => {
+  it('puts a question to the person under Needs you, what another party has under Waiting on others, released work under Unassigned and settled work under Done', () => {
     const asked = task({ kind: 'question', assignee: PERSON })
-    const review = task({ owner: PERSON, state: 'review' })
     const open = task({})
     const running = task({ state: 'running' })
     const released = task({ state: 'released' })
     const done = task({ state: 'done', outcome: 'reported' })
-    const g = groupTasks([asked, review, open, running, released, done])
-    expect(ids(g.needsYou)).toEqual([asked.id, review.id])
+    const g = groupTasks([asked, open, running, released, done])
+    expect(ids(g.needsYou)).toEqual([asked.id])
     expect(ids(g.waitingOnOthers)).toEqual([running.id, open.id])
     expect(ids(g.unassigned)).toEqual([released.id])
     expect(ids(g.done)).toEqual([done.id])
@@ -37,16 +36,15 @@ describe('grouping the tasks by who acts next', () => {
     expect(ids(g.done)).toEqual([answered.id])
   })
 
-  it('keeps each group newest first, with the questions, then what is held, then the reviews in Needs you however new a review is', () => {
+  it('keeps each group newest first, with the questions, then what is held in Needs you however new what is held is', () => {
     const oldAsk = task({ assignee: PERSON, updatedAt: 1 })
-    const newReview = task({ owner: PERSON, state: 'review', updatedAt: 50 })
     const newAsk = task({ assignee: PERSON, updatedAt: 40 })
     // Held for the person between two sessions: nobody can act on it until the person does
     const held = task({ state: 'held', updatedAt: 45 })
     const a = task({ updatedAt: 5 })
     const b = task({ updatedAt: 9 })
-    const g = groupTasks([oldAsk, newReview, a, held, newAsk, b])
-    expect(ids(g.needsYou)).toEqual([newAsk.id, oldAsk.id, held.id, newReview.id])
+    const g = groupTasks([oldAsk, a, held, newAsk, b])
+    expect(ids(g.needsYou)).toEqual([newAsk.id, oldAsk.id, held.id])
     expect(ids(g.waitingOnOthers)).toEqual([b.id, a.id])
   })
 

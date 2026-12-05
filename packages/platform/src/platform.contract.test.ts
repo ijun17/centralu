@@ -185,7 +185,7 @@ async function makeOnRealHost(connect: (port: number, token: string) => Promise<
   })
   // The person's side of the mailbox over this store (#1347), wired as main.ts wires it; its delivery is not started, so nothing is delivered
   const hostMailbox = hostMail(store, mailSessionsOf(mgr), { hostId: 'hub-contract', texts: MAIL_TEXTS })
-  const mail = new MailPerson(hostMailbox.mailbox, store.mailbox, { delivery: hostMailbox.delivery, mailbox: hostMailbox.mailbox }, { session: () => undefined, projectLabel: (id) => id, untrusted: () => false, turnOn: () => undefined })
+  const mail = new MailPerson(hostMailbox.mailbox, store.mailbox, { session: () => undefined })
   const server = new HostServer({
     port: 0,
     token: 'contract',
@@ -480,12 +480,12 @@ describe.each([
     await expect(h.platform.trash.restore(s.id)).rejects.toThrow(/Not in the session archive/)
   })
 
-  it('the mailbox is empty on a fresh host, and a thread that is not there is refused', async () => {
-    expect(await h.platform.mail.list()).toEqual({ threads: [], held: [], waiting: 0 })
-    await expect(h.platform.mail.thread('hub-contract.t_01ARZ3NDEKTSV4RRFFQ69G5FAV')).rejects.toMatchObject({ code: 'refused' })
-    await expect(h.platform.mail.reply('hub-contract.t_01ARZ3NDEKTSV4RRFFQ69G5FAV', 'hello')).rejects.toMatchObject({ code: 'refused' })
-    await h.platform.mail.resume({ threadId: 'hub-contract.t_01ARZ3NDEKTSV4RRFFQ69G5FAV' })
-    await h.platform.mail.wake(false)
+  it('the mailbox is empty on a fresh host, and a mail that is not there is refused', async () => {
+    expect(await h.platform.mail.inbox()).toEqual({ waiting: [], feed: [], older: false })
+    const missing = 'hub-contract.m_01ARZ3NDEKTSV4RRFFQ69G5FAV'
+    await expect(h.platform.mail.read(missing)).rejects.toMatchObject({ code: 'refused' })
+    await expect(h.platform.mail.answer(missing, 'hello')).rejects.toMatchObject({ code: 'refused' })
+    await expect(h.platform.mail.done(missing)).rejects.toMatchObject({ code: 'refused' })
   })
 
   // The mock never runs an app's agent, but its empty answers match the host's

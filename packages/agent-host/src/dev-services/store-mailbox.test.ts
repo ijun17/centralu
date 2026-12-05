@@ -178,29 +178,17 @@ describe('delivery', () => {
     expect(box.recipient(ids[0] ?? '', B)).toMatchObject({ deliveredAt: null, turnSeq: null })
   })
 
-  it('the person’s release lets a policy hold go as released and clears the others; dismiss holds against no one', () => {
+  it('a failed try is due again with its error, and a try taken back counts for nothing', () => {
     const { box, send } = world()
-    const pol = send({ sender: A }, to(B, { held: 'policy' }))
-    const unsure = send({ sender: A }, B)
-    box.markUncertain(B, [unsure])
-    const failed = send({ sender: A }, B)
-    box.hold(B, [failed], 'failed')
-    expect(box.heldRows().map((r) => r.messageId)).toEqual([pol, unsure, failed])
-    expect(box.heldPolicy()).toEqual([{ row: expect.objectContaining({ messageId: pol }), senderProject: null }])
-    expect(box.release(B, [pol, unsure], NOW + 5)).toBe(2)
-    expect(box.recipient(pol, B)).toMatchObject({ held: 'released', dueAt: NOW + 5 })
-    expect(box.recipient(unsure, B)?.held).toBeNull()
-    expect(box.dismiss(B, [failed])).toBe(1)
-    expect(box.recipient(failed, B)?.held).toBe('dismissed')
-    expect(box.heldRows()).toEqual([])
-    box.failedTry(B, [unsure], 'busy', NOW + 9)
-    expect(box.recipient(unsure, B)).toMatchObject({ lastError: 'busy', dueAt: NOW + 9 })
-    box.markAttempt(B, [unsure], NOW)
-    box.takeBack(B, [unsure])
-    expect(box.recipient(unsure, B)).toMatchObject({ attemptAt: null, attempts: 0 })
+    const id = send({ sender: A }, B)
+    box.failedTry(B, [id], 'busy', NOW + 9)
+    expect(box.recipient(id, B)).toMatchObject({ lastError: 'busy', dueAt: NOW + 9 })
+    box.markAttempt(B, [id], NOW)
+    box.takeBack(B, [id])
+    expect(box.recipient(id, B)).toMatchObject({ attemptAt: null, attempts: 0 })
   })
 
-  it('a task given again loses its mark whenever it stops waiting for that delivery: dismissed, released, or moved with the role (#2369)', () => {
+  it('a task given again loses its mark whenever it stops waiting for that delivery: released, or moved with the role (#2369)', () => {
     const { box, send } = world()
     const givenAgain = (recipient: string, over: Partial<NewRecipient> = {}) => {
       const id = send({ sender: A, kind: 'task' }, to(recipient, over))
@@ -209,10 +197,6 @@ describe('delivery', () => {
       expect(box.recipient(id, recipient)?.givenAgainAt).toBe(NOW + 1)
       return id
     }
-    const failed = givenAgain(B)
-    box.hold(B, [failed], 'failed')
-    expect(box.dismiss(B, [failed])).toBe(1)
-    expect(box.recipient(failed, B)?.givenAgainAt).toBeNull()
     const stopped = givenAgain(B)
     expect(box.markReleased(stopped, B, NOW + 2, 'error')).toBe(true)
     expect(box.recipient(stopped, B)?.givenAgainAt).toBeNull()
@@ -220,15 +204,6 @@ describe('delivery', () => {
     const role = givenAgain(ORC, { via: 'assistant' })
     expect(box.moveRole(NEW)).toEqual([role])
     expect(box.recipient(role, NEW)?.givenAgainAt).toBeNull()
-  })
-
-  it('deleteHeld drops policy rows and a message left with none', () => {
-    const { box, send } = world()
-    const both = send({ sender: A }, to(B, { held: 'policy' }), to(C, { held: 'policy' }))
-    const one = send({ sender: A }, to(B, { held: 'policy' }), C)
-    expect(box.deleteHeld([{ messageId: both, recipient: B }, { messageId: both, recipient: C }, { messageId: one, recipient: B }, { messageId: one, recipient: C }])).toBe(3)
-    expect(box.message(both)).toBeUndefined()
-    expect(box.recipients(one).map((r) => r.recipient)).toEqual([C])
   })
 })
 
@@ -608,17 +583,15 @@ describe('what the message service reads (M2)', () => {
     const plain = send({ sender: A }, B)
     const delivered = send({ sender: C }, B)
     const read = send({ sender: A }, B)
-    const policy = send({ sender: A }, B)
-    const loop = send({ sender: A }, B)
-    const uncertain = send({ sender: A }, B)
+    // Held by an earlier build
+    send({ sender: A }, to(B, { held: 'policy' }))
+    send({ sender: A }, to(B, { held: 'loop' }))
+    const uncertain = send({ sender: A }, to(B, { held: 'uncertain' }))
     const withdrawn = send({ sender: A, needsReply: true }, B)
     const gone = send({ sender: A, needsReply: true }, B)
     const elsewhere = send({ sender: A }, C)
     box.markDelivered(B, [delivered], NOW, 1)
     box.markRead(B, [read], NOW)
-    box.hold(B, [policy], 'policy')
-    box.hold(B, [loop], 'loop')
-    box.markUncertain(B, [uncertain])
     box.settle(withdrawn, B, 'withdrawn', NOW)
     box.settle(gone, B, 'gone', NOW)
     expect(box.unreadFor(B).map((p) => p.row.messageId)).toEqual([plain, delivered, uncertain, withdrawn])
@@ -701,10 +674,12 @@ describe('a question’s choices have a column of their own (v70, #1630)', () =>
     expect(box.message(send({ sender: A }, B))?.choices).toBeNull()
   })
 
-  it('read as none when what is stored is not 2 to 6 strings, and a key of that name in facts is not a choice', () => {
+  it('read as many as the sender gave (design §5.2 caps none), as none when what is stored is not a list of strings, and a key of that name in facts is not a choice', () => {
     const { box, send, db } = world()
     const id = send({ sender: A, needsReply: true }, 'person')
-    for (const raw of ['["only one"]', '{"a":1}', 'not json', '[1,2]']) {
+    db.prepare(`UPDATE mail SET choices = ? WHERE id = ?`).run('["only one"]', id)
+    expect(box.message(id)?.choices).toEqual(['only one'])
+    for (const raw of ['[]', '{"a":1}', 'not json', '[1,2]']) {
       db.prepare(`UPDATE mail SET choices = ? WHERE id = ?`).run(raw, id)
       expect(box.message(id)?.choices).toBeNull()
     }

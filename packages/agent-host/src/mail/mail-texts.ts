@@ -1,6 +1,5 @@
 import type { MailRow } from '../dev-services/store/mailbox.js'
-import type { AcrossFact } from './across-fact.js'
-import type { MailItem, MailView } from './port.js'
+import type { MailItem, MailView, Refusal } from './port.js'
 
 /** Why a session that owed replies stopped answering them (W19) */
 export type StopReason =
@@ -29,6 +28,6 @@ export type MailTexts = {
   /** Tasks this sender gave a linked machine's sessions that never arrived there (docs/plans/linked-mail.md §10), each by id and recipient's name */
   notArrived(tasks: readonly { id: string; name: string }[]): string
   unknownMessage(id: string): string
-  /** A send to another computer that did not go, as the person's window shows it; `to`: the recipient's name */
-  acrossRefused(said: AcrossFact, to?: string): string
+  /** A refusal of the person's reply or Done, as their window shows it: the tool's own sentence for it (owner 12-05: one sentence for both) */
+  refused(r: Refusal, view: MailView): string
 }

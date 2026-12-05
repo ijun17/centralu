@@ -20,6 +20,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import { createConnection } from 'node:net'
 import { join } from 'node:path'
 
+/** The host's `PROTOCOL_VERSION`, written out: plain JavaScript imports nothing of the host's (tooling/hello-protocol.test.ts holds them equal) */
+export const HOST_PROTOCOL = 2
+
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 /**
@@ -233,7 +236,7 @@ export async function hostClient(port, token, helloMs = 8000) {
   const closedAt = new Promise((r) => (onClose = r))
   const hello = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('no hello_ok')), helloMs)
-    ws.onopen = () => ws.send(JSON.stringify({ kind: 'hello', token, protocolVersion: 1 }))
+    ws.onopen = () => ws.send(JSON.stringify({ kind: 'hello', token, protocolVersion: HOST_PROTOCOL }))
     ws.onmessage = (e) => {
       const f = JSON.parse(String(e.data))
       if (f.kind === 'hello_ok') {

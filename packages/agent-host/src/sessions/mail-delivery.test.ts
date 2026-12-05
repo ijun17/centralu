@@ -75,7 +75,7 @@ describe('a session at rest is woken by mail', () => {
     expect(mailLines(worker.id)).toHaveLength(1)
     expect(mailLines(worker.id)[0]!.payload).toMatchObject({ type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: '1 message from a session' })
     // The line names the message it stands for and its chain, so the window can fold it open to it (#2333)
-    expect(mailLines(worker.id)[0]!.payload).toMatchObject({ mail: [{ threadId: sent.id, messageId: sent.id }] })
+    expect(mailLines(worker.id)[0]!.payload).toMatchObject({ mail: [{ messageId: sent.id }] })
     expect(w.events.some((e: NormalizedEvent) => e.type === 'user_message' && e.sessionId === worker.id)).toBe(false)
     expect(read.row(sent.id, addressOf(worker.id))).toMatchObject({ deliveredAt: expect.any(Number), readAt: expect.any(Number) })
   })

@@ -101,7 +101,7 @@ export function resetStore() {
     wakeLocked: {},
     notices: [],
     mail: null,
-    mailThread: null,
+    mailOpen: null,
     toast: null,
     approvalsInFlight: {},
     commandRuns: {},

@@ -8,7 +8,7 @@ import { taskStateLabel } from './mailLabels.js'
 
 /**
  * The Inbox's Tasks (#1577): the host's work grouped by who acts next (`groupTasks`), empty groups not drawn, Done
- * folded. A row opens its chain in the thread view, read-only between sessions (`MailThreadView.lookIn`). The keys walk
+ * folded. A row opens its mail (`mail.read`) with the one it answers and its replies. The keys walk
  * the rows as on Waiting (`cursor`). On a hub it lists linked machines' work and names one it could not read (#2268).
  */
 export function TaskList({
@@ -31,7 +31,7 @@ export function TaskList({
   cursor: string | null
   doneOpen: boolean
   onToggleDone: () => void
-  /** What a row does when pressed: its chain, or Waiting's held row for a held one (`Inbox`) */
+  /** What a row does when pressed: opens its mail (`Inbox`) */
   onOpen: (t: MailTaskRow) => void
 }) {
   const parts = [

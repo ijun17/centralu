@@ -21,6 +21,7 @@ import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { removeDir, temporaryClaudeConfig, temporaryCodexHome } from './frames-record-kit.mts'
 import { scrub } from './frames-scrub.mts'
+import { PROTOCOL_VERSION } from '../packages/protocol/src/envelope.js'
 import { CENTRALU_SCENARIOS } from '../packages/agent-host/src/adapters/codex/centralu-scenarios.test-helpers.js'
 import { CLAUDE_CENTRALU_SCENARIOS } from '../packages/agent-host/src/adapters/claude/centralu-scenarios.test-helpers.js'
 import type { HostScenario } from '../packages/agent-host/src/adapters/frames/host-scenario.test-helpers.js'
@@ -61,7 +62,7 @@ class Window {
     this.socket = new WebSocket(`ws://127.0.0.1:${port}`)
     await new Promise<void>((resolve, reject) => {
       this.socket.addEventListener('error', () => reject(new Error('the host did not accept the connection')))
-      this.socket.addEventListener('open', () => this.socket.send(JSON.stringify({ kind: 'hello', token, protocolVersion: 1 })))
+      this.socket.addEventListener('open', () => this.socket.send(JSON.stringify({ kind: 'hello', token, protocolVersion: PROTOCOL_VERSION })))
       this.socket.addEventListener('message', (m) => {
         const f = JSON.parse(String(m.data)) as { kind: string; id?: string; ok?: boolean; result?: unknown; error?: { message?: string }; event?: Event }
         if (f.kind === 'hello_ok') resolve()

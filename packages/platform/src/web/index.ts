@@ -470,14 +470,11 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
       revoke: (fromProjectId, toProjectId, kind) => done(rpc.call('projectConsents.revoke', { fromProjectId, toProjectId, kind })),
     },
     mail: {
-      list: () => rpc.call('mail.list', {}),
+      inbox: (before) => rpc.call('mail.inbox', before === undefined ? {} : { before }),
       tasks: () => rpc.call('mail.tasks', {}),
-      thread: (threadId, opts) => rpc.call('mail.thread', { threadId, ...opts }),
-      reply: (threadId, text, kind, answers) => rpc.call('mail.reply', { threadId, text, ...(kind ? { kind } : {}), ...(answers ? { answers } : {}) }),
-      close: (threadId, outcome) => rpc.call('mail.close', { threadId, ...(outcome ? { outcome } : {}) }),
-      held: (action, recipient, messageIds) => rpc.call('mail.held', { action, recipient, messageIds }),
-      resume: (target) => done(rpc.call('mail.resume', target)),
-      wake: (wake) => done(rpc.call('mail.wake', { wake })),
+      read: (id) => rpc.call('mail.read', { id }),
+      answer: (id, text, choice) => rpc.call('mail.answer', { id, text, ...(choice !== undefined ? { choice } : {}) }),
+      done: (id) => done(rpc.call('mail.done', { id })),
     },
     trash: {
       list: () => rpc.call('trash.list', {}),

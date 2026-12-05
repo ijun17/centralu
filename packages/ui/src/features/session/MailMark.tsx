@@ -14,7 +14,7 @@ import type { DeliveredMail } from '../../store/state/mail.js'
  *
  * A line that names its messages (`delivered`, #2333) folds open in place to show them (`MarkLine`'s fold), each as a relayed message
  * is drawn (the sender over a bubble in the other side's colours, as a delegated task's message, #1948), its body cut at six lines,
- * with the way to its chain in the Inbox. Closed at first. The messages are read when it first opens, as a look in, so opening it
+ * with the way to it in the Inbox. Closed at first. The messages are read when it first opens, as a look in, so opening it
  * reads nothing for anyone; what was read is kept here, above the fold, so closing and opening again reads nothing more (#2333).
  * A read that failed is tried again on the next open. A line from an older host, or stored before, names none and does not fold.
  */
@@ -57,17 +57,12 @@ function Delivered({ read }: { read: Read }) {
     )
   }
   const { messages, gone } = read.mail
-  // One way to the Inbox per chain, under its last message here
-  const lastOfThread = new Map(messages.map((m, i) => [m.threadId, i]))
   return (
     <div className="flex flex-col items-end gap-2 pt-2 pb-1">
-      {messages.map(({ message: m, subject, threadId }, i) => (
+      {messages.map((m) => (
         <div key={m.id} className="flex max-w-[75%] flex-col items-end" data-testid="mail-line-message">
           <div className="pb-0.5 text-xs text-ink-muted">
-            {partyName(m.sender)} <FromArrowIcon />{' '}
-            <span className="text-ink-faint">
-              {m.kind} · {subject}
-            </span>
+            {partyName(m.sender)} <FromArrowIcon />
           </div>
           {/* The cut is on an inner element with no padding of its own: a clamp hides at the padding edge, so on the bubble the seventh line's top showed in its bottom padding */}
           <div className={`rounded-bubble border px-3 py-2 text-md ${bubbleLook('theirs')}`}>
@@ -75,21 +70,19 @@ function Delivered({ read }: { read: Read }) {
               {m.body}
             </div>
           </div>
-          {lastOfThread.get(threadId) === i && (
-            <Button
-              variant="ghost"
-              size="xs"
-              className="mt-0.5"
-              data-testid="mail-line-inbox"
-              onClick={() => {
-                const store = useStore.getState()
-                store.toggleInbox(true)
-                void store.openMailThread(threadId)
-              }}
-            >
-              Open in Inbox
-            </Button>
-          )}
+          <Button
+            variant="ghost"
+            size="xs"
+            className="mt-0.5"
+            data-testid="mail-line-inbox"
+            onClick={() => {
+              const store = useStore.getState()
+              store.toggleInbox(true)
+              void store.openMail(m.id)
+            }}
+          >
+            Open in Inbox
+          </Button>
         </div>
       ))}
       {gone > 0 && (

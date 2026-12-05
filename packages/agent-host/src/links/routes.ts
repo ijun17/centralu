@@ -11,7 +11,7 @@ import type { Qualifier } from './qualifier.js'
  *   machine / merge   the optional `machine` parameter, the hub when absent / every reachable machine, combined by the router
  *   view   an app view's call, named by several ids (`keys`): the machine any names; ids of two machines, or of a machine and the hub, are refused: a view reaches only its own machine (plan §11)
  *   noRemote   like `session`/`project`, refused for a remote one: the answer is a path for this computer's OS
- *   chain   the machine named by `threadId`'s prefix when a mail id follows it (#2268; a hub's own id is shaped as a machine id too); the hub's own otherwise
+ *   chain   the machine named by `id`'s prefix when a mail id follows it (#2268; a hub's own id is shaped as a machine id too); the hub's own otherwise
  * `params` turns the hub's parameters into the remote's; `result` turns the answer into the hub's terms (`fields`, `each`).
  */
 
@@ -315,26 +315,12 @@ export const ROUTES: { readonly [M in RpcMethodName]: Route } = {
   'workspace.save': HUB,
   'workspace.load': HUB,
   // The mailbox is the hub's: a linked machine's mail reaches it there (slice 4 of #1347)
-  'mail.list': HUB,
-  // Every machine's open work in one list (#2268, router.ts); a machine's chain opens there, to read only: reply and close are the hub's mailbox's,
-  // and the machine reads nothing in it for its own person (`lookIn`)
+  'mail.inbox': HUB,
+  // Every machine's open work in one list (#2268, router.ts); a machine's mail opens there (`<machine>.<mail id>`): reply and Done are the hub's mailbox's
   'mail.tasks': MERGE,
-  'mail.thread': {
-    kind: 'chain',
-    params: (p) => ({ ...p, lookIn: true }),
-    result: (r, q) => {
-      const v = q.mailThread(r)
-      return isObj(v) ? { ...v, lookIn: true, canReply: false } : v
-    },
-  },
-  'mail.reply': HUB,
-  'mail.close': HUB,
-  'mail.held': HUB,
-  'mail.resume': HUB,
-  'mail.wake': HUB,
-  // Sessions keep no watches (#2633): a window of an older build still asks the host it talks to
-  'watches.list': HUB,
-  'watches.cancel': HUB,
+  'mail.read': { kind: 'chain', result: (r, q) => q.mailOpened(r) },
+  'mail.answer': HUB,
+  'mail.done': HUB,
   'grid.get': HUB,
   'grid.set': HUB,
   'prefs.get': HUB,

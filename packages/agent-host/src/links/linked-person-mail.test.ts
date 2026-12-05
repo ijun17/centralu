@@ -9,12 +9,11 @@ import { mailPeers } from './mail-peers.js'
 import { appsPeers } from './apps-across.js'
 import { LinkedApps } from './linked-apps.js'
 import { MailPerson, personSessions } from '../mail/person.js'
-import { refusedForAsync } from '../mail/messages.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
 /**
  * A linked machine's session writes to the person, who works in the hub's window (#1987): the hub writes it to its person, the
- * machine keeps the copy, and the person's answer and Mark done reach the machine, Mark done also while the link is down (#2226).
+ * machine keeps the copy, and the person's answer and Done reach the machine, Done also while the link is down (#2226).
  * Two real hosts in one process, each with its own store, manager and mail, linked over a loopback socket.
  */
 
@@ -31,11 +30,8 @@ const idOf = (r: { text: string }) => / as (\S+?)[.:](?: |$)/.exec(r.text)?.[1] 
 /** The person's side of the hub's mailbox, as main.ts wires it */
 function personOf(hub: Hub): MailPerson {
   const m = hub.mail!
-  return new MailPerson(m.mailbox, m.records, m, {
+  return new MailPerson(m.mailbox, m.records, {
     session: personSessions((id) => (id === H1 ? { name: H1, state: 'idle' } : undefined), m),
-    projectLabel: (p) => p,
-    untrusted: () => false,
-    turnOn: () => undefined,
     across: m.across,
   })
 }
@@ -58,7 +54,7 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
     expect(r.text).toMatch(/^Sent to the person as \S+\. You are woken when it answers/)
     const id = idOf(r)
     expect(hub.store.mailbox.message(id)).toMatchObject({ sender: at(hub, `m1.${C1}`), needsReply: true, choices: ['wait', 'stop'] })
-    expect(person.list().threads).toHaveLength(1)
+    expect(person.inbox().waiting.map((m) => m.id)).toEqual([id])
     // The copy, never delivered here: the machine's own Inbox does not show it a second time
     expect(machine.store.mailbox.recipient(id, hubPerson)).toMatchObject({ settled: null })
     expect(machine.store.mailbox.recipient(id, PERSON)).toBeUndefined()
@@ -69,8 +65,7 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
     const { machine, hub, person, hubPerson } = await rig()
     const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which branch?', needsReply: true }))
     expect(hub.store.mailbox.message(id)).toMatchObject({ sender: at(hub, `m1.${W1}`) })
-    const view = await person.reply(id, 'main', 'answer')
-    const answer = view.messages.find((m) => m.body === 'main')!
+    const answer = await person.answer(id, 'main')
     // Written on the machine from the hub's person, answering the copy
     expect(machine.store.mailbox.message(answer.id)).toMatchObject({ sender: hubPerson, replyTo: id })
     expect(machine.store.mailbox.recipient(id, hubPerson)).toMatchObject({ settled: 'answered', answerId: answer.id })
@@ -93,16 +88,16 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
     const { machine, hub, person } = await rig()
     await eventually(() => (hub.links.get('m1')?.lastKnown('sessions') ?? []).length >= 2)
     idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which branch?', needsReply: true }))
-    const owner = person.list().threads[0]!.owner
+    const owner = person.inbox().waiting[0]!.sender
     expect(owner).toMatchObject({ name: 'w1 on Remote box' })
     expect(owner.state).toBe(machine.mgr.sessionInfo(W1)!.state)
   })
 
-  it('the person’s answer to a session deleted there names it, not its address', async () => {
+  it('the person’s answer to a session deleted there names it, not its address, in the sentence the agent’s tool says (owner 12-05)', async () => {
     const { machine, person } = await rig()
     const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which branch?', needsReply: true }))
     await machine.mgr.trash.trashSession(W1)
-    await expect(person.reply(id, 'main', 'answer')).rejects.toThrow(/^"[^"]+" is archived or deleted on Remote box\.$/)
+    await expect(person.answer(id, 'main')).rejects.toThrow(/^Not sent: "w1 on Remote box" \(m1\.\S+\) is archived, and an archived session gets no mail\./)
   })
 
   it('a machine started again while its hub is away still knows the hub: the person’s mail is not kept in this computer’s Inbox', async () => {
@@ -138,19 +133,19 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
     const { machine, person } = await rig()
     const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which branch?', needsReply: true }))
     machine.mail!.across.fromHub = () => ({ ok: false, why: 'not_allowed', text: 'Hub mac may send mail only from its own side.' })
-    expect(await refusedForAsync(() => person.reply(id, 'main', 'answer'))).toBe('elsewhere')
+    await expect(person.answer(id, 'main')).rejects.toMatchObject({ code: 'refused', data: { reason: 'across' } })
     expect(machine.store.mailbox.feedOf(at(machine, W1), { limit: 10 }).map((m) => m.id)).toEqual([id])
   })
 })
 
-describe('the person marks done a thread with a machine that is not connected (#2226)', () => {
+describe('the person marks done a mail of a machine that is not connected (#2226)', () => {
   it('leaves the Inbox at once, and the machine learns it when the link is back', async () => {
     const { machine, hub, person, hubPerson } = await rig()
     const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'shall I merge?', needsReply: true }))
     await hub.router.handle('machines.disconnect', { machineId: 'm1' })
     await eventually(() => !hub.links.get('m1')!.reachable)
-    expect(person.close(id, 'finished')).toMatchObject({ state: 'done' })
-    expect(person.list().threads.filter((t) => t.state !== 'done')).toEqual([])
+    person.done(id)
+    expect(person.inbox().waiting).toEqual([])
     expect(machine.store.mailbox.recipient(id, hubPerson)?.settled).toBeNull()
     await hub.router.handle('machines.reconnect', { machineId: 'm1' })
     await eventually(() => machine.store.mailbox.recipient(id, hubPerson)?.settled === 'done')

@@ -329,12 +329,16 @@
   {
    "to": 81,
    "breaksOlderReaders": false
+  },
+  {
+   "to": 82,
+   "breaksOlderReaders": false
   }
  ],
- "version": 81,
- "ran": 80,
+ "version": 82,
+ "ran": 81,
  "store": {
-  "userVersion": 81,
+  "userVersion": 82,
   "master": [
    {
     "type": "index",

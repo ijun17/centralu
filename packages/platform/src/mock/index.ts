@@ -366,15 +366,12 @@ export class MockPlatform implements Platform {
   set gitStatusCalls(value: ProjectsMock['gitStatusCalls']) { this.projectsMock.gitStatusCalls = value }
   get trustCalls() { return this.projectsMock.trustCalls }
 
-  // mail.ts: the mailbox as the Inbox sees it. A test or the demo puts a thread in with `seedMail`
+  // mail.ts: the mailbox as the Inbox sees it. A test or the demo puts a mail in with `seedMail`
   seedMail(...a: Parameters<MailMock['seed']>): ReturnType<MailMock['seed']> {
     return this.mailMock.seed(...a)
   }
   seedTask(...a: Parameters<MailMock['seedTask']>): ReturnType<MailMock['seedTask']> {
     return this.mailMock.seedTask(...a)
-  }
-  seedMailMessage(...a: Parameters<MailMock['say']>): void {
-    this.mailMock.say(...a)
   }
   // machines.ts
   get machinesList() { return this.machinesMock.machinesList }

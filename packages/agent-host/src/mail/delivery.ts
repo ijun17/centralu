@@ -212,7 +212,7 @@ export class MailDelivery {
     if (items.length === 0) return
     const ids = items.map((i) => i.message.id)
     const { text, whole } = this.mailbox.input(recipient, items)
-    const listed: ListedMail[] = items.map((i) => ({ threadId: i.message.rootId, messageId: i.message.id, relation: relationOf(i.message.sender) }))
+    const listed: ListedMail[] = items.map((i) => ({ messageId: i.message.id, relation: relationOf(i.message.sender) }))
     this.records.markAttempt(recipient, ids, this.now())
     let at: number | undefined
     const taken = () => {

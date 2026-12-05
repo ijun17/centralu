@@ -145,7 +145,42 @@ export class StepsV75 extends MigrationRange {
           this.levelsFromTheTree(cols)
         },
       },
+      {
+        to: 82,
+        breaksOlderReaders: false,
+        /**
+         * The person's chains go (#2633, design §8 and §11): the Inbox reads one mail at a time, and what a chain's Mark done or Drop left is
+         * moved once onto its mails. In a chain the person closed (`facts.closed` on its root), each mail sent at or before the close is read
+         * by the person, and its needs-reply mark, where still up, comes off as the close took it off: on mail to the person it is handled
+         * (`done`), on mail the person sent withdrawn. A mail sent after the close stays as it is, as it did; a row answered since is left alone.
+         *
+         * **Not breaking.** Only values every build the floor (75) admits writes itself; `facts.closed` stays, so such a build after a rollback
+         * still shows the chain done.
+         */
+        run: () => this.chainsDoneByMail(),
+      },
     ]
+  }
+
+  /** Step 82: in each chain the person closed, the mails sent at or before the close: the person's rows read, and each open mark settled as the close settled it */
+  private chainsDoneByMail(): void {
+    const has = (table: string) => this.db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(table) !== undefined
+    if (!has('mail') || !has('mail_recipients')) return
+    const rows = this.db
+      .prepare<[], { id: string; recipient: string; at: number; watched: number; open: number }>(
+        `SELECT m.id, r.recipient, json_extract(c.facts, '$.closed.at') AS at, (m.needs_reply = 1 OR m.kind = 'task') AS watched,
+                (r.answer_id IS NULL AND COALESCE(r.settled, 'legacy') = 'legacy') AS open
+           FROM mail m JOIN mail c ON c.id = m.root_id JOIN mail_recipients r ON r.message_id = m.id
+          WHERE json_valid(c.facts) AND json_type(c.facts, '$.closed.at') IN ('integer', 'real')
+            AND m.created_at <= json_extract(c.facts, '$.closed.at') AND (r.recipient = 'person' OR m.sender = 'person')`,
+      )
+      .all()
+    const read = this.db.prepare(`UPDATE mail_recipients SET read_at = ? WHERE message_id = ? AND recipient = 'person' AND read_at IS NULL`)
+    const settle = this.db.prepare(`UPDATE mail_recipients SET settled = ?, settled_at = ? WHERE message_id = ? AND recipient = ?`)
+    for (const r of rows) {
+      if (r.recipient === 'person') read.run(r.at, r.id)
+      if (r.watched && r.open) settle.run(r.recipient === 'person' ? 'done' : 'withdrawn', r.at, r.id, r.recipient)
+    }
   }
 
   /** Step 81: each session's level from the sidebar's tree as it is, the archived ones too, parents before children */

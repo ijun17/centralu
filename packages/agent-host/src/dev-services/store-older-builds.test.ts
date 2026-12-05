@@ -116,7 +116,7 @@ describe('a store written before a question’s choices had a column (v69, #1630
     written.close()
 
     const second = new Store(file)
-    expect(second.migrationsRun).toBe(12) // v70, then v71 (#2229), v72 (#2243), v73 (#1324), v74, v75 and v76 (#2258), v77 (#2369), v78 (#2481), v79 (#2532), v80 (#2633), v81 (#2633)
+    expect(second.migrationsRun).toBe(13) // v70, then v71 (#2229), v72 (#2243), v73 (#1324), v74, v75 and v76 (#2258), v77 (#2369), v78 (#2481), v79 (#2532), v80, v81 and v82 (#2633)
     expect(second.mailbox.message('h1.m_1')).toMatchObject({ body: 'Which?', choices: null })
     const db = (second as unknown as { db: Database.Database }).db
     // What a build of v69 writes: its own column list, none of ours
@@ -142,7 +142,7 @@ describe('a store written before a chain’s subject had a column (v70, #2229)',
     written.close()
 
     const second = new Store(file)
-    expect(second.migrationsRun).toBe(11) // v71, then v72 (#2243), v73 (#1324), v74, v75 and v76 (#2258), v77 (#2369), v78 (#2481), v79 (#2532), v80 (#2633), v81 (#2633)
+    expect(second.migrationsRun).toBe(12) // v71, then v72 (#2243), v73 (#1324), v74, v75 and v76 (#2258), v77 (#2369), v78 (#2481), v79 (#2532), v80, v81 and v82 (#2633)
     expect(second.mailbox.message('h1.m_1')).toMatchObject({ body: 'Ship it?', subject: null })
     const db = (second as unknown as { db: Database.Database }).db
     // What a build of v70 writes: its own column list, none of ours
@@ -193,9 +193,14 @@ describe('a store holding mail an earlier build held (v71, #2243)', () => {
     written.close()
 
     const second = new Store(file)
-    expect(second.migrationsRun).toBe(10) // v72, then v73 (#1324), v74, v75 and v76 (#2258), v77 (#2369), v78 (#2481), v79 (#2532), v80 (#2633), v81 (#2633)
-    // Waiting lists what today's gate holds (an untrusted project's message to a session of another project), and the holds nothing here judged
-    const waiting = second.mailbox.heldRows().map((r) => `${r.messageId.slice(3)}:${r.held}`)
+    expect(second.migrationsRun).toBe(11) // v72, then v73 (#1324), v74, v75 and v76 (#2258), v77 (#2369), v78 (#2481), v79 (#2532), v80, v81 and v82 (#2633)
+    // What stays held is what today's gate holds (an untrusted project's message to a session of another project), and the holds nothing here judged
+    const read = new Database(file, { readonly: true })
+    const waiting = read
+      .prepare<[], { id: string; held: string }>(`SELECT message_id AS id, held FROM mail_recipients WHERE held IS NOT NULL AND held NOT IN ('released', 'dismissed', 'link') AND read_at IS NULL AND COALESCE(settled, '') <> 'gone'`)
+      .all()
+      .map((r) => `${r.id.slice(3)}:${r.held}`)
+    read.close()
     expect(waiting.sort()).toEqual(['m_failed:failed', 'm_loop:loop', 'm_new_policy:policy', 'm_uncertain:uncertain', 'm_untrusted:policy'])
     // The ended rows stay, dismissed and settled as they were, with the delivery's attempt state cleared as the person's Dismiss clears it
     const db = (second as unknown as { db: Database.Database }).db

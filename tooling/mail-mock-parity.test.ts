@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { MailThreadRow } from '@cc/protocol'
+import type { MailItem } from '@cc/protocol'
 import { MailMock, mockSessionParty } from '../packages/platform/src/mock/mail.js'
 import { MockClock } from '../packages/platform/src/mock/clock.js'
 import { at, hostWorld } from '../packages/agent-host/src/mail/host-mail.test-helpers.js'
@@ -7,129 +7,116 @@ import { PERSON } from '../packages/agent-host/src/mail/address.js'
 import { MailPerson } from '../packages/agent-host/src/mail/person.js'
 
 /**
- * The mock mailbox (`MailMock`, what `?mock=1`, `?demo` and the UI's e2e run on) answers as the host's `MailPerson` does (#2233). The mock once set a row's `unread` to 0 on a
- * reply while the host did not: every e2e on the card passed on the mock and the card stayed on screen against the real host. The same script is played on both and what the
- * window reads off the list after each step is compared whole (the row's `ask`, its unread count, its state and the kind of its last message), with the ids that differ between the
- * two replaced by the question's own words. The host's rules are tested in agent-host's person.test.ts. The mock cannot import the host's `asking()` (a platform package takes nothing
- * from agent-host), so it writes the same rule again, and this test is what keeps the two from drifting: change one and it fails until the other follows.
+ * The mock mailbox (`MailMock`, what `?mock=1`, `?demo` and the UI's e2e run on) answers as the host's `MailPerson` does (#2233). The mock once set a mark
+ * on a reply that the host did not: every e2e on the card passed on the mock and the card stayed on screen against the real host. The same script is played on
+ * both and what the window reads after each step (the Inbox's two lists, and the mail each step acted on, opened) is compared whole, each id replaced by its
+ * mail's words. The host's rules are tested in agent-host's mail/person.test.ts. The mock cannot import the host's rules (a platform package takes nothing
+ * from agent-host), so it writes them again, and this test is what keeps the two from drifting: change one and it fails until the other follows.
  */
 
 const A = at('a')
-const QUESTIONS = ['First?', 'Second?']
-const CHOICES = ['x', 'y']
+/** A note, then two questions, the first with choices */
+const MAILS = [{ body: 'Fixed it.', needsReply: false }, { body: 'First?', needsReply: true, choices: ['x', 'y'] }, { body: 'Second?', needsReply: true }] as const
 
-type Which = 'oldest' | 'newest' | 'free'
-type Driver = { asks(): Promise<void>; answer(text: string, which: Which): Promise<void>; close(): Promise<void>; row(): Promise<MailThreadRow> }
+/** Which mail a step acts on: one of the seeded ones by its words, or the person's newest reply */
+type Which = 'First?' | 'Second?' | 'mine'
+type Step = { answer: Which; text: string; choice?: number } | { done: Which } | { read: Which }
+type Driver = { asks(): Promise<void>; inbox(): Promise<{ waiting: MailItem[]; feed: MailItem[] }>; answer(id: string, text: string, choice?: number): Promise<void>; done(id: string): Promise<void>; read(id: string): Promise<MailItem> }
 
 const stops: (() => void)[] = []
 afterEach(() => {
   for (const s of stops.splice(0)) s()
 })
 
-/** What a window reads off the list, the two questions' ids told by their order */
-function look(r: MailThreadRow, ids: readonly string[]) {
-  const name = (id: string) => QUESTIONS[ids.indexOf(id)]
-  return {
-    unread: r.unread,
-    state: r.state,
-    last: r.last?.kind,
-    ask: r.ask && { newest: name(r.ask.id), open: r.ask.open.map(name), text: r.ask.text, choices: r.ask.choices, sender: { kind: r.ask.sender.kind, sessionId: r.ask.sender.sessionId, name: r.ask.sender.name } },
-  }
+/** A mail as the window reads it, with every id named by the words of its mail */
+function look(m: MailItem, words: (id: string | null) => string | null) {
+  return { body: m.body, from: m.sender.kind, to: m.to.kind, replyTo: words(m.replyTo), choice: m.choice, choices: m.choices, unread: m.unread, needsReply: m.needsReply, answered: m.answered }
 }
-
-/** The question the list names as the one an answer goes to: the list is read, the thread is not (opening it would read it) */
-const target = (r: MailThreadRow, which: Which): string | undefined => (which === 'oldest' ? r.ask!.open[0] : which === 'newest' ? r.ask!.open.at(-1) : undefined)
 
 function hostDriver(): Driver {
   const w = hostWorld()
   w.afterReady()
   stops.push(w.stop)
-  const person = new MailPerson(w.mailbox, w.store.mailbox, { delivery: w.delivery, mailbox: w.mailbox }, {
-    session: (id) => ({ name: id, state: 'idle' }),
-    projectLabel: (projectId) => w.reach.projectLabel(projectId),
-    untrusted: (projectId) => w.reach.untrusted(projectId),
-    turnOn: () => undefined,
-  })
-  let root = ''
+  const person = new MailPerson(w.mailbox, w.store.mailbox, { session: (id) => ({ name: id, state: 'idle' }) })
   return {
-    // A note opens the chain and each question is written to answer it, so no question answers another
     async asks() {
-      root = w.mailbox.send(A, { to: PERSON, text: 'Fixed it.', needsReply: false }).id
-      for (const [i, text] of QUESTIONS.entries()) {
+      for (const m of MAILS) {
         w.clock.t += 10
-        w.mailbox.send(A, { to: PERSON, text, needsReply: true, ...(i === 0 ? { choices: CHOICES } : {}) })
+        w.mailbox.send(A, { to: PERSON, text: m.body, needsReply: m.needsReply, ...('choices' in m ? { choices: m.choices } : {}) })
       }
     },
-    async answer(text, which) {
-      const id = target(person.list().threads[0]!, which)
-      if (id === undefined) await person.reply(root, text)
-      else await person.reply(root, text, 'answer', id)
+    inbox: async () => person.inbox(),
+    async answer(id, text, choice) {
+      w.clock.t += 10
+      await person.answer(id, text, choice)
     },
-    async close() {
-      person.close(root)
-    },
-    async row() {
-      return person.list().threads[0]!
-    },
+    done: async (id) => person.done(id),
+    read: async (id) => person.read(id).mail,
   }
 }
 
 function mockDriver(): Driver {
   const mock = new MailMock(new MockClock(() => Date.now()), () => {})
   const from = mockSessionParty('a', 'a')
-  let thread = ''
   return {
     async asks() {
-      thread = mock.seed({ subject: 'Fixed it.', from, body: 'Fixed it.', kind: 'note' })
-      for (const [i, body] of QUESTIONS.entries()) mock.say(thread, { from, body, ...(i === 0 ? { choices: CHOICES } : {}) })
+      for (const m of MAILS) mock.seed({ from, body: m.body, needsReply: m.needsReply, ...('choices' in m ? { choices: [...m.choices] } : {}) })
     },
-    async answer(text, which) {
-      const id = target((await mock.mail.list()).threads[0]!, which)
-      if (id === undefined) await mock.mail.reply(thread, text)
-      else await mock.mail.reply(thread, text, 'answer', id)
-    },
-    async close() {
-      await mock.mail.close(thread)
-    },
-    async row() {
-      return (await mock.mail.list()).threads[0]!
-    },
+    inbox: () => mock.mail.inbox(),
+    answer: async (id, text, choice) => void (await mock.mail.answer(id, text, choice)),
+    done: (id) => mock.mail.done(id),
+    read: async (id) => (await mock.mail.read(id)).mail,
   }
 }
 
-/** One script: ask two questions, then the steps; what is read off the list after each */
-async function play(d: Driver, steps: (readonly [string, Which] | 'close')[]) {
+/** One script: the three mails, then the steps; the Inbox and the mail acted on, read after each */
+async function play(d: Driver, steps: readonly Step[]) {
   await d.asks()
-  const ids = (await d.row()).ask!.open
-  const seen = [look(await d.row(), ids)]
-  for (const s of steps) {
-    if (s === 'close') await d.close()
-    else await d.answer(s[0], s[1])
-    seen.push(look(await d.row(), ids))
+  const all = async () => (await d.inbox()).feed
+  const words = new Map((await all()).map((m) => [m.id, m.body]))
+  const name = (id: string | null) => (id === null ? null : (words.get(id) ?? id))
+  const idOf = async (which: Which) => {
+    const feed = await all()
+    for (const m of feed) words.set(m.id, m.body)
+    return (which === 'mine' ? feed.find((m) => m.sender.kind === 'person') : feed.find((m) => m.body === which))!.id
   }
-  return seen
+  const seen = async (acted?: string) => {
+    const { waiting, feed } = await d.inbox()
+    for (const m of feed) words.set(m.id, m.body)
+    return { waiting: waiting.map((m) => look(m, name)), feed: feed.map((m) => look(m, name)), ...(acted ? { opened: look(await d.read(acted), name) } : {}) }
+  }
+  const out = [await seen()]
+  for (const s of steps) {
+    const id = await idOf('answer' in s ? s.answer : 'done' in s ? s.done : s.read)
+    if ('answer' in s) await d.answer(id, s.text, s.choice)
+    else if ('done' in s) await d.done(id)
+    out.push(await seen(id))
+  }
+  return out
 }
 
-const SCRIPTS: Record<string, (readonly [string, Which] | 'close')[]> = {
-  'the oldest answered first, then the other': [['x', 'oldest'], ['own words', 'oldest']],
-  'the newer answered first (what is before it is read, the older still asks), then the older': [['own words', 'newest'], ['y', 'oldest']],
-  'a free reply answers the newest, and the older still asks': [['for the newest', 'free'], ['for the other', 'free']],
-  'closed from the list, with the thread never opened: read, done, nothing asks': ['close'],
-  'answered, then closed': [['x', 'oldest'], 'close'],
+const SCRIPTS: Record<string, readonly Step[]> = {
+  'the older answered by a pick, then the newer in words': [{ answer: 'First?', text: 'x', choice: 1 }, { answer: 'Second?', text: 'own words' }],
+  'the newer answered first, then the older with none of its choices': [{ answer: 'Second?', text: 'later' }, { answer: 'First?', text: 'neither', choice: 0 }],
+  'Done on one with the other still waiting, then the other answered': [{ done: 'First?' }, { answer: 'Second?', text: 'yes' }],
+  'opened and read, then Done': [{ read: 'Second?' }, { done: 'Second?' }],
+  'a word more on the person’s own reply': [{ answer: 'Second?', text: 'yes' }, { answer: 'mine', text: 'and one more thing' }],
 }
 
-describe('the mock mailbox and the host answer the same script the same way (#2233)', () => {
+describe('the mock mailbox and the host answer the same script the same way (#2233, design §8)', () => {
   it.each(Object.keys(SCRIPTS))('%s', async (name) => {
     const host = await play(hostDriver(), SCRIPTS[name]!)
     expect(await play(mockDriver(), SCRIPTS[name]!)).toEqual(host)
   })
 
-  it('the host’s own numbers, written out, so that a change that moves both together is still seen', async () => {
-    const [start, afterOldest, afterNewest] = [await play(hostDriver(), []), await play(hostDriver(), [['x', 'oldest']]), await play(hostDriver(), [['own', 'newest']])]
-    expect(start[0]).toMatchObject({ unread: 3, state: 'open', ask: { newest: 'Second?', open: ['First?', 'Second?'] } })
-    // An answer to the older question reads up to it: the newer one is still unread and still asks
-    expect(afterOldest[1]).toMatchObject({ unread: 1, ask: { newest: 'Second?', open: ['Second?'] } })
-    // An answer to the newer one reads everything before it, and the older one still asks
-    expect(afterNewest[1]).toMatchObject({ unread: 0, ask: { newest: 'First?', open: ['First?'], choices: CHOICES } })
+  it('the host’s own marks, written out, so that a change that moves both together is still seen', async () => {
+    const [start, picked] = await play(hostDriver(), [{ answer: 'First?', text: 'x', choice: 1 }])
+    // Only the two questions wait, newest first; all three are unread
+    expect(start!.waiting.map((m) => m.body)).toEqual(['Second?', 'First?'])
+    expect(start!.feed.map((m) => [m.body, m.unread])).toEqual([['Second?', true], ['First?', true], ['Fixed it.', true]])
+    // The pick is a reply that names its mail and its choice; the mail it answered is answered, read, and waits no more
+    expect(picked!.feed[0]).toMatchObject({ body: 'x', from: 'person', to: 'session', replyTo: 'First?', choice: { n: 1, text: 'x' }, needsReply: false })
+    expect(picked!.opened).toMatchObject({ body: 'First?', unread: false, needsReply: false, answered: true })
+    expect(picked!.waiting.map((m) => m.body)).toEqual(['Second?'])
   })
 })

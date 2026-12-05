@@ -6,7 +6,11 @@ import { LINK_NONCE_BYTES, LINK_PUBLIC_KEY_BYTES, LINK_SIGNATURE_BYTES, base64ur
 
 /** Transport envelope (docs/protocol.md §1). One WS text frame equals one value of this type. */
 
-export const PROTOCOL_VERSION = 1
+/**
+ * 2 since #2633: the person's mail is one mail at a time (`mail.inbox`, `mail.read`), and the thread methods and fields went
+ * without an older answer (design §11, docs/protocol.md §4): a window or machine of an earlier build does not connect
+ */
+export const PROTOCOL_VERSION = 2
 
 /** Where a host came from: the same record the keeper keeps for it */
 export const HostBuild = z.object({

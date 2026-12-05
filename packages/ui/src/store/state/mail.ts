@@ -1,12 +1,12 @@
-import type { MailDelivered, MailHeldRow, MailMessage, MailTaskRow, MailThreadRow, MailThreadView, UnreachedMachine } from '@cc/protocol/client'
+import type { MailDelivered, MailItem, MailOpened, MailTaskRow, UnreachedMachine } from '@cc/protocol/client'
 
-/** A mail line folded open (#2333): the delivered messages still kept, with their chain's subject, and how many are gone */
-export type DeliveredMail = { messages: { message: MailMessage; subject: string; threadId: string }[]; gone: number }
+/** A mail line folded open (#2333): the delivered mails still kept, and how many are gone */
+export type DeliveredMail = { messages: MailItem[]; gone: number }
 
-/** The person's mailbox (#1347): the threads the Inbox lists among its rows and the thread open in it. */
+/** The person's mailbox (design §8): "Waiting on you", every mail by time, and the mail open in the Inbox */
 export type MailSlice = {
-  /** The host's mailbox answer, read again on `mail_changed`; `waiting`: sleeping sessions waiting for the person's word. */
-  mail: { threads: MailThreadRow[]; held: MailHeldRow[]; waiting: number } | null
+  /** `mail.inbox`, read again on `mail_changed`; `feed` holds every page read so far, and `older` says there are more */
+  mail: { waiting: MailItem[]; feed: MailItem[]; older: boolean } | null
   /**
    * `mail.tasks` for the Inbox's Tasks (#1577), read on opening and on `mail_changed` while open. Null until answered
    * and again after a reconnect. A hub lists linked machines' work too; `unreached` names those missing (#2268).
@@ -14,33 +14,22 @@ export type MailSlice = {
   mailTasks: { tasks: MailTaskRow[]; capped: number | null; unreached: UnreachedMachine[] } | null
   /** Keeps the last list on a failure */
   loadTasks: () => Promise<void>
-  /** The thread open in the Inbox (`mail.thread`); null when the list shows */
-  mailThread: MailThreadView | null
+  /** The mail open in the Inbox (`mail.read`); null when the list shows */
+  mailOpen: MailOpened | null
   /** Keeps the last list on a failure; quiet for a host with no mailbox */
   loadMail: () => Promise<void>
+  /** The next page of "Everything" */
+  loadOlderMail: () => Promise<void>
   /** Reading it marks it read for the person */
-  openMailThread: (threadId: string) => Promise<void>
+  openMail: (id: string) => Promise<void>
+  closeMail: () => void
   /**
-   * A conversation's mail line (#2333), read as a look in that marks nothing read: it is the session's mail, not the
-   * person's. A chain no longer kept counts as gone; a read the link lost throws.
+   * A conversation's mail line (#2333): its mails read, which marks nothing read for the person (they were the session's). A mail no
+   * longer kept counts as gone; a read the link lost throws.
    */
   readDeliveredMail: (delivered: MailDelivered[]) => Promise<DeliveredMail>
-  /** A long thread opens at its end; this reads the page before */
-  loadOlderMail: () => Promise<void>
-  closeMailThread: () => void
-  /**
-   * To the open thread, or `threadId`'s (a pick on the list's card); false, with the host's words toasted, when refused.
-   * `answers`: the question a pick answers (#1630). A failed pick reads the thread again, since another window may have
-   * answered or the host may have taken it before the link dropped.
-   */
-  replyMail: (text: string, kind?: 'note' | 'answer' | 'question', answers?: string, threadId?: string) => Promise<boolean>
-  /**
-   * The open thread, or `threadId`'s (the list's Done). A session working on it is stopped and told (the host's close,
-   * 3.10). False, with the host's words toasted, when it did not close.
-   */
-  closeMail: (outcome?: 'finished' | 'failed' | 'stopped' | 'dropped', threadId?: string) => Promise<boolean>
-  heldMail: (action: 'release' | 'dismiss', row: Pick<MailHeldRow, 'recipient' | 'messageId'>) => Promise<boolean>
-  resumeMail: (target: { threadId: string }) => Promise<boolean>
-  /** Answers "N sessions have mail from while Centralu was off" */
-  wakeMail: (wake: boolean) => Promise<boolean>
+  /** The person's reply to mail `id`, in words or by a choice's number; false, with the host's words toasted, when refused */
+  answerMail: (id: string, text: string, choice?: number) => Promise<boolean>
+  /** Done on mail `id`: its needs-reply mark down without a reply; false, with the host's words toasted, when refused */
+  doneMail: (id: string) => Promise<boolean>
 }

@@ -17,6 +17,8 @@ import { WebSocket } from 'ws'
 const URL_ = process.env.CC_HOST_URL
 const TOKEN = process.env.CC_BRIDGE_TOKEN
 const SESSION_ID = process.env.CC_SESSION_ID
+/** The host's `PROTOCOL_VERSION`, written out: this file runs under bare node and imports nothing of the host's (tooling/hello-protocol.test.ts holds them equal) */
+const HOST_PROTOCOL = 2
 /**
  * The ceiling for waiting on a single tool call. It must be shorter than Codex's own ceiling
  * (`tool_timeout_sec`, 300 seconds — set explicitly by the adapter) so the bridge is the one that
@@ -76,7 +78,7 @@ function connect() {
       }
     })
     sock.on('open', () => {
-      sock.send(JSON.stringify({ kind: 'hello', token: TOKEN, protocolVersion: 1 }))
+      sock.send(JSON.stringify({ kind: 'hello', token: TOKEN, protocolVersion: HOST_PROTOCOL }))
       ws = sock
       resolve(sock)
     })

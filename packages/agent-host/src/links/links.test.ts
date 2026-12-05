@@ -39,7 +39,7 @@ import { sessionAddress } from '../mail/address.js'
 import { trustedProject } from '../sessions/trusted-project.test-helpers.js'
 
 /** The version the hub and its hosts are in these tests: a source tree carries the placeholder 0.0.0-dev (#1501), older than every release */
-const RELEASE = '0.1.0-beta.60'
+const RELEASE = '0.1.0-beta.90'
 
 /**
  * Two real hosts in one process (#82): each with its own store, session manager, RPC handler and
@@ -464,12 +464,12 @@ describe('a hub linked to another host (#82)', () => {
   })
 
   it('connects to a remote on another app version when the protocol matches, naming the older side so an update is offered; another protocol is held (#689)', async () => {
-    const remote = await remoteHost(0, new Store(), { version: '0.1.0-beta.58' })
-    let line = lineFor(remote.port, { version: '0.1.0-beta.58' })
+    const remote = await remoteHost(0, new Store(), { version: '0.1.0-beta.88' })
+    let line = lineFor(remote.port, { version: '0.1.0-beta.88' })
     const hub = await hubHost(() => line)
     await eventually(() => status(hub) === 'connected')
     const info = hub.links.list()[0]!
-    expect(info.versions).toMatchObject({ older: 'remote', compatible: true, remote: { version: '0.1.0-beta.58' } })
+    expect(info.versions).toMatchObject({ older: 'remote', compatible: true, remote: { version: '0.1.0-beta.88' } })
     const u = await ui(hub.port)
     await expect(u.call('sessions.list')).resolves.toEqual([])
 
@@ -1171,7 +1171,8 @@ describe('a machine whose Node is below the floor (#699)', () => {
     /** What the commands after the install answer (an uninstall); the machine is then back as it was */
     later?: string[]
   }) {
-    const reg = await fakeRegistry(['centralu', '@centralu/linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' } })))
+    // Its package.json says the protocol it speaks, as a release's does (registry.ts `installVersion`)
+    const reg = await fakeRegistry(['centralu', '@centralu/linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' }, protocolVersion: PROTOCOL_VERSION })))
     cleanups.push(() => reg.close())
     const remote = await remoteHost()
     const runs: string[] = []
@@ -1350,7 +1351,8 @@ describe('a machine whose Node is below the floor (#699)', () => {
 
 describe('machines.install from a hub running a local build (#689)', () => {
   it('installs the release the local build was cut from, and says so; the row it leaves connects although the versions differ', async () => {
-    const reg = await fakeRegistry(['centralu', '@centralu/linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' } })))
+    // Its package.json says the protocol it speaks, as a release's does (registry.ts `installVersion`)
+    const reg = await fakeRegistry(['centralu', '@centralu/linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' }, protocolVersion: PROTOCOL_VERSION })))
     cleanups.push(() => reg.close())
     const remote = await remoteHost()
     const runs: string[] = []
@@ -1538,7 +1540,7 @@ describe('machines.update through the link (#82, plan §10.5)', () => {
     // A rolled-back host is older than the hub, so the link does not open to it (plan §4) and no hello
     // comes: on a real Windows PC every rollback timed out and put the newer version back
     // Both after the mail switch (docs/plans/mailbox.md D28): a rollback within one side of it runs
-    const before = '0.1.0-beta.58'
+    const before = '0.1.0-beta.88'
     const { hub, u, setStarts } = await setup({ startsVersion: RELEASE, busy: false, oldVersion: before })
     await u.call('machines.update', { machineId: 'm1' })
     await eventually(() => status(hub) === 'connected')
@@ -1922,7 +1924,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       return { state, deps: { autoUpdate: () => state.on, followRetryMs: 150 } satisfies Partial<LinkDeps>, old: OLDER }
     }
     /** An older release of the hub's own channel: versions of two channels are never ranked, so none is older */
-    const OLDER = '0.1.0-beta.58'
+    const OLDER = '0.1.0-beta.88'
 
     it('starts an update by itself once it finds the machine older, stops the turns and terminals there at once, and has the next host continue the turns', async () => {
       const a = auto()

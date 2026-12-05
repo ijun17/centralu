@@ -101,8 +101,8 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   /** Moves the session to the archive when that loses nothing, and says so otherwise (#1512): the card names the move */
   'agents.archiveIfAtRest': 'asks',
   /**
-   * Reads what an archive would lose (#1595): nothing moves; it names unfinished mail threads, which only the window reads
-   * (mail.thread), so the window's class
+   * Reads what an archive would lose (#1595): nothing moves; it names unanswered mail, which only the window reads
+   * (mail.read), so the window's class
    */
   'agents.archiveLosses': 'window',
   'agents.deleteAgentChild': 'asks',
@@ -321,18 +321,12 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
 
   // The person's side of the mailbox (#1347): what the person writes and decides is theirs by who is asking, so only a
   // window holding the token speaks as them. An agent's mail goes through its own tool channel (the bridge's), never here
-  'mail.list': 'window',
+  'mail.inbox': 'window',
   // Every session's tasks, mail the caller may not be in: the person's window alone reads them (owner, 2026-11-14)
   'mail.tasks': 'window',
-  'mail.thread': 'window',
-  'mail.reply': 'window',
-  'mail.close': 'window',
-  'mail.held': 'window',
-  'mail.resume': 'window',
-  'mail.wake': 'window',
-  // Sessions keep no watches (#2633): a window of an older build still asks, and is answered with none
-  'watches.list': 'window',
-  'watches.cancel': 'window',
+  'mail.read': 'window',
+  'mail.answer': 'window',
+  'mail.done': 'window',
 
   // Host to host: a hub linked to this host
   'host.activity': 'everyday',

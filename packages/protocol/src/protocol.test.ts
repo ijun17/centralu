@@ -469,7 +469,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     items: ['a.b'],
     hint: 'Codex already runs without it; removing it from the file only silences this notice.',
   },
-  // A mail delivery's line; the window folds its messages open
+  // A mail delivery's line; the window folds its mails open (protocol 2: by mail id alone)
   {
     type: 'notice',
     sessionId: 's1',
@@ -477,10 +477,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     from: 'Centralu',
     label: 'mail',
     text: '2 messages from a session of your project and Centralu',
-    mail: [
-      { threadId: 'm_root1', messageId: 'm_1' },
-      { threadId: 'm_root2', messageId: 'm_2' },
-    ],
+    mail: [{ messageId: 'm_1' }, { messageId: 'm_2' }],
   },
   // A broadcast never carries note, so the golden shape has none
   { type: 'handoff', sessionId: 's1', from: 'Mea' },
@@ -612,9 +609,9 @@ const GOLDEN_EVENTS_V1: unknown[] = [
   // or the version check itself would fail on the version difference.
   { type: 'fs_changed', projectId: 'p1', dirs: ['', 'src'] },
   { type: 'update_status', status: { current: '0.1.0-beta.2' } },
-  // Names the thread and nothing of its content; an older sender omits `toPerson`
-  { type: 'mail_changed', threadId: 'hub-aaaaaaaa.t_01J', toPerson: true },
-  { type: 'mail_changed', threadId: 'hub-aaaaaaaa.t_01J' },
+  // Says mail changed and nothing of its content (protocol 2); a new mail the person can read names itself for the notification
+  { type: 'mail_changed', toPerson: true },
+  { type: 'mail_changed', toPerson: true, arrived: { messageId: 'hub-aaaaaaaa.m_01J', from: { address: 'session:hub-aaaaaaaa/s1', kind: 'session' }, needsReply: true, preview: 'Which branch?' } },
   // The header lists the session's watches again
   { type: 'watches_changed', sessionId: 's1' },
   {

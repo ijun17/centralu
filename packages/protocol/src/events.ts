@@ -53,8 +53,8 @@ export const APP_VIEWS_LIVE_PER_SESSION = 3
  */
 export const STOP_NOT_CONFIRMED_LABEL = 'stop not confirmed'
 
-/** One message a mail delivery's line stands for; `threadId` is its chain's root (`mail.thread`) */
-export const MailDelivered = z.object({ threadId: z.string(), messageId: z.string() })
+/** One mail a mail delivery's line stands for, by the id `mail.read` opens it by */
+export const MailDelivered = z.object({ messageId: z.string() })
 export type MailDelivered = z.infer<typeof MailDelivered>
 
 /**
@@ -410,14 +410,13 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
   z.object({ ...appScoped, type: z.literal('tool_setup'), tool: ToolName, setup: ToolSetup }),
   // App-wide: the host checks on its own schedule, and a check hours into a running window has no RPC answer to ride
   z.object({ ...appScoped, type: z.literal('update_status'), status: UpdateStatus }),
-  // Names the thread and nothing of its content, which the screen asks for (`mail.thread`; docs/plans/mailbox.md §12.2)
+  // Says that mail changed and nothing of its content, which the screen asks for (`mail.inbox`, `mail.read`)
   z.object({
     ...appScoped,
     type: z.literal('mail_changed'),
-    threadId: z.string(),
     toPerson: z.boolean().default(false),
-    /** A new message the person can read, not their own: an OS notification, once per message */
-    arrived: z.object({ messageId: z.string(), from: MailParty, kind: z.string(), preview: z.string() }).optional(),
+    /** A new mail the person can read, not their own: an OS notification, once per mail */
+    arrived: z.object({ messageId: z.string(), from: MailParty, needsReply: z.boolean(), preview: z.string() }).optional(),
   }),
   // A replay after the host stopped asking is answered with no ticket, so it starts nothing
   z.object({ ...appScoped, type: z.literal('update_apply_request'), requestId: z.string() }),

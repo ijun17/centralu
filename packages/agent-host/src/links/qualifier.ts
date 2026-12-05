@@ -171,9 +171,9 @@ export class Qualifier {
     return out
   }
 
-  /** A mail line's messages (#2333): each chain qualified, so the line opens it on the machine it is on (`mail.thread`). The message id is every host's */
+  /** A mail line's mails (#2333): each qualified, so the line opens it on the machine it is on (`mail.read`) */
   private delivered(mail: unknown): unknown {
-    return Array.isArray(mail) ? mail.map((d: unknown) => (isObj(d) ? { ...d, threadId: this.maybeId(d.threadId) } : d)) : mail
+    return Array.isArray(mail) ? mail.map((d: unknown) => (isObj(d) ? { ...d, messageId: this.maybeId(d.messageId) } : d)) : mail
   }
 
   /** `ApprovalDetail`: the kinds that name a project */
@@ -306,35 +306,26 @@ export class Qualifier {
     return app?.kind === 'app' && app.host === t.own ? { ...p, address: appAddress(t.hub, this.id(app.projectId), app.appId) } : p
   }
 
-  /** A `mail.tasks` row: its parties in the hub's terms, and its chain qualified so the row opens there (`mail.thread`). The message id is every host's */
+  /** A `mail.tasks` row: its parties in the hub's terms, and its id qualified so the row opens there (`mail.read`) */
   taskRow(t: unknown): unknown {
-    return isObj(t) ? { ...t, root: this.maybeId(t.root), owner: this.mailParty(t.owner), assignee: this.mailParty(t.assignee) } : t
+    return isObj(t) ? { ...t, id: this.maybeId(t.id), owner: this.mailParty(t.owner), assignee: this.mailParty(t.assignee) } : t
   }
 
   /**
    * A `mail.tasks` answer's rows in the hub's terms (`taskRow`), but for the items of this machine's own Inbox: a row its own person gave or has, and one
-   * held there for them to act on. The hub shows nothing of that Inbox (`mail.list` and `mail.held` are the hub's own), so such a row could be neither
-   * answered, closed nor released here, and would stand in the hub's Needs you as the hub's person's own
+   * held there by an earlier build. The hub shows nothing of that Inbox (`mail.inbox` is the hub's own), so such a row could be neither
+   * answered nor marked done here, and would stand in the hub's Needs you as the hub's person's own
    */
   taskRows(rows: unknown): unknown[] {
     const own = (p: unknown) => isObj(p) && p.address === PERSON
     return (Array.isArray(rows) ? rows : []).flatMap((t: unknown) => (isObj(t) && (own(t.owner) || own(t.assignee) || t.state === 'held') ? [] : [this.taskRow(t)]))
   }
 
-  /** A `MailThreadView` of this machine: its chain and the chains it follows qualified, every party in the hub's terms. Message ids are every host's */
-  mailThread(v: unknown): unknown {
+  /** A mail of this machine as `mail.read` opens it: every party in the hub's terms. Mail ids are every host's */
+  mailOpened(v: unknown): unknown {
     if (!isObj(v)) return v
-    const party = (x: unknown) => this.mailParty(x)
-    const sent = (x: unknown) => (isObj(x) ? { ...x, sender: party(x.sender) } : x)
-    const list = (x: unknown, f: (y: Obj) => unknown) => (Array.isArray(x) ? x.map((y: unknown) => (isObj(y) ? f(y) : y)) : x)
-    const t = v.thread
-    return {
-      ...v,
-      thread: isObj(t) ? { ...t, id: this.maybeId(t.id), projectId: this.maybeId(t.projectId), owner: party(t.owner), assignee: party(t.assignee), ask: sent(t.ask), last: sent(t.last) } : t,
-      parties: list(v.parties, (x) => ({ ...x, party: party(x.party) })),
-      messages: list(v.messages, (m) => ({ ...m, sender: party(m.sender), ...('receipts' in m ? { receipts: list(m.receipts, (r) => ({ ...r, recipient: party(r.recipient) })) } : {}) })),
-      follows: list(v.follows, (f) => ({ ...f, id: this.maybeId(f.id) })),
-    }
+    const item = (x: unknown) => (isObj(x) ? { ...x, sender: this.mailParty(x.sender), to: this.mailParty(x.to) } : x)
+    return { ...v, mail: item(v.mail), answers: item(v.answers), replies: Array.isArray(v.replies) ? v.replies.map(item) : v.replies }
   }
 
   // ── Events ──────────────────────────────────────────────────────────────────────────────
@@ -368,12 +359,12 @@ export class Qualifier {
       case 'error':
         return sid === undefined ? null : base
       /*
-       * Its mail moved (#2268): the hub's windows read Tasks again, and the machine's chain if one is open. Never as news for the person: what that
-       * machine's own Inbox holds is not the hub's person's to be told of, and a message to them reaches the hub's mailbox, which tells them itself
+       * Its mail moved (#2268): the hub's windows read Tasks again, and the mail open if there is one. Never as news for the person: what that
+       * machine's own Inbox holds is not the hub's person's to be told of, and a mail to them reaches the hub's mailbox, which tells them itself
        */
       case 'mail_changed': {
         const { arrived: _arrived, ...rest } = base
-        return { ...rest, threadId: this.maybeId(e.threadId), toPerson: false }
+        return { ...rest, toPerson: false }
       }
       case 'session_created':
         return { ...base, session: this.session(e.session) }

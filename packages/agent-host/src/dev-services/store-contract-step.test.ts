@@ -42,6 +42,16 @@ class Build extends Store {
     return this.db
   }
 
+  /** The rows an earlier build held for the person to act on, the earliest due first (the Inbox listed them before #2633) */
+  held(): { messageId: string; held: string }[] {
+    return this.db
+      .prepare<[], { messageId: string; held: string }>(
+        `SELECT message_id AS messageId, held FROM mail_recipients WHERE held IS NOT NULL AND held NOT IN ('released', 'dismissed', 'link')
+          AND read_at IS NULL AND COALESCE(settled, '') <> 'gone' ORDER BY due_at, message_id, recipient`,
+      )
+      .all()
+  }
+
   /** Runs the steps up to `to` on this connection, as the build whose newest step that is does when it opens the store */
   upgrade(to = STEP): void {
     newest = to
@@ -236,7 +246,7 @@ describe('step 75: the last move of thread mail', () => {
     // The auto receiver's first-contact hold went with D10: a note within one project is held by nothing now
     expect(s.mailbox.recipient(ids.pol ?? '', S1)).toMatchObject({ held: 'dismissed', attempts: 0 })
     expect(s.mailbox.recipient(ids.ap ?? '', S1)?.held).toBe('loop')
-    expect(s.mailbox.heldRows().map((r) => r.messageId)).toEqual([ids.ap])
+    expect(s.held().map((r) => r.messageId)).toEqual([ids.ap])
     // A moved row is settled `legacy`: never watched, so neither reminded nor waited on
     expect(s.mailbox.watchedTo(S3)).toEqual([])
   })
@@ -421,7 +431,7 @@ describe('step 75: the last move of thread mail', () => {
     held(s.raw, nowhere, S1, 'policy')
     held(s.raw, stray, S1, 'policy')
     s.upgrade()
-    expect(s.mailbox.heldRows().map((h) => [h.messageId, h.held]).sort()).toEqual([[request, 'policy'], [stray, 'policy']])
+    expect(s.held().map((h) => [h.messageId, h.held]).sort()).toEqual([[request, 'policy'], [stray, 'policy']])
     // What goes is `dismissed`, with no retry left: same project, the token guard, a trusted project, a task (only a message is held), a recipient
     // that is no session here or a trashed one, a sender of no project
     for (const [id, to] of [[auto, S1], [budget, S3], [trusted, S1], [given, S1], [away, far], [left, trashed], [bin, trashed], [nowhere, S1]] as const) {

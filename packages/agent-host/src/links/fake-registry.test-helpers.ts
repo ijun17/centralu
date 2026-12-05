@@ -16,7 +16,8 @@ import type { RemoteRuntime } from './install.js'
  */
 
 export type FakeFile = string | { text: string; mode: number }
-export type FakePackage = { name: string; version: string; files: Record<string, FakeFile> }
+/** `protocolVersion`: what its package.json says it speaks, as a release's does (registry.ts `installVersion`); none reads as protocol 1 */
+export type FakePackage = { name: string; version: string; files: Record<string, FakeFile>; protocolVersion?: number }
 
 /** Writes `files` under `dir/top/` for `tar` to pack */
 function tarFolder(top: string, files: Record<string, FakeFile>): string {
@@ -156,7 +157,7 @@ export async function fakeRegistry(packages: FakePackage[]): Promise<FakeRegistr
         const id = `${p.name}@${p.version}`
         const integrity = sha512(tarballs.get(id)!)
         const sig = sign('sha256', Buffer.from(`${p.name}@${p.version}:${integrity}`), forged.has(id) ? forger.privateKey : signer.privateKey).toString('base64')
-        return json({ name: p.name, version: p.version, dist: { tarball: `${base}${tarPath(p.name, p.version)}`, integrity, signatures: [{ keyid, sig }] } })
+        return json({ name: p.name, version: p.version, ...(p.protocolVersion !== undefined ? { protocolVersion: p.protocolVersion } : {}), dist: { tarball: `${base}${tarPath(p.name, p.version)}`, integrity, signatures: [{ keyid, sig }] } })
       }
       if (path === tarPath(p.name, p.version)) return res.end(served.get(`${p.name}@${p.version}`))
     }

@@ -106,8 +106,7 @@ export type InstallVersion = { version: string; note: string | null }
  * build (`<base>.local.N`) was never published, so the remote gets what it was cut from:
  *
  *   1. `<base>`, when the registry has it *and* it speaks the hub's protocol (`protocolVersion` in
- *      the package's `package.json`; releases before the field existed spoke protocol 1, the only
- *      one so far). A local build that raised the protocol is not the same protocol as its base,
+ *      the package's `package.json`; releases before the field existed spoke protocol 1). A local build that raised the protocol is not the same protocol as its base,
  *      and a remote installed at the base would be refused by the link;
  *   2. else the newest published release that is not newer than `<base>` and has the hub's protocol.
  *

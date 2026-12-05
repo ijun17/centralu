@@ -214,7 +214,7 @@ describe('ChatRow: approvals and marks', () => {
     expect(mail.html).not.toContain('aria-expanded')
 
     // One that names its messages folds open to them, closed at first
-    const folds = row({ kind: 'mark', seq: 7, text: '1 message from Centralu', mark: 'notice', notice: { head: '', body: '1 message from Centralu', from: 'Centralu', mail: true, delivered: [{ threadId: 't1', messageId: 'm1' }] } })
+    const folds = row({ kind: 'mark', seq: 7, text: '1 message from Centralu', mark: 'notice', notice: { head: '', body: '1 message from Centralu', from: 'Centralu', mail: true, delivered: [{ messageId: 'm1' }] } })
     expect(testIds(folds.html)).toEqual(['msg-mark', 'mark-toggle', 'notice-summary'])
     expect(folds.html).toContain('aria-expanded="false"')
   })

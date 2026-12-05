@@ -3,7 +3,7 @@ import type { WaitingCounts } from '@cc/core'
 import { useStore } from '../../store/store.js'
 import type { Notice } from '../../store/state/notifications.js'
 import { MailIcon } from '../../components/icons.jsx'
-import { mailAsksYou, mailAttention } from '../../store/mail.js'
+import { mailWaiting } from '../../store/mail.js'
 
 /**
  * How long a new notice stays written out before it folds into the count: 4 s sometimes folds before it is read. A
@@ -17,11 +17,10 @@ export const PEEK_MS = 5000
  */
 export function InboxPill({ counts, onOpen, title }: { counts: WaitingCounts; onOpen: () => void; title: string }) {
   const peek = useNoticePeek()
-  // What waits on the person: the sessions, and the threads of the mailbox that have something for them (#1347)
-  const mailWaiting = useStore((s) => mailAttention(s.mail))
-  const mailAsks = useStore((s) => mailAsksYou(s.mail))
-  const total = counts.approval + counts.input + counts.error + mailWaiting
-  // An approval card, a question card or a mail question waits on the person's answer: the whole capsule is the signal and hops (§6, §9)
+  // What waits on the person: the sessions, and the mail that waits on their reply (design §8)
+  const mailAsks = useStore((s) => mailWaiting(s.mail))
+  const total = counts.approval + counts.input + counts.error + mailAsks
+  // An approval card, a question card or a mail waits on the person's answer: the whole capsule is the signal and hops (§6, §9)
   const answers = counts.approval > 0 || mailAsks > 0
   // Brightness says what kind of wait: an answer or an error is the signal, plain waiting stays quiet
   const tone = answers || counts.error > 0 ? 'signal' : total > 0 ? 'text-ink-muted' : 'text-ink-faint'

@@ -75,14 +75,11 @@ function delivering(mail: HostMail, live: boolean): HostMail {
 
 /** The person's side of a host's mailbox (`mail.*` of the window), as main.ts wires it, for a host whose sessions run no turn */
 function personOf(mgr: HostSessionManager, mail: HostMail): MailPerson {
-  return new MailPerson(mail.mailbox, mail.records, mail, {
+  return new MailPerson(mail.mailbox, mail.records, {
     session: personSessions((id) => {
       const s = mgr.sessionInfo(id)
       return s ? { name: s.name, state: s.state } : undefined
     }, mail),
-    projectLabel: (p) => mail.reach.projectLabel(p),
-    untrusted: (p) => mail.reach.untrusted(p),
-    turnOn: () => undefined,
     across: mail.across,
   })
 }

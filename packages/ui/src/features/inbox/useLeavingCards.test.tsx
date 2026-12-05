@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import type { MailThreadRow } from '@cc/protocol/client'
+import type { MailItem } from '@cc/protocol/client'
 import type { WaitingRow } from './inboxList.js'
 import { useLeavingCards } from './useLeavingCards.js'
 
@@ -13,9 +13,8 @@ import { useLeavingCards } from './useLeavingCards.js'
  */
 
 const party = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
-const thread = (id: string): MailThreadRow =>
-  ({ id, subject: id, state: 'open', outcome: null, next: null, projectId: null, owner: party, assignee: null, unread: 1, held: 0, blocked: 0, ask: { id: `${id}-q`, sender: party, text: 'Which?', open: [`${id}-q`] }, createdAt: 0, updatedAt: 0, last: null })
-const rows = (...ids: string[]): WaitingRow[] => ids.map((id) => ({ kind: 'mail', thread: thread(id) }))
+const mail = (id: string): MailItem => ({ id, sender: party, to: party, body: 'Which?', replyTo: null, choice: null, createdAt: 0, unread: true, needsReply: true, answered: false })
+const rows = (...ids: string[]): WaitingRow[] => ids.map((id) => ({ kind: 'mail', mail: mail(id) }))
 
 describe('the cards on their way out (#2229)', () => {
   it('a list rebuilt on every pass with the same rows settles: a pass for the change that forced it and none of its own', () => {
@@ -31,6 +30,6 @@ describe('the cards on their way out (#2229)', () => {
     }
     renderToStaticMarkup(<Probe />)
     expect(passes).toBe(2)
-    expect(seen.map((s) => [s.row.kind === 'mail' ? s.row.thread.id : '', s.place])).toEqual([['a', 0], ['b', 1]])
+    expect(seen.map((s) => [s.row.kind === 'mail' ? s.row.mail.id : '', s.place])).toEqual([['a', 0], ['b', 1]])
   })
 })

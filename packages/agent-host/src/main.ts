@@ -474,16 +474,12 @@ const userAppAdoption = new UserAppAdoption({
  */
 const hostMailbox = hostMail(store, mailSessionsOf(mgr), { hostId: hubSelfId(store), texts: MAIL_TEXTS })
 mgr.mail.useMail(hostMailbox.hooks)
-// The person's side of the mailbox (§12, M3a-person): the window reads and writes the message tables through the host's one message service
-const mailPerson = new MailPerson(hostMailbox.mailbox, store.mailbox, hostMailbox, {
+// The person's side of the mailbox (design §8): the window reads and writes mail through the host's one mailbox
+const mailPerson = new MailPerson(hostMailbox.mailbox, store.mailbox, {
   session: personSessions((id) => {
     const s = mgr.sessionInfo(id)
     return s ? { name: s.name, state: s.state } : undefined
   }, hostMailbox),
-  projectLabel: (projectId) => hostMailbox.reach.projectLabel(projectId),
-  untrusted: (projectId) => hostMailbox.reach.untrusted(projectId),
-  // No turn is any mail's work (#2633): the chain view that reads it goes with step 7
-  turnOn: () => undefined,
   across: hostMailbox.across,
 })
 hostMailbox.mailbox.onChange((c) => events.push(mailPerson.changeEvent(c)))

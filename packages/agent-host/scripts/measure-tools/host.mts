@@ -8,6 +8,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocket } from 'ws'
+import { PROTOCOL_VERSION } from '@cc/protocol'
 import { SCRIPT_HOST_ARGS } from '../host-client.mjs'
 
 export type Json = Record<string, any>
@@ -69,7 +70,7 @@ export class MeasuredHost {
       ws.on('open', () => r())
       ws.on('error', j)
     })
-    ws.send(JSON.stringify({ kind: 'hello', token: this.token, protocolVersion: 1 }))
+    ws.send(JSON.stringify({ kind: 'hello', token: this.token, protocolVersion: PROTOCOL_VERSION }))
     this.ws = ws
     await new Promise((r) => setTimeout(r, 300))
   }

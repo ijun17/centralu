@@ -139,7 +139,7 @@ export class Router {
       case 'terminal':
         return this.byKey(method, params, 'terminalId', route, ctx)
       case 'chain':
-        return this.byKey(method, params, 'threadId', { ...route, accepts: isChainId }, ctx)
+        return this.byKey(method, params, 'id', { ...route, accepts: isMailId }, ctx)
       case 'view':
         return this.byView(method, params, route, ctx)
       case 'noRemote': {
@@ -484,8 +484,10 @@ export class Router {
    * A host that capped its list makes the answer say how many open rows it shows, counted once de-duplicated, as the window counts its rows
    */
   private oneTaskEach(out: Obj): Obj {
-    // Where a row comes from: the machine whose chain it opens (`<machine>.<mail id>`), else the hub, whose own chain ids never read as a machine's
-    const from = (t: Obj) => this.owner(t.root, isChainId)
+    // Where a row comes from: the machine its id opens on (`<machine>.<mail id>`), else the hub, whose own mail ids never read as a machine's
+    const from = (t: Obj) => this.owner(t.id, isMailId)
+    // The mail's own id, which every host that keeps it keeps it under
+    const bare = (t: Obj) => (typeof t.id === 'string' && from(t) ? (qualifiedMachine(this.opts.machines(), t.id)?.id ?? t.id) : String(t.id))
     const kept = new Map<string, { row: Obj; hub: boolean; authority: Obj | null }>()
     const odd: unknown[] = []
     for (const t of listIn(out, 'tasks')) {
@@ -497,7 +499,7 @@ export class Router {
       // The row of the machine its recipient is on (`<machine>.<id>` in the hub's terms)
       const on = this.owner(t.assignee.sessionId)
       const authority = on !== null && origin === on ? t : null
-      const key = `${String(t.id)}\u0000${String(t.assignee.address)}`
+      const key = `${bare(t)}\u0000${String(t.assignee.address)}`
       const seen = kept.get(key)
       if (!seen) kept.set(key, { row: t, hub: origin === null, authority })
       else if (seen.hub || !authority) kept.set(key, { ...seen, authority: seen.authority ?? authority })
@@ -514,11 +516,8 @@ export class Router {
 /** A field of an answer that is a list, else none */
 const listIn = (x: unknown, field: string): unknown[] => (isObj(x) && Array.isArray(x[field]) ? x[field] : [])
 
-/** What follows a machine's prefix in a `threadId` that names that machine's chain: a mail id of any host, a message's or an old thread's */
-const isChainId = (id: string): boolean => {
-  const kind = parseMailId(id)?.kind
-  return kind === 'message' || kind === 'thread'
-}
+/** What follows a machine's prefix in an `id` that names that machine's mail: a mail id of any host */
+const isMailId = (id: string): boolean => parseMailId(id)?.kind === 'message'
 
 /** One remote answer folded into the merged one, for the merges `mergeSimple` handles */
 function combine(method: RpcMethodName, acc: unknown, r: unknown, q: Qualifier): unknown {

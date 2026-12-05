@@ -56,7 +56,7 @@ function fakeRepo(dir: string, o: { base?: string; protocol?: number; floor?: st
   const files: Record<string, string> = {
     '.gitignore': 'node_modules/\n',
     'packages/agent-host/scripts/bundle.mjs': BUNDLER,
-    'packages/protocol/src/envelope.ts': `export const PROTOCOL_VERSION = ${o.protocol ?? 1}\n`,
+    'packages/protocol/src/envelope.ts': `export const PROTOCOL_VERSION = ${o.protocol ?? PROTOCOL_VERSION}\n`,
     'packaging/npm/centralu/package.json': JSON.stringify({ name: 'centralu', version: o.base ?? BASE, type: 'module', engines: { node: `>=${o.floor ?? '20.0.0'}` }, optionalDependencies: { '@centralu/linux-x64': o.base ?? BASE } }),
     'packaging/npm/centralu/bin/centralu.mjs': fakeServe('', { fromPackage: true, installInfo: INSTALL_INFO, realServe: REAL }),
     'packaging/npm/centralu/bin/serve.mjs': SERVE_SHIM,
@@ -101,7 +101,7 @@ describe('remote-install.mjs: a dev build from a commit (#1036)', () => {
     return { data, r, ...fakeRepo(root, repo) }
   }
   const build = (s: ReturnType<typeof setup>, over: Record<string, unknown> = {}) =>
-    mod.devBuild({ action: 'dev', version: BASE, node: NODE, repo: s.repo, commit: s.commit, allowDirty: false, protocol: 1, hub: 'hub (pnpm remote-dev)', ...over }, { dataDir: s.data, platform: 'linux', arch: 'x64' })
+    mod.devBuild({ action: 'dev', version: BASE, node: NODE, repo: s.repo, commit: s.commit, allowDirty: false, protocol: PROTOCOL_VERSION, hub: 'hub (pnpm remote-dev)', ...over }, { dataDir: s.data, platform: 'linux', arch: 'x64' })
   const refusal = (fn: () => unknown) => {
     try {
       fn()
@@ -139,7 +139,7 @@ describe('remote-install.mjs: a dev build from a commit (#1036)', () => {
     expect(refusal(() => build(s))).toBe('dev_dirty 1')
     expect(build(s, { allowDirty: true }).installed.source).toEqual({ kind: 'dev', commit: s.commit, dirty: true })
     rmSync(join(s.repo, 'scratch.txt'))
-    expect(refusal(() => build(s, { protocol: 2 }))).toBe('dev_protocol 1 2')
+    expect(refusal(() => build(s, { protocol: PROTOCOL_VERSION + 1 }))).toBe(`dev_protocol ${PROTOCOL_VERSION} ${PROTOCOL_VERSION + 1}`)
     expect(refusal(() => build(s, { repo: join(s.repo, 'nowhere') }))).toMatch(/^dev_repo /)
     expect(refusal(() => build(s, { repo: 'relative/path' }))).toBe('dev_repo relative/path')
     rmSync(root, { recursive: true, force: true })

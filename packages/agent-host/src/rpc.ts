@@ -277,17 +277,6 @@ export function createRpcHandler(
       requireAgentVersions().setAutoApply(RpcMethods['agents.setAutoApplyVersions'].params.parse(p).enabled),
     'agents.applyVersions': async (p: unknown) => requireAgentVersions().applyNow({ keepQuiet: RpcMethods['agents.applyVersions'].params.parse(p).keepQuiet === true }),
     'agents.setSleepPolicy': async (p: unknown) => requireSleeper().setAfterMinutes(RpcMethods['agents.setSleepPolicy'].params.parse(p).afterMinutes),
-    'mail.resume': async (p: unknown) => {
-      requireMail().resume(RpcMethods['mail.resume'].params.parse(p))
-      return { ok: true as const }
-    },
-    'mail.wake': async (p: unknown) => {
-      requireMail().wake(RpcMethods['mail.wake'].params.parse(p).wake)
-      return { ok: true as const }
-    },
-    // Sessions keep no watches (docs/agent-host/tool-profiles.md "What was removed"): a window of an older build still asks
-    'watches.list': async () => ({ watches: [] }),
-    'watches.cancel': async () => ({ cancelled: false }),
     'apps.inlineViews': async (p: unknown) => inlineViews?.list(RpcMethods['apps.inlineViews'].params.parse(p).sessionId) ?? [],
     'apps.importPrepare': async (p: unknown) => requireExternalApps().prepareImport(RpcMethods['apps.importPrepare'].params.parse(p).source),
     'apps.importCancel': async (p: unknown) => {
@@ -509,17 +498,13 @@ export function createRpcHandler(
     'messages.search': async ({ query, limit }) => {
       return mgr.searchMessages(query, limit)
     },
-    'mail.list': async () => requireMail().list(),
+    'mail.inbox': async ({ before }) => requireMail().inbox(before),
     'mail.tasks': async () => requireMail().tasks(),
-    'mail.thread': async ({ threadId, after, all, tail, before, lookIn }) => {
-      return requireMail().thread(threadId, { after, all, tail, before, lookIn })
-    },
-    'mail.reply': async ({ threadId, text, kind, answers }) => {
-      return requireMail().reply(threadId, text, kind, answers)
-    },
-    'mail.close': async ({ threadId, outcome }) => requireMail().close(threadId, outcome),
-    'mail.held': async ({ action, recipient, messageIds }) => {
-      return requireMail().held(action, recipient, messageIds)
+    'mail.read': async ({ id }) => requireMail().read(id),
+    'mail.answer': async ({ id, text, choice }) => requireMail().answer(id, text, choice),
+    'mail.done': async ({ id }) => {
+      requireMail().done(id)
+      return { ok: true as const }
     },
     'approvals.deleteRule': async (p) => ack(mgr.approvalRules.deleteApprovalRule(p.id)),
     'workspace.save': async (p) => ack(mgr.prefs.saveWorkspace(p.layout)),
@@ -727,22 +712,7 @@ export function createRpcHandler(
       } catch {
         // No such project — nothing to clean up
       }
-      // Its name before it goes, for the notice the senders of its held mail get once it is gone (§7.4)
-      const name = mail?.projectName(projectId)
-      const gone = () => {
-        try {
-          mgr.cwdOfProject(projectId)
-          return false
-        } catch {
-          return true
-        }
-      }
-      try {
-        await mgr.deleteProject(projectId)
-      } finally {
-        // Also after a deletion that failed part way, once the project is gone: its held mail must not wait for a trust that cannot come
-        if (name !== undefined && gone()) mail?.projectDeleted(projectId, name)
-      }
+      await mgr.deleteProject(projectId)
       if (cwd !== null) {
         terminals?.closeCwd(cwd)
         commands?.stopCwd(cwd)
@@ -755,8 +725,6 @@ export function createRpcHandler(
     'projects.setTrusted': async ({ projectId, trusted }) => {
       // The toggle answers at once; the project's idle sessions restart behind it (#663)
       void mgr.setProjectTrusted(projectId, trusted).catch((err) => console.error('[sessions] restarting for a trust change failed:', err))
-      // The trust is written by now: what the project's sessions sent that waited for it goes, in order (§7.4)
-      if (trusted) mail?.trusted(projectId)
       externalApps?.refresh()
       return { ok: true as const }
     },

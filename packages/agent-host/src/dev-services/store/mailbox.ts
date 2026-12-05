@@ -217,16 +217,13 @@ export const HIDDEN_HOLDS = ['policy', 'loop'] as const
 const HIDDEN_SQL = HIDDEN_HOLDS.map((w) => `'${w}'`).join(', ')
 
 /**
- * A recipient row `r` of work `m` that Tasks lists as not done (one row of the list each): not settled, a question to the person an older build settled
- * `legacy` and nobody answered, or the person's task reported back in a chain not closed (their review). Not one dismissed, nor one to the person kept
- * from them, which Tasks leaves out. It mirrors `taskState` and `hiddenFromPerson` in mail/person.ts, in SQL so the cap is the store's; the test
- * "OPEN_ROW (the store) and taskState (tasks()) agree on what is not done" in mail/person.test.ts sweeps every branch of both and keeps them equal
+ * A recipient row `r` of work `m` that Tasks lists as not done (one row of the list each): not settled, or a question to the person an older build
+ * settled `legacy` and nobody answered. Not one dismissed, nor one to the person kept from them, which Tasks leaves out. It mirrors `taskState`
+ * and `hiddenFromPerson` in mail/person.ts, in SQL so the cap is the store's; the test "OPEN_ROW (the store) and taskState (tasks()) agree on what is not done" in mail/person.test.ts sweeps every branch of both and keeps them equal
  */
 const OPEN_ROW = `(COALESCE(r.held, '') <> 'dismissed' AND NOT (r.recipient = 'person' AND COALESCE(r.held, '') IN (${HIDDEN_SQL})) AND (
   r.settled IS NULL
   OR (r.recipient = 'person' AND r.settled = 'legacy' AND r.answer_id IS NULL)
-  OR (m.sender = 'person' AND m.kind = 'task' AND r.settled = 'reported'
-      AND NOT EXISTS (SELECT 1 FROM mail c WHERE c.id = m.root_id AND json_valid(c.facts) AND json_extract(c.facts, '$.closed') IS NOT NULL))
 ))`
 /** Open work, newest first, with the running total of its open rows (`upto`): the newest messages up to a total are the ones a cap on rows lists */
 const OPEN_RUN = `SELECT id, SUM(n) OVER (ORDER BY created_at DESC, id DESC ROWS UNBOUNDED PRECEDING) AS upto FROM (
@@ -361,22 +358,6 @@ export class MailboxRecords {
   }
 
   /**
-   * The last `limit` messages of a root in the order they were stored, each with its number in `mail_numbers` (given here to those that have none
-   * yet, in the order stored): a number that is the message's own for good and never given to another, what the person's window pages by (§12)
-   */
-  numbered(rootId: string, limit: number): { m: MailRow; n: number }[] {
-    return this.transaction(() => {
-      this.db.prepare(`INSERT OR IGNORE INTO mail_numbers (message_id) SELECT id FROM mail WHERE root_id = ? ORDER BY rowid`).run(rootId)
-      return this.db
-        .prepare<[string, number], MailSql & { n: number }>(
-          `SELECT * FROM (SELECT k.n AS n, m.* FROM mail m JOIN mail_numbers k ON k.message_id = m.id WHERE m.root_id = ? ORDER BY k.n DESC LIMIT ?) ORDER BY n`,
-        )
-        .all(rootId, limit)
-        .map((r) => ({ m: this.toMail(r), n: r.n }))
-    })
-  }
-
-  /**
    * Messages to or from `address`, newest first, `limit` of them, before the message `before` when given (none when it
    * is not stored). The two sides are a `UNION` of two index reads (`mail_sender`, `mail_recipients_by`), not a scan
    */
@@ -433,23 +414,6 @@ export class MailboxRecords {
        ORDER BY m.created_at, m.id`,
       { id: taskId },
     )
-  }
-
-  /** The newest message moved from the v61 thread `threadId` (§6.3) that `recipient` was sent: what the old tool's `thread` names (§11.3) */
-  newestLegacyTo(threadId: string, recipient: string): MailRow | undefined {
-    return this.messages(
-      `m.legacy_thread = ? AND EXISTS (SELECT 1 FROM mail_recipients r WHERE r.message_id = m.id AND r.recipient = ?) ORDER BY m.created_at DESC, m.id DESC LIMIT 1`,
-      threadId,
-      recipient,
-    )[0]
-  }
-
-  /** The chains moved from the v61 thread `threadId` (§6.3), the newest first: what an old thread's id names in the person's window */
-  movedFrom(threadId: string): string[] {
-    return this.db
-      .prepare<[string], { root_id: string }>(`SELECT root_id FROM mail WHERE legacy_thread = ? GROUP BY root_id ORDER BY MAX(created_at) DESC`)
-      .all(threadId)
-      .map((r) => r.root_id)
   }
 
   /** The oldest task of `origin` to `recipient`, settled or not: the start_agent task a hub's session started a session here with names that session */
@@ -557,16 +521,6 @@ export class MailboxRecords {
     })
   }
 
-  /** Sets why mail waits for the person (`policy`, `loop`, `failed`, `uncertain`), or clears it with null */
-  hold(recipient: string, ids: readonly string[], why: string | null): void {
-    this.update('held = ?', [why], recipient, ids)
-  }
-
-  /** No longer held; an unread row waits to be delivered again, whatever was delivered of it while it was held (the person trusted its project, §7.4) */
-  letGo(recipient: string, ids: readonly string[]): void {
-    this.update('held = NULL, delivered_at = CASE WHEN read_at IS NULL THEN NULL ELSE delivered_at END, attempt_at = NULL, attempts = 0', [], recipient, ids)
-  }
-
   /** The turn the rows were taken in changed (docs/plans/mailbox.md §10.6.3): `turnSeq`, or none yet (the tool holds them queued for a turn after) */
   fileInTurn(recipient: string, ids: readonly string[], turnSeq: number | null): void {
     this.update('turn_seq = ?', [turnSeq], recipient, ids)
@@ -575,39 +529,6 @@ export class MailboxRecords {
   /** Read, keeping an earlier read time */
   markRead(recipient: string, ids: readonly string[], at: number): number {
     return this.update('read_at = COALESCE(read_at, ?)', [at], recipient, ids)
-  }
-
-  /**
-   * The person's Resend: held mail goes at `dueAt`. Mail held from waking a session (`policy`) goes as the mail
-   * it is and is not held again (`released`); `uncertain`, `failed` and `loop` are cleared
-   */
-  release(recipient: string, ids: readonly string[], dueAt: number): number {
-    return this.update(
-      `delivered_at = CASE WHEN held = 'policy' THEN NULL ELSE delivered_at END,
-       held = CASE WHEN held = 'policy' THEN 'released' ELSE NULL END, attempt_at = NULL, last_error = NULL, attempts = 0, due_at = ?`,
-      [dueAt],
-      recipient,
-      ids,
-      `held IN ${RECIPIENT_HOLDS}`,
-    )
-  }
-
-  /**
-   * The person's Mark done on a chain (§12): each of `ids` with a row to `recipient` is settled `done`, watched or not, unless it was withdrawn or its
-   * sender is gone. A row settled `legacy` or `answered` says done from now: what the person marks is theirs to mark
-   */
-  closeFor(recipient: string, ids: readonly string[], at: number): number {
-    return this.update(`settled = 'done', settled_at = ?, ${linkHoldEnds("'done'")}`, [at], recipient, ids, `COALESCE(settled, '') IN ('', 'legacy', 'answered')`)
-  }
-
-  /** How the person closed the chain rooted at `rootId` (`facts.closed`): the last close stands */
-  markClosed(rootId: string, outcome: 'finished' | 'failed' | 'stopped' | 'dropped', at: number): void {
-    this.db.prepare(`UPDATE mail SET facts = json_set(CASE WHEN json_valid(facts) THEN facts ELSE '{}' END, '$.closed', json(?)) WHERE id = ?`).run(JSON.stringify({ outcome, at }), rootId)
-  }
-
-  /** The person's Dismiss of `uncertain` or `failed` mail: never delivered, held against no one */
-  dismiss(recipient: string, ids: readonly string[]): number {
-    return this.update(`held = 'dismissed', attempt_at = NULL, last_error = NULL, given_again_at = NULL, attempts = 0`, [], recipient, ids, `held IN ${RECIPIENT_HOLDS}`)
   }
 
   /** The tool did not take them: due again at `retryAt` (the next sweep's), the error kept for the Inbox */
@@ -636,24 +557,9 @@ export class MailboxRecords {
     })
   }
 
-  /** A delivery that may have gone and may not: held until the person says */
-  markUncertain(recipient: string, ids: readonly string[]): void {
-    this.update(`held = 'uncertain', attempt_at = NULL`, [], recipient, ids)
-  }
-
-  /** A delivery that may have gone, of mail that starts no work: tried again, its next frame saying it may be a repeat */
-  markMaybeRepeated(recipient: string, ids: readonly string[], dueAt: number): void {
-    this.update(`attempt_at = NULL, last_error = 'maybe_repeated', due_at = ?`, [dueAt], recipient, ids)
-  }
-
   /** Deliveries tried and not known to have gone: what a host that starts finds a previous one left */
   interrupted(): RecipientRow[] {
     return this.rows(`r.attempt_at IS NOT NULL AND r.delivered_at IS NULL AND ${WAITING}`)
-  }
-
-  /** The rows held for the person to act on, the earliest due first: not one held for its link, which is its sender's */
-  heldRows(): RecipientRow[] {
-    return this.rows(`${HELD} AND r.held <> '${LINK_HOLD}' AND r.read_at IS NULL AND COALESCE(r.settled, '') <> 'gone' ORDER BY r.due_at, r.message_id, r.recipient`)
   }
 
   /** The rows an earlier build held for their link (`LINK_HOLD`) whose sender was not told they never go (`MailAcross.tellUnsent`) */
@@ -664,22 +570,6 @@ export class MailboxRecords {
   /** Those rows' senders were told at `at`, so they are told no more */
   markLinkHeldTold(rows: readonly Pick<RecipientRow, 'messageId' | 'recipient'>[], at: number): void {
     for (const r of rows) this.update('told_at = ?', [at], r.recipient, [r.messageId], `held = '${LINK_HOLD}'`)
-  }
-
-  /** Every row held `policy`, with its message's `sender_project`: what the person's trust or Dismiss acts on (§7.4) */
-  heldPolicy(): { row: RecipientRow; senderProject: string | null }[] {
-    return this.withMessages(this.rows(`r.held = 'policy' ORDER BY m.created_at, m.id, r.recipient`)).map((p) => ({ row: p.row, senderProject: p.message.senderProject }))
-  }
-
-  /** The person's Dismiss of a project's held mail (§7.4): these `policy` rows go, and each message left with no row. Returns the rows deleted */
-  deleteHeld(rows: readonly RowKey[]): number {
-    return this.transaction(() => {
-      const del = this.db.prepare(`DELETE FROM mail_recipients WHERE message_id = ? AND recipient = ? AND held = 'policy'`)
-      let n = 0
-      for (const r of rows) n += del.run(r.messageId, r.recipient).changes
-      this.dropOrphans(rows.map((r) => r.messageId))
-      return n
-    })
   }
 
   /** Rows that have served (the refused records of a project that was trusted or dismissed, §7.4): deleted, and each message left with no row */

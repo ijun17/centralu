@@ -137,7 +137,7 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'host.readSession': { sessionId: S },
   'host.recall': { query: 'the check' },
   'host.lastAnswer': { sessionId: S },
-  'mail.list': {},
+  'mail.inbox': {},
   'prefs.get': {},
   'themes.list': {},
   // Writes into the temporary store that the checks after them do not read

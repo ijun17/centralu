@@ -16,7 +16,7 @@ export function deliveryLine(messages: number, relations: ReadonlySet<string>): 
   return `${messages} ${messages === 1 ? 'message' : 'messages'} from ${from}`
 }
 
-/** A message a delivery gives, with its chain and who it is from in the line's words (`deliveryLine`) */
+/** A mail a delivery gives, with who it is from in the line's words (`deliveryLine`) */
 export type ListedMail = MailDelivered & { relation: string }
 
 /** A delivery's line and the messages it opens to, from one list so the two never differ (#2333); `leaveOut`: a delegated task, shown as its sender's message */
@@ -24,6 +24,6 @@ export function mailLine(listed: readonly ListedMail[], leaveOut?: string): { li
   const rest = listed.filter((l) => l.messageId !== leaveOut)
   return {
     line: rest.length === 0 ? '' : deliveryLine(rest.length, new Set(rest.map((l) => l.relation))),
-    mail: rest.map(({ threadId, messageId }) => ({ threadId, messageId })),
+    mail: rest.map(({ messageId }) => ({ messageId })),
   }
 }
