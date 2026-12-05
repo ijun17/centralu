@@ -83,8 +83,6 @@ describe('the method classification (#1405)', () => {
       ['updates.setAuto', { enabled: true }, 'asks'],
       ['updates.setAuto', { enabled: false }, 'everyday'],
       ['updates.setAutoApply', { enabled: true }, 'asks'],
-      ['machines.setAsks', { on: true }, 'asks'],
-      ['machines.setAsks', { on: false }, 'everyday'],
       ['machines.hubAuto', { machineId: 'm1' }, 'everyday'],
       // Turning a machine's hub-auto switch on or off asks nothing (owner decision 2026-11-05)
       ['machines.hubAuto', { machineId: 'm1', allowed: true }, 'everyday'],

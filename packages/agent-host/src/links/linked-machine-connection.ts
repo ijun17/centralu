@@ -505,7 +505,8 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
       operation: this.operation,
       autostart: this.bootStart,
       elevated: this.elevated,
-      asks: { on: this.record.asks === true, note: this.record.asks === true ? this.asksNote : null },
+      // The ask_project switch went (#2633): null, which an older window reads as a hub from before it, so it shows none
+      asks: null,
       logon: this.logon,
       handover: this.handover,
       autoReconnect: this.autoReconnect,
@@ -740,29 +741,11 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
 
   // ── The reverse direction (#550) ──────────────────────────────────────────────────────────
 
-  /** Why the switch is on but cannot work, for the row: the machine runs a Centralu from before it */
-  private asksNote: string | null = null
-
   /**
-   * Turns the switch on or off (#550): stored with the machine, said to the machine at once when it is connected, and
-   * at its every connect after. Off forgets the pairs approved for it (the registry's)
-   */
-  async setAsks(on: boolean): Promise<void> {
-    this.deps.registry.setAsks?.(this.id, on)
-    this.record = { ...this.record, asks: on }
-    if (!on) this.asksNote = null
-    const client = this.client
-    if (client && this.reachable) await this.offerAsks(client)
-    this.deps.broadcast({ type: 'machine_status', machine: this.info() })
-  }
-
-  /**
-   * Tells the machine who this hub is and whether its sessions may ask this hub's projects (`host.hubOffer`), so the
-   * machine knows the connection to call back on. Said off too, so a machine that heard "on" earlier in its own life
-   * stops offering this hub to its sessions. A machine that could not be told says so on the row, while the switch is on.
-   * `mail`: every session there may mail every session this hub reaches (#2067), switch or not; `you` is the machine's id
-   * here, by which it reads this hub's names for its own sessions. The machine's answer says whether it takes mail back
-   * (`takesMail`)
+   * Tells the machine who this hub is (`host.hubOffer`), so the machine knows the connection to call back on. `on` (the
+   * ask_project switch, #2633) is always false: a machine of an older build requires it and stops offering this hub to an
+   * ask. `mail`: every session there may mail every session this hub reaches (#2067); `you` is the machine's id here, by which
+   * it reads this hub's names for its own sessions. The machine's answer says whether it takes mail back (`takesMail`)
    */
   protected offerAsks(client: RemoteClient): Promise<void> {
     const offered = this.offerOnce(client)
@@ -778,15 +761,13 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
     const self = this.deps.hubSelf?.()
     const label = ownHubLabel(this.deps)
     if (!self || !label) return
-    const on = this.record.asks === true
-    let note: string | null = null
     // Not known on this connection until the machine answers (#1948 step 6): a start before it waits for the connect, never reads as an older machine
     if (this.client === client) this.tasksBack = undefined
     // The open tasks given there: the machine names the ones that never arrived (#2289); an older one names none
     const open = this.deps.hubMail ? (this.deps.openTasks?.(this.id) ?? []) : []
     let lacks: string[] = []
     try {
-      const answer = await client.call('host.hubOffer', { hub: { ...self, label }, on, ...(this.deps.hubMail ? { mail: true, you: this.id } : {}), ...(open.length ? { open } : {}), ...(this.deps.hubApps ? { apps: true } : {}) })
+      const answer = await client.call('host.hubOffer', { hub: { ...self, label }, on: false, ...(this.deps.hubMail ? { mail: true, you: this.id } : {}), ...(open.length ? { open } : {}), ...(this.deps.hubApps ? { apps: true } : {}) })
       if (isObj(answer) && Array.isArray(answer.lacks)) lacks = answer.lacks.filter((id): id is string => typeof id === 'string')
       if (this.client === client) this.mailBack = isObj(answer) && answer.mail === true
       if (this.client === client) this.appsBack = isObj(answer) && answer.apps === true
@@ -799,14 +780,10 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
       if (this.client === client) this.mailBack = false
       // A machine from before the offer takes no tasks; any other failure leaves it unknown until the next connect tells it
       if (this.client === client) this.tasksBack = older(err) ? false : undefined
-      if (on) note = `${this.name} could not be told yet (${(err as Error).message}); it is told again at the next connect`
     }
     if (this.client !== client) return
     // Whatever it said: mail owed to it goes now, or is settled by its answer (one that takes no mail drops a notice), never left for a later change
     this.deps.onOfferAnswered?.(this.id, lacks)
-    const changed = note !== this.asksNote
-    this.asksNote = note
-    if (changed) this.deps.broadcast({ type: 'machine_status', machine: this.info() })
   }
 
   /**
@@ -832,7 +809,7 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
   async withdrawOffer(): Promise<void> {
     const self = this.deps.hubSelf?.()
     const client = this.client
-    if (!self || !client || !this.reachable || (this.record.asks !== true && !this.deps.hubMail && !this.deps.hubApps)) return
+    if (!self || !client || !this.reachable || (!this.deps.hubMail && !this.deps.hubApps)) return
     await client.call('host.hubOffer', { hub: self, on: false }).catch(() => {})
   }
 
@@ -1538,7 +1515,7 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
     this.switchFailure = null
     this.seen()
     this.setStatus('connected', null)
-    // Who this hub is, and whether the machine's sessions may ask it (#550); said at every connect, its answer awaited by a call that needs it
+    // Who this hub is (#550); said at every connect, its answer awaited by a call that needs it
     void this.offerAsks(client)
     // And the agent settings this hub governs: when agents compact, depth and ceiling (#1376, #2621)
     void this.offerHubSettings(client)

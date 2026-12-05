@@ -148,7 +148,10 @@ export const MachineInfo = z.object({
   autostart: MachineAutostart.nullable().catch(null).default(null),
   /** On Windows an administrator linked over ssh gets a full token, no UAC split: every agent there runs elevated */
   elevated: z.boolean().nullable().catch(null).default(null),
-  /** Whether this machine's sessions may ask this computer's projects (remote-hub.md §12.7); `note`: why not, while on */
+  /**
+   * The switch for this machine's sessions to ask this computer's projects, which went with ask_project (#2633). A hub of this build
+   * sends null, which a window of an older build reads as a hub from before the switch and shows none; dropped in a later contract step
+   */
   asks: z
     .object({ on: z.boolean().catch(false), note: z.string().nullable().catch(null).default(null) })
     .nullable()
@@ -195,22 +198,6 @@ export const MachineInfo = z.object({
   credentialFileUnreadable: z.boolean().catch(false).default(false),
 })
 export type MachineInfo = z.infer<typeof MachineInfo>
-
-/**
- * A pair the person approved for the reverse direction: that session may ask that project with no card, until withdrawn
- * (`machines.withdrawAsk`) or the machine's switch goes off. `sessionName` is as it was when approved
- */
-export const MachineAskConsent = z.object({
-  machineId: MachineId,
-  machineName: z.string(),
-  /** Not qualified */
-  sessionId: z.string(),
-  sessionName: z.string(),
-  projectId: z.string(),
-  projectName: z.string(),
-  decidedAt: z.number(),
-})
-export type MachineAskConsent = z.infer<typeof MachineAskConsent>
 
 /** `left`: folders `machines.install` could not remove (a Windows program still running from them) */
 export const MachineInstallResult = z.object({

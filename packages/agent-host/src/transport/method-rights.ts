@@ -319,9 +319,6 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   'machines.cancelUpdate': 'everyday',
   /** Reads the switch, or turns it on or off: neither asks (owner decision 2026-11-05) */
   'machines.hubAuto': 'everyday',
-  'machines.setAsks': { asks: switchedOn('on'), when: 'it turns the switch on' },
-  'machines.askConsents': 'everyday',
-  'machines.withdrawAsk': 'everyday',
 
   // The person's side of the mailbox (#1347): what the person writes and decides is theirs by who is asking, so only a
   // window holding the token speaks as them. An agent's mail goes through its own tool channel (the bridge's), never here

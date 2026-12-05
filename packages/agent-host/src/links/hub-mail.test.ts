@@ -31,7 +31,6 @@ async function rig(mail: true | 'before' = true, held?: Promise<void>) {
 describe('the hub takes mail from a session it started on a linked machine (#2067 item 1)', () => {
   it('writes it from that session to the one that started it, whatever the asks switch says', async () => {
     const { hub, call, addressOf } = await rig()
-    expect(hub.machine().asks).toEqual({ on: false, note: null })
     const r = (await call({ sessionId: C1, text: 'the build is green', urgent: true })) as { ok: true; messageId: string; to: string }
     // With the parent's address, which the machine keeps its copy under (#2067 item 2)
     expect(r).toEqual({ ok: true, messageId: expect.any(String), to: 'h1', address: addressOf(H1) })

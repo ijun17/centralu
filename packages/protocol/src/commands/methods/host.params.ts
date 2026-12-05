@@ -98,10 +98,7 @@ export const hostParams = {
   'machines.revokeCredential': z.object({ machineId: MachineId, credentialId: z.string().regex(/^[0-9a-f]{8}$/) }),
   /** Off while connected leaves the link up; on while the link is away tries now */
   'machines.setAutoReconnect': z.object({ machineId: MachineId, autoReconnect: z.boolean() }),
-  /**
-   * Connects across two versions of one protocol the person declined to align (docs/plans/remote-hub.md §4); remembered
-   * for this pair of versions only. Refused when the protocols differ.
-   */
+  /** Connects across two versions the person declined to align (docs/plans/remote-hub.md §4), for that pair; refused when the protocols differ */
   'machines.acceptVersions': z.object({ machineId: MachineId }),
   /**
    * docs/plans/remote-hub.md §10.2, §10.3. A host running there is not touched; its next start runs the new version.
@@ -109,9 +106,8 @@ export const hostParams = {
    */
   'machines.install': z.object({ machineId: MachineId }),
   /**
-   * docs/plans/remote-hub.md §10.5: without a keeper there, a turn in progress is lost; with no hello from the new version
-   * within 30 s the old one is put back and the call fails with the new host's log. Progress is `machine_status`'s
-   * `operation`; `when`: docs/protocol.md §3 "machines". Refused like `machines.install`
+   * docs/plans/remote-hub.md §10.5: no keeper there loses a turn in progress; no hello from the new version in 30 s puts the old one
+   * back, failing with its log. Progress: `machine_status` `operation`; `when`: docs/protocol.md §3. Refused like `machines.install`
    */
   'machines.update': z.object({ machineId: MachineId, when: z.enum(['idle', 'now']).optional() }),
   /** The update fails saying so; nothing was switched */
@@ -121,27 +117,15 @@ export const hostParams = {
   /** Removes `<data>/remote/`; the machine's data and its own npm install stay, and it stays linked */
   'machines.uninstall': z.object({ machineId: MachineId }),
   /**
-   * Without `on`, reads (docs/plans/remote-hub.md §10.4: per machine, off by default). The Centralu there writes the entry:
-   * a systemd user unit with lingering on Linux, a scheduled task at sign-in on Windows and WSL. A running host is left
-   * as it is. Refused where it predates this or offers none (macOS)
+   * Without `on`, reads (docs/plans/remote-hub.md §10.4: per machine, off by default). The Centralu there writes the entry: a systemd
+   * user unit with lingering on Linux, a scheduled task at sign-in on Windows and WSL; a running host is left as it is. Refused where
+   * it predates this or offers none (macOS)
    */
   'machines.autostart': z.object({ machineId: MachineId, on: z.boolean().optional() }),
   /** For the "Update <machine>" prompt. Null when the machine cannot say (unreachable, other protocol, older) */
   'machines.activity': z.object({ machineId: MachineId }),
   /** The person's say, read by the machine at each start; no boundary against the hub (docs/protocol.md §3 "machines") */
   'machines.hubAuto': z.object({ machineId: MachineId, allowed: z.boolean().optional() }),
-  /**
-   * docs/plans/remote-hub.md §12.7: off by default. Each pair (a session there, a project here) is asked once on this
-   * computer's card; off forgets every pair approved for the machine.
-   */
-  'machines.setAsks': z.object({ machineId: MachineId, on: z.boolean() }),
-  'machines.askConsents': z.object({}),
-  /** That session's next ask into that project raises the card again */
-  'machines.withdrawAsk': z.object({
-    machineId: MachineId,
-    sessionId: z.string().min(1),
-    projectId: z.string().min(1),
-  }),
   /** What would stop if this host stopped now (the `hostBusy` rule); for a hub's `machines.activity` */
   'host.activity': z.object({}),
   /**

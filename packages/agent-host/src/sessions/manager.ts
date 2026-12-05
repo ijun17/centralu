@@ -57,7 +57,6 @@ import type {
   NormalizedEvent,
   SessionInfo,
   ToolName,
-  MachineAskConsent,
   UsageHistory,
   UsageHistoryBy,
 } from '@cc/protocol'
@@ -96,7 +95,6 @@ import { SessionRecord, type SessionRecordHost } from './session-record.js'
 import { ToolQueries, type ToolQueriesHost } from './tool-queries.js'
 import { AppSessions, type AppSessionsHost } from './app-sessions.js'
 import { SessionTrash, type SessionTrashHost } from './session-trash.js'
-import { listedProject } from './listed-project.js'
 
 
 /** What the modules moved out of the manager reach of it (`SessionManager.parts`): every module's host type at once */
@@ -592,21 +590,6 @@ export class SessionManager {
     this.delegationFlow.remote.machineTasks = takesTasks
   }
 
-
-  /** Every approved pair of the reverse direction, with the names as they are now (#550, Settings → Machines) */
-  machineAskConsents(machineName: (id: string) => string | undefined): MachineAskConsent[] {
-    const projectName = this.store.projects.nameById()
-    return this.store.machines.listMachineAskConsents().map((c) => ({
-      ...c,
-      machineName: machineName(c.machineId) ?? c.machineId,
-      projectName: listedProject(c.projectId, projectName),
-    }))
-  }
-
-  /** Withdraws one approved pair (#550): that session's next ask into that project raises the card again */
-  withdrawMachineAsk(machineId: string, sessionId: string, projectId: string): void {
-    if (this.store.machines.forgetMachineAskConsent(machineId, sessionId, projectId)) this.emit({ type: 'project_consents_changed' })
-  }
 
   listSessions(): SessionInfo[] {
     return [...this.meta.values()].map((s) => {

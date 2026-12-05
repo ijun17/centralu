@@ -14,8 +14,8 @@ import type { StartingHub } from '../sessions/hub-preset.js'
  *     there through that hub only.
  */
 
-/** `asks`: the hub's switch for this machine is on (its offer's `on`). `mail`: it takes mail from the sessions it started here */
-type Hub = { id: string; name: string; label: string | null; client: number | null; asks: boolean; mail: boolean; apps: boolean; you: string | null; upAt: number; offered: boolean }
+/** `mail`: it takes mail from the sessions it started here */
+type Hub = { id: string; name: string; label: string | null; client: number | null; mail: boolean; apps: boolean; you: string | null; upAt: number; offered: boolean }
 // `upAt`: the last time its link was known up (an offer, or the end of the connection it offered on). `offered`: it offered on
 // this run; a hub kept from an earlier run (`MAIL_HUBS_KEY`) has not, and stands only for mail to the person until it does
 
@@ -77,7 +77,7 @@ export class LinkedHubs {
     const read = KeptMailHubs.safeParse(kept)
     // One down past `KEPT_MAIL_HUB_MS` is forgotten at its first use (`peer`)
     for (const h of read.success ? read.data : []) {
-      this.hubs.set(h.id, { id: h.id, name: h.name || h.id, label: h.label, client: null, asks: false, mail: true, apps: false, you: h.you, upAt: h.at, offered: false })
+      this.hubs.set(h.id, { id: h.id, name: h.name || h.id, label: h.label, client: null, mail: true, apps: false, you: h.you, upAt: h.at, offered: false })
     }
   }
 
@@ -125,17 +125,17 @@ export class LinkedHubs {
     this.mailOffered.add(fn)
   }
 
-  /** A hub's offer, on the connection it came in on. Off, without mail and without apps, forgets it */
+  /** A hub's offer, on the connection it came in on. Without mail and without apps it forgets the hub (its `on` is read by no build, #2633) */
   offer(client: number, o: HubOffer): void {
     const mail = o.mail === true
     const apps = o.apps === true
-    if (!o.on && !mail && !apps) {
+    if (!mail && !apps) {
       if (this.hubs.delete(o.hub.id)) this.keepMailHubs()
       return
     }
     const prev = this.hubs.get(o.hub.id)
     const name = oneLineText(o.hub.name, 120) || o.hub.id
-    this.hubs.set(o.hub.id, { id: o.hub.id, name, label: o.hub.label ?? null, client, asks: o.on, mail, apps, you: o.you ?? null, upAt: Date.now(), offered: true })
+    this.hubs.set(o.hub.id, { id: o.hub.id, name, label: o.hub.label ?? null, client, mail, apps, you: o.you ?? null, upAt: Date.now(), offered: true })
     if (mail || prev?.mail) this.keepMailHubs()
     const waiting = this.waiting.get(client)
     this.waiting.delete(client)
@@ -197,13 +197,12 @@ export class LinkedHubs {
    * prefix its own sessions go under here (`labelHere`, remote-hub.md §3.3); `offered`: the one it offered, which its other machines use
    */
   peer(hubId: string): { id: string; name: string; label: string; offered: string | null; reachable: boolean; you: string | null; call(method: string, params: unknown): Promise<unknown> } | undefined {
-    // A hub that offered asks and not mail is from before it: called all the same, it answers "Unknown method", which names the cause
     const h = this.hubs.get(hubId)
     if (!h) return undefined
     if (this.expired(h) && h.mail) {
       // Down past `KEPT_MAIL_HUB_MS`: forgotten for mail, and altogether when mail was all it offered
       h.mail = false
-      const forgotten = !h.asks && !h.apps
+      const forgotten = !h.apps
       if (forgotten) this.hubs.delete(h.id)
       this.keepMailHubs()
       if (forgotten) return undefined

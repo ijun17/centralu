@@ -15,23 +15,10 @@ export type LinkedMachineRow = {
   acceptedVersions: string | null
   /** Auto reconnect (#1341), on by default; kept in the `connect` column (v59), see `connectColumn` */
   autoReconnect?: boolean
-  /** Whether this machine's sessions may ask this computer's projects (#550, v60); off by default */
-  asks?: boolean
   /** When the link to it was last up (#1398), from `app_settings` (`SEEN_KEY`); absent when it never was */
   lastConnectedAt?: number
   /** The full credentials withdrawn from its row (#1712), by id and when (ms), from `app_settings` (`REVOKED_KEY`); absent when none */
   revoked?: Record<string, number>
-}
-
-/** A pair the person approved for the reverse direction (#550, v60): a session of a linked machine, a project here */
-export type MachineAskConsentRow = {
-  machineId: string
-  /** The session's own id on that machine (not qualified) */
-  sessionId: string
-  /** Its name when the pair was approved, for Settings */
-  sessionName: string
-  projectId: string
-  decidedAt: number
 }
 
 /** The highest slot ever handed to a linked machine (#82) */
@@ -90,9 +77,8 @@ export class LinkedMachineRecords {
       added_at: number
       accepted_versions: string | null
       connect: string | null
-      asks: number
     }>(
-        `SELECT id, name, ssh_target, shell, wsl_distro, command, slot, added_at, accepted_versions, connect, asks
+        `SELECT id, name, ssh_target, shell, wsl_distro, command, slot, added_at, accepted_versions, connect
            FROM linked_machines ORDER BY added_at, id`,
       )
       .all()
@@ -106,7 +92,6 @@ export class LinkedMachineRecords {
       acceptedVersions: r.accepted_versions,
       // Anything but the one value for off is on, as a window reads an unknown one
       autoReconnect: r.connect !== 'when_needed',
-      asks: r.asks === 1,
       ...this.lastSeen(r.id),
       ...this.revokedOf(r.id),
     }))
@@ -202,65 +187,8 @@ export class LinkedMachineRecords {
     this.db.prepare(`UPDATE linked_machines SET connect = ? WHERE id = ?`).run(connectColumn(autoReconnect), id)
   }
 
-  // ── The reverse direction (#550, v60) ───────────────────────────────────────────────────────
-
-  /**
-   * Turns a machine's switch on or off. Off also forgets every pair approved for it: turning the switch on again is a
-   * new consent, and must not bring back pairs the person approved before they turned it off
-   */
-  setLinkedMachineAsks(id: string, on: boolean): void {
-    this.db.transaction(() => {
-      this.db.prepare(`UPDATE linked_machines SET asks = ? WHERE id = ?`).run(on ? 1 : 0, id)
-      if (!on) this.db.prepare(`DELETE FROM machine_ask_consents WHERE machine_id = ?`).run(id)
-    })()
-  }
-
-  /** Whether a machine's switch is on, read from the row each time; false for a machine no longer linked */
-  linkedMachineAsks(id: string): boolean {
-    const row = this.db.prepare<unknown[], { asks: number }>(`SELECT asks FROM linked_machines WHERE id = ?`).get(id)
-    return row?.asks === 1
-  }
-
-  machineAskConsent(machineId: string, sessionId: string, projectId: string): MachineAskConsentRow | null {
-    const row = this.db
-      .prepare<unknown[], MachineAskConsentRow>(
-        `SELECT machine_id as machineId, session_id as sessionId, session_name as sessionName, project_id as projectId, decided_at as decidedAt
-           FROM machine_ask_consents WHERE machine_id = ? AND session_id = ? AND project_id = ?`,
-      )
-      .get(machineId, sessionId, projectId)
-    return row ?? null
-  }
-
-  /** Records an approved pair; false when the machine is no longer linked, its switch is off, or the project is gone */
-  setMachineAskConsent(c: Omit<MachineAskConsentRow, 'decidedAt'>): boolean {
-    return this.db.transaction(() => {
-      if (!this.linkedMachineAsks(c.machineId)) return false
-      if (!this.db.prepare(`SELECT 1 FROM projects WHERE id = ?`).get(c.projectId)) return false
-      this.db
-        .prepare(
-          `INSERT INTO machine_ask_consents (machine_id, session_id, session_name, project_id, decided_at) VALUES (?, ?, ?, ?, ?)
-             ON CONFLICT (machine_id, session_id, project_id) DO UPDATE SET session_name = excluded.session_name, decided_at = excluded.decided_at`,
-        )
-        .run(c.machineId, c.sessionId, c.sessionName, c.projectId, Date.now())
-      return true
-    })()
-  }
-
-  /** The approved pairs, newest first; one machine's when `machineId` is given */
-  listMachineAskConsents(machineId?: string): MachineAskConsentRow[] {
-    const cols = `machine_id as machineId, session_id as sessionId, session_name as sessionName, project_id as projectId, decided_at as decidedAt`
-    return machineId === undefined
-      ? this.db.prepare<unknown[], MachineAskConsentRow>(`SELECT ${cols} FROM machine_ask_consents ORDER BY decided_at DESC`).all()
-      : this.db.prepare<unknown[], MachineAskConsentRow>(`SELECT ${cols} FROM machine_ask_consents WHERE machine_id = ? ORDER BY decided_at DESC`).all(machineId)
-  }
-
-  /** Withdraws one pair; true when there was one */
-  forgetMachineAskConsent(machineId: string, sessionId: string, projectId: string): boolean {
-    return (
-      this.db.prepare(`DELETE FROM machine_ask_consents WHERE machine_id = ? AND session_id = ? AND project_id = ?`).run(machineId, sessionId, projectId)
-        .changes > 0
-    )
-  }
+  // `linked_machines.asks` and `machine_ask_consents` (v60, #550) went with ask_project (#2633): no build reads or writes them; a later
+  // contract step drops them (#2656)
 
   /**
    * One machine's mirrored sessions or projects, in the order it last listed them; null when never mirrored. A header

@@ -233,13 +233,6 @@ export class Links {
     await Promise.all([...this.machines.values()].map((m) => m.offerHubSettings()))
   }
 
-  /** The reverse direction's switch for one machine (#550) */
-  async setAsks(id: string, on: boolean): Promise<MachineInfo> {
-    const m = this.need(id)
-    await m.setAsks(on)
-    return m.info()
-  }
-
   private need(id: string): LinkedMachine {
     const m = this.machines.get(id)
     if (!m) throw unlinked(id)

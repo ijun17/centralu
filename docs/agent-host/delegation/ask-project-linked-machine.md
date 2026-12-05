@@ -1,28 +1,15 @@
-# Linked machines: asks into this computer, and mail across (#700)
+# Linked machines: mail across (#700)
 
 A session here starts work in another project of this computer ([ask-project.md](ask-project.md)), or in its own
 project on a linked machine ([start-agent-linked-machine.md](start-agent-linked-machine.md)); it reaches an existing
-session on another computer by mail (below). What a linked machine may ask of this computer is narrower still:
-`hub.projects` and `hub.askProject`, and mail (`reverseCalls`, links/reverse-calls.ts; owner decision 2026-10-18).
-
-**A linked machine asking a project here** (#550, [plans/remote-hub.md](../../plans/remote-hub.md) §12.7). A session
-on a linked machine asks a project of a hub that turned the machine's switch on (Settings → Machines there, off by
-default) with `hub.projects` (4 s each) and `hub.askProject`, which the hub runs in `MachineAsks`
-(sessions/machine-asks.ts): this computer's card for the pair in the session that would get the task, remembered once
-approved (`machine_ask_consents`), an existing ordinary session of the project (named, or the only one; otherwise the
-candidates are listed), and the task as mail (#1948 step 6): a task from that session's address on the hub
-(`<machine>.<id>`) at the depth it sent, held while the session asked is busy. The hub waits for its report up to the
-bound and answers with the session's words, cut to size, or `working` with the task's id (`taskId`): the machine then
-keeps a copy of the task, which the hub's report answers when it comes (`host.mail` with `report`, taken from that hub
-only), and a call there with no task reads that report rather than asking again. A machine that keeps no copy asks
-again, and the hub answers with the report it kept for it. The machine's switch going off withdraws its tasks not given
-yet, and a cancelled call there withdraws a card still standing here.
-
-The machine's call waits on the person's card, and its limit is the machine's (`REVERSE_CALL_TIMEOUT_MS`, 30 minutes).
+session on another computer by mail (below). A linked machine may ask this computer for mail only, and for apps where
+the hub offers them (`reverseCalls`, links/reverse-calls.ts). Its asks into this computer's projects (`hub.projects`,
+`hub.askProject`, the switch per machine and the pairs approved on its card) went with ask_project (#2633,
+[protocol.md](../../protocol.md) §3.2).
 
 **Mail across linked machines** (#2067, [plans/linked-mail.md](../../plans/linked-mail.md)). Every session mails every
 other, on this computer or on one linked to it, both ways (owner decision 2026-11-09; `mayReachAcross`, mail/across.ts,
-allows every pair, and the asks switch is not read). The tool (`MailTool.call`) sends a message for another computer's
+allows every pair). The tool (`MailTool.call`) sends a message for another computer's
 session by one call to that computer (`MailAcross.send`): a machine calls the hub (`hub.mail`, on the connection the hub
 offered on), a hub calls the machine (`host.mail`), and mail between two machines goes through the hub. The recipient's
 host writes it with its own send, its checks and guards, and answers with the message id; only then does the sender's

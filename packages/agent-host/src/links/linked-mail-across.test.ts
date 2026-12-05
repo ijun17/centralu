@@ -67,9 +67,8 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     await eventually(() => hub.store.mailbox.recipient(answer, at(hub, `m1.${C1}`))?.readAt !== null)
   })
 
-  it("a hub session mails a machine's session that is not its child, by its id, with the asks switch off; that session's reply comes back", async () => {
+  it("a hub session mails a machine's session that is not its child, by its id; that session's reply comes back", async () => {
     const { machine, hub } = await rig()
-    expect(hub.machine().asks).toEqual({ on: false, note: null })
     const sent = await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'are you free for a review?', needsReply: true })
     expect(sent.text).toMatch(new RegExp(`^Sent to "w1 on Remote box" \\(m1\\.${W1.slice(0, 8)}\\) as \\S+\\. You are woken when it answers`))
     const id = idOf(sent)

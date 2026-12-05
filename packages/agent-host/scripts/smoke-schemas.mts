@@ -131,7 +131,6 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'updates.status': {},
   'machines.list': {},
   'machines.sshHosts': {},
-  'machines.askConsents': {},
   'host.activity': {},
   'host.sessions': {},
   'host.hubAuto': {},
@@ -168,7 +167,7 @@ const skipped = (why: string, methods: string[]) => Object.fromEntries(methods.m
 /** What cannot be called, and why — leaving it out silently would read as "everything was checked" */
 const SKIP: Record<string, string> = {
   ...skipped('needs a linked machine, which a headless host does not have (machines.test.ts, links.test.ts)', [
-    ...['add', 'probe', 'remove', 'reconnect', 'disconnect', 'setAutoReconnect', 'setConnect', 'need', 'acceptVersions', 'install', 'update', 'cancelUpdate', 'rollback', 'uninstall', 'autostart', 'activity', 'hubAuto', 'setAsks', 'withdrawAsk'].map((m) => `machines.${m}`),
+    ...['add', 'probe', 'remove', 'reconnect', 'disconnect', 'setAutoReconnect', 'setConnect', 'need', 'acceptVersions', 'install', 'update', 'cancelUpdate', 'rollback', 'uninstall', 'autostart', 'activity', 'hubAuto'].map((m) => `machines.${m}`),
     'host.hubOffer',
   ]),
   ...skipped('installs, signs in, updates, or ends the host, an agent tool or a process for real', [

@@ -214,7 +214,6 @@
     "packages/agent-host/src/dev-services/store-assistant-step4.test.ts": 3.3,
     "packages/agent-host/src/dev-services/store-durability.test.ts": 7.2,
     "packages/agent-host/src/dev-services/store-kept-runs.test.ts": 0.2,
-    "packages/agent-host/src/dev-services/store-machine-asks.test.ts": 0.9,
     "packages/agent-host/src/dev-services/store-mailbox-adopt.test.ts": 1.6,
     "packages/agent-host/src/dev-services/store-mailbox.test.ts": 2.6,
     "packages/agent-host/src/dev-services/store-migrations.test.ts": 6.9,

@@ -14,7 +14,7 @@ vi.mock('../../store/store.js', async (importOriginal) => {
 })
 
 // Only what the row's loaders ask of it; a static render runs none of them
-const platform = { machines: { hubAuto: async () => null, askConsents: async () => [] } } as unknown as Platform
+const platform = { machines: { hubAuto: async () => null } } as unknown as Platform
 
 const { MachineRow } = await import('./MachinesSection.jsx')
 

@@ -91,7 +91,6 @@ With the limited credential: runs.
 - `host.handover`
 - `host.stop`
 - `machines.activity`
-- `machines.askConsents`
 - `machines.cancelUpdate`
 - `machines.disconnect`
 - `machines.hubAuto`
@@ -101,7 +100,6 @@ With the limited credential: runs.
 - `machines.revokeCredential`
 - `machines.setAutoReconnect`
 - `machines.sshHosts`
-- `machines.withdrawAsk`
 - `messages.image`
 - `messages.load`
 - `messages.resolveFile`
@@ -188,7 +186,6 @@ Asks only for some parameters (everyday otherwise):
 - `agents.updateSettings`, when it sets a preset other than `safe`
 - `apps.setOff`, when it turns the app back on
 - `apps.setShared`, when it shares the app
-- `machines.setAsks`, when it turns the switch on
 - `machines.update`, when `when` is `now`, or the hub's automatic updates are off, or the machine does not run an older release that the update brings to the hub's own version
 - `prefs.set`, when it sets the agent ceiling or depth, or turns approval notifications or their sound off
 - `updates.apply`, when the person's Automatic updates are off, or something is running (a turn, a card waiting, background work, a terminal or a command)

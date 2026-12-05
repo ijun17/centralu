@@ -13,15 +13,12 @@ import { eventually } from '../../../../tooling/test-timing.js'
 afterEach(runCleanups)
 
 describe('several hubs, and builds from before the reverse direction (#550)', () => {
-  it('a machine that does not take the offer: the hub’s row says it is told again, while the switch is on', async () => {
-    const machine = await machineHost({ without: ['host.hubOffer'] })
+  // The ask_project switch went (#2633): the row carries none, which an older window reads as a hub from before it
+  it('a machine’s row carries no ask switch', async () => {
+    const machine = await machineHost()
     const hub = await hubHost(machine.port)
     await eventually(() => hub.machine().status === 'connected')
-    await hub.router.handle('machines.setAsks', { machineId: 'm1', on: true })
-    await eventually(() => !!hub.machine().asks?.note)
-    expect(hub.machine().asks).toEqual({ on: true, note: expect.stringContaining('Remote box could not be told yet (') })
-    await hub.router.handle('machines.setAsks', { machineId: 'm1', on: false })
-    expect(hub.machine().asks).toEqual({ on: false, note: null })
+    expect(hub.machine().asks).toBeNull()
   })
 
   it("shows a hub under a label none of this host's own machines has, in mail", async () => {

@@ -7,7 +7,7 @@ sender started too, is plain mail (#2633).
 | File | What it holds |
 |---|---|
 | [ask-project.md](ask-project.md) | A start in another project: the project, the card per project pair, the session, the report; reading a session's words |
-| [ask-project-linked-machine.md](ask-project-linked-machine.md) | A linked machine asking a project here (`hub.askProject`); mail across linked machines |
+| [ask-project-linked-machine.md](ask-project-linked-machine.md) | Mail across linked machines (a machine's asks into this computer's projects went with ask_project, #2633) |
 | [start-agent.md](start-agent.md) | `sessions` start, stop and archive: the actions, a start that never waits, cleaning up after a child, the tool and `auto` |
 | [start-agent-steps.md](start-agent-steps.md) | What one start does: who may, how many, the choice, consent, the child, the report, background work |
 | [child-workspace.md](child-workspace.md) | A new worktree, its ancestry and removal, the Codex sandbox; a child's code intelligence and the memory gate |

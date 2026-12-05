@@ -315,20 +315,6 @@ export function installNote(m: Pick<MachineInfo, 'install'>): string | null {
 
 export type AutostartRow = { label: string; on: boolean; note: string | null }
 
-/** The reverse direction's switch (#550, docs/plans/remote-hub.md §12.7) */
-export function asksRow(m: Pick<MachineInfo, 'asks' | 'name'>): { label: string; on: boolean; confirm: string; note: string | null } | null {
-  if (!m.asks) return null
-  return {
-    label: `Let sessions on ${m.name} ask this computer's projects`,
-    on: m.asks.on,
-    confirm:
-      `Sessions on ${m.name} may then ask this computer's projects to do work, with ask_project, and nothing else here. ` +
-      `The first time a session there asks a project here, a card asks you on this computer; once you allow that pair, ` +
-      `its later asks need no card until you withdraw it below. Turning this off forgets every pair.`,
-    note: m.asks.on ? m.asks.note : null,
-  }
-}
-
 /**
  * docs/plans/remote-hub.md §10.4 (per machine, off by default). Null on macOS, a Linux without systemd, WSL without
  * interop, or a machine that never said.

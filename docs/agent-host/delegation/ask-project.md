@@ -57,6 +57,3 @@ generations), in the session archive too; a handoff stays inside a project, so `
 session of another project. `sessions find` keeps a quarter of its conversation hits for these, nearest predecessor
 first; the lines are labeled as the predecessor's (`role: predecessor`, "(your predecessor, archived)"). A session
 deleted for good takes its own marker with it and ends the chain.
-
-**A linked machine asking a project here** (`hub.askProject`) picks an existing ordinary session of that project
-and asks the pair's card on this computer: [ask-project-linked-machine.md](ask-project-linked-machine.md).

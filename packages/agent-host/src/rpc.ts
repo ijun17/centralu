@@ -177,8 +177,6 @@ export type MachinesPort = {
   activity(id: string): Promise<HostActivity | null>
   /** That machine's "Allow auto from a linked computer", read or set over the link (#1273) */
   hubAuto(id: string, allowed?: boolean): Promise<'on' | 'off' | 'older' | 'unreachable'>
-  /** The reverse direction's switch for one machine (#550) */
-  setAsks(id: string, on: boolean): Promise<MachineInfo>
   /** Every connected machine on an older release starts following this hub's version (#1508), as automatic updates went on */
   followHub?(): void
 }
@@ -915,13 +913,6 @@ export function createRpcHandler(
     'machines.hubAuto': async ({ machineId, allowed }) => {
       return { state: await requireMachines().hubAuto(machineId, allowed) }
     },
-    // The reverse direction (#550): the switch per machine, and the pairs approved on this computer's card
-    'machines.setAsks': async ({ machineId, on }) => requireMachines().setAsks(machineId, on),
-    'machines.askConsents': async () => {
-      const names = new Map((machines?.list() ?? []).map((m) => [m.id, m.name]))
-      return mgr.machineAskConsents((id) => names.get(id))
-    },
-    'machines.withdrawAsk': async ({ machineId, sessionId, projectId }) => ack(mgr.withdrawMachineAsk(machineId, sessionId, projectId)),
     'host.hubOffer': async (p, ctx) => {
       const offer = p
       if (hubs && ctx) hubs.offer(ctx.client, offer)

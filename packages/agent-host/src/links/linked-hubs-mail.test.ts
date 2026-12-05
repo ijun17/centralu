@@ -19,11 +19,10 @@ afterEach(runCleanups)
 const known = (hubs: LinkedHubs) => (hubs as unknown as { hubs: Map<string, unknown> }).hubs.size
 
 describe('a linked machine keeps the hubs that take mail (#2067 item 1)', () => {
-  it('keeps one whose asks switch is off, and forgets it when the hub removes the machine', async () => {
+  it('keeps one that takes mail, and forgets it when the hub removes the machine', async () => {
     const machine = await machineHost()
     const hub = await hubHost(machine.port, { mail: true })
     await eventually(() => known(machine.hubs) === 1)
-    expect(hub.machine().asks).toEqual({ on: false, note: null })
     // Removed while connected, the hub withdraws its offer though its switch was never on
     await hub.router.handle('machines.remove', { machineId: 'm1' })
     await eventually(() => known(machine.hubs) === 0)
@@ -57,14 +56,13 @@ describe('a linked machine keeps the hubs that take mail (#2067 item 1)', () => 
     expect(recorded).toHaveLength(1)
   })
 
-  it('a hub from before it, with its asks switch off, is not known', async () => {
-    const machine = await machineHost()
-    const hub = await hubHost(machine.port, { mail: 'before' })
-    await eventually(() => hub.machine().status === 'connected')
-    await hub.router.handle('machines.setAsks', { machineId: 'm1', on: true })
-    await eventually(() => known(machine.hubs) === 1)
-    await hub.router.handle('machines.setAsks', { machineId: 'm1', on: false })
-    await eventually(() => known(machine.hubs) === 0)
+  // `on` was the ask_project switch (#2633): an older hub that still says it, with neither mail nor apps, offers nothing here
+  it('forgets a hub that offers neither mail nor apps, whatever its `on` says', () => {
+    const hubs = new LinkedHubs({ call: async () => ({}) })
+    hubs.offer(7, { hub: { id: 'hub-00000001', name: 'Hub mac' }, on: true, mail: true })
+    expect(known(hubs)).toBe(1)
+    hubs.offer(7, { hub: { id: 'hub-00000001', name: 'Hub mac' }, on: true })
+    expect(known(hubs)).toBe(0)
   })
 })
 

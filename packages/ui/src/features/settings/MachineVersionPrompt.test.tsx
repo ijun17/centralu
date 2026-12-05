@@ -12,7 +12,7 @@ vi.mock('../../store/store.js', async (importOriginal) => {
   return { ...real, useStore: Object.assign(useStore, real.useStore) }
 })
 
-const platform = { machines: { hubAuto: async () => null, askConsents: async () => [] } } as unknown as Platform
+const platform = { machines: { hubAuto: async () => null } } as unknown as Platform
 
 const { MachineRow } = await import('./MachinesSection.jsx')
 

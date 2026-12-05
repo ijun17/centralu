@@ -38,16 +38,12 @@ function received(hub: Hub, childId = C1) {
 /** Whether the machine has heard the hub's offer (its mail too) */
 const offered = (machine: Machine, n = 1) => (machine.hubs as unknown as { hubs: Map<string, unknown> }).hubs.size >= n
 
-/**
- * A machine whose session `c1` a hub started, and that hub (its switch for asks off unless `asks`), with the child in its
- * record when `records`
- */
-async function rig(o: { asks?: boolean; hub?: Parameters<typeof hubHost>[1]; records?: boolean } = {}) {
+/** A machine whose session `c1` a hub started, and that hub, with the child in its record when `records` */
+async function rig(o: { hub?: Parameters<typeof hubHost>[1]; records?: boolean } = {}) {
   const machine = await machineHost({ sessions: ['w1', 'c1'], fromHub: ['c1'], mail: true })
   const hub = await hubHost(machine.port, { mail: true, ...(o.records !== false ? { children: [remoteChild('c1')] } : {}), ...o.hub })
   await eventually(() => hub.machine().status === 'connected')
-  if (o.asks) await hub.router.handle('machines.setAsks', { machineId: 'm1', on: true })
-  if (o.hub?.mail !== 'before' || o.asks) await eventually(() => offered(machine))
+  if (o.hub?.mail !== 'before') await eventually(() => offered(machine))
   startedBy(machine, C1, hub)
   return { machine, hub }
 }
@@ -60,9 +56,8 @@ const send = (machine: Machine, text: string, more: { kind?: string; from?: stri
   machine.mgr.runCentraluTool(more.from ?? C1, 'mail', mailInput({ action: 'send', to: more.to ?? 'parent', text, ...(more.kind ? { kind: more.kind } : {}) }))
 
 describe('parent from a session a hub started on a linked machine (#2067 item 1)', () => {
-  it('reaches the session that started it on the hub, written there, with a copy here under the same id, with the asks switch off', async () => {
+  it('reaches the session that started it on the hub, written there, with a copy here under the same id', async () => {
     const { machine, hub } = await rig()
-    expect(hub.machine().asks).toEqual({ on: false, note: null })
     const r = await send(machine, 'the build is green')
     expect(r).toEqual({ text: expect.stringMatching(/^Sent to "h1 on Hub mac" \(hub-mac\.68310000\) as \S+\. You are woken when it answers; meanwhile do other work or end your turn\.$/) })
     // A question asks for a reply there, as a reply reaches the machine (#2067 item 2)
@@ -139,15 +134,7 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
     expect(hub.heard.map((p) => p.text)).toEqual(['before', 'after'])
   })
 
-  it('a hub from before it is named as the cause while its asks switch is on; while it is off it never offered, and is said as not linked or older', async () => {
-    const on = await rig({ asks: true, hub: { mail: 'before' } })
-    expect(await send(on.machine, 'hello')).toEqual({
-      text: "Not sent: Hub mac runs an older Centralu, which cannot do this. Update it there.",
-      isError: true,
-    })
-    expect(sentBy(on.hub, `m1.${C1}`)).toBe(0)
-    await runCleanups()
-
+  it('a hub from before it never offered mail, so it is said as not linked', async () => {
     const off = await rig({ hub: { mail: 'before' } })
     expect(await send(off.machine, 'hello')).toEqual({
       text: 'Not sent: Hub mac is not linked to this computer now.',

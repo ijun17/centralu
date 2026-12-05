@@ -595,9 +595,6 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
       autostart: (machineId, on) => rpc.call('machines.autostart', on === undefined ? { machineId } : { machineId, on }),
       activity: async (machineId) => (await rpc.call('machines.activity', { machineId })).activity,
       hubAuto: async (machineId, allowed) => (await rpc.call('machines.hubAuto', { machineId, ...(allowed === undefined ? {} : { allowed }) })).state,
-      setAsks: (machineId, on) => rpc.call('machines.setAsks', { machineId, on }),
-      askConsents: () => rpc.call('machines.askConsents', {}),
-      withdrawAsk: (machineId, sessionId, projectId) => done(rpc.call('machines.withdrawAsk', { machineId, sessionId, projectId })),
     },
     workspace: {
       save: (snapshot) => done(rpc.call('workspace.save', { layout: snapshot })),

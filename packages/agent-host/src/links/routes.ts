@@ -384,10 +384,6 @@ export const ROUTES: { readonly [M in RpcMethodName]: Route } = {
   'machines.autostart': HUB,
   'machines.activity': HUB,
   'machines.hubAuto': HUB,
-  // The reverse direction's switch and pairs are this computer's own (#550)
-  'machines.setAsks': HUB,
-  'machines.askConsents': HUB,
-  'machines.withdrawAsk': HUB,
   // A hub offering itself to this host (#550): answered here, never passed on
   'host.hubOffer': HUB,
   // Mail from a hub to this host's sessions, and what became of mail that crossed (#2067 item 2): answered here, never passed on

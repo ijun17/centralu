@@ -7,9 +7,10 @@ import { LinkedAppCallResult, LinkedAppsResult } from './linked-apps.js'
 // them, so the UI's bundle leaves them out (#1648).
 
 /**
- * `host.hubOffer`. The machine calls the hub back on the connection the offer came in on and no other. `mail` holds
- * whatever `on` says; without `you`, a machine's session mails only its `parent`. `label`: the prefix the hub's own
- * sessions go under there, `<label>.<id>`; an older hub sends none, and the machine makes one from `name`.
+ * `host.hubOffer`. The machine calls the hub back on the connection the offer came in on and no other. Without `you`, a
+ * machine's session mails only its `parent`. `label`: the prefix the hub's own sessions go under there, `<label>.<id>`; an
+ * older hub sends none, and the machine makes one from `name`. `on` was the ask_project switch (#2633): a hub of this build
+ * sends false, which a machine of an older build requires, and no build reads it; dropped in a later contract step
  */
 export const HubOffer = z.object({
   hub: z.object({ id: MachineId, name: z.string().min(1).max(200), label: MachineId.optional() }),
@@ -21,40 +22,6 @@ export const HubOffer = z.object({
   open: z.array(z.string().min(1).max(200)).max(500).optional(),
 })
 export type HubOffer = z.infer<typeof HubOffer>
-export const HubProject = z.object({ id: z.string().min(1).max(200), name: z.string().max(500) })
-export type HubProject = z.infer<typeof HubProject>
-/**
- * The hub knows the machine from the link the call came in on, never from these parameters. Without `task`, the call
- * waits again for the task that session already gave
- */
-export const HubAskParams = z.object({
-  caller: z.object({
-    sessionId: z.string().min(1).max(200),
-    name: z.string().max(500),
-    project: z.string().max(500),
-  }),
-  project: z.string().min(1).max(500),
-  session: z.string().max(500).optional(),
-  task: z.string().max(200_000).optional(),
-  /** The caller's depth on its machine, plus one (#867) */
-  depth: z.number().int().min(1).max(64),
-})
-export type HubAskParams = z.infer<typeof HubAskParams>
-export const HubAskResult = z.union([
-  z.object({ ok: z.literal(false), error: z.string() }),
-  z.object({
-    ok: z.literal(true),
-    state: z.enum(['done', 'working']),
-    project: z.string(),
-    sessionId: z.string(),
-    sessionName: z.string(),
-    answer: z.string().optional(),
-    notice: z.string().optional(),
-    /** With `working`, the report comes later (`host.mail { report }`); with `done`, the answer is the report */
-    taskId: z.string().min(1).max(200).optional(),
-  }),
-])
-export type HubAskResult = z.infer<typeof HubAskResult>
 /** The most tasks a report across names as covered (`TaskReport.covers`): the newest, when a giver left more open */
 export const TASK_REPORT_COVERS_MAX = 100
 /** The most of a report's answer that crosses (`TaskReport.answer`): the sender cuts a longer one to it, ending in "…" */
@@ -221,14 +188,8 @@ export const LinkedAppNoticeParams = z.object({
 })
 export type LinkedAppNoticeParams = z.infer<typeof LinkedAppNoticeParams>
 
-/**
- * Not RPC methods: the router never sees them, and a hub answers them only through its link's handler, while that
- * machine's switch is on; `hub.mail` whatever the switch says
- */
+/** Not RPC methods: the router never sees them, and a hub answers them only through its link's handler */
 export const HubMethods = {
-  'hub.projects': { params: z.object({}), result: z.object({ projects: z.array(HubProject) }) },
-  /** Behind the hub's card for the pair */
-  'hub.askProject': { params: HubAskParams, result: HubAskResult },
   'hub.mail': { params: HubMailParams, result: HubMailResult },
   'hub.mailRows': { params: MailRowsParams, result: z.object({ ok: z.literal(true) }) },
   'hub.find': { params: HubFindParams, result: HubFindResult },

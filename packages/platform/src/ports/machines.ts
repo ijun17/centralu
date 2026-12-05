@@ -1,5 +1,4 @@
 import type {
-  MachineAskConsent,
   MachineAutostartResult,
   MachineInfo,
   MachineInstallResult,
@@ -45,7 +44,4 @@ export interface MachinesPort {
   /** What would stop there if its host stopped now; null when the machine cannot say */
   activity(machineId: string): Promise<HostActivity | null>
   hubAuto(machineId: string, allowed?: boolean): Promise<'on' | 'off' | 'older' | 'unreachable'>
-  setAsks(machineId: string, on: boolean): Promise<MachineInfo>
-  askConsents(): Promise<MachineAskConsent[]>
-  withdrawAsk(machineId: string, sessionId: string, projectId: string): Promise<void>
 }

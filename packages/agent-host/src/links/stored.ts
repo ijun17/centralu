@@ -21,7 +21,6 @@ export function storeRegistry(store: Store): MachineRegistry {
     add: (record: Omit<MachineRecord, 'slot'>) => store.machines.addLinkedMachine(record),
     remove: (id) => store.machines.removeLinkedMachine(id),
     setAcceptedVersions: (id, key) => store.machines.setLinkedMachineAcceptedVersions(id, key),
-    setAsks: (id, on) => store.machines.setLinkedMachineAsks(id, on),
     setAutoReconnect: (id, on) => store.machines.setLinkedMachineAutoReconnect(id, on),
     setLastConnected: (id, at) => store.machines.setLinkedMachineSeen(id, at),
     setRevoked: (id, revoked) => store.machines.setLinkedMachineRevoked(id, revoked),

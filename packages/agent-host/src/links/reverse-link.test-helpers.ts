@@ -341,14 +341,11 @@ export async function hubHost(
   return { store, mgr, links, router, server, card, answer, finish, machine, stop, name, id: hubSelfId(store), projectName, mail, heard, apps }
 }
 
-/** A machine and a hub linked to it, connected, with the hub's switch for the machine on unless told otherwise; the hub delivers its mail */
-export async function rig(o: { on?: boolean; sessions?: readonly string[]; preset?: SessionInfo['permissionPreset'] } = {}) {
+/** A machine and a hub linked to it, connected; the hub delivers its mail */
+export async function rig(o: { sessions?: readonly string[]; preset?: SessionInfo['permissionPreset'] } = {}) {
   const machine = await machineHost({ sessions: o.sessions, mail: 'delivered' })
   const hub = await hubHost(machine.port, { preset: o.preset, mail: 'delivered' })
   await eventually(() => hub.machine().status === 'connected')
-  if (o.on !== false) {
-    await hub.router.handle('machines.setAsks', { machineId: 'm1', on: true })
-  }
   await eventually(() => machine.hubs.mailHubs().length > 0)
   return { machine, hub }
 }
