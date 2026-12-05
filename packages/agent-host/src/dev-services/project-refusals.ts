@@ -37,3 +37,6 @@ export const projectRefusal = (sentence: string, fact: ProjectRefusal) => refuse
 
 /** What a project's creation or addition that threw says, as its fact */
 export const projectFailureOf = (e: unknown): ProjectFailure => failureOf(Known, e)
+
+/** A refusal a linked machine answered as data (`projects.createPreview`'s `refusal`), as its fact */
+export const projectRefusalOf = (data: unknown): ProjectFailure => failureOf(Known, { code: 'refused', data })

@@ -232,15 +232,17 @@ export class ProjectCreation {
   }
 
   /** Where `projects.create` would make the folder, and why it would refuse (#515) — nothing is made */
-  async projectCreatePreview(name: string, parent?: string, source?: GitSource): Promise<{ parent: string; path: string | null; error: string | null }> {
+  async projectCreatePreview(name: string, parent?: string, source?: GitSource): Promise<RpcResult<'projects.createPreview'>> {
     const given = parent?.trim()
     const location = given || this.projectsHome()
-    if (!name.trim() && !source?.git.trim()) return { parent: location, path: null, error: null }
+    if (!name.trim() && !source?.git.trim()) return { parent: location, path: null, error: null, refusal: null }
     try {
       const t = await this.newProjectTarget(name, given, source)
-      return { parent: t.parent, path: t.path, error: null }
+      return { parent: t.parent, path: t.path, error: null, refusal: null }
     } catch (e) {
-      return { parent: location, path: null, error: errorMessage(e) }
+      // The dialog's sentence, and the fact a hub's agent words (design §10)
+      const why = projectFailureOf(e)
+      return { parent: location, path: null, error: errorMessage(e), refusal: why.reason === 'failed' ? null : why }
     }
   }
 
@@ -347,7 +349,7 @@ export class ProjectCreation {
     signal?: AbortSignal,
   ): Promise<{ ok: true; projectId: string; name: string; path: string; machine: string } | { ok: false; error: string } | AcrossRefusal> {
     const preview = await reader.previewProject(machine.id, spec)
-    if (!preview.ok) return preview
+    if (!preview.ok) return 'refusal' in preview ? { ok: false, error: this.host.creationTexts.notDone('made', preview.refusal) } : preview
     const refused = await this.askToMake(sessionId, { name: preview.name, path: preview.path, machine: machine.name }, spec, `${preview.path} on ${machine.name}`, signal)
     if (refused) return { ok: false, error: refused }
     const made = await reader.createProject(machine.id, spec)

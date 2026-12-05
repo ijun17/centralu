@@ -13,6 +13,7 @@ import type {
   UpdateStatus,
 } from '@cc/protocol'
 import type { AcrossFact } from '../../mail/across-core.js'
+import type { ProjectFailure } from '../../dev-services/project-refusals.js'
 
 /** One request of the Assistant's machine commands (#1219), as the tool runner reads its arguments */
 export type MachineRequest =
@@ -276,10 +277,10 @@ export type LinkedSessions = {
    */
   backgroundTasks(machineId: string): Promise<{ sessionId: string; tasks: BackgroundTask[] }[] | null>
   /**
-   * Where `projects.create` would make the folder on that machine, or why it would refuse: `error` is that machine's preview refusal
-   * (`projects.createPreview`'s `error`, the window's text there), which carries no fact of its own
+   * Where `projects.create` would make the folder on that machine, or why it would refuse: `refusal` is that machine's fact
+   * (`projects.createPreview`'s `refusal`; from a machine that sends none, its `error` as the cause)
    */
-  previewProject(machineId: string, spec: { name: string; parent?: string; source?: GitSource }): Promise<Outcome<{ name: string; path: string }> | { ok: false; error: string }>
+  previewProject(machineId: string, spec: { name: string; parent?: string; source?: GitSource }): Promise<Outcome<{ name: string; path: string }> | { ok: false; refusal: ProjectFailure }>
   createProject(machineId: string, spec: { name: string; parent?: string; source?: GitSource }): Promise<Outcome<{ projectId: string; name: string; path: string }>>
   /**
    * What a folder on that machine is, as its host reads it (`projects.inspect` there, #1220). A machine on a Centralu

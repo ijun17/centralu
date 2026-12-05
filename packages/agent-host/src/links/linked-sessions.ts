@@ -12,6 +12,7 @@ import { asObj, isObj, tryParseJson, trustedJsonText } from '../json-value.js'
 import { durationText, withTimeout } from '../timing.js'
 import { rpcError, sessionNotFound } from '../rpc-error.js'
 import { isStarred } from '../sessions/starred.js'
+import { projectRefusalOf } from '../dev-services/project-refusals.js'
 
 /** A machine's last-known session row's project id, which arrives unchecked */
 const projectIdOf = (s: Record<string, unknown>): string | null => (typeof s.projectId === 'string' ? s.projectId : null)
@@ -448,9 +449,13 @@ export function linkedSessions(
     async previewProject(machineId, spec) {
       const [m, refused] = findMachineRef(machineId)
       if (!m) return refused
-      const r = await attempt(m, async () => ({ preview: (await route('projects.createPreview', { ...spec, machine: m.id })) as { path: string | null; error: string | null } }))
+      const r = await attempt(m, async () => ({ preview: (await route('projects.createPreview', { ...spec, machine: m.id })) as { path: string | null; error: string | null; refusal?: unknown } }))
       if (!r.ok) return r
-      if (r.preview.error || !r.preview.path) return { ok: false, error: oneLine(r.preview.error ?? 'Give a name for the folder', 300) }
+      const { error, refusal } = r.preview
+      // The machine's fact; one from before it sent one gives its sentence as the cause
+      if (refusal) return { ok: false, refusal: projectRefusalOf(refusal) }
+      if (error) return { ok: false, refusal: { reason: 'failed', cause: oneLine(error, 300) } }
+      if (!r.preview.path) return { ok: false, refusal: { reason: 'bad_name', name: '', problem: 'empty' } }
       const path = onePath(r.preview.path)
       // A clone named by its repository: the folder the machine would make names it
       return { ok: true, name: spec.name.trim() || (path.split(/[\\/]/).pop() ?? path), path }
@@ -527,7 +532,7 @@ export function linkedSessions(
           try {
             // Bounded like a lookup (#984): every session's list waits on the slowest machine otherwise
             return rows(m, await boundedAsk(m, 'host.sessions', {}))
-          } catch (err) {
+          } catch {
             return lastKnown(m)
           }
         }),

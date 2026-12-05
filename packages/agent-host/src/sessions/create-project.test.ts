@@ -127,9 +127,11 @@ describe('projects.create', () => {
   })
 
   it('previews where the folder would go, and why it would be refused, without making anything', async () => {
-    expect(await rpc('projects.createPreview', { name: '' })).toEqual({ parent: centralu, path: null, error: null })
-    expect(await rpc('projects.createPreview', { name: 'game' })).toEqual({ parent: centralu, path: join(centralu, 'game'), error: null })
+    expect(await rpc('projects.createPreview', { name: '' })).toEqual({ parent: centralu, path: null, error: null, refusal: null })
+    expect(await rpc('projects.createPreview', { name: 'game' })).toEqual({ parent: centralu, path: join(centralu, 'game'), error: null, refusal: null })
     expect(((await rpc('projects.createPreview', { name: 'a/b' })) as { error: string }).error).toMatch(/one folder/)
+    // The fact beside the sentence, for a hub's agent (#2633)
+    expect(((await rpc('projects.createPreview', { name: 'a/b' })) as { refusal: unknown }).refusal).toEqual({ reason: 'bad_name', name: 'a/b', problem: 'separator' })
     expect(existsSync(centralu)).toBe(false)
   })
 })

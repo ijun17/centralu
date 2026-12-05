@@ -60,3 +60,15 @@ describe('an id no linked machine owns', () => {
     expect(routed).toEqual([])
   })
 })
+
+// A machine's preview refusal reaches the hub as its fact (protocol `projects.createPreview`'s `refusal`), never its sentence
+describe("a machine's new project preview refusal", () => {
+  const preview = (answer: unknown) => linkedSessions(() => [m1], async () => answer).previewProject('m1', spec)
+
+  it('is the fact the machine sent, and an older machine\'s sentence is the cause', async () => {
+    const refusal = { reason: 'name_taken', name: 'x', parent: '/srv' }
+    expect(await preview({ parent: '/srv', path: null, error: 'Something named "x" is already in /srv — choose another name.', refusal })).toEqual({ ok: false, refusal })
+    expect(await preview({ parent: '/srv', path: null, error: 'There is no folder at /srv.' })).toEqual({ ok: false, refusal: { reason: 'failed', cause: 'There is no folder at /srv.' } })
+    expect(await preview({ parent: '/srv', path: null, error: 'x', refusal: { reason: 'newer_word' } })).toEqual({ ok: false, refusal: { reason: 'other', word: 'newer_word' } })
+  })
+})
