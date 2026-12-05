@@ -6,7 +6,7 @@ import { shortId } from '../session-ref.js'
 import { durationText } from '../timing.js'
 import type { RemoteStartTexts } from '../sessions/remote-agents.js'
 import { ASK_THE_PERSON } from './start-texts.js'
-import { machineWhy } from './centralu/machines.js'
+import { machineWhy } from './centralu/machine-why.js'
 import type { ConnectAttempt } from '../links/machine-refusals.js'
 
 /** A machine's sentence to go inside another, without its own full stop */
