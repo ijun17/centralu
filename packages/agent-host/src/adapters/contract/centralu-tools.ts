@@ -223,7 +223,7 @@ export type AcrossRefusal = { ok: false; said: AcrossFact }
  */
 export type LinkedSessions = {
   /** The machines' sessions as their mirrors hold them, ids qualified `<machine>.<id>`: what a short id of another machine resolves among */
-  mirrored(): { id: string; name: string; project: string | null; state: string; machine: string; isAssistant: boolean; startedBy: string | null; starred?: boolean }[]
+  mirrored(): { id: string; name: string; project: string | null; state: string; machine: string; isAssistant: boolean; startedBy: string | null; starred?: boolean; lastActive?: number }[]
   /** A machine's session's model, effort or verbosity (`agents.updateSettings` there); the answer in the hub's terms */
   updateSettings(
     sessionId: string,
@@ -236,11 +236,6 @@ export type LinkedSessions = {
    * machine it needs that is down is tried to connect, bounded, before it is listed; one it does not need is never waited for
    */
   projects(need?: ProjectNeed): Promise<ProjectLookup>
-  /**
-   * When each linked machine's sessions last said or did something, in ms, by qualified id: what `sessions find` orders them by, as this
-   * computer's (W24). A separate read, since each machine builds it for all its sessions. Never fails; a machine that cannot say: none of its own
-   */
-  lastActive(): Promise<Record<string, number>>
   /**
    * A new session in a machine's project, under `preset` (`normal` when none is given; the caller caps it, #838), named
    * if a name is given. For start_agent's child there (#1038): its model and effort, a new worktree on `worktreeBranch`,

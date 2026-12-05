@@ -2278,6 +2278,22 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     expect(text).not.toContain(ORCH.slice(0, 8))
   })
 
+  // Owner 12-05 (option B): the mirror row keeps the last activity; no find asks the machines for it
+  it("keeps a machine's sessions' last activity in the mirror: the machine's list at connect, then each state event, never a call per find", async () => {
+    const { remote, hub } = await rig()
+    const active = async () => new Map((await hub.mgr.sessions.directory.sidebar()).sessions.map((s) => [s.id, s.lastActive]))
+    // W1's last message, to its minute in UTC, as the machine's list says it at connect
+    const minute = Math.floor((1_700_000_000_000 + 30) / 60_000) * 60_000
+    await eventually(async () => (await active()).get(`m1.${W1}`) === minute)
+    // Said there with no event to the hub: a find does not ask the machine again
+    remote.store.messages.appendMessages([{ sessionId: W1, seq: 100, role: 'assistant', kind: 'text', payload: { text: 'later' }, ts: Date.now() }])
+    expect((await active()).get(`m1.${W1}`)).toBe(minute)
+    // A turn there moves its state: the hub stamps the row when the event comes
+    const before = Date.now()
+    await remote.mgr.inputs.send(W1, 'one more step')
+    await eventually(async () => ((await active()).get(`m1.${W1}`) ?? 0) >= before)
+  })
+
   it('reads a linked machine’s conversation there, around the spot a find found', async () => {
     const { tool } = await rig()
     const end = await tool('sessions', 'read', { sessionId: onM1(W1), turns: 2 })

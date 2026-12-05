@@ -66,9 +66,8 @@ function remoteWorld(): World {
     { id: 'm1.k', name: 'kept', project: 'p1', state: 'idle', machine: 'Box', isAssistant: false, startedBy: null },
   ]
   // Typed by the members it fakes, so a change of their answers fails here rather than passing an old shape through
-  const reader: Pick<LinkedSessions, 'mirrored' | 'readerFacts' | 'read' | 'recall' | 'interrupt' | 'deleteSession' | 'projects' | 'lastActive'> = {
+  const reader: Pick<LinkedSessions, 'mirrored' | 'readerFacts' | 'read' | 'recall' | 'interrupt' | 'deleteSession' | 'projects'> = {
     mirrored: () => mirrored,
-    lastActive: async () => ({}),
     // The hub holds no reader facts for a machine's Assistant: no one reads it
     readerFacts: (id: string) => (id === 'm1.a' ? null : { trusted: true }),
     read: async () => ({ ok: true, state: 'working', lines: LINES }),
@@ -128,10 +127,9 @@ describe("the linked machines' sessions, past what the port holds in common", ()
   const remote = (o: { trusted?: boolean; record?: { callerId: string } } = {}) => {
     const forgotten: string[] = []
     // Typed by the members it fakes, so a change to one of them breaks the build here
-    const reader: Pick<LinkedSessions, 'mirrored' | 'readerFacts' | 'read' | 'recall' | 'deleteSession' | 'projects' | 'lastActive'> = {
-      mirrored: () => [{ id: 'm1.c', name: 'child', project: 'p1', state: 'idle', machine: 'Box', isAssistant: false, startedBy: null, starred: true }],
+    const reader: Pick<LinkedSessions, 'mirrored' | 'readerFacts' | 'read' | 'recall' | 'deleteSession' | 'projects'> = {
+      mirrored: () => [{ id: 'm1.c', name: 'child', project: 'p1', state: 'idle', machine: 'Box', isAssistant: false, startedBy: null, starred: true, lastActive: 42 }],
       projects: async () => ({ projects: [], away: [], machines: [] }),
-      lastActive: async () => ({ 'm1.c': 42 }),
       // The hub holds reader facts only for what the machine's mirror shows
       readerFacts: (id) => (id === 'm1.c' ? { trusted: o.trusted ?? true } : null),
       read: async () => ({ ok: true, state: 'idle', lines: LINES }),
@@ -154,7 +152,7 @@ describe("the linked machines' sessions, past what the port holds in common", ()
     expect(await impl.recall('caller', 'plan')).toEqual({ lists: [[{ ...HIT('m1.c'), project: 'shop (not trusted)' }]], notSearched: [{ fact: 'away', computer: 'Desk' }] })
   })
 
-  it("lists a machine's session with its star and its last activity there, so find orders it as this computer's (W24)", async () => {
+  it("lists a machine's session with its star and the last activity its mirror row keeps, so find orders it as this computer's (W24)", async () => {
     const { impl } = remote()
     expect((await impl.sidebar()).sessions).toMatchObject([{ id: 'm1.c', starred: true, lastActive: 42 }])
   })

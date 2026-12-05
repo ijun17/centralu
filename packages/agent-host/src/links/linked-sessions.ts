@@ -346,15 +346,6 @@ export function linkedSessions(
 
     projects: everyProject,
 
-    async lastActive() {
-      // An older build, a slow or a failed answer lists no time; the machine's minute is UTC (transcript-view.ts lastActiveOf)
-      const each = await Promise.all([...machines()].filter((m) => m.reachable).map((m) => boundedAsk(m, 'host.sessions', {}).then((a) => rows(m, a), () => [])))
-      return Object.fromEntries(each.flat().flatMap((r) => {
-        const at = r.lastActive ? Date.parse(`${r.lastActive.replace(' ', 'T')}:00Z`) : NaN
-        return Number.isNaN(at) ? [] : [[r.sessionId, at]]
-      }))
-    },
-
     async createSession(project, opts) {
       const [m, refused] = findProject(project.id)
       if (!m) return refused
@@ -505,7 +496,7 @@ export function linkedSessions(
       return [...machines()].flatMap((m) =>
         [...(m.lastKnown('sessions') ?? []), ...(m.allUnshown?.() ?? [])].flatMap((s) =>
           isObj(s) && typeof s.id === 'string'
-            ? [{ id: m.q.id(s.id), name: oneLineText(s.name), project: typeof s.projectId === 'string' ? s.projectId : null, state: oneLineText(s.state, 40), machine: m.name, isAssistant: isAssistantKind(s.kind), startedBy: typeof s.askedBy === 'string' ? m.q.id(s.askedBy) : null, ...(s.starred === true ? { starred: true } : {}) }]
+            ? [{ id: m.q.id(s.id), name: oneLineText(s.name), project: typeof s.projectId === 'string' ? s.projectId : null, state: oneLineText(s.state, 40), machine: m.name, isAssistant: isAssistantKind(s.kind), startedBy: typeof s.askedBy === 'string' ? m.q.id(s.askedBy) : null, ...(s.starred === true ? { starred: true } : {}), ...(typeof s.lastActive === 'number' ? { lastActive: s.lastActive } : {}) }]
             : [],
         ),
       )

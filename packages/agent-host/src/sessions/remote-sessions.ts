@@ -45,11 +45,12 @@ export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & Pick<Se
     },
     sidebar: async () => {
       const reader = host.reader()
-      // The star and the last activity as each machine has them, so its sessions order as this computer's do (W24)
-      const [linked, active] = await Promise.all([reader?.projects(), reader?.lastActive()])
+      const linked = await reader?.projects()
+      // The star as the machine has it, and the last activity the mirror keeps (owner 12-05, option B), so its sessions order as this computer's do (W24)
+      const active = new Map((reader?.mirrored() ?? []).map((r) => [r.id, r.lastActive ?? 0]))
       return {
         projects: (linked?.projects ?? []).map((p) => ({ id: p.id, name: p.name, machine: p.machine, machineId: p.machineId, trusted: p.trusted ?? null, ...(p.away ? { away: p.away } : {}) })),
-        sessions: rows().map((r) => ({ ...r, parent: r.startedBy, lastActive: active?.[r.id] ?? 0, starred: r.starred === true })),
+        sessions: rows().map((r) => ({ ...r, parent: r.startedBy, lastActive: active.get(r.id) ?? 0, starred: r.starred === true })),
       }
     },
     recall: async (_caller, text, limit) => {

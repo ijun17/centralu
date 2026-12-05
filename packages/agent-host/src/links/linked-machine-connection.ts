@@ -6,6 +6,7 @@ import {
   HostHandover,
   NormalizedEvent,
   LiveStateFields,
+  HostSessionRow,
   applySessionState,
   errorMessage,
   nextStateFor,
@@ -1447,6 +1448,7 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
             if (Array.isArray(list)) this.observe(kind, list)
           }),
         )
+        await this.stampFromList(client)
       } catch (err) {
         this.deps.log?.(`[links] ${this.name}: could not read its lists after connecting: ${(err as Error).message}`)
       }
@@ -1567,8 +1569,29 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
     const row = (this.deps.mirror.read(this.id, 'sessions') ?? []).find((s) => isObj(s) && s.id === sid)
     const live = LiveStateFields.safeParse(row)
     if (!live.success) return
-    applySessionState(live.data, e.data, Date.now())
-    this.deps.mirror.patchSession(this.id, sid, live.data)
+    const now = Date.now()
+    applySessionState(live.data, e.data, now)
+    // The session did something now: its last activity, which `sessions find` orders by (owner 12-05, option B)
+    this.deps.mirror.patchSession(this.id, sid, { ...live.data, lastActive: now })
+  }
+
+  /**
+   * The last activity of each listed session, as the machine's own list of its sessions says it (`host.sessions`, its minute in UTC,
+   * transcript-view.ts lastActiveOf), read once with the lists at each connect; a later stamp from an event stands. A machine
+   * that cannot say (an older build, a failed answer) leaves the stamps as they were
+   */
+  private async stampFromList(client: RemoteClient): Promise<void> {
+    const answer = await client.call('host.sessions', {}).catch(() => null)
+    if (!Array.isArray(answer)) return
+    const rows = this.lastKnown('sessions') ?? []
+    for (const raw of answer) {
+      const r = HostSessionRow.safeParse(raw)
+      const at = r.success && r.data.lastActive ? Date.parse(`${r.data.lastActive.replace(' ', 'T')}:00Z`) : NaN
+      if (!r.success || Number.isNaN(at)) continue
+      const row = rows.find((s) => isObj(s) && s.id === r.data.sessionId)
+      if (!isObj(row)) continue
+      if (typeof row.lastActive !== 'number' || row.lastActive < at) this.deps.mirror.patchSession(this.id, r.data.sessionId, { lastActive: at })
+    }
   }
 
   private classify(s: unknown): void {

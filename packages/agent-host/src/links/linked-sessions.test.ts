@@ -442,18 +442,6 @@ describe("a linked machine in every session's list and search (#984)", () => {
 })
 
 describe('the projects and sessions of linked machines', () => {
-  describe("when each machine's sessions last said or did something, for the order of sessions find (W24)", () => {
-    it('is what the machine says of each, in ms, by the hub’s ids', async () => {
-      const m = machine({ 'host.sessions': [row({ sessionId: 'w1', lastActive: '2026-01-02 03:04' }), row({ sessionId: 'w2' })] })
-      expect(await linkedReader(() => [m]).lastActive()).toEqual({ 'm1.w1': Date.UTC(2026, 0, 2, 3, 4) })
-    })
-
-    it('is none when the machine cannot say (an older build)', async () => {
-      const m = machine({ 'sessions.list': [{ id: 'w1', projectId: 'p1', kind: 'worker', name: 'Worker', state: 'idle' }] })
-      expect(await linkedReader(() => [m]).lastActive()).toEqual({})
-    })
-  })
-
   it('does not wait on a machine that is slow to list its projects: it is counted as away, from its mirror, and the others are heard', async () => {
     const slow: RoutedMachine = {
       ...machine({}, { mirror: { projects: [{ id: 'p-old', name: 'old', path: '/srv/old', defaultTool: null }] } }),
