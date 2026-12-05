@@ -10,6 +10,7 @@ import { Tail } from '../stream-text.js'
 import { endChild, runSsh, SshRunFailure, type SshExpectedLine, type SshRunResult } from './ssh-run.js'
 import { isHostCrash, NodeTooOld } from './node-floor.js'
 import { CONNECT_FAILED } from './away.js'
+import { machineFailureOf, machineRefusal } from './machine-refusals.js'
 import { systemTool } from '../os.js'
 import { durationText, sleep } from '../timing.js'
 
@@ -168,12 +169,12 @@ export function parseConnectionLine(stdout: string, spec?: RemoteSpec): Connecti
     if (raw === undefined) continue
     const o = raw as Partial<ConnectionLine>
     if (o && typeof o === 'object' && typeof o.v === 'number') {
-      if (o.v !== 1) throw new Error(`The remote's Centralu speaks connection format ${o.v}; update Centralu on this computer`)
+      if (o.v !== 1) throw machineRefusal(`The remote's Centralu speaks connection format ${o.v}; update Centralu on this computer`, { reason: 'connection_format', format: o.v, cause: null, exit: null })
       // A token is required only of a remote that does not pair (#1405): an older one always printed it
       const takes: unknown = asObj(raw).takes
       const pairs = Array.isArray(takes) && takes.includes('pair')
       if (typeof o.port !== 'number' || (typeof o.token !== 'string' && !pairs) || typeof o.protocolVersion !== 'number') {
-        throw new Error('The remote answered with an incomplete connection line')
+        throw machineRefusal('The remote answered with an incomplete connection line', { reason: 'connection_incomplete', cause: null, exit: null })
       }
       const install = parseInstall((o as { install?: unknown }).install)
       const autostart = parseAutostart((o as { autostart?: unknown }).autostart)
@@ -196,7 +197,13 @@ export function parseConnectionLine(stdout: string, spec?: RemoteSpec): Connecti
       }
     }
   }
-  throw new Error(`The remote did not print a connection line; its Centralu may predate \`${shimNames(spec).centralu} serve\` (update it there: ${npmInstall(spec)})`)
+  throw machineRefusal(`The remote did not print a connection line; its Centralu may predate \`${shimNames(spec).centralu} serve\` (update it there: ${npmInstall(spec)})`, {
+    reason: 'no_connection_line',
+    serve: `${shimNames(spec).centralu} serve`,
+    install: npmInstall(spec),
+    cause: null,
+    exit: null,
+  })
 }
 
 /** The `others` field (#1405), entry by entry (`credentialsOf`) */
@@ -352,7 +359,7 @@ export function parseDetachLine(stdout: string): DetachAnswer {
       ...(work ? { work } : {}),
     }
   }
-  throw new Error('The remote did not say whether it started')
+  throw machineRefusal('The remote did not say whether it started', { reason: 'start_unsaid', cause: null, exit: null })
 }
 
 /** For tests and for a host the hub can reach directly: no transport, the address is given */
@@ -587,7 +594,9 @@ export function npmInstall(spec: RemoteSpec | undefined): string {
 
 /** Centralu is not found there: what the person types to install it and start it once */
 function notInstalled(where: string, spec: RemoteSpec): Error {
-  return new Error(`Centralu is not installed ${where} (run \`${npmInstall(spec)}\` there, then \`${shimNames(spec).centralu} serve\` once)`)
+  const install = npmInstall(spec)
+  const serve = `${shimNames(spec).centralu} serve`
+  return machineRefusal(`Centralu is not installed ${where} (run \`${install}\` there, then \`${serve}\` once)`, { reason: 'not_installed', serve, install })
 }
 
 /** What the remote command prints when it finds no Centralu to run (`connectionCommand`) */
@@ -601,10 +610,13 @@ const STALE_LAUNCHER = '; if Node was upgraded there, run `centralu serve` once 
  * run its Node: that one fix, not the guess that its Centralu is too old to print the line (the person's own command, a
  * blank one counting as none as `remoteCommand` reads it, never gets it)
  */
-function noAnswer(err: Error, r: RemoteRun, remote: RemoteSpec): string {
+function noAnswer(err: Error, r: RemoteRun, remote: RemoteSpec): Error {
   const why = lastLine(r.stderr)
-  if (r.code === 127 && !remote.command?.trim()) return `The Centralu there did not run: ${why || 'exit 127'}${STALE_LAUNCHER}`
-  return `${err.message}${why ? `: ${why}` : r.code ? ` (exit ${r.code})` : ''}`
+  if (r.code === 127 && !remote.command?.trim()) return new Error(`The Centralu there did not run: ${why || 'exit 127'}${STALE_LAUNCHER}`)
+  const sentence = `${err.message}${why ? `: ${why}` : r.code ? ` (exit ${r.code})` : ''}`
+  const fact = machineFailureOf(err)
+  // The reader's fact (`parseConnectionLine`, `parseDetachLine`) with what the remote said on the way out
+  return 'cause' in fact && 'exit' in fact ? machineRefusal(sentence, { ...fact, cause: why || null, exit: r.code }) : new Error(sentence)
 }
 
 /**
@@ -882,7 +894,7 @@ export class SshTunnel implements Tunnel {
     try {
       answer = parseDetachLine(r.stdout)
     } catch (err) {
-      throw new Error(noAnswer(err as Error, r, remote))
+      throw noAnswer(err as Error, r, remote)
     }
     if (answer.ok) {
       this.linkBound = false
@@ -947,7 +959,7 @@ export class SshTunnel implements Tunnel {
       try {
         r = await this.run(args, stdin, this.opts.execTimeoutMs ?? SSH_EXEC_TIMEOUT_MS, expect)
       } catch (again) {
-        if (again instanceof SshRunFailure && again.kind === 'expected' && again.stage === 1) throw new Error(`${again.message}, twice. The input of a command is not reaching it`)
+        if (again instanceof SshRunFailure && again.kind === 'expected' && again.stage === 1) throw machineRefusal(`${again.message}, twice. The input of a command is not reaching it`, { reason: 'input_not_reaching' })
         throw again
       }
     }
@@ -958,15 +970,16 @@ export class SshTunnel implements Tunnel {
 
   /** The connection line again until the link-bound host answers, or the forward that runs it ends */
   private async untilServing(): Promise<ConnectionLine> {
-    const deadline = Date.now() + (this.opts.startTimeoutMs ?? 30_000)
+    const within = this.opts.startTimeoutMs ?? 30_000
+    const deadline = Date.now() + within
     for (;;) {
       this.ifClosed()
-      if (!this.child) throw new Error(`The ssh session that runs Centralu on ${this.opts.target} ended before it served`)
+      if (!this.child) throw machineRefusal(`The ssh session that runs Centralu on ${this.opts.target} ended before it served`, { reason: 'ended_before_serving' })
       const line = await this.connectionLine()
       if (line.hostRunning) return line
       if (Date.now() > deadline) {
         await this.stopChild()
-        throw new Error(`Centralu on ${this.opts.target} did not start serving in time`)
+        throw machineRefusal(`Centralu on ${this.opts.target} did not start serving in time`, { reason: 'not_serving', within })
       }
       await sleep(500)
     }
@@ -983,7 +996,7 @@ export class SshTunnel implements Tunnel {
   }
 
   private ifClosed(): void {
-    if (this.closing) throw new Error(`The link to ${this.opts.target} was closed`)
+    if (this.closing) throw machineRefusal(`The link to ${this.opts.target} was closed`, { reason: 'link_closed' })
   }
 
   /**
@@ -1047,7 +1060,7 @@ export class SshTunnel implements Tunnel {
       const why = lastLine(r.stderr)
       // Its serve.json may not be read there (#1405): the launcher's own advice, not a guess at an older Centralu
       if (r.code !== 0 && /cannot be read by this user \((EACCES|EPERM)\)/.test(why)) throw new Error(why.replace(/^centralu serve: /, ''))
-      throw new Error(noAnswer(err as Error, r, remote))
+      throw noAnswer(err as Error, r, remote)
     }
   }
 

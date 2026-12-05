@@ -30,6 +30,7 @@ import {
   type SshTunnelOptions,
 } from './tunnel.js'
 import { fakeExe } from '../fake-exe.test-helpers.js'
+import { machineFailureOf } from './machine-refusals.js'
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 import { alive as isAlive } from '../process.test-helpers.js'
 import { removeTree } from '../temp-dir.test-helpers.js'
@@ -623,7 +624,10 @@ describe('the ssh transport, against a fake ssh (#82)', () => {
       }
       await expect(at('exited')).rejects.toThrow(/exited \(1\) before its host answered/)
       await expect(at('old')).rejects.toThrow('The remote did not say whether it started: unknown option for serve: --detach')
+      // The same as its fact, for an agent (R2-40): the remote's own line is its cause
+      expect(machineFailureOf(await at('old').catch((e: unknown) => e))).toMatchObject({ reason: 'start_unsaid', cause: 'unknown option for serve: --detach' })
       await expect(tunnel({ FAKE_SSH_HAS: '' }).startHost()).rejects.toThrow(/not installed on box/)
+      expect(machineFailureOf(await tunnel({ FAKE_SSH_HAS: '' }).startHost().catch((e: unknown) => e))).toEqual({ reason: 'not_installed', serve: 'centralu serve', install: expect.stringContaining('npm') })
     }, 30_000 * SLOW)
 
     it('tells a Node below the floor from other failures: the launcher’s refusal, and a host that crashed at startup (#699)', async () => {

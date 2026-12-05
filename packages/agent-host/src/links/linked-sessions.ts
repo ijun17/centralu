@@ -80,7 +80,7 @@ function cause(err: unknown): string {
 }
 
 /** A machine that is down, as a fact (`AcrossFact` away) */
-const awayFact = (m: RoutedMachine): AcrossFact => ({ fact: 'away', computer: m.name, ...(m.waitsForPerson ? { waitsForPerson: true as const } : m.whyDown ? { attempt: oneLine(m.whyDown, 300) } : {}) })
+const awayFact = (m: RoutedMachine): AcrossFact => ({ fact: 'away', computer: m.name, ...(m.waitsForPerson ? { waitsForPerson: true as const } : m.connectAttempt ? { attempt: m.connectAttempt } : {}) })
 
 /** A word a machine answers with (an error's code or reason), not a sentence */
 const word = (v: unknown): string | null => (typeof v === 'string' && /^[a-z_]{1,40}$/.test(v) ? v : null)

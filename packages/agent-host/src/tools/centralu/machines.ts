@@ -179,7 +179,7 @@ function switchWhy(it: string, f: Extract<MachineFailure, { reason: 'switch_fail
 }
 
 /** Why a machine command was not done or did not finish, from its fact (links/machine-refusals.ts) */
-function machineWhy(m: MachineInfo | null, why: MachineFailure): string {
+export function machineWhy(m: MachineInfo | null, why: MachineFailure): string {
   const it = m ? nm(m) : 'the machine'
   switch (why.reason) {
     case 'busy':
@@ -242,6 +242,24 @@ function machineWhy(m: MachineInfo | null, why: MachineFailure): string {
       return `The npm registry answered ${why.status} for ${plainQuoted(why.url, 300)}, so nothing was installed.`
     case 'registry_signature':
       return `The npm registry's signature on ${plainQuoted(why.package)} does not check out, so nothing was installed.`
+    case 'connection_format':
+      return `${it} answered in connection format ${why.format}, which this computer does not read${theirs(why.cause, why.exit)}; update Centralu on this computer.`
+    case 'connection_incomplete':
+      return `${it} answered with an incomplete connection line${theirs(why.cause, why.exit)}.`
+    case 'no_connection_line':
+      return `${it} printed no connection line${theirs(why.cause, why.exit)}; its Centralu may predate ${plainQuoted(why.serve, 300)} (the person updates it there: ${plainQuoted(why.install, 300)}).`
+    case 'start_unsaid':
+      return `${it} did not say whether Centralu started there${theirs(why.cause, why.exit)}.`
+    case 'not_installed':
+      return `Centralu is not installed on ${it}: install_machine installs it, or the person runs ${plainQuoted(why.install, 300)} there, then ${plainQuoted(why.serve, 300)} once.`
+    case 'input_not_reaching':
+      return `PowerShell on ${it} did not read a step's input, sent twice, so the step did not run.`
+    case 'ended_before_serving':
+      return `The ssh session that runs Centralu on ${it} ended before Centralu answered.`
+    case 'not_serving':
+      return `Centralu on ${it} did not start answering within ${durationText(why.within)}.`
+    case 'link_closed':
+      return `The link to ${it} was closed on this computer while it was under way.`
     case 'bad_distro':
       return `${plainQuoted(why.distro)} is not a WSL distro name Centralu can use (letters, digits, '.', '_' and '-'), so nothing was linked.`
     case 'unlinked':

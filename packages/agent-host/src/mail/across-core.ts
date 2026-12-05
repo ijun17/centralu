@@ -6,6 +6,7 @@ import type { FoundEntry } from './find.js'
 import type { MailReach } from './reach.js'
 import type { DelegationOrigin, Mailbox } from './mailbox.js'
 import type { RefComputers } from './shown-ids.js'
+import type { ConnectAttempt } from '../links/machine-refusals.js'
 
 /**
  * What mail across a link (`MailAcross`, across.ts) is built on: where an address is and how the other side names it, the one call to the other side and
@@ -24,7 +25,7 @@ export type AcrossFact =
    * `waitsForPerson`: nothing here connects it until the person does (`NOT_CONNECTED`); `attempt`: how this computer's attempt to connect it
    * failed (`RoutedMachine.whyDown`, #1532), so an agent can tell a machine that is off from one whose ssh is refused
    */
-  | { fact: 'away'; computer: string; waitsForPerson?: true; attempt?: string }
+  | { fact: 'away'; computer: string; waitsForPerson?: true; attempt?: ConnectAttempt }
   | { fact: 'unlinked' | 'connecting' | 'older' | 'parent_gone' | 'unreadable' | 'no_tool'; computer: string }
   | { fact: 'no_project' }
   | { fact: 'unsure'; computer: string; error: string | null }

@@ -6,9 +6,17 @@ import { shortId } from '../session-ref.js'
 import { durationText } from '../timing.js'
 import type { RemoteStartTexts } from '../sessions/remote-agents.js'
 import { ASK_THE_PERSON } from './start-texts.js'
+import { machineWhy } from './centralu/machines.js'
+import type { ConnectAttempt } from '../links/machine-refusals.js'
 
 /** A machine's sentence to go inside another, without its own full stop */
 const bare = (error: string): string => error.trim().replace(/\.+$/, '')
+
+/** How this computer's attempt to connect a machine that is away stands, as a clause after "not reachable; " */
+const attemptClause = (a: ConnectAttempt): string =>
+  'underWay' in a
+    ? 'an attempt to connect it is still under way'
+    : `the attempt to connect it just now failed: ${bare(a.failed.reason === 'failed' ? a.failed.cause : machineWhy(null, a.failed))}`
 
 /**
  * A remote address as an answer may show it (#1038): the repository it names, never the address as written, which can carry a user and a
@@ -75,7 +83,7 @@ const REFUSED_WHY: Record<string, (computer: string, to: string) => string> = {
 
 /** Why a machine could not be asked just now (`AcrossFact`: away, or a failure), as a noun phrase: this computer's attempt to connect it, a failure's cause */
 export const notAskedWhy = (said: AcrossFact): string => {
-  if (said.fact === 'away') return said.waitsForPerson ? NOT_CONNECTED : `${NOT_REACHABLE}${said.attempt ? `; ${said.attempt}` : ''}`
+  if (said.fact === 'away') return said.waitsForPerson ? NOT_CONNECTED : `${NOT_REACHABLE}${said.attempt ? `; ${attemptClause(said.attempt)}` : ''}`
   if (said.fact === 'no_answer') return `did not answer ${noAnswerWithin(said.within)}`
   if (said.fact === 'dropped') return 'its link dropped before it answered'
   return said.fact === 'failed' ? said.cause : said.fact === 'refused' ? `refused: ${said.why}` : said.fact
@@ -108,7 +116,7 @@ export function acrossRefused(said: AcrossFact, to = 'that session'): string {
     case 'away':
       return said.waitsForPerson
         ? `${said.computer} ${NOT_CONNECTED_PHRASE}.`
-        : `${said.computer} is ${NOT_REACHABLE}${said.attempt ? `; ${said.attempt}` : ''}. Try again once its link is back.`
+        : `${said.computer} is ${NOT_REACHABLE}${said.attempt ? `; ${attemptClause(said.attempt)}` : ''}. Try again once its link is back.`
     case 'unlinked':
       return `${said.computer} is not linked to this computer now.`
     case 'connecting':

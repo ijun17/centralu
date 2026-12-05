@@ -14,6 +14,7 @@ import { linkedSessions } from './linked-sessions.js'
 import { rpcError } from '../rpc-error.js'
 import { Qualifier } from './qualifier.js'
 import type { RoutedMachine } from './router.js'
+import type { ConnectAttempt } from './machine-refusals.js'
 
 /**
  * The hub's side of reading a linked machine (#82 phase 4, plan §12): what a machine answers is fenced before the
@@ -514,7 +515,7 @@ describe('the projects of linked machines, for ask_project (#700)', () => {
 describe('a project lookup connects only the machine the act needs (#1532)', () => {
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
   /** A machine that is down; trying it (`reachForCall`) takes `ms` and then it is up, or stays down with `why` */
-  function downMachine(id: string, name: string, ms: number, o: { comesBack?: boolean; why?: string } = {}) {
+  function downMachine(id: string, name: string, ms: number, o: { comesBack?: boolean; attempt?: ConnectAttempt } = {}) {
     let up = false
     const tried = { count: 0 }
     const base = machine(
@@ -539,8 +540,8 @@ describe('a project lookup connects only the machine the act needs (#1532)', () 
         await sleep(ms)
         up = o.comesBack !== false
       },
-      get whyDown() {
-        return up ? null : (o.why ?? null)
+      get connectAttempt() {
+        return up ? null : (o.attempt ?? null)
       },
     }
     return { m, tried }
@@ -609,7 +610,7 @@ describe('a project lookup connects only the machine the act needs (#1532)', () 
   })
 
   it('waits for a down machine once per window for a name it does not hold, then answers at once and says it was not asked (#1547)', async () => {
-    const { m: far, tried } = downMachine('far', 'Far box', 300 * SLOW, { comesBack: false, why: 'the attempt to connect it just now failed: Operation timed out' })
+    const { m: far, tried } = downMachine('far', 'Far box', 300 * SLOW, { comesBack: false, attempt: { failed: { reason: 'failed', cause: 'Operation timed out' } } })
     const reader = linkedSessions(() => [{ ...far, callWindowMs: 15_000 }])
     const t0 = Date.now()
     const first = await again(reader, 'typo1')
@@ -700,17 +701,17 @@ describe('a project lookup connects only the machine the act needs (#1532)', () 
   })
 
   it('names the machine and what became of the attempt when it stays down, once', async () => {
-    const { m: far } = downMachine('far', 'Far box', 10, { comesBack: false, why: 'the attempt to connect it just now failed: Operation timed out' })
+    const { m: far } = downMachine('far', 'Far box', 10, { comesBack: false, attempt: { failed: { reason: 'failed', cause: 'Operation timed out' } } })
     const reader = linkedSessions(() => [far])
     const [project] = await find(reader, 'old')
-    expect(project!.away).toEqual({ fact: 'away', computer: 'Far box', attempt: 'the attempt to connect it just now failed: Operation timed out' })
+    expect(project!.away).toEqual({ fact: 'away', computer: 'Far box', attempt: { failed: { reason: 'failed', cause: 'Operation timed out' } } })
     expect((await reader.projects({ machineId: 'far' })).away).toEqual([{ machine: 'Far box', machineId: 'far', said: project!.away }])
   })
 
   it('says a machine whose attempt is still going is away with that said, not listed as if it were up', async () => {
-    const { m: far } = downMachine('far', 'Far box', 10, { comesBack: false, why: 'an attempt to connect it is still under way' })
+    const { m: far } = downMachine('far', 'Far box', 10, { comesBack: false, attempt: { underWay: true } })
     const { away } = await linkedSessions(() => [far]).projects({ machineId: 'far' })
-    expect(away).toEqual([{ machine: 'Far box', machineId: 'far', said: { fact: 'away', computer: 'Far box', attempt: 'an attempt to connect it is still under way' } }])
+    expect(away).toEqual([{ machine: 'Far box', machineId: 'far', said: { fact: 'away', computer: 'Far box', attempt: { underWay: true } } }])
   })
 
   describe('sessions start by project name', () => {

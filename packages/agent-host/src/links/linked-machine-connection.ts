@@ -32,6 +32,7 @@ import { credentialCheck, verifierOf } from '../lifecycle/serve-credentials.js'
 import { credentialsOf, dataDirError, HostWorksOnStore, shimNames, StartedNotServing, SwitchUnderWay, thisHubName, type ConnectionLine, type RemoteCredential, type Endpoint, type HostStart, type RemoteAutostart, type RemoteInstall, type Tunnel } from './tunnel.js'
 import { acceptanceKey, compareVersions, mayConnect } from './versions.js'
 import { isNoAnswer } from './away.js'
+import { machineFailureOf, type ConnectAttempt, type MachineFailure } from './machine-refusals.js'
 import { readSwitchStatus, switchResult, type SwitchState } from './update.js'
 
 /**
@@ -303,8 +304,10 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
   private statusWaiters = new Set<() => void>()
   /** When a call last started an attempt (`reachForCall`), and how the attempt a call waited on ended, with when */
   private lastCallAttemptAt = 0
-  private callFailure: string | null = null
+  private callFailure: { said: string; fact: MachineFailure } | null = null
   private callFailureAt = 0
+  /** The row's error that a failed connect set (`tunnel.open`, `startHost`), with its fact: what `attempt` tells an agent */
+  private connectFailure: { error: string; fact: MachineFailure } | null = null
 
   constructor(
     protected record: MachineRecord,
@@ -441,7 +444,8 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
   /** How the attempt a call waited on ended when it did not connect: the machine's own words. One still going is told as it is (`whyDown`) */
   private noteCallFailure(): void {
     if (this.reachable || this.attemptUnderWay) return
-    this.callFailure = this.error?.replace(NEXT_STEP, '') ?? null
+    const said = this.error?.replace(NEXT_STEP, '') ?? null
+    this.callFailure = said === null ? null : { said, fact: this.connectFailure?.error === this.error ? this.connectFailure.fact : { reason: 'failed', cause: said } }
     this.callFailureAt = Date.now()
   }
 
@@ -454,7 +458,15 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
     if (this.reachable) return null
     if (this.attemptUnderWay) return 'an attempt to connect it is still under way'
     if (!this.callFailure || Date.now() - this.callFailureAt > CALL_FAILURE_KEPT_MS) return null
-    return `the attempt to connect it just now failed: ${this.callFailure}`
+    return `the attempt to connect it just now failed: ${this.callFailure.said}`
+  }
+
+  /** `whyDown` as its fact, for an agent (tools/ words it) */
+  get connectAttempt(): ConnectAttempt | null {
+    if (this.reachable) return null
+    if (this.attemptUnderWay) return { underWay: true }
+    if (!this.callFailure || Date.now() - this.callFailureAt > CALL_FAILURE_KEPT_MS) return null
+    return { failed: this.callFailure.fact }
   }
 
   /** An install, update or other operation the person started is running: its retries are part of it (`retryLater`) */
@@ -1139,7 +1151,9 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
           if (await this.switchNode(err, this.floor(), endpoint.line.install?.node ?? null)) return this.doOpen()
           return
         }
-        this.setStatus('not_running', `Centralu could not be started on ${this.name}: ${(err as Error).message}`)
+        const error = `Centralu could not be started on ${this.name}: ${(err as Error).message}`
+        this.connectFailure = { error, fact: machineFailureOf(err) }
+        this.setStatus('not_running', error)
         return this.retryLater()
       }
       if (this.stopped) return
@@ -1300,6 +1314,7 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
       this.startAsked = false
       const message = (err as Error).message
       // The machine does not answer at all (asleep, off, off the network): a state, not an error (#1398)
+      this.connectFailure = { error: message, fact: machineFailureOf(err) }
       this.setStatus(isNoAnswer(message) ? 'away' : 'unreachable', message)
       this.retryLater()
       return null

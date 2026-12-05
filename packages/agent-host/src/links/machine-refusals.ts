@@ -2,8 +2,9 @@ import { z } from 'zod'
 import { failureOf, refusedWith, type OtherFailure } from '../rpc-error.js'
 
 /*
- * Why a linked machine's install, update, rollback, uninstall, start at boot or Disconnect was not done, as a fact (design §10):
- * links/ throws the window's sentence with it (`refusedWith`), and the machine commands word it (`MACHINE_TEXTS.refused`).
+ * Why a linked machine's install, update, rollback, uninstall, start at boot, Disconnect or connect was not done, as a fact (design §10):
+ * links/ throws the window's sentence with it (`refusedWith`), and the machine commands word it (`MACHINE_TEXTS.refused`), a call that
+ * found the machine away its last connect (`AcrossFact` away `attempt`, tools/remote-texts.ts).
  */
 const Known = z.discriminatedUnion('reason', [
   z.object({ reason: z.literal('busy'), with: z.string() }),
@@ -62,11 +63,30 @@ const Known = z.discriminatedUnion('reason', [
   z.object({ reason: z.literal('registry_status'), status: z.number(), url: z.string() }),
   z.object({ reason: z.literal('registry_signature'), package: z.string() }),
   z.object({ reason: z.literal('bad_distro'), distro: z.string() }),
+  /*
+   * What links/tunnel.ts reads there to connect: `cause` is the last line Centralu there wrote on stderr, `exit` its exit code
+   * (null: not read with the answer). `serve` and `install` are the commands the person runs there, in that shell's terms
+   */
+  z.object({ reason: z.literal('connection_format'), format: z.number(), cause: z.string().nullable(), exit: z.number().nullable() }),
+  z.object({ reason: z.literal('connection_incomplete'), cause: z.string().nullable(), exit: z.number().nullable() }),
+  z.object({ reason: z.literal('no_connection_line'), serve: z.string(), install: z.string(), cause: z.string().nullable(), exit: z.number().nullable() }),
+  z.object({ reason: z.literal('start_unsaid'), cause: z.string().nullable(), exit: z.number().nullable() }),
+  z.object({ reason: z.literal('not_installed'), serve: z.string(), install: z.string() }),
+  /** PowerShell there did not read a step's input, sent twice */
+  z.object({ reason: z.literal('input_not_reaching') }),
+  /** The ssh session that runs a link-bound Centralu there ended before it served */
+  z.object({ reason: z.literal('ended_before_serving') }),
+  z.object({ reason: z.literal('not_serving'), within: z.number() }),
+  /** The link was closed on this computer while the call was under way */
+  z.object({ reason: z.literal('link_closed') }),
   z.object({ reason: z.literal('unlinked'), machine: z.string() }),
 ])
 
 export type MachineRefusal = z.infer<typeof Known>
 export type MachineFailure = MachineRefusal | OtherFailure
+
+/** How the attempt to connect a machine that a call waited on stands: still under way, or failed with its fact */
+export type ConnectAttempt = { underWay: true } | { failed: MachineFailure }
 
 export const machineRefusal = (sentence: string, fact: MachineRefusal) => refusedWith(sentence, fact)
 
