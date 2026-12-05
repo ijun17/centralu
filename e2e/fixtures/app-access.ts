@@ -131,7 +131,7 @@ export function appAccessTests(): void {
 
   /*
    * The card an app call raises the first time a project uses another project's app (the card is part B's,
-   * `project_access`; here with `access: 'apps'`). The host side — that "always" is kept per pair and the
+   * `project_access`, naming the app). The host side — that "always" is kept per pair and the
    * app then attaches — is app-access-manager.test.ts.
    */
   test("attaching another project's app asks once for the pair, naming the app, and 'a' answers always", async ({ page }) => {
@@ -147,7 +147,6 @@ export function appAccessTests(): void {
           sid,
           {
             kind: 'project_access',
-            access: 'apps',
             from: { id: from, name: 'website' },
             to: { id: 'p-ops', name: 'ops' },
             text: 'use its app Counter',

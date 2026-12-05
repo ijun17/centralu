@@ -41,7 +41,7 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
 
     const attaching = access.attach(H1, 'Remote box/remote-project/board')
     const card = await hub.answer('allow')
-    expect(card.detail).toMatchObject({ kind: 'project_access', access: 'apps', to: { name: 'remote-project', machine: 'Remote box' } })
+    expect(card.detail).toMatchObject({ kind: 'project_access', to: { name: 'remote-project', machine: 'Remote box' } })
     expect(await attaching).toMatchObject({ ok: true, server: 'app-board', tools: ['echo', 'peek', 'poke', 'hold'] })
 
     // Read-only: no card. It ran on the machine, recorded there under the hub's session, qualified by the hub's link

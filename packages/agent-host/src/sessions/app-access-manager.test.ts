@@ -310,7 +310,7 @@ describe('consent per pair of projects, through the card', () => {
     const s = await create(alpha, 'claude')
     const pending = attach(s.id, 'beta/board')
     await waitFor(() => !!card(s.id))
-    expect(card(s.id)!.detail).toMatchObject({ access: 'apps', from: { id: alpha }, to: { id: beta }, app: { appId: 'board' } })
+    expect(card(s.id)!.detail).toMatchObject({ kind: 'project_access', from: { id: alpha }, to: { id: beta }, app: { appId: 'board' } })
     // Not attached while the person has not answered
     expect(servers(claude.last())).toEqual([])
     mgr.inputs.respondApproval(s.id, card(s.id)!.requestId, 'always')
