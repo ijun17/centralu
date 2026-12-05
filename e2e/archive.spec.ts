@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { newSession, setup } from './fixtures/control.js'
+import { newSession, setup, unstar } from './fixtures/control.js'
 
 /**
  * The session archive (#204), on the mock platform: archive → read → restore → delete for good.
@@ -9,9 +9,13 @@ import { newSession, setup } from './fixtures/control.js'
  * what purging removes) is held by the unit tests; the mock follows the same rules (platform.contract.test.ts).
  */
 
-/** A session in `projectName` that the agent has answered, so the archived conversation has both sides to read */
+/**
+ * A session in `projectName` that the agent has answered, so the archived conversation has both sides to read, with
+ * the star it was made with taken off, as Archive waits for that (#2633)
+ */
 async function answeredSession(page: Page, projectName: string, prompt: string): Promise<string> {
   const id = await newSession(page, projectName, prompt)
+  await unstar(page, id)
   await page.evaluate((sid: string) => {
     const m = (window as any).__mock
     m.emit({ type: 'message_delta', sessionId: sid, role: 'assistant', text: 'noted — the answer is forty-two' })

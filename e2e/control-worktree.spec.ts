@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { setup, newSession } from './fixtures/control.js'
+import { setup, newSession, unstar } from './fixtures/control.js'
 import { openSessionDialog } from './fixtures/new-session.js'
 
 /**
@@ -62,7 +62,9 @@ test('Deleting a worktree session asks first, and deletion requires opting in', 
     ;(window as any).__mock.mockWorktreeDirty = true
   })
 
-  // A worktree session the person makes stands on its own (#561 part 3): it is the project's only row
+  // A worktree session the person makes stands on its own (#561 part 3): it is the project's only row. It starts
+  // starred, and Archive waits for the star to come off (#2633)
+  await unstar(page, await page.evaluate(() => (window as any).__store.getState().focusedSessionId as string))
   await page.getByTestId('sidebar').getByTestId(/^session-menu-/).first().click()
   await page.getByTestId(/^delete-session-/).click()
 
@@ -76,7 +78,8 @@ test('Deleting a worktree session asks first, and deletion requires opting in', 
 
 test('Deleting a non-worktree session never mentions worktrees', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'], trusted: true })
-  await newSession(page, 'alpha', 'regular session')
+  // It starts starred, and Archive waits for the star to come off (#2633)
+  await unstar(page, await newSession(page, 'alpha', 'regular session'))
 
   await page
     .getByTestId(/^session-menu-/)

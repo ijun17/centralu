@@ -76,6 +76,18 @@ export async function newSession(
 }
 
 /**
+ * Takes the star off a session the person made in the window, from its row menu: such a session starts starred, and
+ * Archive is held while it is (#2633)
+ */
+export async function unstar(page: Page, id: string): Promise<void> {
+  await page.getByTestId(`session-menu-${id}`).click()
+  await expect(page.getByTestId(`star-session-${id}`)).toHaveText('Unstar')
+  await page.getByTestId(`star-session-${id}`).click()
+  await expect(page.getByTestId(`star-session-${id}`)).toHaveCount(0)
+  await expect.poll(() => page.evaluate((sid) => (window as any).__mock.sessions.get(sid)?.starred, id)).toBe(false)
+}
+
+/**
  * The model, effort, permission and agent all live **inside a menu** below the composer (not
  * four separate selectors). When `scope` is given, it is that panel's menu — the grid gives each
  * panel its own composer.

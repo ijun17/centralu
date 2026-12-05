@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { tokenColor } from './fixtures/tokens.js'
-import { setup, newSession, pickSetting } from './fixtures/control.js'
+import { setup, newSession, pickSetting, unstar } from './fixtures/control.js'
 import { openSessionDialog, startSession } from './fixtures/new-session.js'
 
 /**
@@ -276,6 +276,8 @@ test('deleting a session: once confirmed it leaves the list and goes to the sess
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'session to delete')
   const id = await page.evaluate(() => [...(window as any).__mock.sessions.keys()][0])
+  // A session made in the window starts starred, and Archive waits for the star to come off (#2633)
+  await unstar(page, id)
 
   await page.getByTestId(`session-menu-${id}`).click()
   await page.getByTestId(`delete-session-${id}`).click()
@@ -310,6 +312,8 @@ test("Deleting a session: by default the original is deleted too — unchecking 
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'session to keep')
   const id = await page.evaluate(() => [...(window as any).__mock.sessions.keys()][0])
+  // A session made in the window starts starred, and Archive waits for the star to come off (#2633)
+  await unstar(page, id)
 
   await page.getByTestId(`session-menu-${id}`).click()
   await page.getByTestId(`delete-session-${id}`).click()
@@ -528,6 +532,8 @@ test('Deleting removes only our own record — the notice states plainly that it
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'session to delete')
   const id = await page.evaluate(() => (window as any).__store.getState().focusedSessionId)
+  // A session made in the window starts starred, and Archive waits for the star to come off (#2633)
+  await unstar(page, id)
 
   await page.getByTestId(`session-menu-${id}`).click()
   await page.getByTestId(`delete-session-${id}`).click()
