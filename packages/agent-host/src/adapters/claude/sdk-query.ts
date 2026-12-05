@@ -156,11 +156,7 @@ export function claudeQueryOptions({ sessionId, opts, userSettings, executablePa
     // A usage probe (#726) and a script's host (#2583) start no server of the person's from ~/.claude.json
     ...(probeIds.has(sessionId) || !userSettings ? { strictMcpConfig: true } : {}),
     resume: opts.resumeExternalId,
-    /*
-     * A session with Centralu's mail asks the person through it (#1630): a question by mail does not hold the turn, lives past a host swap and a
-     * dropped link, and is answered in the Inbox. The CLI's own choice tool is off for it.
-     */
-    ...(opts.centraluTools ? { disallowedTools: ['AskUserQuestion'] } : {}),
+    // The CLI's own choice tool stays on for every session, Centralu's mail or not (owner 12-05 night): its question is the session's card
     // allowedTools is never set (M0: it would shadow canUseTool).
     /*
      * **The callback is passed even in auto** (#171): without it AskUserQuestion never reaches the person. Measured with

@@ -61,9 +61,9 @@ describe('the options of a session\'s query', () => {
     expect(options().settings).toEqual({ crossSessionInbound: 'refuse' })
   })
 
-  it("turn the CLI's own choice tool off for a session that asks the person by mail, and only for one (#1630)", () => {
-    for (const role of ROLE_NAMES) expect(options(undefined, { centraluTools: tools(role) }).disallowedTools, role).toContain('AskUserQuestion')
-    // A session without Centralu's tools has no mail: the card stays its own
+  // Owner 12-05 night: Centralu does not turn an agent CLI's own tools off; its question shows as the session's card
+  it("leave the CLI's own choice tool on for every session, one with Centralu's mail too", () => {
+    for (const role of ROLE_NAMES) expect(options(undefined, { centraluTools: tools(role) }).disallowedTools, role).not.toContain('AskUserQuestion')
     expect(options().disallowedTools).not.toContain('AskUserQuestion')
   })
 

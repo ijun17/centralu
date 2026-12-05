@@ -476,10 +476,11 @@ Each line: what is decided, the alternative not taken, and why. Numbers are cons
     `answer` in the thread (`mail.reply` with `answers`: the answer goes to the question pressed, which must offer those words and not be answered already, `facts.picked`), which wakes the asker as any answer does, and the list then locks: the picked row stays lit ("You chose"), the others fade, and a
     question is answered once. The reply box stays, so the person may always answer in their own words (the list then says "Answered"). The window finds
     the answer as the person's message that names the question (`replyTo`); a window that cannot draw choices still shows the question and takes the answer.
-  - **The CLI's own choice tool is off** in every Claude session that has the mail tool (`disallowedTools: ['AskUserQuestion']`,
-    `sdk-query.ts`, for every session with Centralu's tools). The mail tool's `send` says to ask the person with kind: "question" (a test pins it), within the ceiling, which did not rise
-    (docs/tool-cost.md #1630). A session
-    without Centralu's tools keeps the question card. Codex's `request_user_input` exists only in its
+  - **The CLI's own choice tool stays on** in every Claude session, the ones with the mail tool too (owner 2026-12-05: Centralu
+    does not turn an agent CLI's own tools off; #1630 had turned it off for them). Its question is the session's choice card, as
+    in a session without Centralu's tools; it costs about 4,240 characters in every request (docs/tool-cost.md §19). The mail
+    tool's `send` says to ask the person with kind: "question" (a test pins it), within the ceiling, which did not rise
+    (docs/tool-cost.md #1630). Codex's `request_user_input` exists only in its
     plan mode and behind a feature flag, neither of which Centralu turns on, so it has nothing to switch off.
     Approvals stay cards: they hold a tool call.
   - **Every mail to the person raises an OS notification**, of any kind (`mail_changed.arrived`, through the same port and

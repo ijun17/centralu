@@ -1199,3 +1199,23 @@ these options.
 Not measured: tokens through `pnpm measure:tools --live`; reminders the CLI may add to a conversation about its task list
 (`CLAUDE_CODE_TODO_REMINDER_MODE` exists in the binary; no run with a model was made); how often a model uses the tools
 unasked. A session with Centralu's MCP tools was not captured; the four definitions do not depend on them.
+
+## 19. Claude's own question tool, on again (#1630, owner 2026-12-05)
+
+`AskUserQuestion` is the CLI's own tool; #1630 turned it off for every Claude session with Centralu's mail (`disallowedTools`
+in `claudeQueryOptions`), so that such a session asked the person by mail. The owner turned it on again: Centralu does not
+turn an agent CLI's own tools off. Its question is the session's choice card, as in a session without Centralu's tools
+(`ClaudeSessionCards.canUseTool`, the `AskUserQuestion` branch).
+
+**Measured** (CLI 2.1.316, macOS, 2026-12-06): the requests a session's CLI sends as Centralu starts it (stream-json in
+and out, `--permission-prompt-tool stdio`, `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`), against a local server that recorded each
+body, with an empty config folder, once as now and once with `--disallowedTools AskUserQuestion`. In `claude -p` without
+`--permission-prompt-tool` the CLI does not offer the tool at all, so that mode measures nothing. Both request shapes the
+CLI sent (13 and 30 tools) grew by the same **4,244 characters**: the definition as sent (name, description and schema,
+compact JSON) is 4,241, its description 1,139. The system prompt (28,213) and the rest of the body did not change. At about
+4 characters a token that is **about 1,060 more tokens in every request** of a Claude session that has Centralu's mail
+(computed from the characters, not counted by the API); in the cached tool list, so mostly cache reads after the first
+request (inferred, not measured).
+
+Not measured: whether agents still ask the person by mail, or ask through the card instead (the owner's evaluation rerun);
+tokens through `pnpm measure:tools --live`.
