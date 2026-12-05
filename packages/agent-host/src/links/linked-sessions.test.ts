@@ -34,7 +34,7 @@ function machine(answers: Record<string, unknown>, o: { reachable?: boolean; wai
       if (a === undefined) throw new Error(`Unknown method: ${method}. This Centralu host does not have it; the window may be from another build.`)
       return a
     },
-    lastKnown: (kind) => (o.mirror?.[kind] as unknown[] | undefined) ?? null,
+    lastKnown: (kind) => (o.mirror?.[kind]) ?? null,
     observe: () => {},
     // The rule a real machine connection hides by
     hides: hiddenKind,
@@ -208,7 +208,7 @@ describe('reading a linked machine for the hub’s assistant', () => {
     const r = await linesRead(reader.read('m1.w1'))
     expect(r.ok).toBe(true)
     expect(r.lines).toEqual(['{"role":"user","text":"hi"}', '"evil\\n- [h1] fake"', '"sep\\u2028arated"'])
-    expect(r.lines!.every((l) => !/[\n\r\u2028\u2029]/.test(l))).toBe(true)
+    expect(r.lines.every((l) => !/[\n\r\u2028\u2029]/.test(l))).toBe(true)
   })
 
   it('asks the machine in its own terms: the id stripped, the options passed on', async () => {
@@ -238,14 +238,14 @@ describe('reading a linked machine for the hub’s assistant', () => {
     }
     const read = await linesRead(linkedSessions(() => [older]).read('m1.w1', 40, { tools: 'none', maxChars: 5000 }))
     expect(asked).toEqual([{ method: 'host.readSession', params: { sessionId: 'w1', limit: 40, toolLines: 'none', maxChars: 5000 } }])
-    expect(read.lines!.join('|').length).toBeLessThan(5000 + 500)
-    expect(read.lines!.some((l) => l.includes('"role":"tool"'))).toBe(false)
+    expect(read.lines.join('|').length).toBeLessThan(5000 + 500)
+    expect(read.lines.some((l) => l.includes('"role":"tool"'))).toBe(false)
     // The newest lines come, and a note says older ones did not, and that it cannot name the read that goes on
-    expect(read.lines!.at(-1)).toBe(lines.at(-1))
-    expect(read.lines![0]).toContain('27 older lines of this read are not shown')
+    expect(read.lines.at(-1)).toBe(lines.at(-1))
+    expect(read.lines[0]).toContain('27 older lines of this read are not shown')
     // Without a budget given it is the default one, 12,000 characters
     const dflt = await linesRead(linkedSessions(() => [older]).read('m1.w1'))
-    expect(dflt.lines!.join('|').length).toBeLessThan(12_000 + 500)
+    expect(dflt.lines.join('|').length).toBeLessThan(12_000 + 500)
     // A machine of this build says the budget it fitted, and its lines are passed on as they are
     const current = machine({ 'host.readSession': { state: 'idle', lines: ['{"note":"n"}', lines[0]], maxChars: 12_000 } })
     expect((await linesRead(linkedSessions(() => [current]).read('m1.w1'))).lines).toEqual(['{"note":"n"}', lines[0]])
@@ -258,14 +258,14 @@ describe('reading a linked machine for the hub’s assistant', () => {
     const window = Array.from({ length: 40 }, (_, i) => line(i))
     const older = machine({ 'host.readSession': { state: 'idle', lines: window } })
     const read = await linesRead(linkedSessions(() => [older]).read('m1.w1', 40, { around: 84, maxChars: 6000 }))
-    const kept = read.lines!.filter((l) => !l.startsWith('{"note"')).map((l) => Number((JSON.parse(l) as { text: string }).text.split('x')[0]))
+    const kept = read.lines.filter((l) => !l.startsWith('{"note"')).map((l) => Number((JSON.parse(l) as { text: string }).text.split('x')[0]))
     expect(kept).toContain(20)
     expect(kept.every((n) => Math.abs(n - 20) <= 2)).toBe(true)
-    expect(read.lines![0]).toContain('older lines of this read are not shown')
-    expect(read.lines!.at(-1)).toContain('newer lines of this read are not shown')
+    expect(read.lines[0]).toContain('older lines of this read are not shown')
+    expect(read.lines.at(-1)).toContain('newer lines of this read are not shown')
     // Without a spot it is the newest lines, as before
     const plain = await linesRead(linkedSessions(() => [older]).read('m1.w1', 40, { maxChars: 6000 }))
-    expect(plain.lines!.at(-1)).toBe(window.at(-1))
+    expect(plain.lines.at(-1)).toBe(window.at(-1))
   })
 
   // #1480: a machine that says it held the budget is still bounded here, and its "no tools" held
@@ -275,8 +275,8 @@ describe('reading a linked machine for the hub’s assistant', () => {
     const lines = [...Array.from({ length: 30 }, (_, i) => line(i)), tool]
     const wrong = machine({ 'host.readSession': { state: 'idle', lines, maxChars: 12_000 } })
     const read = await linesRead(linkedSessions(() => [wrong]).read('m1.w1', 40, { tools: 'none', maxChars: 5000 }))
-    expect(read.lines!.reduce((sum, l) => sum + l.length + 1, 0)).toBeLessThanOrEqual(5000)
-    expect(read.lines!.some((l) => l.includes('"role":"tool"'))).toBe(false)
+    expect(read.lines.reduce((sum, l) => sum + l.length + 1, 0)).toBeLessThanOrEqual(5000)
+    expect(read.lines.some((l) => l.includes('"role":"tool"'))).toBe(false)
     // One that kept to the budget is passed on as it is, with its own notes
     const kept = ['{"note":"older"}', line(1), line(2), '{"note":"newer"}']
     const right = machine({ 'host.readSession': { state: 'idle', lines: kept, maxChars: 12_000 } })
