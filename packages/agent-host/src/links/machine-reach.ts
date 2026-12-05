@@ -1,5 +1,5 @@
 import { oneLineText } from '@cc/protocol'
-import { awayPhrase, NOT_CONNECTED, NOT_REACHABLE } from '../adapters/contract.js'
+import { NOT_CONNECTED_PHRASE, NOT_REACHABLE } from '../adapters/contract.js'
 
 /** How long a list of a machine's or a hub's projects may take before it counts as away for the call (#700, #984): a name is looked up on every ask_project, so one slow or half-open link must not hold the rest up; the link's own call timeout is much longer */
 export const LOOKUP_MS = 4000
@@ -7,10 +7,7 @@ export const LOOKUP_MS = 4000
 /** What these sentences read of a machine (`RoutedMachine`'s fields; not imported from `router.ts`, which imports this file) */
 type Away = { readonly name: string; readonly whyDown?: string | null; readonly waitsForPerson?: boolean }
 
-/**
- * `NOT_REACHABLE`, with the attempt a call made to connect the machine (#1532): still under way, or failed in the attempt's own
- * words, so an agent can tell a machine that is off from one whose ssh is refused
- */
+/** `NOT_REACHABLE`, with the attempt a call made to connect the machine (#1532): still under way, or failed in its own words */
 export const notReachable = (m: Pick<Away, 'whyDown'>): string => (m.whyDown ? `${NOT_REACHABLE}; ${oneLineText(m.whyDown, 300)}` : NOT_REACHABLE)
 
 /**
@@ -19,7 +16,7 @@ export const notReachable = (m: Pick<Away, 'whyDown'>): string => (m.whyDown ? `
  * the attempt at the hub's start over) says so at once and names the person; no call connects it by itself. `tail`: how the sentence ends
  */
 export const awaySentence = (m: Away, tail: string): string =>
-  m.waitsForPerson ? `${m.name} ${awayPhrase(NOT_CONNECTED)}, then try again` : `${m.name} is ${notReachable(m)}; ${tail}`
+  m.waitsForPerson ? `${m.name} ${NOT_CONNECTED_PHRASE}, then try again` : `${m.name} is ${notReachable(m)}; ${tail}`
 
 /** What a call that needs a machine reads of it to reach it (`RoutedMachine`'s fields) */
 type Reachable = { readonly reachable: boolean; readonly attemptUnderWay?: boolean; settled?(): Promise<void>; reachForCall?(): Promise<void>; offerAnswered?(): Promise<void> }
@@ -42,8 +39,5 @@ export const settleForCall = async (m: Reachable): Promise<void> => {
 export const windowAwaySentence = (m: Away, tail: string): string =>
   m.waitsForPerson ? `${m.name} is not connected. Connect it in Settings → Machines, then try again.` : awaySentence(m, tail)
 
-/** How a refusal about a machine that is `away` (its reason, as `awayPhrase` reads it) ends: a machine that waits for the person is not waited for */
-export const tryAgainAfter = (away: string): string => (away === NOT_CONNECTED ? 'Try again once the person has connected it.' : 'Try again once its link is back.')
-
-/** A call an agent made, refused because `machine` is `away`: what did not happen (`so`), and when to try again (#1143) */
-export const awayRefusal = (machine: string, away: string, so: string): string => `${machine} ${awayPhrase(away)}, so ${so}. ${tryAgainAfter(away)}`
+/** An app call across a link refused because `machine` is not reachable: what did not happen (`so`), and when to try again (#1143) */
+export const awayRefusal = (machine: string, so: string): string => `${machine} is ${NOT_REACHABLE}, so ${so}. Try again once its link is back.`

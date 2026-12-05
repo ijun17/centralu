@@ -30,7 +30,7 @@ describe('projectNamed', () => {
 describe('projectNamed across machines (#1547)', () => {
   const SITE = { id: 'p1', name: 'site' }
   const desk = (name: string) => ({ id: 'm2.pd', name, machine: 'Desk', machineId: 'm2', path: '/d', defaultTool: null })
-  const laptopDown = { machine: 'Laptop', machineId: 'm1', why: 'not reachable right now' }
+  const laptopDown = { machine: 'Laptop', machineId: 'm1', said: { fact: 'away', computer: 'Laptop' } }
   const deskUp = { machine: 'Desk', machineId: 'm2' }
   const reader = (projects: object[], away: object[] = []) => {
     const lookups: unknown[] = []

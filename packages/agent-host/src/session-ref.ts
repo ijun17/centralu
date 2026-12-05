@@ -1,6 +1,7 @@
 import { oneLineText } from '@cc/protocol'
 import { trustedJsonText } from './json-value.js'
 import { find } from './find.js'
+import type { AcrossFact } from './mail/across-core.js'
 
 /*
  * How every tool names a session (docs/agent-host/tool-profiles.md "Naming a session"): by its id, whole or as its short
@@ -32,8 +33,8 @@ export type ProjectRow = {
   machineId: string | null
   /** null when its machine does not say */
   trusted: boolean | null
-  /** Why its machine could not be asked just now, so its sessions are what was last known */
-  away?: string
+  /** Why its machine could not be asked just now, as a fact the tools word, so its sessions are what was last known */
+  away?: AcrossFact
 }
 
 /** A session as the list places it */

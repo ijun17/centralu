@@ -1,16 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
 import type { LinkedSessions, RecallHit } from '../adapters/contract.js'
+import type { AcrossFact } from '../mail/across-core.js'
 import { Store } from '../dev-services/store.js'
 import { localSessions, type LocalPortsHost } from './local-ports.js'
-import type { SessionsImpl } from './ports.js'
+import type { ActOutcome, SessionsImpl } from './ports.js'
 import { remoteSessions } from './remote-sessions.js'
 
 /**
  * One suite for the sessions port's two implementations (design §10 "포트마다 시험 묶음 하나를 로컬·원격 구현에 두 번"): this computer's over
  * the manager's parts, the linked machines' over a fake link. Each world holds the same sessions: `worker`, readable and working; the
  * Assistant, which no one reads; `kept`, whose archive is refused where it lives. What each refusal says is the implementation's own
- * (session-reads.ts, the machine's answer): the suite pins that it is passed on as it is
+ * (session-reads.ts's text; a machine's failure as the fact the tools word, with its cause): the suite pins that it is passed on as it is
  */
 
 type World = {
@@ -19,6 +20,8 @@ type World = {
   ids: { worker: string; assistant: string; kept: string }
   stopped: () => string[]
   archived: () => string[]
+  /** What the archive of `kept` answers here */
+  keptRefused: ActOutcome
 }
 
 const HIT = (sessionId: string): RecallHit => ({ sessionId, session: 'worker', project: 'shop', snippet: 'the plan', seq: 3 })
@@ -48,8 +51,11 @@ function localWorld(): World {
     stoppedBy: () => {},
     interrupt: (id: string) => void stopped.push(id),
   } as unknown as LocalPortsHost
-  return { impl: localSessions(host), ids: { worker: 'w', assistant: 'a', kept: 'k' }, stopped: () => stopped, archived: () => archived }
+  return { impl: localSessions(host), ids: { worker: 'w', assistant: 'a', kept: 'k' }, stopped: () => stopped, archived: () => archived, keptRefused: { state: 'refused', text: 'kept: refused where it lives' } }
 }
+
+/** The machine's failure to archive `kept`: a fact with its cause */
+const KEPT: AcrossFact = { fact: 'failed', computer: 'Box', cause: 'kept: refused where it lives' }
 
 function remoteWorld(): World {
   const stopped: string[] = []
@@ -59,25 +65,26 @@ function remoteWorld(): World {
     { id: 'm1.a', name: 'Assistant', project: null, state: 'idle', machine: 'Box', isAssistant: true, startedBy: null },
     { id: 'm1.k', name: 'kept', project: 'p1', state: 'idle', machine: 'Box', isAssistant: false, startedBy: null },
   ]
-  const reader = {
+  // Typed by the members it fakes, so a change of their answers fails here rather than passing an old shape through
+  const reader: Pick<LinkedSessions, 'mirrored' | 'readerFacts' | 'read' | 'recall' | 'interrupt' | 'deleteSession' | 'projects'> = {
     mirrored: () => mirrored,
     // The hub holds no reader facts for a machine's Assistant: no one reads it
     readerFacts: (id: string) => (id === 'm1.a' ? null : { trusted: true }),
     read: async () => ({ ok: true, state: 'working', lines: LINES }),
     recall: async () => ({ hits: [[HIT('m1.w'), HIT('m1.a')]], notSearched: [] }),
     interrupt: async (id: string) => (stopped.push(id), { ok: true }),
-    deleteSession: async (id: string) => (id === 'm1.k' ? { ok: false, error: 'kept: refused where it lives' } : (archived.push(id), { ok: true })),
+    deleteSession: async (id: string) => (id === 'm1.k' ? { ok: false, said: KEPT } : (archived.push(id), { ok: true })),
     projects: async () => ({ projects: [{ id: 'm1.p1', name: 'shop', path: '/shop', defaultTool: null, machine: 'Box', machineId: 'm1', trusted: true }], away: [], machines: [] }),
-  } as unknown as LinkedSessions
+  }
   const forgotten = vi.fn()
   const impl = remoteSessions({
-    reader: () => reader,
+    reader: () => reader as LinkedSessions,
     remote: () => ({ start: vi.fn(), archived: forgotten, of: () => undefined }),
     sessionTexts: { notReadable: (id) => `Not a session you can read: ${id}`, notTrusted: ' (not trusted)' },
     noLinks: 'no links',
     address: () => undefined,
   })
-  return { impl, ids: { worker: 'm1.w', assistant: 'm1.a', kept: 'm1.k' }, stopped: () => stopped, archived: () => archived }
+  return { impl, ids: { worker: 'm1.w', assistant: 'm1.a', kept: 'm1.k' }, stopped: () => stopped, archived: () => archived, keptRefused: { state: 'refused', said: KEPT } }
 }
 
 describe.each([
@@ -97,9 +104,9 @@ describe.each([
   })
 
   it('archives a session and names it; a refusal where it lives is answered as it is', async () => {
-    const { impl, ids, archived } = world()
+    const { impl, ids, archived, keptRefused } = world()
     expect(await impl.archive('caller', ids.worker)).toEqual({ state: 'done', session: { id: ids.worker, name: 'worker' } })
-    expect(await impl.archive('caller', ids.kept)).toEqual({ state: 'refused', text: 'kept: refused where it lives' })
+    expect(await impl.archive('caller', ids.kept)).toEqual(keptRefused)
     expect(archived()).toEqual([ids.worker])
   })
 
@@ -123,7 +130,7 @@ describe("the linked machines' sessions, past what the port holds in common", ()
       mirrored: () => [{ id: 'm1.c', name: 'child', project: 'p1', state: 'idle', machine: 'Box', isAssistant: false, startedBy: null }],
       readerFacts: () => ({ trusted: o.trusted ?? true }),
       read: async () => ({ ok: true, state: 'idle', lines: LINES }),
-      recall: async () => ({ hits: [[HIT('m1.c')]], notSearched: ['Desk (not reachable right now)'] }),
+      recall: async () => ({ hits: [[HIT('m1.c')]], notSearched: [{ fact: 'away', computer: 'Desk' }] }),
       deleteSession: async () => ({ ok: true }),
     } as unknown as LinkedSessions
     const impl = remoteSessions({
@@ -139,7 +146,7 @@ describe("the linked machines' sessions, past what the port holds in common", ()
   it("marks what a session of a project its machine does not trust says, and names the machines it could not search", async () => {
     const { impl } = remote({ trusted: false })
     expect(await impl.read('caller', 'm1.c', {})).toMatchObject({ ok: true, untrusted: true })
-    expect(await impl.recall('caller', 'plan')).toEqual({ lists: [[{ ...HIT('m1.c'), project: 'shop (not trusted)' }]], notSearched: ['Desk (not reachable right now)'] })
+    expect(await impl.recall('caller', 'plan')).toEqual({ lists: [[{ ...HIT('m1.c'), project: 'shop (not trusted)' }]], notSearched: [{ fact: 'away', computer: 'Desk' }] })
   })
 
   it("names the session here that started a child there as its parent, and forgets the hub's record of a child it archived", async () => {

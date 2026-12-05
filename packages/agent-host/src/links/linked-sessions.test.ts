@@ -6,7 +6,7 @@ import { sessionLiveDefaults } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { HostSessionManager } from '../host-session-manager.js'
 import { takeInTurns } from '../sessions/snippet.js'
-import { NOT_CONNECTED_PHRASE, type LinkedSessions } from '../adapters/contract.js'
+import type { LinkedSessions } from '../adapters/contract.js'
 import { sidebarList } from '../tools/sidebar-list.js'
 import { scriptedAdapters } from './scripted-agent.test-helpers.js'
 import { hiddenKind } from './linked-machine-connection.js'
@@ -315,19 +315,19 @@ describe('reading a linked machine for the hub’s assistant', () => {
     }
     const reader = linkedSessions(() => [away])
     expect(await reader.list()).toEqual([
-      expect.objectContaining({ sessionId: 'm1.w1', project: '(project no longer exists)', state: 'working', away: 'not reachable right now' }),
+      expect.objectContaining({ sessionId: 'm1.w1', project: '(project no longer exists)', state: 'working' }),
     ])
     // A report names the session's project in the same words as the list
     expect(reader.describe('m1.w1')).toMatchObject({ projectName: '(project no longer exists)', project: '(project no longer exists) on Box' })
     expect(reader.describe('m1.orch')).toMatchObject({ projectName: '(none)' })
-    expect(await reader.recall('x', 12)).toEqual({ hits: [[]], notSearched: ['Box (not reachable right now)'] })
+    expect(await reader.recall('x', 12)).toEqual({ hits: [[]], notSearched: [{ fact: 'away', computer: 'Box' }] })
     expect(await reader.read('m1.w1')).toMatchObject({ ok: false, said: { fact: 'away', computer: 'Box' } })
     expect(asked).toBe(0)
   })
 
   it('recall names a machine the person disconnected as that, and where to connect it, not as one that may come back', async () => {
     const off = machine({}, { reachable: false, waitsForPerson: true })
-    expect(await linkedSessions(() => [off]).recall('x', 12)).toEqual({ hits: [[]], notSearched: [`Box ${NOT_CONNECTED_PHRASE}`] })
+    expect(await linkedSessions(() => [off]).recall('x', 12)).toEqual({ hits: [[]], notSearched: [{ fact: 'away', computer: 'Box', waitsForPerson: true }] })
   })
 
   it('knows only ids of machines it links to', () => {
@@ -351,13 +351,10 @@ describe("a linked machine in every session's list and search (#984)", () => {
     const fine = machine({ 'host.sessions': [row()], 'host.recall': [{ sessionId: 'w1', session: 'Worker', project: 'api', snippet: 'found', seq: 4 }] })
     const reader = linkedSessions(() => [slow(), fine], undefined, { lookupMs: 30 })
     const listed = await reader.list()
-    expect(listed.map((s) => [s.sessionId, s.away])).toEqual([
-      ['slow.w9', 'did not answer within 30 milliseconds'],
-      ['m1.w1', undefined],
-    ])
+    expect(listed.map((s) => s.sessionId)).toEqual(['slow.w9', 'm1.w1'])
     const { hits, notSearched } = await reader.recall('found', 5)
     expect(hits.flat().map((h) => h.sessionId)).toEqual(['m1.w1'])
-    expect(notSearched).toEqual(['Slow box (did not answer within 30 milliseconds)'])
+    expect(notSearched).toEqual([{ fact: 'failed', computer: 'Slow box', cause: 'did not answer within 30 milliseconds' }])
   })
 
   it("tells a reader from the mirror whether a machine's session's project is trusted, and nothing of its Assistant (#1941)", () => {
@@ -418,9 +415,10 @@ describe('the projects of linked machines, for ask_project (#700)', () => {
     const t0 = Date.now()
     const { projects, away } = await reader.projects()
     expect(Date.now() - t0).toBeLessThan(2000)
-    expect(away).toEqual([{ machine: 'Slow box', machineId: 'slow', why: 'did not answer within 30 milliseconds' }])
+    const late = { fact: 'failed', computer: 'Slow box', cause: 'did not answer within 30 milliseconds' }
+    expect(away).toEqual([{ machine: 'Slow box', machineId: 'slow', said: late }])
     expect(projects.map((p) => [p.id, p.machine, p.away])).toEqual([
-      ['slow.p-old', 'Slow box', 'did not answer within 30 milliseconds'],
+      ['slow.p-old', 'Slow box', late],
       ['m1.p1', 'Box', undefined],
     ])
   })
@@ -692,14 +690,14 @@ describe('a project lookup connects only the machine the act needs (#1532)', () 
     const { m: far } = downMachine('far', 'Far box', 10, { comesBack: false, why: 'the attempt to connect it just now failed: Operation timed out' })
     const reader = linkedSessions(() => [far])
     const [project] = await find(reader, 'old')
-    expect(project!.away).toBe('not reachable right now; the attempt to connect it just now failed: Operation timed out')
-    expect((await reader.projects({ machineId: 'far' })).away).toEqual([{ machine: 'Far box', machineId: 'far', why: project!.away }])
+    expect(project!.away).toEqual({ fact: 'away', computer: 'Far box', attempt: 'the attempt to connect it just now failed: Operation timed out' })
+    expect((await reader.projects({ machineId: 'far' })).away).toEqual([{ machine: 'Far box', machineId: 'far', said: project!.away }])
   })
 
   it('says a machine whose attempt is still going is away with that said, not listed as if it were up', async () => {
     const { m: far } = downMachine('far', 'Far box', 10, { comesBack: false, why: 'an attempt to connect it is still under way' })
     const { away } = await linkedSessions(() => [far]).projects({ machineId: 'far' })
-    expect(away).toEqual([{ machine: 'Far box', machineId: 'far', why: 'not reachable right now; an attempt to connect it is still under way' }])
+    expect(away).toEqual([{ machine: 'Far box', machineId: 'far', said: { fact: 'away', computer: 'Far box', attempt: 'an attempt to connect it is still under way' } }])
   })
 
   describe('sessions start by project name', () => {

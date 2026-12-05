@@ -173,7 +173,7 @@ export class LinkedApps {
    */
   withheldWhy(hub: AppsPeer, appId: string, sessionId: string): string {
     const copy = `This computer's copy of ${appId} is not used in its place.`
-    if (!hub.reachable) return `${awayRefusal(hub.name, NOT_REACHABLE, `${appId} there was not called; nothing ran`)} ${copy}`
+    if (!hub.reachable) return `${awayRefusal(hub.name, `${appId} there was not called; nothing ran`)} ${copy}`
     const missed = this.lists.get(key(hub.id, sessionId))?.missed
     if (missed) {
       const what = missed === NOT_REACHABLE ? 'did not answer in time with the apps it offers this session' : `could not be asked for its apps (${missed})`
@@ -285,7 +285,7 @@ export class LinkedApps {
     if (!peer.reachable) {
       // A tool not in a list the session has would be refused there anyway; with no list yet, it may be one
       if (!opts.notListed || !app.tools) this.calledAway(peer, sessionId, opts.name ?? ref.appId)
-      return failed('', awayRefusal(peer.name, NOT_REACHABLE, `${what} was not called; nothing ran`))
+      return failed('', awayRefusal(peer.name, `${what} was not called; nothing ran`))
     }
     if (!peer.answers) return failed('', `Update Centralu on ${peer.name} to use its apps from here. Nothing ran.`)
     // Called now, it is no longer one that was not called (`back`)
@@ -339,7 +339,7 @@ export class LinkedApps {
   async runStatus(sessionId: string, ref: AppRef, runId: string): Promise<AppCallOutcome | 'running'> {
     const hit = this.where(sessionId, ref)
     if (!hit) return failed(runId, 'That app is not offered to this session from its computer now.')
-    if (!hit.peer.reachable) return failed(runId, awayRefusal(hit.peer.name, NOT_REACHABLE, `run ${runId} cannot be looked up`))
+    if (!hit.peer.reachable) return failed(runId, awayRefusal(hit.peer.name, `run ${runId} cannot be looked up`))
     try {
       const raw = await hit.peer.call('appCall', { call: randomUUID(), session: sessionId, projectId: hit.app.projectId, appId: ref.appId, tool: 'run_status', args: { run_id: runId }, waitMs: 1_000 }, this.deps.lookupMs ?? LOOKUP_MS)
       const r = LinkedAppCallResult.safeParse(raw)

@@ -1019,7 +1019,7 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     await drop(r, { sshAnswers: true })
     const opens = r.tunnel.opens
     expect(await r.reader.read('m1.w1', 1)).toMatchObject({ ok: false, said: { fact: 'away', waitsForPerson: true } })
-    expect((await r.reader.projects()).away).toEqual([expect.objectContaining({ machineId: 'm1', why: expect.stringContaining('not connected') })])
+    expect((await r.reader.projects()).away).toEqual([expect.objectContaining({ machineId: 'm1', said: expect.objectContaining({ fact: 'away', waitsForPerson: true }) })])
     await pause(100)
     expect(r.tunnel.opens).toBe(opens)
     expect(r.hub.row().status).not.toBe('connected')

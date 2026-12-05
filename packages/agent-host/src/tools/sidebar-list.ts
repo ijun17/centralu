@@ -3,6 +3,7 @@ import { trustedJsonText } from '../json-value.js'
 import { find } from '../find.js'
 import { label, projectLabel, projectShortId, type ListedSession, type ProjectRow } from '../session-ref.js'
 import { noProjectNamed } from './project-texts.js'
+import { notAskedWhy } from './remote-texts.js'
 
 /*
  * `sessions find` as the sidebar shows it (docs/agent-host/tool-profiles.md "Finding sessions"): each project under its
@@ -22,7 +23,7 @@ export type ListQuery = { words?: readonly string[]; project?: string; since?: n
 const projectKey = (id: string | null, machine: string | null | undefined) => `${machine ?? ''}|${id ?? ''}`
 
 const heading = (p: ProjectRow) =>
-  [p.id ? projectLabel(p) : p.name, p.machine ?? 'this machine', p.trusted === null ? null : p.trusted ? 'trusted' : 'not trusted', p.away ? `away: ${p.away}` : null].filter(Boolean).join(' · ')
+  [p.id ? projectLabel(p) : p.name, p.machine ?? 'this machine', p.trusted === null ? null : p.trusted ? 'trusted' : 'not trusted', p.away ? `away: ${notAskedWhy(p.away)}` : null].filter(Boolean).join(' · ')
 
 /** Whether `ref` names the project as a heading shows it: its name, its id or its short id */
 export const namesProject = (p: ProjectRow, ref: string) => {

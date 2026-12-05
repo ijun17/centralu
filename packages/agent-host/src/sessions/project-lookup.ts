@@ -1,18 +1,19 @@
 import type { LinkedProject, LinkedSessions } from '../adapters/contract.js'
+import type { AcrossFact } from '../mail/across-core.js'
 import { find } from '../find.js'
 import { awayFor, matchProjects } from './ask-project.js'
 
 /** A project of a lookup's answer, with the machine it is on (null: this computer) and why that machine cannot be asked */
-export type ProjectChoice = { name: string; id: string; machine: string | null; away?: string }
+export type ProjectChoice = { name: string; id: string; machine: string | null; away?: AcrossFact }
 
 /** A project lookup's refusals, which the MCP module words (`PROJECT_LOOKUP_TEXTS`, tools/project-texts.ts) */
 export type ProjectLookupTexts = {
   noProjectGiven: string
   noProjectNamed(ref: string, like: readonly string[]): string
-  projectsMissing(ref: string, missing: readonly { machine: string; why: string }[]): string
-  projectMachineDown(ref: string, machine: string, why: string): string
+  projectsMissing(ref: string, missing: readonly { machine: string; said: AcrossFact }[]): string
+  projectMachineDown(ref: string, machine: string, said: AcrossFact): string
   projectAmbiguous(choices: readonly ProjectChoice[]): string
-  projectAway(one: ProjectChoice & { machine: string; away: string }): string
+  projectAway(one: ProjectChoice & { machine: string; away: AcrossFact }): string
 }
 
 /** A project of this computer as the lookup reads it */
@@ -48,7 +49,7 @@ export async function projectNamed<P extends HereProject>(
   const missing = there && !matched.length ? awayFor(wanted, there.away, there.machines.map((m) => m.machineId)) : []
   // Named with its machine, which is down: refused as ask_project refuses it
   const [down] = missing
-  if (down && missing.length === 1 && (wanted.includes('/') || wanted.startsWith(`${down.machineId}.`))) return { ok: false, error: texts.projectMachineDown(wanted, down.machine, down.why) }
+  if (down && missing.length === 1 && (wanted.includes('/') || wanted.startsWith(`${down.machineId}.`))) return { ok: false, error: texts.projectMachineDown(wanted, down.machine, down.said) }
   if (missing.length) return { ok: false, error: texts.projectsMissing(wanted, missing) }
   if (local.length + remote.length > 1) {
     // One name on two machines: guessing would start the work on the wrong disk. A machine that cannot be asked just

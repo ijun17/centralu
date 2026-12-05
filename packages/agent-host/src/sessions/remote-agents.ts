@@ -92,7 +92,7 @@ export type RemoteStartTexts = {
   /** `projects`: the machine's projects with their origin as shown, or null when not read */
   noCheckout(machine: string, key: string, projects: readonly { name: string; origin: string | null | undefined }[]): string
   /** The machine cannot be asked (`why`: NOT_REACHABLE, NOT_CONNECTED or a plain cause) */
-  away(machine: string, why: string): string
+  away(machine: string, said: AcrossFact): string
   /** The task mail to the child did not go */
   taskRefused(said: AcrossFact): string
 }
@@ -450,13 +450,13 @@ export class RemoteAgents {
     // Only this machine is waited for if it is down (#1532): a lookup does not wait on the others
     const all = await reader.projects({ machineId: machine.id })
     const away = all.away.find((a) => a.machineId === machine.id)
-    if (away) return { error: this.texts.away(machine.name, away.why) }
+    if (away) return { error: this.texts.away(machine.name, away.said) }
     const theirs = all.projects.filter((p) => p.machineId === machine.id)
     const read = await Promise.all(theirs.map(async (p) => ({ p, r: await reader.origin(p) })))
     // Asked and not reached: the link went away after the list was read. That is the machine away, not a machine without the checkout
     const unreached = read.map(({ r }) => (!r.ok && r.said.fact === 'away' ? r.said : null))
     if (read.length > 0 && unreached.every((e) => e !== null)) {
-      return { error: this.texts.away(machine.name, unreached.every((e) => e?.fact === 'away' && e.waitsForPerson) ? NOT_CONNECTED : NOT_REACHABLE) }
+      return { error: this.texts.away(machine.name, { fact: 'away', computer: machine.name, ...(unreached.every((e) => e?.fact === 'away' && e.waitsForPerson) ? { waitsForPerson: true as const } : {}) }) }
     }
     const same = read.filter(({ r }) => r.ok && r.origin && gitRemoteKey(r.origin) === key).map(({ p }) => p)
     const chosen = same.length === 1 ? same[0] : same.filter((p) => p.name === project.name).length === 1 ? same.find((p) => p.name === project.name) : undefined

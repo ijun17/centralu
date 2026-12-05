@@ -1,7 +1,6 @@
 import { gitRemoteKey } from '@cc/protocol'
-import { NOT_CONNECTED_PHRASE, NOT_REACHABLE } from '../adapters/contract.js'
+import { NOT_CONNECTED, NOT_CONNECTED_PHRASE, NOT_REACHABLE } from '../adapters/contract.js'
 import { call, FILL } from '../call-shape.js'
-import { awayRefusal } from '../links/machine-reach.js'
 import type { AcrossFact } from '../mail/across-core.js'
 import { shortId } from '../session-ref.js'
 import type { RemoteStartTexts } from '../sessions/remote-agents.js'
@@ -58,7 +57,7 @@ export const REMOTE_START_TEXTS: RemoteStartTexts = {
     const listed = projects.map((p) => `"${p.name}" (${shownRemote(p.origin)})`).join(', ')
     return `${machine} has no checkout of ${key}, so nothing was started there.${listed ? ` Its projects: ${listed}.` : ' It has no projects.'} The person can clone it there first.`
   },
-  away: (machine, why) => awayRefusal(machine, why, 'nothing was started there'),
+  away: (machine, said) => awayRefusal(machine, said, 'nothing was started there'),
   taskRefused: (said) => `its task did not go: ${acrossRefused(said)}`,
 }
 
@@ -70,6 +69,27 @@ const REFUSED_WHY: Record<string, (computer: string, to: string) => string> = {
   starred: (c, to) => `the person starred ${to} on ${c}, which keeps it out of the archive.`,
   unknown_message: (c) => `${c} has no record of the mail you answer (it arrived while the link failed). Send your answer as new mail, saying what it answers.`,
 }
+
+/** Why a machine could not be asked just now (`AcrossFact`: away, or a failure), as a noun phrase: this computer's attempt to connect it, a failure's cause */
+export const notAskedWhy = (said: AcrossFact): string => {
+  if (said.fact === 'away') return said.waitsForPerson ? NOT_CONNECTED : `${NOT_REACHABLE}${said.attempt ? `; ${said.attempt}` : ''}`
+  return said.fact === 'failed' ? said.cause : said.fact === 'refused' ? `refused: ${said.why}` : said.fact
+}
+
+/** The same as the verb phrase after the machine's name: one not connected names the person, who is the one who can */
+export function awayPhrase(said: AcrossFact): string {
+  if (said.fact === 'away') return said.waitsForPerson ? NOT_CONNECTED_PHRASE : `is ${notAskedWhy(said)}`
+  return `could not be asked just now (${notAskedWhy(said)})`
+}
+
+/** How a refusal about a machine that could not be asked ends: one that waits for the person is not waited for */
+export const tryAgainAfter = (said: AcrossFact): string => (said.fact === 'away' && said.waitsForPerson ? 'Try again once the person has connected it.' : 'Try again once its link is back.')
+
+/** A call an agent made, refused because `machine` could not be asked: what did not happen (`so`), and when to try again (#1143) */
+export const awayRefusal = (machine: string, said: AcrossFact, so: string): string => `${machine} ${awayPhrase(said)}, so ${so}. ${tryAgainAfter(said)}`
+
+/** Machines that could not be asked, each by name with why (a lookup's `away`, a search's `notSearched`) */
+export const notAsked = (all: readonly AcrossFact[]): string => all.map((said) => `${'computer' in said ? said.computer : 'a machine'} (${notAskedWhy(said)})`).join(', ')
 
 /**
  * A call to another computer that did not go (`AcrossFact`), as the reason in a refusal (§0B); the mail tool, the sessions and projects tools, the

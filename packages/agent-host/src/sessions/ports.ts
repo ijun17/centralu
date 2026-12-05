@@ -44,14 +44,14 @@ export type Sidebar = { projects: ProjectRow[]; sessions: ListedSession[] }
 export type SessionsImpl = Pick<SessionsPort, 'read' | 'stop' | 'archive'> & {
   sidebar(): Promise<Sidebar>
   /** Its hits, one list per store, each in its own rank: ranks of two stores do not compare */
-  recall(caller: string, text: string, limit?: number): Promise<{ lists: RecallHit[][]; notSearched?: string[] }>
+  recall(caller: string, text: string, limit?: number): Promise<{ lists: RecallHit[][]; notSearched?: AcrossFact[] }>
   start(caller: string, opts: StartOpts, place: StartPlace): Promise<StartOutcome>
 }
 
 export type SessionsPort = {
   /** Where names and ids resolve, and the sidebar `sessions find` lists */
   directory: SessionDirectory
-  recall(caller: string, text: string, limit?: number): Promise<{ hits: RecallHit[]; notSearched?: string[] }>
+  recall(caller: string, text: string, limit?: number): Promise<{ hits: RecallHit[]; notSearched?: AcrossFact[] }>
   read(caller: string, sessionId: string, opts: SessionReadOpts): Promise<SessionRead>
   /** `consent`: whether the caller's role starts in that project at once or behind the person's card (the role table) */
   start(caller: string, opts: StartOpts, consent: (projectId: string | null) => boolean): Promise<StartOutcome>

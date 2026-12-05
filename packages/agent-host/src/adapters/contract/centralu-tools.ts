@@ -136,8 +136,6 @@ export type OrchestratedSession = {
   lastActive?: string
   /** The linked machine it runs on, by the name the person gave it (#82 phase 4); absent for this computer's own */
   machine?: string
-  /** Why that machine could not be asked just now, so the row is what the hub last knew of it */
-  away?: string
   /** Why its last turn did not run to its end (#698), until it works again */
   interruption?: Interruption
   /** Its card is a question, not an approval: `state` says waiting_approval for both (#428) */
@@ -168,18 +166,8 @@ export const NOT_REACHABLE = 'not reachable right now'
  */
 export const NOT_CONNECTED = 'not connected until the person connects it'
 
-/** What `awayPhrase` says for `NOT_CONNECTED`: the model is told to ask the person, who is the one who can */
+/** The verb phrase after a machine's name for `NOT_CONNECTED`: the model is told to ask the person, who is the one who can */
 export const NOT_CONNECTED_PHRASE = 'is not connected, and nothing here connects it by itself; ask the person to connect it (Settings, Machines, Connect)'
-
-/**
- * A machine that cannot be asked (`LinkedProject.away`), as the verb phrase after its name: the words a model reads for
- * not reachable and for not connected, its plain cause for any other
- */
-export function awayPhrase(why: string): string {
-  if (why === NOT_CONNECTED) return NOT_CONNECTED_PHRASE
-  // "not reachable right now", alone or with the attempt a call just made to connect it and how that failed (#1532)
-  return why === NOT_REACHABLE || why.startsWith(`${NOT_REACHABLE};`) ? `is ${why}` : `could not be asked just now (${why})`
-}
 
 /** What an act that looks projects up needs: the project it names (`ref`, as ask_project takes it), or the machine it is about */
 export type ProjectNeed = {
@@ -201,7 +189,7 @@ export type ProjectNeed = {
  */
 type ProjectLookup = {
   projects: LinkedProject[]
-  away: { machine: string; machineId: string; why: string }[]
+  away: { machine: string; machineId: string; said: AcrossFact }[]
   machines: { machine: string; machineId: string }[]
 }
 
@@ -216,8 +204,8 @@ export type LinkedProject = {
   machineId: string
   /** Whether the person trusts the project on that machine (#382). Absent from a machine that predates it: not saying, which is not "not trusted" */
   trusted?: boolean
-  /** Set when the machine cannot be asked just now: why. The project is then what the headers mirror last held */
-  away?: string
+  /** Set when the machine cannot be asked just now: why, as a fact the tools word. The project is then what the headers mirror last held */
+  away?: AcrossFact
 }
 
 /**
@@ -318,7 +306,7 @@ export type LinkedSessions = {
     opts?: { around?: number; tools?: boolean | 'none' | 'titles' | 'full'; maxChars?: number; before?: number; from?: number },
   ): Promise<Outcome<{ lines: string[]; state: string }>>
   /** Each machine's hits in its own rank order, one list per machine, and the machines that could not be searched, as `<name> (<why>)` */
-  recall(query: string, limit?: number): Promise<{ hits: RecallHit[][]; notSearched: string[] }>
+  recall(query: string, limit?: number): Promise<{ hits: RecallHit[][]; notSearched: AcrossFact[] }>
 }
 
 
@@ -502,7 +490,7 @@ export type SessionReads = {
   ): Promise<{
     hits: RecallHit[]
     /** Linked machines that could not be searched just now, each with why (#82: one that is off says so instead of finding nothing) */
-    notSearched?: string[]
+    notSearched?: AcrossFact[]
   }>
 }
 

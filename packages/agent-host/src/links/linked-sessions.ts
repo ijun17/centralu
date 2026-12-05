@@ -1,12 +1,12 @@
 import { BackgroundTask, HostReadSessionResult, PermissionPreset, RpcMethods, HostRecallHit, HostSessionRow, Interruption, oneLineText, SessionId, SessionInfo, ToolName, isAssistantKind, errorMessage } from '@cc/protocol'
-import { NOT_CONNECTED, NOT_CONNECTED_PHRASE, NOT_REACHABLE, type AcrossRefusal, type LinkedProject, type LinkedSessions, type OrchestratedSession, type ProjectNeed, type RecallHit } from '../adapters/contract.js'
+import { type AcrossRefusal, type LinkedProject, type LinkedSessions, type OrchestratedSession, type ProjectNeed, type RecallHit } from '../adapters/contract.js'
 import type { AcrossFact } from '../mail/across-core.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../sessions/session-lines.js'
 import { SESSION_TEXTS } from '../tools/session-texts.js'
 import { askHubAuto } from './hub-auto.js'
 import { findMachine, qualifiedMachine } from './machine-ids.js'
 import { listedProject } from '../sessions/listed-project.js'
-import { LOOKUP_MS, notReachable, settleForCall } from './machine-reach.js'
+import { LOOKUP_MS, settleForCall } from './machine-reach.js'
 import type { RoutedMachine, RpcHandler } from './router.js'
 import { asObj, isObj, tryParseJson, trustedJsonText } from '../json-value.js'
 import { durationText, withTimeout } from '../timing.js'
@@ -217,7 +217,7 @@ export function linkedSessions(
    * What the hub last knew of a machine it cannot ask: the headers mirror, the same rows its window keeps (§5). No
    * preview: the mirror holds headers only
    */
-  const lastKnown = (m: RoutedMachine, away: string): OrchestratedSession[] => {
+  const lastKnown = (m: RoutedMachine): OrchestratedSession[] => {
     const projects = new Map<string, string>()
     for (const p of m.lastKnown('projects') ?? []) if (isObj(p) && typeof p.id === 'string') projects.set(p.id, oneLine(p.name))
     const out: OrchestratedSession[] = []
@@ -231,13 +231,12 @@ export function linkedSessions(
         tool: oneLine(s.tool, 40),
         preview: '',
         machine: m.name,
-        away,
       })
     }
     return out
   }
 
-  type Listed = { projects: LinkedProject[]; away: { machine: string; machineId: string; why: string }[] }
+  type Listed = { projects: LinkedProject[]; away: { machine: string; machineId: string; said: AcrossFact }[] }
   /**
    * One machine's projects, asked within `lookupMs` (#700). One that cannot be asked gives what the headers mirror last
    * held, each project marked `away` with why. `tried`: a call just tried to connect it, so one still connecting is away
@@ -246,18 +245,18 @@ export function linkedSessions(
   const projectsOf = async (m: RoutedMachine, tried = false): Promise<Listed> => {
     const away: Listed['away'] = []
     /** What the headers mirror last held of the machine's projects, each marked with why it could not be asked */
-    const mirrored = (why: string): LinkedProject[] => {
-      away.push({ machine: m.name, machineId: m.id, why })
-      return lastProjects(m).map((p) => ({ ...p, away: why }))
+    const mirrored = (said: AcrossFact): LinkedProject[] => {
+      away.push({ machine: m.name, machineId: m.id, said })
+      return lastProjects(m).map((p) => ({ ...p, away: said }))
     }
     // Not away while it is connecting: its projects stand as last listed, and the act that follows waits for the link
     if (!m.reachable && m.attemptUnderWay && !tried) return { projects: lastProjects(m), away }
-    if (!m.reachable) return { projects: mirrored(m.waitsForPerson ? NOT_CONNECTED : notReachable(m)), away }
+    if (!m.reachable) return { projects: mirrored(awayFact(m)), away }
     try {
       const list = await boundedAsk(m, 'projects.list', {})
       return { projects: (Array.isArray(list) ? list : []).map((raw) => projectOf(m, raw)).filter((p): p is LinkedProject => p !== null), away }
     } catch (err) {
-      return { projects: mirrored(cause(err)), away }
+      return { projects: mirrored(failed(m, err)), away }
     }
   }
   /** Whether `ref` names machine `m`: `<machine>/<name>` by its name or id, or a qualified id (`<machine id>.<id>`) */
@@ -522,12 +521,12 @@ export function linkedSessions(
     async list() {
       const perMachine = await Promise.all(
         [...machines()].map(async (m) => {
-          if (!m.reachable) return lastKnown(m, m.waitsForPerson ? NOT_CONNECTED : NOT_REACHABLE)
+          if (!m.reachable) return lastKnown(m)
           try {
             // Bounded like a lookup (#984): every session's list waits on the slowest machine otherwise
             return rows(m, await boundedAsk(m, 'host.sessions', {}))
           } catch (err) {
-            return lastKnown(m, cause(err))
+            return lastKnown(m)
           }
         }),
       )
@@ -570,11 +569,11 @@ export function linkedSessions(
     },
 
     async recall(query, limit) {
-      const notSearched: string[] = []
+      const notSearched: AcrossFact[] = []
       const hits = await Promise.all(
         [...machines()].map(async (m): Promise<RecallHit[]> => {
           if (!m.reachable) {
-            notSearched.push(m.waitsForPerson ? `${m.name} ${NOT_CONNECTED_PHRASE}` : `${m.name} (${NOT_REACHABLE})`)
+            notSearched.push(awayFact(m))
             return []
           }
           try {
@@ -596,7 +595,7 @@ export function linkedSessions(
             }
             return limit === undefined ? out : out.slice(0, limit)
           } catch (err) {
-            notSearched.push(`${m.name} (${cause(err)})`)
+            notSearched.push(failed(m, err))
             return []
           }
         }),
