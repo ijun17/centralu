@@ -180,11 +180,6 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     expect(machine.apps!.rt.runs({ projectId: 'p-remote', appId: 'board' })).toEqual([])
   })
 
-  it('names a machine from before it, and calls nothing there', async () => {
-    const { access } = await world({ machineApps: 'before' })
-    expect(await access.refreshLinked(H1)).toEqual([{ name: 'Remote box', why: expect.stringContaining('update it there') }])
-    expect(access.find(H1)).toEqual({ ok: true, apps: [] })
-  })
 })
 
 describe('a session whose app call was refused while its host was away hears once that the host is back', () => {

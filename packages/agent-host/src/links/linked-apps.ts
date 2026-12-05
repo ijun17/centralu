@@ -28,7 +28,7 @@ export type AppsPeer = {
   id: string
   name: string
   reachable: boolean
-  /** It said it answers app calls on this connection (`apps` on the offer or its answer); false: a Centralu from before it */
+  /** It said it answers app calls on this connection (`apps` on the offer or its answer); false until it did: not reachable yet */
   answers: boolean
   /** Its apps are the session's own, with no attach step: a hub's, for a session it started here (§13.5) */
   gives: boolean
@@ -244,8 +244,8 @@ export class LinkedApps {
         const k = key(peer.id, sessionId)
         const kept = this.lists.get(k)
         if (kept && Date.now() - kept.at < maxAgeMs) return
-        if (!peer.reachable) return void away.push({ name: peer.name, why: NOT_REACHABLE })
-        if (!peer.answers) return void away.push({ name: peer.name, why: `it runs a Centralu from before this; update it there to use its apps from here` })
+        // One that has not answered this connection's offer is not reachable yet, as one that is down
+        if (!peer.reachable || !peer.answers) return void away.push({ name: peer.name, why: NOT_REACHABLE })
         try {
           const params = { session: sessionId, ...(there && start ? { start: { projectId: there.id, appId: start.appId } } : {}) }
           const r = LinkedAppsResult.safeParse(await peer.call('apps', params, there ? START_LIST_MS : (this.deps.lookupMs ?? LOOKUP_MS)))
@@ -281,12 +281,12 @@ export class LinkedApps {
     if (!hit) return failed('', 'That app is not offered to this session from its computer now. Nothing ran.')
     const { peer, app } = hit
     const what = `${app.name} on ${peer.name}`
-    if (!peer.reachable) {
+    // One that has not answered this connection's offer is not reachable yet, as one that is down
+    if (!peer.reachable || !peer.answers) {
       // A tool not in a list the session has would be refused there anyway; with no list yet, it may be one
       if (!opts.notListed || !app.tools) this.calledAway(peer, sessionId, opts.name ?? ref.appId)
       return failed('', awayRefusal(peer.name, `${what} was not called; nothing ran`))
     }
-    if (!peer.answers) return failed('', `Update Centralu on ${peer.name} to use its apps from here. Nothing ran.`)
     // Called now, it is no longer one that was not called (`back`)
     this.refusedAway.get(peer.id)?.sessions.get(sessionId)?.delete(opts.name ?? ref.appId)
     const call = randomUUID()

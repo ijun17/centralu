@@ -52,7 +52,8 @@ describe('the hub takes mail from a session it started on a linked machine (#206
     await eventually(() => !hub.store.mailbox.dueRecipients().includes(addressOf(`m1.${C1}`)))
   })
 
-  it("holds the notice of a parent that went until the machine answered this connection's offer, then drops it when it takes no mail", async () => {
+  // Until the machine answered this connection's offer it is not reachable for mail: a send is refused as to a machine that is down, nothing kept
+  it("refuses a send before the machine answered this connection's offer, keeps a parent's notice owed as for a down link, then drops it when it takes no mail", async () => {
     let release = () => {}
     const { hub, call, addressOf } = await rig(true, new Promise<void>((resolve) => (release = resolve)))
     expect(await call({ sessionId: C1, text: 'which branch?', needsReply: true })).toMatchObject({ ok: true })
@@ -66,6 +67,7 @@ describe('the hub takes mail from a session it started on a linked machine (#206
     await eventually(() => hub.store.mailbox.feedOf(addressOf(`m1.${C1}`), { limit: 10 }).some((m) => m.sender === 'centralu'))
     await hub.mail!.across.sync()
     expect(hub.store.mailbox.dueRecipients()).toContain(addressOf(`m1.${C1}`))
+    expect(await hub.mail!.across.send(H1, { to: addressOf(`m1.${C1}`), text: 'early', needsReply: false })).toMatchObject({ ok: false, why: 'link_down', said: { fact: 'away' } })
     release()
     await eventually(() => link.takesMail === false)
     await eventually(() => !hub.store.mailbox.dueRecipients().includes(addressOf(`m1.${C1}`)))

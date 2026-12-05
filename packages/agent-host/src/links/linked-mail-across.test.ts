@@ -37,6 +37,8 @@ async function rig(o: { hubName?: string } = {}) {
   await hub.mgr.setProjectTrusted('p-hub', true)
   await eventually(() => hub.machine().status === 'connected')
   await eventually(() => machine.hubs.mailHubs().length === 1 && machine.hubs.mailHubs()[0]!.you === 'm1')
+  // Mail to the machine goes once it answered the hub's offer on this connection
+  await eventually(() => hub.links.get('m1')?.takesMail === true)
   machine.store.settings.setAppSetting(startedByHubKey(C1), JSON.stringify({ id: hub.id, name: hub.name }))
   // The hub's mirror of the machine's sessions, which its directory and names read
   await eventually(() => (hub.links.get('m1')?.lastKnown('sessions') ?? []).length >= 2)

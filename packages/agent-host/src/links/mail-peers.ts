@@ -25,7 +25,8 @@ type Machine = {
   readonly whyDown?: string | null
   call(method: string, params: unknown): Promise<unknown>
   lastKnown(kind: 'sessions' | 'projects'): unknown[] | null
-  /** It takes this hub's mail (`LinkedMachineConnection.takesMail`, #2067 item 2); undefined until it answered this connection's offer */
+  /** It takes this hub's mail (`LinkedMachineConnection.takesMail`, #2067 item 2); undefined until it answered this connection's offer, and
+   * not reachable for mail until then: a send is refused as to a machine that is down, nothing kept */
   takesMail?: boolean | undefined
 }
 
@@ -63,7 +64,7 @@ export function mailPeers(o: {
             const m = machines.get(id)
             return (
               m && {
-                id: m.id, name: m.name, reachable: m.reachable, mail: m.takesMail,
+                id: m.id, name: m.name, reachable: m.reachable && m.takesMail !== undefined, mail: m.takesMail,
                 call: (method: string, params: unknown) => m.call(method, params),
                 away: () => awayFact(m),
               }

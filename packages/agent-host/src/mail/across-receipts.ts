@@ -242,7 +242,7 @@ export class AcrossReceipts extends AcrossCore {
 
   /**
    * Centralu's notice to a session on the other side, passed there as one (`notice`), which that side writes as this computer's words. While that side
-   * cannot be reached, or has not answered this connection's offer, it stays undelivered here and goes at the next connect or change (`retryOwed`),
+   * cannot be reached (a machine counts as reachable once it answered this connection's offer), it stays undelivered here and goes at the next connect or change (`retryOwed`),
    * under that side's dedupe by its id. A side no longer linked at all, or one whose answer said it takes no mail from this one, never reads it: it is
    * dropped, said in the log. A report an earlier build wrote (#1948) is not passed on: no build takes one now
    */
@@ -263,7 +263,7 @@ export class AcrossReceipts extends AcrossCore {
           this.passed(row.recipient, m.id)
           continue
         }
-        if (!peer.reachable || (machine && machine.mail === undefined)) continue
+        if (!peer.reachable) continue
         const sent = await this.ask(peer, r.kind === 'hub' ? 'hub.mail' : 'host.mail', this.frameOf(m, r, row.recipient))
         // Not known to have arrived: tried again at the next change or connect. One the other side answered with an error is not: it is news
         if (!sent.ok && sent.why === 'link_down') continue

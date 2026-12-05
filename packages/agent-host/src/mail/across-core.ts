@@ -27,7 +27,7 @@ export type AcrossPeer = {
   call(method: string, params: unknown): Promise<unknown>
 }
 
-/** A machine a hub links. `mail`: its answer to this connection's offer said it takes mail from this hub (#2067 item 2); undefined until it answered */
+/** A machine a hub links. `mail`: its answer to this connection's offer said it takes mail from this hub (#2067 item 2); undefined until it answered, while it is not `reachable` */
 export type AcrossMachine = AcrossPeer & { id: string; mail?: boolean | undefined }
 
 /** What this host reaches, given once its links exist (main.ts); absent parts are a role this host does not have */
