@@ -10,7 +10,6 @@ import { SESSION_TEXTS } from './tools/session-texts.js'
 import { CONSENT_TEXTS, PROJECT_CREATION_TEXTS, PROJECT_LOOKUP_TEXTS, REGISTRY_TEXTS } from './tools/project-texts.js'
 import { APP_CALL_TEXTS, APP_CHECK_TEXTS, ATTACH_TEXTS, RUN_STATUS_SPEC } from './tools/app-call-texts.js'
 import { LOCAL_PORTS_TEXTS, MAIL_SESSION_TEXTS, SEAT_TEXTS, UPDATES_ASKED_TEXTS } from './tools/seat-texts.js'
-import { CARD_TEXTS } from './tools/card-texts.js'
 
 /** The MCP module plugged into the sessions module (design §10): its words for each module, and its tools over the ports */
 const AGENT_WIRING: ManagerWiring = {
@@ -30,7 +29,6 @@ const AGENT_WIRING: ManagerWiring = {
       attachTexts: ATTACH_TEXTS,
       appCheckTexts: APP_CHECK_TEXTS,
       runStatusSpec: RUN_STATUS_SPEC,
-      cardTexts: CARD_TEXTS,
       archiveTexts: ARCHIVE_TEXTS,
       trustTexts: TRUST_TEXTS,
       appUpkeepTexts: APP_UPKEEP_ALL_TEXTS,

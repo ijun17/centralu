@@ -2,7 +2,7 @@ import { errorMessage, MACHINE_CHANGE, turnsRunning, type HostActivity, type Mac
 import type { MachineRequest } from '../adapters/contract.js'
 import { raceTimeout } from '../timing.js'
 import type { DelegationHost } from './delegation-host.js'
-import { askChange, askChangeShowing, type CardShows, type HostCards } from './host-cards.js'
+import { askChange, type HostCards } from './host-cards.js'
 import { plainQuoted, withoutStop } from '../tool-answers.js'
 
 /**
@@ -95,7 +95,7 @@ export type MachineTexts = {
 }
 
 /** What the machine commands reach of the session manager: its cards, its notices, and the words of their answers */
-export type MachineFlowHost = { readonly hostCards: Pick<HostCards, 'askHost' | 'askShowing'>; readonly machineTexts: MachineTexts } & Pick<DelegationHost, 'notice'>
+export type MachineFlowHost = { readonly hostCards: Pick<HostCards, 'askHost'>; readonly machineTexts: MachineTexts } & Pick<DelegationHost, 'notice'>
 
 /** How long install_machine waits for the install or update before it answers that it is still under way (#1399) */
 const UPDATE_ANSWER_MS = 200_000
@@ -280,8 +280,6 @@ export class MachineFlow {
               'the older one; a turn in progress is lost), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: ' +
               `the version it leaves is not kept, so a second rollback is not offered.${reconnects(m)}`,
             signal,
-            // The card named the version it goes from and the one it goes back to
-            { shown: versionsOf(m), now: () => versionsOf(ops.list().find((x) => x.id === m.id)) },
           )
           if (refused) return { ok: false, error: refused }
           const r = await ops.rollback(m.id)
@@ -400,16 +398,11 @@ export class MachineFlow {
   }
 
   /** The machine card, allow or deny only (`MACHINE_CHANGE`): the refusal the Assistant reads, or null once allowed */
-  private async ask(sessionId: string, question: string, signal?: AbortSignal, shows?: CardShows): Promise<string | null> {
-    const card = { sessionId, about: MACHINE_CHANGE, question, signal, refusals: { denied: this.texts.denied, withdrawn: this.texts.withdrawn } }
-    return shows ? askChangeShowing(this.host.hostCards, card, shows) : askChange(this.host.hostCards, card)
+  private async ask(sessionId: string, question: string, signal?: AbortSignal): Promise<string | null> {
+    return askChange(this.host.hostCards, { sessionId, about: MACHINE_CHANGE, question, signal, refusals: { denied: this.texts.denied, withdrawn: this.texts.withdrawn } })
   }
 
 }
-
-/** A machine's versions as a rollback card names them, by its name: the one it goes from and the one it goes back to */
-const versionsOf = (m: MachineInfo | undefined): Map<string, string> =>
-  new Map(m ? [[plainQuoted(m.name), `${m.install?.current?.version ?? m.versions?.remote.version ?? ''} > ${m.install?.previous?.version ?? ''}`]] : [])
 
 /** A version a machine reported, as one quoted line: it is the machine's own text, and a card or an answer must not read as something it does not say */
 const shownVersion = (version: string): string => plainQuoted(version, 80)

@@ -186,7 +186,6 @@ export const APP_TRUST_TEXTS = {
     return lines.join('\n')
   },
   noAnswer: (label, capability) => `${label} has no remembered answer for ${shown(capability)}; list_app_grants names them.`,
-  answerChanged: (label, capability) => `The answer for ${shown(capability)} of ${label} changed while the card stood, so nothing was forgotten.`,
   forgot: (label, answer) => {
     const after = answer.decision === 'allow' ? 'a calling session under safe is asked again before the app uses that' : 'the app can use that again, asked first only when a calling session is under safe'
     return `Forgot the answer ${answer.decision === 'allow' ? 'allowing' : 'denying'} ${shown(answer.capability)} for ${label}: ${after}.`

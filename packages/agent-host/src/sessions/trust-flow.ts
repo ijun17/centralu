@@ -1,6 +1,6 @@
-import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences, sameApp } from '@cc/protocol'
+import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences } from '@cc/protocol'
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
-import { askChange, askChangeShowing, type CardShows, type HostCards } from './host-cards.js'
+import { askChange, type HostCards } from './host-cards.js'
 import { findApp, findProject, onMachine, readProjects, type Projects, type LookupTexts } from './app-lookup.js'
 import { appLabel, projectPlace, shown, shownPath, whereText } from '../place-labels.js'
 import { plainQuoted } from '../tool-answers.js'
@@ -44,7 +44,6 @@ export type TrustTexts = LookupTexts & {
   ruleRemoved(rule: ApprovalRuleRow, owners: RuleOwners): string
   grants(f: { apps: readonly AppGrants[]; more: number; all: Projects; consents: readonly Consent[] | null }): string
   noAnswer(label: string, capability: string): string
-  answerChanged(label: string, capability: string): string
   forgot(label: string, answer: Answer): string
   noConsent(f: { from: string; to: string; kind: Consent['kind'] }): string
   consentsMatch(n: number): string
@@ -59,7 +58,7 @@ export type TrustTexts = LookupTexts & {
 }
 
 /** What the trust commands reach of the session manager: its cards, and the words of their answers */
-export type TrustFlowHost = { readonly hostCards: Pick<HostCards, 'askHost' | 'askShowing'>; readonly trustTexts: TrustTexts }
+export type TrustFlowHost = { readonly hostCards: Pick<HostCards, 'askHost'>; readonly trustTexts: TrustTexts }
 
 /** A folder, quoted and escaped but not cut: the end of a path is what tells two projects apart */
 
@@ -114,10 +113,6 @@ const LIMITS: Limit[] = [
   },
 ]
 
-/** Apps as a trust or share card showed them, by label: whether each is its project's root, and what it can do */
-const canOf = (apps: readonly ExternalAppInfo[], all: Projects): Map<string, string> =>
-  new Map(apps.map((a) => [appLabel(a, all), JSON.stringify([!!a.root, a.uses ?? null])]))
-
 /** How many apps `list_app_grants` reads the answers of; the rest are counted */
 const GRANT_ROWS = 50
 
@@ -128,9 +123,8 @@ const GRANT_ROWS = 50
  *
  * **Widening waits for the person; narrowing does not.** Trusting a project lets its apps run and its setting files
  * apply, so it raises a card naming the project, its folder and each app with what it can do (the window's trust
- * card's words), every time, allow or deny only (`ASSISTANT_CHANGE`). After Allow the project is read again: one
- * removed, already trusted, or whose apps changed while the card stood (a pull brought a manifest) is not what the card
- * named, and nothing is trusted. Taking trust away asks too: the project's own deny rules and blocking hooks stop
+ * card's words), every time, allow or deny only (`ASSISTANT_CHANGE`). A card approves: what runs is the state once it is
+ * allowed, nothing it showed is read again (owner 12-05, design "checked once"). Taking trust away asks too: the project's own deny rules and blocking hooks stop
  * applying with it (`untrust`).
  */
 export class TrustFlow {
@@ -212,8 +206,7 @@ export class TrustFlow {
         ? [`${apps.length === 1 ? 'Its app' : `Its ${apps.length} apps`}${listed}:`, ...apps.flatMap(appLines)]
         : [p.machine ? 'It has no app, as its machine listed them just now.' : 'It has no app.']),
     ].join('\n')
-    // The card covered these apps and what each can do
-    const refused = await this.ask(caller, question, signal, 'trusted', { shown: canOf(apps, all), now: async () => canOf((await this.appsOf(rpc, p)) ?? [], all) })
+    const refused = await this.ask(caller, question, signal, 'trusted')
     if (refused) return { ok: false, error: refused }
     await callWindow(rpc, 'projects.setTrusted', { projectId: p.id, trusted: true })
     return { ok: true, text: this.texts.trusted(label) }
@@ -304,7 +297,7 @@ export class TrustFlow {
   /**
    * Forgetting an allow only narrows (a caller under `safe` is asked again), so it acts at once. Forgetting a deny widens
    * since #2237: what the app declares then runs unasked for every caller not under `safe`, so it waits for the person,
-   * on the card every widening raises, and acts only if the deny is still there after Allow.
+   * on the card every widening raises.
    */
   private async forgetAnswer(rpc: WindowRpc, caller: string, named: string, project: string | undefined, capability: string, signal?: AbortSignal): Promise<TrustAnswer> {
     const found = await this.namedApp(rpc, named, project)
@@ -321,8 +314,6 @@ export class TrustFlow {
       ].join('\n')
       const refused = await this.ask(caller, question, signal, 'forgotten')
       if (refused) return { ok: false, error: refused }
-      const now = await remembered()
-      if (now?.decision !== answer.decision) return { ok: false, error: this.texts.answerChanged(label, answer.capability) }
     }
     await callWindow(rpc, 'apps.forgetPermission', { appId: a.appId, projectId: a.projectId, capability: answer.capability, ...onMachine(a) })
     return { ok: true, text: this.texts.forgot(label, answer) }
@@ -369,8 +360,7 @@ export class TrustFlow {
       ...(home && !home.trusted ? [`Its project is untrusted, so it attaches nowhere until you trust ${shown(home.name)}.`] : []),
       ...canLines(a, ''),
     ].join('\n')
-    const now = async () => canOf((await callWindow(rpc, 'apps.list', {})).filter((x) => sameApp(x, a)), all)
-    const refused = await this.ask(caller, question, signal, 'shared', { shown: canOf([a], all), now })
+    const refused = await this.ask(caller, question, signal, 'shared')
     if (refused) return { ok: false, error: refused }
     await callWindow(rpc, 'apps.setShared', { ...ref, shared: true })
     return { ok: true, text: this.texts.shared(label) }
@@ -380,8 +370,7 @@ export class TrustFlow {
   //
   // How many levels of sessions may start agents. No limit counts sessions running at once (design §6: a warning only).
   // It bounds what agents do and cost, the Assistant's own children included, so every
-  // change asks, either way: the card names each limit with what it is and what it becomes, and after Allow the host
-  // reads them again and changes nothing when one moved while the card stood.
+  // change asks, either way: the card names each limit with what it is and what it becomes.
 
   private async setLimits(rpc: WindowRpc, caller: string, changes: AgentLimitChanges, signal?: AbortSignal): Promise<TrustAnswer> {
     // The stored preference counts the levels below the first
@@ -397,11 +386,7 @@ export class TrustFlow {
       ...changed.map((l) => `- ${l.name}: ${l.words(l.value(before))} → ${l.words(l.value(patch as Partial<UiPreferences>))}. ${l.means}`),
       'You can change them back in Settings.',
     ].join('\n')
-    // A limit the person changed in Settings while the card stood is not overwritten
-    const values = (prefs: Partial<UiPreferences>) => new Map(changed.map((l) => [l.name, String(l.value(prefs))]))
-    // A read to compare with what the card showed, not what the card asks for: `prefs.set` below is
-    const now = async () => values(await callWindow(rpc, 'prefs.get', {}))
-    const refused = await this.ask(caller, question, signal, 'changed', { shown: values(before), now })
+    const refused = await this.ask(caller, question, signal, 'changed')
     if (refused) return { ok: false, error: refused }
     const after = await callWindow(rpc, 'prefs.set', { patch: Object.fromEntries(changed.map((l) => [l.key, patch[l.key]])) as UiPreferencesPatch })
     return { ok: true, text: this.texts.limitsChanged(changed.map((l) => ({ key: l.key, value: l.words(l.value(after)) }))) }
@@ -410,8 +395,7 @@ export class TrustFlow {
   // ── The card ──
 
   /** The trust card, allow or deny only (`ASSISTANT_CHANGE`): the refusal the Assistant reads, or null once allowed */
-  private async ask(sessionId: string, question: string, signal: AbortSignal | undefined, notDone: string, shows?: CardShows): Promise<string | null> {
-    const card = { sessionId, about: ASSISTANT_CHANGE, question, signal, refusals: { denied: this.texts.denied(notDone), withdrawn: this.texts.withdrawn(`nothing was ${notDone}`) } }
-    return shows ? askChangeShowing(this.host.hostCards, card, shows) : askChange(this.host.hostCards, card)
+  private async ask(sessionId: string, question: string, signal: AbortSignal | undefined, notDone: string): Promise<string | null> {
+    return askChange(this.host.hostCards, { sessionId, about: ASSISTANT_CHANGE, question, signal, refusals: { denied: this.texts.denied(notDone), withdrawn: this.texts.withdrawn(`nothing was ${notDone}`) } })
   }
 }

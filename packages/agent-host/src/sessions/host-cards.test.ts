@@ -3,7 +3,6 @@ import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import type { CapabilityQuestion } from '../apps/external/runtime.js'
 import { Store } from '../dev-services/store.js'
 import { HostCards, type HostAsk, type HostCardsHost } from './host-cards.js'
-import { CARD_TEXTS } from '../tools/card-texts.js'
 
 /*
  * The host's cards on their own (#428): one slot per session shared with the adapter's card, the next card raised when
@@ -30,7 +29,6 @@ beforeEach(() => {
     meta,
     emit: (e) => void events.push(e),
     autoBoundaryOpen: () => open,
-    cardTexts: CARD_TEXTS,
     applyStateHint: (e, m) => {
       if (e.type === 'approval_request') Object.assign(m, { pendingApproval: { requestId: e.requestId, detail: e.detail }, state: 'waiting_approval' })
       if (e.type === 'state_change') m.state = e.state
@@ -55,29 +53,6 @@ beforeEach(() => {
 afterEach(() => store.close())
 
 const raised = () => events.filter((e) => e.type === 'approval_request').map((e) => (e as { requestId: string }).requestId)
-
-describe('a card approves the content it showed', () => {
-  const answer = (id: string, d: 'allow' | 'deny') => cards.closeAsk(cards.hostAsks.get(id)!, d, d)
-  const shows = (now: Record<string, string>) => ({ shown: new Map([['kit', 'reads'], ['board', 'reads']]), now: () => new Map(Object.entries(now)) })
-
-  it('allowed while it is as shown: the answer stands', async () => {
-    const asked = cards.askShowing('s', access, undefined, { requestId: 'mk-1' }, shows({ kit: 'reads', board: 'reads' }))
-    answer('mk-1', 'allow')
-    expect(await asked).toBe('allow')
-  })
-
-  it('allowed after it changed: refused with each name that changed, came or went', async () => {
-    const asked = cards.askShowing('s', access, undefined, { requestId: 'mk-1' }, shows({ kit: 'writes', web: 'reads' }))
-    answer('mk-1', 'allow')
-    expect(await asked).toEqual({ error: CARD_TEXTS.contentChanged(['kit', 'board', 'web']) })
-  })
-
-  it('denied: nothing is read again', async () => {
-    const asked = cards.askShowing('s', access, undefined, { requestId: 'mk-1' }, { shown: new Map(), now: () => { throw new Error('read') } })
-    answer('mk-1', 'deny')
-    expect(await asked).toBe('deny')
-  })
-})
 
 describe('the approval slot', () => {
   it("an open auto boundary answers allow and raises nothing", async () => {

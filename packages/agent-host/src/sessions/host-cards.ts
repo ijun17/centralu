@@ -33,15 +33,6 @@ export type HostAsk = {
  */
 export type HostAskAnswer = 'allow' | 'always' | 'always_project' | 'deny' | null
 
-/** What a card showed, by name: each one's value as the card read it, and how to read them as they are now (`askShowing`) */
-export type CardShows = { shown: ReadonlyMap<string, string>; now: () => Promise<ReadonlyMap<string, string>> | ReadonlyMap<string, string> }
-
-/** The words of a card's answer an agent reads (design §10, `CARD_TEXTS`) */
-export type CardTexts = {
-  /** What the card showed that changed, came or went before it was answered, by its names */
-  contentChanged(names: readonly string[]): string
-}
-
 /**
  * What the host cards reach of the session manager (#428), typed as the manager declares each member. The manager
  * builds it with getters for its fields, so each is read when used, never kept.
@@ -55,7 +46,6 @@ export type HostCardsHost = {
   readonly meta: Map<string, SessionInfo>
   onEvent: (raw: NormalizedEvent, from?: SessionHandle | null) => void
   readonly store: Store
-  readonly cardTexts: CardTexts
 }
 
 /**
@@ -131,18 +121,6 @@ export class HostCards {
       this.raiseHostAsks(sessionId)
       for (const fn of [...(this.raisedWatchers.get(sessionId) ?? [])]) fn()
     })
-  }
-
-  /**
-   * `askHost` for a card that approves the content it showed (provisional, owner question): once allowed, `shows` is read again,
-   * and a name whose value changed, came or went since the card read it refuses the command with what changed
-   */
-  async askShowing(sessionId: string, detail: HostAsk['detail'], signal: AbortSignal | undefined, card: Parameters<HostCards['askHost']>[3], shows: CardShows): Promise<HostAskAnswer | { error: string }> {
-    const decision = await this.askHost(sessionId, detail, signal, card)
-    if (decision === null || decision === 'deny') return decision
-    const now = await shows.now()
-    const changed = [...new Set([...shows.shown.keys(), ...now.keys()])].filter((name) => shows.shown.get(name) !== now.get(name))
-    return changed.length ? { error: this.host.cardTexts.contentChanged(changed) } : decision
   }
 
   /** A card the host raised closes unanswered: out of the session's slot, and whatever waits on it hears no answer */
@@ -285,15 +263,14 @@ export class HostCards {
 
 /**
  * A card for a change an agent asked for (`about` names it): allow or deny only, raised under auto too. What the caller
- * reads when it is not allowed: the person's Deny, a withdrawal before an answer, or (`askChangeShowing`) what changed
- * while the card stood.
+ * reads when it is not allowed: the person's Deny, or a withdrawal before an answer. Once allowed, what runs is the state
+ * then: nothing the card showed is read again (owner 12-05, design "checked once")
  */
 export type ChangeCard = { sessionId: string; about: string; question: string; signal?: AbortSignal | undefined; refusals: { denied: string; withdrawn: string } }
 
 const changeDetail = (card: ChangeCard) => ({ kind: 'other' as const, about: card.about, raw: card.question })
 
-function changeRefusal(decision: HostAskAnswer | { error: string }, card: ChangeCard): string | null {
-  if (typeof decision === 'object' && decision !== null) return decision.error
+function changeRefusal(decision: HostAskAnswer, card: ChangeCard): string | null {
   if (decision === 'deny') return card.refusals.denied
   return decision === null ? card.refusals.withdrawn : null
 }
@@ -301,7 +278,3 @@ function changeRefusal(decision: HostAskAnswer | { error: string }, card: Change
 /** The change card: null once allowed, else the refusal the caller reads */
 export const askChange = async (cards: Pick<HostCards, 'askHost'>, card: ChangeCard): Promise<string | null> =>
   changeRefusal(await cards.askHost(card.sessionId, changeDetail(card), card.signal, { alwaysAsk: true }), card)
-
-/** `askChange` for a card that approves the content it showed (`askShowing`) */
-export const askChangeShowing = async (cards: Pick<HostCards, 'askShowing'>, card: ChangeCard, shows: CardShows): Promise<string | null> =>
-  changeRefusal(await cards.askShowing(card.sessionId, changeDetail(card), card.signal, { alwaysAsk: true }, shows), card)
