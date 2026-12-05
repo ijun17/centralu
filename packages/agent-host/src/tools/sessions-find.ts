@@ -1,13 +1,13 @@
 import { isInTurn } from '@cc/protocol'
 import type { RecallHit } from '../adapters/contract.js'
 import type { ToolOutput } from '../apps/contract.js'
-import { quote, refuse, wordsRefused } from './answer.js'
+import { quote, toolRefusal, wordsRefused } from './answer.js'
 import { givenWords, wordsTooLong } from '../find.js'
 import { call } from '../call-shape.js'
 import { reads, type ToolContext } from './context.js'
 import { LIST_LINES, headingProject, sidebarList } from './sidebar-list.js'
 import { sinceOf, sinceRefused } from './since.js'
-import { label, shortId } from '../session-ref.js'
+import { sessionLabel, shortId } from '../session-ref.js'
 import { notAsked } from './remote-texts.js'
 
 /**
@@ -26,7 +26,7 @@ export async function findSessions(args: { words?: string | string[]; project?: 
   const { projects, sessions } = await ctx.sessions.directory.sidebar()
   if (args.project?.trim()) {
     const named = headingProject(projects, args.project)
-    if (typeof named === 'string') return refuse('listed', named)
+    if (typeof named === 'string') return toolRefusal('listed', named)
   }
   // Only working or resting (owner, #2633): why it rests is read with `read`
   // The caller is in the list too, where the sidebar has it, so it sees where it stands
@@ -68,7 +68,7 @@ async function pastMatches(words: readonly string[], ctx: ToolContext, room: num
     let shown = 0
     for (const h of hits) {
       // Each hit's words are the session's, under "> " so no line of them reads as Centralu's own (W24)
-      const block = [`- ${label({ id: h.sessionId, name: h.session })}, ${h.at ? `${h.at} ` : ''}turn ${h.seq}:`, ...quote(h.snippet).split('\n')]
+      const block = [`- ${sessionLabel({ id: h.sessionId, name: h.session })}, ${h.at ? `${h.at} ` : ''}turn ${h.seq}:`, ...quote(h.snippet).split('\n')]
       if (out.length - 1 + block.length > free) break
       out.push(...block)
       shown++

@@ -3,10 +3,10 @@ import { shown } from '../../place-labels.js'
 import { ToolName } from '@cc/protocol'
 import { trustedJsonText } from '../../json-value.js'
 import type { HousekeepingTexts } from '../../sessions/housekeeping-flow.js'
-import { plural } from '../../tool-answers.js'
+import { counted } from '../../tool-answers.js'
 import { call } from '../../call-shape.js'
 import { sessionNamed } from '../context.js'
-import { label, shortId } from '../../session-ref.js'
+import { sessionLabel, shortId } from '../../session-ref.js'
 import { housekeepingFlow, command } from './command.js'
 import { acrossRefused } from '../remote-texts.js'
 import type { HandoffRefused } from '../../adapters/contract.js'
@@ -88,8 +88,8 @@ export const SESSIONS = [
       })
       // A change never cuts off the running turn (#164), and never goes without a trace on screen (#30)
       const named = sessionNamed(ctx, args.sessionId)
-      if (!r.ok) return { text: `Could not change it: ${r.said ? acrossRefused(r.said, named.ok ? label(named.session) : shortId(args.sessionId)) : r.error}`, isError: true }
-      return { text: `Changed: ${named.ok ? label(named.session) : shortId(args.sessionId)}${r.deferred ? ', from when the turn now running ends' : ''}. The person's window shows it too.` }
+      if (!r.ok) return { text: `Could not change it: ${r.said ? acrossRefused(r.said, named.ok ? sessionLabel(named.session) : shortId(args.sessionId)) : r.error}`, isError: true }
+      return { text: `Changed: ${named.ok ? sessionLabel(named.session) : shortId(args.sessionId)}${r.deferred ? ', from when the turn now running ends' : ''}. The person's window shows it too.` }
     },
   }),
   command('sessions', {
@@ -138,13 +138,13 @@ export const SESSIONS = [
       if (r.state === 'writing') {
         return {
           text:
-            `The handoff of ${label({ id: r.sessionId, name: r.sessionName })} is still running (its note is being written). ` +
+            `The handoff of ${sessionLabel({ id: r.sessionId, name: r.sessionName })} is still running (its note is being written). ` +
             `The new session starts when the note is written; ${call('sessions', 'find', { words: r.sessionName })} shows it then.`,
         }
       }
       return {
         text:
-          `Handed off ${label({ id: r.from, name: r.sessionName })} to a fresh ${r.tool} session ${shortId(r.sessionId)} of the same name, ` +
+          `Handed off ${sessionLabel({ id: r.from, name: r.sessionName })} to a fresh ${r.tool} session ${shortId(r.sessionId)} of the same name, ` +
           `starting from a note ${r.mode === 'record' ? 'built from the record' : 'the session wrote'} (${trustedJsonText(r.path)}). ` +
           "The sessions the original started are now the new session's children, and the apps it reached go with it (one it was allowed only once does not: the note says so). The original stays.",
       }
@@ -157,16 +157,16 @@ export const SESSION_HOUSEKEEPING_TEXTS = {
   noWindow: NO_WINDOW,
   askingSelf: 'This session is the one asking; it does not change itself.',
   notListed,
-  unreachable: (row) => unreachableNow(label(row)),
+  unreachable: (row) => unreachableNow(sessionLabel(row)),
   nameMissing: 'Give name: the new name of the session.',
   nameHidden: notPlain('name'),
   nameCentralu: 'name begins with [Centralu], which is how the host marks its own notices; give the session another name.',
   nameTooLong: (max) => `name is longer than ${max} characters; the sidebar shows one line.`,
-  alreadyNamed: (row) => `${label(row)} already has that name; nothing changed.`,
-  renamed: (row, name) => `Renamed ${label(row)} to ${shown(name)}. Renaming it back sets the old name.`,
+  alreadyNamed: (row) => `${sessionLabel(row)} already has that name; nothing changed.`,
+  renamed: (row, name) => `Renamed ${sessionLabel(row)} to ${shown(name)}. Renaming it back sets the old name.`,
   assistantNotStarred: 'The Assistant is never starred; nothing changed.',
-  alreadyStarred: (row, starred) => `${label(row)} is already ${starred ? 'starred' : 'not starred'}; nothing changed.`,
-  starred: (row, starred) => (starred ? `Starred ${label(row)}: it stays on top of its project's list, and is not archived until it is unstarred.` : `Unstarred ${label(row)}: it can be archived now.`),
-  noEndedTasks: (row) => `${label(row)} has no ended background task on its list; nothing changed.`,
-  tasksCleared: (row, ended) => `Took ${plural(ended, 'ended background task')} off the list of ${label(row)}. Tasks still running stay; they are the tool's to end.`,
+  alreadyStarred: (row, starred) => `${sessionLabel(row)} is already ${starred ? 'starred' : 'not starred'}; nothing changed.`,
+  starred: (row, starred) => (starred ? `Starred ${sessionLabel(row)}: it stays on top of its project's list, and is not archived until it is unstarred.` : `Unstarred ${sessionLabel(row)}: it can be archived now.`),
+  noEndedTasks: (row) => `${sessionLabel(row)} has no ended background task on its list; nothing changed.`,
+  tasksCleared: (row, ended) => `Took ${counted(ended, 'ended background task')} off the list of ${sessionLabel(row)}. Tasks still running stay; they are the tool's to end.`,
 } satisfies Partial<HousekeepingTexts>

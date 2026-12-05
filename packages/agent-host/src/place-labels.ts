@@ -24,7 +24,7 @@ export function projectPlace(p: Pick<ProjectInfo, 'id' | 'name' | 'machine'>, ma
 }
 
 /** An app as one name: its title and id, and the project or user folder it is in */
-export function appLabel(a: ExternalAppInfo, all: { projects: readonly Pick<ProjectInfo, 'id' | 'name'>[]; machines: ReadonlyMap<string, string> }): string {
+export function appPlaceLabel(a: ExternalAppInfo, all: { projects: readonly Pick<ProjectInfo, 'id' | 'name'>[]; machines: ReadonlyMap<string, string> }): string {
   const title = a.name?.trim() ? a.name : a.appId
   const project = a.projectId ? all.projects.find((p) => p.id === a.projectId) : undefined
   const home = a.projectId ? (project ? `of the project ${shown(project.name)}` : `of the project (${projectShortId({ id: a.projectId })})`) : 'in the user folder'

@@ -1,6 +1,6 @@
 import type { ToolOutput } from '../apps/contract.js'
 import { trustedJsonText } from '../json-value.js'
-import { refuse } from './answer.js'
+import { toolRefusal } from './answer.js'
 
 /** The forms `since` takes, as the refusal and help name them */
 export const SINCE_FORMS = '"30m", "2h", "3d" or a date (2026-12-01)'
@@ -17,5 +17,5 @@ export function sinceOf(text: string | undefined, now: number): number | undefin
 
 /** The one refusal of a `since` that is not a time */
 export function sinceRefused(what: string, text: string): ToolOutput {
-  return refuse(what, `since ${trustedJsonText(text)} is not a time.`, `give ${SINCE_FORMS}.`)
+  return toolRefusal(what, `since ${trustedJsonText(text)} is not a time.`, `give ${SINCE_FORMS}.`)
 }

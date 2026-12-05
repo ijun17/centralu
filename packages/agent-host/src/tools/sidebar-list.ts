@@ -1,7 +1,7 @@
 import { oneLineText } from '@cc/protocol'
 import { trustedJsonText } from '../json-value.js'
 import { find } from '../find.js'
-import { label, projectLabel, projectShortId, type ListedSession, type ProjectRow } from '../session-ref.js'
+import { sessionLabel, projectLabel, projectShortId, type ListedSession, type ProjectRow } from '../session-ref.js'
 import { noProjectNamed } from './project-texts.js'
 import { notAskedWhy } from './remote-texts.js'
 
@@ -56,7 +56,7 @@ function trees(sessions: readonly ListedSession[]): Tree[] {
     .map((root) => walk(root, 0))
 }
 
-const treeLine = ({ s, depth }: Tree[number]) => `${'  '.repeat(depth + 1)}${s.starred ? '★ ' : ''}${label(s)} · ${s.state}`
+const treeLine = ({ s, depth }: Tree[number]) => `${'  '.repeat(depth + 1)}${s.starred ? '★ ' : ''}${sessionLabel(s)} · ${s.state}`
 
 /** The line the folded sessions of a project become: their count, by state when they share one, and the call that lists them */
 function foldedLine(rest: Tree[], project: ProjectRow, alone: boolean): string {

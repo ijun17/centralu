@@ -4,7 +4,7 @@ import { trustedJsonText } from '../../json-value.js'
 import type { TrashedRun, TrashedSession, TrashedSubagentSteps } from '@cc/protocol'
 import { bytesText } from '../../bytes-text.js'
 import { goesWith, where, type ArchiveTexts, type EmptyFailure } from '../../sessions/trash-flow.js'
-import { cardWithdrawn, plural, cardDenied, withoutStop } from '../../tool-answers.js'
+import { cardWithdrawn, counted, cardDenied, withoutStop } from '../../tool-answers.js'
 import { trashFlow, command } from './command.js'
 import { rows } from './projects.js'
 import { dayText } from '../../timing.js'
@@ -62,15 +62,15 @@ function archivedLine(s: TrashedSession): string {
   const project = s.project ? `project ${shown(s.project.name)}${s.project.exists ? '' : ' (deleted: restoring registers its folder again)'}` : 'no project'
   const keeps = s.conversationFile === 'keep' ? '; its tool conversation file stays' : ''
   const goes = goesWith(s)
-  return `- ${shown(s.name)} [${s.id}]${where(s)}: ${project}; archived ${dayText(s.deletedAt)}; ${plural(s.messages, 'message')}, ${bytesText(s.bytes)}${goes.length ? `; deleting for good also removes ${goes.join(' and ')}` : ''}${keeps}`
+  return `- ${shown(s.name)} [${s.id}]${where(s)}: ${project}; archived ${dayText(s.deletedAt)}; ${counted(s.messages, 'message')}, ${bytesText(s.bytes)}${goes.length ? `; deleting for good also removes ${goes.join(' and ')}` : ''}${keeps}`
 }
 
 function stepsLine(t: TrashedSubagentSteps): string {
-  return `- ${shown(t.name)} [${t.sessionId}]${where(t)}: ${plural(t.steps, 'step')} in ${plural(t.runs, 'run')}, ${bytesText(t.bytes)}, moved ${dayText(t.deletedAt)}`
+  return `- ${shown(t.name)} [${t.sessionId}]${where(t)}: ${counted(t.steps, 'step')} in ${counted(t.runs, 'run')}, ${bytesText(t.bytes)}, moved ${dayText(t.deletedAt)}`
 }
 
 function runLine(r: TrashedRun): string {
-  return `- ${shown(r.sessionName)} of the app ${shown(r.app.name)}${where(r)}: ${plural(r.messages, 'message')}, ${bytesText(r.bytes)}, kept ${dayText(r.keptAt)}`
+  return `- ${shown(r.sessionName)} of the app ${shown(r.app.name)}${where(r)}: ${counted(r.messages, 'message')}, ${bytesText(r.bytes)}, kept ${dayText(r.keptAt)}`
 }
 
 /** Why the archive did not take a session, from the reason word it named */
@@ -88,7 +88,7 @@ function failureText(f: EmptyFailure): string {
 export const ARCHIVE_TEXTS: ArchiveTexts = {
   noWindow: NO_WINDOW,
   listed: (trash, held) => {
-    const out = [`The session archive: ${plural(trash.sessions.length, 'session')}, ${plural(trash.runs.length, 'app run')}, subagent steps of ${plural(trash.steps.length, 'session')}; ${bytesText(trash.bytes)} in all.`]
+    const out = [`The session archive: ${counted(trash.sessions.length, 'session')}, ${counted(trash.runs.length, 'app run')}, subagent steps of ${counted(trash.steps.length, 'session')}; ${bytesText(trash.bytes)} in all.`]
     if (trash.unreached.length) out.push(`Not listed: the session archive on ${trash.unreached.map((m) => shown(m.name)).join(', ')}, which could not be reached just now.`)
     if (trash.sessions.length) out.push('Sessions (restore_archived; delete_archived deletes one for good):', ...rows(trash.sessions, archivedLine, ROWS))
     if (trash.runs.length) out.push('Kept app runs (only delete_all_archived deletes these):', ...rows(trash.runs, runLine, ROWS))
@@ -96,7 +96,7 @@ export const ARCHIVE_TEXTS: ArchiveTexts = {
     if (held?.sessions.length) {
       out.push(
         'Sessions holding subagent steps that archive_subagent_steps can move to the session archive:',
-        ...rows(held.sessions, (h) => `- ${shown(h.name)} [${h.sessionId}]${where(h)}: ${plural(h.steps, 'step')} in ${plural(h.runs, 'run')}, ${bytesText(h.bytes)}`, ROWS),
+        ...rows(held.sessions, (h) => `- ${shown(h.name)} [${h.sessionId}]${where(h)}: ${counted(h.steps, 'step')} in ${counted(h.runs, 'run')}, ${bytesText(h.bytes)}`, ROWS),
       )
     }
     if (!trash.sessions.length && !trash.runs.length && !trash.steps.length) out.push('The session archive is empty.')
@@ -104,7 +104,7 @@ export const ARCHIVE_TEXTS: ArchiveTexts = {
   },
   stepsArchived: ({ sessionId, steps, bytes }) =>
     steps
-      ? `Moved ${plural(steps, 'subagent step')} (${bytesText(bytes)}) of ${sessionId} to the session archive. Its conversation and launch cards stay; a subagent still running goes on writing its new steps under its card. restore_archived with what "steps" puts them back.`
+      ? `Moved ${counted(steps, 'subagent step')} (${bytesText(bytes)}) of ${sessionId} to the session archive. Its conversation and launch cards stay; a subagent still running goes on writing its new steps under its card. restore_archived with what "steps" puts them back.`
       : `${sessionId} holds no subagent steps to move.`,
   notListed: (id) => `${notListed(id)} Nothing was archived.`,
   cannotArchive: 'This host cannot archive a session from here.',
@@ -118,10 +118,10 @@ export const ARCHIVE_TEXTS: ArchiveTexts = {
   deleted: ({ name, id }) => `Deleted ${shown(name)} [${id}] for good.`,
   alreadyEmpty: (unreached) => `The session archive is already empty.${unreached.length ? ` The session archive on ${unreached.map((m) => shown(m.name)).join(', ')} could not be reached and was not looked at.` : ''}`,
   emptied: ({ sessions, runs, steps, gone, failed, left }) => {
-    const parts = [`Deleted for good: ${plural(sessions, 'session')}${runs ? `, ${plural(runs, 'app run')}` : ''}${steps ? `, the subagent steps of ${plural(steps, 'session')}` : ''}.`]
+    const parts = [`Deleted for good: ${counted(sessions, 'session')}${runs ? `, ${counted(runs, 'app run')}` : ''}${steps ? `, the subagent steps of ${counted(steps, 'session')}` : ''}.`]
     if (gone.length) parts.push(`Not what the card named when it was answered (restored, deleted or deleted again meanwhile), so left alone: ${gone.map(shown).join(', ')}.`)
     if (failed.length) parts.push(`Stayed in the session archive: ${failed.map(failureText).join('; ')}`)
-    if (left && left.sessions.length + left.runs.length + left.steps.length) parts.push(`The session archive now holds ${plural(left.sessions.length, 'session')}, ${plural(left.runs.length, 'app run')} and subagent steps of ${plural(left.steps.length, 'session')}.`)
+    if (left && left.sessions.length + left.runs.length + left.steps.length) parts.push(`The session archive now holds ${counted(left.sessions.length, 'session')}, ${counted(left.runs.length, 'app run')} and subagent steps of ${counted(left.steps.length, 'session')}.`)
     return parts.join(' ')
   },
   denied: (notDone) => cardDenied(`nothing was ${notDone}`),

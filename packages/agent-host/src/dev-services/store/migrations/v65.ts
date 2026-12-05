@@ -153,7 +153,7 @@ export class StepsV65 extends MigrationRange {
           if (cols.some((c) => c.name === 'is_orchestrator') && cols.some((c) => c.name === 'is_assistant')) {
             this.db.exec(`UPDATE sessions SET is_assistant = is_orchestrator`)
           }
-          if (this.db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'app_settings'`).get() === undefined) return
+          if (!this.hasTable('app_settings')) return
           const copy = this.db.prepare(
             `INSERT INTO app_settings (key, value) SELECT ?, value FROM app_settings WHERE key = ?
              ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
@@ -218,7 +218,7 @@ export class StepsV65 extends MigrationRange {
          */
         run: () => {
           // A store with no table, or no row held `budget` or `policy`, has nothing to judge (and a test's partial schema lacks the tables the judgement reads)
-          if (this.db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'mail_recipients'`).get() === undefined) return
+          if (!this.hasTable('mail_recipients')) return
           if (this.db.prepare(`SELECT 1 FROM mail_recipients WHERE held IN ('budget', 'policy') LIMIT 1`).get() === undefined) return
           endOldHolds(this.db)
         },
@@ -280,14 +280,13 @@ export class StepsV65 extends MigrationRange {
 
   /** Step 74: what the builds before v70 kept beside the task rows, turned into tasks and deleted */
   private oneRecordOfOwedWork(): void {
-    const has = (table: string) => this.db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(table) !== undefined
-    if (has('app_settings')) this.db.prepare(`DELETE FROM app_settings WHERE substr(key, 1, instr(key, ':') - 1) IN (SELECT value FROM json_each(?))`).run(JSON.stringify(RETIRED_SESSION_KEYS))
-    if (has('delegated_turns')) this.db.exec(`DELETE FROM delegated_turns`)
-    if (!has('mail') || !has('mail_recipients') || !has('sessions')) return
-    const queued = has('queued_requests')
+    if (this.hasTable('app_settings')) this.db.prepare(`DELETE FROM app_settings WHERE substr(key, 1, instr(key, ':') - 1) IN (SELECT value FROM json_each(?))`).run(JSON.stringify(RETIRED_SESSION_KEYS))
+    if (this.hasTable('delegated_turns')) this.db.exec(`DELETE FROM delegated_turns`)
+    if (!this.hasTable('mail') || !this.hasTable('mail_recipients') || !this.hasTable('sessions')) return
+    const queued = this.hasTable('queued_requests')
       ? this.db.prepare<[], { session: string; caller: string; via: string; text: string }>(`SELECT session_id AS session, caller_session_id AS caller, via, text FROM queued_requests ORDER BY queued_at, rowid`).all()
       : []
-    const marks = has('report_marks') ? this.db.prepare<[], { session: string; caller: string }>(`SELECT session_id AS session, caller_session_id AS caller FROM report_marks ORDER BY marked_at`).all() : []
+    const marks = this.hasTable('report_marks') ? this.db.prepare<[], { session: string; caller: string }>(`SELECT session_id AS session, caller_session_id AS caller FROM report_marks ORDER BY marked_at`).all() : []
     const tasks = new OldWorkTasks(this.db, () => this.hostId())
     for (const q of queued) if (OLD_SEND_ORIGINS.includes(q.via) && q.text.trim() !== '') tasks.write(q.caller, q.session, { body: q.text, origin: () => q.via, delivered: false })
     for (const m of marks) {

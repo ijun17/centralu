@@ -97,12 +97,11 @@ export class StepsV75 extends MigrationRange {
          * builds still write it, so dropping it would keep them out (#2578).
          */
         run: () => {
-          const has = (table: string) => this.db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(table) !== undefined
           // The keys as they were when this step shipped, not the live list in store/settings.ts
-          if (has('app_settings')) {
+          if (this.hasTable('app_settings')) {
             this.db.exec(`DELETE FROM app_settings WHERE key IN ('orchestrator_tool', 'orchestrator_mcp_proposals', 'orchestrator_skill_proposals', 'orchestrator_skills')`)
           }
-          if (has('mail_recipients')) this.db.exec(`UPDATE mail_recipients SET via = 'assistant' WHERE via = 'orchestrator'`)
+          if (this.hasTable('mail_recipients')) this.db.exec(`UPDATE mail_recipients SET via = 'assistant' WHERE via = 'orchestrator'`)
         },
       },
       {
@@ -164,8 +163,7 @@ export class StepsV75 extends MigrationRange {
 
   /** Step 82: in each chain the person closed, the mails sent at or before the close: the person's rows read, and each open mark settled as the close settled it */
   private chainsDoneByMail(): void {
-    const has = (table: string) => this.db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(table) !== undefined
-    if (!has('mail') || !has('mail_recipients')) return
+    if (!this.hasTable('mail') || !this.hasTable('mail_recipients')) return
     const rows = this.db
       .prepare<[], { id: string; recipient: string; at: number; watched: number; open: number }>(
         `SELECT m.id, r.recipient, json_extract(c.facts, '$.closed.at') AS at, (m.needs_reply = 1 OR m.kind = 'task') AS watched,
@@ -216,9 +214,8 @@ export class StepsV75 extends MigrationRange {
 
   /** Step 75: every pending receipt of the thread tables written as mail, and the old receipt marked handled */
   private moveThreadMail(): void {
-    const has = (table: string) => this.db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(table) !== undefined
     // Earlier steps made every one of these in a real store: a partial schema (a test's) has nothing to move
-    if (!['mail_threads', 'mail_messages', 'mail_receipts', 'mail', 'mail_recipients', 'sessions', 'projects'].every(has)) return
+    if (!['mail_threads', 'mail_messages', 'mail_receipts', 'mail', 'mail_recipients', 'sessions', 'projects'].every((t) => this.hasTable(t))) return
     const now = Date.now()
     const pending = this.pendingReceipts(now)
     if (pending.length === 0) return

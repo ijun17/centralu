@@ -2,7 +2,7 @@ import { ASSISTANT_CHANGE, type ExternalAppInfo, type RpcResult } from '@cc/prot
 import type { AppUpkeepRequest } from '../adapters/contract.js'
 import { askChange, type HostCards } from './host-cards.js'
 import { findApp, onMachine, readProjects, type Projects, type LookupTexts } from './app-lookup.js'
-import { appLabel, shown } from '../place-labels.js'
+import { appPlaceLabel, shown } from '../place-labels.js'
 import { callWindow, type WindowRpc, withWindow } from './window-rpc.js'
 
 export type { AppUpkeepRequest }
@@ -76,7 +76,7 @@ export class AppUpkeepFlow {
       const found = findApp(apps, all, req.app, req.project, this.texts, this.texts.findHint)
       if ('error' in found) return { ok: false, error: found.error }
       const app = found.app
-      const label = appLabel(app, all)
+      const label = appPlaceLabel(app, all)
       const ref = { appId: app.appId, projectId: app.projectId, ...onMachine(app) }
       switch (req.action) {
         case 'versions':
@@ -156,7 +156,7 @@ export class AppUpkeepFlow {
     if (app.projectId) return { ok: false, error: this.texts.removeProject(label) }
     const where = app.machine ? `on ${shown(all.machines.get(app.machine) ?? app.machine)}` : "in Centralu's data folder here"
     const question = [
-      `Remove the app ${appLabel(app, all)}?`,
+      `Remove the app ${appPlaceLabel(app, all)}?`,
       `Its folder moves to app-trash/ ${where}, kept and not deleted, and the app is detached from every session it was attached to, so its tools vanish from them.`,
       'Anything that calls it stops working until it is put back. Moving the folder back from app-trash/ by hand restores it as an ordinary user-folder app: if it was imported and had not been reviewed, that waiting review is forgotten.',
     ].join('\n')

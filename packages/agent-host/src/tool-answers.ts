@@ -29,7 +29,7 @@ export const questionWithdrawn = (notDone: string): string => `The question to t
 /** A sentence to go inside another, without its own full stop */
 export const withoutStop = (text: string): string => text.trim().replace(/\.+$/, '')
 
-export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+export const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** A schema's complaints, one per argument, the same way for a tool, a command run through centralu_run and an app's tool (#2231) */
 export function issuesText(error: z.ZodError): string {

@@ -4,7 +4,7 @@ import { trimmed } from '../../json-value.js'
 import type { ApprovalRuleRow, LimitValue, RuleOwners, TrustTexts } from '../../sessions/trust-flow.js'
 import { awayLine } from './words.js'
 import { shown } from '../../place-labels.js'
-import { label, projectLabel, projectShortId, shortId } from '../../session-ref.js'
+import { sessionLabel, projectLabel, projectShortId, shortId } from '../../session-ref.js'
 import { rows } from './projects.js'
 import { addRow, tokensOf } from '../../sessions/usage-history.js'
 import type { UsageHistory, UsageHistoryRow } from '@cc/protocol'
@@ -59,7 +59,7 @@ function ruleLine(r: ApprovalRuleRow, o: RuleOwners): string {
   const project = r.projectId ? o.all.projects.find((p) => p.id === r.projectId) : undefined
   const sessionName = r.sessionId ? o.sessions.get(r.sessionId) : undefined
   const owner = r.sessionId
-    ? `the session ${sessionName !== undefined ? label({ id: r.sessionId, name: sessionName }) : `(${shortId(r.sessionId)})`}`
+    ? `the session ${sessionName !== undefined ? sessionLabel({ id: r.sessionId, name: sessionName }) : `(${shortId(r.sessionId)})`}`
     : project
       ? `the project ${projectLabel(project)}`
       : r.projectId

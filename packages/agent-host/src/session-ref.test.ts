@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { label, resolve, shortId, unresolvedText, type SessionRow } from './session-ref.js'
+import { sessionLabel, resolve, shortId, unresolvedText, type SessionRow } from './session-ref.js'
 import { ARCHIVED, ASSISTANT, CHILD, HEIR, OTHER, world } from './tools/tools.test-helpers.js'
 
 /** How a tool reads the session an argument names (docs/agent-host/tool-profiles.md "Naming a session") */
@@ -10,7 +10,7 @@ const notAssistant = (s: SessionRow) => !s.isAssistant
 describe('naming a session', () => {
   it('shows a session as its name and short id, and a short id reads back', () => {
     const w = world()
-    expect(label({ id: CHILD, name: 'fix tests' })).toBe('"fix tests" (c2000000)')
+    expect(sessionLabel({ id: CHILD, name: 'fix tests' })).toBe('"fix tests" (c2000000)')
     const r = resolve(w.dir, shortId(CHILD), all)
     expect(r.ok && r.session.id).toBe(CHILD)
   })

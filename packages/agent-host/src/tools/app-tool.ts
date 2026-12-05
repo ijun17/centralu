@@ -3,10 +3,10 @@ import type { ToolOutput } from '../apps/contract.js'
 import { appGuide } from './app-guide.js'
 import { namedApp } from '../sessions/session-apps.js'
 import { RUN_STATUS_TOOL } from '../sessions/app-call-bounds.js'
-import { appToolsText, plural, toolOutputOf } from '../tool-answers.js'
+import { appToolsText, counted, toolOutputOf } from '../tool-answers.js'
 import { trustedJsonText } from '../json-value.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
-import { done, quote, refuse, wordsRefused } from './answer.js'
+import { toolDone, quote, toolRefusal, wordsRefused } from './answer.js'
 import { call, FILL } from '../call-shape.js'
 import { offRefusal } from '../apps/external/runtime.js'
 import type { NotAttachable } from '../sessions/app-access.js'
@@ -30,7 +30,7 @@ async function findApps(args: { words?: string | string[]; app?: string }, ctx: 
     const tools = await live.tools(entry.server)
     const help = tools.find((t) => t.name === 'help')
     const here = namedApp(own, args.app) ? ' (this project)' : ''
-    return done(`${entry.name}${here}, ${tools.length} tools.${help ? ' It has a help tool: call it first for which tool does what.' : ''}\n${appToolsText(entry.name, tools)}`, {
+    return toolDone(`${entry.name}${here}, ${tools.length} tools.${help ? ' It has a help tool: call it first for which tool does what.' : ''}\n${appToolsText(entry.name, tools)}`, {
       next: `${appCall('call', { app: entry.name, tool: help ? 'help' : '…' })}.`,
     })
   }
@@ -43,8 +43,8 @@ async function findApps(args: { words?: string | string[]; app?: string }, ctx: 
   const listed = find(words, rows, (r) => [r.name, r.what, r.where])
   const away = more.ok ? (more.away ?? []).map((m) => `${trustedJsonText(m.name)} could not be asked for its apps: ${m.why}.`) : [more.error]
   const [first] = listed
-  if (!first) return done(['No app matches.', ...away].join('\n'), { next: `${appCall('guide')} says how to build one.` })
-  return done([...listed.map((r) => `- ${r.name} (${r.where}): ${trustedJsonText(r.what)}`), ...away].join('\n'), { next: `${appCall('find', { app: first.name })} lists its tools.` })
+  if (!first) return toolDone(['No app matches.', ...away].join('\n'), { next: `${appCall('guide')} says how to build one.` })
+  return toolDone([...listed.map((r) => `- ${r.name} (${r.where}): ${trustedJsonText(r.what)}`), ...away].join('\n'), { next: `${appCall('find', { app: first.name })} lists its tools.` })
 }
 
 /** Why an app cannot be attached to the caller */
@@ -81,12 +81,12 @@ async function attached(app: string, ctx: ToolContext) {
  * itself what may be done, so it stands alone; only an unknown name is pointed at `find`
  */
 async function unusable(verb: string, app: string, reached: { error: string } | object | undefined, ctx: ToolContext): Promise<ToolOutput> {
-  if (reached && 'error' in reached && typeof reached.error === 'string') return refuse(verb, reached.error)
+  if (reached && 'error' in reached && typeof reached.error === 'string') return toolRefusal(verb, reached.error)
   // An unknown name runs nothing and shows the apps named like it, as an unknown project or session does (design §3, W24)
   const more = await ctx.apps.find(ctx.sessionId)
   const names = [...(ctx.apps.live(ctx.sessionId)?.current() ?? []).map((a) => a.name), ...(more.ok ? more.apps.map((a) => a.ref) : [])]
   const like = find(app, names, (n) => [n])
-  return refuse(verb, `no app is named ${trustedJsonText(app)}.${like.length ? ` Apps with similar names:\n${like.map((l) => `- ${l}`).join('\n')}` : ''}`, `${appCall('find')} lists them.`)
+  return toolRefusal(verb, `no app is named ${trustedJsonText(app)}.${like.length ? ` Apps with similar names:\n${like.map((l) => `- ${l}`).join('\n')}` : ''}`, `${appCall('find')} lists them.`)
 }
 
 /** A call past its bound, left running (session-apps.ts): its run id and the run_status call that gives its result */
@@ -116,9 +116,9 @@ function checkedText(c: AppChecked): string {
   const problems = c.findings.filter((f) => f.level === 'problem')
   const warnings = c.findings.filter((f) => f.level === 'warning')
   return [
-    problems.length ? `${head} ${plural(problems.length, 'problem')}:` : `${head} No problems.`,
+    problems.length ? `${head} ${counted(problems.length, 'problem')}:` : `${head} No problems.`,
     ...problems.map(line),
-    ...(warnings.length ? [`${plural(warnings.length, 'warning')}:`, ...warnings.map(line)] : []),
+    ...(warnings.length ? [`${counted(warnings.length, 'warning')}:`, ...warnings.map(line)] : []),
     problems.length
       ? `Next: fix them and call ${appCall('check')} again; when it reports none, tell the person in one line what changed.`
       : 'Next: tell the person in one line what changed.',
@@ -153,7 +153,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
       const r = await ctx.apps.check(ctx.sessionId, a.app)
       // W24: an app the caller cannot edit is another project's to check
       if (r.ok) return { text: checkedText(r.checked) }
-      return refuse('restarted', r.text, r.notEditable ? 'ask a session in its project.' : undefined)
+      return toolRefusal('restarted', r.text, r.notEditable ? 'ask a session in its project.' : undefined)
     },
   }),
 ]

@@ -4,9 +4,9 @@ import { CENTRALU, isPerson, senderKind } from '../mail/address.js'
 import type { MailTexts, StopReason } from '../mail/mail-texts.js'
 import type { ReaderMail, MailView, Refusal } from '../mail/port.js'
 import type { ToolOutput } from '../apps/contract.js'
-import { quote, refuse } from './answer.js'
+import { quote, toolRefusal } from './answer.js'
 import { call, FILL } from '../call-shape.js'
-import { label, shortId, unresolvedText } from '../session-ref.js'
+import { sessionLabel, shortId, unresolvedText } from '../session-ref.js'
 import { notice } from '../notice.js'
 import { acrossRefused } from './remote-texts.js'
 
@@ -24,14 +24,14 @@ export function partyText(address: string, ops: MailView): string {
   if (address === CENTRALU) return 'Centralu'
   if (senderKind(address) === 'app') return `the app ${appName(address, ops)}`
   const p = ops.party(address)
-  return p ? label(p) : address
+  return p ? sessionLabel(p) : address
 }
 
 export function appName(address: string, ops: MailView): string {
   return JSON.stringify(oneLineText(ops.party(address)?.name ?? address, 80))
 }
 
-const firstLine = (m: MailRow): string => JSON.stringify(oneLineText(m.body.split('\n').find((l) => l.trim()) ?? '', FIRST_LINE_CHARS))
+const quotedFirstLine = (m: MailRow): string => JSON.stringify(oneLineText(m.body.split('\n').find((l) => l.trim()) ?? '', FIRST_LINE_CHARS))
 
 /** Where a mail stands for the reader, as a list line ends: what it owes or waits for */
 function stateWords(i: ReaderMail, ops: MailView): string {
@@ -54,7 +54,7 @@ export function listLine(i: ReaderMail, ops: MailView): string {
   const to = i.to[0]?.recipient
   const who = m.sender === ops.me ? `to ${to ? partyText(to, ops) : 'nobody'}` : i.row ? `from ${partyText(m.sender, ops)}` : `from ${partyText(m.sender, ops)} to ${to ? partyText(to, ops) : 'nobody'}`
   const unread = i.row && i.row.readAt === null ? ', unread' : ''
-  return `${m.id} ${who}, ${age(m.createdAt)} ago${unread}${stateWords(i, ops)}: ${firstLine(m)}`
+  return `${m.id} ${who}, ${age(m.createdAt)} ago${unread}${stateWords(i, ops)}: ${quotedFirstLine(m)}`
 }
 
 /**
@@ -80,7 +80,7 @@ function headOf(i: ReaderMail, ops: MailView): string {
   if (!i.row) return `[Centralu] Mail from ${from}${agent}, to ${to ? partyText(to, ops) : 'nobody'}. Id: ${m.id}`
   if (m.replyTo !== null && !m.needsReply) {
     const answered = ops.message(m.replyTo)
-    return `[Centralu] Reply from ${from}${agent ? `${agent},` : ''} to your ${m.replyTo}${answered ? ` ${firstLine(answered)}` : ''}. Id: ${m.id}`
+    return `[Centralu] Reply from ${from}${agent ? `${agent},` : ''} to your ${m.replyTo}${answered ? ` ${quotedFirstLine(answered)}` : ''}. Id: ${m.id}`
   }
   const needs = m.needsReply ? 'It needs your reply.' : m.choices ? 'It needs no reply; if you answer, pick a choice.' : 'It needs no reply.'
   // An app's mail that needs a reply is only ever the work of a session it started (design §7); its other mail, `notify`'s (§12), needs none
@@ -122,28 +122,28 @@ const STOPPED: Record<StopReason['why'], (r: StopReason) => string> = {
 /** W9: one line of a delivery of several */
 function deliveredLine(i: ReaderMail, view: MailView): string {
   const m = i.message
-  if (m.sender === CENTRALU) return `- Centralu, ${m.id}: ${firstLine(m)}`
+  if (m.sender === CENTRALU) return `- Centralu, ${m.id}: ${quotedFirstLine(m)}`
   const from = isPerson(m.sender) ? 'the person' : partyText(m.sender, view)
   const what = m.replyTo !== null && !m.needsReply ? `, a reply to your ${m.replyTo}` : m.needsReply ? `, needs your reply${m.choices ? ', with choices' : ''}` : m.choices ? ', with choices, needs no reply' : ''
-  return `- ${from}, ${m.id}${what}: ${firstLine(m)}`
+  return `- ${from}, ${m.id}${what}: ${quotedFirstLine(m)}`
 }
 
 /** The words Centralu gives an agent about mail (W7 to W11, W16 to W19) */
 export const MAIL_TEXTS: MailTexts = {
-  handledWithoutReply: (m, by) => notice(`${by ? label(by) : 'The person'} marked your ${m.id} ${firstLine(m)} handled without replying. Needs no reply.`),
+  handledWithoutReply: (m, by) => notice(`${by ? sessionLabel(by) : 'The person'} marked your ${m.id} ${quotedFirstLine(m)} handled without replying. Needs no reply.`),
   delivered: (items, view) => {
     const [only] = items
     if (only && items.length === 1) return mailText(only, view)
     return [`[Centralu] ${items.length} messages. Read them with ${call('mail', 'read')} before you act on them:`, ...items.map((i) => deliveredLine(i, view))].join('\n')
   },
   reminder: (items, view) => {
-    const lines = items.map((i) => `- ${i.message.id} from ${partyText(i.message.sender, view)}: ${firstLine(i.message)} → ${call('mail', 'reply', { mailId: i.message.id, text: FILL, ...(i.message.choices ? { choice: 1 } : {}) })}`)
+    const lines = items.map((i) => `- ${i.message.id} from ${partyText(i.message.sender, view)}: ${quotedFirstLine(i.message)} → ${call('mail', 'reply', { mailId: i.message.id, text: FILL, ...(i.message.choices ? { choice: 1 } : {}) })}`)
     const one = items[0]?.message.id ?? ''
     return [notice('You rested without replying to:'), ...lines, `If one needs nothing from you: ${call('mail', 'handled', { mailId: one })}.`].join('\n')
   },
-  unansweredAfterReminders: (m, by) => notice(`${label(by)} did not answer your ${m.id} ${firstLine(m)} after two reminders, so Centralu marked it handled. Needs no reply.`),
-  stoppedWithout: (m, by, reason) => notice(`${label(by)} stopped (${STOPPED[reason.why](reason)}) without answering your ${m.id} ${firstLine(m)}, so Centralu marked it handled. Needs no reply.`),
-  senderArchived: (m, by) => notice(`${label(by)} was archived, so Centralu withdrew its ${m.id} ${firstLine(m)}. Needs no reply.`),
+  unansweredAfterReminders: (m, by) => notice(`${sessionLabel(by)} did not answer your ${m.id} ${quotedFirstLine(m)} after two reminders, so Centralu marked it handled. Needs no reply.`),
+  stoppedWithout: (m, by, reason) => notice(`${sessionLabel(by)} stopped (${STOPPED[reason.why](reason)}) without answering your ${m.id} ${quotedFirstLine(m)}, so Centralu marked it handled. Needs no reply.`),
+  senderArchived: (m, by) => notice(`${sessionLabel(by)} was archived, so Centralu withdrew its ${m.id} ${quotedFirstLine(m)}. Needs no reply.`),
   notArrived: (tasks) => {
     const [only] = tasks
     return notice(
@@ -160,44 +160,44 @@ export const MAIL_TEXTS: MailTexts = {
 export function mailRefusal(r: Refusal, what: string, ops: MailView): ToolOutput {
   switch (r.why) {
     case 'unknown_message':
-      return refuse(what, `there is no mail ${r.mailId} you can read.`, `find it with ${call('mail', 'find')}.`)
+      return toolRefusal(what, `there is no mail ${r.mailId} you can read.`, `find it with ${call('mail', 'find')}.`)
     case 'not_yours':
-      return refuse(what, `you neither sent nor were sent ${r.mailId}; only its sender and the one it went to answer or handle it.`)
+      return toolRefusal(what, `you neither sent nor were sent ${r.mailId}; only its sender and the one it went to answer or handle it.`)
     case 'notice':
-      return refuse(what, `${r.mailId} is a notice from Centralu, which takes no reply. If someone needs to hear about it, mail them.`)
+      return toolRefusal(what, `${r.mailId} is a notice from Centralu, which takes no reply. If someone needs to hear about it, mail them.`)
     case 'choice_needed':
-      return refuse(what, `${r.mailId} offers choices, so give choice as one of their numbers:\n${choicesText(r.choices).split('\n').slice(1).join('\n')}`)
+      return toolRefusal(what, `${r.mailId} offers choices, so give choice as one of their numbers:\n${choicesText(r.choices).split('\n').slice(1).join('\n')}`)
     case 'no_choices':
-      return refuse(what, `${r.mailId} offers no choices; answer in text.`)
+      return toolRefusal(what, `${r.mailId} offers no choices; answer in text.`)
     case 'choice_zero_text':
-      return refuse(what, 'choice 0 means none of these, so say what in text.')
+      return toolRefusal(what, 'choice 0 means none of these, so say what in text.')
     case 'too_long':
-      return refuse(what, `mail holds at most ${r.limit.toLocaleString('en-US')} characters.`, 'shorten it, or write the rest to a file and give its path.')
+      return toolRefusal(what, `mail holds at most ${r.limit.toLocaleString('en-US')} characters.`, 'shorten it, or write the rest to a file and give its path.')
     case 'untrusted':
-      return refuse(what, `${partyText(r.to, ops)} is in ${r.projectName}, which the person does not trust now. It can still be read: ${call('sessions', 'read', { sessionId: ops.party(r.to)?.id ?? r.to })}.`)
+      return toolRefusal(what, `${partyText(r.to, ops)} is in ${r.projectName}, which the person does not trust now. It can still be read: ${call('sessions', 'read', { sessionId: ops.party(r.to)?.id ?? r.to })}.`)
     case 'no_parent':
       return r.app
-        ? refuse(what, `the app ${JSON.stringify(r.app)} started you and takes no new mail; reply to its task with your answer.`, 'send to "person".', true)
-        : refuse(what, 'the person started you, so you have no parent.', 'send to "person".', true)
+        ? toolRefusal(what, `the app ${JSON.stringify(r.app)} started you and takes no new mail; reply to its task with your answer.`, 'send to "person".', true)
+        : toolRefusal(what, 'the person started you, so you have no parent.', 'send to "person".', true)
     case 'assistant_mail':
-      return refuse(what, "the Assistant's mail is read only by the Assistant.")
+      return toolRefusal(what, "the Assistant's mail is read only by the Assistant.")
     case 'across': {
       // W24: a session archived there is refused as one archived here
       const gone = r.said.fact === 'refused' && r.said.why === 'gone' ? ops.party(r.to) : undefined
-      return gone ? archivedRefusal(what, gone) : refuse(what, acrossRefused(r.said, partyText(r.to, ops)))
+      return gone ? archivedRefusal(what, gone) : toolRefusal(what, acrossRefused(r.said, partyText(r.to, ops)))
     }
     case 'unknown_session':
-      return refuse(what, unresolvedText({ ok: false, why: 'unknown', word: r.word, candidates: [] }))
+      return toolRefusal(what, unresolvedText({ ok: false, why: 'unknown', word: r.word, candidates: [] }))
     case 'cannot_write': {
       const gone = r.reason === 'gone' && r.to !== 'assistant' ? ops.party(r.to) : undefined
-      return gone ? archivedRefusal(what, gone) : refuse(what, cannotWrite(r.to, r.reason, ops))
+      return gone ? archivedRefusal(what, gone) : toolRefusal(what, cannotWrite(r.to, r.reason, ops))
     }
   }
 }
 
 /** W24's one refusal for mail to an archived session, with how to read it */
 export function archivedRefusal(what: string, s: { id: string; name: string }): ToolOutput {
-  return refuse(what, `${label(s)} is archived, and an archived session gets no mail. It can still be read with ${call('sessions', 'read', { sessionId: shortId(s.id) })}.`, 'start a new session, or ask the person to restore it.')
+  return toolRefusal(what, `${sessionLabel(s)} is archived, and an archived session gets no mail. It can still be read with ${call('sessions', 'read', { sessionId: shortId(s.id) })}.`, 'start a new session, or ask the person to restore it.')
 }
 
 function cannotWrite(to: string, reason: Extract<Refusal, { why: 'cannot_write' }>['reason'], ops: MailView): string {

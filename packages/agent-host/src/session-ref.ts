@@ -90,13 +90,13 @@ export function projectLabel(p: Pick<ProjectRow, 'id' | 'name'>): string {
 }
 
 /** `"dev: mail" (9b3e10f2)`: how every answer and notice shows a session */
-export function label(s: Pick<SessionRow, 'id' | 'name'>): string {
+export function sessionLabel(s: Pick<SessionRow, 'id' | 'name'>): string {
   return `${trustedJsonText(oneLineText(s.name || 'Untitled', 80))} (${shortId(s.id)})`
 }
 
 /** One line of a list of sessions: its label, state and project */
 export function sessionLine(s: SessionRow): string {
-  return `${label(s)} · ${s.archived ? 'archived' : s.state}${s.project ? ` · ${s.project}` : ''}${s.machine ? ` · on ${s.machine}` : ''}`
+  return `${sessionLabel(s)} · ${s.archived ? 'archived' : s.state}${s.project ? ` · ${s.project}` : ''}${s.machine ? ` · on ${s.machine}` : ''}`
 }
 
 export type Resolved =

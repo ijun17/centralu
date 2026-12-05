@@ -4,7 +4,7 @@ import { DATA_PS, DATA_SH, STEP, installRemote, readStep, type InstallOptions, t
 import { VERSION_WORD } from './registry.js'
 import { lastLine, thisHubName, NOT_FOUND, remoteScript, stopCommand, type RemoteCommand, type RemoteRun, type RemoteSpec } from './tunnel.js'
 import { tryParseJson } from '../json-value.js'
-import { clock, sleep } from '../timing.js'
+import { timeOfDay, sleep } from '../timing.js'
 
 /**
  * Update, rollback and uninstall of the Centralu the hub installs on a linked machine (docs/plans/remote-hub.md §10.5, §10.5a),
@@ -270,7 +270,7 @@ export function switchResult(s: SwitchState, machine: string, stoppedTurns: stri
 export async function handOver(c: HostControl, runners: InstalledVersion[], p: Omit<SwitchParams, 'id' | 'by'>): Promise<InstallResult> {
   const machine = c.machine ?? c.target
   const busy = (by: unknown, at: unknown) =>
-    new Error(`An update of ${machine} started from ${typeof by === 'string' ? by : 'another computer'} at ${clock(typeof at === 'number' ? at : null)} is still running; try again when it ends`)
+    new Error(`An update of ${machine} started from ${typeof by === 'string' ? by : 'another computer'} at ${timeOfDay(typeof at === 'number' ? at : null)} is still running; try again when it ends`)
   // A switch under way there refuses this one before anything here waits, holds or stops (#1907); one whose switcher died is finished by this read
   const there = await readSwitchStatus(c).catch(() => undefined)
   if (there && !there.outcome) throw busy(there.by, there.startedAt)

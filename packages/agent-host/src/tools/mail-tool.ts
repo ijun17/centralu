@@ -4,7 +4,7 @@ import { isPerson, senderKind } from '../mail/address.js'
 import { MailRefused, type ReaderMail, type MailView } from '../mail/port.js'
 import type { MailFindQuery, MailTo, MailPort } from '../mail/port.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
-import { refuse, wordsRefused } from './answer.js'
+import { toolRefusal, wordsRefused } from './answer.js'
 import { givenWords, wordsTooLong } from '../find.js'
 import { call, FILL } from '../call-shape.js'
 import { reads, type ToolContext } from './context.js'
@@ -45,7 +45,7 @@ type MailOps = MailView & {
 
 function opsOf(ctx: ToolContext): MailOps | ToolOutput {
   const port = ctx.mail
-  if (!port) return refuse('done', 'this session has no mailbox.')
+  if (!port) return toolRefusal('done', 'this session has no mailbox.')
   const c = ctx.sessionId
   return {
     ...port.view(c),
@@ -81,7 +81,7 @@ function recipient(ctx: ToolContext, to: string, o: { send?: boolean } = {}): { 
   // A session on a computer that links this one, which only that computer lists: the mailbox port asks it
   if (o.send && !r.ok && r.why === 'unknown' && to.includes('.')) return { to: { shownId: to.trim() } }
   const [first] = r.ok ? [] : r.candidates
-  if (!r.ok) return { refused: refuse('sent', unresolvedText(r), first ? `send again with to: ${JSON.stringify(shortId(first.id))}.` : undefined) }
+  if (!r.ok) return { refused: toolRefusal('sent', unresolvedText(r), first ? `send again with to: ${JSON.stringify(shortId(first.id))}.` : undefined) }
   // Mail to a session that was handed off goes to the one that took over from it, and the answer says so
   if (r.heir) return { to: { sessionId: r.heir.id }, note: `it took over from ${shortId(r.session.id)} by handoff, so use ${shortId(r.heir.id)} from now on.` }
   if (r.session.archived) return { refused: archivedRefusal('sent', r.session) }

@@ -3,7 +3,7 @@ import { errorMessage } from '@cc/protocol'
 import type { ToolOutput } from '../apps/contract.js'
 import { trustedJsonText } from '../json-value.js'
 import { action, argsObject, findWords, actionLine, runAction, usage, type ToolSpec } from './action-tool.js'
-import { asked, refuse, wordsRefused } from './answer.js'
+import { asked, toolRefusal, wordsRefused } from './answer.js'
 import { call, FILL, type CallArgs } from '../call-shape.js'
 import { APPS } from './centralu/apps.js'
 import { ARCHIVE } from './centralu/archive.js'
@@ -105,7 +105,7 @@ export async function runCentralu(ctx: ToolContext, action: string, args: unknow
   const given = z.object({ sessionId: z.string() }).loose().safeParse(raw)
   if (given.success && given.data.sessionId.trim() && given.data.sessionId.trim() !== ctx.sessionId) {
     const named = sessionNamed(ctx, given.data.sessionId)
-    if (!named.ok) return refuse('run', named.why)
+    if (!named.ok) return toolRefusal('run', named.why)
     // The card's answer names the session as the person sees it
     return behindCard(ctx, name, asksFor(name, { ...given.data, sessionId: named.session.name }), (c) => runAction(SPEC, COMMANDS, { action: name, args: { ...given.data, sessionId: named.session.id } }, c))
   }

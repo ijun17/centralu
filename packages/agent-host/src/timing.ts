@@ -5,7 +5,7 @@
  */
 
 /** A time as the person reads it: HH:MM, as a machine's switch says it too (serve-switch.mjs `clockOf`) */
-export const clock = (at: number | null | undefined): string => (typeof at === 'number' ? new Date(at).toTimeString().slice(0, 5) : 'an unknown time')
+export const timeOfDay = (at: number | null | undefined): string => (typeof at === 'number' ? new Date(at).toTimeString().slice(0, 5) : 'an unknown time')
 
 /** A day as a list names it, in UTC: 2026-12-05 */
 export const dayText = (at: number): string => new Date(at).toISOString().slice(0, 10)

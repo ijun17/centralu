@@ -1,4 +1,4 @@
-import { clock, durationText } from '../timing.js'
+import { timeOfDay, durationText } from '../timing.js'
 import { randomBytes } from 'node:crypto'
 import { asObj, isObj } from '../json-value.js'
 import { rpcError } from '../rpc-error.js'
@@ -1206,7 +1206,7 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
    * link asks again later. No start is counted, and none is made beside it
    */
   private waitForStoreWork(work: StoreWork | null): void {
-    const doing = work ? `is ${storeWorkWords(work)} (since ${clock(work.since)})` : 'is working on its data'
+    const doing = work ? `is ${storeWorkWords(work)} (since ${timeOfDay(work.since)})` : 'is working on its data'
     this.setStatus('starting', `Centralu on ${this.name} ${doing}; it connects when that is done`)
     if (!this.autoReconnect) return this.setStatus('unreachable', `Centralu on ${this.name} ${doing}; ${WAITS_FOR_PERSON}`)
     this.retryLater(this.deps.retryMs?.[0] ?? STORE_WORK_ASK_MS)

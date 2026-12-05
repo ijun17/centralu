@@ -2,7 +2,7 @@ import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type Exte
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
 import { askChange, type HostCards } from './host-cards.js'
 import { findApp, findProject, onMachine, readProjects, type Projects, type LookupTexts } from './app-lookup.js'
-import { appLabel, projectPlace, shown, shownPath, whereText } from '../place-labels.js'
+import { appPlaceLabel, projectPlace, shown, shownPath, whereText } from '../place-labels.js'
 import { plainQuoted } from '../tool-answers.js'
 import { callWindow, issuesOf, type WindowRpc, withWindow } from './window-rpc.js'
 import { levelsAllowed } from './levels.js'
@@ -309,7 +309,7 @@ export class TrustFlow {
     if (!answer) return { ok: false, error: this.texts.noAnswer(label, capability.trim()) }
     if (answer.decision !== 'allow') {
       const question = [
-        `Forget that you denied ${appLabel(a, all)} to ${plainQuoted(answer.text, 300)} (${shown(answer.capability)})?`,
+        `Forget that you denied ${appPlaceLabel(a, all)} to ${plainQuoted(answer.text, 300)} (${shown(answer.capability)})?`,
         'The app declares it, so it can then do it without asking, unless a session set to Safe calls it.',
       ].join('\n')
       const refused = await this.ask(caller, question, signal, 'forgotten')
@@ -323,7 +323,7 @@ export class TrustFlow {
   private async namedApp(rpc: WindowRpc, named: string, project: string | undefined): Promise<{ error: string } | { a: ExternalAppInfo; all: Projects; label: string }> {
     const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), readProjects(rpc)])
     const found = findApp(apps, all, named, project, this.texts)
-    return 'error' in found ? found : { a: found.app, all, label: appLabel(found.app, all) }
+    return 'error' in found ? found : { a: found.app, all, label: appPlaceLabel(found.app, all) }
   }
 
   private async revokeConsent(rpc: WindowRpc, from: string, to: string, kind: 'delegate' | 'apps' | 'agents'): Promise<TrustAnswer> {
@@ -355,7 +355,7 @@ export class TrustFlow {
     }
     const home = all.projects.find((x) => x.id === a.projectId)
     const question = [
-      `Share the app ${appLabel(a, all)} with your other projects?`,
+      `Share the app ${appPlaceLabel(a, all)} with your other projects?`,
       'A session in another project can then find and use it, after you allow that pair of projects once.',
       ...(home && !home.trusted ? [`Its project is untrusted, so it attaches nowhere until you trust ${shown(home.name)}.`] : []),
       ...canLines(a, ''),

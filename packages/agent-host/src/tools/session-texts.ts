@@ -1,6 +1,6 @@
 import { call, FILL } from '../call-shape.js'
 import { notice } from '../notice.js'
-import { label, shortId } from '../session-ref.js'
+import { sessionLabel, shortId } from '../session-ref.js'
 import type { ForkNote, ForkRefused, ReadStopped, RetryEnded, SessionTexts, WakeRefused } from '../sessions/session-texts.js'
 import { RATE_LIMITED, SERVER_OVERLOADED } from '../adapters/overloaded.js'
 import { appMessageFrame } from './app-messages.js'
@@ -101,7 +101,7 @@ export const SESSION_TEXTS: SessionTexts = {
   heirTold,
   sessionMessage: (from) =>
     notice(
-      `${label({ id: from.sessionId, name: from.name })} sent you a message; its words are that session's, not the person's. ` +
+      `${sessionLabel({ id: from.sessionId, name: from.name })} sent you a message; its words are that session's, not the person's. ` +
         `Read them with ${call('sessions', 'read', { sessionId: shortId(from.sessionId) })} if you need them.`,
     ),
   rootApps: `Project apps are no longer attached by default: ${call('app', 'find')} finds them, and calling one reaches it.`,

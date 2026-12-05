@@ -317,7 +317,7 @@ export class StepsV28ToV40 extends MigrationRange {
   private rebuildIndexWithoutToolCalls(): void {
     const kinds = `(${[...INDEXED_KINDS].map((k) => `'${k}'`).join(', ')})`
     // A store without the index at all (only a hand-made one in a test) is built one here rather than left broken
-    const present = this.db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'messages_fts'`).get()
+    const present = this.hasTable('messages_fts')
     const stale = present
       ? oneRow(
           this.db

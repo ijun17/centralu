@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { trimmed, trustedJsonText } from '../../json-value.js'
 import type { HousekeepingTexts } from '../../sessions/housekeeping-flow.js'
-import { plural } from '../../tool-answers.js'
+import { counted } from '../../tool-answers.js'
 import type { TrustTexts } from '../../sessions/trust-flow.js'
 import { awayLine, consentWords, notPlain } from './words.js'
 import { acrossRefused } from '../remote-texts.js'
@@ -121,13 +121,13 @@ export const PROJECT_HOUSEKEEPING_TEXTS = {
     // The host says no git state for a folder that is no repository
     if (!g) return `${label}: ${shownPath(path)} is not a git repository.`
     if (g.denied) return `${label}: the folder cannot be read (access was refused).`
-    const changed = g.unknown ? 'changes not counted' : `${plural(g.changedFiles, 'changed file')}${g.more ? ' or more' : ''}`
+    const changed = g.unknown ? 'changes not counted' : `${counted(g.changedFiles, 'changed file')}${g.more ? ' or more' : ''}`
     return `${label}: on the branch ${shown(g.branch)}, ${changed}${origin ? `; origin ${shown(origin)}` : '; no origin'}.`
   },
   queryMissing: 'Give query: part of a file name to look for.',
   queryHidden: notPlain('query'),
   files: ({ label, query, paths }) =>
-    paths.length ? [`${plural(paths.length, 'file')} of ${label} match ${shown(query)}:`, ...paths.map((p) => `- ${shownPath(p)}`)].join('\n') : `No file of ${label} matches ${shown(query)}.`,
+    paths.length ? [`${counted(paths.length, 'file')} of ${label} match ${shown(query)}:`, ...paths.map((p) => `- ${shownPath(p)}`)].join('\n') : `No file of ${label} matches ${shown(query)}.`,
 } satisfies Partial<HousekeepingTexts>
 
 /** How many rows of a list name their items; the rest are counted */

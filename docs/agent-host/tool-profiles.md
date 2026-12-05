@@ -220,8 +220,8 @@ Every answer has one of four shapes (`tools/answer.ts`):
 
 | Shape | Form | For |
 |---|---|---|
-| `done` | what was done, the words it carries, then `Next: …` | a result, with the one next step the caller most likely needs |
-| `refuse` | `Not <done>: <why>` then `Instead: …` | what did not happen, why, and what to do instead; marked as an error |
+| `toolDone` | what was done, the words it carries, then `Next: …` | a result, with the one next step the caller most likely needs |
+| `toolRefusal` | `Not <done>: <why>` then `Instead: …` | what did not happen, why, and what to do instead; marked as an error |
 | `quote` | `> ` before every line, under `From the app "x":` for an app | someone else's words (a session's, a mail's, an app's), which can then never pose as a line of Centralu's own |
 | `asked` | "Asked the person … (a card in their window). You are told when they answer; end your turn." | a card the person answers |
 

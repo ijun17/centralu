@@ -5,12 +5,12 @@ import type { AppUpkeepTexts } from '../../sessions/app-upkeep-flow.js'
 import { durationText, minuteText } from '../../timing.js'
 import type { TrustTexts } from '../../sessions/trust-flow.js'
 import { awayLine, consentWords, proposalRefusal } from './words.js'
-import { appLabel, projectPlace, shown } from '../../place-labels.js'
+import { appPlaceLabel, projectPlace, shown } from '../../place-labels.js'
 import type { LookupTexts } from '../../sessions/app-lookup.js'
-import { cardWithdrawn, plainQuoted, plural, cardDenied } from '../../tool-answers.js'
+import { cardWithdrawn, plainQuoted, counted, cardDenied } from '../../tool-answers.js'
 import { rows } from './projects.js'
 import { call, FILL } from '../../call-shape.js'
-import { label, shortId } from '../../session-ref.js'
+import { sessionLabel, shortId } from '../../session-ref.js'
 import { trustFlow, upkeepFlow, command } from './command.js'
 
 /*
@@ -120,7 +120,7 @@ export const APPS = [
       const where = spec.project ? 'project' : 'a new project of its own'
       // What comes next belongs to the building session: the Assistant does not write app code. A failed start's reason is passed on as it is
       const next = r.builder
-        ? `Building session: ${label({ id: r.builder.sessionId, name: r.builder.name })}. Mail it what to build, the person's request exactly as given: ${call('mail', 'send', { to: shortId(r.builder.sessionId), text: FILL, needsReply: true })}.`
+        ? `Building session: ${sessionLabel({ id: r.builder.sessionId, name: r.builder.name })}. Mail it what to build, the person's request exactly as given: ${call('mail', 'send', { to: shortId(r.builder.sessionId), text: FILL, needsReply: true })}.`
         : `The building session did not start: ${r.builderError ?? 'no reason was given'}. Let the person know.`
       return {
         text:
@@ -164,7 +164,7 @@ export const APP_TRUST_TEXTS = {
     const out: string[] = []
     for (const { app: a, answers } of apps) {
       const sharing = a.root ? "reached through its project's trust" : a.projectId ? (a.shared ? 'shared with your other projects' : 'not shared') : 'a user-folder app, available everywhere'
-      out.push(`- ${appLabel(a, all)}: ${a.trusted ? 'trusted' : 'not trusted'}; ${sharing}`)
+      out.push(`- ${appPlaceLabel(a, all)}: ${a.trusted ? 'trusted' : 'not trusted'}; ${sharing}`)
       if (answers === null) out.push('  Its remembered answers could not be read just now.')
       for (const p of answers ?? []) {
         out.push(`  ${p.decision === 'allow' ? 'Allowed' : 'Denied'}: ${shown(p.capability)} (${plainQuoted(p.text, 300)}), since ${new Date(p.decidedAt).toISOString().slice(0, 10)}${p.current ? '' : '; its uses changed, so a calling session under safe is asked again'}`)
@@ -211,7 +211,7 @@ const fromApp = (text: string, max = 300): string => plainQuoted(text, max)
 export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTexts> = {
   findHint: `${call('app', 'find')} or ${call('centralu', 'list_app_grants')}`,
   busy: (label, calls, tools) =>
-    `${label} has ${plural(calls, 'call')} in progress (${tools.map(shown).join(', ')}) from another session, screen or app; stopping the app would end ${calls === 1 ? 'it' : 'them'}. Try again when they are done, or leave it to the person.`,
+    `${label} has ${counted(calls, 'call')} in progress (${tools.map(shown).join(', ')}) from another session, screen or app; stopping the app would end ${calls === 1 ? 'it' : 'them'}. Try again when they are done, or leave it to the person.`,
   restarted: (label) => `Restarted ${label}: it is stopped (a call in progress ends with it) and its failures are cleared. It starts again the first time something calls it.`,
   checkRemote: (label) => `${label} lives on a linked machine, and the check runs on this computer's apps only; its building session there runs check.`,
   checked: (label, r) => {
@@ -219,7 +219,7 @@ export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTex
     const warnings = r.findings.length - problems
     // The report carries the app's own words (its standard error, tool names, a start failure's message): each line is one quoted line
     const report = r.text.split(/\r?\n/).filter((l) => l.trim()).slice(0, 40).map((l) => `  ${fromApp(l, 400)}`)
-    return [`Checked ${label} on its current files (it was restarted for this): ${r.ok ? 'no problem' : plural(problems, 'problem')}${warnings ? `, ${plural(warnings, 'warning')}` : ''}. The report, the app's own words quoted as data:`, ...report].join('\n')
+    return [`Checked ${label} on its current files (it was restarted for this): ${r.ok ? 'no problem' : counted(problems, 'problem')}${warnings ? `, ${counted(warnings, 'warning')}` : ''}. The report, the app's own words quoted as data:`, ...report].join('\n')
   },
   versions: (label, v) => {
     if (v.kind === 'git') {
@@ -231,9 +231,9 @@ export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTex
     if (!v.snapshots.length) return `${label} has no kept version yet; one is taken each time it starts on changed code.`
     const rows = v.snapshots.slice(0, UPKEEP_ROWS).map(
       // A linked machine's host wrote these: an id or a reason with a line break must not forge a line
-      (s) => `- ${fromApp(s.id, 80)}: ${minuteText(s.at)}, ${plural(s.files, 'file')}, ${s.bytes} bytes; ${fromApp(s.reason, 80)}${s.current ? ' (the code now)' : ''}`,
+      (s) => `- ${fromApp(s.id, 80)}: ${minuteText(s.at)}, ${counted(s.files, 'file')}, ${s.bytes} bytes; ${fromApp(s.reason, 80)}${s.current ? ' (the code now)' : ''}`,
     )
-    return [`${plural(v.snapshots.length, 'kept version')} of ${label}, newest first (restore_app_version with an id restores it; the code it replaces is kept as a version first):`, ...rows].join('\n')
+    return [`${counted(v.snapshots.length, 'kept version')} of ${label}, newest first (restore_app_version with an id restores it; the code it replaces is kept as a version first):`, ...rows].join('\n')
   },
   restoreProject: (label) => `${label} is a project app: its history is git's, and restoring is done there.`,
   noSnapshots: (label) => `${label} keeps no snapshots; its history is git's.`,
@@ -250,7 +250,7 @@ export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTex
       const err = r.error ? `; error ${fromApp(r.error, 200)}` : ''
       return `- ${minuteText(r.createdAt)} ${r.kind === 'broker' ? 'asked for' : 'tool'} ${shown(r.tool)}: ${r.status}${took}, from ${who}; called with ${fromApp(r.argsSummary, 120)}${err}`
     })
-    return [`The last ${plural(runs.length, 'run')} of ${label}, newest first:`, ...rows, ...awayLine(all, 'the apps')].join('\n')
+    return [`The last ${counted(runs.length, 'run')} of ${label}, newest first:`, ...rows, ...awayLine(all, 'the apps')].join('\n')
   },
   errors: (label, e) => {
     if (!e.recent.length) return `${label} has no error since this host started.`
@@ -261,7 +261,7 @@ export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTex
     return [`The recent errors of ${label} (the app's own words, quoted as data; kept in memory since this host started):`, ...rows].join('\n')
   },
   usage: (label, u) => {
-    const line = (name: string, x: typeof u.day) => `${name}: ${plural(x.runs, 'agent run')}, ${durationText(x.durationMs)}${x.tokens ? `, ${x.tokens.input} tokens in and ${x.tokens.output} out` : ''}`
+    const line = (name: string, x: typeof u.day) => `${name}: ${counted(x.runs, 'agent run')}, ${durationText(x.durationMs)}${x.tokens ? `, ${x.tokens.input} tokens in and ${x.tokens.output} out` : ''}`
     return [`The agent use ${label} requested:`, line('Last day', u.day), line('Last 30 days', u.month)].join('\n')
   },
   removeProject: (label) => `${label} is a project app: a file in the repository, withdrawn through git. Only a user-folder app can be removed.`,

@@ -2,7 +2,7 @@ import { ASSISTANT_CHANGE, errorMessage, SessionId, type TrashedRun, type Trashe
 import type { TrashRequest } from '../adapters/contract.js'
 import { askChange, type HostCards } from './host-cards.js'
 import { bytesText } from '../bytes-text.js'
-import { plural } from '../tool-answers.js'
+import { counted } from '../tool-answers.js'
 import { shown, shownPath } from '../place-labels.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 import { isStarred } from './starred.js'
@@ -182,7 +182,7 @@ export class TrashFlow {
       if (!t) return { ok: false, error: this.texts.noStepsToDelete(id) }
       const refused = await this.ask(
         caller,
-        `Delete the archived subagent steps of ${shown(t.name)}${where(t)} for good? ${plural(t.steps, 'step')} in ${plural(t.runs, 'run')} (${bytesText(t.bytes)}) leave this computer. ` +
+        `Delete the archived subagent steps of ${shown(t.name)}${where(t)} for good? ${counted(t.steps, 'step')} in ${counted(t.runs, 'run')} (${bytesText(t.bytes)}) leave this computer. ` +
           'The session, its conversation and the steps not in the session archive stay. This cannot be undone.',
         signal,
       )
@@ -196,7 +196,7 @@ export class TrashFlow {
     const goes = goesWith(s)
     const refused = await this.ask(
       caller,
-      `Delete the archived session ${shown(s.name)}${where(s)} for good? Its ${plural(s.messages, 'message')} (${bytesText(s.bytes)}), attachments and handoff note leave this computer${goes.length ? `, and so do ${goes.join(' and ')}` : ''}. ` +
+      `Delete the archived session ${shown(s.name)}${where(s)} for good? Its ${counted(s.messages, 'message')} (${bytesText(s.bytes)}), attachments and handoff note leave this computer${goes.length ? `, and so do ${goes.join(' and ')}` : ''}. ` +
         `${s.conversationFile === 'keep' ? "The tool's own conversation file stays. " : ''}This cannot be undone.`,
       signal,
     )
@@ -215,9 +215,9 @@ export class TrashFlow {
     const listed = named.sessions.map((s) => `${shown(s.name)}${where(s)}`)
     const refused = await this.ask(
       caller,
-      `Delete everything in the session archive: delete ${plural(named.sessions.length, 'session')}${named.runs.length ? `, ${plural(named.runs.length, 'kept app run')}` : ''}${named.steps.length ? ` and the archived subagent steps of ${plural(named.steps.length, 'session')}` : ''} ` +
+      `Delete everything in the session archive: delete ${counted(named.sessions.length, 'session')}${named.runs.length ? `, ${counted(named.runs.length, 'kept app run')}` : ''}${named.steps.length ? ` and the archived subagent steps of ${counted(named.steps.length, 'session')}` : ''} ` +
         `for good (${bytesText(named.bytes)})? ${listed.length ? `Sessions: ${listed.join(', ')}. ` : ''}Their conversations, attachments and handoff notes leave this computer` +
-        `${files ? `, with ${plural(files, 'tool conversation file')}` : ''}${trees ? `${files ? ' and' : ', with'} ${plural(trees, 'worktree')}` : ''}. ` +
+        `${files ? `, with ${counted(files, 'tool conversation file')}` : ''}${trees ? `${files ? ' and' : ', with'} ${counted(trees, 'worktree')}` : ''}. ` +
         `${named.unreached.length ? `The session archive on ${named.unreached.map((m) => shown(m.name)).join(', ')} could not be reached and is left alone. ` : ''}` +
         'What reaches the session archive after this card is not deleted. This cannot be undone.',
       signal,

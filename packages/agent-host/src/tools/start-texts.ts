@@ -1,7 +1,7 @@
 import { oneLineText } from '@cc/protocol'
 import { call } from '../call-shape.js'
 import { firstLineOf } from '../mail/rules.js'
-import { label, shortId } from '../session-ref.js'
+import { sessionLabel, shortId } from '../session-ref.js'
 import type { Started, StartTexts, StartTold } from '../sessions/start-facts.js'
 import { setupProblemsShown } from '../sessions/worktree-sessions.js'
 import { questionWithdrawn, withoutStop, quittingNow } from '../tool-answers.js'
@@ -23,7 +23,7 @@ export function startedText(r: Started): string {
   const task = `The task went to it as ${r.taskMail}, which needs its reply; you are woken when it answers, so meanwhile do other work or end your turn.`
   // Whole, never cut (owner 12-05 Q5)
   const note = r.note ? `\nNote: ${oneLineText(r.note)}` : ''
-  return `Started ${label(r.session)}${where}, as your child. ${task} When it has finished, archive it: ${call('sessions', 'archive', { sessionId: shortId(r.session.id) })}.${note}`
+  return `Started ${sessionLabel(r.session)}${where}, as your child. ${task} When it has finished, archive it: ${call('sessions', 'archive', { sessionId: shortId(r.session.id) })}.${note}`
 }
 
 /** What a start that has no session yet answers: a card stands; the notice when it starts is W20 (`startedText`) */

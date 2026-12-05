@@ -15,6 +15,7 @@ import type { TrustAnswer, TrustRequest } from './trust-flow.js'
 import type { AppUpkeepAnswer, AppUpkeepRequest } from './app-upkeep-flow.js'
 import type { HousekeepingAnswer, HousekeepingRequest } from './housekeeping-flow.js'
 import { staleSessionHint } from './stale-session-id.js'
+import { handoffRefusal } from './handoff-flow.js'
 import { hinted, readable } from './session-reads.js'
 
 /** The seat's refusals an agent reads, which the MCP module words (`SEAT_TEXTS`, tools/seat-texts.ts) */
@@ -202,11 +203,7 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
     // A handoff (#694) of a session of this computer in its view. The rest of the rule (which sessions, mid-turn, the person's card) is HandoffFlow's
     handoffSession: async (spec, signal) => {
       const id = spec.sessionId
-      // Every refusal is logged with who asked and for which session, as the flow's are (#694 review)
-      const refuse = (refused: HandoffRefused) => {
-        console.error(`[agent-host] handoff_session by ${assistantId.slice(0, 8)} of ${id.slice(0, 8)} refused: ${JSON.stringify(refused)}`)
-        return { ok: false as const, refused }
-      }
+      const refuse = (refused: HandoffRefused) => handoffRefusal(assistantId, id, refused)
       if (id === assistantId) return refuse({ why: 'self' })
       if (remoteOf(id)) return refuse({ why: 'remote' })
       const target = host.meta.get(id)

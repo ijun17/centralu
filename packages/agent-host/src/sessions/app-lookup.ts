@@ -1,6 +1,6 @@
 import type { ExternalAppInfo, MachineInfo, ProjectInfo } from '@cc/protocol'
 import { projectShortId } from '../session-ref.js'
-import { appLabel, projectPlace } from '../place-labels.js'
+import { appPlaceLabel, projectPlace } from '../place-labels.js'
 import { callWindow, type WindowRpc } from './window-rpc.js'
 
 /**
@@ -69,7 +69,7 @@ export function findApp(
   const only = matches[0]
   if (matches.length === 1 && only) return { app: only }
   if (!matches.length) return { error: texts.noAppCalled(named.trim(), project, listedBy) }
-  return { error: texts.appsCalled(named.trim(), matches.map((a) => appLabel(a, all))) }
+  return { error: texts.appsCalled(named.trim(), matches.map((a) => appPlaceLabel(a, all))) }
 }
 
 /** The window's call for one app, routed to its machine as the window routes it */

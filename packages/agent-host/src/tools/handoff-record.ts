@@ -134,7 +134,7 @@ function userLine(p: { from?: { sessionId?: string; name?: string }; fromApp?: {
 const hang = (s: string) => s.replace(/\r\n?|\n|\u2028|\u2029/g, '\n    ')
 
 /** Text that must stay on one line (a tool's name and title, a path, a session's name): control characters escaped, as JSON does */
-const oneLine = (s: string) => trustedJsonText(s).slice(1, -1)
+const escapedLine = (s: string) => trustedJsonText(s).slice(1, -1)
 
 const isTool = (e: Entry): e is ToolEntry => e.kind === 'tool'
 
@@ -146,7 +146,7 @@ const isTool = (e: Entry): e is ToolEntry => e.kind === 'tool'
  */
 const toolLine = (e: ToolEntry) =>
   // A title can be a multi-line command (a heredoc): kept to its one line (#797)
-  `[${e.seq}] ${oneLine(e.tool)}${e.title ? ` ${oneLine(e.title)}` : ''}${e.ok == null ? '' : e.ok ? ' (ok)' : ' (failed)'}`
+  `[${e.seq}] ${escapedLine(e.tool)}${e.title ? ` ${escapedLine(e.title)}` : ''}${e.ok == null ? '' : e.ok ? ' (ok)' : ' (failed)'}`
 
 const indent = (s: string) => s.replace(/^/gm, '    ')
 
@@ -156,10 +156,10 @@ function collapsedLine(list: ToolEntry[]): string {
   for (const e of list) counts.set(e.tool, (counts.get(e.tool) ?? 0) + 1)
   const kinds = [...counts]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .map(([t, n]) => `${oneLine(t)} ×${num(n)}`)
+    .map(([t, n]) => `${escapedLine(t)} ×${num(n)}`)
     .join(', ')
   const paths = distinct(list.flatMap((e) => e.paths)).slice(0, TOUCHED_MAX)
-  const where = paths.length ? ` — ${paths.map(oneLine).join(', ')}` : ''
+  const where = paths.length ? ` — ${paths.map(escapedLine).join(', ')}` : ''
   return `[${list[0]!.seq}–${list[list.length - 1]!.seq}] ${num(list.length)} earlier tool calls (${kinds})${where}`
 }
 
@@ -196,7 +196,7 @@ function endingReplies(entries: Entry[]): { seq: number; text: string }[] {
 }
 
 /** The first `n` UTF-16 units of `s`, never ending between the two halves of a surrogate pair */
-function cut(s: string, n: number): string {
+function cutBeforePair(s: string, n: number): string {
   const last = s.charCodeAt(n - 1)
   return s.slice(0, last >= 0xd800 && last <= 0xdbff ? n - 1 : n)
 }
@@ -204,7 +204,7 @@ function cut(s: string, n: number): string {
 /** The head of one tool result, with a marker that says how much was cut (#1481). A result within the head is whole */
 function resultHead(result: string): string {
   if (result.length <= RESULT_HEAD) return result
-  const end = cut(result, RESULT_HEAD).length
+  const end = cutBeforePair(result, RESULT_HEAD).length
   return `${result.slice(0, end).trimEnd()}\n… (${num(result.length - end)} more characters cut — re-run it to see the rest)`
 }
 
@@ -231,21 +231,21 @@ function contentsSection(c: {
   if (!c.reports.length) out.push('None in the record.', '')
   for (const r of c.reports) {
     const over = r.text.length > REPORT_MAX
-    out.push(`Report at seq ${r.seq}:`, indent(over ? cut(r.text, REPORT_MAX) : r.text))
-    if (over) out.push(`    … (${num(r.text.length - cut(r.text, REPORT_MAX).length)} more characters cut here; the record below has the report)`)
+    out.push(`Report at seq ${r.seq}:`, indent(over ? cutBeforePair(r.text, REPORT_MAX) : r.text))
+    if (over) out.push(`    … (${num(r.text.length - cutBeforePair(r.text, REPORT_MAX).length)} more characters cut here; the record below has the report)`)
     out.push('')
   }
   out.push('### Sessions the predecessor started', '')
   if (!c.children.length) out.push('None.')
   else out.push("A handoff may have moved some of them to you: the block at the very top of the file says which.", '')
   for (const k of c.children.slice(0, LIST_MAX)) {
-    out.push(`- ${trustedJsonText(k.name)} — ${k.state} — id: ${oneLine(k.id)}`)
+    out.push(`- ${trustedJsonText(k.name)} — ${k.state} — id: ${escapedLine(k.id)}`)
   }
   if (c.children.length > LIST_MAX) out.push(`- … and ${num(c.children.length - LIST_MAX)} more`)
   out.push('', '### Background work running in the predecessor now', '')
   if (!c.background.length) out.push('None.')
   for (const b of c.background.slice(0, LIST_MAX)) {
-    out.push(`- ${oneLine(b.kind)}${b.timer ? ' timer' : ''} ${trustedJsonText(b.description.slice(0, 160))} — id: ${oneLine(b.id)}`)
+    out.push(`- ${escapedLine(b.kind)}${b.timer ? ' timer' : ''} ${trustedJsonText(b.description.slice(0, 160))} — id: ${escapedLine(b.id)}`)
   }
   if (c.background.length > LIST_MAX) out.push(`- … and ${num(c.background.length - LIST_MAX)} more`)
   if (c.parts.length) {
@@ -305,7 +305,7 @@ export function buildHandoffRecord(opts: HandoffRecordFacts): string {
 
   const instructions = [
     // The name is JSON-quoted: a person or an agent can put a newline in it (#797)
-    `Your predecessor session ${trustedJsonText(opts.name)} (${oneLine(opts.tool)}) handed its work to you. The app`,
+    `Your predecessor session ${trustedJsonText(opts.name)} (${escapedLine(opts.tool)}) handed its work to you. The app`,
     'built this record from its stored conversation without asking it. It is raw',
     'material, not a curated briefing — digest it yourself, then continue the work.',
     'Reply first with a short summary of your understanding of the current state.',
@@ -320,7 +320,7 @@ export function buildHandoffRecord(opts: HandoffRecordFacts): string {
     '',
   ].join('\n')
   const touched = touchedPaths(all)
-  const touchedLine = touched.length ? `touched: ${touched.map(oneLine).join(', ')}\n` : ''
+  const touchedLine = touched.length ? `touched: ${touched.map(escapedLine).join(', ')}\n` : ''
   // The path is one the host built (the data folder and two checked ids): control characters out, backslashes kept, as a Windows path needs them
   const previousLine = opts.previousNote
     ? `previous handoff note (this session took over from another; the file is rewritten by every handoff from that session, and may be gone): ${opts.previousNote.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, '')}\n`
@@ -357,7 +357,7 @@ export function buildHandoffRecord(opts: HandoffRecordFacts): string {
     `covers seq ${num(from)}–${num(lastSeq)} of ${num(lastSeq)}` +
     ` · ${bytesText(cap)} cap` +
     (dropped > 0 || folded ? " · earlier material stays in the app's records" : '')
-  const header = `# Handoff · ${trustedJsonText(opts.name)} · ${oneLine(opts.tool)}${opts.toTool ? ` → ${oneLine(opts.toTool)}` : ''}\n${covers}\n${previousLine}${lineageText}${touchedLine}\n`
+  const header = `# Handoff · ${trustedJsonText(opts.name)} · ${escapedLine(opts.tool)}${opts.toTool ? ` → ${escapedLine(opts.toTool)}` : ''}\n${covers}\n${previousLine}${lineageText}${touchedLine}\n`
 
   /*
    * The table of parts holds the line each part starts on, and it sits above them. Its rows change in digits only, never

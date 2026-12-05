@@ -77,7 +77,7 @@ function cause(err: unknown): string {
  * cause is what the agent needs (owner 12-05 Q2: a failure answers the error as it is): the one the machine's error carries (`data.cause`, a
  * start's), else the error's own text
  */
-function failed(m: RoutedMachine, err: unknown): AcrossFact {
+function acrossFailure(m: RoutedMachine, err: unknown): AcrossFact {
   const e = asObj(err)
   const data = asObj(e.data)
   const reason = refusedReason(err)
@@ -114,7 +114,7 @@ export function linkedSessions(
     try {
       return { ok: true, ...(await run()) }
     } catch (err) {
-      return refusal(failed(m, err))
+      return refusal(acrossFailure(m, err))
     }
   }
   /**
@@ -250,7 +250,7 @@ export function linkedSessions(
       const list = await boundedAsk(m, 'projects.list', {})
       return { projects: (Array.isArray(list) ? list : []).map((raw) => projectOf(m, raw)).filter((p): p is LinkedProject => p !== null), away }
     } catch (err) {
-      return { projects: mirrored(failed(m, err)), away }
+      return { projects: mirrored(acrossFailure(m, err)), away }
     }
   }
   /** Whether `ref` names machine `m`: `<machine>/<name>` by its name or id, or a qualified id (`<machine id>.<id>`) */
@@ -564,7 +564,7 @@ export function linkedSessions(
             }
             return limit === undefined ? out : out.slice(0, limit)
           } catch (err) {
-            notSearched.push(failed(m, err))
+            notSearched.push(acrossFailure(m, err))
             return []
           }
         }),

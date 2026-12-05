@@ -24,8 +24,7 @@ export class StepsV58 extends MigrationRange {
          * them again) and never writes the column, so nothing is lost either way.
          */
         run: () => {
-          const has = this.db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name = 'subagent_messages'`).get()
-          if (!has) return
+          if (!this.hasTable('subagent_messages')) return
           const cols = new Set(this.db.prepare<unknown[], { name: string }>(`PRAGMA table_info(subagent_messages)`).all().map((c) => c.name))
           if (!cols.has('trashed_at')) this.db.exec(`ALTER TABLE subagent_messages ADD COLUMN trashed_at INTEGER`)
           /*
