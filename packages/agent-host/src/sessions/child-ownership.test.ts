@@ -49,7 +49,6 @@ function says(id: string): void {
 }
 /** A turn begins after every row stored now, as `SessionEvents` notes it */
 function begins(id: string): void {
-  own.turnStarted(id)
   own.noteTurnStart(id, store.messages.nextSeq(id) - 1)
 }
 
@@ -68,85 +67,6 @@ describe('forgetting a session', () => {
  * Whose a turn is (#1377, docs/plans/turn-starter.md "After #1948 step 3"): read from the store's user rows of the inputs the tool names, and
  * read when it ends. The host-level runs go through the manager.
  */
-describe('whose a turn is', () => {
-  it("the person at rest: the next turn is theirs; none recorded or the CLI's own: the work's", () => {
-    give('s', 'p')
-    begins('s')
-    says('s')
-    expect(own.turnEnded('s')).toEqual({ by: 'person' })
-    // No message: the CLI started it (the work's tasks ended)
-    begins('s')
-    expect(own.turnEnded('s')).toEqual({ by: 'work' })
-    // A turn never started reads as the work's: a host that did not see it begin
-    expect(own.turnEnded('s')).toEqual({ by: 'work' })
-  })
-
-  it("a caller's, an app's or Centralu's message makes it the work's, also with the person's beside it when the tool names both", () => {
-    give('s', 'w', 'caller')
-    give('s', 'p')
-    begins('s')
-    own.turnNamed('s', ['w', 'p'])
-    expect(own.turnEnded('s')).toEqual({ by: 'work', wrote: true })
-  })
-
-  it('the person into a running turn of the work: noted; into their own: nothing', () => {
-    give('s', 'w', 'caller')
-    begins('s')
-    // Decided at the turn's end: a tool that takes every message into the running turn (no list of what it took)
-    give('s', 'p1')
-    says('s')
-    expect(own.turnEnded('s')).toEqual({ by: 'work', wrote: true })
-    give('s', 'p2')
-    begins('s')
-    give('s', 'p3')
-    expect(own.turnEnded('s')).toEqual({ by: 'person' })
-  })
-
-  // The tool names the inputs a turn took (Claude's result): a message it did not take in is the turn's it opens
-  it("a message the turn did not take in is the next turn's, theirs; one it took in is noted on this", () => {
-    give('s', 'w', 'caller')
-    begins('s')
-    own.turnNamed('s', ['w'])
-    give('s', 'in')
-    give('s', 'held')
-    says('s')
-    expect(own.turnEnded('s', ['in'])).toEqual({ by: 'work', wrote: true })
-    begins('s')
-    own.turnNamed('s', ['held'])
-    expect(own.turnEnded('s', ['held'])).toEqual({ by: 'person' })
-  })
-
-  it('naming none (an empty list) takes none in, and a tool that cannot name them (null) notes none (#1639)', () => {
-    for (const taken of [[], null]) {
-      give('s', `w-${String(taken)}`, 'caller')
-      begins('s')
-      own.turnNamed('s', [`w-${String(taken)}`])
-      give('s', `p-${String(taken)}`)
-      says('s')
-      expect(own.turnEnded('s', taken)).toEqual({ by: 'work' })
-    }
-  })
-
-  it('a turn a host did not see begin (it took the session over mid-turn) is the work’s, unless the inputs its end names say otherwise', () => {
-    give('s', 'p')
-    begins('s')
-    says('s')
-    expect(new ChildOwnership(store).turnEnded('s', null)).toEqual({ by: 'work' })
-    expect(new ChildOwnership(store).turnEnded('s', ['p'])).toEqual({ by: 'person' })
-    // A control: the host that saw it begin reads it as the person's
-    expect(own.turnEnded('s', null)).toEqual({ by: 'person' })
-  })
-
-  it('reads only the inputs the tool names: of two messages before the turn, the one it names', () => {
-    give('s', 'c1')
-    give('s', 'c2', 'caller')
-    begins('s')
-    own.turnNamed('s', ['c1'])
-    expect(own.turnEnded('s', [])).toEqual({ by: 'person' })
-  })
-})
-
-// #1604: a sender's note into a running turn that the tool runs as the next turn is named back by the turn that opens
 describe('what a turn that opens ran for', () => {
   /** A hub's message given the tool as `id`: its row says whose it is */
   const hub = (id: string) => ({ seq: give('s', id, 'hub'), from: HUB })
@@ -174,10 +94,10 @@ describe('what a turn that opens ran for', () => {
     begins('s')
     const note = hub('not-taken')
     says('s')
-    own.turnEnded('s', [])
+    own.turnEnded('s')
     begins('s')
     says('s')
-    own.turnEnded('s', [])
+    own.turnEnded('s')
     begins('s')
     expect(own.turnNamed('s', ['not-taken'])).toEqual(note)
   })
@@ -196,80 +116,20 @@ describe('what a turn that opens ran for', () => {
   })
 })
 
-// #1604: where a hub reads the words of a turn from
-describe('where the last turn that ended began', () => {
-  it('is kept for the turns of every session, a hub following it or not: a stop notice reads the stopped turn by it (#1946)', () => {
-    expect(own.turnRows('other')).toBeUndefined()
-    own.noteTurnStart('other', 4)
-    expect(own.turnRows('other')).toEqual({ after: 4 })
-    own.noteTurnStart('s', 4)
-    expect(own.turnRows('s')).toEqual({ after: 4 })
-  })
-
-  it('is the turn before the running one, up to where the running one began, when the running one has not ended', () => {
-    own.noteTurnStart('s', 4)
-    own.turnEnded('s')
-    expect(own.turnRows('s')).toEqual({ after: 4 })
-    own.noteTurnStart('s', 9)
-    // The hub reads the end of the first turn as the second begins
-    expect(own.turnRows('s')).toEqual({ after: 4, through: 9 })
-  })
-
-  // #1812: a hub reads a turn's words after its end, by when more than one turn may have followed it
-  it('is the turn a hub names by where it began, up to where the next began, though later turns have begun and ended', () => {
-    for (const start of [1, 3, 5, 7]) {
-      own.noteTurnStart('s', start)
-      own.turnEnded('s')
-    }
-    expect(own.turnRows('s', 1)).toEqual({ after: 1, through: 3 })
-    expect(own.turnRows('s', 5)).toEqual({ after: 5, through: 7 })
-    expect(own.turnRows('s', 7)).toEqual({ after: 7 })
-  })
-
-  it('is the last turn that ended for a start no longer kept, or a list a build before it left behind', () => {
-    for (let start = 1; start <= 10; start++) {
-      own.noteTurnStart('s', start)
-      own.turnEnded('s')
-    }
-    // Eight are kept: the first two are gone
-    expect(own.turnRows('s', 2)).toEqual({ after: 10 })
-    expect(own.turnRows('s', 3)).toEqual({ after: 3, through: 4 })
-    // An older build wrote the span since: its list does not end at the latest start, so only the two it keeps are read
-    store.settings.setAppSetting('turn_span:s', JSON.stringify({ latest: { since: 12, ended: true }, previous: { since: 11 }, starts: [3, 4, 10] }))
-    expect(own.turnRows('s', 3)).toEqual({ after: 12 })
-    expect(own.turnRows('s', 11)).toEqual({ after: 11, through: 12 })
-  })
-
-  it('is the latest turn once it has ended, even when it said nothing: never the turn before it', () => {
+// #1946: a stop notice quotes the stopped turn's words, never the turn before's
+describe('where the latest turn began', () => {
+  it('is kept for the turns of every session, ended or not, and survives a host swap', () => {
+    expect(own.latestTurnRows('s')).toBeUndefined()
     own.noteTurnStart('s', 4)
     own.turnEnded('s')
     own.noteTurnStart('s', 9)
-    own.turnEnded('s')
-    expect(own.turnRows('s')).toEqual({ after: 9 })
+    expect(own.latestTurnRows('s')).toEqual({ after: 9 })
+    expect(new ChildOwnership(store).latestTurnRows('s')).toEqual({ after: 9 })
   })
 
-  it('is closed with the process: a turn that never sent its end has its own words', () => {
-    own.noteTurnStart('s', 4)
-    own.turnEnded('s')
-    own.noteTurnStart('s', 9)
-    // A control: the turn still running reads as the turn before it
-    expect(own.turnRows('s')).toEqual({ after: 4, through: 9 })
-    own.noteTurnEnd('s')
-    expect(own.turnRows('s')).toEqual({ after: 9 })
-    // Closing it again, or a session whose turns were never seen, is nothing
-    own.noteTurnEnd('s')
-    own.noteTurnEnd('nobody')
-    expect(own.turnRows('s')).toEqual({ after: 9 })
-    expect(store.settings.appSetting('turn_span:nobody')).toBeNull()
-  })
-
-  it('survives a host swap: the host that takes the session over reads where the running turn began, and ends it', () => {
-    own.noteTurnStart('s', 4)
-    own.turnEnded('s')
-    own.noteTurnStart('s', 9)
-    const next = new ChildOwnership(store)
-    expect(next.turnRows('s')).toEqual({ after: 4, through: 9 })
-    next.turnEnded('s')
-    expect(new ChildOwnership(store).turnRows('s')).toEqual({ after: 9 })
+  it("a turn's end says an update cut it, once (#1966)", () => {
+    own.noteContinuedCut('s')
+    expect(own.turnEnded('s')).toEqual({ cut: true })
+    expect(own.turnEnded('s')).toEqual({})
   })
 })

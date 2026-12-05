@@ -103,9 +103,8 @@ export class SessionEvents {
     const end = this.readTurnEnd(e, applied.endedTurn)
     // A wait on the turn reads its end from the input's turn, not this one
     if (!end.ownTurn && e.sessionId) for (const observer of this.host.turnObservers.get(e.sessionId) ?? []) observer.onEvent(e)
-    // Whose the turn was (#1377), read once as it ends, from the rows of what the tool says it took in: said on the event that ends it, so a hub
-    // that follows this host reads it rather than guessing (`LinkedReports`). The person's own turn is reported to nobody
-    const owned = applied.endedTurn && e.sessionId ? this.host.children.turnEnded(e.sessionId, end.taken) : undefined
+    // What the turn's end says (an update's cut, #1966), read once as it ends
+    const owned = applied.endedTurn && e.sessionId ? this.host.children.turnEnded(e.sessionId) : undefined
     if (end.ownTurn && e.sessionId) this.ownTurnEnded(e.sessionId, owned)
     this.host.emit(this.said(e, applied, owned))
     this.closeIntoRest(e)
@@ -223,13 +222,12 @@ export class SessionEvents {
   /** A turn starts (#1377): whether it goes on with the work of the turn before (#2164) */
   private turnOpens(m: SessionInfo): boolean {
     const continues = this.host.selfCompaction.stepOpens(m.id)
-    this.host.children.turnStarted(m.id)
-    // Its own text is every row after the last one stored now (#1604): what a hub reads of it is that, not the turn before's
+    // Its own text is every row after the last one stored now (#1604): what a stop notice quotes of it is that, not the turn before's
     this.host.children.noteTurnStart(m.id, m.lastSeq)
     return continues
   }
 
-  /** Whose the turn is, decided by the inputs the tool names it opened from (#1639); and the hub's message it ran for */
+  /** The hub's message the turn ran for, by the inputs the tool names it opened from (#1639) */
   private namedStart(m: SessionInfo, handle: SessionHandle | undefined): TurnOrigin | undefined {
     const named = handle?.turnStartInputs?.()
     return this.host.children.turnNamed(m.id, named)
@@ -274,16 +272,14 @@ export class SessionEvents {
   }
 
   /**
-   * The event as broadcast, with the in-session seq it was stored at (the basis for the UI's unread tracking). One that ends a turn says whose
-   * it was, where it began (#1812: a hub reads this turn's words by it, though the next one has begun or ended by then), and that Centralu
-   * started it to compact the conversation (#1451: the window raises no "done" for it); one that opens a turn says what it ran for, or goes
-   * on with (#2164), so a hub that follows this host reads whose it is (#1604)
+   * The event as broadcast, with the in-session seq it was stored at (the basis for the UI's unread tracking). One that ends a turn says that an
+   * update cut it (#1966) or that Centralu started it to compact the conversation (#1451: the window raises no "done" for it); one that opens a
+   * turn says what it ran for, or goes on with (#2164)
    */
   private said(e: NormalizedEvent, applied: Applied, owned: TurnStarter | undefined): NormalizedEvent {
-    const turnBy = e.sessionId && applied.endedTurn && this.host.selfCompaction.compactTurn(e.sessionId) ? { ...(owned ?? { by: 'work' as const }), compaction: true as const } : owned
-    const since = turnBy && e.sessionId ? this.host.children.turnRows(e.sessionId)?.after : undefined
+    const turnBy = e.sessionId && applied.endedTurn && this.host.selfCompaction.compactTurn(e.sessionId) ? { ...owned, compaction: true as const } : owned
     const endsTurn = e.type === 'turn_complete' || e.type === 'state_change' || e.type === 'error' || e.type === 'limit_reached'
-    const turnSaid = turnBy && endsTurn ? { ...e, turn: since === undefined ? turnBy : { ...turnBy, since } } : e
+    const turnSaid = turnBy && Object.keys(turnBy).length > 0 && endsTurn ? { ...e, turn: turnBy } : e
     const { started, continues } = applied
     const opened = e.type === 'state_change' && (started || continues) ? { ...turnSaid, ...(started ? { origin: started } : {}), ...(continues ? { continues: 'compaction' as const } : {}) } : turnSaid
     return applied.seq != null ? ({ ...opened, seq: applied.seq } as NormalizedEvent) : opened

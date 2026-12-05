@@ -1,18 +1,11 @@
 import { z } from 'zod'
 
-/**
- * Whose a turn was, on the event that ends it, said by the host that ran it so a hub need not guess from message order.
- * `by: 'person'` only when the person's own message started it; `wrote`: the person wrote into a turn of the work.
- */
+/** What the event that ends a turn says of it, from the host that ran it */
 export const TurnWho = z.object({
-  by: z.enum(['person', 'work']),
-  wrote: z.literal(true).optional(),
   /** An update cut this turn and Centralu continued it (#1966) */
   cut: z.literal(true).optional(),
   /** Centralu started it to compact (#1451); a window raises no "done" for it */
   compaction: z.literal(true).optional(),
-  /** The row the turn began after: a hub asks `host.lastAnswer` by it, as the next turn may have begun by then */
-  since: z.number().int().optional(),
 })
 export type TurnWho = z.infer<typeof TurnWho>
 

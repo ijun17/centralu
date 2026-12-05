@@ -1869,7 +1869,7 @@ describe('on the session manager (#1451)', () => {
     h.finishTurn()
     const ended = world.events.filter((e) => e.type === 'turn_complete')
     expect(ended).toHaveLength(1)
-    expect(ended[0]).toMatchObject({ turn: { by: 'work', compaction: true } })
+    expect(ended[0]).toMatchObject({ turn: { compaction: true } })
     // The next turn is the session's own and carries no mark
     world.events.length = 0
     h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })

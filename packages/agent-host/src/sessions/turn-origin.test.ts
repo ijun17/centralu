@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { ChildOwnership } from './child-ownership.js'
-import { HostSessionManager } from '../host-session-manager.js'
 
 /**
  * What a turn that opens says it ran for, and where its words begin (#1604), on the host a hub follows: the events a hub
@@ -100,22 +99,6 @@ describe('what is kept of the turns a hub follows', () => {
     handleOf(id).turnStartInputs = () => [noteId!]
     handleOf(id).event({ type: 'state_change', sessionId: id, state: 'working' })
     expect(w.events.filter((e) => e.type === 'state_change' && e.state === 'working').at(-1)).toHaveProperty('origin')
-  })
-
-  it('ends the turn it was in when a host starts with no process for a session its last left mid-turn', async () => {
-    const id = await withNote()
-    handleOf(id).answer('first answer')
-    // The note runs as a turn of its own, says something, and the host stops before the turn ends
-    handleOf(id).event({ type: 'state_change', sessionId: id, state: 'working' })
-    handleOf(id).event({ type: 'message_delta', sessionId: id, role: 'assistant', text: 'half of the second' })
-    // A control: while the turn is running, it has not ended
-    expect(JSON.parse(spans(id)!).latest.ended).toBeUndefined()
-    const restarted = new HostSessionManager(w.store, w.adapters, () => {}, undefined, { worktreeRoot: `${w.caller.path}-worktrees` })
-    try {
-      expect(JSON.parse(spans(id)!).latest.ended).toBe(true)
-    } finally {
-      await restarted.tenure.disposeAll()
-    }
   })
 
   it('keeps nothing of the session once it is deleted, but its words', async () => {

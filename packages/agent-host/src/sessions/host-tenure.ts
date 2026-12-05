@@ -95,8 +95,7 @@ export class HostTenure {
     this.host.interruptions.markTurnLost(m, true)
     this.host.store.sessions.upsertSession(m)
     this.host.emit(change)
-    // This host did not see it begin, and the tool cannot say what it took: it reads as the work's
-    this.host.children.turnEnded(m.id, null)
+    this.host.children.turnEnded(m.id)
     // Centralu cut this turn and could not continue it: the mailbox decides what that ends (a cut of the host's ends no reply owed, `stopReason`)
     this.host.mail.mailStopped(m.id, 'uncontinued')
   }
@@ -272,8 +271,6 @@ export class HostTenure {
         // No window is attached yet: the marker and the interruption are read with the conversation and the list
         this.host.interruptions.markTurnLost(fixed, false, bySystem ? 'shutdown' : 'quit')
         store.sessions.upsertSession(fixed)
-        // The turn the last host was in never sent its end (#1604)
-        this.host.children.noteTurnEnd(s.id)
       }
       const stopped = lost ? null : lists?.stoppedOf(s.id, s.lastSeq) ?? null
       if (stopped) stoppedBy.set(s.id, stopped)
