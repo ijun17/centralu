@@ -320,8 +320,8 @@ export function usageDonutStatesTests(): void {
           return (hi! + 0.05) / (lo! + 0.05)
         })
         expect(contrast).toBeGreaterThan(1.5)
-        const known = await letter(donut(page, 'claude'))
-        await expect.poll(() => letter(donut(page, 'codex'))).toBe(known)
+        // Both read again until they agree: a letter read once can still be on its way from the theme before
+        await expect.poll(async () => (await letter(donut(page, 'codex'))) === (await letter(donut(page, 'claude')))).toBe(true)
       })
     }
 
