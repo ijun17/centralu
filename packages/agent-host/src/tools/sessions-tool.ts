@@ -126,7 +126,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     summary: 'a child session. The task goes to it as mail that needs its reply.',
     args: z.object({
       task: z.string().describe('the whole task, as the new session will read it: its goal, the result you want back, its limits, and where the evidence is'),
-      project: z.string().optional().describe('another project, by its name or id as find lists it; yours if left out'),
+      project: z.string().optional().describe('a project, by its name or id as find lists it; yours if left out'),
       worktree: z.boolean().optional().describe('in a new worktree of your project'),
       tool: z.string().optional().describe('the agent CLI (claude, codex, …); the project default if left out'),
       difficulty: AgentDifficulty.optional().describe("light, standard or heavy: picks the model the person set for it"),
