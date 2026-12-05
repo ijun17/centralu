@@ -437,7 +437,8 @@ describe('starting another agent in the same project', () => {
 
 
 
-    it('a preset raised while the card stood: the child runs under the one the person allowed', async () => {
+    // Owner 12-05 (B-8): the child runs at the preset the card showed
+    it('a preset raised while the card stood: the child runs at the one the card showed', async () => {
       const { s, requestId } = await pendingCard()
       expect(agentCard(s)!.detail).toMatchObject({ preset: 'safe' })
       await w.mgr.updateSettings(s, { permissionPreset: 'auto' })

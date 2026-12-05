@@ -34,7 +34,6 @@ export const REMOTE_START_TEXTS: RemoteStartTexts = {
   autoUnknown: (machine, said) => `Could not tell whether ${machine} takes auto from this computer: ${withoutStop(acrossRefused(said))}. Nothing was started there.`,
   denied: startDeniedText,
   withdrawn: `No session was created: the question to the person was withdrawn. ${ASK_THE_PERSON}`,
-  lowered: (now, preset, machine) => `This session now runs under ${now}, below the ${preset} the child would have run under, so nothing was started on ${machine}. Start it again if it is still wanted. ${ASK_THE_PERSON}`,
   notMade: (tool, machine, said) => `Could not start ${tool} on ${machine}: ${withoutStop(acrossRefused(said))}. ${ASK_THE_PERSON}`,
   notStarted: (machine, said) => `Nothing was started on ${machine}: ${acrossRefused(said)}`,
   madeAbove: ({ machine, name, now, preset, kept }) => {

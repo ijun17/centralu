@@ -2739,7 +2739,8 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       expect(remote.mgr.listSessions().find((s) => `m1.${s.id}` === r.sessionId)).toMatchObject({ permissionPreset: 'normal' })
     })
 
-    it("starts nothing when the caller's preset falls below the card's while it stands", async () => {
+    // Owner 12-05 (B-8): a child a card allowed runs at the preset the card showed
+    it("starts the child at the card's preset when the caller's falls below it while the card stands", async () => {
       const { remote, hub, card, start } = await rig()
       const call = start()
       await eventually(() => !!card())
@@ -2747,8 +2748,9 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       expect(pending.detail).toMatchObject({ preset: 'normal' })
       await hub.mgr.updateSettings('h1', { permissionPreset: 'safe' })
       await hub.mgr.inputs.respondApproval('h1', pending.requestId, 'allow')
-      expect(await call).toMatchObject({ ok: false, error: expect.stringContaining('now runs under safe, below the normal the child would have run under') })
-      expect(remote.mgr.listSessions().filter((s) => s.startedFromHub)).toEqual([])
+      const r = await call
+      if (!r.ok) throw new Error(r.error)
+      expect(remote.mgr.listSessions().find((s) => `m1.${s.id}` === r.sessionId)).toMatchObject({ permissionPreset: 'normal' })
     })
 
     // #1273 review (RVIA 4): a caller that left auto while the machine made its child kept that auto child

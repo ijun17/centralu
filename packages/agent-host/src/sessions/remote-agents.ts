@@ -73,12 +73,10 @@ export type RemoteStartTexts = {
   autoUnknown(machine: string, said: AcrossFact): string
   denied(machine: string): string
   withdrawn: string
-  /** The caller's preset fell below the child's while the card stood */
-  lowered(now: PermissionPreset, preset: PermissionPreset, machine: string): string
   notMade(tool: string, machine: string, said: AcrossFact): string
   /** A call the start needed on the machine (its project's origin, the session made in a project there) did not go */
   notStarted(machine: string, said: AcrossFact): string
-  /** Made there and archived unstarted: the caller's preset fell (`now`), or the machine's auto switch went off; `kept`: why it could not be archived */
+  /** Made there with no card and archived unstarted: the caller left `auto` (`now`), or the machine's auto switch went off; `kept`: why it could not be archived */
   madeAbove(o: { machine: string; name: string; now?: PermissionPreset; preset: PermissionPreset; kept?: AcrossFact }): string
   modelUnchecked(machine: string, model?: string, effort?: string): string
   lspNotPassed(machine: string): string
@@ -248,9 +246,7 @@ export class RemoteAgents {
       const decision = unasked ? 'allow' : await this.host.hostCards.askHost(callerId, detail, undefined, { alwaysAsk: true })
       if (decision === 'deny') return { ok: false, error: this.texts.denied(machine.name) }
       if (decision === null) return { ok: false, error: this.texts.withdrawn }
-      // The caller's preset may have changed while the card stood: never a child above it (#1273)
-      const now = this.callerPreset(callerId)
-      if (!presetWithin(preset, now)) return { ok: false, error: this.texts.lowered(now, preset, machine.name) }
+      // The child runs at the preset the card showed, whatever the caller's became meanwhile (owner 12-05 B-8)
       return this.makeChild(callerId, opts, { machine, target, tool, ...(name ? { name } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(fellBack ? { fellBack } : {}), ...(branch ? { branch } : {}), preset, there, unasked }, reader)
     })()
     if (unasked) return decided
@@ -331,12 +327,13 @@ export class RemoteAgents {
     if (!made.ok) return { ok: false, error: this.texts.notMade(tool, machine.name, made.said) }
     /*
      * Started without a card on the machine's word that it takes `auto` (#1273), and it did not: its switch went off
-     * since. A `normal` child there is what the card is for, so the one made is archived unstarted (no task was sent)
+     * since. A `normal` child there is what the card is for, so the one made is archived unstarted (no task was sent).
+     * With no card, the caller's own `auto` is what allowed it: one that left `auto` while the machine made it is the same.
+     * A child a card allowed runs at what the card showed (owner 12-05 B-8)
      */
     const childPreset: PermissionPreset = made.preset ?? remotePreset(c.preset)
-    // Read again now: the caller's preset may have dropped while the machine made it (#1273)
     const now = this.callerPreset(callerId)
-    const above = !presetWithin(childPreset, now)
+    const above = unasked && !presetWithin(childPreset, now)
     if (above || (unasked && childPreset !== 'auto')) {
       const gone = await reader.deleteSession(made.sessionId)
       return { ok: false, error: this.texts.madeAbove({ machine: machine.name, name: made.name, ...(above ? { now } : {}), preset: childPreset, ...(gone.ok ? {} : { kept: 'said' in gone ? gone.said : { fact: 'refused', computer: machine.name, why: 'starred' } }) }) }

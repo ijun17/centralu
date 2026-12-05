@@ -1,7 +1,7 @@
 import { isAssistantKind, launchRefusal } from '@cc/protocol'
 import type { AgentStartRequest } from './agent-start-record.js'
 import { taskLine } from './ask-project.js'
-import { agentChoice, agentName, distinguishingText, givenAgentName, lowestPreset } from './start-agent.js'
+import { agentChoice, agentName, distinguishingText, givenAgentName } from './start-agent.js'
 import type {
   ApprovalDetail,
   PermissionPreset,
@@ -208,8 +208,8 @@ export class AgentStartFlow {
   /**
    * The child itself, once the person (or the project's trust) allowed it (#561, #673): made in the
    * caller's folder or a new worktree, named, and given the task. What the start rests on was checked once, before any
-   * card; a target that changed meanwhile fails with its own error. The child runs under no more than the caller's preset
-   * and the one the person read on the card (`approvedPreset`).
+   * card; a target that changed meanwhile fails with its own error. The child runs at the preset the person read on the
+   * card (`approvedPreset`, owner 12-05 B-8), else the caller's.
    */
   async createAgentChild(
     callerId: string,
@@ -242,8 +242,8 @@ export class AgentStartFlow {
         tool,
         ...(model ? { model } : {}),
         ...(effort ? { effort } : {}),
-        // Never above the caller (#561) nor the card the person allowed: a preset the caller cannot change for it afterwards
-        permissionPreset: approvedPreset ? lowestPreset(caller.permissionPreset, approvedPreset) : caller.permissionPreset,
+        // The card's, or the caller's own with no card (#561): a preset the caller cannot change for it afterwards
+        permissionPreset: approvedPreset ?? caller.permissionPreset,
         askedBy: callerId,
         // Code intelligence (#686): off for a child unless its caller asked for it
         ...(choice.lsp !== undefined ? { lsp: choice.lsp } : {}),
