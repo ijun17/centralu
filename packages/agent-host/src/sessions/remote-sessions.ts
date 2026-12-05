@@ -35,10 +35,11 @@ export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & { rows(
     rows,
     sidebar: async () => {
       const reader = host.reader()
-      const linked = await reader?.projects()
+      // The star and the last activity as each machine has them, so its sessions order as this computer's do (W24)
+      const [linked, active] = await Promise.all([reader?.projects(), reader?.lastActive()])
       return {
         projects: (linked?.projects ?? []).map((p) => ({ id: p.id, name: p.name, machine: p.machine, machineId: p.machineId, trusted: p.trusted ?? null, ...(p.away ? { away: p.away } : {}) })),
-        sessions: rows().map((r) => ({ ...r, parent: r.startedBy, lastActive: 0, starred: false })),
+        sessions: rows().map((r) => ({ ...r, parent: r.startedBy, lastActive: active?.[r.id] ?? 0, starred: r.starred === true })),
       }
     },
     recall: async (_caller, text, limit) => {

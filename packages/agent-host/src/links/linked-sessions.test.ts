@@ -416,18 +416,16 @@ describe("a linked machine in every session's list and search (#984)", () => {
   })
 })
 
-describe('the projects of linked machines, for ask_project (#700)', () => {
-  describe('when a project’s sessions last moved, for the refusal that lists them', () => {
-    const project = { id: 'm1.p1', name: 'apps', path: '/srv/apps', defaultTool: null, machine: 'Box', machineId: 'm1' } as const
-
-    it('is what the machine says of each, by the hub’s ids', async () => {
+describe('the projects and sessions of linked machines', () => {
+  describe("when each machine's sessions last said or did something, for the order of sessions find (W24)", () => {
+    it('is what the machine says of each, in ms, by the hub’s ids', async () => {
       const m = machine({ 'host.sessions': [row({ sessionId: 'w1', lastActive: '2026-01-02 03:04' }), row({ sessionId: 'w2' })] })
-      expect(await linkedSessions(() => [m]).sessionsMoved!(project)).toEqual({ 'm1.w1': '2026-01-02 03:04' })
+      expect(await linkedSessions(() => [m]).lastActive()).toEqual({ 'm1.w1': Date.UTC(2026, 0, 2, 3, 4) })
     })
 
     it('is none when the machine cannot say (an older build)', async () => {
       const m = machine({ 'sessions.list': [{ id: 'w1', projectId: 'p1', kind: 'worker', name: 'Worker', state: 'idle' }] })
-      expect(await linkedSessions(() => [m]).sessionsMoved!(project)).toEqual({})
+      expect(await linkedSessions(() => [m]).lastActive()).toEqual({})
     })
   })
 
