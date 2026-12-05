@@ -1,5 +1,7 @@
 import { errorMessage } from '@cc/protocol'
 import { z } from 'zod'
+import type { PermissionPreset } from '@cc/protocol'
+import type { AcrossFact } from '../mail/across-fact.js'
 
 /*
  * What a start tells its caller, as facts (design §5.8, §10): the sessions module says what happened, the MCP module words it
@@ -74,3 +76,42 @@ export function startFailedOf(e: unknown): StartFailed {
 
 /** What was left behind, as the window's sentence and the log say it */
 export const leftText = (left: readonly LeftBehind[]): string => left.map((l) => `${l.what} ${l.name} was left: ${l.cause}`).join('; ')
+
+/**
+ * What a machine says of an `auto` caller's child (#1273, `LinkedSessions.hubAuto`): `auto`, it runs under `auto` there
+ * too and no card is raised; otherwise it runs under `normal` (its switch is off)
+ */
+export type AutoThere = { auto: true } | { auto: false; withheld: 'machine_off' }
+
+/** A start over the link, as facts: its refusals and the notes on a start that went, which the MCP module words (tools/remote-texts.ts) */
+export type RemoteStartTexts = {
+  /** Records a build before #1948 step 6 kept: the caller is told once what of them was lost */
+  legacy(lost: readonly { name: string; machine: string; sessionId: string; owed: boolean; held: number }[]): string
+  /** A start on a machine names no project there: neither one given nor the caller's own (owner question, S3-18) */
+  machineNeedsProject: string
+  noLinks: string
+  noMachineNamed(machine: string): string
+  noMail(machine: string): string
+  autoUnknown(machine: string, said: AcrossFact): string
+  denied(machine: string): string
+  withdrawn: string
+  notMade(tool: string, machine: string, said: AcrossFact): string
+  /** A call the start needed on the machine (its project's origin, the session made in a project there) did not go */
+  notStarted(machine: string, said: AcrossFact): string
+  /** Made there with no card and archived unstarted: the caller left `auto` (`now`), or the machine's auto switch went off; `kept`: why it could not be archived */
+  madeAbove(o: { machine: string; name: string; now?: PermissionPreset; preset: PermissionPreset; kept?: AcrossFact }): string
+  modelUnchecked(machine: string, model?: string, effort?: string): string
+  lspNotPassed(machine: string): string
+  autoNote(machine: string, there: AutoThere): string
+  /** What a machine picks when no model is settled here (`agentChoice`) */
+  machinePicks(machine: string): string
+  /** No checkout of the project can be told apart: it has no origin (`local`: its origin is a folder) */
+  noOrigin(machine: string, local: boolean): string
+  severalCheckouts(machine: string, key: string, names: readonly string[]): string
+  /** `projects`: the machine's projects with their origin as shown, or null when not read */
+  noCheckout(machine: string, key: string, projects: readonly { name: string; origin: string | null | undefined }[]): string
+  /** The machine cannot be asked (`why`: NOT_REACHABLE, NOT_CONNECTED or a plain cause) */
+  away(machine: string, said: AcrossFact): string
+  /** The task mail to the child did not go */
+  taskRefused(said: AcrossFact): string
+}

@@ -3,12 +3,11 @@ import type { BusyAnswer } from '../adapters/contract.js'
 import { cardOrTurn, errorMessage } from '@cc/protocol'
 import type { MailSessions, ReceiverState } from '../mail/delivery.js'
 import type { HandedOverMessage } from '../mail/handoff.js'
-import type { AcrossSent } from '../mail/across-core.js'
 import type { MailPort } from '../mail/port.js'
-import type { AppAnswers } from '../mail/mail-reads.js'
-import type { AppRef } from '../apps/external/ref.js'
+import type { AppAnswers, AppMail } from '../mail/mail-reads.js'
+import type { AppRef } from '../apps/external/runtime.js'
 import type { HandOverScope } from '../dev-services/store/mailbox.js'
-import type { DelegationHost } from './delegation-host.js'
+import type { DelegationHost, LinkedMail } from './delegation-host.js'
 import type { StopWhy } from './interruptions.js'
 import type { SelfCompaction } from './self-compaction.js'
 import type { SessionEvents } from './session-events.js'
@@ -44,23 +43,11 @@ export type MailHooks = {
   mail?: MailPort
   /** A session gives a child it started its task: mail from it that needs the child's reply. Returns the mail's id */
   task?(fromSessionId: string, toSessionId: string, text: string): string
-  /** Mail from an app of this host to a session (design §7: its task; §12: what `notify` sends). Returns the mail's id; throws the mailbox's refusal */
-  appMail?(app: AppRef, toSessionId: string, mail: { text: string; needsReply: boolean; choices?: readonly string[] }): string
-  /** What an app reads of mail it sent (design §7, §12); null when it is not that app's */
-  appAnswers?(app: AppRef, mailId: string): AppAnswers | null
   /** The Assistant's role is a new session's (mailbox §7.7, D15): mail sent to the role and not settled goes to it, delivered afresh */
   roleMoved?(toSessionId: string): void
   /** Mail to a child on a linked machine (`LinkedMail`) */
   linkedMail?: LinkedMail
-}
-
-/** A session's mail to a child it started on a linked machine, and that child gone with its machine */
-export type LinkedMail = {
-  /** Its task: mail from the caller that needs the child's reply (design §5), sent across the link as every mail across is (`MailAcross.send`) */
-  send(callerId: string, childId: string, text: string): Promise<AcrossSent>
-  /** The child is gone for good with its machine (removed from Centralu): the replies it owed end, and their senders are told (W19) */
-  gone(childId: string): void
-}
+} & Partial<AppMail>
 
 /** Why a task did not go to a session as mail, as an agent reads it; the MCP module words it (`MAIL_SESSION_TEXTS`, tools/seat-texts.ts) */
 export type MailSessionTexts = {

@@ -2,7 +2,6 @@ import { durationText } from '../timing.js'
 import type { AutoCompact, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import { inTurn, type SessionIdle } from '../idle.js'
 import type { StoredThen, ThenKeep, ThenStage } from './then-keep.js'
-import type { CompactTexts } from './context-nudges.js'
 
 /**
  * Compacting at the turn's end (#1451; rules and measured runs: docs/agent-host/context-compaction.md). The CLI's own auto
@@ -16,6 +15,44 @@ import type { CompactTexts } from './context-nudges.js'
  * floor:** a `then` turn that asks again at once finds a context far under the floor and is dropped; after a compaction only a
  * size read since it counts (`unread`), as the reading kept from before would let a small context pass.
  */
+
+/** How full a session's context is, for its note (W25): the second note also says where the tool compacts by itself (`point`) */
+export type ContextFilling = { second: boolean; percent: number; used: string; point: number | null }
+
+/** What a `sessions` compact request comes to, for its answer (`SelfCompaction.request`) */
+export type CompactAsked = {
+  then: boolean
+  /** The focus line goes to a tool whose compact takes none */
+  aside: boolean
+  /** An earlier request was there, and what of it this one replaced; null when there was none */
+  replaced: { focus: boolean; then: boolean } | null
+}
+
+/** A request that joins a compaction already on its way: whether it came with a focus line, and what became of the `then`s */
+export type CompactJoined = { focus: boolean; then: 'new' | 'replaces' | 'dropped' | 'none' }
+
+/** The words of the compaction module's facts, which the MCP module writes (design §10: `COMPACT_TEXTS`, tools/compact-texts.ts) */
+export type CompactTexts = {
+  /** W25: the note the session is given */
+  contextFilling(fact: ContextFilling): string
+  /** The person's line that the note was taken */
+  toldLine(percent: number): string
+  notKnown: string
+  noCommand: string
+  thenTooLong(length: number, max: number): string
+  /** Refused a moment ago at this size, for `why` */
+  refusedAgain(why: string): string
+  joined(j: CompactJoined): string
+  asked(a: CompactAsked): string
+  /** The turn that carries the step set with `then`: after the compaction, or after a request that did not compact for `why` */
+  stepTurn(s: { why: string | null; ahead: boolean; focusAside: string | null; then: string }): string
+  /** The step was not sent, for `why`; `done`: the compaction happened */
+  stepNotSent(then: string, why: string, done: boolean): string
+  /** The step could not be given to the session; `why` null: the compaction happened */
+  stepNotTaken(then: string, why: string | null): string
+  /** A host that took over could not tell how far the request had come (`how`) */
+  hostChanged(then: string, how: string): string
+}
 
 /**
  * What the capsule of each line Centralu leaves about a compaction says after "Centralu ·" (owner, 2026-11-18): the capsule reads alone, so each

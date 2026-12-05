@@ -1,5 +1,4 @@
-import type { RemoteStartTexts } from './remote-agents.js'
-import type { LinkedMail } from './mail-sessions.js'
+import type { AcrossSent } from '../mail/across-core.js'
 import type { SessionTexts } from './session-texts.js'
 import type { WorktreeRecovery } from '../dev-services/worktree-recovery.js'
 import type { ChildOwnership } from './child-ownership.js'
@@ -19,7 +18,7 @@ import type {
   UiPreferences,
 } from '@cc/protocol'
 import type { AgentAdapter, BusyAnswer, LinkedSessions, SessionHandle } from '../adapters/contract.js'
-import type { StartTexts, StartTold } from './start-facts.js'
+import type { RemoteStartTexts, StartTexts, StartTold } from './start-facts.js'
 import type { Store } from '../dev-services/store.js'
 import type { HostCards } from './host-cards.js'
 import type { RestartPolicy } from './restart-policy.js'
@@ -106,4 +105,12 @@ export type SessionRoleHost = {
   roleOf: (sessionId: string) => RoleName | null
   /** Whether a session is an agent an app stood up (M4 D-1) is asked of the app wiring (`SessionAppWiring.isAppAgentSession`) */
   readonly apps: { isAppAgentSession(m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>): boolean }
+}
+
+/** A session's mail to a child it started on a linked machine, and that child gone with its machine */
+export type LinkedMail = {
+  /** Its task: mail from the caller that needs the child's reply (design §5), sent across the link as every mail across is (`MailAcross.send`) */
+  send(callerId: string, childId: string, text: string): Promise<AcrossSent>
+  /** The child is gone for good with its machine (removed from Centralu): the replies it owed end, and their senders are told (W19) */
+  gone(childId: string): void
 }

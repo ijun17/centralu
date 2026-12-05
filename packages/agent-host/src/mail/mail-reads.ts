@@ -4,6 +4,7 @@ import type { MailReach } from './reach.js'
 import { shortId } from '../session-ref.js'
 import { find } from '../find.js'
 import { MailRefused, type ReaderMail, type MailRead, type MailView } from './port.js'
+import type { AppRef } from '../apps/external/runtime.js'
 
 /** `find`'s filters, as the mailbox reads them: `party` an address, `since` a time */
 export type MailQuery = { words?: readonly string[]; since?: number; unanswered?: 'by me' | 'by them'; party?: string }
@@ -19,6 +20,14 @@ export type AppAnswers = {
   error?: string
   by?: string
   replies: { id: string; text: string; at: number; choice?: { n: number; text: string } }[]
+}
+
+/** What an app reaches of the mail (design §7, §12), which `MailSessionsView` serves */
+export type AppMail = {
+  /** Mail from an app of this host to a session (design §7: its task; §12: what `notify` sends). Returns the mail's id; throws the mailbox's refusal */
+  appMail(app: AppRef, toSessionId: string, mail: { text: string; needsReply: boolean; choices?: readonly string[] }): string
+  /** What an app reads of mail it sent (design §7, §12); null when it is not that app's */
+  appAnswers(app: AppRef, mailId: string): AppAnswers | null
 }
 
 /** What it reads with: the mailbox's records and reach, its clock, and who the Assistant is */
