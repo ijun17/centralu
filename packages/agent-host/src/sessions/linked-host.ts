@@ -5,7 +5,7 @@ import { budgetOf } from './session-lines.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { HandoffFlowHost } from './handoff-flow.js'
 import { HUB_SENDER } from './hub-sender.js'
-import type { LinkedEvent, LinkedReports } from './linked-reports.js'
+import type { LinkedEvent } from './remote-agents.js'
 import type { SessionTrashHost } from './session-trash.js'
 import { localDirectory, type LocalPortsHost } from './local-ports.js'
 import { resolve, type SessionRow } from '../session-ref.js'
@@ -24,10 +24,7 @@ const HOST_RECALL_MAX_HITS = 50
 export type LinkedHostHost = Pick<DelegationHost, 'meta' | 'store' | 'children'> &
   Pick<SessionTrashHost, 'delegationFlow'> &
   Pick<HandoffFlowHost, 'send'> &
-  Pick<LocalPortsHost, 'sessionReads' | 'meta' | 'store'> & {
-    /** Each linked machine's session's own background work, as the hub last heard it (linked-reports.ts) */
-    readonly linkedReports: LinkedReports
-  }
+  Pick<LocalPortsHost, 'sessionReads' | 'meta' | 'store'>
 
 /**
  * This host as a linked machine's hub and as a hub's linked machine (#82, #1038): the events a linked machine's sessions send,
@@ -58,13 +55,11 @@ export class LinkedHost {
   }
 
   /**
-   * A linked machine's event, as the hub relays it to its windows (qualified, links.ts): what its sessions' own background work is (`LinkedReports`,
-   * #723). The work given a session there is the mailbox's, reported by its machine (#1948 step 6).
+   * A linked machine's event, as the hub relays it to its windows (qualified, links.ts)
    */
   observeLinked(e: LinkedEvent): void {
     // A child start_agent started there that was deleted, or a machine whose link is back (#1038)
     this.host.delegationFlow.remote.observe(e)
-    this.host.linkedReports.observe(e)
   }
 
   /**

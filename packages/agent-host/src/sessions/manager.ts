@@ -44,7 +44,6 @@ import { ProjectRegistry, type ProjectRegistryHost } from './project-registry.js
 import { LaunchInputs, type LaunchInputsHost } from './launch-inputs.js'
 import { SessionLayout, type SessionLayoutHost } from './session-layout.js'
 import { ChildOwnership } from './child-ownership.js'
-import { LinkedReports, type LinkedReportsHost } from './linked-reports.js'
 import { AssistantSlot, type AssistantSlotHost } from './assistant-slot.js'
 import { LinkedHost, type LinkedHostHost } from './linked-host.js'
 import { SessionSettings, type SessionSettingsHost } from './session-settings.js'
@@ -112,7 +111,7 @@ export type ManagerWiring = {
 type ToolsParts = { mailPort: () => MailPort | null; centraluToolsFor: (sessionId: string) => CentraluTools }
 
 export type ManagerParts = ToolsParts & HandoffFlowHost & HostCardsHost & WorktreeHost & RestartHost & SessionTrashHost & AppSessionsHost & ToolQueriesHost &
-  SessionRecordHost & ExternalConversationsHost & LinkedReportsHost & DelegationHost & SessionRoleHost & HandoffChildrenHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & ProjectConsentsHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrashFlowHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost
+  SessionRecordHost & ExternalConversationsHost & DelegationHost & SessionRoleHost & HandoffChildrenHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & ProjectConsentsHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrashFlowHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost
 
 /**
  * Session lifecycle plus persistence. Adapters hold no state (docs/agent-host/adapters/contract.md), so all state
@@ -211,7 +210,6 @@ export class SessionManager {
   /** The cards the host raises in a session's approval slot, and the screen's capability questions (host-cards.ts) */
   readonly hostCards: HostCards
   /** The Assistant's reports from linked machines' sessions, and the work they pause on (linked-reports.ts) */
-  private readonly linkedReports: LinkedReports
   /** A session's process brought up, for a new session or a wake, and what it launches with (session-start.ts) */
   private readonly starts: SessionStarts
   /** What a session's tool says, received and settled, and what goes into its conversation (session-events.ts) */
@@ -314,7 +312,6 @@ export class SessionManager {
     this.restartPolicy = new RestartPolicy(this.parts())
     this.worktrees = new WorktreeSessions(this.parts())
     this.hostCards = new HostCards(this.parts())
-    this.linkedReports = new LinkedReports(this.parts())
     this.starts = new SessionStarts(this.parts())
     this.events = new SessionEvents(this.parts())
     this.mail = new MailSessionsView(this.parts())
@@ -947,9 +944,6 @@ export class SessionManager {
       },
       get handoffNotes() {
         return self.handoffNotes
-      },
-      get linkedReports() {
-        return self.linkedReports
       },
       get hostCards() {
         return self.hostCards

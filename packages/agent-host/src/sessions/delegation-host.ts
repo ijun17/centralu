@@ -24,7 +24,6 @@ import type { Store } from '../dev-services/store.js'
 import type { HostCards } from './host-cards.js'
 import type { RestartPolicy } from './restart-policy.js'
 import type { ProjectFiles } from '../dev-services/project-files.js'
-import type { LinkedReports } from './linked-reports.js'
 import type { SelfCompaction } from './self-compaction.js'
 
 
@@ -99,8 +98,6 @@ export type DelegationHost = {
   uiPreferences: () => UiPreferences
   /** A project's `origin` remote (#1038); null with no repository or no origin */
   readonly files: Pick<ProjectFiles, 'projectOrigin'>
-  /** A linked machine's session's own background work there, as the hub last heard it (`LinkedReports`, #723) */
-  readonly linkedReports: Pick<LinkedReports, 'tasksOf'>
 }
 
 /** The tool bundle a session receives and whether an app stood it up: what its launch, its updates card and its app wiring read */

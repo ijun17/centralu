@@ -7,7 +7,6 @@ import { agentStartGateError } from './agent-start-gates.js'
 import { taskLine } from './ask-project.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { AcrossFact } from '../mail/across-fact.js'
-import type { LinkedEvent } from './linked-reports.js'
 import type { StartOpts, StartPlace } from './ports.js'
 import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName, lowestPreset, presetWithin } from './start-agent.js'
 
@@ -37,6 +36,9 @@ export type RemoteAgent = {
  */
 type StoredRemoteAgent = RemoteAgent & { owed?: unknown; whose?: unknown; given?: unknown; queued?: unknown; sent?: unknown; turn?: unknown }
 const LEGACY = ['owed', 'whose', 'given', 'queued', 'sent', 'turn'] as const
+
+/** A machine's event as the hub relays it to its windows (qualified, links.ts): only the fields `RemoteAgents.observe` reads */
+export type LinkedEvent = { type: string; sessionId?: unknown; machineId?: unknown }
 
 /** Where the hub keeps its children on linked machines: one app setting, so an older build leaves it alone */
 export const REMOTE_AGENTS_KEY = 'remote_agents'

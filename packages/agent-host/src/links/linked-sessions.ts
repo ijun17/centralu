@@ -1,4 +1,4 @@
-import { BackgroundTask, HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, oneLineText, SessionId, ToolName, isAssistantKind, errorMessage } from '@cc/protocol'
+import { HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, oneLineText, SessionId, ToolName, isAssistantKind, errorMessage } from '@cc/protocol'
 import { type AcrossRefusal, type LinkedProject, type LinkedSessions, type OrchestratedSession, type ProjectNeed, type RecallHit } from '../adapters/contract.js'
 import type { AcrossFact } from '../mail/across-fact.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../sessions/session-lines.js'
@@ -416,25 +416,6 @@ export function linkedSessions(
 
     machineLinked(machineId) {
       return !!machineById(machineId)
-    },
-
-    async backgroundTasks(machineId) {
-      const m = machineById(machineId)
-      if (!m || !m.reachable) return null
-      try {
-        const out: { sessionId: string; tasks: BackgroundTask[] }[] = []
-        for (const raw of await listOf(m, 'sessions.list')) {
-          if (!isObj(raw) || typeof raw.id !== 'string' || !SessionId.safeParse(raw.id).success) continue
-          const tasks = (Array.isArray(raw.backgroundTasks) ? raw.backgroundTasks : []).flatMap((t) => {
-            const parsed = BackgroundTask.safeParse(t)
-            return parsed.success ? [parsed.data] : []
-          })
-          out.push({ sessionId: m.q.id(raw.id), tasks })
-        }
-        return out
-      } catch {
-        return null
-      }
     },
 
     machineNamed(ref) {

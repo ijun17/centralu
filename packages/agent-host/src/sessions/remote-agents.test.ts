@@ -95,7 +95,6 @@ function agents(): RemoteAgents {
     linkedReader: machine.reader(),
     linkedMail: mail.api(),
     meta,
-    linkedReports: { tasksOf: () => linkedWork },
     notice: (_to: string, text: string) => void told.push(text),
     tellStart: (_to: string, t: StartTold) => void told.push(START_TEXTS.told(t)),
     startTexts: START_TEXTS,
@@ -116,8 +115,6 @@ function agents(): RemoteAgents {
   ra.restore()
   return ra
 }
-/** The child's background work as its machine last relayed it (`LinkedReports.tasksOf`) */
-let linkedWork: { id: string; kind: string; description: string; status: string }[]
 
 beforeEach(() => {
   store = new Store()
@@ -128,7 +125,6 @@ beforeEach(() => {
   meta = new Map([[caller.id, caller]])
   told = []
   more = {}
-  linkedWork = []
 })
 afterEach(() => store.close())
 

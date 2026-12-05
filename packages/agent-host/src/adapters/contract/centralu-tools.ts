@@ -1,7 +1,6 @@
 import type {
   UsageHistory,
   AgentDifficulty,
-  BackgroundTask,
   GitSource,
   Interruption,
   LineHeight,
@@ -265,11 +264,6 @@ export type LinkedSessions = {
   machineNamed(ref: string): { id: string; name: string } | null
   /** Whether the machine with this id is still linked: a removed machine is not (#723) */
   machineLinked(machineId: string): boolean
-  /**
-   * Each session's background work as the machine lists it now (`sessions.list`, #723), ids qualified; null when the
-   * machine cannot be asked. What the hub knows of that work is otherwise only the changes relayed since its link came up
-   */
-  backgroundTasks(machineId: string): Promise<{ sessionId: string; tasks: BackgroundTask[] }[] | null>
   /**
    * Where `projects.create` would make the folder on that machine, or why it would refuse: `refusal` is that machine's fact
    * (`projects.createPreview`'s `refusal`; from a machine that sends none, its `error` as the cause)
