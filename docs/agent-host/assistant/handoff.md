@@ -1,53 +1,33 @@
 # What a handoff carries, and what it leaves (#693, #738, #1475, #1638)
 
 A handoff (`createSession` with `handoff.fromSessionId`, the session handoff of domain-model §1.1) that left the
-original's children where they were would have their reports wake the original, which the person stopped working in (and
-usually deletes next), and the new session could not stop or archive them, since only the starter may. The
-new session takes the original's children over as it is created, before its first turn reads the note
-(`moveChildren`, owner decision on #693), and its attached apps with them (#1638). Everything a handoff does with the
-original's things is in this table; the bullets below say how.
+original's children where they were would have their replies go to the original, which the person stopped working in
+(and usually deletes next), and the new session could not stop or archive them, since only the starter may. The new
+session takes the original's children over as it is created, before its first turn reads the note
+(`HandoffChildren.moveChildren`, `sessions/handoff-children.ts`, owner decision on #693), and its apps with them (#1638).
 
 | The original's | Carried to the new session | Left with the original |
 |---|---|---|
-| Children: sessions it started, forked or asked in another project | **Every** one, finished ones too (#738, #1475), with the report, turn and delegation that are theirs | Another project's session keeps its own `askedBy` row. A child the original starts **after** the handoff stays until the original is deleted (below) |
-| Requests it queued for a busy child; its standing start requests | Both. A standing card closes in the original and stands in the new session | A request only `auto` let through is dropped when the new session is not `auto` (#606). Both are dropped, not moved, when the original is removed later |
-| Mail | The unread mail and unsettled rows: those from the moved children and Centralu's reports about them when the original stays, all of them when it goes (`Handoffs.handOver`, #1574) | The rest of an original that stays, which is still there to read and answer it. A moved child's reply to a message the original sent goes to the original, which still exists |
-| Its apps (`session_apps`) | **Copied**, before the new session's process starts: the same apps with the same consent, except an "Allow once" answer, which is copied only when the original goes (#1638) | Its own copy. A one-time answer the original keeps when it stays: the note says using that app again may ask the person. The copy goes with the original when it is deleted |
-| The note, the name and the preset | The note is the new session's first message; it takes the original's settings and preset | The conversation and its history |
+| Children: sessions it started, here, in another project or on a linked machine | **Every** one, finished ones too (#738, #1475): `askedBy` and `parentSessionId` where they name the original; a linked machine's child by `RemoteAgents.moveCaller` | A child the original starts **after** the handoff stays until the original is removed (below) |
+| Start cards still standing (#673) | Moved: the card closes in the original and stands in the new session, and an approval starts the child for it | Withdrawn, not moved, when the original is being removed |
+| Mail | Kept original: what the moved children sent it, and the needs-reply mail it sent them (their task mail included), so their replies go to the successor (`Handoffs.handOver`, fact `handedOver`). Removed original: every unsettled row and unread mail it holds | The rest of an original that stays, which is still there to read and answer it |
+| Its apps (`session_apps`) | **Copied**, before the new session's process starts, except an "Allow once" answer, which is copied only when the original goes | Its own copy |
+| The note, the name and the preset | The note is the new session's first message; it takes the original's settings, preset and star | The conversation and its history |
 | The original itself | | It stays, unless the window removes it as a last step (`removesOriginal`, the window's default since #1477). `handoff_session` never removes it |
 
-- **What a child's line in the note says**: its state, from what is owed. A session working or waiting on the person
-  (approval or question), one whose report to the original is not
-  delivered yet, and a
-  start request still open (its card still standing, #673) say so. A child with nothing owed (finished, and reported or read) is "finished; waiting for more work".
-  Same-project children (`askedBy` or `parentSessionId` naming the original) and the original's delegations in another
-  project both count. A finished child is often still in use (waiting for its Assistant's next instruction). Left
-  with an original that goes it belonged to nobody (#738); left with one that stays, the session that carries the work
-  on could not list or archive it (#1475). So it moves whether the original goes or stays.
-- **What moves**: `askedBy` and `parentSessionId` where they name the original (another project's session keeps its
-  own row), its open tasks from the original (re-pointed by `Handoffs.handOver`, plans/mailbox.md §10.6.5), so its answer and its cards reach the successor (§10.6.4), and the delegation the
-  host holds for it (its key names the caller), and its standing
-  start requests (`agent_start_requests`, whose stored request names its caller too). A standing card closes in the
-  original and stands in the new session as a card raised between turns, so the new session's first turn hides it and
-  its end raises it again; an approval starts the child for the new session (the waiting setup reads the request's
-  caller after the card). A start that already made a moved child hands its handle over too.
-  - **A handoff that removes the original** (chosen in the window; its default, #1477) says so (`handoff.removesOriginal`, an addition to
-    `createSession`: scope `goes`, against `kept`), and all its unsettled mail moves. It is the same move in the same transaction.
-    The window removes the original as a separate, last step (`store.handoff`, "destruction comes last"), so the host is
-    told beforehand rather than finding out: told at creation, the move still happens before the first turn reads the
-    note. If that deletion then fails, both sessions stand and the children are with the session the person works in.
-  - **An original removed later** (a handoff that kept it, then a delete; or a window that did not say it would
-    remove it) gives what it still has to the session that inherited its handoff, in `trashSessionOnce` (`sessions/session-trash.ts`) before the
-    teardown lets go of them (scope `removed`): the children it started after the handoff, with the
-    reports, turns and delegations that are theirs, since an orphan is worse. What it asked for and the person never
-    answered stays behind and goes with it: its standing start cards are withdrawn and the requests it queued
-    are dropped, so no card appears in another session because this one was deleted. The heir is the newest live session whose handoff marker names it
-    (`Store.handoffHeirs`, filtered in SQL); successors that were removed, or are being removed at the same time
-    (`trashing`), pass on to their own successors, the nearest generation first. Its note was read long ago, so it is
-    told in its conversation (a `notice`); the original, about to go, is told nothing. The move is its own transaction ahead of the archive's: a crash between them leaves the children
-    on the heir and the original standing. A removed session that never handed over leaves its children on their own. Apps are not carried then: the heir has had its own since it started.
-- **The apps are copied, not moved, and before the process starts** (#1638). What moves is work owed to one owner (a
-  report, a turn, a request), since two owners would deliver twice. An app is a capability, not work: two sessions can
+- **Scope** (`kept`, `goes`, `removed`). A handoff that removes the original says so at creation (`handoff.removesOriginal`:
+  `goes`), and all its unsettled mail moves in the same transaction; the window removes the original as a separate,
+  last step, so if that fails both sessions stand and the children are with the session the person works in. **An
+  original removed later** (a handoff that kept it, then an archive or delete) gives what it still has to the session
+  that inherited its handoff, in `trashSessionOnce` (`sessions/session-trash.ts`, scope `removed`): the children it
+  started after the handoff and its mail. The heir is the newest live session whose handoff marker names it
+  (`Store.handoffHeirs`); successors being removed pass on to their own. The heir is told in its conversation (a
+  `notice`), and poked when unread mail moved to it. A removed session that never handed over leaves its children on
+  their own.
+- **Mail across a link.** A moved task mail to a child on a linked machine is repointed here and the machine is told
+  whose it is now (`host.mailMove`), so the reply goes to the heir.
+- **The apps are copied, not moved, and before the process starts** (#1638). What moves is what one owner must hold (a
+  child, the mail it owes or is owed, a standing start card), since two owners would act twice. An app is a capability, not work: two sessions can
   hold the same one, every call records the session that made it, and an original that stays may still be used, so it
   keeps what it can use. A deleted one forgets its own (`AppAccess.forget`). The copy is the original's stored list
   `session_apps:<id>` (`AppAccess.carry`), so each app keeps its server name and its consent (`always`, `auto`, `none`) as
@@ -64,61 +44,23 @@ original's things is in this table; the bullets below say how.
   are read from the host's record of sessions, which does not have the new one until its row is saved: `starting`
   (`SessionAppWiring`) gives them for that time, built from the same role and preset the row gets. A start that fails
   deletes the copied list again (`sessionGone`), so no row is left for a session that never was.
-- **The note**: the note file the opening message points at, and the marker that keeps its original, open with a
-  section listing what moved: name, state, handle, and what the new session can actually do with it, which depends on
-  what moved (#693 review). A child it now started: `sessions` stop and archive work on it, and its report comes when one is owed.
-  A finished child of the original's own project has no line of its own: one line counts them and says
-  `sessions(action="find")` lists them with their names, ids and states, and so does the count for the reports they
-  had not been read yet (Centralu's mail about them: `mail(action="read")` lists those), so the note stays short however many
-  there are; a child with something going (working, waiting, owing a report) and every other piece keeps its line.
-  Another project's session: its report and its cards come to it while the work it now has there is open. A same-project
-  session it did not start: the report and the cards. A standing card: the handle, which `sessions` stop withdraws, until
-  the person answers. A start queued for memory (`allowed`): no card; it starts on its own as the new session's child when memory
-  allows, with the report armed for it, and the handle works meanwhile. An attached app: its name and the server name
-  its tools come under, after the rest, as "attached to you too"; one it cannot call (an "Allow once" answer that did not
-  carry over, a consent that does not apply to it) is listed as "not attached to you": using it again may ask the person. Nothing moved, nothing added. The opening message itself is the window's and is not changed (the window
-  confirms it by its text).
-- **An original that stays** (a handoff that keeps it, #694) is told in its conversation what children, requests and
-  mail went to whom (a `notice`; its apps stay with it and are not in it). A child with something going has its line
-  there; the finished ones are one count ("30 finished sessions also moved to …"). A start of its own whose card is approved later starts the child for the new session; the child's open task is the new
-  session's, so its last response answers the new session. Its later `sessions` stop or archive of one of them is
-  refused as of a session it did not start.
-- **A child that does the work the original owes its own giver stays** (#1932, `kept` only). When the original was asked for a task, handed
-  the work on to a child and answered `waiting`, that child's report is what finishes the task, and the task (with the report owed
-  for it) is the original's. Moved, the report would go to the successor, which does not know the task, and the giver would never be told the end.
-  So such a child (`MailboxRecords.carriesUpstream`: a task from the original to it, still open, whose cause is a **task** the original was given,
-  still open; a report, notice or message that started the turn is never settled and does not count, as in `handedOnFrom`) keeps answering to the
-  original: its report wakes the original, whose turn finishes the task as before. The note lists it as "stays with the previous session", and the
-  successor does not follow it; the original's notice names it too ("Still with this session, …"), also when nothing else moved. A child with two open
-  tasks, one caused upstream and one not, stays whole. Only local children are looked at: a child on a linked machine moves with its caller
-  (`moveCaller`) before this is decided. An original that goes (`goes`) gives its tasks away with the rest, and the answer to the task given
-  to it is not finished there either (a separate gap).
+- **The note** opens with a section listing what moved: name, state (working, waiting on a card, finished), handle, and
+  what the new session can do with it (stop and archive a child it now started; read another project's session; answer
+  a standing card). Finished children of the original's own project are one count with the `sessions find` call, so the
+  note stays short. Moved mail is listed by its first line and id. The opening message is the window's and is not changed.
+- **An original that stays** is told in its conversation what went to whom (a `notice`, with `handedOffBy`'s words when
+  the Assistant handed it off). Its later `sessions` stop or archive of a moved child is refused as of a session it did
+  not start.
 - **Who may hand over** is not checked here: `moveChildren` trusts its caller. Two callers reach it through
   `createSession`: the person's handoff (the window's RPC) and the Assistant's `handoff_session`, after
   `HandoffFlow` has checked its authority over the original ([handoff-session-and-projectless.md](handoff-session-and-projectless.md)). Any other agent-facing path must check its
   authority the same way first.
 - **Atomic**: everything stored moves in one transaction (`Store.moveChildren`); the host's memory follows after the
   commit, with no await in between. A crash before the commit leaves every link on the original, after it every
-  link on the new session, so a host taking over after a swap or a restart reads one owner (the mail rows,
-  and `agent_start_requests` are read at startup as before). If the store refuses,
+  link on the new session, so a host taking over after a swap or a restart reads one owner (the mail rows). If the store refuses,
   nothing moves and the note lists nothing.
-- **Where the state lives**: `ChildOwnership` (`sessions/child-ownership.ts`, #428) holds who owns a child's work:
-  delegations, start requests, linked machines' reports, and what a handoff gave away. Each change with a
-  store mirror writes it there; the manager reads through read-only maps. The memory side of the move is one call,
-  `moveOwner`, which runs the manager's card move for the moving start requests in the middle, in the order above.
-  It holds nothing the mail holds: what a session owes, and to whom, is the mailbox's open tasks, moved by the mail's one move
-  (`Handoffs.handOver`, plans/mailbox.md §10.6.5). What moves, the store's transaction, and `askedBy` / `parentSessionId` stay
-  with the manager. The standing start requests are read back at startup by `AgentStartFlow.restoreAgentStarts`.
+- **Where the state lives**: `ChildOwnership` (`sessions/child-ownership.ts`) holds the standing start requests (in
+  memory only: a host restart ends them, design §5.7) and what a handoff gave away; `moveOwner` moves them. What a
+  session owes, and to whom, is the mailbox's, moved by the mail's one move (`Handoffs.handOver`).
 - **The windows** hear `session_owner` (the session's `askedBy` and `parentSessionId` now) and hang the child under
   its new owner; a linked machine's event is qualified (`Qualifier.event`) and patched into the hub's mirror.
-- **The mail moves too** (#1574, docs/plans/mailbox.md §7.7): `Handoffs.handOver`, run last inside the same
-  transaction (`moveChildren`'s `then`), so a refusal there leaves the children and the mail on the original. With the
-  original kept (scope `kept`), what the moved children sent it and Centralu's mail about them (a finished child's report
-  is sent as Centralu, with the child in its `about`, so it goes with the child it reports and does not wake the
-  original); a moved child's reply to a message the original sent earlier is addressed to the original, which still
-  exists, and goes there; with it removed (`goes`, or `removed` in
-  `trashSessionOnce`), every unsettled row and unread message it holds. A moved row the original had not read is
-  delivered to the successor afresh. The note (and the heir's notice for `removed`) lists each as `mail message "<first
-  line>"` with its id as the handle; the archive preview of an original with an heir says what goes to that heir.
-  `session_owner` is unchanged, and the Inbox hears the mail change itself. A child on a linked machine moves by its report link (`moveCaller`), and the machine is told whose its tasks are
-  now (`host.mailMove`).

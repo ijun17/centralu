@@ -112,17 +112,15 @@ which machines it could not search. What a machine answers is fenced as a worker
 ids that are not ids dropped, a conversation line that is not one line quoted. The role's read rule applies to each row
 and hit as to one here ([../tool-profiles.md "Roles"](../tool-profiles.md)): no session reads an Assistant's conversation.
 
-**And directs them** (phase 4 step 2, remote-hub.md §12.4). A `mail send` to one of a machine's sessions goes to the machine as a task across the link (#1948 step 6,
-`MailAcross.sendTask`, `host.mail` with `task`); the hub's Assistant's is from `<assistant> on <this computer>`, said to be the Assistant's for the person
-(`forPerson`, which only this hub's Assistant's mail says, and the machine takes only on the link of the hub that says it). A `kind: "note"`
-goes as a note, which asks for nothing back. That machine's delivery gives it to the session, held while it is busy, and its engine
-reports its end, which comes back as Centralu's report on the hub's copy of the task, as for a session here
-([../delegation/start-agent-linked-machine.md](../delegation/start-agent-linked-machine.md)). A machine that takes no tasks from this hub is
-refused, with a line to update it there.
+**And directs them** (phase 4 step 2, remote-hub.md §12.4). A `mail send` to one of a machine's sessions is mail across the link
+(`MailAcross.send`, `host.mail`), written by that machine's host with its own send and delivered by its own delivery, as any mail
+there; the reply comes back the same way ([../delegation/ask-project-linked-machine.md](../delegation/ask-project-linked-machine.md)).
+A start on a machine sends its task as a task across (`MailAcross.sendTask`), which the machine writes as mail that needs the child's
+reply ([../delegation/start-agent-linked-machine.md](../delegation/start-agent-linked-machine.md)). A machine that takes no tasks from
+this hub is refused, with a line to update it there.
 The Assistant's `update_session_settings` command and a session created in a machine's project go through the router (`agents.updateSettings`,
 `agents.createSession`), a project found by name or qualified id on any reachable machine, a name two machines share
-refused with the ids. `sessions start` itself names a project on this computer only ([../delegation/ask-project.md](../delegation/ask-project.md)). The started session's first message goes as a task across the link too (origin `create_session`), its turn's end
-reported to the starter the same way (#1233). `create_project { machine }` raises the same card, naming the machine, except for an empty folder in that machine's default location (#2643) (`project_create`'s
+refused with the ids. `sessions start` with `machine` starts in that machine's checkout of the project named, or of the caller's own ([../delegation/start-agent-linked-machine.md](../delegation/start-agent-linked-machine.md)). `create_project { machine }` raises the same card, naming the machine, except for an empty folder in that machine's default location (#2643) (`project_create`'s
 `machine`, additive), with the path that machine's `projects.createPreview` gives, and has that machine make it.
 
 **Measured through the hub** (probe 3, 2026-10-05; a MacBook on Wi-Fi, the remote a Windows 11 laptop on the same

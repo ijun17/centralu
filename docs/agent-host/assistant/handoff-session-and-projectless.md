@@ -51,8 +51,8 @@ the session to write it (`mode: "agent"`) stays an option in both.
   moves the original's children ([handoff.md](handoff.md), scope `kept`): **the original always stays**, and is told in its
   conversation, in one line, who took over and what moved with it (#2360). The person or the Assistant archives it.
 - **Agent mode** sends the window's prompt (`handoffPrompt`, now in the protocol) as the Assistant's message, waits
-  for the turn to end and reads the note from the store (`exportHandoffNote`). The turn's end is read as the delegation flow
-  reads a child's (`TurnWait` among `turnObservers`, #428): a turn that fails, hits a limit or is stopped, or ends
+  for the turn to end and reads the note from the store (`exportHandoffNote`). The turn's end is read by a `TurnWait` among
+  `turnObservers` (#428): a turn that fails, hits a limit or is stopped, or ends
   with no note, answers at once and says which, instead of the bound's "wrote no note". The call waits up to 240 seconds, under
   the Codex bridge's 280; past that it answers "still running", the handoff goes on by itself, and the answer names
   `sessions find` to see the new session. There is no handle to wait on; the run frees its session when it ends, so a
@@ -86,11 +86,10 @@ the Assistant's own lines say to do small things outside any project itself rath
 - **The consent**: a card under `safe` and `normal` (no project's trust stands in for it), naming no project
   ("Start Codex in a folder of its own, outside any project, …") and offering no "Always for this project"; ⌥a, or that
   answer from an older window, is kept as always for the Assistant while this host serves it, which the card says
-  ("lasts until Centralu restarts"). `auto` opens it. The depth binds as for any caller; the Assistant is at 0, so
-  its child starts none.
-- **The rest is the same**: the
-  finish notice through the report path, a request kept across a swap (its `projectId` is the empty place id), and
-  and `sessions` stop and archive.
+  ("lasts until Centralu restarts"). `auto` opens it. Such a child stands at level 2 ([../tool-profiles.md](../tool-profiles.md) "Levels"), so at the
+  default of two levels it starts none.
+- **The rest is the same**: the task as mail and its reply, a standing card kept in memory only, and `sessions` stop
+  and archive.
 
 Not measured live: whether the Assistant reaches for `sessions` start rather than its Agent tool. Not done: a read-only research
 preset for such a child (the issue's suggestion); it runs under the Assistant's preset as any child does.
