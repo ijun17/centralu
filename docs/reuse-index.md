@@ -248,7 +248,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `topUsage` | `(rows: readonly UsageHistoryRow[], count: number): UsageTop[]` | The host's folded row (`*`, "Others") is never named as a top | usage/history.ts |
 | `unreadCount` | `(s: ReadTracked): number` |  | unread/unread.ts |
 | `updateStops` | `(name: string, activity: HostActivity \| null \| undefined): string` | With no keeper on the remote, its agents end with its host (docs/plans/remote-hub.md §10.5) | machines/machines.ts |
-| `updateWaits` | `(name: string, activity: HostActivity \| null \| undefined, hubWaits: boolean \| undefined): string \| null` | Null without `hubWaits`: a hub without `MachineInfo.updateWaits` stops at once and ignores `when` (#1399) | machines/machines.ts |
+| `updateWaits` | `(name: string, activity: HostActivity \| null \| undefined): string \| null` | What an update of a machine with sessions in a turn waits for (#1399); null when none is in a turn or the machine cannot say | machines/machines.ts |
 | `versionPrompt` | `(m: Pick<MachineInfo, 'name' \| 'status' \| 'versions'> & Partial<Pick<MachineInfo, 'command' \| 'shell'>>): VersionPrompt \| null` |  | machines/machines.ts |
 | `visibleGridPanels` | `(panels: readonly GridPanel[], sessions: ReadonlySet<string>, apps: ReadonlySet<string>): GridPanel[]` | As `visiblePanels`: the stored list is not corrected, since an app that is gone cannot be told from one not yet read, and an app folder put back brings its p… | grid/panels.ts |
 | `visiblePanels` | `(ids: readonly string[], known: ReadonlySet<string>): string[]` | Drops ids of deleted sessions before seating them. | grid/layout.ts |
