@@ -169,9 +169,9 @@ export class RemoteAgents {
   /** A start that goes to a linked machine: with `machine`, the checkout there of the project placed; else the linked project placed */
   async start(callerId: string, opts: Start & { machine?: string }, place: StartPlace): Promise<ChildRunResult> {
     const machine = opts.machine?.trim()
-    if (machine) return this.startOn(callerId, { ...opts, machine }, place)
     // sessions-across.ts sends a start here only with a machine or a linked project
-    return this.startInProject(callerId, opts, place.there!, place.consent)
+    if (!machine && place.there) return this.startInProject(callerId, opts, place.there, place.consent)
+    return this.startOn(callerId, { ...opts, machine: machine ?? '' }, place)
   }
 
   /** The archive of a session on a linked machine went through: the hub's record of it, if it started it, goes */
