@@ -3,7 +3,7 @@ import { CENTRALU, PERSON, PERSON_ID, isPerson, parseAddress, sessionAddress } f
 import { named, ranked } from './find.js'
 import type { TaskAcross } from './mailbox.js'
 import { refusalReason } from './rules.js'
-import { MailRefused, type Refusal } from './mailbox.js'
+import { MailRefused, type Refusal } from './port.js'
 import { unreachable, type AcrossFact, type AcrossMachine, type AcrossPeer, type AcrossSent, type Answer, type Kept, type Work } from './across-core.js'
 import { AcrossReceipts } from './across-receipts.js'
 import { MAILBOX_RETENTION } from '../dev-services/store/mailbox.js'

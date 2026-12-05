@@ -190,12 +190,12 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
   const hooks: MailHooks = {
     address: addressOf,
     sessionGone: (id, how) => {
-      mailbox.stopped(addressOf(id), { why: how.deleted ? 'deleted' : 'archived' })
-      if (!how.heir) mailbox.senderArchived(addressOf(id))
+      mailbox.owed.stopped(addressOf(id), { why: how.deleted ? 'deleted' : 'archived' })
+      if (!how.heir) mailbox.owed.senderArchived(addressOf(id))
     },
     stopped: (id, why, error, by) => {
       const reason = by !== undefined && why === 'stopped' ? { why: 'stoppedBy' as const, by } : stopReason(why, error)
-      if (reason) mailbox.stopped(addressOf(id), reason)
+      if (reason) mailbox.owed.stopped(addressOf(id), reason)
     },
     handOver: (from, to, which, children) => {
       const moved = mailbox.handoffs.handOver(addressOf(from), addressOf(to), which === 'all' ? 'all' : { senders: which.senders.map(addressOf) }, children.map(addressOf))

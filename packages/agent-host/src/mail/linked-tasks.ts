@@ -46,7 +46,7 @@ export type LinkedTasks = {
 /** How many of the latest messages to or from a linked child `lastAnswer` reads for the caller's newest task */
 const LAST_ANSWER_SCAN = 50
 
-export function linkedTasksOf(mail: Mailbox, mailbox: Pick<Mailbox, 'stopped'>, records: MailboxRecords, across: Pick<MailAcross, 'sendTask'>, changes: (listener: () => void) => () => void): LinkedTasks {
+export function linkedTasksOf(mail: Mailbox, mailbox: Pick<Mailbox, 'owed'>, records: MailboxRecords, across: Pick<MailAcross, 'sendTask'>, changes: (listener: () => void) => () => void): LinkedTasks {
   const tasksTo = (caller: string, child: string) => records.watchedFrom(caller).filter((r) => r.recipient === child && records.message(r.messageId)?.kind === 'task')
   const standing = (taskId: string): TaskStanding => {
     const report = records.reportsOn(taskId).at(-1)
@@ -93,6 +93,6 @@ export function linkedTasksOf(mail: Mailbox, mailbox: Pick<Mailbox, 'stopped'>, 
       const caller = mail.sessionAddress(callerId)
       return tasksTo(caller, mail.sessionAddress(childId)).filter((r) => taskId === undefined || r.messageId === taskId).reduce((n, r) => n + records.settle(r.messageId, 'all', 'withdrawn', Date.now()), 0)
     },
-    gone: (childId) => mailbox.stopped(mail.sessionAddress(childId), { why: 'deleted' }),
+    gone: (childId) => mailbox.owed.stopped(mail.sessionAddress(childId), { why: 'deleted' }),
   }
 }

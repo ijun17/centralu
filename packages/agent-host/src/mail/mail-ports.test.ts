@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MailRefused } from './mailbox.js'
+import { MailRefused } from './port.js'
 import { localMail } from './local-mail.js'
 import { mailPorts } from './mail-ports.js'
 import { A, B, addr, world } from './messages.test-helpers.js'

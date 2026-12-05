@@ -1,6 +1,6 @@
 import { oneLineText } from '@cc/protocol'
 import type { ToolOutput } from '../apps/contract.js'
-import type { MailView, Refusal } from '../mail/mailbox.js'
+import type { MailView, Refusal } from '../mail/port.js'
 import { refuse } from './answer.js'
 import { call } from '../call-shape.js'
 import { label, shortId, unresolvedText } from '../session-ref.js'

@@ -8,16 +8,16 @@ import {
   type MailboxRecords,
   type NewMail,
   type NewRecipient,
-  type RecipientRow,
   type StoredMail,
 } from '../dev-services/store/mailbox.js'
 import { CENTRALU, PERSON, isPerson, parseAddress, senderKind, sessionAddress } from './address.js'
 import { Handoffs } from './handoff.js'
+import { OwedReplies } from './owed-replies.js'
+import { MailReads } from './mail-reads.js'
+import { MailRefused, type Handled, type MailItem, type MailView, type Refusal } from './port.js'
 import { UlidMaker, messageIdOf } from './ids.js'
 import type { MailReach } from './reach.js'
 import type { AcrossFact } from './across-core.js'
-import { shortId } from '../session-ref.js'
-import { find } from '../find.js'
 import { refuse } from './rules.js'
 
 /*
@@ -25,7 +25,7 @@ import { refuse } from './rules.js'
  * naming the one mail it answers, and choices a reply picks by number. A mail's "needs reply" mark is per recipient: a reply
  * from that recipient or `handled` by either side takes it off. Nothing here is work: no task, no report, no turn.
  *
- * It holds the rules and the facts; what an agent reads is the MCP module's (`MailTexts`, tools/mail-tool.ts). A refusal is
+ * It holds the rules and the facts; what an agent reads is the MCP module's (`MailTexts`, tools/mail-texts.ts). A refusal is
  * thrown as `MailRefused` with its facts, for the caller to put in words.
  */
 
@@ -41,9 +41,6 @@ export const SUBJECT_CHARS = 80
 
 /** The words a mail's body may have, counted as written (design §5.3, the body limit): the read limit (20,000) less what Centralu adds around it */
 export const BODY_CHARS = 19_000
-
-/** How a reader names parties: its address, each party's name and the id it writes it with (null for the person), and the mail a reply answers (W8 quotes its first line) */
-export type MailView = { me: string; party(address: string): { name: string; id: string } | null; message(id: string): MailRow | null }
 
 /** Why a session that owed replies stopped answering them (W19) */
 export type StopReason =
@@ -82,42 +79,7 @@ export type MailTexts = {
   acrossRefused(said: AcrossFact, to?: string): string
 }
 
-/** Why a call was refused, as facts: the MCP module says each in its words */
-export type Refusal =
-  | { why: 'unknown_message'; mailId: string }
-  | { why: 'not_yours'; mailId: string }
-  | { why: 'notice'; mailId: string }
-  | { why: 'choice_needed'; mailId: string; choices: MailChoices; given?: number }
-  | { why: 'no_choices'; mailId: string }
-  | { why: 'choice_zero_text' }
-  | { why: 'too_long'; limit: number }
-  | { why: 'untrusted'; to: string; projectName: string }
-  | { why: 'cannot_write'; to: string; reason: 'gone' | 'not_allowed' | 'elsewhere' | 'bad_address' }
-  | { why: 'assistant_mail' }
-  /** `app`: the id of the app that started the caller, which takes no new mail (W22) */
-  | { why: 'no_parent'; app: string | null }
-  /** A send to another computer that did not go (`to`: the address it was for) */
-  | { why: 'across'; to: string; said: AcrossFact }
-  /** A `<computer>.<id>` that names no computer linked to this one */
-  | { why: 'unknown_session'; word: string }
-
-export class MailRefused extends Error {
-  constructor(readonly refusal: Refusal) {
-    super(`mail refused: ${refusal.why}`)
-    this.name = 'MailRefused'
-  }
-}
-
 const refused = (r: Refusal): MailRefused => new MailRefused(r)
-
-/** A mail as a reader sees it: the reader's own row when it was sent it */
-export type MailItem = { message: MailRow; row: RecipientRow | null; to: readonly RecipientRow[] }
-/** `read` with a mail id: the mail, the one it answers, and its replies, oldest first (design §3 read) */
-export type MailRead = { mail: MailItem; answers: MailItem | null; replies: MailItem[] }
-/** `handled`: on mail sent to the caller, `done`; on its own, `withdrawn` (the recipients still owing a reply); `already` when nothing was open */
-export type Handled = { how: 'done'; mail: MailRow } | { how: 'withdrawn'; mail: MailRow; from: string[] } | { how: 'already'; mail: MailRow }
-/** `find`'s filters, as the mailbox reads them: `party` an address, `since` a time */
-export type MailQuery = { words?: readonly string[]; since?: number; unanswered?: 'by me' | 'by them'; party?: string }
 
 export class Mailbox {
   private readonly ulids: UlidMaker
@@ -126,6 +88,10 @@ export class Mailbox {
   private running = false
   /** A party that goes and one that takes over (§7.7): a handoff, the Assistant's role, and on a machine a hub's handoff */
   readonly handoffs: Handoffs
+  /** The replies a reader owes: reminders, and what its stop or archiving settles */
+  readonly owed: OwedReplies
+  /** What a reader reads: a mail, its unread mail, a search, and how it names parties */
+  readonly reads: MailReads
 
   /** Centralu's words about mail (`MailTexts`), for the parts of the mail module that write a notice */
   get texts(): MailTexts {
@@ -149,6 +115,11 @@ export class Mailbox {
     this.ulids = opts.ids ?? new UlidMaker()
     this.handoffs = new Handoffs({
       records, reach, now: () => this.now(), run: (fn) => this.run(fn), centralu: (to, n) => this.centralu(to, n), across: (a) => this.across(a),
+    })
+    this.reads = new MailReads({ records, reach, now: () => this.now(), assistant: opts.assistant })
+    this.owed = new OwedReplies({
+      records, texts: opts.texts, now: () => this.now(), run: (fn) => this.run(fn), changed: (m, to) => this.changed(m, to),
+      item: (m, reader) => this.reads.item(m, reader), view: (reader) => this.reads.view(reader), notice: (to, body) => this.notice(to, { body, facts: {} }),
     })
   }
 
@@ -346,89 +317,21 @@ export class Mailbox {
       if (!m.needsReply || !row || row.settled !== null || row.answerId !== null) return { how: 'already', mail: m }
       this.records.settle(m.id, by, 'done', now)
       this.changed(m, [by])
-      this.noticeAbout(m.sender, (who) => this.opts.texts.handledWithoutReply(m, isPerson(by) ? null : who), by)
+      this.owed.noticeAbout(m.sender, (who) => this.opts.texts.handledWithoutReply(m, isPerson(by) ? null : who), by)
       return { how: 'done', mail: m }
     })
-  }
-
-  /** `read` with a mail id: that mail, what it answers and its replies, as the reader may read them; the mail is marked read when it was sent it */
-  read(reader: string, mailId: string): MailRead {
-    const m = this.readable(reader, mailId)
-    const item = (x: MailRow) => this.item(x, reader)
-    const answered = m.replyTo === null ? undefined : this.records.message(m.replyTo)
-    const answers = answered && this.mayRead(reader, answered) ? item(answered) : null
-    const replies = this.records.repliesTo(m.id).filter((x) => this.mayRead(reader, x)).map(item)
-    if (this.records.recipient(m.id, reader)) this.records.markRead(reader, [m.id], this.now())
-    return { mail: item(m), answers, replies }
-  }
-
-  /**
-   * `read` with no id: the reader's unread mail, oldest first, as many as `fits` one read (the first always), marked read; `more`: how
-   * many are left unread. `fits` is the tool's, which words them: what counts is the whole text it delivers (design §5.3)
-   */
-  unread(reader: string, fits: (items: readonly MailItem[]) => boolean): { items: MailItem[]; more: number } {
-    const all = this.records.unreadFor(reader)
-    const items: MailItem[] = []
-    for (const { message } of all) {
-      const next = this.item(message, reader)
-      if (items.length > 0 && !fits([...items, next])) break
-      items.push(next)
-    }
-    this.records.markRead(reader, items.map((i) => i.message.id), this.now())
-    return { items, more: all.length - items.length }
-  }
-
-  /**
-   * `find`: mail the reader may read, newest first. With no filter: its unread mail and the mail waiting for its reply. Words are the
-   * one search (find.ts): each string matched whole, the mail more of them match first
-   */
-  find(reader: string, q: MailQuery): MailItem[] {
-    const assistant = this.opts.assistant()
-    if (q.party !== undefined && q.party === assistant && reader !== assistant) throw refused({ why: 'assistant_mail' })
-    const hidden = reader === assistant || assistant === null ? undefined : assistant
-    const filtered = q.since !== undefined || q.unanswered !== undefined || q.party !== undefined
-    const rows =
-      !filtered && !q.words?.length
-        ? this.mine(reader)
-        : this.records.search({
-            party: q.party ?? reader,
-            ...(hidden ? { hidden } : {}),
-            ...(q.since !== undefined ? { since: q.since } : {}),
-            ...(q.unanswered === 'by me' ? { unansweredBy: reader } : q.unanswered === 'by them' ? { unansweredFrom: reader } : {}),
-          })
-    const ranked = q.words?.length ? find(q.words, rows, (m) => [m.body, this.reach.labelOf(m.sender, reader)]) : rows
-    return ranked.map((m) => this.item(m, reader))
-  }
-
-  /** The reader's unread mail and the mail waiting for its reply, newest first */
-  private mine(reader: string): MailRow[] {
-    const unread = this.records.unreadFor(reader).map((p) => p.message)
-    const owed = this.records.search({ unansweredBy: reader })
-    const seen = new Set<string>()
-    return [...unread, ...owed]
-      .filter((m) => !seen.has(m.id) && seen.add(m.id))
-      .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
-  }
-
-  /** How `reader` names parties, for the words given to it */
-  view(reader: string): MailView {
-    return {
-      me: reader,
-      party: (address) => (isPerson(address) ? null : { name: this.reach.labelOf(address, reader), id: shortId(this.reach.shownId(address, reader)) }),
-      message: (id) => this.records.message(id) ?? null,
-    }
   }
 
   /** The mail waiting to go to `recipient` now, oldest first: all of it goes in one input (docs/agent-host/tool-profiles.md "Mail") */
   pending(recipient: string): MailItem[] {
     return this.records
       .pendingFor(recipient, this.now())
-      .map(({ message }) => this.item(message, recipient))
+      .map(({ message }) => this.reads.item(message, recipient))
   }
 
   /** The input that gives `items` to `recipient`: its words, and which mails it gives whole (one mail alone is read by it) */
   input(recipient: string, items: readonly MailItem[]): { text: string; whole: string[] } {
-    return { text: this.opts.texts.delivered(items, this.view(recipient)), whole: items.length === 1 ? items.map((i) => i.message.id) : [] }
+    return { text: this.opts.texts.delivered(items, this.reads.view(recipient)), whole: items.length === 1 ? items.map((i) => i.message.id) : [] }
   }
 
   /** The reader took `ids` in: delivered, and read when given whole */
@@ -437,77 +340,6 @@ export class Mailbox {
       this.records.markDelivered(recipient, ids, at, null)
       if (whole.length > 0) this.records.markRead(recipient, whole, at)
     })
-  }
-
-  /**
-   * The mail `recipient` was given and has not answered, which a reminder may name now: delivered, its mark on, and not set aside by the
-   * cycle rule. A mail waits on its own answer when the reader, after it got it, sent mail that needs a reply and has none yet: only the one
-   * that got its mail last in a ring of sessions is reminded
-   */
-  unanswered(recipient: string): { row: RecipientRow; item: MailItem }[] {
-    return this.records.awaitingAnswer(recipient).flatMap((row) => {
-      const m = this.records.message(row.messageId)
-      if (!m) return []
-      const asked = this.records.search({ unansweredFrom: recipient, since: row.deliveredAt ?? m.createdAt, limit: 1 })
-      return asked.length > 0 ? [] : [{ row, item: this.item(m, recipient) }]
-    })
-  }
-
-  /** W17's words for these rows */
-  reminderText(recipient: string, rows: readonly { item: MailItem }[]): string {
-    return this.opts.texts.reminder(rows.map((r) => r.item), this.view(recipient))
-  }
-
-  /** The reminder naming these rows was given: each counts as reminded once more */
-  reminded(recipient: string, rows: readonly { row: RecipientRow }[]): void {
-    const now = this.now()
-    this.run(() => {
-      for (const { row } of rows) this.records.countReminder(row.messageId, recipient, now)
-    })
-  }
-
-  /** Two reminders went unanswered: the mail is marked handled for its reader, and its sender told (W18) */
-  handledAfterReminders(recipient: string, row: RecipientRow): void {
-    const m = this.records.message(row.messageId)
-    if (!m) return
-    this.run(() => {
-      if (this.records.settle(m.id, recipient, 'done', this.now()) === 0) return
-      this.changed(m, [recipient])
-      this.noticeAbout(m.sender, (by) => this.opts.texts.unansweredAfterReminders(m, by), recipient)
-    })
-  }
-
-  /** `session` stopped or was archived owing replies: each mail it owed one is marked handled for it, and each sender told why (W19) */
-  stopped(session: string, reason: StopReason): void {
-    this.run(() => {
-      for (const row of this.records.owedBy(session)) {
-        const m = this.records.message(row.messageId)
-        if (!m || this.records.settle(m.id, session, 'done', this.now()) === 0) continue
-        this.changed(m, [session])
-        const told = reason.why === 'stoppedBy' ? { ...reason, you: m.sender === reason.by } : reason
-        this.noticeAbout(m.sender, (by) => this.opts.texts.stoppedWithout(m, by, told), session)
-      }
-    })
-  }
-
-  /** `session` was archived with no session taking over from it: the mail it sent that waits for a reply is withdrawn, and each reader told (design §12) */
-  senderArchived(session: string): void {
-    this.run(() => {
-      for (const m of this.records.search({ unansweredFrom: session })) {
-        for (const row of this.records.recipients(m.id)) {
-          if (row.settled !== null || this.records.settle(m.id, row.recipient, 'withdrawn', this.now()) === 0) continue
-          this.changed(m, [row.recipient])
-          this.noticeAbout(row.recipient, (by) => this.opts.texts.senderArchived(m, by), session)
-        }
-      }
-    })
-  }
-
-  /** A notice from Centralu to a session `to` about `about`, named as `to` names it; none to the person, an app or another computer's party */
-  private noticeAbout(to: string, body: (about: { name: string; id: string }) => string, about: string): void {
-    if (parseAddress(to)?.kind !== 'session' || isPerson(to)) return
-    const by = this.view(to).party(about) ?? { name: 'the person', id: 'person' }
-    this.put({ sender: CENTRALU, kind: 'notice', body: body(by), facts: {}, origin: 'centralu' }, [this.row(to, { dueAt: this.now() })])
   }
 
   /** The address a mail to `to` goes to, or the refusal: the party must take mail, and a session in a project the person does not trust takes none */
@@ -530,24 +362,6 @@ export class Mailbox {
     if (!m) throw refused({ why: 'unknown_message', mailId })
     if (m.sender !== by && !this.records.recipient(m.id, by)) throw refused({ why: 'not_yours', mailId })
     return m
-  }
-
-  private readable(reader: string, mailId: string): MailRow {
-    const m = this.records.message(mailId.trim())
-    if (!m || !this.mayRead(reader, m)) throw refused({ why: 'unknown_message', mailId })
-    return m
-  }
-
-  /** The reads rule (docs/agent-host/tool-profiles.md "Mail"): the Assistant reads all mail, any other reader all but the Assistant's */
-  private mayRead(reader: string, m: MailRow): boolean {
-    const assistant = this.opts.assistant()
-    if (assistant === null || reader === assistant) return true
-    return m.sender !== assistant && !this.records.recipient(m.id, assistant)
-  }
-
-  private item(m: MailRow, reader: string): MailItem {
-    const to = this.records.recipients(m.id)
-    return { message: m, row: to.find((r) => r.recipient === reader) ?? null, to }
   }
 }
 

@@ -47,7 +47,7 @@ describe('the hub takes mail from a session it started on a linked machine (#206
     // A reply and the "no longer watched" notice reach the child on its machine (#2067 item 2): the question stays one
     const r = (await call({ sessionId: C1, text: 'which branch?', needsReply: true })) as { ok: true; messageId: string }
     expect(hub.store.mailbox.message(r.messageId)).toMatchObject({ needsReply: true })
-    hub.mail!.mailbox.stopped(addressOf(H1), { why: 'archived' })
+    hub.mail!.mailbox.owed.stopped(addressOf(H1), { why: 'archived' })
     // The notice to the child is passed on (this machine takes no mail, so it is dropped and said in the log), never delivered here
     await eventually(() => hub.store.mailbox.feedOf(addressOf(`m1.${C1}`), { limit: 10 }).some((m) => m.sender === 'centralu'))
     await eventually(() => !hub.store.mailbox.dueRecipients().includes(addressOf(`m1.${C1}`)))
@@ -68,7 +68,7 @@ describe('the hub takes mail from a session it started on a linked machine (#206
       if (method === 'host.mail') void p.catch(() => {}).finally(refused)
       return p
     }
-    hub.mail!.mailbox.stopped(addressOf(H1), { why: 'archived' })
+    hub.mail!.mailbox.owed.stopped(addressOf(H1), { why: 'archived' })
     await heard
     expect(hub.store.mailbox.dueRecipients()).toContain(addressOf(`m1.${C1}`))
     release()
@@ -99,7 +99,7 @@ describe('the hub takes mail from a session it started on a linked machine (#206
       sent()
       return call0(method, params, timeoutMs).finally(() => after)
     }
-    hub.mail!.mailbox.stopped(addressOf(H1), { why: 'archived' })
+    hub.mail!.mailbox.owed.stopped(addressOf(H1), { why: 'archived' })
     await out
     release()
     await eventually(() => !hub.store.mailbox.dueRecipients().includes(addressOf(`m1.${C1}`)))

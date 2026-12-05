@@ -1,0 +1,98 @@
+import type { MailRow, MailboxRecords, RecipientRow } from '../dev-services/store/mailbox.js'
+import { isPerson, parseAddress } from './address.js'
+import type { MailTexts, StopReason } from './mailbox.js'
+import type { MailItem, MailView } from './port.js'
+
+/** What it reads and writes with: the mailbox's records, words, clock and transaction, and how it shows a mail to a reader */
+type OwedDeps = {
+  records: MailboxRecords
+  texts: MailTexts
+  now: () => number
+  run: <T>(fn: () => T) => T
+  /** A change to `m` for these recipients, told once the transaction commits */
+  changed: (m: Pick<MailRow, 'id' | 'rootId'>, recipients: readonly string[]) => void
+  item: (m: MailRow, reader: string) => MailItem
+  view: (reader: string) => MailView
+  /** A notice from Centralu to `to` */
+  notice: (to: string, body: string) => unknown
+}
+
+/**
+ * The replies a reader owes (docs/agent-host/tool-profiles.md "Mail"): what a reminder names and its words (W17), two reminders
+ * unanswered (W18), the reader stopped or archived owing them (W19), and a sender archived with no one taking over (design §12).
+ * Each runs in the mailbox's transaction.
+ */
+export class OwedReplies {
+  constructor(private readonly d: OwedDeps) {}
+
+  /**
+   * The mail `recipient` was given and has not answered, which a reminder may name now: delivered, its mark on, and not set aside by the
+   * cycle rule. A mail waits on its own answer when the reader, after it got it, sent mail that needs a reply and has none yet: only the one
+   * that got its mail last in a ring of sessions is reminded
+   */
+  unanswered(recipient: string): { row: RecipientRow; item: MailItem }[] {
+    return this.d.records.awaitingAnswer(recipient).flatMap((row) => {
+      const m = this.d.records.message(row.messageId)
+      if (!m) return []
+      const asked = this.d.records.search({ unansweredFrom: recipient, since: row.deliveredAt ?? m.createdAt, limit: 1 })
+      return asked.length > 0 ? [] : [{ row, item: this.d.item(m, recipient) }]
+    })
+  }
+
+  /** W17's words for these rows */
+  reminderText(recipient: string, rows: readonly { item: MailItem }[]): string {
+    return this.d.texts.reminder(rows.map((r) => r.item), this.d.view(recipient))
+  }
+
+  /** The reminder naming these rows was given: each counts as reminded once more */
+  reminded(recipient: string, rows: readonly { row: RecipientRow }[]): void {
+    const now = this.d.now()
+    this.d.run(() => {
+      for (const { row } of rows) this.d.records.countReminder(row.messageId, recipient, now)
+    })
+  }
+
+  /** Two reminders went unanswered: the mail is marked handled for its reader, and its sender told (W18) */
+  handledAfterReminders(recipient: string, row: RecipientRow): void {
+    const m = this.d.records.message(row.messageId)
+    if (!m) return
+    this.d.run(() => {
+      if (this.d.records.settle(m.id, recipient, 'done', this.d.now()) === 0) return
+      this.d.changed(m, [recipient])
+      this.noticeAbout(m.sender, (by) => this.d.texts.unansweredAfterReminders(m, by), recipient)
+    })
+  }
+
+  /** `session` stopped or was archived owing replies: each mail it owed one is marked handled for it, and each sender told why (W19) */
+  stopped(session: string, reason: StopReason): void {
+    this.d.run(() => {
+      for (const row of this.d.records.owedBy(session)) {
+        const m = this.d.records.message(row.messageId)
+        if (!m || this.d.records.settle(m.id, session, 'done', this.d.now()) === 0) continue
+        this.d.changed(m, [session])
+        const told = reason.why === 'stoppedBy' ? { ...reason, you: m.sender === reason.by } : reason
+        this.noticeAbout(m.sender, (by) => this.d.texts.stoppedWithout(m, by, told), session)
+      }
+    })
+  }
+
+  /** `session` was archived with no session taking over from it: the mail it sent that waits for a reply is withdrawn, and each reader told (design §12) */
+  senderArchived(session: string): void {
+    this.d.run(() => {
+      for (const m of this.d.records.search({ unansweredFrom: session })) {
+        for (const row of this.d.records.recipients(m.id)) {
+          if (row.settled !== null || this.d.records.settle(m.id, row.recipient, 'withdrawn', this.d.now()) === 0) continue
+          this.d.changed(m, [row.recipient])
+          this.noticeAbout(row.recipient, (by) => this.d.texts.senderArchived(m, by), session)
+        }
+      }
+    })
+  }
+
+  /** A notice from Centralu to a session `to` about `about`, named as `to` names it; none to the person, an app or another computer's party */
+  noticeAbout(to: string, body: (about: { name: string; id: string }) => string, about: string): void {
+    if (parseAddress(to)?.kind !== 'session' || isPerson(to)) return
+    const by = this.d.view(to).party(about) ?? { name: 'the person', id: 'person' }
+    this.d.notice(to, body(by))
+  }
+}

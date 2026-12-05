@@ -252,7 +252,7 @@ export class MailDelivery {
       if (parseAddress(sender)?.kind !== 'session' || isPerson(sender)) continue
       const pair = this.wakes.filter((w) => (w.recipient === recipient && w.senders.includes(sender)) || (w.recipient === sender && w.senders.includes(recipient))).length
       if (pair > this.o.warnPairTurns) {
-        const [a, b] = [this.mailbox.view(PERSON).party(sender)?.name ?? sender, this.mailbox.view(PERSON).party(recipient)?.name ?? recipient]
+        const [a, b] = [this.mailbox.reads.view(PERSON).party(sender)?.name ?? sender, this.mailbox.reads.view(PERSON).party(recipient)?.name ?? recipient]
         this.hooks.warn(WARNING_TEXT.pair(a, b, pair), hourlyKey(`pairturns:${[sender, recipient].sort().join('|')}`, at))
       }
     }

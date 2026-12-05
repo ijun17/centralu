@@ -49,17 +49,17 @@ export class MailReminders {
       const f = this.host.rest(address)
       if (!f || f.receiver.kind !== 'ready' || f.receiver.joins) continue
       const restSince = this.restedAt.get(address) ?? this.startedAt
-      const rows = this.mailbox.unanswered(address)
+      const rows = this.mailbox.owed.unanswered(address)
       // After two reminders: handled for it, and its sender told
       const spent = rows.filter(({ row }) => row.reminded >= 2 && now - restSince >= REMINDER_MS.last)
-      for (const { row } of spent) this.mailbox.handledAfterReminders(address, row)
+      for (const { row } of spent) this.mailbox.owed.handledAfterReminders(address, row)
       const left = rows.filter(({ row }) => row.reminded < 2)
       const due = left.some(({ row }) => now - restSince >= (row.reminded === 0 ? REMINDER_MS.first : REMINDER_MS.again))
       if (!due) continue
       // Counted only once given (design §5.5: two reminders the reader got); one that could not go is tried at the next sweep
-      void this.host.remind(address, this.mailbox.reminderText(address, left)).then((given) => {
+      void this.host.remind(address, this.mailbox.owed.reminderText(address, left)).then((given) => {
         if (!given) return
-        this.mailbox.reminded(address, left)
+        this.mailbox.owed.reminded(address, left)
         this.restedAt.set(address, now)
       })
     }

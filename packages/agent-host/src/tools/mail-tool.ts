@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ToolOutput } from '../apps/contract.js'
 import { isPerson, senderKind } from '../mail/address.js'
-import { MailRefused, type MailItem, type MailView } from '../mail/mailbox.js'
+import { MailRefused, type MailItem, type MailView } from '../mail/port.js'
 import type { MailFindQuery, MailTo, MailPort } from '../mail/port.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { refuse, wordsRefused } from './answer.js'

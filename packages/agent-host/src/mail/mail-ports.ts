@@ -3,7 +3,7 @@ import { ROLE_VIA } from '../dev-services/store/mailbox.js'
 import { PERSON } from './address.js'
 import type { MailAcross } from './across.js'
 import type { LocalMail } from './local-mail.js'
-import { MailRefused } from './mailbox.js'
+import { MailRefused } from './port.js'
 import type { MailImpl, MailPort, MailTo } from './port.js'
 
 /** The caller as the host knows it: the session that started it here, whether a hub started it, and the app that did */
