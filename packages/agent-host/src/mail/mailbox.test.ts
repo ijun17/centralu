@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { CENTRALU, PERSON } from './address.js'
 import { at, hostWorld } from './host-mail.test-helpers.js'
-import { BODY_CHARS } from './mailbox.js'
+import { BODY_CHARS } from './rules.js'
 
 /**
  * The mailbox through the real `mail` tool (#2633, docs/agent-host/tool-profiles.md "Mail"): mail needs a reply or not, a reply names the

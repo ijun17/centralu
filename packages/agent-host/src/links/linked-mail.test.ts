@@ -1,5 +1,5 @@
 import { mailInput } from '../mail/mail-tool.test-helpers.js'
-import { BODY_CHARS } from '../mail/mailbox.js'
+import { BODY_CHARS } from '../mail/rules.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost, W1, C1, C2, H1, remoteChild } from './reverse-link.test-helpers.js'

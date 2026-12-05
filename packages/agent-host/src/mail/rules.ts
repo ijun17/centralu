@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto'
 import { oneLineText } from '@cc/protocol'
 import { asObj } from '../json-value.js'
 import { rpcError, type RpcError } from '../rpc-error.js'
+import type { MailRow } from '../dev-services/store/mailbox.js'
+import { MailRefused } from './port.js'
 
 /**
  * The rules of the mailbox that need no store (docs/plans/mailbox.md §3.2, §3.3, §9.4): who may send which kind, who may
@@ -99,4 +101,27 @@ export function firstLineOf(text: string, max = Infinity): string {
 /** The first 16 hex digits of the sha256 of the parts: the stable part of a Centralu dedupe key (§6.5) */
 export function hash16(parts: readonly string[]): string {
   return createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 16)
+}
+
+/** The words a mail's body may have, counted as written (design §5.3, the body limit): the read limit (20,000) less what Centralu adds around it */
+export const BODY_CHARS = 19_000
+
+/** The body of a new mail, or the refusal: at most `BODY_CHARS` (design §5.3), on this computer and toward a linked one alike */
+export function checkedBody(text: string): string {
+  if (text.length > BODY_CHARS) throw new MailRefused({ why: 'too_long', limit: BODY_CHARS })
+  return text
+}
+
+/** The choice a reply picks from what its mail offers: a number from the list, or 0 (none of them) with words of its own */
+export function pickedChoice(target: MailRow, choice: number | undefined, text: string | undefined): { n: number; text: string } | undefined {
+  if (!target.choices) {
+    if (choice !== undefined) throw new MailRefused({ why: 'no_choices', mailId: target.id })
+    return undefined
+  }
+  if (choice === undefined || !Number.isInteger(choice) || choice < 0 || choice > target.choices.length) throw new MailRefused({ why: 'choice_needed', mailId: target.id, choices: target.choices, ...(choice !== undefined ? { given: choice } : {}) })
+  if (choice === 0) {
+    if (!text?.trim()) throw new MailRefused({ why: 'choice_zero_text' })
+    return { n: 0, text: 'None of these' }
+  }
+  return { n: choice, text: target.choices[choice - 1] ?? '' }
 }

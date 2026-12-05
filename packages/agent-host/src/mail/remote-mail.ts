@@ -1,6 +1,6 @@
 import type { MailboxRecords } from '../dev-services/store/mailbox.js'
 import type { MailAcross } from './across.js'
-import { checkedBody } from './mailbox.js'
+import { checkedBody } from './rules.js'
 import { MailRefused } from './port.js'
 import type { MailImpl } from './port.js'
 

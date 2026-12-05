@@ -1,5 +1,4 @@
-import { createListeners } from '@cc/common'
-import { errorMessage, type MailChoices } from '@cc/protocol'
+import type { MailChoices } from '@cc/protocol'
 import {
   MailTargetMissing,
   type MailFacts,
@@ -17,8 +16,9 @@ import type { MailTexts } from './mail-texts.js'
 import { MailReads } from './mail-reads.js'
 import { MailRefused, type Handled, type ReaderMail, type Refusal } from './port.js'
 import { UlidMaker, messageIdOf } from './ids.js'
+import { MailChanges, type MailChange } from './mail-changes.js'
 import type { MailReach } from './reach.js'
-import { refuse } from './rules.js'
+import { checkedBody, pickedChoice, refuse } from './rules.js'
 
 /*
  * The mailbox (#2633, docs/agent-host/tool-profiles.md "Mail"): mail between parties, each one needing a reply or not, a reply
@@ -29,23 +29,14 @@ import { refuse } from './rules.js'
  * thrown as `MailRefused` with its facts, for the caller to put in words.
  */
 
-/** `arrived`: the message itself is new, not a change to one already stored (what the person's OS notification is raised for, #1630) */
-export type MailChange = { messageId: string; rootId: string; recipients: string[]; arrived?: true }
-
-
 /** How long a chain's subject is, stored (`mail.subject`) or made from its words (`MailPerson`) */
 export const SUBJECT_CHARS = 80
-
-/** The words a mail's body may have, counted as written (design §5.3, the body limit): the read limit (20,000) less what Centralu adds around it */
-export const BODY_CHARS = 19_000
 
 const refused = (r: Refusal): MailRefused => new MailRefused(r)
 
 export class Mailbox {
   private readonly ulids: UlidMaker
-  private readonly listeners = createListeners<MailChange>((e) => console.error(`[mail] a listener failed: ${errorMessage(e)}`))
-  private queued: MailChange[] = []
-  private running = false
+  private readonly changes: MailChanges
   /** A party that goes and one that takes over (§7.7): a handoff, the Assistant's role, and on a machine a hub's handoff */
   readonly handoffs: Handoffs
   /** The replies a reader owes: reminders, and what its stop or archiving settles */
@@ -73,6 +64,7 @@ export class Mailbox {
     },
   ) {
     this.ulids = opts.ids ?? new UlidMaker()
+    this.changes = new MailChanges((fn) => records.transaction(fn))
     this.handoffs = new Handoffs({
       records, reach, now: () => this.now(), run: (fn) => this.run(fn), centralu: (to, n) => this.centralu(to, n), across: (a) => this.across(a),
     })
@@ -103,33 +95,12 @@ export class Mailbox {
 
   /** Hears every change once it has committed: a message written, and who it is for. A listener that throws is said on stderr */
   onChange(listener: (c: MailChange) => void): () => void {
-    return this.listeners.add(listener)
+    return this.changes.onChange(listener)
   }
 
-  /** One unit of work; what it queued for the listeners goes out once it has committed, and is dropped if it did not */
   private run<T>(fn: () => T): T {
-    if (this.running) return fn()
-    this.running = true
-    this.queued = []
-    let result: T
-    try {
-      result = this.records.transaction(fn)
-    } catch (e) {
-      this.queued = []
-      throw e
-    } finally {
-      this.running = false
-    }
-    const merged = new Map<string, MailChange>()
-    for (const c of this.queued) {
-      const kept = merged.get(c.messageId)
-      merged.set(c.messageId, kept ? { ...kept, ...c, recipients: [...new Set([...kept.recipients, ...c.recipients])], ...(kept.arrived ? { arrived: true } : {}) } : c)
-    }
-    this.queued = []
-    for (const c of merged.values()) this.listeners.emit(c)
-    return result
+    return this.changes.run(fn)
   }
-
 
   /** A new message id of this host's, for a message another host writes first (`MailAcross.send`) */
   mintId(): string {
@@ -165,7 +136,7 @@ export class Mailbox {
 
   /** Something the Inbox shows changed that is no message: the listeners hear an empty change for the person */
   announce(rootId = ''): void {
-    this.listeners.emit({ messageId: '', rootId, recipients: [PERSON] })
+    this.changes.emit({ messageId: '', rootId, recipients: [PERSON] })
   }
 
   sweep(): { messages: number } {
@@ -191,12 +162,12 @@ export class Mailbox {
       if (e instanceof MailTargetMissing) throw refuse('unknown_message', this.opts.texts.unknownMessage(e.replyTo))
       throw e
     }
-    if (!stored.duplicate) this.queued.push({ messageId: stored.id, rootId: stored.rootId, recipients: rows.map((r) => r.recipient), arrived: true })
+    if (!stored.duplicate) this.changes.queue({ messageId: stored.id, rootId: stored.rootId, recipients: rows.map((r) => r.recipient), arrived: true })
     return stored
   }
 
   private changed(m: Pick<MailRow, 'id' | 'rootId'>, recipients: readonly string[]): void {
-    this.queued.push({ messageId: m.id, rootId: m.rootId, recipients: [...recipients] })
+    this.changes.queue({ messageId: m.id, rootId: m.rootId, recipients: [...recipients] })
   }
 
   private row(recipient: string, over: Partial<NewRecipient> & Pick<NewRecipient, 'dueAt'>): NewRecipient {
@@ -320,24 +291,4 @@ export class Mailbox {
     if (m.sender !== by && !this.records.recipient(m.id, by)) throw refused({ why: 'not_yours', mailId })
     return m
   }
-}
-
-/** The body of a new mail, or the refusal: at most `BODY_CHARS` (design §5.3), on this computer and toward a linked one alike */
-export function checkedBody(text: string): string {
-  if (text.length > BODY_CHARS) throw refused({ why: 'too_long', limit: BODY_CHARS })
-  return text
-}
-
-/** The choice a reply picks from what its mail offers: a number from the list, or 0 (none of them) with words of its own */
-function pickedChoice(target: MailRow, choice: number | undefined, text: string | undefined): { n: number; text: string } | undefined {
-  if (!target.choices) {
-    if (choice !== undefined) throw refused({ why: 'no_choices', mailId: target.id })
-    return undefined
-  }
-  if (choice === undefined || !Number.isInteger(choice) || choice < 0 || choice > target.choices.length) throw refused({ why: 'choice_needed', mailId: target.id, choices: target.choices, ...(choice !== undefined ? { given: choice } : {}) })
-  if (choice === 0) {
-    if (!text?.trim()) throw refused({ why: 'choice_zero_text' })
-    return { n: 0, text: 'None of these' }
-  }
-  return { n: choice, text: target.choices[choice - 1] ?? '' }
 }
