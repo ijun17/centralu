@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { LinkedHubs } from './linked-hubs.js'
+import { reverseCalls } from './reverse-calls.js'
 import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost } from './reverse-link.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
@@ -24,9 +25,16 @@ describe('several hubs, and builds from before the reverse direction (#550)', ()
   })
 
   it("shows a hub under a label none of this host's own machines has, in mail", async () => {
-    const hubs = new LinkedHubs({ call: async () => ({ projects: [{ id: 'p-web', name: 'web' }] }), machines: () => ['studio'] })
+    const hubs = new LinkedHubs({ call: async () => ({}), machines: () => ['studio'] })
     hubs.offer(7, { hub: { id: 'hub-00000001', name: 'Studio', label: 'studio' }, on: true, mail: true, you: 'm1' })
     expect(hubs.peer('hub-00000001')?.label).toBe('studio-2')
-    expect((await hubs.projects()).projects).toEqual([expect.objectContaining({ id: 'studio-2.p-web', label: 'studio-2' })])
+  })
+
+  // ask_project went (design §9): an older machine that still asks gets the unknown-method error (docs/protocol.md §3.2)
+  it('answers hub.projects and hub.askProject as methods it does not have', async () => {
+    const answer = reverseCalls({})
+    for (const method of ['hub.projects', 'hub.askProject']) {
+      await expect(answer({ id: 'm1', name: 'Box' }, method, {}, new AbortController().signal, () => {})).rejects.toThrow(`Unknown method: ${method}.`)
+    }
   })
 })

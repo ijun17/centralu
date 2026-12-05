@@ -96,11 +96,6 @@ class Tasks {
         })
         return raceBound(until ? Promise.race([reported, until.then(() => 'settled' as const)]) : reported, boundMs, signal)
       },
-      asks: () => [],
-      shown: (address) => address,
-      keep: () => {},
-      holdReports: () => () => {},
-      withdrawAsks: () => 0,
       withdraw: (callerId) => {
         let n = 0
         for (const [id, s] of this.standing) {

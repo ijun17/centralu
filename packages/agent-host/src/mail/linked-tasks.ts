@@ -1,5 +1,4 @@
 import type { MailboxRecords } from '../dev-services/store/mailbox.js'
-import { parseAddress } from './address.js'
 import type { AcrossSent } from './across-core.js'
 import type { MailAcross } from './across.js'
 import type { Mailbox, TaskAcross } from './mailbox.js'
@@ -36,22 +35,9 @@ export type LinkedTasks = {
   standing(taskId: string): TaskStanding
   /** Waits up to `boundMs` for the task to stand otherwise than open, or for `until`: `bound` past it, `aborted` when `signal` ends the wait */
   settled(taskId: string, boundMs: number, o?: { signal?: AbortSignal | undefined; until?: Promise<void> }): Promise<'settled' | 'bound' | 'aborted'>
-  /**
-   * The caller's ask_project tasks, newest first: open, or reported to a caller not given the report yet. The session each went to by its id as this host
-   * prints it (`MailReach.shownId`: a linked machine's `<machine>.<id>`, a hub's `<label>.<id>`), its address and its name
-   */
-  asks(callerId: string): { taskId: string; sessionId: string; to: string; name: string }[]
-  /** A session's address as this host prints it, as `asks` does */
-  shown(address: string): string
-  /** On a machine: the copy of the task a hub wrote for the caller's ask (`HubAskResult.taskId`) to its session `to`, so the report it sends answers it */
-  keep(callerId: string, to: string, taskId: string, text: string): void
-  /** As `MailAcross.holdReports` */
-  holdReports(taskId: string): (carried: boolean) => void
-  /** On a hub: the asks not given yet of the sessions whose ids start with `prefix` (a machine's, `<machine>.`) are withdrawn, as its switch goes off (#550). How many */
-  withdrawAsks(prefix: string): number
   /** The answer the newest report on the caller's tasks to the child kept, if one came back */
   lastAnswer(callerId: string, childId: string): string | undefined
-  /** The caller withdraws its open tasks to the child (`agent_session stop`), or only `taskId` (a cancelled ask_project); the withdrawal crosses by the receipts. How many */
+  /** The caller withdraws its open tasks to the child (`agent_session stop`), or only `taskId`; the withdrawal crosses by the receipts. How many */
   withdraw(callerId: string, childId: string, taskId?: string): number
   /** The child is gone for good with its machine (removed from Centralu): the replies it owed end, and their senders are told (W19) */
   gone(childId: string): void
@@ -60,7 +46,7 @@ export type LinkedTasks = {
 /** How many of the latest messages to or from a linked child `lastAnswer` reads for the caller's newest task */
 const LAST_ANSWER_SCAN = 50
 
-export function linkedTasksOf(mail: Mailbox, mailbox: Pick<Mailbox, 'stopped'>, records: MailboxRecords, across: Pick<MailAcross, 'sendTask' | 'keepAsk' | 'holdReports'>, changes: (listener: () => void) => () => void): LinkedTasks {
+export function linkedTasksOf(mail: Mailbox, mailbox: Pick<Mailbox, 'stopped'>, records: MailboxRecords, across: Pick<MailAcross, 'sendTask'>, changes: (listener: () => void) => () => void): LinkedTasks {
   const tasksTo = (caller: string, child: string) => records.watchedFrom(caller).filter((r) => r.recipient === child && records.message(r.messageId)?.kind === 'task')
   const standing = (taskId: string): TaskStanding => {
     const report = records.reportsOn(taskId).at(-1)
@@ -96,28 +82,6 @@ export function linkedTasksOf(mail: Mailbox, mailbox: Pick<Mailbox, 'stopped'>, 
       } finally {
         off()
       }
-    },
-    asks: (callerId) => {
-      const caller = mail.sessionAddress(callerId)
-      const ask = (id: string | null) => {
-        const m = id === null ? undefined : records.message(id)
-        const to = m?.kind === 'task' && m.origin === 'ask_project' && m.sender === caller ? records.recipients(m.id)[0]?.recipient : undefined
-        if (!m || !to || parseAddress(to)?.kind !== 'session') return []
-        return [{ taskId: m.id, sessionId: mail.shownId(to), to, name: mail.labelOf(to), at: m.createdAt }]
-      }
-      const found = [
-        ...records.watchedFrom(caller).flatMap((r) => ask(r.messageId)),
-        ...records.pendingFor(caller, Number.MAX_SAFE_INTEGER).flatMap((p) => (p.message.kind === 'report' ? ask(p.message.replyTo) : [])),
-      ]
-      return found.filter((a, i) => found.findIndex((b) => b.taskId === a.taskId) === i).sort((a, b) => b.at - a.at).map(({ at: _at, ...a }) => a)
-    },
-    shown: (address) => mail.shownId(address),
-    keep: (callerId, to, taskId, text) => across.keepAsk(mail.sessionAddress(callerId), to, taskId, text),
-    holdReports: (taskId) => across.holdReports(taskId),
-    withdrawAsks: (prefix) => {
-      const from = mail.sessionAddress(prefix)
-      const waiting = records.dueRecipients().flatMap((r) => records.pendingFor(r, Number.MAX_SAFE_INTEGER).map((p) => p.message))
-      return waiting.filter((m) => m.kind === 'task' && m.origin === 'ask_project' && m.sender.startsWith(from)).reduce((n, m) => n + records.settle(m.id, 'all', 'withdrawn', Date.now()), 0)
     },
     lastAnswer: (callerId, childId) => {
       const [caller, child] = [mail.sessionAddress(callerId), mail.sessionAddress(childId)]

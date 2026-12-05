@@ -98,7 +98,6 @@ import { SessionRecord, type SessionRecordHost } from './session-record.js'
 import { ToolQueries, type ToolQueriesHost } from './tool-queries.js'
 import { AppSessions, type AppSessionsHost } from './app-sessions.js'
 import { SessionTrash, type SessionTrashHost } from './session-trash.js'
-import { MachineAsks, type MachineAsksHost } from './machine-asks.js'
 import { listedProject } from './listed-project.js'
 
 
@@ -108,7 +107,7 @@ import { listedProject } from './listed-project.js'
  * module writes (tools/), and the MCP module itself over the ports. The sessions module imports neither
  */
 export type ManagerWiring = {
-  texts: { parts: Pick<ManagerParts, 'startTexts' | 'remoteTexts' | 'sessionTexts' | 'projectLookupTexts' | 'creationTexts' | 'consentTexts' | 'registryTexts' | 'updatesTexts' | 'machineAskTexts' | 'mailSessionTexts' | 'localPortsTexts' | 'appCallTexts' | 'attachTexts' | 'appCheckTexts' | 'runStatusSpec' | 'cardTexts' | 'archiveTexts' | 'trustTexts' | 'appUpkeepTexts' | 'preferencesTexts' | 'machineTexts'>; seat: SeatTexts; housekeeping: HousekeepingTexts; compact: CompactTexts }
+  texts: { parts: Pick<ManagerParts, 'startTexts' | 'remoteTexts' | 'sessionTexts' | 'projectLookupTexts' | 'creationTexts' | 'consentTexts' | 'registryTexts' | 'updatesTexts' | 'mailSessionTexts' | 'localPortsTexts' | 'appCallTexts' | 'attachTexts' | 'appCheckTexts' | 'runStatusSpec' | 'cardTexts' | 'archiveTexts' | 'trustTexts' | 'appUpkeepTexts' | 'preferencesTexts' | 'machineTexts'>; seat: SeatTexts; housekeeping: HousekeepingTexts; compact: CompactTexts }
   tools(parts: ManagerParts, ports: { sessions: SessionsPort; apps: AppsPort }): AgentTools
 }
 
@@ -116,7 +115,7 @@ export type ManagerWiring = {
 type ToolsParts = { mailPort: () => MailPort | null; centraluToolsFor: (sessionId: string) => CentraluTools }
 
 export type ManagerParts = ToolsParts & HandoffFlowHost & HostCardsHost & WorktreeHost & RestartHost & SessionTrashHost & AppSessionsHost & ToolQueriesHost &
-  SessionRecordHost & ExternalConversationsHost & LinkedReportsHost & DelegationHost & SessionRoleHost & HandoffChildrenHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & ProjectConsentsHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrashFlowHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost & MachineAsksHost
+  SessionRecordHost & ExternalConversationsHost & LinkedReportsHost & DelegationHost & SessionRoleHost & HandoffChildrenHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & ProjectConsentsHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrashFlowHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost
 
 /**
  * Session lifecycle plus persistence. Adapters hold no state (docs/agent-host/adapters/contract.md), so all state
@@ -197,9 +196,7 @@ export class SessionManager {
   readonly handoffNotes: HandoffNotes
   /** ask_project, here or on a linked machine (ask-project-flow.ts) */
   /** A linked machine's sessions asking this computer's projects (#550) */
-  readonly machineAsks: MachineAsks
   /** This computer's name as a linked machine's session reads it (#550); main.ts gives the host name */
-  private hubName: () => string = () => 'this computer'
   /** The conversations a tool keeps on its own side: listing, holders, import and catch-up (external-conversations.ts) */
   readonly externals: ExternalConversations
   /** What a session's events leave in the store: streamed messages, rows, images (session-record.ts) */
@@ -312,7 +309,6 @@ export class SessionManager {
     this.modelWindows = new ModelWindows(store.settings)
     this.delegationFlow = new DelegationFlow(this.parts())
     this.handoffFlow = new HandoffFlow(this.parts(), keeperOpts.handoffTimings)
-    this.machineAsks = new MachineAsks(this.parts(), () => this.hubName())
     this.externals = new ExternalConversations(this.parts())
     this.record = new SessionRecord(this.parts())
     this.toolQueries = new ToolQueries(this.parts())
@@ -599,16 +595,6 @@ export class SessionManager {
   }
 
 
-  /** This computer's name, as a linked machine's session reads it in an answer or a refusal (#550) */
-  useHubName(name: () => string): void {
-    this.hubName = name
-  }
-
-  /** The projects a linked machine's session may name (`hub.projects`, #550) */
-  projectsForMachines(): ReturnType<MachineAsks['projects']> {
-    return this.machineAsks.projects()
-  }
-
   /** Every approved pair of the reverse direction, with the names as they are now (#550, Settings → Machines) */
   machineAskConsents(machineName: (id: string) => string | undefined): MachineAskConsent[] {
     const projectName = this.store.projects.nameById()
@@ -617,11 +603,6 @@ export class SessionManager {
       machineName: machineName(c.machineId) ?? c.machineId,
       projectName: listedProject(c.projectId, projectName),
     }))
-  }
-
-  /** Closes the cards standing for a machine's asks (#550 review): its switch went off, or it was removed */
-  closeMachineAskCards(machineId: string): void {
-    this.machineAsks.closeCards(machineId)
   }
 
   /** Withdraws one approved pair (#550): that session's next ask into that project raises the card again */

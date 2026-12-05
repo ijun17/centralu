@@ -893,8 +893,6 @@ export function createRpcHandler(
     'machines.sshHosts': async () => requireMachines().sshHosts(),
     'machines.remove': async ({ machineId }) => {
       await requireMachines().remove(machineId)
-      // Its asks' cards close with it (#550)
-      mgr.closeMachineAskCards(machineId)
       return { ok: true as const }
     },
     'machines.revokeCredential': async ({ machineId, credentialId }) => {
@@ -918,12 +916,7 @@ export function createRpcHandler(
       return { state: await requireMachines().hubAuto(machineId, allowed) }
     },
     // The reverse direction (#550): the switch per machine, and the pairs approved on this computer's card
-    'machines.setAsks': async ({ machineId, on }) => {
-      const machine = await requireMachines().setAsks(machineId, on)
-      // Off closes what still stands: the card would only be refused once answered (#550)
-      if (!on) mgr.closeMachineAskCards(machineId)
-      return machine
-    },
+    'machines.setAsks': async ({ machineId, on }) => requireMachines().setAsks(machineId, on),
     'machines.askConsents': async () => {
       const names = new Map((machines?.list() ?? []).map((m) => [m.id, m.name]))
       return mgr.machineAskConsents((id) => names.get(id))

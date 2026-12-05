@@ -19,12 +19,11 @@ afterEach(runCleanups)
 const known = (hubs: LinkedHubs) => (hubs as unknown as { hubs: Map<string, unknown> }).hubs.size
 
 describe('a linked machine keeps the hubs that take mail (#2067 item 1)', () => {
-  it('keeps one whose asks switch is off, without listing or asking its projects, and forgets it when the hub removes the machine', async () => {
+  it('keeps one whose asks switch is off, and forgets it when the hub removes the machine', async () => {
     const machine = await machineHost()
     const hub = await hubHost(machine.port, { mail: true })
     await eventually(() => known(machine.hubs) === 1)
     expect(hub.machine().asks).toEqual({ on: false, note: null })
-    expect(machine.hubs.any).toBe(false)
     // Removed while connected, the hub withdraws its offer though its switch was never on
     await hub.router.handle('machines.remove', { machineId: 'm1' })
     await eventually(() => known(machine.hubs) === 0)
@@ -145,13 +144,10 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
     expect(calls).toEqual([])
   })
 
-  it('a hub that offers mail with its switch off is not listed or asked; off without mail forgets it', async () => {
+  it('a hub that offers mail with its switch off takes mail; off without mail forgets it', async () => {
     const calls: string[] = []
-    const hubs = new LinkedHubs({ call: async (_c, method) => (calls.push(method), method === 'hub.mail' ? { ok: true, messageId: 'msg-1', to: 'h1' } : { projects: [] }) })
+    const hubs = new LinkedHubs({ call: async (_c, method) => (calls.push(method), method === 'hub.mail' ? { ok: true, messageId: 'msg-1', to: 'h1' } : {}) })
     offer(hubs)
-    expect(hubs.any).toBe(false)
-    expect(await hubs.projects()).toEqual({ projects: [], away: [] })
-    expect(await hubs.ask('hub-00000001', { caller: { sessionId: 'w1', name: 'w1', project: 'p' }, project: 'x', task: 't', depth: 1 })).toEqual({ ok: false, error: 'That computer no longer lets this machine ask its projects.' })
     expect(await across(hubs, MAC)('hello')).toEqual({ ok: true, messageId: 'msg-1', to: 'h1', address: '', computer: 'Hub mac' })
     expect(calls).toEqual(['hub.mail'])
     offer(hubs, { mail: false })

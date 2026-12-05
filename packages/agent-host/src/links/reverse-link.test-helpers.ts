@@ -111,7 +111,7 @@ function projectFolder(name: string, origin?: string): string {
  */
 /** `apps`: an app runtime wired as main.ts wires it (#1938); `'before'`, as a build from before `host.apps` (its offer's answer says nothing of apps) */
 export async function machineHost(
-  o: { without?: readonly string[]; sessions?: readonly string[]; elsewhere?: readonly string[]; askTimeoutMs?: number; askHoldMaxMs?: number; mailTimeoutMs?: number; fromHub?: readonly string[]; mail?: boolean | 'delivered'; origin?: string; apps?: true | 'before'; claude?: () => AgentAdapter } = {},
+  o: { without?: readonly string[]; sessions?: readonly string[]; elsewhere?: readonly string[]; mailTimeoutMs?: number; fromHub?: readonly string[]; mail?: boolean | 'delivered'; origin?: string; apps?: true | 'before'; claude?: () => AgentAdapter } = {},
 ) {
   const store = new Store()
   store.projects.addProject({ id: 'p-remote', path: projectFolder('remote-project', o.origin), name: 'remote-project', trusted: true })
@@ -130,11 +130,8 @@ export async function machineHost(
     const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e), undefined, { updateResume })
     const hubs = new LinkedHubs({
       call: (client, method, params, opts) => server.call(client, method, params, opts),
-      lookupMs: 2000,
       record: (sessionId, hub) => recordStartingHub(store.settings, sessionId, hub),
       settings: store.settings,
-      ...(o.askTimeoutMs ? { askTimeoutMs: o.askTimeoutMs } : {}),
-      ...(o.askHoldMaxMs ? { askHoldMaxMs: o.askHoldMaxMs } : {}),
       ...(o.mailTimeoutMs ? { mailTimeoutMs: o.mailTimeoutMs } : {}),
     })
     const mail: HostMail | null = o.mail ? delivering(wireHostMail(mgr, store, { hostId: id, ...(o.mail === 'delivered' ? { delivery: LIVE } : {}) }), o.mail === 'delivered') : null
@@ -242,7 +239,6 @@ export async function hubHost(
   const adapters = scriptedAdapters()
   const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
   const name = o.name ?? 'Hub mac'
-  mgr.useHubName(() => name)
   const mail: HostMail | null = o.mail ? delivering(wireHostMail(mgr, store, { hostId: hubSelfId(store), ...(o.mail === 'delivered' ? { delivery: LIVE } : {}) }), o.mail === 'delivered') : null
   // Every `hub.mail` this hub was sent, as it read it
   const heard: HubMailParams[] = []
@@ -257,10 +253,6 @@ export async function hubHost(
       : {
           hubSelf: () => ({ id: hubSelfId(store), name }),
           reverse: reverseCalls({
-            allowed: (id) => store.machines.linkedMachineAsks(id),
-            projects: () => mgr.projectsForMachines(),
-            ask: (machine, params, signal, hold) => mgr.machineAsks.ask(machine, params, signal, hold),
-            selfName: () => name,
             ...(across
               ? {
                   across: {
@@ -351,14 +343,14 @@ export async function hubHost(
   return { store, mgr, links, router, server, card, answer, finish, machine, stop, name, id: hubSelfId(store), projectName, mail, heard, apps }
 }
 
-/** A machine and a hub linked to it, connected, with the hub's switch for the machine on unless told otherwise; the hub delivers its mail, the asks' tasks */
-export async function rig(o: { on?: boolean; sessions?: readonly string[]; askTimeoutMs?: number; askHoldMaxMs?: number; preset?: SessionInfo['permissionPreset'] } = {}) {
-  const machine = await machineHost({ sessions: o.sessions, askTimeoutMs: o.askTimeoutMs, askHoldMaxMs: o.askHoldMaxMs, mail: 'delivered' })
+/** A machine and a hub linked to it, connected, with the hub's switch for the machine on unless told otherwise; the hub delivers its mail */
+export async function rig(o: { on?: boolean; sessions?: readonly string[]; preset?: SessionInfo['permissionPreset'] } = {}) {
+  const machine = await machineHost({ sessions: o.sessions, mail: 'delivered' })
   const hub = await hubHost(machine.port, { preset: o.preset, mail: 'delivered' })
   await eventually(() => hub.machine().status === 'connected')
   if (o.on !== false) {
     await hub.router.handle('machines.setAsks', { machineId: 'm1', on: true })
-    await eventually(() => machine.hubs.any)
   }
+  await eventually(() => machine.hubs.mailHubs().length > 0)
   return { machine, hub }
 }

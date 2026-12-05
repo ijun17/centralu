@@ -28,34 +28,12 @@ export class AcrossReceipts extends AcrossCore {
   private readonly passAgain = new Set<string>()
   /** On a hub: handoff moves a machine has not been told yet (`movedAcross`), by machine id, told again at each round of receipts */
   private readonly untoldMoves = new Map<string, MailMoveParams[]>()
-  /** Tasks whose reports wait for the answer of the call that asked (`holdReports`) */
-  private readonly held = new Set<string>()
 
   /** The links, once they exist. Rows the other side may not have heard of yet are sent now and at each connect */
   usePeers(peers: AcrossPeers): void {
     this.peers = peers
     peers.onConnect?.(() => this.changed())
     this.changed()
-  }
-
-  /**
-   * On a hub: the reports on `taskId`, a machine's session's ask, wait while the call that asks answers (`MachineAsks`), so none reaches the machine
-   * before that answer. Its answer carries a report it read (`carried`): that one is marked passed; any other goes once the hold ends
-   */
-  holdReports(taskId: string): (carried: boolean) => void {
-    this.held.add(taskId)
-    return (carried) => {
-      this.held.delete(taskId)
-      const now = this.now()
-      for (const r of carried ? this.d.records.reportsOn(taskId) : []) {
-        const rows = this.d.records.recipients(r.id).filter((row) => this.foreign(row.recipient) && row.deliveredAt === null)
-        for (const row of rows) {
-          this.d.records.markDelivered(row.recipient, [r.id], now, null)
-          this.d.records.markRead(row.recipient, [r.id], now)
-        }
-      }
-      this.changed()
-    }
   }
 
   /**
@@ -279,8 +257,7 @@ export class AcrossReceipts extends AcrossCore {
    * A report is Centralu's on a task the other side gave a session here (#1948 step 6): on a machine, a hub's session's; on a hub, a machine's session's
    * ask_project. That side writes it on its copy, in its words from the facts. One that side refuses is said in the log, and it is not tried again. A
    * side no longer linked at all will never take it: the person here is told of a report, with where the answer is; a notice is dropped, said in the
-   * log. A machine that takes no tasks (an older build) reads a report by asking again (`MachineAsks`), and one the call that asks carries waits for it
-   * (`holdReports`)
+   * log. A machine that takes no tasks (an older build) is not sent one
    */
   protected async pass(m: MailRow): Promise<void> {
     // Asked again while it is under way (the machine answered the offer while the send before it was in flight): run once more after it, on what is known then
@@ -291,7 +268,6 @@ export class AcrossReceipts extends AcrossCore {
         const r = this.route(row.recipient)
         if (!r || r.kind === 'here' || row.deliveredAt !== null) continue
         const report = m.kind === 'report'
-        if (report && m.replyTo !== null && this.held.has(m.replyTo)) continue
         const hub = r.kind === 'hub' ? this.peers?.hub?.(r.hubId) : undefined
         const machine = r.kind === 'machine' ? this.peers?.machine?.(r.machineId) : undefined
         const peer = hub ?? machine

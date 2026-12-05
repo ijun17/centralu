@@ -178,20 +178,6 @@ export class MailAcross extends AcrossReceipts {
   }
 
   /**
-   * On a machine: the copy of the task a hub wrote for `sender`'s ask_project to its session `to` (`HubAskResult.taskId`),
-   * under the hub's id, so the report the hub sends (`host.mail` with `report`) answers it. An id that is not another host's,
-   * or that names a message here, keeps nothing
-   */
-  keepAsk(sender: string, to: string, id: string, text: string): void {
-    if (!FOREIGN_ID.test(id) || id.startsWith(`${this.d.hostId}.`) || this.d.records.message(id)) return
-    try {
-      this.d.mailbox.sentAcross(sender, { id, to, text, needsReply: false, task: { origin: 'ask_project' } })
-    } catch (e) {
-      this.d.log?.(`[mail] the copy of the ask ${id}, which ${this.foreignName(to)?.name ?? to} took, could not be kept here: ${errorMessage(e)}`)
-    }
-  }
-
-  /**
    * On a machine: where its session's mail to the person goes. The person works in the window of the hub that links this
    * computer, so it goes to the hub's person: the hub that started the session, else the one hub that offers mail here. Null
    * when it stays on this computer: no hub links it (or none has offered since this host started), or several do and none

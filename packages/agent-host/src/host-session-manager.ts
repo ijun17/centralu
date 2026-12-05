@@ -8,7 +8,6 @@ import { APP_UPKEEP_ALL_TEXTS, HOUSEKEEPING_TEXTS, PREFERENCES_ALL_TEXTS, TRUST_
 import { COMPACT_TEXTS } from './tools/compact-texts.js'
 import { SESSION_TEXTS } from './tools/session-texts.js'
 import { CONSENT_TEXTS, PROJECT_CREATION_TEXTS, PROJECT_LOOKUP_TEXTS, REGISTRY_TEXTS } from './tools/project-texts.js'
-import { MACHINE_ASK_TEXTS } from './tools/machine-ask-texts.js'
 import { APP_CALL_TEXTS, APP_CHECK_TEXTS, ATTACH_TEXTS, RUN_STATUS_SPEC } from './tools/app-call-texts.js'
 import { LOCAL_PORTS_TEXTS, MAIL_SESSION_TEXTS, SEAT_TEXTS, UPDATES_ASKED_TEXTS } from './tools/seat-texts.js'
 import { CARD_TEXTS } from './tools/card-texts.js'
@@ -25,7 +24,6 @@ const AGENT_WIRING: ManagerWiring = {
       consentTexts: CONSENT_TEXTS,
       registryTexts: REGISTRY_TEXTS,
       updatesTexts: UPDATES_ASKED_TEXTS,
-      machineAskTexts: MACHINE_ASK_TEXTS,
       mailSessionTexts: MAIL_SESSION_TEXTS,
       localPortsTexts: LOCAL_PORTS_TEXTS,
       appCallTexts: APP_CALL_TEXTS,

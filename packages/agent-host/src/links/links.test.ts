@@ -104,7 +104,7 @@ async function remoteHost(
   const adapters = scriptedAdapters({ immediate: o.immediate, queueBehind: o.queueBehind, holdNext: o.holdNext })
   const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e), undefined, o.updateResume && !o.before1618 ? { updateResume: o.updateResume } : {})
   const hubs = o.mail
-    ? new LinkedHubs({ call: (client, method, params, opts) => server.call(client, method, params, opts), lookupMs: 2000, record: (sessionId, hub) => recordStartingHub(store.settings, sessionId, hub), settings: store.settings })
+    ? new LinkedHubs({ call: (client, method, params, opts) => server.call(client, method, params, opts), record: (sessionId, hub) => recordStartingHub(store.settings, sessionId, hub), settings: store.settings })
     : null
   const mail = hubs ? withMail(mgr, store) : null
   mail?.across.usePeers(mailPeers({ hostId: hubSelfId(store), selfName: () => 'Remote box', hubs: hubs!, settings: store.settings }))
@@ -176,16 +176,11 @@ async function hubHost(line: () => ConnectionLine, store = new Store(), add = tr
     const adapters = scriptedAdapters()
   const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
   const mail = o.mail ? withMail(mgr, store) : null
-  if (mail) mgr.useHubName(() => 'Hub mac')
   const across = mail?.across
   const reverse: Partial<LinkDeps> = across
     ? {
         hubSelf: () => ({ id: hubSelfId(store), name: 'Hub mac' }),
         reverse: reverseCalls({
-          allowed: (id) => store.machines.linkedMachineAsks(id),
-          projects: () => mgr.projectsForMachines(),
-          ask: (machine, params, signal, hold) => mgr.machineAsks.ask(machine, params, signal, hold),
-          selfName: () => 'Hub mac',
           across: { fromMachine: (machine: { id: string; name: string }, p: HubMailParams) => across.fromMachine(machine, p), rows: across.rows.bind(across), answerFind: across.answerFind.bind(across) },
         }),
         hubMail: true,

@@ -736,10 +736,6 @@ const links = new Links(linkDepsFor(store, {
   // Automatic updates cover the linked machines too (#1508): one on an older release follows this hub's version; none starts while this host drains to stop
   autoUpdate: () => hubUpdatesMachines({ build: BUILD, current: APP_VERSION, autoApply: autoApplyUpdates.read(), draining: hostDrain.draining }),
   reverse: reverseCalls({
-    allowed: (machineId) => store.machines.linkedMachineAsks(machineId),
-    projects: () => mgr.projectsForMachines(),
-    ask: (machine, params, signal, hold) => mgr.machineAsks.ask(machine, params, signal, hold),
-    selfName: hubName,
     // Every session on a machine mails every session this hub reaches, and finds them (#2067, docs/plans/linked-mail.md §5 to §8)
     across: hostMailbox.across,
     apps: {
@@ -765,7 +761,6 @@ mgr.useMachineTasks((id) => links.get(id)?.takesTasks)
 // The hosts whose apps a session here uses (#1938): this hub's machines, and the hub that started a session here
 linkedApps.usePeers(appsPeers({ machines: links, hubs, settings: store.settings }), appsBackNotice(hostMailbox.mailbox, hubSelfId(store)))
 mgr.apps.useLinkedNotices(linkedNotices({ machines: links, hubs }))
-mgr.useHubName(hubName)
 mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
 // Grid panels of a linked machine's apps are kept while that machine, and a project app's project, are known (#82)
 mgr.layout.useLinkedApps({ linked: (id) => links.linked(id), projectMachine: (id) => links.projectMachine(id) })
