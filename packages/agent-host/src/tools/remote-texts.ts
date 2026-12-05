@@ -68,6 +68,8 @@ const REFUSED_WHY: Record<string, (computer: string, to: string) => string> = {
   session_not_found: (c, to) => `${to} is not a session ${c} shares with this computer: it was archived or deleted there, or ${c} keeps it to itself.`,
   starred: (c, to) => `the person starred ${to} on ${c}, which keeps it out of the archive.`,
   unknown_message: (c) => `${c} has no record of the mail you answer (it arrived while the link failed). Send your answer as new mail, saying what it answers.`,
+  quitting: (c) => `Centralu on ${c} is restarting or quitting; try again once it is back.`,
+  not_on_remote: (c) => `that is not available for a project on ${c} yet: only for one on this computer.`,
 }
 
 /** Why a machine could not be asked just now (`AcrossFact`: away, or a failure), as a noun phrase: this computer's attempt to connect it, a failure's cause */

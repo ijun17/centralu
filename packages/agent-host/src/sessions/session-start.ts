@@ -8,7 +8,7 @@ import type { AppRef } from '../apps/external/runtime.js'
 import type { ForkBase, Worktree } from '../dev-services/git-worktree.js'
 import { writeHandoffNoteSync } from '../dev-services/handoff-notes.js'
 import { rpcError } from '../rpc-error.js'
-import { leftText, type StartFailed } from './start-facts.js'
+import { leftText, startFailedOf, type StartFailed } from './start-facts.js'
 import { levelAtStart } from './levels.js'
 import { presetFromHub, recordStartingHub, startedFromHubKey, type StartingHub } from './hub-preset.js'
 import { adoptOpenedSettings } from './opened-settings.js'
@@ -351,7 +351,7 @@ export class SessionStarts {
       // The host began leaving while it came up (#839): its handles are let go of, so this one is stopped here
       if (this.host.lettingGo) {
         await handle.dispose().catch(() => {})
-        throw new Error('Centralu is restarting or quitting')
+        throw rpcError('Centralu is restarting or quitting', 'refused', { data: { reason: 'quitting', step: 'quitting', cause: '', left: [] } })
       }
     } catch (err) {
       this.host.apps.starting.delete(id)
@@ -377,8 +377,11 @@ export class SessionStarts {
       const msg = errorMessage(err)
       // What the person can act on keeps its code (a tool not signed in: its line offers Sign in, review of #1685)
       const code: unknown = Reflect.get(Object(err), 'code')
-      const kept = code === 'not_logged_in' || code === 'tool_not_installed' ? code : 'internal'
-      throw rpcError(`Could not start ${params.tool} session: ${msg}${left.length ? ` (${leftText(left)})` : ''}`, kept, { data: { step: 'start', cause: msg, left } satisfies StartFailed })
+      // Centralu leaving while it came up is a fact, refused by its word (a hub's agent reads it so), with no cause of its own
+      const quitting = startFailedOf(err).step === 'quitting'
+      const kept = code === 'not_logged_in' || code === 'tool_not_installed' ? code : quitting ? 'refused' : 'internal'
+      const fact: StartFailed = quitting ? { step: 'quitting', cause: '', left } : { step: 'start', cause: msg, left }
+      throw rpcError(`Could not start ${params.tool} session: ${msg}${left.length ? ` (${leftText(left)})` : ''}`, kept, { data: quitting ? { reason: 'quitting', ...fact } : fact })
     }
 
     // An imported conversation keeps the model it was started with: the record follows what runs (#1369), before it is saved

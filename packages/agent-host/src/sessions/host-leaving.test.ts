@@ -141,6 +141,8 @@ describe('a host leaving (#839)', () => {
     const left = leaveHeld(claude.last)
     release()
     await expect(creating).rejects.toThrow(/restarting or quitting/)
+    // The fact a hub's agent reads (refused `quitting`), beside the window's sentence
+    await expect(creating).rejects.toMatchObject({ code: 'refused', data: { reason: 'quitting', step: 'quitting', cause: '' } })
     await left()
     expect(claude.created).toHaveLength(2)
     expect(claude.last.disposed).toBe(true)
@@ -169,6 +171,7 @@ describe('a host leaving (#839)', () => {
     const live = claude.last
     const left = leaveHeld(live)
     await expect(act(id)).rejects.toThrow(/restarting or quitting/)
+    await expect(act(id)).rejects.toMatchObject({ code: 'refused', data: { reason: 'quitting' } })
     await left()
     expect(live.disposed).toBe(true)
     expect(claude.created).toHaveLength(1)

@@ -113,11 +113,14 @@ export class MachineUnreachableError extends Error {
   }
 }
 
+/** A call this build makes only on the hub: refused by its word (`not_on_remote`), so an agent's tool words it, not this sentence */
 class NotOnRemoteError extends Error {
-  readonly code = 'internal'
+  readonly code = 'refused'
   readonly retryable = false
+  readonly data: { reason: 'not_on_remote'; method: string }
   constructor(method: string) {
     super(`${method} is not available for a project on another machine yet`)
+    this.data = { reason: 'not_on_remote', method }
   }
 }
 

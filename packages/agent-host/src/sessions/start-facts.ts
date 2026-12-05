@@ -61,9 +61,10 @@ export type LeftBehind = z.infer<typeof LeftBehind>
 
 /**
  * Why a start made no session (W20 "with its cause"), carried as its error's `data`: the step that failed (making the worktree, its setup, the
- * agent's own start), the cause in the words of what failed (git, the setup command, the agent CLI), and what it left behind
+ * agent's own start, or `quitting`: Centralu began to restart or quit while it came up, a fact with no cause), the cause in the words of what
+ * failed (git, the setup command, the agent CLI), and what it left behind
  */
-const StartFailed = z.object({ step: z.enum(['worktree', 'worktree_setup', 'start']), cause: z.string(), left: z.array(LeftBehind) })
+const StartFailed = z.object({ step: z.enum(['worktree', 'worktree_setup', 'start', 'quitting']), cause: z.string(), left: z.array(LeftBehind) })
 export type StartFailed = z.infer<typeof StartFailed>
 
 /** A start's failure as its fact; an error without one is the agent's start failing with that error's own text */

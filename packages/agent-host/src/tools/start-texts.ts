@@ -87,7 +87,7 @@ export const START_TEXTS: StartTexts = {
   startCannotTake: (label, detail) => `${label} cannot take the task: ${detail}. ${ASK_THE_PERSON}`,
   noSessionCreated: 'No session was created.',
   couldNotStart: ({ step, cause, left }) =>
-    `Could not start the session: ${step === 'worktree' ? 'its worktree could not be made: ' : step === 'worktree_setup' ? "its worktree's setup failed: " : ''}${cause.replace(/\.$/, '')}.` +
+    `Could not start the session: ${step === 'quitting' ? 'Centralu is restarting or quitting; try again once it is back' : `${step === 'worktree' ? 'its worktree could not be made: ' : step === 'worktree_setup' ? "its worktree's setup failed: " : ''}${cause.replace(/\.$/, '')}`}.` +
     (left.length ? ` Left behind: ${left.map((l) => `the ${l.what} ${l.name} (${l.cause.replace(/\.$/, '')})`).join('; ')}.` : ''),
   worktreeSetup,
 }

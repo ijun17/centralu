@@ -6,6 +6,9 @@ describe('a call to another computer that did not go', () => {
   // owner 12-05 Q2: a failure with no word for why answers with its cause as it is, not as the machine being away
   it('carries the cause of a failure that has no word for why', () => {
     expect(acrossRefused({ fact: 'failed', computer: 'Box', cause: "fatal: invalid reference: main." })).toBe("Box could not do it: fatal: invalid reference: main.")
+    // Centralu's own refusals there reach the agent by their word, not the machine's sentence
+    expect(acrossRefused({ fact: 'refused', computer: 'Box', why: 'quitting' })).toBe('Centralu on Box is restarting or quitting; try again once it is back.')
+    expect(acrossRefused({ fact: 'refused', computer: 'Box', why: 'not_on_remote' })).toBe('that is not available for a project on Box yet: only for one on this computer.')
   })
 
   it('names a refusal by its word, and is away only for an away machine', () => {

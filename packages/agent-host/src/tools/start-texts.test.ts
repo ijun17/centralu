@@ -15,5 +15,7 @@ describe('a start that made no session', () => {
     const fact = { step: 'start', cause: 'claude: not found', left: [] }
     expect(startFailedOf(Object.assign(new Error('Could not start claude session: claude: not found'), { data: fact }))).toEqual(fact)
     expect(START_TEXTS.couldNotStart(startFailedOf(new Error('spawn EACCES')))).toBe('Could not start the session: spawn EACCES.')
+    // Centralu leaving while it came up: a fact with no cause, never the host's sentence
+    expect(START_TEXTS.couldNotStart({ step: 'quitting', cause: '', left: [] })).toBe('Could not start the session: Centralu is restarting or quitting; try again once it is back.')
   })
 })

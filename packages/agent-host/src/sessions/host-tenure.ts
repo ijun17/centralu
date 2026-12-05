@@ -6,7 +6,7 @@ import { crashedInSystemEnd, cutBySystemEnd, type SystemEnd } from '../lifecycle
 import type { Ended } from '../lifecycle/update-ended.js'
 import { recordUpdateCut, UpdateResumeLists, type UpdateResumeFolder } from '../lifecycle/update-resume.js'
 import { stoppedAtUpdate, type Stopped } from '../lifecycle/update-stopped.js'
-import { rpcError } from '../rpc-error.js'
+import { refusedWith } from '../rpc-error.js'
 import type { CardRests } from './card-rest.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { DelegationFlow } from './delegation-flow.js'
@@ -171,7 +171,7 @@ export class HostTenure {
   }
   /** Refuses a process swap asked for while the handles are let go of (#839): the sweep would miss the new process */
   refuseWhileLettingGo(): void {
-    if (this.lettingGo()) throw rpcError('Centralu is restarting or quitting; try again once it is back')
+    if (this.lettingGo()) throw refusedWith('Centralu is restarting or quitting; try again once it is back', { reason: 'quitting' })
   }
 
   async disposeAll(): Promise<void> {
