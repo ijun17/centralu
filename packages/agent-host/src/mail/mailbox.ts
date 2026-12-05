@@ -74,6 +74,8 @@ export type MailTexts = {
   stoppedWithout(mail: MailRow, by: { name: string; id: string }, reason: StopReason): string
   /** `by`, the sender of `mail`, was archived without a handoff, so its mail was withdrawn (design §12) */
   senderArchived(mail: MailRow, by: { name: string; id: string }): string
+  /** Tasks this sender gave a linked machine's sessions that never arrived there (docs/plans/linked-mail.md §10), each by id and recipient's name */
+  notArrived(tasks: readonly { id: string; name: string }[]): string
   /** A reply whose `id` this host does not keep, refused as `unknown_message` */
   unknownMessage(id: string): string
   /** A send to another computer that did not go, as the person's window shows it; `to`: the recipient's name */

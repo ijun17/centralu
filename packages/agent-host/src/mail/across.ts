@@ -43,8 +43,6 @@ const OPEN_ASKED = 500
 const ASKED_WITHIN = MAILBOX_RETENTION.settledMs - 24 * 60 * 60 * 1000
 /** The most task ids a machine remembers as never arrived from one hub (`lacking`), the oldest forgotten first */
 const LACKED_MAX = 5000
-/** The most tasks one notice that they did not arrive names; the rest are counted */
-const NAMED_MAX = 10
 
 export class MailAcross extends AcrossReceipts {
   /** Tasks being sent now, on a hub: their `host.mail` an offer neither asks about nor deletes */
@@ -142,7 +140,11 @@ export class MailAcross extends AcrossReceipts {
       lost.set(m.sender, [...(lost.get(m.sender) ?? []), { id, name: oneLineText(name, 200) }])
       this.d.log?.(`[mail] ${id} never reached ${r.machineId}: its copy is deleted, and its sender told`)
     }
-    for (const [sender, tasks] of lost) this.d.mailbox.notice(sender, notArrived(tasks))
+    // One notice per sender and connect, so many lost at once wake it once; their copies are gone, so none is ever told again
+    for (const [sender, tasks] of lost) {
+      const ids = tasks.map((t) => t.id)
+      this.d.mailbox.notice(sender, { body: this.d.mailbox.texts.notArrived(tasks), facts: { notArrived: { messages: ids } }, dedupeKey: `not-arrived:${ids[0]}` })
+    }
     this.changed()
   }
 
@@ -498,22 +500,6 @@ const sessionIdOf = (sender: string): string | null => {
 
 /** What `idFor` reads of a task */
 const workOf = (task: { origin: Work['origin']; note?: true | undefined }): Work => ({ origin: task.origin, ...(task.note ? { note: true as const } : {}) })
-
-/**
- * The notice to a sender whose tasks never reached a machine (docs/plans/linked-mail.md §10): one per sender and connect, so
- * many lost at once wake it once. Several are each named by id and recipient, the first `NAMED_MAX` of them; their copies are
- * gone, so none is ever told again
- */
-function notArrived(tasks: readonly { id: string; name: string }[]): { body: string; facts: { notArrived: { messages: string[] } }; dedupeKey: string } {
-  const ids = tasks.map((t) => t.id)
-  const named = tasks.slice(0, NAMED_MAX).map((t) => `${t.id} to ${t.name}`)
-  const more = tasks.length > NAMED_MAX ? `, and ${tasks.length - NAMED_MAX} more` : ''
-  const body =
-    tasks.length === 1
-      ? `[Centralu] Your task to ${tasks[0]?.name} did not arrive: the link failed while it was being sent, and nobody is working on it. Give it again if it is still needed.`
-      : `[Centralu] ${tasks.length} of your tasks did not arrive: ${named.join(', ')}${more}. The link failed while they were being sent, and nobody is working on them. Give them again if they are still needed.`
-  return { body, facts: { notArrived: { messages: ids } }, dedupeKey: `not-arrived:${ids[0]}` }
-}
 
 /** A mailbox refusal in the word that crosses a link (`HubMailResult.why`) */
 function acrossWhy(r: Refusal): string {

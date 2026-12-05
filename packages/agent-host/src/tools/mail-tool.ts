@@ -386,6 +386,14 @@ export const MAIL_TEXTS: MailTexts = {
   unansweredAfterReminders: (m, by) => notice(`${label(by)} did not answer your ${m.id} ${firstLine(m)} after two reminders, so Centralu marked it handled. Needs no reply.`),
   stoppedWithout: (m, by, reason) => notice(`${label(by)} stopped (${STOPPED[reason.why](reason)}) without answering your ${m.id} ${firstLine(m)}, so Centralu marked it handled. Needs no reply.`),
   senderArchived: (m, by) => notice(`${label(by)} was archived, so Centralu withdrew its ${m.id} ${firstLine(m)}. Needs no reply.`),
+  notArrived: (tasks) => {
+    const [only] = tasks
+    return notice(
+      only && tasks.length === 1
+        ? `Your task ${only.id} to ${only.name} did not arrive: the link failed while it was being sent, and nobody is working on it. Give it again if it is still needed. Needs no reply.`
+        : `${tasks.length} of your tasks did not arrive: ${tasks.map((t) => `${t.id} to ${t.name}`).join(', ')}. The link failed while they were being sent, and nobody is working on them. Give them again if they are still needed. Needs no reply.`,
+    )
+  },
   unknownMessage: (id) => `there is no message ${id} you can read; check the id with ${call('mail', 'read')}.`,
   acrossRefused,
 }
