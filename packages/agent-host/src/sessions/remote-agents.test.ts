@@ -375,7 +375,6 @@ describe('what a start on a linked machine rests on in the caller', () => {
     'an untrusted project, normal': { set: () => store.projects.setProjectTrusted('p1', false), refused: 'is not trusted, so starting agents is refused' },
     'an untrusted project, auto': { set: () => (store.projects.setProjectTrusted('p1', false), asAuto()), refused: 'is not trusted, so starting agents is refused' },
     'its project no longer registered': { set: () => meta.set(caller.id, { ...caller, projectId: 'p-gone' }), refused: 'starts in a project there' },
-    'at the deepest level': { set: () => meta.set(caller.id, { ...caller, level: 2 }), refused: 'the deepest the person allows' },
   }
   const PATHS: Record<string, (set: () => void) => ReturnType<typeof start>> = {
     'a start, before its card': async (set) => (set(), start(agents())),

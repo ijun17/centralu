@@ -189,7 +189,7 @@ export class RemoteAgents {
     if (place.there?.machineId === machine.id) return this.startInProject(callerId, opts, place.there, place.consent)
     const project = place.there ?? place.here
     if (!caller || !project) return { ok: false, error: this.texts.machineNeedsProject }
-    // Trust and level of a project here, checked before anything is asked, as by a local start's first gate
+    // Trust of a project here, checked before anything is asked, as by a local start's first gate
     if (place.here) {
       const untrusted = this.host.trustGate(callerId, place.here.id, 'starting agents')
       if (untrusted) return { ok: false, error: untrusted }

@@ -1,13 +1,15 @@
 import type { LinkedSessions } from '../adapters/contract.js'
+import type { DelegationHost } from './delegation-host.js'
+import { levelRefusal } from './levels.js'
 import type { SessionsPort, StartOutcome, StartPlace } from './ports.js'
 import { localSessions, type LocalPortsHost } from './local-ports.js'
 import { projectNamed, type ProjectLookupTexts } from './project-lookup.js'
 import { remoteSessions, type RemoteSessionsHost } from './remote-sessions.js'
 import { takeInTurns } from './snippet.js'
 
-/** What picking the implementation reads: the caller's project, the projects here, the links, and how a project lookup's refusals are worded */
-export type AcrossHost = {
-  readonly meta: ReadonlyMap<string, { projectId: string | null }>
+/** What picking the implementation reads: the caller's project and level, the projects here, the links, and how a project lookup's refusals are worded */
+export type AcrossHost = Pick<DelegationHost, 'uiPreferences' | 'startTexts'> & {
+  readonly meta: ReadonlyMap<string, { projectId: string | null; level?: number | null }>
   readonly store: { projects: { listProjects(): readonly { id: string; name: string }[] } }
   readonly linkedReader: LinkedSessions | null
   readonly projectLookupTexts: ProjectLookupTexts
@@ -15,7 +17,8 @@ export type AcrossHost = {
 
 /**
  * The one sessions port the MCP module calls (design §10), over its two implementations: a session on a linked machine is the remote one's,
- * any other this computer's; a start goes to the remote one with a machine or into a linked machine's project. The project a start names is
+ * any other this computer's; a start goes to the remote one with a machine or into a linked machine's project. The caller's level is checked
+ * once, here, for every start: a session at the deepest level starts none anywhere (design §6, owner 12-05 Q1). The project a start names is
  * looked up once, here, among this computer's projects and the linked machines' (`projectNamed`)
  */
 export function sessionsAcross(host: AcrossHost & LocalPortsHost, remoteHost: RemoteSessionsHost): SessionsPort {
@@ -40,6 +43,9 @@ export function sessionsAcross(host: AcrossHost & LocalPortsHost, remoteHost: Re
     stop: (caller, sessionId) => of(sessionId).stop(caller, sessionId),
     archive: (caller, sessionId) => of(sessionId).archive(caller, sessionId),
     start: async (caller, o, consent) => {
+      const me = host.meta.get(caller)
+      const held = me && levelRefusal(me, host.uiPreferences())
+      if (held) return { state: 'refused', text: host.startTexts.levelHeld(held) }
       const place = await placeOf(host, caller, o.project?.trim(), consent)
       if ('state' in place) return place
       return (o.machine?.trim() || place.there ? remote : local).start(caller, o, place)

@@ -566,8 +566,7 @@ describe('starting another agent in the same project', () => {
     allowProject()
     const s = await session()
     const c = await startRunning(s)
-    const r = await w.mgr.startAgent(c, { task: 'and another' })
-    expect(!r.ok && r.error).toContain('you are at level 2 of your project, the deepest the person allows')
+    expect((await startTool(c, { task: 'and another' })).text).toMatch(/^Not started: you are at level 2 of your project, the deepest the person allows/)
     expect(childrenOf(c)).toEqual([])
   })
 

@@ -94,6 +94,13 @@ describe('auto Centralu boundaries (#603)', () => {
    * 2 levels by default, that no preset crosses.
    */
   describe('the levels (#867)', () => {
+    /** A start through the sessions port, where the level is checked for every start (sessions-across.ts), in the shape `startAgent` answers */
+    const start = async (id: string, o: { task: string; model?: string } = { task: 'check' }) => {
+      const r = await w.mgr.sessions.start(id, o, () => false)
+      if (r.state === 'started') return { ok: true as const, state: 'working' as const, sessionId: r.session.id }
+      if (r.state === 'refused' && 'text' in r) return { ok: false as const, error: r.text }
+      throw new Error(`not a start or a refusal: ${JSON.stringify(r)}`)
+    }
     const atLevel = (n: number) => `you are at level ${n} of your project, the deepest the person allows`
     /** An auto chain from a session the person started down to `depth` children; the last one's id */
     const chainTo = async (depth: number) => {
@@ -128,11 +135,7 @@ describe('auto Centralu boundaries (#603)', () => {
       expect(w.mgr.listSessions().filter((s) => s.askedBy === at)).toEqual([])
     })
 
-    /*
-     * The first gate, before anything is read or asked: the later re-read (`agentStartGateError`) refuses the same caller, so
-     * only this shows whether the start got as far as the tool's detection, a model check, a card or the consent `auto` opens
-     * and logs for it.
-     */
+    // The first gate, before anything is read or asked: whether the start got as far as the tool's detection, a model check, a card or the consent `auto` opens and logs for it
     it.each(['auto', 'safe'] as const)('%s: a caller at it is refused before the tool is detected, a model checked or a card raised', async (preset) => {
       const log = vi.spyOn(console, 'error').mockImplementation(() => {})
       w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
@@ -144,7 +147,7 @@ describe('auto Centralu boundaries (#603)', () => {
       const models = vi.fn(async (): Promise<ModelOption[]> => [{ id: 'm', label: 'm', efforts: [], defaultEffort: null, tiers: [] }])
       claude.listModels = models
       log.mockClear()
-      expect(await w.mgr.startAgent(child.sessionId, { task: 'deeper', model: 'm' })).toMatchObject({
+      expect(await start(child.sessionId, { task: 'deeper', model: 'm' })).toMatchObject({
         ok: false,
         error: expect.stringContaining(AT_LIMIT),
       })
