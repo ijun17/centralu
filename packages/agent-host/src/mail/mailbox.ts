@@ -181,7 +181,9 @@ export class Mailbox {
   /** The sender's own mark on what `m` replies to comes off: it answered that mail */
   private settleAnswered(sender: string, m: MailRow): void {
     const target = m.replyTo === null ? undefined : this.records.message(m.replyTo)
-    if (target?.needsReply && this.records.recipient(target.id, sender)) this.records.settle(target.id, sender, 'answered', this.now(), m.id)
+    // A reply always takes the mark down (design §5.1), also on one's own mail, as `reply` does
+    if (target?.sender === sender) this.records.settle(target.id, 'all', 'answered', this.now(), m.id)
+    else if (target?.needsReply && this.records.recipient(target.id, sender)) this.records.settle(target.id, sender, 'answered', this.now(), m.id)
   }
 
   /** A message stored for its recipients; the change is queued for the listeners. A missing reply target is the sender's `unknown_message` */

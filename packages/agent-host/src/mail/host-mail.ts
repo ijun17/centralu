@@ -177,7 +177,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       return party?.kind === 'session' ? delivery.remind(party.sessionId, text) : false
     },
   })
-  const mail: MailPort = mailPorts(localMail(mailbox, addressOf), remoteMail(across, records), {
+  const mail: MailPort = mailPorts(localMail(mailbox, addressOf), remoteMail(across, records, addressOf), {
     caller: (id) => {
       const s = sessions.sessionInfo(id)
       // Its parent: the session that started it, in this project or (recorded apart) another

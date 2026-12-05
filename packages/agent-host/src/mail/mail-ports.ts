@@ -14,7 +14,7 @@ export type MailPortsHost = {
   caller(sessionId: string): MailCaller | undefined
   assistantAddress(): string | null
   address(sessionId: string): string
-  records: Pick<MailboxRecords, 'message' | 'recipient'>
+  records: Pick<MailboxRecords, 'message' | 'recipient' | 'recipients'>
   /** Absent when this host links no computer */
   across?: Pick<MailAcross, 'foreign' | 'personTarget' | 'parentHost' | 'shownAddress'>
 }
@@ -62,8 +62,9 @@ export function mailPorts(local: LocalMail, remote: MailImpl, host: MailPortsHos
     },
     reply: async (caller, input) => {
       const answers = host.records.message(input.mailId.trim())
-      // Mail from a linked computer that the caller was sent: its answer goes back there
-      const far = answers && answers.sender !== me(caller) && across?.foreign(answers.sender) && host.records.recipient(answers.id, me(caller))
+      // A thread with a linked computer: mail from there the caller was sent, or the caller's own mail to there, is answered there (design §5.1)
+      const mine = answers?.sender === me(caller)
+      const far = answers && (mine ? host.records.recipients(answers.id).some((r) => across?.foreign(r.recipient)) : across?.foreign(answers.sender) && host.records.recipient(answers.id, me(caller)))
       return (far ? remote : local).reply(caller, input)
     },
     handled: local.handled,

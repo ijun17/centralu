@@ -20,6 +20,10 @@ type World = {
   archiveB: () => void
   /** A mail from `b` to `a`, as `a`'s side keeps it */
   fromB: (text: string) => string
+  /** A mail `a` sent `b`, as `a`'s side keeps it */
+  toB: (text: string) => string
+  /** What became of `a`'s side's copy for `b` of mail `id` */
+  settled: (id: string) => string | null | undefined
 }
 
 function localWorld(): World {
@@ -29,6 +33,8 @@ function localWorld(): World {
     bInbox: () => w.records.unreadFor(B).map((p) => p.message.body),
     archiveB: () => void w.sessions.delete('b'),
     fromB: (text) => w.mail.send(B, { to: A, text, needsReply: true }).id,
+    toB: (text) => w.mail.send(A, { to: B, text, needsReply: true }).id,
+    settled: (id) => w.records.recipient(id, B)?.settled,
   }
 }
 
@@ -40,6 +46,8 @@ function remoteWorld(): World {
     send: async (caller: string, input: { to: string; text: string; needsReply: boolean; replyTo?: string }) => {
       try {
         const m = input.replyTo ? there.mail.send(addr(caller), { to: input.to, text: input.text, needsReply: false }) : there.mail.send(addr(caller), input)
+        // The copy on the caller's side, as the link writes it once the other side took it
+        here.mail.sentAcross(addr(caller), { id: m.id, to: input.to, text: input.text, needsReply: input.needsReply, ...(input.replyTo ? { replyTo: input.replyTo } : {}) })
         return { ok: true as const, messageId: m.id, to: 'beta', address: input.to, computer: 'Box' }
       } catch (e) {
         return { ok: false as const, why: e instanceof MailRefused ? e.refusal.why : 'failed', said: { fact: 'refused' as const, computer: 'Box', why: e instanceof MailRefused ? e.refusal.why : 'failed' } }
@@ -47,10 +55,12 @@ function remoteWorld(): World {
     },
   }
   return {
-    impl: remoteMail(across, here.records),
+    impl: remoteMail(across, here.records, addr),
     bInbox: () => there.records.unreadFor(B).map((p) => p.message.body),
     archiveB: () => void there.sessions.delete('b'),
     fromB: (text) => here.mail.send(B, { to: A, text, needsReply: true }).id,
+    toB: (text) => here.mail.send(A, { to: B, text, needsReply: true }).id,
+    settled: (id) => here.records.recipient(id, B)?.settled,
   }
 }
 
@@ -81,6 +91,15 @@ describe.each([
     expect(r.answers.id).toBe(asked)
     expect(w.bInbox()).toEqual(['the first'])
   })
+
+  it("writes a reply to one's own mail to its recipient, and takes that mail's mark down (design §5.1)", async () => {
+    const w = make()
+    const own = w.toB('the plan')
+    const r = await w.impl.reply('a', { mailId: own, text: 'and the second' })
+    expect(r.to).toBe(B)
+    expect(w.bInbox()).toContain('and the second')
+    expect(w.settled(own)).toBe('answered')
+  })
 })
 
 describe('the one mailbox port', () => {
@@ -100,7 +119,9 @@ describe('the one mailbox port', () => {
       assistantAddress: () => null,
       address: (id) => (id === 'm1.w' ? FAR : addr(id)),
       // Mail `b` sent reads as sent from the linked computer's session when `farB` is set
-      records: { message: (id) => { const m = w.records.message(id); return m && farB.on && m.sender === B ? { ...m, sender: FAR } : m }, recipient: (id, r) => w.records.recipient(id, r) },
+      records: { message: (id) => { const m = w.records.message(id); return m && farB.on && m.sender === B ? { ...m, sender: FAR } : m }, recipient: (id, r) => w.records.recipient(id, r),
+        // Mail sent to `b` reads as sent to the linked computer's session when `farB` is set
+        recipients: (id) => w.records.recipients(id).map((r) => (farB.on && r.recipient === B ? { ...r, recipient: FAR } : r)) },
       across: { foreign: (a) => a === FAR, parentHost: () => 'hub-bbbbbbbb', personTarget: () => null, shownAddress: () => null },
     })
     return { w, port, wrote, farB }
@@ -127,6 +148,15 @@ describe('the one mailbox port', () => {
     await port.reply('a', { mailId: id, text: 'a' })
     farB.on = true
     await port.reply('a', { mailId: id, text: 'a' })
+    expect(wrote).toEqual([`local reply ${id}`, `remote reply ${id}`])
+  })
+
+  it("answers one's own mail where its recipient lives (design §5.1)", async () => {
+    const { w, port, wrote, farB } = ports()
+    const id = w.mail.send(A, { to: B, text: 'q', needsReply: true }).id
+    await port.reply('a', { mailId: id, text: 'more' })
+    farB.on = true
+    await port.reply('a', { mailId: id, text: 'more' })
     expect(wrote).toEqual([`local reply ${id}`, `remote reply ${id}`])
   })
 })
