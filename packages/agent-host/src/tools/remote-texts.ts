@@ -2,17 +2,13 @@ import { gitRemoteKey } from '@cc/protocol'
 import { withoutStop } from '../tool-answers.js'
 import { NOT_CONNECTED, NOT_CONNECTED_PHRASE, NOT_REACHABLE } from '../adapters/contract.js'
 import { call, FILL } from '../call-shape.js'
-import type { AcrossFact, ConnectAttempt } from '../mail/across-fact.js'
+import type { AcrossFact } from '../mail/across-fact.js'
 import { shortId } from '../session-ref.js'
 import { durationText } from '../timing.js'
 import type { RemoteStartTexts } from '../sessions/remote-agents.js'
-import { ASK_THE_PERSON, quittingNow } from './start-texts.js'
-
-/** How this computer's attempt to connect a machine that is away stands, as a clause after "not reachable; " */
-const attemptClause = (a: ConnectAttempt): string =>
-  'underWay' in a
-    ? 'an attempt to connect it is still under way'
-    : `the attempt to connect it just now failed: ${withoutStop(a.failed)}`
+import { ASK_THE_PERSON, startDeniedText } from './start-texts.js'
+import { quittingNow } from '../sessions/host-tenure.js'
+import { olderCentralu } from '../links/machine-reach.js'
 
 /**
  * A remote address as an answer may show it (#1038): the repository it names, never the address as written, which can carry a user and a
@@ -37,7 +33,7 @@ export const REMOTE_START_TEXTS: RemoteStartTexts = {
   stillConnecting: (machine) => `${machine} is still connecting to this computer, so nothing was made there. Try again in a moment.`,
   olderThere: (machine) => `${machine} runs an older Centralu, which takes no work from this computer. Update Centralu on ${machine}, or start the session here.`,
   autoUnknown: (machine, said) => `Could not tell whether ${machine} takes auto from this computer: ${withoutStop(acrossRefused(said))}. Nothing was started there.`,
-  denied: (machine) => `The person did not allow this session to start an agent on ${machine}. Do not start one again unless they tell you to. ${ASK_THE_PERSON}`,
+  denied: startDeniedText,
   withdrawn: `No session was created: the question to the person was withdrawn. ${ASK_THE_PERSON}`,
   lowered: (now, preset, machine) => `This session now runs under ${now}, below the ${preset} the child would have run under, so nothing was started on ${machine}. Start it again if it is still wanted. ${ASK_THE_PERSON}`,
   notMade: (tool, machine, said) => `Could not start ${tool} on ${machine}: ${withoutStop(acrossRefused(said))}. ${ASK_THE_PERSON}`,
@@ -79,7 +75,7 @@ const REFUSED_WHY: Record<string, (computer: string, to: string) => string> = {
 
 /** Why a machine could not be asked just now (`AcrossFact`: away, or a failure), as a noun phrase: this computer's attempt to connect it, a failure's cause */
 export const notAskedWhy = (said: AcrossFact): string => {
-  if (said.fact === 'away') return said.waitsForPerson ? NOT_CONNECTED : `${NOT_REACHABLE}${said.attempt ? `; ${attemptClause(said.attempt)}` : ''}`
+  if (said.fact === 'away') return said.waitsForPerson ? NOT_CONNECTED : `${NOT_REACHABLE}${said.attempt ? `; ${withoutStop(said.attempt)}` : ''}`
   if (said.fact === 'no_answer') return `did not answer ${noAnswerWithin(said.within)}`
   if (said.fact === 'dropped') return 'its link dropped before it answered'
   return said.fact === 'failed' ? said.cause : said.fact === 'refused' ? `refused: ${said.why}` : said.fact
@@ -112,13 +108,13 @@ export function acrossRefused(said: AcrossFact, to = 'that session'): string {
     case 'away':
       return said.waitsForPerson
         ? `${said.computer} ${NOT_CONNECTED_PHRASE}.`
-        : `${said.computer} is ${NOT_REACHABLE}${said.attempt ? `; ${attemptClause(said.attempt)}` : ''}. Try again once its link is back.`
+        : `${said.computer} is ${NOT_REACHABLE}${said.attempt ? `; ${withoutStop(said.attempt)}` : ''}. Try again once its link is back.`
     case 'unlinked':
       return `${said.computer} is not linked to this computer now.`
     case 'connecting':
       return `${said.computer} is still connecting to this computer. Try again in a moment.`
     case 'older':
-      return `${said.computer} runs an older Centralu, which cannot do this. Update it there.`
+      return `${olderCentralu(said.computer)}. Update it there.`
     case 'unsure':
       return `the send to ${said.computer} did not finish${said.error ? ` (${said.error})` : ''}, so it may have arrived. Send it again with the same words: it is never written there twice.`
     case 'refused':

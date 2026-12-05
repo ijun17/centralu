@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { CreateSessionParams, SessionInfo, ToolName } from '@cc/protocol'
 import { autoCompactPlan } from './auto-compact.js'
 import { autoCompactOf, launchRefusal, sessionLiveDefaults, isAssistantKind, errorMessage } from '@cc/protocol'
-import type { AgentAdapter, CreateSessionOpts, EventSink, SessionApps, SessionHandle } from '../adapters/contract.js'
+import { NO_AGENT_ADAPTER, type AgentAdapter, type CreateSessionOpts, type EventSink, type SessionApps, type SessionHandle } from '../adapters/contract.js'
 import type { AppRef } from '../apps/external/runtime.js'
 import type { ForkBase, Worktree } from '../dev-services/git-worktree.js'
 import { writeHandoffNoteSync } from '../dev-services/handoff-notes.js'
@@ -32,6 +32,7 @@ import { codeIntelligenceKey, codeIntelligenceOff } from './session-facts.js'
 import { withTimeout } from '../timing.js'
 import { worktreeSetupNotice, type WorktreeSessions } from './worktree-sessions.js'
 import type { ApprovalRules } from './approval-rules.js'
+import { quittingNow } from './host-tenure.js'
 
 /**
  * Where the marker "conversation up to here belongs to the old tool" is stored.
@@ -203,7 +204,7 @@ export class SessionStarts {
     const from = original ? this.host.meta.get(original) : undefined
     const askedBy = params.askedBy ?? (from?.askedBy && this.host.meta.get(from.askedBy)?.projectId === params.projectId ? from.askedBy : undefined)
     if (!params.tool) {
-      throw rpcError('No agent adapter is available. Install and configure an agent CLI before creating a session.', 'tool_not_installed')
+      throw rpcError(NO_AGENT_ADAPTER, 'tool_not_installed')
     }
     const adapter = this.host.adapters.get(params.tool)
     if (!adapter) throw rpcError(`Unknown tool: ${params.tool}`, 'tool_not_installed')
@@ -351,7 +352,7 @@ export class SessionStarts {
       // The host began leaving while it came up (#839): its handles are let go of, so this one is stopped here
       if (this.host.lettingGo) {
         await handle.dispose().catch(() => {})
-        throw rpcError('Centralu is restarting or quitting', 'refused', { data: { reason: 'quitting', step: 'quitting', cause: '', left: [] } })
+        throw rpcError(quittingNow(), 'refused', { data: { reason: 'quitting', step: 'quitting', cause: '', left: [] } })
       }
     } catch (err) {
       this.host.apps.starting.delete(id)

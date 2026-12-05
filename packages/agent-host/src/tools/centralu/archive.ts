@@ -9,7 +9,7 @@ import { call } from '../../call-shape.js'
 import { trashFlow, command } from './command.js'
 import { rows } from './projects.js'
 import { dayText } from '../../timing.js'
-import { NO_WINDOW } from './words.js'
+import { NO_WINDOW, notListed } from './words.js'
 
 /*
  * The session archive (#1219). Listing, restoring and moving subagent steps there act at once; deleting for good waits
@@ -107,7 +107,7 @@ export const ARCHIVE_TEXTS: ArchiveTexts = {
     steps
       ? `Moved ${plural(steps, 'subagent step')} (${bytesText(bytes)}) of ${sessionId} to the session archive. Its conversation and launch cards stay; a subagent still running goes on writing its new steps under its card. restore_archived with what "steps" puts them back.`
       : `${sessionId} holds no subagent steps to move.`,
-  notListed: (id) => `No session [${id}] is listed; ${call('sessions', 'find')} shows them. Nothing was archived.`,
+  notListed: (id) => `${notListed(id)} Nothing was archived.`,
   cannotArchive: 'This host cannot archive a session from here.',
   notArchived: ({ id, name }, reason) => `${shown(name)} [${id}] was not archived: ${NOT_ARCHIVED[reason] ?? `it was refused (${reason})`}.`,
   stepsRestored: (id) => `Put the archived subagent steps of ${id} back under their launch cards.`,

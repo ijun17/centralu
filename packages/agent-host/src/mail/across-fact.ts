@@ -1,6 +1,3 @@
-/** How the attempt to connect a machine that a call waited on stands: still under way, or failed, in the window's words */
-export type ConnectAttempt = { underWay: true } | { failed: string }
-
 /**
  * Why a call to another computer did not go (a send, or an act on a machine's session or project), as facts (design §10: sessions/ and mail/ pass facts, tools/ words them, tools/remote-texts.ts `acrossRefused`).
  * `refused`: the other side refused it, `why` its word (`HubMailResult.why`, or the code of its error); `failed`: the call went wrong without a word
@@ -13,7 +10,7 @@ export type AcrossFact =
    * `waitsForPerson`: nothing here connects it until the person does (`NOT_CONNECTED`); `attempt`: how this computer's attempt to connect it
    * failed (`RoutedMachine.whyDown`, #1532), so an agent can tell a machine that is off from one whose ssh is refused
    */
-  | { fact: 'away'; computer: string; waitsForPerson?: true; attempt?: ConnectAttempt }
+  | { fact: 'away'; computer: string; waitsForPerson?: true; attempt?: string }
   | { fact: 'unlinked' | 'connecting' | 'older' | 'parent_gone' | 'unreadable' | 'no_tool'; computer: string }
   | { fact: 'no_project' }
   | { fact: 'unsure'; computer: string; error: string | null }

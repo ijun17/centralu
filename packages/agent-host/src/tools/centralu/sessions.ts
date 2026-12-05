@@ -10,9 +10,9 @@ import { label, shortId } from '../../session-ref.js'
 import { housekeepingFlow, command } from './command.js'
 import { acrossRefused } from '../remote-texts.js'
 import type { HandoffRefused } from '../../adapters/contract.js'
-import { cardWithdrawn } from '../../tool-answers.js'
+import { cardDenied, cardWithdrawn } from '../../tool-answers.js'
 import { durationText } from '../../timing.js'
-import { NO_WINDOW, notPlain, unreachableNow } from './words.js'
+import { NO_WINDOW, notListed, notPlain, unreachableNow } from './words.js'
 
 const FROM_RECORD = 'Hand it off from the record (mode "record").'
 
@@ -42,7 +42,7 @@ function handoffRefusal(r: HandoffRefused): string {
     case 'errorState':
       return `${trustedJsonText(r.name)} is in an error state and cannot write a note. ${FROM_RECORD}`
     case 'denied':
-      return `The person did not allow handing off ${trustedJsonText(r.name)}. Do not ask again unless they tell you to.`
+      return cardDenied(`${trustedJsonText(r.name)} was not handed off`)
     case 'gone':
       return `${trustedJsonText(r.name)} is gone.`
     case 'disappeared':
@@ -156,7 +156,7 @@ export const SESSIONS = [
 export const SESSION_HOUSEKEEPING_TEXTS = {
   noWindow: NO_WINDOW,
   askingSelf: 'This session is the one asking; it does not change itself.',
-  notListed: (id) => `No session ${shortId(id)} is listed; ${call('sessions', 'find')} shows them.`,
+  notListed,
   unreachable: (row) => unreachableNow(label(row)),
   nameMissing: 'Give name: the new name of the session.',
   nameHidden: notPlain('name'),

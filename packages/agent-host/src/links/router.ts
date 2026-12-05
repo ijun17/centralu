@@ -1,6 +1,5 @@
 import { RpcMethods, callBudgetMs, unheard, type RpcMethodName } from '@cc/protocol'
 import type { CallContext } from '../transport/server.js'
-import type { ConnectAttempt } from '../mail/across-fact.js'
 import { decodeNumber, encodeNumber, findMachine, qualifiedMachine } from './machine-ids.js'
 import { awaySentence, windowAwaySentence } from './machine-reach.js'
 import type { Qualifier } from './qualifier.js'
@@ -67,8 +66,6 @@ export interface RoutedMachine {
   continuesCutTurns?(): boolean
   /** The attempt to connect it that a call made or waited on, as a clause for the answer to a call it could not take (it is still under way, or it failed and why); null when up or unsaid */
   readonly whyDown?: string | null
-  /** `whyDown` as its fact, for an agent */
-  readonly connectAttempt?: ConnectAttempt | null
   /**
    * Keeps the delete of one of its projects (its own id) while it cannot be asked (#2330, pending-project-deletes.ts):
    * the project and its sessions leave `lastKnown` at once. Absent: such a delete is refused like any other call

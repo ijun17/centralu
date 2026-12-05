@@ -1,5 +1,5 @@
 import type { AppToolSpec } from '../adapters/contract.js'
-import { RUN_STATUS_TOOL } from '../sessions/app-call-bounds.js'
+import { RUN_NEEDS_ID, RUN_STATUS_TOOL, unknownRun } from '../sessions/app-call-bounds.js'
 import type { AttachTexts } from '../sessions/app-access.js'
 import type { AppCallTexts } from '../sessions/app-results.js'
 import type { AppCheckTexts } from '../sessions/app-sessions.js'
@@ -30,10 +30,10 @@ export const APP_CALL_TEXTS: AppCallTexts = {
   appCardLate: (seconds) =>
     `The person did not answer the card for this call within ${seconds} s, so it was withdrawn and nothing ran. Tell them what you want to do, and call again once they agree.`,
   appCardWithdrawn: 'The card for this call was withdrawn. Nothing ran.',
-  runNeedsId: `${RUN_STATUS_TOOL} needs a run_id`,
+  runNeedsId: RUN_NEEDS_ID,
   runRunning: (runId, seconds) => `Run ${runId} is still running${seconds === undefined ? '' : ` (${seconds} s so far)`}. Check again a little later.`,
   runFinished: (runId, status, durationMs) => `Run ${runId} has finished (${status}${durationMs === undefined ? '' : `, ${durationText(durationMs)}`}). Its result:`,
-  runUnknown: (runId) => `Unknown run id: ${runId} — a session can see only the runs it started on this app`,
+  runUnknown: unknownRun,
   runLogged: (runId, status, error) => `Run ${runId}: ${status}${error ? ` — ${error}` : ''}${status === 'running' ? '' : ' (its result is no longer kept)'}`,
   appCallEnded: (status, error) => `The app call ${status === 'cancelled' ? 'was cancelled' : status === 'rejected' ? 'was refused' : 'failed'} — ${error ?? 'no reason was given'}`,
 }

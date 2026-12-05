@@ -25,6 +25,9 @@ import type { UpdateCut, UpdateStep } from './turn-continue.js'
 import type { TurnInputs } from './turn-inputs.js'
 import type { UsageRecorder } from './usage-recorder.js'
 
+/** A Centralu that is going away just now, here (`Centralu`) or on a machine; no full stop, so a sentence can end on it */
+export const quittingNow = (centralu = 'Centralu'): string => `${centralu} is restarting or quitting; try again once it is back`
+
 /**
  * What the host's tenure reaches of the session manager (#1143), typed as the manager declares each member. The manager builds it with
  * getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
@@ -171,7 +174,7 @@ export class HostTenure {
   }
   /** Refuses a process swap asked for while the handles are let go of (#839): the sweep would miss the new process */
   refuseWhileLettingGo(): void {
-    if (this.lettingGo()) throw refusedWith('Centralu is restarting or quitting; try again once it is back', { reason: 'quitting' })
+    if (this.lettingGo()) throw refusedWith(quittingNow(), { reason: 'quitting' })
   }
 
   async disposeAll(): Promise<void> {

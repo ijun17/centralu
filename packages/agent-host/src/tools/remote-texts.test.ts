@@ -26,10 +26,10 @@ describe('a call to another computer that did not go', () => {
 
   // A list or a search names each machine it could not ask with why, from the fact (a failure's cause, the attempt to connect it)
   it('names the machines a list or a search could not ask, each with why', () => {
-    expect(awayPhrase({ fact: 'away', computer: 'Box', attempt: { failed: 'ssh refused' } })).toBe(
+    expect(awayPhrase({ fact: 'away', computer: 'Box', attempt: 'the attempt to connect it just now failed: ssh refused' })).toBe(
       'is not reachable right now; the attempt to connect it just now failed: ssh refused',
     )
-    expect(awayPhrase({ fact: 'away', computer: 'Box', attempt: { underWay: true } })).toBe('is not reachable right now; an attempt to connect it is still under way')
+    expect(awayPhrase({ fact: 'away', computer: 'Box', attempt: 'an attempt to connect it is still under way' })).toBe('is not reachable right now; an attempt to connect it is still under way')
     expect(awayPhrase({ fact: 'no_answer', computer: 'Box', within: 4000 })).toBe('could not be asked just now (did not answer within 4 seconds)')
     expect(awayPhrase({ fact: 'dropped', computer: 'Box' })).toBe('could not be asked just now (its link dropped before it answered)')
     expect(notAsked([{ fact: 'away', computer: 'Desk', waitsForPerson: true }, { fact: 'failed', computer: 'Box', cause: 'EACCES' }])).toBe(

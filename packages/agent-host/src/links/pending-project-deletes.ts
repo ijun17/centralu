@@ -2,6 +2,7 @@ import { errorMessage } from '@cc/protocol'
 import { isObj } from '../json-value.js'
 import { older } from '../mail/across-core.js'
 import type { HeadersMirror, PendingProjectDelete, PendingProjectDeleteList } from './link-deps.js'
+import { olderCentralu } from './machine-reach.js'
 
 /**
  * The projects of one linked machine the person deleted while the machine could not be asked (#2330, docs/plans/remote-hub.md
@@ -99,7 +100,7 @@ export class PendingProjectDeletes {
           return
         }
         const failed = (this.failed.get(d.projectId) ?? 0) + 1
-        const why = older(err) ? `${name} runs an older Centralu, which cannot do this` : errorMessage(err)
+        const why = older(err) ? olderCentralu(name) : errorMessage(err)
         if (!older(err) && failed < TRIES) {
           this.failed.set(d.projectId, failed)
           log(`[links] ${name}: could not delete project "${d.name}", as asked here while it was away: ${why}. It is asked again`)

@@ -1,16 +1,18 @@
 import { oneLineText } from '@cc/protocol'
 import { NOT_CONNECTED_PHRASE, NOT_REACHABLE } from '../adapters/contract.js'
 import type { AcrossFact } from '../mail/across-fact.js'
-import type { ConnectAttempt } from '../mail/across-fact.js'
 
 /** How long a list of a machine's or a hub's projects may take before it counts as away for the call (#700, #984): a name is looked up on every ask_project, so one slow or half-open link must not hold the rest up; the link's own call timeout is much longer */
 export const LOOKUP_MS = 4000
 
 /** What these sentences read of a machine (`RoutedMachine`'s fields; not imported from `router.ts`, which imports this file) */
-type Away = { readonly name: string; readonly whyDown?: string | null; readonly waitsForPerson?: boolean; readonly connectAttempt?: ConnectAttempt | null }
+type Away = { readonly name: string; readonly whyDown?: string | null; readonly waitsForPerson?: boolean }
 
 /** A machine that is down, as a fact (`AcrossFact` away): one the person has to connect, or this computer's attempt to */
-export const awayFact = (m: Omit<Away, 'whyDown'>): AcrossFact => ({ fact: 'away', computer: m.name, ...(m.waitsForPerson ? { waitsForPerson: true as const } : m.connectAttempt ? { attempt: m.connectAttempt } : {}) })
+export const awayFact = (m: Away): AcrossFact => ({ fact: 'away', computer: m.name, ...(m.waitsForPerson ? { waitsForPerson: true as const } : m.whyDown ? { attempt: m.whyDown } : {}) })
+
+/** A machine whose Centralu predates the call; no full stop, so a sentence can go on */
+export const olderCentralu = (name: string): string => `${name} runs an older Centralu, which cannot do this`
 
 /** `NOT_REACHABLE`, with the attempt a call made to connect the machine (#1532): still under way, or failed in its own words */
 export const notReachable = (m: Pick<Away, 'whyDown'>): string => (m.whyDown ? `${NOT_REACHABLE}; ${oneLineText(m.whyDown, 300)}` : NOT_REACHABLE)

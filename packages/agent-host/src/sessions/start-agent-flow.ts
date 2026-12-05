@@ -8,7 +8,7 @@ import type {
   PermissionPreset,
   SessionInfo,
 } from '@cc/protocol'
-import type { ChildRunResult, StartAgentOpts } from '../adapters/contract.js'
+import { NO_AGENT_ADAPTER, type ChildRunResult, type StartAgentOpts } from '../adapters/contract.js'
 import type { DelegationHost } from './delegation-host.js'
 import { newAssistantAgentFolder } from './assistant-home.js'
 import { agentStartGateError } from './agent-start-gates.js'
@@ -102,7 +102,7 @@ export class AgentStartFlow {
     const gated = agentStartGateError(this.host, callerId, project.id)
     if (gated) return done({ ok: false, error: gated })
     const tool = opts.tool ?? this.host.firstTool(project.defaultTool)
-    if (!tool) return done({ ok: false, error: this.host.startTexts.startNoAdapter })
+    if (!tool) return done({ ok: false, error: NO_AGENT_ADAPTER })
     const adapter = this.host.adapters.get(tool)
     if (!adapter) return done({ ok: false, error: this.host.startTexts.startNoTool(tool, [...this.host.adapters.keys()]) })
     // The Assistant's child launches with no project's trust (#2577): a tool that cannot keep its folder's files out is refused before any card

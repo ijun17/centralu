@@ -1,6 +1,6 @@
 import { appKeyOf, sameApp, type ExternalAppInfo, type LinkedApp, type LinkedAppCallParams, type LinkedAppCallResult } from '@cc/protocol'
 import { unusableAs, type AppCallOutcome, type AppRef, type ExternalApps } from '../apps/external/runtime.js'
-import { DETACHED_KEEP_MS, RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS } from '../sessions/app-call-bounds.js'
+import { DETACHED_KEEP_MS, RUN_NEEDS_ID, RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS, unknownRun } from '../sessions/app-call-bounds.js'
 import { isObj } from '../json-value.js'
 import { raceTimeout } from '../timing.js'
 import { qualify } from './machine-ids.js'
@@ -134,13 +134,13 @@ export class LinkedAppCalls {
   /** A run of this session on this app: its outcome while it is kept here, else what its row says */
   private runStatus(from: LinkedCaller, session: string, ref: AppRef, args: Record<string, unknown>): LinkedAppCallResult {
     const runId = typeof args.run_id === 'string' ? args.run_id.trim() : ''
-    if (!runId) return rejected(`${RUN_STATUS_TOOL} needs a run_id`)
+    if (!runId) return rejected(RUN_NEEDS_ID)
     const kept = [...this.calls.values()].find((c) => c.from === from.id && c.session === session && c.runId === runId)
     if (kept?.done) return wire(kept.done)
     if (kept) return { status: 'running', runId, result: null, error: null, durationMs: Date.now() - kept.started }
     const caller = qualify(from.id, session)
     const row = this.deps.rt.runs(ref, 500).find((r) => r.id === runId && r.callerKind === 'session' && r.callerSessionId === caller)
-    if (!row) return rejected(`Unknown run id: ${runId} — a session can see only the runs it started on this app`)
+    if (!row) return rejected(unknownRun(runId))
     const status = RUN_STATUSES.find((s) => s === row.status) ?? 'error'
     return { status, runId, result: null, error: row.error ?? (status === 'running' ? null : 'its result is no longer kept'), durationMs: 0 }
   }

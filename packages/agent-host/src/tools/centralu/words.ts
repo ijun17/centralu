@@ -1,6 +1,8 @@
 import type { ProposalRefused } from '../../adapters/contract.js'
 import type { LookupTexts, Projects } from '../../sessions/app-lookup.js'
 import { shown } from '../../place-labels.js'
+import { call } from '../../call-shape.js'
+import { shortId } from '../../session-ref.js'
 
 /** What a command answers on a host with no window to call */
 export const NO_WINDOW = 'This host has no window calls to make.'
@@ -12,6 +14,9 @@ export const notPlain = (what: string, give = 'it'): string => `${what} has a co
 export const unreachableNow = (who: string): string => `${who} is on a machine that cannot be reached just now; try again when it answers.`
 
 /** How a refusal that names no linked machine begins, for every command that takes one */
+/** A session id no list holds: the sessions tool's find shows which do */
+export const notListed = (id: string): string => `No session ${shortId(id)} is listed; ${call('sessions', 'find')} shows them.`
+
 export const NO_MACHINE_LINKED = 'No machine is linked to this computer'
 
 /** How a refusal of a machine name no linked machine has begins, for every command that takes one */

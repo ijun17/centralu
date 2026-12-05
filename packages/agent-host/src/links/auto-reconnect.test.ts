@@ -942,8 +942,8 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     const at = Date.now()
     const answer = await r.reader.read('m1.w1', 1)
     expect(Date.now() - at).toBeLessThan(5_000 * SLOW)
-    expect(answer).toMatchObject({ ok: false, said: { fact: 'away', attempt: { failed: expect.any(String) } } })
-    expect(answer).toMatchObject({ said: { attempt: { failed: expect.stringContaining('Operation timed out') } } })
+    expect(answer).toMatchObject({ ok: false, said: { fact: 'away', attempt: expect.stringContaining('the attempt to connect it just now failed') } })
+    expect(answer).toMatchObject({ said: { attempt: expect.stringContaining('Operation timed out') } })
     expect(r.tunnel.opens).toBe(opens + 1)
     // The step after the minute it was at (two minutes), not the first step again as the person's Connect would give
     await eventually(() => r.hub.row().status === 'away')
@@ -957,7 +957,7 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     const at = Date.now()
     const answer = await r.reader.read('m1.w1', 1)
     expect(Date.now() - at).toBeLessThan(1_000 * SLOW)
-    expect(answer).toMatchObject({ ok: false, said: { fact: 'away', attempt: { underWay: true } } })
+    expect(answer).toMatchObject({ ok: false, said: { fact: 'away', attempt: 'an attempt to connect it is still under way' } })
     await eventually(() => r.hub.row().status === 'connected')
   })
 
@@ -972,7 +972,7 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     const answer = await r.reader.read('m1.w1', 1)
     // Not the minute an attempt under way was waited for, nor the attempt's own 1.5 s
     expect(Date.now() - at).toBeLessThan(1_000 * SLOW)
-    expect(answer).toMatchObject({ ok: false, said: { fact: 'away', attempt: { underWay: true } } })
+    expect(answer).toMatchObject({ ok: false, said: { fact: 'away', attempt: 'an attempt to connect it is still under way' } })
     await pressed
     expect(r.tunnel.opens).toBe(opens + 1)
   })
@@ -997,7 +997,7 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     expect(r.tunnel.opens).toBe(opens + 1)
     const at = Date.now()
     for (let i = 0; i < 5; i++) {
-      expect(await r.reader.read('m1.w1', 1)).toMatchObject({ ok: false, said: { fact: 'away', attempt: { failed: expect.any(String) } } })
+      expect(await r.reader.read('m1.w1', 1)).toMatchObject({ ok: false, said: { fact: 'away', attempt: expect.stringContaining('the attempt to connect it just now failed') } })
     }
     expect(Date.now() - at).toBeLessThan(2_000 * SLOW)
     expect(r.tunnel.opens).toBe(opens + 1)

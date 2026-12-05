@@ -1,4 +1,5 @@
 import { durationText } from '../../timing.js'
+import { NO_AGENT_ADAPTER } from '../../adapters/contract.js'
 import { randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/server'
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/server/validators/ajv'
@@ -350,7 +351,7 @@ function brokerRow(ledger: RunLedger | null, app: AppRef, tool: BrokerToolName |
  */
 function pickAgentTool(declared: boolean | string[] | undefined, requested: string | undefined, fallback: string | null): { tool: string } | { error: string } {
   if (declared === true) {
-    if (!fallback) return { error: 'No agent adapter is available. Install and configure an agent CLI before running an agent.' }
+    if (!fallback) return { error: NO_AGENT_ADAPTER }
     if (requested !== undefined && requested !== fallback) {
       return {
         error:

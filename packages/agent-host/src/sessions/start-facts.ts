@@ -36,7 +36,6 @@ export type StartTexts = {
   startProjectGone(elsewhere: boolean): string
   /** Rides with the start's answer: a session outside any project asked for a worktree */
   startNoWorktree: string
-  startNoAdapter: string
   startNoTool(tool: string, installed: readonly string[]): string
   startCannotOutside(label: string, can: readonly string[]): string
   /** The remedy a retired model chosen by the person's setting for `difficulty` names, and the refusal that names the setting */

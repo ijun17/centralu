@@ -5,15 +5,13 @@ import { label, shortId } from '../session-ref.js'
 import type { Started, StartTexts, StartTold } from '../sessions/start-facts.js'
 import { setupProblemsShown } from '../sessions/worktree-sessions.js'
 import { questionWithdrawn, withoutStop } from '../tool-answers.js'
+import { quittingNow } from '../sessions/host-tenure.js'
 
 /**
  * Said to the calling model when a start is refused or cut short (#660). A model that reads only "could not" tends
  * to do the job with its own CLI's subagents, which the person does not see in the sidebar and did not agree to.
  */
 export const ASK_THE_PERSON = 'Do not do this with your own subagents instead: tell the person what stopped it and let them decide.'
-
-/** A Centralu that is going away just now, here (`Centralu`) or on a machine; no full stop, so a sentence can end on it */
-export const quittingNow = (centralu = 'Centralu'): string => `${centralu} is restarting or quitting; try again once it is back`
 
 /*
  * What a start says once it has a session or has none (design §13 W20, and its notice for a start that waited, design §12): one text
@@ -38,6 +36,10 @@ export function waitingText(settingUp: boolean): string {
     ? 'Starting your child in a new worktree, which is being set up. You are told when it starts, with its task mail, or why it did not; meanwhile do other work or end your turn.'
     : "No session yet: it waits for the person's answer on a card. You are told when it starts or is refused; meanwhile do other work or end your turn."
 }
+
+/** The person's No to a start's card, here (`another agent`) or on a machine */
+export const startDeniedText = (machine?: string) =>
+  `The person did not allow this session to start ${machine ? `an agent on ${machine}` : 'another agent'}. Do not start one again unless they tell you to. ${ASK_THE_PERSON}`
 
 const setting = (difficulty: string) => `the person's choice for ${difficulty} work in Settings → Agents`
 
@@ -65,7 +67,7 @@ export const START_TEXTS: StartTexts = {
     const where = level !== null ? `you are at level ${level} of your project, the deepest the person allows` : 'your level could not be read, so you are held at the deepest the person allows'
     return `${where}. Do the work yourself, or say in your reply what is needed; the person can raise the limit.`
   },
-  startDenied: `The person did not allow this session to start another agent. Do not start one again unless they tell you to. ${ASK_THE_PERSON}`,
+  startDenied: startDeniedText(),
   startWithdrawn: `${questionWithdrawn('no agent was started')} ${ASK_THE_PERSON}`,
   startUntrusted: `The person stopped trusting this session's project, so no agent was started. ${ASK_THE_PERSON}`,
   askerGone: 'The session that asked is no longer here.',
@@ -82,7 +84,6 @@ export const START_TEXTS: StartTexts = {
   startNoProject: 'This session belongs to no project, so it cannot start agents.',
   startProjectGone: (elsewhere) => (elsewhere ? 'That project is not on this computer.' : "This session's project is no longer registered."),
   startNoWorktree: 'a session outside any project has no worktree, so it started without one',
-  startNoAdapter: 'No agent adapter is available. Install and configure an agent CLI before starting an agent.',
   startNoTool: (tool, installed) => `No agent named "${tool}" here. Installed tools: ${installed.join(', ') || 'none'}.`,
   startCannotOutside: (label, can) => `${label} cannot run a session outside any project${can.length ? `; start it with tool ${can.map((n) => `"${n}"`).join(' or ')}` : ''}.`,
   startSettingRemedy: (difficulty) => `name a model (it is ${setting(difficulty)})`,

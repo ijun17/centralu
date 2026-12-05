@@ -32,7 +32,6 @@ import { credentialCheck, verifierOf } from '../lifecycle/serve-credentials.js'
 import { credentialsOf, dataDirError, HostWorksOnStore, shimNames, StartedNotServing, SwitchUnderWay, thisHubName, type ConnectionLine, type RemoteCredential, type Endpoint, type HostStart, type RemoteAutostart, type RemoteInstall, type Tunnel } from './tunnel.js'
 import { acceptanceKey, compareVersions, mayConnect } from './versions.js'
 import { isNoAnswer } from './away.js'
-import type { ConnectAttempt } from '../mail/across-fact.js'
 import { readSwitchStatus, switchResult, type SwitchState } from './update.js'
 
 /**
@@ -456,14 +455,6 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
     if (this.attemptUnderWay) return 'an attempt to connect it is still under way'
     if (!this.callFailure || Date.now() - this.callFailureAt > CALL_FAILURE_KEPT_MS) return null
     return `the attempt to connect it just now failed: ${this.callFailure}`
-  }
-
-  /** `whyDown` as its fact, for an agent (tools/ words it) */
-  get connectAttempt(): ConnectAttempt | null {
-    if (this.reachable) return null
-    if (this.attemptUnderWay) return { underWay: true }
-    if (!this.callFailure || Date.now() - this.callFailureAt > CALL_FAILURE_KEPT_MS) return null
-    return { failed: this.callFailure }
   }
 
   /** An install, update or other operation the person started is running: its retries are part of it (`retryLater`) */
