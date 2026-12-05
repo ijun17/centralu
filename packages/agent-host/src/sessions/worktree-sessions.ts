@@ -16,8 +16,10 @@ import {
   isSessionId,
   atRest,
   workTasks,
+  errorMessage,
 } from '@cc/protocol'
 import type { SessionHandle } from '../adapters/contract.js'
+import { asObj } from '../json-value.js'
 import type { Store } from '../dev-services/store.js'
 import { inTurn } from '../idle.js'
 import { gitSummary, gitRevParse } from '../dev-services/git.js'
@@ -97,7 +99,7 @@ function worktreeFolderState(path: string): 'present' | 'gone' | { unreachable: 
     return 'present'
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code
-    if (code !== 'ENOENT') return { unreachable: `${code ?? 'error'}: ${(e as Error).message}` }
+    if (code !== 'ENOENT') return { unreachable: `${code ?? 'error'}: ${errorMessage(e)}` }
   }
   const parent = dirname(path)
   try {
@@ -246,8 +248,8 @@ export class WorktreeSessions {
       if (taken?.existing) this.host.store.settings.setAppSetting(branchWasThereKey(id), branch)
       base = forkBase
     } catch (err) {
-      const msg = (err as { stderr?: string; message?: string }).stderr ?? (err as Error).message
-      throw rpcError(`Could not create the worktree: ${String(msg).trim()}`)
+      const stderr = asObj(err).stderr
+      throw rpcError(`Could not create the worktree: ${(typeof stderr === 'string' ? stderr : errorMessage(err)).trim()}`)
     }
     // Sets up the empty workspace (#69): copy files -> run the setup command. This order is exactly what VK
     // verified
@@ -256,7 +258,7 @@ export class WorktreeSessions {
       setupProblems = await this.provisionWorktree(params.cwd, worktree, params.projectId)
     } catch (err) {
       const left = await this.discardNewWorktree(params.cwd, worktree, params.projectId, taken?.existing)
-      throw rpcError(`Could not set up the worktree: ${(err as Error).message}${left ? ` (${left})` : ''}`)
+      throw rpcError(`Could not set up the worktree: ${errorMessage(err)}${left ? ` (${left})` : ''}`)
     }
     return { worktree, setupProblems, base, branchWasThere: taken?.existing === true }
   }
@@ -478,7 +480,7 @@ export class WorktreeSessions {
         // A missing file is skipped, but leaves a trace — if .env silently never arrives, that is discovered
         // much too late
         if (isMissingPathError(err)) problem(`copy skipped (missing): ${f}`)
-        else problem(`copy refused: ${f} — ${(err as Error).message}`)
+        else problem(`copy refused: ${f} — ${errorMessage(err)}`)
         continue
       }
 
@@ -486,7 +488,7 @@ export class WorktreeSessions {
       try {
         dst = await prepareCopyTarget(worktree.path, f)
       } catch (err) {
-        problem(`copy refused (bad target): ${f} — ${(err as Error).message}`)
+        problem(`copy refused (bad target): ${f} — ${errorMessage(err)}`)
         continue
       }
       /*
@@ -500,7 +502,7 @@ export class WorktreeSessions {
         // back to a plain copy if that fails
         await copyTree(src, dst, { links: { from: projectCwd, to: worktree.path } })
       } catch (err) {
-        problem(`copy failed: ${f} — ${(err as Error).message}`)
+        problem(`copy failed: ${f} — ${errorMessage(err)}`)
       }
       // Links inside the tree are checked only after the copy finishes — the line between what stays
       // and what gets removed lives in dropEscapingLinks.
@@ -647,18 +649,18 @@ export class WorktreeSessions {
       try {
         await gitWorktreeRemove(cwd, path, { unlocked: true, worktreeRoot: this.host.worktreeRoot })
       } catch (e) {
-        return { ok: true, branch, setAside, warning: `The session is in the session archive, but worktree ${path} and branch ${branch} were left: ${(e as Error).message}. Recovery files are at ${worktreeRecoveryDir(target.id)}.` }
+        return { ok: true, branch, setAside, warning: `The session is in the session archive, but worktree ${path} and branch ${branch} were left: ${errorMessage(e)}. Recovery files are at ${worktreeRecoveryDir(target.id)}.` }
       }
       if (this.branchWasThere(target.id, branch)) return { ok: true, branch, setAside, note: `Branch ${branch} was kept: it was there before this session started on it.` }
       try {
         await gitBranchDelete(cwd, branch, this.host.gitTrust(target.projectId))
         await clearRecoveredBranchMark(cwd, branch).catch(() => {})
       } catch (e) {
-        return { ok: true, branch, setAside, warning: `The session is in the session archive and its worktree was removed, but branch ${branch} was left: ${(e as Error).message}. Recovery files are at ${worktreeRecoveryDir(target.id)}.` }
+        return { ok: true, branch, setAside, warning: `The session is in the session archive and its worktree was removed, but branch ${branch} was left: ${errorMessage(e)}. Recovery files are at ${worktreeRecoveryDir(target.id)}.` }
       }
       return { ok: true, branch, setAside }
     } catch (e) {
-      return { ok: false, error: `Could not finish removing "${branch}": ${(e as Error).message}. Any saved recovery files are at ${worktreeRecoveryDir(target.id)}.` }
+      return { ok: false, error: `Could not finish removing "${branch}": ${errorMessage(e)}. Any saved recovery files are at ${worktreeRecoveryDir(target.id)}.` }
     } finally {
       this.worktreeCleanup.delete(target.id)
     }
@@ -754,7 +756,7 @@ export class WorktreeSessions {
       // Said only when git no longer lists it afterwards (a locked entry stays)
       entry = !had ? "git had no entry for it" : (await listedNow().catch(() => true)) ? "git's entry for it is still listed" : "git's entry was pruned"
     } catch (e) {
-      return { ok: true, branch, setAside, note: `${gone}, but git's entry for it could not be pruned (${(e as Error).message}); branch ${branch} was left.` }
+      return { ok: true, branch, setAside, note: `${gone}, but git's entry for it could not be pruned (${errorMessage(e)}); branch ${branch} was left.` }
     }
     const head = `${gone}; the session is in the session archive and ${entry}.`
     if ((await gitRevParse(cwd, `refs/heads/${branch}`)) === null) {
@@ -773,7 +775,7 @@ export class WorktreeSessions {
       await gitBranchDelete(cwd, branch, this.host.gitTrust(target.projectId!))
       await clearRecoveredBranchMark(cwd, branch).catch(() => {})
     } catch (e) {
-      return { ok: true, branch, setAside, note: `${head} Branch ${branch} was left: ${(e as Error).message}.` }
+      return { ok: true, branch, setAside, note: `${head} Branch ${branch} was left: ${errorMessage(e)}.` }
     }
     return { ok: true, branch, setAside, note: `${head} The merged branch ${branch} was removed.` }
   }

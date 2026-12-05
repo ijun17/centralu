@@ -1,4 +1,4 @@
-import { oneLineText, recordedRowKind, type LaunchDemands } from '@cc/protocol'
+import { oneLineText, recordedRowKind, type LaunchDemands, errorMessage } from '@cc/protocol'
 import { remember } from './folder-cache.js'
 import type {
   ExternalSession,
@@ -161,7 +161,7 @@ export class ExternalConversations {
         })),
       }
     } catch (err) {
-      return { supported: false, reason: (err as Error).message, sessions: [] }
+      return { supported: false, reason: errorMessage(err), sessions: [] }
     }
   }
 
@@ -362,7 +362,7 @@ export class ExternalConversations {
         sessionId: info.id,
         error: {
           code: 'internal',
-          message: `Could not load past conversation: ${(err as Error).message}`,
+          message: `Could not load past conversation: ${errorMessage(err)}`,
           retryable: false,
         },
       })

@@ -33,7 +33,7 @@ export class HandoffNotes {
       return liveHeirOf(this.host.store, sessionId, (id) => this.host.meta.has(id) && !this.host.trashing.has(id))
     } catch (e) {
       // A delete never fails over this: the children stay on their own, as before #738
-      console.error(`[agent-host] no handoff heir read for ${sessionId.slice(0, 8)}: ${(e as Error).message}`)
+      console.error(`[agent-host] no handoff heir read for ${sessionId.slice(0, 8)}: ${errorMessage(e)}`)
       return null
     }
   }

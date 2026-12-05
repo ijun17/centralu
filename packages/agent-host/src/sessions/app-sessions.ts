@@ -14,7 +14,7 @@ import type {
   SessionInfo,
   ToolName,
 } from '@cc/protocol'
-import { appKeyOf, atRest, BUILDER_DEMANDS, noSuchAppText, sameApp } from '@cc/protocol'
+import { appKeyOf, atRest, BUILDER_DEMANDS, noSuchAppText, sameApp, errorMessage } from '@cc/protocol'
 import type { AgentAdapter, SessionHandle } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { inTurn } from '../idle.js'
@@ -129,7 +129,7 @@ export class AppSessions {
     try {
       return { app, builder: await this.createAppBuilder({ projectId: app.projectId, appId: app.appId }, params.tool) }
     } catch (e) {
-      return { app, builder: null, builderError: (e as Error).message }
+      return { app, builder: null, builderError: errorMessage(e) }
     }
   }
 

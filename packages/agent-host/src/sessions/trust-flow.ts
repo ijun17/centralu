@@ -1,4 +1,4 @@
-import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences, sameApp } from '@cc/protocol'
+import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences, sameApp, errorMessage } from '@cc/protocol'
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
 import type { CardShows, HostCards } from './host-cards.js'
 import { findApp, findProject, onMachine, readProjects, type Projects, type LookupTexts } from './app-lookup.js'
@@ -171,7 +171,7 @@ export class TrustFlow {
           return await this.setLimits(rpc, sessionId, req.changes, signal)
       }
     } catch (e) {
-      return { ok: false, error: (e as Error).message }
+      return { ok: false, error: errorMessage(e) }
     }
   }
 

@@ -1,3 +1,4 @@
+import { errorMessage } from '@cc/protocol'
 import type { CentraluTools, ProposalAnswer } from '../adapters/contract.js'
 import type { ExternalApps } from '../apps/external/runtime.js'
 import { listSetting, type SettingsRecords } from '../dev-services/store/settings.js'
@@ -161,7 +162,7 @@ export class AssistantProposals {
         })
       } catch (err) {
         left.push(s)
-        console.error(`[apps] approved MCP server "${s.name}" was not moved into an app: ${(err as Error).message}`)
+        console.error(`[apps] approved MCP server "${s.name}" was not moved into an app: ${errorMessage(err)}`)
       }
     }
     if (left.length === 0) this.store.deleteAppSetting(LEGACY_MCP_SERVERS_KEY)
@@ -241,7 +242,7 @@ export class AssistantProposals {
         server: { command: hit.command, args: hit.args },
       })
     } catch (err) {
-      return { ok: false, error: `Could not install "${name}" as an app: ${(err as Error).message}`, restart: false }
+      return { ok: false, error: `Could not install "${name}" as an app: ${errorMessage(err)}`, restart: false }
     }
     dropProposal()
     return { ok: true, restart: false }

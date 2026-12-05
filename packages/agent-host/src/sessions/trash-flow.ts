@@ -248,7 +248,7 @@ export class TrashFlow {
         await callWindow(rpc, 'trash.purge', { sessionId: s.id })
         deleted++
       } catch (e) {
-        failed.push({ what: 'session', name: s.name, error: (e as Error).message })
+        failed.push({ what: 'session', name: s.name, error: errorMessage(e) })
       }
     }
     // Run records, one call per machine as the window makes them
@@ -261,7 +261,7 @@ export class TrashFlow {
         await callWindow(rpc, 'trash.purgeRuns', { runIds, ...(machine ? { machine } : {}) })
         runsDeleted += runIds.length
       } catch (e) {
-        failed.push({ what: 'runs', ...(machine ? { machine } : {}), error: (e as Error).message })
+        failed.push({ what: 'runs', ...(machine ? { machine } : {}), error: errorMessage(e) })
       }
     }
     let stepsDeleted = 0
@@ -271,7 +271,7 @@ export class TrashFlow {
         await callWindow(rpc, 'trash.purgeSubagentSteps', { sessionId: t.sessionId, upTo: t.deletedAt })
         stepsDeleted++
       } catch (e) {
-        failed.push({ what: 'steps', name: t.name, error: (e as Error).message })
+        failed.push({ what: 'steps', name: t.name, error: errorMessage(e) })
       }
     }
     const left = (await this.read(rpc).catch(() => null)) ?? now

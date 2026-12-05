@@ -327,7 +327,7 @@ export class ToolQueries {
     } catch (err) {
       // Leaving the list empty just because it failed to read would erase even the model already chosen — the
       // last known list is kept instead
-      return { supported: false, reason: (err as Error).message, models: hit?.models ?? [] }
+      return { supported: false, reason: errorMessage(err), models: hit?.models ?? [] }
     }
   }
 

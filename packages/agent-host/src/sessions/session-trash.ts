@@ -709,7 +709,7 @@ export class SessionTrash {
         await this.purgeSession(r.id)
         purged++
       } catch (e) {
-        failed.push({ sessionId: r.id, name: r.name, error: (e as Error).message })
+        failed.push({ sessionId: r.id, name: r.name, error: errorMessage(e) })
       }
     }
     return { purged, failed }

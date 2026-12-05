@@ -328,7 +328,7 @@ export class MachineFlow {
         }
       }
     } catch (e) {
-      return { ok: false, error: (e as Error).message }
+      return { ok: false, error: errorMessage(e) }
     }
   }
 

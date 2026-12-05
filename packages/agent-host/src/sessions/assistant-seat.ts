@@ -246,7 +246,7 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
           ...(builderError ? { builderError } : {}),
         }
       } catch (e) {
-        return { ok: false, error: (e as Error).message }
+        return { ok: false, error: errorMessage(e) }
       }
     },
   }

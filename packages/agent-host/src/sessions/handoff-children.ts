@@ -1,5 +1,5 @@
 import type { SessionInfo } from '@cc/protocol'
-import { busyWith } from '@cc/protocol'
+import { busyWith, errorMessage } from '@cc/protocol'
 import type { DelegationHost } from './delegation-host.js'
 import type { SessionTrashHost } from './session-trash.js'
 import type { HandOverScope } from '../dev-services/store/mailbox.js'
@@ -105,7 +105,7 @@ export class HandoffChildren {
         },
       )
     } catch (e) {
-      console.error(`[agent-host] handoff left the children and the mail with ${from.slice(0, 8)}: ${(e as Error).message}`)
+      console.error(`[agent-host] handoff left the children and the mail with ${from.slice(0, 8)}: ${errorMessage(e)}`)
       tellOriginal()
       return []
     }

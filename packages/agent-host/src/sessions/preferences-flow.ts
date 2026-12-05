@@ -125,7 +125,7 @@ export class PreferencesFlow {
       if (req.action === 'apply_agent_versions') return await this.applyVersions(rpc)
       return await this.set(rpc, sessionId, req.changes, signal)
     } catch (e) {
-      return { ok: false, error: (e as Error).message }
+      return { ok: false, error: errorMessage(e) }
     }
   }
 
@@ -233,7 +233,7 @@ export class PreferencesFlow {
       try {
         done.push(await run())
       } catch (e) {
-        failed.push(this.texts.failed(part, (e as Error).message))
+        failed.push(this.texts.failed(part, errorMessage(e)))
       }
     }
 
@@ -348,7 +348,7 @@ export class PreferencesFlow {
           // Halfway is a change too: say which half is on now, when that can be read
           const now = await callWindow(rpc, 'updates.status', { force: false }).catch(() => null)
           if (now) done.push(this.texts.autoUpdatesHalf(now))
-          failed.push(this.texts.failed('autoUpdates', (e as Error).message))
+          failed.push(this.texts.failed('autoUpdates', errorMessage(e)))
         }
       }
     }

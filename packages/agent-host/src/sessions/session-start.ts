@@ -2,7 +2,7 @@ import { unfitError } from './tool-fit.js'
 import { randomUUID } from 'node:crypto'
 import type { CreateSessionParams, SessionInfo, ToolName } from '@cc/protocol'
 import { autoCompactPlan } from './auto-compact.js'
-import { autoCompactOf, launchRefusal, sessionLiveDefaults, isAssistantKind } from '@cc/protocol'
+import { autoCompactOf, launchRefusal, sessionLiveDefaults, isAssistantKind, errorMessage } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionApps, SessionHandle } from '../adapters/contract.js'
 import type { AppRef } from '../apps/external/runtime.js'
 import type { ForkBase, Worktree } from '../dev-services/git-worktree.js'
@@ -373,7 +373,7 @@ export class SessionStarts {
        * (#841): swallowed, the next start under the same name failed with "already exists" and no cause.
        */
       const left = worktree && params.projectId ? await this.host.worktrees.discardNewWorktree(params.cwd, worktree, params.projectId, branchWasThere) : null
-      const msg = (err as Error).message
+      const msg = errorMessage(err)
       // What the person can act on keeps its code (a tool not signed in: its line offers Sign in, review of #1685)
       const code: unknown = Reflect.get(Object(err), 'code')
       const kept = code === 'not_logged_in' || code === 'tool_not_installed' ? code : 'internal'
@@ -509,7 +509,7 @@ export class SessionStarts {
         try {
           if (fromSessionId && params.projectId) writeHandoffNoteSync(params.projectId, fromSessionId, note)
         } catch (e) {
-          console.error(`[agent-host] handoff note not rewritten with the moved children: ${(e as Error).message}`)
+          console.error(`[agent-host] handoff note not rewritten with the moved children: ${errorMessage(e)}`)
         }
       }
       const seq = this.host.store.messages.nextSeq(id)
@@ -942,7 +942,7 @@ export class SessionStarts {
        * screen offers a fork.
        */
       const locked = (err as { code?: string }).code === 'conversation_locked'
-      return { session: m, resumed: false, reason: (err as Error).message, lockedElsewhere: locked || undefined }
+      return { session: m, resumed: false, reason: errorMessage(err), lockedElsewhere: locked || undefined }
     }
   }
 }
