@@ -1,4 +1,4 @@
-import { BackgroundTask, HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, oneLineText, SessionId, SessionInfo, ToolName, isAssistantKind, errorMessage } from '@cc/protocol'
+import { BackgroundTask, HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, oneLineText, SessionId, ToolName, isAssistantKind, errorMessage } from '@cc/protocol'
 import { type AcrossRefusal, type LinkedProject, type LinkedSessions, type OrchestratedSession, type ProjectNeed, type RecallHit } from '../adapters/contract.js'
 import type { AcrossFact } from '../mail/across-fact.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../sessions/session-lines.js'
@@ -345,12 +345,16 @@ export function linkedSessions(
 
   return {
 
-    updateSettings(sessionId, s) {
-      return viaSession(sessionId, async (m) => {
+    async updateSettings(sessionId, s) {
+      const r = await viaSession(sessionId, async (m) => {
         // Not a session the machine hides from the hub (its Assistant, a coordinator): a machine from before it refuses one too would change it
         if (m.hides(await rowOf(m, m.q.strip(sessionId, 'The session')))) throw sessionNotFound(sessionId)
-        return { info: (await route('agents.updateSettings', { sessionId, ...s, by: 'assistant' })) as SessionInfo & { applied?: string } }
+        return { raw: await route('agents.updateSettings', { sessionId, ...s, by: 'assistant' }), m }
       })
+      if (!r.ok) return r
+      // The machine's answer, read with the method's result schema (data from outside the process)
+      const info = RpcMethods['agents.updateSettings'].result.safeParse(r.raw)
+      return info.success ? { ok: true, info: info.data } : refusal({ fact: 'unreadable', computer: r.m.name })
     },
 
     projects: everyProject,

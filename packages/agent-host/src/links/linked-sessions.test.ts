@@ -75,7 +75,8 @@ describe('reading a linked machine for the hub’s assistant', () => {
       calls.push([method, params])
       return { id: 'm1.w1', applied: 'saved' }
     })
-    await reader.updateSettings('m1.w1', { model: 'opus' })
+    // An answer that is not a session's settings is not read as one (data from outside the process is checked, never cast)
+    expect(await reader.updateSettings('m1.w1', { model: 'opus' })).toEqual({ ok: false, said: { fact: 'unreadable', computer: 'Box' } })
     // The machine broadcasts the change as the Assistant's, so the hub's window still raises its toast
     expect(calls).toEqual([['agents.updateSettings', expect.objectContaining({ model: 'opus', by: 'assistant' })]])
   })
