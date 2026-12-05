@@ -114,7 +114,8 @@ export function flagSettings(opts: Pick<CreateSessionOpts, 'autoCompactTokens'>,
 export function claudeQueryOptions({ sessionId, opts, userSettings, executablePath, servers, permissionOptions, codeIntelligence, spawn, canUseTool }: ClaudeQueryInputs) {
   const role = agentTextOf(opts)
   return withoutCrossSessionMessaging({
-    env: { ...hostAccessEnv(opts.hostAccess), CLAUDE_CODE_ENABLE_TODO_TOOLS: '1' },
+    // The task-list tools on (#2063), unless the person's own environment says otherwise (owner 12-05 night): `withoutCrossSessionMessaging` spreads these over it
+    env: { ...hostAccessEnv(opts.hostAccess), ...(process.env.CLAUDE_CODE_ENABLE_TODO_TOOLS === undefined ? { CLAUDE_CODE_ENABLE_TODO_TOOLS: '1' } : {}) },
     cwd: opts.cwd,
     model: opts.model,
     // The person's installed `claude`, in dev too: a bundled host breaks the SDK's lookup ("Native CLI binary … not found")

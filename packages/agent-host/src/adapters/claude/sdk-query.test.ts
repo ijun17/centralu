@@ -1,5 +1,5 @@
 import { query } from '@anthropic-ai/claude-agent-sdk'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { claudeAutoCompactWindow, claudeCompactAt, claudeQueryOptions, compactPointOff, flagSettings } from './sdk-query.js'
 import type { CreateSessionOpts } from '../contract.js'
 import { ROLE_NAMES } from '../../tools/roles.js'
@@ -109,6 +109,7 @@ describe('thinking (#2062)', () => {
 })
 
 describe('the task-list tools (#2063)', () => {
+  afterEach(() => vi.unstubAllEnvs())
   /** The environment the real SDK starts the CLI with */
   const startedEnv = () => {
     const specs: { env: Record<string, string | undefined> }[] = []
@@ -131,7 +132,14 @@ describe('the task-list tools (#2063)', () => {
   }
 
   it('are offered to a session the person works in, through the environment the SDK starts the CLI with', () => {
+    vi.stubEnv('CLAUDE_CODE_ENABLE_TODO_TOOLS', undefined)
     expect(startedEnv()).toMatchObject({ CLAUDE_CODE_ENABLE_TODO_TOOLS: '1', CC_HOST_URL: 'http://127.0.0.1:1' })
+  })
+
+  // Owner 12-05 night: the person's own value wins
+  it("are the person's choice when their environment sets the variable", () => {
+    vi.stubEnv('CLAUDE_CODE_ENABLE_TODO_TOOLS', '0')
+    expect(startedEnv()).toMatchObject({ CLAUDE_CODE_ENABLE_TODO_TOOLS: '0' })
   })
 })
 

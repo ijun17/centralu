@@ -1191,8 +1191,9 @@ else in the body. At about 4 characters a token that is **about 2,100 more token
 (computed from the characters, not counted by the API). **Who pays it:** every Claude session the person or an agent works
 in (ordinary sessions, the Assistant, children a `sessions start` began, sessions an app started), whose plan the activity row shows. They sit in
 the tool list, which is cached, so after a session's first request they should be mostly cache reads (inferred, not
-measured). A person's own `CLAUDE_CODE_ENABLE_TODO_TOOLS=0` is overridden, as the session's options are spread after `process.env` (read in
-`withoutCrossSessionMessaging`, not run).
+measured). A person's own `CLAUDE_CODE_ENABLE_TODO_TOOLS` in the host's environment wins: `claudeQueryOptions` sets `1` only when the
+host's environment has no value (a host the app starts has the app's environment, not a shell's) (owner 2026-12-05; `sdk-query.test.ts`). A value set only in the person's Claude settings file was
+not checked.
 The Claude launch fingerprint is not bumped: no process outlives its host (#1895), so every running CLI was started with
 these options.
 
