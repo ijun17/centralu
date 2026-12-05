@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { ToolName } from '@cc/protocol'
 import { trimmed, trustedJsonText } from '../../json-value.js'
-import { proposalRefusal, proposedText } from './words.js'
+import { proposalAnswer } from './words.js'
 import { call, FILL } from '../../call-shape.js'
 import { sessionLabel, shortId } from '../../session-ref.js'
 import { trustFlow, upkeepFlow, command } from './command.js'
@@ -139,11 +139,9 @@ export const APPS = [
     run: async (args, ctx) => {
       const spec = { name: args.name.trim(), command: args.command.trim(), args: args.args, why: args.why }
       if (!spec.name || !spec.command) return { text: 'Give name and command: a proposal cannot be made without knowing what to start and how.', isError: true }
-      const r = await ctx.ops.proposeMcpServer(spec)
-      if (!r.ok) return { text: `Could not propose it: ${proposalRefusal(r.refused)}`, isError: true }
-      return {
-        text: proposedText(`the "${spec.name}" MCP server`, 'that server becomes a user-folder app', `the app tool reaches the new tools as "${spec.name}"`, 'It is not installed until approved.'),
-      }
+      return proposalAnswer(await ctx.ops.proposeMcpServer(spec), {
+        what: `the "${spec.name}" MCP server`, approved: 'that server becomes a user-folder app', after: `the app tool reaches the new tools as "${spec.name}"`, until: 'It is not installed until approved.',
+      })
     },
   }),
 ]

@@ -1,4 +1,5 @@
 import type { ProposalRefused } from '../../adapters/contract.js'
+import type { ToolOutput } from '../../apps/contract.js'
 import type { LookupTexts, Projects } from '../../sessions/app-lookup.js'
 import { shown } from '../../place-labels.js'
 import { call } from '../../call-shape.js'
@@ -45,7 +46,7 @@ export const LOOKUP_TEXTS: LookupTexts = {
 }
 
 /** Why propose_mcp_server or propose_skill was refused (ProposalRefused) */
-export function proposalRefusal(r: ProposalRefused): string {
+function proposalRefusal(r: ProposalRefused): string {
   switch (r.why) {
     case 'serverName':
       return r.error
@@ -66,6 +67,11 @@ export function proposalRefusal(r: ProposalRefused): string {
   }
 }
 
-/** A proposal the person approves on a card (a skill, an MCP server): what approval does, what the session finds after its restart, and what holds until then */
-export const proposedText = (what: string, approved: string, after: string, until: string): string =>
-  `Proposed ${what}. An approval card appeared on screen, and once the person approves it, ${approved} and this session restarts; after the restart, the conversation continues and ${after}. ${until}`
+/**
+ * The answer to a proposal the person approves on a card (a skill, an MCP server): why it could not be made, or what approval does,
+ * what the session finds after its restart, and what holds until then
+ */
+export function proposalAnswer(r: { ok: true } | { ok: false; refused: ProposalRefused }, o: { what: string; approved: string; after: string; until: string }): ToolOutput {
+  if (!r.ok) return { text: `Could not propose it: ${proposalRefusal(r.refused)}`, isError: true }
+  return { text: `Proposed ${o.what}. An approval card appeared on screen, and once the person approves it, ${o.approved} and this session restarts; after the restart, the conversation continues and ${o.after}. ${o.until}` }
+}

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { trimmed } from '../../json-value.js'
 import { call, FILL } from '../../call-shape.js'
 import { preferencesFlow, command } from './command.js'
-import { proposalRefusal, proposedText } from './words.js'
+import { proposalAnswer } from './words.js'
 
 /*
  * The person's preferences, through the window's own calls (#1219): only the reversible settings the window offers have a
@@ -110,11 +110,9 @@ export const PREFERENCES = [
     run: async (args, ctx) => {
       const spec = { name: args.name.trim(), content: args.content, why: args.why }
       if (!spec.name || !spec.content.trim()) return { text: 'Give name and content: a procedure with no name cannot be found, and one with no content is not a procedure.', isError: true }
-      const r = await ctx.ops.proposeSkill(spec)
-      if (!r.ok) return { text: `Could not propose it: ${proposalRefusal(r.refused)}`, isError: true }
-      return {
-        text: proposedText(`the "${spec.name}" skill`, 'it is saved', 'the skill is in your system prompt', 'It has no effect until approved.'),
-      }
+      return proposalAnswer(await ctx.ops.proposeSkill(spec), {
+        what: `the "${spec.name}" skill`, approved: 'it is saved', after: 'the skill is in your system prompt', until: 'It has no effect until approved.',
+      })
     },
   }),
 ]
