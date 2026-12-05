@@ -83,6 +83,8 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `notifyPolicyOf` | `(prefs: Pick<UiPreferences, 'notifyPolicy'>): NotifyPolicy` | The notification switches in force: the saved ones, else the defaults (an older host has none) | entities/preferences.ts |
 | `notSignedIn` | `(d: Pick<ToolDescriptor, 'label' \| 'login'>, from: 'terminal' \| 'centralu' = 'terminal'): string` | A tool whose sign-in is gone, in its tool line's words: its `login` command run in a terminal, or the step Centralu's line offers | entities/tools.ts |
 | `nudgeShares` | `(c: Pick<AutoCompact, 'share' \| 'nudgeFirst' \| 'nudgeSecond'>): { first: number second: number }` | The two shares a session is told at, as in force (docs/agent-host/context-compaction.md). | entities/preferences.ts |
+| `offersChoices` | `(mailId: string): string` | The mailbox's refusals of a choice (W21), one sentence for the agent's tool and the window; the tool lists the choices after the first | entities/mail.ts |
+| `offersNoChoices` | `(mailId: string): string` |  | entities/mail.ts |
 | `oneLineText` | `(value: unknown, max = Infinity): string` | The one reduction of a name, a task line or a label to one line: a narrower copy lets a bidi override or a NEL through. | app-frames.ts |
 | `osPathBaseName` | `(path: string): string` | The last segment of a native path, under either separator, for code without `node:path` (the mock names a project as the host's `basename` does, on Windows t… | paths.ts |
 | `parseAppKey` | `(key: string): { projectId: string \| null; appId: string; machine?: string } \| null` | Neither id can hold `/`, so the first splits it; a project id never holds `:` (a UUID, or `<machine>.<uuid>`) | app-key.ts |
