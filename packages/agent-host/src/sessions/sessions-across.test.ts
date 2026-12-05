@@ -11,16 +11,16 @@ import { sessionsAcross, type AcrossHost } from './sessions-across.js'
  * linked machine's project, not on a machine with its own project's checkout
  */
 describe('a start through the sessions port', () => {
-  const world = (level: number) => {
+  const world = (level: number, o: { there?: string; own?: string | null } = {}) => {
     const startAgent = vi.fn(async () => ({ ok: true as const, state: 'working' as const, sessionId: 'c', sessionName: 'c', tool: 'claude', taskMail: 'mail-1' }))
     const remoteStart = vi.fn(async () => ({ ok: true as const, state: 'working' as const, sessionId: 'm1.c', sessionName: 'c', tool: 'claude', taskMail: 'mail-1' }))
     // Typed by the members it fakes, so a change to one of them breaks the build here
     const reader: Pick<LinkedSessions, 'projects' | 'machineOf'> = {
-      projects: async () => ({ projects: [{ id: 'm1.p', machineId: 'm1', machine: 'Box', name: 'app', path: '/app', defaultTool: null }], away: [], machines: [{ machine: 'Box', machineId: 'm1' }] }),
+      projects: async () => ({ projects: [{ id: 'm1.p', machineId: 'm1', machine: 'Box', name: o.there ?? 'app', path: '/app', defaultTool: null }], away: [], machines: [{ machine: 'Box', machineId: 'm1' }] }),
       machineOf: () => null,
     }
     const host = {
-      meta: new Map([['s', { projectId: 'p1', level }]]),
+      meta: new Map([['s', { projectId: o.own === undefined ? 'p1' : o.own, level }]]),
       store: { projects: { listProjects: () => [{ id: 'p1', name: 'shop' }] } },
       linkedReader: reader as LinkedSessions,
       projectLookupTexts: PROJECT_LOOKUP_TEXTS,
@@ -29,7 +29,7 @@ describe('a start through the sessions port', () => {
       startAgent,
     } as unknown as AcrossHost & LocalPortsHost
     const port = sessionsAcross(host, { reader: () => reader as LinkedSessions, remote: () => ({ start: remoteStart, archived: vi.fn(), of: () => undefined }), sessionTexts: { notReadable: () => '', notTrusted: '' }, noLinks: 'no links', address: () => undefined })
-    return { port, started: () => startAgent.mock.calls.length + remoteStart.mock.calls.length }
+    return { port, startAgent, remoteStart, started: () => startAgent.mock.calls.length + remoteStart.mock.calls.length }
   }
   const PLACES = {
     'in its own project': { task: 't' },
@@ -47,5 +47,28 @@ describe('a start through the sessions port', () => {
     const { port, started } = world(1)
     expect(await port.start('s', opts, false)).toMatchObject({ state: 'started' })
     expect(started()).toBe(1)
+  })
+
+  // Owner 12-06: a session that names its own project never fails because of it, though a linked machine has a project of that name
+  describe('naming its own project, as naming none', () => {
+    it.each(['shop', 'SHOP', 'p1'])('starts here with %s', async (project) => {
+      const { port, startAgent, remoteStart } = world(1, { there: 'shop' })
+      expect(await port.start('s', { task: 't', project }, false)).toMatchObject({ state: 'started' })
+      expect(startAgent.mock.calls).toEqual([['s', { task: 't' }]])
+      expect(remoteStart).not.toHaveBeenCalled()
+    })
+
+    it('starts on a machine in its own project there, as with none named', async () => {
+      const { port, remoteStart } = world(1, { there: 'shop' })
+      await port.start('s', { task: 't', project: 'shop', machine: 'Box' }, false)
+      expect(remoteStart.mock.calls[0]?.[2]).toEqual({ here: { id: 'p1', name: 'shop' }, anywhere: false })
+    })
+
+    it('starts a projectless child for a session with no project that names none, and refuses it a project', async () => {
+      const { port, startAgent } = world(1, { own: null })
+      expect(await port.start('s', { task: 't' }, false)).toMatchObject({ state: 'started' })
+      expect(startAgent.mock.calls).toEqual([['s', { task: 't' }]])
+      expect(await port.start('s', { task: 't', project: 'shop' }, false)).toEqual({ state: 'refused', text: START_TEXTS.otherProject('shop') })
+    })
   })
 })

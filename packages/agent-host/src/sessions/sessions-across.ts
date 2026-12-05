@@ -1,5 +1,6 @@
 import type { LinkedSessions } from '../adapters/contract.js'
 import type { DelegationHost } from './delegation-host.js'
+import { matchProjects } from './ask-project.js'
 import { levelRefusal } from './levels.js'
 import type { SessionsPort, StartOutcome, StartPlace } from './ports.js'
 import { localSessions, type LocalPortsHost } from './local-ports.js'
@@ -56,7 +57,8 @@ export function sessionsAcross(host: AcrossHost & LocalPortsHost, remoteHost: Re
 }
 
 /**
- * The project a start names (its caller's own when it names none), here or on a linked machine, or the lookup's refusal. A caller that starts only
+ * The project a start names (its caller's own when it names none), here or on a linked machine, or the lookup's refusal. Naming its own
+ * project here, by name or id, is naming none (owner 12-06): no machine's project of that name makes it ambiguous. A caller that starts only
  * in its own project (owner 12-05 B-21) is refused another project here; a linked machine's project named stays with its own as `here`, and
  * the remote start checks that it is a checkout of it
  */
@@ -65,7 +67,7 @@ async function placeOf(host: AcrossHost, caller: string, ref: string | undefined
   const projects = host.store.projects.listProjects()
   const mine = projects.find((p) => p.id === own)
   const ownPlace = mine ? { id: mine.id, name: mine.name } : null
-  if (!ref) return { here: ownPlace, anywhere }
+  if (!ref || (ownPlace && matchProjects(ref, [{ ...ownPlace, machine: null, machineId: null }]).length)) return { here: ownPlace, anywhere }
   const named = await projectNamed(ref, projects, host.linkedReader, host.projectLookupTexts)
   if (!named.ok) return { state: 'refused', text: named.error, ...(named.like ? { like: named.like } : {}) }
   if ('there' in named) return { here: anywhere ? null : ownPlace, there: named.there, anywhere }
