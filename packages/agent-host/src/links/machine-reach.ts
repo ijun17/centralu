@@ -46,7 +46,6 @@ export const windowAwaySentence = (m: Away, tail: string): string =>
 /** An app call across a link refused because `machine` is not reachable: what did not happen (`so`), and when to try again (#1143) */
 export const awayRefusal = (machine: string, so: string): string => unreachableSentence(machine, `, so ${so}`)
 
-/** When to try a machine again that is not reachable */
 export const LINK_BACK = 'Try again once its link is back.'
 
 /** A machine that is not reachable, what follows from it (`detail`, with its own lead-in), and when to try again: one sentence for every caller */
