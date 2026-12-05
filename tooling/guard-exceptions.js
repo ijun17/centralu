@@ -408,7 +408,6 @@ export const COMMENT_SHARE_HELD = {
     'packages/protocol/src/entities/sessions.ts': 38,
     'packages/protocol/src/entities/tools.ts': 40,
     'packages/protocol/src/entities/usage.ts': 37,
-    'packages/protocol/src/turn-who.ts': 46,
     'packages/ui/src/features/files/dragPath.ts': 42,
     'packages/ui/src/features/session/RunMenu.tsx': 43,
     'packages/ui/src/features/session/autocompleteState.ts': 38,
