@@ -3,7 +3,7 @@
  * answers, and `useMail` with its hooks. Plus readers of the message tables the session tests assert on.
  */
 import type { Store } from '../dev-services/store.js'
-import { MAIL_TEXTS } from '../tools/mail-tool.js'
+import { MAIL_TEXTS } from '../tools/mail-texts.js'
 import type { MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import { sessionAddress } from '../mail/address.js'
 import type { MailDeliveryOptions } from '../mail/delivery.js'

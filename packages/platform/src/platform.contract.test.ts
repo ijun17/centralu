@@ -17,7 +17,7 @@ import { isolatedUpdateService } from '../../agent-host/src/updates.test-helpers
 import { AgentVersionService } from '../../agent-host/src/agent-versions.js'
 import { MailPerson } from '../../agent-host/src/mail/person.js'
 import { hostMail, mailSessionsOf } from '../../agent-host/src/mail/host-mail.js'
-import { MAIL_TEXTS } from '../../agent-host/src/tools/mail-tool.js'
+import { MAIL_TEXTS } from '../../agent-host/src/tools/mail-texts.js'
 import { ThemeFiles } from '../../agent-host/src/themes.js'
 import { ViewHost } from '../../agent-host/src/views/view-host.js'
 import { OriginPorts } from '../../agent-host/src/views/origin-ports.js'

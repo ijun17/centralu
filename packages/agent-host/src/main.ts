@@ -1,6 +1,6 @@
 import { takeLaunchEnv } from './lifecycle/launch-env.js'
 import { readHandedToken } from './lifecycle/handed-token.js'
-import { MAIL_TEXTS } from './tools/mail-tool.js'
+import { MAIL_TEXTS } from './tools/mail-texts.js'
 import { StartSequence, refuse } from './lifecycle/start.js'
 import { parseArgs } from 'node:util'
 import { randomBytes } from 'node:crypto'

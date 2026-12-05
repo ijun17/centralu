@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MailTo, MailPort } from '../mail/port.js'
 import { runTool } from './runner.js'
-import { MAIL_TEXTS } from './mail-tool.js'
+import { MAIL_TEXTS } from './mail-texts.js'
 import { MailRefused } from '../mail/mailbox.js'
 import type { MailRow } from '../dev-services/store/mailbox.js'
 import { shortId } from '../session-ref.js'
