@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useCopied } from '../../app/useCopied.js'
-import { errorMessage, type HostActivity, type MachineInfo } from '@cc/protocol/client'
+import { UNLINK_EFFECT, errorMessage, type HostActivity, type MachineInfo } from '@cc/protocol/client'
 import {
   autostartRow,
   updateWaits,
@@ -159,7 +159,7 @@ export function MachineRow({ m, onOpenCategory }: { m: MachineInfo; onOpenCatego
                 size="sm"
                 onClick={() => setConfirming(true)}
                 data-testid={`machine-remove-${m.id}`}
-                title="Unlink it: its sessions and projects leave this computer's lists. Nothing on the machine changes."
+                title={`Unlink it: ${UNLINK_EFFECT}`}
               >
                 Remove
               </Button>

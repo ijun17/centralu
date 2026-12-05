@@ -7,6 +7,7 @@ import { shortId } from '../session-ref.js'
 import { durationText } from '../timing.js'
 import type { RemoteStartTexts } from '../sessions/start-facts.js'
 import { ASK_THE_PERSON, startDeniedText } from './start-texts.js'
+import { LINK_BACK, unreachableSentence } from '../links/machine-reach.js'
 
 /**
  * A remote address as an answer may show it (#1038): the repository it names, never the address as written, which can carry a user and a
@@ -85,7 +86,7 @@ export function awayPhrase(said: AcrossFact): string {
 }
 
 /** How a refusal about a machine that could not be asked ends: one that waits for the person is not waited for */
-export const tryAgainAfter = (said: AcrossFact): string => (said.fact === 'away' && said.waitsForPerson ? 'Try again once the person has connected it.' : 'Try again once its link is back.')
+export const tryAgainAfter = (said: AcrossFact): string => (said.fact === 'away' && said.waitsForPerson ? 'Try again once the person has connected it.' : LINK_BACK)
 
 /** A call an agent made, refused because `machine` could not be asked: what did not happen (`so`), and when to try again (#1143) */
 export const machineAwayRefusal = (machine: string, said: AcrossFact, so: string): string => `${machine} ${awayPhrase(said)}, so ${so}. ${tryAgainAfter(said)}`
@@ -103,7 +104,7 @@ export function acrossRefused(said: AcrossFact, to = 'that session'): string {
     case 'away':
       return said.waitsForPerson
         ? `${said.computer} ${NOT_CONNECTED_PHRASE}.`
-        : `${said.computer} is ${NOT_REACHABLE}${said.attempt ? `; ${withoutStop(said.attempt)}` : ''}. Try again once its link is back.`
+        : unreachableSentence(said.computer, said.attempt ? `; ${withoutStop(said.attempt)}` : '')
     case 'unlinked':
       return `${said.computer} is not linked to this computer now.`
     case 'connecting':

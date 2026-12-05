@@ -35,6 +35,9 @@ export const AgentVersions = z.object({
 })
 export type AgentVersions = z.infer<typeof AgentVersions>
 
+/** `AgentVersions.autoApply` by name, as Settings and the Assistant's preferences both call it */
+export const MOVE_IDLE_TO_NEW_CLI = 'Move idle sessions to a newly installed agent CLI'
+
 /** docs/agent-host/lifecycle/agent-cli-updates.md "Putting idle sessions to sleep" */
 export const SleepPolicy = z.object({
   /** Minutes of quiet before an idle session's process ends; null never */

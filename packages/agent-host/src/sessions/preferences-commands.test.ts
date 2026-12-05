@@ -523,7 +523,7 @@ describe('set_preferences: idle sleep and the update switches', () => {
   it('moves idle sessions to a new agent CLI on and off at once, with no card', async () => {
     const orc = await mgr.assistant()
     const r = await run(orc.id, 'set_preferences', { moveIdleSessionsToNewAgentCli: false })
-    expect(r.text).toContain('Moving idle sessions to a newly installed agent CLI is off.')
+    expect(r.text).toContain('Move idle sessions to a newly installed agent CLI: off.')
     expect(versions.calls).toEqual([false])
     expect(card(orc.id)).toBeUndefined()
   })

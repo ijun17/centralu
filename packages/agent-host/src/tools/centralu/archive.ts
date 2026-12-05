@@ -3,7 +3,7 @@ import { shown } from '../../place-labels.js'
 import { trustedJsonText } from '../../json-value.js'
 import type { TrashedRun, TrashedSession, TrashedSubagentSteps } from '@cc/protocol'
 import { bytesText } from '../../bytes-text.js'
-import { goesWith, where, type ArchiveTexts, type EmptyFailure } from '../../sessions/trash-flow.js'
+import { archivesUnreached, goesWith, where, type ArchiveTexts, type EmptyFailure } from '../../sessions/trash-flow.js'
 import { cardWithdrawn, counted, cardDenied, withoutStop } from '../../tool-answers.js'
 import { trashFlow, command } from './command.js'
 import { rows } from './projects.js'
@@ -116,7 +116,7 @@ export const ARCHIVE_TEXTS: ArchiveTexts = {
   stepsDeleted: (name) => `Deleted the archived subagent steps of ${shown(name)} for good.`,
   notToDelete: (id) => `${id} is not in the session archive (only a session in the session archive can be deleted for good); list_archive shows what is. Nothing was deleted.`,
   deleted: ({ name, id }) => `Deleted ${shown(name)} [${id}] for good.`,
-  alreadyEmpty: (unreached) => `The session archive is already empty.${unreached.length ? ` The session archive on ${unreached.map((m) => shown(m.name)).join(', ')} could not be reached and was not looked at.` : ''}`,
+  alreadyEmpty: (unreached) => `The session archive is already empty.${unreached.length ? ` ${archivesUnreached(unreached.map((m) => shown(m.name)))} and was not looked at.` : ''}`,
   emptied: ({ sessions, runs, steps, gone, failed, left }) => {
     const parts = [`Deleted for good: ${counted(sessions, 'session')}${runs ? `, ${counted(runs, 'app run')}` : ''}${steps ? `, the subagent steps of ${counted(steps, 'session')}` : ''}.`]
     if (gone.length) parts.push(`Not what the card named when it was answered (restored, deleted or deleted again meanwhile), so left alone: ${gone.map(shown).join(', ')}.`)

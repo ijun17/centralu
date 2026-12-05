@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { MachineInfo } from '@cc/protocol'
+import { UNLINK_EFFECT, type MachineInfo } from '@cc/protocol'
 import { osOf, type MachineTexts } from '../../sessions/machine-flow.js'
 import { cardWithdrawn, plainQuoted, cardDenied, withoutStop } from '../../tool-answers.js'
 import { trimmed, trustedJsonText } from '../../json-value.js'
@@ -49,7 +49,7 @@ export const MACHINES = [
   }),
   command('machines', {
     name: 'remove_machine',
-    about: "Unlinks a machine after the person's card: its sessions and projects leave this computer's lists. Nothing on the machine changes.",
+    about: `Unlinks a machine after the person's card: ${UNLINK_EFFECT}`,
     asks: (a) => `to unlink ${trustedJsonText(a.machine)}`,
     args: z.object({ machine: MACHINE }),
     run: ({ machine }, ctx) => machineFlow({ action: 'remove', machine }, ctx),

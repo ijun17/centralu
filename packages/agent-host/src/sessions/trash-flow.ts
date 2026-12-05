@@ -67,6 +67,9 @@ function sameRow(a: TrashedSession, b: TrashedSession): boolean {
   return a.deletedAt === b.deletedAt && a.messages === b.messages && a.conversationFile === b.conversationFile && a.worktree?.path === b.worktree?.path && a.worktree?.remove === b.worktree?.remove
 }
 
+/** Machines whose session archive a call could not reach, as the card and the answer both begin it */
+export const archivesUnreached = (names: readonly string[]): string => `The session archive on ${names.join(', ')} could not be reached`
+
 /**
  * The Assistant's session archive commands (#1219): `list_archive`, `restore_archived` and `archive_subagent_steps` act at once, as
  * the window's Archive screen does; `delete_archived` and `delete_all_archived` delete for good, and wait for a card that names
@@ -218,7 +221,7 @@ export class TrashFlow {
       `Delete everything in the session archive: delete ${counted(named.sessions.length, 'session')}${named.runs.length ? `, ${counted(named.runs.length, 'kept app run')}` : ''}${named.steps.length ? ` and the archived subagent steps of ${counted(named.steps.length, 'session')}` : ''} ` +
         `for good (${bytesText(named.bytes)})? ${listed.length ? `Sessions: ${listed.join(', ')}. ` : ''}Their conversations, attachments and handoff notes leave this computer` +
         `${files ? `, with ${counted(files, 'tool conversation file')}` : ''}${trees ? `${files ? ' and' : ', with'} ${counted(trees, 'worktree')}` : ''}. ` +
-        `${named.unreached.length ? `The session archive on ${named.unreached.map((m) => shown(m.name)).join(', ')} could not be reached and is left alone. ` : ''}` +
+        `${named.unreached.length ? `${archivesUnreached(named.unreached.map((m) => shown(m.name)))} and is left alone. ` : ''}` +
         'What reaches the session archive after this card is not deleted. This cannot be undone.',
       signal,
     )

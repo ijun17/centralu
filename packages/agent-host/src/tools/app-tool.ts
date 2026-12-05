@@ -13,6 +13,7 @@ import type { NotAttachable } from '../sessions/app-access.js'
 import type { ToolContext } from './context.js'
 import type { AppChecked } from '../sessions/ports.js'
 import { find, givenWords, wordsTooLong } from '../find.js'
+import { appsNotAsked } from '../links/linked-apps.js'
 
 const appCall = (action: string, args: Parameters<typeof call>[2] = {}) => call('app', action, args)
 
@@ -41,7 +42,7 @@ async function findApps(args: { words?: string | string[]; app?: string }, ctx: 
     ...others.map((a) => ({ name: a.ref, what: [a.name, a.description].filter(Boolean).join(': '), where: a.project === null ? "the person's own" : `project ${a.project}${a.machine ? ` on ${a.machine}` : ''}` })),
   ]
   const listed = find(words, rows, (r) => [r.name, r.what, r.where])
-  const away = more.ok ? (more.away ?? []).map((m) => `${trustedJsonText(m.name)} could not be asked for its apps: ${m.why}.`) : [more.error]
+  const away = more.ok ? (more.away ?? []).map((m) => `${trustedJsonText(m.name)} ${appsNotAsked(m.why)}.`) : [more.error]
   const [first] = listed
   if (!first) return toolDone(['No app matches.', ...away].join('\n'), { next: `${appCall('guide')} says how to build one.` })
   return toolDone([...listed.map((r) => `- ${r.name} (${r.where}): ${trustedJsonText(r.what)}`), ...away].join('\n'), { next: `${appCall('find', { app: first.name })} lists its tools.` })

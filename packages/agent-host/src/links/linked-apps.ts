@@ -68,6 +68,10 @@ const SLACK_MS = 30_000
 const START_LIST_MS = TOOL_LIST_WAIT_MS + SLACK_MS
 
 const LOST_KEPT = 500
+
+/** A machine that could not be asked which apps it offers, and why: the app tool's list and a withheld call say it alike */
+export const appsNotAsked = (why: string): string => `could not be asked for its apps (${why})`
+
 /** Gives a session here Centralu's notice under `dedupeKey` */
 export type TellSession = (sessionId: string, body: string, dedupeKey: string) => void
 
@@ -175,7 +179,7 @@ export class LinkedApps {
     if (!hub.reachable) return `${awayRefusal(hub.name, `${appId} there was not called; nothing ran`)} ${copy}`
     const missed = this.lists.get(key(hub.id, sessionId))?.missed
     if (missed) {
-      const what = missed === NOT_REACHABLE ? 'did not answer in time with the apps it offers this session' : `could not be asked for its apps (${missed})`
+      const what = missed === NOT_REACHABLE ? 'did not answer in time with the apps it offers this session' : appsNotAsked(missed)
       return `${hub.name} ${what}, so ${appId} there was not called; nothing ran. Try again in a moment. ${copy}`
     }
     return `${hub.name} does not offer ${appId} to this session now: there its project may not be trusted, the app may not be able to run, or the session that started this one may be gone. ${copy} Nothing ran.`

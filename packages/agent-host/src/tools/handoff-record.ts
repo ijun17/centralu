@@ -1,3 +1,4 @@
+import { SUMMARY_FIRST } from '@cc/protocol'
 import { bytesText } from '../bytes-text.js'
 import type { HandoffRecordFacts, RecordBackground, RecordChild } from '../sessions/session-texts.js'
 import { trustedJsonText } from '../json-value.js'
@@ -142,7 +143,7 @@ export function buildHandoffRecord(opts: HandoffRecordFacts): string {
     `Your predecessor session ${trustedJsonText(opts.name)} (${escapedLine(opts.tool)}) handed its work to you. The app`,
     'built this record from its stored conversation without asking it. It is raw',
     'material, not a curated briefing — digest it yourself, then continue the work.',
-    'Reply first with a short summary of your understanding of the current state.',
+    `${SUMMARY_FIRST}.`,
     'Match the language the conversation itself uses.',
     'The Contents section above gives its last replies, the sessions it started and line',
     'numbers: read one part of this file with sed instead of all of it.',

@@ -65,3 +65,7 @@ export function proposalRefusal(r: ProposalRefused): string {
       return `There are already ${r.max} skills — the system prompt budget is full, so suggest to the person that a less-used one be deleted`
   }
 }
+
+/** A proposal the person approves on a card (a skill, an MCP server): what approval does, what the session finds after its restart, and what holds until then */
+export const proposedText = (what: string, approved: string, after: string, until: string): string =>
+  `Proposed ${what}. An approval card appeared on screen, and once the person approves it, ${approved} and this session restarts; after the restart, the conversation continues and ${after}. ${until}`

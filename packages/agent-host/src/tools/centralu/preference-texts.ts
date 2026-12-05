@@ -1,4 +1,4 @@
-import { autoCompactOf, autoContinueOf, notifyPolicyOf, nudgeShares, presetIdRefusal, TEXT_SIZES, THEME_TOKENS, type AutoCompact, type ThemeFileEntry, type UiPreferences, type UpdateStatus } from '@cc/protocol'
+import { MOVE_IDLE_TO_NEW_CLI, autoCompactOf, autoContinueOf, notifyPolicyOf, nudgeShares, presetIdRefusal, TEXT_SIZES, THEME_TOKENS, type AutoCompact, type ThemeFileEntry, type UiPreferences, type UpdateStatus } from '@cc/protocol'
 import type { PreferencesTexts, PreferenceStays, PreferencePart } from '../../sessions/preferences-flow.js'
 import { levelsAllowed } from '../../sessions/levels.js'
 import { cardWithdrawn, plainQuoted, cardDenied } from '../../tool-answers.js'
@@ -88,7 +88,7 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
       updates
         ? `- Automatic updates (check, install, and apply when idle): ${automatic(updates)} (autoUpdate, asks the person to turn on); running ${updates.current}${updates.latest ? `, latest known ${updates.latest}${updates.newer ? ' (newer)' : ''}` : ''}`
         : '- Updates: not available on this host',
-      versions ? `- Move idle sessions to a newly installed agent CLI: ${onOff(versions.autoApply)} (moveIdleSessionsToNewAgentCli)` : '- Agent CLI versions: not available on this host',
+      versions ? `- ${MOVE_IDLE_TO_NEW_CLI}: ${onOff(versions.autoApply)} (moveIdleSessionsToNewAgentCli)` : '- Agent CLI versions: not available on this host',
       `- Continue a turn by itself after a usage limit resets: ${onOff(autoContinueOf(p).limit)} (continueAfterLimit); when the network is back: ${onOff(autoContinueOf(p).network)} (continueOnNetwork)`,
       'Interface',
       `- Send with Ctrl+Enter instead of Enter: ${onOff(p.sendWithModifierEnter)} (set_preferences sendWithModifierEnter)`,
@@ -142,7 +142,7 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
   autoUpdatesOn: 'Automatic updates are on.',
   autoUpdates: (now) => `Automatic updates are ${automatic(now)}.`,
   autoUpdatesHalf: (now) => `Automatic updates are now ${automatic(now)}.`,
-  agentVersions: (on) => `Moving idle sessions to a newly installed agent CLI is ${onOff(on)}.`,
+  agentVersions: (on) => `${MOVE_IDLE_TO_NEW_CLI}: ${onOff(on)}.`,
   notThemeFileId: (id) => `${plainQuoted(id)} is not a theme file id; get_preferences lists them.`,
   noThemeFile: (id) => `No theme file [${id}]; get_preferences lists them.`,
   themeFileRemoved: (id, keptAt, back) => `Removed the theme file [${id}]; it is kept at ${plainQuoted(keptAt, 300)} (move it back to restore it).${back ? ' A side that showed it is back on its preset.' : ''}`,
@@ -153,7 +153,7 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
   withdrawn: cardWithdrawn('that change was not made'),
   nothingRestarted: 'No session that has been quiet for a minute runs an older agent CLI than the one installed; nothing was restarted.',
   restarted: (restarted, busy) => {
-    const left = busy.length ? ` ${busy.length === 1 ? '1 session is' : `${busy.length} sessions are`} busy and left as ${busy.length === 1 ? 'it is' : 'they are'} (${busy.join(', ')}); with "Move idle sessions to a newly installed agent CLI" on they move once idle.` : ''
+    const left = busy.length ? ` ${busy.length === 1 ? '1 session is' : `${busy.length} sessions are`} busy and left as ${busy.length === 1 ? 'it is' : 'they are'} (${busy.join(', ')}); with "${MOVE_IDLE_TO_NEW_CLI}" on they move once idle.` : ''
     return `Restarted ${restarted.length === 1 ? '1 idle session' : `${restarted.length} idle sessions`} on the installed agent CLI${restarted.length ? ` (${restarted.join(', ')})` : ''}.${left}`
   },
 }

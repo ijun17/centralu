@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { trimmed } from '../../json-value.js'
 import { call, FILL } from '../../call-shape.js'
 import { preferencesFlow, command } from './command.js'
-import { proposalRefusal } from './words.js'
+import { proposalRefusal, proposedText } from './words.js'
 
 /*
  * The person's preferences, through the window's own calls (#1219): only the reversible settings the window offers have a
@@ -113,9 +113,7 @@ export const PREFERENCES = [
       const r = await ctx.ops.proposeSkill(spec)
       if (!r.ok) return { text: `Could not propose it: ${proposalRefusal(r.refused)}`, isError: true }
       return {
-        text:
-          `Proposed the "${spec.name}" skill. An approval card appeared on screen, and once the person approves it, it is saved and ` +
-          'this session restarts; after the restart, the conversation continues and the skill is in your system prompt. It has no effect until approved.',
+        text: proposedText(`the "${spec.name}" skill`, 'it is saved', 'the skill is in your system prompt', 'It has no effect until approved.'),
       }
     },
   }),

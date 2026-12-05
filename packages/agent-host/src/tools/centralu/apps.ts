@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { ToolName } from '@cc/protocol'
 import { trimmed, trustedJsonText } from '../../json-value.js'
-import { proposalRefusal } from './words.js'
+import { proposalRefusal, proposedText } from './words.js'
 import { call, FILL } from '../../call-shape.js'
 import { sessionLabel, shortId } from '../../session-ref.js'
 import { trustFlow, upkeepFlow, command } from './command.js'
@@ -142,10 +142,7 @@ export const APPS = [
       const r = await ctx.ops.proposeMcpServer(spec)
       if (!r.ok) return { text: `Could not propose it: ${proposalRefusal(r.refused)}`, isError: true }
       return {
-        text:
-          `Proposed the "${spec.name}" MCP server. An approval card appeared on screen, and once the person approves it, ` +
-          `that server becomes a user-folder app and this session restarts; after the restart, the conversation continues and the app tool reaches the new tools as "${spec.name}". ` +
-          'It is not installed until approved.',
+        text: proposedText(`the "${spec.name}" MCP server`, 'that server becomes a user-folder app', `the app tool reaches the new tools as "${spec.name}"`, 'It is not installed until approved.'),
       }
     },
   }),
