@@ -172,7 +172,7 @@ describe('the Assistant name cannot be proposed (#93)', () => {
    * agent asks for everything but reads; a server merely named like ours used to skip the card.
    */
   it("a session that was not given Centralu's server asks about a tool named like one of ours", async () => {
-    await new ClaudeAdapter().createSession({ sessionId: 'app-agent', cwd: '/x', permissionPreset: 'safe' }, (e) => seen.push(e))
+    await new ClaudeAdapter().createSession({ sessionId: 'app-agent', cwd: '/x', permissionPreset: 'ask' }, (e) => seen.push(e))
     expect(servers()).not.toHaveProperty('centralu')
     expect(await decide('mcp__centralu__sessions')).toBe('asked-the-human')
   })

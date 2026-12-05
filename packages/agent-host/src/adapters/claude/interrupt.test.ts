@@ -376,7 +376,7 @@ describe('every turn ends (#1829)', () => {
     it(name, async () => {
       cli.written.length = 0
       const events: NormalizedEvent[] = []
-      const handle = await new ClaudeAdapter().createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal' }, (e) => events.push(e))
+      const handle = await new ClaudeAdapter().createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
       for (const [what, act, turnOpen] of steps) {
         act(handle)
         await tick()

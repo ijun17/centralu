@@ -60,7 +60,7 @@ function world(script: PeerScript = base, opts: Partial<CreateSessionOpts> = {},
     return seen ? Promise.resolve(seen) : new Promise<NormalizedEvent>((resolve) => waiting.push({ pick, resolve }))
   }
   const adapter = new FakeAdapter(withProfile, spawn, 60_000)
-  const start = () => adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'normal', projectTrusted: true, ...opts }, emit)
+  const start = () => adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'ask', projectTrusted: true, ...opts }, emit)
   return { peers, events, event, start, adapter }
 }
 

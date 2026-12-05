@@ -21,7 +21,6 @@ export const UPDATES_ASKED_TEXTS: UpdatesAskedTexts = {
   applyUnavailable: 'Applying updates is unavailable on this host',
   callerGone: CALLER_GONE,
   appAgentCannotApply: 'An agent an app started cannot apply Centralu updates.',
-  safeCannotApply: "This session's preset is safe, which cannot relaunch Centralu. Tell the person the update is ready to apply from the update line; do not ask again unless they tell you to.",
   applyAnswer: (decision) =>
     decision === 'deny' ? 'The person did not allow this session to apply the Centralu update. Do not ask again unless they tell you to.' : questionWithdrawn('nothing was relaunched'),
   busyWhileAsked: 'Something started running while the windows were asked, so nothing was relaunched. Call again to be asked.',

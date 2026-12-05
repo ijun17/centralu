@@ -111,7 +111,7 @@ export const SCENARIOS: readonly Scenario[] = [
     // Read and Edit inside the folder, then a command (recorded under `edits`, whose grant answered the edit; replayed with the card answered)
     name: 'tools',
     tools: ['claude'],
-    preset: 'normal',
+    preset: 'ask',
     async run(d) {
       d.seed({ 'note.txt': 'The sky is red.\n' })
       const asked = await answeredTurn(d, 'Use the Read tool on note.txt, then the Edit tool to change the word red to blue in it, then run the shell command: touch tools-done.txt . Then say done.', 'allow')
@@ -363,7 +363,7 @@ export const SCENARIOS: readonly Scenario[] = [
     // An image the agent reads
     name: 'image',
     tools: ['claude'],
-    preset: 'normal',
+    preset: 'ask',
     async run(d) {
       d.seed({ 'picture.png': PNG })
       await turn(d, 'Use the Read tool on picture.png and tell me, in one word, its colour.')
@@ -450,7 +450,7 @@ export const SCENARIOS: readonly Scenario[] = [
     tools: ANY_TOOL,
     // Claude Code asks before it writes a file under its default mode (recorded under `edits`, whose grant answered it), and
     // OpenCode before every write under Normal: every card is allowed
-    presetFor: { claude: 'normal', opencode: 'auto', codex: 'auto' },
+    presetFor: { claude: 'ask', opencode: 'auto', codex: 'auto' },
     async run(d) {
       await turn(d, 'Reply with exactly: hello')
       await answeredTurn(d, 'Create a file named probe.txt containing the word hi, using your tools. Then say done.', 'allow')
@@ -734,7 +734,7 @@ export async function drive(
       }
     }
   }
-  const opts = { sessionId, cwd, permissionPreset: scenario.preset ?? ('normal' as const), projectTrusted: true, ...scenario.session?.(), ...how.session, ...(scenario.model ? { model: scenario.model } : {}) }
+  const opts = { sessionId, cwd, permissionPreset: scenario.preset ?? ('ask' as const), projectTrusted: true, ...scenario.session?.(), ...how.session, ...(scenario.model ? { model: scenario.model } : {}) }
   if (scenario.signedOut) {
     // The refusal is the recording: no session opens
     const refusal = await guard(adapter.createSession(opts, emit).then((h) => h.dispose().then(() => null), (e: unknown) => e as { code?: string }))

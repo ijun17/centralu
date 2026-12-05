@@ -36,7 +36,7 @@ afterEach(() => store.close())
 
 function localWorld(): World {
   const row = (id: string, more: Partial<SessionInfo> = {}) =>
-    ({ id, name: id === 'w' ? 'worker' : id, projectId: 'p1', kind: 'worker', tool: 'claude', state: 'working', permissionPreset: 'normal', ...sessionLiveDefaults(), ...more }) as unknown as SessionInfo
+    ({ id, name: id === 'w' ? 'worker' : id, projectId: 'p1', kind: 'worker', tool: 'claude', state: 'working', permissionPreset: 'ask', ...sessionLiveDefaults(), ...more }) as unknown as SessionInfo
   const meta = new Map([['w', row('w')], ['a', row('a', { kind: 'assistant', projectId: null })], ['k', row('k', { state: 'idle' })]])
   const stopped: string[] = []
   const archived: string[] = []

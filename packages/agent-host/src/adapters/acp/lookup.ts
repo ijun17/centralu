@@ -42,7 +42,7 @@ export async function withAcpLookup<T>(how: LookupStart, fn: (lookup: AcpLookup)
   const { profile, cwd } = how
   const words = { label: profile.descriptor.label, login: profile.descriptor.login, ...(profile.shape ? { shape: profile.shape } : {}) }
   const timeoutMs = how.timeoutMs ?? LOOKUP_MS
-  const launch = await profile.launch({ sessionId: how.id ?? newLookupId(), cwd, permissionPreset: 'safe', projectTrusted: false })
+  const launch = await profile.launch({ sessionId: how.id ?? newLookupId(), cwd, permissionPreset: 'ask', projectTrusted: false })
   if (!launch) throw toolNotInstalled(words.label, profile.descriptor.install)
   let proc: AgentProcess | null = null
   let conn: AcpConnection | null = null

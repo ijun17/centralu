@@ -72,7 +72,7 @@ async function start(key: AppSessionKey, over: Partial<CreateSessionOpts> = {}) 
   )
   handle = await new ClaudeAdapter().createSession(
     // A project's apps attach only in a trusted project (decision 4) — this session belongs to a trusted project, matching what the manager passes.
-    { sessionId: key.id, cwd: '/tmp', permissionPreset: 'normal', projectTrusted: key.projectId !== null, apps: hub.attach(key), centraluTools, ...over },
+    { sessionId: key.id, cwd: '/tmp', permissionPreset: 'ask', projectTrusted: key.projectId !== null, apps: hub.attach(key), centraluTools, ...over },
     (e) => {
       if (e.type === 'notice') notices.push(e.text)
       if (e.type === 'tool_call') toolCalls.push(e.callId)

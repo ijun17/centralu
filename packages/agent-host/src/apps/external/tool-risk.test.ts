@@ -5,7 +5,7 @@ const tool = (risk: unknown, annotations: RiskTool['annotations'] = {}, extra: R
   annotations,
   _meta: { 'centralu/risk': risk, ...extra },
 })
-const own = { own: true, preset: 'normal', args: {} } as const
+const own = { own: true, args: {} } as const
 
 describe('what a tool may declare about the risk of a write', () => {
   it('local needs destructiveHint: false next to it — the MCP default is destructive, so silence asks', () => {
@@ -37,16 +37,15 @@ describe('what a tool may declare about the risk of a write', () => {
 })
 
 describe('whether a declared write runs with no card', () => {
-  it('local runs unasked under every preset and in any app: it touches only the app\'s own data', () => {
+  it('local runs unasked in any app: it touches only the app\'s own data', () => {
     const t = tool('local', { destructiveHint: false })
-    for (const preset of ['safe', 'normal', 'auto'] as const) expect(runsUnasked(t, { own: false, preset, args: {} })).toBe(true)
+    expect(runsUnasked(t, { own: false, args: {} })).toBe(true)
   })
 
-  it('routine runs unasked only for the session\'s own project\'s app, under normal', () => {
+  it('routine runs unasked only for the session\'s own project\'s app', () => {
     const t = tool('routine', { destructiveHint: true })
     expect(runsUnasked(t, own)).toBe(true)
-    expect(runsUnasked(t, { own: false, preset: 'normal', args: {} })).toBe(false)
-    expect(runsUnasked(t, { own: true, preset: 'safe', args: {} })).toBe(false)
+    expect(runsUnasked(t, { own: false, args: {} })).toBe(false)
   })
 
   it('a routine tool with askWhen asks when any named argument matches', () => {
@@ -72,9 +71,8 @@ describe('whether a declared write runs with no card', () => {
     expect(runsUnasked(t, { ...own, args: { head: 'x', skipPrePr: 'a fork' } })).toBe(true)
     expect(runsUnasked(t, { ...own, args: { head: 'x', dryRun: true } })).toBe(true)
     expect(runsUnasked(t, own)).toBe(false)
-    // Still capped by whose app it is and the preset
-    expect(runsUnasked(t, { own: false, preset: 'normal', args: { dryRun: true } })).toBe(false)
-    expect(runsUnasked(t, { own: true, preset: 'safe', args: { dryRun: true } })).toBe(false)
+    // Still capped by whose app it is
+    expect(runsUnasked(t, { own: false, args: { dryRun: true } })).toBe(false)
   })
 
   it('askWhen and askUnless together: the call must clear both', () => {

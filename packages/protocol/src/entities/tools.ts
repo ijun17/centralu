@@ -82,9 +82,8 @@ export const ToolStatus = ToolDescriptor.extend({
 export type ToolStatus = z.infer<typeof ToolStatus>
 
 /**
- * How hard a job start_agent hands over is: said instead of a model, so the person's model per tool applies
- * (`UiPreferences.agentModels`). Light: lookups, small fixes, small reviews. Heavy: design, security boundaries,
- * data-loss risk, large refactors. Standard: the rest.
+ * How hard a job start_agent hands over is, said instead of a model so the person's model per tool applies
+ * (`UiPreferences.agentModels`). Light: lookups, small fixes. Heavy: design, security, data loss, large refactors
  */
 export const AgentDifficulty = z.enum(['light', 'standard', 'heavy'])
 export type AgentDifficulty = z.infer<typeof AgentDifficulty>
@@ -226,10 +225,7 @@ export const ModelOption = z.object({
 })
 export type ModelOption = z.infer<typeof ModelOption>
 
-/**
- * The list's entry a model id names: the entry with that id, else the one alias that names it (`ModelOption.resolved`). Claude's
- * `default` row names the same model as the alias beside it, so it does not count; two other aliases naming one model leave the id as it is.
- */
+/** The entry a model id names: that id, else the one alias naming it (`resolved`; Claude's `default` row does not count) */
 export function listedModel(models: readonly ModelOption[], model: string | null | undefined): ModelOption | undefined {
   if (!model) return undefined
   const named = models.find((m) => m.id === model)

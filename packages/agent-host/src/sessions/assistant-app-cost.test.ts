@@ -38,13 +38,14 @@ const TEMPLATE_TOOLS = [
 
 type FakeApp = Pick<ExternalAppInfo, 'appId' | 'projectId' | 'root' | 'status' | 'name' | 'description' | 'shared'>
 
-/** Only what the hub and AppAccess read of the runtime: the list, the known tools, and its change signal */
+/** Only what the hub and AppAccess read of the runtime: the list, the known tools, its change signal, and where the hub decides calls */
 function fakeRuntime(apps: FakeApp[]): ExternalApps {
   return {
     list: () => apps as ExternalAppInfo[],
     knownTools: (_ref: AppRef) => TEMPLATE_TOOLS,
     tools: async () => TEMPLATE_TOOLS,
     onAppsChanged: () => () => {},
+    approveCallsWith: () => {},
   } as unknown as ExternalApps
 }
 

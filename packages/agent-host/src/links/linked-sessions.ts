@@ -1,4 +1,4 @@
-import { HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, oneLineText, SessionId, ToolName, isAssistantKind, errorMessage } from '@cc/protocol'
+import { HOST_DEFAULT_PRESET, HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, oneLineText, SessionId, ToolName, isAssistantKind, errorMessage } from '@cc/protocol'
 import { type AcrossRefusal, type LinkedProject, type LinkedSessions, type OrchestratedSession, type ProjectNeed, type RecallHit } from '../adapters/contract.js'
 import type { AcrossFact } from '../mail/across-fact.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../sessions/session-lines.js'
@@ -346,8 +346,8 @@ export function linkedSessions(
           projectId: project.id,
           cwd: project.path,
           tool,
-          // The caller's cap (#838): never above the seat that asked, `normal` when it says nothing
-          permissionPreset: opts.preset ?? 'normal',
+          // The caller's cap (#838): never above the seat that asked, `HOST_DEFAULT_PRESET` when it says nothing
+          permissionPreset: opts.preset ?? HOST_DEFAULT_PRESET,
           ...(opts.model ? { model: opts.model } : {}),
           ...(opts.effort ? { effort: opts.effort } : {}),
           ...(opts.worktreeBranch ? { worktree: true, worktreeBranch: opts.worktreeBranch } : {}),

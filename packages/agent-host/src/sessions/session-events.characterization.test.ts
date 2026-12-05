@@ -76,7 +76,7 @@ async function world() {
   Reflect.set(w.mgr, 'events', new SessionEvents(recording(parts, log, show)))
   const project = await trustedProject(w.rpc, root)
   const start = async (more: { askedBy?: string } = {}) => {
-    const s = (await w.mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal', ...more }))
+    const s = (await w.mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask', ...more }))
     const h = w.adapter.last
     if (!h) throw new Error('no handle')
     return { id: s.id, h }

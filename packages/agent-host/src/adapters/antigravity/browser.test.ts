@@ -220,7 +220,7 @@ describe('a stored sign-in that stopped working, in a session', () => {
 
   it('session/load (a resume): the same', async () => {
     const w = world('session/load')
-    const err = await w.adapter.createSession(sessionOpts('agy-b2', 'normal', { resumeExternalId: 'conv-1' }), w.emit).then(
+    const err = await w.adapter.createSession(sessionOpts('agy-b2', 'ask', { resumeExternalId: 'conv-1' }), w.emit).then(
       () => null,
       (e: unknown) => e,
     )

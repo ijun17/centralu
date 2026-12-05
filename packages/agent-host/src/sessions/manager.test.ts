@@ -42,7 +42,7 @@ describe('registry defaults', () => {
     await expect(emptyRpc('assistant.get', {})).rejects.toMatchObject({
       code: 'tool_not_installed', message: expect.stringContaining('No agent adapter is available'),
     })
-    await expect(emptyManager.createSession({ projectId: project.id, cwd: project.path, tool: null, permissionPreset: 'normal' })).rejects.toMatchObject({
+    await expect(emptyManager.createSession({ projectId: project.id, cwd: project.path, tool: null, permissionPreset: 'ask' })).rejects.toMatchObject({
       code: 'tool_not_installed', message: expect.stringContaining('Install and configure an agent CLI'),
     })
     expect(emptyManager.listSessions()).toEqual([])
@@ -359,7 +359,7 @@ describe('a settings change actually takes effect', () => {
   it('tells every subscriber the new model and permission preset, not only the caller (#659)', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', model: 'fable', permissionPreset: 'normal',
+      projectId: p.id, cwd: tmpdir(), tool: 'claude', model: 'fable', permissionPreset: 'ask',
     })) as { id: string }
     events.length = 0
 
@@ -416,7 +416,7 @@ describe('a settings change actually takes effect', () => {
   it('changing permissions swaps out the live agent', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal',
+      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
     })) as { id: string }
     const before = adapter.last!
 
@@ -438,7 +438,7 @@ describe('a settings change actually takes effect', () => {
   it('changing verbosity swaps the process, and the new one launches with that value (#54)', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal',
+      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
     })) as { id: string }
     const before = adapter.last!
 
@@ -459,7 +459,7 @@ describe('a settings change actually takes effect', () => {
   it('a swapped process is handed the goal the session had (knownGoal)', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal',
+      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
     })) as { id: string }
     const goal = { objective: 'the file done.txt exists', status: 'active', iterations: 1 }
     adapter.last!.emitEvent({ type: 'goal', sessionId: s.id, goal })
@@ -473,11 +473,11 @@ describe('a settings change actually takes effect', () => {
   it('saving the same value again does not touch the process', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal',
+      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
     })) as { id: string }
     const before = adapter.last!
 
-    await rpc('agents.updateSettings', { sessionId: s.id, permissionPreset: 'normal' })
+    await rpc('agents.updateSettings', { sessionId: s.id, permissionPreset: 'ask' })
 
     expect(before.disposed).toBe(false)
     expect(adapter.last).toBe(before)
@@ -486,7 +486,7 @@ describe('a settings change actually takes effect', () => {
   it('a sleeping session only has its metadata fixed (it launches with the new settings next time)', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal',
+      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
     })) as { id: string }
     // Bring down only the process (the same state as a host restart)
     await mgr.tenure.disposeAll()
@@ -507,7 +507,7 @@ describe('settings drift is judged against the process, not the screen value', (
   it('when meta is already auto but the process is normal, reselecting the same value still swaps it', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal',
+      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
     })) as { id: string }
     const before = adapter.last!
 
@@ -696,7 +696,7 @@ describe("deleting the tool's own original too (deleteExternal)", () => {
       projectId: p.id,
       cwd: p.path,
       tool: 'claude',
-      permissionPreset: 'normal',
+      permissionPreset: 'ask',
     })) as SessionInfo
     return { m, r, s }
   }
@@ -742,7 +742,7 @@ describe("deleting the tool's own original too (deleteExternal)", () => {
     await r('agents.deleteSession', { sessionId: s.id, deleteExternal: true })
     // The person imports the same conversation again: a live session now reads that file
     await r('agents.createSession', {
-      projectId: s.projectId, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', permissionPreset: 'normal',
+      projectId: s.projectId, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', permissionPreset: 'ask',
     })
     await m.trash.purgeSession(s.id)
     expect(a.deletedExternals).toEqual([])

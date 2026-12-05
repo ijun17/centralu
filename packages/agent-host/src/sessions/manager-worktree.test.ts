@@ -123,7 +123,7 @@ describe('worktree sessions', () => {
     expect(existsSync(escaped)).toBe(false)
     // The same holds for a caller that bypasses RPC — the code that builds the path filters it itself.
     await expect(
-      wtMgr.createSession({ projectId: '../escaped', cwd: repo, tool: 'claude', worktree: true, permissionPreset: 'normal' }),
+      wtMgr.createSession({ projectId: '../escaped', cwd: repo, tool: 'claude', worktree: true, permissionPreset: 'ask' }),
     ).rejects.toThrow(/Not a project id/)
     expect(existsSync(escaped)).toBe(false)
     const branches = execFileSync('git', ['branch', '--list', 'centralu/*'], { cwd: repo, encoding: 'utf8' })
@@ -360,7 +360,7 @@ describe('worktree sessions', () => {
     expect(wtMgr.listSessions().map((x) => x.name)).not.toContain('Worktree manager')
     expect(wtMgr.tools.roleOf(isolated.id)).toBe('session')
     const parent = await create(false)
-    const child = await wtMgr.createSession({ projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'normal', worktree: true, askedBy: parent.id })
+    const child = await wtMgr.createSession({ projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'ask', worktree: true, askedBy: parent.id })
     expect(child.parentSessionId).toBe(parent.id)
     // Having a worktree child no longer turns a session into anything else
     expect(wtMgr.tools.roleOf(parent.id)).toBe('session')
@@ -498,7 +498,7 @@ describe('worktree sessions', () => {
       const s = await start('pr/occupied')
       commit(s.worktree!.path, 'occupied.txt')
       git(s.worktree!.path, 'push', '-q', 'origin', 'pr/occupied')
-      const helper = await wtMgr.createSession({ projectId: project.id, cwd: s.worktree!.path, tool: 'claude', permissionPreset: 'normal', askedBy: s.id })
+      const helper = await wtMgr.createSession({ projectId: project.id, cwd: s.worktree!.path, tool: 'claude', permissionPreset: 'ask', askedBy: s.id })
       wtMgr.rename(helper.id, 'helper')
       await wtRpc('agents.deleteSession', { sessionId: s.id })
 
@@ -954,7 +954,7 @@ describe('worktree sessions', () => {
     const g = (dir: string, args: string[]) =>
       execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'maintenance.auto=false', ...args], { cwd: dir, encoding: 'utf8' })
 
-    const makeChild = async (branch: string, preset: 'safe' | 'normal' | 'auto' = 'normal') => {
+    const makeChild = async (branch: string, preset: 'ask' | 'auto' = 'ask') => {
       const parent = await create(false)
       await wtMgr.updateSettings(parent.id, { permissionPreset: preset })
       const s = await wtMgr.createSession({
@@ -986,7 +986,7 @@ describe('worktree sessions', () => {
       }
     }
 
-    it.each(['safe', 'normal', 'auto'] as const)('keeps tracked, untracked, binary and staged work under %s; restore offers and applies it', async (preset) => inRecoveryFolder(async () => {
+    it.each(['ask', 'auto'] as const)('keeps tracked, untracked, binary and staged work under %s; restore offers and applies it', async (preset) => inRecoveryFolder(async () => {
       const { s, managerId } = await makeChild(`feat/dirty-${preset}`, preset)
       writeFileSync(join(s.worktree!.path, 'a.txt'), 'staged version\n')
       g(s.worktree!.path, ['add', 'a.txt'])
@@ -1187,10 +1187,10 @@ describe('worktree sessions', () => {
     it('refuses to remove a worktree while another live session works inside it (#647)', async () => {
       const { s, managerId } = await makeChild('feat/occupied-worktree')
       // The child's own helper, started without a worktree: it works in the child's folder
-      const helper = await wtMgr.createSession({ projectId: project.id, cwd: join(s.worktree!.path, 'packages'), tool: 'claude', permissionPreset: 'normal', askedBy: s.id })
+      const helper = await wtMgr.createSession({ projectId: project.id, cwd: join(s.worktree!.path, 'packages'), tool: 'claude', permissionPreset: 'ask', askedBy: s.id })
       wtMgr.rename(helper.id, 'helper')
       // A session in a sibling folder whose name merely starts the same way is not inside
-      const sibling = await wtMgr.createSession({ projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'normal' })
+      const sibling = await wtMgr.createSession({ projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'ask' })
       wtMgr.rename(sibling.id, 'sibling')
       store.sessions.setSessionCwd(sibling.id, `${s.worktree!.path}-old`)
       const r = await remove(s, managerId)
@@ -1207,7 +1207,7 @@ describe('worktree sessions', () => {
 
     it('counts a session asleep in the worktree after a host restart (#647)', async () => {
       const { s, managerId } = await makeChild('feat/asleep-occupant')
-      const helper = await wtMgr.createSession({ projectId: project.id, cwd: s.worktree!.path, tool: 'claude', permissionPreset: 'normal', askedBy: s.id })
+      const helper = await wtMgr.createSession({ projectId: project.id, cwd: s.worktree!.path, tool: 'claude', permissionPreset: 'ask', askedBy: s.id })
       wtMgr.rename(helper.id, 'helper')
       await wtMgr.tenure.disposeAll()
       const next = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e), undefined, { worktreeRoot: wtRoot })
@@ -1229,7 +1229,7 @@ describe('worktree sessions', () => {
     it('keeps the worktree when a session comes into it during the snapshot, and does not wake that session meanwhile (#647)', async () => {
       const { s, managerId } = await makeChild('feat/late-occupant')
       writeFileSync(join(s.worktree!.path, 'wip'), 'local\n')
-      const helper = await wtMgr.createSession({ projectId: project.id, cwd: s.worktree!.path, tool: 'claude', permissionPreset: 'normal', askedBy: s.id })
+      const helper = await wtMgr.createSession({ projectId: project.id, cwd: s.worktree!.path, tool: 'claude', permissionPreset: 'ask', askedBy: s.id })
       wtMgr.rename(helper.id, 'helper')
       await wtMgr.trash.trashSession(helper.id)
       const recoveryModule = await import('../dev-services/worktree-recovery.js')
@@ -1269,7 +1269,7 @@ describe('worktree sessions', () => {
 
     it('keeps the worktree when a session comes into it while the child is trashed (#647)', async () => {
       const { s, managerId } = await makeChild('feat/occupant-after-trash')
-      const helper = await wtMgr.createSession({ projectId: project.id, cwd: s.worktree!.path, tool: 'claude', permissionPreset: 'normal', askedBy: s.id })
+      const helper = await wtMgr.createSession({ projectId: project.id, cwd: s.worktree!.path, tool: 'claude', permissionPreset: 'ask', askedBy: s.id })
       wtMgr.rename(helper.id, 'helper')
       await wtMgr.trash.trashSession(helper.id)
       const trash = wtMgr.trash.trashSession.bind(wtMgr.trash)
@@ -1653,7 +1653,7 @@ describe('worktree sessions', () => {
   it('a session with an unmerged worktree child can be deleted, and the child stays with its worktree', async () => {
     const parent = await create(false)
     const worked = await wtMgr.createSession({
-      projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'normal', worktree: true, worktreeBranch: 'feat/pin', askedBy: parent.id,
+      projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'ask', worktree: true, worktreeBranch: 'feat/pin', askedBy: parent.id,
     })
     writeFileSync(join(worked.worktree!.path, 'w.txt'), 'x\n')
     await expect(wtMgr.trash.trashSession(parent.id)).resolves.toBeUndefined()
@@ -1847,7 +1847,7 @@ describe('after the worktree manager (#561 part 3)', () => {
     id, projectId, kind: 'worker', tool: 'claude', externalId: null, name: id,
     autoNamed: true, state: 'idle', lastReadSeq: 0, lastSeq: 0,
     createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
-    serviceTier: null, permissionPreset: 'normal', importedFrom: null,
+    serviceTier: null, permissionPreset: 'ask', importedFrom: null,
     worktree: { path: `/tmp/wt/${id}`, branch: `centralu/${id}` }, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
     ...sessionLiveDefaults(), ...over,
   })

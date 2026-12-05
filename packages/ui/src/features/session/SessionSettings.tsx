@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useDismiss } from '../../components/useDismiss.js'
 import { usePresence } from '../../components/presence.js'
 import { ChevronIcon } from '../../components/icons.jsx'
-import { autoCompactOf, listedModel, type AdapterCapabilities, type ModelOption, type PermissionPreset, type ToolName } from '@cc/protocol/client'
+import { autoCompactOf, listedModel, PermissionPreset, PRESET_WORDS, type AdapterCapabilities, type ModelOption, type ToolName } from '@cc/protocol/client'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { useStore } from '../../store/store.js'
@@ -12,13 +12,7 @@ import { useStore } from '../../store/store.js'
  * models are what the tool's API reports (Claude's `supportedModels()`, Codex's `model/list`), never hardcoded.
  */
 
-// Short: 'Asks only for risky actions' (27 characters) filled the w-56 row and erased the word "Normal"
-const PRESETS: { value: PermissionPreset; label: string; hint: string }[] = [
-  { value: 'safe', label: 'Safe', hint: 'Asks for everything' },
-  { value: 'normal', label: 'Normal', hint: 'Asks when risky' },
-  { value: 'edits', label: 'Edits', hint: 'No card in project' },
-  { value: 'auto', label: 'Auto', hint: 'Never asks' },
-]
+const PRESETS = PermissionPreset.options.map((value) => ({ value, ...PRESET_WORDS[value] }))
 
 /** Cached by the host, as spawning the tool per open made the click slow */
 export function useModels(

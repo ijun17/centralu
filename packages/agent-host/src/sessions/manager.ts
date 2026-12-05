@@ -54,12 +54,15 @@ import { worktreesFolder } from '../data-dir.js'
 import type {
   MachineInfo,
   NormalizedEvent,
+  PresetAction,
   SessionInfo,
   ToolName,
   UsageHistory,
   UsageHistoryBy,
 } from '@cc/protocol'
 import {
+  asksAbout,
+  UNKNOWN_PRESET,
   autoCompactOf,
   autoContinueOf,
   withoutToolRecord,
@@ -548,11 +551,11 @@ export class SessionManager {
 
   /**
    * Withdraws the cards that rest on a project's trust or on the project itself, when the person takes it away: the cards a session raised to reach another
-   * project (`project_access`). A call waiting on a card reads the gate that now refuses it. `keepAuto`: trust does not close an `auto` session's reach (#603), so its cards stay; a removed project keeps nothing
+   * project (`project_access`). A call waiting on a card reads the gate that now refuses it. `keepUnasked`: trust does not close the reach of a session whose preset does not ask about it (#603, `PRESET_ASKS`), so its cards stay; a removed project keeps nothing
    */
-  private withdrawReachCards(cards: (d: Extract<HostAsk['detail'], { kind: 'project_access' }>) => boolean, keepAuto: boolean): void {
+  private withdrawReachCards(cards: (d: Extract<HostAsk['detail'], { kind: 'project_access' }>) => boolean, keepUnasked: boolean): void {
     for (const ask of [...this.hostCards.hostAsks.values()]) {
-      const kept = keepAuto && this.meta.get(ask.sessionId)?.permissionPreset === 'auto'
+      const kept = keepUnasked && !asksAbout(this.meta.get(ask.sessionId)?.permissionPreset ?? UNKNOWN_PRESET, 'projectAccess')
       if (ask.detail.kind === 'project_access' && !kept && cards(ask.detail)) this.hostCards.withdrawHostAsk(ask.requestId)
     }
   }
@@ -774,7 +777,7 @@ export class SessionManager {
         return self.apps
       },
       askHost: (...a) => self.hostCards.askHost(...a),
-      autoBoundaryOpen: (...a) => self.autoBoundaryOpen(...a),
+      presetAsks: (...a) => self.presetAsks(...a),
       backgroundTasksKey: (...a) => self.launches.backgroundTasksKey(...a),
       builderRefOf: (...a) => self.appSessions.builderRefOf(...a),
       takesSendNow: (...a) => self.mail.takesSendNow(...a),
@@ -1085,7 +1088,6 @@ export class SessionManager {
       get proposals() {
         return proposals()
       },
-      autoBoundaryOpen: (...a) => parts.autoBoundaryOpen(...a),
       projectTrusted: (...a) => parts.projectTrusted(...a),
       get sessionTexts() {
         return parts.sessionTexts
@@ -1134,11 +1136,15 @@ export class SessionManager {
     return sessionReads(this.seat(), callerId, hubView)
   }
 
-  /** The caller's own preset, read at the boundary, never its project's or parent's; one still starting has its created one (#2159) */
-  private autoBoundaryOpen(sessionId: string, boundary?: string): boolean {
-    if ((this.meta.get(sessionId) ?? this.apps.starting.get(sessionId))?.permissionPreset !== 'auto') return false
-    if (boundary) console.error(`[permissions] auto session ${sessionId}: ${boundary} allowed`)
-    return true
+  /**
+   * Whether `action` raises a card for this session (`PRESET_ASKS`), by the caller's own preset read at the boundary, never
+   * its project's or parent's; one still starting has its created one (#2159), one gone is `UNKNOWN_PRESET`
+   */
+  private presetAsks(sessionId: string, action: PresetAction, risky: boolean, log?: string): boolean {
+    const preset = (this.meta.get(sessionId) ?? this.apps.starting.get(sessionId))?.permissionPreset ?? UNKNOWN_PRESET
+    if (asksAbout(preset, action, risky)) return true
+    if (log) console.error(`[permissions] ${preset} session ${sessionId}: ${log} allowed`)
+    return false
   }
 
 

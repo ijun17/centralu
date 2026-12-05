@@ -110,7 +110,7 @@ beforeEach(() => {
   rpc = createRpcHandler(mgr, adapters)
 })
 
-async function newSession(preset: 'safe' | 'normal' | 'edits' | 'auto' = 'normal'): Promise<string> {
+async function newSession(preset: 'ask' | 'auto' = 'ask'): Promise<string> {
   const p = (await trustedProject(rpc, tmpdir())) as { id: string }
   const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: preset })) as {
     id: string
@@ -161,7 +161,7 @@ describe('a process that goes while its session is idle (#1397)', () => {
     const id = await newSession()
     const gone = claude.last
     gone.emit({ type: 'turn_complete', sessionId: id })
-    const answer = mgr.hostCards.askHost(id, { kind: 'project_access', from: { id: 'p1', name: 'One' }, to: { id: 'p2', name: 'Two', trusted: true }, text: 'One asks Two' }, undefined, { requestId: 'xp-1', alwaysAsk: true })
+    const answer = mgr.hostCards.askHost(id, { kind: 'project_access', from: { id: 'p1', name: 'One' }, to: { id: 'p2', name: 'Two', trusted: true }, text: 'One asks Two' }, undefined, { requestId: 'xp-1' })
     expect(mgr.listSessions().find((x) => x.id === id)).toMatchObject({ state: 'waiting_approval', pendingApproval: { requestId: 'xp-1' } })
     const before = events.length
     gone.emit({ type: 'session_live', sessionId: id, live: false, reason: 'asleep' })
@@ -242,7 +242,7 @@ describe('a swapped-out process speaking late (#157)', () => {
   })
 
   it('still takes an approval card released by a discarded handle as it closes — so no card is left stuck', async () => {
-    const id = await newSession('safe')
+    const id = await newSession('ask')
     const old = claude.last
     old.emit({ type: 'approval_request', sessionId: id, requestId: 'r1', detail: { kind: 'command', command: 'ls', cwd: '/' } })
     expect(mgr.listSessions().find((s) => s.id === id)!.pendingApproval?.requestId).toBe('r1')
@@ -336,14 +336,14 @@ describe('a setting changed while waking or restarting still reaches the process
     await until(() => claude.asked.length > asked)
     expect(claude.asked.at(-1)!.permissionPreset).toBe('auto') // waking has already passed auto along
 
-    const changing = rpc('agents.updateSettings', { sessionId: id, permissionPreset: 'safe' })
+    const changing = rpc('agents.updateSettings', { sessionId: id, permissionPreset: 'ask' })
     claude.release()
     await waking
     await changing
 
     expect(mgr.isLive(id)).toBe(true)
     expect(claude.last.disposed).toBe(false)
-    expect(claude.last.opts.permissionPreset).toBe('safe')
+    expect(claude.last.opts.permissionPreset).toBe('ask')
   })
 
   it('a second change that arrives while a restart is running also reaches the process', async () => {
@@ -353,14 +353,14 @@ describe('a setting changed while waking or restarting still reaches the process
     const first = rpc('agents.updateSettings', { sessionId: id, effort: 'high' })
     await until(() => claude.asked.length > asked)
 
-    const second = rpc('agents.updateSettings', { sessionId: id, permissionPreset: 'safe' })
+    const second = rpc('agents.updateSettings', { sessionId: id, permissionPreset: 'ask' })
     claude.release()
     await first
     await second
 
     expect(mgr.isLive(id)).toBe(true)
     expect(claude.last.disposed).toBe(false)
-    expect(claude.last.opts).toMatchObject({ effort: 'high', permissionPreset: 'safe' })
+    expect(claude.last.opts).toMatchObject({ effort: 'high', permissionPreset: 'ask' })
   })
 })
 
@@ -511,7 +511,7 @@ describe('a setting changed mid-turn is applied once the turn ends (#164)', () =
   })
 
   it('does not cut off a turn waiting on approval either — applies the change once the turn ends, even if it ends with an error', async () => {
-    const id = await newSession('safe')
+    const id = await newSession('ask')
     const running = claude.last
     running.emit({ type: 'approval_request', sessionId: id, requestId: 'r1', detail: { kind: 'command', command: 'ls', cwd: '/' } })
 

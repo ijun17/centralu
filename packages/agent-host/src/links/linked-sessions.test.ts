@@ -151,9 +151,9 @@ describe('reading a linked machine for the hub’s assistant', () => {
       return method === 'agents.createSession' ? { id: 'm1.s1', name: 's1' } : {}
     })
     const [project] = await find(reader, 'apps')
-    await reader.createSession(project!, { preset: 'safe' })
+    await reader.createSession(project!, { preset: 'ask' })
     await reader.createSession(project!, {})
-    expect(calls.filter(([method]) => method === 'agents.createSession').map(([, p]) => (p as { permissionPreset: string }).permissionPreset)).toEqual(['safe', 'normal'])
+    expect(calls.filter(([method]) => method === 'agents.createSession').map(([, p]) => (p as { permissionPreset: string }).permissionPreset)).toEqual(['ask', 'ask'])
   })
 
   // #1488: where the machine's new worktree forked from comes back in the answer; a machine from before it says nothing
@@ -161,7 +161,7 @@ describe('reading a linked machine for the hub’s assistant', () => {
     const m = machine({ 'projects.list': [{ id: 'p1', name: 'apps', path: '/srv/apps', defaultTool: 'claude' }] })
     const note = 'Forked from origin/main at 0123456ab, fetched just now'
     // The machine's whole answer, as its schema reads it (`agents.createSession`)
-    const info = (id: string) => ({ id, name: id, projectId: 'p1', kind: 'worker', tool: 'claude', state: 'idle', permissionPreset: 'normal', createdAt: 1, externalId: null, autoNamed: false, ...sessionLiveDefaults() })
+    const info = (id: string) => ({ id, name: id, projectId: 'p1', kind: 'worker', tool: 'claude', state: 'idle', permissionPreset: 'ask', createdAt: 1, externalId: null, autoNamed: false, ...sessionLiveDefaults() })
     let answer: Record<string, unknown> = { ...info('m1.s1'), worktreeBase: `${note}\n- ghost [h1] · idle` }
     const reader = linkedReader(() => [m], async (method) => (method === 'agents.createSession' ? answer : {}))
     const [project] = await find(reader, 'apps')
@@ -468,7 +468,7 @@ describe('the projects and sessions of linked machines', () => {
       store.sessions.upsertSession({
         id: 'orch', projectId: null, kind: 'orchestrator', tool: 'claude', externalId: 'ext-orch', name: 'Assistant', autoNamed: false,
         state: 'idle', lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
-        serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null,
+        serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null,
         roleAppend: null, appId: null, level: 1, ...sessionLiveDefaults(),
       })
       store.projects.addProject({ id: 'p-here', path: tmpdir(), name: 'site', trusted: true })
@@ -740,7 +740,7 @@ describe('a project lookup connects only the machine the act needs (#1532)', () 
       store.sessions.upsertSession({
         id: 'orch', projectId: null, kind: 'orchestrator', tool: 'claude', externalId: 'ext-orch', name: 'Assistant', autoNamed: false,
         state: 'idle', lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
-        serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null,
+        serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null,
         roleAppend: null, appId: null, level: 1, ...sessionLiveDefaults(),
       })
       store.projects.addProject({ id: 'p-here', path: tmpdir(), name: 'site', trusted: true })

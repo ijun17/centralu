@@ -53,7 +53,6 @@ export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'as
     s: { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null; permissionPreset?: PermissionPreset },
     by: 'person' | 'assistant',
   ): Promise<SessionInfo & { applied: SettingsApplied }>
-  autoBoundaryOpen(sessionId: string, boundary?: string): boolean
   /** The linked machines as `machines.list` answers them (#1220), once wired (`useMachineList`); empty without links */
   machineList(): MachineInfo[]
   /** The machine commands (#1219): `MachineFlow.run`, with the Assistant as the session its cards stand in */

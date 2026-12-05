@@ -45,7 +45,7 @@ describe('the options of a session\'s query', () => {
     claudeQueryOptions({
       sessionId: 's1',
       userSettings: true,
-      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal', ...(autoCompactTokens ? { autoCompactTokens } : {}), ...more },
+      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', ...(autoCompactTokens ? { autoCompactTokens } : {}), ...more },
       executablePath: undefined,
       servers: {},
       permissionOptions: { permissionMode: 'default' },
@@ -86,7 +86,7 @@ describe('thinking (#2062)', () => {
     const o = claudeQueryOptions({
       sessionId: 's1',
       userSettings: true,
-      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal' },
+      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' },
       executablePath: '/nowhere/claude',
       servers: {},
       permissionOptions: { permissionMode: 'default' },
@@ -116,7 +116,7 @@ describe('the task-list tools (#2063)', () => {
     const o = claudeQueryOptions({
       sessionId: 's1',
       userSettings: true,
-      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal', hostAccess: { url: 'http://127.0.0.1:1', credential: 'c' } },
+      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', hostAccess: { url: 'http://127.0.0.1:1', credential: 'c' } },
       executablePath: '/nowhere/claude',
       servers: {},
       permissionOptions: { permissionMode: 'default' },
@@ -149,7 +149,7 @@ describe("the CLI's process", () => {
     const o = claudeQueryOptions({
       sessionId: 's1',
       userSettings: true,
-      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal' },
+      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' },
       executablePath: undefined,
       servers: {},
       permissionOptions: { permissionMode: 'default' },

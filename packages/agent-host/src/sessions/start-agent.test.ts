@@ -9,7 +9,7 @@ import { openCodeProfile } from '../adapters/opencode/index.js'
 import { antigravityProfile } from '../adapters/antigravity/index.js'
 import { CrossAdapter, crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { START_TEXTS } from '../tools/start-texts.js'
-import { agentBranch, agentChoice, distinguishingText, givenAgentName, lowestPreset, presetWithin } from './start-agent.js'
+import { agentBranch, agentChoice, distinguishingText, givenAgentName } from './start-agent.js'
 import { HostSessionManager } from '../host-session-manager.js'
 import { createRpcHandler } from '../rpc.js'
 import { START_AGENT_MODEL_CHECK_MS } from './start-agent-terms.js'
@@ -24,15 +24,6 @@ import { fakeTool } from '../fake-exe.test-helpers.js'
  * person's consent, never with more permissions than its own, one level deep, a few at a time — and works only with
  * the children it started.
  */
-
-describe('the preset rule', () => {
-  it('a child may have the parent\'s preset or less, never more', () => {
-    const order: PermissionPreset[] = ['safe', 'normal', 'edits', 'auto']
-    for (const [i, parent] of order.entries()) {
-      for (const [j, child] of order.entries()) expect(presetWithin(child, parent)).toBe(j <= i)
-    }
-  })
-})
 
 describe('the model a child starts on (#107, #729)', () => {
   const remembered = { model: 'sonnet', effort: 'low' }
@@ -119,7 +110,7 @@ describe('starting another agent in the same project', () => {
   const childrenOf = (id: string) => w.mgr.listSessions().filter((s) => s.askedBy === id)
   /** A child's turn has ended: a start answers at once, so a test that needs the child at rest waits for it */
   const rested = (id: string) => w.until(() => { const c = w.mgr.listSessions().find((s) => s.id === id); return !!c && !inTurn(c.state) })
-  const session = async (preset: PermissionPreset = 'normal') =>
+  const session = async (preset: PermissionPreset = 'ask') =>
     (await w.mgr.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: preset })).id
   const agentCard = (id: string) => {
     const p = w.mgr.listSessions().find((s) => s.id === id)?.pendingApproval
@@ -251,8 +242,8 @@ describe('starting another agent in the same project', () => {
     expect(set.ok ? set.notice : 'refused').toBeUndefined()
   })
 
-  it('in a trusted project a normal session starts the child without a card (#673)', async () => {
-    const s = await session('normal')
+  it('in a trusted project an ask session starts the child without a card (#673)', async () => {
+    const s = await session('ask')
     const r = await w.mgr.startAgent(s, { task: 'write it' })
     expect(r).toMatchObject({ ok: true, state: 'working' })
     expect(childrenOf(s)).toHaveLength(1)
@@ -261,21 +252,9 @@ describe('starting another agent in the same project', () => {
     expect(w.mgr.consents.projectConsents()).toEqual([])
   })
 
-  it('an edits session in a trusted project starts the child without a card, and the child is edits: the default reaches only the sessions a person starts (#1525)', async () => {
-    const s = await session('edits')
-    const c = await startRunning(s)
-    expect(w.events.filter((e) => e.type === 'approval_request' && e.sessionId === s)).toEqual([])
-    expect(w.mgr.listSessions().find((x) => x.id === c)?.permissionPreset).toBe('edits')
-    expect(handleOf(c)!.opts.permissionPreset).toBe('edits')
-    // A normal caller's child stays normal, even in a trusted project
-    const n = await session('normal')
-    const nc = await startRunning(n)
-    expect(w.mgr.listSessions().find((x) => x.id === nc)?.permissionPreset).toBe('normal')
-  })
-
   // Owner 12-05: the project setting went (AGENTS.md does it); an earlier build's text reaches no prompt
   it("gives a started agent no project instructions of Centralu's own, whatever an earlier build kept", async () => {
-    const s = await session('normal')
+    const s = await session('ask')
     w.store.settings.setAppSetting(`agent_instructions:${w.caller.id}`, 'Never use git stash.')
     const child = await startRunning(s, 'implement the parser')
     await w.until(() => !!handleOf(child)?.sent.length)
@@ -290,7 +269,7 @@ describe('starting another agent in the same project', () => {
     })
 
     it('starts the person\'s model and effort for that tool and difficulty', async () => {
-      const s = await session('safe')
+      const s = await session('ask')
       expect(await w.mgr.startAgent(s, { task: 'design the store', tool: 'codex', difficulty: 'heavy' })).toMatchObject({ ok: true, state: 'working' })
       await w.until(() => !!childrenOf(s)[0] && !!handleOf(childrenOf(s)[0]!.id))
       const c = childrenOf(s)[0]!
@@ -298,7 +277,7 @@ describe('starting another agent in the same project', () => {
     })
 
     it('a model named still wins', async () => {
-      const s = await session('safe')
+      const s = await session('ask')
       await w.mgr.startAgent(s, { task: 'design it', tool: 'codex', model: 'gpt-small', difficulty: 'heavy' })
       await w.until(() => !!childrenOf(s)[0] && !!handleOf(childrenOf(s)[0]!.id))
       expect(handleOf(childrenOf(s)[0]!.id)!.opts).toMatchObject({ model: 'gpt-small' })
@@ -389,7 +368,7 @@ describe('starting another agent in the same project', () => {
   })
 
   it('the child gets the parent\'s preset, whatever it is', async () => {
-    for (const preset of ['safe', 'normal', 'auto'] as const) {
+    for (const preset of ['ask', 'auto'] as const) {
       const s = await session(preset)
       const c = await startRunning(s)
       expect(w.mgr.listSessions().find((x) => x.id === c)?.permissionPreset).toBe(preset)
@@ -485,7 +464,7 @@ describe('starting another agent in the same project', () => {
       expect(w.store.trash.trashedSession(c)?.record.projectId).toBe(w.caller.id)
     })
 
-    it.each(['safe', 'normal', 'auto'] as const)('refuses another caller\'s child and an unowned session under %s', async (preset) => {
+    it.each(['ask', 'auto'] as const)('refuses another caller\'s child and an unowned session under %s', async (preset) => {
       const owner = await session()
       const caller = await session(preset)
       const c = await startRunning(owner)
@@ -519,7 +498,7 @@ describe('starting another agent in the same project', () => {
       }
     })
 
-    it.each(['safe', 'normal', 'auto'] as const)('%s moves its completed child to the sidebar trash, preserving its history and creator link', async (preset) => {
+    it.each(['ask', 'auto'] as const)('%s moves its completed child to the sidebar trash, preserving its history and creator link', async (preset) => {
       const s = await session(preset)
       const c = await startRunning(s)
       handleOf(c)!.answer('Research complete.')
@@ -715,7 +694,7 @@ describe('starting another agent in the same project', () => {
 
     // Provisional (owner question): a session outside any project, as the Assistant's child is, starts children outside any project only
     it('is refused to a session outside any project, which starts its children outside any project too', async () => {
-      const outside = (await w.mgr.createSession({ projectId: null, cwd: w.caller.path, tool: 'claude', permissionPreset: 'normal' })).id
+      const outside = (await w.mgr.createSession({ projectId: null, cwd: w.caller.path, tool: 'claude', permissionPreset: 'ask' })).id
       expect((await startTool(outside, { task: 'port the lexer', project: w.target.name })).text).toBe(`Not started: ${START_TEXTS.otherProject(w.target.name)}`)
       const r = await startTool(outside, { task: 'look it up' })
       if (r.text.startsWith('No session yet')) w.mgr.inputs.respondApproval(outside, agentCard(outside)!.requestId, 'allow')
@@ -849,7 +828,7 @@ describe('starting another agent in the same project', () => {
     // #861: six children named from their tasks' first words read alike in the sidebar
     it('names the child and its branch by the short name the caller gave', async () => {
       repo()
-      const s = await session('safe')
+      const s = await session('ask')
       await w.mgr.startAgent(s, { task: 'Round 4 refactor of Centralu, area C (stored data)', worktree: true, name: 'Area C: stored data' })
       await w.until(() => !!childrenOf(s)[0] && !!handleOf(childrenOf(s)[0]!.id)?.sent.length)
       const c = childrenOf(s)[0]!
@@ -877,7 +856,7 @@ describe('starting another agent in the same project', () => {
 
     it('opens the child in a worktree on a branch named from its job, linked to its parent', async () => {
       repo()
-      const s = await session('safe')
+      const s = await session('ask')
       await w.mgr.startAgent(s, { task: 'Write the parser!', worktree: true })
       await w.until(() => !!childrenOf(s)[0] && !!handleOf(childrenOf(s)[0]!.id)?.sent.length)
       const c = childrenOf(s)[0]!
@@ -900,7 +879,7 @@ describe('starting another agent in the same project', () => {
       git(parentInWorktree.worktree!.path, 'add', '.')
       git(parentInWorktree.worktree!.path, 'commit', '-qm', 'parser')
       // A session the person opened in that worktree's branch starts a child of its own in a new worktree
-      const own = await w.mgr.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: 'normal', worktree: true, worktreeBranch: 'feat/lexer', worktreeBase: 'feat/parser' })
+      const own = await w.mgr.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: 'ask', worktree: true, worktreeBranch: 'feat/lexer', worktreeBase: 'feat/parser' })
       writeFileSync(join(own.worktree!.path, 'lexer.ts'), 'x')
       git(own.worktree!.path, 'add', '.')
       git(own.worktree!.path, 'commit', '-qm', 'lexer')
@@ -933,7 +912,7 @@ describe('starting another agent in the same project', () => {
   })
 
   it('opens a visible child in the same folder on the tool asked for, its task mail from the parent', async () => {
-    const s = await session('safe')
+    const s = await session('ask')
     // Starting a child asks nothing, whatever the caller's preset (owner 12-06)
     expect(await w.mgr.startAgent(s, { task: 'implement the parser', tool: 'codex' })).toMatchObject({ ok: true, state: 'working' })
     expect(agentCard(s)).toBeUndefined()
@@ -948,15 +927,6 @@ describe('starting another agent in the same project', () => {
   })
 })
 
-describe('the lowest preset (#1525)', () => {
-  it('is the lowest in the preset order, edits between normal and auto', () => {
-    expect(lowestPreset('auto', 'edits', 'auto')).toBe('edits')
-    expect(lowestPreset('edits', 'normal')).toBe('normal')
-    expect(lowestPreset('auto', 'edits', 'safe')).toBe('safe')
-    expect(lowestPreset('edits')).toBe('edits')
-    expect(lowestPreset()).toBe('auto')
-  })
-})
 
 /*
  * #2133 step 3 (docs/plans/assistant-rename.md): the Assistant's folders under the new name when a later build made

@@ -58,7 +58,7 @@ afterEach(() => spy.mockRestore())
 
 async function session() {
   const events: NormalizedEvent[] = []
-  await new CodexAdapter().createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal' }, (e) => events.push(e))
+  await new CodexAdapter().createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
   const play = (ns: { method: string; params?: unknown }[]) => ns.forEach((n) => state.handlers!.onNotification(n))
   return { events, play }
 }

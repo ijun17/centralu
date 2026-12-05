@@ -312,7 +312,7 @@ describe("the person's say on an app call, at the call (#2231)", () => {
   beforeEach(() => {
     asked = []
     answer = 'allow'
-    preset = 'safe'
+    preset = 'ask'
     hub.dispose()
     hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
       toolListWaitMs: 10_000,
@@ -331,9 +331,7 @@ describe("the person's say on an app call, at the call (#2231)", () => {
   const ran = () => w.rt.runs({ projectId: 'p1', appId: 'notes' }).map((r) => r.tool)
 
   const matrix: [PermissionPreset, boolean][] = [
-    ['safe', true],
-    ['normal', true],
-    ['edits', true],
+    ['ask', true],
     ['auto', false],
   ]
   for (const [p, asks] of matrix) {
@@ -346,6 +344,36 @@ describe("the person's say on an app call, at the call (#2231)", () => {
       expect(ran()).toEqual(['poke', 'peek'])
     })
   }
+
+  // Owner 12-06 review: a call no session made itself, made for one, is decided by that session's preset on the one call path
+  it("an inline view's call in a session is decided by that session's preset; a screen the person opened runs unasked", async () => {
+    const notes = { projectId: 'p1', appId: 'notes' }
+    for (const p of ['ask', 'auto'] as const) {
+      preset = p
+      asked = []
+      expect(await w.rt.call(notes, 'app_only', {}, { kind: 'view', sessionId: 'sess-view' })).toMatchObject({ status: 'ok' })
+      expect(asked.map((x) => [x.sessionId, x.raw.endsWith('app_only {}')]), p).toEqual(p === 'ask' ? [['sess-view', true]] : [])
+    }
+    preset = 'ask'
+    asked = []
+    expect(await w.rt.call(notes, 'app_only', {}, { kind: 'view' })).toMatchObject({ status: 'ok' })
+    expect(asked).toEqual([])
+    answer = 'deny'
+    expect(await w.rt.call(notes, 'app_only', {}, { kind: 'view', sessionId: 'sess-view' })).toMatchObject({ status: 'rejected', error: 'The person denied this call. Nothing ran.' })
+  })
+
+  it("a call an app makes in a chain a session started is decided by that session's preset", async () => {
+    const notes = { projectId: 'p1', appId: 'notes' }
+    let parent = ''
+    const holding = w.rt.call(notes, 'hold', {}, { kind: 'session', sessionId: 'sess-chain' }, { onRun: (id) => (parent = id) })
+    // The app has the call: its run is open for a call it makes in turn
+    await kit.until(() => w.records('notes'), (recs) => recs.some((r) => (r as { t?: string }).t === 'holding'))
+    answer = 'deny'
+    expect(await w.rt.call(notes, 'poke', { to: 9 }, { kind: 'app', parentRunId: parent })).toMatchObject({ status: 'rejected', error: 'The person denied this call. Nothing ran.' })
+    expect(asked.map((x) => [x.sessionId, x.raw.endsWith('poke {"to":9}')])).toEqual([['sess-chain', true]])
+    writeFileSync(w.gate('notes'), '')
+    await holding
+  })
 
   it('the card is marked as an app call (no "always" in a window), and an "always" from an older window runs this call only: nothing is remembered', async () => {
     answer = 'always'

@@ -74,7 +74,7 @@ async function keptRun() {
   store.sessions.upsertSession({
     id: 'a1', projectId, kind: 'worker', tool: 'claude', externalId: null, name: 'Notes · agent 10:00', autoNamed: false, state: 'idle',
     lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
-    verbosity: null, serviceTier: null, permissionPreset: 'safe', importedFrom: null, worktree: null,
+    verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null,
     parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: 'notes', ...sessionLiveDefaults(),
   })
   store.appRuns.beginAppRun({
@@ -422,7 +422,7 @@ describe('delete_all_archived', () => {
     store.sessions.upsertSession({
       id: 'b1', projectId, kind: 'worker', tool: 'claude', externalId: null, name: `Plan${String.fromCharCode(0x202e)}gnp.txt`, autoNamed: false, state: 'idle',
       lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
-      verbosity: null, serviceTier: null, permissionPreset: 'safe', importedFrom: null, worktree: null,
+      verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null,
       parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
     })
     await store.trash.trashSession('b1', { projectId, projectName: 'proj', projectPath: dir, removeExternal: false, removeWorktree: false })

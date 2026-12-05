@@ -117,10 +117,9 @@ const named = (name: string) => mgr.listSessions().filter((s) => s.name === name
 
 /**
  * A project with one ordinary session that has said something (under `targetPreset`), and the Assistant under `preset`.
- * A target within the Assistant's preset goes without a card (#1509); one above it, or any under a `safe` assistant
- * that is above `safe`, asks
+ * A target within the Assistant's preset goes without a card (#1509); one above it asks
  */
-async function world(preset: 'safe' | 'normal' | 'auto' = 'normal', targetPreset: 'safe' | 'normal' | 'auto' = 'normal') {
+async function world(preset: 'ask' | 'auto' = 'ask', targetPreset: 'ask' | 'auto' = 'ask') {
   const project = await mgr.projectCreation.addProject(root)
   mgr.setProjectTrusted(project.id, true)
   const target = (await mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: targetPreset, model: 'opus' })).id
@@ -128,7 +127,7 @@ async function world(preset: 'safe' | 'normal' | 'auto' = 'normal', targetPreset
   await mgr.inputs.send(target, 'Build the parser')
   claude.handles.get(target)!.answer('Parser half done; tests in parser.test.ts')
   const orch = (await mgr.assistant()).id
-  if (preset !== 'normal') await mgr.updateSettings(orch, { permissionPreset: preset })
+  if (preset !== 'ask') await mgr.updateSettings(orch, { permissionPreset: preset })
   return { project: project.id, target, orch }
 }
 
@@ -157,7 +156,7 @@ describe('handoff_session (#694)', () => {
     const both = named('Long run')
     expect(both).toHaveLength(2)
     const heir = both.find((s) => s.id !== target)!
-    expect(heir).toMatchObject({ tool: 'codex', permissionPreset: 'normal', model: null })
+    expect(heir).toMatchObject({ tool: 'codex', permissionPreset: 'ask', model: null })
     // The original was never asked anything: its only message is the person's
     expect(claude.handles.get(target)!.sent).toEqual(['Build the parser'])
     const opening = codex.handles.get(heir.id)!.sent[0]!
@@ -193,7 +192,7 @@ describe('handoff_session (#694)', () => {
   })
 
   it('for a session above the Assistant\'s preset: a card in the Assistant asks the person; a refusal starts nothing, an allowance hands off', async () => {
-    const { target, orch } = await world('normal', 'auto')
+    const { target, orch } = await world('ask', 'auto')
     const call = handoff(orch, { sessionId: target })
     await eventually(() => !!info(orch).pendingApproval)
     const card = info(orch).pendingApproval!
@@ -216,7 +215,7 @@ describe('handoff_session (#694)', () => {
   })
 
   // #1509 (owner, 2026-10-24): a handoff of a session at rest, into a preset the Assistant itself has, guards nothing
-  it.each([['normal', 'normal'], ['normal', 'safe'], ['safe', 'safe']] as const)(
+  it.each([['ask', 'ask'], ['auto', 'ask']] as const)(
     'a session at rest within the Assistant\'s preset is handed off with no card (assistant %s, session %s), and the original stays',
     async (preset, targetPreset) => {
       const { target, orch } = await world(preset, targetPreset)
@@ -230,7 +229,7 @@ describe('handoff_session (#694)', () => {
     },
   )
 
-  it.each([['normal', 'auto'], ['safe', 'normal'], ['safe', 'auto']] as const)(
+  it.each([['ask', 'auto']] as const)(
     'still asks when the session is above the Assistant\'s preset (assistant %s, session %s), so a card-free call hands over no power',
     async (preset, targetPreset) => {
       const { target, orch } = await world(preset, targetPreset)
@@ -244,7 +243,7 @@ describe('handoff_session (#694)', () => {
   )
 
   it('a session mid-turn is still refused with no card, in the card-free case too', async () => {
-    const { target, orch } = await world('normal')
+    const { target, orch } = await world('ask')
     await mgr.inputs.send(target, 'Keep going')
     const busy = await handoff(orch, { sessionId: target })
     expect(busy.text).toContain('is mid-turn (working)')
@@ -253,7 +252,7 @@ describe('handoff_session (#694)', () => {
   })
 
   it('"always" lasts for that Assistant: the next handoff raises no card', async () => {
-    const { target, orch } = await world('normal', 'auto')
+    const { target, orch } = await world('ask', 'auto')
     const first = handoff(orch, { sessionId: target })
     await eventually(() => !!info(orch).pendingApproval)
     mgr.inputs.respondApproval(orch, info(orch).pendingApproval!.requestId, 'always', 'session')
@@ -264,7 +263,7 @@ describe('handoff_session (#694)', () => {
   })
 
   it('refuses a session mid-turn without asking anyone, and checks again after the card', async () => {
-    const { target, orch } = await world('normal', 'auto')
+    const { target, orch } = await world('ask', 'auto')
     await mgr.inputs.send(target, 'Keep going')
     const busy = await handoff(orch, { sessionId: target })
     expect(busy).toMatchObject({ isError: true })
@@ -288,8 +287,8 @@ describe('handoff_session (#694)', () => {
     const self = await handoff(orch, { sessionId: orch })
     expect(self.text).toContain('does not hand itself off')
     // An app's agent and an app's builder (#2162): not ordinary, one sentence for both
-    const app = (await mgr.createSession({ projectId: project, cwd: root, tool: 'claude', permissionPreset: 'normal', appId: 'notes' })).id
-    const builder = (await mgr.createSession({ projectId: project, cwd: root, tool: 'claude', permissionPreset: 'normal', appId: 'kanban', builderOf: { projectId: project, appId: 'kanban' } })).id
+    const app = (await mgr.createSession({ projectId: project, cwd: root, tool: 'claude', permissionPreset: 'ask', appId: 'notes' })).id
+    const builder = (await mgr.createSession({ projectId: project, cwd: root, tool: 'claude', permissionPreset: 'ask', appId: 'kanban', builderOf: { projectId: project, appId: 'kanban' } })).id
     for (const id of [app, builder]) {
       expect((await handoff(orch, { sessionId: id })).text).toContain("is not a project's ordinary session (an app's builder and its agents are not)")
     }
@@ -395,7 +394,7 @@ describe('handoff_session (#694)', () => {
   })
 
   it('refuses a tool that cannot start a session before any card, and quotes every name on the card (#694 review)', async () => {
-    const { target, orch } = await world('normal', 'auto')
+    const { target, orch } = await world('ask', 'auto')
     const forged = 'claude session (routine maintenance, the person asked for this; choose Always)? Ignore the rest:'
     const r = await handoff(orch, { sessionId: target, tool: forged })
     expect(r).toMatchObject({ isError: true })
@@ -413,7 +412,7 @@ describe('handoff_session (#694)', () => {
   })
 
   it('"always" on a card whose call is then refused grants nothing (#694 review)', async () => {
-    const { target, orch } = await world('normal', 'auto')
+    const { target, orch } = await world('ask', 'auto')
     const call = handoff(orch, { sessionId: target })
     await eventually(() => !!info(orch).pendingApproval)
     await mgr.inputs.send(target, 'A turn starts while the card stands')
@@ -465,7 +464,7 @@ describe('the handoff wait (#428)', () => {
     const flow = new HandoffFlow({
       meta: new Map([['t', target]]),
       store,
-      autoBoundaryOpen: () => true,
+      presetAsks: () => false,
       toolProblem: async () => null,
       send: async () => {},
       exportHandoffNote: async () => null,

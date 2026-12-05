@@ -1,11 +1,10 @@
-import { busyWith, errorMessage, handoffOpening, handoffPrompt, SESSION_HANDOFF, type SessionInfo, type ToolName } from '@cc/protocol'
+import { busyWith, errorMessage, handoffOpening, handoffPrompt, presetWithin, SESSION_HANDOFF, type PresetAction, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { HandoffRefused, HandoffResult } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { TurnWait } from './turn-wait.js'
 import type { HostAsk, HostAskAnswer } from './host-cards.js'
 import type { HandedOffBy, SessionTexts } from './session-texts.js'
 import { trustedJsonText } from '../json-value.js'
-import { presetWithin } from './start-agent.js'
 import { raceBound } from '../timing.js'
 import { isOrdinary } from './session-facts.js'
 
@@ -17,12 +16,11 @@ export type HandoffFlowHost = {
   readonly sessionTexts: Pick<SessionTexts, 'assistantFrom'>
   readonly meta: ReadonlyMap<string, SessionInfo>
   readonly store: Store
-  /** `log`: what the auto log line names instead of the card's kind */
-  askHost(sessionId: string, detail: HostAsk['detail'], signal?: AbortSignal, card?: { log?: string }): Promise<HostAskAnswer>
+  askHost(sessionId: string, detail: HostAsk['detail'], signal?: AbortSignal): Promise<HostAskAnswer>
   /** Why this tool cannot start a session here (unknown, not installed, signed out), or null */
   toolProblem(tool: string): Promise<string | null>
-  /** The caller's own `auto` (#603): asked with no `boundary` it only answers; with one, it also logs the allowance */
-  autoBoundaryOpen(sessionId: string, boundary?: string): boolean
+  /** `HostCardsHost.presetAsks`, by the caller's own preset (#603); one let through is logged only when `log` is given */
+  presetAsks(sessionId: string, action: PresetAction, risky: boolean, log?: string): boolean
   cwdFor(m: SessionInfo): string
   createSession(params: {
     projectId: string
@@ -145,20 +143,16 @@ export class HandoffFlow {
     // Whether no card stood for this call (#1509); the presets are then read once more where the successor starts, as an agent's note takes minutes
     let uncarded = false
     /*
-     * Under `auto` no card is raised, and the allowance is logged only once this call holds the session (#797): a burst of
-     * calls would log "allowed" for each before all but one were refused. Asked here without logging.
+     * A preset that never asks about a handoff (`PRESET_ASKS.handoff`, `auto`) raises no card, and the allowance is logged
+     * only once this call holds the session (#797): a burst of calls would log "allowed" for each before all but one were
+     * refused. Read here without logging.
      */
-    const viaAuto = this.host.autoBoundaryOpen(callerId)
+    const viaAuto = !this.host.presetAsks(callerId, 'handoff', true)
     // The session as it is after the tool check awaited, not the object the call came with
     const covered = this.covered(callerId, this.host.meta.get(target.id) ?? target)
     uncarded = !viaAuto && covered && !this.always.has(callerId)
-    if (!viaAuto && !covered && !this.always.has(callerId)) {
-      const decision = await this.host.askHost(
-        callerId,
-        { kind: 'other', about: SESSION_HANDOFF, raw: this.question(target, tool, mode, instructions) },
-        signal,
-        { log: `${SESSION_HANDOFF} of ${target.id} (${mode}, to ${tool})` },
-      )
+    if (!viaAuto && this.host.presetAsks(callerId, 'handoff', !covered) && !this.always.has(callerId)) {
+      const decision = await this.host.askHost(callerId, { kind: 'other', about: SESSION_HANDOFF, raw: this.question(target, tool, mode, instructions) }, signal)
       if (decision === 'deny') return loggedHandoffRefusal(callerId, target.id, { why: 'denied', name: target.name })
       if (decision === null) return loggedHandoffRefusal(callerId, target.id, { why: 'withdrawn' })
       always = decision === 'always'
@@ -175,7 +169,7 @@ export class HandoffFlow {
     const run: Run = { callerId, targetId: now.id, done: Promise.resolve({ ok: false, refused: { why: 'failed', error: '' } }) }
     this.running.set(now.id, run)
     // Read again with the log: an Assistant moved off `auto` meanwhile was never asked, so it gets nothing
-    if (viaAuto && !this.host.autoBoundaryOpen(callerId, `${SESSION_HANDOFF} of ${now.id} (${mode}, to ${tool})`)) {
+    if (viaAuto && this.host.presetAsks(callerId, 'handoff', true, `${SESSION_HANDOFF} of ${now.id} (${mode}, to ${tool})`)) {
       this.running.delete(now.id)
       return loggedHandoffRefusal(callerId, now.id, { why: 'leftAuto' })
     }

@@ -83,7 +83,7 @@ function storedSession(extra: Partial<SessionInfo>): SessionInfo {
   const m: SessionInfo = {
     id: 'a', projectId: 'p1', kind: 'worker', tool: 'opencode', externalId: 'x1', name: 'Work', autoNamed: false, state: 'idle',
     lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
-    verbosity: null, serviceTier: null, permissionPreset: 'safe', importedFrom: 'x1', worktree: null,
+    verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: 'x1', worktree: null,
     parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(), ...extra,
   }
   meta.set(m.id, m)

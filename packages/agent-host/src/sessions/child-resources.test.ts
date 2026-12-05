@@ -21,7 +21,7 @@ describe('child sessions and the machine (#686)', () => {
   const claude = () => w.adapters.get('claude')!
   const handleOf = (id: string) => claude().handles.get(id)!
   const childrenOf = (id: string) => w.mgr.listSessions().filter((s) => s.askedBy === id)
-  const session = async (preset: PermissionPreset = 'normal') =>
+  const session = async (preset: PermissionPreset = 'ask') =>
     (await w.mgr.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: preset })).id
 
   describe('code intelligence', () => {

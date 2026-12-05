@@ -738,7 +738,7 @@ test('A new session in a trusted project starts under auto, and the person can s
   expect((await page.evaluate(() => [...(window as any).__mock.sessions.values()]))[0]).toMatchObject({ permissionPreset: 'auto' })
   // The person's own choice wins: an explicit Normal in a trusted project stays Normal
   await pickSetting(page, 'settings-preset-normal')
-  expect((await page.evaluate(() => [...(window as any).__mock.sessions.values()]))[0]).toMatchObject({ permissionPreset: 'normal' })
+  expect((await page.evaluate(() => [...(window as any).__mock.sessions.values()]))[0]).toMatchObject({ permissionPreset: 'ask' })
 })
 
 /*

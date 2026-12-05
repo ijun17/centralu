@@ -23,7 +23,7 @@ const EDIT = { file_path: '/x/a.ts', old_string: 'a', new_string: 'b' }
 
 async function session() {
   const events: NormalizedEvent[] = []
-  const handle = await new ClaudeAdapter().createSession({ sessionId: 's1', cwd: '/x', permissionPreset: 'safe' }, (e) => events.push(e))
+  const handle = await new ClaudeAdapter().createSession({ sessionId: 's1', cwd: '/x', permissionPreset: 'ask' }, (e) => events.push(e))
   const asks = () => events.filter((e) => e.type === 'approval_request')
   /** The callback's answer, or 'still asking' once it raised a card for the person */
   const answer = async (name: string, input: Record<string, unknown>) => {

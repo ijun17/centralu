@@ -219,7 +219,7 @@ export async function hubHost(
   const projectName = o.project ?? 'hub-project'
   if (!o.store) {
     store.projects.addProject({ id: 'p-hub', path: projectFolder(projectName, o.origin), name: projectName, trusted: true })
-    seedSession(store, 'p-hub', H1, 'worker', 'ext-h1', { name: 'h1', permissionPreset: o.preset ?? 'normal' })
+    seedSession(store, 'p-hub', H1, 'worker', 'ext-h1', { name: 'h1', permissionPreset: o.preset ?? 'ask' })
   }
   // The children start_agent started on the machine, as the hub's record keeps them (read once, when the manager first asks)
   if (o.children) store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify(o.children))

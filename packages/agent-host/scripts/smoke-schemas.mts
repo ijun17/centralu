@@ -30,7 +30,7 @@ const session = (await rpc('agents.createSession', {
   projectId: project.id,
   cwd,
   tool: 'claude',
-  permissionPreset: 'normal',
+  permissionPreset: 'ask',
 })) as { id: string }
 const term = (await rpc('terminal.create', { projectId: project.id, cols: 80, rows: 24 })) as { terminalId: string }
 
@@ -57,7 +57,7 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'agents.commands': { sessionId: S },
   'agents.listExternalSessions': { projectId: P, tool: 'claude', limit: 3 },
   'agents.switchTool': { sessionId: S, tool: 'claude' },
-  'agents.updateSettings': { sessionId: S, model: null, effort: null, permissionPreset: 'normal' },
+  'agents.updateSettings': { sessionId: S, model: null, effort: null, permissionPreset: 'ask' },
   'sessions.rename': { sessionId: S, name: 'for the check' },
   'sessions.setStarred': { sessionId: S, starred: true },
   'sessions.markRead': { sessionId: S, seq: 0 },
@@ -85,7 +85,7 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'terminal.input': { terminalId: T, data: '\n' },
   'terminal.resize': { terminalId: T, cols: 80, rows: 24 },
   'terminal.restart': { terminalId: T, cols: 80, rows: 24 },
-  'agents.createSession': { projectId: P, cwd, tool: 'claude', permissionPreset: 'normal' },
+  'agents.createSession': { projectId: P, cwd, tool: 'claude', permissionPreset: 'ask' },
   // A disposable temp repository — actually committing and checking out loses nothing
   'git.commit': { projectId: P, message: 'commit for the check' },
   'git.checkout': { projectId: P, branch: 'main', dryRun: true },

@@ -138,7 +138,7 @@ describe('the mail tool of an ordinary session', () => {
 
 describe('the mail tool of the Assistant', () => {
   it("is its own tool, as every session's, answered by the real tool bundle", async () => {
-    const orc = await w.mgr.createSession({ projectId: null, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal', kind: 'orchestrator' })
+    const orc = await w.mgr.createSession({ projectId: null, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask', kind: 'orchestrator' })
     // In a turn, so the task waits for its end and the inbox lists it
     handleOf(orc.id).send('working')
     const task = personTask(orc.id, 'tell me when it lands')

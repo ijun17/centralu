@@ -100,7 +100,7 @@ function host() {
 async function session() {
   const a = host()
   const project = await trustedProject(a.mgr, root)
-  const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })
+  const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
   const h = a.claude.handles.get(s.id)!
   const info = () => a.mgr.listSessions().find((x) => x.id === s.id)!
   const busy = () => hostBusy({ sessions: a.mgr.listSessions(), terminals: 0, commandRuns: 0 })
@@ -233,7 +233,7 @@ describe('a session at rest stays at rest (#428)', () => {
 
   it("the list of sessions the Assistant's tools read marks the card as a question, not an approval", async () => {
     const { mgr, h } = await session()
-    const orch = await mgr.createSession({ projectId: null, cwd: root, tool: 'claude', permissionPreset: 'normal', kind: 'orchestrator' })
+    const orch = await mgr.createSession({ projectId: null, cwd: root, tool: 'claude', permissionPreset: 'ask', kind: 'orchestrator' })
     const tools = mgr.sessionReads(orch.id)
     h.send()
     h.ev({ type: 'question_request', requestId: 'q1', questions: QUESTION })

@@ -76,6 +76,7 @@ export class ProjectConsents {
         ...(what.app ? { app: what.app } : {}),
       },
       signal,
+      { action: 'projectAccess' },
     )
     // Either project may have been removed while the card stood: nothing is remembered for a pair that no longer exists
     const both = this.host.store.projects.listProjects()
@@ -117,6 +118,7 @@ export class ProjectConsents {
         ...(what.app ? { app: what.app } : {}),
       },
       signal,
+      { action: 'projectAccess' },
     )
     if (decision === 'allow' || decision === 'always') return { ok: true }
     return { ok: false, error: this.host.consentTexts.reachAnswer(from.name, { project: what.machine.project, machine: what.machine.name }, decision === 'deny' ? 'deny' : null) }

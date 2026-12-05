@@ -65,7 +65,7 @@ async function turn(w: ReturnType<typeof world>, handle: Awaited<ReturnType<Anti
   }
 }
 
-async function open(w: ReturnType<typeof world>, preset: PermissionPreset = 'normal', resume?: string, more: Partial<CreateSessionOpts> = {}) {
+async function open(w: ReturnType<typeof world>, preset: PermissionPreset = 'ask', resume?: string, more: Partial<CreateSessionOpts> = {}) {
   return w.orMismatch(w.adapter.createSession(sessionOpts('agy-replay', preset, { ...(resume ? { resumeExternalId: resume } : {}), ...more }), w.emit))
 }
 
@@ -174,7 +174,7 @@ describe('Antigravity 1.4.3, replayed', () => {
 
   it('load: a conversation opened again in a new process with session/load; its replay is not shown again', async () => {
     const w = world(recording('load'))
-    const handle = await open(w, 'normal', 'ses-1')
+    const handle = await open(w, 'ask', 'ses-1')
     expect(handle.externalId).toBe('ses-1')
     const before = w.events.length
     expect(of(w.events, 'tool_call')).toHaveLength(0)
@@ -290,7 +290,7 @@ describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', (
     expect(first.externalId).toBe('ses-1')
     await first.dispose()
     const before = w.events.length
-    const handle = await open(w, 'normal', first.externalId ?? undefined)
+    const handle = await open(w, 'ask', first.externalId ?? undefined)
     expect(handle.externalId).toBe('ses-1')
     await turn(w, handle, 'What exact shell command did you run earlier?', 'allow')
     await handle.dispose()
@@ -304,7 +304,7 @@ describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', (
 
   it('history: the folder lists the closed conversation, and a new process reads its words back by its load (#2612)', async () => {
     const w = world(recording152('history'))
-    const handle = await w.orMismatch(w.adapter.createSession(sessionOpts('agy-replay', 'normal', { cwd: '<cwd>', model: 'gemini-3.8-flash-low' }), w.emit))
+    const handle = await w.orMismatch(w.adapter.createSession(sessionOpts('agy-replay', 'ask', { cwd: '<cwd>', model: 'gemini-3.8-flash-low' }), w.emit))
     await turn(w, handle, 'Reply with exactly: noted', 'allow')
     await handle.dispose()
     const listed = await w.orMismatch(w.adapter.listExternalSessions('<cwd>', 20))
@@ -327,7 +327,7 @@ describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', (
 
   it("centralu-mail: Centralu's own calls (`_meta.mcp.server`) are answered without a card, and end with their result", async () => {
     const w = world(recording152('centralu-mail'))
-    const handle = await open(w, 'normal', undefined, { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' } })
+    const handle = await open(w, 'ask', undefined, { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' } })
     await turn(w, handle, 'Use the mail tool', 'deny')
     await handle.dispose()
     expect(w.state.problems).toEqual([])
@@ -345,7 +345,7 @@ describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', (
   // Recorded with the tools before #2633, which the agent called by these names
   it('centralu-agents: recall, read_session and start_agent, each answered without a card and ended ok', async () => {
     const w = world(recording152('centralu-agents'))
-    const handle = await open(w, 'normal', undefined, { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' } })
+    const handle = await open(w, 'ask', undefined, { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' } })
     await turn(w, handle, 'Use the recall tool, then read_session, then start_agent', 'deny')
     await handle.dispose()
     expect(w.state.problems).toEqual([])

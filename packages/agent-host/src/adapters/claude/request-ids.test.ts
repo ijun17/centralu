@@ -22,7 +22,7 @@ const { ClaudeAdapter } = await import('./index.js')
 /** One process of the session: its handle, its `canUseTool`, and the approval cards it raised */
 async function processOf(sessionId: string) {
   const events: NormalizedEvent[] = []
-  const handle = await new ClaudeAdapter().createSession({ sessionId, cwd: '/x', permissionPreset: 'safe' }, (e) => events.push(e))
+  const handle = await new ClaudeAdapter().createSession({ sessionId, cwd: '/x', permissionPreset: 'ask' }, (e) => events.push(e))
   const ids = () => events.flatMap((e) => (e.type === 'approval_request' || e.type === 'question_request' ? [e.requestId] : []))
   return { handle, canUseTool: sdk.canUseTool!, ids }
 }

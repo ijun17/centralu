@@ -23,7 +23,7 @@ import { tools as wordsTools } from '../.centralu/apps/project-board/words-tools
  * added without a declaration asks, as before.
  */
 const ALL = { ...boardTools, ...ciTools, ...contributeTools, ...decisionTools, ...queueTools, ...releaseTools, ...wordsTools } as Record<string, { config: RiskTool }>
-const own = { own: true, preset: 'normal', args: {} } as const
+const own = { own: true, args: {} } as const
 
 describe("the project board's writes and the cards they raise", () => {
   const local = ['ack', 'unqueue', 'mark_answer_recorded']
@@ -36,20 +36,19 @@ describe("the project board's writes and the cards they raise", () => {
     for (const name of local) {
       const t = ALL[name]!.config
       expect(declaredRisk(t), name).toBe('local')
-      // under every preset, even in a project the person has not trusted: it touches only the app's own data
-      expect(runsUnasked(t, { own: false, preset: 'safe', args: {} }), name).toBe(true)
+      // even in a project the person has not trusted: it touches only the app's own data
+      expect(runsUnasked(t, { own: false, args: {} }), name).toBe(true)
     }
   })
 
-  it('declares the ordinary pull request and issue writes routine, which run with no card in the project\'s own app under normal only', () => {
+  it('declares the ordinary pull request and issue writes routine, which run with no card in the project\'s own app only', () => {
     for (const name of routine) {
       const t = ALL[name]!.config
       expect(declaredRisk(t), name).toBe('routine')
       // open_pr asks unless it skips pre-pr (below): the arguments that make any of them card-free are given here
       const args = name === 'open_pr' || name === 'pre_pr' ? { skipPrePr: 'a fork' } : {}
       expect(runsUnasked(t, { ...own, args }), name).toBe(true)
-      expect(runsUnasked(t, { own: false, preset: 'normal', args }), name).toBe(false)
-      expect(runsUnasked(t, { own: true, preset: 'safe', args }), name).toBe(false)
+      expect(runsUnasked(t, { own: false, args }), name).toBe(false)
     }
   })
 

@@ -85,7 +85,7 @@ const PROMPTS = JSON.parse(readFileSync(PROMPTS_FILE, 'utf8')) as {
    * things to be done, and under `normal` the person's own bypass applies, so `safe` keeps the agent's own
    * tools (and the person's skills) to a declined card while Centralu's run under every preset
    */
-  preset?: 'safe' | 'normal' | 'auto'
+  preset?: 'ask' | 'auto'
   /**
    * role: the seat the prompt is put to (`session`: an ordinary session of the project). expect: the calls that answer it, as
    * `<tool>.<action>` (`sessions.read`, `centralu.<command>`). fresh: the Assistant's prompt runs in a new Assistant every
@@ -239,7 +239,7 @@ class Driver {
     } else if (kind === 'builder') {
       s = await host.rpc('apps.createBuilder', { appId: 'counter', projectId: pThere.id, tool: this.cli })
     } else {
-      s = await host.rpc('agents.createSession', { projectId: pHere.id, cwd: here, tool: this.cli, ...(this.model ? { model: this.model } : {}), permissionPreset: 'normal' })
+      s = await host.rpc('agents.createSession', { projectId: pHere.id, cwd: here, tool: this.cli, ...(this.model ? { model: this.model } : {}), permissionPreset: 'ask' })
     }
     if (s.tool !== this.cli) s = await host.rpc('agents.switchTool', { sessionId: s.id, tool: this.cli })
     /*

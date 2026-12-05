@@ -2,8 +2,7 @@
  * Cursor through the ACP adapter, end to end on a real host and the installed Cursor CLI (docs/plans/acp-adapter.md §0):
  *
  *   C1  the tool is detected, installed and logged in
- *   C2  refused before any process starts: an untrusted project, and Safe and Normal (Cursor writes without asking, so it
- *       runs under Auto only, `launchRefusal`)
+ *   C2  refused before any process starts: an untrusted project (`launchRefusal`)
  *   C3  a turn under Auto in a trusted project: the command runs with no card, its output reads back, and no context
  *       share is claimed
  *   C4  the host restarts and the next message opens the conversation again (`session/load`) and remembers it
@@ -52,10 +51,6 @@ check(/trusted projects/.test(refusedTrust ?? ''), 'C2 an untrusted project is r
 
 const project = await c1.call('projects.add', { path: TRUSTED })
 await c1.call('projects.setTrusted', { projectId: project.id, trusted: true })
-const refusedSafe = await c1.call('agents.createSession', { projectId: project.id, cwd: TRUSTED, tool: TOOL, permissionPreset: 'safe' }).then(() => null, (e) => e.message)
-check(/Safe/.test(refusedSafe ?? ''), 'C2 the Safe preset is refused with the reason', refusedSafe ?? 'it started')
-const refusedNormal = await c1.call('agents.createSession', { projectId: project.id, cwd: TRUSTED, tool: TOOL, permissionPreset: 'normal' }).then(() => null, (e) => e.message)
-check(/Normal.*only under Auto/.test(refusedNormal ?? ''), 'C2 the Normal preset is refused with the reason', refusedNormal ?? 'it started')
 check(acpPids().filter((p) => !before.has(p)).length === 0, 'C2 no agent process was started for a refused launch')
 
 const session = await c1.call('agents.createSession', {

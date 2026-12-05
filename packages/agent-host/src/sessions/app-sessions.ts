@@ -3,9 +3,8 @@ import type { SessionAppsHub } from './session-apps.js'
 import type { TrashFlow } from './trash-flow.js'
 import { isAppAgent } from './session-facts.js'
 import type { AgentRunRequest, AgentRunResult, AppCheckReport, AppRef, HostCapability } from '../apps/external/runtime.js'
-import { lowestPreset } from './start-agent.js'
 import type { CreateSessionParams, ExternalAppInfo, PermissionPreset, ProjectInfo, SessionInfo, ToolName } from '@cc/protocol'
-import { appKeyOf, noSuchAppText, sameApp, errorMessage } from '@cc/protocol'
+import { appKeyOf, lowestPreset, noSuchAppText, sameApp, errorMessage, UNKNOWN_PRESET } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { inTurn } from '../idle.js'
@@ -459,9 +458,9 @@ export async function gitStatusForApp(
  * The preset an app's agent starts under (owner decision 2026-11-05): `auto`, the default every new session gets, held to
  * the lowest preset among the calls open into the app (`AgentRunRequest.callers`), as a child never runs above its caller
  * (`presetWithin`). A screen opened in the window adds nothing below `auto`; a session that is gone, a chain that can no
- * longer be followed, or no open call at all gives `safe`: nothing says who asked.
+ * longer be followed, or no open call at all gives `UNKNOWN_PRESET`: nothing says who asked.
  */
 function appAgentPreset(callers: AgentRunRequest['callers'], presetOf: (sessionId: string) => PermissionPreset | undefined): PermissionPreset {
-  if (callers.length === 0) return 'safe'
-  return lowestPreset(...callers.map((c): PermissionPreset => (c.kind === 'person' ? 'auto' : c.kind === 'session' ? (presetOf(c.sessionId) ?? 'safe') : 'safe')))
+  if (callers.length === 0) return UNKNOWN_PRESET
+  return lowestPreset(...callers.map((c): PermissionPreset => (c.kind === 'person' ? 'auto' : c.kind === 'session' ? (presetOf(c.sessionId) ?? UNKNOWN_PRESET) : UNKNOWN_PRESET)))
 }

@@ -23,7 +23,7 @@ describe('mock registry defaults', () => {
       const events: string[] = []
       mock.agents.subscribe((e) => events.push(e.type))
       const other = mock.detected.find((t) => t.name !== p.defaultTool)!.name
-      const start = (tool: typeof other) => mock.agents.createSession({ projectId: p.id, cwd: p.path, tool, permissionPreset: 'normal' })
+      const start = (tool: typeof other) => mock.agents.createSession({ projectId: p.id, cwd: p.path, tool, permissionPreset: 'ask' })
       await start(other)
       expect((await mock.projects.list()).find((x) => x.id === p.id)!.defaultTool).toBe(other)
       expect(events.filter((t) => t === 'projects_changed')).toHaveLength(1)

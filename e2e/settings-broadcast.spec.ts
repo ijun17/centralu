@@ -16,7 +16,7 @@ test('a model and permission preset changed from outside show in the header and 
   await expect(summary).toContainText('Auto')
   await expect(summary).not.toContainText('Opus')
 
-  await page.evaluate((sid) => (window as any).__mock.agents.updateSettings(sid, { model: 'opus', permissionPreset: 'normal' }), id)
+  await page.evaluate((sid) => (window as any).__mock.agents.updateSettings(sid, { model: 'opus', permissionPreset: 'ask' }), id)
 
   await expect(summary).toContainText('Opus')
   await expect(summary).toContainText('Normal')

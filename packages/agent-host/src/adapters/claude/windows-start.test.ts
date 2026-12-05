@@ -236,7 +236,7 @@ describe('where a Windows Claude session starts from (#353)', () => {
   it('a parent note does not replace a pending approval with a working state', async () => {
     const events: NormalizedEvent[] = []
     const a = adapter()
-    const handle = await a.createSession({ sessionId: 's1', cwd: dir, permissionPreset: 'normal' }, (e) => events.push(e))
+    const handle = await a.createSession({ sessionId: 's1', cwd: dir, permissionPreset: 'ask' }, (e) => events.push(e))
     const cli = sdk.started.at(-1)!
     handle.send('original')
     await cli.input.next()

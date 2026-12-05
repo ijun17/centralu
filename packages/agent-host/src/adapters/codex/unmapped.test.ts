@@ -27,7 +27,7 @@ vi.mock('./client.js', () => ({
 const { CodexAdapter } = await import('./index.js')
 
 async function session(sessionId: string) {
-  await new CodexAdapter().createSession({ sessionId, cwd: '/tmp', permissionPreset: 'normal' }, () => {})
+  await new CodexAdapter().createSession({ sessionId, cwd: '/tmp', permissionPreset: 'ask' }, () => {})
   return state.handlers.at(-1)!
 }
 

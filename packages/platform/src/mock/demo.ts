@@ -319,7 +319,7 @@ function demoCache(
 }
 
 async function session(mock: MockPlatform, projectId: string, tool: 'claude' | 'codex', name: string) {
-  const info = await mock.agents.createSession({ projectId, cwd: '', tool, permissionPreset: 'normal' })
+  const info = await mock.agents.createSession({ projectId, cwd: '', tool, permissionPreset: 'ask' })
   await mock.agents.rename(info.id, name)
   return info
 }

@@ -163,7 +163,7 @@ async function main(): Promise<number> {
         // Antigravity's run is the CLI's `agy acp`, which Centralu does not run: its frames go outside the repository
         const dir = agyCli ? join((cliOut ??= mkdtempSync(join(tmpdir(), 'frames-agy-cli-'))), folder) : join(ADAPTERS, ADAPTER_FOLDER[tool] ?? 'acp', 'recordings', folder)
         mkdirSync(dir, { recursive: true })
-        const header = { header: { tool, version, model: toolModel ?? scenario.model ?? modelOf(tool), scenario: scenario.name, preset: run.preset ?? 'normal', protocolVersion: 1, os: process.platform, recorded: new Date().toISOString().slice(0, 10) } }
+        const header = { header: { tool, version, model: toolModel ?? scenario.model ?? modelOf(tool), scenario: scenario.name, preset: run.preset ?? 'ask', protocolVersion: 1, os: process.platform, recorded: new Date().toISOString().slice(0, 10) } }
         writeFileSync(join(dir, `${scenario.name}.jsonl`), [header, ...bridgeAsPlaceholders(scrub(frames, cwd))].map((l) => JSON.stringify(l)).join('\n') + '\n')
         console.log(`[record] ${tool} ${scenario.name}: ${frames.length} frames, ${events.length} events -> ${dir}`)
         // A tool that ignored the settings would have failed against its own API, which is no recording of this
@@ -269,9 +269,9 @@ function adapterFor(tool: string, spawn: (spec: AgentSpawnSpec) => AgentProcess)
   return new RecordingAdapter(tool === 'cursor-agent' ? cursorProfile() : openCodeProfile(), spawn)
 }
 
-/** OpenCode, Claude and Codex ask for every command under Safe only (their preset config); Cursor asks under Normal */
+/** A scenario that needs a command card runs under Ask, where the CLI's own defaults decide (Cursor's asks with no preset) */
 function runAs(tool: string, scenario: Scenario): Scenario {
-  const preset = scenario.presetFor?.[tool] ?? (tool !== 'cursor-agent' && scenario.asksForCommands ? 'safe' : undefined)
+  const preset = scenario.presetFor?.[tool] ?? (tool !== 'cursor-agent' && scenario.asksForCommands ? 'ask' : undefined)
   return preset ? { ...scenario, preset } : scenario
 }
 

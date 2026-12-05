@@ -160,7 +160,7 @@ test('Creating a session: only the tool is picked — model and permission are s
   await expect(page.getByTestId('toast')).toContainText('haiku')
   await pickSetting(page, 'settings-preset-safe')
   const sessions = await page.evaluate(() => [...(window as any).__mock.sessions.values()])
-  expect(sessions[0]).toMatchObject({ model: 'haiku', permissionPreset: 'safe' })
+  expect(sessions[0]).toMatchObject({ model: 'haiku', permissionPreset: 'ask' })
 })
 
 test('The create-session dialog warns about concurrent sessions (FR-2)', async ({ page }) => {

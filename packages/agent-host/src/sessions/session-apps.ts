@@ -1,9 +1,9 @@
 import { z } from 'zod'
 import { createListeners } from '@cc/common'
-import { APP_SERVER_PREFIX, appKeyOf, appServerName, APP_CALL, errorMessage, isAssistantKind, sameApp } from '@cc/protocol'
+import { APP_SERVER_PREFIX, appKeyOf, appServerName, APP_CALL, asksAbout, errorMessage, isAssistantKind, sameApp } from '@cc/protocol'
 import type { AppReach, ExternalAppInfo, PermissionPreset, SessionKind } from '@cc/protocol'
 import type { AppCallOpts, AppToolResult, AppToolSpec, SessionAppEntry, SessionApps, SessionAppTools } from '../adapters/contract.js'
-import { presetAsks, runsUnasked } from '../apps/contract.js'
+import { runsUnasked, type RiskTool } from '../apps/contract.js'
 import { issuesText } from '../tool-answers.js'
 import { unusableAs, type AppCallOutcome, type AppRef, type ExternalApps } from '../apps/external/runtime.js'
 import { LINKED_FRESH_MS, LinkedApps, type LinkedTool } from '../links/linked-apps.js'
@@ -203,7 +203,9 @@ export class SessionAppsHub {
        */
       linked?: LinkedApps
     },
-  ) {}
+  ) {
+    rt.approveCallsWith((sessionId, call, signal, waitMs) => this.approveCall({ sessionId, ...call, tool: call.tool.name, found: call.tool }, signal, waitMs))
+  }
 
   /** The apps a session may be given or attach: this host's, and what its linked hosts last listed for it (#1938) */
   appsOf(sessionId: string): ExternalAppInfo[] {
@@ -220,6 +222,52 @@ export class SessionAppsHub {
   listTools(sessionId: string, ref: AppRef): Promise<readonly (RuntimeTool | LinkedTool)[]> {
     if (!LinkedApps.owns(ref)) return this.rt.tools(ref, 'model')
     return this.opts.linked ? this.opts.linked.tools(sessionId, ref) : Promise.resolve([])
+  }
+
+  /**
+   * The person's say on one call of an app tool made for this session (#2231, owner 12-06), wherever it comes from: its own
+   * `app` call, an inline view in its conversation or a chain of app calls it started (`AppCalls.madeFor`). null when the
+   * call may run, else why not. A tool that runs unasked never asks (`runsUnasked`; "own" is read from the session, as a
+   * tool the list does not show is not); otherwise the preset decides (`PRESET_ASKS.appTool`), with the card in the
+   * session's slot. A card the person has not answered within `waitMs` is withdrawn, so a bridge's ceiling never cuts a
+   * call that is waiting on them. null at once when no card stands, so a call that asks nothing waits on nothing
+   */
+  approveCall(
+    call: { sessionId: string; ref: AppRef; app: string; tool: string; found: RiskTool | undefined; args: Record<string, unknown> },
+    signal: AbortSignal,
+    waitMs?: number,
+  ): Promise<string | null> | null {
+    const approval = this.opts.approval
+    if (!approval) return null
+    const session = this.live.get(call.sessionId)?.session
+    /*
+     * "Own" is read from the session, not from the app: the app is a project's own when the session belongs to that project
+     * (`givesApp`), and only an app whose project is trusted is found. The Assistant has no project, and an app the session
+     * attached itself belongs to another project or to the user: neither is covered by this project's trust
+     */
+    const own = !!session && !isAssistantKind(session.kind) && call.ref.projectId !== null && (call.ref.projectId === session.projectId || this.gives(session, call.ref))
+    const unasked = !!call.found && (call.found.annotations?.readOnlyHint === true || runsUnasked(call.found, { own, args: call.args }))
+    if (!asksAbout(approval.preset(call.sessionId), 'appTool', !unasked)) return null
+    return this.cardFor(call, approval, signal, waitMs)
+  }
+
+  private async cardFor(call: { sessionId: string; app: string; tool: string; args: Record<string, unknown> }, approval: AppApproval, signal: AbortSignal, waitMs: number | undefined): Promise<string | null> {
+    const card = new AbortController()
+    const withdraw = () => card.abort()
+    signal.addEventListener('abort', withdraw, { once: true })
+    let late = false
+    const timer = waitMs === undefined ? null : setTimeout(() => ((late = true), card.abort()), waitMs)
+    try {
+      const raw = `${call.app}: ${call.tool} ${JSON.stringify(call.args).slice(0, 300)}`
+      const answer = await approval.ask(call.sessionId, { kind: 'other', raw, about: APP_CALL }, card.signal)
+      const texts = this.opts.texts
+      if (answer === 'deny') return texts.appCallDenied
+      if (answer !== null) return null
+      return late ? texts.appCardLate(Math.round(waitMs! / 1000)) : texts.appCardWithdrawn
+    } finally {
+      if (timer) clearTimeout(timer)
+      signal.removeEventListener('abort', withdraw)
+    }
   }
 
   /** Whether the session is given this app (decision 4), a linked host's included: a started agent's parent project's (§13.5) */
@@ -573,7 +621,10 @@ class Attachment implements SessionAppAttachment {
     const deadline = opts.waitMs ? Date.now() + opts.waitMs : null
     const left = () => (deadline === null ? undefined : Math.max(1_000, deadline - Date.now()))
     try {
-      const refused = await this.approve(server, tool, args, abort.signal, left())
+      // The host's `run_status` only reads; the tool as last listed, none when this host has not read the list (it asks)
+      const found = tool === RUN_STATUS_TOOL ? { annotations: { readOnlyHint: true } } : this.hub.knownTools(this.session.id, hit.ref)?.find((t) => t.name === tool)
+      const call = { sessionId: this.session.id, ref: hit.ref, app: appNameOf(server), tool, found, args }
+      const refused = await this.hub.approveCall(call, abort.signal, left())
       return refused ? failure(refused) : await this.callNow(server, tool, args, { signal: abort.signal, waitMs: left(), callId: opts.callId })
     } finally {
       this.inflight.delete(abort)
@@ -581,33 +632,6 @@ class Attachment implements SessionAppAttachment {
     }
   }
 
-  /**
-   * Decision 5 at the call (#2231): null when the call may run, else why it may not. A tool that runs unasked never asks;
-   * otherwise the preset decides (`presetAsks`), and a card the person has not answered within the path's bound is
-   * withdrawn, so the bridge's ceiling never cuts a call that is waiting on them.
-   */
-  private async approve(server: string, tool: string, args: Record<string, unknown>, signal: AbortSignal, waitMs: number | undefined): Promise<string | null> {
-    const approval = this.hub.opts.approval
-    if (!approval || tool === RUN_STATUS_TOOL) return null
-    const preset = approval.preset(this.session.id)
-    if (this.unasked(server, tool, preset, args) || !presetAsks(preset)) return null
-    const card = new AbortController()
-    const withdraw = () => card.abort()
-    signal.addEventListener('abort', withdraw, { once: true })
-    let late = false
-    const timer = waitMs === undefined ? null : setTimeout(() => ((late = true), card.abort()), waitMs)
-    try {
-      const raw = `${appNameOf(server)}: ${tool} ${JSON.stringify(args).slice(0, 300)}`
-      const answer = await approval.ask(this.session.id, { kind: 'other', raw, about: APP_CALL }, card.signal)
-      const texts = this.hub.opts.texts
-      if (answer === 'deny') return texts.appCallDenied
-      if (answer !== null) return null
-      return late ? texts.appCardLate(Math.round(waitMs! / 1000)) : texts.appCardWithdrawn
-    } finally {
-      if (timer) clearTimeout(timer)
-      signal.removeEventListener('abort', withdraw)
-    }
-  }
 
   private async callNow(
     server: string,
@@ -728,36 +752,6 @@ class Attachment implements SessionAppAttachment {
       isError: row.status !== 'ok' && row.status !== 'running',
       structuredContent: { runId, status: row.status },
     }
-  }
-
-  private readOnly(server: string, tool: string): boolean {
-    const hit = this.find(server)
-    if (!hit) return false
-    // A tool the host added — it only reads status
-    if (tool === RUN_STATUS_TOOL) return true
-    /*
-     * Looks only at the list already read, without spinning up the app. The approval callback is
-     * invoked over a tool from the list the model has **already seen**, so if it is invoked while
-     * the list is unknown, that tool was not one the model chose from our list — in that case, ask.
-     */
-    const found = this.hub.knownTools(this.session.id, hit.ref)?.find((t) => t.name === tool)
-    return found?.annotations?.readOnlyHint === true
-  }
-
-  private unasked(server: string, tool: string, preset: PermissionPreset, args: Record<string, unknown>): boolean {
-    if (this.readOnly(server, tool)) return true
-    const hit = this.find(server)
-    if (!hit) return false
-    const found = this.hub.knownTools(this.session.id, hit.ref)?.find((t) => t.name === tool)
-    if (!found) return false
-    /*
-     * "Own" is read from the session, not from the app: the app is a project's own when the session belongs to that
-     * project (`givesApp`), and `find` only finds an app whose project is trusted. The Assistant has no project,
-     * and an app the session attached itself (an `app` call) belongs to another project or to the user: neither is
-     * covered by this project's trust, so their tools keep asking.
-     */
-    const own = !isAssistantKind(this.session.kind) && hit.ref.projectId !== null && (hit.ref.projectId === this.session.projectId || this.hub.gives(this.session, hit.ref))
-    return runsUnasked(found, { own, preset, args })
   }
 
   cancelAll(): void {

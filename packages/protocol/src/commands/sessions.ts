@@ -4,6 +4,7 @@ import {
   ApprovalDetail,
   BackgroundTask,
   Interruption,
+  HOST_DEFAULT_PRESET,
   PermissionPreset,
   Question,
   SessionActivity,
@@ -58,7 +59,7 @@ export const SessionInfo = z.object({
   verbosity: z.string().nullable().default(null),
   /** Null: codex's default; applies at the next wake, as verbosity */
   serviceTier: z.string().nullable().default(null),
-  permissionPreset: PermissionPreset.default('normal'),
+  permissionPreset: PermissionPreset.default(HOST_DEFAULT_PRESET),
   /** The conversation an imported session inherited; can differ from externalId, as the tool issues a new id on resume */
   importedFrom: z.string().nullable().default(null),
   /** Null: the project directory. Held so a resume returns to the same worktree, never silently unisolated */

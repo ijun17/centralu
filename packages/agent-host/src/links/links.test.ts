@@ -2018,7 +2018,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       const { hub, ran, remote } = await waiting({ deps: a.deps, old: a.old })
       // A real session there waiting on an approval: in a turn, as host.sessions says
       const project = await trustedProject(remote().mgr, mkdtempSync(join(tmpdir(), 'cc-1618-')))
-      const s = await remote().mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal' })
+      const s = await remote().mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
       await remote().mgr.inputs.send(s.id, 'approve this')
       await eventually(() => remote().mgr.listSessions().find((x) => x.id === s.id)?.state === 'waiting_approval')
       a.state.on = true
@@ -2444,7 +2444,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     const made = await tool('sessions', 'start', { project: 'm1.p-remote', name: 'Backups', task: 'hello there' })
     expect(made.text).toMatch(/^Started "Backups" \(m1\.[0-9a-f]{8}\) in .+ on Remote box, as your child\. The task went to it as /)
     const s = remote.mgr.listSessions().find((x) => x.name === 'Backups')!
-    expect(s).toMatchObject({ projectId: 'p-remote', permissionPreset: 'normal' })
+    expect(s).toMatchObject({ projectId: 'p-remote', permissionPreset: 'ask' })
     await eventually(() => answered(s.id, 'hello there'))
 
     // By name: the machine's project is found by the name its window shows; one name on two machines is not guessed
@@ -2493,7 +2493,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     expect((await underAuto).text).toMatch(/did not approve/)
 
     // A clone there asks as here, naming its repository
-    await hub.mgr.updateSettings(HUB_ORCH, { permissionPreset: 'normal' })
+    await hub.mgr.updateSettings(HUB_ORCH, { permissionPreset: 'ask' })
     const git = 'https://127.0.0.1:1/game.git'
     const clone = tool('centralu', 'create_project', { name: 'game', git, machine: 'Remote box' })
     const cloneCard = await projectCard()
@@ -2675,15 +2675,15 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       const u = await ui(hub.port)
       expect((await u.call('sessions.list')).find((s: { id: string }) => s.id === r.sessionId)).toMatchObject({ permissionPreset: 'auto', startedFromHub: true })
       // A normal caller is asked, and its child runs under normal there
-      await hub.mgr.updateSettings('h1', { permissionPreset: 'normal' })
+      await hub.mgr.updateSettings('h1', { permissionPreset: 'ask' })
       const call = start({ task: 'once more' })
       await eventually(() => !!card())
-      expect(card()!.detail).toMatchObject({ kind: 'agent_start', preset: 'normal' })
+      expect(card()!.detail).toMatchObject({ kind: 'agent_start', preset: 'ask' })
       expect((card()!.detail as { autoWithheld?: string }).autoWithheld).toBeUndefined()
       await hub.mgr.inputs.respondApproval('h1', card()!.requestId, 'allow')
       const normal = await call
       if (!normal.ok) throw new Error(normal.error)
-      expect(remote.mgr.listSessions().find((s) => `m1.${s.id}` === normal.sessionId)).toMatchObject({ permissionPreset: 'normal', startedFromHub: true })
+      expect(remote.mgr.listSessions().find((s) => `m1.${s.id}` === normal.sessionId)).toMatchObject({ permissionPreset: 'ask', startedFromHub: true })
     })
 
     it("asks with the card and runs it under normal where the machine's switch is off, and says why", async () => {
@@ -2692,11 +2692,11 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       await hub.mgr.updateSettings('h1', { permissionPreset: 'auto' })
       const call = start()
       const c = await answer('allow')
-      expect(c.detail).toMatchObject({ kind: 'agent_start', machine: 'Remote box', preset: 'normal', autoWithheld: 'machine_off' })
+      expect(c.detail).toMatchObject({ kind: 'agent_start', machine: 'Remote box', preset: 'ask', autoWithheld: 'machine_off' })
       const r = await call
       expect(r).toMatchObject({ ok: true, notice: expect.stringContaining('it runs under normal on Remote box: that computer does not take auto') })
       if (!r.ok) return
-      expect(remote.mgr.listSessions().find((s) => `m1.${s.id}` === r.sessionId)).toMatchObject({ permissionPreset: 'normal' })
+      expect(remote.mgr.listSessions().find((s) => `m1.${s.id}` === r.sessionId)).toMatchObject({ permissionPreset: 'ask' })
     })
 
     // #1273 review (owner decision): a machine with no window of its own is set from the hub's Settings → Machines
@@ -2708,7 +2708,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       expect(remote.mgr.prefs.uiPreferences().hubAuto).toBe(false)
       await hub.mgr.updateSettings('h1', { permissionPreset: 'auto' })
       const call = start()
-      expect((await answer('allow')).detail).toMatchObject({ preset: 'normal', autoWithheld: 'machine_off' })
+      expect((await answer('allow')).detail).toMatchObject({ preset: 'ask', autoWithheld: 'machine_off' })
       expect(await call).toMatchObject({ ok: true })
       expect(await u.call('machines.hubAuto', { machineId: 'm1', allowed: true })).toEqual({ state: 'on' })
       expect(remote.mgr.prefs.uiPreferences().hubAuto).toBe(true)
@@ -2738,13 +2738,13 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       const first = await unasked(start, card)
       if (!first.ok) throw new Error(first.error)
       expect(remote.mgr.listSessions().find((s) => `m1.${s.id}` === first.sessionId)).toMatchObject({ permissionPreset: 'auto' })
-      leave = () => void hub.mgr.updateSettings('h1', { permissionPreset: 'normal' })
+      leave = () => void hub.mgr.updateSettings('h1', { permissionPreset: 'ask' })
       const call = start({ task: 'once more' })
       const c = await answer('allow')
-      expect(c.detail).toMatchObject({ kind: 'agent_start', preset: 'normal' })
+      expect(c.detail).toMatchObject({ kind: 'agent_start', preset: 'ask' })
       const r = await call
       if (!r.ok) throw new Error(r.error)
-      expect(remote.mgr.listSessions().find((s) => `m1.${s.id}` === r.sessionId)).toMatchObject({ permissionPreset: 'normal' })
+      expect(remote.mgr.listSessions().find((s) => `m1.${s.id}` === r.sessionId)).toMatchObject({ permissionPreset: 'ask' })
     })
 
     // Owner 12-05 (B-8): a child a card allowed runs at the preset the card showed
@@ -2753,12 +2753,12 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       const call = start()
       await eventually(() => !!card())
       const pending = card()!
-      expect(pending.detail).toMatchObject({ preset: 'normal' })
-      await hub.mgr.updateSettings('h1', { permissionPreset: 'safe' })
+      expect(pending.detail).toMatchObject({ preset: 'ask' })
+      await hub.mgr.updateSettings('h1', { permissionPreset: 'ask' })
       await hub.mgr.inputs.respondApproval('h1', pending.requestId, 'allow')
       const r = await call
       if (!r.ok) throw new Error(r.error)
-      expect(remote.mgr.listSessions().find((s) => `m1.${s.id}` === r.sessionId)).toMatchObject({ permissionPreset: 'normal' })
+      expect(remote.mgr.listSessions().find((s) => `m1.${s.id}` === r.sessionId)).toMatchObject({ permissionPreset: 'ask' })
     })
 
     // #1273 review (RVIA 4): a caller that left auto while the machine made its child kept that auto child
@@ -2767,11 +2767,11 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       await hub.mgr.updateSettings('h1', { permissionPreset: 'auto' })
       const create = remote.mgr.createSession.bind(remote.mgr)
       vi.spyOn(remote.mgr, 'createSession').mockImplementation(async (...a) => {
-        void hub.mgr.updateSettings('h1', { permissionPreset: 'normal' })
+        void hub.mgr.updateSettings('h1', { permissionPreset: 'ask' })
         return create(...a)
       })
       const r = await unasked(start, card)
-      expect(r).toMatchObject({ ok: false, error: expect.stringContaining('this session now runs under normal, below the auto the session made there runs under') })
+      expect(r).toMatchObject({ ok: false, error: expect.stringContaining('this session now runs under ask, below the auto the session made there runs under') })
       expect(remote.mgr.listSessions().filter((s) => s.startedFromHub)).toEqual([])
       expect(remote.store.trash.listTrash()).toHaveLength(1)
     })
@@ -2913,12 +2913,12 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     const { remote, hub, answer, start, nameOf, taskOf } = await rig()
     const call = start()
     const c = await answer('allow')
-    expect(c.detail).toMatchObject({ kind: 'agent_start', machine: 'Remote box', project: { id: 'm1.p-app', name: await nameOf('p-app') }, preset: 'normal' })
+    expect(c.detail).toMatchObject({ kind: 'agent_start', machine: 'Remote box', project: { id: 'm1.p-app', name: await nameOf('p-app') }, preset: 'ask' })
     const r = await call
     if (!r.ok) throw new Error(r.error)
     // It is a session of that project there, at its top (level 1): levels are counted in a machine's own sidebar; its task came as mail (#1948 step 6)
     const child = remote.mgr.listSessions().find((s) => `m1.${s.id}` === r.sessionId)!
-    expect(child).toMatchObject({ projectId: 'p-app', permissionPreset: 'normal', level: 1 })
+    expect(child).toMatchObject({ projectId: 'p-app', permissionPreset: 'ask', level: 1 })
     expect(taskOf(child.id)).toMatchObject({ kind: 'message', needsReply: true, body: 'say hello' })
     // A card for another machine has no "always": the next start asks again
     const again = start({ task: 'once more' })

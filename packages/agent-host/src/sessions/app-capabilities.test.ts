@@ -37,7 +37,7 @@ describe('the declaration is the consent: no card asks (#2237, owner 12-06 Q4)',
     w.plant('project', 'notes', { agent: true })
     w.rt.refresh()
     answerAgent()
-    for (const preset of ['safe', 'auto'] as const) {
+    for (const preset of ['ask', 'auto'] as const) {
       expect(brokerSaid(await w.callFromSession(await session(preset), 'app-notes', { args: { task: 'x' } }))).toMatchObject({ isError: false })
     }
     expect(capabilityCards()).toEqual([])
@@ -74,7 +74,7 @@ describe('the declaration is the consent: no card asks (#2237, owner 12-06 Q4)',
     const key = `${w.projectId}/notes`
     // The type holds this build's words only; a newer build's row holds another
     w.store.permissions.putAppPermission(key, w.projectId, { capability: 'agent:claude', text: 'run an agent (Claude Code) in a new session', decision: 'allow-this-week' as 'allow', stamp: 'any', decidedAt: 1 })
-    for (const preset of ['safe', 'auto'] as const) {
+    for (const preset of ['ask', 'auto'] as const) {
       expect(brokerSaid(await w.callFromSession(await session(preset), 'app-notes', { args: { task: 'x' } }))).toMatchObject({
         isError: true,
         text: expect.stringContaining('run_agent refused: the person did not allow'),

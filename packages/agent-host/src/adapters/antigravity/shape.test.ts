@@ -22,7 +22,7 @@ afterEach(() => {
 const SID = 'ses-q'
 const INIT = { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } }, agentInfo: { name: 'antigravity-acp', version: '1.4.3' } }
 
-function world(script: PeerScript, preset: PermissionPreset = 'normal') {
+function world(script: PeerScript, preset: PermissionPreset = 'ask') {
   const t = tempData()
   data.push(t)
   fakeInstall(t.home, HOST_TEST_ARCHIVE)
@@ -56,7 +56,7 @@ const QUESTION = {
 }
 
 describe("Antigravity's questions", () => {
-  for (const preset of ['normal', 'auto'] as const) {
+  for (const preset of ['ask', 'auto'] as const) {
     it(`under ${preset}, an interaction_* request is a question card, never answered by itself, and the answer picks its option`, async () => {
       const w = world(base, preset)
       const handle = await w.adapter.createSession(sessionOpts('agy-q', preset), w.emit)
@@ -261,7 +261,7 @@ describe("requests Centralu once refused (subagents, the agent's own folder)", (
     await handle.dispose()
   })
 
-  for (const preset of ['safe', 'normal', 'edits'] as const) {
+  for (const preset of ['ask'] as const) {
     it(`under ${preset}, each is a card, and the person's Allow answers it`, async () => {
       const w = world(base, preset)
       const handle = await w.adapter.createSession(sessionOpts('agy-sub2', preset), w.emit)
@@ -299,8 +299,8 @@ describe('system prompt injection (_meta.antigravity.systemPrompt.append)', () =
   }
 
   it('sends Centralu’s system prompt and role text via _meta.antigravity.systemPrompt.append on session/new, session/load, and session/resume', async () => {
-    const w = world(capture, 'normal')
-    const opts = sessionOpts('agy-meta', 'normal', {
+    const w = world(capture, 'ask')
+    const opts = sessionOpts('agy-meta', 'ask', {
       centraluTools: fakeCentraluTools(),
       centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' },
       systemPromptAppend: 'You are a focused reviewer.',
@@ -313,7 +313,7 @@ describe('system prompt injection (_meta.antigravity.systemPrompt.append)', () =
     await handle.dispose()
 
     // Also sent on session/load (resume)
-    const w2 = world(capture, 'normal')
+    const w2 = world(capture, 'ask')
     const loadedHandle = await w2.adapter.createSession({ ...opts, resumeExternalId: SID }, w2.emit)
     const loaded = w2.peers[0]!.received.find((m) => m.method === 'session/load')
     const loadMeta = (loaded?.params as { _meta?: { antigravity?: { systemPrompt?: { append?: string } } } } | undefined)?._meta
@@ -321,7 +321,7 @@ describe('system prompt injection (_meta.antigravity.systemPrompt.append)', () =
     await loadedHandle.dispose()
 
     // Also sent on session/resume when the agent advertises resume instead of loadSession
-    const w3 = world(captureResume, 'normal')
+    const w3 = world(captureResume, 'ask')
     const resumedHandle = await w3.adapter.createSession({ ...opts, resumeExternalId: SID }, w3.emit)
     const resumed = w3.peers[0]!.received.find((m) => m.method === 'session/resume')
     const resumeMeta = (resumed?.params as { _meta?: { antigravity?: { systemPrompt?: { append?: string } } } } | undefined)?._meta
@@ -330,15 +330,15 @@ describe('system prompt injection (_meta.antigravity.systemPrompt.append)', () =
   })
 
   it('supports systemPromptAppend alone, Centralu tools alone, and omits _meta when neither is present', async () => {
-    const wRole = world(capture, 'normal')
-    const hRole = await wRole.adapter.createSession(sessionOpts('agy-role', 'normal', { systemPromptAppend: 'Role only.' }), wRole.emit)
+    const wRole = world(capture, 'ask')
+    const hRole = await wRole.adapter.createSession(sessionOpts('agy-role', 'ask', { systemPromptAppend: 'Role only.' }), wRole.emit)
     const roleMeta = (wRole.peers[0]!.received.find((m) => m.method === 'session/new')?.params as { _meta?: { antigravity?: { systemPrompt?: { append?: string } } } } | undefined)?._meta
     expect(roleMeta?.antigravity?.systemPrompt?.append).toBe('Role only.')
     await hRole.dispose()
 
-    const wTools = world(capture, 'normal')
+    const wTools = world(capture, 'ask')
     const hTools = await wTools.adapter.createSession(
-      sessionOpts('agy-tools', 'normal', {
+      sessionOpts('agy-tools', 'ask', {
         centraluTools: fakeCentraluTools(),
         centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' },
       }),
@@ -348,8 +348,8 @@ describe('system prompt injection (_meta.antigravity.systemPrompt.append)', () =
     expect(toolsMeta?.antigravity?.systemPrompt?.append).toBe(SHARED_PROMPT)
     await hTools.dispose()
 
-    const wPlain = world(capture, 'normal')
-    const hPlain = await wPlain.adapter.createSession(sessionOpts('agy-plain', 'normal'), wPlain.emit)
+    const wPlain = world(capture, 'ask')
+    const hPlain = await wPlain.adapter.createSession(sessionOpts('agy-plain', 'ask'), wPlain.emit)
     const created = wPlain.peers[0]!.received.find((m) => m.method === 'session/new')
     expect((created?.params as Record<string, unknown> | undefined)?._meta).toBeUndefined()
     await hPlain.dispose()

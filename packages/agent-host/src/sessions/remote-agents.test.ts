@@ -3,7 +3,7 @@ import { START_TEXTS } from '../tools/start-texts.js'
 import { REMOTE_START_TEXTS } from '../tools/remote-texts.js'
 import type { AcrossFact } from '../mail/across-fact.js'
 import type { StartTold } from './start-facts.js'
-import { sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
+import { asksAbout, sessionLiveDefaults, type PresetAction, type SessionInfo } from '@cc/protocol'
 import type { ChildRunResult, LinkedSessions, OrchestratedSession } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import type { LinkedMail } from './delegation-host.js'
@@ -24,7 +24,7 @@ const DROPPED: AcrossFact = { fact: 'away', computer: 'Box' }
  */
 
 const CHILD = 'm1.c1'
-const caller = { id: 'h1', name: 'Parent', projectId: 'p1', kind: 'worker', tool: 'claude', permissionPreset: 'normal', level: 1, ...sessionLiveDefaults() } as unknown as SessionInfo
+const caller = { id: 'h1', name: 'Parent', projectId: 'p1', kind: 'worker', tool: 'claude', permissionPreset: 'ask', level: 1, ...sessionLiveDefaults() } as unknown as SessionInfo
 
 /** The machine as the hub's reader sees it: one child, its state there and its background work as relayed */
 class Machine {
@@ -87,6 +87,14 @@ let told: string[]
 /** What a test puts in place of the manager's members (its cards, its `auto` boundary) */
 let more: Record<string, unknown>
 
+/** The session manager's `presetAsks` as it is: the caller's preset read against the table, a crossing let through logged */
+function presetAsks(id: string, action: PresetAction, risky: boolean, log?: string): boolean {
+  const preset = meta.get(id)?.permissionPreset ?? 'ask'
+  if (asksAbout(preset, action, risky)) return true
+  if (log) console.error(`[permissions] ${preset} session ${id}: ${log} allowed`)
+  return false
+}
+
 function agents(): RemoteAgents {
   const children = new ChildOwnership(store)
   const host = {
@@ -100,7 +108,7 @@ function agents(): RemoteAgents {
     startTexts: START_TEXTS,
     remoteTexts: REMOTE_START_TEXTS,
     registryTexts: REGISTRY_TEXTS,
-    autoBoundaryOpen: () => false,
+    presetAsks,
     emit: () => {},
     uiPreferences: () => ({}),
     adapters: new Map(),
@@ -157,7 +165,7 @@ describe("a start in a linked machine's project", () => {
 
   it("sends the task as mail that needs its reply, and names that mail; the caller's preset goes with the request", async () => {
     const ra = agents()
-    meta.set('h1', { ...caller, permissionPreset: 'safe' })
+    meta.set('h1', { ...caller, permissionPreset: 'ask' })
     expect(await made(ra)).toMatchObject({ ok: true, state: 'working', sessionId: CHILD, taskMail: 'hub.m_1' })
     expect(mail.sent).toEqual([{ callerId: 'h1', childId: CHILD, text: 'go' }])
   })
@@ -169,11 +177,11 @@ describe("a start in a linked machine's project", () => {
     const ra = agents()
     meta.set('h1', { ...caller, permissionPreset: 'auto' })
     await made(ra)
-    meta.set('h1', { ...caller, permissionPreset: 'safe' })
+    meta.set('h1', { ...caller, permissionPreset: 'ask' })
     await made(ra)
     expect(seen).toEqual([
-      { tool: 'claude', name: 'go', preset: 'normal', callerPreset: 'auto' },
-      { tool: 'claude', name: 'go', preset: 'safe', callerPreset: 'safe' },
+      { tool: 'claude', name: 'go', preset: 'ask', callerPreset: 'auto' },
+      { tool: 'claude', name: 'go', preset: 'ask', callerPreset: 'ask' },
     ])
   })
 
@@ -183,7 +191,7 @@ describe("a start in a linked machine's project", () => {
     const reader = machine.reader()
     more = { linkedReader: { ...reader, createSession: async (_p: unknown, o: unknown) => (seen.push(o), { ok: true, sessionId: CHILD, name: 'Child' }) } }
     expect(await made(agents(), { worktree: true })).toMatchObject({ ok: true, state: 'working', sessionId: CHILD })
-    expect(seen).toEqual([{ tool: 'claude', preset: 'normal', callerPreset: 'normal', worktreeBranch: expect.stringMatching(/^centralu\/go-/) }])
+    expect(seen).toEqual([{ tool: 'claude', preset: 'ask', callerPreset: 'ask', worktreeBranch: expect.stringMatching(/^centralu\/go-/) }])
   })
 
   it("keeps the child as the caller's, as a start on a machine does: its record, and its owner told to the windows", async () => {
@@ -324,17 +332,11 @@ describe('a record an older build kept', () => {
  * and before each send. An `auto` caller in an untrusted project is refused as any other (#2643)
  */
 describe('what a start on a linked machine rests on in the caller', () => {
-  /** The session manager's `auto` boundary as it is: open for an `auto` caller, logged when it names what it opens */
-  const autoBoundaryOpen = (id: string, boundary?: string) => {
-    if (meta.get(id)?.permissionPreset !== 'auto') return false
-    if (boundary) console.error(`[permissions] auto session ${id}: ${boundary} allowed`)
-    return true
-  }
   const asAuto = () => meta.set(caller.id, { ...caller, permissionPreset: 'auto' })
   let log: ReturnType<typeof vi.spyOn>
   beforeEach(() => {
     log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    more = { autoBoundaryOpen }
+    more = {}
   })
   afterEach(() => log.mockRestore())
 
@@ -348,8 +350,8 @@ describe('what a start on a linked machine rests on in the caller', () => {
 
   // Who may start in which project (RV13): each condition, on each path that reads it, refused or let through
   const CONDITIONS: Record<string, { set: () => void; refused: string | null }> = {
-    'a trusted project, normal': { set: () => {}, refused: null },
-    'an untrusted project, normal': { set: () => store.projects.setProjectTrusted('p1', false), refused: 'is not trusted, so starting agents is refused' },
+    'a trusted project, ask': { set: () => {}, refused: null },
+    'an untrusted project, ask': { set: () => store.projects.setProjectTrusted('p1', false), refused: 'is not trusted, so starting agents is refused' },
     'an untrusted project, auto': { set: () => (store.projects.setProjectTrusted('p1', false), asAuto()), refused: 'is not trusted, so starting agents is refused' },
     'its project no longer registered': { set: () => meta.set(caller.id, { ...caller, projectId: 'p-gone' }), refused: 'starts in a project there' },
   }

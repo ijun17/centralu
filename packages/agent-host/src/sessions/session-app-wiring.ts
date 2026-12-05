@@ -1,6 +1,6 @@
 import { parseJson } from '../dev-services/store/json.js'
 import { isObj } from '../json-value.js'
-import { USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type NormalizedEvent, type PermissionPreset, type SessionInfo, isAssistantKind, sameApp } from '@cc/protocol'
+import { UNKNOWN_PRESET, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type NormalizedEvent, type PermissionPreset, type SessionInfo, isAssistantKind, sameApp } from '@cc/protocol'
 import { LINKED_FRESH_MS } from '../links/linked-apps.js'
 import { qualify } from '../links/machine-ids.js'
 import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
@@ -28,7 +28,7 @@ export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
  * What the app wiring reaches of the session manager (#428), typed as the manager declares each member. The manager
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionAppWiringHost = Pick<DelegationHost, 'adapters' | 'autoBoundaryOpen' | 'trustGate' | 'builderRefOf' | 'ensureProjectAccess' | 'handles' | 'meta' | 'onEvent' | 'sessionTexts' | 'store'> &
+export type SessionAppWiringHost = Pick<DelegationHost, 'adapters' | 'presetAsks' | 'trustGate' | 'builderRefOf' | 'ensureProjectAccess' | 'handles' | 'meta' | 'onEvent' | 'sessionTexts' | 'store'> &
   Pick<AppSessionsHost, 'defaultToolFor'> &
   Pick<SessionTrashHost, 'restartPolicy'> &
   Pick<RestartHost, 'restartSession'> &
@@ -124,9 +124,9 @@ export class SessionAppWiring {
       runStatus: this.host.runStatusSpec,
       // The person's say on an app call, at the call (#2231): the preset now, and the host's card
       approval: {
-        preset: (id) => (this.host.meta.get(id) ?? this.starting.get(id))?.permissionPreset ?? 'safe',
-        // The preset is decided here (`presetAsks`), so the card asks whatever auto's boundary would say
-        ask: (id, detail, signal) => this.host.hostCards.askHost(id, detail, signal, { alwaysAsk: true }),
+        preset: (id) => (this.host.meta.get(id) ?? this.starting.get(id))?.permissionPreset ?? UNKNOWN_PRESET,
+        // The preset is decided at the call (`asksAbout`), so the card stands whatever the session's preset
+        ask: (id, detail, signal) => this.host.hostCards.askHost(id, detail, signal),
       },
       // The names a session has seen stay with their apps for its life (#1141), kept with the session
       names: {
@@ -153,7 +153,7 @@ export class SessionAppWiring {
     })
     this.appAccess = new AppAccess({
       texts: this.host.attachTexts,
-      boundaryOpen: (id, boundary) => this.host.autoBoundaryOpen(id, boundary),
+      reachUnasked: (id) => !this.host.presetAsks(id, 'projectAccess', true),
       trustGate: (...a) => this.host.trustGate(...a),
       hub: this.appsHub,
       store: this.host.store,

@@ -61,7 +61,7 @@ describe("a codex child agent's steps on its launch card, as the window draws th
   it('the card shows the child at work while it runs, and closes when the child ends', async () => {
     let chat: ChatItem[] = []
     const events: NormalizedEvent[] = []
-    await new CodexAdapter().createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal' }, (e) => {
+    await new CodexAdapter().createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => {
       events.push(e)
       chat = appendChat(chat, e)
     })

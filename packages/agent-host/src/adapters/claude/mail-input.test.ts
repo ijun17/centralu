@@ -19,7 +19,7 @@ describe('mail written to the CLI', () => {
   it('is stamped as the channel of Centralu; a wake starts a turn like any message, quiet mail starts none', async () => {
     wire.messages.length = 0
     const events: NormalizedEvent[] = []
-    const handle = await new ClaudeAdapter().createSession({ sessionId: 'm1', cwd: '/tmp', permissionPreset: 'normal' }, (e) => events.push(e))
+    const handle = await new ClaudeAdapter().createSession({ sessionId: 'm1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
     handle.send('<centralu-mail/>', { origin: { kind: 'channel', server: 'centralu' } })
     await tick()
     expect(wire.messages).toHaveLength(1)
@@ -36,7 +36,7 @@ describe('mail written to the CLI', () => {
   it('goes in without a turn when it must not wake: shouldQuery false, and the session does not start working', async () => {
     wire.messages.length = 0
     const events: NormalizedEvent[] = []
-    const handle = await new ClaudeAdapter().createSession({ sessionId: 'm2', cwd: '/tmp', permissionPreset: 'normal' }, (e) => events.push(e))
+    const handle = await new ClaudeAdapter().createSession({ sessionId: 'm2', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
     handle.send('<centralu-mail/>', { origin: { kind: 'channel', server: 'centralu' }, quiet: true })
     await tick()
     expect(wire.messages).toHaveLength(1)
@@ -48,7 +48,7 @@ describe('mail written to the CLI', () => {
 
   it('a quiet input leaves a message behind it a turn of its own, and the person’s stamp alone', async () => {
     wire.messages.length = 0
-    const handle = await new ClaudeAdapter().createSession({ sessionId: 'm3', cwd: '/tmp', permissionPreset: 'normal' }, () => {})
+    const handle = await new ClaudeAdapter().createSession({ sessionId: 'm3', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
     handle.send('quiet', { origin: { kind: 'channel', server: 'centralu' }, quiet: true })
     handle.send('hello', { origin: { kind: 'human' } })
     await tick()
@@ -61,7 +61,7 @@ describe('mail written to the CLI', () => {
 
   it("writes every input under an id with Centralu's mark, so its transcript line reads back as Centralu's (#1618 review)", async () => {
     wire.messages.length = 0
-    const handle = await new ClaudeAdapter().createSession({ sessionId: 'm4', cwd: '/tmp', permissionPreset: 'normal' }, () => {})
+    const handle = await new ClaudeAdapter().createSession({ sessionId: 'm4', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
     const named = centraluInputId()
     handle.send('<centralu-mail/>', { origin: { kind: 'channel', server: 'centralu' } })
     handle.send('quiet', { origin: { kind: 'channel', server: 'centralu' }, quiet: true })

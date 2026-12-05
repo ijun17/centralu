@@ -63,7 +63,7 @@ async function start(): Promise<void> {
     {
       sessionId: READER.id,
       cwd: '/tmp',
-      permissionPreset: 'normal',
+      permissionPreset: 'ask',
       projectTrusted: true,
       apps: hub.attach(READER),
       centraluTools: { role: 'session', run: async () => ({ text: '' }) },

@@ -27,7 +27,8 @@ describe('the record for a chain', () => {
     w.rt.refresh()
     // The session works on its task until stopped
     w.claude.onSend = () => {}
-    const caller = (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude' })) as SessionInfo
+    // Under auto: notes' call into helper is the caller's too, and under ask it would wait on the caller's card (session-apps.test.ts)
+    const caller = (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude', permissionPreset: 'auto' })) as SessionInfo
     const out = await w.callFromSession(caller, 'app-notes', {
       tool: 'call_app',
       args: { app: 'helper', tool: 'ask_broker', args: { mode: 'run', tool: 'run_agent', args: { task: 'dig into the logs' } } },

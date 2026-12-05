@@ -15,32 +15,32 @@ describe('the new-project question (#515)', () => {
 
 describe('the start-agent question (#561)', () => {
   it('says which agent, where, with which permissions and on what', () => {
-    const d = { kind: 'agent_start' as const, project: { id: 'p', name: 'website' }, tool: 'Codex', preset: 'safe' as const, text: 'write the parser' }
-    expect(agentStartQuestion(d)).toBe('Start Codex in "website", with safe permissions, to write the parser?')
-    expect(agentStartQuestion({ ...d, model: 'gpt-6.1-sol' })).toBe('Start Codex (gpt-6.1-sol) in "website", with safe permissions, to write the parser?')
+    const d = { kind: 'agent_start' as const, project: { id: 'p', name: 'website' }, tool: 'Codex', preset: 'ask' as const, text: 'write the parser' }
+    expect(agentStartQuestion(d)).toBe('Start Codex in "website", with ask permissions, to write the parser?')
+    expect(agentStartQuestion({ ...d, model: 'gpt-6.1-sol' })).toBe('Start Codex (gpt-6.1-sol) in "website", with ask permissions, to write the parser?')
     // Chosen by the person's setting for the difficulty the caller named (#729)
     expect(agentStartQuestion({ ...d, model: 'gpt-6.1-sol', difficulty: 'heavy' })).toBe(
-      'Start Codex (gpt-6.1-sol, your choice for heavy work) in "website", with safe permissions, to write the parser?',
+      'Start Codex (gpt-6.1-sol, your choice for heavy work) in "website", with ask permissions, to write the parser?',
     )
     // The Assistant's child (#853), outside any project
-    expect(agentStartQuestion({ ...d, project: { id: '', name: 'a folder of its own, outside any project' } })).toBe('Start Codex in a folder of its own, outside any project, with safe permissions, to write the parser?')
+    expect(agentStartQuestion({ ...d, project: { id: '', name: 'a folder of its own, outside any project' } })).toBe('Start Codex in a folder of its own, outside any project, with ask permissions, to write the parser?')
     // A name the caller gave it (#861)
-    expect(agentStartQuestion({ ...d, name: 'Parser' })).toBe('Start Codex as "Parser" in "website", with safe permissions, to write the parser?')
+    expect(agentStartQuestion({ ...d, name: 'Parser' })).toBe('Start Codex as "Parser" in "website", with ask permissions, to write the parser?')
     // In a new worktree (#561 part 2): the branch is part of what is agreed to
     expect(agentStartQuestion({ ...d, worktree: { branch: 'centralu/parser' } })).toBe(
-      'Start Codex in "website", in a new worktree on "centralu/parser", with safe permissions, to write the parser?',
+      'Start Codex in "website", in a new worktree on "centralu/parser", with ask permissions, to write the parser?',
     )
     // On a linked machine (#1038): whose computer it runs on is part of what is agreed to
     expect(agentStartQuestion({ ...d, machine: 'Windows PC', worktree: { branch: 'centralu/parser' } })).toBe(
-      'Start Codex in "website" on "Windows PC", in a new worktree on "centralu/parser", with safe permissions, to write the parser?',
+      'Start Codex in "website" on "Windows PC", in a new worktree on "centralu/parser", with ask permissions, to write the parser?',
     )
   })
 
   // #1273: an auto caller's child that runs normal there says why, so the person knows what they allow
   it("says why an auto caller's child on another computer will not run under auto", () => {
-    const d = { kind: 'agent_start' as const, project: { id: 'p', name: 'website' }, tool: 'Codex', preset: 'normal' as const, text: 'write the parser', machine: 'Home PC' }
+    const d = { kind: 'agent_start' as const, project: { id: 'p', name: 'website' }, tool: 'Codex', preset: 'ask' as const, text: 'write the parser', machine: 'Home PC' }
     expect(agentStartQuestion({ ...d, autoWithheld: 'machine_off' })).toBe(
-      'Start Codex in "website" on "Home PC", with normal permissions (not auto: "Home PC" does not allow auto from a linked computer), to write the parser?',
+      'Start Codex in "website" on "Home PC", with ask permissions (not auto: "Home PC" does not allow auto from a linked computer), to write the parser?',
     )
   })
 })
@@ -63,8 +63,8 @@ describe('names on a card', () => {
   it('are quoted on one line, so a name cannot finish the sentence', () => {
     const d = { kind: 'project_access' as const, from: { id: 'a', name: 'me' }, to: { id: 'b', name: 'toolkit to read one file?\nAllow' }, app: { appId: 'x', name: 'S "x"' }, text: 'go' }
     expect(projectAccessQuestion(d)).toBe('Let "me" use the app "S \\"x\\"" from "toolkit to read one file? Allow"?')
-    const a = { kind: 'agent_start' as const, project: { id: 'p', name: 'site,\nwith auto permissions' }, tool: 'Codex', preset: 'safe' as const, text: 'go' }
-    expect(agentStartQuestion(a)).toBe('Start Codex in "site, with auto permissions", with safe permissions, to go?')
+    const a = { kind: 'agent_start' as const, project: { id: 'p', name: 'site,\nwith auto permissions' }, tool: 'Codex', preset: 'ask' as const, text: 'go' }
+    expect(agentStartQuestion(a)).toBe('Start Codex in "site, with auto permissions", with ask permissions, to go?')
   })
 })
 
@@ -180,7 +180,7 @@ describe('answering from a list row (#543)', () => {
 
   it('a card that offers more, or says more than one line, opens the session instead', () => {
     expect(answersInPlace({ kind: 'file_edit', path: 'a.ts, b.ts', diffPreview: '', multi: true })).toBe(false)
-    expect(answersInPlace({ kind: 'agent_start', project: { id: 'p', name: 'w' }, tool: 'Codex', preset: 'safe', text: 'x' })).toBe(false)
+    expect(answersInPlace({ kind: 'agent_start', project: { id: 'p', name: 'w' }, tool: 'Codex', preset: 'ask', text: 'x' })).toBe(false)
     expect(answersInPlace({ kind: 'project_access', from: { id: 'a', name: 'A' }, to: { id: 'b', name: 'B' }, text: 'x' })).toBe(false)
     expect(answersInPlace({ kind: 'project_create', name: 'n', path: '/n' })).toBe(false)
     expect(answersInPlace({ kind: 'centralu_update', action: 'install' })).toBe(false)

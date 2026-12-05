@@ -34,7 +34,7 @@ describe('a linked machine keeps the hubs that take mail (#2067 item 1)', () => 
     await eventually(() => known(machine.hubs) === 1)
     const path = machine.store.projects.listProjects().find((p) => p.id === 'p-remote')!.path
     const create = (fromHub: boolean) =>
-      hub.router.handle('agents.createSession', { projectId: 'm1.p-remote', cwd: path, tool: 'claude', ...(fromHub ? { fromHub: { callerPreset: 'normal' } } : {}) }) as Promise<{ id: string }>
+      hub.router.handle('agents.createSession', { projectId: 'm1.p-remote', cwd: path, tool: 'claude', ...(fromHub ? { fromHub: { callerPreset: 'ask' } } : {}) }) as Promise<{ id: string }>
     const [started, plain] = [await create(true), await create(false)]
     const here = (qualified: string) => qualified.slice('m1.'.length)
     expect(startingHub(machine.store.settings, here(started.id))).toEqual({ id: hub.id, name: 'Hub mac', apps: false })

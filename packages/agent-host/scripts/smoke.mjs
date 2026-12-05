@@ -35,7 +35,7 @@ try {
   if (!caps.approvals) fail('capabilities.approvals is false')
 
   const session = await rpc('agents.createSession', {
-    projectId: project.id, cwd, tool: 'claude', model: 'haiku', permissionPreset: 'normal',
+    projectId: project.id, cwd, tool: 'claude', model: 'haiku', permissionPreset: 'ask',
   })
   log('session created:', session.id)
 

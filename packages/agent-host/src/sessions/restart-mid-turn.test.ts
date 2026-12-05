@@ -24,7 +24,7 @@ describe('a turn its process took with it (#839)', () => {
 
   const handleOf = (id: string) => w.adapters.get('claude')!.handles.get(id) ?? w.adapters.get('codex')!.handles.get(id)
   const childrenOf = (id: string) => w.mgr.listSessions().filter((s) => s.askedBy === id)
-  const parent = async () => (await w.mgr.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: 'normal' })).id
+  const parent = async () => (await w.mgr.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: 'ask' })).id
   /** The child's tool names its conversation, as a real one does on its first output, so a restart can resume it */
   const named = (child: string) => {
     const h = handleOf(child)!

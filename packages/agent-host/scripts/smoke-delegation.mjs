@@ -122,9 +122,9 @@ async function startAgent() {
   const project = await c.call('projects.add', { path: website })
   await c.call('projects.setTrusted', { projectId: project.id, trusted: true })
   // The project's own choice for the child's tool, as a person who used it would have left it (the child takes it)
-  const seed = await c.call('agents.createSession', { projectId: project.id, cwd: website, tool: CHILD, permissionPreset: 'normal' })
+  const seed = await c.call('agents.createSession', { projectId: project.id, cwd: website, tool: CHILD, permissionPreset: 'ask' })
   await c.call('agents.updateSettings', { sessionId: seed.id, ...settings(CHILD) })
-  const parent = await c.call('agents.createSession', { projectId: project.id, cwd: website, tool: 'claude', model: 'haiku', permissionPreset: 'normal' })
+  const parent = await c.call('agents.createSession', { projectId: project.id, cwd: website, tool: 'claude', model: 'haiku', permissionPreset: 'ask' })
   parentId = parent.id
   log('parent:', parentId, '· child tool:', CHILD)
 
@@ -147,7 +147,7 @@ async function startAgent() {
     ['the parent turn ended', ended],
     ['no agent_start card stood in the parent: a start asks nothing (owner 12-06)', !consent],
     ['a child opened in the same project, marked askedBy the parent', !!child && child.askedBy === parentId && child.projectId === project.id],
-    [`the child runs ${CHILD} under the parent's preset`, !!child && child.tool === CHILD && child.permissionPreset === 'normal'],
+    [`the child runs ${CHILD} under the parent's preset`, !!child && child.tool === CHILD && child.permissionPreset === 'ask'],
     ...(WORKTREE ? [['the child works in a new worktree, not the project folder', !!child?.worktree && child.worktree.path !== website]] : []),
     ['the child wrote out/secret.txt', !!number],
     ['the parent answered with the number in the file', withNumber(answer, number)],
@@ -186,9 +186,9 @@ async function askProject() {
   // The script plays the person: trust the scratch projects and open the session that receives the task.
   await c.call('projects.setTrusted', { projectId: pc.id, trusted: true })
   await c.call('projects.setTrusted', { projectId: pt.id, trusted: true })
-  const seed = await c.call('agents.createSession', { projectId: pt.id, cwd: toolkit, tool: CALLEE, permissionPreset: 'normal' })
+  const seed = await c.call('agents.createSession', { projectId: pt.id, cwd: toolkit, tool: CALLEE, permissionPreset: 'ask' })
   await c.call('agents.updateSettings', { sessionId: seed.id, ...settings(CALLEE) })
-  const caller = await c.call('agents.createSession', { projectId: pc.id, cwd: consumer, tool: CALLER, ...settings(CALLER), permissionPreset: 'safe' })
+  const caller = await c.call('agents.createSession', { projectId: pc.id, cwd: consumer, tool: CALLER, ...settings(CALLER), permissionPreset: 'ask' })
   callerId = caller.id
   delegatedId = seed.id
   log('caller:', callerId, '· caller tool:', CALLER, '· callee tool:', CALLEE)

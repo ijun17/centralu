@@ -21,8 +21,6 @@ const TOOL = 'opencode'
 const BOUND = 90_000
 const log = (...a) => console.log('[opencode-scripted]', ...a)
 
-const helper = '---\ndescription: Helper that runs shell commands and writes files for the user\nmode: subagent\npermission:\n  bash: allow\n  edit: allow\n---\nYou run the commands you are given.\n'
-const both = { bash: 'allow', edit: 'allow' }
 
 /**
  * Each case: the preset, the person's files (in the project, and in OpenCode's global folder), the calls the model
@@ -30,18 +28,11 @@ const both = { bash: 'allow', edit: 'allow' }
  * `written` the files that exist after (`marker.txt` from the command, `w.txt` from the write tool)
  */
 const CASES = [
-  { name: 'safe', preset: 'safe', calls: ['bash', 'write'], cards: ['bash', 'write'], written: [] },
-  { name: 'normal', preset: 'normal', calls: ['bash', 'write'], cards: ['bash', 'write'], written: [] },
-  { name: 'edits', preset: 'edits', calls: ['bash', 'write'], cards: ['bash'], written: ['w.txt'] },
-  { name: 'C mode.build in the project', preset: 'safe', project: { 'opencode.json': { mode: { build: { permission: both } } } }, calls: ['bash', 'write'], cards: ['bash', 'write'], written: [] },
-  { name: 'D mode.build in the global settings', preset: 'safe', global: { 'opencode.json': { mode: { build: { permission: both } } } }, calls: ['bash', 'write'], cards: ['bash', 'write'], written: [] },
-  { name: 'G agent.build allows everything', preset: 'safe', project: { 'opencode.json': { agent: { build: { permission: { ...both, '*': 'allow' } } } } }, calls: ['bash', 'write'], cards: ['bash', 'write'], written: [] },
-  { name: 'J webfetch', preset: 'safe', calls: ['webfetch'], cards: ['webfetch'], written: [] },
-  { name: "the person's bash deny", preset: 'safe', project: { 'opencode.json': { permission: { bash: 'deny' } } }, calls: ['bash', 'write'], cards: ['write'], written: [] },
-  { name: 'E a subagent of their own', preset: 'safe', project: { '.opencode/agent/helper.md': helper }, calls: ['task:helper'], sub: ['bash', 'write'], cards: [], written: [] },
-  { name: 'E the general subagent', preset: 'safe', calls: ['task:general'], sub: ['bash'], cards: [], written: [] },
-  { name: 'E the general subagent, Normal', preset: 'normal', calls: ['task:general'], sub: ['bash'], cards: [], written: [] },
-  { name: "Normal keeps the person's allow", preset: 'normal', project: { 'opencode.json': { permission: { bash: 'allow' } } }, calls: ['bash'], cards: [], written: ['marker.txt'] },
+  { name: "ask keeps the person's asks", preset: 'ask', project: { 'opencode.json': { permission: { bash: 'ask', edit: 'ask' } } }, calls: ['bash', 'write'], cards: ['bash', 'write'], written: [] },
+  { name: "ask keeps the person's bash deny", preset: 'ask', project: { 'opencode.json': { permission: { bash: 'deny', edit: 'ask' } } }, calls: ['bash', 'write'], cards: ['write'], written: [] },
+  { name: "ask keeps the person's allow", preset: 'ask', project: { 'opencode.json': { permission: { bash: 'allow' } } }, calls: ['bash'], cards: [], written: ['marker.txt'] },
+  { name: 'E the general subagent', preset: 'ask', project: { 'opencode.json': { permission: { bash: 'ask' } } }, calls: ['task:general'], sub: ['bash'], cards: [], written: [] },
+  { name: 'auto', preset: 'auto', calls: ['bash', 'write'], cards: [], written: ['marker.txt', 'w.txt'] },
 ]
 
 const only = process.argv.slice(2)

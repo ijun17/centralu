@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { handoffPrompt, sessionLiveDefaults, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
+import { asksAbout, handoffPrompt, sessionLiveDefaults, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import type { TurnWait } from './turn-wait.js'
 import type { HostAskAnswer } from './host-cards.js'
@@ -26,7 +26,7 @@ const target = (extra: Partial<SessionInfo> = {}): SessionInfo => ({
   ...sessionLiveDefaults(),
   id: 't1', projectId: 'p1', kind: 'worker', tool: 'claude', externalId: 'ext-1', name: 'Long run', autoNamed: false, state: 'idle',
   lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: true, model: 'opus', effort: 'high', verbosity: 'low', serviceTier: 'priority',
-  permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
+  permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
   ...extra,
 }) as SessionInfo
 
@@ -35,7 +35,7 @@ beforeEach(() => {
   store.projects.addProject({ id: 'p1', path: '/work/p1', name: 'P1' })
   const t = target()
   store.sessions.upsertSession(t)
-  meta = new Map([['t1', t], ['orch', target({ id: 'orch', name: 'Assistant', kind: 'orchestrator', projectId: null, permissionPreset: 'safe' })]])
+  meta = new Map([['t1', t], ['orch', target({ id: 'orch', name: 'Assistant', kind: 'orchestrator', projectId: null, permissionPreset: 'ask' })]])
   turnObservers = new Map()
   steps = []
   created = []
@@ -50,9 +50,10 @@ beforeEach(() => {
       steps.push(`toolProblem ${tool}`)
       return tool === 'nope' ? 'no tool is called "nope"' : null
     },
-    autoBoundaryOpen: (_id, boundary) => {
-      if (boundary) steps.push(`auto ${boundary}`)
-      return auto
+    presetAsks: (_id, action, risky, log) => {
+      const asks = asksAbout(auto ? 'auto' : 'ask', action, risky)
+      if (!asks && log) steps.push(`auto ${log}`)
+      return asks
     },
     askHost: async (_id, detail) => {
       steps.push(`card ${detail.kind}`)
@@ -93,13 +94,16 @@ const turnEvent = (e: Record<string, unknown>) => {
 const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {})
 
 describe('from the record', () => {
+  // A session above the Assistant's own `ask`, so the handoff raises its card (#1509)
+  beforeEach(() => void meta.set('t1', target({ permissionPreset: 'auto' })))
+
   it('asks the person, builds the note, starts the successor with the original\'s settings, and tells the original', async () => {
     quiet()
     const r = await flowOf().handoff('orch', meta.get('t1')!, { instructions: '  keep the tests green  ' })
     expect(r).toEqual({ ok: true, state: 'done', sessionId: 'heir', sessionName: 'Long run', tool: 'claude', mode: 'record', from: 't1', path: '/data/handoff/p1/t1.md' })
     expect(steps).toEqual(['toolProblem claude', 'card other', 'record t1 claude', 'create', 'rename heir Long run'])
     expect(created[0]).toMatchObject({
-      projectId: 'p1', cwd: '/work/p1', tool: 'claude', model: 'opus', effort: 'high', verbosity: 'low', serviceTier: 'priority', permissionPreset: 'normal',
+      projectId: 'p1', cwd: '/work/p1', tool: 'claude', model: 'opus', effort: 'high', verbosity: 'low', serviceTier: 'priority', permissionPreset: 'auto',
       initialFrom: { sessionId: 'orch', name: 'Assistant' },
       handoff: { from: 'Long run', note: 'the record', fromSessionId: 't1' },
     })
@@ -112,7 +116,7 @@ describe('from the record', () => {
     quiet()
     await flowOf().handoff('orch', meta.get('t1')!, { tool: 'codex' })
     expect(steps).toContain('record t1 codex')
-    expect(created[0]).toMatchObject({ tool: 'codex', permissionPreset: 'normal' })
+    expect(created[0]).toMatchObject({ tool: 'codex', permissionPreset: 'auto' })
     for (const k of ['model', 'effort', 'verbosity', 'serviceTier']) expect(created[0]).not.toHaveProperty(k)
   })
 
@@ -149,7 +153,7 @@ describe('no card when the handoff guards nothing', () => {
 
   it('hands off without a card when the successor\'s preset (the original\'s) is within the Assistant\'s', async () => {
     quiet()
-    callerWith('normal')
+    callerWith('ask')
     expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: true, state: 'done' })
     expect(steps).toEqual(['toolProblem claude', 'record t1 claude', 'create', 'rename heir Long run'])
     callerWith('auto')
@@ -160,12 +164,8 @@ describe('no card when the handoff guards nothing', () => {
 
   it('asks when the original\'s preset is above the Assistant\'s, or the Assistant cannot be read', async () => {
     quiet()
-    callerWith('safe')
-    await flowOf().handoff('orch', meta.get('t1')!, {})
-    expect(steps).toContain('card other')
-    callerWith('normal')
+    callerWith('ask')
     meta.set('t1', target({ permissionPreset: 'auto' }))
-    steps = []
     await flowOf().handoff('orch', meta.get('t1')!, {})
     expect(steps).toContain('card other')
     meta.delete('orch')
@@ -176,7 +176,7 @@ describe('no card when the handoff guards nothing', () => {
 
   it('agent mode reads the presets again where the successor starts: one raised while it wrote its note is not handed off unasked', async () => {
     quiet()
-    callerWith('normal')
+    callerWith('ask')
     const flow = flowOf()
     const call = flow.handoff('orch', meta.get('t1')!, { mode: 'agent' })
     await vi.waitFor(() => expect(steps).toContain('send t1 from Assistant (the handoff prompt)'))
@@ -188,7 +188,7 @@ describe('no card when the handoff guards nothing', () => {
 
   it('refuses a session mid-turn with no card all the same', async () => {
     quiet()
-    callerWith('normal')
+    callerWith('ask')
     meta.set('t1', target({ state: 'working' }))
     expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: false, refused: { why: 'midTurn', sessionId: 't1' } })
     // A card is named in words, as the busy rule names it: the state's own word for one included
@@ -199,7 +199,7 @@ describe('no card when the handoff guards nothing', () => {
 
   it('refuses a session at the end of its turn whose own background work still runs (#2158)', async () => {
     quiet()
-    callerWith('normal')
+    callerWith('ask')
     meta.set('t1', target({ state: 'waiting_input', backgroundTasks: [{ id: 'b1', kind: 'shell', description: 'pnpm verify', status: 'running' }] }))
     expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toEqual({ ok: false, refused: { why: 'background', name: 'Long run' } })
     expect(steps).toEqual([])
@@ -207,7 +207,7 @@ describe('no card when the handoff guards nothing', () => {
 
   it('reads the preset after the tool check: one raised while the tool was checked asks', async () => {
     quiet()
-    callerWith('normal')
+    callerWith('ask')
     host.toolProblem = async () => {
       meta.set('t1', target({ permissionPreset: 'auto' }))
       return null
@@ -220,7 +220,7 @@ describe('no card when the handoff guards nothing', () => {
 
   it('a card-free call grants no "always": a session above the Assistant asks next', async () => {
     quiet()
-    callerWith('normal')
+    callerWith('ask')
     const flow = flowOf()
     await flow.handoff('orch', meta.get('t1')!, {})
     // A session above the Assistant asks: nothing carried over from the card-free call
@@ -232,6 +232,9 @@ describe('no card when the handoff guards nothing', () => {
 })
 
 describe('the checks and the card', () => {
+  // A session above the Assistant's own `ask`, so the handoff raises its card (#1509)
+  beforeEach(() => void meta.set('t1', target({ permissionPreset: 'auto' })))
+
   it('a tool that cannot start a session is refused before any card', async () => {
     quiet()
     expect(await flowOf().handoff('orch', meta.get('t1')!, { tool: 'nope' as never })).toEqual({ ok: false, refused: { why: 'failed', error: 'no tool is called "nope"' } })
@@ -261,7 +264,7 @@ describe('the checks and the card', () => {
     steps = []
     await flow.handoff('orch', meta.get('t1')!, {})
     expect(steps).not.toContain('card other')
-    meta.set('orch2', target({ id: 'orch2', name: 'Other assistant', kind: 'orchestrator', projectId: null, permissionPreset: 'safe' }))
+    meta.set('orch2', target({ id: 'orch2', name: 'Other assistant', kind: 'orchestrator', projectId: null, permissionPreset: 'ask' }))
     answer = 'allow'
     await flow.handoff('orch2', meta.get('t1')!, {})
     expect(steps).toContain('card other')
@@ -274,10 +277,10 @@ describe('the checks and the card', () => {
       meta.delete('t1')
       return 'allow'
     }
-    const t = target()
+    const t = target({ permissionPreset: 'auto' })
     expect(await flow.handoff('orch', t, {})).toEqual({ ok: false, refused: { why: 'gone', name: 'Long run' } })
     host.askHost = async () => {
-      meta.set('t1', target({ state: 'working' }))
+      meta.set('t1', target({ state: 'working', permissionPreset: 'auto' }))
       return 'allow'
     }
     expect(await flow.handoff('orch', t, {})).toMatchObject({ ok: false, refused: { why: 'midTurn', name: 'Long run', busy: 'working' } })
@@ -288,7 +291,7 @@ describe('the checks and the card', () => {
     quiet()
     const flow = flowOf()
     let reads = 0
-    host.autoBoundaryOpen = () => ++reads === 1
+    host.presetAsks = () => ++reads > 1
     expect(await flow.handoff('orch', meta.get('t1')!, {})).toEqual({
       ok: false,
       refused: { why: 'leftAuto' },

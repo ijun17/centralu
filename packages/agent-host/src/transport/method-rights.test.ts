@@ -63,14 +63,17 @@ describe('the method classification (#1405)', () => {
   it('asks when the parameters widen, runs when they narrow, and asks for parameters it cannot read', () => {
     const cases: [string, unknown, 'asks' | 'everyday'][] = [
       ['agents.createSession', { permissionPreset: 'auto' }, 'asks'],
-      ['agents.createSession', { permissionPreset: 'normal' }, 'everyday'],
-      ['agents.createSession', { permissionPreset: 'safe' }, 'everyday'],
+      ['agents.createSession', { permissionPreset: 'ask' }, 'everyday'],
+      ['agents.createSession', {}, 'everyday'],
       ['agents.createSession', { permissionPreset: 7 }, 'asks'],
+      // A value this build does not know (an older build's `safe` or `normal`, or a newer one's) asks: fail closed
+      ['agents.createSession', { permissionPreset: 'normal' }, 'asks'],
+      ['agents.createSession', { permissionPreset: 'safe' }, 'asks'],
       ['agents.createSession', { projectId: 'p1', fromHub: { callerPreset: 'auto' } }, 'asks'],
-      ['agents.createSession', { projectId: 'p1', fromHub: { callerPreset: 'safe' } }, 'asks'],
+      ['agents.createSession', { projectId: 'p1', fromHub: { callerPreset: 'ask' } }, 'asks'],
       ['agents.updateSettings', { sessionId: 's1', permissionPreset: 'auto' }, 'asks'],
-      ['agents.updateSettings', { sessionId: 's1', permissionPreset: 'normal' }, 'asks'],
-      ['agents.updateSettings', { sessionId: 's1', permissionPreset: 'safe' }, 'everyday'],
+      ['agents.updateSettings', { sessionId: 's1', permissionPreset: 'safe' }, 'asks'],
+      ['agents.updateSettings', { sessionId: 's1', permissionPreset: 'ask' }, 'everyday'],
       ['agents.updateSettings', { sessionId: 's1', model: 'm' }, 'everyday'],
       ['apps.setShared', { shared: true }, 'asks'],
       ['apps.setShared', { shared: false }, 'everyday'],

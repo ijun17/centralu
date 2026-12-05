@@ -47,15 +47,12 @@ export function isCentraluToolName(toolName: string): boolean {
 }
 
 /**
- * Normal follows the selected settings, with manual approvals when no mode was chosen.
- * Since SDK 0.3.286, omitting permissionMode can select the CLI's automatic classifier
- * instead. Resolve with the SDK's own merge engine and trust filter, then pass the mode
- * explicitly on start and resume. In particular, a committed project file cannot turn
- * normal into bypassPermissions; only a trusted settings choice can (#92, #578).
+ * Ask follows the person's selected settings, `default` when none is chosen: omitting the mode can select the CLI's
+ * classifier (SDK 0.3.286), so it is resolved with the SDK's merge engine and trust filter and passed explicitly. A committed
+ * project file cannot turn it into bypassPermissions; only a trusted settings choice can (#92, #578)
  */
 export async function permissionOptionsFor(opts: CreateSessionOpts, userSettings: boolean): Promise<{ permissionMode: PermissionMode }> {
   if (opts.permissionPreset === 'auto') return { permissionMode: 'bypassPermissions' }
-  if (opts.permissionPreset === 'safe') return { permissionMode: 'default' }
   if (opts.noSettingFiles) return { permissionMode: (userSettings ? await personsDefaultMode() : null) ?? 'default' }
   try {
     const resolved = await resolveSettings({ cwd: opts.cwd, ...settingSourcesFor(opts, userSettings) })

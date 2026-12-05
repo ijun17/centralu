@@ -74,7 +74,7 @@ describe('codex session readiness failure', () => {
     const adapter = new CodexAdapter()
 
     await expect(
-      adapter.createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal' }, () => {}),
+      adapter.createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, () => {}),
     ).rejects.toThrow(/connection refused/)
 
     expect(state.instances).toHaveLength(1)
@@ -90,7 +90,7 @@ describe('codex approval requests', () => {
     const events: unknown[] = []
     const adapter = new CodexAdapter()
     const handle = await adapter.createSession(
-      { sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal', ...extra },
+      { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', ...extra },
       (event) => events.push(event),
     )
     return { handle, events, client: state.instances[0]! }
@@ -290,7 +290,7 @@ describe('the CLI version a Codex app-server runs (#297)', () => {
     state.failInitialize = false
     state.initialize = { userAgent: 'centralu/0.160.0 (Mac OS 27.0.1; arm64) unknown (centralu; 0.1.0-beta.10)', platformOs: 'macos' }
     const events: { type: string }[] = []
-    await new CodexAdapter().createSession({ sessionId: 's9', cwd: '/tmp', permissionPreset: 'normal' }, (e) => events.push(e))
+    await new CodexAdapter().createSession({ sessionId: 's9', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
     expect(events.filter((e) => e.type === 'agent_version')).toEqual([{ type: 'agent_version', sessionId: 's9', version: '0.160.0' }])
     state.initialize = {}
   })
@@ -299,7 +299,7 @@ describe('the CLI version a Codex app-server runs (#297)', () => {
     state.failInitialize = false
     state.initialize = {}
     const events: { type: string }[] = []
-    await new CodexAdapter().createSession({ sessionId: 's10', cwd: '/tmp', permissionPreset: 'normal' }, (e) => events.push(e))
+    await new CodexAdapter().createSession({ sessionId: 's10', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
     expect(events.some((e) => e.type === 'agent_version')).toBe(false)
   })
 })
@@ -316,7 +316,7 @@ describe('codex reasoning summaries stay apart (#1464)', () => {
     state.instances.length = 0
     const events: { type: string; text?: string }[] = []
     const adapter = new CodexAdapter()
-    await adapter.createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal' }, (e) => events.push(e))
+    await adapter.createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
     const client = state.instances[0]!
     const say = (method: string, params: Record<string, unknown>) => client.notifyFrom({ method, params: { threadId: 'thread-1', turnId: 't1', ...params } })
     const delta = (itemId: string, summaryIndex: number, text: string) => say('item/reasoning/summaryTextDelta', { itemId, summaryIndex, delta: text })
@@ -377,7 +377,7 @@ describe('codex agent messages that come whole', () => {
     state.failInitialize = false
     state.instances.length = 0
     const events: { type: string; text?: string; messageId?: string }[] = []
-    await new CodexAdapter().createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal' }, (e) => events.push(e))
+    await new CodexAdapter().createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
     const client = state.instances[0]!
     const say = (method: string, params: Record<string, unknown>) => client.notifyFrom({ method, params: { threadId: 'thread-1', turnId: 't1', ...params } })
     const completed = (id: string, text: string) => say('item/completed', { item: { type: 'agentMessage', id, text, phase: 'commentary' } })

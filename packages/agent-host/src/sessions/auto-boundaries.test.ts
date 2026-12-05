@@ -41,7 +41,7 @@ describe('auto Centralu boundaries (#603)', () => {
     expect(log.mock.calls.flat().join('\n')).toContain('project_access allowed')
   })
 
-  it.each(['safe', 'normal'] as const)(
+  it.each(['ask'] as const)(
     '%s still asks at each cross-project consent; a start asks nothing (owner 12-06)',
     async (preset) => {
       const id = await session(preset)
@@ -114,7 +114,7 @@ describe('auto Centralu boundaries (#603)', () => {
     })
 
     // The first gate, before anything is read or asked: whether the start got as far as the tool's detection, a model check, a card or the consent `auto` opens and logs for it
-    it.each(['auto', 'safe'] as const)('%s: a caller at it is refused before the tool is detected, a model checked or a card raised', async (preset) => {
+    it.each(['auto', 'ask'] as const)('%s: a caller at it is refused before the tool is detected, a model checked or a card raised', async (preset) => {
       const log = vi.spyOn(console, 'error').mockImplementation(() => {})
       const parent = await session(preset)
       const child = await w.mgr.startAgent(parent, { task: 'check' })
@@ -161,7 +161,7 @@ describe('auto Centralu boundaries (#603)', () => {
   it('reads changes to the caller preset and never remembers an auto consent', async () => {
     const id = await session()
     expect(await w.mgr.consents.ensureProjectAccess(id, w.target.id, { text: 'x' })).toEqual({ ok: true })
-    await w.mgr.updateSettings(id, { permissionPreset: 'safe' })
+    await w.mgr.updateSettings(id, { permissionPreset: 'ask' })
     const call = w.mgr.consents.ensureProjectAccess(id, w.target.id, { text: 'x' })
     await w.until(() => !!w.card(id))
     w.mgr.inputs.respondApproval(id, w.card(id)!.requestId, 'deny')
@@ -181,7 +181,7 @@ describe('auto Centralu boundaries (#603)', () => {
     expect(handle(owner).sent[0]).toContain('> which branch?')
   })
 
-  it.each(['safe', 'normal'] as const)('%s refuses another owner and higher presets', async (preset) => {
+  it.each(['ask'] as const)('%s refuses another owner and higher presets', async (preset) => {
     const caller = await session(preset)
     const other = await session()
     for (const action of ['delete'] as const) {

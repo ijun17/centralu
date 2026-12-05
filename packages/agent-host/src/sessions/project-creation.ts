@@ -162,7 +162,7 @@ export class ProjectCreation {
    */
   private async askFolderAdd(sessionId: string, facts: FolderFacts, machine: string | undefined, signal?: AbortSignal): Promise<string | null> {
     const card = { name: folderName(facts.path), path: facts.path, ...(machine ? { machine } : {}), exists: facts.exists, folder: facts.folder, git: facts.git, origin: facts.origin }
-    const decision = await this.host.hostCards.askHost(sessionId, { kind: 'project_add', ...card, text: projectAddQuestion(card) }, signal, { alwaysAsk: true })
+    const decision = await this.host.hostCards.askHost(sessionId, { kind: 'project_add', ...card, text: projectAddQuestion(card) }, signal)
     return decision === 'deny' || decision === null ? this.host.creationTexts.projectCard(decision, 'added') : null
   }
 
@@ -379,13 +379,13 @@ export class ProjectCreation {
 
 /**
  * create_project's card (#2643), or null for none. A clone holds someone else's files and is registered untrusted: its
- * card, which `auto` answers. An empty folder is registered trusted, so where a trusted session there would read files
+ * card, which the preset decides (`PRESET_ASKS.cloneProject`). An empty folder is registered trusted, so where a trusted session there would read files
  * nobody trusted (a parent the model chose, which may be in any repository: its git config and hooks, an ancestor
  * CLAUDE.md; or inside an untrusted project) the person is asked under every preset. Elsewhere it holds nothing to run.
  */
-function cardFor(spec: { parent?: string; source?: GitSource }, insideUntrusted: boolean): { alwaysAsk: boolean } | null {
-  if (spec.source) return { alwaysAsk: false }
-  return spec.parent?.trim() || insideUntrusted ? { alwaysAsk: true } : null
+function cardFor(spec: { parent?: string; source?: GitSource }, insideUntrusted: boolean): { action?: 'cloneProject' } | null {
+  if (spec.source) return { action: 'cloneProject' }
+  return spec.parent?.trim() || insideUntrusted ? {} : null
 }
 
 /** A folder's name, from a path in either machine's terms */

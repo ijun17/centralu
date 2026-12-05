@@ -5,7 +5,7 @@ import { sessionLiveDefaults } from '@cc/protocol/client'
 export function mockSessionInfo(over: Pick<SessionInfo, 'id' | 'projectId' | 'tool' | 'name' | 'createdAt' | 'externalId'> & Partial<SessionInfo>): SessionInfo {
   return {
     kind: 'worker', autoNamed: false, state: 'idle', lastReadSeq: 0, lastSeq: 0, waitingSince: null, live: true,
-    model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'normal', importedFrom: null,
+    model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null,
     worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
     ...sessionLiveDefaults(),
     ...over,

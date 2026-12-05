@@ -1,6 +1,6 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, extname, join, relative } from 'node:path'
+import { dirname, join } from 'node:path'
 import { isObj, type Obj } from '../../json-value.js'
 import { systemSettingsFolder } from '../../os.js'
 import type { OpenCodeConfigs } from './config.js'
@@ -9,7 +9,7 @@ import type { OpenCodeConfigs } from './config.js'
  * The person's OpenCode configuration a session in `cwd` would read (1.19.4, `Config.loadInstanceState` and
  * `ConfigPaths`, read in its binary): the global files, `OPENCODE_CONFIG`, the project's `opencode.json(c)` from the
  * folder up to its repository's root, the `.opencode` folders there and in the home folder, `OPENCODE_CONFIG_DIR`,
- * and the managed folder; in each config folder, the agents its markdown files define. A file that is not there or
+ * and the managed folder. A file that is not there or
  * does not parse adds nothing. Not read: an OpenCode account's organisation config, which comes from its server.
  */
 export function readOpenCodeConfigs(cwd: string, env: Readonly<Record<string, string | undefined>>, home = homedir()): OpenCodeConfigs {
@@ -26,7 +26,6 @@ export function readOpenCodeConfigs(cwd: string, env: Readonly<Record<string, st
   ]
   return {
     layers: files.map(readConfig).filter((c): c is Obj => c !== null),
-    agentFiles: [...new Set([global, ...dotFolders].flatMap(agentNames))],
   }
 }
 
@@ -82,22 +81,4 @@ function stringEnd(text: string, start: number): number {
     else if (text[i] === '"') return i + 1
   }
   return text.length
-}
-
-/** The agents a config folder's markdown files define: `{agent,agents}/**\/*.md` by their path, `{mode,modes}/*.md` */
-function agentNames(folder: string): string[] {
-  const named = (sub: string, deep: boolean) => markdown(join(folder, sub), deep).map((f) => relative(join(folder, sub), f).replaceAll('\\', '/').slice(0, -extname(f).length))
-  return [...named('agent', true), ...named('agents', true), ...named('mode', false), ...named('modes', false)]
-}
-
-function markdown(folder: string, deep: boolean): string[] {
-  try {
-    return readdirSync(folder, { withFileTypes: true }).flatMap((e) => {
-      const path = join(folder, e.name)
-      if (e.isDirectory()) return deep ? markdown(path, deep) : []
-      return e.name.endsWith('.md') ? [path] : []
-    })
-  } catch {
-    return []
-  }
 }

@@ -12,6 +12,7 @@ import type {
   CreateSessionParams,
   NormalizedEvent,
   PermissionPreset,
+  PresetAction,
   SessionInfo,
   ToolName,
   UiPreferences,
@@ -34,7 +35,8 @@ export type DelegationHost = {
   readonly adapters: Map<string, AgentAdapter>
   readonly restartPolicy: Pick<RestartPolicy, 'applyDeferredRestart' | 'backgroundKnown'>
   readonly hostCards: Pick<HostCards, 'askHost' | 'withdrawHostAsk'>
-  autoBoundaryOpen: (sessionId: string, boundary?: string) => boolean
+  /** `HostCardsHost.presetAsks`: whether the session's preset raises a card for `action`; one let through is logged when `log` is given */
+  presetAsks: (sessionId: string, action: PresetAction, risky: boolean, log?: string) => boolean
   /** The project-trust gate (`ProjectRegistry.trustGate`, #2159): null, or the one refusal */
   trustGate: (callerId: string | null, projectId: string | null, boundary: string) => string | null
   /** Whether the project is trusted, read now (`ProjectRegistry.projectTrusted`): for a read, not a crossing (`trustGate`) */

@@ -53,7 +53,7 @@ describe.each([20, 39, 47])('a store the v%i build wrote', (version) => {
         autoNamed: false,
         lastReadSeq: 2,
         model: 'opus',
-        permissionPreset: 'normal',
+        permissionPreset: 'ask',
       })
 
       expect(store.messages.loadMessages('s1').map((m) => [m.seq, m.role, m.kind, m.payload])).toEqual([

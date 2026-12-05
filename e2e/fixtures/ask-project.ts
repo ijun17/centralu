@@ -189,7 +189,7 @@ export function askProjectTests(): void {
       emit(page, caller, {
         type: 'approval_request',
         requestId,
-        detail: { kind: 'agent_start', project: { id: consumer, name: 'consumer' }, tool: 'Codex', preset: 'normal', text: 'write the parser', machine: 'Windows PC' },
+        detail: { kind: 'agent_start', project: { id: consumer, name: 'consumer' }, tool: 'Codex', preset: 'ask', text: 'write the parser', machine: 'Windows PC' },
       })
 
     /*

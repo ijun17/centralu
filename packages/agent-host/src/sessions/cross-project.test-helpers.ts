@@ -163,7 +163,7 @@ export async function crossWorld(): Promise<CrossWorld> {
     adapters,
     caller: { id: caller.id, name: caller.name, path: callerPath },
     target: { id: target.id, name: target.name, path: targetPath },
-    callerSession: async () => (await mgr.createSession({ projectId: caller.id, cwd: callerPath, tool: 'claude', permissionPreset: 'normal' })).id,
+    callerSession: async () => (await mgr.createSession({ projectId: caller.id, cwd: callerPath, tool: 'claude', permissionPreset: 'ask' })).id,
     card: (sessionId) => {
       const pending = mgr.listSessions().find((s) => s.id === sessionId)?.pendingApproval
       if (!pending || pending.detail.kind !== 'project_access') return undefined

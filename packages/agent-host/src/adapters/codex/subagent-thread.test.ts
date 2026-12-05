@@ -50,7 +50,7 @@ beforeEach(() => {
 async function session() {
   const events: NormalizedEvent[] = []
   const adapter = new CodexAdapter()
-  const handle = await adapter.createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal' }, (e) => events.push(e))
+  const handle = await adapter.createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
   return { handle, events, notify: (method: string, params: unknown) => state.handlers!.onNotification({ method, params }) }
 }
 

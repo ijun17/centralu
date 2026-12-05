@@ -1,13 +1,13 @@
 import { taskMailOf, type AutoThere, type RemoteStartTexts } from './start-facts.js'
 import { randomUUID } from 'node:crypto'
-import { gitRemoteKey, type ApprovalDetail, type PermissionPreset, oneLineText } from '@cc/protocol'
+import { gitRemoteKey, presetWithin, readPreset, UNKNOWN_PRESET, type ApprovalDetail, type PermissionPreset, oneLineText } from '@cc/protocol'
 import type { ChildRunResult, LinkedProject, LinkedSessions, OrchestratedSession } from '../adapters/contract.js'
 import { readJsonObjects } from '../dev-services/store/json.js'
 import { agentStartGateError } from './agent-start-gates.js'
 import { taskLine } from './ask-project.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { StartOpts, StartPlace } from './ports.js'
-import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName, presetWithin } from './start-agent.js'
+import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName } from './start-agent.js'
 
 /**
  * A child started on a linked machine (#1038), as the hub keeps it: the machine's session (its qualified id) and the session
@@ -44,13 +44,10 @@ export const REMOTE_AGENTS_KEY = 'remote_agents'
 
 
 /**
- * The most a child on another machine runs under when its caller's `auto` is not carried (#1038): `normal`. An `auto`
- * caller's is carried only to a machine that takes it (#1273, `AutoThere`), as that machine's own switch says
+ * What a child on another machine runs under when its caller's `auto` is not carried (#1038): `ask`. An `auto` caller's is
+ * carried only to a machine that takes it (#1273, `AutoThere`), as that machine's own switch says
  */
-export const remotePreset = (caller: PermissionPreset): PermissionPreset => (presetWithin(caller, 'normal') ? caller : 'normal')
-
-/** The caller's preset as `fromHub` carries it (#1273): the machine reads only `auto` from it, and `edits` never goes on the link (#1525) */
-export const carriedPreset = (caller: PermissionPreset): PermissionPreset => (caller === 'auto' ? 'auto' : remotePreset(caller))
+export const REMOTE_PRESET: PermissionPreset = 'ask'
 
 
 /**
@@ -59,7 +56,7 @@ export const carriedPreset = (caller: PermissionPreset): PermissionPreset => (ca
  */
 export type RemoteAgentsHost = Pick<
   DelegationHost,
-  'hostCards' | 'autoBoundaryOpen' | 'trustGate' | 'children' | 'closing' | 'emit' | 'linkedReader' | 'linkedMail' | 'meta' | 'store' | 'notice' | 'tellStart' | 'uiPreferences' | 'files' | 'adapters' | 'startTexts'
+  'hostCards' | 'presetAsks' | 'trustGate' | 'children' | 'closing' | 'emit' | 'linkedReader' | 'linkedMail' | 'meta' | 'store' | 'notice' | 'tellStart' | 'uiPreferences' | 'files' | 'adapters' | 'startTexts'
 > & { readonly remoteTexts: RemoteStartTexts }
 
 /** The start's own fields a start over the link reads */
@@ -175,8 +172,8 @@ export class RemoteAgents {
     // Decided from the caller as it is now, after every wait above (#1273): one that left `auto` meanwhile gets its own preset's card and child
     const callerNow = this.callerPreset(callerId)
     const there = callerNow === 'auto' ? asked : null
-    // With no card, the caller's own preset is what `makeChild` carries (`carriedPreset`): an `auto` one runs `auto` there only where that machine takes it
-    const preset: PermissionPreset = unasked ? callerNow : there?.auto ? 'auto' : remotePreset(callerNow)
+    // With no card, the caller's own preset is what `makeChild` carries: an `auto` one runs `auto` there only where that machine takes it
+    const preset: PermissionPreset = unasked ? callerNow : there?.auto ? 'auto' : REMOTE_PRESET
     const detail: Extract<ApprovalDetail, { kind: 'agent_start' }> = {
       kind: 'agent_start',
       project: { id: target.id, name: target.name },
@@ -191,12 +188,13 @@ export class RemoteAgents {
       ...(there && !there.auto ? { autoWithheld: there.withheld } : {}),
     }
     /*
-     * Asked each time (#1038), with no "always": nothing is remembered for another machine. Except for an `auto` caller whose
-     * child runs `auto` there too (owner decision 2026-10-19, #1273): that machine's own switch lets a linked computer's `auto` reach it
+     * Asked each time (#1038), with no "always": nothing is remembered for another machine. Unless the caller's preset lets
+     * it through (`PRESET_ASKS.machineStart`): an `auto` caller whose child runs `auto` there too (owner decision 2026-10-19,
+     * #1273), as that machine's own switch lets a linked computer's `auto` reach it
      */
-    const byAuto = there?.auto === true && this.host.autoBoundaryOpen(callerId, `start an agent on ${machine.name} under auto`)
+    const byAuto = !this.host.presetAsks(callerId, 'machineStart', there?.auto !== true, `start an agent on ${machine.name} under auto`)
     const decided = (async (): Promise<ChildRunResult> => {
-      const decision = unasked || byAuto ? 'allow' : await this.host.hostCards.askHost(callerId, detail, undefined, { alwaysAsk: true })
+      const decision = unasked || byAuto ? 'allow' : await this.host.hostCards.askHost(callerId, detail)
       if (decision === 'deny') return { ok: false, error: this.texts.denied(machine.name) }
       if (decision === null) return { ok: false, error: this.texts.withdrawn }
       // The child runs at the preset the card showed, whatever the caller's became meanwhile (owner 12-05 B-8)
@@ -239,9 +237,9 @@ export class RemoteAgents {
     const made = await reader.createSession(target, {
       tool: tool,
       ...(name ? { name } : {}),
-      // `normal` at most; the caller's preset carried says `auto` only where the machine takes it (`presetFromHub` there)
-      preset: remotePreset(c.preset),
-      callerPreset: carriedPreset(c.preset),
+      // `ask`; the caller's preset carried says `auto` only where the machine takes it (`presetFromHub` there)
+      preset: REMOTE_PRESET,
+      callerPreset: c.preset,
       ...(model ? { model } : {}),
       ...(effort ? { effort } : {}),
       ...(branch ? { worktreeBranch: branch } : {}),
@@ -253,7 +251,7 @@ export class RemoteAgents {
      * With no card, the caller's own `auto` is what allowed it: one that left `auto` while the machine made it is the same.
      * A child a card allowed runs at what the card showed (owner 12-05 B-8)
      */
-    const childPreset: PermissionPreset = made.preset ?? remotePreset(c.preset)
+    const childPreset: PermissionPreset = made.preset ?? REMOTE_PRESET
     const now = this.callerPreset(callerId)
     const above = unasked && !presetWithin(childPreset, now)
     if (above || (unasked && childPreset !== 'auto')) {
@@ -319,10 +317,11 @@ export class RemoteAgents {
   }
 
   private records(): StoredRemoteAgent[] {
+    // A preset an older build stored (`safe`, `normal`, `edits`) or a newer one's is read as this build reads any (`readPreset`)
     this.loaded ??= readJsonObjects<StoredRemoteAgent>(
       this.host.store.settings.appSetting(REMOTE_AGENTS_KEY),
       (x) => typeof x.sessionId === 'string' && typeof x.callerId === 'string' && typeof x.machineId === 'string',
-    )
+    ).map((r) => (r.preset === undefined ? r : { ...r, preset: readPreset(r.preset) }))
     return this.loaded
   }
 
@@ -343,9 +342,9 @@ export class RemoteAgents {
     if (reader && !reader.machineLinked(rec.machineId)) this.host.linkedMail?.gone(sessionId)
   }
 
-  /** The caller's preset as it is now; `safe` for one gone, so nothing is decided on a preset no one has */
+  /** The caller's preset as it is now; `UNKNOWN_PRESET` for one gone, so nothing is decided on a preset no one has */
   private callerPreset(callerId: string): PermissionPreset {
-    return this.host.meta.get(callerId)?.permissionPreset ?? 'safe'
+    return this.host.meta.get(callerId)?.permissionPreset ?? UNKNOWN_PRESET
   }
 
   /** What the machine says of an `auto` caller's child (#1273): whether it takes `auto` from this computer, or why not */

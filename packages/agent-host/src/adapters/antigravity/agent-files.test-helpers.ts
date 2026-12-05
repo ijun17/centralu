@@ -148,7 +148,7 @@ export function driven(): Driven & { emit(e: NormalizedEvent): void } {
 export const turnEnded = (e: NormalizedEvent) => e.type === 'turn_complete' || e.type === 'error' || (e.type === 'state_change' && e.state === 'waiting_input')
 
 /** A session's options; its folder `/work` is not the recordings' `<cwd>`, so a card that names `<cwd>` read the agent's own */
-export function sessionOpts(sessionId: string, preset: PermissionPreset = 'normal', more: Partial<CreateSessionOpts> = {}): CreateSessionOpts {
+export function sessionOpts(sessionId: string, preset: PermissionPreset = 'ask', more: Partial<CreateSessionOpts> = {}): CreateSessionOpts {
   return { sessionId, cwd: '/work', permissionPreset: preset, projectTrusted: true, ...more }
 }
 

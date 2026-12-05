@@ -39,7 +39,7 @@ function session(id: string, over: Partial<SessionInfo> = {}): SessionInfo {
   return {
     id, projectId: 'p1', kind: 'worker', tool: 'claude', externalId: 'ext', name: id, autoNamed: false, state: 'waiting_input',
     lastReadSeq: 0, lastSeq: 0, createdAt: 0, waitingSince: null, live: true, model: null, effort: null, verbosity: null,
-    serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null, scopeSessionIds: null, roleAppend: null,
+    serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, scopeSessionIds: null, roleAppend: null,
     appId: null, parentSessionId: null, ...sessionLiveDefaults(), agentVersion: '2.1.282', ...over,
   }
 }

@@ -29,7 +29,7 @@ const addProject = () => trustedProject(rpc, tmpdir())
 describe('tool definitions after a host switch (#581)', () => {
   it('restarts a live idle session when its served prefix hash changed', async () => {
     const project = await addProject()
-    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal' })
+    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
     const old = adapter.handleOf(session.id)!
     store.settings.setAppSetting(`tool_prefix:${session.id}`, 'old-prefix')
     await mgr.launches.refreshToolDefinitions()
@@ -39,7 +39,7 @@ describe('tool definitions after a host switch (#581)', () => {
 
   it('keeps a process whose served prefix is unchanged', async () => {
     const project = await addProject()
-    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal' })
+    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
     const old = adapter.handleOf(session.id)!
     await mgr.launches.refreshToolDefinitions()
     expect(old.disposed).toBe(false)
@@ -48,7 +48,7 @@ describe('tool definitions after a host switch (#581)', () => {
 
   it('lets a working turn and its approval finish before refreshing the definitions', async () => {
     const project = await addProject()
-    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal' })
+    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
     const old = adapter.handleOf(session.id)!
     await rpc('agents.send', { sessionId: session.id, text: 'work' })
     const restart = vi.spyOn(mgr.processes, 'restartSession')
@@ -69,7 +69,7 @@ describe('tool definitions after a host switch (#581)', () => {
 describe('adapter launch settings after a host switch (#589)', () => {
   it('restarts a kept idle process when its adapter launch fingerprint changed', async () => {
     const project = await addProject()
-    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal' })
+    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
     const old = adapter.handleOf(session.id)!
     adapter.launchFingerprint = 'v2'
 
@@ -82,7 +82,7 @@ describe('adapter launch settings after a host switch (#589)', () => {
 
   it.each(['idle', 'working'] as const)('restarts a kept %s process with unrecorded launch settings once and reports its own cause', async (state) => {
     const project = await addProject()
-    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal' })
+    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
     const old = adapter.handleOf(session.id)!
     // A request before the handoff consumes the newly-created session's cold-start note.
     old.emitEvent({ type: 'usage_update', sessionId: session.id, tokens: { inputTokens: 5, outputTokens: 1, cacheReadTokens: 30_000, cacheCreationTokens: 0 }, request: { inputTokens: 5, cacheReadTokens: 30_000, cacheCreationTokens: 0 } })
@@ -116,7 +116,7 @@ describe('adapter launch settings after a host switch (#589)', () => {
 
   it('keeps a retained process when its adapter launch fingerprint is unchanged', async () => {
     const project = await addProject()
-    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal' })
+    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
     const old = adapter.handleOf(session.id)!
 
     await mgr.launches.refreshToolDefinitions()
@@ -127,7 +127,7 @@ describe('adapter launch settings after a host switch (#589)', () => {
 
   it('waits for a working retained process before applying changed adapter launch settings', async () => {
     const project = await addProject()
-    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal' })
+    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
     const old = adapter.handleOf(session.id)!
     await rpc('agents.send', { sessionId: session.id, text: 'work' })
     adapter.launchFingerprint = 'v2'
@@ -142,7 +142,7 @@ describe('adapter launch settings after a host switch (#589)', () => {
 })
 
 /** The Assistant at `preset`: only its `centralu` tool runs update_centralu */
-async function assistantAt(preset: 'auto' | 'normal' | 'safe') {
+async function assistantAt(preset: 'auto' | 'ask') {
   const orc = await mgr.assistant()
   await mgr.updateSettings(orc.id, { permissionPreset: preset })
   return orc
@@ -165,7 +165,7 @@ describe('update_centralu: check and install (#581)', () => {
     expect(check).not.toHaveBeenCalled()
     expect(apply).not.toHaveBeenCalled()
 
-    const orc = await assistantAt('normal')
+    const orc = await assistantAt('ask')
     expect((await update(orc.id, 'check')).isError).toBeFalsy()
     expect((await update(orc.id, 'install')).isError).toBeFalsy()
     expect(check).toHaveBeenCalledTimes(1)
@@ -218,9 +218,9 @@ describe('applying an installed update for the Assistant (#665)', () => {
     expect(card(orc.id)).toBeUndefined()
   })
 
-  it('normal: raises a card first, and relaunches only after the person allows; "always" covers the next apply', async () => {
+  it('ask: raises a card first, and relaunches only after the person allows; "always" covers the next apply', async () => {
     const w = windowWith({ ready: true })
-    const orc = await assistantAt('normal')
+    const orc = await assistantAt('ask')
 
     // Denied: nothing goes to the window, and the agent is told not to ask again
     const denied = update(orc.id, 'apply')
@@ -248,12 +248,12 @@ describe('applying an installed update for the Assistant (#665)', () => {
     expect(w.asked.filter((e) => e.type === 'update_apply_go')).toHaveLength(3)
   })
 
-  it("normal: an earlier install's always does not cover applying", async () => {
+  it("ask: an earlier install's always does not cover applying", async () => {
     windowWith({ ready: true })
     const updates = isolatedUpdateService(() => {}, { fetchLatest: async () => ({ ok: true as const, version: '9999.0.0' }) })
     vi.spyOn(updates, 'apply').mockImplementation(async () => ({ ...updates.current(), phase: 'updating' as const }))
     mgr.useUpdates(updates)
-    const orc = await assistantAt('normal')
+    const orc = await assistantAt('ask')
     expect((await update(orc.id, 'install')).isError).toBeFalsy()
     const apply = update(orc.id, 'apply')
     await vi.waitFor(() => expect(card(orc.id)?.detail).toEqual(applyCard))
@@ -262,11 +262,11 @@ describe('applying an installed update for the Assistant (#665)', () => {
   })
 
   // #1509 (owner, 2026-10-24): with Automatic updates on and nothing else running, the window would relaunch by itself, so no card
-  it('normal: with Automatic updates on and the host at rest, relaunches with no card, apart from the asking session', async () => {
+  it('ask: with Automatic updates on and the host at rest, relaunches with no card, apart from the asking session', async () => {
     const w = windowWith({ ready: true, version: '9.9.9' })
     const asked: string[] = []
     mgr.useUpdateAtRest((besides) => (asked.push(besides), true))
-    const orc = await assistantAt('normal')
+    const orc = await assistantAt('ask')
     const out = await update(orc.id, 'apply')
     expect(out.isError).toBeUndefined()
     expect(out.text).toContain('relaunching into 9.9.9')
@@ -278,21 +278,21 @@ describe('applying an installed update for the Assistant (#665)', () => {
     expect(mgr['updatesAsked'].updateApplyConsents.has(orc.id)).toBe(false)
   })
 
-  it('normal: something that starts while the windows are asked stops the card-free relaunch', async () => {
+  it('ask: something that starts while the windows are asked stops the card-free relaunch', async () => {
     const w = windowWith({ ready: true })
     let looks = 0
     mgr.useUpdateAtRest(() => ++looks === 1)
-    const orc = await assistantAt('normal')
+    const orc = await assistantAt('ask')
     const out = await update(orc.id, 'apply')
     expect(out).toMatchObject({ isError: true, text: expect.stringContaining('Something started running') })
     expect(w.relaunches).toEqual([])
     expect(card(orc.id)).toBeUndefined()
   })
 
-  it('normal: once a card-free relaunch failed, the next apply asks the person, so an agent cannot retry it in a loop', async () => {
+  it('ask: once a card-free relaunch failed, the next apply asks the person, so an agent cannot retry it in a loop', async () => {
     const w = windowWith({ ready: true }, 'The shell refused to relaunch.')
     mgr.useUpdateAtRest(() => true)
-    const orc = await assistantAt('normal')
+    const orc = await assistantAt('ask')
     const first = await update(orc.id, 'apply')
     expect(first).toMatchObject({ isError: true, text: expect.stringContaining('The shell refused to relaunch.') })
     expect(card(orc.id)).toBeUndefined()
@@ -304,29 +304,29 @@ describe('applying an installed update for the Assistant (#665)', () => {
     expect(w.relaunches).toHaveLength(1)
   })
 
-  it('normal: a card-free relaunch that was refused before it was sent (something started) does not bring the card back', async () => {
+  it('ask: a card-free relaunch that was refused before it was sent (something started) does not bring the card back', async () => {
     windowWith({ ready: true })
     let looks = 0
     mgr.useUpdateAtRest(() => ++looks % 2 === 1)
-    const orc = await assistantAt('normal')
+    const orc = await assistantAt('ask')
     expect((await update(orc.id, 'apply')).isError).toBe(true)
     expect((await update(orc.id, 'apply')).isError).toBe(true)
     expect(card(orc.id)).toBeUndefined()
   })
 
-  it('normal: the go it sends with no card says so, for the window to wait out typing', async () => {
+  it('ask: the go it sends with no card says so, for the window to wait out typing', async () => {
     const w = windowWith({ ready: true })
     mgr.useUpdateAtRest(() => true)
-    const orc = await assistantAt('normal')
+    const orc = await assistantAt('ask')
     await update(orc.id, 'apply')
     expect(w.asked.find((e) => e.type === 'update_apply_go')).toMatchObject({ unasked: true })
   })
 
-  it('normal: asks as before when the setting is off or something else is running', async () => {
+  it('ask: asks as before when the setting is off or something else is running', async () => {
     const w = windowWith({ ready: true })
     let atRest = false
     mgr.useUpdateAtRest(() => atRest)
-    const orc = await assistantAt('normal')
+    const orc = await assistantAt('ask')
     const call = update(orc.id, 'apply')
     await vi.waitFor(() => expect(card(orc.id)?.detail).toEqual(applyCard))
     expect(w.relaunches).toEqual([])
@@ -338,29 +338,12 @@ describe('applying an installed update for the Assistant (#665)', () => {
     expect(w.relaunches).toHaveLength(1)
   })
 
-  it('at rest, safe is still refused', async () => {
-    const w = windowWith({ ready: true })
-    mgr.useUpdateAtRest(() => true)
-    const orc = await assistantAt('safe')
-    expect(await update(orc.id, 'apply')).toMatchObject({ isError: true, text: expect.stringContaining('preset is safe') })
-    expect(w.asked).toEqual([])
-  })
-
   it('at rest, nothing installed still says so and relaunches nothing', async () => {
     const w = windowWith({ ready: false, reason: 'No update is installed to apply.' })
     mgr.useUpdateAtRest(() => true)
-    const orc = await assistantAt('normal')
+    const orc = await assistantAt('ask')
     expect(await update(orc.id, 'apply')).toMatchObject({ isError: true, text: expect.stringContaining('No update is installed to apply.') })
     expect(w.relaunches).toEqual([])
-  })
-
-  it('safe: refused without asking the windows or the person', async () => {
-    const w = windowWith({ ready: true })
-    const orc = await assistantAt('safe')
-    const out = await update(orc.id, 'apply')
-    expect(out).toMatchObject({ isError: true, text: expect.stringContaining('preset is safe') })
-    expect(w.asked).toEqual([])
-    expect(card(orc.id)).toBeUndefined()
   })
 
   it('an agent an app started is not shown the command, whatever its preset', async () => {
@@ -373,7 +356,7 @@ describe('applying an installed update for the Assistant (#665)', () => {
 
   it('nothing installed: says so, and never raises a card', async () => {
     const w = windowWith({ ready: false, reason: 'No update is installed to apply.' })
-    const orc = await assistantAt('normal')
+    const orc = await assistantAt('ask')
     const out = await update(orc.id, 'apply')
     expect(out).toMatchObject({ isError: true, text: expect.stringContaining('No update is installed to apply.') })
     expect(card(orc.id)).toBeUndefined()

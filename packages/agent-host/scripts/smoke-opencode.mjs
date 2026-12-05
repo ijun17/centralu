@@ -96,7 +96,7 @@ const session = await c1.call('agents.createSession', {
   projectId: project.id,
   cwd: TRUSTED,
   tool: TOOL,
-  permissionPreset: 'safe',
+  permissionPreset: 'ask',
   initialPrompt: 'Remember the code word: heron. Run the shell command: echo smoke-opencode-1 . Then say done.',
 })
 const card = await c1.next((e) => e.sessionId === session.id && e.type === 'approval_request', 'approval card')

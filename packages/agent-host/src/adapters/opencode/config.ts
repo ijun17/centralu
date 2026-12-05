@@ -6,32 +6,28 @@ import { HOST_PLATFORM, openCodeMatchesAnyCase, type Platform } from '../../os.j
  * What the person's OpenCode reads besides Centralu's inline config (`config-files.ts` finds it): every config object
  * of theirs, in the order OpenCode reads them, and the names of the agents their markdown files define
  */
-export type OpenCodeConfigs = { layers: Obj[]; agentFiles: string[] }
+export type OpenCodeConfigs = { layers: Obj[] }
 
-export const NO_CONFIGS: OpenCodeConfigs = { layers: [], agentFiles: [] }
+export const NO_CONFIGS: OpenCodeConfigs = { layers: [] }
 
 /**
  * How a session's preset reaches OpenCode (docs/plans/acp-adapter.md §0.7): an inline config, `OPENCODE_CONFIG_CONTENT`,
  * merged by OpenCode after the person's global and project files, so it is read last but for a managed config.
  *
- * - `safe` asks before every edit (`edit` covers `write` and `patch`), command, web fetch, and `task` (work handed to an agent it cannot see).
- * - `normal` adds no ask of Centralu's: the person's own rules decide, as OpenCode runs on its own (owner 12-06).
+ * - `ask` adds no ask of Centralu's: the person's own rules decide, as OpenCode runs on its own (owner 12-06).
  * - `auto` adds nothing, and the adapter answers whatever OpenCode asks.
  *
  * Only the agent Centralu runs can ask: OpenCode 1.19.4 drops an ask from a subagent's session (one `task` started)
  * without a word over ACP, since its ACP side knows only the sessions it opened, and the subagent then waits on it until
- * the turn is stopped (#1565, case E). So under `safe` and `normal`, what would ask under any other agent
+ * the turn is stopped (#1565, case E). So under `ask`, what would ask under any other agent
  * is denied: the subagent is told so and its turn ends, and the agent Centralu runs, which can ask, may try itself.
  */
 export function presetEnv(preset: PermissionPreset, env: Readonly<Record<string, string | undefined>>, configs: OpenCodeConfigs, platform: Platform = HOST_PLATFORM): Record<string, string> {
   if (preset === 'auto') return {}
   const theirs = jsonObject(env.OPENCODE_CONFIG_CONTENT ?? '')
   const all = [...configs.layers, theirs, ...(env.OPENCODE_PERMISSION === undefined ? [] : [{ permission: jsonObject(env.OPENCODE_PERMISSION) }])]
-  return holdEnv(preset === 'safe' ? 'safe' : 'normal', theirs, all, configs.agentFiles, env.OPENCODE_PERMISSION, matcher(platform))
+  return holdEnv(theirs, all, matcher(platform))
 }
-
-/** What Safe asks before whatever the person's rules say: every change, and a fetch from the web */
-const SAFE_ASKS = ['edit', 'bash', 'webfetch', 'websearch']
 
 /** OpenCode's own agents that run tools (1.19.4; `compaction`, `title` and `summary` run none) */
 const NATIVE_AGENTS = ['build', 'plan', 'general', 'explore']
@@ -45,8 +41,6 @@ const DEFAULT_ASKS: Record<string, Rules> = {
   doom_loop: [['*', 'ask']],
 }
 
-type Hold = 'safe' | 'normal'
-
 /** A tool's rules as OpenCode reads them, in order, the last that matches deciding: pattern, then allow, ask or deny */
 type Rules = Array<[string, string]>
 
@@ -59,18 +53,17 @@ type Rules = Array<[string, string]>
  * named there becomes primary, so no other is). The agent Centralu runs gets the preset's asks; every other only runs
  * as a subagent, where an ask is never answered, so each ask there is a deny.
  */
-function holdEnv(hold: Hold, theirs: Obj, all: Obj[], agentFiles: string[], permissionEnv: string | undefined, matches: Match): Record<string, string> {
+function holdEnv(theirs: Obj, all: Obj[], matches: Match): Record<string, string> {
   const named = (group: 'agent' | 'mode') => all.flatMap((c) => Object.keys(asObj(c[group])))
   const modes = new Set(named('mode'))
   const configured = [...new Set([...named('agent'), ...modes])]
-  const held = [...new Set([...NATIVE_AGENTS, ...configured, ...agentFiles])]
-  const primary = hold === 'safe' ? 'build' : ([...all].reverse().map((c) => c.default_agent).find((a): a is string => typeof a === 'string') ?? 'build')
-  // Normal leaves an agent of a markdown file (whose own rules Centralu does not read) to the config's rules, so that its
-  // own come after them; but for the agent Centralu runs, whose asks are set under its own name
-  const entered = hold === 'safe' ? held : [...new Set([primary, ...NATIVE_AGENTS, ...configured])]
+  const primary = [...all].reverse().map((c) => c.default_agent).find((a): a is string => typeof a === 'string') ?? 'build'
+  // An agent of a markdown file (whose own rules Centralu does not read) is left to the config's rules, so that its own
+  // come after them; but for the agent Centralu runs, whose asks are set under its own name
+  const entered = [...new Set([primary, ...NATIVE_AGENTS, ...configured])]
   const globalLevel = level(all)
   const levelOf = (name: string) => level([...all.map((c) => asObj(asObj(c.agent)[name])), ...all.map((c) => asObj(asObj(c.mode)[name]))])
-  const rulesFor = (levels: Obj[], asks: boolean) => ({ ...ownRules(hold, levels, asks, matches), ...taskRules(hold, levels, held, primary, asks, matches) })
+  const rulesFor = (levels: Obj[], asks: boolean) => ({ ...ownRules(levels, asks, matches), ...taskRules(levels, primary, asks, matches) })
   const globalRules = rulesFor([globalLevel], false)
   const entries = (group: 'agent' | 'mode', names: string[]) =>
     Object.fromEntries(
@@ -84,30 +77,22 @@ function holdEnv(hold: Hold, theirs: Obj, all: Obj[], agentFiles: string[], perm
     permission: withRules(theirs.permission, globalRules),
     agent: { ...asObj(theirs.agent), ...entries('agent', entered.filter((n) => !modes.has(n))) },
     ...(entered.some((n) => modes.has(n)) ? { mode: { ...asObj(theirs.mode), ...entries('mode', entered.filter((n) => modes.has(n))) } } : {}),
-    ...(hold === 'safe' ? { default_agent: 'build' } : {}),
   }
-  const out: Record<string, string> = { OPENCODE_CONFIG_CONTENT: JSON.stringify(config) }
-  // OpenCode merges OPENCODE_PERMISSION over the config's `permission`, so a key of Centralu's there would take its value
-  if (permissionEnv !== undefined && hold === 'safe') out.OPENCODE_PERMISSION = JSON.stringify(withRules(jsonObject(permissionEnv), globalRules))
-  return out
+  return { OPENCODE_CONFIG_CONTENT: JSON.stringify(config) }
 }
 
 /**
  * Centralu's rules for one agent (or, with no agent's level, for one it cannot see), each tool's under its own key:
- * Safe's tools, OpenCode's own asks (`DEFAULT_ASKS`) and every tool the person's rules there ask before. Where the agent
- * can ask (`asks`), Safe's tools ask but where the person denies; every other tool keeps what its rules decide. Where it cannot, each of those asks is a deny.
+ * OpenCode's own asks (`DEFAULT_ASKS`) and every tool the person's rules there ask before, each keeping what its rules
+ * decide. Where the agent cannot ask (`asks`), each of those asks is a deny.
  */
-function ownRules(hold: Hold, levels: Obj[], asks: boolean, matches: Match): Obj {
-  const presetTools = hold === 'safe' ? SAFE_ASKS : []
+function ownRules(levels: Obj[], asks: boolean, matches: Match): Obj {
   const askedHere = levels.flatMap((l) => Object.entries(l).filter(([key, v]) => !/[*?]/.test(key) && key !== 'task' && rulesOfValue(v).some(([, a]) => a === 'ask')).map(([key]) => key))
-  const tools = [...new Set([...Object.keys(DEFAULT_ASKS), ...askedHere, ...presetTools])]
+  const tools = [...new Set([...Object.keys(DEFAULT_ASKS), ...askedHere])]
   return Object.fromEntries(
     tools.flatMap((tool) => {
       const theirs = levels.flatMap((l) => toolRules(l, tool, matches))
-      const rules =
-        hold === 'safe' && SAFE_ASKS.includes(tool)
-          ? [['*', 'ask'] as [string, string], ...theirs.filter(([, a]) => a === 'deny')]
-          : [...(DEFAULT_ASKS[tool] ?? (presetTools.includes(tool) ? [['*', 'ask'] as [string, string]] : [])), ...theirs]
+      const rules = [...(DEFAULT_ASKS[tool] ?? []), ...theirs]
       // From the first ask on: the rules before it are read under the tool's own key already, and the key, `bash*`, also
       // matches a tool whose name starts the same (an MCP tool `read_notes`), which only an ask of this tool's should reach
       const ordered = Object.entries(inOrder(rules))
@@ -120,15 +105,12 @@ function ownRules(hold: Hold, levels: Obj[], asks: boolean, matches: Match): Obj
 }
 
 /**
- * Handing work to an agent (`task`): under Safe, asks before one it cannot see and lets the held agents run, unless the
- * person denies; under both, never hands work to the agent Centralu runs, as a subagent, where it could not ask; and
- * where the agent cannot ask (`asks`), each ask is a deny, as in `ownRules`
+ * Handing work to an agent (`task`): never to the agent Centralu runs, as a subagent, where it could not ask; and where
+ * the agent cannot ask (`asks`), each ask is a deny, as in `ownRules`
  */
-function taskRules(hold: Hold, levels: Obj[], held: string[], primary: string, asks: boolean, matches: Match): Obj {
+function taskRules(levels: Obj[], primary: string, asks: boolean, matches: Match): Obj {
   const theirs = levels.flatMap((l) => toolRules(l, 'task', matches))
-  const denies = theirs.filter(([, a]) => a === 'deny')
-  const base: Rules = hold === 'safe' ? [['*', 'ask'], ...(denies.some(([p]) => p === '*') ? [] : held.map((n): [string, string] => [n, 'allow']))] : theirs
-  const rules: Rules = [...base, [primary, 'deny'], ...denies]
+  const rules: Rules = [...theirs, [primary, 'deny'], ...theirs.filter(([, a]) => a === 'deny')]
   return { [ownKey('task')]: inOrder(asks ? rules : rules.map(([p, a]) => [p, a === 'ask' ? 'deny' : a])) }
 }
 

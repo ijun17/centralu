@@ -17,7 +17,7 @@ function sessionInfo(id: string, over: Partial<SessionInfo> = {}): SessionInfo {
   return {
     id, projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: id, autoNamed: true,
     state: 'idle', lastReadSeq: 0, lastSeq: 0, createdAt: 0,
-    waitingSince: null, live: true, model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'normal',
+    waitingSince: null, live: true, model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask',
     importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null,
     appId: null, ...sessionLiveDefaults(), ...over,
   }

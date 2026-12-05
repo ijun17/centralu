@@ -105,7 +105,7 @@ async function updated(cut: number, idle: number) {
   const ids = { cut: [] as string[], idle: [] as string[] }
   for (let i = 0; i < cut + idle; i++) {
     const p = (await trustedProject(a.rpc, dir(`wakes-p${i}-`))) as { id: string }
-    const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: dir(`wakes-c${i}-`), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
+    const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: dir(`wakes-c${i}-`), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
     await a.mgr.inputs.send(s.id, 'hello')
     const h = a.adapter.handles.get(s.id)!
     if (i < cut) {

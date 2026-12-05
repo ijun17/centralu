@@ -27,7 +27,7 @@ beforeEach(() => {
     store: { sessions: { upsertSession: () => {} } } as unknown as Store,
     meta,
     emit: (e) => void events.push(e),
-    autoBoundaryOpen: () => open,
+    presetAsks: () => !open,
     applyStateHint: (e, m) => {
       if (e.type === 'approval_request') Object.assign(m, { pendingApproval: { requestId: e.requestId, detail: e.detail }, state: 'waiting_approval' })
       if (e.type === 'state_change') m.state = e.state
@@ -54,10 +54,14 @@ afterEach(() => store.close())
 const raised = () => events.filter((e) => e.type === 'approval_request').map((e) => (e as { requestId: string }).requestId)
 
 describe('the approval slot', () => {
-  it("an open auto boundary answers allow and raises nothing", async () => {
+  it("an action the session's preset does not ask about answers allow and raises nothing; a card with no action stands under every preset", async () => {
     open = true
-    expect(await cards.askHost('s', access)).toBe('allow')
+    expect(await cards.askHost('s', access, undefined, { action: 'projectAccess' })).toBe('allow')
     expect(events).toEqual([])
+    const asked = cards.askHost('s', access, undefined, { requestId: 'xp-1' })
+    expect(raised()).toEqual(['xp-1'])
+    cards.withdrawHostAsk('xp-1')
+    expect(await asked).toBeNull()
   })
 
   it('one card at a time: the next is raised when the first is withdrawn, which answers it with nothing', async () => {

@@ -55,7 +55,7 @@ const CONFIG_WORDS = {
 
 async function session(opts: { model?: string; effort?: string } = {}) {
   const events: NormalizedEvent[] = []
-  await new CodexAdapter().createSession({ sessionId: S, cwd: '/tmp', permissionPreset: 'normal', ...opts }, (e) => events.push(e))
+  await new CodexAdapter().createSession({ sessionId: S, cwd: '/tmp', permissionPreset: 'ask', ...opts }, (e) => events.push(e))
   return { events, notify: state.handlers.at(-1)!.onNotification }
 }
 

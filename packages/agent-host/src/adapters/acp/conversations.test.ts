@@ -203,7 +203,7 @@ describe('a past conversation read back', () => {
       if (method === 'session/load') return replay(method, params, peer)
       return { result: null }
     })
-    const live = await adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'normal', projectTrusted: true, resumeExternalId: 'ses-1' }, () => {})
+    const live = await adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'ask', projectTrusted: true, resumeExternalId: 'ses-1' }, () => {})
     expect(peers).toHaveLength(1)
     expect(await adapter.readExternalHistory('ses-1', '/work', 200)).toEqual([
       { role: 'user', text: 'Hello' },
@@ -217,7 +217,7 @@ describe('a past conversation read back', () => {
 
   it("leaves no replay behind when the live session ends unread", async () => {
     const { adapter, peers } = fake((method, params, peer) => (method === 'session/load' ? replay(method, params, peer) : { result: null }))
-    const live = await adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'normal', projectTrusted: true, resumeExternalId: 'ses-1' }, () => {})
+    const live = await adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'ask', projectTrusted: true, resumeExternalId: 'ses-1' }, () => {})
     await live.dispose()
     await adapter.readExternalHistory('ses-1', '/work', 200)
     expect(peers).toHaveLength(2)
@@ -225,7 +225,7 @@ describe('a past conversation read back', () => {
 
   it("keeps a later process's replay when an earlier one of the conversation ends after it", async () => {
     const { adapter, peers } = fake((method, params, peer) => (method === 'session/load' ? replay(method, params, peer) : { result: null }))
-    const opts = { cwd: '/work', permissionPreset: 'normal' as const, projectTrusted: true, resumeExternalId: 'ses-1' }
+    const opts = { cwd: '/work', permissionPreset: 'ask' as const, projectTrusted: true, resumeExternalId: 'ses-1' }
     const earlier = await adapter.createSession({ ...opts, sessionId: 's1' }, () => {})
     const later = await adapter.createSession({ ...opts, sessionId: 's1' }, () => {})
     await earlier.dispose()
@@ -302,7 +302,7 @@ describe("a lookup's process", () => {
 
   it("names its folder by PWD as a session's process does, whatever folder the host runs in", async () => {
     const { adapter, specs } = fake(() => ({ result: { sessionId: 'ses-a' } }))
-    const live = await adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'normal', projectTrusted: true }, () => {})
+    const live = await adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'ask', projectTrusted: true }, () => {})
     await live.dispose()
     expect(specs[0]?.env.PWD).toBe('/work')
   })
@@ -330,7 +330,7 @@ describe("a lookup's process", () => {
     const opened: unknown[] = []
     const { adapter } = list({ launch: async (opts) => (opened.push(opts), { command: 'fake', args: [] }) })
     await adapter.listExternalSessions('/work', 5)
-    expect(opened).toEqual([{ sessionId: expect.stringMatching(/^lookup-/), cwd: '/work', permissionPreset: 'safe', projectTrusted: false }])
+    expect(opened).toEqual([{ sessionId: expect.stringMatching(/^lookup-/), cwd: '/work', permissionPreset: 'ask', projectTrusted: false }])
   })
 
   it('ends when the agent refuses, the refusal in its words; "authenticate first" is not signed in', async () => {

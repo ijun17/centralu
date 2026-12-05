@@ -87,7 +87,7 @@ async function updateMidTurn() {
   const folder = memoryUpdateFolder()
   const a = host(folder)
   const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
-  const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
+  const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
   a.adapter.last.emit({ type: 'state_change', sessionId: s.id, state: 'working' })
   a.mgr.tenure.stopForUpdate()
   await a.mgr.tenure.disposeAll()

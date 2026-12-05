@@ -53,7 +53,6 @@ beforeEach(() => {
     sessionTexts: SESSION_TEXTS,
     seatTexts: SEAT_TEXTS,
     projectLookupTexts: PROJECT_LOOKUP_TEXTS,
-    autoBoundaryOpen: vi.fn(() => true),
     createProjectAsked: vi.fn(),
     askAppProject: vi.fn(async () => null),
     createProjectOnMachine: vi.fn(),
@@ -166,7 +165,7 @@ describe('a session reads and recalls itself as it does any other session (owner
     store.sessions.upsertSession({
       id: sessionId, projectId: s.projectId, kind: s.kind, tool: 'claude', externalId: null, name: s.name, autoNamed: false, state: 'idle',
       lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
-      serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null,
+      serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null,
       scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
     })
     store.messages.appendMessages(
@@ -273,7 +272,7 @@ describe('over the real manager', () => {
     const rpc = createRpcHandler(mgr, adapters)
     try {
       const p = await trustedProject(rpc, tmpdir())
-      const create = async () => ((await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' })) as { id: string }).id
+      const create = async () => ((await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }).id
       const orch = await create()
       const a = await create()
       const tools = mgr.sessionReads(orch)
@@ -293,7 +292,7 @@ describe('what read_session says of who wrote a line', () => {
     store.sessions.upsertSession({
       id: 'a', projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: 'a', autoNamed: false, state: 'idle',
       lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
-      serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null,
+      serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null,
       scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
     })
     store.messages.appendMessages([
@@ -318,7 +317,7 @@ describe('a long line in read_session', () => {
     store.sessions.upsertSession({
       id: 'a', projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: 'a', autoNamed: false, state: 'idle',
       lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
-      serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null,
+      serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null,
       scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
     })
     store.messages.appendMessages([
@@ -345,7 +344,7 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
     store.sessions.upsertSession({
       id, projectId: project, kind: 'worker', tool: 'claude', externalId: null, name: id, autoNamed: false, state: 'idle',
       lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
-      serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null,
+      serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null,
       scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
     })
   /** A session's conversation: its handoff marker first when it took over from `from`, then the lines, seq from 1 */

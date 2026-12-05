@@ -65,7 +65,7 @@ function host() {
 async function working() {
   const a = host()
   const p = (await trustedProject(a.rpc, dir)) as { id: string }
-  const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: dir, tool: 'claude', permissionPreset: 'normal' })) as { id: string }
+  const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: dir, tool: 'claude', permissionPreset: 'ask' })) as { id: string }
   a.adapter.last.emit({ type: 'state_change', sessionId: s.id, state: 'working' })
   return { a, id: s.id }
 }

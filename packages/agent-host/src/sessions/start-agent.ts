@@ -1,19 +1,6 @@
-import { APP_SLUG, oneLineText, type AgentDifficulty, type AgentModels, type PermissionPreset, type ToolDefaults } from '@cc/protocol'
+import { APP_SLUG, oneLineText, type AgentDifficulty, type AgentModels, type ToolDefaults } from '@cc/protocol'
 
-/** The pure part of starting an agent (#561): the preset rule and the names */
-
-/** The presets, lowest first (#1525 put `edits` between `normal` and `auto`) */
-const PRESET_RANK: Record<PermissionPreset, number> = { safe: 0, normal: 1, edits: 2, auto: 3 }
-
-/** The lowest of these presets (none: `auto`, the identity) */
-export function lowestPreset(...presets: readonly PermissionPreset[]): PermissionPreset {
-  return presets.reduce<PermissionPreset>((low, p) => (PRESET_RANK[p] < PRESET_RANK[low] ? p : low), 'auto')
-}
-
-/** Whether a session under `child` may act for a session under `parent`: never with more than the parent's own permissions */
-export function presetWithin(child: PermissionPreset, parent: PermissionPreset): boolean {
-  return PRESET_RANK[child] <= PRESET_RANK[parent]
-}
+/** The pure part of starting an agent (#561): the names and the model a child starts on */
 
 /**
  * The model and effort a child starts on (#107, #729): a model the caller named (its effort, else the remembered one for

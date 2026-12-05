@@ -33,14 +33,14 @@ function render(detail: ApprovalDetail): { html: string; text: string } {
   return { html, text: html.replace(/<[^>]+>/g, ' ').replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim() }
 }
 
-const here: Extract<ApprovalDetail, { kind: 'agent_start' }> = { kind: 'agent_start', project: { id: 'p', name: 'site' }, tool: 'Codex', preset: 'normal', text: 'write the parser' }
+const here: Extract<ApprovalDetail, { kind: 'agent_start' }> = { kind: 'agent_start', project: { id: 'p', name: 'site' }, tool: 'Codex', preset: 'ask', text: 'write the parser' }
 
 describe('the start-agent card', () => {
 
   // #1038: nothing is remembered for another machine's project, as ask_project's card to one (#700)
   it('names the machine of a child started on one, and offers only allow once and deny', () => {
     const { html, text } = render({ ...here, machine: 'Windows PC' })
-    expect(text).toContain('Start Codex in "site" on "Windows PC", with normal permissions, to write the parser?')
+    expect(text).toContain('Start Codex in "site" on "Windows PC", with ask permissions, to write the parser?')
     expect(text).toContain('It opens on Windows PC')
     expect(html).toContain('data-testid="approve-allow"')
     expect(html).toContain('data-testid="approve-deny"')

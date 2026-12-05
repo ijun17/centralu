@@ -231,7 +231,7 @@ for (const dir of readdirSync(RECORDINGS)) {
         const { spawn, state, peers } = replaySpawner(recording)
         const adapter = new Kept(profile(dir, String(recording.header.version)), spawn, 60_000)
         const scenario = scenariosFor(dir.replace(/-[^-]*$/, '')).find((s) => s.name === 'resume')!
-        const events = await drive(adapter, { ...scenario, preset: 'normal' }, '/work', 'replay-resume', 0, () => peers.at(-1)?.kill('SIGKILL'), { replay: state })
+        const events = await drive(adapter, { ...scenario, preset: 'ask' }, '/work', 'replay-resume', 0, () => peers.at(-1)?.kill('SIGKILL'), { replay: state })
         expect(state.problems).toEqual([])
         expect(state.spawned).toBe(2)
         expect(of(events, 'usage_update').map((e) => e.tokens.costUsd)).toEqual([expect.closeTo(0.0123, 6), expect.closeTo(0.0188, 6)])

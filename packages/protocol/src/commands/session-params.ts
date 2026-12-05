@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { PermissionPreset, ProjectId, SessionId, ToolName } from '../entities.js'
+import { HOST_DEFAULT_PRESET, PermissionPreset, ProjectId, SessionId, ToolName } from '../entities.js'
 
 /** What the host validates when a session is created or its settings change; a client only builds them, so the UI's bundle leaves them out. */
 
@@ -13,7 +13,7 @@ export const CreateSessionParams = z.object({
   verbosity: z.string().optional(),
   /** codex's service_tier; the model list (ModelOption.tiers) names the tiers */
   serviceTier: z.string().optional(),
-  permissionPreset: PermissionPreset.default('normal'),
+  permissionPreset: PermissionPreset.default(HOST_DEFAULT_PRESET),
   initialPrompt: z.string().optional(),
   /** Pinned as a marker, not sent as the first message (which carries its path): it is lost once its author is gone */
   handoff: z

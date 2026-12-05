@@ -186,7 +186,7 @@ const MAKE: Record<Kind, (tool: ToolName) => Promise<string>> = {
   // An agent another session started in a new worktree (#561), which took the retired worktree manager's place here
   'worktree agent': async (tool) => {
     const parent = ((await rpc('agents.createSession', { projectId, cwd: repo, tool })) as SessionInfo).id
-    return (await mgr.createSession({ projectId, cwd: repo, tool, permissionPreset: 'normal', worktree: true, askedBy: parent })).id
+    return (await mgr.createSession({ projectId, cwd: repo, tool, permissionPreset: 'ask', worktree: true, askedBy: parent })).id
   },
   'project-app builder': async (tool) => {
     return ((await rpc('apps.create', { projectId, id: 'notes', name: 'Notes', tool })) as Created).builder!.id
@@ -224,10 +224,10 @@ async function appAgent(tool: ToolName, appProjectId: string | null, appId: stri
   return sessionId
 }
 
-const PRESETS: PermissionPreset[] = ['safe', 'normal', 'edits', 'auto']
-// No defaultMode is configured in these fixtures: normal must request manual approvals explicitly (#578).
-const CLAUDE_PERMISSION: Record<PermissionPreset, string> = { safe: 'default', normal: 'default', edits: 'default', auto: 'bypassPermissions' }
-const CODEX_PERMISSION: Record<PermissionPreset, string> = { safe: 'untrusted/workspace-write', normal: 'from-settings', edits: 'from-settings', auto: 'never/danger-full-access' }
+const PRESETS: PermissionPreset[] = ['ask', 'auto']
+// No defaultMode is configured in these fixtures: ask must request manual approvals explicitly (#578).
+const CLAUDE_PERMISSION: Record<PermissionPreset, string> = { ask: 'default', auto: 'bypassPermissions' }
+const CODEX_PERMISSION: Record<PermissionPreset, string> = { ask: 'from-settings', auto: 'never/danger-full-access' }
 /** Codex does not turn off the user's ~/.codex per thread — only the store layer can be turned off, so none and user share the same value */
 const CODEX_FILES: Record<Files, string> = { none: 'repo-off', user: 'repo-off', all: 'all' }
 
@@ -276,8 +276,8 @@ describe.each(['claude', 'codex'] as const)('%s — the session\'s kind decides 
   it.each(kinds)('%s: at creation, and again on every wake across trust × preset', async (kind) => {
     const id = await MAKE[kind](tool)
     await settle()
-    // An app's agent and builder start under auto, the default a new session gets (owner decision 2026-11-05); the rest here name normal
-    const born: PermissionPreset = kind.endsWith('app agent') || kind.endsWith('app builder') ? 'auto' : 'normal'
+    // An app's agent and builder start under auto, the default a new session gets (owner decision 2026-11-05); the rest here name ask
+    const born: PermissionPreset = kind.endsWith('app agent') || kind.endsWith('app builder') ? 'auto' : 'ask'
     const seen = [launched(tool, id, born)]
     const want = [expected(tool, kind, trustedNow(), born, 'new')]
     // A session whose files follow its project's trust is one of that project: it does not wake while the project is untrusted (#2643)

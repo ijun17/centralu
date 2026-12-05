@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { GitSource } from './git.js'
-import { PermissionPreset } from './ids.js'
+import { PermissionPreset } from './presets.js'
 import { AgentDifficulty } from './tools.js'
 import { trimmed } from '../tolerant.js'
 

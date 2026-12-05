@@ -163,7 +163,7 @@ describe('run_agent — a session under the app, whose work is mail from it (des
       h.say('ok')
       h.done()
     }
-    for (const preset of ['safe', 'normal'] as const) {
+    for (const preset of ['ask'] as const) {
       const caller = (await rpc('agents.createSession', { projectId, cwd: repo, tool: 'claude', permissionPreset: preset })) as SessionInfo
       expect(brokerSaid(await callFromSession(caller, 'app-notes', { args: { task: 'Summarize.' } }))).toMatchObject({ isError: false })
       expect(agentsMade().at(-1), preset).toMatchObject({ appId: 'notes', permissionPreset: preset })
@@ -193,7 +193,7 @@ describe('run_agent — a session under the app, whose work is mail from it (des
       rt.refresh()
       answering()
       const auto = (await rpc('agents.createSession', { projectId, cwd: repo, tool: 'claude', permissionPreset: 'auto' })) as SessionInfo
-      const safe = (await rpc('agents.createSession', { projectId, cwd: repo, tool: 'claude', permissionPreset: 'safe' })) as SessionInfo
+      const safe = (await rpc('agents.createSession', { projectId, cwd: repo, tool: 'claude', permissionPreset: 'ask' })) as SessionInfo
       return { auto, safe }
     }
 
@@ -204,16 +204,20 @@ describe('run_agent — a session under the app, whose work is mail from it (des
       const open = sessionCall(safe, 'slow', {}, held.signal).catch(() => null)
       await until(() => rt.runs(ref(), 20), (runs) => runs.some((r) => r.tool === 'slow' && r.status === 'running'))
       await rt.call(ref(), 'ask_broker', { mode: 'run', args: { task: 'From the screen.' } }, { kind: 'view' })
-      expect(agentsMade().at(-1)).toMatchObject({ appId: 'notes', permissionPreset: 'safe' })
+      expect(agentsMade().at(-1)).toMatchObject({ appId: 'notes', permissionPreset: 'ask' })
       held.abort()
       await open
     })
 
-    it('(b) a view inline in the conversation of a safe session starts a safe agent', async () => {
+    it('(b) a view inline in the conversation of an ask session starts an ask agent, once the person allows the call there', async () => {
       const { auto, safe } = await primed()
       expect(brokerSaid(await callFromSession(auto, 'app-notes', { args: { task: 'first' } }))).toMatchObject({ isError: false })
-      await rt.call(ref(), 'ask_broker', { mode: 'run', args: { task: 'From the inline view.' } }, { kind: 'view', instanceId: 'inline-1', sessionId: safe.id })
-      expect(agentsMade().at(-1)).toMatchObject({ appId: 'notes', permissionPreset: 'safe' })
+      const call = rt.call(ref(), 'ask_broker', { mode: 'run', args: { task: 'From the inline view.' } }, { kind: 'view', instanceId: 'inline-1', sessionId: safe.id })
+      // The view's call is the session's, so the session's preset raises the card in its conversation (owner 12-06 review)
+      const card = await until(() => mgr.listSessions().find((x) => x.id === safe.id)?.pendingApproval, (p) => !!p)
+      mgr.inputs.respondApproval(safe.id, card!.requestId, 'allow')
+      expect(await call).toMatchObject({ status: 'ok' })
+      expect(agentsMade().at(-1)).toMatchObject({ appId: 'notes', permissionPreset: 'ask' })
     })
 
     it("(c) an app serving a safe session's call that cites a run a screen holds open still starts a safe agent", async () => {
@@ -224,7 +228,7 @@ describe('run_agent — a session under the app, whose work is mail from it (des
       const open = rt.call(ref(), 'slow', {}, { kind: 'view' }, { signal: held.signal, onRun: (id) => (screenRun = id) }).catch(() => null)
       await until(() => rt.runs(ref(), 20), (runs) => runs.some((r) => r.tool === 'slow' && r.status === 'running'))
       expect(brokerSaid(await callFromSession(safe, 'app-notes', { mode: 'given', runId: screenRun, args: { task: 'As the screen.' } }))).toMatchObject({ isError: false })
-      expect(agentsMade().at(-1)).toMatchObject({ appId: 'notes', permissionPreset: 'safe' })
+      expect(agentsMade().at(-1)).toMatchObject({ appId: 'notes', permissionPreset: 'ask' })
       held.abort()
       await open
     })
@@ -239,7 +243,7 @@ describe('run_agent — a session under the app, whose work is mail from it (des
       const open = sessionCall(safe, 'slow', {}, held.signal).catch(() => null)
       await until(() => rt.runs(ref(), 20), (runs) => runs.some((r) => r.tool === 'slow' && r.status === 'running'))
       await rt.call(ref(), 'ask_broker', { mode: 'run', ...viaOther }, { kind: 'view' })
-      expect(agentsMade().at(-1)).toMatchObject({ appId: 'other', permissionPreset: 'safe' })
+      expect(agentsMade().at(-1)).toMatchObject({ appId: 'other', permissionPreset: 'ask' })
       held.abort()
       await open
     })
@@ -295,7 +299,7 @@ describe('run_agent — a session under the app, whose work is mail from it (des
     expect(r.isError).toBe(false)
     const agent = agentsMade()[0]!
     // Never above the Assistant whose call started it, which runs under normal
-    expect(agent).toMatchObject({ projectId: null, appId: 'timer', kind: 'worker', permissionPreset: 'normal' })
+    expect(agent).toMatchObject({ projectId: null, appId: 'timer', kind: 'worker', permissionPreset: 'ask' })
     expect(claude.opened.find((o) => o.sessionId === agent.id)!.cwd).toBe(assistantHome())
     // A user-folder app's mail goes under the user folder's word for its project
     expect(store.mailbox.message((r.structured as { mailId: string }).mailId)?.sender).toBe(`app:${MAIL_HOST}/user/timer`)

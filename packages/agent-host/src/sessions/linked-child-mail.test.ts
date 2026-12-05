@@ -24,7 +24,7 @@ beforeEach(() => {
   store.sessions.upsertSession({
     id: 'h1', projectId: null, kind: 'worker', name: 'Parent', tool: 'claude', externalId: 'ext-h1', autoNamed: false,
     state: 'idle', lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
-    serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null,
+    serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null,
     roleAppend: null, appId: null, ...sessionLiveDefaults(),
   })
   // The hub's record of the child it started on the linked machine, as a hub restart reads it back

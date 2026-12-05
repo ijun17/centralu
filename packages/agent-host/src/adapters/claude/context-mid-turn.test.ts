@@ -44,7 +44,7 @@ const result = { type: 'result', subtype: 'success', is_error: false, duration_m
 type Reading = Extract<NormalizedEvent, { type: 'context_update' }>
 async function start() {
   const events: NormalizedEvent[] = []
-  const handle = await new ClaudeAdapter().createSession({ sessionId: 'c1', cwd: '/tmp', permissionPreset: 'normal' }, (e) => events.push(e))
+  const handle = await new ClaudeAdapter().createSession({ sessionId: 'c1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
   await until(() => cli.feed !== null)
   const readings = () => events.filter((e): e is Reading => e.type === 'context_update')
   return { handle, readings }

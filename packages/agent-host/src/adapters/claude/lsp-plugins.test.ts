@@ -124,7 +124,7 @@ describe('a Claude session without code intelligence', () => {
     vi.stubEnv('CLAUDE_CONFIG_DIR', config)
     state.enabled = { 'pyright-lsp@official': true, 'frontend-design@official': true }
     // An untrusted project's session reads only the person's own layer: the plugins are resolved from that layer too
-    await new ClaudeAdapter().createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'safe', noCodeIntelligence: true }, () => {})
+    await new ClaudeAdapter().createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', noCodeIntelligence: true }, () => {})
     // Beside the cross-session refusal every session carries in the same layer (cross-session.ts)
     expect(state.options.at(-1)!.settings).toEqual({
       crossSessionInbound: 'refuse',
@@ -135,14 +135,14 @@ describe('a Claude session without code intelligence', () => {
 
   it('a session that keeps code intelligence turns no plugin off, so the person\'s plugins load as configured', async () => {
     vi.stubEnv('CLAUDE_CONFIG_DIR', config)
-    await new ClaudeAdapter().createSession({ sessionId: 's2', cwd: '/tmp', permissionPreset: 'safe' }, () => {})
+    await new ClaudeAdapter().createSession({ sessionId: 's2', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
     expect(state.options.at(-1)!.settings).toEqual({ crossSessionInbound: 'refuse' })
   })
 
   it('a kept process started with it is told apart from one started without it, and older fingerprints read the same', () => {
     const adapter = new ClaudeAdapter()
-    const base = { cwd: '/p', permissionPreset: 'normal' as const, projectTrusted: true }
+    const base = { cwd: '/p', permissionPreset: 'ask' as const, projectTrusted: true }
     expect(adapter.launchSettingsFingerprint({ ...base, noCodeIntelligence: true })).not.toBe(adapter.launchSettingsFingerprint(base))
-    expect(adapter.launchSettingsFingerprint(base)).toBe(JSON.stringify({ v: 2, cwd: '/p', permission: 'normal', trusted: true, noSettings: false }))
+    expect(adapter.launchSettingsFingerprint(base)).toBe(JSON.stringify({ v: 2, cwd: '/p', permission: 'ask', trusted: true, noSettings: false }))
   })
 })

@@ -3,6 +3,7 @@ import type {
   ApprovalDecision,
   ApprovalDetail,
   NormalizedEvent,
+  PresetAction,
   SessionInfo,
   SessionState,
 } from '@cc/protocol'
@@ -32,7 +33,8 @@ export type HostCardsHost = {
   applyStateHint: (e: NormalizedEvent, m: SessionInfo) => void
   /** A state the host states itself: applied, stored, broadcast, and the mail delivery told (it may take mail now) */
   settleState: (m: SessionInfo, change: Extract<NormalizedEvent, { type: 'state_change' }>) => void
-  autoBoundaryOpen: (sessionId: string, boundary?: string) => boolean
+  /** Whether `action` raises a card for this session's preset (`PRESET_ASKS`); one let through is logged when `log` is given */
+  presetAsks: (sessionId: string, action: PresetAction, risky: boolean, log?: string) => boolean
   readonly emit: (e: NormalizedEvent) => void
   readonly meta: Map<string, SessionInfo>
   onEvent: (raw: NormalizedEvent, from?: SessionHandle | null) => void
@@ -74,20 +76,20 @@ export class HostCards {
   }
 
   /**
-   * Auto allows and logs; other presets raise a host card, withdrawn if the signal fires. `requestId` is given when the
-   * caller tracks the card itself (a start_agent request, #673); `shown` raises one the conversation already records
-   * (a request carried over from the previous host) without recording it again; `log` is what auto's log line names;
-   * `alwaysAsk` raises the card for auto too.
+   * Raises a host card, withdrawn if the signal fires. With `action` the card stands only when the session's preset asks
+   * about it (`PRESET_ASKS`, `risky` as its row reads it), else the call is allowed and logged as `log`; without one it
+   * stands under every preset. `requestId` is given when the caller tracks the card itself (#673); `shown` raises one the
+   * conversation already records (a request carried over from the previous host) without recording it again
    */
   askHost(
     sessionId: string,
     detail: HostAsk['detail'],
     signal?: AbortSignal,
-    card: { requestId?: string; shown?: boolean; log?: string; alwaysAsk?: boolean } = {},
+    card: { requestId?: string; shown?: boolean; log?: string; action?: PresetAction; risky?: boolean } = {},
   ): Promise<HostAskAnswer> {
     if (signal?.aborted) return Promise.resolve(null)
     const note = detail.kind === 'project_access' && !detail.to.trusted ? ' (target not trusted)' : ''
-    if (!card.alwaysAsk && this.host.autoBoundaryOpen(sessionId, card.log ?? `${detail.kind}${note}`)) return Promise.resolve('allow')
+    if (card.action && !this.host.presetAsks(sessionId, card.action, card.risky ?? true, card.log ?? `${detail.kind}${note}`)) return Promise.resolve('allow')
     return new Promise<HostAskAnswer>((resolve) => {
       if (signal?.aborted) return resolve(null)
       const requestId = card.requestId ?? `${detail.kind === 'project_access' ? 'xp' : detail.kind === 'agent_start' ? 'ag' : detail.kind === 'centralu_update' || isCentraluApply(detail) ? 'up' : 'mk'}-${randomUUID()}`
@@ -196,4 +198,4 @@ function changeRefusal(decision: HostAskAnswer, card: ChangeCard): string | null
 
 /** The change card: null once allowed, else the refusal the caller reads */
 export const askChange = async (cards: Pick<HostCards, 'askHost'>, card: ChangeCard): Promise<string | null> =>
-  changeRefusal(await cards.askHost(card.sessionId, changeDetail(card), card.signal, { alwaysAsk: true }), card)
+  changeRefusal(await cards.askHost(card.sessionId, changeDetail(card), card.signal), card)

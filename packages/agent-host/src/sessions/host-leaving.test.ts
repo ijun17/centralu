@@ -95,7 +95,7 @@ const holdNextStart = () => {
     release()
   }
 }
-const session = async () => (await mgr.createSession({ projectId, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' })).id
+const session = async () => (await mgr.createSession({ projectId, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })).id
 /** Starts the host quitting and holds it while its sweep stops a live session's process. The returned function lets it finish */
 const leaveHeld = (live: Handle) => {
   let release!: () => void
@@ -136,7 +136,7 @@ describe('a host leaving (#839)', () => {
   it('a new session whose process comes up during a quit stops it, and is not created', async () => {
     const live = await session()
     const release = holdNextStart()
-    const creating = mgr.createSession({ projectId, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' })
+    const creating = mgr.createSession({ projectId, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })
     void creating.catch(() => {})
     const left = leaveHeld(claude.last)
     release()

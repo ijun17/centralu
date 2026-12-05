@@ -140,7 +140,7 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-const worker = async (permissionPreset: 'normal' | 'auto' = 'normal', tool: ToolName = 'codex') =>
+const worker = async (permissionPreset: 'ask' | 'auto' = 'ask', tool: ToolName = 'codex') =>
   (await mgr.createSession({ projectId, cwd: root, tool, permissionPreset })) as SessionInfo
 
 /** An `app` call as Codex sends it through the bridge */
@@ -193,7 +193,7 @@ describe("the bridge — apps through Centralu's app tool, end to end, seen from
   })
 
   // Owner 12-06: the person's own CLI settings are not read, so a live agent that runs under their bypass gets the card too
-  it("under normal, a write asks the person with the host's card in the session, whatever the CLI's own mode; their Allow runs it, and a read never asks", async () => {
+  it("under ask, a write asks the person with the host's card in the session, whatever the CLI's own mode; their Allow runs it, and a read never asks", async () => {
     const s = await worker()
     const { request } = bridge(s.id)
     await request('initialize', {})
@@ -209,11 +209,11 @@ describe("the bridge — apps through Centralu's app tool, end to end, seen from
 
 /**
  * An ACP agent (opencode, gemini and the like) is given Centralu's tools through this same bridge, so since #2231 it reaches
- * the project's apps as Codex does, under the same host gate and the same presets: under `normal` its writes ask.
+ * the project's apps as Codex does, under the same host gate and the same presets: under `ask` its writes ask.
  */
 describe('the bridge — an ACP agent reaches apps through the same host gate and card (#2231)', () => {
-  it('under normal, its write raises the host card and runs only on Allow; a Deny runs nothing', async () => {
-    const s = await worker('normal', 'opencode')
+  it('under ask, its write raises the host card and runs only on Allow; a Deny runs nothing', async () => {
+    const s = await worker('ask', 'opencode')
     const { request } = bridge(s.id)
     await request('initialize', {})
     const denied = request('tools/call', appCall('notes', 'poke', { to: 6 }))
@@ -281,7 +281,7 @@ describe("the bridge — its credential opens only its own session's bridge call
     expect(trust).toMatchObject({ ok: false, error: { message: expect.stringContaining('cannot call projects.setTrusted') } })
     expect(old).toMatchObject({ ok: false })
     const sessions = (await call('sessions.list', {})) as SessionInfo[]
-    expect(sessions.find((x) => x.id === s.id)?.permissionPreset).toBe('normal')
+    expect(sessions.find((x) => x.id === s.id)?.permissionPreset).toBe('ask')
     const projects = (await call('projects.list', {})) as { id: string; trusted: boolean }[]
     expect(projects.find((p) => p.id === projectId)?.trusted).toBe(true)
     expect(rt.runs({ projectId, appId: 'notes' })).toEqual([])

@@ -6,10 +6,10 @@ import { presetFromHub } from './hub-preset.js'
  * session starts in an untrusted project (#2643), so trust is not read here.
  */
 describe('a start carried from a hub', () => {
-  const carried = { permissionPreset: 'normal' as const, fromHub: { callerPreset: 'auto' as const } }
+  const carried = { permissionPreset: 'ask' as const, fromHub: { callerPreset: 'auto' as const } }
 
   it("takes an auto caller's preset in a trusted project while the switch is on", () => {
     expect(presetFromHub(carried, { hubAuto: true })).toBe('auto')
-    expect(presetFromHub(carried, { hubAuto: false })).toBe('normal')
+    expect(presetFromHub(carried, { hubAuto: false })).toBe('ask')
   })
 })

@@ -65,7 +65,7 @@ describe('through the manager: the same role under either tool and any preset', 
   it.each(['claude', 'codex'] as const)("%s: an ordinary session and an app's agent are both sessions, under safe, normal and auto", async (tool) => {
     const { mgr, adapters } = world()
     const project = await trustedProject(mgr, tmpdir())
-    for (const permissionPreset of ['safe', 'normal', 'auto'] as const) {
+    for (const permissionPreset of ['ask', 'auto'] as const) {
       const s = await mgr.createSession({ projectId: project.id, cwd: project.path, tool, permissionPreset })
       expect(adapters[tool].handed.at(-1)?.centraluTools?.role).toBe('session')
       expect(mgr.tools.roleOf(s.id)).toBe('session')

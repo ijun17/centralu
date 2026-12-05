@@ -704,7 +704,7 @@ describe('resets, notices and switches the tool made (#304)', () => {
   const start = async (model?: string) => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal', ...(model ? { model } : {}),
+      projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask', ...(model ? { model } : {}),
     })) as SessionInfo
     return { p, s, h: adapter.last! }
   }

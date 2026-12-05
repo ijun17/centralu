@@ -1,4 +1,4 @@
-import type { RpcMethodName } from '@cc/protocol'
+import { HOST_DEFAULT_PRESET, type RpcMethodName } from '@cc/protocol'
 import { asObj } from '../json-value.js'
 
 /**
@@ -36,24 +36,20 @@ export type RightsHost = {
 }
 
 /**
- * A preset above `normal` (`auto` never asks), or one that cannot be read, asks. So does `fromHub`: a hub's session
- * carries its own preset with it, and an `auto` one starts this session under `auto` while the hub-auto switch is on
- * (`presetFromHub`, sessions/hub-preset.ts). Only a hub sends it, and a hub holds the token
+ * A preset named other than the one a client naming none gets (`HOST_DEFAULT_PRESET`, `ask`) asks, so an unknown value does
+ * too: `auto` lets the session run without asking. Setting it on a session asks for the same reason
  */
 const presetAbove = (params: unknown): boolean => {
   const p = asObj(params).permissionPreset
-  if ('fromHub' in asObj(params)) return true
-  return p !== undefined && p !== 'safe' && p !== 'normal'
+  return p !== undefined && p !== HOST_DEFAULT_PRESET
 }
 
 /**
- * Setting a session's preset to anything but `safe` may raise it (`safe` → `normal`, or to `auto`),
- * and the parameters alone do not say what it was before: ask unless it only narrows to `safe`
+ * Creating asks as `presetAbove` does, and also for `fromHub`: a hub's session carries its own preset with it, and an
+ * `auto` one starts this session under `auto` while the hub-auto switch is on (`presetFromHub`, sessions/hub-preset.ts).
+ * Only a hub sends it, and a hub holds the token
  */
-const presetRaised = (params: unknown): boolean => {
-  const p = asObj(params).permissionPreset
-  return p !== undefined && p !== 'safe'
-}
+const createAbove = (params: unknown): boolean => 'fromHub' in asObj(params) || presetAbove(params)
 
 /** A switch turned on, or a value that is not plainly `false` */
 const switchedOn = (key: string) => (params: unknown): boolean => asObj(params)[key] !== false
@@ -89,7 +85,7 @@ const applyAsks = (_params: unknown, host: RightsHost | null): boolean => host =
 
 export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   // Sessions
-  'agents.createSession': { asks: presetAbove, when: "the preset is above `normal`, or it carries a hub's preset (`fromHub`)" },
+  'agents.createSession': { asks: createAbove, when: "it names a preset other than `ask`, or it carries a hub's preset (`fromHub`)" },
   'agents.send': 'everyday',
   'agents.respondApproval': 'window',
   'agents.answerQuestion': 'window',
@@ -120,7 +116,7 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   'agents.resumeSession': 'everyday',
   'agents.forkConversation': 'everyday',
   'agents.switchTool': 'everyday',
-  'agents.updateSettings': { asks: presetRaised, when: 'it sets a preset other than `safe`' },
+  'agents.updateSettings': { asks: presetAbove, when: 'it sets a preset other than `ask`' },
   'agents.listExternalSessions': 'everyday',
   'agents.capabilities': 'everyday',
   'agents.detect': 'everyday',

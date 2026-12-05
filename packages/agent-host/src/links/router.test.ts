@@ -56,7 +56,7 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
     await router.handle('apps.invoke', { projectId: 'm1.p1', appId: 'a', tool: 't', args: {} }, window)
     await router.handle('agents.resumeSession', { sessionId: 'm1.s1' }, window)
     await router.handle('git.status', { projectId: 'm1.p1' }, window)
-    expect(m1.timeouts).toEqual({ 'git.commit': 11 * 60_000, 'apps.invoke': 11 * 60_000, 'agents.resumeSession': 180_000, 'git.status': 30_000 })
+    expect(m1.timeouts).toEqual({ 'git.commit': 11 * 60_000, 'apps.invoke': 15 * 60_000, 'agents.resumeSession': 180_000, 'git.status': 30_000 })
   })
 
   it('leaves the link’s own 200 s to a call the hub made itself: no window waits on it, and a delete there can outlast a window’s 30 s (#2170)', async () => {

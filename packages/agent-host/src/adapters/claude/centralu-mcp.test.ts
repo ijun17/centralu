@@ -10,7 +10,7 @@ import { ClaudeServers } from './session-servers.js'
  * deferred behind tool search (sdk.d.ts, `alwaysLoad`).
  */
 function registered(role: RoleName, run: SessionToolCalls['run'] = async () => ({ text: '' })) {
-  const servers = new ClaudeServers({ sessionId: 'probe', opts: { sessionId: 'probe', cwd: '/tmp', permissionPreset: 'normal', centraluTools: { role, run } } })
+  const servers = new ClaudeServers({ sessionId: 'probe', opts: { sessionId: 'probe', cwd: '/tmp', permissionPreset: 'ask', centraluTools: { role, run } } })
   servers.load()
   const server = servers.centraluToolsServer as unknown as {
     instance: {

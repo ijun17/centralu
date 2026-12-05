@@ -70,4 +70,4 @@ export function proposedMcpServerNameError(name: string): string | null {
 }
 
 // What the host does with how risky an app says a write is (an app tool's approval, `tool-risk.ts`)
-export { presetAsks, runsUnasked } from './external/tool-risk.js'
+export { runsUnasked, type RiskTool } from './external/tool-risk.js'

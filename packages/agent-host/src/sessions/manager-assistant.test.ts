@@ -389,7 +389,7 @@ describe("the Centralu tools see only this app's sessions", () => {
   it("switching tools drops model, effort, verbosity, and tier — words not in the other tool's dictionary", async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'safe', model: 'sonnet', effort: 'max',
+      projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask', model: 'sonnet', effort: 'max',
     })) as { id: string }
 
     const r = await mgr.processes.switchTool(s.id, 'codex')
@@ -403,7 +403,7 @@ describe("the Centralu tools see only this app's sessions", () => {
     expect(codexAdapter.lastOpts?.model).toBeUndefined()
     expect(codexAdapter.lastOpts?.effort).toBeUndefined()
     // Permission is a policy the person set, so it survives across tools.
-    expect(codexAdapter.lastOpts?.permissionPreset).toBe('safe')
+    expect(codexAdapter.lastOpts?.permissionPreset).toBe('ask')
   })
 
   it("a plain session gets the session role's tools even after an older window sent the switch off (always on, 2026-10-20)", async () => {
@@ -646,10 +646,10 @@ describe('the Assistant', () => {
     const p1 = await addProject()
     const p2 = (await trustedProject(rpc, projectDir('cc-proj-'))) as { id: string }
     const here = (await rpc('agents.createSession', {
-      projectId: p1.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal',
+      projectId: p1.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
     })) as { id: string }
     const there = (await rpc('agents.createSession', {
-      projectId: p2.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal',
+      projectId: p2.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
     })) as { id: string }
     const orc = await mgr.assistant()
 
@@ -687,7 +687,7 @@ describe("the Assistant's app guide and settings (#30)", () => {
   it('update_session_settings — changes, and is reported to the screen as an event (no change without a trace)', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal',
+      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
     })) as { id: string }
     const orc = await mgr.assistant()
 
@@ -706,7 +706,7 @@ describe("the Assistant's app guide and settings (#30)", () => {
   it("update_session_settings — does not interrupt a working session's turn, and applies once it ends (#164)", async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal',
+      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
     })) as { id: string }
     const orc = await mgr.assistant()
     const worker = adapter.handleOf(s.id)!

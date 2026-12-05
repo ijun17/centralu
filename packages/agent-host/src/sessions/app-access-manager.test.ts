@@ -155,11 +155,11 @@ describe('sharing an app (apps.setShared)', () => {
     mgr.consents.revokeProjectConsent(alpha, beta, 'apps')
     expect(servers(claude.last())).toContain('app-board')
     expect((await call(s.id, 'board', 'peek')).isError).toBe(false)
-    await mgr.updateSettings(s.id, { permissionPreset: 'normal' })
+    await mgr.updateSettings(s.id, { permissionPreset: 'ask' })
     expect(servers(claude.last())).not.toContain('app-board')
   })
 
-  it.each(['safe', 'normal'] as const)('%s still refuses untrusted callers and target apps', async (preset) => {
+  it.each(['ask'] as const)('%s still refuses untrusted callers and target apps', async (preset) => {
     const s = await mgr.createSession({ projectId: alpha, cwd: join(root, 'alpha'), tool: 'claude', permissionPreset: preset })
     await rpc('apps.setShared', { appId: 'board', projectId: beta, shared: true })
     await rpc('projects.setTrusted', { projectId: beta, trusted: false })
@@ -355,7 +355,7 @@ describe('a handoff carries the attached apps (#1638)', () => {
   async function handOff(from: SessionInfo, t: ToolName, removesOriginal = false) {
     await writeHandoffNote(alpha, from.id, 'NOTE BODY')
     return mgr.createSession({
-      projectId: alpha, cwd: join(root, 'alpha'), tool: t, permissionPreset: 'normal', initialPrompt: 'You are taking over.',
+      projectId: alpha, cwd: join(root, 'alpha'), tool: t, permissionPreset: 'ask', initialPrompt: 'You are taking over.',
       handoff: { from: 'Planner', note: 'NOTE BODY', fromSessionId: from.id, ...(removesOriginal ? { removesOriginal: true } : {}) },
     })
   }

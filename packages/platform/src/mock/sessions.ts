@@ -1,5 +1,5 @@
 import type { Attachment, PermissionPreset, CreateSessionParams, SessionInfo, MessageImage, ToolName } from '@cc/protocol/client'
-import { DEFAULT_AUTO_COMPACT, isRecord, STARRED_REFUSAL, oneLineText, SUBAGENT_STEPS_PAGE, wireSegments } from '@cc/protocol/client'
+import { DEFAULT_AUTO_COMPACT, HOST_DEFAULT_PRESET, isRecord, STARRED_REFUSAL, oneLineText, SUBAGENT_STEPS_PAGE, wireSegments } from '@cc/protocol/client'
 import type { AgentPort } from '../ports/index.js'
 import { mockSessionInfo } from './session-info.js'
 import type { MockClock } from './clock.js'
@@ -97,7 +97,7 @@ export class SessionsMock {
         autoNamed: !params.worktreeBranch?.trim(),
         createdAt: this.clock.now(),
         model: params.model ?? null,
-        permissionPreset: params.permissionPreset ?? 'normal',
+        permissionPreset: params.permissionPreset ?? HOST_DEFAULT_PRESET,
         // As the host: a session the person makes is starred (#2633)
         starred: true,
         importedFrom: params.importHistory ? (params.resumeExternalId ?? null) : null,

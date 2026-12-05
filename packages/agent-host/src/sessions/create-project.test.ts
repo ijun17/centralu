@@ -145,7 +145,7 @@ describe('create_project (the Assistant)', () => {
     const kept = (await rpc('projects.add', { path: outer })) as { id: string; trusted: boolean }
     expect(kept.trusted).toBe(false)
     const orc = await mgr.assistant()
-    for (const preset of ['auto', 'safe', 'normal'] as const) {
+    for (const preset of ['auto', 'ask'] as const) {
       await mgr.updateSettings(orc.id, { permissionPreset: preset })
       const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: preset, parent: outer } })
       await eventually(() => !!card(orc.id))
@@ -184,10 +184,10 @@ describe('create_project (the Assistant)', () => {
 
   it('an empty folder is made and trusted at once, with no card, under every preset (#2643)', async () => {
     const orc = await mgr.assistant()
-    for (const preset of ['auto', 'safe', 'normal'] as const) {
+    for (const preset of ['auto', 'ask'] as const) {
       await mgr.updateSettings(orc.id, { permissionPreset: preset })
       // A blank parent is the default location
-      const r = await centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: preset, ...(preset === 'normal' ? { parent: '  ' } : {}) } })
+      const r = await centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: preset, ...(preset === 'ask' ? { parent: '  ' } : {}) } })
       expect(r.isError, preset).toBeFalsy()
       expect(r.text).toContain(JSON.stringify(join(centralu, preset)))
       expect(card(orc.id)).toBeUndefined()
@@ -199,7 +199,7 @@ describe('create_project (the Assistant)', () => {
     expect(events.some((e) => e.type === 'projects_changed')).toBe(true)
   })
 
-  it.each(['auto', 'safe', 'normal'] as const)('%s: create_project follows the caller preset on every call', async (preset) => {
+  it.each(['auto', 'ask'] as const)('%s: create_project follows the caller preset on every call', async (preset) => {
     const orc = await mgr.assistant()
     await mgr.updateSettings(orc.id, { permissionPreset: preset })
     for (const name of ['first', 'second']) {

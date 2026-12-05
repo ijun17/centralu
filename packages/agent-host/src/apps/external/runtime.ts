@@ -8,7 +8,7 @@ import type { AppProcess } from './app-process.js'
 import { BrokerDesk, type BrokerHost, type CapabilityDecisionListed } from './desk.js'
 import { memoryCapabilityBook } from './capabilities.js'
 import type { AppCheckReport } from './check.js'
-import { AppCalls, type AppCallOptions } from './app-calls.js'
+import { AppCalls, type AppCallOptions, type ApproveCall } from './app-calls.js'
 import { checkApp } from './app-check.js'
 import { appTrashEntry, createApp, installUserApp, moveToAppTrash, removeUserApp, writeAppProject, type AppProjectTarget, type FoldersHost, type NewAppSpec, type UserAppSpec } from './app-folders.js'
 import { AppLifecycle } from './app-lifecycle.js'
@@ -117,6 +117,8 @@ export class ExternalApps {
   private reflector: ChangeReflector
   /** The single path an app's tool is called through, and the runs it holds open (A-4) — `app-calls.ts` */
   private calls: AppCalls
+  /** Who decides a call made for a session that did not make it itself (`approveCallsWith`); none: every such call runs */
+  private approver: ApproveCall | null = null
 
   constructor(private deps: ExternalAppsDeps) {
     this.timing = { ...DEFAULT_TIMING, ...deps.timing }
@@ -164,6 +166,7 @@ export class ExternalApps {
       recordError: (e, b, proc) => this.recordError(e, b, proc),
       emitChanged: (ref, caller) => this.deps.emitChanged?.(ref, caller),
       noticeAddress: (e, sessionId) => (e.manifest?.uses.notices ? this.notices.mint(this.startEnv.appKey(e.ref), sessionId) : null),
+      approveCall: (...a) => this.approver?.(...a) ?? null,
     })
     this.desk = new BrokerDesk(
       {
@@ -358,6 +361,11 @@ export class ExternalApps {
     const e = this.require(ref)
     const all = await this.lifecycle.use(e, async () => e.life.tools ?? [])
     return all.filter((t) => !audience || t.visibility.includes(audience)).map((t) => t.tool)
+  }
+
+  /** The session apps' hub decides a call an inline view or an app's chain makes for a session (`AppCalls.madeFor`), as at the session's own `app` call */
+  approveCallsWith(fn: ApproveCall): void {
+    this.approver = fn
   }
 
   /**

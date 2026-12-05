@@ -55,7 +55,8 @@ export type AppAccessDeps = {
   hub: SessionAppsHub
   texts: AttachTexts
   /** The manager reads the calling session's preset at each boundary. */
-  boundaryOpen?(sessionId: string, boundary?: string): boolean
+  /** Whether the session's preset reaches another project with no card (`PRESET_ASKS.projectAccess`) */
+  reachUnasked?(sessionId: string): boolean
   /** The project-trust gate (`ProjectRegistry.trustGate`, #2159) */
   trustGate(sessionId: string, projectId: string, boundary: string): string | null
   store: AppAccessStore
@@ -155,7 +156,7 @@ export class AppAccess implements OnDemandApps {
     const r = this.records(session.id).find((x) => sameApp(x, app))
     if (!r) return false
     // "Once" was this attachment's own answer; "always" holds only while the person keeps it (revoking detaches)
-    return !!this.deps.boundaryOpen?.(session.id) || r.consent === 'once' || !!this.deps.store.permissions.getProjectConsent(from, app.projectId, 'apps')
+    return !!this.deps.reachUnasked?.(session.id) || r.consent === 'once' || !!this.deps.store.permissions.getProjectConsent(from, app.projectId, 'apps')
   }
 
   // ── Find and attach ──
@@ -205,7 +206,7 @@ export class AppAccess implements OnDemandApps {
         signal,
       )
       if (!res.ok) return res
-      consent = this.deps.boundaryOpen?.(sessionId) ? 'auto' : this.deps.store.permissions.getProjectConsent(session.projectId!, app.projectId, 'apps') ? 'always' : 'once'
+      consent = this.deps.reachUnasked?.(sessionId) ? 'auto' : this.deps.store.permissions.getProjectConsent(session.projectId!, app.projectId, 'apps') ? 'always' : 'once'
       // The card showed the pair and the app, which stay what they were: whether the app is still shared is read on every count (`allowed`)
     }
 

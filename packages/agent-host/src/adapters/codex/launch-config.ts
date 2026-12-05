@@ -6,10 +6,9 @@ import { readsRepoFiles, type CreateSessionOpts } from '../contract.js'
 /**
  * Permission preset to Codex permission options.
  *
- * **Same principle** as the Claude side: for normal, we do not decide anything and defer to
- * the tool's own settings (`~/.codex/config.toml`) for approval and sandbox mode. Workspace-write
- * details follow the preset separately (sandboxConfig). Auto runs without a sandbox, matching
- * Claude's bypass permissions; safe and normal workspace-write keep network disabled (#582, #585).
+ * **Same principle** as the Claude side: for ask, we do not decide anything and defer to
+ * the tool's own settings (`~/.codex/config.toml`) for approval and sandbox mode, network access included (owner 12-06).
+ * Auto runs without a sandbox, matching Claude's bypass permissions.
  *
  * Both approvalPolicy and **sandbox** are left alone: a pinned 'workspace-write' blocks anything outside the working
  * folder without asking, even when the user's config.toml says danger-full-access.
@@ -19,7 +18,6 @@ import { readsRepoFiles, type CreateSessionOpts } from '../contract.js'
  * `.codex/config.toml` only enters the picture when the project is trusted (repoFilesConfig, #92).
  */
 export function permissionOptionsFor(preset: PermissionPreset): Record<string, unknown> {
-  if (preset === 'safe') return { approvalPolicy: 'untrusted', sandbox: 'workspace-write' } // asks about everything
   if (preset === 'auto') return { approvalPolicy: 'never', sandbox: 'danger-full-access' } // asks about nothing
   return {} // defer to the user's own settings
 }

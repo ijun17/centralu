@@ -48,7 +48,7 @@ function host() {
 /** A session on the first host that asked to be compacted with a step, up to the point `until` names */
 async function asking(a: ReturnType<typeof host>, until: 'asked' | 'sent' | 'compacted') {
   const p = (await trustedProject(a.rpc, dir('compact-then-'))) as { id: string }
-  const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: dir('compact-then-cwd-'), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
+  const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: dir('compact-then-cwd-'), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
   const tools = a.claude.lastCentraluTools!
   const h = a.claude.last!
   await a.mgr.inputs.send(s.id, 'hello')

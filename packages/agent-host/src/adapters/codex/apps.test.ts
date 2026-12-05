@@ -70,7 +70,7 @@ async function start(key: AppSessionKey, over: Partial<CreateSessionOpts> = {}) 
   events = []
   handle = await new CodexAdapter().createSession(
     // A project's app only attaches in a trusted project (decision 4) — matching what the manager passes, this session belongs to a trusted project
-    { sessionId: key.id, cwd: '/tmp', permissionPreset: 'normal', projectTrusted: key.projectId !== null, apps: hub.attach(key), centraluBridge: BRIDGE, ...over },
+    { sessionId: key.id, cwd: '/tmp', permissionPreset: 'ask', projectTrusted: key.projectId !== null, apps: hub.attach(key), centraluBridge: BRIDGE, ...over },
     (e) => events.push(e),
   )
   return state.instances[0]!
@@ -118,7 +118,7 @@ describe("thread/start — Centralu's bridge alone, whatever apps the session ha
     expect(Object.keys(mcpServers(c, 'thread/resume') ?? {})).toEqual(['centralu'])
   })
 
-  for (const preset of ['safe', 'normal', 'auto'] as PermissionPreset[]) {
+  for (const preset of ['ask', 'auto'] as PermissionPreset[]) {
     it(`Centralu's own tools are approved up front under ${preset}: Codex never asks about an app call itself`, async () => {
       const c = await start(WORKER, { centraluTools: tools, permissionPreset: preset })
       expect(mcpServers(c)!.centralu!.default_tools_approval_mode).toBe('approve')

@@ -61,7 +61,7 @@ const uuidOfLast = () => String(wire.written.at(-1)?.uuid)
 
 async function session(events: NormalizedEvent[]) {
   wire.written.length = 0
-  const handle = await new ClaudeAdapter().createSession({ sessionId: 'm1', cwd: '/tmp', permissionPreset: 'normal' }, (e) => events.push(e))
+  const handle = await new ClaudeAdapter().createSession({ sessionId: 'm1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
   handle.send('start', {})
   await tick()
   wire.say(init)
@@ -223,7 +223,7 @@ describe('the inputs the CLI holds (`queuedInputs`, #2036)', () => {
     // What the host reads as each turn ends, while it handles the end
     const seen: { inputs: readonly string[] | null | undefined; queued: number | undefined }[] = []
     wire.written.length = 0
-    const handle: SessionHandle = await new ClaudeAdapter().createSession({ sessionId: 'm1', cwd: '/tmp', permissionPreset: 'normal' }, (e) => {
+    const handle: SessionHandle = await new ClaudeAdapter().createSession({ sessionId: 'm1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => {
       if (e.type === 'turn_complete') seen.push({ inputs: handle.turnInputs?.(), queued: handle.queuedInputs?.() })
     })
     handle.send('start', {})

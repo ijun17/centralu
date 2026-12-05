@@ -10,7 +10,6 @@ export type UpdatesAskedTexts = {
   applyUnavailable: string
   callerGone: string
   appAgentCannotApply: string
-  safeCannotApply: string
   applyAnswer(decision: 'deny' | null): string
   busyWhileAsked: string
 }
@@ -70,7 +69,6 @@ export class UpdatesAsked {
     const m = this.host.meta.get(sessionId)
     if (!m) return { ok: false, error: this.host.updatesTexts.callerGone }
     if (this.host.apps.isAppAgentSession(m)) return { ok: false, error: this.host.updatesTexts.appAgentCannotApply }
-    if (m.permissionPreset === 'safe') return { ok: false, error: this.host.updatesTexts.safeCannotApply }
     // Whether the consent went with no card because the host is at rest (#1509); judged again right before the relaunch
     let uncarded = false
     // Whether a go was sent with no card, and for which installed version
@@ -83,7 +81,7 @@ export class UpdatesAsked {
         return null
       }
       // As `other` with its whole question as the text: a released window drops a detail it cannot parse (#665)
-      const decision = await this.host.hostCards.askHost(sessionId, { kind: 'other', raw: CENTRALU_APPLY_QUESTION, about: CENTRALU_APPLY }, signal)
+      const decision = await this.host.hostCards.askHost(sessionId, { kind: 'other', raw: CENTRALU_APPLY_QUESTION, about: CENTRALU_APPLY }, signal, { action: 'updateApply' })
       if (decision === 'always') this.updateApplyConsents.add(sessionId)
       else if (decision !== 'allow') return this.host.updatesTexts.applyAnswer(decision === null ? null : 'deny')
       return null

@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3'
 import type { SessionInfo } from '@cc/protocol'
-import { Interruption as InterruptionSchema, PermissionPreset, sessionLiveDefaults, isAssistantKind, ASSISTANT_KIND } from '@cc/protocol'
+import { Interruption as InterruptionSchema, readPreset, sessionLiveDefaults, isAssistantKind, ASSISTANT_KIND } from '@cc/protocol'
 import { z } from 'zod'
 import { readJson, readJsonList } from './json.js'
 
@@ -164,7 +164,7 @@ export class SessionRecords {
          * A preset a newer build added reads as `safe` (#384): a permission that cannot be read is a refusal, and
          * `safe` asks about everything. Passed on as it was, every adapter and gate here took it for `normal`.
          */
-        permissionPreset: PermissionPreset.safeParse(r.permissionPreset).data ?? 'safe',
+        permissionPreset: readPreset(r.permissionPreset),
         autoNamed: !!r.autoNamed,
         /*
          * Whether a session coordinates is also relational (#80, #81): having a visibility list
