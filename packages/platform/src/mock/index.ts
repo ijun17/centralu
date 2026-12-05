@@ -338,9 +338,6 @@ export class MockPlatform implements Platform {
   // app-settings.ts
   get secretWrites() { return this.appSettingsMock.secretWrites }
   get sharedWrites() { return this.appSettingsMock.sharedWrites }
-  get appQuestionList() { return this.appSettingsMock.appQuestionList }
-  set appQuestionList(value: AppSettingsMock['appQuestionList']) { this.appSettingsMock.appQuestionList = value }
-  get answeredQuestions() { return this.appSettingsMock.answeredQuestions }
   get appPermissions() { return this.appSettingsMock.appPermissions }
   get appUsage() { return this.appSettingsMock.appUsage }
   get forgottenPermissions() { return this.appSettingsMock.forgottenPermissions }
@@ -499,7 +496,6 @@ export class MockPlatform implements Platform {
   replaceApprovalUnseen(...args: Parameters<ApprovalsMock['replaceApprovalUnseen']>): ReturnType<ApprovalsMock['replaceApprovalUnseen']> { return this.approvalsMock.replaceApprovalUnseen(...args) }
   saveProposal(...args: Parameters<ProposalsMock['saveProposal']>): ReturnType<ProposalsMock['saveProposal']> { return this.proposalsMock.saveProposal(...args) }
   setInstalledVersions(...args: Parameters<AgentVersionsMock['setInstalledVersions']>): ReturnType<AgentVersionsMock['setInstalledVersions']> { return this.agentVersionsMock.setInstalledVersions(...args) }
-  askAppQuestion(...args: Parameters<AppSettingsMock['askAppQuestion']>): ReturnType<AppSettingsMock['askAppQuestion']> { return this.appSettingsMock.askAppQuestion(...args) }
   emitTerminal(...args: Parameters<TerminalsMock['emitTerminal']>): ReturnType<TerminalsMock['emitTerminal']> { return this.terminalsMock.emitTerminal(...args) }
   emitTerminalExit(...args: Parameters<TerminalsMock['emitTerminalExit']>): ReturnType<TerminalsMock['emitTerminalExit']> { return this.terminalsMock.emitTerminalExit(...args) }
   emitCommandOutput(...args: Parameters<CommandsMock['emitCommandOutput']>): ReturnType<CommandsMock['emitCommandOutput']> { return this.commandsMock.emitCommandOutput(...args) }

@@ -63,8 +63,8 @@ export function ApprovalCard({
         inComposer: composerOf(e.target) === sessionId,
       })
       if (!action) return
-      // `a` does nothing on a capability question (remembered either way) or a new or added project (one folder, #515, #1220)
-      if ((detail.kind === 'capability' || detail.kind === 'project_create' || detail.kind === 'project_add') && action.decision === 'always')
+      // `a` does nothing on a new or added project (one folder, #515, #1220)
+      if ((detail.kind === 'project_create' || detail.kind === 'project_add') && action.decision === 'always')
         return
       // Nor where `offersAlways` says no (#428)
       if (!canAlways && action.decision === 'always') return
@@ -138,17 +138,6 @@ export function ApprovalCard({
     )
   }
 
-  if (detail.kind === 'capability') {
-    return (
-      <PermissionCard
-        appName={detail.app.name}
-        text={detail.text}
-        keys={keys}
-        onAnswer={(decision) => void respond(sessionId, requestId, decision)}
-      />
-    )
-  }
-
   return (
     <WaitCard
       testId="approval-card"
@@ -208,44 +197,6 @@ export function ApprovalCard({
             <Kbd alt /> <Kbd>a</Kbd> whole project
           </span>
         )}
-      </WaitFooter>
-    </WaitCard>
-  )
-}
-
-/**
- * An app's capability question, the same card in a session (ApprovalCard) and a pinned view (CapabilityAsk). No "always":
- * either answer is remembered, and the card says where to change it.
- */
-export function PermissionCard({
-  appName,
-  text,
-  onAnswer,
-  testId = 'approval-card',
-  keys = BARE_KEYS,
-}: {
-  appName: string
-  text: string
-  onAnswer: (decision: 'allow' | 'deny') => void
-  testId?: string
-  keys?: AnswerKeys
-}) {
-  return (
-    <WaitCard
-      testId={testId}
-      kind="capability"
-      keys={keys === BARE_KEYS ? 'bare' : 'composer'}
-      subtitle="An app asks for a permission, and waits"
-    >
-      <p className="mt-2 px-3 text-md leading-body text-ink" data-testid="approval-detail">
-        {appName} wants to {text}.
-      </p>
-      <p className="mt-1 px-3 text-xs leading-body text-ink-faint">
-        Centralu remembers your answer for this app. You can change it later under Runs → Permissions.
-      </p>
-      <WaitFooter>
-        <ActionKey k={keys.allow} label="Allow" onClick={() => onAnswer('allow')} testId="approve-allow" />
-        <ActionKey k={keys.deny} label="Deny" onClick={() => onAnswer('deny')} testId="approve-deny" />
       </WaitFooter>
     </WaitCard>
   )
@@ -717,7 +668,6 @@ export function detailText(d: ApprovalDetail): string {
   const notes = approvalNotes(d)
   if (d.kind === 'command') return [d.command, d.cwd, ...notes].filter((line) => line !== '').join('\n')
   if (d.kind === 'file_edit') return `${[d.path, ...notes].join('\n')}\n\n${d.diffPreview}`
-  if (d.kind === 'capability') return `${d.app.name} wants to ${d.text}`
   if (d.kind === 'project_access') return projectAccessQuestion(d)
   if (d.kind === 'project_create') return projectCreateQuestion(d)
   // The host writes the whole question with every fact the card shows (#1220)

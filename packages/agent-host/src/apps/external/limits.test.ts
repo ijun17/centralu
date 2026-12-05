@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ExternalApps, type AppCaller, type AppRef, type BrokerHost, type CapabilityQuestion } from './runtime.js'
+import { ExternalApps, type AppCaller, type AppRef, type BrokerHost } from './runtime.js'
 import { PROJECT_APPS, fakeBrokerHost, memoryLedger, plantApp } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
@@ -13,7 +13,6 @@ import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
  *
  *   chain depth  an app call chain goes at most 3 hops deep
  *   repetition   the same (app, tool) cannot be called again within one chain — both are refused
- *                before the person is even asked
  */
 
 const FIXTURE = fileURLToPath(new URL('./test-fixtures/app.mjs', import.meta.url))
@@ -21,7 +20,6 @@ const FIXTURE = fileURLToPath(new URL('./test-fixtures/app.mjs', import.meta.url
 let root = ''
 let rt: ExternalApps
 let ledger: ReturnType<typeof memoryLedger>
-let asked: CapabilityQuestion[] = []
 
 const plant = (id: string, uses: Record<string, unknown>) =>
   plantApp(join(root, 'p1', ...PROJECT_APPS), id, { server: { command: process.execPath, args: [FIXTURE, '--mode', 'mediation'] }, uses })
@@ -37,17 +35,7 @@ const make = (host: Partial<BrokerHost> = {}) => {
     timing: { idleMs: 60_000, graceMs: 500, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000 },
   })
   rt.refresh()
-  rt.attachBrokerHost(
-    fakeBrokerHost({
-      // A caller under safe, so the person is asked (#2237): what the limits stop is never asked about
-      asksPerson: () => true,
-      askCapability: async (q) => {
-        asked.push(q)
-        return 'allow'
-      },
-      ...host,
-    }),
-  )
+  rt.attachBrokerHost(fakeBrokerHost(host))
 }
 
 /** Nests ask_broker calls inside ask_broker — given [a, b, c] and a last request, a calls b, b calls c, and c makes the last request */
@@ -74,7 +62,6 @@ beforeEach(() => {
   mkdirSync(join(root, 'p1'))
   mkdirSync(join(root, 'data'))
   ledger = memoryLedger()
-  asked = []
 })
 
 afterEach(async () => {
@@ -83,7 +70,7 @@ afterEach(async () => {
 })
 
 describe('chains', () => {
-  it('an app call chain goes at most 3 hops deep — the fourth hop is never even started, and the person is never asked', async () => {
+  it('an app call chain goes at most 3 hops deep — the fourth hop is never even started', async () => {
     plant('a', { apps: ['b'] })
     plant('b', { apps: ['c'] })
     plant('c', { apps: ['d'] })
@@ -103,7 +90,6 @@ describe('chains', () => {
         'Centralu stops a chain at 3 so apps cannot call each other without end',
     })
     expect(ledger.rows.filter((r) => r.appId === 'd')).toEqual([])
-    expect(asked.map((q) => `${q.app.appId}→${q.capability}`)).toEqual(['a→app:p1/b', 'b→app:p1/c'])
     // The refusal itself is also a row — c's request, under c's run (D-6)
     const refused = ledger.rows.find((r) => r.kind === 'broker' && r.status === 'rejected')!
     expect(refused).toMatchObject({ appId: 'c', tool: 'call_app' })
@@ -119,8 +105,6 @@ describe('chains', () => {
       isError: true,
       text: 'call_app refused: a.ask_broker is already running in this chain (a.ask_broker → b.ask_broker → a.ask_broker) — calling it again would go round in a loop',
     })
-    // b's capability to call a was never asked about — the person is not bothered with a request that would be refused anyway
-    expect(asked.map((q) => `${q.app.appId}→${q.capability}`)).toEqual(['a→app:p1/b'])
     expect(await call('a', nest(['a', 'b'], { tool: 'call_app', args: { app: 'a', tool: 'echo', args: { text: 'back' } } }))).toMatchObject({
       isError: false,
       text: 'echo: back',

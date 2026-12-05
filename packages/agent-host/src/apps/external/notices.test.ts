@@ -173,7 +173,7 @@ describe("the desk's own checks on a notice (#1161 item 1)", () => {
   function desk() {
     const told: string[] = []
     const apps = { noticeSession: () => 's1', redactor: () => (t: string) => t } as unknown as DeskApps
-    const d = new BrokerDesk(apps, memoryCapabilityBook(), () => ({ questionMs: 1_000 }), memoryLedger())
+    const d = new BrokerDesk(apps, memoryCapabilityBook(), memoryLedger())
     d.attach(fakeBrokerHost({ appNotice: async (_sessionId, text) => void told.push(text) }))
     const app = (uses: AppManifest['uses']) => ({ ref: ref('queue'), name: 'queue', manifest: { uses } as AppManifest })
     return { d, told, app }

@@ -240,8 +240,6 @@ type AppActions = Pick<
   | 'setAppShared'
   | 'setAppOff'
   | 'removeUserApp'
-  | 'refreshAppQuestions'
-  | 'answerAppQuestion'
   | 'closeInlineView'
   | 'reopenInlineView'
   | 'sendViewMessage'
@@ -308,29 +306,6 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
       set({ toast: `Could not remove the app: ${errorMessage(e)}` })
       return false
     }
-  },
-
-  async refreshAppQuestions() {
-    const platform = get().platform
-    if (!platform) return
-    try {
-      const appQuestions = await platform.apps.questions()
-      set((s) => ({ appQuestions, appQuestionsVersion: s.appQuestionsVersion + 1 }))
-    } catch {
-      // The old list stays; the next broadcast or reconnect reads it again
-    }
-  },
-
-  async answerAppQuestion(questionId, decision) {
-    const platform = get().platform
-    if (!platform) return
-    try {
-      await platform.apps.answerQuestion(questionId, decision)
-    } catch (e) {
-      set({ toast: errorMessage(e) || 'Could not answer the question' })
-    }
-    // Landed or not (already closed), the host's list is read, so an answered question does not linger
-    await get().refreshAppQuestions()
   },
 
   async closeInlineView(sessionId, callId, reason) {

@@ -48,20 +48,6 @@ const openRunOf = (appId: string) =>
 const VIEW: AppCaller = { kind: 'view' }
 const SESSION: AppCaller = { kind: 'session', sessionId: 's1' }
 
-/**
- * A host that asks the person before an app's agent starts and hears no answer (D-4): the question's signal is the broker work
- * beneath the run, which ends when every request waiting on it has gone
- */
-const askingHost = (onAsk: (signal: AbortSignal) => void): BrokerHost =>
-  fakeBrokerHost({
-    asksPerson: () => true,
-    askCapability: (_q, signal) =>
-      new Promise((resolve) => {
-        onAsk(signal)
-        signal.addEventListener('abort', () => resolve(null))
-      }),
-  })
-
 const make = (host?: BrokerHost) => {
   rt = new ExternalApps({
     projects: () => [{ id: 'p1', path: projRoot, trusted: true }],
@@ -264,41 +250,28 @@ describe('the broker server (fd 3)', () => {
   })
 
   it('when the parent run is cancelled, the broker work beneath it is cancelled too — even if the app never forwards the signal', async () => {
-    let sawAbort = false
-    let started = false
     rmSync(join(projRoot, ...PROJECT_APPS, 'notes'), { recursive: true })
-    plant('notes', { uses: { agent: true } })
-    make(
-      askingHost((signal) => {
-        started = true
-        signal.addEventListener('abort', () => (sawAbort = true))
-      }),
-    )
+    plant('notes', { uses: { apps: ['other'] } })
+    plant('other')
+    make(fakeBrokerHost())
     const ac = new AbortController()
-    const p = rt.call(ref('notes'), 'ask_broker', { mode: 'run-nosignal' }, SESSION, { signal: ac.signal })
-    await until(() => started, (x) => x)
+    const p = rt.call(ref('notes'), 'ask_broker', { mode: 'run-nosignal', tool: 'call_app', args: { app: 'other', tool: 'slow' } }, SESSION, { signal: ac.signal })
+    await openRunOf('other')
     ac.abort()
     expect((await p).status).toBe('cancelled')
-    await until(() => sawAbort, (x) => x)
+    await until(() => records('other').some((r) => r.t === 'aborted'), (x) => x)
   })
 })
 
 describe('when a run ends, the broker work beneath it also ends', () => {
   it('even if the app answers its own call without waiting on the broker call, that broker work is cancelled the moment the run closes', async () => {
-    let started = false
-    let sawAbort = false
     rmSync(join(projRoot, ...PROJECT_APPS, 'notes'), { recursive: true })
-    plant('notes', { uses: { agent: true } })
-    make(
-      askingHost((signal) => {
-        started = true
-        signal.addEventListener('abort', () => (sawAbort = true))
-      }),
-    )
-    const out = await rt.call(ref('notes'), 'ask_broker', { mode: 'run-detached' }, SESSION)
+    plant('notes', { uses: { apps: ['other'] } })
+    plant('other')
+    make(fakeBrokerHost())
+    const out = await rt.call(ref('notes'), 'ask_broker', { mode: 'run-detached', tool: 'call_app', args: { app: 'other', tool: 'slow' } }, SESSION)
     expect(out.status).toBe('ok')
-    await until(() => started, (x) => x)
-    await until(() => sawAbort, (x) => x)
+    await until(() => records('other').some((r) => r.t === 'aborted'), (x) => x)
   })
 })
 

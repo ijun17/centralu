@@ -86,19 +86,13 @@ gate happens in one place, the broker desk (`desk.ts`).
   shown in the sidebar and each session's kind, tool, state and times, never the conversations; the
   project's sessions for a project app, a root app included as its permission card says (#1141), every session for a user-folder app; never those in the session archive, FR-22) and `git.status` (the
   project's branch and changed files; project apps only). Only names declared in `uses.host`.
-- **The declaration is the consent; a `safe` caller is asked once** (#2237). What the manifest declares
-  runs with no card: the person let the app run with its `uses` shown. Only when the lowest preset among
-  the calls open into the app is `safe` is the person asked, the first time the app uses a capability
-  (an agent tool, another app, a host name), where the chain started: on the approval card of the
-  session whose agent started it, or on the app's pinned view (with a mark on its sidebar row) when a
-  view started it. That answer, allow or deny, is kept per app and capability in the store (an allow
-  until the manifest's `uses` changes, a deny for good, for every caller) and listed in the Runs panel,
-  where it can be forgotten. While the person decides (up to 5 minutes; no answer is a refusal that is
-  not remembered), the request is kept alive with a progress notification every 10 s. The rule and its
-  reasoning: [app-servers.md](../security-boundaries/app-servers.md#design-2237-a-trusted-projects-declared-uses-is-the-consent).
+- **The declaration is the consent** (#2237, owner 12-06). What the manifest declares runs with no card,
+  whatever the callers' presets: the person let the app run with its `uses` shown. A deny an earlier build
+  remembered per app and capability still refuses, for every caller, until it is forgotten in the Runs
+  panel; a remembered allow decides nothing. The rule and its reasoning:
+  [app-servers.md](../security-boundaries/app-servers.md#design-2237-a-trusted-projects-declared-uses-is-the-consent).
 - **Runaway limits.** A chain holds at most 3 app calls (the view's or session's app is the first),
-  and the same app tool cannot be called again inside its own chain; both are checked before the
-  person is asked (design §7 "남김").
+  and the same app tool cannot be called again inside its own chain (design §7 "남김").
 - **Records and cancellation.** Every request is a run record (kind `broker`) under the run that
   caused it, however it ends: done, failed (with its input kept like other failures), refused,
   cancelled. Requests the gate did not admit are recorded with no parent: the id they presented
@@ -130,7 +124,6 @@ The schemas are in `packages/protocol/src/commands/methods/apps.ts` (the `apps.*
 | `apps.inlineViews`, `apps.inlineReopen`, `apps.viewMessage` | The inline views a conversation still holds; reopen one without calling again; deliver a view's message once the person agreed (an inline view's to its conversation, a pinned view's to the session picked) |
 | `apps.runs`, `apps.errors` | Run records with their chains; the latest error bundles |
 | `apps.reach` | Whether a session can use one app's tools now, and if not why ([view-theme-layout-drag.md](view-theme-layout-drag.md#dragging-an-item-out-of-a-view-308)) |
-| `apps.questions`, `apps.answerQuestion` | Capability questions waiting on a pinned view (chains a view started); answer one |
 | `apps.permissions`, `apps.forgetPermission` | The answers kept for one app; forget one |
 | `apps.usage` | One app's agent use over the last day and 30 days |
 | `apps.restart`, `apps.remove` | Clear a stopped app's failures and stop it (the next need starts it; a view's Stop for a busy app, [trust-lifecycle-calls.md](trust-lifecycle-calls.md#lifecycle)); remove a user-folder app |
@@ -145,8 +138,6 @@ The schemas are in `packages/protocol/src/commands/methods/apps.ts` (the `apps.*
 
 Events: `external_apps_changed` (the list or an app's status changed: read `apps.list` again),
 `external_app_state_changed` ([views.md](views.md#keeping-open-views-current-centralu-extension)), `external_app_runs_changed` (a row this app's Runs panel shows
-began or ended: read `apps.runs` again, [trust-lifecycle-calls.md](trust-lifecycle-calls.md#run-records)), `external_app_questions_changed` (a capability question
-opened or closed: read `apps.questions` again), and `app_view` (an inline view opened, got its
+began or ended: read `apps.runs` again, [trust-lifecycle-calls.md](trust-lifecycle-calls.md#run-records)), and `app_view` (an inline view opened, got its
 result, was cancelled, closed or refused; stored without bodies, so a reopened UI can draw
-placeholders). A capability question a session's chain raised is that session's
-`approval_request` with `detail.kind: "capability"`.
+placeholders).

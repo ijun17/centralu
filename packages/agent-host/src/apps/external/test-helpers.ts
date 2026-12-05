@@ -114,18 +114,13 @@ export function memoryLedger(): RunLedger & { rows: AppRunRow[]; failures: { run
  * rejects with "not part of this test". If an unused-in-this-test body silently succeeded instead,
  * the test would never see a call it should not have received.
  */
-export function fakeBrokerHost(over: Partial<BrokerHost>): BrokerHost {
+export function fakeBrokerHost(over: Partial<BrokerHost> = {}): BrokerHost {
   const never = (what: string) => () => Promise.reject(new Error(`${what} is not part of this test`))
   return {
     defaultAgentTool: () => 'claude',
     agentLabel: (tool) => (tool === 'claude' ? 'Claude Code' : tool),
     startAgent: never('startAgent'),
     hostData: never('hostData'),
-    // A test that does not ask about this is treated as if the person allowed it immediately — a
-    // test that checks the asking replaces this in place
-    askCapability: async () => 'allow',
-    // No caller under `safe` (#2237): a declared request runs with no card. A test of the card sets this to true
-    asksPerson: () => false,
     ...over,
   }
 }

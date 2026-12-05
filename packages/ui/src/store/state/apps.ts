@@ -1,6 +1,5 @@
 import type { AppArrival } from '@cc/core'
 import type {
-  AppQuestion,
   ExternalAppInfo,
 } from '@cc/protocol/client'
 
@@ -25,18 +24,8 @@ export type AppsSlice = {
   appArrivals: AppArrival[]
   appsSeen: Record<string, string[]>
   dismissAppArrival(key: string): void
-  /**
-   * Capability questions of chains a view started (M4 D-4), the host's `apps.questions`, shown on the `origin` app's
-   * pinned view. A session's chains ask through its approval card instead.
-   */
-  appQuestions: AppQuestion[]
-  /** Raised when the questions change: the runs panel reads its remembered answers again */
-  appQuestionsVersion: number
   /** Raised when a cross-project consent is added or revoked (#371): Settings reads its list again */
   projectConsentsVersion: number
-  refreshAppQuestions(): Promise<void>
-  /** A failure (the question already closed) is toasted and the list read again */
-  answerAppQuestion(questionId: string, decision: 'allow' | 'deny'): Promise<void>
   /**
    * Removes a user-folder app (M4 A-7), on `machine` only (#82); the caller confirms first. Returns whether it was
    * removed; a failure is toasted.

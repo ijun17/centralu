@@ -1,37 +1,16 @@
 import { appKeyOf, noSuchAppText, sameApp } from '@cc/protocol/client'
-import type { AppPermission, AppUsage, AppQuestion } from '@cc/protocol/client'
+import type { AppPermission, AppUsage } from '@cc/protocol/client'
 import type { AppRegistry } from './app-registry.js'
 import type { Emit } from './event-bus.js'
 
-/** What a person decides about an app: capability questions, remembered permissions, usage, sharing and secrets (M4 D, E) */
+/** What a person decides about an app: remembered permissions, usage, sharing and secrets (M4 D, E) */
 export class AppSettingsMock {
   readonly secretWrites: { appId: string; projectId: string | null; name: string; value: string | null }[] = []
   readonly sharedWrites: { appId: string; projectId: string; shared: boolean }[] = []
-  /** Set up with `askAppQuestion`; an answer resolves the waiting side, so "answering resumes the screen's call" is real */
-  appQuestionList: AppQuestion[] = []
-  readonly answeredQuestions: { questionId: string; decision: 'allow' | 'deny' }[] = []
-  private questionWaiters = new Map<string, (d: 'allow' | 'deny') => void>()
   readonly appPermissions = new Map<string, AppPermission[]>()
   readonly appUsage = new Map<string, AppUsage>()
   readonly forgottenPermissions: { appId: string; projectId: string | null; capability: string }[] = []
-  /** Resolves once an answer arrives */
-  askAppQuestion(q: AppQuestion): Promise<'allow' | 'deny'> {
-    this.appQuestionList.push(structuredClone(q))
-    this.emit({ type: 'external_app_questions_changed' })
-    return new Promise((resolve) => this.questionWaiters.set(q.id, resolve))
-  }
   readonly apps = {
-    // As the host: an answer removes it and broadcasts; a closed question is rejected
-    questions: async (): Promise<AppQuestion[]> => structuredClone(this.appQuestionList),
-    answerQuestion: async (questionId: string, decision: 'allow' | 'deny') => {
-      const at = this.appQuestionList.findIndex((q) => q.id === questionId)
-      if (at === -1) throw new Error('That question is no longer open — it timed out, or the app stopped waiting')
-      this.appQuestionList.splice(at, 1)
-      this.answeredQuestions.push({ questionId, decision })
-      this.emit({ type: 'external_app_questions_changed' })
-      this.questionWaiters.get(questionId)?.(decision)
-      this.questionWaiters.delete(questionId)
-    },
     permissions: async (appId: string, projectId: string | null): Promise<AppPermission[]> =>
       structuredClone(this.appPermissions.get(appKeyOf(projectId, appId)) ?? []),
     forgetPermission: async (appId: string, projectId: string | null, capability: string) => {

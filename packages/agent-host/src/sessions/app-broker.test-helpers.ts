@@ -161,13 +161,6 @@ export type BrokerWorld = {
   events: NormalizedEvent[]
   projectId: string
   /**
-   * Answers the capability question (M4 D-4; asked only with a caller under `safe`, #2237) in place
-   * of a person, on a session's card and on a screen alike — allowed by default (for a test that
-   * does not care about the question itself). null means nobody answers, and the test inspects the
-   * card or the screen's question and answers it directly.
-   */
-  answerCapabilities: 'allow' | 'deny' | null
-  /**
    * Answers the host's card for an app call made through `appCall` (#2231: a write asks under safe and normal) in place
    * of a person — allowed by default, for a test about something else. null means nobody answers.
    */
@@ -221,23 +214,6 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
         })
       }
     }
-    // Answer in place of the person — **after** the card has stood up, as a real person would (answering on the same tick would test an ordering that does not actually occur)
-    if (e.type === 'approval_request' && e.detail.kind === 'capability' && w?.answerCapabilities) {
-      const answer = w.answerCapabilities
-      timers.after(5, () => {
-        try {
-          w.mgr.inputs.respondApproval(e.sessionId, e.requestId, answer)
-        } catch {
-          // the card was already closed in the meantime
-        }
-      })
-    }
-    if (e.type === 'external_app_questions_changed' && w?.answerCapabilities) {
-      const answer = w.answerCapabilities
-      timers.after(5, () => {
-        for (const q of w.mgr.hostCards.appQuestionList()) void w.rpc('apps.answerQuestion', { questionId: q.id, decision: answer }).catch(() => {})
-      })
-    }
   }
   const mgr = new HostSessionManager(store, adapters, onEvent, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
@@ -256,7 +232,6 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
   const projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id
   await rpc('projects.setTrusted', { projectId, trusted: true })
   w = {
-    answerCapabilities: 'allow',
     answerAppCalls: 'allow',
     root,
     repo,

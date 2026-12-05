@@ -247,8 +247,6 @@ export class HostTenure {
     for (const readers of this.host.inputs.turnObservers.values()) for (const observer of readers) observer.fail(new Error(why))
     for (const ask of [...this.host.hostCards.hostAsks.values()]) ask.resolve(null)
     this.host.hostCards.hostAsks.clear()
-    for (const q of [...this.host.hostCards.appQuestions.values()]) q.resolve(null)
-    this.host.hostCards.appQuestions.clear()
     this.host.apps.appAccess?.dispose()
     this.host.apps.appsHub?.dispose()
   }

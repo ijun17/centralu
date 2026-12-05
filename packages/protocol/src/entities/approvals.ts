@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { GitSource } from './git.js'
-import { AppId, PermissionPreset } from './ids.js'
+import { PermissionPreset } from './ids.js'
 import { AgentDifficulty } from './tools.js'
 import { trimmed } from '../tolerant.js'
 
@@ -51,13 +51,6 @@ const ApprovalDetailKinds = z.discriminatedUnion('kind', [
    * window that does not know it reads `raw`, so the question is the whole card in every build.
    */
   z.object({ kind: z.literal('other'), raw: z.string(), about: z.string().optional() }),
-  z.object({
-    kind: z.literal('capability'),
-    app: z.object({ appId: AppId, projectId: z.string().nullable(), name: z.string() }),
-    /** `agent:<tool>`, `app:<scope>/<app>` or `host:<name>` */
-    capability: z.string(),
-    text: z.string(),
-  }),
   /**
    * A session of one project using another project's apps, raised by the host the first time a session of `from` asks. Three
    * answers: allow once, always (remembered for the pair, revocable in Settings), deny (not remembered).

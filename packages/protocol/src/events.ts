@@ -457,8 +457,6 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
     requestId: z.string(),
     outcome: HostRequestOutcome,
   }),
-  // Refetch `apps.questions`. A chain that started from a session raises that session's `approval_request` instead
-  z.object({ ...appScoped, type: z.literal('external_app_questions_changed') }),
   // Sent after the write: a screen must not guess the moment from the Assistant's `tool_call`, which comes before the
   // save. Refetch `agents.mcpProposals` and `agents.skillProposals`
   z.object({ ...appScoped, type: z.literal('assistant_proposals_changed') }),

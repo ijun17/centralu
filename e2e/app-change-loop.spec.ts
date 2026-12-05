@@ -115,13 +115,11 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
     timing: { idleMs: 60_000, graceMs: 1_000, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000 },
   })
   rt.refresh()
-  // The session the app starts — the person approved it immediately, and it starts once the test releases it
+  // The session the app starts: it starts once the test releases it
   let release: () => void = () => {}
   rt.attachBrokerHost({
     defaultAgentTool: () => 'claude',
     agentLabel: () => 'Claude Code',
-    askCapability: async () => 'allow',
-    asksPerson: () => false,
     hostData: () => Promise.reject(new Error('not part of this test')),
     startAgent: async () => {
       await new Promise<void>((r) => (release = r))

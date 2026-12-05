@@ -295,8 +295,6 @@ export const ROUTES: { readonly [M in RpcMethodName]: Route } = {
   'apps.closeView': view(['instanceId']),
   // The hub's own leases; another machine's ids are passed over (views/view-host.ts `hold`)
   'apps.holdViews': HUB,
-  'apps.questions': HUB,
-  'apps.answerQuestion': HUB,
   'apps.importPrepare': HUB,
   'apps.importCommit': HUB,
   'apps.importCancel': HUB,

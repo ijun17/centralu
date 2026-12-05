@@ -5,7 +5,7 @@ import { isAppAgent } from './session-facts.js'
 import type { AgentRunRequest, AgentRunResult, AppCheckReport, AppRef, HostCapability } from '../apps/external/runtime.js'
 import { lowestPreset } from './start-agent.js'
 import type { CreateSessionParams, ExternalAppInfo, PermissionPreset, ProjectInfo, SessionInfo, ToolName } from '@cc/protocol'
-import { appKeyOf, BUILDER_DEMANDS, noSuchAppText, sameApp, errorMessage } from '@cc/protocol'
+import { appKeyOf, noSuchAppText, sameApp, errorMessage } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { inTurn } from '../idle.js'
@@ -337,12 +337,8 @@ export class AppSessions {
     }
   }
 
-  /**
-   * The lowest preset among the calls open into an app (`appAgentPreset` over `AppCalls.agentCallers`): what its agent
-   * runs under, and, at `safe`, whether the person is asked before the app uses what it declares (#2237,
-   * `BrokerHost.asksPerson`). One reading for both, so an agent that would run under `safe` is exactly one that asks first
-   */
-  callersPreset(callers: AgentRunRequest['callers']): PermissionPreset {
+  /** The lowest preset among the calls open into an app (`appAgentPreset` over `AppCalls.agentCallers`): what its agent runs under */
+  private callersPreset(callers: AgentRunRequest['callers']): PermissionPreset {
     return appAgentPreset(callers, (sessionId) => this.host.meta.get(sessionId)?.permissionPreset)
   }
 

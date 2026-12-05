@@ -182,7 +182,6 @@ describe('answering from a list row (#543)', () => {
     expect(answersInPlace({ kind: 'file_edit', path: 'a.ts, b.ts', diffPreview: '', multi: true })).toBe(false)
     expect(answersInPlace({ kind: 'agent_start', project: { id: 'p', name: 'w' }, tool: 'Codex', preset: 'safe', text: 'x' })).toBe(false)
     expect(answersInPlace({ kind: 'project_access', from: { id: 'a', name: 'A' }, to: { id: 'b', name: 'B' }, text: 'x' })).toBe(false)
-    expect(answersInPlace({ kind: 'capability', app: { appId: 'app-x', projectId: null, name: 'X' }, capability: 'host:x', text: 'x' })).toBe(false)
     expect(answersInPlace({ kind: 'project_create', name: 'n', path: '/n' })).toBe(false)
     expect(answersInPlace({ kind: 'centralu_update', action: 'install' })).toBe(false)
     expect(answersInPlace({ kind: 'other', raw: '{}' })).toBe(false)

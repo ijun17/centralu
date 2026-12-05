@@ -518,7 +518,7 @@ own. The UI still talks to one host; linking added to the protocol and raised no
   for the mark (#1611). The next read without the failure carries no mark (`unreachable` is absent, not `false`).
 - **Events.** A linked machine's session events reach the UI under the hub's own `seq`, with ids
   qualified; one about the remote host itself (`update_status`, `themes_changed`, `prefs_changed`,
-  `app_state_changed`, `agent_versions`, `external_app_questions_changed`,
+  `app_state_changed`, `agent_versions`,
   `orchestrator_proposals_changed`, an `error` with no
   session) is dropped. Terminal frames arrive with the qualified terminal id. `machine_status`
   carries a link's whole `MachineInfo` whenever its state changes. `machine_resync` says that what

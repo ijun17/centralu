@@ -116,18 +116,6 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     detail: { kind: 'file_edit', path: 'a.ts', diffPreview: '+x', multi: false },
   },
   { type: 'approval_request', sessionId: 's1', requestId: 'r3', detail: { kind: 'other', raw: '{}' } },
-  // A capability card is raised by the host
-  {
-    type: 'approval_request',
-    sessionId: 's1',
-    requestId: 'cap-1',
-    detail: {
-      kind: 'capability',
-      app: { appId: 'notes', projectId: 'p1', name: 'Notes' },
-      capability: 'agent:claude',
-      text: 'run an agent (Claude Code) in a new session',
-    },
-  },
   {
     type: 'approval_request',
     sessionId: 's1',
@@ -526,7 +514,6 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     },
   },
   { type: 'host_request_resolved', requestId: 'r1', outcome: 'allowed' },
-  { type: 'external_app_questions_changed' },
   // Carries nothing: the screen refetches both proposal lists
   { type: 'assistant_proposals_changed' },
   { type: 'project_consents_changed' },

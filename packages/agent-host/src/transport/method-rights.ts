@@ -251,8 +251,6 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   'apps.builder': 'everyday',
   'apps.errors': 'everyday',
   'apps.reach': 'everyday',
-  'apps.questions': 'everyday',
-  'apps.answerQuestion': 'window',
   'projectConsents.list': 'everyday',
   'projectConsents.revoke': 'everyday',
   'apps.permissions': 'everyday',

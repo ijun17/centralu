@@ -16,7 +16,6 @@ const READS: Partial<Record<NormalizedEvent['type'], Read>> = {
   prefs_changed: (get) => get().refreshPrefs(),
   // What changed is not carried, so the whole list is read
   external_apps_changed: (get) => get().refreshExternalApps(),
-  external_app_questions_changed: (get) => get().refreshAppQuestions(),
   assistant_proposals_changed: proposals,
   projects_changed: async (get, set, e) => {
     await get().refreshProjects()

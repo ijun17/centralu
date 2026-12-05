@@ -439,8 +439,6 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
       errors: (appId, projectId, machine) => rpc.call('apps.errors', { appId, projectId, ...on(machine) }),
       reach: (sessionId, appId, projectId) => rpc.call('apps.reach', { sessionId, appId, projectId }),
       sendError: (appId, projectId, at, machine) => rpc.call('apps.sendError', { appId, projectId, at, ...on(machine) }),
-      questions: () => rpc.call('apps.questions', {}),
-      answerQuestion: (questionId, decision) => done(rpc.call('apps.answerQuestion', { questionId, decision })),
       permissions: (appId, projectId, machine) => rpc.call('apps.permissions', { appId, projectId, ...on(machine) }),
       forgetPermission: (appId, projectId, capability, machine) => done(rpc.call('apps.forgetPermission', { appId, projectId, capability, ...on(machine) })),
       usage: (appId, projectId, machine) => rpc.call('apps.usage', { appId, projectId, ...on(machine) }),

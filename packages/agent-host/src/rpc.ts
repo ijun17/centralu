@@ -663,8 +663,6 @@ export function createRpcHandler(
     },
     // A capability question (M4 D-4) — one from a chain started by a view. One started by a session
     // comes through `agents.respondApproval` as that session's own approval card
-    'apps.questions': async () => mgr.hostCards.appQuestionList(),
-    'apps.answerQuestion': async ({ questionId, decision }) => ack(mgr.hostCards.answerAppQuestion(questionId, decision)),
     'apps.permissions': async ({ appId, projectId }) => {
       return requireExternalApps().permissions({ appId, projectId })
     },

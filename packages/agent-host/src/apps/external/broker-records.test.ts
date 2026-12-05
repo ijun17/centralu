@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ExternalApps, type AppCaller, type AppRef, type BrokerHost } from './runtime.js'
+import { memoryCapabilityBook } from './capabilities.js'
 import { PROJECT_APPS, fakeBrokerHost, memoryLedger, plantApp, until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
@@ -28,12 +29,13 @@ const SESSION: AppCaller = { kind: 'session', sessionId: 's1' }
 const rowsOf = (appId: string) => ledger.rows.filter((r) => r.appId === appId)
 const brokerRows = () => ledger.rows.filter((r) => r.kind === 'broker')
 
-const make = (host: Partial<BrokerHost> = {}) => {
+const make = (host: Partial<BrokerHost> = {}, permissions = memoryCapabilityBook()) => {
   rt = new ExternalApps({
     projects: () => [{ id: 'p1', path: join(root, 'p1'), trusted: true }],
     dataRoot: join(root, 'data'),
     reservedIds: [],
     runs: ledger,
+    permissions,
     timing: { idleMs: 60_000, graceMs: 500, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000 },
   })
   rt.refresh()
@@ -86,8 +88,10 @@ describe('one row per request — under the run that triggered it', () => {
 
   it('a denial is also a row — outside the declaration (host data), or not allowed by the person (agent)', async () => {
     plant('notes', { agent: true })
-    // A caller under safe, so the person is asked (#2237), and denies
-    make({ asksPerson: () => true, askCapability: async () => 'deny' })
+    // The person denied it once, and the deny is remembered
+    const book = memoryCapabilityBook()
+    book.put(ref('notes'), { capability: 'agent:claude', text: 'run an agent', decision: 'deny', stamp: 'any', decidedAt: 1 })
+    make({}, book)
     const undeclared = await ask('notes', 'host_data', { name: 'sessions.list' })
     const denied = await ask('notes', 'run_agent', { task: 'x' })
     expect(brokerRows().map((r) => [r.tool, r.status, r.parentRunId])).toEqual([
@@ -126,22 +130,21 @@ describe('one row per request — under the run that triggered it', () => {
   it('when a request is cancelled, its row closes as cancelled', async () => {
     plant('notes', { agent: true })
     let started = false
-    // A caller under safe, so the person is asked (#2237), and has not answered when the request is cancelled
+    const ac = new AbortController()
+    // The agent's start has not answered when the request is cancelled
     make({
-      asksPerson: () => true,
-      askCapability: (_q, signal) =>
-        new Promise((resolve) => {
+      startAgent: () =>
+        new Promise((_resolve, reject) => {
           started = true
-          signal.addEventListener('abort', () => resolve(null), { once: true })
+          ac.signal.addEventListener('abort', () => reject(new Error('the start was stopped')), { once: true })
         }),
     })
-    const ac = new AbortController()
     const pending = ask('notes', 'run_agent', { task: 'x' }, {}, ac.signal)
     await until(() => started, (s) => s)
     ac.abort()
     expect((await pending).outcome.status).toBe('cancelled')
     const [row] = await until(brokerRows, (l) => l[0]?.status !== 'running')
-    expect(row).toMatchObject({ tool: 'run_agent', status: 'cancelled', error: 'cancelled while waiting for the person' })
+    expect(row).toMatchObject({ tool: 'run_agent', status: 'cancelled', error: 'the start was stopped' })
   })
 })
 

@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ExternalApps, type AppRef } from './runtime.js'
+import { memoryCapabilityBook, type CapabilityBook } from './capabilities.js'
 import { appTemplateDir, scaffoldApp } from './scaffold.js'
 import { fakeBrokerHost, until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
@@ -37,11 +38,12 @@ afterEach(async () => {
 const ref = (appId: string): AppRef => ({ projectId: 'p1', appId })
 const SESSION = { kind: 'session' as const, sessionId: 's1' }
 
-function make() {
+function make(permissions?: CapabilityBook) {
   rt = new ExternalApps({
     projects: () => [{ id: 'p1', path: projRoot, trusted: true }],
     dataRoot,
     reservedIds: [],
+    ...(permissions ? { permissions } : {}),
     timing: { idleMs: 60_000, graceMs: 1_000, backoffBaseMs: 20, maxFailures: 5, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000 },
   })
   rt.refresh()
@@ -207,15 +209,14 @@ describe('the list\'s lastErrorAt (C-6)', () => {
 })
 
 /**
- * A capability the person denied (D-4) — measured: a tool that stopped because the person pressed
- * Deny (or hit a remembered denial) showed up as an app error, complete with a stack trace and a
- * "Send to builder" button under the fixed screen. But the host already knows: the broker line
- * beneath that run got a `refused` from the person's answer. The bundle now carries that decision
+ * A capability the person denied (D-4) — measured: a tool that stopped on a remembered denial showed up as an app
+ * error, complete with a stack trace and a "Send to builder" button under the fixed screen. But the host already
+ * knows: the broker line beneath that run got a `refused` from the person's answer. The bundle now carries that decision
  * — the screen states it plainly, and it is not sent to the building session
  * (builder-requests.test.ts).
  */
 describe('a call stopped by a denied capability is not an app bug', () => {
-  it('carries the decision whether it was a pressed Deny, a remembered denial, or the failure of an app that called the denied one — a real bug still comes through as itself', async () => {
+  it('carries the decision whether it was a remembered denial or the failure of an app that called the denied one — a real bug still comes through as itself', async () => {
     const summarize = `centralu.tool(server, 'summarize', { description: 'Sum up', inputSchema: z.object({}), annotations: { readOnlyHint: true } }, async () => ({
     content: [{ type: 'text', text: String(await centralu.agent('sum up')) }],
   }))`
@@ -230,19 +231,19 @@ describe('a call stopped by a denied capability is not an app bug', () => {
   })`),
       (m) => (m.uses = { apps: ['notes'] }),
     )
-    const r = make()
-    const asked: string[] = []
-    // The person denies the agent, and allows board to call notes
-    r.attachBrokerHost(fakeBrokerHost({ asksPerson: () => true, askCapability: async (q) => (asked.push(q.capability), q.capability.startsWith('agent:') ? 'deny' : 'allow') }))
+    // The person denied the agent once, and the deny is remembered
+    const book = memoryCapabilityBook()
+    book.put(ref('notes'), { capability: 'agent:claude', text: 'run an agent (Claude Code) in a new session', decision: 'deny', stamp: 'any', decidedAt: 1 })
+    const r = make(book)
+    r.attachBrokerHost(fakeBrokerHost())
     const denied = { appId: 'notes', projectId: 'p1', name: 'App notes', capability: 'agent:claude', text: 'run an agent (Claude Code) in a new session' }
 
     const first = await r.call(ref('notes'), 'summarize', {}, SESSION)
     expect(first.status).toBe('error')
     expect(r.errors(ref('notes')).latest).toMatchObject({ kind: 'tool', tool: 'summarize', runId: first.runId, denied })
 
-    // A remembered denial — does not ask again, and it is the same decision
+    // Again: the same decision
     const again = await r.call(ref('notes'), 'summarize', {}, SESSION)
-    expect(asked).toEqual(['agent:claude'])
     expect(r.errors(ref('notes')).latest).toMatchObject({ runId: again.runId, denied })
 
     // board's failure from calling notes also has that denial as its reason

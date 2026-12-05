@@ -179,7 +179,6 @@ export class Qualifier {
   /** `ApprovalDetail`: the kinds that name a project */
   approvalDetail(d: unknown): unknown {
     if (!isObj(d)) return d
-    if (d.kind === 'capability' && isObj(d.app)) return { ...d, app: { ...d.app, projectId: this.maybeId(d.app.projectId) } }
     if (d.kind === 'project_access') {
       const side = (x: unknown) => (isObj(x) ? { ...x, id: this.maybeId(x.id) } : x)
       return { ...d, from: side(d.from), to: side(d.to) }
@@ -352,7 +351,6 @@ export class Qualifier {
       case 'prefs_changed':
       case 'app_state_changed':
       case 'agent_versions':
-      case 'external_app_questions_changed':
       case 'assistant_proposals_changed':
         return null
       case 'error':

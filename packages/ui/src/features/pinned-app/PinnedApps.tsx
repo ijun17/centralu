@@ -1,7 +1,6 @@
 import { TrustProjectButton } from '../project/TrustCard.jsx'
 import { appKeyOf } from '@cc/core'
-import { sameApp } from '@cc/protocol/client'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { gridScreenAppKeys, projectScreenAppKeys, registerPinnedFrame, returnsToPanel, useStore, type PinnedView } from '../../store/store.js'
 import { type ExternalCatalogApp, useExternalApp, viewMustClose } from '../../store/app-catalog.js'
 import { projectLabelOf } from '../../store/names.js'
@@ -16,7 +15,6 @@ import { ErrorTail } from './ErrorTail.jsx'
 import { FixBar } from './FixBar.jsx'
 import { useAppBuilder } from './useAppBuilder.js'
 import { UpdatedCue } from './UpdatedCue.jsx'
-import { CapabilityAsk } from './CapabilityAsk.jsx'
 import { SecretsPanel, missingSecrets } from './AppSecrets.jsx'
 import { ReviewAndEnable } from '../app-share/ReviewAndEnable.jsx'
 import { VersionsPanel } from '../app-share/VersionsPanel.jsx'
@@ -145,15 +143,6 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
     setRunsOpen(true)
     takeRunsAsk(pv.key)
   }, [runsAsked, visible, pv.key, takeRunsAsk])
-  // A capability question from this view's chain (M4 D-4), oldest first. Filtered here: a selector returning a new
-  // array would change on every store change
-  const questions = useStore((s) => s.appQuestions)
-  const asking = useMemo(
-    // The questions are this computer's own: another machine's user-folder app of the same id never matches one (`sameApp` reads the machine)
-    () => questions.find((q) => sameApp(q.origin, pv)) ?? null,
-    [questions, pv],
-  )
-
   // The view's `ui/message` (B-4) waits while MessageAsk asks which session (useMessageAsk); nothing goes before the pick
   const sendViewMessage = useStore((s) => s.sendViewMessage)
   const { ask, onMessage, take, settle: settleAsk } = useMessageAsk()
@@ -388,7 +377,6 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
           <ErrorTail app={app} builder={builder} onShowBuilder={showBuilder} onShowRuns={showRuns} />
           <FixBar app={app} pv={pv} builder={builder} onShowBuilder={showBuilder} />
           {ask && <MessageAsk appTitle={app?.title ?? pv.appId} projectId={pv.projectId} ask={ask} onAnswer={(id) => void answer(id)} />}
-          {asking && <CapabilityAsk question={asking} visible={mode !== 'hidden'} />}
         </div>
         {/* Drawn only while visible — if the focus view drew the same session while this is hidden, one conversation would stand in two panels */}
         {builderOpen && visible && builder.id && <BuilderPane sessionId={builder.id} onClose={() => setBuilderOpen(false)} />}

@@ -62,8 +62,6 @@ export function ProjectHeader({
     (s) =>
       !!rootApp && s.view === 'app' && !!s.focusedApp && appKeyOf(s.focusedApp.projectId, s.focusedApp.appId, s.focusedApp.machine) === rootApp.key,
   )
-  // A chain its view started waits on the person (M4 D-4): the mark says so, as an app row's "asks you" does
-  const appAsks = useStore((s) => !!rootApp && s.appQuestions.some((q) => q.origin.appId === rootApp.appId && (q.origin.projectId ?? null) === projectId))
   const openRootApp = rootApp ? () => openApp(projectId, rootApp.appId) : undefined
   // Shown folded and open, so the counts stay in place across toggles
   const summary = foldSummary(sessions)
@@ -144,13 +142,12 @@ export function ProjectHeader({
             className={`-my-1 flex shrink-0 items-center ${rootApp.status.runnable ? '' : 'opacity-50'}`}
             data-testid={`project-app-mark-${project.name}`}
             data-status={rootApp.info.status}
-            data-asking={appAsks || undefined}
           >
             <IconButton
-              label={`Open the app ${rootApp.title}${rootApp.status.reason ? ` — ${rootApp.status.label.toLowerCase()}: ${rootApp.status.reason}` : ''}${appAsks ? ' — it asks you' : ''}`}
+              label={`Open the app ${rootApp.title}${rootApp.status.reason ? ` — ${rootApp.status.label.toLowerCase()}: ${rootApp.status.reason}` : ''}`}
               onClick={openRootApp}
               testId={`project-app-${project.name}`}
-              lit={appShown || appAsks}
+              lit={appShown}
             >
               <AppIcon />
             </IconButton>

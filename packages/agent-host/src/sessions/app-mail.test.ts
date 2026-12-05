@@ -174,27 +174,6 @@ describe('run_agent — a session under the app, whose work is mail from it (des
   })
 
   /*
-   * #2237: whether the person is asked before an app runs an agent and the preset the agent runs under are one reading
-   * (`AppSessions.callersPreset`), so an agent that runs under `safe` is exactly one the person was asked about first.
-   */
-  it('the person is asked first exactly when the agent would run under safe', async () => {
-    plant('project', 'notes', { agent: true })
-    rt.refresh()
-    claude.onSend = (h) => {
-      h.say('ok')
-      h.done()
-    }
-    const cards = () => events.filter((e) => e.type === 'approval_request' && e.detail.kind === 'capability').length
-    for (const preset of ['auto', 'edits', 'normal', 'safe'] as const) {
-      const caller = (await rpc('agents.createSession', { projectId, cwd: repo, tool: 'claude', permissionPreset: preset })) as SessionInfo
-      const before = cards()
-      expect(brokerSaid(await callFromSession(caller, 'app-notes', { args: { task: 'Summarize.' } }))).toMatchObject({ isError: false })
-      expect([cards() - before, agentsMade().at(-1)!.permissionPreset], preset).toEqual([preset === 'safe' ? 1 : 0, preset])
-      rt.forgetPermission({ projectId, appId: 'notes' }, 'agent:claude')
-    }
-  })
-
-  /*
    * The cap is every call open into the app, not the run id the app cites, so the app's own code cannot reach `auto`
    * through a screen's call while a session's call is open (#1993).
    */

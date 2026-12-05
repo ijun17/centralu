@@ -1,4 +1,3 @@
-import { durationText } from '../../timing.js'
 import { randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/server'
 import { z } from 'zod'
@@ -8,7 +7,6 @@ import {
   capabilityKey,
   hostCapabilityText,
   isHostCapability,
-  usesStamp,
   type Capability,
   type CapabilityBook,
   type HostCapability,
@@ -16,7 +14,7 @@ import {
 import type { AppManifest } from './manifest.js'
 import type { AppRef } from './ref.js'
 import { RunRow, type RunLedger } from './runs.js'
-import { appKeyOf, sameApp } from '@cc/protocol'
+import { sameApp } from '@cc/protocol'
 import { NO_AGENT_ADAPTER } from '../../tool-answers.js'
 
 /**
@@ -92,13 +90,6 @@ export type DeskApps = {
    */
   chain(runId: string): { ref: AppRef; tool: string }[]
   /**
-   * **Who started** the chain this run belongs to (D-4) — walking up through parents to the first
-   * caller that is not an app. If it is a session, the question is attributed to that session; if a
-   * screen, to that app's fixed screen. Returns null if the chain can no longer be followed (the
-   * parent has already ended).
-   */
-  origin(runId: string): CapabilityOrigin | null
-  /**
    * Where every call open into this app now starts (owner decision 2026-11-05), not only the cited run's: an app could
    * cite a run of its own that a screen holds open while it serves a session's call. A call another app made counts
    * that app's own callers, so an app called through `call_app` inherits its caller's cap
@@ -125,28 +116,8 @@ export type DeskApps = {
 /** One capability the person denied — which app tried to do what (the exact wording shown in the question). The place to reverse it is that app's runs panel */
 export type CapabilityDenial = { app: AppRef; name: string; capability: string; text: string }
 
-/** Where a question is attributed — the session that started the chain, or the app of the screen that started it */
+/** Where an app call chain started: a session, or the app of the screen that started it */
 export type CapabilityOrigin = { kind: 'session'; sessionId: string } | { kind: 'view'; app: AppRef }
-
-/** One thing asked of the person (D-4) — built by the desk and handed to the host */
-export type CapabilityQuestion = {
-  /** The app that wants to use the capability */
-  app: AppRef
-  appName: string
-  /** The memory key (`capabilityKey`) */
-  capability: string
-  /** What it wants to do — "run an agent (Claude Code) in a new session" */
-  text: string
-  origin: CapabilityOrigin
-  /**
-   * When it was asked. Comes from **the same clock read** as the expiry — if the receiving side read
-   * `Date.now()` separately instead, the 1ms drift between the two would turn a "5-minute question"
-   * into 4 minutes 59.999 seconds (a test occasionally caught exactly that).
-   */
-  askedAt: number
-  /** If there is no answer by this time, the desk closes it as a denial */
-  expiresAt: number
-}
 
 /** The part of the broker's body the host's core fills in */
 export type BrokerHost = {
@@ -166,18 +137,6 @@ export type BrokerHost = {
   hostData(name: HostCapability, app: AppRef): Promise<Record<string, unknown>>
   /** The human-readable name of an agent tool — written into the question ("Claude Code") */
   agentLabel(tool: string): string
-  /**
-   * Asks the person (D-4) — through that session's approval card if the chain started from a
-   * session, or on that app's fixed screen if it started from a screen. If the signal fires (time
-   * ran out, the request was cancelled), withdraws the question and resolves with null. Remembering
-   * the answer is the desk's job.
-   */
-  askCapability(q: CapabilityQuestion, signal: AbortSignal): Promise<'allow' | 'deny' | null>
-  /**
-   * Whether the person is asked before a declared request runs (#2237): only when the lowest preset among the calls open
-   * into the app is `safe`, the same reading that holds the app's agent (`appAgentPreset`), so the two cannot disagree
-   */
-  asksPerson(callers: AgentCaller[]): boolean
   /**
    * Mails a session that called the app, from the app, needing no reply (#1161 item 1, design §12). Throws with a reason the
    * app reads when it cannot be sent (the session is gone)
@@ -326,26 +285,12 @@ function pickAgentTool(declared: boolean | string[] | undefined, requested: stri
 
 export class BrokerDesk {
   private host: BrokerHost | null = null
-  /**
-   * What is currently being asked of the person — one per (app, capability). If two requests from the
-   * same app try to use the same capability at the same time, only one question is asked (the second
-   * waits on the first's answer). The question is withdrawn once every waiter has left, or once time
-   * runs out.
-   */
-  private asking = new Map<string, { answer: Promise<'allow' | 'deny' | null>; waiters: number; withdraw: AbortController; timedOut: boolean }>()
-
   constructor(
     private apps: DeskApps,
     private book: CapabilityBook,
-    /** The cap on waiting for the person's answer (the runtime's timing — reduced by tests) */
-    private timing: () => { questionMs: number },
     /** Where a row is kept per request (D-6) — the same thing as the runtime's run ledger. Nothing is kept if absent */
     private ledger: RunLedger | null = null,
   ) {}
-
-  private questionMs(): number {
-    return this.timing().questionMs
-  }
 
   /** The host's core fills in the body (`SessionAppWiring.useExternalApps`). Empties it if null */
   attach(host: BrokerHost | null): void {
@@ -445,7 +390,7 @@ export class BrokerDesk {
     }
     const host = this.host
     if (!host) return refuse('host_data is unavailable: this Centralu has no host data to give')
-    const denied = await this.permit('host_data', app, { kind: 'host', name }, hostCapabilityText(name, app.ref.projectId === null ? 'user' : 'project'), call)
+    const denied = this.permit('host_data', app, { kind: 'host', name }, hostCapabilityText(name, app.ref.projectId === null ? 'user' : 'project'), call)
     if (denied) return denied
     const data = await host.hostData(name, app.ref)
     return { status: 'ok', result: { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data } }
@@ -468,7 +413,7 @@ export class BrokerDesk {
     const picked = pickAgentTool(declared, requested, host.defaultAgentTool(app.ref.projectId))
     if ('error' in picked) return refuse(`run_agent refused: ${picked.error}`)
 
-    const denied = await this.permit('run_agent', app, { kind: 'agent', tool: picked.tool }, `run an agent (${host.agentLabel(picked.tool)}) in a new session`, call)
+    const denied = this.permit('run_agent', app, { kind: 'agent', tool: picked.tool }, `run an agent (${host.agentLabel(picked.tool)}) in a new session`, call)
     if (denied) return denied
 
     const r = await host.startAgent({ app: app.ref, appName: app.name, tool: picked.tool, task, ...(choices?.length ? { choices } : {}), callers: this.apps.agentCallers(app.ref) })
@@ -510,7 +455,7 @@ export class BrokerDesk {
             : `call_app: there is no app "${id}" in this project or in your user folder, and no project is an app called that`,
       )
     }
-    // Runaway prevention (D-5) — before asking the person: they are never bothered with a request that would be refused anyway
+    // Runaway prevention (D-5)
     const path = this.apps.chain(call.parentRunId)
     const shown = [...path, { ref: target, tool }].map((p) => `${p.ref.appId}.${p.tool}`).join(' → ')
     if (path.some((p) => sameApp(p.ref, target) && p.tool === tool)) {
@@ -523,7 +468,7 @@ export class BrokerDesk {
       )
     }
     const where = target.projectId === null && app.ref.projectId !== null ? ' from your user folder' : ''
-    const denied = await this.permit('call_app', app, { kind: 'app', target }, `call the app "${this.apps.name(target)}"${where}`, call)
+    const denied = this.permit('call_app', app, { kind: 'app', target }, `call the app "${this.apps.name(target)}"${where}`, call)
     if (denied) return denied
     const o = await this.apps.call(target, tool, args ?? {}, { kind: 'app', parentRunId: call.parentRunId }, { signal: call.signal })
     // From here, the record is the called app's own row (`Answer`'s delegated). If the called app answered, its answer is returned as-is (if it was a failure, it stays a failure)
@@ -533,114 +478,25 @@ export class BrokerDesk {
   }
 
   /**
-   * Capability approval (D-4, #2237) — the one decision on a request past the declaration. Returns the
-   * result to give the app if denied, or null if allowed. In this order:
-   *
-   * 1. A remembered deny (or any word but `allow`) refuses, whatever `uses` it was given against: with
-   *    no card after it, a deny that lapsed on a manifest change would become an allow nobody gave. It
-   *    holds until forgotten.
-   * 2. A remembered allow given against the current `uses` allows.
-   * 3. Otherwise the request runs with no card and nothing remembered: the declaration is the consent,
-   *    read where it is enforced (an app runs only once the person trusted it with its `uses`), so
-   *    nothing is stored that could outlive it. Except:
-   * 4. When the lowest preset among the calls open into the app is `safe` (`BrokerHost.asksPerson`),
-   *    the person is asked once per (app, capability), where the chain started, and the answer is
-   *    remembered with the `uses` fingerprint: a `safe` session never gains through an app what
-   *    `start_agent` would ask it for (#673, #606). A changed `uses` asks it again.
-   *
-   * The app's call stays alive while this waits (a progress notification over the broker conduit,
-   * `broker.ts`). If the person never answers and the cap (5 minutes) passes, this closes as a
-   * denial, but **remembers nothing** — that is not an answer. It asks again the next time this is
-   * used.
+   * Capability approval (D-4, #2237): returns the result to give the app if denied, or null if allowed. A remembered deny
+   * (or any word but `allow`, #384) refuses until forgotten. Otherwise the request runs with no card: the declaration is
+   * the consent, read where it is enforced (an app runs only once the person trusted it with its `uses`), and an app's
+   * risky tools card where the calling session's preset asks (`asksAbout`, owner 12-06 Q4)
    */
-  private async permit(tool: BrokerToolName, app: DeskApp, capability: Capability, text: string, call: BrokerCall): Promise<Answer | null> {
+  private permit(tool: BrokerToolName, app: DeskApp, capability: Capability, text: string, call: BrokerCall): Answer | null {
     const key = capabilityKey(capability)
-    const stamp = usesStamp(app.manifest.uses)
     const known = this.book.get(app.ref, key)
-    const denied = (): Answer => {
-      this.apps.denied(call.parentRunId, { app: app.ref, name: app.name, capability: key, text })
-      return refuse(deniedText(tool, app.name, text))
-    }
-    // A word a newer build stored is not an allow this build can read (#384): it refuses with the denies
-    if (known && known.decision !== 'allow') return denied()
-    if (known && known.stamp === stamp) return null
-    const host = this.host
-    if (!host) return refuse('the broker is unavailable: there is no one to ask for permission')
-    if (!host.asksPerson(this.apps.agentCallers(app.ref))) return null
-
-    const slot = `${appKeyOf(app.ref)} ${key}`
-    let q = this.asking.get(slot)
-    if (!q) {
-      const withdraw = new AbortController()
-      const askedAt = Date.now()
-      const expiresAt = askedAt + this.questionMs()
-      const entry = {
-        answer: host.askCapability(
-          { app: app.ref, appName: app.name, capability: key, text, origin: this.apps.origin(call.parentRunId) ?? { kind: 'view', app: app.ref }, askedAt, expiresAt },
-          withdraw.signal,
-        ),
-        waiters: 0,
-        withdraw,
-        timedOut: false,
-      }
-      const timer = setTimeout(() => {
-        entry.timedOut = true
-        withdraw.abort()
-      }, expiresAt - Date.now())
-      timer.unref?.()
-      void entry.answer.finally(() => {
-        clearTimeout(timer)
-        if (this.asking.get(slot) === entry) this.asking.delete(slot)
-      })
-      this.asking.set(slot, entry)
-      q = entry
-    }
-    const asked = q
-    asked.waiters += 1
-    call.progress(`waiting for the person to allow ${app.name} to ${text}`)
-    let left = false
-    const leave = () => {
-      if (left) return
-      left = true
-      asked.waiters -= 1
-      // Every waiter has left — there is no longer a reason to ask
-      if (asked.waiters === 0) asked.withdraw.abort()
-    }
-    call.signal.addEventListener('abort', leave, { once: true })
-    let answer: 'allow' | 'deny' | null
-    try {
-      answer = await Promise.race([
-        asked.answer,
-        new Promise<null>((resolve) => (call.signal.aborted ? resolve(null) : call.signal.addEventListener('abort', () => resolve(null), { once: true }))),
-      ])
-    } finally {
-      call.signal.removeEventListener('abort', leave)
-      leave()
-    }
-    if (call.signal.aborted) throw new Error('cancelled while waiting for the person')
-    if (answer === null) {
-      return refuse(
-        asked.timedOut
-          ? `${tool} refused: the person did not answer within ${durationText(this.questionMs())} whether ${app.name} may ${text}. Nothing was remembered — Centralu asks again next time.`
-          : `${tool} refused: the question to the person was withdrawn before an answer`,
-      )
-    }
-    // Even if the answer reaches more than one waiter, it only needs to be remembered once — writing the same value again is harmless
-    this.book.put(app.ref, { capability: key, text, decision: answer, stamp, decidedAt: Date.now() })
-    return answer === 'allow' ? null : denied()
+    if (!known || known.decision === 'allow') return null
+    this.apps.denied(call.parentRunId, { app: app.ref, name: app.name, capability: key, text })
+    return refuse(deniedText(tool, app.name, text))
   }
 
-  /**
-   * The remembered answers for one app (D-4) — shown and forgettable in the runs panel. `current`
-   * means the answer is still used: a deny always (`permit` rule 1), an allow when it was given against
-   * the manifest's current declaration (otherwise a `safe` caller is asked again).
-   */
-  permissions(ref: AppRef, manifestUses: unknown | null): (CapabilityDecisionListed)[] {
-    const stamp = manifestUses === null ? null : usesStamp(manifestUses)
+  /** The remembered answers for one app (D-4), shown and forgettable in the runs panel. `current`: a deny, the only answer `permit` still reads */
+  permissions(ref: AppRef): (CapabilityDecisionListed)[] {
     return this.book
       .list(ref)
       .sort((a, b) => b.decidedAt - a.decidedAt)
-      .map((d) => ({ capability: d.capability, text: d.text, decision: d.decision, decidedAt: d.decidedAt, current: d.decision !== 'allow' || d.stamp === stamp }))
+      .map((d) => ({ capability: d.capability, text: d.text, decision: d.decision, decidedAt: d.decidedAt, current: d.decision !== 'allow' }))
   }
 
   forgetPermission(ref: AppRef, capability: string): void {

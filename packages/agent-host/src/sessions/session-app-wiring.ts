@@ -36,10 +36,10 @@ export type SessionAppWiringHost = Pick<DelegationHost, 'adapters' | 'autoBounda
   Pick<SessionRoleHost, 'roleOf'> & {
     /** A session's row, or `session_not_found` */
     sessionOf: (sessionId: string) => SessionInfo
-    readonly appSessions: Pick<AppSessions, 'appHostData' | 'startAppAgent' | 'callersPreset' | 'archiveAppAgent'>
+    readonly appSessions: Pick<AppSessions, 'appHostData' | 'startAppAgent' | 'archiveAppAgent'>
     /** Mail from an app to a session, and what an app reads of its mail (design §7, §12): `MailSessionsView` */
     readonly mail: AppMail
-    readonly hostCards: Pick<HostCards, 'askCapability' | 'askHost'>
+    readonly hostCards: Pick<HostCards, 'askHost'>
     migrateApprovedMcpServers: AssistantProposals['migrateApprovedMcpServers']
     /** The MCP module's words for an app call and an attach, and the `run_status` tool it adds to every app (tools/app-call-texts.ts) */
     readonly appCallTexts: AppCallTexts
@@ -77,8 +77,6 @@ export class SessionAppWiring {
       startAgent: (req) => this.host.appSessions.startAppAgent(req),
       hostData: (name, app) => this.host.appSessions.appHostData(name, app),
       agentLabel: (tool) => this.host.adapters.get(tool)?.descriptor.label ?? tool,
-      askCapability: (q, signal) => this.host.hostCards.askCapability(q, signal),
-      asksPerson: (callers) => this.host.appSessions.callersPreset(callers) === 'safe',
       // A session of a linked host that called the app hears it there (#1938); one of this host's gets it as mail, needing no reply
       appNotice: async (sessionId, text, app) => {
         const linked = this.linkedNotice?.(sessionId, text, app)

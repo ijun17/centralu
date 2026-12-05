@@ -49,7 +49,6 @@ With the limited credential: runs.
 - `apps.inlineViews`
 - `apps.list`
 - `apps.permissions`
-- `apps.questions`
 - `apps.reach`
 - `apps.restart`
 - `apps.restoreVersion`
@@ -199,7 +198,6 @@ With the limited credential: refused, never a card: the person's own answers and
 - `agents.resolveMcpProposal`
 - `agents.resolveSkillProposal`
 - `agents.respondApproval`
-- `apps.answerQuestion`
 - `apps.closeView`
 - `apps.holdViews`
 - `apps.importCancel`

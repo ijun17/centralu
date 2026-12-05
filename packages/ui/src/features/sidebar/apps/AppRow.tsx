@@ -49,12 +49,8 @@ export function AppRow({
   const active = useStore(
     (s) => s.view === 'app' && !!s.focusedApp && appKeyOf(s.focusedApp.projectId, s.focusedApp.appId, s.focusedApp.machine) === app.key,
   )
-  // A chain from this app's screen waits on an answer (M4 D-4); questions are this computer's, so a remote app never matches
-  const asking = useStore(
-    (s) => !remote && s.appQuestions.some((q) => q.origin.appId === app.appId && (q.origin.projectId ?? null) === app.projectId),
-  )
   // `sessions` are picked by the caller, by machine too (#82): a machine-less filter here would take another machine's session
-  const waitsForYou = asking || appSessionsNeedAttention(sessions)
+  const waitsForYou = appSessionsNeedAttention(sessions)
   // An app running background work (#1236) has Stop on its row; what it does is the icon's tooltip, not text (#1928)
   const busy = app.info.status === 'running' && app.info.busy ? `Running: ${app.info.busy}` : null
   const hint = waitsForYou ? 'asks you' : APP_HINT[app.info.status]

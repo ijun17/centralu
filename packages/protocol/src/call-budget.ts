@@ -10,9 +10,6 @@ export const DEFAULT_CALL_BUDGET_MS = 30_000
 /** A git write or a clone runs the repository's hooks and the credential helper, which may wait on a sign-in */
 export const GIT_WRITE_TIMEOUT_MS = 10 * 60_000
 
-/** For the person to answer an app's first use of a capability */
-export const APP_CAPABILITY_QUESTION_MS = 5 * 60_000
-
 /** For an app to answer one call; reset by its progress notifications */
 export const APP_CALL_TIMEOUT_MS = 10 * 60_000
 
@@ -45,8 +42,8 @@ const LONG_CALLS: ReadonlySet<string> = new Set([
 const GIT_WRITE_BUDGET_MS = GIT_WRITE_TIMEOUT_MS + 60_000
 const GIT_WRITE_CALLS: ReadonlySet<string> = new Set(['git.stage', 'git.commit', 'git.checkout', 'git.push'])
 
-/** `apps.invoke` may wait on the person's capability answer, then on the app's own bound */
-const APP_CALL_BUDGET_MS = APP_CAPABILITY_QUESTION_MS + APP_CALL_TIMEOUT_MS
+/** Past the app's own bound, so the screen hears the host's answer */
+const APP_CALL_BUDGET_MS = APP_CALL_TIMEOUT_MS + 60_000
 
 /** Past the host's 15-minute host-request lifetime (`HOST_REQUEST_LIMITS.lifetimeMs`), so the host's expiry arrives before client timeout */
 const HOST_REQUEST_BUDGET_MS = 15 * 60_000 + 60_000

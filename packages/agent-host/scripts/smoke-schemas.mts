@@ -103,7 +103,6 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   // Cancels a nonexistent import — passes through quietly (M4 E-3)
   'apps.importCancel': { token: 'no-such-import' },
   // A capability question and its remembered answer (M4 D-4) — nothing is being asked, and a nonexistent app has no remembered answer (an empty list). Forgetting something that does not exist is fine
-  'apps.questions': {},
   'apps.permissions': { appId: 'no-such-app', projectId: P },
   'apps.forgetPermission': { appId: 'no-such-app', projectId: P, capability: 'agent:claude' },
   'apps.usage': { appId: 'no-such-app', projectId: P },
@@ -210,7 +209,6 @@ const SKIP: Record<string, string> = {
   'apps.inlineReopen': 'needs a collapsed inline view — covered by the same test (the cap and reopening)',
   'apps.askBuilder': "feeds a message into the app's builder session (a real agent) (covered by builder-requests.test.ts and platform.contract.test.ts)",
   'apps.sendError': "needs the app's error bundle and its builder session (a real agent) — covered by builder-requests.test.ts",
-  'apps.answerQuestion': 'needs a pending capability question from a chain that started in a view (covered by sessions/app-capabilities.test.ts with a real app)',
   'apps.setSecret': 'needs an app that declares a secret — writes the secret value onto this machine (covered by app-secrets.test.ts with a real app)',
   'apps.importPrepare': "needs a folder or zip to import — writes into the data folder's staging area (covered by apps/external/imports.test.ts and platform.contract.test.ts)",
   'apps.importCommit': 'needs the token from a prepared import — brings the app into the user folder (covered by the same test)',

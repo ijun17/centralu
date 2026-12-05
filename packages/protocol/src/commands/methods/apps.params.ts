@@ -135,10 +135,6 @@ export const appsParams = {
    * when the rule gives it the app.
    */
   'apps.reach': z.object({ sessionId: SessionId, appId: AppId, projectId: ProjectId.nullable() }),
-  /** Only chains a view started; a session's chain asks on its own approval card */
-  'apps.questions': z.object({}),
-  /** Remembered per app and capability, allow or deny (`apps.forgetPermission` forgets it). A closed question is refused */
-  'apps.answerQuestion': z.object({ questionId: z.string(), decision: z.enum(['allow', 'deny']) }),
   /** 'apps': its apps attach to the caller; 'agents': its sessions start agents in it. Newest first */
   'projectConsents.list': z.object({}),
   /** The next reach from that project to that one asks again */

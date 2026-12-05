@@ -170,26 +170,7 @@ export const AppRun = z.object({
 })
 export type AppRun = z.infer<typeof AppRun>
 
-/**
- * A capability question from a chain that started from a screen (one from a session is its approval card). It shows on
- * `origin`'s pinned screen and sidebar row; `app` may be another app the first one called. Past `expiresAt` the host
- * closes it as a denial.
- */
-export const AppQuestion = z.object({
-  id: z.string(),
-  app: z.object({ appId: AppId, projectId: z.string().nullable(), name: z.string() }),
-  capability: z.string(),
-  text: z.string(),
-  origin: z.object({ appId: AppId, projectId: z.string().nullable() }),
-  askedAt: z.number(),
-  expiresAt: z.number(),
-})
-export type AppQuestion = z.infer<typeof AppQuestion>
-
-/**
- * A remembered answer for one app. `current` false: an allow whose manifest `uses` changed since, so a `safe` caller is
- * asked again. A deny is current from #2237's build on; an older host reports one given against older `uses` as not current.
- */
+/** A remembered answer for one app. `current`: a deny, which refuses until forgotten; a remembered allow decides nothing */
 export const AppPermission = z.object({
   capability: z.string(),
   text: z.string(),
