@@ -105,7 +105,6 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
    * (mail.read), so the window's class
    */
   'agents.archiveLosses': 'window',
-  'agents.deleteAgentChild': 'asks',
   'agents.mcpProposals': 'everyday',
   'agents.resolveMcpProposal': 'window',
   'agents.skillProposals': 'everyday',
@@ -336,8 +335,6 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   'host.hubAuto': 'link',
   'host.setHubAuto': 'link',
   'host.credentials': 'link',
-  'host.lastAnswer': 'link',
-  'host.send': 'link',
   /** What `kill` does anyway; `centralu serve --stop` asks for it */
   'host.stop': 'everyday',
   /**
@@ -364,9 +361,6 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   'host.mail': 'link',
   'host.mailRows': 'link',
   'host.mailMove': 'link',
-  'host.cards': 'link',
-  'host.answerCard': 'link',
-  'host.stopTask': 'link',
   // From a hub that offered apps on the same connection only (rpc.ts), as `host.mail` (#1938)
   'host.apps': 'link',
   'host.appCall': 'link',

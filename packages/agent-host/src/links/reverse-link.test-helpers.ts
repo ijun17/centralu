@@ -253,7 +253,6 @@ export async function hubHost(
                   across: {
                     fromMachine: (machine: { id: string; name: string }, p: HubMailParams) => (heard.push(p), across.fromMachine(machine, p)),
                     rows: across.rows.bind(across),
-                    answerFind: across.answerFind.bind(across),
                   },
                 }
               : {}),

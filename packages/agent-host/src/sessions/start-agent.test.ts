@@ -932,62 +932,6 @@ describe('starting another agent in the same project', () => {
       git(w.caller.path, 'commit', '-qm', 'init')
     }
 
-    // #1161 item 3: a hub's delete takes only the worktree made for that session, on the branch the hub asked for
-    describe("a hub's delete of a child here with its worktree (#1161 item 3)", () => {
-      /** A worktree child on `branch` whose task is done and read */
-      const doneChild = async (branch: string) => {
-        const s = await session()
-        await startedIn(s, { task: `work on ${branch}`, branch })
-        const c = childrenOf(s).find((x) => x.worktree?.branch === branch)!
-        handleOf(c.id)!.answer('done')
-        await rested(c.id)
-        return c
-      }
-      const trashed = (id: string) => w.store.trash.trashedSession(id) !== null
-
-      it('leaves a worktree that is not the one made for an agent on that branch, and trashes the session', async () => {
-        repo()
-        allowProject()
-        const c = await doneChild('feat/made')
-        expect(await w.mgr.worktrees.deleteHubChild(c.id, 'feat/other')).toEqual({
-          worktree: 'kept', path: c.worktree!.path, branch: 'feat/made', why: 'it is not the worktree Centralu made for an agent started on feat/other',
-        })
-        expect([existsSync(c.worktree!.path), trashed(c.id)]).toEqual([true, true])
-        // The person's own worktree session, on the very branch asked for: not an agent's (#1161)
-        const mine = await w.mgr.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: 'normal', worktree: true, worktreeBranch: 'feat/mine' })
-        expect(await w.mgr.worktrees.deleteHubChild(mine.id, 'feat/mine')).toMatchObject({ worktree: 'kept', why: expect.stringContaining('not the worktree Centralu made for an agent') })
-        expect(existsSync(mine.worktree!.path)).toBe(true)
-        // A session in the project's own folder has no worktree to take
-        const plain = await session()
-        expect(await w.mgr.worktrees.deleteHubChild(plain, 'feat/made')).toEqual({ worktree: 'none' })
-        expect(existsSync(w.caller.path)).toBe(true)
-        // Asked again, it is deleted already: said, not refused (#1161)
-        expect(await w.mgr.worktrees.deleteHubChild(plain, 'feat/made')).toEqual({ worktree: 'none', note: 'it had been deleted there already' })
-      })
-
-      it('counts the commits of a checkout moved off the branch made for it', async () => {
-        repo()
-        allowProject()
-        const c = await doneChild('feat/moved')
-        git(c.worktree!.path, 'checkout', '-q', '-b', 'feat/elsewhere')
-        git(c.worktree!.path, 'commit', '-q', '--allow-empty', '-m', 'only on the other branch')
-        expect(await w.mgr.worktrees.deleteHubChild(c.id, 'feat/moved')).toMatchObject({ worktree: 'kept', why: expect.stringContaining('it has 1 commit that no remote and not the trunk has') })
-        expect(existsSync(c.worktree!.path)).toBe(true)
-      })
-
-      it('says what the cleanup did with a branch whose folder was already gone, not that nothing was unpushed', async () => {
-        repo()
-        allowProject()
-        const c = await doneChild('feat/gone')
-        git(c.worktree!.path, 'commit', '-q', '--allow-empty', '-m', 'kept work')
-        rmSync(c.worktree!.path, { recursive: true, force: true })
-        expect(await w.mgr.worktrees.deleteHubChild(c.id, 'feat/gone')).toMatchObject({
-          worktree: 'removed', note: expect.stringContaining('Branch feat/gone was kept because it has 1 commit the trunk lacks'),
-        })
-        expect(trashed(c.id)).toBe(true)
-      })
-    })
-
     /*
      * A manager checks whether its worktree branches were merged when it starts, without waiting, and that check runs gh in the
      * project's folder. The check must not outlive the manager: on windows-2022, where gh is installed and can take 10 s,

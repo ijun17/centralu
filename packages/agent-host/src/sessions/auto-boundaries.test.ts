@@ -157,14 +157,6 @@ describe('auto Centralu boundaries (#603)', () => {
       expect(log.mock.calls.flat().join('\n')).not.toContain('agent_start')
     })
 
-    // Mail and links change no level: work a linked machine's session gives is not a start
-    it('a task or instruction a linked machine’s assistant sends leaves the session at its own level', async () => {
-      const s = await session('auto')
-      await w.mgr.linkedHost.sendFromHub(s, 'a task from the hub', 'Assistant on Hub mac')
-      expect(levelOf(s)).toBe(1)
-      expect(await start(s)).toMatchObject({ ok: true, state: 'working' })
-    })
-
     it('archiving the middle of a chain does not let the grandchild start agents: its level outlives its parent (#897 review)', async () => {
       w.mgr.prefs.setUiPreferences({ agentDepth: 2 })
       const top = await session('auto')

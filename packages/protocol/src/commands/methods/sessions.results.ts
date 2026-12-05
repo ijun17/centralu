@@ -40,13 +40,6 @@ export const sessionsResults = {
     z.object({ archived: z.literal(false), asks: z.array(z.string()) }),
   ]),
   'agents.archiveLosses': z.object({ asks: z.array(z.string()) }),
-  'agents.deleteAgentChild': z.object({
-    worktree: z.enum(['removed', 'kept', 'none']),
-    path: z.string().optional(),
-    branch: z.string().optional(),
-    why: z.string().optional(),
-    note: z.string().optional(),
-  }),
   'agents.mcpProposals': z.object({
     proposals: z.array(
       z.object({

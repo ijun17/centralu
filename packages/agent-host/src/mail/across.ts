@@ -1,6 +1,5 @@
-import { HostMailParams, HubMailResult, type HubFindResult, errorMessage, oneLineText, type HubFindParams, type HubMailParams } from '@cc/protocol'
+import { HostMailParams, HubMailResult, errorMessage, oneLineText, type HubMailParams } from '@cc/protocol'
 import { CENTRALU, PERSON, PERSON_ID, isPerson, parseAddress, sessionAddress } from './address.js'
-import { named, ranked } from './find.js'
 import { refusalReason } from './rules.js'
 import { MailRefused, type Refusal } from './port.js'
 import { unreachable, type AcrossPeer, type AcrossSent, type Answer, type Kept } from './across-core.js'
@@ -300,22 +299,6 @@ export class MailAcross extends AcrossReceipts {
     const r = this.route(address)
     if (!r) return JSON.stringify(oneLineText(address, 200))
     return r.kind === 'here' ? this.label(address) : (this.foreignName(address)?.name ?? this.d.reach.shownId(address))
-  }
-
-  // ── Finding ──
-
-  /** On a hub: a machine's `hub.find`. Its own sessions are left out: it lists them itself, under its own addresses */
-  answerFind(machine: { id: string; name: string }, p: HubFindParams): HubFindResult {
-    const own = this.d.ownEntries().map((e) => ({ ...e, machine: e.machine ?? this.selfName() }))
-    const mirror = this.peers?.machineDirectory?.() ?? { entries: [], away: [] }
-    const all = [...own, ...mirror.entries.filter((e) => e.machineId !== machine.id)]
-    const found = p.exact ? named(all, p.query) : ranked(all, p.query)
-    return {
-      entries: found.slice(0, p.limit).map(({ machineId: _m, ...e }) => e),
-      matched: found.length,
-      total: all.length,
-      away: mirror.away,
-    }
   }
 }
 

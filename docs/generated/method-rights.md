@@ -152,7 +152,6 @@ With the limited credential: runs.
 With the limited credential: waits for the person's card in the window and runs once allowed; refused at once when no window that shows the card is attached.
 
 - `agents.archiveIfAtRest`
-- `agents.deleteAgentChild`
 - `agents.deleteAssistantSkill`
 - `agents.deleteSession`
 - `agents.installTool`
@@ -235,25 +234,20 @@ With the limited credential: refused, never a card: the person's own answers and
 
 With the limited credential: refused: a hub linked to this host calls it, with the token.
 
-- `host.answerCard`
 - `host.appCall`
 - `host.appCancel`
 - `host.appNotice`
 - `host.apps`
-- `host.cards`
 - `host.credentials`
 - `host.hubAuto`
 - `host.hubOffer`
-- `host.lastAnswer`
 - `host.mail`
 - `host.mailMove`
 - `host.mailRows`
 - `host.readSession`
 - `host.recall`
-- `host.send`
 - `host.sessions`
 - `host.setHubAuto`
-- `host.stopTask`
 
 ## bridge
 

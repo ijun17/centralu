@@ -7,16 +7,15 @@ import type { ReverseCalls } from './link-deps.js'
 /**
  * What the hub answers a linked machine's call with (#550, the reverse direction, docs/plans/remote-hub.md §12.7): an
  * allowlist. Nothing else a machine sends reaches this host: not an RPC method, not a read of a session, not the router;
- * the machine is the link's own (`LinkedMachineConnection`), never what the call says. `hub.projects` and `hub.askProject`
- * went with ask_project (design §9): an older machine that still calls them gets the unknown-method error (docs/protocol.md §3.2).
+ * the machine is the link's own (`LinkedMachineConnection`), never what the call says.
  *
  * Mail (#2067, docs/plans/linked-mail.md §5 and §6): every agent may mail every other, whichever machine each runs on
- * (owner decision 2026-11-09): `hub.mail`, `hub.mailRows` and `hub.find`. The machine's sessions are named by the link's
- * machine, never by what the call says (`MailAcross.fromMachine`). Without `across` they are "Unknown method", as in a build from before.
+ * (owner decision 2026-11-09): `hub.mail` and `hub.mailRows`. The machine's sessions are named by the link's machine, never by what
+ * the call says (`MailAcross.fromMachine`). Without `across` they are "Unknown method"
  */
 export function reverseCalls(o: {
-  /** Mail across linked machines (mail/across.ts): a machine's session's message, what became of mail, and a search */
-  across?: Pick<MailAcross, 'fromMachine' | 'rows' | 'answerFind'>
+  /** Mail across linked machines (mail/across.ts): a machine's session's message, and what became of mail */
+  across?: Pick<MailAcross, 'fromMachine' | 'rows'>
   /**
    * This computer's apps used from the machine (#1938, docs/plans/remote-hub.md §13.5): answered with no switch,
    * as `LinkedAppCalls` decides who may reach what; and a machine's app's notice to a session here that called it
@@ -40,12 +39,11 @@ export function reverseCalls(o: {
     }
     const across = o.across
     if (across && method === 'hub.mail') return across.fromMachine(machine, read(HubMethods['hub.mail'].params.safeParse(params)))
-    if (across && method === 'hub.find') return across.answerFind(machine, read(HubMethods['hub.find'].params.safeParse(params)))
     if (across && method === 'hub.mailRows') {
       await across.rows(read(HubMethods['hub.mailRows'].params.safeParse(params)).rows, { machine: machine.id })
       return { ok: true }
     }
-    const asks = [across ? 'mail with hub.mail, hub.mailRows and hub.find' : '', apps ? 'its apps with hub.apps, hub.appCall, hub.appCancel and hub.appNotice' : ''].filter(Boolean)
+    const asks = [across ? 'mail with hub.mail and hub.mailRows' : '', apps ? 'its apps with hub.apps, hub.appCall, hub.appCancel and hub.appNotice' : ''].filter(Boolean)
     throw rpcError(`Unknown method: ${method}. A linked machine may ask this computer ${asks.length ? asks.join(', and ') : 'nothing'}.`)
   }
 }

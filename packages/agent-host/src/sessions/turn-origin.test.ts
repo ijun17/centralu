@@ -5,7 +5,7 @@ import { HostSessionManager } from '../host-session-manager.js'
 
 /**
  * What a turn that opens says it ran for, and where its words begin (#1604), on the host a hub follows: the events a hub
- * reads, and what `host.lastAnswer` answers for a turn.
+ * reads.
  */
 describe('a turn the tool opens for an earlier message', () => {
   let w: CrossWorld
@@ -74,84 +74,6 @@ describe('a turn the tool opens for an earlier message', () => {
   })
 })
 
-describe('the answer of the turn a hub asks about', () => {
-  let w: CrossWorld
-  const FROM = { sessionId: '_hub-orchestrator', name: 'Parent' }
-  beforeEach(async () => {
-    w = await crossWorld()
-  })
-  afterEach(() => w.dispose())
-  const handleOf = (id: string) => w.adapters.get('claude')!.handles.get(id)!
-
-  it("is the turn run for a note alone, though the note's row was stored in the turn before it", async () => {
-    const id = await w.callerSession()
-    await w.mgr.inputs.send(id, 'the task', undefined, FROM)
-    // The note goes into the running turn: its row comes before that turn's words
-    await w.mgr.inputs.send(id, 'a note', undefined, FROM)
-    handleOf(id).answer('first answer')
-    // The tool runs the note as a turn of its own
-    handleOf(id).event({ type: 'state_change', sessionId: id, state: 'working' })
-    handleOf(id).answer('second answer')
-    const reader = w.mgr.linkedHost.hostReader()
-    expect(await reader.lastAnswer(id, undefined, true)).toMatchObject({ text: 'second answer' })
-    // The last response of the record joins the two, as the report of that turn read it
-    expect((await reader.lastAnswer(id)).text).toBe('first answer\n\nsecond answer')
-  })
-
-  it("is the turn before's when the next has said nothing yet, as the end that is being read was that turn's", async () => {
-    const id = await w.callerSession()
-    await w.mgr.inputs.send(id, 'the task', undefined, FROM)
-    await w.mgr.inputs.send(id, 'a note', undefined, FROM)
-    handleOf(id).answer('first answer')
-    handleOf(id).event({ type: 'state_change', sessionId: id, state: 'working' })
-    handleOf(id).answer('second answer')
-    // The next turn has begun as the hub reads the end of this one: the words are the second turn's, not the first's joined to them
-    handleOf(id).event({ type: 'state_change', sessionId: id, state: 'working' })
-    expect(await w.mgr.linkedHost.hostReader().lastAnswer(id, undefined, true)).toMatchObject({ text: 'second answer' })
-  })
-
-  /** A hub's session after a swap: a new owner of the turns over the store the old one wrote */
-  const swap = () => {
-    ;(w.mgr as unknown as { children: ChildOwnership }).children = new ChildOwnership(w.store)
-  }
-  const note = async (id: string) => {
-    await w.mgr.inputs.send(id, 'the task', undefined, FROM)
-    await w.mgr.inputs.send(id, 'a note', undefined, FROM)
-    handleOf(id).answer('first answer')
-    handleOf(id).event({ type: 'state_change', sessionId: id, state: 'working' })
-  }
-
-  it("is still the turn's own after a swap between the turn's start and the report: where it began is in the store", async () => {
-    const id = await w.callerSession()
-    await note(id)
-    handleOf(id).answer('second answer')
-    swap()
-    const reader = w.mgr.linkedHost.hostReader()
-    expect(await reader.lastAnswer(id, undefined, true)).toMatchObject({ text: 'second answer' })
-  })
-
-  it('is empty for a turn that ended with nothing to say: never the turn before it', async () => {
-    const id = await w.callerSession()
-    await note(id)
-    // The note's turn ends on a tool call, with no text
-    handleOf(id).event({ type: 'turn_complete', sessionId: id })
-    const reader = w.mgr.linkedHost.hostReader()
-    // A control: the same turn, once it has said something, is its words
-    expect(await reader.lastAnswer(id)).toMatchObject({ text: 'first answer' })
-    expect(await reader.lastAnswer(id, undefined, true)).toMatchObject({ text: '', seq: null })
-  })
-
-  it('reads the turn before the running one while the next has begun, even after a swap', async () => {
-    const id = await w.callerSession()
-    await note(id)
-    handleOf(id).answer('second answer')
-    handleOf(id).event({ type: 'state_change', sessionId: id, state: 'working' })
-    swap()
-    expect(await w.mgr.linkedHost.hostReader().lastAnswer(id, undefined, true)).toMatchObject({ text: 'second answer' })
-  })
-})
-
-/** What the host keeps of the turns of a session a hub gives messages: where they began, and nothing of whose they are (#1948 step 3) */
 describe('what is kept of the turns a hub follows', () => {
   let w: CrossWorld
   const FROM = { sessionId: '_hub-orchestrator', name: 'Parent' }
@@ -180,19 +102,17 @@ describe('what is kept of the turns a hub follows', () => {
     expect(w.events.filter((e) => e.type === 'state_change' && e.state === 'working').at(-1)).toHaveProperty('origin')
   })
 
-  it('ends the turn it was in when a host starts with no process for a session its last left mid-turn: its words are its own, not the turn before it', async () => {
+  it('ends the turn it was in when a host starts with no process for a session its last left mid-turn', async () => {
     const id = await withNote()
     handleOf(id).answer('first answer')
     // The note runs as a turn of its own, says something, and the host stops before the turn ends
     handleOf(id).event({ type: 'state_change', sessionId: id, state: 'working' })
     handleOf(id).event({ type: 'message_delta', sessionId: id, role: 'assistant', text: 'half of the second' })
-    const before = w.mgr.linkedHost.hostReader()
-    // A control: while the turn is running, what a hub reads is the turn before it
-    expect(await before.lastAnswer(id, undefined, true)).toMatchObject({ text: 'first answer' })
+    // A control: while the turn is running, it has not ended
+    expect(JSON.parse(spans(id)!).latest.ended).toBeUndefined()
     const restarted = new HostSessionManager(w.store, w.adapters, () => {}, undefined, { worktreeRoot: `${w.caller.path}-worktrees` })
     try {
       expect(JSON.parse(spans(id)!).latest.ended).toBe(true)
-      expect(await restarted.linkedHost.hostReader().lastAnswer(id, undefined, true)).toMatchObject({ text: 'half of the second' })
     } finally {
       await restarted.tenure.disposeAll()
     }

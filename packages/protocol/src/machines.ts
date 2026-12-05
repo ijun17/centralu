@@ -271,17 +271,6 @@ export const HostReadSessionResult = z.object({
 })
 export type HostReadSessionResult = z.infer<typeof HostReadSessionResult>
 
-/**
- * A session's last response, whole (`host.lastAnswer`): `host.readSession` cuts lines at 2,000 characters, so a long
- * answer read from it comes back as an older line or nothing. `seq` is its first message's, for `around`
- */
-export const HostLastAnswerResult = z.object({
-  text: z.string(),
-  length: z.number().int().min(0),
-  seq: z.number().int().nullable(),
-})
-export type HostLastAnswerResult = z.infer<typeof HostLastAnswerResult>
-
 /** One search hit, as `recall` shows it (`host.recall`); `seq` goes back as `host.readSession`'s `around` */
 export const HostRecallHit = z.object({
   sessionId: z.string(),

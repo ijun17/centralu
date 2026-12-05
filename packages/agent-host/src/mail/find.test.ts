@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { entryOf, named, ranked, type FoundEntry } from './find.js'
+import { entryOf, ranked, type FoundEntry } from './find.js'
 
 /**
  * The directory search a session runs with `mail find` (#2067 item 3, docs/plans/linked-mail.md §8): the ranking, the
@@ -56,11 +56,5 @@ describe('finding the recipient (#2067 item 3)', () => {
     // So it ranks with the sessions at work, above one at rest that started later
     const rest = entryOf({ ...base, id: 'r', createdAt: 9 }, { ...at, address: 'session:hub-1a2b3c4d/r' })
     expect(ranked([rest, entryOf({ ...base, id: 'p', backgroundTasks: work }, at)], 'paused').map((e) => e.address)).toEqual(['session:hub-1a2b3c4d/p', 'session:hub-1a2b3c4d/r'])
-  })
-
-  it('the exact name in any case is what `mail send` resolves, and two of it are both returned', () => {
-    const all = [...directory(10), { ...directory(1)[0]!, address: 'session:hub-99999999/x', name: 'pr REVIEW 0' }]
-    expect(named(all, 'PR review 0').map((e) => e.address)).toEqual([directory(1)[0]!.address, 'session:hub-99999999/x'])
-    expect(named(all, 'PR review')).toEqual([])
   })
 })

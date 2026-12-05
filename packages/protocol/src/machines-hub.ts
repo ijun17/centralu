@@ -102,17 +102,6 @@ export const DirectoryEntry = z.object({
   at: z.number(),
 })
 export type DirectoryEntry = z.infer<typeof DirectoryEntry>
-/** `exact`: a name looked up by `mail send` */
-export const HubFindParams = z.object({ query: z.string().max(500), limit: z.number().int().min(1).max(50), exact: z.boolean().optional() })
-export type HubFindParams = z.infer<typeof HubFindParams>
-/** `away`: the machines that could not be read, each with why */
-export const HubFindResult = z.object({
-  entries: z.array(DirectoryEntry).max(50),
-  matched: z.number().int().min(0),
-  total: z.number().int().min(0),
-  away: z.array(z.object({ name: z.string().max(200), why: z.string().max(300) })).max(50),
-})
-export type HubFindResult = z.infer<typeof HubFindResult>
 // A project's app used across a link (docs/plans/remote-hub.md §13.3). `session` is the caller's id on its own host;
 // the app's host qualifies it by the link the call came on, never by what the call says.
 
@@ -152,7 +141,6 @@ export type LinkedAppNoticeParams = z.infer<typeof LinkedAppNoticeParams>
 export const HubMethods = {
   'hub.mail': { params: HubMailParams, result: HubMailResult },
   'hub.mailRows': { params: MailRowsParams, result: z.object({ ok: z.literal(true) }) },
-  'hub.find': { params: HubFindParams, result: HubFindResult },
   'hub.apps': { params: LinkedAppsParams, result: LinkedAppsResult },
   'hub.appCall': { params: LinkedAppCallParams, result: LinkedAppCallResult },
   'hub.appCancel': { params: LinkedAppCancelParams, result: z.object({ ok: z.literal(true) }) },

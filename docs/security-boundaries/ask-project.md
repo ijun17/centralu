@@ -47,7 +47,7 @@ machine as the less trusted side: a compromised server must not reach the person
   `hub.askProject`), the switch per machine in Settings → Machines, the pairs approved on its card and the hub's card
   for each pair went with ask_project (#2633, design §9; [protocol.md](../protocol.md) §3.2): a machine's session reaches
   a session here by mail, like any session. What it may call is an allowlist (`reverseCalls`, links/reverse-calls.ts),
-  answered only through the handler the hub's link to that machine was given: `hub.mail`, `hub.mailRows` and `hub.find`,
+  answered only through the handler the hub's link to that machine was given: `hub.mail` and `hub.mailRows`,
   and its apps' `hub.apps`, `hub.appCall`, `hub.appCancel` and `hub.appNotice`. A machine cannot reach any RPC method, the
   router, a session's conversation, a file or the Assistant through it; anything else is "Unknown method". The machine is
   the link's own, never what a call says. A build without the handler drops such a call.

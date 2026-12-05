@@ -5,8 +5,7 @@ import { agentLook, atRest, isAssistantKind, oneLineText, type BackgroundTask, t
  * host's and those it reaches over its links, searched by words and answered in few lines a model reads cheaply.
  *
  * The directory is what the host already lists, never a second record: its own sessions (`listSessions`), on a hub each
- * linked machine's from the mirror it keeps (`LinkedMachine.lastKnown`), and on a machine each hub's answer to
- * `hub.find`. The ranking is one function, so every side ranks alike and a machine merges a hub's answer with its own.
+ * linked machine's from the mirror it keeps (`LinkedMachine.lastKnown`). The ranking is one function, so every side ranks alike.
  */
 
 /** A directory entry with the machine it came from on a hub (its link's id), which a hub leaves out of that machine's own search */
@@ -80,10 +79,4 @@ export function ranked(entries: readonly FoundEntry[], query: string): FoundEntr
     })
     .sort((a, b) => b.score - a.score || Number(b.e.busy) - Number(a.e.busy) || b.e.at - a.e.at || a.e.address.localeCompare(b.e.address))
     .map((x) => x.e)
-}
-
-/** The entries whose name is `name` exactly, in any case: an older machine's exact `hub.find` (`MailAcross.answerFind`) */
-export function named(entries: readonly FoundEntry[], name: string): FoundEntry[] {
-  const n = name.trim().toLowerCase()
-  return entries.filter((e) => e.name.trim().toLowerCase() === n)
 }

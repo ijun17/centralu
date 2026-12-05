@@ -3,7 +3,6 @@ import { DevTab, HostRequest, UpdateStatus } from '../../entities.js'
 import { LinkedAppCallResult, LinkedAppsResult } from '../../linked-apps.js'
 import {
   HostActivity,
-  HostLastAnswerResult,
   HostReadSessionResult,
   HostRecallHit,
   HostSessionRow,
@@ -65,8 +64,6 @@ export const hostResults = {
      */
     usedIds: z.array(z.string().max(16)).optional(),
   }),
-  'host.lastAnswer': HostLastAnswerResult,
-  'host.send': z.object({ ok: z.literal(true) }),
   'host.stop': z.union([
     z.object({ ok: z.literal(true) }),
     z.object({ ok: z.literal(false), busy: HostActivity, calls: z.number().int() }),
@@ -95,10 +92,6 @@ export const hostResults = {
   'host.mailRows': z.object({ ok: z.literal(true) }),
   // The tasks moved; one this host does not have from that hub, or settled already, is left out
   'host.mailMove': z.union([z.object({ ok: z.literal(true), moved: z.number().int().min(0) }), z.object({ ok: z.literal(false), why: z.string().min(1).max(100), text: z.string().max(4000) })]),
-  // `answerable` is always false (only the person answers a card, #2633); kept, since an older hub requires it
-  'host.cards': z.object({ cards: z.array(z.object({ card: z.string().max(200), requestId: z.string().max(200), kind: z.enum(['question', 'approval']), answerable: z.boolean() })).max(50) }),
-  'host.answerCard': z.object({ ok: z.literal(true) }),
-  'host.stopTask': z.object({ stopped: z.boolean() }),
   'host.apps': LinkedAppsResult,
   'host.appCall': LinkedAppCallResult,
   'host.appCancel': z.object({ ok: z.literal(true) }),

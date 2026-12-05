@@ -182,7 +182,7 @@ async function hubHost(line: () => ConnectionLine, store = new Store(), add = tr
     ? {
         hubSelf: () => ({ id: hubSelfId(store), name: 'Hub mac' }),
         reverse: reverseCalls({
-          across: { fromMachine: (machine: { id: string; name: string }, p: HubMailParams) => across.fromMachine(machine, p), rows: across.rows.bind(across), answerFind: across.answerFind.bind(across) },
+          across: { fromMachine: (machine: { id: string; name: string }, p: HubMailParams) => across.fromMachine(machine, p), rows: across.rows.bind(across) },
         }),
         hubMail: true,
         onOfferAnswered: () => across.changed(),
@@ -2527,21 +2527,6 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     for (const [asked, got] of [[1, 1], [12, 12], [50, 50], [51, 50], [500, 50]] as const) {
       expect(await reader.recall('wombat', asked)).toHaveLength(got)
     }
-  })
-
-  // host.lastAnswer (#1186): the whole last response and where it starts, of a session a hub is shown and no other
-  it('a machine answers the whole last response of a session it shares, up to 100,000 characters, and no other session', async () => {
-    const { store } = seeded([['w1', 'worker', true], ['or', 'orchestrator', true]])
-    const long = 'z'.repeat(120_000)
-    talk(store, 'w1', [['write it all', long]])
-    const remote = await remoteHost(0, store)
-    const reader = remote.mgr.linkedHost.hostReader()
-    const seq = store.messages.loadMessages('w1', 10).find((m) => m.role === 'assistant')!.seq
-    for (const [asked, got] of [[undefined, 100_000], [1, 1], [5000, 5000], [100_000, 100_000], [200_000, 100_000]] as const) {
-      expect(await reader.lastAnswer('w1', asked)).toEqual({ text: long.slice(0, got), length: 120_000, seq })
-    }
-    await expect(reader.lastAnswer('or')).rejects.toThrow('Not a session this machine shares: or')
-    await expect(reader.lastAnswer('nobody')).rejects.toThrow('Not a session this machine shares: nobody')
   })
 
   it('lists an unreachable machine’s sessions as last known, and says it could not search it', async () => {

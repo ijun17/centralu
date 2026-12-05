@@ -77,12 +77,6 @@ export const sessionsParams = {
    * them however the worktree box is ticked. Empty for none, or a session that is gone.
    */
   'agents.archiveLosses': z.object({ sessionId: SessionId }),
-  /**
-   * agent_session delete of a child a hub's session started here with a worktree: its worktree on `worktreeBranch` goes
-   * too when nothing would be lost (nothing uncommitted, every own commit on a remote or the trunk). `kept` says why it
-   * stayed; `none`, no worktree. An older host answers "Unknown method", and the hub uses `agents.deleteSession`.
-   */
-  'agents.deleteAgentChild': z.object({ sessionId: SessionId, worktreeBranch: z.string().min(1) }),
   /** The Assistant's MCP server proposals; approving one registers it and restarts the Assistant */
   'agents.mcpProposals': z.object({}),
   'agents.resolveMcpProposal': z.object({ name: z.string(), approve: z.boolean() }),

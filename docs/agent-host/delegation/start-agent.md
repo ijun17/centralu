@@ -27,7 +27,7 @@ one with `sessions read`.
 call, reasoning skipped, messages joined as paragraphs, and with `afterSeq` only the rows after the previous answer (a
 queued turn has no user row of its own). A preview
 (`previewOf`) reads `lastResponse`, the same rule at the last text the agent wrote, and
-is cut by `clipPreview` (its head and an ellipsis); a linked machine answers a hub from an older build with it too (`host.lastAnswer`).
+is cut by `clipPreview` (its head and an ellipsis).
 
 **Cleaning up after a child (#690).** A start's result ends "When it has finished, archive it" (design W20): a parent that used its
 children's answers forgot the last step when nothing it read named it. `agentLook` (protocol `session-state.ts`) is the one label a linked child's row and the mail directory

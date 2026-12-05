@@ -55,22 +55,7 @@ crosses back as mail answering it and wakes the caller like any mail. A task the
 `sessions` actions work on it through the link, by its `<machine>.<short id>`: `find` lists it with its machine and state, `read`
 reads it there, `stop` stops its turn (`agents.interrupt` there, with `by`, the caller's mail address), which settles the mail it
 owed and tells each sender why, naming the caller (W19, design §5.7), and `archive` moves it to that machine's session archive.
-**`archive` takes the worktree made for it there too** (#1161 item 3,
-`agents.deleteAgentChild` on that machine, `WorktreeSessions.deleteHubChild`), when nothing would be lost by it. Only
-that one: a worktree Centralu made (`worktree.base`) on the branch the hub's record names, for a session another
-session started, so never the project's own folder, a worktree session of the person's, or
-one a child started without a worktree.
-Only when nothing is lost: nothing uncommitted in it, and every commit of its own (its checkout's `HEAD` and the branch
-made for it, which the agent may have left) on a remote-tracking ref or the trunk (`gitUnpublishedCommits`); a branch
-pushed from there passes, a commit only there does not. Then it goes as a local child's does (`cleanUpWorktreeChild`:
-its recovery snapshot in the session archive, the worktree and the branch removed). Otherwise the session still goes to the session archive,
-the worktree stays, and the answer says what was left and why ("it holds 2 uncommitted files", "it has 1 commit that no
-remote and not the trunk has: push …", work still running there, another session in its folder). A folder already gone
-is said in the cleanup's own words (#715: its branch kept when it holds commits the trunk lacks), never as "nothing was
-unpushed"; an archive asked again finds the session gone and says so. A turn the hub just
-stopped is waited out for up to 10 s first (`STOPPING_WAIT_MS`), as the cleanup refuses a session still in its turn. A
-machine whose build lacks it answers "Unknown method": the hub archives the session there without the cleanup and says the
-worktree stays because of that build. A local child's worktree goes with its archive (#608). A card on that machine is the person's
+It goes through that machine's `agents.deleteSession`, so its worktree is treated as a local archive treats one (one archive rule, design §6). A card on that machine is the person's
 there, as every card is (#2633): no caller answers it, whatever its preset, even when its child runs under `auto` there.
 
 The person may use the same session on that machine (#1038 review, RV13): a turn belongs to no one, and nothing of the

@@ -373,10 +373,6 @@ export function createRpcHandler(
     'agents.archiveLosses': async ({ sessionId }) => {
       return { asks: mgr.trash.archiveLosses(sessionId) }
     },
-    // A hub's start_agent child deleted with the worktree made for it, when nothing would be lost (#1161 item 3)
-    'agents.deleteAgentChild': async ({ sessionId, worktreeBranch }) => {
-      return mgr.worktrees.deleteHubChild(sessionId, worktreeBranch)
-    },
     'agents.exportHandoffRecord': async ({ sessionId, toTool }) => {
       return mgr.handoffNotes.exportHandoffRecord(sessionId, toTool)
     },
@@ -906,21 +902,6 @@ export function createRpcHandler(
       if (!mailAcross || !hub) throw rpcError('Only a hub that offered on this connection moves the work it gave here')
       return mailAcross.moveFromHub(hub, p)
     },
-    /*
-     * Only the person answers a card, and no card goes to another session (design §9, #676), so a hub's session neither reads nor answers the
-     * cards of a session here. The methods stay in the protocol (protocol.md §4: additions only), since an older hub may call them
-     */
-    'host.cards': async () => {
-      throw rpcError('Only the person answers a card, in the window of the session that raised it. Tell them if it matters for your work.', 'refused')
-    },
-    'host.answerCard': async () => {
-      throw rpcError('Only the person answers a card, in the window of the session that raised it. Tell them if it matters for your work.', 'refused')
-    },
-    'host.stopTask': async (p, ctx) => {
-      const hub = ctx ? hubs?.on?.(ctx.client) : undefined
-      if (!hub) throw rpcError('Only a hub that offered on this connection stops the work it gave here')
-      return mgr.linkedHost.hubStopTask(p.sessionId)
-    },
     'host.apps': async (p, ctx) => {
       const { hub, calls } = appsHub(ctx)
       return { apps: await calls.list(hub, p.session, p.start) }
@@ -944,17 +925,14 @@ export function createRpcHandler(
     },
     // What a hub's Assistant reads of this host's sessions (#82 phase 4, docs/plans/remote-hub.md §12)
     'host.sessions': async () => mgr.linkedHost.hostReader().sessions(),
-    'host.readSession': async ({ sessionId, limit, around, tools, toolLines, maxChars, before, from }) => {
+    'host.readSession': async ({ sessionId, limit, around, toolLines, maxChars, before, from }) => {
       return mgr.linkedHost.hostReader().read(sessionId, limit, {
         around,
-        tools: toolLines ?? tools,
+        tools: toolLines,
         ...(maxChars !== undefined ? { maxChars } : {}),
         ...(before !== undefined ? { before } : {}),
         ...(from !== undefined ? { from } : {}),
       })
-    },
-    'host.lastAnswer': async ({ sessionId, maxChars, turn, since }) => {
-      return mgr.linkedHost.hostReader().lastAnswer(sessionId, maxChars, turn, since)
     },
     'host.recall': async ({ query, limit }) => {
       return mgr.linkedHost.hostReader().recall(query, limit)
@@ -964,7 +942,6 @@ export function createRpcHandler(
     // Who else holds full access here (#1405): the hub's machine row reads it between links
     // The hub's Settings → Machines sets it for a machine with no window of its own (#1273)
     'host.setHubAuto': async (p) => ({ allowed: hubAutoOf(mgr.prefs.setUiPreferences({ hubAuto: p.allowed }).saved) }),
-    'host.send': async ({ sessionId, text, from }) => ack(await mgr.linkedHost.sendFromHub(sessionId, text, from.name)),
     'updates.setAutoApply': async (p) => {
       const enabled = p.enabled
       const status = requireUpdates().setAutoApply(enabled)
