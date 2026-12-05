@@ -312,7 +312,7 @@ export async function hubHost(
   if (across) mgr.useMachineTasks((id) => links.get(id)?.takesTasks)
   // The machines' sessions, as main.ts wires them: what its sessions read, mail by id and start children on
   mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
-  mgr.useLinkedReader(linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
+  mgr.useLinkedReader(() => linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
   const server: HostServer = new HostServer({ port: 0, token: TOKEN, onRpc: router.handle })
   await server.listen()
   links.start()

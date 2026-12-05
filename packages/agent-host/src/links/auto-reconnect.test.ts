@@ -130,7 +130,7 @@ async function hubHost(line: () => ConnectionLine, o: HubOptions = {}) {
   }
   const links = new Links(deps)
   mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
-  mgr.useLinkedReader(linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
+  mgr.useLinkedReader(() => linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
   const router = new Router({ local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
   const server: HostServer = new HostServer({ port: 0, token: TOKEN, onRpc: router.handle })
   await server.listen()
@@ -1114,7 +1114,7 @@ describe('an answer that a machine could not be reached says what was tried, onc
       hides: () => false,
     }
     // The machine that is down is a real link, mid-backoff with a long step; Desk is a stand-in that is up
-    hub.mgr.useLinkedReader(linkedReader(() => [...hub.links.all(), desk], (method, params) => hub.call(method, params)))
+    hub.mgr.useLinkedReader(() => linkedReader(() => [...hub.links.all(), desk], (method, params) => hub.call(method, params)))
     hub.tunnel().openMs = 5_000 * SLOW
     const opens = hub.tunnel().opens
     const at = Date.now()
@@ -1191,7 +1191,7 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
       },
       lastKnown: () => null,
     }
-    hub.mgr.useLinkedReader(linkedReader(() => [...hub.links.all(), desk, ...(o.dead ? [dead] : [])], (method, params) => hub.call(method, params)))
+    hub.mgr.useLinkedReader(() => linkedReader(() => [...hub.links.all(), desk, ...(o.dead ? [dead] : [])], (method, params) => hub.call(method, params)))
     return { hub, remote, opens: hub.tunnel().opens, deskLists, deadWaits: () => deadWaits }
   }
 

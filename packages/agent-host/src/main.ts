@@ -1,7 +1,6 @@
 import { takeLaunchEnv } from './lifecycle/launch-env.js'
 import { readHandedToken } from './lifecycle/handed-token.js'
 import { MAIL_TEXTS } from './tools/mail-texts.js'
-import { SESSION_TEXTS } from './tools/session-texts.js'
 import { StartSequence, refuse } from './lifecycle/start.js'
 import { parseArgs } from 'node:util'
 import { randomBytes } from 'node:crypto'
@@ -764,7 +763,7 @@ mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
 // Grid panels of a linked machine's apps are kept while that machine, and a project app's project, are known (#82)
 mgr.layout.useLinkedApps({ linked: (id) => links.linked(id), projectMachine: (id) => links.projectMachine(id) })
 // The Assistant reaches every linked machine's sessions too, each through its own machine (#82 phase 4)
-mgr.useLinkedReader(linkedSessions(() => links.all(), (method, params) => router.handle(method, params), { texts: SESSION_TEXTS }))
+mgr.useLinkedReader((texts) => linkedSessions(() => links.all(), (method, params) => router.handle(method, params), { texts }))
 // The Assistant's list_machines reads the list Settings shows (#1220)
 mgr.useMachineList(() => links.list())
 // And changes them, behind the person's card where it matters (#1219)

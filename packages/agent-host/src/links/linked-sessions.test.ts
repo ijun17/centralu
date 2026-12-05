@@ -11,6 +11,7 @@ import { sidebarList } from '../tools/sidebar-list.js'
 import { scriptedAdapters } from './scripted-agent.test-helpers.js'
 import { hiddenKind } from './linked-machine-connection.js'
 import { linkedReader } from './linked-reader.test-helpers.js'
+import { SESSION_TEXTS } from '../tools/session-texts.js'
 import { linkedSessions } from './linked-sessions.js'
 import { rpcError } from '../rpc-error.js'
 import { Qualifier } from './qualifier.js'
@@ -464,6 +465,17 @@ describe('the projects and sessions of linked machines', () => {
     ])
   })
 
+  // design §10: the host's wiring gives every module its words; the reader is made with the sessions words that wiring holds, not with its own
+  it('is made with the sessions words the host wired', () => {
+    const mgr = new HostSessionManager(new Store(), scriptedAdapters(), () => {})
+    let given: unknown
+    mgr.useLinkedReader((texts) => {
+      given = texts
+      return linkedReader(() => [])
+    })
+    expect(given).toBe(SESSION_TEXTS)
+  })
+
   /*
    * #1143 L1: finding a project by name had no bound while listing them had one. a start in a project looks the name up on
    * every machine even for a project on this computer, so a stalled link held it up to the link's call timeout; and a
@@ -492,7 +504,7 @@ describe('the projects and sessions of linked machines', () => {
       const mgr = new HostSessionManager(store, scriptedAdapters(), () => {})
       // sessions start gives its task as mail
       wireHostMail(mgr, store)
-      mgr.useLinkedReader(linkedReader(() => [stalled], undefined, { lookupMs: 30 }))
+      mgr.useLinkedReader(() => linkedReader(() => [stalled], undefined, { lookupMs: 30 }))
       cleanupSeat.push(() => mgr.tenure.disposeAll())
       return { mgr, asked }
     }
@@ -755,7 +767,7 @@ describe('a project lookup connects only the machine the act needs (#1532)', () 
       const mgr = new HostSessionManager(store, scriptedAdapters(), () => {})
       // sessions start gives its task as mail
       wireHostMail(mgr, store)
-      mgr.useLinkedReader(linkedReader(() => [far]))
+      mgr.useLinkedReader(() => linkedReader(() => [far]))
       try {
         const t0 = Date.now()
         expect(await mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'site', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })

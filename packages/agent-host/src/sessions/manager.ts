@@ -70,6 +70,7 @@ import {
 } from '@cc/protocol'
 import { labelOf } from './transcript-view.js'
 import type { AgentAdapter, LinkedSessions, CentraluTools, SessionHandle, SessionReads } from '../adapters/contract.js'
+import type { SessionTexts } from './session-texts.js'
 
 import { Store } from '../dev-services/store.js'
 import type { UpdateService } from '../updates.js'
@@ -581,8 +582,9 @@ export class SessionManager {
   /** The linked machines' sessions, for the Assistant's and a trusted reader's reading tools (#82 phase 4, #984). None without links */
   private linkedReader: LinkedSessions | null = null
 
-  useLinkedReader(reader: LinkedSessions): void {
-    this.linkedReader = reader
+  /** The reader is made here with the sessions words the host wired (`texts.parts.sessionTexts`), as every module is */
+  useLinkedReader(make: (texts: SessionTexts) => LinkedSessions): void {
+    this.linkedReader = make(this.wiring.texts.parts.sessionTexts)
   }
 
   /** Whether a linked machine takes this hub's tasks (#1948 step 6): work for a session there goes as a task across the link, and a machine that takes none is told to update */
