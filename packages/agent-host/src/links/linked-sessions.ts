@@ -547,7 +547,7 @@ export function linkedSessions(
       const toolMode = toolLinesOf(opts?.tools)
       const r = await viaSession(
         sessionId,
-        async (m): Promise<{ state: string; lines: string[] } | { unreadable: string }> => {
+        async (m): Promise<{ state: string; lines: string[]; name?: string; trusted?: boolean } | { unreadable: string }> => {
           const answer = await m.call('host.readSession', {
             sessionId: m.q.strip(sessionId, 'The session'),
             ...(limit !== undefined ? { limit } : {}),
@@ -567,11 +567,12 @@ export function linkedSessions(
           const around = opts?.around !== undefined && opts.before === undefined && opts.from === undefined
           const center = !around ? null : Math.min(toolMode === 'none' ? all.slice(0, spot).filter((l) => !isToolLine(l)).length : spot, kept.length - 1)
           const lines = fitMachineLines(kept, budgetOf(opts?.maxChars), center, options.texts)
-          return { state: oneLineText(r.data.state, 40), lines: lines.map(fencedLine) }
+          const { name, trusted } = r.data
+          return { state: oneLineText(r.data.state, 40), lines: lines.map(fencedLine), ...(name !== undefined ? { name: oneLineText(name, 120) } : {}), ...(trusted !== undefined ? { trusted } : {}) }
         },
       )
       if (!r.ok) return r
-      return 'unreadable' in r ? refusal({ fact: 'unreadable', computer: r.unreadable }) : { ok: true, state: r.state, lines: r.lines }
+      return 'unreadable' in r ? refusal({ fact: 'unreadable', computer: r.unreadable }) : r
     },
 
     async recall(query, limit) {

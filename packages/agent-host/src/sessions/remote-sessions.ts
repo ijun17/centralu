@@ -68,14 +68,17 @@ export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & Pick<Se
       const reader = host.reader()
       /*
        * One no longer among the machine's sessions was archived there (or never was one): the machine reads an archived session as this computer
-       * does, and refuses any other (design §3 "보관된 세션도 읽기 가능"). Its project's trust is not known here, so its lines are marked as an
-       * untrusted project's (provisional (owner question))
+       * does, and refuses any other (design §3 "보관된 세션도 읽기 가능"). Its name and its project's trust are the machine's answer (owner 12-05,
+       * option A); an older machine that does not send the trust has its lines marked as an untrusted project's
        */
       const gone = reader && !reader.mirrored().some((r) => r.id === sessionId)
       const seen = reader && (gone ? { untrusted: true } : readable(reader, sessionId))
       if (!reader || !seen) return { ok: false, error: host.sessionTexts.notReadable(sessionId) }
       const r = await reader.read(sessionId, ...readArgsOf(o))
-      return seen.untrusted && r.ok ? { ...r, untrusted: true } : r
+      if (!r.ok) return r
+      const { trusted, name, ...read } = r
+      const untrusted = gone ? trusted !== true : seen.untrusted
+      return { ...read, ...(gone && name ? { name } : {}), ...(untrusted ? { untrusted: true } : {}) }
     },
     start: async (caller, o, place) => {
       const r = await host.remote().start(caller, o, place)

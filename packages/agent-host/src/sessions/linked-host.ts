@@ -8,7 +8,7 @@ import { HUB_SENDER } from './hub-sender.js'
 import type { LinkedEvent, LinkedReports } from './linked-reports.js'
 import type { SessionTrashHost } from './session-trash.js'
 import { localDirectory, type LocalPortsHost } from './local-ports.js'
-import { resolve } from '../session-ref.js'
+import { resolve, type SessionRow } from '../session-ref.js'
 import { lastResponse, lastResponseSeq } from './turn-answer.js'
 
 /** The most a hub's Assistant reads of this host in one call (`hostReader`, #82): above the tools' default of 40 lines, below a whole store over the link */
@@ -41,8 +41,12 @@ export class LinkedHost {
    * finds one here (`resolve`), an Assistant's never; else the word as given, which the call it goes to refuses as it refuses any
    */
   sharedId(word: string): string {
+    return this.shared(word)?.id ?? word
+  }
+
+  private shared(word: string): SessionRow | null {
     const named = resolve({ ...localDirectory(this.host), remote: () => [] }, word, (s) => !s.isAssistant)
-    return named.ok ? named.session.id : word
+    return named.ok ? named.session : null
   }
 
   /**
@@ -123,11 +127,12 @@ export class LinkedHost {
       },
       sessions: () => view.listSessions(),
       read: async (sessionId, limit, opts) => {
-        // A session the hub no longer lists, archived here, comes by its short id too
-        const r = await view.readSession(this.sharedId(sessionId), Math.min(limit ?? 40, HOST_READ_MAX_LINES), opts)
+        // A session the hub no longer lists, archived here, comes by its short id too, with its name and its project's trust (owner 12-05)
+        const row = this.shared(sessionId)
+        const r = await view.readSession(row?.id ?? sessionId, Math.min(limit ?? 40, HOST_READ_MAX_LINES), opts)
         // The one refusal of a hub's view: not a session it may read (`session_not_found`, the fact a hub words); the sentence is for an older hub
         if (!r.ok) throw rpcError(r.error ?? 'Could not read it', 'session_not_found')
-        return { state: r.state ?? 'idle', lines: r.lines ?? [], maxChars: budgetOf(opts?.maxChars) }
+        return { state: r.state ?? 'idle', lines: r.lines ?? [], maxChars: budgetOf(opts?.maxChars), ...(row ? { name: row.name } : {}), trusted: !r.untrusted }
       },
       recall: async (query, limit) => (await view.recall(query, Math.min(limit ?? HOST_RECALL_MAX_HITS, HOST_RECALL_MAX_HITS))).hits,
     }

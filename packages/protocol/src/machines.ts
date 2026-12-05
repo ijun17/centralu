@@ -262,6 +262,12 @@ export const HostReadSessionResult = z.object({
   lines: z.array(z.string()),
   /** The budget the machine fitted these lines to; absent from one that does not, and the hub bounds them itself */
   maxChars: z.number().int().optional(),
+  /**
+   * The session's name and whether its project is trusted, as the machine has them: a hub that does not mirror the session (one archived
+   * there) shows these. Absent from an older machine: the hub names it by its id and reads its lines as an untrusted project's
+   */
+  name: z.string().optional(),
+  trusted: z.boolean().optional(),
 })
 export type HostReadSessionResult = z.infer<typeof HostReadSessionResult>
 

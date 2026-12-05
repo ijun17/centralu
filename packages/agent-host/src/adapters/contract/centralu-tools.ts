@@ -304,7 +304,7 @@ export type LinkedSessions = {
     sessionId: string,
     limit?: number,
     opts?: { around?: number; tools?: boolean | 'none' | 'titles' | 'full'; maxChars?: number; before?: number; from?: number },
-  ): Promise<Outcome<{ lines: string[]; state: string }>>
+  ): Promise<Outcome<{ lines: string[]; state: string; name?: string; trusted?: boolean }>>
   /** Each machine's hits in its own rank order, one list per machine, and the machines that could not be searched, as `<name> (<why>)` */
   recall(query: string, limit?: number): Promise<{ hits: RecallHit[][]; notSearched: AcrossFact[] }>
 }
@@ -476,6 +476,8 @@ export type SessionReads = {
     untrusted?: boolean
     /** The session read is the reader's handoff predecessor, or one before it (#1487): its lines are not the reader's own */
     predecessor?: string
+    /** Its name as its machine has it: a linked machine's session the hub does not mirror (one archived there) */
+    name?: string
   }>
   /**
    * Searches past conversations — **memory that crosses project boundaries**.
