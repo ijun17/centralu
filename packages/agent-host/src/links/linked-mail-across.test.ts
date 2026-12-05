@@ -95,6 +95,19 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     expect(hub.store.mailbox.message(idOf(r))).toMatchObject({ sender: at(hub, `m1.${W1}`), body: 'hello' })
   })
 
+  // Owner 12-05 (R2-10): an id exactly as a result shows it, short too (design §3 "보인 그대로: 짧은 id 또는 전체 id")
+  it("a machine's session reaches a hub session by the short id its results show, <label>.<8 characters>", async () => {
+    const { machine, hub } = await rig()
+    const label = machine.hubs.mailHubs()[0]!.label
+    const short = `${label}.${H1.slice(0, 8)}`
+    const r = await tool(machine, W1, 'send', { to: short, text: 'hello by its short id', needsReply: true })
+    expect(r.text).toMatch(new RegExp(`^Sent to "h1 on Hub mac" \\(${short.replace('.', '\\.')}\\) as `))
+    expect(hub.store.mailbox.recipient(idOf(r), at(hub, H1))).toBeDefined()
+    // The hub's short id of the machine's own session, passed back to it, is that session too
+    const back = await tool(hub, H1, 'send', { to: `m1.${W1.slice(0, 8)}`, text: 'and back', needsReply: true })
+    expect(machine.store.mailbox.recipient(idOf(back), at(machine, W1))).toBeDefined()
+  })
+
   it("a machine's answer to a hub this machine no longer has a link to names that hub by its name, not its id", async () => {
     const { machine, hub } = await rig()
     const id = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'is the build green?', needsReply: true }))

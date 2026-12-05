@@ -37,6 +37,15 @@ export class LinkedHost {
   constructor(private readonly host: LinkedHostHost) {}
 
   /**
+   * The session here an id names as another computer's results show it, whole or short (design §3 "보인 그대로"), found as every tool
+   * finds one here (`resolve`), an Assistant's never; else the word as given, which the call it goes to refuses as it refuses any
+   */
+  sharedId(word: string): string {
+    const named = resolve({ ...localDirectory(this.host), remote: () => [] }, word, (s) => !s.isAssistant)
+    return named.ok ? named.session.id : word
+  }
+
+  /**
    * The session here that started a linked machine's session with start_agent (#1038), by its hub-side id; none for any
    * other. The links name it as the session's `askedBy` (`LinkDeps.ownerOf`), so the sidebar hangs it under its parent.
    */
@@ -114,9 +123,8 @@ export class LinkedHost {
       },
       sessions: () => view.listSessions(),
       read: async (sessionId, limit, opts) => {
-        // An id as the hub's results show it, whole or short, found as every tool finds one here: a session the hub no longer lists, archived here, comes by its short id too
-        const named = resolve({ ...localDirectory(this.host), remote: () => [] }, sessionId, (s) => !s.isAssistant)
-        const r = await view.readSession(named.ok ? named.session.id : sessionId, Math.min(limit ?? 40, HOST_READ_MAX_LINES), opts)
+        // A session the hub no longer lists, archived here, comes by its short id too
+        const r = await view.readSession(this.sharedId(sessionId), Math.min(limit ?? 40, HOST_READ_MAX_LINES), opts)
         // The one refusal of a hub's view: not a session it may read (`session_not_found`, the fact a hub words); the sentence is for an older hub
         if (!r.ok) throw rpcError(r.error ?? 'Could not read it', 'session_not_found')
         return { state: r.state ?? 'idle', lines: r.lines ?? [], maxChars: budgetOf(opts?.maxChars) }

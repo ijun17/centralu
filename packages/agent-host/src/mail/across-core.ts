@@ -71,6 +71,8 @@ export type MailAcrossDeps = {
   reach: Pick<MailReach, 'labelOf' | 'projectOf' | 'untrusted' | 'projectLabel' | 'mayWrite' | 'isAssistant' | 'gone' | 'shownId'>
   /** This host's own sessions as the directory lists them */
   ownEntries(): FoundEntry[]
+  /** The session here an id from the other side names, whole or short as that side shows it; else the word (design §3 "보인 그대로") */
+  sharedId?(word: string): string
   now?: () => number
   /**
    * When what became of crossing mail was last told to every linked side, kept in the store: rows settled since are told

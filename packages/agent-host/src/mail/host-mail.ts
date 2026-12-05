@@ -40,10 +40,12 @@ export type HostMailSessions = {
   onLinkedMachine?(id: string): { name: string } | undefined
   /** An app of this host by the name a person reads (`MailReach.labelOf`); undefined when it is not listed */
   appName?(app: { projectId: string | null; appId: string }): string | undefined
+  /** The session here an id names as another computer shows it, whole or short (`LinkedHost.sharedId`); else the word */
+  sharedId?(word: string): string
 }
 
 /** What the manager answers for mail (`main.ts` and the tests that run a real manager both wire mail through it) */
-export function mailSessionsOf(mgr: Pick<SessionManager, 'sessionInfo' | 'listSessions' | 'assistantId' | 'mail' | 'projectRegistry' | 'apps'>): HostMailSessions {
+export function mailSessionsOf(mgr: Pick<SessionManager, 'sessionInfo' | 'listSessions' | 'assistantId' | 'mail' | 'projectRegistry' | 'apps' | 'linkedHost'>): HostMailSessions {
   return {
     sessionInfo: (id) => mgr.sessionInfo(id),
     listSessions: () => mgr.listSessions(),
@@ -52,6 +54,7 @@ export function mailSessionsOf(mgr: Pick<SessionManager, 'sessionInfo' | 'listSe
     projectTrusted: (projectId) => mgr.projectRegistry.projectTrusted(projectId),
     onLinkedMachine: (id) => mgr.mail.onLinkedMachine(id),
     appName: (app) => mgr.apps.appsHub?.rt.list().find((a) => !a.machine && sameApp(a, app))?.name ?? undefined,
+    sharedId: (word) => mgr.linkedHost.sharedId(word),
   }
 }
 
@@ -144,6 +147,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     },
     ...(opts.now ? { now: opts.now } : {}),
     log: (line) => console.error(line),
+    sharedId: (word) => sessions.sharedId?.(word) ?? word,
     ownEntries: () =>
       sessions.listSessions().map((s) => entryOf(s, { address: addressOf(s.id), project: s.projectId ? reach.projectLabel(s.projectId) : null, machine: null })),
   })

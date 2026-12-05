@@ -351,6 +351,8 @@ export class MailAcross extends AcrossReceipts {
     if (to === PERSON) return this.write(sender, PERSON, p)
     const route = this.route(to)
     if (!route) return { ok: false, why: 'bad_address', text: `Not a mail address: ${JSON.stringify(oneLineText(to, 200))}` }
+    // A session here by its id as the machine shows it, whole or short
+    if (route.kind === 'here') to = this.shared(to)
     if (route.kind === 'hub') return { ok: false, why: 'elsewhere', text: `That session is not on ${this.selfName()} or a machine it links.` }
     if (route.kind === 'machine') {
       if (route.machineId === machine.id) return { ok: false, why: 'bad_address', text: `That is a session on your own computer: write to it by its id, ${route.sessionId}.` }
@@ -374,7 +376,7 @@ export class MailAcross extends AcrossReceipts {
     if (from !== CENTRALU && (party?.kind !== 'session' || party.host !== hub.id)) return { ok: false, why: 'not_allowed', text: `${hub.name} may send mail only from its own side.` }
     // The hub names the sender with its computer (`<name> on <computer>`)
     if (from !== CENTRALU) this.names.set(from, p.name ? oneLineText(p.name, 200) : `a session on ${hub.name}`)
-    const to = this.d.mailbox.sessionAddress(p.to)
+    const to = this.shared(this.d.mailbox.sessionAddress(p.to))
     if (p.task) return this.taskFrom(hub, from, to, { ...p, task: p.task })
     return this.write(from, to, p)
   }
@@ -395,6 +397,12 @@ export class MailAcross extends AcrossReceipts {
     if (this.d.reach.mayWrite(from, to) === 'gone') return { ok: false, why: 'gone', text: `${this.label(to, from)} is gone from ${this.selfName()}: it is in the session archive there or deleted, so nothing was written.` }
     // A task from an older hub is mail that needs a reply (a note, none): nothing reports a turn's end any more
     return this.write(from, to, { text: p.text, needsReply: p.task.note !== true, id: p.id })
+  }
+
+  /** A session address here as the other side wrote it, its id whole or short, as the session's own address */
+  private shared(address: string): string {
+    const party = parseAddress(address)
+    return party?.kind === 'session' && this.d.sharedId ? this.d.mailbox.sessionAddress(this.d.sharedId(party.sessionId)) : address
   }
 
   /** An older computer's report on a task this one gave it (`HubMailParams.report`) */
