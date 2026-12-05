@@ -55,6 +55,9 @@ export type AutoThere = { auto: true } | { auto: false; withheld: 'machine_off' 
  */
 export const remotePreset = (caller: PermissionPreset): PermissionPreset => (presetWithin(caller, 'normal') ? caller : 'normal')
 
+/** The caller's preset as `fromHub` carries it (#1273): the machine reads only `auto` from it, and `edits` never goes on the link (#1525) */
+export const carriedPreset = (caller: PermissionPreset): PermissionPreset => (caller === 'auto' ? 'auto' : remotePreset(caller))
+
 /** A start over the link, as facts: its refusals and the notes on a start that went, which the MCP module words (tools/remote-texts.ts) */
 export type RemoteStartTexts = {
   /** Records a build before #1948 step 6 kept: the caller is told once what of them was lost */
@@ -303,7 +306,7 @@ export class RemoteAgents {
       ...(name ? { name } : {}),
       // `normal` at most; the caller's preset carried says `auto` only where the machine takes it (`presetFromHub` there)
       preset: remotePreset(c.preset),
-      callerPreset: c.preset,
+      callerPreset: carriedPreset(c.preset),
       ...(model ? { model } : {}),
       ...(effort ? { effort } : {}),
       ...(branch ? { worktreeBranch: branch } : {}),
