@@ -184,7 +184,7 @@ export class SessionTrash {
      * A restore or a purge still running (#839): a restore makes the session live only at its end, so a delete now found
      * no session, told the windows it was gone, and the restore then brought it back behind that word
      */
-    if (this.trashBusy.has(sessionId)) throw rpcError('That session is already being restored or deleted')
+    if (this.trashBusy.has(sessionId)) throw rpcError('That session is already being restored or deleted', 'refused', { data: { reason: 'busy' } })
     const pending = this.trashing.get(sessionId)
     if (pending) {
       /*
@@ -321,7 +321,7 @@ export class SessionTrash {
     onlyIf?: () => boolean,
     deleted = false,
   ): Promise<boolean> {
-    if (this.host.worktrees.worktreeCleanup.has(sessionId) && !recovery && !fromCleanup) throw rpcError('The session worktree is being removed')
+    if (this.host.worktrees.worktreeCleanup.has(sessionId) && !recovery && !fromCleanup) throw rpcError('The session worktree is being removed', 'refused', { data: { reason: 'worktree_removing' } })
     const m = this.host.meta.get(sessionId)
     if (!m) {
       // Already in the session archive, or never here: nothing to move. Say it is gone anyway, so a screen holding a stale row lets go

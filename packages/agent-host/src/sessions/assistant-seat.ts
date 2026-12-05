@@ -1,3 +1,4 @@
+import { errorMessage } from '@cc/protocol'
 import type { MachineInfo, NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied, ToolName, UpdateStatus, UsageHistory, UsageHistoryBy } from '@cc/protocol'
 import { projectNamed, type ProjectLookupTexts } from './project-lookup.js'
 import type { HandoffRefused, HandoffResult, LinkedSessions, CentraluTools } from '../adapters/contract.js'
@@ -136,7 +137,7 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
         const info = await host.updateSettings(sessionId, s, 'assistant')
         return { ok: true, ...(info.applied === 'after_turn' ? { deferred: true } : {}) }
       } catch (e) {
-        return { ok: false, error: (e as Error).message }
+        return { ok: false, error: errorMessage(e) }
       }
     },
 

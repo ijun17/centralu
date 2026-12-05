@@ -111,6 +111,12 @@ export const ARCHIVE_TEXTS: ArchiveTexts = {
   notListed: (id) => `No session [${id}] is listed; ${call('sessions', 'find')} shows them. Nothing was archived.`,
   unreachable: (name) => `${shown(name)} is on a machine that cannot be reached just now; try again when it answers.`,
   cannotArchive: 'This host cannot archive a session from here.',
+  archiveRefused: (name, reason) =>
+    reason === 'busy'
+      ? `${shown(name)} is being restored or deleted right now, so it was not archived. Try again once that is done.`
+      : reason === 'worktree_removing'
+        ? `The worktree of ${shown(name)} is being removed right now, so it was not archived. Try again once that is done.`
+        : `${shown(name)} was not archived: it was refused (${reason}).`,
   archived: ({ name, id, machine, worktree }) =>
     `Moved ${shown(name)} [${id}]${machine ? ` on ${shown(machine)}` : ''} to the session archive. Nothing was destroyed: ${worktree ? 'its worktree stays, ' : ''}the tool's own conversation file stays, ` +
     "and restore_archived brings it back; delete_archived deletes it for good, after the person's card.",

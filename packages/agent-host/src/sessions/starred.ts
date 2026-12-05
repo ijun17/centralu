@@ -12,5 +12,11 @@ export class Starred extends Error {
   }
 }
 
+/** The word a refusal names its reason by (`data.reason`, protocol.md §5): here, or in a linked machine's answer; null for any other error */
+export const refusedReason = (err: unknown): string | null => {
+  const reason = asObj(asObj(err).data).reason
+  return typeof reason === 'string' && /^[a-z_]{1,40}$/.test(reason) ? reason : null
+}
+
 /** Whether an archive was refused by the person's star: here, or on a linked machine (its answer's `data.reason`) */
-export const isStarred = (err: unknown): boolean => err instanceof Starred || asObj(asObj(err).data).reason === 'starred'
+export const isStarred = (err: unknown): boolean => err instanceof Starred || refusedReason(err) === 'starred'

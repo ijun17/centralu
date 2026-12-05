@@ -1,4 +1,4 @@
-import { busyWith, handoffOpening, handoffPrompt, SESSION_HANDOFF, type SessionInfo, type ToolName } from '@cc/protocol'
+import { busyWith, errorMessage, handoffOpening, handoffPrompt, SESSION_HANDOFF, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { HandoffRefused, HandoffResult } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { AgentRunWait } from './app-agents.js'
@@ -191,7 +191,7 @@ export class HandoffFlow {
       const note = await this.host.exportHandoffRecord(target.id, tool)
       return await this.succeed(callerId, target, tool, note, 'record', instructions, uncarded)
     } catch (e) {
-      return { ok: false, refused: { why: 'failed', error: (e as Error).message } }
+      return { ok: false, refused: { why: 'failed', error: errorMessage(e) } }
     }
   }
 
@@ -210,7 +210,7 @@ export class HandoffFlow {
       try {
         await this.host.send(target.id, handoffPrompt(), undefined, { sessionId: callerId, name: this.host.meta.get(callerId)?.name ?? 'Assistant' })
       } catch (e) {
-        return { ok: false, refused: { why: 'askFailed', name: target.name, error: (e as Error).message } }
+        return { ok: false, refused: { why: 'askFailed', name: target.name, error: errorMessage(e) } }
       }
       return await this.awaitNote(callerId, target, tool, before, instructions, turn, uncarded)
     } finally {
@@ -245,7 +245,7 @@ export class HandoffFlow {
       if (!got) return { ok: false, refused: { why: 'noNote', name } }
       return await this.succeed(callerId, cur, tool, got, 'agent', instructions, uncarded)
     } catch (e) {
-      return { ok: false, refused: { why: 'failed', error: (e as Error).message } }
+      return { ok: false, refused: { why: 'failed', error: errorMessage(e) } }
     }
   }
 

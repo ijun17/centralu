@@ -104,3 +104,16 @@ describe('a starred session is not archived until its star is off', () => {
     expect(mgr.sessionInfo(s.id)).toBeUndefined()
   })
 })
+
+// The same one archive (`TrashFlow.archive`) refused for a reason of the archive's own: the fact, worded by the tools (design §10)
+describe('an archive refused while the session is busy in the archive', () => {
+  it("answers the agent in the tools' words, never the archive's sentence, and moves nothing", async () => {
+    const s = await create(false)
+    mgr.worktrees.worktreeCleanup.set(s.id, dir)
+    const r = await mgr.runCentraluTool((await mgr.assistant()).id, 'sessions', { action: 'archive', args: { sessionId: shortId(s.id) } })
+    expect(r).toMatchObject({ isError: true, text: expect.stringContaining('is being removed right now, so it was not archived. Try again once that is done.') })
+    expect(r).not.toMatchObject({ text: expect.stringContaining('The session worktree is being removed') })
+    expect(store.trash.isTrashed(s.id)).toBe(false)
+    mgr.worktrees.worktreeCleanup.delete(s.id)
+  })
+})

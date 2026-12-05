@@ -3,7 +3,7 @@ import { existsSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, resolve } from 'node:path'
 import type { GitSource, ProjectInfo, RpcResult } from '@cc/protocol'
-import { gitSourceError, projectAddQuestion, repoNameOf } from '@cc/protocol'
+import { errorMessage, gitSourceError, projectAddQuestion, repoNameOf } from '@cc/protocol'
 import type { AcrossRefusal, LinkedSessions } from '../adapters/contract.js'
 import { gitOriginUrl, isRepo } from '../dev-services/git.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
@@ -127,7 +127,7 @@ export class ProjectCreation {
       this.host.emit({ type: 'projects_changed', added: info.id })
       return { ok: true, projectId: info.id, name: info.name, path: info.path }
     } catch (e) {
-      return { ok: false, error: (e as Error).message }
+      return { ok: false, error: errorMessage(e) }
     }
   }
 
@@ -238,7 +238,7 @@ export class ProjectCreation {
       const t = await this.newProjectTarget(name, given, source)
       return { parent: t.parent, path: t.path, error: null }
     } catch (e) {
-      return { parent: location, path: null, error: (e as Error).message }
+      return { parent: location, path: null, error: errorMessage(e) }
     }
   }
 
@@ -258,7 +258,7 @@ export class ProjectCreation {
       } catch (e) {
         // Only the folder made just above: it held nothing before the clone
         realOs().files.rmSync(target.path, { recursive: true, force: true })
-        console.error(`[projects] clone into ${target.path} failed, folder removed: ${(e as Error).message}`)
+        console.error(`[projects] clone into ${target.path} failed, folder removed: ${errorMessage(e)}`)
         throw e
       }
     }
@@ -300,7 +300,7 @@ export class ProjectCreation {
     try {
       target = this.appProjectTarget(spec.id, spec.parent)
     } catch (e) {
-      return (e as Error).message
+      return errorMessage(e)
     }
     return this.askToMake(sessionId, { name: target.name, path: target.path }, { parent: spec.parent }, target.path, signal)
   }
@@ -320,7 +320,7 @@ export class ProjectCreation {
     try {
       target = await this.newProjectTarget(spec.name, spec.parent, spec.source)
     } catch (e) {
-      return { ok: false, error: (e as Error).message }
+      return { ok: false, error: errorMessage(e) }
     }
     const refused = await this.askToMake(sessionId, { name: target.name, path: target.path }, spec, target.path, signal)
     if (refused) return { ok: false, error: refused }
@@ -328,7 +328,7 @@ export class ProjectCreation {
       const info = await this.createProject(target.name, spec.parent, spec.source)
       return { ok: true, projectId: info.id, name: info.name, path: info.path }
     } catch (e) {
-      return { ok: false, error: (e as Error).message }
+      return { ok: false, error: errorMessage(e) }
     }
   }
 

@@ -1,11 +1,11 @@
-import { ASSISTANT_CHANGE, SessionId, type TrashedRun, type TrashedSession, type TrashedSubagentSteps, type SessionInfo } from '@cc/protocol'
+import { ASSISTANT_CHANGE, errorMessage, SessionId, type TrashedRun, type TrashedSession, type TrashedSubagentSteps, type SessionInfo } from '@cc/protocol'
 import type { TrashRequest } from '../adapters/contract.js'
 import type { HostCards } from './host-cards.js'
 import { bytesText } from '../bytes-text.js'
 import { plural } from '../tool-answers.js'
 import { shown } from '../place-labels.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
-import { isStarred } from './starred.js'
+import { refusedReason } from './starred.js'
 import type { SessionTrash } from './session-trash.js'
 
 export type { TrashRequest }
@@ -30,6 +30,8 @@ export type ArchiveTexts = {
   notListed(id: string): string
   unreachable(name: string): string
   cannotArchive: string
+  /** The archive refused it for a reason it names (`data.reason`: `busy`, a restore or delete under way; `worktree_removing`; another word) */
+  archiveRefused(name: string, reason: string): string
   archived(f: { name: string; id: string; machine: string | null; worktree: boolean }): string
   stepsRestored(id: string): string
   notToRestore(id: string): string
@@ -114,7 +116,7 @@ export class TrashFlow {
           return await this.empty(rpc, sessionId, signal)
       }
     } catch (e) {
-      return { ok: false, error: (e as Error).message }
+      return { ok: false, error: errorMessage(e) }
     }
   }
 
@@ -147,7 +149,10 @@ export class TrashFlow {
       if (row.machine && rpc) await callWindow(rpc, 'agents.deleteSession', { sessionId: id, deleteWorktree: false, deleteExternal: false })
       else await trash?.trashSession(id)
     } catch (e) {
-      if (isStarred(e)) return { ok: false, starred: true }
+      // The facts, never the archive's own sentence (design §10): the tools word them
+      const reason = refusedReason(e)
+      if (reason === 'starred') return { ok: false, starred: true }
+      if (reason) return { ok: false, error: this.texts.archiveRefused(row.name, reason) }
       throw e
     }
     return { ok: true, text: this.texts.archived({ name: row.name, id, machine: row.machine ?? null, worktree: !!row.worktree }) }
