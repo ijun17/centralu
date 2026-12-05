@@ -52,8 +52,8 @@ export const MailFacts = z.looseObject({
   releasedTo: z.array(z.string()).optional(),
   /** On a chain's root: how the person last closed the chain (Mark done `finished`, Drop `dropped`), which the window shows while it stays done */
   closed: z.object({ outcome: z.enum(['finished', 'failed', 'stopped', 'dropped']), at: z.number() }).optional(),
-  /** On Centralu's notice to a session whose work the person closed in the Inbox: the chain, how it was closed, and the person's requests in it that were withdrawn (at most ten) */
-  chainClosed: z.object({ root: z.string(), outcome: z.enum(['finished', 'failed', 'stopped', 'dropped']), withdrawn: z.array(z.string()).max(10) }).optional(),
+  /** On Centralu's notice to a session whose work the person closed in the Inbox: the chain, how it was closed, and the person's requests in it that were withdrawn (all of them; a build that capped them at ten leaves a longer list out, alone) */
+  chainClosed: z.object({ root: z.string(), outcome: z.enum(['finished', 'failed', 'stopped', 'dropped']), withdrawn: z.array(z.string()) }).optional(),
   chain: z.array(z.object({ host: z.string(), address: z.string() })).optional(),
   /** On a request to the Assistant: the person's message in the sender's conversation that Centralu checked it cites (docs/plans/cited-requests.md §3) */
   cites: z.object({ seq: z.number(), at: z.number() }).optional(),

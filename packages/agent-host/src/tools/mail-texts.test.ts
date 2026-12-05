@@ -118,11 +118,11 @@ describe('MAIL_TEXTS', () => {
     expect(notices(w, A)).toEqual([`[Centralu] Notice: "beta" (b) marked your ${m.id} "Which branch?" handled without replying. Needs no reply.`])
   })
 
-  it('a chain the person closed: a notice (§0A, stored and put into the process alike), how, and the asks it withdrew, ten named and the rest counted', () => {
+  it('a chain the person closed: a notice (§0A, stored and put into the process alike), how, and every ask it withdrew by name (owner 12-05 Q5: no count caps)', () => {
     const ids = Array.from({ length: 12 }, (_, n) => `h.m_${n}`)
     const tail = 'Do not continue that work. Centralu did not stop your turn: if you are still working on it, stop it yourself. What you send in it still reaches the person.'
     expect(MAIL_TEXTS.chainClosed('h.m_r', 'dropped', ids)).toBe(
-      `[Centralu] Notice: The person dropped the mail that began with h.m_r and withdrew what they asked of you in it (${ids.slice(0, 10).join(', ')}, and 2 more). ${tail}`,
+      `[Centralu] Notice: The person dropped the mail that began with h.m_r and withdrew what they asked of you in it (${ids.join(', ')}). ${tail}`,
     )
     expect(MAIL_TEXTS.chainClosed('h.m_r', 'finished', ['h.m_1'])).toBe(`[Centralu] Notice: The person marked done the mail that began with h.m_r and withdrew what they asked of you in it (h.m_1). ${tail}`)
     expect(MAIL_TEXTS.chainClosed('h.m_r', 'stopped', [])).toBe(`[Centralu] Notice: The person closed the mail that began with h.m_r. ${tail}`)

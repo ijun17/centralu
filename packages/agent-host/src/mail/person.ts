@@ -351,7 +351,7 @@ export class MailPerson {
     const now = this.host.tellsNow(sessionId)
     const stored = this.service.notice(t.address, {
       body: text,
-      facts: { quiet: true, chainClosed: { root: t.root, outcome, withdrawn: t.ids.slice(0, 10) } },
+      facts: { quiet: true, chainClosed: { root: t.root, outcome, withdrawn: t.ids } },
       dedupeKey: `closed:${t.address}:${t.ends.join(',')}`,
       delivered: now,
     })
