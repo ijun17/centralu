@@ -4,13 +4,13 @@ import type { MailSessionTexts } from '../sessions/mail-sessions.js'
 import type { UpdatesAskedTexts } from '../sessions/updates-asked.js'
 import { questionWithdrawn } from '../tool-answers.js'
 import { NO_MACHINE_LINKED, noMachineCalled } from './centralu/words.js'
-import { CALLER_GONE } from './project-texts.js'
+import { CALLER_GONE, nothingWas } from './project-texts.js'
 
 /* What the Assistant's seat, the update commands, a task's mail and the session ports tell an agent, worded from the facts they pass */
 
 export const SEAT_TEXTS: SeatTexts = {
-  noMachineLinked: `${NO_MACHINE_LINKED}; leave machine out`,
-  noMachineNamed: (named) => `${noMachineCalled(named)}, and leaving machine out means this computer`,
+  noMachineLinked: (nothing) => nothingWas(nothing, `${NO_MACHINE_LINKED}; leave machine out`),
+  noMachineNamed: (named, nothing) => nothingWas(nothing, `${noMachineCalled(named)}, and leaving machine out means this computer`),
   ownSettings: 'The person changes its own settings',
   noSuchSession: (id) => `No such session: ${id}`,
   appMadeHere: 'an app is made in a project of this computer.',

@@ -27,9 +27,12 @@ export const PROJECT_LOOKUP_TEXTS: ProjectLookupTexts = {
   projectAway: (one) => `${one.name} [${one.id}] is on ${one.machine}, which ${awayPhrase(one.away)}. ${tryAgainAfter(one.away)}`,
 }
 
-function folderRefused(f: FolderRefused): string {
-  if (f.why !== 'project') return f.why === 'missing' ? `Nothing is at ${f.where}.` : `${f.where} is a file, not a folder.`
-  return `${f.where} is already the project ${JSON.stringify(f.project.name)} [${f.project.id}].`
+/** A refusal of create_project, add_project or create_app's project: one head, then why */
+export const nothingWas = (nothing: 'added' | 'made', why: string) => `Nothing was ${nothing}: ${why.replace(/\.$/, '')}.`
+
+function folderWhy(f: FolderRefused): string {
+  if (f.why !== 'project') return f.why === 'missing' ? `nothing is at ${f.where}` : `${f.where} is a file, not a folder`
+  return `${f.where} is already the project ${JSON.stringify(f.project.name)} [${f.project.id}]`
 }
 
 const NAME_PROBLEM: Record<FolderNameProblem, (n: string) => string> = {
@@ -115,9 +118,9 @@ function notDoneWhy(why: ProjectFailure): string {
 }
 
 export const PROJECT_CREATION_TEXTS: ProjectCreationTexts = {
-  notDone: (nothing, why) => `Nothing was ${nothing}: ${notDoneWhy(why).replace(/\.$/, '')}.`,
-  folderRefused,
-  folderChanged: (f) => `${folderRefused(f)} It changed while the card stood, so nothing was added.`,
+  notDone: (nothing, why) => nothingWas(nothing, notDoneWhy(why)),
+  folderRefused: (f) => nothingWas('added', folderWhy(f)),
+  folderChanged: (f) => nothingWas('added', `${folderWhy(f)}; it changed while the card stood`),
   projectCard: (decision, nothing) => (decision === 'deny' ? 'The person did not approve it. Do not ask again unless they tell you to.' : cardWithdrawn(`nothing was ${nothing}`)),
   cloning: (git, where) => `Cloning ${git} into ${where}…`,
 }

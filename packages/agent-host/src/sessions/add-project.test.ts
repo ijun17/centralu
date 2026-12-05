@@ -125,7 +125,7 @@ describe('add_project on this computer', () => {
     await rpc('projects.add', { path: kept })
     const orc = await mgr.assistant()
     for (const [path, reason] of [
-      [join(root, 'nowhere'), /Nothing is at/],
+      [join(root, 'nowhere'), /^Nothing was added: nothing is at /],
       [join(root, 'notes.txt'), /is a file, not a folder/],
       [kept, /already the project "kept"/],
       ['code/site', /full path/],
@@ -180,7 +180,7 @@ describe('add_project on this computer', () => {
   it('refuses a machine that is not linked, before any card', async () => {
     const orc = await mgr.assistant()
     const r = await addProject(orc.id, { path: root, machine: 'laptop' })
-    expect(r).toEqual({ text: 'No project was added: No machine is linked to this computer; leave machine out', isError: true })
+    expect(r).toEqual({ text: 'Nothing was added: No machine is linked to this computer; leave machine out.', isError: true })
     expect(card(orc.id)).toBeUndefined()
   })
 })

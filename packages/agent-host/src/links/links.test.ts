@@ -3005,7 +3005,7 @@ describe('add_project and list_machines on a linked machine (#1220)', () => {
     writeFileSync(join(dir, 'notes.txt'), 'a file')
     const kept = await remote.mgr.projectCreation.addProject(join(dir))
     for (const [path, reason] of [
-      [join(dir, 'nowhere'), /Nothing is at .* on Remote box/],
+      [join(dir, 'nowhere'), /^Nothing was added: nothing is at .* on Remote box/],
       [join(dir, 'notes.txt'), /is a file, not a folder/],
       [dir, /already the project "/],
     ] as const) {

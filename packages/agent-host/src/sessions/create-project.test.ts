@@ -214,7 +214,7 @@ describe('create_project (the Assistant)', () => {
       }
       const result = await call
       // Under auto the clone runs with no card, and fails: nothing answers at that address
-      expect(result.text).toMatch(preset === 'auto' ? /No project was made/ : /did not approve/)
+      expect(result.text).toMatch(preset === 'auto' ? /^Nothing was made: / : /did not approve/)
       expect(existsSync(join(centralu, name))).toBe(false)
       expect(card(orc.id)).toBeUndefined()
     }
@@ -231,7 +231,7 @@ describe('create_project (the Assistant)', () => {
     expect((await rpc('projects.list', {})) as unknown[]).toEqual([])
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'allow')
     // Allowed, the clone ran and failed here; that it clones and registers is clone-project.test.ts's
-    expect((await call).text).toMatch(/No project was made/)
+    expect((await call).text).toMatch(/^Nothing was made: /)
     expect(events.some((e) => e.type === 'notice' && e.sessionId === orc.id && /Cloning/.test(e.text))).toBe(true)
   })
 
@@ -251,9 +251,8 @@ describe('create_project (the Assistant)', () => {
     mkdirSync(join(centralu, 'old'), { recursive: true })
     const orc = await mgr.assistant()
     const early = await centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'old' } })
-    expect(early.isError).toBe(true)
-    // The fact, in the tools' words (design §10), never the dialog's sentence
-    expect(early.text).toContain(`Nothing was made: something named "old" is already in ${JSON.stringify(centralu)}; give another name.`)
+    // The whole answer: the fact in the tools' words (design §10) under one head, never the dialog's sentence
+    expect(early).toEqual({ text: `Nothing was made: something named "old" is already in ${JSON.stringify(centralu)}; give another name.`, isError: true })
     expect(card(orc.id)).toBeUndefined()
 
     const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'late', git: away } })
@@ -262,8 +261,7 @@ describe('create_project (the Assistant)', () => {
     writeFileSync(join(centralu, 'late', 'keep.txt'), 'mine')
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'allow')
     const r = await call
-    expect(r.isError).toBe(true)
-    expect(r.text).toContain(`Nothing was made: something named "late" is already in ${JSON.stringify(centralu)}; give another name.`)
+    expect(r).toEqual({ text: `Nothing was made: something named "late" is already in ${JSON.stringify(centralu)}; give another name.`, isError: true })
     expect(readdirSync(join(centralu, 'late'))).toEqual(['keep.txt'])
     expect((await rpc('projects.list', {})) as unknown[]).toEqual([])
   })
@@ -271,9 +269,9 @@ describe('create_project (the Assistant)', () => {
   it('refuses an address it does not clone, and a folder that is not a full path, in the tools\' words', async () => {
     const orc = await mgr.assistant()
     const git = await centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'x', git: 'git://host/repo' } })
-    expect(git.text).toContain('Nothing was made: the repository address is not one Centralu clones: git:// addresses are not cloned. Give an https://, ssh:// or user@host:path address.')
+    expect(git.text).toBe('Nothing was made: the repository address is not one Centralu clones: git:// addresses are not cloned. Give an https://, ssh:// or user@host:path address.')
     const added = await centraluOutcome(mgr, orc.id, { action: 'add_project', args: { path: 'relative/folder' } })
-    expect(added.text).toContain('Nothing was added: "relative/folder" is not a full path.')
+    expect(added.text).toBe('Nothing was added: "relative/folder" is not a full path.')
     expect(card(orc.id)).toBeUndefined()
   })
 

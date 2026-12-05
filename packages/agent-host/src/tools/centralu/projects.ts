@@ -5,6 +5,7 @@ import { plural } from '../../tool-answers.js'
 import type { TrustRequest, TrustTexts } from '../../sessions/trust-flow.js'
 import { awayLine, consentWords } from './words.js'
 import { acrossRefused } from '../remote-texts.js'
+import { nothingWas } from '../project-texts.js'
 import { projectPlace, shown, shownPath } from '../../place-labels.js'
 import { call, FILL } from '../../call-shape.js'
 import { projectLabel } from '../../session-ref.js'
@@ -52,7 +53,7 @@ export const PROJECTS = [
       const source = git ? { git, ...(branch ? { branch } : {}) } : undefined
       const machine = trimmed(args.machine)
       const r = await ctx.ops.createProject({ name: folder, ...(parent ? { parent } : {}), ...(source ? { source } : {}), ...(machine ? { machine } : {}) }, ctx.signal)
-      if (!r.ok) return { text: `No project was made: ${'said' in r ? acrossRefused(r.said) : r.error}`, isError: true }
+      if (!r.ok) return { text: 'said' in r ? nothingWas('made', acrossRefused(r.said)) : r.error, isError: true }
       // The names come back JSON-quoted: the folder's name is whatever the model was given
       return {
         text:
@@ -77,7 +78,7 @@ export const PROJECTS = [
       if (!ctx.ops.addProject) return { text: 'This session cannot add projects.', isError: true }
       const machine = trimmed(args.machine)
       const r = await ctx.ops.addProject({ path, ...(machine ? { machine } : {}) }, ctx.signal)
-      if (!r.ok) return { text: `No project was added: ${'said' in r ? acrossRefused(r.said) : r.error}`, isError: true }
+      if (!r.ok) return { text: 'said' in r ? nothingWas('added', acrossRefused(r.said)) : r.error, isError: true }
       return { text: `Added the folder ${trustedJsonText(r.path)} as the project ${made(r)}. ${startIn(r.projectId)}` }
     },
   }),

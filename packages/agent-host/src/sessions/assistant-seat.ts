@@ -19,8 +19,9 @@ import { hinted, readable } from './session-reads.js'
 
 /** The seat's refusals an agent reads, which the MCP module words (`SEAT_TEXTS`, tools/seat-texts.ts) */
 export type SeatTexts = {
-  noMachineLinked: string
-  noMachineNamed(named: string): string
+  /** create_project's or add_project's machine refusal, whole: `nothing` is what was not done */
+  noMachineLinked(nothing: 'added' | 'made'): string
+  noMachineNamed(named: string, nothing: 'added' | 'made'): string
   ownSettings: string
   noSuchSession(id: string): string
   appMadeHere: string
@@ -89,12 +90,12 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
   /** The links it reads and acts through, asked when the call runs, as links are wired late */
   const linked = () => host.linkedReader()
   /** The linked machine a create_project or add_project names, null for this computer (none named, or "this computer"), or why neither */
-  const machineNamed = (named: string | undefined): { reader: LinkedSessions; machine: { id: string; name: string } } | { error: string } | null => {
+  const machineNamed = (named: string | undefined, nothing: 'added' | 'made'): { reader: LinkedSessions; machine: { id: string; name: string } } | { error: string } | null => {
     if (!named?.trim() || /^this computer$/i.test(named.trim())) return null
     const reader = linked()
-    if (!reader) return { error: host.seatTexts.noMachineLinked }
+    if (!reader) return { error: host.seatTexts.noMachineLinked(nothing) }
     const machine = reader.machineNamed(named)
-    return machine ? { reader, machine } : { error: host.seatTexts.noMachineNamed(named) }
+    return machine ? { reader, machine } : { error: host.seatTexts.noMachineNamed(named, nothing) }
   }
   /** The links, when this id names a linked machine's session */
   const remoteOf = (id: string) => {
@@ -156,7 +157,7 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
 
     // A new project (#515), behind a card in the Assistant's own slot where one is needed (`ProjectCreation.createProjectAsked`)
     createProject: async (spec, signal) => {
-      const there = machineNamed(spec.machine)
+      const there = machineNamed(spec.machine, 'made')
       if (there && 'error' in there) return { ok: false, error: there.error }
       if (there) return host.createProjectOnMachine(assistantId, there.reader, there.machine, { name: spec.name, parent: spec.parent, source: spec.source }, signal)
       return host.createProjectAsked(assistantId, { name: spec.name, parent: spec.parent, source: spec.source }, signal)
@@ -167,7 +168,7 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
      * Assistant's own slot; `machine` is resolved as create_project resolves it.
      */
     addProject: async (spec, signal) => {
-      const there = machineNamed(spec.machine)
+      const there = machineNamed(spec.machine, 'added')
       if (there && 'error' in there) return { ok: false, error: there.error }
       if (there) return host.addFolderOnMachine(assistantId, there.reader, there.machine, spec.path, signal)
       return host.addFolderAsked(assistantId, spec.path, signal)
