@@ -190,7 +190,9 @@ module's (`MailTexts`, `tools/mail-texts.ts`). The plan and its history: [plans/
   reminded.
 - **Handled.** `handled` by the reader takes the mark off and tells the sender (W16); by the sender it withdraws the mail
   and tells no one. A reader that stops owing replies (the person's Stop, an error, a usage limit, archived, deleted, or
-  stopped by another session) has them marked handled and each sender told why (W19). W16, W18 and W19 are stored as mail
+  stopped by another session) has them marked handled and each sender told why (W19). Mail marked handled is not
+  delivered after (owner 12-06): what waited for a stopped session neither reaches nor wakes it, while mail sent after the
+  stop is new and goes as any mail. A withdrawn mail is still delivered. W16, W18 and W19 are stored as mail
   from Centralu, found with `mail find`; a reply to one is refused.
 - **Who may be mailed.** A session in an untrusted project takes no new mail (the send is refused with why); what it
   already has stays. Archived and handed-off sessions: [Naming a session](#naming-a-session). `parent` from a session

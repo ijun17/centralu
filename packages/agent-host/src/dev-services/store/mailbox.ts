@@ -175,10 +175,11 @@ const likePrefix = (prefix: string) => `${prefix.replace(/[\\%_]/g, (c) => `\\${
 /** A row watched for an answer: of a needsReply message or a task (§4). `m` is the message, `r` the row */
 const WATCHED = `(m.needs_reply = 1 OR m.kind = 'task')`
 /**
- * A row that may be delivered: not read, not held (or let go by the person), and its recipient not gone (§8.2 step 1). A withdrawn or handled
- * mail is still delivered: either takes only its needs-reply mark down (design §5.4)
+ * A row that may be delivered: not read, not held (or let go by the person), its recipient not gone (§8.2 step 1), and not handled. A withdrawn
+ * mail is still delivered: withdrawing takes only its needs-reply mark down (design §5.4). A handled one is not (owner 12-06): a stop or an
+ * archive settled it for its reader (W19), or the reader settled it, so it neither reaches nor wakes that reader. Mail sent after is new, and goes
  */
-const WAITING = `r.read_at IS NULL AND (r.held IS NULL OR r.held = 'released') AND COALESCE(r.settled, '') <> 'gone'`
+const WAITING = `r.read_at IS NULL AND (r.held IS NULL OR r.held = 'released') AND COALESCE(r.settled, '') NOT IN ('gone', 'done')`
 /** Held for a reason the person acts on */
 const HELD = `r.held IS NOT NULL AND r.held NOT IN ('released', 'dismissed')`
 /** A row the unanswered reminder watches (`awaitingAnswer`, docs/plans/mailbox.md §10.2) */

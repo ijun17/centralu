@@ -591,6 +591,40 @@ describe('starting another agent in the same project', () => {
     expect(handleOf(c)!.sent[0]).toContain(`needs its sender's decision first, ask, and back what you say with evidence so a mistake does not spread: mail(action="send", args={to: "${s.slice(0, 8)}"`)
   })
 
+  // Owner 12-06 (F3): what a stop settled is not delivered to the stopped session; mail sent after the stop is new, and goes as any mail
+  it('a stop settles the mail its busy child had queued: the child is not woken and gets nothing, and the sender is told (W19)', async () => {
+    const { delivery } = mailOn()
+    delivery.start()
+    allowProject()
+    const s = await session()
+    const c = await startRunning(s)
+    await w.until(() => handleOf(c)?.sent.length === 1)
+    // The child's tool holds a message for the turn's end, so mail to it waits while it works
+    const claude = w.adapters.get('claude')!
+    claude.capabilities = { ...claude.capabilities, midTurnInput: false }
+    const sent = await w.mgr.runCentraluTool(s, 'mail', { action: 'send', args: { to: c.slice(0, 8), text: 'And the docs?', needsReply: true } })
+    expect(sent.isError).not.toBe(true)
+    const queued = w.store.mailbox.feedOf(addr(c), { limit: 50 }).find((m) => m.body === 'And the docs?')!
+    expect(w.store.mailbox.recipient(queued.id, addr(c))).toMatchObject({ deliveredAt: null })
+    expect((await w.mgr.runCentraluTool(s, 'sessions', { action: 'stop', args: { sessionId: c } })).isError).not.toBe(true)
+    // The tool ends the turn it was told to stop, as Claude does
+    handleOf(c)!.event({ type: 'state_change', sessionId: c, state: 'waiting_input', reason: 'interrupted' })
+    await rested(c)
+    expect(w.store.mailbox.recipient(queued.id, addr(c))).toMatchObject({ settled: 'done' })
+    await w.until(() => notices(s).some((n) => n.includes(queued.id)))
+    // Long enough for the delivery's pokes and its sweep to have woken it
+    await delivery.sweep()
+    await new Promise((r) => setTimeout(r, 200))
+    expect(handleOf(c)!.sent).toHaveLength(1)
+    expect(w.store.mailbox.recipient(queued.id, addr(c))).toMatchObject({ deliveredAt: null })
+    // Mail sent after the stop is new: it goes, and wakes the child
+    await w.mgr.runCentraluTool(s, 'mail', { action: 'send', args: { to: c.slice(0, 8), text: 'One more thing.', needsReply: false } })
+    await w.until(() => handleOf(c)!.sent.length === 2)
+    expect(handleOf(c)!.sent[1]).toContain('One more thing.')
+    expect(handleOf(c)!.sent[1]).not.toContain('And the docs?')
+    delivery.stop()
+  })
+
   describe('deleting a child without a worktree (#637)', () => {
 
     it.each(['parent', 'sidebar'] as const)('shares one trash operation when %s deletes first and the other races disposal', async (first) => {
