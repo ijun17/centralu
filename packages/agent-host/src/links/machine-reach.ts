@@ -1,11 +1,16 @@
 import { oneLineText } from '@cc/protocol'
 import { NOT_CONNECTED_PHRASE, NOT_REACHABLE } from '../adapters/contract.js'
+import type { AcrossFact } from '../mail/across-fact.js'
+import type { ConnectAttempt } from './machine-refusals.js'
 
 /** How long a list of a machine's or a hub's projects may take before it counts as away for the call (#700, #984): a name is looked up on every ask_project, so one slow or half-open link must not hold the rest up; the link's own call timeout is much longer */
 export const LOOKUP_MS = 4000
 
 /** What these sentences read of a machine (`RoutedMachine`'s fields; not imported from `router.ts`, which imports this file) */
-type Away = { readonly name: string; readonly whyDown?: string | null; readonly waitsForPerson?: boolean }
+type Away = { readonly name: string; readonly whyDown?: string | null; readonly waitsForPerson?: boolean; readonly connectAttempt?: ConnectAttempt | null }
+
+/** A machine that is down, as a fact (`AcrossFact` away): one the person has to connect, or this computer's attempt to */
+export const awayFact = (m: Omit<Away, 'whyDown'>): AcrossFact => ({ fact: 'away', computer: m.name, ...(m.waitsForPerson ? { waitsForPerson: true as const } : m.connectAttempt ? { attempt: m.connectAttempt } : {}) })
 
 /** `NOT_REACHABLE`, with the attempt a call made to connect the machine (#1532): still under way, or failed in its own words */
 export const notReachable = (m: Pick<Away, 'whyDown'>): string => (m.whyDown ? `${NOT_REACHABLE}; ${oneLineText(m.whyDown, 300)}` : NOT_REACHABLE)

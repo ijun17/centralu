@@ -6,7 +6,7 @@ import type { SessionTexts } from '../sessions/session-texts.js'
 import { askHubAuto } from './hub-auto.js'
 import { findMachine, qualifiedMachine } from './machine-ids.js'
 import { listedProject } from '../sessions/listed-project.js'
-import { LOOKUP_MS, settleForCall } from './machine-reach.js'
+import { LOOKUP_MS, awayFact, settleForCall } from './machine-reach.js'
 import type { RoutedMachine, RpcHandler } from './router.js'
 import { asObj, isObj, tryParseJson, trustedJsonText } from '../json-value.js'
 import { durationText, withTimeout } from '../timing.js'
@@ -70,9 +70,6 @@ const notWithin = (ms: number) => rpcError(`did not answer within ${durationText
 function cause(err: unknown): string {
   return oneLineText(errorMessage(err))
 }
-
-/** A machine that is down, as a fact (`AcrossFact` away) */
-const awayFact = (m: RoutedMachine): AcrossFact => ({ fact: 'away', computer: m.name, ...(m.waitsForPerson ? { waitsForPerson: true as const } : m.connectAttempt ? { attempt: m.connectAttempt } : {}) })
 
 /**
  * A call to a machine that failed, as a fact. The router's unreachable machine is away; an error with a code of its own (the machine's answer, or

@@ -6,7 +6,8 @@ import { sessionAddress } from '../mail/address.js'
 import type { AcrossPeers } from '../mail/across-core.js'
 import { entryOf, type FoundEntry } from '../mail/find.js'
 import { startingHub } from '../sessions/hub-preset.js'
-import { settleForCall } from './machine-reach.js'
+import { awayFact, settleForCall } from './machine-reach.js'
+import type { ConnectAttempt } from './machine-refusals.js'
 import type { LinkedHubs } from './linked-hubs.js'
 import { onMachine } from './qualifier.js'
 
@@ -23,6 +24,7 @@ type Machine = {
   /** What a call that needs it reads to reach it (`settleForCall`; `RoutedMachine`'s fields) */
   readonly attemptUnderWay?: boolean
   readonly waitsForPerson?: boolean
+  readonly connectAttempt?: ConnectAttempt | null
   readonly whyDown?: string | null
   settled?(): Promise<void>
   reachForCall?(): Promise<void>
@@ -71,6 +73,7 @@ export function mailPeers(o: {
               m && {
                 id: m.id, name: m.name, reachable: m.reachable, tasks: m.takesTasks, mail: m.takesMail,
                 call: (method: string, params: unknown) => m.call(method, params),
+                away: () => awayFact(m),
                 reach: async () => (await settleForCall(m), m.reachable),
               }
             )

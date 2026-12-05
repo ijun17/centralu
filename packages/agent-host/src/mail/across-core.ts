@@ -22,6 +22,8 @@ export type AcrossPeer = {
   name: string
   /** Connected now */
   reachable: boolean
+  /** Why it is not, as a fact (a machine the person has to connect, `waitsForPerson`); absent: it is away, and no more is known */
+  away?(): AcrossFact
   call(method: string, params: unknown): Promise<unknown>
 }
 
@@ -107,7 +109,7 @@ export type Kept = { text: string; needsReply: boolean; urgent?: boolean; replyT
 export type Answer = { ok: true; messageId: string; to: string; address?: string } | { ok: false; why: string; said: AcrossFact; text?: string; maybe?: boolean }
 
 /** A send to a side not connected now: not sent */
-export const unreachable = (peer: AcrossPeer) => ({ ok: false as const, why: 'link_down', said: { fact: 'away' as const, computer: peer.name } })
+export const unreachable = (peer: AcrossPeer) => ({ ok: false as const, why: 'link_down', said: peer.away?.() ?? { fact: 'away' as const, computer: peer.name } })
 
 /** What a send whose answer was lost says to do */
 
