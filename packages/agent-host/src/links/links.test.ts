@@ -3143,7 +3143,7 @@ describe('the machine commands on a real hub (#1219)', () => {
     await eventually(() => status(hub) === 'connected')
     const orc = await hub.mgr.assistant()
     const r = await run(hub, orc.id, 'install_machine', { machine: 'Remote box', action: 'update' })
-    expect(r).toEqual({ text: 'Nothing changed: This computer cannot install on Remote box', isError: true })
+    expect(r).toEqual({ text: 'Nothing changed: This computer cannot install on "Remote box".', isError: true })
     expect(machineCard(hub, orc.id)).toBeUndefined()
   })
 })

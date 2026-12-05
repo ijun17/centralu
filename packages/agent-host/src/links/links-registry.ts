@@ -13,6 +13,7 @@ import { ownHubLabel, qualifiedMachine, newMachineId } from './machine-ids.js'
 import { dataDirError, wslDistroError, type RemoteSpec } from './tunnel.js'
 import { isObj } from '../json-value.js'
 import { rpcError } from '../rpc-error.js'
+import { machineRefusal, type MachineRefusal } from './machine-refusals.js'
 import type { LinkDeps, MachineRecord } from './link-deps.js'
 import { LinkedMachine } from './linked-machine-ops.js'
 
@@ -74,7 +75,7 @@ export class Links {
     if (remote.shell === 'wsl' && !remote.wslDistro) throw rpcError('A WSL machine needs the distro name (`wsl.exe -l -v` lists them)')
     // Refused here, by the rule every WSL command applies: stored, it failed every connect and was retried for good
     const badDistro = remote.shell === 'wsl' ? wslDistroError(remote.wslDistro) : null
-    if (badDistro) throw rpcError(`${badDistro}; a distro's name is letters, digits, '.', '_' and '-' (\`wsl.exe -l -v\` lists the ones there)`)
+    if (badDistro) throw machineRefusal(`${badDistro}; a distro's name is letters, digits, '.', '_' and '-' (\`wsl.exe -l -v\` lists the ones there)`, { reason: 'bad_distro', distro: remote.wslDistro ?? '' })
     if (remote.command && /[\r\n]/.test(remote.command)) throw rpcError('The remote command must be one line')
     if (remote.dataDir && remote.command) throw rpcError('A machine with a command of its own sets its data folder in that command, not as a data folder')
     const badDataDir = remote.dataDir ? dataDirError(remote.dataDir, remote.shell) : null
@@ -141,7 +142,7 @@ export class Links {
   async disconnect(id: string): Promise<MachineInfo> {
     const m = this.need(id)
     const op = m.info().operation
-    if (op) throw rpcError(`${m.name} is busy with ${op.kind}; disconnect it once that is done`)
+    if (op) throw machineRefusal(`${m.name} is busy with ${op.kind}; disconnect it once that is done`, { reason: 'busy', with: op.kind })
     await m.disconnect('disconnected by the person')
     return m.info()
   }
@@ -173,7 +174,7 @@ export class Links {
   }
 
   /** Why installing on or updating the machine would be refused before it starts, or null (#1219) */
-  installRefusal(id: string, kind: 'install' | 'update'): string | null {
+  installRefusal(id: string, kind: 'install' | 'update'): MachineRefusal | null {
     return this.need(id).operationRefusal(kind)
   }
 
@@ -241,7 +242,7 @@ export class Links {
 
   private need(id: string): LinkedMachine {
     const m = this.machines.get(id)
-    if (!m) throw rpcError(`No linked machine ${id}`)
+    if (!m) throw unlinked(id)
     return m
   }
 
@@ -257,7 +258,7 @@ export class Links {
 
   async remove(id: string): Promise<void> {
     const m = this.machines.get(id)
-    if (!m) throw rpcError(`No linked machine ${id}`)
+    if (!m) throw unlinked(id)
     this.machines.delete(id)
     // Its sessions stop seeing this hub at once, while the link can still say so (#550)
     await m.withdrawOffer()
@@ -280,3 +281,6 @@ export class Links {
     return m
   }
 }
+
+/** No machine has that id: removed meanwhile, or never linked */
+const unlinked = (id: string) => machineRefusal(`No linked machine ${id}`, { reason: 'unlinked', machine: id })

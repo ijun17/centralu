@@ -13,6 +13,8 @@ import { lastLine, npmInstall, sshFailure, parseRevoke, revokeCommand, type Remo
 import { rollbackRemote, uninstallRemote, updateRemote, type HostControl, type UpdateStep } from './update.js'
 import { heldOnMinimum } from './versions.js'
 import { rpcError } from '../rpc-error.js'
+import { asObj } from '../json-value.js'
+import { machineRefusal, type MachineRefusal } from './machine-refusals.js'
 import { durationText, sleep, withTimeout } from '../timing.js'
 
 /**
@@ -106,7 +108,11 @@ export class LinkedMachine extends LinkedMachineConnection {
     // build put there from a commit (`<base>.local.N`, `pnpm remote-dev`, #1036) going back to its own release is no downgrade
     const there = this.versions?.remote.version
     if (there && releaseOf(there) !== pick.version && isNewerVersion(there, pick.version)) {
-      throw linkError(`${this.name} runs Centralu ${there}, newer than ${pick.version}, the version this computer would install; updating would downgrade it, so nothing was changed`)
+      throw machineRefusal(`${this.name} runs Centralu ${there}, newer than ${pick.version}, the version this computer would install; updating would downgrade it, so nothing was changed`, {
+        reason: 'downgrade',
+        running: there,
+        would: pick.version,
+      })
     }
     return this.operate('update', pick.version, async (c, installer) => {
       if (pick.note) this.deps.log?.(`[links] ${this.name}: ${pick.note}`)
@@ -130,14 +136,16 @@ export class LinkedMachine extends LinkedMachineConnection {
   cancelUpdate(): boolean {
     const wait = this.idleWait
     if (!wait) return false
-    wait.abort(new Error(`The update of ${this.name} was cancelled while it waited for the sessions there to finish; nothing was switched`))
+    wait.abort(machineRefusal(`The update of ${this.name} was cancelled while it waited for the sessions there to finish; nothing was switched`, { reason: 'update_cancelled' }))
     return true
   }
 
   /** Removed, or the hub stopping: nothing waits for sessions of a machine that is gone */
   override async stop(): Promise<void> {
     clearTimeout(this.follow?.timer)
-    this.idleWait?.abort(new Error(`The update of ${this.name} ended while it waited for the sessions there to finish, since the machine was removed or the hub stopped; nothing was switched`))
+    this.idleWait?.abort(
+      machineRefusal(`The update of ${this.name} ended while it waited for the sessions there to finish, since the machine was removed or the hub stopped; nothing was switched`, { reason: 'update_ended' }),
+    )
     await super.stop()
   }
 
@@ -246,7 +254,7 @@ export class LinkedMachine extends LinkedMachineConnection {
     for (let i = 0; ; i++) {
       const r = await this.readActivity()
       if (r.activity) return r.activity
-      if (r.cannot || i >= ACTIVITY_UNREAD_RETRIES) throw linkError(this.blindSentence())
+      if (r.cannot || i >= ACTIVITY_UNREAD_RETRIES) throw machineRefusal(this.blindSentence(), { reason: 'activity_unknown' })
       await sleep(poll, undefined, { unref: true })
     }
   }
@@ -323,7 +331,7 @@ export class LinkedMachine extends LinkedMachineConnection {
    * because something else runs there spends nothing
    */
   private async unaskedRun<T>(run: () => Promise<T>): Promise<T> {
-    if (this.busy) throw linkError(`${this.name} is busy with ${this.busy}; wait until it is done`)
+    if (this.busy) throw this.busyRefusal(this.busy)
     const version = this.deps.hub.version
     if (this.follow?.version !== version) {
       clearTimeout(this.follow?.timer)
@@ -379,7 +387,7 @@ export class LinkedMachine extends LinkedMachineConnection {
     try {
       return await installVersion(hub.version, hub.protocolVersion, this.deps.installer.registry)
     } catch (err) {
-      throw linkError((err as Error).message)
+      throw linkError(errorMessage(err))
     }
   }
 
@@ -387,9 +395,11 @@ export class LinkedMachine extends LinkedMachineConnection {
   rollback(): Promise<MachineInstallResult> {
     const current = this.installed?.current
     const previous = this.installed?.previous
-    if (!current || !previous) return Promise.reject(linkError(`There is no earlier version installed on ${this.name} to go back to`))
+    if (!current || !previous) return Promise.reject(machineRefusal(`There is no earlier version installed on ${this.name} to go back to`, { reason: 'no_previous' }))
     // Across the mail switch it would strand the mail waiting there (docs/plans/mailbox.md D28): refused before anything runs
-    if (rollbackCrossesMailSwitch(current.version, previous.version)) return Promise.reject(linkError(mailSwitchRollbackText(this.name, previous.version, current.version)))
+    if (rollbackCrossesMailSwitch(current.version, previous.version)) {
+      return Promise.reject(machineRefusal(mailSwitchRollbackText(this.name, previous.version, current.version), { reason: 'crosses_mail_switch', from: current.version, to: previous.version }))
+    }
     return this.operate('rollback', previous.version, async (c) => {
       const r = await rollbackRemote(c, { current, previous })
       this.deps.log?.(`[links] ${this.name}: rolled back to Centralu ${r.current.version}`)
@@ -399,7 +409,7 @@ export class LinkedMachine extends LinkedMachineConnection {
 
   /** `machines.uninstall`: stops the host there and removes what the hub installed; the data stays */
   uninstall(): Promise<MachineUninstallResult> {
-    if (!this.installed?.current) return Promise.reject(linkError(`Nothing this computer installed is on ${this.name}`))
+    if (!this.installed?.current) return Promise.reject(machineRefusal(`Nothing this computer installed is on ${this.name}`, { reason: 'nothing_installed' }))
     return this.operate('uninstall', null, async (c) => {
       const r = await uninstallRemote(c)
       this.installed = { managed: false, current: null, previous: null }
@@ -442,7 +452,7 @@ export class LinkedMachine extends LinkedMachineConnection {
    */
   async autostart(on?: boolean): Promise<MachineAutostartResult> {
     const exec = this.tunnel.exec?.bind(this.tunnel)
-    if (!exec) throw linkError(`This computer has no shell on ${this.name} to change how it starts`)
+    if (!exec) throw machineRefusal(`This computer has no shell on ${this.name} to change how it starts`, { reason: 'no_shell' })
     const action = on === undefined ? 'status' : on ? 'on' : 'off'
     const done = this.begin('autostart', action, null)
     let state: MachineAutostartResult['autostart']
@@ -454,8 +464,8 @@ export class LinkedMachine extends LinkedMachineConnection {
         this.deps.log?.(`[links] ${this.name}: ${a.on ? `starts Centralu at boot (${a.how}${a.how === 'systemd' && a.linger === false ? ', at login until lingering is enabled' : ''})` : 'no longer starts Centralu at boot'}`)
       }
     } catch (err) {
-      this.deps.log?.(`[links] ${this.name}: autostart ${action} failed: ${(err as Error).message}`)
-      throw linkError((err as Error).message)
+      this.deps.log?.(`[links] ${this.name}: autostart ${action} failed: ${errorMessage(err)}`)
+      throw linkError(errorMessage(err))
     } finally {
       done()
     }
@@ -538,7 +548,7 @@ export class LinkedMachine extends LinkedMachineConnection {
    * `step` null leaves the row unchanged until the operation's first step (an install says `preflight` at once)
    */
   private begin(kind: MachineOperation['kind'], step: string | null, target: string | null): (then?: () => void) => void {
-    if (this.busy) throw linkError(`${this.name} is busy with ${this.busy}; wait until it is done`)
+    if (this.busy) throw this.busyRefusal(this.busy)
     this.busy = kind
     if (step !== null) {
       this.operation = { kind, step, target, at: Date.now() }
@@ -564,18 +574,27 @@ export class LinkedMachine extends LinkedMachineConnection {
    * computer installs nothing, a development hub has nothing published to install, or the machine runs a command of
    * its own. `operate` refuses with it; the Assistant's install_machine says it before its card (#1219)
    */
-  operationRefusal(kind: MachineOperation['kind']): string | null {
-    if (!this.deps.installer || !this.tunnel.exec) return `This computer cannot install on ${this.name}`
-    if (this.deps.hub.dev && (kind === 'install' || kind === 'update')) {
-      return `A development build is not published, so it cannot be installed on ${this.name}; install the latest release there (${npmInstall(this.record.remote)})`
-    }
-    if (this.record.remote.command) return `${this.name} runs a command of its own in place of centralu; clear it to use an installed one`
+  operationRefusal(kind: MachineOperation['kind']): MachineRefusal | null {
+    if (!this.deps.installer || !this.tunnel.exec) return { reason: 'cannot_install' }
+    if (this.deps.hub.dev && (kind === 'install' || kind === 'update')) return { reason: 'dev_build', install: npmInstall(this.record.remote) }
+    if (this.record.remote.command) return { reason: 'own_command' }
     return null
+  }
+
+  /** The window's sentence for an operation refused before it starts */
+  private operationSentence(f: MachineRefusal): string {
+    if (f.reason === 'dev_build') return `A development build is not published, so it cannot be installed on ${this.name}; install the latest release there (${f.install})`
+    if (f.reason === 'own_command') return `${this.name} runs a command of its own in place of centralu; clear it to use an installed one`
+    return `This computer cannot install on ${this.name}`
+  }
+
+  private busyRefusal(kind: string) {
+    return machineRefusal(`${this.name} is busy with ${kind}; wait until it is done`, { reason: 'busy', with: kind })
   }
 
   private async operate<T>(kind: MachineOperation['kind'], target: string | null, fn: (c: HostControl, installer: LinkInstaller) => Promise<T>): Promise<T> {
     const refused = this.operationRefusal(kind)
-    if (refused) throw linkError(refused)
+    if (refused) throw machineRefusal(this.operationSentence(refused), refused)
     const installer = this.deps.installer!
     const tunnelExec = this.tunnel.exec!.bind(this.tunnel)
     // What the row said of a switch this hub did not follow is old news once the person starts another operation
@@ -591,10 +610,11 @@ export class LinkedMachine extends LinkedMachineConnection {
     try {
       result = await fn(this.control(tunnelExec, installer.script(), step), installer)
     } catch (err) {
-      this.deps.log?.(`[links] ${this.name}: ${kind} failed: ${(err as Error).message}`)
+      this.deps.log?.(`[links] ${this.name}: ${kind} failed: ${errorMessage(err)}`)
       // A switch it handed over may still end there, unfollowed: the next open reads how (#1907)
       this.switchUnread = true
-      throw linkError((err as Error).message)
+      // A refusal keeps its fact (the update's wait ended, an activity it could not read); any other failure is its cause
+      throw asObj(err).code === 'refused' ? err : linkError(errorMessage(err))
     } finally {
       const wasHeld = this.held
       this.held = false
@@ -663,7 +683,7 @@ export class LinkedMachine extends LinkedMachineConnection {
     try {
       result = await this.install()
     } catch (err) {
-      this.switchFailure = `installing it failed: ${(err as Error).message}`
+      this.switchFailure = `installing it failed: ${errorMessage(err)}`
       return report(this.switchFailure)
     }
     this.switched = { note: switchedSentence({ ...why, node: result.current.node }) }

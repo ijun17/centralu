@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { MachineInfo } from '@cc/protocol'
+import type { MachineFailure } from '../../links/machine-refusals.js'
 import { osOf, type MachineRequest, type MachineTexts } from '../../sessions/machine-flow.js'
 import { cardWithdrawn, plainQuoted } from '../../tool-answers.js'
 import { trimmed, trustedJsonText } from '../../json-value.js'
@@ -143,6 +144,47 @@ const nm = (m: { name: string }) => plainQuoted(m.name)
 /** A version a machine reported, as one quoted line: it is the machine's own text */
 const shownVersion = (version: string): string => plainQuoted(version, 80)
 
+/** Why a machine command was not done or did not finish, from its fact (links/machine-refusals.ts) */
+function machineWhy(m: MachineInfo | null, why: MachineFailure): string {
+  const it = m ? nm(m) : 'the machine'
+  switch (why.reason) {
+    case 'busy':
+      return `${it} is busy with ${why.with}; try again once that is done.`
+    case 'downgrade':
+      return `${it} runs Centralu ${shownVersion(why.running)}, newer than ${shownVersion(why.would)}, the version this computer would install, so it was not updated: that would be a downgrade.`
+    case 'activity_unknown':
+      return `This computer cannot tell what runs on ${it}, so it updated nothing there by itself and stopped no session. The person can update it from Settings, Machines.`
+    case 'no_previous':
+      return `There is no earlier version installed on ${it} to go back to; an update puts the one it replaces there.`
+    case 'crosses_mail_switch':
+      return `${it} cannot go back to Centralu ${shownVersion(why.to)}: since ${shownVersion(why.from)} its mail is kept in a form ${shownVersion(why.to)} cannot read, so mail waiting there would never arrive. Update it instead.`
+    case 'nothing_installed':
+      return `Nothing this computer installed is on ${it}, so there is nothing to uninstall.`
+    case 'no_shell':
+      return `This computer has no shell on ${it} (it is linked by a command of its own), so nothing was changed there.`
+    case 'cannot_install':
+      return `This computer cannot install on ${it}.`
+    case 'dev_build':
+      return `This computer runs a development build, which is not published, so it installs nothing on ${it}. The person can install the latest release there: ${why.install}.`
+    case 'own_command':
+      return `${it} runs a command of its own in place of centralu, so this computer does not install, update or remove Centralu there. The person can clear that command in Settings, Machines.`
+    case 'update_cancelled':
+      return `The person cancelled the update of ${it} while it waited for the sessions there to finish; nothing was switched.`
+    case 'update_ended':
+      return `The update of ${it} ended while it waited for the sessions there to finish (the machine was removed, or Centralu here stopped); nothing was switched.`
+    case 'bad_distro':
+      return `${plainQuoted(why.distro)} is not a WSL distro name Centralu can use (letters, digits, '.', '_' and '-'), so nothing was linked.`
+    case 'unlinked':
+      return `No linked machine has the id ${why.machine} any more; list_machines shows them. Nothing was done.`
+    case 'not_found':
+      return `${it} has no such session or project any more. Nothing was done.`
+    case 'other':
+      return `${it} refused it (${why.word}).`
+    case 'failed':
+      return `${m ? `${it} could not do it` : 'It could not be done'}: ${why.cause.slice(0, 600).replace(/\.$/, '')}.`
+  }
+}
+
 /** The machine commands' answers (design §10), from the facts the flow passes (sessions/machine-flow.ts) */
 export const MACHINE_TEXTS: MachineTexts = {
   done: (text, m) => `${text}\nNow:\n${machineLine(m)}`,
@@ -159,14 +201,12 @@ export const MACHINE_TEXTS: MachineTexts = {
     'It goes on without this call; list_machines shows where it stands. The person can cancel the wait in Settings, Machines.',
   installed: (action, version, m, note) => `${action === 'install' ? 'Installed' : 'Updated to'} Centralu ${version} on ${m.name}.${note ? ` ${note}` : ''}`,
   ended: (action, m, version, note) => `The ${action} of ${nm(m)} you started has finished: Centralu ${version} is there.${note ? ` ${note}` : ''}`,
-  failed: (action, m, error) => `The ${action} of ${nm(m)} you started did not finish: ${error.slice(0, 600)}`,
+  failed: (action, m, why) => `The ${action} of ${nm(m)} you started did not finish. ${machineWhy(m, why)}`,
   alreadyDisconnected: (m) => `${nm(m)} is already disconnected; nothing was done.`,
   disconnected: (m) =>
     `Disconnected ${nm(m)}: the link is closed and nothing here connects it by itself. Its sessions and projects stay in the lists, as the last read left them. ` +
     "Connecting it again takes the person's card (reconnect_machine).",
-  noPrevious: (m) => `There is no earlier version installed on ${nm(m)} to go back to; an update puts the one it replaces there.`,
   rolledBack: (m, version, note) => `Rolled back to Centralu ${shownVersion(version)} on ${nm(m)}.${note ? ` ${plainQuoted(note, 300)}` : ''}`,
-  nothingInstalled: (m) => `Nothing this computer installed is on ${nm(m)}, so there is nothing to uninstall.`,
   uninstalled: (m, stopped) => `Removed what this computer installed on ${nm(m)}${stopped ? ' and stopped the Centralu running there' : ''}. Its data stays.`,
   activityUnknown: (m) => `${m.name} cannot say what is running (it is not connected, speaks another protocol, or predates the question).`,
   activity: (m, a) => {
@@ -211,5 +251,5 @@ export const MACHINE_TEXTS: MachineTexts = {
   linked: (target, name, os) => `Linked ${target} as ${name} (${os}).`,
   denied: 'The person did not approve it, so nothing changed. Do not ask again unless they tell you to.',
   withdrawn: cardWithdrawn('nothing changed'),
-  busy: (m) => `${nm(m)} is busy with ${m.operation?.kind} (${m.operation?.step}); try again once that is done.`,
+  refused: machineWhy,
 }

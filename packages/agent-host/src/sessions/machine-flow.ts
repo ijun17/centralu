@@ -1,7 +1,8 @@
-import { errorMessage, MACHINE_CHANGE, turnsRunning, type HostActivity, type MachineInfo, type MachineProbe, type RemoteShell, type SshHostList } from '@cc/protocol'
+import { MACHINE_CHANGE, turnsRunning, type HostActivity, type MachineInfo, type MachineProbe, type RemoteShell, type SshHostList } from '@cc/protocol'
 import type { MachineRequest } from '../adapters/contract.js'
 import { raceTimeout } from '../timing.js'
-import { mailSwitchRollbackText, rollbackCrossesMailSwitch } from '../links/mail-switch.js'
+import { rollbackCrossesMailSwitch } from '../links/mail-switch.js'
+import { machineFailureOf, type MachineFailure, type MachineRefusal } from '../links/machine-refusals.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { CardShows, HostCards } from './host-cards.js'
 import { plainQuoted } from '../tool-answers.js'
@@ -30,7 +31,7 @@ export type MachineOps = {
   updateAnswerMs?: number
   autostart(id: string, on?: boolean): Promise<{ machine: MachineInfo; autostart: { on: boolean; how: string | null; linger: boolean | null } }>
   /** Why an install, update, rollback or uninstall would be refused before it starts, or null (`LinkedMachine.operationRefusal`) */
-  installRefusal(id: string, kind: 'install' | 'update' | 'rollback' | 'uninstall'): string | null
+  installRefusal(id: string, kind: 'install' | 'update' | 'rollback' | 'uninstall'): MachineRefusal | null
   /**
    * Whether an idle update of the machine is the catch-up to this hub's version its automatic updates cover (#1508,
    * `LinkedMachine.followsHub`): then it goes without a card, as `machines.update` does (transport/method-rights.ts)
@@ -72,12 +73,10 @@ export type MachineTexts = {
   stillUnderway(action: 'install' | 'update', m: MachineInfo): string
   installed(action: 'install' | 'update', version: string, m: MachineInfo, note: string | undefined): string
   ended(action: 'install' | 'update', m: MachineInfo, version: string, note: string | undefined): string
-  failed(action: 'install' | 'update', m: MachineInfo, error: string): string
+  failed(action: 'install' | 'update', m: MachineInfo, why: MachineFailure): string
   alreadyDisconnected(m: MachineInfo): string
   disconnected(m: MachineInfo): string
-  noPrevious(m: MachineInfo): string
   rolledBack(m: MachineInfo, version: string, note: string | undefined): string
-  nothingInstalled(m: MachineInfo): string
   uninstalled(m: MachineInfo, stopped: boolean): string
   activityUnknown(m: MachineInfo): string
   activity(m: MachineInfo, a: Activity): string
@@ -95,7 +94,8 @@ export type MachineTexts = {
   linked(target: string, name: string, os: string): string
   denied: string
   withdrawn: string
-  busy(m: MachineInfo): string
+  /** Not done on that machine (null: none was named yet), and why (links/machine-refusals.ts) */
+  refused(m: MachineInfo | null, why: MachineFailure): string
 }
 
 /** What the machine commands reach of the session manager: its cards, its notices, and the words of their answers */
@@ -149,11 +149,14 @@ export class MachineFlow {
   async run(sessionId: string, req: MachineRequest, signal?: AbortSignal): Promise<MachineAnswer> {
     const ops = this.ops
     if (!ops) return { ok: false, error: this.texts.noLinks }
+    let on: MachineInfo | null = null
+    const notDone = (why: MachineRefusal): MachineAnswer => ({ ok: false, error: this.texts.refused(on, why) })
     try {
       if (req.action === 'add') return await this.add(ops, sessionId, req, signal)
       if (req.action === 'ssh_hosts') return await this.sshHosts(ops)
       const m = this.named(ops, req.machine)
       if (typeof m === 'string') return { ok: false, error: m }
+      on = m
       switch (req.action) {
         case 'reconnect': {
           // Already connected: there is nothing to reconnect, so nothing is asked and nothing is done (#1341)
@@ -216,7 +219,7 @@ export class MachineFlow {
         case 'install':
         case 'update': {
           const why = ops.installRefusal(m.id, req.action)
-          if (why) return { ok: false, error: why }
+          if (why) return notDone(why)
           const version = m.versions?.hub.version ? `Centralu ${m.versions.hub.version}` : "this computer's Centralu"
           /*
            * An update never stops a turn that runs there on the Assistant's say (#1399): with sessions in a turn the card says so
@@ -259,7 +262,7 @@ export class MachineFlow {
             const action = req.action
             void run.then(
               (result) => this.tellEnd(sessionId, this.texts.ended(action, m, result.current.version, result.note)),
-              (e: unknown) => this.tellEnd(sessionId, this.texts.failed(action, m, errorMessage(e))),
+              (e: unknown) => this.tellEnd(sessionId, this.texts.failed(action, m, machineFailureOf(e))),
             )
             return this.done(this.texts.stillUnderway(req.action, m), ops.list().find((x) => x.id === m.id) ?? m)
           }
@@ -273,12 +276,12 @@ export class MachineFlow {
         case 'rollback': {
           const previous = m.install?.previous
           const nm = plainQuoted(m.name)
-          if (!previous) return { ok: false, error: this.texts.noPrevious(m) }
-          const why = ops.installRefusal(m.id, 'rollback') ?? (m.operation ? this.texts.busy(m) : null)
-          if (why) return { ok: false, error: why }
+          if (!previous) return notDone({ reason: 'no_previous' })
+          const why = ops.installRefusal(m.id, 'rollback') ?? (m.operation ? { reason: 'busy' as const, with: m.operation.kind } : null)
+          if (why) return notDone(why)
           const was = m.install?.current?.version ?? m.versions?.remote.version
           // Across the mail switch it would strand that machine's mail (docs/plans/mailbox.md D28): refused before any card
-          if (was && rollbackCrossesMailSwitch(was, previous.version)) return { ok: false, error: mailSwitchRollbackText(nm, shownVersion(previous.version), shownVersion(was)) }
+          if (was && rollbackCrossesMailSwitch(was, previous.version)) return notDone({ reason: 'crosses_mail_switch', from: was, to: previous.version })
           const refused = await this.ask(
             sessionId,
             `Roll ${nm} (${m.sshTarget}, ${osOf(m)}) back to Centralu ${shownVersion(previous.version)}${was ? `, from ${shownVersion(was)}` : ''}? It stops the Centralu there (its agents end and resume on ` +
@@ -295,9 +298,9 @@ export class MachineFlow {
         case 'uninstall': {
           const installed = m.install?.current
           const nm = plainQuoted(m.name)
-          if (!installed) return { ok: false, error: this.texts.nothingInstalled(m) }
-          const why = ops.installRefusal(m.id, 'uninstall') ?? (m.operation ? this.texts.busy(m) : null)
-          if (why) return { ok: false, error: why }
+          if (!installed) return notDone({ reason: 'nothing_installed' })
+          const why = ops.installRefusal(m.id, 'uninstall') ?? (m.operation ? { reason: 'busy' as const, with: m.operation.kind } : null)
+          if (why) return notDone(why)
           const refused = await this.ask(
             sessionId,
             `Uninstall Centralu from ${nm} (${m.sshTarget}, ${osOf(m)})? It stops the Centralu running there (its agents end; a turn in progress is lost) and removes what this ` +
@@ -328,7 +331,8 @@ export class MachineFlow {
         }
       }
     } catch (e) {
-      return { ok: false, error: errorMessage(e) }
+      // The fact, worded by the tools (design §10): a refusal by its reason, any other failure with its cause
+      return { ok: false, error: this.texts.refused(on, machineFailureOf(e)) }
     }
   }
 

@@ -6,6 +6,7 @@ import { appLabel, projectPlace, shown, whereText } from '../place-labels.js'
 import { plainQuoted } from '../tool-answers.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 import { levelsAllowed } from './levels.js'
+import { refusedReason } from '../rpc-error.js'
 
 export type { TrustRequest }
 
@@ -269,7 +270,13 @@ export class TrustFlow {
     const [rules, o] = await Promise.all([this.rules(rpc), this.owners(rpc)])
     const rule = rules.find((r) => r.id === id)
     if (!rule) return { ok: false, error: this.texts.noRule(id) }
-    await callWindow(rpc, 'approvals.deleteRule', { id })
+    try {
+      await callWindow(rpc, 'approvals.deleteRule', { id })
+    } catch (e) {
+      // Its machine was removed since the list was read: the rule is no longer listed, as the fact says
+      if (refusedReason(e) === 'unlinked') return { ok: false, error: this.texts.noRule(id) }
+      throw e
+    }
     return { ok: true, text: this.texts.ruleRemoved(rule, o) }
   }
 

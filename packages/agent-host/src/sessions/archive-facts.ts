@@ -1,8 +1,5 @@
-import { errorMessage } from '@cc/protocol'
 import { z } from 'zod'
-import { asObj } from '../json-value.js'
-import { rpcError } from '../rpc-error.js'
-import { refusedReason } from './starred.js'
+import { failureOf, refusedWith, type OtherFailure } from '../rpc-error.js'
 
 /*
  * Why the session archive did not archive, restore or delete something, as a fact (design §10): the archive throws its sentence for
@@ -25,25 +22,10 @@ const Known = z.discriminatedUnion('reason', [
   z.object({ reason: z.literal('worktree_not_removed'), path: z.string(), cause: z.string() }),
 ])
 
-export type ArchiveRefusal =
-  | z.infer<typeof Known>
-  /** Not in the session archive, or no longer a live session (code `session_not_found`) */
-  | { reason: 'not_found' }
-  /** A refusal word this build does not know (a linked machine's newer one) */
-  | { reason: 'other'; word: string }
-  /** An error with no reason word: its own text, as the cause */
-  | { reason: 'failed'; cause: string }
+export type ArchiveRefusal = z.infer<typeof Known> | OtherFailure
 
 /** The archive's refusal: the window's sentence, with the fact as its `data` */
-export function archiveRefusal(sentence: string, fact: z.infer<typeof Known>) {
-  return rpcError(sentence, 'refused', { data: fact })
-}
+export const archiveRefusal = (sentence: string, fact: z.infer<typeof Known>) => refusedWith(sentence, fact)
 
 /** What an archive, restore or delete that threw says, as its fact */
-export function archiveRefusalOf(e: unknown): ArchiveRefusal {
-  const known = Known.safeParse(asObj(e).data)
-  if (known.success) return known.data
-  if (asObj(e).code === 'session_not_found') return { reason: 'not_found' }
-  const word = refusedReason(e)
-  return word ? { reason: 'other', word } : { reason: 'failed', cause: errorMessage(e) }
-}
+export const archiveRefusalOf = (e: unknown): ArchiveRefusal => failureOf(Known, e)
