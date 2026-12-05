@@ -171,8 +171,13 @@ describe('projects.create with a git source', () => {
       parent: centralu,
       path: join(centralu, 'game'),
       error: null,
+      refusal: null,
     })
-    expect(((await rpc('projects.createPreview', { name: '', source: { git: 'ext::sh' } })) as { error: string }).error).toMatch(/ext::/)
+    // The dialog's sentence, and the fact a hub's agent words (projects.createPreview `refusal`, protocol.md §5)
+    expect(await rpc('projects.createPreview', { name: '', source: { git: 'ext::sh' } })).toMatchObject({
+      error: expect.stringMatching(/ext::/),
+      refusal: { reason: 'bad_source', problem: 'transport_helper' },
+    })
   })
 })
 

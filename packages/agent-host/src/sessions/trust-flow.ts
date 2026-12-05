@@ -2,7 +2,7 @@ import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type Exte
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
 import type { CardShows, HostCards } from './host-cards.js'
 import { findApp, findProject, onMachine, readProjects, type Projects, type LookupTexts } from './app-lookup.js'
-import { appLabel, projectPlace, shown, whereText } from '../place-labels.js'
+import { appLabel, projectPlace, shown, shownPath, whereText } from '../place-labels.js'
 import { plainQuoted } from '../tool-answers.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 import { levelsAllowed } from './levels.js'
@@ -62,7 +62,6 @@ export type TrustTexts = LookupTexts & {
 export type TrustFlowHost = { readonly hostCards: Pick<HostCards, 'askHost' | 'askShowing'>; readonly trustTexts: TrustTexts }
 
 /** A folder, quoted and escaped but not cut: the end of a path is what tells two projects apart */
-const shownPath = (path: string): string => plainQuoted(path, 4096)
 
 /**
  * Text an app's manifest supplies (its description, the background work it declares), on one line with every control

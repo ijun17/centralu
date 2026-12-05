@@ -10,6 +10,9 @@ import { plainQuoted } from './tool-answers.js'
 /** A name as one quoted line (`plainQuoted`) */
 export const shown = (name: string): string => plainQuoted(name)
 
+/** A path as one quoted line, whole: a path cut short names another place */
+export const shownPath = (path: string): string => plainQuoted(path, 4096)
+
 /** Where a project or app is, when it is not on this computer */
 export function whereText(p: { machine?: string | null }, machines: ReadonlyMap<string, string>): string {
   return p.machine ? ` on the linked machine ${shown(machines.get(p.machine) ?? p.machine)}` : ''

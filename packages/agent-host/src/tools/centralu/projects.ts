@@ -1,11 +1,11 @@
 import { z } from 'zod'
 import { trimmed, trustedJsonText } from '../../json-value.js'
 import type { HousekeepingRequest, HousekeepingTexts } from '../../sessions/housekeeping-flow.js'
-import { plainQuoted, plural } from '../../tool-answers.js'
+import { plural } from '../../tool-answers.js'
 import type { TrustRequest, TrustTexts } from '../../sessions/trust-flow.js'
 import { awayLine, consentWords } from './words.js'
 import { acrossRefused } from '../remote-texts.js'
-import { projectPlace, shown } from '../../place-labels.js'
+import { projectPlace, shown, shownPath } from '../../place-labels.js'
 import { call, FILL } from '../../call-shape.js'
 import { projectLabel } from '../../session-ref.js'
 import type { ToolContext } from '../context.js'
@@ -115,7 +115,6 @@ export const PROJECTS = [
 ]
 
 /** A path the project holds, quoted and escaped but not cut: the end of a path is what tells two files apart */
-const shownPath = (path: string): string => plainQuoted(path, 4096)
 
 /** The housekeeping answers of the projects area: git state and file search */
 export const PROJECT_HOUSEKEEPING_TEXTS = {

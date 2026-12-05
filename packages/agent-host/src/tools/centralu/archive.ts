@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { shown } from '../../place-labels.js'
+import { shown, shownPath } from '../../place-labels.js'
 import { trustedJsonText } from '../../json-value.js'
 import type { TrashedRun, TrashedSession, TrashedSubagentSteps } from '@cc/protocol'
 import { bytesText } from '../../bytes-text.js'
@@ -98,13 +98,13 @@ function whyText(why: ArchiveRefusal): string {
     case 'folder_unknown':
       return "the folder its conversation ran in is not known, so the tool's own conversation file cannot be deleted"
     case 'project_folder_gone':
-      return `its project was deleted and the project's folder${why.path ? ` ${shown(why.path)}` : ''} is gone; it can be restored once the person puts the folder back`
+      return `its project was deleted and the project's folder${why.path ? ` ${shownPath(why.path)}` : ''} is gone; it can be restored once the person puts the folder back`
     case 'another_assistant':
       return 'it is an Assistant, and this computer has one already (one at a time)'
     case 'repo_gone':
-      return `its project folder ${shown(why.repo)} is not there any more, so git cannot remove its worktree at ${shown(why.path)}. It stays in the session archive; once the person removes that folder, it can be deleted`
+      return `its project folder ${shownPath(why.repo)} is not there any more, so git cannot remove its worktree at ${shownPath(why.path)}. It stays in the session archive; once the person removes that folder, it can be deleted`
     case 'worktree_not_removed':
-      return `its worktree at ${shown(why.path)} could not be removed: ${why.cause.replace(/\.$/, '')}. It stays in the session archive`
+      return `its worktree at ${shownPath(why.path)} could not be removed: ${why.cause.replace(/\.$/, '')}. It stays in the session archive`
     case 'other':
       return `it was refused (${why.word})`
     case 'failed':

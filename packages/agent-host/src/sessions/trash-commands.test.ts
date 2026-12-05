@@ -156,8 +156,9 @@ describe('restore_archived and archive_subagent_steps', () => {
 
 describe('restore_archived of a session whose project was deleted', () => {
   async function trashedWithDeletedProject() {
-    const other = join(root, 'other-proj')
-    mkdirSync(other)
+    // Longer than a name is shown (60 characters) on every OS: a path is shown whole
+    const other = join(root, 'other-proj', 'a-folder-name-long-enough-that-the-whole-path-passes-sixty-characters')
+    mkdirSync(other, { recursive: true })
     const p = (await trustedProject(rpc, other)) as { id: string }
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: other, tool: 'claude' })) as SessionInfo
     await rpc('agents.deleteSession', { sessionId: s.id })
@@ -184,7 +185,7 @@ describe('restore_archived of a session whose project was deleted', () => {
     const orc = await mgr.assistant()
     const { r } = await answered(orc.id, 'restore_archived', { sessionId: s.id }, 'allow', async () => rmSync(other, { recursive: true, force: true }))
     expect(r.isError).toBe(true)
-    expect(r.text).toBe(`Nothing changed: ${s.id} was not restored: its project was deleted and the project's folder "${other}" is gone; it can be restored once the person puts the folder back.`)
+    expect(r.text).toBe(`Nothing changed: ${s.id} was not restored: its project was deleted and the project's folder ${JSON.stringify(other)} is gone; it can be restored once the person puts the folder back.`)
     expect((await trash()).sessions.map((x) => x.id)).toEqual([s.id])
   })
 
