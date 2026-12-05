@@ -841,23 +841,6 @@ describe("the Codex bridge's credential (#382)", () => {
     c.ws.close()
   })
 
-  it('a retired name: a limited caller is told to update, as the full credential is; a bridge, to restart its session (#2532)', async () => {
-    const { calls, onRpc } = recorder()
-    const { port } = await start(onRpc)
-    const bridge = await bridgeConn(port, bridgeToken(TOKEN, 's1'))
-    bridge.send({ kind: 'rpc', id: 'b', method: 'orchestrator.tools', params: { sessionId: 's1' } })
-    const limited = connect(port)
-    await limited.open()
-    limited.send({ kind: 'hello', token: limitedToken(TOKEN), protocolVersion: PROTOCOL_VERSION })
-    limited.send({ kind: 'rpc', id: 'l', method: 'orchestrator.get', params: {} })
-    expect((await resOf(bridge, 'b')).error?.message).toBe(
-      'orchestrator.tools is now assistant.tools: this Codex session started under an older Centralu; restart the session to use its Centralu tools',
-    )
-    expect((await resOf(limited, 'l')).error?.message).toBe('orchestrator.get is now assistant.get: update Centralu on the computer that sent this')
-    expect(calls).toEqual([])
-    bridge.ws.close()
-    limited.ws.close()
-  })
 
   it("cannot call for another session, nor list the full assistant set by naming none", async () => {
     const { calls, onRpc } = recorder()

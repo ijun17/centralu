@@ -68,7 +68,7 @@ export function conversationEvent(
   const appended = stampNew(had ?? [], appendChat(had ?? [], e), Date.now())
   const chat = had === undefined && appended.length === 0 ? undefined : appended
   /*
-   * For a host without `orchestrator_proposals_changed`: proposals are re-read on `tool_result`, which comes after the
+   * For a host without `assistant_proposals_changed`: proposals are re-read on `tool_result`, which comes after the
    * save, not `tool_call`, which comes before (#703). A `centralu` call may be either proposal (#512); such a host names
    * that tool `centralu_run`.
    */

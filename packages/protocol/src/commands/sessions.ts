@@ -20,9 +20,8 @@ export const SessionKind = z.enum(['worker', 'orchestrator', 'coordinator', 'ass
 export type SessionKind = z.infer<typeof SessionKind>
 
 /**
- * Whether a kind is the Assistant: sent as `'assistant'` since #2532, and as `'orchestrator'` by a linked machine of
- * beta.57 to beta.84, which a hub still connects (docs/plans/assistant-rename.md §3.4). Readers ask this (lint:
- * `guard/assistant-kind`).
+ * Whether a kind is the Assistant: written as `'assistant'` since #2532, and still `'orchestrator'` in a session row an earlier
+ * build stored (docs/plans/assistant-rename.md §3.4). Readers ask this (lint: `guard/assistant-kind`).
  */
 export function isAssistantKind(kind: unknown): boolean {
   return kind === 'orchestrator' || kind === 'assistant'

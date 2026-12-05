@@ -5,9 +5,8 @@
 export const HUB_SENDER = '_hub-assistant'
 
 /**
- * The same sender under the Assistant's old name (#2133, docs/plans/assistant-rename.md §3.4): a row recorded before
- * #2532 keeps it, and a linked machine of beta.57 to beta.84 still records it and relays it to the hub, so every
- * reader takes both
+ * The same sender under the Assistant's old name (#2133, docs/plans/assistant-rename.md §3.4): a message row an earlier build
+ * stored keeps it, so every reader takes both
  */
 const HUB_SENDER_OLD = '_hub-orchestrator'
 

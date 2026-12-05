@@ -42,7 +42,6 @@ import type { MailAcross } from './mail/across.js'
 import type { LinkedAppCalls } from './links/linked-app-calls.js'
 import type { InlineViews } from './inline-views.js'
 import type { CredentialsReport } from './lifecycle/serve-credentials.js'
-import { retiredMethodAnswer } from './transport/retired-methods.js'
 import type {
   HostActivity,
   HostHandover,
@@ -420,7 +419,6 @@ export function createRpcHandler(
       const { sessionId, by, ...settings } = p
       // `by` comes only from a hub's Assistant, which directs no Assistant nor coordinator here (#1941)
       if (by) mgr.linkedHost.directedFromHub(sessionId)
-      // `orchestrator` is the same hand under the role's old name, from a hub of beta.57 to beta.84 (#2532)
       return await mgr.updateSettings(sessionId, settings, by ? 'assistant' : 'person')
     },
     'agents.switchTool': async ({ sessionId, tool }) => {
@@ -996,14 +994,8 @@ export function createRpcHandler(
   return async (method: string, params: unknown, ctx?: CallContext): Promise<unknown> => {
     const name = method as RpcMethodName
     const h = routes[method]
-    /*
-     * Also the answer to a method this protocol retired (docs/protocol.md §3.2): a window of an older build attached to
-     * this host may still call one, and every caller in a released build catches the failure. Not retryable (the
-     * transport says so for everything but a swap's cut): asking again gets the same answer.
-     */
+    // Also the answer to a method this protocol retired (docs/protocol.md §3.2). Not retryable: asking again gets the same answer
     if (!h) {
-      const retired = retiredMethodAnswer(method)
-      if (retired !== null) throw rpcError(retired)
       throw rpcError(`Unknown method: ${method}. This Centralu host does not have it; the window may be from another build.`)
     }
     /*

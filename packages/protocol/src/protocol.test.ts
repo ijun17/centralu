@@ -436,7 +436,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     effort: null,
     verbosity: null,
     permissionPreset: 'safe',
-    by: 'orchestrator',
+    by: 'assistant',
   },
   // Claude Code's /clear, as measured
   { type: 'conversation_reset', sessionId: 's1', seq: 21, trigger: 'clear' },
@@ -531,7 +531,6 @@ const GOLDEN_EVENTS_V1: unknown[] = [
   { type: 'host_request_resolved', requestId: 'r1', outcome: 'allowed' },
   { type: 'external_app_questions_changed' },
   // Carries nothing: the screen refetches both proposal lists
-  { type: 'orchestrator_proposals_changed' },
   { type: 'assistant_proposals_changed' },
   { type: 'project_consents_changed' },
   { type: 'projects_changed' },
@@ -801,7 +800,7 @@ describe('forward compatibility (docs/protocol.md §4)', () => {
       effort: z.string().nullable(),
       verbosity: z.string().nullable(),
       serviceTier: z.string().nullable().optional(),
-      by: z.enum(['orchestrator', 'tool']).optional(),
+      by: z.enum(['tool', 'assistant']).optional(),
     })
     const sent = GOLDEN_EVENTS_V1.filter((e) => (e as { type: string }).type === 'settings_changed')
     expect(sent.length).toBeGreaterThanOrEqual(4)
@@ -895,6 +894,8 @@ describe('forward compatibility (docs/protocol.md §4)', () => {
   it.each([
     // The compiled-in apps' "document changed"
     { type: 'app_state_changed', appId: 'control' },
+    // The proposals' broadcast under the Assistant's old name (#2532), which only a peer of protocol 1 sent
+    { type: 'orchestrator_proposals_changed' },
   ])('drops a retired event an older host may still send: $type', (raw) => {
     expect(parseEventLenient(raw)).toBeNull()
     expect(parseServerFrame({ kind: 'event', seq: 7, event: raw }).success).toBe(false)
@@ -1260,14 +1261,14 @@ describe("the Assistant's values under both names (#2133)", () => {
     expect(row.kind).toBe('assistant')
   })
 
-  it("takes a settings change by: 'assistant' as by: 'orchestrator'", () => {
+  it("takes a settings change by: 'assistant', and no other word", () => {
     expect(UpdateSettingsParams.parse({ sessionId: 's1', by: 'assistant' }).by).toBe('assistant')
-    expect(UpdateSettingsParams.parse({ sessionId: 's1', by: 'orchestrator' }).by).toBe('orchestrator')
+    expect(UpdateSettingsParams.safeParse({ sessionId: 's1', by: 'orchestrator' }).success).toBe(false)
     expect(UpdateSettingsParams.safeParse({ sessionId: 's1', by: 'someone' }).success).toBe(false)
   })
 
-  it("reads the Assistant's card under both abouts", () => {
-    expect(isAssistantChange({ kind: 'other', about: 'orchestrator_change', raw: 'q' })).toBe(true)
+  it("reads the Assistant's card by its about", () => {
+    expect(isAssistantChange({ kind: 'other', about: 'orchestrator_change', raw: 'q' })).toBe(false)
     expect(isAssistantChange({ kind: 'other', about: 'assistant_change', raw: 'q' })).toBe(true)
     expect(isAssistantChange({ kind: 'other', about: 'machine_change', raw: 'q' })).toBe(false)
   })

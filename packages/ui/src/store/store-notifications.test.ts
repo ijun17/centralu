@@ -370,14 +370,13 @@ describe('MCP server suggestions', () => {
     expect(mock.badge).toBe(1)
   })
 
-  // 'assistant_proposals_changed': the same broadcast from a host of a later release, named after the role (#2133)
-  it.each(['orchestrator_proposals_changed', 'assistant_proposals_changed'] as const)('one broadcast (%s) re-reads both lists, whichever tool or command made the change', async (type) => {
+  it('one broadcast re-reads both lists, whichever tool or command made the change', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
     mock.mcpProposalList.push({ name: 'playwright', command: 'npx', args: [] })
     mock.skillProposalList.push({ name: 'weekly-report', content: 'a summary every Friday' })
 
-    mock.emit({ type })
+    mock.emit({ type: 'assistant_proposals_changed' })
 
     await vi.waitFor(() => {
       expect(useStore.getState().mcpProposals.map((p) => p.name)).toEqual(['playwright'])
@@ -393,7 +392,7 @@ describe('MCP server suggestions', () => {
 
     // The other window's answer: the host drops the proposal and broadcasts
     mock.mcpProposalList.splice(0)
-    mock.emit({ type: 'orchestrator_proposals_changed' })
+    mock.emit({ type: 'assistant_proposals_changed' })
 
     await vi.waitFor(() => expect(useStore.getState().mcpProposals).toEqual([]))
   })

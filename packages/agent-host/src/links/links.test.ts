@@ -369,8 +369,7 @@ describe('a hub linked to another host (#82)', () => {
     // An agent there applying its own update (#665) must not relaunch this window
     remote.server.broadcast({ type: 'update_apply_request', requestId: 'r1' })
     remote.server.broadcast({ type: 'update_apply_go', requestId: 'r1', ticket: 't1' })
-    // The machine's own Assistant's proposals, under either name (a machine of beta.57 to beta.84 sends the old one)
-    remote.server.broadcast({ type: 'orchestrator_proposals_changed' })
+    // The machine's own Assistant's proposals
     remote.server.broadcast({ type: 'assistant_proposals_changed' })
     remote.server.broadcast({ type: 'external_apps_changed' })
     // A project the remote made (#515) reaches the hub's windows, which re-read the merged list
@@ -379,7 +378,7 @@ describe('a hub linked to another host (#82)', () => {
     await eventually(() => u.events().some((e) => e.type === 'projects_changed'))
     expect(u.events().some((e) => e.type === 'themes_changed')).toBe(false)
     expect(u.events().some((e) => e.type === 'update_apply_request' || e.type === 'update_apply_go')).toBe(false)
-    expect(u.events().some((e) => e.type === 'orchestrator_proposals_changed' || e.type === 'assistant_proposals_changed')).toBe(false)
+    expect(u.events().some((e) => e.type === 'assistant_proposals_changed')).toBe(false)
   })
 
   it('shows a project setting another client wrote on the linked machine (#719)', async () => {
@@ -2375,10 +2374,10 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
       text: expect.stringContaining('is not a session Remote box shares with this computer'),
     })
     expect(await tool('centralu', 'update_session_settings', { sessionId: onM1(COORD), model: 'scripted-1' })).toMatchObject({ isError: true })
-    // The machine refuses one too, as a hub from before the hub's own check asks it
+    // The machine refuses one itself
     const asHub = await ui(remote.port)
     for (const id of [ORCH, COORD]) {
-      await expect(asHub.call('agents.updateSettings', { sessionId: id, model: 'scripted-1', by: 'orchestrator' })).rejects.toThrow(`Not a session this machine shares: ${id}`)
+      await expect(asHub.call('agents.updateSettings', { sessionId: id, model: 'scripted-1', by: 'assistant' })).rejects.toThrow(`Not a session this machine shares: ${id}`)
     }
     expect(remote.mgr.listSessions().filter((s) => s.model === 'scripted-1')).toEqual([])
   })

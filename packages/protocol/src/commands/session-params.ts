@@ -53,9 +53,8 @@ export const UpdateSettingsParams = z.object({
   serviceTier: z.string().nullable().optional(),
   permissionPreset: PermissionPreset.optional(),
   /**
-   * Absent: a person's client, no toast. A hub's Assistant tool sends `assistant` (`orchestrator` from a hub of beta.57
-   * to beta.84, docs/plans/assistant-rename.md §3.4), toasted as the Assistant's; an older host strips it.
+   * Absent: a person's client, no toast. A hub's Assistant tool sends `assistant`, toasted as the Assistant's
    */
-  by: z.enum(['orchestrator', 'assistant']).optional(),
+  by: z.enum(['assistant']).optional(),
 })
 export type UpdateSettingsParams = z.infer<typeof UpdateSettingsParams>

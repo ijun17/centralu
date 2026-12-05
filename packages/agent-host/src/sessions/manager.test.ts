@@ -387,7 +387,7 @@ describe('a settings change actually takes effect', () => {
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', model: 'fable' })) as { id: string }
     events.length = 0
 
-    await rpc('agents.updateSettings', { sessionId: s.id, model: 'opus', by: 'orchestrator' })
+    await rpc('agents.updateSettings', { sessionId: s.id, model: 'opus', by: 'assistant' })
 
     const changed = events.filter((e) => e.type === 'settings_changed')
     expect(changed).toMatchObject([{ model: 'opus', by: 'assistant' }])

@@ -336,9 +336,9 @@ export function isMachineChange(d: ApprovalDetail): boolean {
  */
 export const ASSISTANT_CHANGE = 'assistant_change'
 
-/** `orchestrator_change` is the same card's `about` under the role's old name, which a linked machine of beta.57 to beta.84 sends (#2532) */
+/** The Assistant's settings and archive card (`ASSISTANT_CHANGE`) */
 export function isAssistantChange(d: ApprovalDetail): boolean {
-  return d.kind === 'other' && (d.about === ASSISTANT_CHANGE || d.about === 'orchestrator_change')
+  return d.kind === 'other' && d.about === ASSISTANT_CHANGE
 }
 
 /**
