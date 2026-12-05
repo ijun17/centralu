@@ -1769,6 +1769,7 @@ describe('worktree sessions', () => {
     expect(r.failed).toEqual([{ sessionId: s.id, name: expect.any(String), error: expect.stringContaining(`Could not remove the worktree at ${path}`) }])
     expect(existsSync(path)).toBe(true)
     expect(store.trash.trashedSession(s.id)).not.toBeNull()
+    await expect(wtRpc('trash.purge', { sessionId: s.id })).rejects.toMatchObject({ code: 'refused', data: { reason: 'worktree_not_removed', path, cause: expect.stringContaining('locked') } })
 
     execFileSync('git', ['worktree', 'unlock', path], { cwd: repo })
     await wtRpc('trash.purge', { sessionId: s.id })
@@ -1783,7 +1784,10 @@ describe('worktree sessions', () => {
     const moved = `${repo}-moved`
     renameSync(repo, moved)
     try {
-      await expect(wtRpc('trash.purge', { sessionId: s.id })).rejects.toThrow(`The project folder ${repo} is not there any more (moved or deleted), so git cannot remove its worktree at ${path}. It stays in the session archive: delete that folder yourself, then delete this entry again.`)
+      const refused = wtRpc('trash.purge', { sessionId: s.id })
+      await expect(refused).rejects.toThrow(`The project folder ${repo} is not there any more (moved or deleted), so git cannot remove its worktree at ${path}. It stays in the session archive: delete that folder yourself, then delete this entry again.`)
+      // The window's sentence, and the fact an agent's tool words (design §10)
+      await expect(refused).rejects.toMatchObject({ code: 'refused', data: { reason: 'repo_gone', repo, path } })
       rmSync(path, { recursive: true, force: true })
       await wtRpc('trash.purge', { sessionId: s.id })
       expect(store.trash.trashedSession(s.id)).toBeNull()

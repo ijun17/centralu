@@ -4,6 +4,7 @@ import { trustedJsonText } from '../../json-value.js'
 import type { TrashedRun, TrashedSession, TrashedSubagentSteps } from '@cc/protocol'
 import { bytesText } from '../../bytes-text.js'
 import { goesWith, where, type ArchiveTexts, type EmptyFailure, type TrashRequest } from '../../sessions/trash-flow.js'
+import type { ArchiveRefusal } from '../../sessions/archive-facts.js'
 import { cardWithdrawn, plural } from '../../tool-answers.js'
 import { call } from '../../call-shape.js'
 import type { ToolContext } from '../context.js'
@@ -81,9 +82,39 @@ function runLine(r: TrashedRun): string {
   return `- ${shown(r.sessionName)} of the app ${shown(r.app.name)}${where(r)}: ${plural(r.messages, 'message')}, ${bytesText(r.bytes)}, kept ${day(r.keptAt)}`
 }
 
+/** Why the archive did not do it, as a clause after "not <done>:" */
+function whyText(why: ArchiveRefusal): string {
+  switch (why.reason) {
+    case 'busy':
+      return 'it is being archived, restored or deleted right now. Try again once that is done'
+    case 'worktree_removing':
+      return 'its worktree is being removed right now. Try again once that is done'
+    case 'steps_busy':
+      return 'they are being moved, restored or deleted right now. Try again once that is done'
+    case 'not_found':
+      return 'not found (neither in the session archive nor a live session); list_archive shows what is'
+    case 'no_file_delete':
+      return `its entry is set to delete the tool's own conversation file, and ${shown(why.tool)} cannot delete it`
+    case 'folder_unknown':
+      return "the folder its conversation ran in is not known, so the tool's own conversation file cannot be deleted"
+    case 'project_folder_gone':
+      return `its project was deleted and the project's folder${why.path ? ` ${shown(why.path)}` : ''} is gone; it can be restored once the person puts the folder back`
+    case 'another_assistant':
+      return 'it is an Assistant, and this computer has one already (one at a time)'
+    case 'repo_gone':
+      return `its project folder ${shown(why.repo)} is not there any more, so git cannot remove its worktree at ${shown(why.path)}. It stays in the session archive; once the person removes that folder, it can be deleted`
+    case 'worktree_not_removed':
+      return `its worktree at ${shown(why.path)} could not be removed: ${why.cause.replace(/\.$/, '')}. It stays in the session archive`
+    case 'other':
+      return `it was refused (${why.word})`
+    case 'failed':
+      return why.cause.replace(/\.$/, '')
+  }
+}
+
 function failureText(f: EmptyFailure): string {
-  if (f.what === 'runs') return `The app runs${f.machine ? ` on ${shown(f.machine)}` : ''}: ${f.error}`
-  return f.what === 'session' ? `${shown(f.name)}: ${f.error}` : `The subagent steps of ${shown(f.name)}: ${f.error}`
+  const what = f.what === 'runs' ? `The app runs${f.machine ? ` on ${shown(f.machine)}` : ''}` : f.what === 'session' ? shown(f.name) : `The subagent steps of ${shown(f.name)}`
+  return `${what}: ${whyText(f.why)}`
 }
 
 /** The archive commands' answers (design §10), from the facts the flow passes (sessions/trash-flow.ts) */
@@ -111,12 +142,7 @@ export const ARCHIVE_TEXTS: ArchiveTexts = {
   notListed: (id) => `No session [${id}] is listed; ${call('sessions', 'find')} shows them. Nothing was archived.`,
   unreachable: (name) => `${shown(name)} is on a machine that cannot be reached just now; try again when it answers.`,
   cannotArchive: 'This host cannot archive a session from here.',
-  archiveRefused: (name, reason) =>
-    reason === 'busy'
-      ? `${shown(name)} is being restored or deleted right now, so it was not archived. Try again once that is done.`
-      : reason === 'worktree_removing'
-        ? `The worktree of ${shown(name)} is being removed right now, so it was not archived. Try again once that is done.`
-        : `${shown(name)} was not archived: it was refused (${reason}).`,
+  refused: ({ id, name, steps, notDone }, why) => `${steps ? 'The subagent steps of ' : ''}${name ? `${shown(name)} [${id}]` : id} ${steps ? 'were' : 'was'} not ${notDone}: ${whyText(why)}.`,
   archived: ({ name, id, machine, worktree }) =>
     `Moved ${shown(name)} [${id}]${machine ? ` on ${shown(machine)}` : ''} to the session archive. Nothing was destroyed: ${worktree ? 'its worktree stays, ' : ''}the tool's own conversation file stays, ` +
     "and restore_archived brings it back; delete_archived deletes it for good, after the person's card.",

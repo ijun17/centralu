@@ -5,7 +5,8 @@ import { bytesText } from '../bytes-text.js'
 import { plural } from '../tool-answers.js'
 import { shown } from '../place-labels.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
-import { refusedReason } from './starred.js'
+import { isStarred } from './starred.js'
+import { archiveRefusalOf, type ArchiveRefusal } from './archive-facts.js'
 import type { SessionTrash } from './session-trash.js'
 
 export type { TrashRequest }
@@ -17,7 +18,7 @@ export type Trash = { sessions: TrashedSession[]; runs: TrashedRun[]; steps: Tra
 /** The sessions holding subagent steps that could be archived (`subagents.usage`) */
 export type HeldSteps = { sessions: { name: string; sessionId: string; machine?: string | null; steps: number; runs: number; bytes: number }[] }
 /** One thing `delete_all_archived` could not delete, and why */
-export type EmptyFailure = { what: 'session' | 'steps'; name: string; error: string } | { what: 'runs'; machine?: string; error: string }
+export type EmptyFailure = { what: 'session' | 'steps'; name: string; why: ArchiveRefusal } | { what: 'runs'; machine?: string; why: ArchiveRefusal }
 
 /**
  * The words of the archive commands' answers, which the MCP module writes (design §10: `ARCHIVE_TEXTS`, tools/centralu/archive.ts);
@@ -30,8 +31,8 @@ export type ArchiveTexts = {
   notListed(id: string): string
   unreachable(name: string): string
   cannotArchive: string
-  /** The archive refused it for a reason it names (`data.reason`: `busy`, a restore or delete under way; `worktree_removing`; another word) */
-  archiveRefused(name: string, reason: string): string
+  /** What the archive did not do (a session, or its subagent steps), and why (sessions/archive-facts.ts) */
+  refused(f: { id: string; name: string | null; steps: boolean; notDone: 'archived' | 'restored' | 'deleted' | 'moved' }, why: ArchiveRefusal): string
   archived(f: { name: string; id: string; machine: string | null; worktree: boolean }): string
   stepsRestored(id: string): string
   notToRestore(id: string): string
@@ -116,7 +117,11 @@ export class TrashFlow {
           return await this.empty(rpc, sessionId, signal)
       }
     } catch (e) {
-      return { ok: false, error: errorMessage(e) }
+      // A refusal or failure on one session is its fact, worded by the tools (design §10); the list's own failure is its cause
+      if (req.action === 'list' || req.action === 'empty') return { ok: false, error: errorMessage(e) }
+      const steps = req.action === 'archive_steps' || req.what === 'steps'
+      const notDone = req.action === 'restore' ? 'restored' : req.action === 'delete' ? 'deleted' : 'moved'
+      return { ok: false, error: this.texts.refused({ id: req.sessionId, name: null, steps, notDone }, archiveRefusalOf(e)) }
     }
   }
 
@@ -150,10 +155,10 @@ export class TrashFlow {
       else await trash?.trashSession(id)
     } catch (e) {
       // The facts, never the archive's own sentence (design §10): the tools word them
-      const reason = refusedReason(e)
-      if (reason === 'starred') return { ok: false, starred: true }
-      if (reason) return { ok: false, error: this.texts.archiveRefused(row.name, reason) }
-      throw e
+      if (isStarred(e)) return { ok: false, starred: true }
+      const why = archiveRefusalOf(e)
+      if (why.reason === 'failed') throw e
+      return { ok: false, error: this.texts.refused({ id, name: row.name, steps: false, notDone: 'archived' }, why) }
     }
     return { ok: true, text: this.texts.archived({ name: row.name, id, machine: row.machine ?? null, worktree: !!row.worktree }) }
   }
@@ -248,7 +253,7 @@ export class TrashFlow {
         await callWindow(rpc, 'trash.purge', { sessionId: s.id })
         deleted++
       } catch (e) {
-        failed.push({ what: 'session', name: s.name, error: errorMessage(e) })
+        failed.push({ what: 'session', name: s.name, why: archiveRefusalOf(e) })
       }
     }
     // Run records, one call per machine as the window makes them
@@ -261,7 +266,7 @@ export class TrashFlow {
         await callWindow(rpc, 'trash.purgeRuns', { runIds, ...(machine ? { machine } : {}) })
         runsDeleted += runIds.length
       } catch (e) {
-        failed.push({ what: 'runs', ...(machine ? { machine } : {}), error: errorMessage(e) })
+        failed.push({ what: 'runs', ...(machine ? { machine } : {}), why: archiveRefusalOf(e) })
       }
     }
     let stepsDeleted = 0
@@ -271,7 +276,7 @@ export class TrashFlow {
         await callWindow(rpc, 'trash.purgeSubagentSteps', { sessionId: t.sessionId, upTo: t.deletedAt })
         stepsDeleted++
       } catch (e) {
-        failed.push({ what: 'steps', name: t.name, error: errorMessage(e) })
+        failed.push({ what: 'steps', name: t.name, why: archiveRefusalOf(e) })
       }
     }
     const left = (await this.read(rpc).catch(() => null)) ?? now

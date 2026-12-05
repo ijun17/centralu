@@ -178,6 +178,16 @@ describe('restore_archived of a session whose project was deleted', () => {
     expect(((await rpc('projects.list', {})) as { path: string }[]).map((x) => x.path)).toContain(other)
   })
 
+  // Design §10: the archive's refusal reaches the agent as its fact, worded by the tools, never the window's sentence
+  it('says the project folder is gone, in the tools\' words, when it went after the card', async () => {
+    const { s, other } = await trashedWithDeletedProject()
+    const orc = await mgr.assistant()
+    const { r } = await answered(orc.id, 'restore_archived', { sessionId: s.id }, 'allow', async () => rmSync(other, { recursive: true, force: true }))
+    expect(r.isError).toBe(true)
+    expect(r.text).toBe(`Nothing changed: ${s.id} was not restored: its project was deleted and the project's folder "${other}" is gone; it can be restored once the person puts the folder back.`)
+    expect((await trash()).sessions.map((x) => x.id)).toEqual([s.id])
+  })
+
   it('restores nothing and registers no folder when the person denies it', async () => {
     const { s } = await trashedWithDeletedProject()
     const orc = await mgr.assistant()

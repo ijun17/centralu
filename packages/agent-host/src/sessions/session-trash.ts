@@ -28,6 +28,7 @@ import type { Store } from '../dev-services/store.js'
 import { gitWorktreeRemove } from '../dev-services/git-worktree.js'
 import { branchWasThereKey } from './worktree-sessions.js'
 import { Starred } from './starred.js'
+import { archiveRefusal } from './archive-facts.js'
 import { attachmentBytes, clearAttachments } from '../dev-services/attachments.js'
 import { withHubMark } from './hub-preset.js'
 import { handoffNoteBytes } from '../dev-services/handoff-notes.js'
@@ -184,14 +185,14 @@ export class SessionTrash {
      * A restore or a purge still running (#839): a restore makes the session live only at its end, so a delete now found
      * no session, told the windows it was gone, and the restore then brought it back behind that word
      */
-    if (this.trashBusy.has(sessionId)) throw rpcError('That session is already being restored or deleted', 'refused', { data: { reason: 'busy' } })
+    if (this.trashBusy.has(sessionId)) throw archiveRefusal('That session is already being restored or deleted', { reason: 'busy' })
     const pending = this.trashing.get(sessionId)
     if (pending) {
       /*
        * A worktree cleanup cannot ride on a delete that started first (#647): that one writes a trash record without
        * the recovery snapshot, and removing the worktree after it would leave nothing a restore could bring back.
        */
-      if (recovery || fromCleanup) throw rpcError('The session is already being deleted without its recovery snapshot')
+      if (recovery || fromCleanup) throw archiveRefusal('The session is already being deleted without its recovery snapshot', { reason: 'busy' })
       // The person's own delete, which keeps the session in the session archive: not the host's to purge after it (`trashIf`)
       if (onlyIf) return false
       // Joined, not moved by this call: only `trashIf` reads the answer, and it never joins. A host delete it joins
@@ -321,7 +322,7 @@ export class SessionTrash {
     onlyIf?: () => boolean,
     deleted = false,
   ): Promise<boolean> {
-    if (this.host.worktrees.worktreeCleanup.has(sessionId) && !recovery && !fromCleanup) throw rpcError('The session worktree is being removed', 'refused', { data: { reason: 'worktree_removing' } })
+    if (this.host.worktrees.worktreeCleanup.has(sessionId) && !recovery && !fromCleanup) throw archiveRefusal('The session worktree is being removed', { reason: 'worktree_removing' })
     const m = this.host.meta.get(sessionId)
     if (!m) {
       // Already in the session archive, or never here: nothing to move. Say it is gone anyway, so a screen holding a stale row lets go
@@ -341,7 +342,7 @@ export class SessionTrash {
      */
     const externalId = m.externalId ?? m.importedFrom
     if (removeExternal && externalId && !this.host.adapters.get(m.tool)?.deleteExternalConversation) {
-      throw rpcError(`${m.tool} does not support deleting its conversation file`)
+      throw archiveRefusal(`${m.tool} does not support deleting its conversation file`, { reason: 'no_file_delete', tool: m.tool })
     }
     /*
      * If a wake is in progress, it is withdrawn and this waits for it to finish (#163): without the wait, a wake would place a
@@ -447,7 +448,7 @@ export class SessionTrash {
   private async trashOp<T>(sessionId: string, run: () => Promise<T>): Promise<T> {
     // A delete still running counts (#839): the session is in the session archive before its last steps, which would undo a restore
     if (this.trashBusy.has(sessionId) || this.trashing.has(sessionId) || this.host.worktrees.worktreeCleanup.has(sessionId)) {
-      throw rpcError('That session is already being restored or deleted')
+      throw archiveRefusal('That session is already being restored or deleted', { reason: 'busy' })
     }
     this.trashBusy.add(sessionId)
     try {
@@ -569,11 +570,14 @@ export class SessionTrash {
           projectId = record.projectId
           registered = await this.host.projectInfo(projectId, record.projectPath)
         } else {
-          throw rpcError(`Its project was deleted and its folder is gone${record.projectPath ? ` (${record.projectPath})` : ''} — put the folder back, then restore`)
+          throw archiveRefusal(`Its project was deleted and its folder is gone${record.projectPath ? ` (${record.projectPath})` : ''} — put the folder back, then restore`, {
+            reason: 'project_folder_gone',
+            path: record.projectPath,
+          })
         }
       } else if (isAssistantKind(t.session.kind) && this.host.store.sessions.assistantId()) {
         // Two central Assistants would answer the same questions; the app has one (FR-11)
-        throw rpcError('Another assistant is in place — the app runs one at a time')
+        throw archiveRefusal('Another assistant is in place — the app runs one at a time', { reason: 'another_assistant' })
       }
       let recovered: { branch: string; notice: string } | undefined
       if (record.recovery && t.session.worktree && projectId) {
@@ -623,9 +627,9 @@ export class SessionTrash {
         if (!held) {
           const adapter = this.host.adapters.get(s.tool)
           if (!adapter?.deleteExternalConversation) {
-            throw rpcError(`${s.tool} does not support deleting its conversation file`)
+            throw archiveRefusal(`${s.tool} does not support deleting its conversation file`, { reason: 'no_file_delete', tool: s.tool })
           }
-          if (!cwd) throw rpcError('The folder this conversation ran in is unknown')
+          if (!cwd) throw archiveRefusal('The folder this conversation ran in is unknown', { reason: 'folder_unknown' })
           await adapter.deleteExternalConversation(externalId, cwd)
         }
       }
@@ -642,13 +646,21 @@ export class SessionTrash {
          */
         const path = s.worktree.path
         const repo = record.projectPath
-        await gitWorktreeRemove(repo, path, { worktreeRoot: this.host.worktreeRoot }).catch((e: Error) => {
+        await gitWorktreeRemove(repo, path, { worktreeRoot: this.host.worktreeRoot }).catch((e: unknown) => {
           if (!existsSync(path)) return
           // The project folder moved or went (#990): git has no repository to remove it from, and only the person can
           if (!existsSync(repo)) {
-            throw rpcError(`The project folder ${repo} is not there any more (moved or deleted), so git cannot remove its worktree at ${path}. It stays in the session archive: delete that folder yourself, then delete this entry again.`)
+            throw archiveRefusal(
+              `The project folder ${repo} is not there any more (moved or deleted), so git cannot remove its worktree at ${path}. It stays in the session archive: delete that folder yourself, then delete this entry again.`,
+              { reason: 'repo_gone', repo, path },
+            )
           }
-          throw rpcError(`Could not remove the worktree at ${path}: ${e.message.trim()}. It stays in the session archive; remove the folder or fix the cause, then delete it again.`)
+          const cause = errorMessage(e).trim()
+          throw archiveRefusal(`Could not remove the worktree at ${path}: ${cause}. It stays in the session archive; remove the folder or fix the cause, then delete it again.`, {
+            reason: 'worktree_not_removed',
+            path,
+            cause,
+          })
         })
       }
       /*
@@ -725,7 +737,7 @@ export class SessionTrash {
   private readonly subagentBusy = new Set<string>()
 
   private async subagentOp<T>(sessionId: string, run: () => Promise<T>): Promise<T> {
-    if (this.subagentBusy.has(sessionId)) throw rpcError("That session's subagent steps are already being moved")
+    if (this.subagentBusy.has(sessionId)) throw archiveRefusal("That session's subagent steps are already being moved", { reason: 'steps_busy' })
     this.subagentBusy.add(sessionId)
     try {
       return await run()
