@@ -269,9 +269,14 @@ describe('when a run ends, the broker work beneath it also ends', () => {
     plant('notes', { uses: { apps: ['other'] } })
     plant('other')
     make(fakeBrokerHost())
-    const out = await rt.call(ref('notes'), 'ask_broker', { mode: 'run-detached', tool: 'call_app', args: { app: 'other', tool: 'slow' } }, SESSION)
-    expect(out.status).toBe('ok')
+    // The app answers 150 ms after it asks: `other` is started first, so the broker call reaches it inside the run. Started
+    // by the call, it can still be starting when the run closes, and the call is then never sent (`Cancelled while the app was starting`)
+    expect((await rt.call(ref('other'), 'echo', { text: 'up' }, SESSION)).status).toBe('ok')
+    const out = rt.call(ref('notes'), 'ask_broker', { mode: 'run-detached', tool: 'call_app', args: { app: 'other', tool: 'slow' } }, SESSION)
+    await openRunOf('other')
+    expect((await out).status).toBe('ok')
     await until(() => records('other').some((r) => r.t === 'aborted'), (x) => x)
+    expect(records('other').map((r) => r.t)).not.toContain('finished')
   })
 })
 
