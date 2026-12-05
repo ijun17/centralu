@@ -12,7 +12,7 @@ import { canonicalPath, isInside } from '../dev-services/path-guard.js'
 import { makeProjectFolder, projectFolderTarget, type ProjectFolderTarget } from '../dev-services/project-folder.js'
 import { familyOf, traitsFor } from '../os.js'
 import { expandHome } from '../os/rules.js'
-import { projectFailureOf, projectRefusal, type ProjectFailure } from '../dev-services/project-refusals.js'
+import { projectFailureOf, projectRefusal, projectRefusalOf, type ProjectFailure } from '../dev-services/project-refusals.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { SessionTrashHost } from './session-trash.js'
 import { realOs } from '../os/real.js'
@@ -150,7 +150,7 @@ export class ProjectCreation {
     const changed = folderRefusal(again.facts, machine.name)
     if (changed) return { ok: false, error: this.host.creationTexts.folderChanged(changed) }
     const added = await reader.addProject(machine.id, read.facts.path)
-    if (!added.ok) return added
+    if (!added.ok) return this.machineRefused('added', added)
     this.host.emit({ type: 'projects_changed', added: added.projectId })
     return { ...added, machine: machine.name }
   }
@@ -353,7 +353,13 @@ export class ProjectCreation {
     const refused = await this.askToMake(sessionId, { name: preview.name, path: preview.path, machine: machine.name }, spec, `${preview.path} on ${machine.name}`, signal)
     if (refused) return { ok: false, error: refused }
     const made = await reader.createProject(machine.id, spec)
-    return made.ok ? { ...made, machine: machine.name } : made
+    return made.ok ? { ...made, machine: machine.name } : this.machineRefused('made', made)
+  }
+
+  /** A machine's refusal of a project's creation or addition: worded as it is there when its fact is a project's; any other as it came */
+  private machineRefused(verb: 'made' | 'added', r: AcrossRefusal): { ok: false; error: string } | AcrossRefusal {
+    const why = r.said.fact === 'refused' ? projectRefusalOf(r.said.data) : null
+    return why && why.reason !== 'other' && why.reason !== 'failed' ? { ok: false, error: this.host.creationTexts.notDone(verb, why) } : r
   }
 
   /**

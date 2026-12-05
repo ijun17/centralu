@@ -98,7 +98,9 @@ function failed(m: RoutedMachine, err: unknown): AcrossFact {
   const reason = word(data.reason)
   if (reason === 'unreachable') return awayFact(m)
   const why = e.code === 'refused' ? (reason ?? 'refused') : e.code === 'internal' ? null : word(e.code)
-  return why ? { fact: 'refused', computer: m.name, why } : { fact: 'failed', computer: m.name, cause: typeof data.cause === 'string' ? oneLine(data.cause, 300) : cause(err) }
+  // A refusal's fact is the one the machine sent (`data`), checked where the call's owner reads it (`projectRefusalOf`)
+  if (why) return e.code === 'refused' && reason ? { fact: 'refused', computer: m.name, why, data: e.data } : { fact: 'refused', computer: m.name, why }
+  return { fact: 'failed', computer: m.name, cause: typeof data.cause === 'string' ? oneLine(data.cause, 300) : cause(err) }
 }
 
 /**

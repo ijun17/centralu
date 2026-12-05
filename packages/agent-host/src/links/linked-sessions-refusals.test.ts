@@ -72,3 +72,13 @@ describe("a machine's new project preview refusal", () => {
     expect(await preview({ parent: '/srv', path: null, error: 'x', refusal: { reason: 'newer_word' } })).toEqual({ ok: false, refusal: { reason: 'other', word: 'newer_word' } })
   })
 })
+
+// A refusal after a passing preview carries the machine's fact (protocol.md §5 `data`), for the call's owner to read with its schema
+describe("a machine's refusal of an act on it", () => {
+  it('keeps the fact the machine sent, and a code without one as its word alone', async () => {
+    const refusing = (err: unknown) => linkedSessions(() => [m1], async () => Promise.reject(err)).createProject('m1', spec)
+    const data = { reason: 'name_taken', name: 'x', parent: '/srv' }
+    expect(await refusing(Object.assign(new Error('Something named "x" is already in /srv'), { code: 'refused', data }))).toEqual({ ok: false, said: { fact: 'refused', computer: m1.name, why: 'name_taken', data } })
+    expect(await refusing(Object.assign(new Error('Session not found'), { code: 'session_not_found' }))).toEqual({ ok: false, said: { fact: 'refused', computer: m1.name, why: 'session_not_found' } })
+  })
+})

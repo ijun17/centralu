@@ -2452,6 +2452,13 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     await hub.mgr.inputs.respondApproval(HUB_ORCH, cloneCard.requestId, 'deny')
     expect((await clone).text).toMatch(/did not approve/)
 
+    // A name taken there while the card stood: the machine's refusal reaches the agent as its fact, worded as on the machine (design §10)
+    const late = tool('centralu', 'create_project', { name: 'late', parent, machine: 'Remote box' })
+    const lateCard = await projectCard()
+    mkdirSync(join(parent, 'late'))
+    await hub.mgr.inputs.respondApproval(HUB_ORCH, lateCard.requestId, 'allow')
+    expect((await late).text).toContain(`Nothing was made: something named "late" is already in ${JSON.stringify(parent)}; give another name.`)
+
     expect(await tool('centralu', 'create_project', { name: 'x', machine: 'Nowhere' })).toMatchObject({
       isError: true,
       text: expect.stringContaining('No linked machine is called "Nowhere"'),

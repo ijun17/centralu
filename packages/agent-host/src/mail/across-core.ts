@@ -28,7 +28,8 @@ export type AcrossFact =
   | { fact: 'unlinked' | 'connecting' | 'older' | 'parent_gone' | 'unreadable' | 'no_tool'; computer: string }
   | { fact: 'no_project' }
   | { fact: 'unsure'; computer: string; error: string | null }
-  | { fact: 'refused'; computer: string; why: string }
+  /** `data`: the refusal's fact as the other side sent it (protocol.md §5), unchecked until the call's owner reads it with its schema */
+  | { fact: 'refused'; computer: string; why: string; data?: unknown }
   | { fact: 'failed'; computer: string; cause: string }
   | { fact: 'parent_unknown' | 'empty' | 'no_session' }
   | { fact: 'not_kept'; error: string }
