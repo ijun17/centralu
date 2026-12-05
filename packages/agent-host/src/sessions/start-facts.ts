@@ -1,6 +1,5 @@
 import { errorMessage } from '@cc/protocol'
 import { z } from 'zod'
-import { rpcError } from '../rpc-error.js'
 
 /*
  * What a start tells its caller, as facts (design §5.8, §10): the sessions module says what happened, the MCP module words it
@@ -60,52 +59,19 @@ export function taskMailOf(r: { taskMail?: string }): string {
 const LeftBehind = z.object({ what: z.enum(['worktree', 'branch']), name: z.string(), cause: z.string() })
 export type LeftBehind = z.infer<typeof LeftBehind>
 
-/** Why an archived session's worktree that holds the asked branch was kept: nothing of its work is lost by a start */
-const ArchivedKept = z.discriminatedUnion('why', [
-  z.object({ why: z.literal('busy') }),
-  z.object({ why: z.literal('unreadable'), cause: z.string() }),
-  z.object({ why: z.literal('changes_unknown') }),
-  z.object({ why: z.literal('changes'), files: z.number(), more: z.boolean() }),
-  z.object({ why: z.literal('commits_unknown') }),
-  z.object({ why: z.literal('commits'), count: z.number() }),
-  z.object({ why: z.literal('restored') }),
-  z.object({ why: z.literal('occupied'), sessions: z.array(z.string()) }),
-])
-export type ArchivedKept = z.infer<typeof ArchivedKept>
-
-/** Why the worktree was not made, when Centralu refused it rather than git failing (`WorktreeSessions.createWorktree`) */
-const WorktreeRefused = z.discriminatedUnion('reason', [
-  z.object({ reason: z.literal('bad_branch'), branch: z.string() }),
-  z.object({ reason: z.literal('no_base'), base: z.string() }),
-  /** The local branch has commits the remote's lacks (`commits` null: how many could not be told) */
-  z.object({ reason: z.literal('branch_ahead'), branch: z.string(), there: z.string(), commits: z.number().nullable() }),
-  z.object({ reason: z.literal('branch_in_session'), branch: z.string(), path: z.string(), session: z.string() }),
-  z.object({ reason: z.literal('branch_elsewhere'), branch: z.string(), path: z.string() }),
-  z.object({ reason: z.literal('branch_in_archived'), branch: z.string(), path: z.string(), session: z.string(), kept: ArchivedKept }),
-])
-export type WorktreeRefused = z.infer<typeof WorktreeRefused>
-
 /**
  * Why a start made no session (W20 "with its cause"), carried as its error's `data`: the step that failed (making the worktree, its setup, the
  * agent's own start, or `quitting`: Centralu began to restart or quit while it came up, a fact with no cause), the cause in the words of what
- * failed (git, the setup command, the agent CLI), what it left behind, and `refused` when Centralu refused the worktree (the cause is then the
- * window's sentence)
+ * failed (git, the setup command, the agent CLI), and what it left behind
  */
-const StartFailed = z.object({ step: z.enum(['worktree', 'worktree_setup', 'start', 'quitting']), cause: z.string(), left: z.array(LeftBehind), refused: WorktreeRefused.optional() })
+const StartFailed = z.object({ step: z.enum(['worktree', 'worktree_setup', 'start', 'quitting']), cause: z.string(), left: z.array(LeftBehind) })
 export type StartFailed = z.infer<typeof StartFailed>
 
-/** The fact an error carries, if it is a start's failure */
-export const startFailedIn = (e: unknown): StartFailed | null => {
-  const data = StartFailed.safeParse(Reflect.get(Object(e), 'data'))
-  return data.success ? data.data : null
-}
-
 /** A start's failure as its fact; an error without one is the agent's start failing with that error's own text */
-export const startFailedOf = (e: unknown): StartFailed => startFailedIn(e) ?? { step: 'start', cause: errorMessage(e), left: [] }
-
-/** The worktree Centralu refused to make: the window's sentence, with the fact as a start's failure */
-export const worktreeRefused = (sentence: string, refused: WorktreeRefused) =>
-  rpcError(`Could not create the worktree: ${sentence}`, 'internal', { data: { step: 'worktree', cause: sentence, left: [], refused } satisfies StartFailed })
+export function startFailedOf(e: unknown): StartFailed {
+  const data = StartFailed.safeParse(Reflect.get(Object(e), 'data'))
+  return data.success ? data.data : { step: 'start', cause: errorMessage(e), left: [] }
+}
 
 /** What was left behind, as the window's sentence and the log say it */
 export const leftText = (left: readonly LeftBehind[]): string => left.map((l) => `${l.what} ${l.name} was left: ${l.cause}`).join('; ')

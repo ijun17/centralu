@@ -4,7 +4,7 @@ import { withoutStop } from '../tool-answers.js'
 import { basename, dirname, join } from 'node:path'
 import { lstatSync, statSync } from 'node:fs'
 import type { SessionTexts } from './session-texts.js'
-import { leftText, startFailedIn, worktreeRefused, type ArchivedKept, type LeftBehind, type StartFailed } from './start-facts.js'
+import { leftText, type LeftBehind, type StartFailed } from './start-facts.js'
 import type {
   BackgroundTask,
   NormalizedEvent,
@@ -208,7 +208,7 @@ export class WorktreeSessions {
      */
     const requested = params.worktreeBranch?.trim()
     if (requested && !(await gitValidBranchName(requested))) {
-      throw worktreeRefused(`Not a valid branch name: ${requested}`, { reason: 'bad_branch', branch: requested })
+      throw rpcError(`Not a valid branch name: ${requested}`)
     }
     const branch = requested || `${APP_SLUG}/${id.slice(0, 8)}`
     /*
@@ -224,7 +224,7 @@ export class WorktreeSessions {
     const asked = params.worktreeBase?.trim()
     const askedSha = asked ? await gitRevParse(params.cwd, asked) : null
     if (asked && !askedSha) {
-      throw worktreeRefused(`Not a branch in this repository: ${asked}`, { reason: 'no_base', base: asked })
+      throw rpcError(`Not a branch in this repository: ${asked}`)
     }
     const trunk = params.projectId ? this.host.trunkOf(params.projectId) : null
     /*
@@ -250,8 +250,6 @@ export class WorktreeSessions {
       if (taken?.existing) this.host.store.settings.setAppSetting(branchWasThereKey(id), branch)
       base = forkBase
     } catch (err) {
-      // Centralu's own refusal (the branch is held or ahead) is already the fact
-      if (startFailedIn(err)) throw err
       const stderr = asObj(err).stderr
       const cause = (typeof stderr === 'string' ? stderr : errorMessage(err)).trim()
       throw rpcError(`Could not create the worktree: ${cause}`, 'internal', { data: { step: 'worktree', cause, left: [] } satisfies StartFailed })
@@ -295,10 +293,7 @@ export class WorktreeSessions {
     const pushed = remote ? await gitRemoteTips(cwd, remote, branch) : []
     const unpushed = onRemote && onRemote !== local ? await gitUnpublishedCommits(cwd, local, branch, trunk, pushed) : 0
     if (unpushed !== 0) {
-      throw worktreeRefused(
-        `The local ${branch} has ${unpushed ?? 'an unknown number of'} commit(s) that ${there} does not, so it was not moved to ${there}. Push or remove them, then start again.`,
-        { reason: 'branch_ahead', branch, there, commits: unpushed },
-      )
+      throw rpcError(`The local ${branch} has ${unpushed ?? 'an unknown number of'} commit(s) that ${there} does not, so it was not moved to ${there}. Push or remove them, then start again.`)
     }
     await this.freeBranch(cwd, projectId, branch, trunk, pushed)
     if (!onRemote) return { sha: local, ref: branch, existing: true, note: this.host.sessionTexts.forkNote({ how: 'local', branch, sha: local, why: 'why' in fetched ? fetched.why : null }), ...(remote ? { unfetched: true as const } : {}) }
@@ -318,47 +313,38 @@ export class WorktreeSessions {
     const where = `${branch} is checked out at ${holder.path}`
     const id = basename(holder.path)
     const live = this.host.meta.get(id)
-    if (live) {
-      throw worktreeRefused(`${where}, a folder named for the session "${live.name}", which is not archived. Delete that session first, or start on another branch.`, {
-        reason: 'branch_in_session', branch, path: holder.path, session: live.name,
-      })
-    }
+    if (live) throw rpcError(`${where}, a folder named for the session "${live.name}", which is not archived. Delete that session first, or start on another branch.`)
     const archived = isSessionId(id) ? this.host.store.trash.trashedSession(id) : null
     // Whose worktree it is, by the path and project the session recorded: where the folder sits under today's root does not decide it
     const recorded = archived?.record.projectId === projectId ? archived.session.worktree?.path : undefined
     if (!archived || !recorded || canonicalKey(recorded) !== canonicalKey(holder.path)) {
-      throw worktreeRefused(`${where}, which is not the worktree of an archived session, so it was left alone. Remove it there, or start on another branch.`, {
-        reason: 'branch_elsewhere', branch, path: holder.path,
-      })
+      throw rpcError(`${where}, which is not the worktree of an archived session, so it was left alone. Remove it there, or start on another branch.`)
     }
-    const kept = (why: string, fact: ArchivedKept) =>
-      worktreeRefused(`${where}, the worktree of the archived session "${archived.session.name}", which ${why}. Nothing was removed: restore that session to keep its work, or start on another branch.`, {
-        reason: 'branch_in_archived', branch, path: holder.path, session: archived.session.name, kept: fact,
-      })
+    const kept = (why: string) => rpcError(`${where}, the worktree of the archived session "${archived.session.name}", which ${why}. Nothing was removed: restore that session to keep its work, or start on another branch.`)
     /*
      * Held across the checks and the removal: the archive refuses a restore or a purge of a session whose worktree is
      * being removed (`trashOp`), and one already under way is not raced
      */
     const sid = archived.session.id
-    if (this.worktreeCleanup.has(sid) || this.host.archiveBusy(sid)) throw kept('is being restored or removed right now', { why: 'busy' })
+    if (this.worktreeCleanup.has(sid) || this.host.archiveBusy(sid)) throw kept('is being restored or removed right now')
     this.worktreeCleanup.set(sid, canonicalPath(holder.path))
     try {
       const folder = worktreeFolderState(holder.path)
-      if (typeof folder === 'object') throw kept(`cannot be read (${folder.unreachable})`, { why: 'unreadable', cause: folder.unreachable })
+      if (typeof folder === 'object') throw kept(`cannot be read (${folder.unreachable})`)
       if (folder === 'present') {
         const state = await gitWorktreeDirty(holder.path, this.host.gitTrust(projectId))
-        if (state.unknown) throw kept('may hold uncommitted changes (they could not be read)', { why: 'changes_unknown' })
-        if (state.dirty) throw kept(`holds ${state.changedFiles}${state.more ? '+' : ''} uncommitted file${state.changedFiles === 1 ? '' : 's'}`, { why: 'changes', files: state.changedFiles, more: !!state.more })
+        if (state.unknown) throw kept('may hold uncommitted changes (they could not be read)')
+        if (state.dirty) throw kept(`holds ${state.changedFiles}${state.more ? '+' : ''} uncommitted file${state.changedFiles === 1 ? '' : 's'}`)
         const head = await gitRevParse(holder.path, 'HEAD')
         const unpublished = head ? await gitUnpublishedCommits(cwd, head, branch, trunk, pushed) : null
-        if (unpublished === null) throw kept('may hold commits no remote has (it could not be told)', { why: 'commits_unknown' })
-        if (unpublished > 0) throw kept(`has ${unpublished} commit${unpublished === 1 ? '' : 's'} that no remote and not the trunk has`, { why: 'commits', count: unpublished })
+        if (unpublished === null) throw kept('may hold commits no remote has (it could not be told)')
+        if (unpublished > 0) throw kept(`has ${unpublished} commit${unpublished === 1 ? '' : 's'} that no remote and not the trunk has`)
       }
       // Restored between the read above and the mark: it is a session's worktree again, and is not taken
-      if (this.host.meta.has(sid) || !this.host.store.trash.trashedSession(sid)) throw kept('was restored from the archive just now', { why: 'restored' })
+      if (this.host.meta.has(sid) || !this.host.store.trash.trashedSession(sid)) throw kept('was restored from the archive just now')
       // A session working in it (a helper started there) loses its folder: refused, as deleting the worktree's session is
       const occupants = this.host.sessionsInside(archived.session)
-      if (occupants.length) throw kept(`has ${sessionNames(occupants)} working in it`, { why: 'occupied', sessions: occupants.map((o) => o.name) })
+      if (occupants.length) throw kept(`has ${sessionNames(occupants)} working in it`)
       await gitWorktreeRemove(cwd, holder.path, { worktreeRoot: this.host.worktreeRoot })
     } finally {
       this.worktreeCleanup.delete(sid)

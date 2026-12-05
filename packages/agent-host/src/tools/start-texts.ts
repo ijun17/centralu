@@ -2,9 +2,7 @@ import { oneLineText } from '@cc/protocol'
 import { call } from '../call-shape.js'
 import { firstLineOf } from '../mail/rules.js'
 import { label, shortId } from '../session-ref.js'
-import type { ArchivedKept, Started, StartTexts, StartTold, WorktreeRefused } from '../sessions/start-facts.js'
-import { trustedJsonText } from '../json-value.js'
-import { shownPath } from '../place-labels.js'
+import type { Started, StartTexts, StartTold } from '../sessions/start-facts.js'
 import { setupProblemsShown } from '../sessions/worktree-sessions.js'
 import { questionWithdrawn, withoutStop } from '../tool-answers.js'
 
@@ -58,48 +56,6 @@ ${quoted}`
   )
 }
 
-/** Why an archived session's worktree that holds the branch was kept */
-function keptWhy(k: ArchivedKept): string {
-  switch (k.why) {
-    case 'busy':
-      return 'is being restored or removed right now'
-    case 'unreadable':
-      return `cannot be read (${k.cause})`
-    case 'changes_unknown':
-      return 'may hold uncommitted changes (they could not be read)'
-    case 'changes':
-      return `holds ${k.files}${k.more ? '+' : ''} uncommitted file${k.files === 1 ? '' : 's'}`
-    case 'commits_unknown':
-      return 'may hold commits no remote has (it could not be told)'
-    case 'commits':
-      return `has ${k.count} commit${k.count === 1 ? '' : 's'} that no remote and not the trunk has`
-    case 'restored':
-      return 'was restored from the archive just now'
-    case 'occupied':
-      return `has ${k.sessions.map((n) => trustedJsonText(n)).join(', ')} working in it`
-  }
-}
-
-/** Why Centralu did not make a start's worktree, from its fact */
-function worktreeWhy(r: WorktreeRefused): string {
-  const q = trustedJsonText
-  const held = 'path' in r ? `${q(r.branch)} is checked out at ${shownPath(r.path)}` : ''
-  switch (r.reason) {
-    case 'bad_branch':
-      return `${q(r.branch)} is not a valid branch name`
-    case 'no_base':
-      return `${q(r.base)} is not a branch in this repository`
-    case 'branch_ahead':
-      return `the local ${q(r.branch)} has ${r.commits ?? 'an unknown number of'} commit(s) that ${q(r.there)} does not, so it was not moved; push or remove them, or start on another branch`
-    case 'branch_in_session':
-      return `${held} by the session ${q(r.session)}, which is not archived; archive it first, or start on another branch`
-    case 'branch_elsewhere':
-      return `${held}, which is not the worktree of an archived session, so it was left alone; start on another branch, or the person removes it there`
-    case 'branch_in_archived':
-      return `${held}, the worktree of the archived session ${q(r.session)}, which ${keptWhy(r.kept)}; nothing was removed: restore that session to keep its work, or start on another branch`
-  }
-}
-
 export const START_TEXTS: StartTexts = {
   told: (t: StartTold) =>
     'started' in t
@@ -133,8 +89,8 @@ export const START_TEXTS: StartTexts = {
   startSettingRefused: (error, difficulty) => `${error} That is ${setting(difficulty)}: tell them, or name a model.`,
   startCannotTake: (label, detail) => `${label} cannot take the task: ${detail}. ${ASK_THE_PERSON}`,
   noSessionCreated: 'No session was created.',
-  couldNotStart: ({ step, cause, left, refused }) =>
-    `Could not start the session: ${step === 'quitting' ? quittingNow() : `${step === 'worktree' ? 'its worktree could not be made: ' : step === 'worktree_setup' ? "its worktree's setup failed: " : ''}${refused ? worktreeWhy(refused) : withoutStop(cause)}`}.` +
+  couldNotStart: ({ step, cause, left }) =>
+    `Could not start the session: ${step === 'quitting' ? quittingNow() : `${step === 'worktree' ? 'its worktree could not be made: ' : step === 'worktree_setup' ? "its worktree's setup failed: " : ''}${withoutStop(cause)}`}.` +
     (left.length ? ` Left behind: ${left.map((l) => `the ${l.what} ${l.name} (${withoutStop(l.cause)})`).join('; ')}.` : ''),
   worktreeSetup,
 }
