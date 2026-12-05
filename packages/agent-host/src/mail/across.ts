@@ -141,12 +141,32 @@ export class MailAcross extends AcrossReceipts {
       lost.set(m.sender, [...(lost.get(m.sender) ?? []), { id, name: oneLineText(name, 200) }])
       this.d.log?.(`[mail] ${id} never reached ${r.machineId}: its copy is deleted, and its sender told`)
     }
-    // One notice per sender and connect, so many lost at once wake it once; their copies are gone, so none is ever told again
-    for (const [sender, tasks] of lost) {
+    // Their copies are gone, so none is ever told again
+    this.tellNotArrived(lost)
+    this.changed()
+  }
+
+  /**
+   * Mail an earlier build held for its link (`held = 'link'`) never goes: nothing sends held mail now (design §9), and none is sent again. Each
+   * sender is told once, as of tasks that did not arrive, and the rows are marked told. Run once, as the mail starts
+   */
+  tellUnsent(): void {
+    const rows = this.d.records.linkHeldUntold()
+    const unsent = new Map<string, { id: string; name: string }[]>()
+    for (const row of rows) {
+      const m = this.d.records.message(row.messageId)
+      if (m) unsent.set(m.sender, [...(unsent.get(m.sender) ?? []), { id: m.id, name: oneLineText(this.nameOf(row.recipient), 200) }])
+    }
+    this.d.records.markLinkHeldTold(rows, this.now())
+    this.tellNotArrived(unsent)
+  }
+
+  /** One notice per sender, so many at once wake it once */
+  private tellNotArrived(bySender: ReadonlyMap<string, readonly { id: string; name: string }[]>): void {
+    for (const [sender, tasks] of bySender) {
       const ids = tasks.map((t) => t.id)
       this.d.mailbox.notice(sender, { body: this.d.mailbox.texts.notArrived(tasks), facts: { notArrived: { messages: ids } }, dedupeKey: `not-arrived:${ids[0]}` })
     }
-    this.changed()
   }
 
   /**

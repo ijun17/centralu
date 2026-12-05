@@ -204,7 +204,8 @@ const RECIPIENT_HOLDS = `(${RECIPIENT_HOLD_WORDS.map((w) => `'${w}'`).join(', ')
 
 /**
  * The hold an earlier build put on a sender's copy of mail across while its link was down. Nothing holds mail for its link now (a send then is
- * refused): rows it held are left out of the person's held mail and of a hub's offer until the contract step deletes them (#2633)
+ * refused): rows it held never go, their senders are told so once (`linkHeldUntold`), and they are left out of the person's held mail and of a
+ * hub's offer until the contract step deletes them (#2633)
  */
 const LINK_HOLD = 'link' as const
 
@@ -658,6 +659,16 @@ export class MailboxRecords {
   /** The rows held for the person to act on, the earliest due first: not one held for its link, which is its sender's */
   heldRows(): RecipientRow[] {
     return this.rows(`${HELD} AND r.held <> '${LINK_HOLD}' AND r.read_at IS NULL AND COALESCE(r.settled, '') <> 'gone' ORDER BY r.due_at, r.message_id, r.recipient`)
+  }
+
+  /** The rows an earlier build held for their link (`LINK_HOLD`) whose sender was not told they never go (`MailAcross.tellUnsent`) */
+  linkHeldUntold(): RecipientRow[] {
+    return this.rows(`r.held = '${LINK_HOLD}' AND r.told_at IS NULL ORDER BY m.created_at, m.id, r.recipient`)
+  }
+
+  /** Those rows' senders were told at `at`, so they are told no more */
+  markLinkHeldTold(rows: readonly Pick<RecipientRow, 'messageId' | 'recipient'>[], at: number): void {
+    for (const r of rows) this.update('told_at = ?', [at], r.recipient, [r.messageId], `held = '${LINK_HOLD}'`)
   }
 
   /** Every row held `policy`, with its message's `sender_project`: what the person's trust or Dismiss acts on (§7.4) */

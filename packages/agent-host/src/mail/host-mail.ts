@@ -146,6 +146,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       sessions.listSessions().map((s) => entryOf(s, { address: addressOf(s.id), project: s.projectId ? reach.projectLabel(s.projectId) : null, machine: null })),
   })
   far.across = across
+  across.tellUnsent()
   // A Centralu notice to a session on the other side is passed on there (§6)
   mailbox.onChange((c) => {
     if (c.recipients.some((r) => across.foreign(r))) void across.passOn(c.messageId)
